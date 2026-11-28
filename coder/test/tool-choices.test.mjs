@@ -36,7 +36,7 @@ test("TC3 a choice becomes the right rule; nothing chosen changes nothing", () =
   assert.deepEqual(m.allow, ["Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"]);
   assert.deepEqual(m.ask, ["Read"]);
   assert.deepEqual(m.deny, ["Edit", "PowerShell", "WebFetch"]);
-  // Names Coder's rule reader has no rule for, and Bash's Ask (read-only commands still run), go to the machine by name.
+  // Names Coder's rule reader has no rule for, and Bash's Ask (checked for every command on the machine), go to the machine by name.
   assert.deepEqual(m.toolChoices, { allow: [], ask: ["Bash", "CronCreate", "mcp__*"], deny: ["Agent"], aside: [] });
   for (const k of ["allow", "ask", "deny"]) for (const r of m[k]) assert.ok(parseRule(r), r);
   // EndConversation: Claude Code's, it can't be denied while other tools remain.
@@ -95,12 +95,13 @@ async function job(steps, { mode = "auto", rules = null } = {}) {
   return { r, events, ran, cards, checks, told };
 }
 
-test("TC6 on Coder's loop: Bash's Ask asks before a command that changes something, never before one that only reads; the owner's rule for it comes first", async () => {
+test("TC6 on Coder's loop: Bash's Ask asks before every command, one that only reads too (2026-11-28); the owner's rule for it comes first", async () => {
   const ask = applyToolChoices(EMPTY, { bash: "ask" });
   let t = await job([say("", [call("bash", { command: "ls -la" }, "b1")]), say("", [call("bash", { command: "npm install left-pad" }, "b2")]), say("ok")], { rules: ask });
-  assert.equal(t.cards.length, 1, "one card, for npm install");
-  assert.match(JSON.stringify(t.cards[0]), /npm install left-pad/);
-  assert.match(JSON.stringify(t.cards[0]), /Tools page/);
+  assert.equal(t.cards.length, 2, "a card for ls too, and one for npm install");
+  assert.match(JSON.stringify(t.cards[0]), /ls -la/);
+  assert.match(JSON.stringify(t.cards[1]), /npm install left-pad/);
+  assert.match(JSON.stringify(t.cards[1]), /Tools page/);
   assert.deepEqual(t.ran, ["ls -la", "npm install left-pad"]);
   // Not chosen: no card (Auto's checker decides, as before).
   t = await job([say("", [call("bash", { command: "npm install left-pad" }, "b2")]), say("ok")], { rules: EMPTY });

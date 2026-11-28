@@ -6171,7 +6171,10 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
       // for the owner's Yes on a card, as any action that only reads would not (Claude Code's plan mode).
       // (In Claude Code's words since round 6, its plan mode's ask for a call that may change something: "Cannot call <tool>
       // while in plan mode.")
-      if (((PLAN_ASKS[c.name] && modeNow() === "plan") || (MANUAL_ASKS[c.name] && modeNow() === "default" && !subagent)) && canAsk() && !askedByRule) {
+      // (In Manual, a tool the owner set to Always allow, on the Tools page or the GitHub connector's, or by an allow rule on the
+      // whole tool, runs with no card: the page's Always allow. 2026-11-28. Plan mode still asks.)
+      const manualAllowed = modeNow() === "default" && (pickedFor(picked.allow, c.name) || !!wholeRule(ownRules, "allow", ccTool(c.name)));
+      if (((PLAN_ASKS[c.name] && modeNow() === "plan") || (MANUAL_ASKS[c.name] && modeNow() === "default" && !subagent && !manualAllowed)) && canAsk() && !askedByRule) {
         const inPlan = modeNow() === "plan";
         const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;
         if (fixStep) { emit({ type: "bash", id: c.id, ...fixStep }); askedByRule = true; }
@@ -6264,9 +6267,10 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         const decideIn = async (m, byCmd) => { const r = c.monitor ? monitorRules(ownRules, m) : ownRules; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "", ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}) }); return c.monitor ? namedForMonitor(d, r) : d; };
         let dec = github ? { verdict: "allow" } : tooLongToRead ? { verdict: "ask", why: "", suggest: null } : await decideIn(modeB, fileEdits !== false);
         if (dec.verdict === "deny") { refuse(dec.why); continue; }
-        // THE TOOLS PAGE'S ASK FOR BASH OR POWERSHELL (coder-toolchoices.mjs): a command that isn't read-only asks, as a rule's
-        // ask does; one that only reads runs as before (Plan mode's own decision says which).
-        { const sh = c.ps ? "PowerShell" : "Bash"; if (!github && dec.verdict !== "ask" && picked.ask.has(sh) && (await decideIn("plan", false)).verdict !== "allow") dec = { verdict: "ask", why: toolChoiceAskWhy(sh), told: askedWhy(sh), suggest: null, byRule: true }; }
+        // THE TOOLS PAGE'S ASK FOR BASH OR POWERSHELL (coder-toolchoices.mjs): every command asks, read-only ones too, in every
+        // mode, as Claude Code's ask rule on the whole tool does (the owner, 2026-11-28: the page said Ask and `pwd && ls` ran
+        // with no card; "what the page shows must be exactly what happens"). Its default, no choice, still lets reads run.
+        { const sh = c.ps ? "PowerShell" : "Bash"; if (!github && !(dec.verdict === "ask" && dec.byRule) && picked.ask.has(sh)) dec = { verdict: "ask", why: toolChoiceAskWhy(sh), told: askedWhy(sh), suggest: null, byRule: true }; }
         // A PRETOOLUSE HOOK'S ALLOW OR ASK (Claude Code: "allow skips the permission prompt"; "ask prompts the user to confirm";
         // "Deny and ask rules are still evaluated regardless of what the hook returns"): its ask asks, in Auto too; its allow
         // skips the mode's question and the auto mode checker, never an ask rule or one of Coder's own safety checks.
@@ -7844,7 +7848,8 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         // (In Manual, Claude Code's "default", every file edit asks, unless an Edit allow rule covers the file, a hook allowed it,
         // or it is Coder's own scratch, memory or plan file. 2026-11-24.)
         const manualFree = (p) => !!p && (p === SCRATCH || p.startsWith(SCRATCH + "/") || (typeof deps.memFile === "string" && !!deps.memFile && isMemoryPath(p, deps.memFile)) || !!fileRuleHit((ownRules && ownRules.allow) || [], "Edit", p, "allow", { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", roots: workdirs.slice(1) }));
-        const manualAsk = editsFile && modeT === "default" && !toPlanFile && !(c.hook && c.hook.decision === "allow") && !manualFree(targetFor(c.name, args));
+        // (And Always allow for Write or NotebookEdit, an allow rule on the whole tool: no card, as Edit's. 2026-11-28.)
+        const manualAsk = editsFile && modeT === "default" && !toPlanFile && !(c.hook && c.hook.decision === "allow") && !manualFree(targetFor(c.name, args)) && !wholeRule(ownRules, "allow", ccTool(c.name));
         const fileAsk = !c.rerun && editsFile && !github && ((why && !ownerAllowed(convo, guarded)) || (modeT === "plan" && !toPlanFile) || manualAsk);
         let approval = null;
         // (A hook's allow skips a page fetch's question, never a rule's.)
