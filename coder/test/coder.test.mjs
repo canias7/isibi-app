@@ -233,9 +233,13 @@ test("CD9 the container: a turn on the repository runs in the background, its ev
 });
 
 // ── THE WORKER ROUTES: a fake bucket, a fake GitHub API, the real container service ──
+// (These tests are about pushing, pull requests, undo and the like, not about asking: the owner here has set every tool on
+// the Tools page to Always allow, so no card waits. The Tools page's own starting values, 2026-11-28, are tested in
+// permissions-1128.test.mjs.)
+const ALLOW_ALL = JSON.stringify(Object.fromEntries((await import("../container/coder-toolchoices.mjs")).ALL_ROWS.map((r) => [r.id, "allow"])));
 function fakeBucket() {
   const m = new Map();
-  return { m, async get(k) { return m.has(k) ? { text: async () => m.get(k) } : null; }, async put(k, v) { m.set(k, typeof v === "string" ? v : String(v)); }, async delete(k) { m.delete(k); },
+  return { m, async get(k) { if (!m.has(k) && /^coder\/[^/]+\/tools\.json$/.test(k)) return { text: async () => ALLOW_ALL, json: async () => JSON.parse(ALLOW_ALL) }; return m.has(k) ? { text: async () => m.get(k) } : null; }, async put(k, v) { m.set(k, typeof v === "string" ? v : String(v)); }, async delete(k) { m.delete(k); },
     async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
 }
 const KEY = Buffer.alloc(32, 7).toString("base64");
@@ -674,9 +678,9 @@ test("CD22 on the server: sign-in goes through the Worker; settings, slash comma
   const go = (path, init = {}) => handleCoder(new Request("https://gofarther.dev/api/coder/" + path, { ...init, headers: { "content-type": "application/json" } }), renv, {}, deps);
   const s0 = await (await go("settings")).json();
   // (`mode`: the permission mode new chats start in, 2026-11-09.)
-  assert.deepEqual(s0.pick, { model: "grok-4.7", effort: "low", mode: "auto" });
+  assert.deepEqual(s0.pick, { model: "grok-4.7", effort: "low", mode: "default" });
   assert.equal((await go("settings", { method: "POST", body: JSON.stringify({ model: "grok-4.7", effort: "high", pickV: 2 }) })).status, 200);
-  assert.deepEqual((await (await go("settings")).json()).pick, { model: "grok-4.7", effort: "high", mode: "auto" }, "kept on the account");
+  assert.deepEqual((await (await go("settings")).json()).pick, { model: "grok-4.7", effort: "high", mode: "default" }, "kept on the account");
   assert.equal((await go("command", { method: "POST", body: JSON.stringify({ text: "/new" }) })).status, 404, "no slash commands");
 });
 

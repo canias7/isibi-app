@@ -66,7 +66,7 @@ test("CF3 the page: the first 40 lines, then \"Show all N lines\" opens the rest
   assert.equal(P.cardMore(lines, "p:1", 0), "");
   assert.match(P.cardMore(lines, "p:1", 7), /7 more lines are too long to show here, so this can only be allowed once\./);
   // Options: a whole card keeps "don't ask again"; one with lines left out, or a cut change, only Yes and No.
-  assert.deepEqual(P.permOptions({ tool: "bash", rules: ["Bash(npm test)"], toAuto: true }).map((o) => o[0]), ["yes", "always", "auto", "no"]);
+  assert.deepEqual(P.permOptions({ tool: "bash", rules: ["Bash(npm test)"], toAuto: true }).map((o) => o[0]), ["yes", "always", "no"], "no switch to Auto: one Plan switch, 2026-11-28");
   assert.deepEqual(P.permOptions({ tool: "bash", more: 3, rules: ["Bash(npm test)"], toAuto: true }).map((o) => o[0]), ["yes", "no"]);
   assert.deepEqual(P.permOptions({ tool: "edit", change: { cut: true } }).map((o) => o[0]), ["yes", "no"]);
   assert.match(js, /on\('\[data-card-all\]', 'click'/);

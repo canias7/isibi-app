@@ -79,7 +79,9 @@ test("ND5 Manual: workflow and Coder's own changing tools ask first (Claude Code
 test("ND6 the page's mode menu lists Manual, and Manual's edit card offers the switch to Accept edits", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(js, /\{ id: 'default', name: 'Manual', info: 'Ask before edits and commands', icon: 'manual' \}/);
-  assert.match(js, /if \(e\.toEdits\) o\.push\(\['acceptEdits', 'Yes, allow all edits during this session'\]\)/);
+  // (Gloopy keeps Manual and its switch to Accept edits; Coder's chats have one Plan switch, 2026-11-28.)
+  assert.match(js, /if \(typeof GLOOPY !== 'undefined' && GLOOPY && e\.toEdits\) o\.push\(\['acceptEdits', 'Yes, allow all edits during this session'\]\)/);
+  assert.match(js, /function modeHTML\(\) \{\n    if \(!GLOOPY\) return planSwitchHTML\(\);/);
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(css, /#gfApp \.cd-mode-btn\.is-default\{/);
   assert.match(css, /#gfApp \.cd-filecard-inline\{/);

@@ -1695,3 +1695,11 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-ctxc-compact:hover { background: #f3f1ed; }
 #gfApp .cd-ctxc.is-folded { padding-bottom: 16px; }
 #gfApp .cd-ctx-res { background: #a78bfa; }
+
+/* THE MODE SWITCH under the message box (the owner, 2026-11-28: two named options, Auto and Plan). */
+#gfApp .cd-plan-sw { display: inline-flex; align-items: center; gap: 2px; border: 1px solid #e5e3dd; background: #f6f5f2; border-radius: 9px; padding: 2px; font: 500 12.5px Inter, system-ui, sans-serif; color: #6b7280; cursor: pointer; white-space: nowrap; }
+#gfApp .cd-seg { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 7px; }
+#gfApp .cd-seg svg { flex: none; width: 13px; height: 13px; }
+#gfApp .cd-seg.is-cur { background: #fff; color: #0d1b2a; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+#gfApp .cd-plan-sw.is-on .cd-seg.is-cur { color: #2f5d8a; }
+#gfApp .cd-plan-sw:hover { border-color: #d6d3cc; }

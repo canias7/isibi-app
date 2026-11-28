@@ -2535,7 +2535,14 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
   // in auto mode … starts in default instead"), by Settings or the repository's own settings: Accept edits, Coder's nearest to
   // Claude Code's default mode, for any way into Auto (the start, the owner's pick, a card, an approved plan). A job from
   // GitHub keeps its own way.
-  const offAuto = (m) => (autoOff === true && !github && normMode(m) === "auto" ? "acceptEdits" : normMode(m));
+  // ONE SWITCH, PLAN ON OR OFF (the owner, 2026-11-28; a deliberate difference from Claude Code): a chat is in Plan or not.
+  // Plan off is Coder's "default", where each tool does exactly what the Tools page says (coder-toolchoices.mjs). Auto and
+  // Accept edits are gone from chats: a chat saved in either works with Plan off. Auto's AI checker is not used in chats.
+  // (Gloopy, another agent on this loop with its own tools, keeps its own modes; so does a run with no Tools page choices at
+  // all, which only Coder's own tests and a GitHub job's saved-choices-only rules are: the server gives every chat's rules
+  // the Tools page's values, `toolChoices`, so a chat never reaches Auto or its checker.)
+  const ownModes = (Array.isArray(tools) && !subagent) || !(rules && typeof rules === "object" && rules.toolChoices);
+  const offAuto = (m) => (ownModes ? (autoOff === true && !github && normMode(m) === "auto" ? "acceptEdits" : normMode(m)) : normMode(m) === "plan" ? "plan" : "default");
   let modeHere = github ? "auto" : offAuto(mode);
   const modeNow = () => { if (github) return "auto"; if (modePin) return modePin; try { if (typeof deps.mode === "function") { const m = deps.mode(); if (MODES.includes(m)) modeHere = offAuto(m); } } catch { /* the last one known */ } return modeHere; };
   const setMode = (m, by) => { modePin = ""; modeHere = offAuto(m); try { if (typeof deps.setMode === "function") deps.setMode(modeHere); } catch { /* told in the record */ } emit({ type: "mode", mode: modeHere, by }); };
@@ -2546,14 +2553,14 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
   // chat in Plan.
   let startedPlan = false;
   if (startMode === "plan" && !github && !(Array.isArray(messages) && messages.length) && normMode(mode) !== "plan") { startedPlan = true; setMode("plan", "settings"); emit({ type: "note", text: "This repository's settings (.claude/settings.json, defaultMode) start chats in Plan mode." }); }
-  if (autoOff === true && !github && !startedPlan && normMode(mode) === "auto") { setMode("acceptEdits", "autoOff"); emit({ type: "note", text: "Auto mode is turned off, so this chat works in Accept edits." }); }
+  if (ownModes && autoOff === true && !github && !startedPlan && normMode(mode) === "auto") { setMode("acceptEdits", "autoOff"); emit({ type: "note", text: "Auto mode is turned off, so this chat works in Accept edits." }); }
   const ownRules = { allow: [], ask: [], deny: [] };
   // (A skill's allowed-tools and disallowed-tools, for this turn: Claude Code's "The grant clears when you send your next
   // message"; each message of the owner's is a turn of its own here. 2026-11-28.)
   const turnGrants = [], turnDenies = [];
   for (const k of ["allow", "ask", "deny"]) for (const r of Array.isArray(rules && rules[k]) ? rules[k].slice(0, 200) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && parseRule(r)) ownRules[k].push(r);
   // (Which settings each deny and ask rule came from, the owner's or the repository's, for a `!` file rule: rulesSources.)
-  ownRules.sources = rulesSources(rules);
+  ownRules.sources = rulesSources(rules); ownRules.toolChoices = rules && rules.toolChoices ? rules.toolChoices : null;
   // THE TOOLS PAGE'S CHOICES that Coder's rule reader has no name for (Agent, CronCreate, connector tools ...), and its Ask for
   // Bash and PowerShell, which lets read-only commands through: coder-toolchoices.mjs. (Its other choices are rules above.)
   let picked = toolChoiceSets(rules);
@@ -2624,7 +2631,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
     if (!nr || typeof nr !== "object" || nr === rulesSeen) return;
     rulesSeen = nr;
     for (const k of ["allow", "ask", "deny"]) { ownRules[k] = []; for (const r of Array.isArray(nr[k]) ? nr[k].slice(0, 200) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && parseRule(r)) ownRules[k].push(r); }
-    ownRules.sources = rulesSources(nr);
+    ownRules.sources = rulesSources(nr); ownRules.toolChoices = nr && nr.toolChoices ? nr.toolChoices : null;
     picked = toolChoiceSets(nr);
     for (const r of rulesAdded) if (!ownRules.allow.includes(r)) ownRules.allow.push(r);
     for (const k of ["allow", "ask", "deny"]) for (const r of [...hookSession[k], ...(hookSaved[k] || [])]) if (!ownRules[k].includes(r)) ownRules[k].push(r);
@@ -3692,7 +3699,8 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
   };
   // PLAN'S CHECKER (Claude Code: in plan mode the classifier reviews commands when "Auto mode available and the
   // useAutoModeDuringPlan setting on"; with auto mode turned off it is not available, Bash docs pass 8). Never from GitHub.
-  const planChecks = !!checker && checkerInPlan !== false && autoOff !== true && !github;
+  // (2026-11-28: no longer used; Plan only looks and plans, and the Tools page decides what asks.)
+  const planChecks = ownModes && !!checker && checkerInPlan !== false && autoOff !== true && !github;
   /** Whether a mode asks the checker about what it would otherwise question (for a mode switched while a check ran). */
   const modeChecks = (m) => m === "auto" || github || (m === "plan" && planChecks);
   // NO VERDICT FROM THE CHECKER (Bash docs pass 8; Claude Code 2.1.322: an action a check declined to judge is "denied once,
@@ -6441,7 +6449,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
           // (`told`: Claude Code's message for a rule's or a hook's ask, or at the limit of blocks, where it differs from the card's
           // line: round 6.)
           const told = rmWhy || ask ? "" : limitCard ? limitCard.told : dec.told || "";
-          const card = { tool: c.ps ? "powershell" : "bash", id: c.id, ...cardLines(command), ...(hostsFor ? { hosts: hostsFor.slice() } : {}), ...(desc ? { desc: scrub(desc) } : {}), why: scrub(String((rmWhy && rmCardReason(rmWhy)) || rmWhy || (ask ? ask.why : limitCard ? limitCard.why : dec.why))).slice(0, 800), ...(!once && suggested ? { rules: suggested } : {}), ...(!once && !limitCard && !c.ps && modeB === "acceptEdits" && autoOff !== true ? { toAuto: true } : {}), ...(told ? { told: scrub(String(told)).slice(0, 800) } : {}), ...(secretCmd ? { secret: true } : {}) };
+          const card = { tool: c.ps ? "powershell" : "bash", id: c.id, ...cardLines(command), ...(hostsFor ? { hosts: hostsFor.slice() } : {}), ...(desc ? { desc: scrub(desc) } : {}), why: scrub(String((rmWhy && rmCardReason(rmWhy)) || rmWhy || (ask ? ask.why : limitCard ? limitCard.why : dec.why))).slice(0, 800), ...(!once && suggested ? { rules: suggested } : {}), ...(ownModes && !once && !limitCard && !c.ps && modeB === "acceptEdits" && autoOff !== true ? { toAuto: true } : {}),  ...(told ? { told: scrub(String(told)).slice(0, 800) } : {}), ...(secretCmd ? { secret: true } : {}) };
           approval = hookAnswer || await askOwner(card, { hooks: !c.rerun });
           const o = answerOutcome(approval);
           if (o === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return stopNow(reply); }
@@ -7872,7 +7880,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
           // card; at the limit of blocks, what Coder is told where no one can answer, and the card's "don't ask again". Round 6.)
           const ccFetch = fetchLimit || fetchSwitched ? fetchDecision(String(args.url || ""), { mode: "acceptEdits", rules: ownRules }) : null;
           const card = fileAsk
-            ? { tool: c.name, id: c.id, path: shownPath, change: changeShown(), why: why && !(manualAsk && ownerAllowed(convo, guarded)) ? (linkTo ? sensitiveWhy(linkTo, targetFor(c.name, args)) : sensitiveWhy(fullFile)) : modeT === "default" ? manualWriteWhy(targetFor(c.name, args)) : planWriteWhy(targetFor(c.name, args)), ...(why && !linkTo && inClaudeDir(guarded) ? { claudeDir: true } : {}), ...(manualAsk ? { toEdits: true } : {}), ...(hookLine || {}) }
+            ? { tool: c.name, id: c.id, path: shownPath, change: changeShown(), why: why && !(manualAsk && ownerAllowed(convo, guarded)) ? (linkTo ? sensitiveWhy(linkTo, targetFor(c.name, args)) : sensitiveWhy(fullFile)) : modeT === "default" ? manualWriteWhy(targetFor(c.name, args)) : planWriteWhy(targetFor(c.name, args)), ...(why && !linkTo && inClaudeDir(guarded) ? { claudeDir: true } : {}), ...(ownModes && manualAsk ? { toEdits: true } : {}), ...(hookLine || {}) }
             : ruleAsk
             ? { tool: c.name, id: c.id, ...(c.name === "web_fetch" ? { url: scrub(String(args.url || "")).slice(0, 500) } : { path: shownPath + readLeads }), ...(editsFile ? { change: changeShown() } : {}), why: fileDec && fileDec.verdict === "ask" ? fileDec.why : "", ...(hookLine || {}), byRule: true }
             : { tool: "web_fetch", id: c.id, url: scrub(String(args.url || "")).slice(0, 500), why: fetchLimit ? fetchLimit.why : fetchSwitched ? ccFetch.why : fetchDec.why, ...((ccFetch ? ccFetch.suggest : fetchDec && fetchDec.suggest) ? { rules: ccFetch ? ccFetch.suggest : fetchDec.suggest } : {}), ...(fetchLimit ? { told: "Coder requested permissions to use WebFetch, but you haven't granted it yet." } : {}) };
@@ -8072,7 +8080,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         };
         // (A hook's approval goes back to the mode Coder entered Plan from in this job, Claude Code's prePlanMode; else to the
         // owner's own start mode.)
-        const back = prePlan === "auto" || prePlan === "acceptEdits" ? prePlan : planExit === "acceptEdits" ? "acceptEdits" : "auto";
+        const back = !ownModes ? "default" : prePlan === "auto" || prePlan === "acceptEdits" ? prePlan : planExit === "acceptEdits" ? "acceptEdits" : "auto";
         // APPROVED BY A HOOK (Claude Code: "If the hook answers ExitPlanMode with "allow" and updatedInput, that tool still runs
         // without a prompt"; plan mode then returns to the mode before it, here the owner's own start mode).
         if (c.hook && c.hook.decision === "allow" && c.hook.updated) {

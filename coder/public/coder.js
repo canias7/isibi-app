@@ -521,7 +521,7 @@
     // (The hooks box keeps what is typed in it until it is saved, while the rest of the dialog is drawn again.)
     let hooksDraft = typeof prefs.hooks === 'string' ? prefs.hooks : '';
     // (And the auto mode rules box; what saving it warned about: a list without "$defaults".)
-    let autoDraft = typeof prefs.autoMode === 'string' ? prefs.autoMode : '', warns = [];
+    let warns = [];
     const save = async (field, value) => {
       const x = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { [field]: value } }) });
       if (x.status === 200 && x.data && x.data.prefs) { Object.assign(prefs, x.data.prefs); note = 'Saved. New messages use it.'; err = ''; warns = Array.isArray(x.data.warnings) ? x.data.warnings : []; S.autoOff = prefs.autoOff === true; S.suggestOff = prefs.suggestOff === true; S.askTimeout = ASK_TIMEOUT_MS[prefs.askTimeout] || 0; if (S.autoOff && S.pick && S.pick.mode === 'auto') S.pick.mode = 'acceptEdits'; }
@@ -549,8 +549,7 @@
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b> (bashEditDiffEnabled)<br>In every mode, the files a command changed show under its step. Off, only in Auto and Bypass permissions.</span></label>' +
         '<label class="cd-set-row"><span><b>Question auto-continue</b><br>An unanswered question card goes on with what you picked after this long away (Claude Code’s askUserQuestionTimeout).</span>' +
           '<select id="cdSetAskTo" aria-label="Question auto-continue timeout">' + [['never', 'Never (default)'], ['60s', '60 seconds'], ['5m', '5 minutes'], ['10m', '10 minutes']].map(([v, l]) => opt(v, l, (prefs.askTimeout || 'never') === v)).join('') + '</select></label>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetAutoOff"' + (prefs.autoOff ? ' checked' : '') + '><span><b>Turn off Auto mode</b><br>Chats start in Accept edits, and Auto isn’t offered.</span></label>' +
-        // ADVANCED, FOLDED (the owner, 2026-11-15, Settings "ewwwww"): hooks and Auto mode rules are written as code, so they
+        // ADVANCED, FOLDED (the owner, 2026-11-15, Settings "ewwwww"): hooks are written as code, so they
         // sit closed under Advanced; the rest is plain.
         '<details class="cd-set-adv" id="cdSetAdv"' + (advOpen ? ' open' : '') + '><summary>Advanced</summary>' +
         // HOOKS (the owner, 2026-11-10: "yea do all 4"): their own, as in Claude Code's settings.
@@ -558,11 +557,6 @@
         '<div class="cd-set-hint">Your own checks that run at points in Coder’s work, written as in Claude Code’s settings: <code>PreToolUse</code>, <code>PostToolUse</code>, <code>UserPromptSubmit</code>, <code>Stop</code>, <code>SessionStart</code>, <code>FileChanged</code> and more. A <code>command</code> hook runs on Coder’s machine like its commands, with the details on stdin; an <code>http</code> hook posts them to a web address; a <code>prompt</code> or <code>agent</code> hook asks Coder’s model (Grok, low effort). <code>"async": true</code> runs one in the background. The repository’s own hooks in <code>.claude/settings.json</code> run too (not in a chat with several repositories, as in Claude Code’s cloud); <code>"disableAllHooks": true</code> turns them all off.</div>' +
         '<textarea id="cdSetHooks" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Your hooks (JSON)" placeholder="' + esc('{ "hooks": { "PostToolUse": [ { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "npx prettier --write \"$(jq -r .tool_input.file_path)\"" } ] } ] } }') + '">' + esc(hooksDraft) + '</textarea>' +
         '<div class="cd-sure-row cd-set-hooks-row"><button type="button" class="cd-notify-done" id="cdSetHooksSave">Save hooks</button></div>' +
-        // AUTO MODE'S CHECKER (Claude Code's autoMode block, from your own settings only).
-        '<div class="cd-set-head">Auto mode rules</div>' +
-        '<div class="cd-set-hint">What the checker in Auto mode goes by, as in Claude Code’s <code>autoMode</code>: <code>environment</code> (your trusted repos, domains and services), <code>allow</code> (exceptions to blocks), <code>soft_deny</code> (blocked unless you ask for it) and <code>hard_deny</code> (always blocked), each a list of plain sentences. Put <code>"$defaults"</code> in a list to keep the built-in entries; a list without it replaces them. <code>"classifyAllShell": true</code> sends every command to the checker, whatever your allow rules.</div>' +
-        '<textarea id="cdSetAuto" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Auto mode rules (JSON)" placeholder="' + esc('{ "environment": [ "$defaults", "Trusted internal domains: *.corp.example.com" ], "soft_deny": [ "$defaults", "Never change the billing tables" ] }') + '">' + esc(autoDraft) + '</textarea>' +
-        '<div class="cd-sure-row cd-set-hooks-row"><button type="button" class="cd-notify-done" id="cdSetAutoSave">Save auto mode rules</button></div>' +
         '</details>' +
         (warns.length ? warns.map((w) => '<p class="cd-rules-warn">⚠ ' + esc(w) + '</p>').join('') : '') +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '') +
@@ -577,12 +571,9 @@
       $('cdSetHooks').oninput = (e) => { hooksDraft = e.currentTarget.value; };
       $('cdSetHooksSave').onclick = () => save('hooks', hooksDraft);
       $('cdSetDeny').onchange = (e) => save('denyInstead', e.currentTarget.checked);
-      $('cdSetAutoOff').onchange = (e) => save('autoOff', e.currentTarget.checked);
       $('cdSetSuggest').onchange = (e) => save('suggestOff', !e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
-      $('cdSetAuto').oninput = (e) => { autoDraft = e.currentTarget.value; };
-      $('cdSetAutoSave').onclick = () => save('autoMode', autoDraft);
     };
     paint();
     box.querySelector('#cdSetBg').focus();
@@ -697,12 +688,10 @@
       return '<div class="cd-tl-row" data-ghtool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) +
           '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(t.name) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(t.tip) + '</span></span></b>' +
           '<code class="cx-ghcode">github · ' + esc(t.tool) + '</code></div>' +
-        '<label class="cd-tl-pick is-' + now + '">' + (v ? '' : '<span class="cd-tl-def">(default)</span>') +
+        '<label class="cd-tl-pick is-' + now + '">' +
           '<select aria-label="' + esc(t.name) + '"' + (gh.busy === t.id ? ' disabled' : '') + '>' +
-            // (A row never changed shows what its default really does, in plain words: t.defText. 2026-11-28.)
-            (v ? '' : '<option value="" selected>' + esc(t.defText || GH_NAMES[t.def]) + '</option>') +
-            ['ask', 'allow', 'deny'].map((k) => '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + GH_NAMES[k] + '</option>').join('') +
-            (v ? '<option value="default">Reset to default (' + esc(t.defText || GH_NAMES[t.def]) + ')</option>' : '') +
+            // (Every row shows plainly what it does, with no "(default)" label: the owner, 2026-11-28.)
+            ['ask', 'allow', 'deny'].map((k) => '<option value="' + k + '"' + (k === now ? ' selected' : '') + '>' + GH_NAMES[k] + '</option>').join('') +
           '</select></label></div>';
     };
     const ghView = () => '<div class="cx-top"><button type="button" class="cx-backb" data-act="back">' + CX_ICON.back + 'Your connectors</button><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
@@ -4929,6 +4918,12 @@
   const modeList = () => MODE_LIST.filter((x) => !(S.autoOff && x.id === 'auto'));
   /** The chat's mode as it is now: a card's switch in the running job (Auto, an approved plan) counts until the job saves it. */
   function chatMode() {
+    const m0 = chatMode0();
+    // (ONE SWITCH, PLAN ON OR OFF, the owner, 2026-11-28, a deliberate difference from Claude Code: a Coder chat in Auto,
+    // Accept edits or Manual works with Plan off.)
+    return GLOOPY ? m0 : m0 === 'plan' ? 'plan' : 'default';
+  }
+  function chatMode0() {
     const p = S.project || {};
     let m = MODE_LIST.some((x) => x.id === p.mode) ? p.mode : 'auto';
     // (And Plan when Coder entered it, its enter_plan_mode: Claude Code's EnterPlanMode puts the session in Plan as the mode
@@ -4937,7 +4932,17 @@
     if (sw && MODE_LIST.some((x) => x.id === sw.mode) && Number(sw.at || 0) > Number(p.modeAt || 0)) m = sw.mode;
     return S.autoOff && m === 'auto' ? 'acceptEdits' : m;
   }
+  /** The Plan switch under Coder's message box. */
+  // (Two named options, the owner, 2026-11-28: "Auto" is Plan off, each tool as the Tools page says, never the old AI
+  // checker; "Plan" looks and plans only until the plan is approved.)
+  const PLAN_TIP = 'Auto: each tool does what your Tools page says (Ask, Always allow or Never). Plan: Coder only looks and makes a plan; nothing changes until you approve it. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
+  function planSwitchHTML() {
+    const on = chatMode() === 'plan';
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" aria-label="Mode: Auto or Plan" title="' + esc(PLAN_TIP) + '">' +
+      '<span class="cd-seg' + (on ? '' : ' is-cur') + '">Auto</span><span class="cd-seg' + (on ? ' is-cur' : '') + '">' + ICON.plan + 'Plan</span></button></div>';
+  }
   function modeHTML() {
+    if (!GLOOPY) return planSwitchHTML();
     const cur = MODE_LIST.find((x) => x.id === chatMode()) || MODE_LIST[0];
     return '<div class="cd-mode-wrap">' +
       '<button type="button" class="cd-mode-btn is-' + cur.id + '" id="cdMode" aria-haspopup="menu" aria-expanded="' + (S.modeMenu ? 'true' : 'false') + '" title="Mode (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M)">' + ICON[cur.icon] + '<span>' + esc(cur.name) + '</span>' + ICON.chev + '</button>' +
@@ -4950,7 +4955,7 @@
   }
   async function setChatMode(m) {
     S.modeMenu = false;
-    if (!S.project || !modeList().some((x) => x.id === m) || m === chatMode()) return draw();
+    if (!S.project || !(GLOOPY ? modeList().some((x) => x.id === m) : m === 'plan' || m === 'default') || m === chatMode()) return draw();
     const was = { mode: S.project.mode, modeAt: S.project.modeAt };
     S.project = { ...S.project, mode: m, modeAt: Date.now() }; // shown at once
     // (Kept over the chat's looks until the server has it: a look answered meanwhile carried the old mode, and the menu
@@ -4987,7 +4992,8 @@
     if (e.tool === 'plan' && e.withheld) return [['no', 'No, keep planning']];
     // (The Accept edits choice in Claude Code's own words, "Yes, auto-accept edits": its program's label for that mode on the plan
     // card, and its docs' when auto mode isn't available. Audit M-b-38, "Go Claude Code way", 2026-11-22.)
-    if (e.tool === 'plan') return [['auto', 'Yes, and use auto mode'], ['acceptEdits', 'Yes, auto-accept edits'], ['no', 'No, keep planning']].filter(([c]) => !(S.autoOff && c === 'auto'));
+    // (One switch, 2026-11-28: approving the plan turns Plan off; then the Tools page decides each tool.)
+    if (e.tool === 'plan') return (typeof GLOOPY !== 'undefined' && GLOOPY) ? [['auto', 'Yes, and use auto mode'], ['acceptEdits', 'Yes, auto-accept edits'], ['no', 'No, keep planning']].filter(([c]) => !(S.autoOff && c === 'auto')) : [['acceptEdits', 'Yes, approve the plan'], ['no', 'No, keep planning']];
     const o = [['yes', 'Yes']];
     // (Not everything could be shown: only a one-time Yes, as Claude Code withholds "don't ask again" then.)
     // (A command holding a secret-looking value: only a one-time Yes, as Claude Code, and never the secret in an option's
@@ -4997,9 +5003,9 @@
     if (Array.isArray(e.rules) && e.rules.length) o.push(['always', 'Yes, and don\'t ask again for ' + e.rules.map((r) => '<code>' + esc(ruleShown(r)) + '</code>').join(' and ')]);
     // (Claude Code's option on a card for its .claude folder: "Yes, and allow Claude to edit its own settings for this session".)
     if (e.claudeDir === true) o.push(['claudeDir', 'Yes, and allow Coder to edit its own settings for this session']);
-    if (e.toAuto && !S.autoOff) o.push(['auto', 'Yes, and switch to auto mode']);
-    // (Manual's edit card, Claude Code's "Yes, allow all edits during this session": the chat switches to Accept edits.)
-    if (e.toEdits) o.push(['acceptEdits', 'Yes, allow all edits during this session']);
+    // (Gloopy keeps its own modes; Coder's chats have one Plan switch, 2026-11-28.)
+    if (typeof GLOOPY !== 'undefined' && GLOOPY && e.toAuto && !S.autoOff) o.push(['auto', 'Yes, and switch to auto mode']);
+    if (typeof GLOOPY !== 'undefined' && GLOOPY && e.toEdits) o.push(['acceptEdits', 'Yes, allow all edits during this session']);
     o.push(['no', e.tool === 'web_fetch' ? 'No, and tell Coder what to do differently' : 'No']);
     return o;
   }
@@ -5480,20 +5486,17 @@
       return '<div class="cd-tl-row" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) +
           '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(t.name) + '" data-tip="' + esc(t.id) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(t.tip) + '</span></span></b>' +
           '<small>' + esc(t.line) + '</small>' + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + '</div>' +
-        '<label class="cd-tl-pick is-' + now + '">' + (v ? '' : '<span class="cd-tl-def">(default)</span>') +
+        '<label class="cd-tl-pick is-' + now + '">' +
           '<select aria-label="' + esc(t.name) + '"' + (busy === t.id ? ' disabled' : '') + '>' +
-            // (A row never changed shows what its default really does, in plain words, such as Bash's "Reads run, others ask":
-            // t.defText, container/coder-toolchoices.mjs. The owner, 2026-11-28: "(default) Ask" showed and `pwd && ls` ran.)
-            (v ? '' : '<option value="" selected>' + esc(t.defText || NAMES[t.def]) + '</option>') +
-            ['ask', 'allow', 'deny'].map((k) => '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + NAMES[k] + '</option>').join('') +
-            (v ? '<option value="default">Reset to default (' + esc(t.defText || NAMES[t.def]) + ')</option>' : '') +
+            // (Every row shows plainly what it does, with no "(default)" label: the owner, 2026-11-28.)
+            ['ask', 'allow', 'deny'].map((k) => '<option value="' + k + '"' + (k === now ? ' selected' : '') + '>' + NAMES[k] + '</option>').join('') +
           '</select></label></div>';
     };
     const paint = () => {
       const keep = box.scrollTop;
       box.innerHTML = '<button type="button" class="cd-tl-x" data-close aria-label="Close">&times;</button>' +
         '<div class="cd-sure-title">Tools</div>' +
-        '<div class="cd-sure-text">For each tool: Ask asks you before every use, Always allow runs it with no card, Never means Coder can\'t use it. Your rules and the repository\'s rules come first. Plan mode still asks before any change, and in Auto mode Coder\'s safety checker still checks commands.</div>' +
+        '<div class="cd-sure-text">This page decides what Coder asks about. Ask: Coder asks you before every use, even one that only looks. Always allow: it runs with no card. Never: Coder can\'t use it. In Auto, each tool does what this page says. In Plan, Coder only looks and plans, and nothing that changes things runs until you approve the plan. Your written rules and the repository\'s rules come first, and Coder\'s safety checks (protected files, risky deletes, secrets) always ask.</div>' +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
         groups.map((g) => { const list = rows.filter((t) => t.group === g); return list.length ? '<div class="cd-tl-sec">' + esc(g) + '</div><div class="cd-tl-card">' + list.map(rowHTML).join('') + '</div>' : ''; }).join('') +
         '<div class="cd-sure-row"><button type="button" class="cd-sure-yes" data-close>Done</button></div>';
@@ -6648,6 +6651,7 @@
     on('#cdCtxCompact', 'click', () => { S.ctxOpen = false; send('/compact'); });
     on('.cd-modes', 'click', (e) => e.stopPropagation());
     on('[data-mode]', 'click', (e) => setChatMode(e.currentTarget.dataset.mode));
+    on('#cdPlanSw', 'click', () => setChatMode(chatMode() === 'plan' ? 'default' : 'plan'));
     on('[data-rules-open]', 'click', () => showRules());
     on('[data-perm-choice]', 'click', (e) => answerPerm(e.currentTarget.dataset.permPid, e.currentTarget.dataset.permChoice));
     on('[data-perm-note]', 'input', (e) => { S.permNotes = { ...(S.permNotes || {}), [e.currentTarget.dataset.permNote]: e.currentTarget.value }; });
@@ -6744,11 +6748,8 @@
         S.modeKeys = true;
         document.addEventListener('keydown', (e) => {
           if (S.phase !== 'chat' || !S.project || !S.root || !S.root.isConnected) return;
-          if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'M' || e.key === 'm')) { e.preventDefault(); S.modeMenu = !S.modeMenu; return draw(); }
-          if (!S.modeMenu) return;
-          if (e.key === 'Escape') { S.modeMenu = false; return draw(); }
-          const k = Number(e.key);
-          if (k >= 1 && k <= modeList().length && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); setChatMode(modeList()[k - 1].id); }
+          // (One switch, 2026-11-28: Cmd/Ctrl+Shift+M turns Plan on or off; the old 1-4 keys are gone.)
+          if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'M' || e.key === 'm')) { e.preventDefault(); setChatMode(chatMode() === 'plan' ? 'default' : 'plan'); }
         });
       }
       // THE WAITING APPROVAL CARD'S KEYS FROM ANYWHERE ON THE PAGE (live, 2026-11-25: after sending, focus stayed in the box and

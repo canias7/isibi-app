@@ -145,6 +145,7 @@ test("GM5 in a real browser: Coder's tab keeps its chips, Gloopy's has neither; 
     "GET /api/coder/projects/g1": { project: { id: "g1", title: "Gloopy", agent: "gloopy", status: "done", turn: 1, at: now }, events: [{ type: "user", text: "Hi", at: now - 9000 }, { type: "done", text: "Hello.", at: now - 8000 }], queue: [] },
     "GET /api/coder/connectors": { ok: true, connectors: [], catalog: [], callback: "", later: [] },
     "GET /api/coder/settings": { prefs: {} },
+    "POST /api/coder/projects/c1/mode": { project: { ...project, mode: "plan", modeAt: Date.now() + 60000 } },
     "GET /api/coder/push/settings": { decides: true, actions: true, devices: 0 },
   };
   const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
@@ -169,11 +170,11 @@ test("GM5 in a real browser: Coder's tab keeps its chips, Gloopy's has neither; 
     const menu = async (id) => { await page.click("#gfGear"); await page.click("#" + id); await page.waitForTimeout(700); };
     await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#gfApp #cdIn", { timeout: 15000 });
-    assert.equal(await shown("#gfApp #cdMode"), 1, "Coder's mode chip");
+    assert.equal(await shown("#gfApp #cdPlanSw"), 1, "Coder's Plan switch");
     assert.equal(await shown("#gfApp #cdConnChip"), 1, "Coder's connectors chip");
     await page.click('.gf-tab[data-agent="gloopy"]');
     await page.waitForSelector("#gfGloopyApp #cdIn", { timeout: 15000 });
-    assert.equal(await shown("#gfGloopyApp #cdMode"), 0, "no mode chip in Gloopy's chat");
+    assert.equal(await shown("#gfGloopyApp #cdPlanSw"), 0, "no mode chip in Gloopy's chat");
     assert.equal(await shown("#gfGloopyApp #cdConnChip"), 0, "no connectors chip in Gloopy's chat");
     assert.equal(await page.getAttribute("#gfGloopyApp #cdIn", "placeholder"), "Ask Gloopy anything");
     for (const tab of ["gloopy", "coder"]) {
@@ -194,11 +195,11 @@ test("GM5 in a real browser: Coder's tab keeps its chips, Gloopy's has neither; 
       assert.match(await page.locator(".cd-sure").innerText(), new RegExp("Like Claude Code’s: " + (tab === "gloopy" ? "Gloopy" : "Coder") + " tells you"));
       await closeAll();
     }
-    // The mode menu's keys open Coder's menu once.
+    // Ctrl+Shift+M flips Coder's Plan switch once (one switch, 2026-11-28).
     await page.focus("#gfApp #cdIn");
     await page.keyboard.press("Control+Shift+M");
     await page.waitForTimeout(300);
-    assert.equal(await shown(".cd-modes"), 1);
+    assert.equal(await page.evaluate(() => document.querySelectorAll('#cdPlanSw[aria-checked="true"]').length), 1);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

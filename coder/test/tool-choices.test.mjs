@@ -37,7 +37,7 @@ test("TC3 a choice becomes the right rule; nothing chosen changes nothing", () =
   assert.deepEqual(m.ask, ["Read"]);
   assert.deepEqual(m.deny, ["Edit", "PowerShell", "WebFetch"]);
   // Names Coder's rule reader has no rule for, and Bash's Ask (checked for every command on the machine), go to the machine by name.
-  assert.deepEqual(m.toolChoices, { allow: [], ask: ["Bash", "CronCreate", "mcp__*"], deny: ["Agent"], aside: [] });
+  assert.deepEqual(m.toolChoices, { allow: [], ask: ["Bash", "CronCreate", "mcp__*"], deny: ["Agent"], aside: [], ruled: ["Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "Read", "Edit", "PowerShell", "WebFetch"] });
   for (const k of ["allow", "ask", "deny"]) for (const r of m[k]) assert.ok(parseRule(r), r);
   // EndConversation: Claude Code's, it can't be denied while other tools remain.
   assert.ok(!m.deny.includes("EndConversation") && !m.toolChoices.deny.includes("EndConversation"));
@@ -141,5 +141,5 @@ test("TC8 the Worker keeps the choices per owner (coder/<uid>/tools.json): GET t
   r = await go("POST", { id: "bash", value: "default" });
   assert.deepEqual((await r.json()).choices, {});
   // The turn sends them with the rules, as toolsPage (read by server.mjs withRepoRules).
-  assert.match(readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8"), / : 0, toolsPage: await toolChoicesOf\(bucket, uid\), /);
+  assert.match(readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8"), / : 0, toolsPage: await toolsPageFor\(bucket, uid, body\.fromGithub === true\), /);
 });

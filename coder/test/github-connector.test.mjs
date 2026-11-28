@@ -20,7 +20,7 @@ test("GH1 the connector's 7 rows: the real tool names, defaults as before, no Gi
   assert.deepEqual(GITHUB_ROWS.map((r) => r.tool), ["push_branch", "pull_request", "pr_read", "pr_comments", "reply_review", "auto_fix", "review"]);
   const src = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   for (const n of GITHUB_CONNECTOR_TOOLS) assert.ok(src.includes('name: "' + n + '"') || src.includes('fn("' + n + '"'), "a real tool: " + n);
-  assert.deepEqual(Object.fromEntries(GITHUB_ROWS.map((r) => [r.tool, r.def])), { push_branch: "allow", pull_request: "allow", pr_read: "allow", pr_comments: "allow", reply_review: "allow", auto_fix: "ask", review: "allow" });
+  assert.deepEqual(Object.fromEntries(GITHUB_ROWS.map((r) => [r.tool, r.def])), { push_branch: "ask", pull_request: "ask", pr_read: "allow", pr_comments: "ask", reply_review: "ask", auto_fix: "ask", review: "allow" }, "starting values, 2026-11-28: looking allows, changing asks");
   assert.deepEqual(GITHUB_ROWS.find((r) => r.tool === "pull_request").rules, ["pull_request", "pr_update"]);
   for (const r of GITHUB_ROWS) { assert.ok(r.tip.length > 20 && r.name, r.id); assert.doesNotMatch(r.tip + r.line + r.name, /\p{Extended_Pictographic}/u); }
   assert.ok(!TOOL_CHOICE_GROUPS.includes("GitHub"));
@@ -160,31 +160,28 @@ test("GH5 page: the GitHub row (Built in, Connected as ana), its panel, a choice
     const rows = page.locator(".cx-ghtools .cd-tl-row");
     assert.equal(await rows.count(), 7);
     assert.deepEqual(await page.$$eval(".cx-ghcode", (x) => x.map((y) => y.textContent)), ["github · push_branch", "github · pull_request", "github · pr_read", "github · pr_comments", "github · reply_review", "github · auto_fix", "github · review"]);
-    assert.equal(await page.locator(".cx-ghtools .cd-tl-def").count(), 6, "the old Auto-fix choice moved here: not a default");
+    assert.equal(await page.locator(".cx-ghtools .cd-tl-def").count(), 0, "no (default) label: every row shows plainly what it does, 2026-11-28");
     assert.equal(await page.$eval('[data-ghtool="github:auto_fix"] select', (s) => s.options[s.selectedIndex].text), "Never");
-    assert.equal(await page.$eval('[data-ghtool="github:push_branch"] select', (s) => s.options[s.selectedIndex].text), "Always allow");
+    assert.equal(await page.$eval('[data-ghtool="github:push_branch"] select', (s) => s.options[s.selectedIndex].text), "Ask");
+    assert.equal(await page.$eval('[data-ghtool="github:pr_read"] select', (s) => s.options[s.selectedIndex].text), "Always allow");
     // The "!" explains the tool on hover.
     await page.hover('[data-ghtool="github:pr_read"] .cd-ti');
     assert.ok(await page.isVisible('[data-ghtool="github:pr_read"] .cd-ti-tip'));
     await page.mouse.move(5, 5);
     assert.ok(await page.isVisible('.cx-ghpanel [data-act="ghoff"]'), "Disconnect");
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "2-github-panel.png"), fullPage: true });
-    // Saving a choice: Ask for push_branch.
-    await page.selectOption('[data-ghtool="github:push_branch"] select', "ask");
-    await page.waitForFunction(() => document.querySelector('[data-ghtool="github:push_branch"] .cd-tl-pick.is-ask'));
-    assert.deepEqual(store.posts.at(-1), { id: "github:push_branch", value: "ask" });
-    assert.equal(store.choices["github:push_branch"], "ask");
-    assert.equal(await page.locator('[data-ghtool="github:push_branch"] .cd-tl-def').count(), 0);
+    // Saving a choice: Always allow for push_branch.
+    await page.selectOption('[data-ghtool="github:push_branch"] select', "allow");
+    await page.waitForFunction(() => document.querySelector('[data-ghtool="github:push_branch"] .cd-tl-pick.is-allow'));
+    assert.deepEqual(store.posts.at(-1), { id: "github:push_branch", value: "allow" });
+    assert.equal(store.choices["github:push_branch"], "allow");
     // After a reload, still there.
     await go();
     await openConnectors(page);
     await page.click('.cx-row[data-row="github"]');
     await page.waitForSelector(".cx-ghtools .cd-tl-row");
-    assert.equal(await page.$eval('[data-ghtool="github:push_branch"] select', (s) => s.options[s.selectedIndex].text), "Ask");
-    // Reset to default.
-    await page.selectOption('[data-ghtool="github:push_branch"] select', "default");
-    await page.waitForFunction(() => document.querySelector('[data-ghtool="github:push_branch"] .cd-tl-def'));
-    assert.equal(store.choices["github:push_branch"], undefined);
+    assert.equal(await page.$eval('[data-ghtool="github:push_branch"] select', (s) => s.options[s.selectedIndex].text), "Always allow");
+    assert.equal(await page.$('[data-ghtool="github:push_branch"] option[value="default"]'), null, "no Reset: three plain choices");
     // Disconnect: through GitHub's own sign-in flow, which asks first.
     await page.click('.cx-ghpanel [data-act="ghoff"]');
     await page.waitForSelector(".cd-sure-box");

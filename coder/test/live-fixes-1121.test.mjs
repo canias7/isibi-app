@@ -113,11 +113,12 @@ test("LF-C1 the page's message carries the mode it shows; the Worker starts the 
   await c.meta({ mode: "auto" });
   await c.put("messages.json", []);
   await c.put("events.json", []);
-  const r = await c.send("message", { text: "run ls", mode: "acceptEdits", mid: "m1lf21c" });
+  const r = await c.send("message", { text: "run ls", mode: "plan", mid: "m1lf21c" });
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.equal(turns[0].mode, "acceptEdits");
-  assert.equal(c.read("meta.json").mode, "acceptEdits");
-  assert.equal(r.data.project.mode, "acceptEdits", "the chip stays");
+  // (One switch, 2026-11-28: Plan on or off.)
+  assert.equal(turns[0].mode, "plan");
+  assert.equal(c.read("meta.json").mode, "plan");
+  assert.equal(r.data.project.mode, "plan", "the switch stays");
 });
 
 // ── D ─────────────────────────────────────────────────────────────────────────

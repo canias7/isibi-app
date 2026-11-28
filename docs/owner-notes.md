@@ -5,6 +5,31 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-28: New permission design: the Tools page decides, and one switch, Auto or Plan
+
+Your choice, and on purpose different from Claude Code (which has Auto, Accept edits, Plan and Manual).
+- **The Tools page (More → Tools) is the only ask/allow setting.** Every tool shows plainly Ask, Always allow or Never.
+  No more "(default)" label. Tools that only look start at **Always allow**: Read, Grep, Glob, LSP, WebFetch, WebSearch,
+  TaskStop, SendMessage, SendUserFile, PushNotification, Connector files, Skill, Projects, AskUserQuestion, Task list,
+  Plan mode, ReportFindings, SendFeedback, and GitHub's Read pull request and Review. Tools that change or run things start
+  at **Ask**: Write, Edit, NotebookEdit, Bash, PowerShell, Monitor, Browser, Agent, Workflow, CronCreate, ScheduleWakeup,
+  RemoteTrigger, Artifact, EnterWorktree, ExitWorktree, Connector tools, Install plugin, Save skill, Undo, and GitHub's
+  Push branch, Create or update pull request, Post review comments, Reply to a review comment and Auto-fix.
+  EndConversation stays Never. Anything you already picked stays as you picked it.
+- **Under the message box there is now one switch with two options: Auto and Plan.** The old menu (Auto, Accept edits,
+  Plan, Manual) is gone. The new Auto is not the old Auto: it never uses the old AI checker. Chats that were in Auto,
+  Accept edits or Manual are now in Auto. Ctrl/Cmd+Shift+M switches between them (the 1-4 keys are gone).
+- **Auto:** each tool does exactly what the Tools page says. Ask shows a card every time, even for `ls`. Each row
+  decides for its own tool only: Edit on Ask does not make Write or a Bash command that writes a file ask.
+- **Plan:** Coder only looks and plans. Nothing that changes things runs until you approve the plan. A looking tool set
+  to Ask still asks; Never still refuses. The plan card now has one "Yes, approve the plan" button.
+- Your written rules, the Permission rules page and the repository's .claude/settings.json still come first. The hard
+  safety checks (protected files, risky deletes, the sandbox, secrets, writes outside the working folders) still ask as
+  before. Helpers follow the same choices and the same Auto/Plan switch.
+- Auto's AI checker is no longer used in chats (you OK'd that). "Turn off Auto mode" and "Auto mode rules" left Settings.
+  Jobs started from GitHub (auto-fix, where no one can answer a card) keep working as before.
+Screenshots: docs/screens/perm-1128-tools.jpg, docs/screens/perm-1128-switch.jpg. Tests: coder/test/permissions-1128.test.mjs.
+
 ## 2026-11-28: The Tools page now tells the truth
 
 You saw Bash marked "(default) Ask", yet `pwd && ls` ran with no card. Every tool was checked in all four modes

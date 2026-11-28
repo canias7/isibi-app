@@ -40,8 +40,8 @@ test("CD380 Settings, part 1: the longest a background command may run (2 hours 
   x = await go(b, { method: "POST", body: JSON.stringify({ prefs: { endDetached: false, diskWarnGib: 0 } }) });
   assert.deepEqual(x.data.prefs, { bgHours: 8, endDetached: false, diskWarnGib: 0, memWarnGib: 0, hooks: "", autoMode: "", denyInstead: false, autoOff: false, suggestOff: false, bashEditDiffEnabled: false, askTimeout: "never" });
   const saved = JSON.parse(b.m.get(KEY));
-  assert.deepEqual([saved.model, saved.effort, saved.pickV, saved.mode, saved.bgHours, saved.endDetached, saved.diskWarnGib], ["grok-4.7", "medium", 2, "acceptEdits", 8, false, 0]);
-  assert.deepEqual((await go(b)).data.pick, { model: "grok-4.7", effort: "medium", mode: "acceptEdits" });
+  assert.deepEqual([saved.model, saved.effort, saved.pickV, saved.mode, saved.bgHours, saved.endDetached, saved.diskWarnGib], ["grok-4.7", "medium", 2, "default", 8, false, 0]);
+  assert.deepEqual((await go(b)).data.pick, { model: "grok-4.7", effort: "medium", mode: "default" });
   // The effort picker's own save keeps the settings.
   await go(b, { method: "POST", body: JSON.stringify({ model: "grok-4.7", effort: "high", pickV: 2 }) });
   assert.deepEqual((await go(b)).data.prefs, { bgHours: 8, endDetached: false, diskWarnGib: 0, memWarnGib: 0, hooks: "", autoMode: "", denyInstead: false, autoOff: false, suggestOff: false, bashEditDiffEnabled: false, askTimeout: "never" });

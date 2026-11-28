@@ -128,8 +128,8 @@ test("CD386d the Worker keeps them: the auto mode rules and refusing instead of 
   assert.deepEqual((await R.rulesOf(bucket, "u1", "ana/shop")).dirs, ["/data/notes"]);
   // The page: the Settings sections, the rules dialog's working folders.
   const page = read("public/coder.js");
-  assert.match(page, /'<div class="cd-set-head">Auto mode rules<\/div>'/);
-  assert.match(page, /\$\('cdSetAutoSave'\)\.onclick = \(\) => save\('autoMode', autoDraft\);/);
+  // (Auto mode rules left Settings with Auto itself: the owner's one Plan switch, 2026-11-28.)
+  assert.doesNotMatch(page, /Auto mode rules|cdSetAutoSave|cdSetAutoOff/);
   assert.match(page, /\$\('cdSetDeny'\)\.onchange = \(e\) => save\('denyInstead', e\.currentTarget\.checked\);/);
   assert.match(page, /\['dirs', 'Working folders', /);
 });

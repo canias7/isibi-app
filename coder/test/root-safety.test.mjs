@@ -267,13 +267,15 @@ test("CD90c what a save leaves out is said in the chat: the Worker adds it to it
   const { remote, bare } = await seedRemote();
   const root = await tmp("coder-rs-wroot-");
   const steps = [
-    { message: { role: "assistant", content: "", tool_calls: [{ id: "c1", type: "function", function: { name: "bash", arguments: JSON.stringify({ command: "mkdir -p vendor/lib && cd vendor/lib && git init -q && echo x > a.txt && git add a.txt && git -c user.name=a -c user.email=a@b commit -qm x && cd ../.. && echo hi > b.txt" }) } }] } },
+    { message: { role: "assistant", content: "", tool_calls: [{ id: "c1", type: "function", function: { name: "bash", arguments: JSON.stringify({ command: "git init -q vendor/lib && echo x > vendor/lib/a.txt && git -C vendor/lib add a.txt && git -C vendor/lib -c user.name=a -c user.email=a@b commit -qm x && echo hi > b.txt" }) } }] } },
     { message: { role: "assistant", content: "Vendored the library and added b.txt." } },
   ];
   let i = 0;
   const { base, close } = await serve(createApp({ root, remote, gitRoot: await tmp("coder-rs-wgit-"), memRoot: await tmp("coder-rs-wmem-"), bgRoot: await tmp("coder-rs-wbg-"), send: async () => steps[Math.min(i++, steps.length - 1)] }));
   try {
     const bucket = new Map();
+    // (About what a save leaves out, not about asking: this owner's Tools page allows Bash. 2026-11-28 starting values ask.)
+    bucket.set("coder/user-1234567890abcdef/tools.json", JSON.stringify({ bash: "allow" }));
     const store = { async get(k) { return bucket.has(k) ? { text: async () => bucket.get(k) } : null; }, async put(k, v) { bucket.set(k, String(v)); }, async delete(k) { bucket.delete(k); },
       async list({ prefix = "" } = {}) { return { objects: [...bucket.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
     const env = { CODER_ON: "on", CODER_USERS: "me@x.y", GITHUB_APP_CLIENT_ID: "Iv1.abc", GITHUB_APP_CLIENT_SECRET: "shh", GITHUB_APP_SLUG: "gofarther-coder", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_PUBLIC_URL: "https://coder.gofarther.dev", APP_ORIGIN: "https://gofarther.dev", CODER_BUCKET: store };

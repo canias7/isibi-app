@@ -1739,7 +1739,24 @@ export function suggestFor(cmd) {
  * on a setting). Coder's own checks (control characters, long sleeps, dangerous removals, protected files, very long
  * commands, writes through a link) come first, in coder-agent.mjs.
  */
+/**
+ * THE TOOLS PAGE'S RULES NAME ONE TOOL EACH (the owner, 2026-11-28): the whole-tool rules its rows added (coder-toolchoices.mjs
+ * `ruled`) apply to that tool alone, so Edit's Ask does not make a Bash command that writes a file ask, as a written Edit rule
+ * would. Rules the owner or the repository wrote are kept as they are.
+ */
+export function onlyOwnPageRules(rules, keep) {
+  const pr = rules && rules.toolChoices && Array.isArray(rules.toolChoices.ruled) ? new Set(rules.toolChoices.ruled) : null;
+  if (!pr || !pr.size) return rules;
+  const k = (l) => (Array.isArray(l) ? l.filter((r) => !(pr.has(r) && r !== keep)) : l);
+  return { ...rules, allow: k(rules.allow), ask: k(rules.ask), deny: k(rules.deny) };
+}
+/** Whether the Tools page set this shell tool to Always allow (its whole-tool allow rule, added by the page). */
+const pageAllows = (rules, name) => !!(rules && rules.toolChoices && Array.isArray(rules.toolChoices.ruled) && rules.toolChoices.ruled.includes(name) && Array.isArray(rules.allow) && rules.allow.includes(name));
 export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", workdirs = [], isProtected = () => "", real = null, input = null, home = "", ownDirs = [], byCommand = true, scratch = [], settings = BASH_SETTINGS, planFile = "", memoryDir = "", repoOf = machineRepoOf } = {}) {
+  // (Bash on Always allow with Plan off: its commands run, those that change files inside the working folders too, with no
+  // card; the hard checks still ask: protected paths, writes outside the working folders, dangerous removals. 2026-11-28.)
+  if (normMode(mode) === "default" && pageAllows(rules, "Bash")) { mode = "acceptEdits"; byCommand = true; }
+  rules = onlyOwnPageRules(rules, "Bash");
   const read = readCommand(command, { cwd, home });
   // (For deny and ask rules, the command read a second time with the variables it sets put in: readCommand's `vars`.)
   const shadow = readCommand(command, { cwd, home, vars: true });
@@ -2107,6 +2124,13 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
  */
 export function fileToolDecision(tool, path, { rules = {}, root = "/", cwd = "", home = "", real = null, isDir = false, input = null, roots = [], mode = "" } = {}) {
   const name = TOOL_RULE_NAMES[tool];
+  // (THE TOOLS PAGE'S RULES name one tool each, the owner, 2026-11-28: its Edit or Read row decides for Edit or Read alone,
+  // not for Write, NotebookEdit, Grep or Glob too. coder-toolchoices.mjs `ruled`.)
+  const pageRuled = rules && rules.toolChoices && Array.isArray(rules.toolChoices.ruled) ? new Set(rules.toolChoices.ruled) : null;
+  if (pageRuled && pageRuled.size) {
+    const keep = (l) => (Array.isArray(l) ? l.filter((r) => !(pageRuled.has(r) && r !== name)) : l);
+    rules = { ...rules, allow: keep(rules.allow), ask: keep(rules.ask), deny: keep(rules.deny) };
+  }
   if (!name) return { verdict: "", rule: "", why: "" };
   // (`roots`: the chat's other working folders, where a deny or ask rule's relative path applies too: Claude Code 2.1.325.)
   // (`cwd`: the folder Coder's commands are in, where a relative rule's path counts from first, as Claude Code's: round 4.)
@@ -2774,6 +2798,8 @@ export function fetchDecision(url, { mode = "auto", rules = {} } = {}) {
  * `pathAbs(p)` is a path as the machine resolves it (null when it cannot be told); `inside(p)`, inside the working folders.
  */
 export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly = () => false, parsed = null, pathAbs = () => null, inside = () => false, cwd = "", home = "", byCommand = true, input = null, dirs = [] } = {}) {
+  if (normMode(mode) === "default" && pageAllows(rules, "PowerShell")) { mode = "acceptEdits"; byCommand = true; }
+  rules = onlyOwnPageRules(rules, "PowerShell");
   const cmd = String(command ?? "").trim();
   const m = normMode(mode), auto = m === "auto";
   if (!cmd) return { verdict: "allow", why: "", suggest: null, readOnly: true };

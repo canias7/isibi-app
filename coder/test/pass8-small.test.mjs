@@ -175,7 +175,7 @@ test("CD434 a rule the owner changes while Coder works counts from the next tool
   const server = read("container/server.mjs");
   assert.match(server, /if \(url\.pathname === "\/rules" && req\.method === "POST"\) \{/);
   // (Pass 9: the owner's rules kept, to go with the repository's own as they are now, read again when its files change.)
-  assert.match(server, /t\.ownerRules = \{ allow: r\.allow, ask: r\.ask, deny: r\.deny \};\n\s+t\.rulesNext = withRepoRules\(t\.ownerRules, t\.repoSet\) \|\| \{ allow: \[\], ask: \[\], deny: \[\] \};/);
+  assert.match(server, /t\.ownerRules = \{ allow: r\.allow, ask: r\.ask, deny: r\.deny, toolsPage: t\.toolsPage \};\n\s+t\.rulesNext = withRepoRules\(t\.ownerRules, t\.repoSet\) \|\| \{ allow: \[\], ask: \[\], deny: \[\] \};/);
   assert.match(server, /rulesNow: \(\) => \{ repoNow\(\); return t\.rulesNext \|\| null; \},/);
   const routes = read("src/coder-routes.mjs");
   assert.match(routes, /await tellRunning\(r, rules\);/);

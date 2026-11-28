@@ -418,9 +418,12 @@ test("CD323 the Worker: the mode menu changes the chat's mode (and its running j
   assert.deepEqual([a.status, a.data.told, w.meta().mode], [200, true, "plan"]);
   assert.ok(w.meta().modeAt > 0);
   assert.deepEqual(w.toMachine.find((x) => x.p === "/mode").body, { project: w.id, mode: "plan" });
-  assert.equal((await w.go("settings")).data.pick.mode, "auto", "Plan is for one chat only");
-  await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "acceptEdits" }) });
-  assert.equal((await w.go("settings")).data.pick.mode, "acceptEdits", "new chats start in it");
+  assert.equal((await w.go("settings")).data.pick.mode, "default", "Plan is for one chat only");
+  // (One switch, 2026-11-28: only Plan on or off; Accept edits and Auto are refused.)
+  assert.equal((await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "acceptEdits" }) })).status, 400);
+  assert.equal((await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "auto" }) })).status, 400);
+  await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "default" }) });
+  assert.equal((await w.go("settings")).data.pick.mode, "default", "new chats start with Plan off");
   // /plan alone: only the mode.
   const v = await worker();
   const p = await v.go("projects/" + v.id + "/message", { method: "POST", body: JSON.stringify({ text: "/plan" }) });
@@ -441,7 +444,7 @@ test("CD324 the Worker: the owner's answer reaches the step that waits (only tha
   await idle.R.changeRules(idle.bucket, idle.uid, "ana/shop", "deny", ["Bash(git push *)"]);
   await idle.go("projects/" + idle.id + "/message", { method: "POST", body: JSON.stringify({ text: "run the tests" }) });
   const turn = idle.toMachine.find((x) => x.p === "/turn").body;
-  assert.equal(turn.mode, "acceptEdits");
+  assert.equal(idle.R.noAuto(turn.mode), "default", "Plan off");
   assert.deepEqual(turn.rules, { allow: ["Bash(npm test *)"], ask: [], deny: ["Bash(git push *)"], dirs: [] });
 });
 
@@ -482,9 +485,9 @@ test("CD327 the page: the mode's chip beside the model and effort, its menu like
   const { readFileSync } = await import("node:fs");
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(page, /\{ id: 'auto', name: 'Auto', info: 'Coder handles permission decisions', icon: 'auto' \}/);
-  assert.match(page, /\{ id: 'acceptEdits', name: 'Accept edits', info: 'Automatically accept all file edits', icon: 'edits' \}/);
-  assert.match(page, /\{ id: 'plan', name: 'Plan', info: 'Create a plan before making changes', icon: 'plan' \}/);
+  // (Coder's chats: one Plan switch, 2026-11-28; Gloopy keeps the menu.)
+  assert.match(page, /if \(!GLOOPY\) return planSwitchHTML\(\);/);
+  assert.match(page, /role="switch" aria-checked="' \+ on \+ '"/);
   // (Not in Gloopy's chat, which has no permission modes: merged 2026-11-13.)
   assert.match(page, /\(S\.project && !GLOOPY \? modeHTML\(\) : ''\)/, "in the box's bottom row");
   assert.match(page, /if \(\(e\.ctrlKey \|\| e\.metaKey\) && e\.shiftKey && !e\.altKey && \(e\.key === 'M' \|\| e\.key === 'm'\)\)/);
@@ -492,9 +495,9 @@ test("CD327 the page: the mode's chip beside the model and effort, its menu like
   // Claude Code's choices, and the plan's.
   assert.match(page, /const o = \[\['yes', 'Yes'\]\];/);
   assert.match(page, /o\.push\(\['always', 'Yes, and don\\'t ask again for ' \+/);
-  assert.match(page, /if \(e\.toAuto && !S\.autoOff\) o\.push\(\['auto', 'Yes, and switch to auto mode'\]\);/);
+  assert.match(page, /if \(typeof GLOOPY !== 'undefined' && GLOOPY && e\.toAuto && !S\.autoOff\) o\.push\(\['auto', 'Yes, and switch to auto mode'\]\);/);
   assert.match(page, /o\.push\(\['no', e\.tool === 'web_fetch' \? 'No, and tell Coder what to do differently' : 'No'\]\);/);
-  assert.match(page, /return \[\['auto', 'Yes, and use auto mode'\], \['acceptEdits', 'Yes, auto-accept edits'\], \['no', 'No, keep planning'\]\]\.filter\(\(\[c\]\) => !\(S\.autoOff && c === 'auto'\)\);/);
+  assert.match(page, /\[\['acceptEdits', 'Yes, approve the plan'\], \['no', 'No, keep planning'\]\]/);
   assert.match(page, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/answer', \{ method: 'POST', body: JSON\.stringify\(\{ pid, choice, comment, \.\.\.\(plan !== null \? \{ plan \} : \{\}\) \}\) \}\)/);
   assert.match(page, /else if \(e\.type === 'permission'\) out\.push\(permHTML\(e\)\);/);
   assert.match(page, /state === 'wait' \? '<span class="cd-st cd-st-wait">waiting for you<\/span>'/);

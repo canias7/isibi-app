@@ -118,7 +118,11 @@ export function prefsOf(saved) {
 /** Claude Code's askUserQuestionTimeout values ("never", the default, waits for an answer). */
 export const ASK_TIMEOUT_VALUES = Object.freeze(["never", "60s", "5m", "10m"]);
 /** A mode under the owner's Settings: Auto, with Auto mode turned off, is Accept edits. */
-export const noAuto = (m, saved) => (m === "auto" && prefsOf(saved).autoOff ? "acceptEdits" : m);
+// ONE SWITCH, PLAN ON OR OFF (the owner, 2026-11-28; a deliberate difference from Claude Code): a chat is in Plan ("plan") or
+// not ("default", where the Tools page decides every tool). Auto, Accept edits and Manual are gone; a chat saved in one of
+// them works in Auto ("default"; not the old Auto, never its AI checker).
+export const CHAT_MODES = Object.freeze(["default", "plan"]);
+export const noAuto = (m) => (m === "plan" ? "plan" : "default");
 /** A change to the settings, checked: `{ prefs }` (only what was sent, with the rest kept) or `{ error }`. */
 export function prefsChange(saved, body) {
   const now = prefsOf(saved), b = body && typeof body === "object" ? body : {};
@@ -164,7 +168,7 @@ export function contextKept(c) {
   return { model: typeof c.model === "string" ? c.model.slice(0, 60) : "", window, used: n(c.used), parts: named(c.parts, 10), free: n(c.free), buffer: n(c.buffer), autoPct: Math.min(100, n(c.autoPct)), memory: named(c.memory, 50), connectors: named(c.connectors, 50), level: ["ok", "warn", "compact", "blocked"].includes(c.level) ? c.level : "ok", warning: typeof c.warning === "string" ? c.warning.slice(0, 200) : "", at: Date.now() };
 }
 import { normMode, ruleProblem, ruleWarning, ruleSaved, MODES } from "../container/coder-perms.mjs";
-import { TOOL_ROWS, TOOL_CHOICE_GROUPS, GITHUB_ROWS, cleanToolChoices, changeToolChoice } from "../container/coder-toolchoices.mjs";
+import { TOOL_ROWS, TOOL_CHOICE_GROUPS, GITHUB_ROWS, cleanToolChoices, changeToolChoice, startingChoices } from "../container/coder-toolchoices.mjs";
 import { hooksSetting } from "../container/coder-hooks.mjs";
 import { autoModeSetting } from "../container/coder-checker.mjs";
 import { descriptionOk, DESCRIPTION_MAX } from "../container/coder-envtools.mjs";
@@ -552,6 +556,9 @@ export const RULES_MAX = 200;
 /** THE TOOLS PAGE'S CHOICES (the owner, 2026-11-24): per owner, beside their other settings; only rows they changed. */
 const toolsKey = (uid) => ["coder", uid, "tools.json"].join("/");
 export async function toolChoicesOf(bucket, uid) { return cleanToolChoices(await getJson(bucket, toolsKey(uid), {})); }
+/** What a turn is sent: every row's value, its starting one unless the owner saved another (2026-11-28); a job from GitHub,
+ * where no one can answer a card, only the owner's saved choices, as before. */
+export async function toolsPageFor(bucket, uid, fromGithub = false) { const saved = await toolChoicesOf(bucket, uid); return fromGithub ? saved : { ...startingChoices(), ...saved }; }
 export async function rulesOf(bucket, uid, repo) {
   const r = await getJson(bucket, rulesKey(uid, repo), {});
   const out = { allow: [], ask: [], deny: [] };
@@ -1616,7 +1623,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const saved = await getJson(bucket, settingsKey(uid), {});
     // (`mode`: the permission mode new chats start in: the last one picked other than Plan, as in Claude Code's desktop app
     // and VS Code, where "Picking Plan … applies to that conversation only".)
-    const startMode = (m) => noAuto(m === "acceptEdits" || m === "default" ? m : "auto", saved);
+    const startMode = () => "default";
     if (request.method === "GET") return json({ ok: true, models: CODER_MODELS, pick: { ...pickModel(saved.model, savedEffort(saved)), mode: startMode(saved.mode) }, prefs: prefsOf(saved) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {}; try { body = await request.json(); } catch { body = {}; }
@@ -1624,7 +1631,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const change = body.prefs && typeof body.prefs === "object" ? prefsChange(saved, body.prefs) : { prefs: prefsOf(saved) };
     if (change.error) return json({ error: change.error }, 400);
     const chosen = pickModel(body.model ?? saved.model, body.effort ?? savedEffort(saved));
-    const mode = noAuto(MODES.includes(body.mode) && body.mode !== "plan" ? body.mode : startMode(saved.mode), { ...saved, ...change.prefs });
+    const mode = startMode();
     // (A page from before Low became the default sends no pickV: what it saves still counts as the old default.)
     const keepPick = body.prefs && typeof body.prefs === "object" && !("model" in body) && !("effort" in body) ? { model: saved.model, effort: saved.effort } : chosen;
     // (prefsAt: when the Settings dialog last saved, for the chats' ConfigChange hooks, coder-hookfacts.mjs.)
@@ -1814,7 +1821,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // ITS PERMISSION MODE (Claude Code's cloud sessions: picked "both when you create the task and while the session
     // runs"): the one picked on the new chat's page, else the account's last pick (never Plan, which is for one chat).
     const picks = await getJson(bucket, settingsKey(uid), {});
-    const mode = noAuto(MODES.includes(body.mode) ? body.mode : picks.mode === "acceptEdits" || picks.mode === "default" ? picks.mode : "auto", picks);
+    const mode = noAuto(body.mode);
     const meta = { id, name: repo, repo, title: "", base, branch: "coder/" + id, turn: 0, saved: 0, status: "idle", pr: null, at: Date.now(), envId, mode, ...(r.readOnly ? { readOnly: true } : {}) };
     await saveMeta(bucket, uid, meta);
     // ITS / MENU FROM THE START (2026-11-28, src/coder-repo-skills.mjs): the repository's skills, read from GitHub now, as the
@@ -1987,7 +1994,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // message; /plan alone only changes the mode. Never from GitHub, where strangers write.
       if (body.fromGithub !== true) {
         const planned = typeof body.text === "string" ? /^\s*\/plan(?:\s+([\s\S]*))?$/i.exec(body.text) : null;
-        const want = planned ? "plan" : MODES.includes(body.mode) ? noAuto(body.mode, await savedP) : "";
+        const want = planned ? "plan" : CHAT_MODES.includes(body.mode) ? body.mode : "";
         if (planned) body.text = String(planned[1] || "").trim();
         if (want && want !== normMode(meta.mode)) {
           const saved = await saveMode(bucket, uid, id, want);
@@ -2376,7 +2383,7 @@ export async function handleCoder(request, env, ctx, deps) {
       next.timing.asked = Date.now();
       next.timing.w = wt;
       try {
-      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolChoicesOf(bucket, uid), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, meta.repo), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, lastJob: lastJobFor(meta), environment, envMoved: meta.envMoved === true, cache: { make: copyOn && !copyWait, ...(copyWait ? { note: copyWait } : {}) }, ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) }, useCopy ? { [FROM_COPY]: useCopy.snapshot, [FROM_COPY_GB]: String(Number(useCopy.size) || 0) } : {});
+      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, meta.repo), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, lastJob: lastJobFor(meta), environment, envMoved: meta.envMoved === true, cache: { make: copyOn && !copyWait, ...(copyWait ? { note: copyWait } : {}) }, ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) }, useCopy ? { [FROM_COPY]: useCopy.snapshot, [FROM_COPY_GB]: String(Number(useCopy.size) || 0) } : {});
       // (Plugin auto-update, Claude Code's: marketplaces with it on are refreshed and their plugins updated in the background,
       // at most once an hour, while the job runs; an update loads in the chat's next job. coder-plugins.mjs, 2026-11-28.)
       if (body.fromGithub !== true && !isGloopy(meta)) autoUpdatePlugins(bucket, uid, { fetchFn }).catch(() => {});
@@ -2444,8 +2451,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // other than Plan is also where new chats start.
   if (action === "mode" && request.method === "POST") {
     let body = {}; try { body = await request.json(); } catch { body = {}; }
-    if (!MODES.includes(body.mode)) return json({ error: "the modes are Manual, Auto, Accept edits and Plan" }, 400);
-    if (body.mode === "auto" && prefsOf(await getJson(bucket, settingsKey(uid), {})).autoOff) return json({ error: "Auto mode is turned off in Settings." }, 400);
+    if (!CHAT_MODES.includes(body.mode)) return json({ error: "The mode is Auto or Plan" }, 400);
     const next = await saveMode(bucket, uid, id, body.mode);
     if (body.mode !== "plan") { const picks = await getJson(bucket, settingsKey(uid), {}); if (picks.mode !== body.mode) await putJson(bucket, settingsKey(uid), { ...picks, mode: body.mode }); }
     let told = false;

@@ -383,55 +383,28 @@ async function worker({ status = "idle", result = null, events = [] } = {}) {
   return { R, bucket, uid, id, mk, go, toMachine, meta: () => JSON.parse(bucket.m.get(mk)) };
 }
 
-test("CD393 Auto mode turned off (Claude Code's disableAutoMode \"disable\": \"Any session that would otherwise start in auto mode … starts in default instead\"): from Settings, chats start in Accept edits (Coder's nearest to the default mode); Auto is not offered in the menu, the cards or the plan's approval; the machine keeps any way into Auto out; a repository's own settings can turn it off too", async () => {
+test("CD393 (replaced 2026-11-28: the owner's one Plan switch; Auto and its Settings toggle are gone from Coder's chats) the Worker takes only Plan on or off, a chat saved in Auto or Accept edits works with Plan off, and the machine's Gloopy keeps its own Auto-off way", async () => {
   const w = await worker();
   const R = w.R;
-  // Settings: kept, checked, sent to the machine.
-  assert.deepEqual([R.prefsOf({ autoOff: true }).autoOff, R.prefsOf({}).autoOff], [true, false]);
-  assert.equal(R.prefsChange({}, { autoOff: "yes" }).error, "Turning Auto mode off is on or off.");
-  assert.equal(R.prefsChange({}, { autoOff: true }).prefs.autoOff, true);
-  assert.deepEqual([R.machinePrefs({ autoOff: true }).autoOff, R.machinePrefs({}).autoOff], [true, undefined]);
-  assert.deepEqual([R.noAuto("auto", { autoOff: true }), R.noAuto("auto", {}), R.noAuto("plan", { autoOff: true })], ["acceptEdits", "auto", "plan"]);
-  let x = await w.go("settings", { method: "POST", body: JSON.stringify({ prefs: { autoOff: true } }) });
-  assert.equal(x.data.prefs.autoOff, true);
-  x = await w.go("settings");
-  assert.equal(x.data.pick.mode, "acceptEdits", "new chats start in Accept edits");
-  // The mode menu can't pick Auto; Accept edits and Plan still can.
+  assert.deepEqual([R.noAuto("auto"), R.noAuto("acceptEdits"), R.noAuto("default"), R.noAuto("plan")], ["default", "default", "default", "plan"]);
+  let x = await w.go("settings");
+  assert.equal(x.data.pick.mode, "default", "new chats start with Plan off");
   x = await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "auto" }) });
-  assert.deepEqual([x.status, x.data.error], [400, "Auto mode is turned off in Settings."]);
+  assert.equal(x.status, 400);
+  x = await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "acceptEdits" }) });
+  assert.equal(x.status, 400);
   assert.equal((await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "plan" }) })).status, 200);
-  // A chat saved in Auto goes to the machine in Accept edits, with Settings' word, and a plan's way out is Accept edits.
+  assert.equal((await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "default" }) })).status, 200);
+  // A chat saved in Auto goes to the machine with Plan off.
   w.bucket.m.set(w.mk, JSON.stringify({ ...w.meta(), mode: "auto" }));
   await w.go("projects/" + w.id + "/message", { method: "POST", body: JSON.stringify({ text: "run the tests" }) });
   const turn = w.toMachine.find((t) => t.p === "/turn").body;
-  assert.deepEqual([turn.mode, turn.prePlanMode, turn.prefs.autoOff], ["acceptEdits", "acceptEdits", true]);
-
-  // THE MACHINE: a chat in Auto works in Accept edits, said and saved like a card's switch; no card offers Auto; a plan
-  // approved with "auto" goes to Accept edits.
-  let t = await job([say("", [call("bash", { command: "npm test", description: "Test" }, "b1")]), say("ok")], { mode: "auto", extra: { autoOff: true } });
-  assert.deepEqual(t.events.filter((e) => e.type === "mode").map((e) => [e.mode, e.by]), [["acceptEdits", "autoOff"]]);
-  assert.ok(t.events.some((e) => e.type === "note" && e.text === "Auto mode is turned off, so this chat works in Accept edits."));
-  // (No note for Accept edits since fix round 4: Claude Code has none for that mode, the owner's choice; never in the system
-  // message either.)
-  assert.ok(!t.seen[0].messages.some((m) => m.modeNote === "acceptEdits" || /PERMISSION MODE/.test(String(m.content))));
-  assert.equal(t.cards.length, 1, "npm test asks in Accept edits");
-  assert.equal(t.cards[0].toAuto, undefined, "no switch to Auto offered");
-  t = await job([say("", [call("exit_plan_mode", { plan: "1. Fix it" }, "p1")]), say("ok")], { mode: "plan", extra: { autoOff: true }, answers: [{ choice: "auto" }] });
-  assert.deepEqual(t.events.filter((e) => e.type === "mode").map((e) => e.mode), ["acceptEdits"]);
-  // Off: as before.
-  t = await job([say("", [call("bash", { command: "npm test", description: "Test" }, "b1")]), say("ok")], { mode: "acceptEdits" });
-  assert.equal(t.cards[0].toAuto, true);
-  // The machine takes it from Settings or from the repository's own settings (repoSettings' autoOff).
+  assert.equal(R.noAuto(turn.mode), "default");
+  // The page: no Auto toggle in Settings, no switch to Auto on Coder's cards.
   const { readFileSync } = await import("node:fs");
-  const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  const S = await import("../container/server.mjs");
-  assert.deepEqual([S.prefsIn({ autoOff: true }).autoOff, S.prefsIn({}).autoOff], [true, false]);
-  assert.match(server, /autoOff: PREFS\.autoOff === true \|\| repoSet\.autoOff, /);
-  // The page: Auto left out of the menu, the cards and the plan's approval; the switch in Settings.
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /const modeList = \(\) => MODE_LIST\.filter\(\(x\) => !\(S\.autoOff && x\.id === 'auto'\)\);/);
-  assert.match(page, /if \(e\.toAuto && !S\.autoOff\) o\.push\(\['auto', 'Yes, and switch to auto mode'\]\);/);
-  assert.match(page, /\$\('cdSetAutoOff'\)\.onchange = \(e\) => save\('autoOff', e\.currentTarget\.checked\);/);
+  assert.doesNotMatch(page, /cdSetAutoOff/);
+  assert.match(page, /if \(typeof GLOOPY !== 'undefined' && GLOOPY && e\.toAuto && !S\.autoOff\) o\.push\(\['auto', 'Yes, and switch to auto mode'\]\);/);
 });
 
 test("CD394 an environment's blocked sites (Claude Code's sandbox.network.deniedDomains: \"always blocked, even if matched by allowedDomains\", \"refused in every permission mode\"): never reached in any network setting, Full included and with a saved key; Full with blocked sites goes through the gate; the gate refuses them in Coder's words; kept and edited in Environment", async () => {

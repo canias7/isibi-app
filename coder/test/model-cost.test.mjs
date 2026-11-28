@@ -34,9 +34,9 @@ test("CD378 Coder's effort is Low unless the owner picks another (owner, 2026-11
   assert.match(page, /let MODELS = \[\{ id: 'grok-4\.7', name: 'Grok 4\.7', efforts: \['low', 'medium', 'high', 'xhigh'\], effort: 'low' \}\];/);
   assert.match(page, /function savePick\(\) \{ call\('\/settings', \{ method: 'POST', body: JSON\.stringify\(\{ \.\.\.S\.pick, pickV: 2 \}\) \}\); \}/);
   // 2. What an account had saved. A "high" from before (the old default, saved with any pick) counts as not chosen.
-  assert.deepEqual(await settingsOf(fakeBucket({ [KEY_OF]: JSON.stringify({ model: "grok-4.7", effort: "high", mode: "auto" }) })), { model: "grok-4.7", effort: "low", mode: "auto" });
-  assert.deepEqual(await settingsOf(fakeBucket({ [KEY_OF]: JSON.stringify({ model: "grok-4.7", effort: "xhigh" }) })), { model: "grok-4.7", effort: "xhigh", mode: "auto" }, "another level picked before stays");
-  assert.deepEqual(await settingsOf(fakeBucket()), { model: "grok-4.7", effort: "low", mode: "auto" }, "nothing saved: Low");
+  assert.deepEqual(await settingsOf(fakeBucket({ [KEY_OF]: JSON.stringify({ model: "grok-4.7", effort: "high", mode: "auto" }) })), { model: "grok-4.7", effort: "low", mode: "default" });
+  assert.deepEqual(await settingsOf(fakeBucket({ [KEY_OF]: JSON.stringify({ model: "grok-4.7", effort: "xhigh" }) })), { model: "grok-4.7", effort: "xhigh", mode: "default" }, "another level picked before stays");
+  assert.deepEqual(await settingsOf(fakeBucket()), { model: "grok-4.7", effort: "low", mode: "default" }, "nothing saved: Low");
   // High picked on the page from now on (pickV 2) is the owner's choice and stays; one an old page saves does not count.
   const b = fakeBucket();
   await settingsOf(b, { method: "POST", body: JSON.stringify({ model: "grok-4.7", effort: "high" }) });

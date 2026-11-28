@@ -399,18 +399,17 @@ test("FA14 quick chat switches never show the chat clicked before; the model and
         if (m === "GET" && path === "/api/coder/projects") return { projects: [{ ...a, id: "c0", title: "Start" }, a, b] };
         if (path === "/api/coder/projects/ca") return { project: a, events: [{ type: "user", text: "message in A", at: Date.now() }], queue: [] };
         if (path === "/api/coder/projects/cb") return { project: b, events: [{ type: "user", text: "message in B", at: Date.now() }], queue: [] };
-        if (path === "/api/coder/projects/c0/mode") { modeAsked++; return { project: { ...a, id: "c0", mode: "acceptEdits", modeAt: Date.now() } }; }
+        if (path === "/api/coder/projects/c0/mode") { modeAsked++; return { project: { ...a, id: "c0", mode: "plan", modeAt: Date.now() } }; }
       },
     });
-    await page.waitForSelector("#cdMode", { timeout: 15000 });
-    // The model, then the mode: the pick keeps its mode, and the mode stays shown while it is being saved.
+    await page.waitForSelector("#cdPlanSw", { timeout: 15000 });
+    // The model, then the Plan switch (one switch, 2026-11-28): the switch stays on while it is being saved.
     await page.selectOption("#cdModel", { index: 0 });
-    await page.click("#cdMode");
-    await page.click('[data-mode="acceptEdits"]');
+    await page.click("#cdPlanSw");
     await wait(300);
-    assert.match(await page.getAttribute("#cdMode", "class"), /is-acceptEdits/);
+    assert.equal(await page.getAttribute("#cdPlanSw", "aria-checked"), "true");
     await wait(1600);
-    assert.match(await page.getAttribute("#cdMode", "class"), /is-acceptEdits/);
+    assert.equal(await page.getAttribute("#cdPlanSw", "aria-checked"), "true");
     assert.equal(modeAsked, 1);
     const saved = st.posts.filter((x) => x.key === "POST /api/coder/settings").pop();
     if (saved) assert.equal(saved.body.mode, "default", "the pick kept its mode");
