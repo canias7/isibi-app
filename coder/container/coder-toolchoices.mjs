@@ -12,14 +12,31 @@
  * - Always allow: an allow rule on the tool's Claude Code name (Bash, Edit, WebFetch, ...). Deny and ask rules still win,
  *   and every safety check runs as for any allow rule (protected paths ask, Auto's checker still checks commands, since a
  *   whole-tool Bash allow rule is dropped in Auto).
- * - Ask: an ask rule on the tool. For Bash and PowerShell, a command that only reads still runs without asking (the
- *   machine checks it per command: `toolChoices.ask`), as the page's own words say.
+ * - Ask: an ask rule on the tool: every call asks, in every mode. For Bash and PowerShell the machine checks it itself
+ *   (`toolChoices.ask`), so a command that only reads asks too, as Claude Code's ask rule on the whole tool does (2026-11-28).
+ * - In Manual, Always allow also skips Manual's own card (Write, NotebookEdit, Workflow, Undo, the GitHub tools). Plan mode
+ *   still asks before anything that changes something, and Auto's checker still checks commands.
  * - Never: a deny rule on the tool (the tool is taken out of the chat).
  * Tools Claude Code has no rule name for in Coder's rule reader (Agent, CronCreate, connector tools ...) and the GitHub
  * connector's tools (push_branch ..., GITHUB_ROWS) are
  * carried in `toolChoices` and checked by name where Coder decides whether a call asks or is refused.
  */
 import { parseRule, GITHUB_CONNECTOR_TOOLS, githubMcpName } from "./coder-perms.mjs";
+
+/**
+ * WHAT A ROW'S DEFAULT REALLY DOES, IN PLAIN WORDS (the owner, 2026-11-28: the page showed "(default) Ask" for Bash and
+ * `pwd && ls` ran with no card; "what the page shows must be exactly what happens"). Shown, greyed "(default)", on a row the
+ * owner never changed. A row not named here does what its pick says in every mode. Checked against Coder's loop in
+ * test/tools-truth-1128.test.mjs. (Manual is Claude Code's "default" mode.)
+ */
+export const DEF_WORDS = Object.freeze({ allow: "Always allow", ask: "Ask", deny: "Never" });
+export const DEF_TEXT = Object.freeze({
+  "write": "Ask in Manual, else allow", "edit": "Ask in Manual, else allow", "notebookedit": "Ask in Manual, else allow",
+  "bash": "Reads run, others ask", "powershell": "Reads run, others ask", "monitor": "Reads run, others ask",
+  "webfetch": "Ask for each new site", "workflow": "Ask in Manual, else allow", "connector-tools": "Ask, except in Auto",
+  "exitworktree": "Allow; asks before losing work", "undo": "Ask in Manual and Plan",
+  "github:pull_request": "Ask in Manual and Plan", "github:pr_read": "Ask in Manual and Plan", "github:pr_comments": "Ask in Manual and Plan",
+});
 
 /**
  * THE GITHUB CONNECTOR'S TOOLS (the owner, 2026-11-24, approved mockup): Coder's GitHub tools left the Tools page and are
@@ -34,7 +51,7 @@ export const GITHUB_ROWS = Object.freeze([
   {"id": "github:reply_review", "group": "GitHub", "connector": "github", "tool": "reply_review", "name": "Reply to a review comment", "line": "Answer the review comment an auto-fix job was started for", "tip": "Lets Coder answer, in its thread on GitHub, the review comment that started an auto-fix job.", "rules": ["reply_review"], "def": "allow"},
   {"id": "github:auto_fix", "group": "GitHub", "connector": "github", "tool": "auto_fix", "name": "Auto-fix a pull request", "line": "Fix a pull request on its own", "tip": "Lets Coder fix its pull request by itself when a check fails or someone leaves a review comment. At most 3 tries in a row.", "rules": ["auto_fix"], "def": "ask"},
   {"id": "github:review", "group": "GitHub", "connector": "github", "tool": "review", "name": "Review a pull request", "line": "Review the branch's changes (code or security)", "tip": "Lets Coder read the changes on its branch to review them for bugs or security problems. It changes nothing.", "rules": ["review"], "def": "allow"},
-].map((r) => Object.freeze({ ...r, rules: Object.freeze(r.rules) })));
+].map((r) => Object.freeze({ ...r, defText: DEF_TEXT[r.id] || DEF_WORDS[r.def], rules: Object.freeze(r.rules) })));
 /** The old Tools page's GitHub rows, and the connector's rows each one's choice moves to. */
 const OLD_GITHUB_ROWS = Object.freeze({ "push": ["github:push_branch"], "pull-request": ["github:pull_request"], "review-comments": ["github:pr_comments", "github:pr_read", "github:reply_review"], "auto-fix": ["github:auto_fix"] });
 const GH_NAMES = new Set(GITHUB_CONNECTOR_TOOLS);
@@ -50,7 +67,7 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "grep", "group": "Files", "name": "Grep", "line": "Search inside files", "tip": "Lets Coder search for words or code inside your files.", "rules": ["Grep"], "def": "allow"},
   {"id": "glob", "group": "Files", "name": "Glob", "line": "Find files by name", "tip": "Lets Coder find files by their name, like every file ending in .js.", "rules": ["Glob"], "def": "allow"},
   {"id": "lsp", "group": "Files", "name": "LSP", "line": "Code navigation: definitions, references", "tip": "Lets Coder jump to where code is defined and find where it is used, like an editor does.", "rules": ["LSP"], "def": "allow"},
-  {"id": "bash", "group": "Commands", "name": "Bash", "line": "Run a command", "tip": "Lets Coder run commands on its machine, like installing packages, running tests or building your app. Commands that only read things always run.", "rules": ["Bash"], "def": "ask"},
+  {"id": "bash", "group": "Commands", "name": "Bash", "line": "Run a command", "tip": "Lets Coder run commands on its machine, like installing packages, running tests or building your app. By default, commands that only read things run without asking; pick Ask to be asked before every command.", "rules": ["Bash"], "def": "ask"},
   {"id": "powershell", "group": "Commands", "name": "PowerShell", "line": "Run a PowerShell command", "tip": "Lets Coder run PowerShell commands. Off unless you turn it on.", "rules": ["PowerShell"], "def": "ask", "note": "Off unless CODER_USE_POWERSHELL_TOOL is turned on in your environment."},
   {"id": "monitor", "group": "Commands", "name": "Monitor", "line": "Watch a command's output", "tip": "Lets Coder watch a running command and react to what it prints, like a server's log.", "rules": ["Monitor"], "def": "ask", "note": "Its commands follow Bash's choice too."},
   {"id": "taskstop", "group": "Commands", "name": "TaskStop", "line": "Stop a running command or helper", "tip": "Lets Coder stop a command or helper that is still running.", "rules": ["TaskStop"], "def": "allow"},
@@ -60,14 +77,14 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "agent", "group": "Helpers", "name": "Agent", "line": "Start a helper AI", "tip": "Lets Coder start a helper AI for part of the job. Each helper uses more Grok (at most 3 at once, 10 per job).", "rules": ["Agent"], "def": "allow"},
   {"id": "workflow", "group": "Helpers", "name": "Workflow", "line": "Run several helpers from a script", "tip": "Lets Coder run several helpers from a script. Uses more Grok.", "rules": ["Workflow"], "def": "ask"},
   {"id": "sendmessage", "group": "Helpers", "name": "SendMessage", "line": "Message a running helper", "tip": "Lets Coder send a follow-up to a helper it already started.", "rules": ["SendMessage"], "def": "allow"},
-  {"id": "croncreate", "group": "Scheduling", "name": "CronCreate", "line": "Run a prompt on a timer", "tip": "Lets Coder run a prompt on a timer, like every hour. Each run uses Grok (at most 24 a day).", "rules": ["CronCreate"], "def": "ask"},
-  {"id": "schedulewakeup", "group": "Scheduling", "name": "ScheduleWakeup", "line": "Come back later on its own", "tip": "Lets Coder come back to the chat by itself later, for example to check on a long build.", "rules": ["ScheduleWakeup"], "def": "ask"},
-  {"id": "remotetrigger", "group": "Scheduling", "name": "RemoteTrigger", "line": "Scheduled tasks that start new chats", "tip": "Lets Coder set up scheduled tasks that start a new chat on their own.", "rules": ["RemoteTrigger"], "def": "ask"},
-  {"id": "artifact", "group": "Sharing", "name": "Artifact", "line": "Publish a page", "tip": "Lets Coder publish a page (HTML or Markdown) that you can open, and share with a link if you choose.", "rules": ["Artifact", "artifact"], "def": "ask"},
+  {"id": "croncreate", "group": "Scheduling", "name": "CronCreate", "line": "Run a prompt on a timer", "tip": "Lets Coder run a prompt on a timer, like every hour. Each run uses Grok (at most 24 a day).", "rules": ["CronCreate"], "def": "allow"},
+  {"id": "schedulewakeup", "group": "Scheduling", "name": "ScheduleWakeup", "line": "Come back later on its own", "tip": "Lets Coder come back to the chat by itself later, for example to check on a long build.", "rules": ["ScheduleWakeup"], "def": "allow"},
+  {"id": "remotetrigger", "group": "Scheduling", "name": "RemoteTrigger", "line": "Scheduled tasks that start new chats", "tip": "Lets Coder set up scheduled tasks that start a new chat on their own.", "rules": ["RemoteTrigger"], "def": "allow"},
+  {"id": "artifact", "group": "Sharing", "name": "Artifact", "line": "Publish a page", "tip": "Lets Coder publish a page (HTML or Markdown) that you can open, and share with a link if you choose.", "rules": ["Artifact", "artifact"], "def": "allow"},
   {"id": "senduserfile", "group": "Sharing", "name": "SendUserFile", "line": "Send you a file", "tip": "Lets Coder send you a file to see or download.", "rules": ["SendUserFile"], "def": "allow"},
   {"id": "pushnotification", "group": "Sharing", "name": "PushNotification", "line": "Notify your phone", "tip": "Lets Coder send a notification to your phone, for example when a long job finishes.", "rules": ["PushNotification"], "def": "allow"},
   {"id": "enterworktree", "group": "Side copies", "name": "EnterWorktree", "line": "Make a side copy of the code", "tip": "Lets Coder make a side copy of the code on a new branch, so it can try something without touching the main copy.", "rules": ["EnterWorktree"], "def": "allow"},
-  {"id": "exitworktree", "group": "Side copies", "name": "ExitWorktree", "line": "Leave or remove a side copy", "tip": "Lets Coder leave a side copy, keeping it or removing it. Removing asks first if work would be lost.", "rules": ["ExitWorktree"], "def": "ask"},
+  {"id": "exitworktree", "group": "Side copies", "name": "ExitWorktree", "line": "Leave or remove a side copy", "tip": "Lets Coder leave a side copy, keeping it or removing it. Removing asks first if work would be lost.", "rules": ["ExitWorktree"], "def": "allow"},
   {"id": "connector-tools", "group": "Connectors", "name": "Connector tools", "line": "Your connected apps' tools", "tip": "Lets Coder use tools from apps you connected, like Notion or Linear.", "rules": ["mcp__*"], "def": "ask", "note": "Only when you have connectors in the chat."},
   {"id": "connector-files", "group": "Connectors", "name": "Connector files", "line": "List and read a connector's files", "tip": "Lets Coder list and read files your connected apps share.", "rules": ["ListMcpResourcesTool", "ReadMcpResourceTool", "ReadMcpResourceDirTool", "list_mcp_resources", "read_mcp_resource", "read_mcp_resource_dir"], "def": "allow", "note": "Only when a connector shares files."},
   {"id": "skill", "group": "Plugins and skills", "name": "Skill", "line": "Use a saved skill", "tip": "Lets Coder use a saved skill (saved instructions for a kind of job).", "rules": ["Skill"], "def": "allow"},
@@ -81,11 +98,11 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "sendfeedback", "group": "Other", "name": "SendFeedback", "line": "Draft feedback for you", "tip": "Lets Coder draft feedback about Coder for you to review. Nothing is sent unless you press Send.", "rules": ["SendFeedback"], "def": "allow"},
   {"id": "undo", "group": "Other", "name": "Undo", "line": "Undo the last job's changes", "tip": "Lets Coder undo the file changes from its last job.", "rules": ["undo_last_job"], "def": "ask"},
   {"id": "endconversation", "group": "Other", "name": "EndConversation", "line": "End the chat", "tip": "Lets Coder end the chat. Only for abuse, or when you ask and confirm.", "rules": ["EndConversation"], "def": "deny", "note": "Claude Code's rule: it can't be turned off while other tools remain."},
-].map((r) => Object.freeze({ ...r, rules: Object.freeze(r.rules) })));
+].map((r) => Object.freeze({ ...r, defText: DEF_TEXT[r.id] || DEF_WORDS[r.def], rules: Object.freeze(r.rules) })));
 /** Every row with a choice: the Tools page's and the GitHub connector's. */
 export const ALL_ROWS = Object.freeze([...TOOL_ROWS, ...GITHUB_ROWS]);
 const BY_ID = new Map(ALL_ROWS.map((r) => [r.id, r]));
-/** Shell tools whose Ask lets read-only commands through (checked per command on the machine). */
+/** Shell tools whose Ask the machine checks itself, for every command (read-only ones too). */
 const SHELL_ASK = new Set(["Bash", "PowerShell"]);
 /** Claude Code's EndConversation can't be denied while any other tool remains: its Never is shown, not applied. */
 const NOT_DENIED = new Set(["EndConversation"]);

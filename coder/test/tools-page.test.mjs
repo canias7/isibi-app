@@ -86,7 +86,7 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     const { page, errors, go } = await open(browser, store);
     await openTools(page);
     assert.equal(await page.textContent(".cd-tools .cd-sure-title"), "Tools");
-    assert.equal(await page.textContent(".cd-tools .cd-sure-text"), "For each tool: ask you first, always allow it, or never use it. Your rules and the repository's rules come first. Coder's safety checks run either way.");
+    assert.equal(await page.textContent(".cd-tools .cd-sure-text"), "For each tool: Ask asks you before every use, Always allow runs it with no card, Never means Coder can't use it. Your rules and the repository's rules come first. Plan mode still asks before any change, and in Auto mode Coder's safety checker still checks commands.");
     assert.deepEqual(await page.$$eval(".cd-tl-sec", (x) => x.map((y) => y.textContent)), GROUPS);
     const names = await page.$$eval(".cd-tl-row", (x) => x.map((y) => y.querySelector("b").firstChild.textContent));
     assert.equal(names.length, 38);
@@ -95,7 +95,11 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     assert.ok(!(await page.$$eval(".cd-tl-sec", (x) => x.map((y) => y.textContent))).includes("GitHub"), "no GitHub group");
     // Nothing chosen: each row shows its default, marked "(default)"; no Reset in its menu.
     assert.equal(await page.$$eval(".cd-tl-def", (x) => x.length), 38);
-    assert.equal(await page.$eval('[data-tool="bash"] select', (s) => s.options[s.selectedIndex].text), "Ask");
+    // (What the default really does, in plain words: Bash's reads run with no card, 2026-11-28; not plain "Ask".)
+    assert.equal(await page.$eval('[data-tool="bash"] select', (s) => s.options[s.selectedIndex].text), "Reads run, others ask");
+    assert.equal(await page.$eval('[data-tool="write"] select', (s) => s.options[s.selectedIndex].text), "Ask in Manual, else allow");
+    assert.equal(await page.$eval('[data-tool="croncreate"] select', (s) => s.options[s.selectedIndex].text), "Always allow");
+    for (const r of TOOL_ROWS) assert.equal(await page.$eval('[data-tool="' + r.id + '"] select', (s) => s.options[s.selectedIndex].text), r.defText, r.id);
     assert.equal(await page.$eval('[data-tool="read"] select', (s) => s.options[s.selectedIndex].text), "Always allow");
     assert.equal(await page.$('[data-tool="bash"] option[value="default"]'), null);
     // Off or not in every chat: still shown, with a note.
@@ -106,7 +110,7 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     assert.equal(await page.isVisible(tip), false);
     await page.hover('[data-tool="bash"] .cd-ti');
     assert.equal(await page.isVisible(tip), true);
-    assert.match(await page.textContent(tip), /Commands that only read things always run\./);
+    assert.match(await page.textContent(tip), /By default, commands that only read things run without asking; pick Ask to be asked before every command\./);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "tools-desktop-tooltip.png") });
     await page.mouse.move(5, 5);
     // ... and on keyboard focus.
@@ -132,7 +136,13 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     await page.selectOption('[data-tool="bash"] select', "default");
     await page.waitForSelector('[data-tool="bash"] .cd-tl-def');
     assert.deepEqual(store.choices, {});
-    assert.equal(await page.$eval('[data-tool="bash"] select', (s) => s.value), "ask");
+    assert.equal(await page.$eval('[data-tool="bash"] select', (s) => s.value), "");
+    assert.equal(await page.$eval('[data-tool="bash"] select', (s) => s.options[s.selectedIndex].text), "Reads run, others ask");
+    // Ask from the default: stored, and shown as plain Ask.
+    await page.selectOption('[data-tool="bash"] select', "ask");
+    await page.waitForFunction(() => { const s = document.querySelector('[data-tool="bash"] select'); return s && !s.disabled && s.value === "ask" && !document.querySelector('[data-tool="bash"] .cd-tl-def'); });
+    assert.deepEqual(store.choices, { bash: "ask" });
+    assert.equal(await page.$eval('[data-tool="bash"] option[value="default"]', (o) => o.textContent), "Reset to default (Reads run, others ask)");
     await page.keyboard.press("Escape");
     assert.equal(await page.$(".cd-tools"), null);
     assert.deepEqual(errors, []);

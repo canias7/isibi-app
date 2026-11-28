@@ -5,6 +5,20 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-28: The Tools page now tells the truth
+
+You saw Bash marked "(default) Ask", yet `pwd && ls` ran with no card. Every tool was checked in all four modes
+(Manual, Accept edits, Plan, Auto) with each pick. Now:
+- **Ask** shows a card before every use, in every mode. For Bash, PowerShell and Monitor that includes commands that only read.
+- **Always allow** runs with no card. Before, Write, NotebookEdit, Workflow, Undo and the GitHub pull request tools still
+  asked in Manual mode. Plan mode still asks before any change.
+- **Never** refuses the tool (unchanged; it already worked).
+- **(default)** now says what the default really does, in plain words: Bash "Reads run, others ask", Write/Edit
+  "Ask in Manual, else allow", WebFetch "Ask for each new site", Workflow "Ask in Manual, else allow", Undo "Ask in
+  Manual and Plan", Connector tools "Ask, except in Auto". CronCreate, ScheduleWakeup, RemoteTrigger and Artifact said
+  "Ask" but never asked, so they now say "Always allow". ExitWorktree says "Allow; asks before losing work".
+Screenshot: docs/screens/tools-page-1128.jpg. Tests: coder/test/tools-truth-1128.test.mjs.
+
 ## 2026-11-28: No more "still running" after a helper already finished
 
 From the live test: a background Explore helper finished, but Coder still said "still running, I'll report when it

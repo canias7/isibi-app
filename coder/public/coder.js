@@ -699,8 +699,10 @@
           '<code class="cx-ghcode">github · ' + esc(t.tool) + '</code></div>' +
         '<label class="cd-tl-pick is-' + now + '">' + (v ? '' : '<span class="cd-tl-def">(default)</span>') +
           '<select aria-label="' + esc(t.name) + '"' + (gh.busy === t.id ? ' disabled' : '') + '>' +
-            ['ask', 'allow', 'deny'].map((k) => '<option value="' + k + '"' + (k === now ? ' selected' : '') + '>' + GH_NAMES[k] + '</option>').join('') +
-            (v ? '<option value="default">Reset to default (' + GH_NAMES[t.def] + ')</option>' : '') +
+            // (A row never changed shows what its default really does, in plain words: t.defText. 2026-11-28.)
+            (v ? '' : '<option value="" selected>' + esc(t.defText || GH_NAMES[t.def]) + '</option>') +
+            ['ask', 'allow', 'deny'].map((k) => '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + GH_NAMES[k] + '</option>').join('') +
+            (v ? '<option value="default">Reset to default (' + esc(t.defText || GH_NAMES[t.def]) + ')</option>' : '') +
           '</select></label></div>';
     };
     const ghView = () => '<div class="cx-top"><button type="button" class="cx-backb" data-act="back">' + CX_ICON.back + 'Your connectors</button><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
@@ -723,6 +725,7 @@
           page.querySelectorAll('[data-ghtool] select').forEach((sel) => {
             sel.onchange = async () => {
               const id = sel.closest('[data-ghtool]').dataset.ghtool, value = sel.value;
+              if (!value) return;
               gh.busy = id; st.note = ''; paint();
               const x = await call('/tool-choices', { method: 'POST', body: JSON.stringify({ id, value }) });
               gh.busy = '';
@@ -5479,15 +5482,18 @@
           '<small>' + esc(t.line) + '</small>' + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + '</div>' +
         '<label class="cd-tl-pick is-' + now + '">' + (v ? '' : '<span class="cd-tl-def">(default)</span>') +
           '<select aria-label="' + esc(t.name) + '"' + (busy === t.id ? ' disabled' : '') + '>' +
-            ['ask', 'allow', 'deny'].map((k) => '<option value="' + k + '"' + (k === now ? ' selected' : '') + '>' + NAMES[k] + '</option>').join('') +
-            (v ? '<option value="default">Reset to default (' + NAMES[t.def] + ')</option>' : '') +
+            // (A row never changed shows what its default really does, in plain words, such as Bash's "Reads run, others ask":
+            // t.defText, container/coder-toolchoices.mjs. The owner, 2026-11-28: "(default) Ask" showed and `pwd && ls` ran.)
+            (v ? '' : '<option value="" selected>' + esc(t.defText || NAMES[t.def]) + '</option>') +
+            ['ask', 'allow', 'deny'].map((k) => '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + NAMES[k] + '</option>').join('') +
+            (v ? '<option value="default">Reset to default (' + esc(t.defText || NAMES[t.def]) + ')</option>' : '') +
           '</select></label></div>';
     };
     const paint = () => {
       const keep = box.scrollTop;
       box.innerHTML = '<button type="button" class="cd-tl-x" data-close aria-label="Close">&times;</button>' +
         '<div class="cd-sure-title">Tools</div>' +
-        '<div class="cd-sure-text">For each tool: ask you first, always allow it, or never use it. Your rules and the repository\'s rules come first. Coder\'s safety checks run either way.</div>' +
+        '<div class="cd-sure-text">For each tool: Ask asks you before every use, Always allow runs it with no card, Never means Coder can\'t use it. Your rules and the repository\'s rules come first. Plan mode still asks before any change, and in Auto mode Coder\'s safety checker still checks commands.</div>' +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
         groups.map((g) => { const list = rows.filter((t) => t.group === g); return list.length ? '<div class="cd-tl-sec">' + esc(g) + '</div><div class="cd-tl-card">' + list.map(rowHTML).join('') + '</div>' : ''; }).join('') +
         '<div class="cd-sure-row"><button type="button" class="cd-sure-yes" data-close>Done</button></div>';
@@ -5501,6 +5507,7 @@
       box.querySelectorAll('.cd-tl-row select').forEach((sel) => {
         sel.onchange = async () => {
           const id = sel.closest('.cd-tl-row').dataset.tool, value = sel.value;
+          if (!value) return;
           busy = id; err = ''; paint();
           const x = await call('/tool-choices', { method: 'POST', body: JSON.stringify({ id, value }) });
           busy = '';
