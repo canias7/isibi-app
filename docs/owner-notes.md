@@ -5,6 +5,21 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-28: Two fixes to the new permission design, from the live test
+
+- **Plan no longer asks to write its own plan.** In Plan, asking "create hello.txt" showed a normal Allow/Deny card
+  ("Coder requested permissions to use Write…") before the plan card, because Write is on Ask on the Tools page. Now
+  Coder's own plan file for the chat is always written without a card in Plan, whatever the Write or Edit row says, as
+  Claude Code does. Only that one file: any other file still asks, and rules you wrote yourself still apply. Then the
+  plan card shows as usual.
+- **Never says "Never on your Tools page".** With Bash on Never, Coder said Bash "is blocked by a permission rule".
+  Now the refusal reads "Bash is set to Never on your Tools page", Coder is told which tools you set to Never there (so
+  it names the right place), and the "tools removed" note says "Set to Never on the owner's Tools page". The same for
+  every tool on Never (Write, WebFetch...). Ask cards say "Your Tools page says to ask before Coder uses …" (Bash,
+  WebFetch, connector tools and the others; Write and Edit on Ask with Plan off still show their edit card).
+- Tests: `coder/test/permissions-1128-fixes.test.mjs`.
+
+
 ## 2026-11-28: New permission design: the Tools page decides, and one switch, Auto or Plan
 
 Your choice, and on purpose different from Claude Code (which has Auto, Accept edits, Plan and Manual).

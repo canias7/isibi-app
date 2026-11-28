@@ -2122,7 +2122,38 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
  * the same path, including creating a new file there"). A rule on the whole tool by Claude Code's name (Write, Grep, Glob,
  * LSP) matches each call. Deny, then ask; nothing here approves (Coder's file tools work inside the project only).
  */
-export function fileToolDecision(tool, path, { rules = {}, root = "/", cwd = "", home = "", real = null, isDir = false, input = null, roots = [], mode = "" } = {}) {
+/** A Tools page choice in its own words (the owner, 2026-11-28): the card's line for Ask, and the refusal for Never. */
+export const toolChoiceAskWhy = (name) => "Your Tools page says to ask before Coder uses " + name + ".";
+export const toolChoiceDenied = (name) => "Permission to use " + name + " has been denied: " + name + " is set to Never on your Tools page.";
+/** The system message's line for the tools the Tools page set to Never, so Coder names the right place when it says why. */
+export const pageNeverWords = (names) => "The owner set these tools to Never on their Tools page, so they are not available here: " + names.join(", ") + ". If the task needs one, say it is set to Never on the owner's Tools page (not a permission rule) and that they can change it there.";
+/** Whether this rule is one the Tools page added (coder-toolchoices.mjs `ruled`), not one the owner or repository wrote. */
+export const pageMadeRule = (rules, rule) => !!(rules && rules.toolChoices && Array.isArray(rules.toolChoices.ruled) && typeof rule === "string" && rules.toolChoices.ruled.includes(rule));
+/** The rules without those the Tools page added. */
+export const withoutPageRules = (rules) => {
+  const pr = rules && rules.toolChoices && Array.isArray(rules.toolChoices.ruled) ? new Set(rules.toolChoices.ruled) : null;
+  if (!pr || !pr.size) return rules;
+  const k = (l) => (Array.isArray(l) ? l.filter((r) => !pr.has(r)) : l);
+  return { ...rules, allow: k(rules.allow), ask: k(rules.ask), deny: k(rules.deny) };
+};
+export function fileToolDecision(tool, path, opts = {}) {
+  const o = opts || {};
+  let rules = o.rules || {};
+  // (THE CHAT'S OWN PLAN FILE IN PLAN, whatever the Tools page's Write or Edit row says (the owner, 2026-11-28: Write on Ask
+  // showed an Allow/Deny card before the plan card): as Claude Code lets plan mode write its plan file. That exact file only;
+  // rules the owner or the repository wrote still apply.)
+  const planF = typeof o.planFile === "string" && o.planFile.startsWith("/") ? o.planFile : "";
+  if (planF && o.mode === "plan" && (tool === "write" || tool === "edit") && path === planF) rules = withoutPageRules(rules);
+  const d = fileToolDecisionOf(tool, path, { ...o, rules });
+  const name = TOOL_RULE_NAMES[tool];
+  const x = d && d.rule ? parseRule(d.rule) : null;
+  if (x && name && x.spec === null && pageMadeRule(rules, d.rule)) {
+    if (d.verdict === "deny") return { ...d, why: toolChoiceDenied(name) };
+    if (d.verdict === "ask") return { ...d, why: toolChoiceAskWhy(name) };
+  }
+  return d;
+}
+function fileToolDecisionOf(tool, path, { rules = {}, root = "/", cwd = "", home = "", real = null, isDir = false, input = null, roots = [], mode = "" } = {}) {
   const name = TOOL_RULE_NAMES[tool];
   // (THE TOOLS PAGE'S RULES name one tool each, the owner, 2026-11-28: its Edit or Read row decides for Edit or Read alone,
   // not for Write, NotebookEdit, Grep or Glob too. coder-toolchoices.mjs `ruled`.)

@@ -172,5 +172,4 @@ export function toolChoiceSets(rules) {
   return { allow: new Set(arr(t.allow)), ask: new Set(arr(t.ask)), deny: new Set(arr(t.deny)) };
 }
 /** The card's line for a call the Tools page asks about. */
-export const toolChoiceAskWhy = (name) => "Your Tools page says to ask before Coder uses " + name + ".";
-export const toolChoiceDenied = (name) => "Permission to use " + name + " has been denied (the owner's Tools page says Never).";
+export { toolChoiceAskWhy, toolChoiceDenied } from "./coder-perms.mjs";

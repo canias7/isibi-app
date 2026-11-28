@@ -20,7 +20,7 @@
 // The conversation is kept in the OpenAI chat shape (`messages`, with
 // `tool_calls` and `tool` answers), which Grok speaks natively; the next
 // message continues from the same messages.
-import { toolChoiceSets, toolChoiceAskWhy } from "./coder-toolchoices.mjs";
+import { toolChoiceSets, toolChoiceAskWhy, toolChoiceDenied } from "./coder-toolchoices.mjs";
 import { isMemoryPath } from "./memory-files.mjs";
 import { recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary } from "./coder-compact.mjs";
 // A command that views one file counts as reading it (moved to coder-compact.mjs, which the Worker uses too).
@@ -74,7 +74,7 @@ import { PROJECTS_TOOL, PROJECTS_TOOL_NAME, projectsTool } from "./coder-project
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
 import { githubMcpName } from "./coder-perms.mjs";
-import { psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied } from "./coder-perms.mjs";
+import { psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -3839,6 +3839,10 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
   const pickedFor = (set, name) => !!set.size && (set.has(ccTool(name)) || set.has(name) || (set.has("mcp__*") && typeof name === "string" && (name.startsWith("mcp__"))));
   const searchBack = declaredBefore ? declaredBefore.toolsDeclared.includes("grep") : !github && !!wholeRule(ownRules, "deny", "Bash");
   const toolDenied = (name) =>!github && !!(name && (name === "end_conversation" ? endConversationDenied(ownRules, (n) => !!wholeRule(ownRules, "deny", n), !!wholeRule(ownRules, "allow", "EndConversation")) : wholeRule(ownRules, "deny", ccTool(name)) || (name === "monitor" && wholeRule(ownRules, "deny", "Bash")) || pickedFor(picked.deny, name)));
+  // (A tool set to Never on the Tools page, not by a rule the owner or the repository wrote: refused in the page's words,
+  // toolChoiceDenied, and named so in the system message. The owner, 2026-11-28: Coder said Bash "is blocked by a permission rule".)
+  const pageNever = (name) => !github && !!name && (pickedFor(picked.deny, name) || (pageMadeRule(ownRules, ccTool(name)) && !!wholeRule(ownRules, "deny", ccTool(name))));
+  const pageNeverNote = () => { if (github) return ""; const t = ownRules.toolChoices && Array.isArray(ownRules.toolChoices.ruled) ? ownRules.toolChoices.ruled : []; const n = [...new Set([...t.filter((r) => ownRules.deny.includes(r)), ...picked.deny])].filter((x) => typeof x === "string" && x).map((x) => (x === "mcp__*" ? "connector tools" : x)); return n.length ? "\n\n" + pageNeverWords(n) : ""; };
   // (Where Coder's gate can open hosts for one command, bash and monitor take allowed_domains: HOSTS_DESC.)
   const withHosts = (t) => {
     if (hostLists !== "on" || github || !t || !t.function || !["bash", "monitor", "powershell"].includes(t.function.name)) return t;
@@ -3973,7 +3977,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
   // that no longer offers the tool, or one of Coder's own tools that left for another reason (its "withdrawn").
   const tsGone = !github && connectorsGone && typeof connectorsGone === "object" && !Array.isArray(connectorsGone) ? connectorsGone : {};
   const tsCause = (name) => {
-    if (toolDenied(name)) return "denied";
+    if (toolDenied(name)) return pageNever(name) ? "page_never" : "denied";
     if (github || !isMcpName(name)) return null;
     const why = mcpFailedTools.has(name) ? "failed" : Object.hasOwn(tsGone, name) ? String(tsGone[name]) : "";
     if (why) return retracts(why) ? why : null;
@@ -4403,7 +4407,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
   };
   /** The system message of every request of the chat: Coder's instructions, and a job from GitHub's own note (its context is in the conversation: ctxOn). */
   // (A repository's language setting, as Claude Code's: "Always respond in <language>". M-c-42.)
-  const systemText = () => (sysRecorded() ?? system) + (language ? "\n\nAlways respond in " + String(language).slice(0, 100) + "." : "") + (github ? "\n\n" + GITHUB_NOTE : "") + (!ctxOn && context ? "\n\n" + context : "");
+  const systemText = () => (sysRecorded() ?? system) + pageNeverNote() + (language ? "\n\nAlways respond in " + String(language).slice(0, 100) + "." : "") + (github ? "\n\n" + GITHUB_NOTE : "") + (!ctxOn && context ? "\n\n" + context : "");
   // (The tools of this job's last request to Grok: a summary's request carries them, so its prefix is that request's.)
   let lastSentTools = null;
   /**
@@ -5650,7 +5654,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
       if (typeof a.path !== "string" && typeof a.file_path === "string") a.path = a.file_path;
       if (name === "notebook_edit" && typeof a.path !== "string" && typeof a.notebook_path === "string") a.path = a.notebook_path;
       if (typeof a.path !== "string" || !a.path) return "";
-      const d = fileToolDecision(name, targetFor(name, a), { rules: ownRules, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (q) => realPath(q), input: a, roots: workdirs.slice(1) });
+      const d = fileToolDecision(name, targetFor(name, a), { rules: ownRules, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (q) => realPath(q), input: a, roots: workdirs.slice(1), mode: modeNow(), planFile: planPath() });
       return d && d.verdict === "deny" && DENY_BEFORE_HOOKS.test(String(d.why || "")) ? d.why : "";
     };
     // THE FILE TOOLS' OWN CHECKS BEFORE THEIR HOOKS (round 6; the owner, 2026-11-14: "do what claude code does"; coder-tools.mjs
@@ -6132,7 +6136,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         // (An environment tool or request_secret is named to Coder and the owner by Coder's own name; its rules and hooks go by
         // Claude Code's, mcp__claude-code-remote__…, and by Coder's: coder-perms.mjs wholeRule. E1 of recheck 2, 2026-11-14.)
         const cc = REMOTE_TOOLS[c.name] ? c.name : ccTool(c.name);
-        if (toolDenied(c.name)) { const m = "Permission to use " + cc + " has been denied."; emit({ type: "note", text: m, warn: true }); reply(m); continue; }
+        if (toolDenied(c.name)) { const m = pageNever(c.name) ? toolChoiceDenied(cc) : "Permission to use " + cc + " has been denied."; emit({ type: "note", text: m, warn: true }); reply(m); continue; }
         // (A rule on one of tool_search's inputs, ToolSearch(query:…): Claude Code's rule check for any built-in tool's. 2026-11-14.)
         const tsRule = (kind) => (c.name === TOOL_SEARCH ? toolSearchParamRule(ownRules, kind, c.literal || c.args) : "");
         if (tsRule("deny")) { const m = toolSearchParamDenied(tsRule("deny")); emit({ type: "note", text: m, warn: true }); reply(m); continue; }
@@ -6155,7 +6159,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
           // permissions to use <tool>, but you haven't granted it yet.".)
           // (A connector tool its server marks requiresUserInteraction: no PermissionRequest hook's allow answers it; any other
           // connector tool: an allow with a changed input does not, as the rule still asks about it: hookYesIgnored.)
-          const ruleCard = { tool: c.name, id: c.id, what: scrub(PLAN_ASKS[c.name] ? PLAN_ASKS[c.name](c.args) : "Use " + cc).slice(0, 300), why: ghDefaultAsk && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? GH_AUTOFIX_ASK_WHY : ruleAskWhy(askRule, modeNow(), "tool"), told: askedWhy(cc), ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
+          const ruleCard = { tool: c.name, id: c.id, what: scrub(PLAN_ASKS[c.name] ? PLAN_ASKS[c.name](c.args) : "Use " + cc).slice(0, 300), why: ghDefaultAsk && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? GH_AUTOFIX_ASK_WHY : pageMadeRule(ownRules, askRule) || (!wholeRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)) ? toolChoiceAskWhy(cc) : ruleAskWhy(askRule, modeNow(), "tool"), told: askedWhy(cc), ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
           // (Where no one can answer, its PermissionRequest hooks still decide: noOneHooks, fix round 4, D5.)
           // (AUTO-FIX'S STEP, WHATEVER THE ANSWER: live, 2026-11-25, its card showed and no "GitHub · Auto-fix" step ever did.)
           const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;
@@ -6274,7 +6278,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         // while auto mode checked the command, and what Coder is told at the limit of blocks where no one can answer. Round 6.)
         const decideIn = async (m, byCmd) => { const r = c.monitor ? monitorRules(ownRules, m) : ownRules; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "", ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}) }); return c.monitor ? namedForMonitor(d, r) : d; };
         let dec = github ? { verdict: "allow" } : tooLongToRead ? { verdict: "ask", why: "", suggest: null } : await decideIn(modeB, fileEdits !== false);
-        if (dec.verdict === "deny") { refuse(dec.why); continue; }
+        if (dec.verdict === "deny") { const sh = c.ps ? "PowerShell" : "Bash"; refuse(dec.rule === sh && pageMadeRule(ownRules, sh) ? toolChoiceDenied(sh) : dec.why); continue; }
         // THE TOOLS PAGE'S ASK FOR BASH OR POWERSHELL (coder-toolchoices.mjs): every command asks, read-only ones too, in every
         // mode, as Claude Code's ask rule on the whole tool does (the owner, 2026-11-28: the page said Ask and `pwd && ls` ran
         // with no card; "what the page shows must be exactly what happens"). Its default, no choice, still lets reads run.
@@ -7803,7 +7807,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         const fileTarget = FILE_RULE_TOOLS_HERE.has(c.name) ? targetOf() : "";
         // (Relative deny and ask rules apply in the chat's other working folders too: Claude Code 2.1.325. Round 3.)
         // (And the mode, for the words of a rule on the whole of write or edit: Claude Code's differ in Auto. Round 5.)
-        const fileDec = fileTarget && !github ? fileToolDecision(c.name, fileTarget, { rules: ownRules, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (x) => realPath(x), input: args, mode: modeNow(), roots: workdirs.slice(1) }) : null;
+        const fileDec = fileTarget && !github ? fileToolDecision(c.name, fileTarget, { rules: ownRules, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (x) => realPath(x), input: args, mode: modeNow(), planFile: planPath(), roots: workdirs.slice(1) }) : null;
         // (What this check saw of a search's path, its links, which the search makes sure are still so before it runs: Claude
         // Code's stash at its permission check, re-checked by its search. coder-search.mjs's checkedAt and searchRoot. Round 3.)
         const searchSaw = (c.name === "grep" || c.name === "glob") && fileTarget ? checkedAt(fileTarget) : null;
@@ -7811,6 +7815,8 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         const ruleAsk = !!(fileDec && fileDec.verdict === "ask") || !!(c.hook && c.hook.decision === "ask" && !github && !c.rerun);
         const modeT = modeNow();
         const fetchDec = c.name === "web_fetch" ? (github ? githubFetch(String(args.url || "")) : fetchDecision(String(args.url || ""), { mode: modeT, rules: ownRules })) : null;
+        // (WebFetch's row on the Tools page in the page's words, as Bash's: the owner, 2026-11-28.)
+        if (!github && fetchDec && fetchDec.rule === "WebFetch" && pageMadeRule(ownRules, "WebFetch") && (fetchDec.verdict === "ask" || fetchDec.verdict === "deny")) fetchDec.why = fetchDec.verdict === "ask" ? toolChoiceAskWhy("WebFetch") : toolChoiceDenied("WebFetch");
         if (fetchDec && fetchDec.verdict === "deny") { emit({ type: "result", id: c.id, code: -1, ran: false, output: fetchDec.why }); reply(fetchDec.why); continue; }
         if (emailNo) { const m = accountEmailRefused(emailTool); emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
         // THE AUTO MODE CHECKER FOR A PAGE FETCH (coder-checker.mjs): in Auto, or a job from GitHub, a fetch that no allow rule
