@@ -5,6 +5,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-28: No more "still running" after a helper already finished
+
+From the live test: a background Explore helper finished, but Coder still said "still running, I'll report when it
+finishes" and then gave the answer on the next line. Grok had written that answer while the helper was finishing, so it
+had not seen the result yet. Now, when a helper finished while Grok was writing, those out-of-date words are thrown away
+and Grok answers again with the helper's result in hand, as Claude Code does. Words written while a helper really is
+still working are kept as before. Tests added.
+
+
 ## 2026-11-28: "Always" on a helper's card now covers the next helper too
 
 From the live retest on gofarther.dev (Manual mode):
