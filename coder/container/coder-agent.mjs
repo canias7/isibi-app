@@ -5409,12 +5409,18 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
     // AN AGENT STILL RUNNING IN THE BACKGROUND (Claude Code: "you will be automatically notified when it completes"): its
     // notification is waited for and given to Coder before the turn ends.
     if (!calls.length && agentBg.size) {
+      // (An agent that had ALREADY finished while Grok wrote this answer: the answer was written without its notification,
+      // so its words can be stale ("still running, I'll report when it finishes", the live test of 2026-11-28). Claude Code
+      // gives the model the notification before its next answer: those words are not shown or kept, and Grok answers again
+      // with the result in hand.)
+      const stale = !!said && [...agentBg.values()].some((b) => b.done);
+      if (stale) { const last = convo[convo.length - 1]; if (last && last.role === "assistant" && !last.tool_calls) convo.pop(); }
       const left = Math.max(1000, maxMs - (now() - started));
       let waitT;
       await Promise.race([Promise.race([...agentBg.values()].map((b) => b.promise)), new Promise((r) => { waitT = setTimeout(r, left); })]);
       clearTimeout(waitT);
       const notes = takeAgentNotes();
-      if (notes.length) { if (said) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); } convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: a background agent finished.\n" + notes.join("\n\n") + ")" }); continue; }
+      if (notes.length) { if (said && !stale) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); } convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: a background agent finished.\n" + notes.join("\n\n") + ")" }); continue; }
     }
     // A SUBAGENT THAT ENDS IN WORDS WITHOUT ITS HANDBACK (the live test of 2026-11-23: in Auto mode the helper answered in words
     // and no handback was shown). Claude Code tells a subagent that has SubagentHandback "Only a SubagentHandback call reaches
