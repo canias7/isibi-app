@@ -998,6 +998,20 @@ export function toolSearchParamRule(rules, kind, input) {
   if (!input || typeof input !== "object") return "";
   return (Array.isArray(rules && rules[kind]) ? rules[kind] : []).find((r) => { const x = parseRule(r); if (!x || x.tool !== "ToolSearch" || !x.param || !Object.hasOwn(input, x.param.name)) return false; const v = input[x.param.name]; return settingMatches(x.param.value, typeof v === "string" ? v.trim() : v); }) || "";
 }
+/** The agent tool's top-level inputs an Agent(param:value) rule may name (Claude Code's Agent tool, and workflow agent() options). */
+export const AGENT_PARAMS = Object.freeze(["subagent_type", "description", "prompt", "model", "effort", "isolation", "run_in_background", "name", "mode", "team_name"]);
+/**
+ * The first `kind` ("deny" or "ask") rule matching an agent call's input, or "": `Agent(<type>)` on its subagent_type
+ * (general-purpose when none is given; `*` any text), `Agent(<param>:<value>)` on that input as sent ("A parameter the model
+ * omits is never matched"; "compared against the literal input Claude sends, before any normalization").
+ */
+export function agentRuleFor(rules, kind, input) {
+  const a = input && typeof input === "object" ? input : {};
+  const type = a.subagent_type === undefined || a.subagent_type === null || a.subagent_type === "" ? "general-purpose" : String(a.subagent_type);
+  return (Array.isArray(rules && rules[kind]) ? rules[kind] : []).find((r) => { const x = parseRule(r); if (!x || x.tool !== "Agent" || x.spec === null) return false; if (x.param) return Object.hasOwn(a, x.param.name) && settingMatches(x.param.value, a[x.param.name]); return starMatch(x.agentType, type); }) || "";
+}
+/** Claude Code's refusal under an agent rule. */
+export const agentRuleDenied = (rule) => { const x = parseRule(rule) || {}; return x.param ? "Permission to use Agent with " + x.param.name + ":" + x.param.value + " has been denied." : "Permission to use Agent with subagent_type " + String(x.agentType || "").slice(0, 80) + " has been denied."; };
 /** Claude Code's refusal under such a rule (its bGt): "Permission to use ToolSearch with query:… has been denied.". */
 export const toolSearchParamDenied = (rule) => "Permission to use ToolSearch with " + ((parseRule(rule) || {}).spec || "") + " has been denied.";
 /** A Grep or Glob rule on its own `path` (one that never matches: ruleKept, ruleWarning). */
@@ -1033,6 +1047,13 @@ export function parseRule(text) {
   // ToolSearch, Coder's tool_search: denied, tool search is off, as Claude Code's MCP docs say; coder-toolsearch.mjs.)
   // (NotebookEdit, Coder's notebook_edit since batch 5: a rule on the whole tool; Edit(...) path rules cover it too.)
   // (Artifact and the MCP resource tools: whole-tool rules, coder-resources.mjs, 2026-11-23.)
+  // AGENT RULES (2026-11-29; Claude Code's permissions docs: "Use Agent(AgentName) rules to control which subagents Claude can
+  // use", and "Deny and ask rules can match a top-level input parameter on any built-in tool with Tool(param:value)", e.g.
+  // Agent(model:opus), Agent(isolation:worktree); "*" any text; "Whitespace around the colon is ignored"): `Agent(<type>)` or
+  // `Agent(<param>:<value>)`, Task(...) the same (its old name). Used by deny and ask lists (agentRuleFor). The bare tool, and
+  // Agent(*), stay the Tools page's (toolChoiceSets), as before.
+  { const am = /^(Agent|Task)\(([\s\S]*)\)$/.exec(String(text || "").trim());
+    if (am) { const sp = am[2].trim(); if (!sp || sp === "*") return null; const pm = /^([A-Za-z_]\w*)\s*:\s*([\s\S]*)$/.exec(sp); if (pm && AGENT_PARAMS.includes(pm[1]) && pm[2].trim()) return { tool: "Agent", spec: sp, param: { name: pm[1], value: pm[2].trim() } }; return { tool: "Agent", spec: sp, agentType: sp }; } }
   const m = /^(Bash|WebFetch|Read|Edit|Write|NotebookEdit|Grep|Glob|LSP|Monitor|WebSearch|TaskStop|KillShell|KillBash|AskUserQuestion|ExitPlanMode|EnterPlanMode|TodoWrite|TaskCreate|TaskGet|TaskList|TaskUpdate|PowerShell|ToolSearch|Skill|Artifact|ListMcpResourcesTool|ReadMcpResourceTool|ReadMcpResourceDirTool|RefreshMcpTools|WaitForMcpServers)(?:\(([\s\S]*)\))?$/.exec(String(text || "").trim());
   if (!m) return null;
   // (TaskStop's old names, KillShell and KillBash, name it still: Claude Code 2.1.322 keeps them as its aliases.)

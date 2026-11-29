@@ -75,7 +75,7 @@ import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
 import { githubMcpName } from "./coder-perms.mjs";
-import { psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied } from "./coder-perms.mjs";
+import { psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -4689,6 +4689,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
     return { path: w.path, branch: "", byHook: true };
   };
   /** What coder-agents.mjs needs of this loop for one call (`reply`: that call's answer). */
+  let agentAskN = 0;
   const agentKit = (reply) => {
     const left = Math.max(30_000, maxMs - (now() - started) - 30_000);
     const subTools = [...chatTools, ...STOCK_TOOLS.values()];
@@ -4704,7 +4705,17 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
       forkOf: () => ({ system: sysRecorded() ?? system, tools: lastTools || [...chatTools, ...STOCK_TOOLS.values()], messages: convo.slice() }),
       workflowsOff: workflowsOff === true, pluginWorkflows: Array.isArray(pluginWorkflows) ? pluginWorkflows : [], pluginFs: pluginFs || {},
       // (Nesting, the permission mode a custom agent may set, preloaded skills and agent memory: coder-agents.mjs, 2026-11-28.)
-      depth: subagent && typeof subagent === "object" ? Number(subagent.depth) || 1 : 0, env: deps.spawnEnv || {}, typeDenied: (t) => !github && [...ownRules.deny, ...(rules && Array.isArray(rules.deny) ? rules.deny : [])].some((r) => typeof r === "string" && (r.trim() === "Agent(" + t + ")" || r.trim() === "Task(" + t + ")")), mode: modeNow(), autoOff: autoOff === true, skills: skillList, skillText: (sk) => skillLoaded(sk, "", skillVars(sk)), root: deps.root || "", home: deps.home || "",
+      depth: subagent && typeof subagent === "object" ? Number(subagent.depth) || 1 : 0, env: deps.spawnEnv || {}, agentRule: (input, kind) => (github ? "" : agentRuleFor(ownRules, kind, input)),
+      // (AN AGENT ASK RULE ON A WORKFLOW'S agent() CALL, Agent(type) or Agent(param:value), 2026-11-29: the owner's card, as for the
+      // agent tool's; { ok } or { ok: false, why }.)
+      askAgent: async (rule, input) => {
+        const t = input && input.subagent_type ? String(input.subagent_type) : "general-purpose";
+        const card = { tool: "agent", id: "agent-rule-" + (++agentAskN), what: scrub("Start a workflow agent (" + t + "): " + String((input && (input.label || input.description || input.prompt)) || "").replace(/\s+/g, " ")).slice(0, 300), why: ruleAskWhy(rule, modeNow(), "tool"), told: askedWhy("Agent") };
+        const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
+        if (!a) return { ok: false, why: card.told };
+        const o = answerOutcome(a);
+        return o === "go" ? { ok: true } : { ok: false, why: o === "said" ? saidReply(a) : REJECTED };
+      }, mode: modeNow(), autoOff: autoOff === true, skills: skillList, skillText: (sk) => skillLoaded(sk, "", skillVars(sk)), root: deps.root || "", home: deps.home || "",
       customAgents: () => (customAgentsP = customAgentsP || (typeof deps.customAgents === "function" ? Promise.resolve(deps.customAgents()) : shRun(agentFilesScript(), 20).then((r) => customAgentsFrom(agentFilesOf(r && r.output)).defs)).catch(() => [])),
       worktree: {
         // (A WorktreeCreate hook makes it instead; "When a subagent or a workflow agent finishes, Claude Code keeps the worktree
@@ -5791,7 +5802,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
     agentEarly = new Map();
     {
       const ac = calls.filter((x) => x.name === "agent" && x.args && typeof x.args === "object" && !Array.isArray(x.args));
-      if (!offered && !isSubHere() && ac.length > 1 && !toolDenied("agent") && !(hookList.length && hooksFor(hookList, "PreToolUse", "Agent").length)) for (const x of ac) agentEarly.set(x.id, startAgent(x, agentKit(() => {})));
+      if (!offered && !isSubHere() && ac.length > 1 && !toolDenied("agent") && !(!github && ac.some((x) => agentRuleFor(ownRules, "ask", x.args) || agentRuleFor(ownRules, "deny", x.args))) && !(hookList.length && hooksFor(hookList, "PreToolUse", "Agent").length)) for (const x of ac) agentEarly.set(x.id, startAgent(x, agentKit(() => {})));
     }
     // A CALL AFTER THE ONE THAT ENDED THE ROUND (round 5, closing mode; coder-parallel.mjs's closedAs): its turn, when its early
     // start had its result by then (it keeps it, told and shown as on any turn); after a Stop, Claude Code's rejection with its
@@ -6200,6 +6211,10 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         // (A rule on one of tool_search's inputs, ToolSearch(query:…): Claude Code's rule check for any built-in tool's. 2026-11-14.)
         const tsRule = (kind) => (c.name === TOOL_SEARCH ? toolSearchParamRule(ownRules, kind, c.literal || c.args) : "");
         if (tsRule("deny")) { const m = toolSearchParamDenied(tsRule("deny")); emit({ type: "note", text: m, warn: true }); reply(m); continue; }
+        // (AGENT RULES, Agent(type) and Agent(param:value): a deny refuses the agent call in Claude Code's words; an ask shows a card.
+        // 2026-11-29.)
+        const agRule = (kind) => (c.name === "agent" ? agentRuleFor(ownRules, kind, c.literal || c.args) : "");
+        if (agRule("deny")) { const m = agentRuleDenied(agRule("deny")); emit({ type: "note", text: m, warn: true }); reply("error: " + m); continue; }
         // (A connector call that holds the account's email as a client's identity: refused, as Claude Code's privacy check refuses
         // such an MCP call, after the deny rules and before any card; coder-privacy.mjs.)
         if (emailMark && mcpByName.has(c.name) && refusedNow(c.name, c.args, emailMark)) { const m = accountEmailRefused(c.name); emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(mcpByName.get(c.name).label).slice(0, 200) }); emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
@@ -6212,7 +6227,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         // that asks unless allowed. Always allow on its row or an allow rule lets it through; turning it off
         // never asks.)
         const ghDefaultAsk = c.name === "auto_fix" && !(c.args && c.args.on === false) && !(readOnly && readOnly.main === true) && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", cc) && !wholeRule(ownRules, "allow", "auto_fix");
-        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || tsRule("ask") || (pickedFor(picked.ask, c.name) || ghDefaultAsk ? cc : "");
+        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || (pickedFor(picked.ask, c.name) || ghDefaultAsk ? cc : "");
         if (askRule) {
           // (In Claude Code's words since round 6: its dialog's line for a rule, "Permission rule … requires confirmation for this
           // tool." (in Auto "Ask rule … overrides auto mode …"); where no one can answer, Coder is told its ask, "Coder requested

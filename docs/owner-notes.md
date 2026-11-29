@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-29: /loop, agent rules, and agents that hit an API error
+
+- **New /loop command**, like Claude Code's. `/loop 5m check the deploy` runs the prompt every 5 minutes. Odd times such as 7m are rounded to a clean step (6m), and Coder tells you what it picked. `/loop check CI` with no time lets Coder pick the wait each round, from 1 minute to 1 hour, and stop by itself when the job is done. A plain `/loop` runs the repository's `.claude/loop.md`, or else `~/.claude/loop.md` (up to 25,000 bytes), or else a built-in upkeep prompt. Claude Code's docs don't give that prompt's exact words, so ours follows their three steps: finish unfinished work, then look after the pull request (comments, failed CI, conflicts), then do a cleanup pass. Screenshot: `docs/screens/loop-1129.jpg`.
+- **Agent rules now work fully.** `Agent(Explore)`, `Agent(model:opus)` and `Agent(isolation:worktree)` can block an agent, or ask you first with a card. Spaces around the colon don't matter, and `*` matches anything. This works for the agent tool and for agents inside workflows. Before, only exact deny rules with a type worked.
+- **Agents that hit an API error** now behave as Claude Code's do. If the agent had already written some text, you get that text plus a note that it was cut off. If it had written nothing, it fails with "Agent terminated early due to an API error". A background agent is marked failed, and its message names the error and shows its last output.
+
 ## 2026-11-29: Overnight tools check, round 2 fixes
 
 - **Skills that use PowerShell.** A skill whose settings say `shell: powershell` now runs its commands in PowerShell, as Claude Code does. Before, they ran in Bash by mistake. If PowerShell isn't turned on, the skill says so instead of running them.
