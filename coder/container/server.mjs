@@ -6029,6 +6029,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       t.hooksNext = turnHooks;
       const turnDeps = {
         send: timedSend(t.timing, via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars))),
+        // THE ANSWER'S WORDS SO FAR (2026-11-29, streamed), for the page only, as the running command's last lines: never saved.
+        draft: (text) => { t.drafting = text ? { at: Date.now(), text: String(text).slice(-200_000) } : null; },
         // (And the chat's mcp_tool hooks call its connectors' tools the same way: connectorHookCaller. Fix round 4, CL4.)
         ...(mcpCall ? { mcp: mcpCall, mcpHook: connectorHookCaller(via) } : {}),
         // CLAUDE CODE'S ENVIRONMENT TOOLS (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one"):
@@ -6519,7 +6521,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             { const r = t.result; if (gloopy && r && (r.approvalRequest || r.signinRequest || r.cardRequest || r.keyRequest)) pending.set(project, r.approvalRequest ? { kind: "approval", ...r.approvalRequest } : r.signinRequest ? { kind: "signin", ...r.signinRequest } : r.keyRequest ? { kind: "key", ...r.keyRequest } : { kind: "card", ...r.cardRequest }); }
             if (t.writes) t.writes.check = null;
             t.ended = Date.now();
-            t.running = false;
+            t.running = false; t.drafting = null;
             if (!gloopy) idleSoon(project, t);
           }
         });
@@ -6766,12 +6768,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // job with nothing new is answered as soon as it has a new step, its end or its answer, not at once.
         const waitMs = Math.min(25_000, Math.max(0, Number(url.searchParams.get("wait")) || 0));
         if (waitMs && t.running && !t.result && !t.answerDone && t.events.length <= since) {
-          const until = Date.now() + waitMs, prog = t.progress && t.progress.at;
-          while (Date.now() < until && t.running && !t.result && !t.answerDone && t.events.length <= since && (t.progress && t.progress.at) === prog && !(t.asking)) await new Promise((ok) => setTimeout(ok, 100));
+          const until = Date.now() + waitMs, prog = t.progress && t.progress.at, draft = t.drafting && t.drafting.at;
+          while (Date.now() < until && t.running && !t.result && !t.answerDone && t.events.length <= since && (t.progress && t.progress.at) === prog && (t.drafting && t.drafting.at) === draft && !(t.asking)) await new Promise((ok) => setTimeout(ok, 100));
         }
         // (`asking`: the card a step waits on now, for Coder's Worker before it makes an environment card's change: A5.)
         // (`answered`: the answer's last steps are all sent; the turn is only being tidied up. 2026-11-16.)
-        return send(200, { running: t.running, ...phaseOf(t), ...(t.answerDone ? { answered: true } : {}), events: t.events.slice(since), next: t.events.length, ...(t.result ? { result: t.result } : {}), background, ...(t.running && t.progress ? { progress: t.progress } : {}), ...(t.running && t.asking ? { asking: t.asking } : {}), ...(t.running && t.askingAll && t.askingAll.size > 1 ? { askingAll: [...t.askingAll] } : {}) });
+        return send(200, { running: t.running, ...phaseOf(t), ...(t.answerDone ? { answered: true } : {}), events: t.events.slice(since), next: t.events.length, ...(t.result ? { result: t.result } : {}), background, ...(t.running && t.progress ? { progress: t.progress } : {}), ...(t.running && t.drafting ? { drafting: t.drafting } : {}), ...(t.running && t.asking ? { asking: t.asking } : {}), ...(t.running && t.askingAll && t.askingAll.size > 1 ? { askingAll: [...t.askingAll] } : {}) });
       }
       // THE CHAT'S BACKGROUND COMMANDS (tool 4): those still running, and how many ended that Coder is not told of yet
       // (Coder's Worker then starts a turn to tell it, as Claude Code "re-invokes you when it exits").

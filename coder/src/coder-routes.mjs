@@ -2576,7 +2576,7 @@ export async function handleCoder(request, env, ctx, deps) {
           const r = await self("/state?since=" + since + seenQ + (turn ? "&turn=" + turn : "&early=1") + "&wait=" + STREAM_WAIT_MS).catch(() => null);
           const d = r ? await r.json().catch(() => null) : null;
           if (!r || r.status !== 200 || !d) { await w.write(enc.encode("event: fail\ndata: " + JSON.stringify({ status: r ? r.status : 0 }) + "\n\n")); break; }
-          const news = (Array.isArray(d.events) && d.events.length) || d.ending || !d.running || d.reload || d.progress || d.phase;
+          const news = (Array.isArray(d.events) && d.events.length) || d.ending || !d.running || d.reload || d.progress || d.drafting || d.phase;
           if (news || ++quiet >= 2) { quiet = 0; await w.write(enc.encode("data: " + JSON.stringify(d) + "\n\n")); }
           since = d.next || since;
           if (d.ending && !turn) turn = Number(d.project && d.project.turn) || 0;
@@ -2682,7 +2682,9 @@ export async function handleCoder(request, env, ctx, deps) {
     // ("fetch", 2026-11-18: the repository came with the environment's saved copy and is fetched, not cloned.)
     const phase = s.running && typeof s.phase === "string" && /^(container|clone|fetch|setup)$/.test(s.phase) ? { phase: s.phase, phaseAt: Number(s.phaseAt) || 0, cold: true } : null;
     const progress = s.running && s.progress && Array.isArray(s.progress.lines) ? { at: Number(s.progress.at) || 0, lines: s.progress.lines.slice(-5).map((l) => String(l).slice(0, 300)) } : null;
-    return json({ ok: true, events: s.events || [], next: s.next || since, running: !!s.running, project: meta, background: bgListOf(s.background), queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), ...(progress ? { progress } : {}), ...(phase || {}), ...(elsewhere ? { reload: true } : {}) });
+    // THE ANSWER'S WORDS SO FAR (2026-11-29, streamed as Grok writes them), for the page only: never saved with the chat.
+    const drafting = s.running && s.drafting && typeof s.drafting.text === "string" && s.drafting.text ? { at: Number(s.drafting.at) || 0, text: s.drafting.text.slice(-200_000) } : null;
+    return json({ ok: true, events: s.events || [], next: s.next || since, running: !!s.running, project: meta, background: bgListOf(s.background), queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), ...(progress ? { progress } : {}), ...(drafting ? { drafting } : {}), ...(phase || {}), ...(elsewhere ? { reload: true } : {}) });
 
     // THE TURN'S SAVE (`bg`: started in the background by the page's early look; its answer then goes nowhere, so what the
     // page needs is kept with the chat, `endNote`).
