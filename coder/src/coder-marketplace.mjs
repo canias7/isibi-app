@@ -362,7 +362,7 @@ export const tierOf = (name) => (OFFICIAL_NAMES.includes(String(name)) ? "offici
  */
 export const autoUpdateDefault = (name) => tierOf(name) === "official" && name !== "knowledge-work-plugins" && name !== "first-party-plugins";
 /** Claude Code's trust warning, word for word (plugins/security.md "Trust warning before you install"). */
-export const TRUST_WARNING = "Plugins can run code on your computer, with access to your files and shell. Make sure you trust a plugin before installing, updating, or using it. Anthropic does not control what MCP servers, files, or other software are included in plugins and cannot verify that they will work as intended or that they won't change. See each plugin's homepage for more information.";
+export const TRUST_WARNING = "Plugins can run code on your computer, with access to your files and shell. Make sure you trust a plugin before installing, updating, or using it. Coder does not control what MCP servers, files, or other software are included in plugins and cannot verify that they will work as intended or that they won't change. See each plugin's homepage for more information.";
 /** A marketplace's source as the owner typed it, for a refresh. */
 export const sourceText = (src) => (src && src.kind === "github" ? src.repo + (src.ref ? "#" + src.ref : "") : src && src.url ? src.url : "");
 
@@ -378,7 +378,7 @@ export async function fetchMarketplace(raw, { fetchFn = fetch } = {}) {
   if (mk.error) return mk;
   // (Claude Code's untrusted-source check, plugins/security.md: an official or community name from outside
   // github.com/anthropics/ is refused, "Marketplace is registered from an untrusted source".)
-  if (tierOf(mk.name) !== "third-party" && !(src.kind === "github" && /^anthropics\//i.test(src.repo))) return { error: "Marketplace is registered from an untrusted source: the name " + mk.name + " is one of Anthropic's, and only github.com/anthropics/ may use it" };
+  if (tierOf(mk.name) !== "third-party" && !(src.kind === "github" && /^anthropics\//i.test(src.repo))) return { error: "Marketplace is registered from an untrusted source: the name " + mk.name + " is reserved for official marketplaces, which come only from their official GitHub organisation" };
   return { ok: true, marketplace: { ...mk, source: src } };
 }
 

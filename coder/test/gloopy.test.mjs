@@ -7995,7 +7995,7 @@ test("GL147 (2026-11-13) found live (test.gofarther.dev, while testing the order
   const a = ui.indexOf("  async function showNotifications() {"), b = ui.indexOf("\n  }\n", a);
   const dialog = ui.slice(a, b);
   assert.ok(dialog.includes("const who = GLOOPY ? 'Gloopy' : 'Coder';"));
-  for (const bit of ["'<div class=\"cd-sure-text\">Like Claude Code’s: ' + who + ' tells you when", "<b>Push when ' + who + ' decides</b>", "' + who + ' asks you something", "note = 'On. ' + who + ' will notify this device.';", "title: who, body: 'Notifications are on in this app.'"]) assert.ok(dialog.includes(bit), bit);
+  for (const bit of ["'<div class=\"cd-sure-text\">' + who + ' tells you when", "<b>Push when ' + who + ' decides</b>", "' + who + ' asks you something", "note = 'On. ' + who + ' will notify this device.';", "title: who, body: 'Notifications are on in this app.'"]) assert.ok(dialog.includes(bit), bit);
   assert.ok(!/Coder tells you|Push when Coder decides|On\. Coder will notify/.test(dialog), "no fixed Coder words left");
 });
 

@@ -97,7 +97,7 @@ export function blockedNote(list) {
       ? "A site on the blocked sites list is refused whatever the network setting allows: don't retry it or propose allowing it; only the owner can take it off that list."
       : "If the task needs one, get_environment's description says when and where to propose a change" + (listed ? "; one on the blocked sites list stays refused whatever is allowed, and only the owner can take it off that list." : "."));
 }
-export const DENIED = (host) => "Blocked: " + host + " is on this environment's blocked sites (Claude Code's sandbox.network.deniedDomains), refused whatever the network setting allows. Don't retry it; only the owner can change that list.";
+export const DENIED = (host) => "Blocked: " + host + " is on this environment's blocked sites, refused whatever the network setting allows. Don't retry it; only the owner can change that list.";
 
 /**
  * A FAILED COMMAND IS TOLD WHICH CONNECTIONS FAILED WHILE IT RAN, for a reason other than a block (Bash docs pass 9; Claude

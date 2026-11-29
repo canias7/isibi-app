@@ -101,9 +101,9 @@ test("CD230 a cd carries over to the next commands, the Claude Code way: only wh
     // The steps name files as the project does, whatever Grok gave.
     assert.deepEqual(j.st.events.filter((e) => e.type === "bash" && /^r/.test(e.id)).map((e) => e.command), ["src/README.md", "README.md"]);
     // Grok was told where its commands run, and to give full paths.
-    assert.match(ctx(j.sent[0]), new RegExp("WHERE YOUR COMMANDS RUN \\(like Claude Code\\): the project is in " + dir + "\\. Your next command starts in " + dir + "\\. A cd carries over"));
-    assert.match(ctx(j.sent[0]), /Give the file tools full paths, as Claude Code does/);
-    assert.doesNotMatch(j.sent[0].messages[0].content, /WHERE YOUR COMMANDS RUN \(like/, "in the conversation, never the system message");
+    assert.match(ctx(j.sent[0]), new RegExp("WHERE YOUR COMMANDS RUN: the project is in " + dir + "\\. Your next command starts in " + dir + "\\. A cd carries over"));
+    assert.match(ctx(j.sent[0]), /Give the file tools full paths \(a short path/);
+    assert.doesNotMatch(j.sent[0].messages[0].content, /WHERE YOUR COMMANDS RUN:/, "in the conversation, never the system message");
   } finally { m.close(); }
 });
 

@@ -46,7 +46,7 @@ test("GT3 the agent does not run a gh PATCH; Coder is told the tool", async () =
 
 test("GT4 Coder's instructions send all GitHub work to the GitHub tools", () => {
   const src = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
-  assert.match(src, /use Coder's GitHub tools \(pull_request, pr_read, pr_update, pr_comments, reply_review, auto_fix, review, push_branch\) for ALL GitHub work/);
+  assert.match(src, /Use Coder's GitHub tools \(pull_request, pr_read, pr_update, pr_comments, reply_review, auto_fix, review, push_branch\) for ALL GitHub work/);
   assert.match(src, /Never change GitHub with gh/);
   assert.doesNotMatch(src, /and other REST calls work/);
 });

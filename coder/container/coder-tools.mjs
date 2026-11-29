@@ -772,7 +772,7 @@ export function settingsProblem(text) {
   return out.length ? "Settings validation failed:\n" + out.join("\n") : "";
 }
 /** Claude Code 2.1.325's words for it. */
-export const SETTINGS_INVALID = (problems) => "Claude Code settings.json validation failed after edit:\n" + problems + "\n\nFull schema:\n" + SETTINGS_SCHEMA + "\nIMPORTANT: Do not update the env unless explicitly instructed to do so.";
+export const SETTINGS_INVALID = (problems) => "settings.json validation failed after edit:\n" + problems + "\n\nFull schema:\n" + SETTINGS_SCHEMA + "\nIMPORTANT: Do not update the env unless explicitly instructed to do so.";
 
 /**
  * THE FILE TOOLS' OWN CHECKS BEFORE THEIR HOOKS (round 6; the owner, 2026-11-14: "do what claude code does"). Claude Code

@@ -98,7 +98,7 @@ test("Z4-4 SendFeedback: send moves a draft to Coder's inbox with a receipt (tra
   // Turned off from the card: nothing is drafted.
   const r = await PL.handlePluginRoutes(new Request("https://x/", { method: "POST", body: JSON.stringify({ off: true }) }), b, "u1", ["feedback", "settings"]);
   assert.equal(r.status, 200);
-  assert.match((await PL.queueFeedback(b, "u1", { title: "x", details: "y" })).error, /turned Claude-drafted feedback off/);
+  assert.match((await PL.queueFeedback(b, "u1", { title: "x", details: "y" })).error, /turned drafted feedback off/);
   assert.match(WT.SEND_FEEDBACK_DESCRIPTION, /2 twice to send/);
 });
 

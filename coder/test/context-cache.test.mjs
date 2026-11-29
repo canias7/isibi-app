@@ -92,7 +92,7 @@ test("CTX1 (the owner's check) one chat on Coder's real machine: the system mess
     assert.ok(all.content.startsWith("(Note from Coder's app, not the owner:\nAs you answer the owner's questions, you can use the following context:\nTHE REPO'S OWN INSTRUCTIONS (CODER.md), from the repository's files."));
     assert.match(all.content, /:\nUse tabs\.\n\nYOUR MEMORY FOR THIS REPO, kept between chats, in [^\n]*MEMORY\.md:\n- tests: npm test\nThis file is the INDEX of your memory: one line per memory/);
     assert.match(all.content, /\n\nToday's date is \d{4}-\d{2}-\d{2}\.\n\n/);
-    assert.ok(all.content.includes("\n\nWHERE YOUR COMMANDS RUN (like Claude Code): the project is in " + dir + ". Your next command starts in " + dir + ". A cd carries over"));
+    assert.ok(all.content.includes("\n\nWHERE YOUR COMMANDS RUN: the project is in " + dir + ". Your next command starts in " + dir + ". A cd carries over"));
     assert.ok(all.content.endsWith(")"));
     // (The same words the system message gave before: the context's text as server.mjs makes it, one piece after another.)
     assert.ok(all.content.includes(m.S.contextText([{ name: "CODER.md", text: "Use tabs." }], memFile, "- tests: npm test")));

@@ -7,6 +7,15 @@ log (81,000 lines) is in git history.
 ## 2026-11-30: Tools page shows each tool's size (temporary)
 
 - Under each tool on the Tools page: how many characters of instructions Coder sends Grok for it, and how big its input definition is. The owner asked for this for now, to take off later: set SHOW_TOOL_SIZES to false in coder/src/coder-routes.mjs. Only accounts on the allowed list can open Coder at all right now, so only you and the test accounts see it. PowerShell shows no count (its definition is only built when it is turned on).
+## 2026-11-30: The site no longer mentions Claude Code, Claude or Anthropic
+
+- Your new rule: nothing a user sees may name Claude Code, Claude or Anthropic. About 85 texts were reworded, with the same meaning.
+- **Settings and windows:** notes like "Like Claude Code's: …", "(Claude Code's askUserQuestionTimeout)", "(Claude Code's deniedDomains)" and "as in Claude Code" are gone. Hooks are now "written in settings format". Rewind says "as checkpoints do". The Auto-fix button's tip starts "Auto-fix: …". "Claude-drafted feedback" is now "Drafted feedback".
+- **The /docs page:** every "like Claude Code" is gone. The machine is described as having "a full set of developer tools".
+- **Chat messages and cards:** the protected-file and long-command cards, the "Compacted" note, setup-script notes, the pkill refusal (now "matches Coder's own process"), the hooks and auto mode rule errors, the blocked-site refusal and the settings-file write block no longer mention Claude Code. Saved-key notes say "the model API" instead of "the Anthropic API".
+- **Plugins:** the trust warning now says "Coder does not control …". The refusal for a reserved marketplace name no longer names Anthropic.
+- **Kept on purpose (technical names you type or that must keep working):** `.claude/settings.json`, `CLAUDE.md`, `CLAUDE_CODE_*` settings, connector tool names like `mcp__claude-in-chrome__…`, official marketplace names (such as claude-plugins-official), and web addresses like api.anthropic.com in the network lists.
+- A new test (`no-claude-in-ui-1130`) fails if a page script or HTML page names Claude or Anthropic outside those technical names.
 
 ## 2026-11-30: Artifacts are now called "Pages"
 

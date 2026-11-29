@@ -162,7 +162,7 @@ export function cleanEnv(home, { root = false } = {}) {
  * first and refuses when its own process ID is in the result"), in Claude Code's words, word for word. The pattern is tried
  * with pgrep (the signal options left out); where the commands cannot see the service, pgrep never finds it and pkill runs.
  */
-export const pkillRefusal = (pid) => "pkill: refusing to run — this pattern matches the Claude CLI process (PID " + pid + "). Narrow the pattern, or target your own children with `pkill -P $$ ...`.";
+export const pkillRefusal = (pid) => "pkill: refusing to run — this pattern matches Coder's own process (PID " + pid + "). Narrow the pattern, or target your own children with `pkill -P $$ ...`.";
 /**
  * THE NAMES CODER'S OWN SERVICE RUNS UNDER (its machine runs `node server.mjs`; its Worker is gofarther-coder). A pkill
  * pattern is tried against these itself, since the commands cannot see the service's process, so pgrep alone never found

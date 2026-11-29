@@ -113,7 +113,7 @@ test("RS3 the saved key: Claude Code's words before it are sent with it; its hea
   // Never a key (Claude Code: "GitHub (use the repository tools), or public package registries the proxy does not handle").
   assert.equal(X.neverKeyWhy("api.stripe.com"), "");
   assert.match(X.neverKeyWhy("api.github.com"), /^Coder's GitHub proxy authenticates requests to GitHub instead \(git and gh use the owner's GitHub sign-in\), so no network secret is needed for it\.$/);
-  assert.match(X.neverKeyWhy("registry.npmjs.org"), /^Coder's proxy never attaches a network secret to registry\.npmjs\.org: the Anthropic API and public package registries never get one\. For a private registry, ask for the key for that registry's own host\.$/);
+  assert.match(X.neverKeyWhy("registry.npmjs.org"), /^Coder's proxy never attaches a network secret to registry\.npmjs\.org: the model API and public package registries never get one\. For a private registry, ask for the key for that registry's own host\.$/);
   assert.match(X.neverKeyWhy("api.anthropic.com"), /never get one\.$/);
 });
 

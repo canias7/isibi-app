@@ -81,7 +81,7 @@ test("M-f-30 a rule file or a rules folder that is a link inside the project loa
   assert.ok(!JSON.stringify(r.notes).includes("not-a-real-one"), "a Read deny rule on the target holds through a link");
   assert.deepEqual(r.linkedOut, [".claude/rules/outside.md"]);
   assert.equal(r.rulesCut, undefined, "the loop was passed by, not counted to the guard");
-  assert.equal(S.linkedOutNote(r.linkedOut), "Not loaded: this rule file links to a place outside the project: .claude/rules/outside.md. Claude Code treats such a link as an outside import, which loads only once you approve it, and Coder has no such approval.");
+  assert.equal(S.linkedOutNote(r.linkedOut), "Not loaded: this rule file links to a place outside the project: .claude/rules/outside.md. Such a link is an outside import, which would load only once you approve it, and Coder has no such approval.");
   // After a summary, the top file is read again through its link.
   assert.deepEqual(await S.topNotes(dir, [{ name: "CLAUDE.md", text: "old" }]), [{ name: "CLAUDE.md", text: "Agents: use tabs." }]);
   // A top file that links out of the project: not read (as before).

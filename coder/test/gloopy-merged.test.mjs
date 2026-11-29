@@ -193,7 +193,7 @@ test("GM5 in a real browser: Coder's tab keeps its chips, Gloopy's has neither; 
       await closeAll();
       await menu("gfNotify");
       assert.equal(await count(".cd-sure"), 1, "Notifications from " + tab);
-      assert.match(await page.locator(".cd-sure").innerText(), new RegExp("Like Claude Code’s: " + (tab === "gloopy" ? "Gloopy" : "Coder") + " tells you"));
+      assert.match(await page.locator(".cd-sure").innerText(), new RegExp("" + (tab === "gloopy" ? "Gloopy" : "Coder") + " tells you"));
       await closeAll();
     }
     // Ctrl+Shift+M flips Coder's Plan switch once (one switch, 2026-11-28).

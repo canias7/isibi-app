@@ -230,9 +230,9 @@ test("CD390 the write block (outside Bash; Claude Code's permissions.blockWrites
   assert.match(r.told, /^error: \/etc\/hosts is outside /);
   // A settings file, inside the project too.
   r = await one("write", { path: ".claude/settings.json", content: "{}" });
-  assert.equal(r.told, "error: " + root + "/.claude/settings.json: Writes to Claude Code settings files are blocked while CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES is on, because a settings file can lift that block.");
+  assert.equal(r.told, "error: " + root + "/.claude/settings.json: Writes to settings files are blocked while CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES is on, because a settings file can lift that block.");
   r = await one("edit", { path: ".claude/settings.local.json", old_string: "a", new_string: "b" });
-  assert.match(r.told, /\.claude\/settings\.local\.json: Writes to Claude Code settings files are blocked/);
+  assert.match(r.told, /\.claude\/settings\.local\.json: Writes to settings files are blocked/);
   // Inside, the scratch folder, the memory file: not refused by the block.
   for (const p of ["src/a.js", SCRATCH + "/crop.png", mem]) {
     r = await one("write", { path: p, content: "x" });
@@ -431,7 +431,7 @@ test("CD394 an environment's blocked sites (Claude Code's sandbox.network.denied
     const c = await ask("CONNECT tracker.example.com:443 HTTP/1.1\r\nHost: tracker.example.com:443\r\n\r\n");
     assert.match(c, /^HTTP\/1\.1 403 Forbidden\r\nX-Coder-Blocked: tracker\.example\.com\r\n/);
     assert.ok(c.endsWith(DENIED("tracker.example.com")));
-    assert.equal(DENIED("tracker.example.com"), "Blocked: tracker.example.com is on this environment's blocked sites (Claude Code's sandbox.network.deniedDomains), refused whatever the network setting allows. Don't retry it; only the owner can change that list.");
+    assert.equal(DENIED("tracker.example.com"), "Blocked: tracker.example.com is on this environment's blocked sites, refused whatever the network setting allows. Don't retry it; only the owner can change that list.");
     const h = await ask("GET http://x.ads.example/a HTTP/1.1\r\nHost: x.ads.example\r\n\r\n");
     assert.match(h, /^HTTP\/1\.1 403 /);
     assert.ok(h.includes("x.ads.example is on this environment's blocked sites"));

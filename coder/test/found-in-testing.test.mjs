@@ -338,7 +338,7 @@ test("CD209 @-mentioned files go into the message, like Claude Code's @ (\"inclu
   const note = msgs[2];
   assert.equal(note.role, "user");
   assert.equal(note.appNote, true);
-  assert.match(note.content, /^\(Note from Coder's app, not the owner: the files the owner @-mentioned, read into their message for you, as Claude Code does; the pictures of shot\.png are attached here, in order\./);
+  assert.match(note.content, /^\(Note from Coder's app, not the owner: the files the owner @-mentioned, read into their message for you; the pictures of shot\.png are attached here, in order\./);
   assert.ok(note.content.includes("--- src/app.js ---\n     1\tconst a = 1;\n     2\texport default a;\n\nTHE REPO'S INSTRUCTIONS FOR THIS FILE: src/CODER.md: use semicolons"), "the file whole, with its folder's instructions");
   assert.match(note.content, /--- shot\.png ---\n/);
   assert.equal(note.images.length, 1, "the picture is shown");
@@ -411,8 +411,8 @@ test("CD210 after a long job is summarized, the files it was working on are read
   // (Since 2026-11-14 the whole conversation is summarized, as Claude Code's auto-compact does: the summary first, then what it
   // puts back after one, the files read again among it, in a note of their own.)
   assert.ok(isSummary(last[1]), "the summary first");
-  const again = (last.find((m) => typeof m.content === "string" && m.content.startsWith("(Like Claude Code after a summary")) || {}).content || "";
-  assert.match(again, /^\(Like Claude Code after a summary: the files you were working on, read again just now as they are now, the most recently changed first\.\)\n\n/);
+  const again = (last.find((m) => typeof m.content === "string" && m.content.startsWith("(After a summary")) || {}).content || "";
+  assert.match(again, /^\(After a summary: the files you were working on, read again just now as they are now, the most recently changed first\.\)\n\n/);
   // d.js (written in the job: the newest), then a.js, big.js, b.js by their times, and one more: at most five.
   const order = ["--- d.js ---\n     1\texport const d = 4;", "--- a.js ---\n     1\tconst a = 1;", "Referenced file big.js (over 20,000 characters, so not shown again here: read it again if you need it)", "--- b.js ---\n     1\tconst b = 2;"];
   let at = -1;
@@ -614,7 +614,7 @@ test("CD215 right after a summary made between messages (/compact, a long chat s
   const note = plain.at(-1);
   assert.equal(note.appNote, true);
   assert.equal(plain.at(-2).content, "next", "right after the owner's message");
-  assert.ok(note.content.startsWith("(Note from Coder's app, not the owner: this chat was summarized before this message. Like Claude Code after a summary, the files you were working on, read again just now as they are now, the most recently changed first.)\n\n"));
+  assert.ok(note.content.startsWith("(Note from Coder's app, not the owner: this chat was summarized before this message. The files you were working on, read again just now as they are now, the most recently changed first.)\n\n"));
   const order = ["--- b.js ---\n     1\tconst b = 2;", "Referenced file big.js (over 20,000 characters", "--- a.js ---\n     1\tconst a = 1;"];
   let at = -1;
   for (const o of order) { const i = note.content.indexOf(o); assert.ok(i > at, "in order: " + o); at = i; }
@@ -1493,7 +1493,7 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   assert.ok(page.includes("A file over <b>" + T.READ_WHOLE_MAX / 1024 + " KB</b>"));
   assert.ok(page.includes("up to <b>" + n(T.PIC_SIDES[0]) + " pixels</b>"));
   assert.ok(page.includes("up to " + T.PIC_MAX_BYTES / 1048576 + " MB"));
-  assert.ok(page.includes("PNG, JPEG, GIF and WebP") && page.includes("BMP and TIFF files are not opened as pictures (as in Claude Code)") && Object.keys(T.PIC_KINDS).length === 5);
+  assert.ok(page.includes("PNG, JPEG, GIF and WebP") && page.includes("BMP and TIFF files are not opened as pictures: Coder") && Object.keys(T.PIC_KINDS).length === 5);
   assert.ok(page.includes("Up to " + T.PDF_PAGES_FREE + " pages are read whole") && page.includes("at most <b>" + T.PDF_PAGES_MAX + " pages</b> at a time"));
   assert.ok(page.includes("<code>" + T.PICTURES + "</code>"));
   assert.equal(A.REREAD_FILES, 5);
@@ -1901,7 +1901,7 @@ test("CD258 a protected file is written only once the owner allows it, on a card
   await assert.rejects(access(join(dir, ".husky/pre-commit")));
   await assert.rejects(access(join(dir, "notes.txt")), "nothing after it in that round");
   const told = (msgs, id) => msgs.find((m) => m.role === "tool" && m.tool_call_id === id).content;
-  assert.equal(told(first.messages, "w1"), "not written yet: .husky/pre-commit is a protected file (it can make code run on the owner's computer when the branch is pulled, or change how the project is built), so the owner is asked first, as Claude Code asks for such files. Their answer is the next message; when they allow it, write it again.");
+  assert.equal(told(first.messages, "w1"), "not written yet: .husky/pre-commit is a protected file (it can make code run on the owner's computer when the branch is pulled, or change how the project is built), so the owner is asked first. Their answer is the next message; when they allow it, write it again.");
   assert.equal(told(first.messages, "w2"), "not run: you asked the owner to allow a protected file first");
   const { at, ...card } = events.find((e) => e.type === "writeask");
   assert.deepEqual(card, { type: "writeask", path: ".husky/pre-commit", because: ".husky/", change: { kind: "create", add: 2, del: 0, lines: ["+#!/bin/sh", "+npm test"] } });
@@ -2234,7 +2234,7 @@ test("CD264 Coder's app treats edit as it treats write (tool 3): a protected fil
   assert.equal(await readFile(join(dir, ".husky/pre-commit"), "utf8"), "#!/bin/sh\nnpm test\n");
   assert.equal(await readFile(join(dir, "notes.txt"), "utf8"), "a\n", "nothing after it in that round");
   const told = (msgs, id) => msgs.find((m) => m.role === "tool" && m.tool_call_id === id).content;
-  assert.equal(told(first.messages, "e1"), "not edited yet: .husky/pre-commit is a protected file (it can make code run on the owner's computer when the branch is pulled, or change how the project is built), so the owner is asked first, as Claude Code asks for such files. Their answer is the next message; when they allow it, make the edit again.");
+  assert.equal(told(first.messages, "e1"), "not edited yet: .husky/pre-commit is a protected file (it can make code run on the owner's computer when the branch is pulled, or change how the project is built), so the owner is asked first. Their answer is the next message; when they allow it, make the edit again.");
   const { at, ...card } = events.find((e) => e.type === "writeask");
   assert.deepEqual(card, { type: "writeask", path: ".husky/pre-commit", because: ".husky/", edit: true, change: { kind: "update", add: 1, del: 1, lines: ["-npm test", "+npm run lint"] } });
   // Allowed: edited, and its change is under the step.

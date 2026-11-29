@@ -526,7 +526,7 @@ const feedbackSettingsKey = (uid) => "coder/" + uid + "/feedback-settings.json";
 export async function feedbackOff(bucket, uid) { const v = await getJson(bucket, feedbackSettingsKey(uid), {}); return !!(v && v.off === true); }
 /** Queues one draft: → { ok, id, queued, inChat, dropped }. */
 export async function queueFeedback(bucket, uid, draft, chat = "", now = Date.now()) {
-  if (await feedbackOff(bucket, uid)) return { error: "error: the owner turned Claude-drafted feedback off; nothing was drafted. Don't draft feedback in this chat.", off: true };
+  if (await feedbackOff(bucket, uid)) return { error: "error: the owner turned drafted feedback off; nothing was drafted. Don't draft feedback in this chat.", off: true };
   const title = clip(draft && draft.title, 200).trim(), details = clip(draft && draft.details, 8000).trim(), area = clip(draft && draft.area, 80).trim();
   if (!title || !details) return { error: "error: give a title and the details" };
   const list = await readFeedback(bucket, uid, now);
