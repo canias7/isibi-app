@@ -48,7 +48,7 @@ test("Z4-2 Artifact capabilities: db is checked, stored, kept when left out, cle
   // The page gets window.claude.db and may call Coder's server; its database is shared and kept in R2.
   const served = await PG.withCapabilities(KEY, b, "u1", a.id, "<html><head></head><body></body></html>");
   assert.match(served.html, /window\.claude=Object\.assign/);
-  assert.match(served.csp, /connect-src https:\/\/gofarther\.dev/);
+  assert.match(served.csp, /connect-src 'self' https:\/\/gofarther\.dev/);
   const t = await PG.dbPass(KEY, "u1", a.id);
   const call = (method, q, body) => PG.serveArtifactDb(new Request("https://x/?k=" + t + q, { method, ...(body ? { body: JSON.stringify(body) } : {}) }), KEY, b, "u1", a.id, new URL("https://x/?k=" + t + q));
   assert.equal((await call("PUT", "&collection=signups&doc=ana", { name: "Ana" })).status, 200);
@@ -60,7 +60,7 @@ test("Z4-2 Artifact capabilities: db is checked, stored, kept when left out, cle
   // {} clears them, and the database stops answering.
   await ART.artifactNow(KEY, b, "u1", meta, { html: "<p>a3</p>", title: "A", id: a.id, base: 2, capabilities: {} }, { chat: "c1" });
   assert.equal((await call("GET", "&collection=signups")).status, 404);
-  assert.equal((await PG.withCapabilities(KEY, b, "u1", a.id, "<p>x</p>")).csp, PG.PAGE_CSP);
+  assert.equal((await PG.withCapabilities(KEY, b, "u1", a.id, "<p>x</p>")).csp, PG.ARTIFACT_CSP);
 });
 
 // ── COMMANDS ──

@@ -151,7 +151,8 @@ export async function artifactPages(request, env, bucket, uid) {
     const p = (await readPages(bucket, uid, ARTIFACTS_NS)).find((x) => x.id === body.open);
     if (!p) return json({ error: "That artifact is not there any more." }, 404);
     const address = await pageAddress(env, uid, p.id, Date.now(), ARTIFACTS_NS);
-    return address ? json({ ok: true, page: p, url: address, ...(p.public ? { link: await publicAddress(env, uid, p.id) } : {}) }) : json({ error: "Artifacts cannot be opened yet: Coder's key is not set." }, 503);
+    const caps = (all.find((x) => x.id === p.id) || {}).capabilities || {};
+    return address ? json({ ok: true, page: caps.downloads ? { ...p, downloads: true } : p, url: address, ...(p.public ? { link: await publicAddress(env, uid, p.id) } : {}) }) : json({ error: "Artifacts cannot be opened yet: Coder's key is not set." }, 503);
   }
   if (typeof body.share === "string") {
     const one = pick("share");

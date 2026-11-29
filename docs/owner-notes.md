@@ -8,6 +8,11 @@ log (81,000 lines) is in git history.
 
 - A hook that runs after Coder starts a workflow now gets the workflow's details (its id, name and run id), not just a sentence of text, as Claude Code's hooks do.
 - A workflow whose script has a mistake now shows as "started, with an error" rather than a failed step, the way Claude Code reports it.
+## 2026-11-29: Coder's pages (artifacts) follow Claude Code's page rules, and can offer a file to save
+
+- **Page rules match Claude Code's.** An artifact page can load code only from cdnjs, unpkg, the Tailwind and jQuery sites and jsDelivr's /npm/ path; styles and fonts only from Google Fonts; no pictures from other sites (they go inside the page); and it can only talk to its own address and Google Fonts. Gloopy's pages keep their own rules, unchanged.
+- **The Artifact tool's instructions list the same sites.**
+- **"Downloads".** A page Coder publishes with the downloads capability can offer you a file it makes, such as a table as a CSV. When the page offers one, a "Save <file name>" button appears in the page's top bar, and you click it to save the file. A page still can't start a download by itself. Publishing a page that declares it asks you first, as before.
 
 ## 2026-11-29: Rules on any tool's settings, connector names with "__", and subagent model, effort and memory follow Claude Code
 
