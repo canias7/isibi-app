@@ -26,6 +26,7 @@ import { Worker } from "node:worker_threads";
 import { CODER_MODELS } from "./coder-model.mjs";
 import { enterNewScript, shq, MARK } from "./coder-worktree.mjs";
 import { frontmatterHooks, frontmatterOf } from "./coder-yaml.mjs";
+import { agentRuleDenied } from "./coder-perms.mjs";
 
 /** The caps' defaults, and the environment variables that change them. */
 export const SUBAGENTS_AT_ONCE = 3, SUBAGENTS_TOTAL = 10;
@@ -471,8 +472,23 @@ export const frameReport = (text) => SUBAGENT_OUTPUT_HEADER + "\n" + indentRepor
  */
 export const SUBAGENT_CUT_AGAIN_MAX = 2;
 export const subagentCutAgain = (n) => "(Note from Coder's app, not the owner: your last answer was cut off at the output token limit, so none of it was kept. Give your whole answer again from the start, more briefly: shorter wording, no long quotes or file dumps." + (n >= 2 ? " This is the last try: if the whole answer still can't fit, say at the very start that it is partial and what it leaves out." : "") + ")";
+/**
+ * CLAUDE CODE'S "API errors in subagents" (sub-agents.md, 2026-11-29): a run that ended on an API error (status "send", Grok's
+ * request failed after its retries). Foreground with text already written: that partial text, with a note that it was cut off
+ * and didn't finish; foreground with no text (or only tool calls): "Agent terminated early due to an API error" and the
+ * detail; background: failed, the notification naming the error with its last output. → { code, report, status }.
+ */
+export const API_ERROR_EARLY = "Agent terminated early due to an API error";
+export function apiErrorReport(res, background) {
+  const last = ((res && res.messages) || []).filter((m) => m && m.role === "assistant" && typeof m.content === "string" && m.content.trim()).at(-1);
+  const partial = last ? last.content.trim() : "";
+  const detail = String((res && (res.why || res.summary)) || "the model's API request failed").replace(/\s+/g, " ").trim().slice(0, 500);
+  if (background) return { code: 1, status: "failed", report: "The subagent failed on an API error: " + detail + "\n\nIts last output:\n" + (partial || "(none: it had written no text yet)") };
+  if (partial) return { code: 0, status: "completed", report: partial + "\n\n[Note: this subagent was cut off by an API error (" + detail + ") and didn't finish its task; the text above is its partial output.]" };
+  return { code: 1, status: "failed", report: API_ERROR_EARLY + ": " + detail };
+}
 /** A subagent run's end, in words. */
-export const statusWords = (s) => ({ done: "completed", rounds: "stopped at its step limit (partial: send_message continues it)", time: "ran out of time (partial: send_message continues it)", stopped: "stopped by the owner", error: "failed" }[s] || String(s || "failed"));
+export const statusWords = (s) => ({ send: "failed (API error)", done: "completed", rounds: "stopped at its step limit (partial: send_message continues it)", time: "ran out of time (partial: send_message continues it)", stopped: "stopped by the owner", error: "failed" }[s] || String(s || "failed"));
 
 /** A conversation fit to resume: every tool call of an assistant message answered (a handback's round may leave some). */
 export function resumable(messages) {
@@ -913,7 +929,8 @@ async function runAgent(entry, prompt, past, k) {
     try { f = k.worktree && typeof k.worktree.finish === "function" ? await k.worktree.finish(wt) : { kept: true }; } catch { f = { kept: true }; }
     if (f && f.kept) kept = wt; else entry.wt = null;
   }
-  const report = scanReport((reportOf(res) || "(no report)").slice(0, SUBAGENT_REPORT_MAX)).text;
+  const apiErr = res.status === "send" ? apiErrorReport(res, entry.background === true) : null;
+  const report = scanReport((apiErr ? apiErr.report : reportOf(res) || "(no report)").slice(0, SUBAGENT_REPORT_MAX)).text;
   const stats = toolStatsOf(res.messages);
   const u = usageOf(res.usage);
   const toolUses = Object.entries(stats).filter(([n]) => n.endsWith("Count")).reduce((n, [, v]) => n + v, 0);
@@ -921,7 +938,7 @@ async function runAgent(entry, prompt, past, k) {
   const result = {
     // (Claude Code's content: "The subagent's final text blocks, or, for a subagent whose report goes through SubagentHandback,
     // a short note about that hand-back in their place". 2026-11-27.)
-    status: "completed", agentId: entry.id, agentType: entry.type, content: [{ type: "text", text: res && typeof res.handback === "string" && res.handback.trim() ? HANDBACK_CONTENT : report }],
+    status: apiErr ? apiErr.status : res.status === "error" ? "failed" : "completed", agentId: entry.id, agentType: entry.type, content: [{ type: "text", text: res && typeof res.handback === "string" && res.handback.trim() ? HANDBACK_CONTENT : report }],
     resolvedModel: entry.model, ...(swaps ? { modelsUsed: swaps } : {}), totalToolUseCount: toolUses, totalDurationMs: Math.max(0, nowOf(k) - t0), totalTokens: u.totalTokens,
     usage: u.usage, toolStats: stats, prompt: String(prompt).slice(0, 20_000),
     ...(kept ? { worktreePath: kept.path, ...(kept.branch ? { worktreeBranch: kept.branch } : {}) } : {}),
@@ -931,7 +948,7 @@ async function runAgent(entry, prompt, past, k) {
   const text = report + "\n\nagentId: " + entry.id + (entry.name ? " (name: " + entry.name + ")" : "") + " · " + entry.status + " · send_message continues it"
     + (kept ? "\nworktreePath: " + kept.path + (kept.branch ? "\nworktreeBranch: " + kept.branch : "") : "")
     + "\n<usage>model: " + entry.model + (entry.effort ? " (" + entry.effort + ")" : "") + "\ntotal_tokens: " + u.totalTokens + "\ntool_uses: " + toolUses + "\nduration_ms: " + result.totalDurationMs + "</usage>";
-  return { code: res.status === "done" ? 0 : 1, text, label: (entry.sends ? "Agent answered: " : "Agent finished: ") + label, usage: Array.isArray(res.usage) ? res.usage : [], stop: res.status === "stopped", result };
+  return { code: apiErr ? apiErr.code : res.status === "done" ? 0 : 1, text, label: (apiErr && apiErr.code ? "Agent failed: " : entry.sends ? "Agent answered: " : "Agent finished: ") + label, usage: Array.isArray(res.usage) ? res.usage : [], stop: res.status === "stopped", result };
 }
 
 /** Claude Code's nesting limit: CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH layers below the main conversation (default 3; 1 turns nesting off). */
@@ -1041,7 +1058,8 @@ export async function startAgent(c, k) {
   const defs = await customOf(k);
   const def = defs.find((d) => d && d.name === type) || null;
   // (Claude Code's "Disable specific subagents": Agent(name) in the deny rules, built-in and custom alike; Task(name) too.)
-  if (typeof k.typeDenied === "function" && k.typeDenied(type)) return { error: "error: Permission to use Agent with subagent_type " + oneLine(type, 80) + " has been denied." };
+  // (And Agent(param:value), Claude Code's "Match by input parameter": Agent(model:opus), Agent(isolation:worktree). 2026-11-29.)
+  { const dr = typeof k.agentRule === "function" ? k.agentRule(args, "deny") : ""; if (dr) return { error: "error: " + agentRuleDenied(dr) }; }
   // (A FORK AT THE DEPTH LIMIT: Claude Code "A fork at the limit keeps Agent in its inherited tool list, but the tool returns
   // an error instead of spawning". 2026-11-29.)
   if (k.isFork && (Number(k.depth) || 0) >= spawnDepthOf(k.env)) return { error: "error: this fork is at the subagent depth limit (" + spawnDepthOf(k.env) + " layers below the chat), so the agent tool can't start agents here: do the work yourself" };
@@ -1316,7 +1334,12 @@ export async function agentToolCall(c, k) {
           // one; an unknown or denied type fails the call, as the agent tool's does. 2026-11-29.)
           const type = typeof p.subagent_type === "string" && p.subagent_type ? p.subagent_type : "general-purpose";
           const def = defs.find((d) => d && d.name === type) || null;
-          if (typeof k.typeDenied === "function" && k.typeDenied(type)) { done.set(p.key, { error: "Permission to use Agent with subagent_type " + oneLine(type, 80) + " has been denied." }); return; }
+          // (The owner's Agent rules on the call's own options, as the agent tool's: a deny fails it, an ask shows the card first. 2026-11-29.)
+          const agIn = { subagent_type: type, ...(typeof p.model === "string" && p.model ? { model: p.model } : {}), ...(typeof p.effort === "string" && p.effort ? { effort: p.effort } : {}), ...(typeof p.isolation === "string" && p.isolation ? { isolation: p.isolation } : {}), ...(typeof p.prompt === "string" ? { prompt: p.prompt } : {}), ...(typeof p.label === "string" && p.label ? { description: p.label } : {}) };
+          const dr = typeof k.agentRule === "function" ? k.agentRule(agIn, "deny") : "";
+          if (dr) { done.set(p.key, { error: agentRuleDenied(dr) }); return; }
+          const ar = typeof k.agentRule === "function" ? k.agentRule(agIn, "ask") : "";
+          if (ar) { const ok = typeof k.askAgent === "function" ? await k.askAgent(ar, { ...agIn, label: p.label }) : { ok: false, why: "Coder requested permissions to use Agent, but you haven't granted it yet." }; if (!ok || !ok.ok) { done.set(p.key, { error: String((ok && ok.why) || "not run: the owner said no").slice(0, 500) }); return; } }
           if (!AGENT_TYPES[type] && !def) { done.set(p.key, { error: "Agent type '" + oneLine(type, 80) + "' not found. Available agents: " + [...Object.keys(AGENT_TYPES), ...defs.map((d) => d.name)].join(", ") }); return; }
           const tools = resolveAgentTools(type, def);
           if (tools.error) { done.set(p.key, { error: tools.error }); return; }

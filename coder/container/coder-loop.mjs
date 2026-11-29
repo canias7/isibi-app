@@ -1,0 +1,67 @@
+// CLAUDE CODE'S /loop IN CODER (2026-11-29; docs: code.claude.com/docs/en/scheduled-tasks.md, "Run a prompt repeatedly with
+// /loop"): "Both the interval and the prompt are optional". With an interval (a leading bare token such as `5m`, or a trailing
+// clause such as `every 2 hours`; units s, m, h, d), the loop runs on a fixed cron schedule made with cron_create ("Seconds
+// are rounded up to the nearest minute"; "Intervals that don't map to a clean cron step, such as 7m or 90m, are rounded to
+// the nearest interval that does and Claude tells you what it picked"). Without one, it is self-paced: each iteration ends
+// with schedule_wakeup (a delay between one minute and one hour), or schedule_wakeup with stop: true once the task is done.
+// With no prompt, it runs the project's .claude/loop.md, else ~/.claude/loop.md (each "truncated beyond 25,000 bytes"), else
+// the built-in maintenance prompt. The docs describe that prompt only as three steps, not its exact words, so Coder's
+// MAINTENANCE_PROMPT follows those three steps as written. Used by the Worker's slashTurn (src/coder-routes.mjs).
+
+export const LOOP_MD_MAX_BYTES = 25000;
+const MIN_STEPS = [1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30];
+const HOUR_STEPS = [1, 2, 3, 4, 6, 8, 12];
+const UNIT = { s: 1, sec: 1, secs: 1, second: 1, seconds: 1, m: 60, min: 60, mins: 60, minute: 60, minutes: 60, h: 3600, hr: 3600, hrs: 3600, hour: 3600, hours: 3600, d: 86400, day: 86400, days: 86400 };
+
+/** The built-in maintenance prompt: the docs' three steps, in their order, with their permission note. */
+export const MAINTENANCE_PROMPT = "Loop maintenance pass. Work through the following, in order, and stop at the first one that has something to do:\n1. Continue any unfinished work from this conversation.\n2. Tend to the current branch's pull request: review comments, failed CI runs, merge conflicts.\n3. When nothing else is pending, run a cleanup pass such as a bug hunt or a simplification of recent changes.\nEvery push or deletion still goes through this chat's permission checks. If there is nothing to do, say so in one line.";
+
+/** The default prompt of a bare /loop, read again on each iteration so edits to loop.md take effect on the next one. */
+export const DEFAULT_LOOP_PROMPT = "Run this loop's default prompt. If .claude/loop.md exists at the root of this chat's repository, read its first " + LOOP_MD_MAX_BYTES.toLocaleString("en-US") + " bytes (head -c " + LOOP_MD_MAX_BYTES + "; anything beyond is truncated) and do what it says, as if the owner had typed it. Otherwise, if ~/.claude/loop.md exists, do the same with it. Otherwise run the built-in maintenance prompt:\n\n" + MAINTENANCE_PROMPT;
+
+const nearest = (list, v) => list.reduce((b, x) => (Math.abs(x - v) < Math.abs(b - v) || (Math.abs(x - v) === Math.abs(b - v) && x > b) ? x : b), list[0]);
+
+/** An interval in seconds as a clean cron step: { cron, seconds, words, rounded }. */
+export function intervalCron(seconds) {
+  const mins = Math.max(1, Math.ceil(Number(seconds) / 60));
+  if (mins < 60) {
+    const m = nearest(MIN_STEPS, mins);
+    return { cron: m === 1 ? "* * * * *" : "*/" + m + " * * * *", seconds: m * 60, words: m === 1 ? "every minute" : "every " + m + " minutes", rounded: m * 60 !== Number(seconds) };
+  }
+  if (mins < 1440) {
+    const h = nearest(HOUR_STEPS, mins / 60);
+    return { cron: h === 1 ? "0 * * * *" : "0 */" + h + " * * *", seconds: h * 3600, words: h === 1 ? "every hour" : "every " + h + " hours", rounded: h * 3600 !== Number(seconds) };
+  }
+  const d = Math.min(31, Math.max(1, Math.round(mins / 1440)));
+  return { cron: d === 1 ? "0 0 * * *" : "0 0 */" + d + " * *", seconds: d * 86400, words: d === 1 ? "every day" : "every " + d + " days", rounded: d * 86400 !== Number(seconds) };
+}
+
+const secondsOf = (n, u) => { const k = UNIT[String(u).toLowerCase()]; return k && Number(n) > 0 ? Number(n) * k : null; };
+
+/** /loop's arguments: { interval: { given, cron, seconds, words, rounded } | null, prompt } (prompt "" for none). */
+export function parseLoop(args) {
+  let s = String(args || "").trim();
+  let given = null, secs = null;
+  const lead = /^(\d+)\s*(s|m|h|d)(?=\s|$)/i.exec(s);
+  if (lead) { secs = secondsOf(lead[1], lead[2]); given = lead[0]; s = s.slice(lead[0].length).trim(); }
+  else {
+    const trail = /(?:^|\s)every\s+(?:(\d+)\s*)?(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?)\.?$/i.exec(s);
+    if (trail) { secs = secondsOf(trail[1] || 1, trail[2]); if (secs) { given = trail[0].trim(); s = s.slice(0, trail.index).trim(); } }
+  }
+  return { interval: secs ? { given, ...intervalCron(secs) } : null, prompt: s };
+}
+
+/** The turn /loop starts: { label, text, loop: { mode, cron?, prompt } }. */
+export function loopTurn(args, typed = "/loop") {
+  const { interval, prompt } = parseLoop(args);
+  const task = prompt ? prompt.slice(0, 3000) : DEFAULT_LOOP_PROMPT;
+  const label = String(typed).trim().slice(0, 300);
+  if (interval) {
+    const picked = interval.rounded ? " The owner asked for “" + interval.given + "”, which does not map to a clean cron step, so it runs " + interval.words + " instead: tell the owner what you picked." : "";
+    const text = "The owner started /loop on a fixed interval (" + interval.words + ")." + picked + " Call cron_create once with cron \"" + interval.cron + "\", recurring true and this prompt, word for word:\n\n<<<LOOP PROMPT\n" + task + "\n>>>\n\nThen confirm the cadence (" + interval.words + ") and the job ID in one line, and say it is stopped by asking you to cancel it (cron_delete) or ends by itself 30 days from now. Then run the prompt once now.";
+    return { label, text, loop: { mode: "fixed", cron: interval.cron, prompt: task } };
+  }
+  const iter = "(Self-paced /loop iteration.) " + task + "\n\nAt the end of this iteration, choose when the next one runs: call schedule_wakeup with this whole prompt, word for word, as its prompt, a delaySeconds between 60 and 3600 (short while a build is finishing or a pull request is active, longer when nothing is pending), a one-sentence reason and noop. Say the chosen delay and why in your last line. When the task is complete and nothing more will come, call schedule_wakeup with stop: true instead.";
+  const text = "The owner started a self-paced /loop" + (prompt ? "" : " with no prompt (its default prompt)") + ". Run the first iteration now:\n\n" + iter;
+  return { label, text, loop: { mode: "dynamic", prompt: iter } };
+}
