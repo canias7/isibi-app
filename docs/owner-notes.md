@@ -9,6 +9,14 @@ log (81,000 lines) is in git history.
 - **Skills that use PowerShell.** A skill whose settings say `shell: powershell` now runs its commands in PowerShell, as Claude Code does. Before, they ran in Bash by mistake. If PowerShell isn't turned on, the skill says so instead of running them.
 - **Skills that change tool access ask first.** A skill that sets `allowed-tools` or `disallowed-tools` now shows an approval card before it loads, like one that sets hooks. Two separate checks of Claude Code's docs agreed on this.
 - **Scheduled tasks:** a repeating task now ends after 30 days (Claude Code's new limit, was 7), names like MON or JAN are refused (numbers only, as Claude Code), and a self-paced /loop ends 30 days after it started.
+## 2026-11-29: Workflows can't freeze Coder any more, and follow Claude Code's rules more closely
+
+- **A runaway workflow script is stopped.** A script stuck in an endless loop (for example, right after waiting on an agent) used to freeze Coder's whole machine. Each step of a script now runs on its own, and one that runs too long is ended with a clear error ("the script ran for more than 5 seconds … endless loop?"). The rest of Coder keeps working.
+- **Answers in a set shape get five tries.** When a workflow asks an agent for an answer in a set shape (a schema) and the answer doesn't fit, the agent is told what was wrong and tries again, up to five times. After that the step fails with the last problem, instead of quietly giving nothing. Inside a group of agents run side by side, that one slot gives nothing and the rest carry on (as in Claude Code).
+- **Shapes are checked properly.** A shape that contradicts itself (a required field it also forbids) is refused before any agent starts. Answers are now checked all the way down (lists, nested fields, allowed values), not just the outer layer.
+- **Your own agents work in workflows.** A workflow that names one of your repository's agents (.claude/agents) or a plugin's agent now runs that agent, with its instructions and tools, instead of a general helper. An unknown name fails with the list of agents there are.
+- **A silent agent starts over.** An agent that produces nothing for too long (10 minutes, or the `stallMs` the script gives it) starts again from the same task, up to five times; then the step fails with "agent stalled on all 6 attempts".
+- Unchanged: at most 3 helpers at once and 10 per job; the Tools page's Ask / Always allow / Never.
 
 ## 2026-11-29: Coder's helper agents get the same tools as Claude Code's
 

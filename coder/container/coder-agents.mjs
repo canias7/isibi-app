@@ -22,6 +22,7 @@
 // the calls still to do; the service runs those as subagents and passes again. Date.now(), Math.random() and new Date() with
 // no argument throw, as in Claude Code, so every pass makes the same calls.
 import vm from "node:vm";
+import { Worker } from "node:worker_threads";
 import { CODER_MODELS } from "./coder-model.mjs";
 import { enterNewScript, shq, MARK } from "./coder-worktree.mjs";
 import { frontmatterHooks, frontmatterOf } from "./coder-yaml.mjs";
@@ -481,7 +482,69 @@ export function resumable(messages) {
   return out;
 }
 
-/** The JSON a schema-bound agent answered: the first JSON value in its report, checked for the schema's top-level shape. */
+/**
+ * A JSON SCHEMA'S PROVABLE CONTRADICTION (Claude Code's workflows docs: "Claude Code checks the schema before starting the
+ * subagent: when it can prove the schema contradicts itself, the call fails with an error naming the contradiction ... One
+ * contradiction it can prove is a required key that additionalProperties: false rules out"). → words naming it, or "".
+ * 2026-11-29.
+ */
+export function schemaContradiction(schema, path = "the schema") {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return "";
+  const props = schema.properties && typeof schema.properties === "object" ? schema.properties : {};
+  if (Array.isArray(schema.required)) for (const key of schema.required) {
+    if (typeof key !== "string") continue;
+    if (schema.additionalProperties === false && !Object.hasOwn(props, key)) return path + " requires the key “" + key + "”, but its additionalProperties: false rules that key out (it is not in properties)";
+    if (props[key] === false) return path + " requires the key “" + key + "”, but its properties give that key the schema false, which nothing matches";
+  }
+  if (Array.isArray(schema.enum) && !schema.enum.length) return path + " has an empty enum, which nothing matches";
+  for (const [key, sub] of Object.entries(props)) { const c = schemaContradiction(sub, path + " → " + key); if (c) return c; }
+  if (schema.items && typeof schema.items === "object") { const c = schemaContradiction(schema.items, path + " → items"); if (c) return c; }
+  return "";
+}
+
+const typeOfJson = (v) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
+const fitsType = (v, t) => (t === "integer" ? Number.isInteger(v) : t === "number" ? typeof v === "number" && Number.isFinite(v) : typeOfJson(v) === t);
+/**
+ * A VALUE CHECKED AGAINST A JSON SCHEMA (the subset agent() schemas use: type, enum, const, properties, required,
+ * additionalProperties, items, min/max items, length and value, anyOf, oneOf, allOf), nested all the way down. → the first
+ * failure in words, or "".
+ */
+export function schemaMismatch(v, schema, path = "the answer") {
+  if (schema === true || schema === undefined || schema === null) return "";
+  if (schema === false) return path + " is not allowed";
+  if (typeof schema !== "object") return "";
+  if (schema.type !== undefined) { const ts = Array.isArray(schema.type) ? schema.type : [schema.type]; if (!ts.some((t) => fitsType(v, t))) return path + " should be " + ts.join(" or ") + ", not " + typeOfJson(v); }
+  if (Array.isArray(schema.enum) && !schema.enum.some((e) => JSON.stringify(e) === JSON.stringify(v))) return path + " should be one of " + schema.enum.map((e) => JSON.stringify(e)).join(", ") + ", not " + JSON.stringify(v);
+  if (Object.hasOwn(schema, "const") && JSON.stringify(schema.const) !== JSON.stringify(v)) return path + " should be " + JSON.stringify(schema.const);
+  if (typeof v === "string") {
+    if (typeof schema.minLength === "number" && v.length < schema.minLength) return path + " is shorter than " + schema.minLength + " characters";
+    if (typeof schema.maxLength === "number" && v.length > schema.maxLength) return path + " is longer than " + schema.maxLength + " characters";
+  }
+  if (typeof v === "number") {
+    if (typeof schema.minimum === "number" && v < schema.minimum) return path + " is below the minimum " + schema.minimum;
+    if (typeof schema.maximum === "number" && v > schema.maximum) return path + " is above the maximum " + schema.maximum;
+  }
+  if (Array.isArray(v)) {
+    if (typeof schema.minItems === "number" && v.length < schema.minItems) return path + " has fewer than " + schema.minItems + " items";
+    if (typeof schema.maxItems === "number" && v.length > schema.maxItems) return path + " has more than " + schema.maxItems + " items";
+    if (schema.items !== undefined && !Array.isArray(schema.items)) for (let i = 0; i < v.length; i++) { const m = schemaMismatch(v[i], schema.items, path + "[" + i + "]"); if (m) return m; }
+  }
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    const props = schema.properties && typeof schema.properties === "object" ? schema.properties : {};
+    if (Array.isArray(schema.required)) { const miss = schema.required.filter((key) => !Object.hasOwn(v, key)); if (miss.length) return path + " is missing the required key" + (miss.length === 1 ? " " : "s ") + miss.join(", "); }
+    for (const [key, val] of Object.entries(v)) {
+      if (Object.hasOwn(props, key)) { const m = schemaMismatch(val, props[key], path + "." + key); if (m) return m; }
+      else if (schema.additionalProperties === false) return path + " has the key " + key + ", which the schema doesn't allow";
+      else if (schema.additionalProperties && typeof schema.additionalProperties === "object") { const m = schemaMismatch(val, schema.additionalProperties, path + "." + key); if (m) return m; }
+    }
+  }
+  if (Array.isArray(schema.allOf)) for (const sub of schema.allOf) { const m = schemaMismatch(v, sub, path); if (m) return m; }
+  if (Array.isArray(schema.anyOf) && schema.anyOf.length && !schema.anyOf.some((sub) => !schemaMismatch(v, sub, path))) return path + " matches none of anyOf's choices";
+  if (Array.isArray(schema.oneOf) && schema.oneOf.length && schema.oneOf.filter((sub) => !schemaMismatch(v, sub, path)).length !== 1) return path + " should match exactly one of oneOf's choices";
+  return "";
+}
+
+/** The JSON a schema-bound agent answered: the first JSON value in its report, checked against the whole schema. */
 export function schemaAnswer(text, schema) {
   const s = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
   let v;
@@ -491,13 +554,15 @@ export function schemaAnswer(text, schema) {
     const close = s[at] === "{" ? "}" : "]";
     try { v = JSON.parse(s.slice(at, s.lastIndexOf(close) + 1)); } catch { return { error: "the agent's answer was not valid JSON" }; }
   }
-  if (schema && typeof schema === "object") {
-    if (schema.type === "object" && (v === null || typeof v !== "object" || Array.isArray(v))) return { error: "expected an object" };
-    if (schema.type === "array" && !Array.isArray(v)) return { error: "expected an array" };
-    if (schema.type === "object" && Array.isArray(schema.required)) { const miss = schema.required.filter((k) => !(k in v)); if (miss.length) return { error: "missing required " + miss.join(", ") }; }
-  }
+  if (schema && typeof schema === "object") { const m = schemaMismatch(v, schema); if (m) return { error: m }; }
   return { value: v };
 }
+/** How many tries a schema-bound agent() gets (Claude Code: five; MAX_STRUCTURED_OUTPUT_RETRIES changes it). */
+export const STRUCTURED_TRIES = 5;
+export const structuredTries = (env) => { const n = Number(env && env.MAX_STRUCTURED_OUTPUT_RETRIES); return Number.isInteger(n) && n >= 1 ? Math.min(n, 20) : STRUCTURED_TRIES; };
+/** How long a workflow's agent may go without output before its attempt ends and it starts over (Claude Code's stall window). */
+export const STALL_MS = 600_000, STALL_TRIES = 6;
+export const stallMsOf = (callMs, env) => { const own = Number(callMs); if (Number.isFinite(own) && own > 0) return Math.min(Math.max(own, 50), 86_400_000); const e = Number(env && env.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS); return Number.isFinite(e) && e > 0 ? Math.min(Math.max(e, 50), 86_400_000) : STALL_MS; };
 
 /** A workflow script's meta block (a literal) and its body: { meta, body } or { error }. */
 export function splitScript(script) {
@@ -592,7 +657,7 @@ export const BUILTIN_WORKFLOWS = Object.freeze({
  * calls finished so far ([key, { ok } | { error }]); a call not among them is listed in `pending` and never settles in this
  * pass. → { status: "done", result, logs } | { status: "pending", pending, logs } | { status: "error", error, logs }.
  */
-export async function workflowStep({ script, args, done } = {}) {
+export async function workflowStepHere({ script, args, done } = {}) {
   const parts = splitScript(script);
   if (parts.error) return { status: "error", error: parts.error, logs: [] };
   const cache = new Map(Array.isArray(done) ? done.filter((x) => Array.isArray(x) && typeof x[0] === "string") : []);
@@ -603,7 +668,7 @@ export async function workflowStep({ script, args, done } = {}) {
   const clone = vm.runInContext("(s) => (s === undefined ? undefined : JSON.parse(s))", ctx);
   const never = vm.runInContext("() => new Promise(() => {})", ctx);
   const ok = vm.runInContext("(v) => Promise.resolve(v)", ctx);
-  const bad = vm.runInContext("(m) => Promise.reject(new Error(m))", ctx);
+  const bad = vm.runInContext("(m) => { const e = new Error(m); e.agentFailed = true; return Promise.reject(e); }", ctx);
   const agent = (prompt, opts) => {
     const o = opts && typeof opts === "object" ? opts : {};
     const p = String(prompt ?? "");
@@ -612,8 +677,12 @@ export async function workflowStep({ script, args, done } = {}) {
     const model = typeof o.model === "string" ? o.model.slice(0, 60) : "", effort = typeof o.effort === "string" ? o.effort.slice(0, 10) : "";
     const ph = typeof o.phase === "string" && o.phase ? o.phase.slice(0, 120) : phaseNow;
     const key = keyOf(p, { schema, subagent_type: type, model, effort });
+    // (A schema that contradicts itself fails the call before any subagent starts. 2026-11-29.)
+    const contra = schema ? schemaContradiction(schema) : "";
+    if (contra) return bad("agent() schema contradicts itself, so the subagent never started: " + contra);
     if (cache.has(key)) { const r = cache.get(key) || {}; return r.error ? bad(String(r.error)) : ok(clone(JSON.stringify(r.ok ?? null))); }
-    pending.push({ key, prompt: p.slice(0, 20_000), label: typeof o.label === "string" ? o.label.slice(0, 80) : "", ...(schema ? { schema } : {}), ...(type ? { subagent_type: type } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(ph ? { phase: ph } : {}) });
+    const stallMs = typeof o.stallMs === "number" && o.stallMs > 0 ? Math.min(o.stallMs, 86_400_000) : 0;
+    pending.push({ key, ...(stallMs ? { stallMs } : {}), prompt: p.slice(0, 20_000), label: typeof o.label === "string" ? o.label.slice(0, 80) : "", ...(schema ? { schema } : {}), ...(type ? { subagent_type: type } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(ph ? { phase: ph } : {}) });
     return never();
   };
   ctx.__agent = agent;
@@ -625,8 +694,9 @@ const agent = (p, o) => __agent(p, o);
 const log = (m) => __log(m);
 const phase = (t) => __phase(t);
 const __many = (what, list) => { const a = Array.from(list || []); if (a.length > ${WORKFLOW_ITEMS_MAX}) throw new RangeError(what + "() received " + a.length + " items, more than the limit of 4,096 in a single call. Split the list into batches of at most 4,096 items."); return a; };
-const parallel = (tasks) => Promise.all(__many("parallel", tasks).map((t) => (typeof t === "function" ? t() : t)));
-const pipeline = (items, fn) => Promise.all(__many("pipeline", items).map((x, i) => fn(x, i)));
+const __soft = (f) => Promise.resolve().then(f).catch((e) => (e && e.agentFailed ? null : Promise.reject(e)));
+const parallel = (tasks) => Promise.all(__many("parallel", tasks).map((t) => __soft(() => (typeof t === "function" ? t() : t))));
+const pipeline = (items, fn) => Promise.all(__many("pipeline", items).map((x, i) => __soft(() => fn(x, i))));
 Date.now = () => { throw new Error("Date.now() is not available in a workflow: pass a timestamp in through args"); };
 Math.random = () => { throw new Error("Math.random() is not available in a workflow"); };
 globalThis.Date = new Proxy(Date, { construct(t, a) { if (!a.length) throw new Error("new Date() needs an argument in a workflow: pass a timestamp in through args"); return new t(...a); }, apply(t, s, a) { throw new Error("Date() is not available in a workflow"); } });
@@ -641,6 +711,31 @@ globalThis.Date = new Proxy(Date, { construct(t, a) { if (!a.length) throw new E
   if (finished) { let out; try { out = JSON.parse(JSON.stringify(result ?? null)); } catch { out = String(result); } return { status: "done", result: out, logs, meta: parts.meta }; }
   if (pending.length) return { status: "pending", pending, logs, meta: parts.meta };
   return { status: "error", error: "the script is waiting on something that never ends (only agent(), parallel() and pipeline() can be awaited)", logs };
+}
+
+/**
+ * ONE PASS, IN ITS OWN THREAD (2026-11-29): a script's code that runs after an await (a cached agent() result, a resolved
+ * promise) runs as a microtask, outside vm's timeout, so `await agent('x'); while (true) {}` froze the sandbox's whole server.
+ * Each pass now runs in a worker thread that is ended when it takes longer than `timeoutMs`, and the pass fails with a clear
+ * error; the rest of Coder goes on.
+ */
+export const WORKFLOW_STEP_MS = 5000;
+const STEP_WORKER = `const { parentPort, workerData } = require("node:worker_threads");
+import(workerData.url).then((m) => { parentPort.postMessage({ ready: true }); return m.workflowStepHere(workerData.args); })
+  .then((r) => parentPort.postMessage({ out: r }), (e) => parentPort.postMessage({ out: { status: "error", error: String((e && e.message) || e).slice(0, 500), logs: [] } }));`;
+export function workflowStep(args = {}, { timeoutMs = WORKFLOW_STEP_MS } = {}) {
+  let input;
+  try { input = JSON.parse(JSON.stringify({ script: args.script, args: args.args, done: args.done })); } catch { return Promise.resolve({ status: "error", error: "the workflow's args are not JSON", logs: [] }); }
+  return new Promise((resolve) => {
+    let w, timer = null, over = false;
+    const end = (r) => { if (over) return; over = true; clearTimeout(timer); resolve(r); if (w) w.terminate().catch(() => {}); };
+    const late = (ms, why) => { clearTimeout(timer); timer = setTimeout(() => end({ status: "error", error: why, logs: [] }), ms); };
+    try { w = new Worker(STEP_WORKER, { eval: true, workerData: { url: import.meta.url, args: input }, resourceLimits: { maxOldGenerationSizeMb: 256 } }); } catch (e) { end({ status: "error", error: "the script couldn't start: " + String((e && e.message) || e).slice(0, 200), logs: [] }); return; }
+    late(30_000, "the script's sandbox didn't start in time");
+    w.on("message", (m) => { if (m && m.ready) late(timeoutMs, "the script ran for more than " + Math.round(timeoutMs / 100) / 10 + " seconds without waiting on an agent (an endless loop?), so it was stopped"); else if (m && m.out) end(m.out); });
+    w.on("error", (e) => end({ status: "error", error: String((e && e.message) || e).slice(0, 500), logs: [] }));
+    w.on("exit", () => end({ status: "error", error: "the script's sandbox ended without a result (out of memory?)", logs: [] }));
+  });
 }
 
 /** Where a background agent's report is written when it finishes (Claude Code's outputFile), in the chat's sandbox. */
@@ -1106,7 +1201,28 @@ export async function agentToolCall(c, k) {
     const own = [];
     const runAll = async () => {
       const stoppedHere = async () => record.stopReq || (await stopped());
-      const runOne = async (o) => { const r = await k.budget.run(() => Promise.resolve().then(() => k.startSub({ type: o.type, prompt: o.prompt, messages: [], label: o.label, emit: taggedEmit(emit, o.tag, o.label), model: o.model, effort: o.effort, toolNames: typeTools(o.type), background: true, system: systemFor(o.type), maxRounds: SUBAGENT_ROUNDS, cwd: "", agentId: o.tag.replace(/-$/, ""), stopReq: () => record.stopReq })).catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }))); for (const u of (r && r.usage) || []) own.push(u); return r || { status: "error", messages: [], usage: [] }; };
+      // (ONE ATTEMPT, watched for stalls: Claude Code's "An agent whose output stops arriving for long enough starts over from
+      // the same prompt"; time waiting on its own tool calls doesn't count. → the run, or { status: "stalled" }. 2026-11-29.)
+      const attempt = (o, messages, prompt, stallMs) => k.budget.run(() => new Promise((resolve) => {
+        let last = Date.now(), stalled = false, fin = false;
+        const open = new Set();
+        const tagged = taggedEmit(emit, o.tag, o.label);
+        const watch = (e) => { last = Date.now(); if (e && e.type === "bash") open.add(e.id); else if (e && e.type === "result") open.delete(e.id); tagged(e); };
+        const tick = setInterval(() => { if (fin) return; if (open.size) { last = Date.now(); return; } if (Date.now() - last >= stallMs) { stalled = true; fin = true; clearInterval(tick); resolve({ status: "stalled", messages: [], usage: [] }); } }, Math.max(10, Math.min(1000, Math.floor(stallMs / 4))));
+        Promise.resolve().then(() => k.startSub({ type: o.type, prompt, messages, label: o.label, emit: watch, model: o.model, effort: o.effort, toolNames: o.toolNames, background: true, system: o.system, maxRounds: SUBAGENT_ROUNDS, cwd: "", agentId: o.tag.replace(/-$/, ""), stopReq: () => record.stopReq || stalled, ...(o.def ? { def: o.def } : {}) }))
+          .catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }))
+          .then((r) => { for (const u of (r && r.usage) || []) own.push(u); if (fin) return; fin = true; clearInterval(tick); resolve(r || { status: "error", messages: [], usage: [] }); });
+      }));
+      // (A RUN, restarted after a stall at most five times: "If the sixth attempt stalls as well, the agent() call fails".)
+      const runOne = async (o, messages, prompt) => {
+        for (let n = 1; ; n++) {
+          const r = await attempt(o, messages, prompt, o.stallMs);
+          if (r.status !== "stalled") return r;
+          if (n >= STALL_TRIES || record.stopReq) return { status: "error", fail: "agent stalled on all " + n + " attempts (no output for " + Math.round(o.stallMs / 1000) + " s each time; stallMs on the agent() call or CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS gives it longer)", messages: [], usage: [] };
+          emit({ type: "note", text: "Workflow " + runId + " · “" + o.label + "” (retry " + n + "): attempt " + (n + 1) + " (stalled)", workflow: runId });
+        }
+      };
+      const defs = await customOf(k);
       let pass = null, agentsRun = 0, capped = 0, logs = [];
       const byPhase = new Map();
       for (let n = 0; n < WORKFLOW_PASSES; n++) {
@@ -1126,14 +1242,34 @@ export async function agentToolCall(c, k) {
           // (The progress view groups the agents under the script's named stages, meta.phases and phase(): a line per stage.)
           if (ph && !byPhase.has(ph)) emit({ type: "note", text: "Workflow " + runId + " · phase: " + ph, phase: ph, workflow: runId });
           byPhase.set(ph, (byPhase.get(ph) || 0) + 1);
-          const type = AGENT_TYPES[p.subagent_type] ? p.subagent_type : "general-purpose";
-          const mdl = resolveAgentModel({ model: AGENT_MODELS.includes(p.model) ? p.model : "", effort: AGENT_EFFORTS.includes(p.effort) ? p.effort : "" }, null, k.chat || {});
+          // (ITS TYPE, found as the agent tool finds it: a custom agent of the repository or a plugin first, then a built-in
+          // one; an unknown or denied type fails the call, as the agent tool's does. 2026-11-29.)
+          const type = typeof p.subagent_type === "string" && p.subagent_type ? p.subagent_type : "general-purpose";
+          const def = defs.find((d) => d && d.name === type) || null;
+          if (typeof k.typeDenied === "function" && k.typeDenied(type)) { done.set(p.key, { error: "Permission to use Agent with subagent_type " + oneLine(type, 80) + " has been denied." }); return; }
+          if (!AGENT_TYPES[type] && !def) { done.set(p.key, { error: "Agent type '" + oneLine(type, 80) + "' not found. Available agents: " + [...Object.keys(AGENT_TYPES), ...defs.map((d) => d.name)].join(", ") }); return; }
+          const tools = resolveAgentTools(type, def);
+          if (tools.error) { done.set(p.key, { error: tools.error }); return; }
+          const mdl = resolveAgentModel({ model: AGENT_MODELS.includes(p.model) ? p.model : "", effort: AGENT_EFFORTS.includes(p.effort) ? p.effort : "" }, def, k.chat || {});
+          const toolNames = (Number(k.depth) || 0) + 1 >= spawnDepthOf(k.env) ? tools.names.filter((x) => x !== "agent") : tools.names;
           const prompt = p.prompt + (p.schema ? "\n\nYour report (subagent_handback's message, or your final answer) must be only JSON matching this JSON Schema, with no other words:\n" + JSON.stringify(p.schema) : "");
           const label = (ph ? ph + " · " : "") + (p.label || "step " + (base + j + 1));
-          const r = await runOne({ type, prompt, label, tag: runId + "-" + (base + j + 1) + "-", model: mdl.model, effort: mdl.effort });
+          const o = { type, def, toolNames, system: systemFor(type, def), label, tag: runId + "-" + (base + j + 1) + "-", model: mdl.model || "", effort: mdl.effort || "", stallMs: stallMsOf(p.stallMs, k.env) };
+          let r = await runOne(o, [], prompt);
+          if (r.fail) { done.set(p.key, { error: r.fail }); return; }
           if (r.status !== "done") { done.set(p.key, { ok: null }); return; }
-          const rep = reportOf(r);
-          if (p.schema) { const v = schemaAnswer(rep, p.schema); done.set(p.key, { ok: v.error ? null : v.value }); } else done.set(p.key, { ok: rep });
+          if (!p.schema) { done.set(p.key, { ok: reportOf(r) }); return; }
+          // (STRUCTURED OUTPUT, Claude Code's: an answer that fails the schema is sent back to the same agent with what failed,
+          // up to five tries in all; then "the call fails with an error that includes the last validation failure".)
+          const tries = structuredTries(k.env);
+          let v = schemaAnswer(reportOf(r), p.schema);
+          for (let n = 1; v.error && n < tries; n++) {
+            r = await runOne(o, Array.isArray(r.messages) ? resumable(r.messages) : [], "(Note from Coder's workflow, not the owner: your answer didn't match the JSON Schema: " + v.error + ". Answer again with only JSON matching this schema, with no other words:\n" + JSON.stringify(p.schema) + ")");
+            if (r.fail) { done.set(p.key, { error: r.fail }); return; }
+            if (r.status !== "done") { done.set(p.key, { ok: null }); return; }
+            v = schemaAnswer(reportOf(r), p.schema);
+          }
+          done.set(p.key, v.error ? { error: "agent() output failed schema validation after " + tries + " attempt" + (tries === 1 ? "" : "s") + "; the last failure: " + v.error } : { ok: v.value });
         }));
         await saveRun(k, record);
       }
