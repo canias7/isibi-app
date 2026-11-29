@@ -13,6 +13,9 @@
  */
 import { readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, PAGES_MAX, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, dbChange, dropDb } from "./gloopy-pages.mjs";
 
+// (Page types, 2026-11-30: src/coder-page-types/; quickstart, type_url, scope "types" and the type filter.)
+import { quickstartAnswer, typeRows, typeIdOf, typedPublish, keepTypedData, readTypedData, dropTypedData, TYPE_IDS, typeUrl } from "./coder-page-types/index.mjs";
+
 export const ARTIFACTS_NS = "artifacts";
 /** How many versions' records an artifact keeps (number, when, label, size), and how much of a page a read answers. */
 export const VERSIONS_KEPT = 50, READ_MAX = 200_000;
@@ -127,7 +130,7 @@ async function rawList(bucket, uid) {
 }
 const putList = (bucket, uid, list) => bucket.put(pageListKey(uid, ARTIFACTS_NS), JSON.stringify(list), { httpMetadata: { contentType: "application/json" } });
 /** One artifact as a list row (Claude Code's title, url, updatedAt; Coder's id, version, icon, description, public). */
-const row = (p) => ({ title: p.title, url: p.id, id: p.id, version: Number(p.version) || 1, updatedAt: new Date(Number(p.updated) || Number(p.at) || 0).toISOString(), ...(p.icon ? { icon: p.icon } : {}), ...(p.description ? { description: p.description } : {}), ...(p.public === true ? { public: true } : {}) });
+const row = (p) => ({ title: p.title, url: p.id, id: p.id, version: Number(p.version) || 1, updatedAt: new Date(Number(p.updated) || Number(p.at) || 0).toISOString(), ...(p.icon ? { icon: p.icon } : {}), ...(p.description ? { description: p.description } : {}), ...(p.public === true ? { public: true } : {}), ...(p.type ? { type: typeUrl(p.type) } : {}), ...(p.designSystem ? { designSystem: p.designSystem } : {}) });
 
 /**
  * A CALL FROM A JOB (`{ action: "artifact", op, ... }`; never from a job started from GitHub, or Gloopy's):
@@ -141,6 +144,15 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (meta && (meta.jobFromGithub === true || meta.kind === "gloopy")) return { error: "error: artifacts are published from Coder's chats on gofarther.dev, not from GitHub" };
   const op = body.op || "publish";
   const list = await rawList(bucket, uid);
+  if (op === "quickstart") return quickstartAnswer(body.intent, list, { designSystems: body.design_systems !== false });
+  if (op === "types" || (op === "list" && body.scope === "types")) return { ok: true, types: typeRows(), text: JSON.stringify({ types: typeRows() }, null, 2) };
+  if (op === "list" && body.type !== undefined) {
+    const t = typeIdOf(body.type);
+    if (!t) return { error: "error: " + String(body.type).slice(0, 60) + " is not one of Coder's page types (" + TYPE_IDS.map(typeUrl).join(", ") + ")" };
+    const limit = Math.min(200, Math.max(1, Number.isInteger(body.limit) ? body.limit : 25));
+    const mine = list.filter((p) => p.type === t).sort((a, b) => (Number(b.updated) || 0) - (Number(a.updated) || 0));
+    return { ok: true, artifacts: mine.slice(0, limit).map(row), total: mine.length, ...(mine.length > limit ? { truncated: true } : {}), type: typeUrl(t) };
+  }
   if (op === "list") {
     const scope = ["mine", "shared", "all"].includes(body.scope) ? body.scope : "mine";
     const limit = Math.min(200, Math.max(1, Number.isInteger(body.limit) ? body.limit : 25));
@@ -168,15 +180,20 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     if (op === "read") {
       const o = await bucket.get(pageFileKey(uid, id, ARTIFACTS_NS));
       const html = o ? await o.text() : "";
-      return { ...facts, html: html.slice(0, READ_MAX), ...(html.length > READ_MAX ? { cut: html.length } : {}), versions: Array.isArray(found.versions) ? found.versions : [] };
+      const typed = found.type ? { type: typeUrl(found.type), data: await readTypedData(bucket, uid, id), ...(found.designSystem ? { designSystem: found.designSystem } : {}) } : {};
+      return { ...facts, ...typed, html: html.slice(0, READ_MAX), ...(html.length > READ_MAX ? { cut: html.length } : {}), versions: Array.isArray(found.versions) ? found.versions : [] };
     }
     await putList(bucket, uid, list.filter((p) => p.id !== id));
     if (typeof bucket.delete === "function") await bucket.delete(pageFileKey(uid, id, ARTIFACTS_NS));
     await dropLink(bucket, found);
     await dropDb(bucket, uid, id);
+    if (found.type) await dropTypedData(bucket, uid, id);
     return { ok: true, text: "Deleted the artifact “" + found.title + "” (" + id + "). Its link no longer works, for anyone." };
   }
   if (op !== "publish") return { error: "error: op is publish, list, get, read or delete" };
+  const typed = await typedPublish(bucket, uid, body, found, list);
+  if (typed && typed.error) return { error: typed.error };
+  if (typed) body = { ...body, html: typed.html, title: body.title || typed.title, capabilities: typed.capabilities };
   const html = typeof body.html === "string" ? body.html : "";
   const title = words(body.title, 80);
   if (!html || !title) return { error: "error: the page and its title are needed" };
@@ -204,6 +221,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   const p = found || { id: newId, version: 0, at: now };
   if (!found) list.unshift(p);
   p.title = title; p.version = (Number(p.version) || 0) + 1; p.updated = now; p.size = size;
+  if (typed) { p.type = typed.type; if (typed.designSystem) p.designSystem = typed.designSystem; else delete p.designSystem; await keepTypedData(bucket, uid, newId, typed); }
   if (chat) p.chat = String(chat).slice(0, 60);
   // (The icon is kept on an update that leaves it out; a description likewise.)
   if (typeof body.icon === "string" && words(body.icon, 40)) p.icon = words(body.icon, 40);
@@ -221,7 +239,8 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   const link = p.public ? await publicAddress(env, uid, newId) : "";
   const pageLink = pageLinkUrl(env, p.link);
   const text = (found ? "Updated" : "Published") + " the artifact “" + title + "” (url " + newId + ", version " + p.version + (label ? ", “" + label + "”" : "") + "). It is private to the owner, who opens it from its card in the chat." + (link ? " Public link (anyone with it can open the page): " + link : p.public ? " It is marked public, but its link could not be made: Coder's key is not set." : "");
-  return { ok: true, text, id: newId, url: newId, path: newId, title, version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: false, public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
+  const typedText = typed ? " It is made from the " + typed.type + " type (" + typeUrl(typed.type) + ")" + (typed.designSystem ? ", with the design system " + typed.designSystem : "") + ": change it by publishing its data file (.json) with this url." : "";
+  return { ok: true, text: text + typedText, id: newId, url: newId, path: newId, title, version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: false, public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
 }
 
 /**
@@ -235,10 +254,11 @@ async function pagesWithLinks(env, bucket, uid) {
   for (const p of all) if (await ensureLink(bucket, uid, p)) changed = true;
   if (changed) await putList(bucket, uid, all);
   const links = new Map(all.map((p) => [p.id, pageLinkUrl(env, p.link)]));
-  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
+  const types = new Map(all.filter((p) => p.type).map((p) => [p.id, p.type]));
+  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, ...(links.get(p.id) ? { link: links.get(p.id) } : {}), ...(types.get(p.id) ? { type: types.get(p.id) } : {}) }));
 }
 export async function artifactPages(request, env, bucket, uid) {
-  if (request.method === "GET") return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid) });
+  if (request.method === "GET") return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid), types: typeRows() });
   if (request.method !== "POST") return json({ error: "No artifacts " + request.method }, 400);
   let body = {}; try { body = await request.json(); } catch { body = {}; }
   const all = await rawList(bucket, uid);
@@ -264,13 +284,22 @@ export async function artifactPages(request, env, bucket, uid) {
     await putList(bucket, uid, all);
     return json({ ok: true, public: body.public === true, ...(body.public === true ? { link: await publicAddress(env, uid, one.id) } : {}) });
   }
+  // (New from template, 2026-11-30: { create: a type's id, title? } starts a page from that type with its sample content.)
+  if (typeof body.create === "string") {
+    const t = typeIdOf(body.create);
+    if (!t) return json({ error: "That is not one of the page types." }, 400);
+    const r = await artifactNow(env, bucket, uid, { kind: "coder" }, { op: "publish", type: t, ...(typeof body.title === "string" && words(body.title, 80) ? { title: words(body.title, 80) } : {}) });
+    if (!r.ok) return json({ error: String(r.error || "The page could not be made.").replace(/^error: /, "") }, 400);
+    return json({ ok: true, id: r.id, pages: await pagesWithLinks(env, bucket, uid) });
+  }
   if (typeof body.remove === "string") {
     if (!pick("remove")) return json({ error: "That artifact is not there any more." }, 404);
     await dropLink(bucket, pick("remove"));
     await putList(bucket, uid, all.filter((p) => p.id !== body.remove));
     if (typeof bucket.delete === "function") await bucket.delete(pageFileKey(uid, body.remove, ARTIFACTS_NS));
     await dropDb(bucket, uid, body.remove);
+    await dropTypedData(bucket, uid, body.remove);
     return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid) });
   }
-  return json({ error: "Give open, link, share or remove." }, 400);
+  return json({ error: "Give open, link, share, create or remove." }, 400);
 }

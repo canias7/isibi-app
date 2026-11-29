@@ -1788,6 +1788,16 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-list-btn { flex: none; font: 13px Inter, system-ui, sans-serif; color: #0d1b2a; background: #fff; border: 1px solid #ddd8d0; border-radius: 9px; padding: 6px 12px; cursor: pointer; }
 #gfApp .cd-list-btn:hover { background: #f5f3ef; }
 #gfApp .cd-list-btn.is-del { color: #b42318; }
+/* PAGE TYPES (2026-11-30): the Pages list's type filter and "New from template". */
+#gfApp .cd-pg-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+#gfApp .cd-pg-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+#gfApp .cd-pg-chip { font: 12.5px Inter, system-ui, sans-serif; color: #4b5563; background: #fff; border: 1px solid #e6e2db; border-radius: 999px; padding: 4px 11px; cursor: pointer; }
+#gfApp .cd-pg-chip.is-on { color: #fff; background: #0d1b2a; border-color: #0d1b2a; }
+#gfApp .cd-pg-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 12px; }
+#gfApp .cd-pg-tpl { display: flex; flex-direction: column; gap: 3px; text-align: left; font: 13px Inter, system-ui, sans-serif; color: #0d1b2a; background: #fff; border: 1px solid #e6e2db; border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+#gfApp .cd-pg-tpl:hover { background: #f5f3ef; }
+#gfApp .cd-pg-tpl b { font-weight: 600; }
+#gfApp .cd-pg-tpl span { font-size: 12px; color: #6b6a68; }
 #gfApp a.cd-list-btn { text-decoration: none; display: inline-flex; align-items: center; }
 #gfApp .cd-list-none { margin: 18px 0 0; font-size: 14px; color: #6b6a68; }
 #gfApp .cd-list-err { margin: 10px 0 0; font-size: 13px; color: #b42318; }

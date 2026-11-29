@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Pages, ready-made templates (slides, docs, sheets and more)
+
+- Coder can now start a page from a template instead of writing it from scratch: **Slides** (a 16:9 deck: arrow keys, a Notes view with a timer, full screen), **Docs** (a document anyone with it can edit in place; saves as .md), **Sheets** (a grid with simple formulas like =SUM(B2:B4); saves as .csv or .xlsx), **Dashboard** (numbers and charts, each number showing where it came from), **Whiteboard** (boxes, sticky notes and arrows you drag around; shared by everyone who opens it), **Design** (screens laid out side by side) and **Design System** (a brand's colors, type and components on one page).
+- A Slides or Design page can use a Design System page's colors, type and corners.
+- When you ask for something new (a deck, a doc, a design…), Coder first asks itself which template fits, then fills it in. To change it later, Coder changes the page's data; the template stays the same.
+- Two new commands in the chat: **/slides** (start a deck: "/slides our Q4 launch") and **/design** (start a design).
+- Coder also has three built-in guides it reads before writing a page by hand: how pages must look and behave (light and dark, phone width, allowed scripts), how to draw diagrams, and what pages can remember or save.
+- The Pages list has a filter by template, each page shows its template, and a **New from template** button makes one with sample content and opens it.
+- Screenshots: docs/screens/pages-c-1130-*.png. Not live yet: tests pass here; it needs a deploy and a try in the browser.
+
 ## 2026-11-30: Coder's browser in a floating window
 
 - In a chat, on the right near the top (just under the chat's bar), there is now a round white "Browser" button with a globe floating over the page. Drag it anywhere; it stays on screen. Its place is not saved: a reload puts it back. A small green dot on it means Coder's browser is live.

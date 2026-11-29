@@ -23,6 +23,8 @@
  * the job's pass (deps.envApi, src/coder-envapi.mjs actions "artifact", "mcp_resources" and "mcp_wait").
  */
 
+// (Page types and quickstart, 2026-11-30: coder-page-quickstart.mjs.)
+import { PAGE_TYPE_PROPS, PAGE_TYPE_DESCRIPTION, pageTypeInputProblem, isPageTypeCall, pageTypeCall } from "./coder-page-quickstart.mjs";
 export const ARTIFACT = "artifact", LIST_RESOURCES = "list_mcp_resources", READ_RESOURCE = "read_mcp_resource", READ_RESOURCE_DIR = "read_mcp_resource_dir", REFRESH_TOOLS = "refresh_mcp_tools", WAIT_SERVERS = "wait_for_mcp_servers";
 export const RESOURCE_TOOL_NAMES = Object.freeze([ARTIFACT, LIST_RESOURCES, READ_RESOURCE, READ_RESOURCE_DIR, REFRESH_TOOLS, WAIT_SERVERS]);
 /** Their names in Claude Code (hooks' tool_name, permission rules). */
@@ -37,8 +39,8 @@ export const RESOURCE_HINTS = Object.freeze({
 });
 
 /** Claude Code's limits on the Artifact tool's inputs. */
-export const ARTIFACT_ACTIONS = Object.freeze(["publish", "list", "read", "delete", "open"]);
-export const ARTIFACT_SCOPES = Object.freeze(["mine", "shared", "all"]);
+export const ARTIFACT_ACTIONS = Object.freeze(["publish", "list", "read", "delete", "open", "quickstart"]);
+export const ARTIFACT_SCOPES = Object.freeze(["mine", "shared", "all", "types"]);
 /** Coder's page runtime version, and the capabilities its pages can declare (src/gloopy-pages.mjs ARTIFACT_CAPABILITIES). */
 export const ARTIFACT_RUNTIME = "1.0.0";
 export const ARTIFACT_CAPABILITY_NAMES = Object.freeze(["db", "downloads"]);
@@ -54,6 +56,8 @@ export const ARTIFACT_DESCRIPTION = [
   "",
   "Before publishing, write the page as ONE self-contained file with your file tools: its own <style>, a <title> that is a name of two to four words, colors as tokens on :root redefined for dark mode under @media (prefers-color-scheme: dark), an explicit body background, and a layout that works at phone width with a 16px side gutter and no horizontal scroll. Load external scripts only from cdnjs.cloudflare.com (preferred), cdn.jsdelivr.net/npm/, unpkg.com, cdn.tailwindcss.com or code.jquery.com, stylesheets and fonts only from Google Fonts, and put everything else inline (charts as inline SVG, images as data: URIs: the page's rules block every external image). Each script URL names an exact version at least two weeks old, such as react@18.3.1. The page makes no network calls of its own: put its data in it.",
   "",
+  PAGE_TYPE_DESCRIPTION,
+  "",
   "**Runtime capabilities**: a page can declare `capabilities` Coder really provides. Coder has two. `db` (config {}): a small shared database the page keeps on Coder's server (at most 1,000 documents and 1 MB), the same for every viewer: the page calls `window.claude.db.get(collection, doc)`, `.list(collection)`, `.set(collection, doc, data)`, `.update(collection, doc, data)` and `.delete(collection, doc)`, each answering a promise. Use it when the page's job is to hold records people add to or change (a tracker, a sign-up sheet, a checklist). `downloads` (config {}): offer the viewer a file the page generates (a CSV export of a table, a PNG of a chart): the page calls `window.claude.download(filename, data, mimeType)` (data a string, Blob or ArrayBuffer, at most 16 MiB) from a control such as a button, and the viewer saves it with the Save button Coder shows; a page can't start a download itself (ordinary download links and data:/blob: links are blocked), so declare downloads for any download button. Any other capability is refused. Leave `capabilities` out on a republish to keep the stored ones; {} clears them. `contract` is the page's runtime version: Coder has one, " + ARTIFACT_RUNTIME + " ('latest' is that one); left out, it is kept.",
   "",
   "**Format**: author the page as .html; a .md file is made into a styled page. The file must be .html, .htm or .md and decode as UTF-8 (or as little-endian UTF-16 with its byte-order mark); a file that doesn't decode, or contains U+FFFD, is refused with the line and column to fix.",
@@ -63,7 +67,8 @@ export const ARTIFACT_DESCRIPTION = [
   "**Calls**: `action` picks one (publish when omitted):",
   "- **publish** (the default): takes `file_path`, plus `icon` on a first publish and an optional one-sentence `description`, and with `url` updates that existing artifact in place. `title` is the fallback title for an HTML page whose file has no <title>. `label` is a short name for this publish. `public: true` also makes a public link anyone can open (only when the owner wants to share it); `public: false` takes the link away.",
   "- **read**: takes `url` (an artifact's id or link) and returns the published page's content, its title, version and versions.",
-  "- **list**: returns the owner's artifacts, most recently updated first, with title, url, version and last-updated time. It takes only `limit` (1 to 200, 25 when left out) and `scope` set to \"mine\" (the default), \"shared\" or \"all\". Coder has no sharing between people, so \"shared\" lists none.",
+  "- **list**: returns the owner's artifacts, most recently updated first, with title, url, version and last-updated time. It takes `limit` (1 to 200, 25 when left out) and `scope` set to \"mine\" (the default), \"shared\", \"all\" or \"types\" (the page types Coder can start from). Coder has no sharing between people, so \"shared\" lists none. With `type`, it lists the pages made from that type.",
+  "- **quickstart**: takes `intent` and optionally `design_systems: false`. It is read-only: it answers which page type to start from, its instructions, and (for slides and designs) the owner's design systems.",
   "- **delete**: with `url`, permanently deletes a published artifact, which cannot be undone and stops its link working for everyone. Do this only when the owner asks for that artifact to be deleted, never on your own initiative; the owner confirms every delete.",
   "- **open**: takes `url` and shows the owner that existing artifact (its card in the chat) without changing it.",
   "",
@@ -83,7 +88,7 @@ export const WAIT_SERVERS_DESCRIPTION = "Waits for one or more MCP servers (this
 
 const fn = (name, description, properties, required) => Object.freeze({ type: "function", function: { name, description, parameters: { type: "object", properties, required, additionalProperties: false } } });
 export const ARTIFACT_TOOL = fn(ARTIFACT, ARTIFACT_DESCRIPTION, {
-  action: { type: "string", enum: [...ARTIFACT_ACTIONS], description: "One of 'publish', 'list', 'read', 'delete', 'open'. Omitting it means 'publish'. **Calls** in the description says what each one does and takes." },
+  action: { type: "string", enum: [...ARTIFACT_ACTIONS], description: "One of 'publish', 'list', 'read', 'delete', 'open', 'quickstart'. Omitting it means 'publish'. **Calls** in the description says what each one does and takes." },
   file_path: { type: "string", description: "publish: the local page you publish (.html, .htm or .md; absolute, or relative to the current working directory). A short, distinctive basename also serves as the title when nothing else gives one." },
   url: { type: "string", description: "An existing artifact's id or link (as publish, list or read gave it). On a publish, it is the artifact to update in place; leave it out for a new artifact. For read, delete and open, it is the artifact to act on." },
   title: { type: "string", description: "publish: the fallback title for an HTML page whose file has no <title>. It is a name, not a summary, and you keep it the same across republishes." },
@@ -93,9 +98,10 @@ export const ARTIFACT_TOOL = fn(ARTIFACT, ARTIFACT_DESCRIPTION, {
   label: { type: "string", maxLength: ARTIFACT_LIMITS.label, description: "A short name for this publish, at most 60 characters (e.g. \"Draft to legal\"). Optional. It is a few words, not a description." },
   force: { type: "boolean", description: "publish: a last-resort overwrite that **discards** the newer published version. On a conflict, merge your changes onto the newer content that the refusal hands you and publish again. Pass true only when the owner explicitly said to discard that specific version." },
   limit: { type: "integer", minimum: ARTIFACT_LIMITS.limitMin, maximum: ARTIFACT_LIMITS.limitMax, description: "list only: the maximum number of artifacts to return (default 25)." },
-  scope: { type: "string", enum: [...ARTIFACT_SCOPES], description: "list: which listing to return. 'mine' is the default; 'shared' (artifacts other people shared with the owner: Coder has none) and 'all'." },
+  scope: { type: "string", enum: [...ARTIFACT_SCOPES], description: "list: which listing to return. 'mine' is the default; 'shared' (artifacts other people shared with the owner: Coder has none), 'all', and 'types' (the page types Coder can start from)." },
   capabilities: { type: "object", description: "publish: the runtime capabilities this page declares, as {name: config}: Coder has db ({}), the page's shared database, and downloads ({}), files the page offers the viewer to save. On a redeploy omit the field to keep what the page has, and {} clears it." },
   contract: { type: "string", description: "publish: the artifact's runtime version. Leaving it out keeps the current version (the default), 'latest' upgrades, and an exact version pins it (Coder has " + ARTIFACT_RUNTIME + ")." },
+  ...PAGE_TYPE_PROPS,
   public: { type: "boolean", description: "publish: true also gives the artifact a public link anyone can open (only when the owner wants to share it); false takes its public link away. Leave out to keep it as it is (a new artifact is private)." },
 }, []);
 export const LIST_RESOURCES_TOOL = fn(LIST_RESOURCES, LIST_RESOURCES_DESCRIPTION, { server: { type: "string", description: "Optional server name to filter resources by" } }, []);
@@ -314,12 +320,14 @@ const PUBLISH_ONLY = ["file_path", "title", "description", "icon", "favicon", "l
 /** Its inputs checked as Claude Code checks them: → an error line, or "". */
 export function artifactInputProblem(args) {
   const action = args.action === undefined ? "publish" : args.action;
-  if (!ARTIFACT_ACTIONS.includes(action)) return "error: action must be one of " + ARTIFACT_ACTIONS.map((a) => "'" + a + "'").join(", ") + " (pin, unpin and quickstart are not available in Coder)";
+  if (!ARTIFACT_ACTIONS.includes(action)) return "error: action must be one of " + ARTIFACT_ACTIONS.map((a) => "'" + a + "'").join(", ") + " (pin and unpin are not available in Coder)";
   for (const k of ["description", "icon", "label"]) if (args[k] !== undefined && (typeof args[k] !== "string" || args[k].length > ARTIFACT_LIMITS[k])) return "error: " + k + " must be a string of at most " + ARTIFACT_LIMITS[k] + " characters";
   // (favicon: Claude Code's deprecated input, taken and left unused, as its own is: icon names the icon. 2026-11-24.)
   if (args.favicon !== undefined && (typeof args.favicon !== "string" || !args.favicon.length || args.favicon.length > 32)) return "error: favicon must be a string of 1 to 32 characters (it is deprecated: use icon)";
   if (args.limit !== undefined && !(Number.isInteger(args.limit) && args.limit >= ARTIFACT_LIMITS.limitMin && args.limit <= ARTIFACT_LIMITS.limitMax)) return "error: limit must be a whole number from 1 to 200";
-  if (args.scope !== undefined && !ARTIFACT_SCOPES.includes(args.scope)) return "error: scope must be 'mine', 'shared' or 'all'";
+  const typed = pageTypeInputProblem(args);
+  if (typed !== null) return typed;
+  if (args.scope !== undefined && (!ARTIFACT_SCOPES.includes(args.scope) || args.scope === "types")) return "error: scope must be 'mine', 'shared', 'all' or 'types'";
   if (action === "list") { const extra = Object.keys(args).filter((k) => !["action", "limit", "scope"].includes(k) && args[k] !== undefined); if (extra.length) return "error: with action list, only limit and scope may be passed (not " + extra.join(", ") + ")"; return ""; }
   if (args.limit !== undefined || args.scope !== undefined) return "error: limit and scope are for action list only";
   if (action !== "publish") { const extra = PUBLISH_ONLY.filter((k) => args[k] !== undefined); if (extra.length) return "error: " + extra.join(", ") + " " + (extra.length === 1 ? "is" : "are") + " for action publish only"; if (!artifactIdOf(args.url)) return "error: " + action + " takes url: the artifact's id or link (action list gives them)"; return ""; }
@@ -338,8 +346,8 @@ async function artifactCall(c, h, args, done) {
   const { emit, reply, deps } = h;
   const action = args.action === undefined ? "publish" : args.action;
   const id = artifactIdOf(args.url);
-  const verb = { publish: "Publish", list: "List pages", read: "Read page", delete: "Delete page", open: "Open page" }[action] || "Pages";
-  emit({ type: "bash", id: c.id, tool: "artifact", verb, command: action === "publish" ? (str(args.title, 80) || "artifact") + (typeof args.file_path === "string" ? " · " + h.plain(args.file_path).slice(0, 160) : "") : action === "list" ? (args.scope || "mine") : id || String(args.url || "") });
+  const verb = { publish: "Publish", list: "List pages", read: "Read page", delete: "Delete page", open: "Open page", quickstart: "Page quickstart" }[action] || "Pages";
+  emit({ type: "bash", id: c.id, tool: "artifact", verb, command: action === "publish" ? (str(args.title, 80) || "artifact") + (typeof args.file_path === "string" ? " · " + h.plain(args.file_path).slice(0, 160) : "") : action === "list" ? (args.type || args.type_url || args.scope || "mine") : action === "quickstart" ? String(args.intent || "") : id || String(args.url || "") });
   const bad = artifactInputProblem(args);
   if (bad) return done(1, bad);
   const rules = h.ownRules || {};
@@ -355,6 +363,7 @@ async function artifactCall(c, h, args, done) {
     if (o === "no" || o === "time") { reply(h.REJECTED); return { end: "no" }; }
     return undefined;
   };
+  if (isPageTypeCall(args)) return pageTypeCall(c, h, args, done, { card, ask, answerText, decodeSource });
 
   if (action === "list") {
     const r = await ask(deps, { action: "artifact", op: "list", limit: args.limit === undefined ? ARTIFACT_LIMITS.limitDefault : args.limit, scope: args.scope || "mine" });

@@ -439,30 +439,50 @@
     window.dispatchEvent(new CustomEvent('gf:side', { detail: false }));
     return wrap.querySelector('.cd-list-body');
   }
+  // (Page types, 2026-11-30: a filter by type, each typed page's type on its row, and "New from template", which starts a page
+  // from a type with its sample content.)
   async function showPagesList() {
     const body = listPage('pages', 'Pages', 'cd-pages-box');
-    const paint = (pages, err) => {
+    let all = [], types = [], filter = '', picking = false;
+    const typeName = (id) => { const t = types.find((x) => x.id === id); return t ? t.name : ''; };
+    const paint = (err) => {
       if (!body.isConnected) return;
+      const pages = filter ? all.filter((p) => p.type === filter) : all;
+      const have = types.filter((t) => all.some((p) => p.type === t.id));
       body.innerHTML = '<p class="cd-sure-text">The pages Coder published for you from your chats. Private ones open only for you.</p>' + (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') +
-        (pages.length ? '<div class="cd-list">' + pages.map((p) => '<div class="cd-list-row" data-pg="' + esc(p.id) + '"><span class="cd-list-ic">' + ICON.page + '</span><span class="cd-list-main"><b>' + esc(p.title) + '</b><span>' + (p.public ? '<em class="cd-list-tag is-pub">Public</em>' : '<em class="cd-list-tag">Private</em>') + ' Updated ' + esc(agoOf(p.updated || p.at)) + '</span></span>' +
+        '<div class="cd-pg-tools">' + (have.length ? '<div class="cd-pg-filter" role="group" aria-label="Show pages of one type"><button type="button" class="cd-pg-chip' + (filter ? '' : ' is-on') + '" data-pg-type="" aria-pressed="' + !filter + '">All</button>' + have.map((t) => '<button type="button" class="cd-pg-chip' + (filter === t.id ? ' is-on' : '') + '" data-pg-type="' + esc(t.id) + '" aria-pressed="' + (filter === t.id) + '">' + esc(t.name) + '</button>').join('') + '</div>' : '<span></span>') +
+        (types.length ? '<button type="button" class="cd-list-btn cd-pg-new" id="cdPgNew" aria-expanded="' + picking + '">New from template</button>' : '') + '</div>' +
+        (picking ? '<div class="cd-pg-templates" role="list" aria-label="Templates">' + types.map((t) => '<button type="button" class="cd-pg-tpl" role="listitem" data-pg-new="' + esc(t.id) + '"><b>' + esc(t.name) + '</b><span>' + esc(t.description) + '</span></button>').join('') + '</div>' : '') +
+        (pages.length ? '<div class="cd-list">' + pages.map((p) => '<div class="cd-list-row" data-pg="' + esc(p.id) + '"><span class="cd-list-ic">' + ICON.page + '</span><span class="cd-list-main"><b>' + esc(p.title) + '</b><span>' + (p.public ? '<em class="cd-list-tag is-pub">Public</em>' : '<em class="cd-list-tag">Private</em>') + (p.type && typeName(p.type) ? ' <em class="cd-list-tag">' + esc(typeName(p.type)) + '</em>' : '') + ' Updated ' + esc(agoOf(p.updated || p.at)) + '</span></span>' +
           // (Each page's own link, 2026-11-30: Open goes to it in a new tab, full screen; Copy link copies it.)
           (pageLinkOk(p.link) ? '<button type="button" class="cd-list-btn" data-pg-copy="' + esc(p.link) + '">Copy link</button><a class="cd-list-btn" href="' + esc(p.link) + '" target="_blank" rel="noopener">Open</a>' : '<button type="button" class="cd-list-btn" data-pg-open="' + esc(p.id) + '">Open</button>') +
           '<button type="button" class="cd-list-btn is-del" data-pg-del="' + esc(p.id) + '">Delete</button></div>').join('') + '</div>'
-          : '<p class="cd-list-none">No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”.</p>');
+          : '<p class="cd-list-none">' + (filter ? 'No ' + esc(typeName(filter)) + ' pages yet.' : 'No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”, or start one from a template.') + '</p>');
+      body.querySelectorAll('[data-pg-type]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.pgType; paint(); }));
+      const nb = body.querySelector('#cdPgNew'); if (nb) nb.addEventListener('click', () => { picking = !picking; paint(); });
+      body.querySelectorAll('[data-pg-new]').forEach((b) => b.addEventListener('click', async () => {
+        b.disabled = true;
+        const r = await call('/pages', { method: 'POST', body: JSON.stringify({ create: b.dataset.pgNew }) });
+        if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'The page could not be made.');
+        all = sortPages(r.data.pages || []); picking = false; filter = '';
+        paint();
+        if (r.data.id) openPage(r.data.id, true);
+      }));
       body.querySelectorAll('[data-pg-open]').forEach((b) => b.addEventListener('click', () => openPage(b.dataset.pgOpen, true)));
       body.querySelectorAll('[data-pg-copy]').forEach((b) => b.addEventListener('click', () => copyPageLink(b, b.dataset.pgCopy)));
       body.querySelectorAll('[data-pg-del]').forEach((b) => b.addEventListener('click', async () => {
-        const p = pages.find((x) => x.id === b.dataset.pgDel);
+        const p = all.find((x) => x.id === b.dataset.pgDel);
         if (!p || !(await askSure('Delete “' + p.title + '”?', 'The page is deleted for good, and its links stop working for everyone.', 'Delete'))) return;
         const r = await call('/pages', { method: 'POST', body: JSON.stringify({ remove: p.id }) });
-        if (r.status !== 200 || !r.data) return paint(pages, (r.data && r.data.error) || 'The page could not be deleted.');
-        paint(sortPages(r.data.pages || []));
+        if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'The page could not be deleted.');
+        all = sortPages(r.data.pages || []); paint();
       }));
     };
     const sortPages = (l) => l.slice().sort((a, b) => (b.updated || b.at || 0) - (a.updated || a.at || 0));
     const r = await call('/pages');
-    if (r.status !== 200 || !r.data) return paint([], (r.data && r.data.error) || 'Your pages could not be read.');
-    paint(sortPages(r.data.pages || []));
+    if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'Your pages could not be read.');
+    all = sortPages(r.data.pages || []); types = Array.isArray(r.data.types) ? r.data.types : [];
+    paint();
   }
   async function showSchedule() {
     const body = listPage('schedule', 'Schedule', 'cd-schedule-box');
@@ -4892,7 +4912,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: Claude Code's, round 6, 2026-11-21. /autocompact: Claude Code's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: Claude Code's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link']];
   // As Claude Code's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (Claude Code's "/skill-name"; the machine names them at each message): after Coder's own commands.
   function skillsSlash() {
