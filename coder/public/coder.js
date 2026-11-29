@@ -3807,10 +3807,14 @@
       let b = v.querySelector('.cd-pageview-save');
       if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'cd-pageview-save'; v.querySelector('.cd-pageview-x').before(b); }
       b.textContent = 'Save ' + name;
+      // (A data: address, read ahead so the click stays the owner's: the page's own rules block blob: ones, CD49.)
+      let href = '';
+      const fr = new FileReader();
+      fr.onload = () => { href = String(fr.result || '').replace(/^data:[^;,]*/, 'data:' + String(d.type || 'application/octet-stream').replace(/[^\w.+\/-]/g, '').slice(0, 100)); };
+      fr.readAsDataURL(d.data);
       b.onclick = () => {
-        const u = URL.createObjectURL(new Blob([d.data], { type: String(d.type || 'application/octet-stream').slice(0, 100) }));
-        const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(u), 60000);
+        if (!href) return;
+        const a = document.createElement('a'); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove();
       };
     };
   }
