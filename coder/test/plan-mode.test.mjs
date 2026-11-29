@@ -1170,3 +1170,29 @@ test("PM-T1 an approved plan names an unnamed chat after the plan (Claude Code: 
   assert.match(routes, /\.\.\.hookTitle, \.\.\.planTitle,/);
   assert.match(read("public/coder.js"), /e\.by === 'plan' \? ', after its approved plan' : ''/);
 });
+
+test("PM-A1 the plan card, design A \"Clean document\" (the owner, 2026-11-29): Coder's two buttons say \"Approve plan\" and \"Keep planning\" (their full words kept for screen readers, keys 1 and 2 kept), the question stays, and the card's own CSS draws no box round the plan and no labels of its own", () => {
+  const src = read("public/coder.js");
+  const grab = (name) => src.slice(src.indexOf("  function " + name + "("), src.indexOf("\n  }\n", src.indexOf("  function " + name + "(")) + 4);
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  const prose = new Function("esc", grab("noColor") + grab("inline") + grab("blocks") + grab("prose") + "return prose;")(esc);
+  const make = (gloopy) => new Function("S", "esc", "prose", "ICON", "PERM_TITLE", "blockLeft", "ruleShown", "const GLOOPY = " + gloopy + "; const CARD_FIRST = 40;" + grab("cardShown") + grab("cardMore") + grab("permOptions") + grab("permDone") + grab("permHTML") + "return permHTML;");
+  const S = { events: [], running: true };
+  const card = { type: "permission", pid: "p1", tool: "plan", plan: "# Fix the cart\n\n## Context\nUse `cartTotal()`.\n" };
+  S.events = [card];
+  const h = make(false)(S, esc, prose, { plan: "P", term: "T" }, {}, () => "", (r) => r)(card);
+  assert.match(h, /<b>Coder's plan<\/b>/);
+  assert.match(h, /<p class="cd-perm-q">Would you like to proceed\?<\/p>/);
+  assert.match(h, /data-perm-choice="acceptEdits" aria-label="Yes, approve the plan"><kbd>1<\/kbd><span>Approve plan<\/span>/);
+  assert.match(h, /data-perm-choice="no" aria-label="No, keep planning"><kbd>2<\/kbd><span>Keep planning<\/span>/);
+  assert.match(h, /placeholder="Tell Coder what to change"/);
+  assert.match(h, /<code>cartTotal\(\)<\/code>/);
+  const g = make(true)(S, esc, prose, { plan: "P", term: "T" }, {}, () => "", (r) => r)(card);
+  assert.match(g, /<span>Yes, auto-accept edits<\/span>/, "Gloopy's three keep their words");
+  const css = read("public/coder.css");
+  const planCss = css.split("\n").filter((l) => /cd-plan/.test(l)).join("\n");
+  assert.ok(!/(^|[\s;{])content:|!important/.test(planCss), "no CSS-drawn text, no !important");
+  assert.match(css, /\.cd-plan-body h4:first-child \{[^}]*border-bottom: 1px solid/);
+  assert.match(css, /\.cd-plan \.cd-perm-opts \{ flex-direction: row;/);
+  assert.match(css, /\.cd-plan \.cd-perm-q \{[^}]*border-top: 1px solid/);
+});
