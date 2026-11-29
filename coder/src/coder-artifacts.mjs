@@ -17,6 +17,9 @@ import { dropComments } from "./coder-artifact-comments.mjs";
 import { servedCaps, deviceFeatures, PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, PAGES_MAX, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, dbChange, dropDb } from "./gloopy-pages.mjs";
 
+// (Page types, 2026-11-30: src/coder-page-types/; quickstart, type_url, scope "types" and the type filter.)
+import { quickstartAnswer, typeRows, typeIdOf, typedPublish, keepTypedData, readTypedData, dropTypedData, TYPE_IDS, typeUrl } from "./coder-page-types/index.mjs";
+
 export const ARTIFACTS_NS = "artifacts";
 /** How many versions' records an artifact keeps (number, when, label, size), and how much of a page a read answers. */
 export const VERSIONS_KEPT = 50, READ_MAX = 200_000;
@@ -141,7 +144,7 @@ export async function rawList(bucket, uid) {
 }
 export const putList = (bucket, uid, list) => bucket.put(pageListKey(uid, ARTIFACTS_NS), JSON.stringify(list), { httpMetadata: { contentType: "application/json" } });
 /** One artifact as a list row (Claude Code's title, url, updatedAt; Coder's id, version, icon, description, public). */
-const row = (p) => ({ ...(p.pinned === true ? { pinned: true } : {}), title: p.title, url: p.id, id: p.id, version: Number(p.version) || 1, updatedAt: new Date(Number(p.updated) || Number(p.at) || 0).toISOString(), ...(p.icon ? { icon: p.icon } : {}), ...(p.description ? { description: p.description } : {}), ...(p.public === true ? { public: true } : {}) });
+const row = (p) => ({ ...(p.pinned === true ? { pinned: true } : {}), title: p.title, url: p.id, id: p.id, version: Number(p.version) || 1, updatedAt: new Date(Number(p.updated) || Number(p.at) || 0).toISOString(), ...(p.icon ? { icon: p.icon } : {}), ...(p.description ? { description: p.description } : {}), ...(p.public === true ? { public: true } : {}), ...(p.type ? { type: typeUrl(p.type) } : {}), ...(p.designSystem ? { designSystem: p.designSystem } : {}) });
 
 /**
  * A CALL FROM A JOB (`{ action: "artifact", op, ... }`; never from a job started from GitHub, or Gloopy's):
@@ -175,6 +178,15 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     return out;
   }
   const list = await rawList(bucket, uid);
+  if (op === "quickstart") return quickstartAnswer(body.intent, list, { designSystems: body.design_systems !== false });
+  if (op === "types" || (op === "list" && body.scope === "types")) return { ok: true, types: typeRows(), text: JSON.stringify({ types: typeRows() }, null, 2) };
+  if (op === "list" && body.type !== undefined) {
+    const t = typeIdOf(body.type);
+    if (!t) return { error: "error: " + String(body.type).slice(0, 60) + " is not one of Coder's page types (" + TYPE_IDS.map(typeUrl).join(", ") + ")" };
+    const limit = Math.min(200, Math.max(1, Number.isInteger(body.limit) ? body.limit : 25));
+    const mine = list.filter((p) => p.type === t).sort((a, b) => (Number(b.updated) || 0) - (Number(a.updated) || 0));
+    return { ok: true, artifacts: mine.slice(0, limit).map(row), total: mine.length, ...(mine.length > limit ? { truncated: true } : {}), type: typeUrl(t) };
+  }
   if (op === "list") {
     const scope = ["mine", "shared", "all"].includes(body.scope) ? body.scope : "mine";
     const limit = Math.min(200, Math.max(1, Number.isInteger(body.limit) ? body.limit : 25));
@@ -208,7 +220,8 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     if (op === "read") {
       const o = await bucket.get(pageFileKey(uid, id, ARTIFACTS_NS));
       const html = o ? await o.text() : "";
-      return { ...facts, watched, html: html.slice(0, READ_MAX), ...(html.length > READ_MAX ? { cut: html.length } : {}), versions: Array.isArray(found.versions) ? found.versions : [] };
+      const typed = found.type ? { type: typeUrl(found.type), data: await readTypedData(bucket, uid, id), ...(found.designSystem ? { designSystem: found.designSystem } : {}) } : {};
+      return { ...facts, watched, ...typed, html: html.slice(0, READ_MAX), ...(html.length > READ_MAX ? { cut: html.length } : {}), versions: Array.isArray(found.versions) ? found.versions : [] };
     }
     await putList(bucket, uid, list.filter((p) => p.id !== id));
     if (typeof bucket.delete === "function") await bucket.delete(pageFileKey(uid, id, ARTIFACTS_NS));
@@ -216,9 +229,13 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     await dropDb(bucket, uid, id);
     await dropFiles(bucket, uid, id);
     await dropShare(bucket, uid, id); await dropComments(bucket, uid, id);
+    if (found.type) await dropTypedData(bucket, uid, id);
     return { ok: true, text: "Deleted the artifact “" + found.title + "” (" + id + "). Its link no longer works, for anyone." };
   }
   if (op !== "publish") return { error: "error: op is publish, list, get, read or delete" };
+  const typed = await typedPublish(bucket, uid, body, found, list);
+  if (typed && typed.error) return { error: typed.error };
+  if (typed) body = { ...body, html: typed.html, title: body.title || typed.title, capabilities: typed.capabilities };
   const html = typeof body.html === "string" ? body.html : "";
   const title = words(body.title, 80);
   if (!html || !title) return { error: "error: the page and its title are needed" };
@@ -249,6 +266,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   const p = found || { id: newId, version: 0, at: now };
   if (!found) list.unshift(p);
   p.title = title; p.version = (Number(p.version) || 0) + 1; p.updated = now; p.size = size;
+  if (typed) { p.type = typed.type; if (typed.designSystem) p.designSystem = typed.designSystem; else delete p.designSystem; await keepTypedData(bucket, uid, newId, typed); }
   if (chat) p.chat = String(chat).slice(0, 130);
   // (The chat a comment sent to Coder goes to: the last one that published it from a chat, not from the page itself.)
   if (chat && body.fromPage !== true) p.coderChat = String(chat).slice(0, 130);
@@ -274,7 +292,8 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   const pageLink = pageLinkUrl(env, p.link);
   const text = (found ? "Updated" : "Published") + " the artifact “" + title + "” (url " + newId + ", version " + p.version + (label ? ", “" + label + "”" : "") + "). It is private to the owner, who opens it from its card in the chat." + (link ? " Public link (anyone with it can open the page): " + link : p.public ? " It is marked public, but its link could not be made: Coder's key is not set." : "");
   const fileList = Object.keys(made.manifest.files);
-  return { ok: true, text: text + (fileList.length > 1 ? " Its files (" + fileList.length + "): " + fileList.slice(0, 40).join(", ") + (fileList.length > 40 ? ", …" : "") + "." : "") + (body.pin === true ? " Pinned." : ""), files: fileList.length, ...(p.pinned ? { pinned: true } : {}), id: newId, url: newId, path: newId, title, version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: watched, watched, public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
+  const typedText = typed ? " It is made from the " + typed.type + " type (" + typeUrl(typed.type) + ")" + (typed.designSystem ? ", with the design system " + typed.designSystem : "") + ": change it by publishing its data file (.json) with this url." : "";
+  return { ok: true, text: text + typedText + (fileList.length > 1 ? " Its files (" + fileList.length + "): " + fileList.slice(0, 40).join(", ") + (fileList.length > 40 ? ", …" : "") + "." : "") + (body.pin === true ? " Pinned." : ""), files: fileList.length, ...(p.pinned ? { pinned: true } : {}), id: newId, url: newId, path: newId, title, version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: watched, watched, public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
 }
 
 /**
@@ -289,11 +308,12 @@ async function pagesWithLinks(env, bucket, uid) {
   if (changed) await putList(bucket, uid, all);
   const links = new Map(all.map((p) => [p.id, pageLinkUrl(env, p.link)]));
   const pinned = new Set(all.filter((p) => p.pinned === true).map((p) => p.id));
-  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, ...(pinned.has(p.id) ? { pinned: true } : {}), ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
+  const types = new Map(all.filter((p) => p.type).map((p) => [p.id, p.type]));
+  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, ...(pinned.has(p.id) ? { pinned: true } : {}), ...(types.get(p.id) ? { type: types.get(p.id) } : {}), ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
 }
 export async function artifactPages(request, env, bucket, uid) {
   // (And the pages other people shared with this account, group B 2026-11-30.)
-  if (request.method === "GET") return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid), shared: await sharedRows(bucket, uid, (o) => rawList(bucket, o), (l) => pageLinkUrl(env, l)) });
+  if (request.method === "GET") return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid), shared: await sharedRows(bucket, uid, (o) => rawList(bucket, o), (l) => pageLinkUrl(env, l)), types: typeRows() });
   if (request.method !== "POST") return json({ error: "No artifacts " + request.method }, 400);
   let body = {}; try { body = await request.json(); } catch { body = {}; }
   const all = await rawList(bucket, uid);
@@ -319,13 +339,21 @@ export async function artifactPages(request, env, bucket, uid) {
     await putList(bucket, uid, all);
     return json({ ok: true, public: body.public === true, ...(body.public === true ? { link: await publicAddress(env, uid, one.id) } : {}) });
   }
+  // (New from template, 2026-11-30: { create: a type's id, title? } starts a page from that type with its sample content.)
+  if (typeof body.create === "string") {
+    const t = typeIdOf(body.create);
+    if (!t) return json({ error: "That is not one of the page types." }, 400);
+    const r = await artifactNow(env, bucket, uid, { kind: "coder" }, { op: "publish", type: t, ...(typeof body.title === "string" && words(body.title, 80) ? { title: words(body.title, 80) } : {}) });
+    if (!r.ok) return json({ error: String(r.error || "The page could not be made.").replace(/^error: /, "") }, 400);
+    return json({ ok: true, id: r.id, pages: await pagesWithLinks(env, bucket, uid) });
+  }
   if (typeof body.remove === "string") {
     if (!pick("remove")) return json({ error: "That artifact is not there any more." }, 404);
     await dropLink(bucket, pick("remove"));
     await putList(bucket, uid, all.filter((p) => p.id !== body.remove));
     if (typeof bucket.delete === "function") await bucket.delete(pageFileKey(uid, body.remove, ARTIFACTS_NS));
     await dropDb(bucket, uid, body.remove);
-    await dropShare(bucket, uid, body.remove); await dropComments(bucket, uid, body.remove);
+    await dropShare(bucket, uid, body.remove); await dropComments(bucket, uid, body.remove); await dropTypedData(bucket, uid, body.remove);
     return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid) });
   }
   // (Versions and Restore on the Pages page, pin and unpin: 2026-11-30.)
@@ -335,5 +363,5 @@ export async function artifactPages(request, env, bucket, uid) {
     if (!r || r.error) return json({ error: String((r && r.error) || "That could not be done.").replace(/^error: /, "") }, 400);
     return json(op === "versions" ? r : { ...r, pages: await pagesWithLinks(env, bucket, uid) });
   }
-  return json({ error: "Give open, link, share or remove." }, 400);
+  return json({ error: "Give open, link, share, create or remove." }, 400);
 }

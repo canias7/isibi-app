@@ -439,54 +439,73 @@
     window.dispatchEvent(new CustomEvent('gf:side', { detail: false }));
     return wrap.querySelector('.cd-list-body');
   }
+  // (Page types, 2026-11-30: a filter by type, each typed page's type on its row, and "New from template", which starts a page
+  // from a type with its sample content.)
   async function showPagesList() {
     const body = listPage('pages', 'Pages', 'cd-pages-box');
     let shared = [];
     // (Shared with you, group B 2026-11-30: pages other people shared with this account, with the role they gave.)
     const roleWord = { viewer: 'Can view', commenter: 'Can comment', editor: 'Can edit' };
     const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-list">' + shared.filter((p) => pageLinkOk(p.url)).map((p) => '<div class="cd-list-row"><span class="cd-list-ic">' + ICON.page + '</span><span class="cd-list-main"><b>' + esc(p.title) + '</b><span><em class="cd-list-tag">' + esc(roleWord[p.role] || p.role) + '</em> From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></span><a class="cd-list-btn" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open</a></div>').join('') + '</div>' : '';
-    const paint = (pages, err) => {
+    let all = [], types = [], filter = '', picking = false;
+    const typeName = (id) => { const t = types.find((x) => x.id === id); return t ? t.name : ''; };
+    const paint = (err) => {
       if (!body.isConnected) return;
+      const pages = filter ? all.filter((p) => p.type === filter) : all;
+      const have = types.filter((t) => all.some((p) => p.type === t.id));
       body.innerHTML = '<p class="cd-sure-text">The pages Coder published for you from your chats. Private ones open only for you.</p>' + (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') +
-        (pages.length ? '<div class="cd-list">' + pages.map((p) => '<div class="cd-list-row' + (p.pinned ? ' is-pinned' : '') + '" data-pg="' + esc(p.id) + '"><span class="cd-list-ic">' + ICON.page + '</span><span class="cd-list-main"><b>' + (p.pinned ? '<em class="cd-list-pin" title="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b><span>' + (p.public ? '<em class="cd-list-tag is-pub">Public</em>' : '<em class="cd-list-tag">Private</em>') + ' Updated ' + esc(agoOf(p.updated || p.at)) + '</span></span>' +
+        '<div class="cd-pg-tools">' + (have.length ? '<div class="cd-pg-filter" role="group" aria-label="Show pages of one type"><button type="button" class="cd-pg-chip' + (filter ? '' : ' is-on') + '" data-pg-type="" aria-pressed="' + !filter + '">All</button>' + have.map((t) => '<button type="button" class="cd-pg-chip' + (filter === t.id ? ' is-on' : '') + '" data-pg-type="' + esc(t.id) + '" aria-pressed="' + (filter === t.id) + '">' + esc(t.name) + '</button>').join('') + '</div>' : '<span></span>') +
+        (types.length ? '<button type="button" class="cd-list-btn cd-pg-new" id="cdPgNew" aria-expanded="' + picking + '">New from template</button>' : '') + '</div>' +
+        (picking ? '<div class="cd-pg-templates" role="list" aria-label="Templates">' + types.map((t) => '<button type="button" class="cd-pg-tpl" role="listitem" data-pg-new="' + esc(t.id) + '"><b>' + esc(t.name) + '</b><span>' + esc(t.description) + '</span></button>').join('') + '</div>' : '') +
+        (pages.length ? '<div class="cd-list">' + pages.map((p) => '<div class="cd-list-row' + (p.pinned ? ' is-pinned' : '') + '" data-pg="' + esc(p.id) + '"><span class="cd-list-ic">' + ICON.page + '</span><span class="cd-list-main"><b>' + (p.pinned ? '<em class="cd-list-pin" title="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b><span>' + (p.public ? '<em class="cd-list-tag is-pub">Public</em>' : '<em class="cd-list-tag">Private</em>') + (p.type && typeName(p.type) ? ' <em class="cd-list-tag">' + esc(typeName(p.type)) + '</em>' : '') + ' Updated ' + esc(agoOf(p.updated || p.at)) + '</span></span>' +
           // (Each page's own link, 2026-11-30: Open goes to it in a new tab, full screen; Copy link copies it.)
           (pageLinkOk(p.link) ? '<button type="button" class="cd-list-btn" data-pg-share="' + esc(p.link.split('/page/')[1]) + '">Share</button><button type="button" class="cd-list-btn" data-pg-copy="' + esc(p.link) + '">Copy link</button><a class="cd-list-btn" href="' + esc(p.link) + '" target="_blank" rel="noopener">Open</a>' : '<button type="button" class="cd-list-btn" data-pg-open="' + esc(p.id) + '">Open</button>') +
           // (Pin and Versions with Restore, 2026-11-30: pinned pages first; each kept version can be restored as the newest.)
           '<button type="button" class="cd-list-btn" data-pg-pin="' + esc(p.id) + '">' + (p.pinned ? 'Unpin' : 'Pin') + '</button>' +
           '<button type="button" class="cd-list-btn" data-pg-vers="' + esc(p.id) + '">Versions</button>' +
           '<button type="button" class="cd-list-btn is-del" data-pg-del="' + esc(p.id) + '">Delete</button></div>' + (openVers === p.id ? versHtml(p) : '')).join('') + '</div>'
-          : '<p class="cd-list-none">No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”.</p>') + sharedHtml();
-      body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => window.GFShare && window.GFShare.open({ link: b.dataset.pgShare, api: (path, o) => call('/' + path, o), onChange: (s) => { const p = pages.find((x) => pageLinkOk(x.link) && x.link.endsWith('/' + b.dataset.pgShare)); if (p && !!p.public !== !!s.public) { p.public = s.public; paint(pages); } } })));
+          : '<p class="cd-list-none">' + (filter ? 'No ' + esc(typeName(filter)) + ' pages yet.' : 'No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”, or start one from a template.') + '</p>') + sharedHtml();
+      body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => window.GFShare && window.GFShare.open({ link: b.dataset.pgShare, api: (path, o) => call('/' + path, o), onChange: (s) => { const p = pages.find((x) => pageLinkOk(x.link) && x.link.endsWith('/' + b.dataset.pgShare)); if (p && !!p.public !== !!s.public) { p.public = s.public; paint(); } } })));
+      body.querySelectorAll('[data-pg-type]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.pgType; paint(); }));
+      const nb = body.querySelector('#cdPgNew'); if (nb) nb.addEventListener('click', () => { picking = !picking; paint(); });
+      body.querySelectorAll('[data-pg-new]').forEach((b) => b.addEventListener('click', async () => {
+        b.disabled = true;
+        const r = await call('/pages', { method: 'POST', body: JSON.stringify({ create: b.dataset.pgNew }) });
+        if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'The page could not be made.');
+        all = sortPages(r.data.pages || []); picking = false; filter = '';
+        paint();
+        if (r.data.id) openPage(r.data.id, true);
+      }));
       body.querySelectorAll('[data-pg-open]').forEach((b) => b.addEventListener('click', () => openPage(b.dataset.pgOpen, true)));
       body.querySelectorAll('[data-pg-pin]').forEach((b) => b.addEventListener('click', async () => {
         const p = pages.find((x) => x.id === b.dataset.pgPin);
         const r = await call('/pages', { method: 'POST', body: JSON.stringify(p.pinned ? { unpin: p.id } : { pin: p.id }) });
-        if (r.status !== 200 || !r.data) return paint(pages, (r.data && r.data.error) || 'That could not be changed.');
-        paint(sortPages(r.data.pages || []));
+        if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'That could not be changed.');
+        { all = sortPages(r.data.pages || []); paint(); }
       }));
       body.querySelectorAll('[data-pg-vers]').forEach((b) => b.addEventListener('click', async () => {
         const id = b.dataset.pgVers;
-        if (openVers === id) { openVers = ''; return paint(pages); }
+        if (openVers === id) { openVers = ''; return paint(); }
         const r = await call('/pages', { method: 'POST', body: JSON.stringify({ versions: id }) });
-        if (r.status !== 200 || !r.data) return paint(pages, (r.data && r.data.error) || 'The versions could not be read.');
-        openVers = id; vers = r.data; paint(pages);
+        if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'The versions could not be read.');
+        openVers = id; vers = r.data; paint();
       }));
       body.querySelectorAll('[data-pg-restore]').forEach((b) => b.addEventListener('click', async () => {
         const p = pages.find((x) => x.id === openVers), n = Number(b.dataset.pgRestore);
         if (!p || !(await askSure('Restore version ' + n + ' of “' + p.title + '”?', 'It is published again as the newest version. The versions after it are kept.', 'Restore'))) return;
         const r = await call('/pages', { method: 'POST', body: JSON.stringify({ restore: p.id, version: n }) });
-        if (r.status !== 200 || !r.data) return paint(pages, (r.data && r.data.error) || 'That version could not be restored.');
+        if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'That version could not be restored.');
         const v = await call('/pages', { method: 'POST', body: JSON.stringify({ versions: p.id }) });
         if (v.status === 200 && v.data) vers = v.data;
-        paint(sortPages(r.data.pages || []));
+        { all = sortPages(r.data.pages || []); paint(); }
       }));
       body.querySelectorAll('[data-pg-copy]').forEach((b) => b.addEventListener('click', () => copyPageLink(b, b.dataset.pgCopy)));
       body.querySelectorAll('[data-pg-del]').forEach((b) => b.addEventListener('click', async () => {
-        const p = pages.find((x) => x.id === b.dataset.pgDel);
+        const p = all.find((x) => x.id === b.dataset.pgDel);
         if (!p || !(await askSure('Delete “' + p.title + '”?', 'The page is deleted for good, and its links stop working for everyone.', 'Delete'))) return;
         const r = await call('/pages', { method: 'POST', body: JSON.stringify({ remove: p.id }) });
-        if (r.status !== 200 || !r.data) return paint(pages, (r.data && r.data.error) || 'The page could not be deleted.');
-        paint(sortPages(r.data.pages || []));
+        if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'The page could not be deleted.');
+        all = sortPages(r.data.pages || []); paint();
       }));
     };
     const sortPages = (l) => l.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updated || b.at || 0) - (a.updated || a.at || 0));
@@ -494,9 +513,10 @@
     const versHtml = (p) => '<div class="cd-list-vers">' + (((vers && vers.versions) || []).map((v) => '<div class="cd-list-ver"><span><b>Version ' + Number(v.version) + '</b>' + (v.label ? ' · ' + esc(v.label) : '') + ' · ' + esc(agoOf(Date.parse(v.at) || 0)) + '</span>' +
       (Number(v.version) === Number(vers.version) ? '<em class="cd-list-tag">Current</em>' : v.files ? '<button type="button" class="cd-list-btn" data-pg-restore="' + Number(v.version) + '">Restore</button>' : '<em class="cd-list-tag">Not kept</em>') + '</div>').join('') || '<p class="cd-list-none">No versions.</p>') + '</div>';
     const r = await call('/pages');
-    if (r.status !== 200 || !r.data) return paint([], (r.data && r.data.error) || 'Your pages could not be read.');
+    if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'Your pages could not be read.');
+    all = sortPages(r.data.pages || []); types = Array.isArray(r.data.types) ? r.data.types : [];
     shared = Array.isArray(r.data.shared) ? r.data.shared : [];
-    paint(sortPages(r.data.pages || []));
+    paint();
   }
   async function showSchedule() {
     const body = listPage('schedule', 'Schedule', 'cd-schedule-box');
@@ -4926,7 +4946,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: Claude Code's, round 6, 2026-11-21. /autocompact: Claude Code's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: Claude Code's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link']];
   // As Claude Code's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (Claude Code's "/skill-name"; the machine names them at each message): after Coder's own commands.
   function skillsSlash() {

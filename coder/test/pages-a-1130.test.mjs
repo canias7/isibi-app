@@ -286,10 +286,10 @@ test("A10 scripts from the allowed CDNs must name an exact version", async () =>
 test("A11 the tool's description and inputs name everything, with no other product's name", () => {
   const props = R.ARTIFACT_TOOL.function.parameters.properties;
   for (const k of ["edits", "files", "root", "asset", "file_paths", "from_url", "asset_ids", "path", "paths", "ver", "pin"]) assert.ok(props[k], k);
-  assert.deepEqual(props.action.enum, ["publish", "list", "read", "delete", "open", "pin", "unpin"]);
+  assert.deepEqual(props.action.enum, ["publish", "list", "read", "delete", "open", "pin", "unpin", "quickstart"]); // (quickstart: group C)
   assert.ok(props.scope.enum.includes("files") && props.scope.enum.includes("assets"));
   for (const w of ["**Supporting files**", "preflight.js", "asset store", "`edits`", "**pin** / **unpin**", "`ver`"]) assert.ok(R.ARTIFACT_DESCRIPTION.includes(w), w);
-  assert.match(R.artifactInputProblem({ action: "quickstart" }), /quickstart is not available in Coder/);
+  assert.match(R.artifactInputProblem({ action: "nope" }), /action must be one of/);
   for (const src of ["../container/coder-artifact-edits.mjs", "../src/coder-artifact-files.mjs", "../src/coder-artifact-db.mjs"]) {
     const code = readFileSync(new URL(src, import.meta.url), "utf8");
     // Strings a user can see (error lines) never name another product.

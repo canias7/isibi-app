@@ -194,12 +194,12 @@ test("CR8 the Worker's routes and the machine's caller carry these actions", asy
 
 test("CR9 Artifact's inputs by Claude Code's names and limits: its actions, description ≤1000, icon ≤40, label ≤60, limit 1–200, scope mine/shared/all; list takes only limit and scope; capabilities and contract are not available in Coder", () => {
   const p = R.ARTIFACT_TOOL.function.parameters.properties;
-  assert.deepEqual(p.action.enum, ["publish", "list", "read", "delete", "open", "pin", "unpin"]);
+  assert.deepEqual(p.action.enum, ["publish", "list", "read", "delete", "open", "pin", "unpin", "quickstart"]);
   assert.equal(p.description.maxLength, 1000);
   assert.equal(p.icon.maxLength, 40);
   assert.equal(p.label.maxLength, 60);
   assert.deepEqual([p.limit.minimum, p.limit.maximum], [1, 200]);
-  assert.deepEqual(p.scope.enum, ["mine", "shared", "all", "files", "assets"]);
+  assert.deepEqual(p.scope.enum, ["mine", "shared", "all", "types", "files", "assets"]);
   for (const k of ["file_path", "url", "title", "force", "capabilities", "contract", "public"]) assert.ok(p[k], k);
   assert.ok(!("id" in p), "url, not id, names an existing artifact");
   const bad = R.artifactInputProblem;
@@ -207,7 +207,7 @@ test("CR9 Artifact's inputs by Claude Code's names and limits: its actions, desc
   assert.match(bad({ action: "list", title: "x" }), /only limit and scope may be passed \(not title\)/);
   assert.match(bad({ action: "list", limit: 201 }), /limit must be a whole number from 1 to 200/);
   assert.match(bad({ action: "list", scope: "everyone" }), /scope must be/);
-  assert.match(bad({ action: "quickstart", url: "pabcdefghij" }), /quickstart is not available in Coder/);
+  assert.match(bad({ action: "nope", url: "pabcdefghij" }), /action must be one of/);
   assert.match(bad({ action: "read" }), /read takes url/);
   assert.match(bad({ action: "delete", url: "pabcdefghij", file_path: "a.html" }), /file_path is for action publish only/);
   assert.match(bad({}), /publish takes file_path/);
