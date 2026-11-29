@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-29: Workflow scripts are sealed off, and resuming a workflow follows Claude Code
+
+- **Security fix: a workflow script could reach the machine.** A trick on the helpers Coder gave the script (`log`, `agent`, `phase`) handed it the real machine, so it could read files and run commands. Claude Code says a workflow script has no file or shell access of its own. Now everything the script can touch is built inside its sealed box, and the box and Coder only pass plain text to each other. The box can't turn text into code either. New tests try every known trick and none gets out.
+- **Resuming a workflow.** Before, a resumed run reused any agent with the same prompt, even one that had failed, and agents after a changed one. Now, as Claude Code does, finished agents are reused in the order they started only until the first one that failed, was stopped or has a new prompt; that one and every agent after it run again.
+- **The tool's wording.** Grok was told agent() gives null when an agent fails; it actually throws (null only inside parallel/pipeline). The description now says so.
+- The limits (3 agents at once, 10 per job) and the Tools page's Ask / Always allow / Never are unchanged.
+
 ## 2026-11-29: Overnight tools check, round 2 fixes
 
 - **Skills that use PowerShell.** A skill whose settings say `shell: powershell` now runs its commands in PowerShell, as Claude Code does. Before, they ran in Bash by mistake. If PowerShell isn't turned on, the skill says so instead of running them.
