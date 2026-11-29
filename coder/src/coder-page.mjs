@@ -56,11 +56,41 @@ export function pageWrapperHtml() {
     '.pv-copy:hover{border-color:var(--soft)}' +
     '.pv-frame{flex:1;width:100%;border:0;background:#fff}' +
     '.pv-none{margin:18vh auto 0;max-width:420px;padding:0 16px;text-align:center;color:var(--soft);font-size:16px}' +
+    // (Group B, 2026-11-30: the Comments side panel, the Share box, and the page's ask-first prompts.)
+    '.pv-body{flex:1;display:flex;min-height:0}.pv-body main{min-width:0}' +
+    '.pv-side{width:340px;max-width:100%;border-left:1px solid var(--line);background:var(--bar);display:flex;flex-direction:column;min-height:0}' +
+    '.pv-side[hidden]{display:none}.pv-side-h{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}.pv-side-h b{flex:1}' +
+    '.pv-list{flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:10px}' +
+    '.pv-th{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}.pv-th.is-done{opacity:.65}' +
+    '.pv-q{font-size:12px;color:var(--soft);border-left:3px solid #d97706;padding-left:6px;margin-bottom:6px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.pv-c{margin:4px 0}.pv-c b{font-size:13px}.pv-c .pv-at{font-size:11px;color:var(--soft);margin-left:6px}.pv-c p{margin:2px 0 0;white-space:pre-wrap;word-wrap:break-word}' +
+    '.pv-c.is-coder b{color:#c2410c}.pv-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}' +
+    '.pv-new{border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:6px}' +
+    '.pv-ta{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;resize:vertical;min-height:54px}' +
+    '.pv-anchor{font-size:12px;color:var(--soft)}.pv-row{display:flex;gap:6px;flex-wrap:wrap}.pv-sm{font-size:12px;padding:3px 9px}' +
+    '.pv-go{background:var(--ink);color:var(--bg);border-color:var(--ink)}.pv-err{color:#b42318;font-size:13px;margin:0}' +
+    '.pv-ask{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}' +
+    '.pv-ask-box{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:18px;max-width:380px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.2)}' +
+    '.pv-ask-box p{margin:0 0 14px}.pv-ask-box .pv-row{justify-content:flex-end}' +
+    '.gfs-wrap{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-start;justify-content:center;z-index:30;padding:10vh 16px 16px}' +
+    '.gfs-box{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px;width:100%;max-width:460px;box-shadow:0 10px 40px rgba(0,0,0,.2)}' +
+    '.gfs-head{display:flex;align-items:center;margin-bottom:12px}.gfs-title{flex:1;font-size:16px}.gfs-x{border:0;background:none;color:var(--soft);font-size:22px;cursor:pointer}' +
+    '.gfs-invite{display:flex;gap:6px}.gfs-who{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 9px}' +
+    '.gfs-role{font:inherit;color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:8px;padding:5px 6px}' +
+    '.gfs-btn{font:inherit;color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer}' +
+    '.gfs-go{background:var(--ink);color:var(--bg);border-color:var(--ink)}.gfs-err{color:#b42318;font-size:13px;margin:8px 0 0}.gfs-none{color:var(--soft)}' +
+    '.gfs-people{margin:12px 0;display:flex;flex-direction:column;gap:8px}.gfs-person{display:flex;align-items:center;gap:8px}' +
+    '.gfs-av{width:28px;height:28px;border-radius:50%;background:var(--line);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none}' +
+    '.gfs-main{flex:1;min-width:0;display:flex;flex-direction:column}.gfs-main span{font-size:12px;color:var(--soft);overflow:hidden;text-overflow:ellipsis}' +
+    '.gfs-rm{font-size:12px;padding:3px 8px}.gfs-pub{display:flex;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}' +
+    '.gfs-foot{display:flex;justify-content:flex-end;gap:8px}' +
+    '@media (max-width:700px){.pv-body{flex-direction:column}.pv-side{width:auto;border-left:0;border-top:1px solid var(--line);max-height:55vh}}' +
     '</style></head><body>' +
     '<header class="pv-bar"><a class="pv-home" href="/">Go Farther</a><span class="pv-t" id="pvTitle"></span><span class="pv-tag" id="pvTag" hidden></span>' +
+    '<button type="button" class="pv-copy" id="pvComments" hidden>Comments</button><button type="button" class="pv-copy" id="pvShare" hidden>Share</button>' +
     '<button type="button" class="pv-copy" id="pvCopy" hidden>Copy link</button></header>' +
-    '<main id="pvMain" style="flex:1;display:flex;flex-direction:column"></main>' +
-    '<script src="/auth.js"></script><script src="/page-view.js"></script></body></html>';
+    '<div class="pv-body"><main id="pvMain" style="flex:1;display:flex;flex-direction:column"></main><aside class="pv-side" id="pvSide" hidden aria-label="Comments"></aside></div>' +
+    '<script src="/auth.js"></script><script src="/page-share.js"></script><script src="/page-view.js"></script></body></html>';
 }
 /** The plain answer for a link that is not one, or not yours. */
 export function pageNotThere() {

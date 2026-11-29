@@ -18,6 +18,7 @@ import { listEnvs, saveEnvList, readEnvData, writeEnvData, envIdFor, envIdOf, ma
 import { egressPass, machineKeyRules, EGRESS_PATH } from "./coder-egress.mjs";
 import { pluginsApi } from "./coder-plugins.mjs";
 import { artifactNow } from "./coder-artifacts.mjs";
+import { commentsNow } from "./coder-artifact-live.mjs";
 import { resourceCall, connectorWait } from "./coder-mcp.mjs";
 import { envAnswer, envCard, sameCard, ENV_INPUT_CHECKS, ENV_CARD_TOOLS, planUpdate, planCreate, planSwitch, approvedText, envResultText } from "../container/coder-envtools.mjs";
 
@@ -80,6 +81,8 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
   // CODER'S artifact, list_mcp_resources, read_mcp_resource AND wait_for_mcp_servers (2026-11-23, Claude Code's Artifact,
   // ListMcpResourcesTool, ReadMcpResourceTool and WaitForMcpServers): kept or asked now; never from GitHub.
   if (body.action === "artifact") return answer(await artifactNow(env, bucket, uid, meta, body, { now, chat: id }));
+  // (Coder's page_comments tool, group B 2026-11-30: src/coder-artifact-live.mjs.)
+  if (body.action === "artifact_comments") return answer(await commentsNow(env, bucket, uid, meta, body, { now, chat: id }));
   if ((body.action === "mcp_resources" || body.action === "mcp_wait") && (meta.jobFromGithub === true || meta.kind === "gloopy")) return answer({ error: "error: connectors are not used in a job started from GitHub" }, 403);
   if (body.action === "mcp_resources") return answer(await resourceCall(env, bucket, uid, meta, body));
   if (body.action === "mcp_wait") return answer(await connectorWait(env, bucket, uid, id, turn, meta, body));

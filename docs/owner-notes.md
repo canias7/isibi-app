@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Pages: sharing with people, comments, watching, and live pages
+
+- **Share with people.** On a page's own link (gofarther.dev/page/...) the owner now has a Share button, and the Pages list has Share on each row. Invite someone by email or username (only accounts in the Coder list that have signed in once) as "Can view", "Can comment" or "Can edit"; change or remove them in place. The public-link switch is in the same box. The Pages list also shows "Shared with you".
+- **Editors** can update someone else's page from their own chat: Coder reads it first, then publishes with the page's link; the same "someone published a newer version" rules apply. Viewers and commenters can't update; only the owner deletes.
+- **Comments.** A Comments button opens a side panel on the page: comment on the whole page or pick an element, reply, resolve. "Send to Coder" puts the thread into the chat that published the page, marked as a page comment (data, not instructions); Coder answers by replying in the thread (its new page_comments tool). At most 60 automatic replies/sends an hour.
+- **Watching.** A chat that published or read a page watches it. A new version from somewhere else, or a new comment, leaves a short notice that Coder gets with your next message in that chat (no extra run, so no extra cost).
+- **Live pages** (declared when Coder publishes): who is viewing; shared votes/data with versions; a page that saves new versions of itself; ask Coder a question from the page (Low effort, 20 an hour, your Grok account); files people add (10 MB each); your connectors' read-only tools (you allow each tool once per page); camera, mic, location, screen, motion (the viewer is asked first).
+- Not tried live on gofarther.dev yet (not deployed from this branch). Screenshots: docs/screens/pages-b-1130-*.png.
+
 ## 2026-11-30: Coder's browser in a floating window
 
 - In a chat, on the right near the top (just under the chat's bar), there is now a round white "Browser" button with a globe floating over the page. Drag it anywhere; it stays on screen. Its place is not saved: a reload puts it back. A small green dot on it means Coder's browser is live.

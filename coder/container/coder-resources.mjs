@@ -41,7 +41,9 @@ export const ARTIFACT_ACTIONS = Object.freeze(["publish", "list", "read", "delet
 export const ARTIFACT_SCOPES = Object.freeze(["mine", "shared", "all"]);
 /** Coder's page runtime version, and the capabilities its pages can declare (src/gloopy-pages.mjs ARTIFACT_CAPABILITIES). */
 export const ARTIFACT_RUNTIME = "1.0.0";
-export const ARTIFACT_CAPABILITY_NAMES = Object.freeze(["db", "downloads"]);
+export const ARTIFACT_CAPABILITY_NAMES = Object.freeze(["db", "downloads", "user", "state", "artifact", "sample", "assets", "mcp", "device"]);
+/** A page's own link (/page/<22 letters>): someone's page shared with this account, or the owner's own (group B, 2026-11-30). */
+export const artifactLinkOf = (url) => { const m = /\/page\/([A-Za-z0-9]{22})(?=$|[/?#])/.exec(String(url || "").trim()); return m ? m[1] : ""; };
 export const ARTIFACT_LIMITS = Object.freeze({ description: 1000, icon: 40, label: 60, limitMin: 1, limitMax: 200, limitDefault: 25 });
 /** The biggest file publish reads: the 16 MiB page, or a Markdown file a little over it. */
 export const ARTIFACT_FILE_MAX = 16 * 1024 * 1024;
@@ -54,7 +56,7 @@ export const ARTIFACT_DESCRIPTION = [
   "",
   "Before publishing, write the page as ONE self-contained file with your file tools: its own <style>, a <title> that is a name of two to four words, colors as tokens on :root redefined for dark mode under @media (prefers-color-scheme: dark), an explicit body background, and a layout that works at phone width with a 16px side gutter and no horizontal scroll. Load external scripts only from cdnjs.cloudflare.com (preferred), cdn.jsdelivr.net/npm/, unpkg.com, cdn.tailwindcss.com or code.jquery.com, stylesheets and fonts only from Google Fonts, and put everything else inline (charts as inline SVG, images as data: URIs: the page's rules block every external image). Each script URL names an exact version at least two weeks old, such as react@18.3.1. The page makes no network calls of its own: put its data in it.",
   "",
-  "**Runtime capabilities**: a page can declare `capabilities` Coder really provides. Coder has two. `db` (config {}): a small shared database the page keeps on Coder's server (at most 1,000 documents and 1 MB), the same for every viewer: the page calls `window.claude.db.get(collection, doc)`, `.list(collection)`, `.set(collection, doc, data)`, `.update(collection, doc, data)` and `.delete(collection, doc)`, each answering a promise. Use it when the page's job is to hold records people add to or change (a tracker, a sign-up sheet, a checklist). `downloads` (config {}): offer the viewer a file the page generates (a CSV export of a table, a PNG of a chart): the page calls `window.claude.download(filename, data, mimeType)` (data a string, Blob or ArrayBuffer, at most 16 MiB) from a control such as a button, and the viewer saves it with the Save button Coder shows; a page can't start a download itself (ordinary download links and data:/blob: links are blocked), so declare downloads for any download button. Any other capability is refused. Leave `capabilities` out on a republish to keep the stored ones; {} clears them. `contract` is the page's runtime version: Coder has one, " + ARTIFACT_RUNTIME + " ('latest' is that one); left out, it is kept.",
+  "**Runtime capabilities**: a page can declare `capabilities` Coder really provides: db, downloads, user, state, artifact, sample, assets, mcp and device. `db` (config {}): a small shared database the page keeps on Coder's server (at most 1,000 documents and 1 MB), the same for every viewer: the page calls `window.claude.db.get(collection, doc)`, `.list(collection)`, `.set(collection, doc, data)`, `.update(collection, doc, data)` and `.delete(collection, doc)`, each answering a promise. Use it when the page's job is to hold records people add to or change (a tracker, a sign-up sheet, a checklist). `downloads` (config {}): offer the viewer a file the page generates (a CSV export of a table, a PNG of a chart): the page calls `window.claude.download(filename, data, mimeType)` (data a string, Blob or ArrayBuffer, at most 16 MiB) from a control such as a button, and the viewer saves it with the Save button Coder shows; a page can't start a download itself (ordinary download links and data:/blob: links are blocked), so declare downloads for any download button. The live ones are reached with `const x = await window.claude.use(name)`, which answers null when this view cannot run it (opened outside gofarther.dev's page viewer, or not declared): branch on null and design for absence. `user` ({}): `me()` answers { signedIn, name, initial, role }; `isOwner()`, `canEdit()`. `state` ({}): a small key/value store shared by every viewer: `get(key)` -> { value, version }, `set(key, value, { version })`, `delete(key)`, `list()`; a set with an old version rejects with code 'conflict' (merge and set again); signed-out viewers only read. `artifact` ({}): the page saves a new version of itself, `publish(html)` with a whole document (doctype first), regenerated from the page's state, only after a viewer acts; owner and editors only (others get code 'not_writer'); 'conflict' means a newer version won. `sample` ({}): ask Coder one short question from the page, `await sample(input)` -> { text } (`sample.json(input)` parses JSON); memoryless, at most 20 an hour, call it on a click. `assets` ({} or { upload: 'interact' }): files people add, kept with the page: `upload(blob)` -> { id, name, size, contentType }, `list()`, `get(id)`, `delete(id)`; editors only unless upload 'interact' (commenters too); 10 MiB each. `mcp` ({ servers: [{ server, tools, write? }] }): the owner's connected connectors, by name, and only the listed tools, read-only ones unless write: true: `callTool(server, tool, input)` -> { payload }, `listTools()`; the owner allows each tool once for the page. `device` ({ use: [camera, microphone, location, screen, motion] }): `request(kind)` -> { granted } asks the viewer first; then use the browser's own API (getUserMedia, geolocation, getDisplayMedia, devicemotion). Values from these are never markup: set them with textContent. Any other capability is refused. Leave `capabilities` out on a republish to keep the stored ones; {} clears them. `contract` is the page's runtime version: Coder has one, " + ARTIFACT_RUNTIME + " ('latest' is that one); left out, it is kept.",
   "",
   "**Format**: author the page as .html; a .md file is made into a styled page. The file must be .html, .htm or .md and decode as UTF-8 (or as little-endian UTF-16 with its byte-order mark); a file that doesn't decode, or contains U+FFFD, is refused with the line and column to fix.",
   "",
@@ -63,11 +65,11 @@ export const ARTIFACT_DESCRIPTION = [
   "**Calls**: `action` picks one (publish when omitted):",
   "- **publish** (the default): takes `file_path`, plus `icon` on a first publish and an optional one-sentence `description`, and with `url` updates that existing artifact in place. `title` is the fallback title for an HTML page whose file has no <title>. `label` is a short name for this publish. `public: true` also makes a public link anyone can open (only when the owner wants to share it); `public: false` takes the link away.",
   "- **read**: takes `url` (an artifact's id or link) and returns the published page's content, its title, version and versions.",
-  "- **list**: returns the owner's artifacts, most recently updated first, with title, url, version and last-updated time. It takes only `limit` (1 to 200, 25 when left out) and `scope` set to \"mine\" (the default), \"shared\" or \"all\". Coder has no sharing between people, so \"shared\" lists none.",
+  "- **list**: returns the owner's artifacts, most recently updated first, with title, url, version and last-updated time. It takes only `limit` (1 to 200, 25 when left out) and `scope` set to \"mine\" (the default), \"shared\" or \"all\". \"shared\" lists the pages other people shared with the owner's account (their url is the page's link, with rel shared, its role and its owner), \"all\" both.",
   "- **delete**: with `url`, permanently deletes a published artifact, which cannot be undone and stops its link working for everyone. Do this only when the owner asks for that artifact to be deleted, never on your own initiative; the owner confirms every delete.",
   "- **open**: takes `url` and shows the owner that existing artifact (its card in the chat) without changing it.",
   "",
-  "**To update** an artifact, edit its file and call Artifact again with its `url`: the same artifact, its next version. A publish to an artifact this chat has not read or published in this message is refused when another chat published it last, and a publish built on an older version than the newest is refused; both hand you the live version: merge your changes onto it and publish again. `force: true` is a last-resort overwrite that discards the newer published version: pass it only when the owner explicitly said to discard that version.",
+  "**To update** an artifact, edit its file and call Artifact again with its `url`: the same artifact, its next version. A page shared with the owner's account as editor is updated the same way with its link as `url` (read it first); one shared as viewer or commenter cannot be updated: publish a separate artifact. A chat that published or read a page watches it: a new version from elsewhere or a new comment leaves a notice that comes with the owner's next message (`liveSubscription` in the publish result says so). A publish to an artifact this chat has not read or published in this message is refused when another chat published it last, and a publish built on an older version than the newest is refused; both hand you the live version: merge your changes onto it and publish again. `force: true` is a last-resort overwrite that discards the newer published version: pass it only when the owner explicitly said to discard that version.",
   "",
   "**Files you did not write**: read the whole file before publishing it. Publishing distributes the content, and you never distribute what you have not seen.",
   "",
@@ -93,7 +95,7 @@ export const ARTIFACT_TOOL = fn(ARTIFACT, ARTIFACT_DESCRIPTION, {
   label: { type: "string", maxLength: ARTIFACT_LIMITS.label, description: "A short name for this publish, at most 60 characters (e.g. \"Draft to legal\"). Optional. It is a few words, not a description." },
   force: { type: "boolean", description: "publish: a last-resort overwrite that **discards** the newer published version. On a conflict, merge your changes onto the newer content that the refusal hands you and publish again. Pass true only when the owner explicitly said to discard that specific version." },
   limit: { type: "integer", minimum: ARTIFACT_LIMITS.limitMin, maximum: ARTIFACT_LIMITS.limitMax, description: "list only: the maximum number of artifacts to return (default 25)." },
-  scope: { type: "string", enum: [...ARTIFACT_SCOPES], description: "list: which listing to return. 'mine' is the default; 'shared' (artifacts other people shared with the owner: Coder has none) and 'all'." },
+  scope: { type: "string", enum: [...ARTIFACT_SCOPES], description: "list: which listing to return. 'mine' is the default; 'shared' (pages other people shared with the owner's account) and 'all'." },
   capabilities: { type: "object", description: "publish: the runtime capabilities this page declares, as {name: config}: Coder has db ({}), the page's shared database, and downloads ({}), files the page offers the viewer to save. On a redeploy omit the field to keep what the page has, and {} clears it." },
   contract: { type: "string", description: "publish: the artifact's runtime version. Leaving it out keeps the current version (the default), 'latest' upgrades, and an exact version pins it (Coder has " + ARTIFACT_RUNTIME + ")." },
   public: { type: "boolean", description: "publish: true also gives the artifact a public link anyone can open (only when the owner wants to share it); false takes its public link away. Leave out to keep it as it is (a new artifact is private)." },
@@ -322,9 +324,9 @@ export function artifactInputProblem(args) {
   if (args.scope !== undefined && !ARTIFACT_SCOPES.includes(args.scope)) return "error: scope must be 'mine', 'shared' or 'all'";
   if (action === "list") { const extra = Object.keys(args).filter((k) => !["action", "limit", "scope"].includes(k) && args[k] !== undefined); if (extra.length) return "error: with action list, only limit and scope may be passed (not " + extra.join(", ") + ")"; return ""; }
   if (args.limit !== undefined || args.scope !== undefined) return "error: limit and scope are for action list only";
-  if (action !== "publish") { const extra = PUBLISH_ONLY.filter((k) => args[k] !== undefined); if (extra.length) return "error: " + extra.join(", ") + " " + (extra.length === 1 ? "is" : "are") + " for action publish only"; if (!artifactIdOf(args.url)) return "error: " + action + " takes url: the artifact's id or link (action list gives them)"; return ""; }
+  if (action !== "publish") { const extra = PUBLISH_ONLY.filter((k) => args[k] !== undefined); if (extra.length) return "error: " + extra.join(", ") + " " + (extra.length === 1 ? "is" : "are") + " for action publish only"; if (!artifactIdOf(args.url) && !artifactLinkOf(args.url)) return "error: " + action + " takes url: the artifact's id or link (action list gives them)"; return ""; }
   if (typeof args.file_path !== "string" || !args.file_path.trim()) return "error: publish takes file_path: the .html, .htm or .md file to publish";
-  if (args.url !== undefined && !artifactIdOf(args.url)) return "error: url is not one of Coder's artifacts (its id looks like p followed by 10 letters and digits); leave it out to publish a new artifact";
+  if (args.url !== undefined && !artifactIdOf(args.url) && !artifactLinkOf(args.url)) return "error: url is not one of Coder's artifacts (its id looks like p followed by 10 letters and digits); leave it out to publish a new artifact";
   if (args.capabilities !== undefined && (typeof args.capabilities !== "object" || args.capabilities === null || Array.isArray(args.capabilities))) return "error: capabilities must be an object";
   const unknown = args.capabilities ? Object.keys(args.capabilities).filter((k) => !ARTIFACT_CAPABILITY_NAMES.includes(k)) : [];
   if (unknown.length) return "error: the capabilit" + (unknown.length === 1 ? "y " : "ies ") + unknown.slice(0, 5).join(", ") + (unknown.length === 1 ? " is" : " are") + " not one this account can use (Coder's pages can use: " + ARTIFACT_CAPABILITY_NAMES.join(", ") + "). Nothing was published.";
@@ -337,7 +339,10 @@ export function artifactInputProblem(args) {
 async function artifactCall(c, h, args, done) {
   const { emit, reply, deps } = h;
   const action = args.action === undefined ? "publish" : args.action;
-  const id = artifactIdOf(args.url);
+  const link = artifactLinkOf(args.url);
+  const id = link ? "" : artifactIdOf(args.url);
+  const key = link || id;
+  const ref = link ? { link } : { id };
   const verb = { publish: "Publish", list: "List pages", read: "Read page", delete: "Delete page", open: "Open page" }[action] || "Pages";
   emit({ type: "bash", id: c.id, tool: "artifact", verb, command: action === "publish" ? (str(args.title, 80) || "artifact") + (typeof args.file_path === "string" ? " · " + h.plain(args.file_path).slice(0, 160) : "") : action === "list" ? (args.scope || "mine") : id || String(args.url || "") });
   const bad = artifactInputProblem(args);
@@ -364,19 +369,19 @@ async function artifactCall(c, h, args, done) {
     return done(0, JSON.stringify(out, null, 2), { label: "Listed " + out.artifacts.length + " page" + (out.artifacts.length === 1 ? "" : "s") });
   }
   if (action === "read" || action === "open") {
-    const r = await ask(deps, { action: "artifact", op: action === "read" ? "read" : "get", id });
+    const r = await ask(deps, { action: "artifact", op: action === "read" ? "read" : "get", ...ref });
     if (!r.ok) return done(1, answerText(r));
-    if (h.seen && r.version) h.seen.set(id, r.version);
+    if (h.seen && r.version) h.seen.set(key, r.version);
     if (action === "open") { emit({ type: "page", id, title: r.title, version: r.version, artifact: true, ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}), ...(r.pageLink ? { pageLink: r.pageLink } : {}) }); return done(0, "Showed the owner the artifact “" + r.title + "” (" + id + ", version " + r.version + ") as a card in the chat.", { label: "Opened “" + String(r.title).slice(0, 60) + "”" }); }
-    return done(0, "Artifact “" + r.title + "” (url " + id + ", version " + r.version + "; writer: the owner). Versions: " + JSON.stringify(r.versions || []) + "\n" + (r.cut ? "(The page is cut at " + r.html.length + " of " + r.cut + " characters.)\n" : "") + r.html, { label: "Read “" + String(r.title).slice(0, 60) + "”" });
+    return done(0, "Artifact “" + r.title + "” (url " + id + ", version " + r.version + "; writer: " + (r.shared ? (r.role === "editor" ? "yes, shared with this account as editor" : "no, shared with this account as " + r.role) : "the owner") + (r.watched ? "; this chat now watches it" : "") + "). Versions: " + JSON.stringify(r.versions || []) + "\n" + (r.cut ? "(The page is cut at " + r.html.length + " of " + r.cut + " characters.)\n" : "") + r.html, { label: "Read “" + String(r.title).slice(0, 60) + "”" });
   }
   if (action === "delete") {
-    const got = await ask(deps, { action: "artifact", op: "get", id });
+    const got = await ask(deps, { action: "artifact", op: "get", ...ref });
     if (!got.ok) return done(1, answerText(got));
     // (The owner confirms every delete, as in Claude Code, an allow rule or not.)
     const e = await card("Delete the page “" + got.title + "” (" + id + ") permanently: its link stops working for everyone, and it cannot be undone", "Coder wants to delete a page it published.");
     if (e !== undefined) return e;
-    const r = await ask(deps, { action: "artifact", op: "delete", id });
+    const r = await ask(deps, { action: "artifact", op: "delete", ...ref });
     if (!r.ok) return done(1, answerText(r));
     if (h.seen) h.seen.delete(id);
     if (h.approved) h.approved.delete(id);
@@ -417,25 +422,25 @@ async function artifactCall(c, h, args, done) {
   // declares runtime capabilities, each time; in plan mode, and in a turn a scheduled task of this chat started (a cron_create
   // run or a /loop wake-up, not a prompt the owner typed), the first publish of each artifact.)
   const allowed = !!h.wholeRule(rules, "allow", "Artifact") && pub !== true;
-  const again = id && h.approved && h.approved.has(id) && pub !== true;
+  const again = key && h.approved && h.approved.has(key) && pub !== true;
   const declares = !!(args.capabilities && typeof args.capabilities === "object" && Object.keys(args.capabilities).length);
   const firstEach = (typeof h.modeNow === "function" && h.modeNow() === "plan") || h.scheduled === true;
   if (declares || (!again && (!allowed || firstEach))) {
-    const e = await card((id ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : " as a private page") + (args.force === true ? ", discarding any newer version" : ""), "Coder wants to publish a page from this chat.");
+    const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : " as a private page") + (args.force === true ? ", discarding any newer version" : ""), "Coder wants to publish a page from this chat.");
     if (e !== undefined) return e;
   }
-  const seen = id && h.seen ? h.seen.get(id) : undefined;
-  const r = await ask(deps, { action: "artifact", op: "publish", html: page.html, title, ...(id ? { id } : {}), ...(seen ? { base: seen } : {}), ...(args.force === true ? { force: true } : {}), ...(pub === undefined ? {} : { public: pub }), ...(args.description !== undefined ? { description: h.scrub(str(args.description, ARTIFACT_LIMITS.description)) } : {}), ...(args.icon !== undefined ? { icon: str(args.icon, ARTIFACT_LIMITS.icon) } : {}), ...(args.label !== undefined ? { label: h.scrub(str(args.label, ARTIFACT_LIMITS.label)) } : {}), ...(args.capabilities !== undefined ? { capabilities: args.capabilities } : {}), ...(args.contract !== undefined ? { contract: args.contract } : {}) });
+  const seen = key && h.seen ? h.seen.get(key) : undefined;
+  const r = await ask(deps, { action: "artifact", op: "publish", html: page.html, title, ...(link ? { link } : id ? { id } : {}), ...(seen ? { base: seen } : {}), ...(args.force === true ? { force: true } : {}), ...(pub === undefined ? {} : { public: pub }), ...(args.description !== undefined ? { description: h.scrub(str(args.description, ARTIFACT_LIMITS.description)) } : {}), ...(args.icon !== undefined ? { icon: str(args.icon, ARTIFACT_LIMITS.icon) } : {}), ...(args.label !== undefined ? { label: h.scrub(str(args.label, ARTIFACT_LIMITS.label)) } : {}), ...(args.capabilities !== undefined ? { capabilities: args.capabilities } : {}), ...(args.contract !== undefined ? { contract: args.contract } : {}) });
   if (r.stale) {
     // (Refused: a newer version than this job's. The live one is handed over and counts as read, as in Claude Code.)
-    if (h.seen && r.version) h.seen.set(id, r.version);
+    if (h.seen && r.version) h.seen.set(key, r.version);
     return done(1, answerText(r) + "\n" + (r.html || ""));
   }
   if (!r.ok) return done(1, answerText(r));
-  if (h.approved) h.approved.add(r.id);
-  if (h.seen) h.seen.set(r.id, r.version);
+  if (h.approved) h.approved.add(link || r.id);
+  if (h.seen) h.seen.set(link || r.id, r.version);
   emit({ type: "page", id: r.id, title, version: r.version, artifact: true, ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}), ...(r.pageLink ? { pageLink: r.pageLink } : {}) });
-  const facts = { url: r.url || r.id, path: r.path || r.id, title, version: r.version, contract: r.contract || ARTIFACT_RUNTIME, capabilities: r.capabilities || {}, warnings: Array.isArray(r.warnings) ? r.warnings : [], updated: r.updated === true, liveSubscription: false };
+  const facts = { url: r.url || r.id, path: r.path || r.id, title, version: r.version, contract: r.contract || ARTIFACT_RUNTIME, capabilities: r.capabilities || {}, warnings: Array.isArray(r.warnings) ? r.warnings : [], updated: r.updated === true, liveSubscription: r.watched === true };
   // (Its PostToolUse hooks get this object, as Claude Code's tool_response, not the text: h.facts. 2026-11-24.)
   if (typeof h.facts === "function") h.facts(facts);
   return done(0, answerText(r) + "\n" + JSON.stringify(facts), { label: (r.version > 1 ? "Updated “" : "Published “") + title.slice(0, 60) + "”" });

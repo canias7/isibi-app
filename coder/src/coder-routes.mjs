@@ -209,6 +209,8 @@ import { PERMISSIONS, PERMISSION_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFA
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
 import { readPages, pagesForTurn, keepPages, removePage, pageAddress, servePageFile } from "./gloopy-pages.mjs";
 import { artifactPages, pageLinkInfo } from "./coder-artifacts.mjs";
+import { pageLiveRoute } from "./coder-artifact-live.mjs";
+import { rememberPerson, takeNotices } from "./coder-artifact-share.mjs";
 import { servePublicArtifact, serveArtifactDb } from "./gloopy-pages.mjs";
 import { scanCard } from "./gloopy-cardscan.mjs";
 import { readLogins, saveLogin, editLogin, importLogins, removeLogin, loginList, loginFor, loginSite, LOGINS_MAX, readCards, saveCard, editCard, removeCard, cardList, cardLabel, cardBrand, checkCard, cardFor, cardsForTurn, CARDS_MAX, readContacts, saveContact, editContact, removeContact, contactList, CONTACTS_MAX } from "./gloopy-vault.mjs";
@@ -1473,6 +1475,28 @@ export async function handleCoder(request, env, ctx, deps) {
     const u = await deps.authUser(request);
     return u && typeof u.id === "string" && coderAllowed(env, u) ? u : null;
   });
+  // ── A PAGE'S PEOPLE, COMMENTS AND LIVE CAPABILITIES (group B, 2026-11-30; src/coder-artifact-live.mjs): by the page's own
+  // link, with the sign-in when there is one; each call checked against the page and the caller's role. ──
+  if (["page-share", "page-comments", "page-cap"].includes(parts[0]) && parts.length >= 2) return pageLiveRoute(request, env, bucket, parts, url, {
+    fetchFn,
+    who: async () => {
+      if (!request.headers.get("authorization")) return null;
+      const u = await deps.authUser(request);
+      if (!(u && typeof u.id === "string" && coderAllowed(env, u))) return null;
+      await rememberPerson(bucket, u).catch(() => {});
+      return u;
+    },
+    // (A comment sent to Coder: a message in the page's chat, as whoever's chat it is.)
+    coderAs: async (owner, chatRef, msg) => {
+      const m = /^(?:([\w-]{1,80}):)?([a-z0-9][a-z0-9-]{2,40})$/.exec(String(chatRef));
+      if (!m) return null;
+      const who = m[1] || owner;
+      const prof = await getJson(bucket, profileKey(who), null);
+      if (!prof || !prof.email) return null;
+      const r = await handleCoder(new Request("https://gofarther.dev/api/coder/projects/" + m[2] + "/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(msg) }), env, ctx, { ...deps, authUser: async () => ({ id: who, email: prof.email }) });
+      return { status: r.status, data: await r.json().catch(() => ({})) };
+    },
+  });
   // ── ONE OF GLOOPY'S FILES, SHOWN (the audit, 2026-11-10; src/gloopy-files.mjs): a PDF or a picture, the same way. ──
   if (parts[0] === "gloopy-view" && parts.length === 3 && request.method === "GET") return serveFileView(env, bucket, decodeURIComponent(parts[1]), parts[2], url);
   // ── A SAVED LOGIN, FOR GLOOPY'S MACHINE (2026-11-09; src/gloopy-vault.mjs): asked by its service with the running
@@ -1548,6 +1572,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // only the emails in CODER_USERS may use it. Empty list = nobody.
   if (!coderAllowed(env, user)) return json({ error: "Coder is not open to this account yet." }, 403);
   const uid = user.id;
+  // (Remembered so the owner can share a page with this account by email or username: group B, 2026-11-30.)
+  await rememberPerson(bucket, user).catch(() => {});
 
   // CODER'S SCHEDULES ON THE PAGE (2026-11-23; src/coder-schedules.mjs): a chat's crons and wake-up and the owner's cloud
   // scheduled tasks, to see and cancel; a task's web address token is made here and shown once.
@@ -2114,7 +2140,10 @@ export async function handleCoder(request, env, ctx, deps) {
       if (ref && ref.error) return json({ error: ref.error }, 400);
       const notes = commentsText(body.comments);
       const asked = ref ? ref.text : said;
-      const text = notes ? notes + (asked ? "\n\n" + asked : "") : asked;
+      // (Notices on pages this chat watches, group B 2026-11-30: handed to Coder with the message, as data.)
+      const pageNotices = !wake && !review && shell === null && body.fromGithub !== true && meta.status !== "running" ? await takeNotices(bucket, uid, id).catch(() => "") : "";
+      const text0 = notes ? notes + (asked ? "\n\n" + asked : "") : asked;
+      const text = pageNotices && text0 ? pageNotices + "\n\n" + text0 : text0;
       const pics = checkImages(body.images);
       if (pics.error) return json({ error: pics.error }, 400);
       // FILES ATTACHED (audit M-d-14, "Go Claude Code way"): ones the page sent here first, kept with the chat; the first 20

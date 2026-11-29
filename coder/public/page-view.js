@@ -1,7 +1,12 @@
 // A PAGE'S OWN LINK, THE WRAPPER'S SIDE (owner, 2026-11-30): gofarther.dev/page/<link> shows one page full screen, in its own
 // tab. This asks Coder what the link shows (with this browser's sign-in when it has one, so a private page opens for its
-// owner), then loads the page into a sandboxed frame with no same-origin rights: the page's own scripts never run as
-// gofarther.dev, so they cannot read the sign-in kept here.
+// owner and the people it is shared with), then loads the page into a sandboxed frame with no same-origin rights: the page's
+// own scripts never run as gofarther.dev, so they cannot read the sign-in kept here.
+//
+// GROUP B (2026-11-30): the Share box (owner), the Comments side panel (threads on the page or one element, replies, resolve,
+// Send to Coder), and the page's live capabilities: the page's bridge (src/coder-artifact-caps.mjs) posts each call here;
+// only messages from this frame are answered, only for capabilities the page declares; a device is used only after the
+// viewer says yes here, and a connector tool only after the owner allows it once.
 (function () {
   var SANDBOX = 'allow-scripts allow-forms allow-popups allow-modals allow-downloads';
   var NOT_THERE = 'This page is private or does not exist.';
@@ -10,11 +15,14 @@
   var titleEl = document.getElementById('pvTitle');
   var tag = document.getElementById('pvTag');
   var copy = document.getElementById('pvCopy');
+  var shareBtn = document.getElementById('pvShare');
+  var commentsBtn = document.getElementById('pvComments');
+  var side = document.getElementById('pvSide');
+  var info = {}, frame = null, headers = {}, threads = [], anchor = null, deviceOk = {}, sideError = '';
+  function el(t, c, text) { var e = document.createElement(t); if (c) e.className = c; if (text != null) e.textContent = text; return e; }
   function none(text) {
     main.innerHTML = '';
-    var p = document.createElement('p');
-    p.className = 'pv-none'; p.id = 'pvNone';
-    p.textContent = text || NOT_THERE;
+    var p = el('p', 'pv-none', text || NOT_THERE); p.id = 'pvNone';
     main.appendChild(p);
   }
   function copyText(text) {
@@ -27,38 +35,185 @@
       t.remove();
     });
   }
-  async function run() {
-    if (!link) return none();
-    var headers = {};
+  async function signIn() {
+    headers = {};
     try {
       if (window.Auth && window.Auth.isSignedIn()) {
         var token = await window.Auth.accessToken();
         if (token) headers = { Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof() };
       }
     } catch (e) { headers = {}; }
+  }
+  // (Coder's server, with this viewer's sign-in: -> { status, data }.)
+  async function api(path, opts) {
+    opts = opts || {};
+    var h = Object.assign({}, headers, opts.raw ? { 'content-type': opts.type || 'application/octet-stream' } : opts.body ? { 'content-type': 'application/json' } : {});
+    var r = await fetch('/api/coder/' + path, { method: opts.method || 'GET', headers: h, body: opts.body, cache: 'no-store' });
+    return { status: r.status, data: await r.json().catch(function () { return {}; }), res: r };
+  }
+  // ── ASK FIRST (a device, a connector tool) ──
+  function askViewer(text, yes, no) {
+    return new Promise(function (ok) {
+      var w = el('div', 'pv-ask'); w.id = 'pvAsk';
+      var b = el('div', 'pv-ask-box'); b.setAttribute('role', 'dialog'); b.setAttribute('aria-modal', 'true');
+      b.appendChild(el('p', '', text));
+      var row = el('div', 'pv-row');
+      var n = el('button', 'pv-copy', no || 'Don’t allow'); n.type = 'button';
+      var y = el('button', 'pv-copy pv-go', yes || 'Allow'); y.type = 'button';
+      n.onclick = function () { w.remove(); ok(false); };
+      y.onclick = function () { w.remove(); ok(true); };
+      row.appendChild(n); row.appendChild(y); b.appendChild(row); w.appendChild(b); document.body.appendChild(w);
+      y.focus();
+    });
+  }
+  var DEVICE_WORDS = { camera: 'your camera', microphone: 'your microphone', location: 'your location', screen: 'your screen', motion: 'your device’s motion sensors' };
+  // ── THE PAGE'S CALLS ──
+  async function capCall(cap, op, args) {
+    if ((info.caps || []).indexOf(cap) < 0) throw { code: 'not_granted', message: 'This page does not use ' + cap };
+    if (cap === 'user') return { signedIn: !!(info.viewer && info.viewer.signedIn), name: (info.viewer && info.viewer.name) || 'Guest', initial: (info.viewer && info.viewer.initial) || '?', role: info.role || '' };
+    if (cap === 'device') {
+      var kind = args && args.kind;
+      if ((info.deviceKinds || []).indexOf(kind) < 0) throw { code: 'not_granted', message: 'This page does not use ' + kind };
+      if (deviceOk[kind] === undefined) deviceOk[kind] = await askViewer('“' + (info.title || 'This page') + '” wants to use ' + (DEVICE_WORDS[kind] || kind) + '.');
+      return { granted: deviceOk[kind] };
+    }
+    if (cap === 'assets' && op === 'upload') {
+      var blob = args && args.blob;
+      if (!(blob instanceof Blob)) throw { code: 'bad_input', message: 'upload takes a file or Blob' };
+      var u = await api('page-cap/' + link + '?cap=assets&op=upload&name=' + encodeURIComponent(String(args.name || 'file').slice(0, 120)), { method: 'POST', raw: true, type: blob.type || 'application/octet-stream', body: blob });
+      if (u.status !== 200 || !u.data.ok) throw { code: u.data.code || 'error', message: u.data.error || 'The file could not be added.' };
+      return u.data.value;
+    }
+    if (cap === 'artifact' && op === 'publish') args = Object.assign({}, args, { base: info.version });
+    var r = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: cap, op: op, args: args || {} }) });
+    if (cap === 'mcp' && r.data && r.data.code === 'needs_approval') {
+      if (!(await askViewer('Allow this page to call ' + args.server + ' · ' + args.tool + ' with your connector? You are asked once for each tool.'))) throw { code: 'not_granted', message: 'Not allowed' };
+      var ap = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: 'mcp', op: 'approve', args: args }) });
+      if (ap.status !== 200) throw { code: ap.data.code || 'error', message: ap.data.error || 'Could not allow it.' };
+      r = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: cap, op: op, args: args || {} }) });
+    }
+    if (r.status !== 200 || !r.data.ok) throw { code: r.data.code || 'error', message: r.data.error || 'That did not work.', value: r.data.value };
+    if (cap === 'assets' && op === 'get') {
+      var f = await fetch('/api/coder/page-cap/' + link + '/asset/' + encodeURIComponent(args.id), { headers: headers, cache: 'no-store' });
+      if (!f.ok) throw { code: 'not_found', message: 'That file is not there any more.' };
+      return Object.assign({}, r.data.value, { blob: await f.blob() });
+    }
+    if (cap === 'artifact' && op === 'publish') { info.version = r.data.value.version; setTimeout(load, 50); }
+    return r.data.value;
+  }
+  window.addEventListener('message', function (e) {
+    if (!frame || e.source !== frame.contentWindow) return;
+    var d = e.data || {};
+    if (d.gfBridge === 'hello') return frame.contentWindow.postMessage({ gfBridge: 'ready', caps: info.caps || [], version: info.version || 1 }, '*');
+    if (d.gfPicked) { anchor = { selector: String(d.gfPicked.selector || '').slice(0, 300), text: String(d.gfPicked.text || '').slice(0, 200) }; openSide(true); return; }
+    if (d.gfCap && typeof d.gfCap.id === 'number') {
+      var id = d.gfCap.id, w = frame.contentWindow;
+      capCall(String(d.gfCap.cap || ''), String(d.gfCap.op || ''), d.gfCap.args).then(function (v) { w.postMessage({ gfCapReply: { id: id, ok: true, value: v } }, '*'); },
+        function (x) { w.postMessage({ gfCapReply: { id: id, ok: false, code: (x && x.code) || 'error', message: (x && x.message) || String(x) } }, '*'); });
+    }
+  });
+  // ── COMMENTS ──
+  var ago = function (ms) { var s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : new Date(ms).toLocaleDateString(); };
+  function oneComment(c) {
+    var d = el('div', 'pv-c' + (c.by && c.by.coder ? ' is-coder' : ''));
+    d.appendChild(el('b', '', (c.by && c.by.name) || 'Someone')); d.appendChild(el('span', 'pv-at', ago(c.at)));
+    d.appendChild(el('p', '', c.text));
+    return d;
+  }
+  async function act(body) {
+    var r = await api('page-comments/' + link, { method: 'POST', body: JSON.stringify(body) });
+    sideError = r.status === 200 ? '' : (r.data.error || 'That did not work.');
+    if (r.status === 200 && r.data.threads) threads = r.data.threads;
+    paintSide();
+    return r.status === 200;
+  }
+  function paintSide() {
+    side.innerHTML = '';
+    var h = el('div', 'pv-side-h'); h.appendChild(el('b', '', 'Comments'));
+    var x = el('button', 'pv-copy pv-sm', 'Close'); x.type = 'button'; x.onclick = function () { side.hidden = true; }; h.appendChild(x);
+    side.appendChild(h);
+    var list = el('div', 'pv-list'); list.id = 'pvThreads';
+    if (!info.role) list.appendChild(el('p', 'pv-anchor', 'Sign in with an account this page is shared with to see and add comments.'));
+    else if (!threads.length) list.appendChild(el('p', 'pv-anchor', 'No comments yet.'));
+    var canWrite = info.role === 'owner' || info.role === 'editor' || info.role === 'commenter';
+    threads.forEach(function (t) {
+      var b = el('div', 'pv-th' + (t.resolved ? ' is-done' : '')); b.dataset.thread = t.id;
+      if (t.anchor) { var q = el('div', 'pv-q', '“' + (t.anchor.text || t.anchor.selector) + '”'); q.title = 'Show it on the page'; q.onclick = function () { if (frame) frame.contentWindow.postMessage({ gfShow: t.anchor.selector || '' }, '*'); }; b.appendChild(q); }
+      b.appendChild(oneComment(t));
+      (t.replies || []).forEach(function (r) { b.appendChild(oneComment(r)); });
+      if (canWrite) {
+        var acts = el('div', 'pv-acts');
+        var rp = el('button', 'pv-copy pv-sm', 'Reply'); rp.type = 'button';
+        var rs = el('button', 'pv-copy pv-sm', t.resolved ? 'Reopen' : 'Resolve'); rs.type = 'button';
+        var sd = el('button', 'pv-copy pv-sm', t.sent ? 'Sent to Coder' : 'Send to Coder'); sd.type = 'button'; sd.dataset.send = t.id;
+        rs.onclick = function () { act({ op: t.resolved ? 'reopen' : 'resolve', thread: t.id }); };
+        sd.onclick = function () { sd.disabled = true; sd.textContent = 'Sending…'; act({ op: 'send', thread: t.id }); };
+        rp.onclick = function () {
+          if (b.querySelector('.pv-ta')) return;
+          var ta = el('textarea', 'pv-ta'); ta.placeholder = 'Reply'; ta.setAttribute('aria-label', 'Reply');
+          var go = el('button', 'pv-copy pv-sm pv-go', 'Reply'); go.type = 'button';
+          go.onclick = function () { if (ta.value.trim()) act({ op: 'reply', thread: t.id, text: ta.value }); };
+          b.appendChild(ta); b.appendChild(go); ta.focus();
+        };
+        acts.appendChild(rp); acts.appendChild(rs); acts.appendChild(sd); b.appendChild(acts);
+      }
+      list.appendChild(b);
+    });
+    side.appendChild(list);
+    if (canWrite) {
+      var n = el('div', 'pv-new');
+      if (sideError) n.appendChild(el('p', 'pv-err', sideError));
+      var an = el('div', 'pv-anchor', anchor ? 'On: “' + (anchor.text || anchor.selector) + '”' : 'On the whole page');
+      var ta = el('textarea', 'pv-ta'); ta.id = 'pvNewText'; ta.placeholder = 'Add a comment'; ta.setAttribute('aria-label', 'Add a comment');
+      var row = el('div', 'pv-row');
+      var pick = el('button', 'pv-copy pv-sm', anchor ? 'Whole page' : 'Pick an element'); pick.type = 'button'; pick.id = 'pvPick';
+      pick.onclick = function () { if (anchor) { anchor = null; paintSide(); } else if (frame) { frame.contentWindow.postMessage({ gfPick: true }, '*'); pick.textContent = 'Click something on the page…'; } };
+      var post = el('button', 'pv-copy pv-sm pv-go', 'Comment'); post.type = 'button'; post.id = 'pvPost';
+      post.onclick = function () { if (ta.value.trim()) act({ op: 'add', text: ta.value, anchor: anchor }).then(function (ok) { if (ok) anchor = null; if (ok) paintSide(); }); };
+      row.appendChild(pick); row.appendChild(post);
+      n.appendChild(an); n.appendChild(ta); n.appendChild(row); side.appendChild(n);
+    } else if (sideError) side.appendChild(el('p', 'pv-err', sideError));
+  }
+  async function openSide(focus) {
+    side.hidden = false;
+    if (info.role) { var r = await api('page-comments/' + link); if (r.status === 200) threads = r.data.threads || []; }
+    paintSide();
+    if (focus) { var t = document.getElementById('pvNewText'); if (t) t.focus(); }
+  }
+  // ── THE PAGE ──
+  async function load() {
     var r, d = {};
     try { r = await fetch('/api/coder/page-link/' + link, { headers: headers, cache: 'no-store' }); d = await r.json().catch(function () { return {}; }); }
     catch (e) { return none('The page could not be reached. Check your connection.'); }
     if (!r.ok || !d.content) return none(r.status === 503 ? (d.error || 'The page cannot be opened right now.') : NOT_THERE);
+    info = d;
     document.title = (d.title || 'Page') + ' · Go Farther';
     titleEl.textContent = d.title || 'Page';
-    tag.textContent = d.public ? 'Public' : 'Private';
-    tag.title = d.public ? 'Anyone with the link can open it' : 'Only you can open it';
+    tag.textContent = d.public ? 'Public' : d.role && d.role !== 'owner' ? 'Shared with you' : 'Private';
+    tag.title = d.public ? 'Anyone with the link can open it' : d.role && d.role !== 'owner' ? 'Shared with you as ' + d.role : 'Only you and the people you share it with can open it';
     tag.hidden = false;
-    var url = d.link || location.href;
     copy.hidden = false;
+    commentsBtn.hidden = !d.role;
+    shareBtn.hidden = d.role !== 'owner';
+    main.innerHTML = '';
+    frame = el('iframe', 'pv-frame'); frame.id = 'pvFrame';
+    frame.setAttribute('sandbox', SANDBOX);
+    frame.setAttribute('referrerpolicy', 'no-referrer');
+    if (d.device && d.device.length) frame.setAttribute('allow', d.device.map(function (f) { return f + ' *'; }).join('; '));
+    frame.title = d.title || 'Page';
+    frame.src = d.content;
+    main.appendChild(frame);
+  }
+  async function run() {
+    if (!link) return none();
+    await signIn();
     copy.addEventListener('click', function () {
-      copyText(url).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = 'Could not copy'; });
+      copyText(info.link || location.href).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = 'Could not copy'; });
       setTimeout(function () { copy.textContent = 'Copy link'; }, 1800);
     });
-    main.innerHTML = '';
-    var f = document.createElement('iframe');
-    f.className = 'pv-frame'; f.id = 'pvFrame';
-    f.setAttribute('sandbox', SANDBOX);
-    f.setAttribute('referrerpolicy', 'no-referrer');
-    f.title = d.title || 'Page';
-    f.src = d.content;
-    main.appendChild(f);
+    shareBtn.addEventListener('click', function () { window.GFShare.open({ link: link, api: api, into: document.body, onChange: function (s) { if (!!s.public !== !!info.public) { info.public = s.public; tag.textContent = s.public ? 'Public' : 'Private'; } } }); });
+    commentsBtn.addEventListener('click', function () { if (side.hidden) openSide(false); else side.hidden = true; });
+    await load();
   }
   run();
 })();

@@ -11,6 +11,9 @@
  * here for Coder's chats), from its own short-lived signed address, sandboxed as Gloopy's pages are; a public link opens it
  * for anyone while it is marked public.
  */
+import { roleOf, roleAtLeast, sharedRows, watchPage, noticeWatchers, dropShare, nameOf } from "./coder-artifact-share.mjs";
+import { dropComments } from "./coder-artifact-comments.mjs";
+import { servedCaps, deviceFeatures, PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, PAGES_MAX, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, dbChange, dropDb } from "./gloopy-pages.mjs";
 
 export const ARTIFACTS_NS = "artifacts";
@@ -33,6 +36,7 @@ export function capabilitiesProblem(caps) {
   return "";
 }
 const enc = new TextEncoder();
+async function getJson(bucket, key) { const o = await bucket.get(key); if (!o) return null; try { return JSON.parse(await o.text()); } catch { return null; } }
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const words = (t, max) => String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
@@ -60,7 +64,7 @@ async function ensureLink(bucket, uid, p) {
 }
 async function dropLink(bucket, p) { if (p && LINK_ID.test(String(p.link || "")) && typeof bucket.delete === "function") await bucket.delete(linkKey(p.link)); }
 /** Whose page a link is, and the page's row: -> { uid, page } | null. */
-async function findLink(bucket, link) {
+export async function findLink(bucket, link) {
   if (!LINK_ID.test(String(link || ""))) return null;
   const o = await bucket.get(linkKey(link));
   if (!o) return null;
@@ -87,13 +91,18 @@ export async function pageLinkInfo(env, bucket, link, who, now = Date.now()) {
   if (!f) return nope;
   const base = "/page/" + link + "/content";
   const facts = { ok: true, title: words(f.page.title, 80), link: pageLinkUrl(env, link) };
-  if (f.page.public === true) return json({ ...facts, public: true, content: base });
+  // (Group B, 2026-11-30: people the page is shared with open it too; what the wrapper needs for its share box, comments and
+  // the page's live capabilities goes with it.)
   const user = await who();
-  if (!user || user.id !== f.uid) return nope;
+  const role = user ? await roleOf(bucket, f.uid, f.page.id, user.id) : "";
+  const caps = f.page.capabilities && typeof f.page.capabilities === "object" ? f.page.capabilities : {};
+  const live = { role, viewer: user ? { signedIn: true, name: nameOf(user.email), initial: nameOf(user.email).slice(0, 1).toUpperCase() } : { signedIn: false, name: "Guest", initial: "?" }, caps: servedCaps(caps), device: deviceFeatures(caps), deviceKinds: (caps.device && caps.device.use) || [], version: Number(f.page.version) || 1, ...(caps.mcp ? { mcp: caps.mcp.servers.map((x) => ({ server: x.server, tools: x.tools })) } : {}) };
+  if (f.page.public === true) return json({ ...facts, ...live, public: true, content: base });
+  if (!role) return nope;
   const until = now + PAGE_PASS_MS;
   const t = await linkPass(env, f.uid, f.page.id, until);
   if (!t) return json({ error: "Pages cannot be opened yet: Coder's key is not set." }, 503);
-  return json({ ...facts, public: false, content: base + "?e=" + until + "&t=" + t });
+  return json({ ...facts, ...live, public: false, content: base + "?e=" + until + "&t=" + t });
 }
 
 /**
@@ -116,16 +125,18 @@ export async function servePageContent(env, bucket, link, url, now = Date.now())
   const o = await bucket.get(pageFileKey(f.uid, f.page.id, ARTIFACTS_NS));
   if (!o) return nope();
   const page = await withCapabilities(env, bucket, f.uid, f.page.id, await o.text());
-  return new Response(page.html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": contentCsp(page.csp || ARTIFACT_CSP), "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store" } });
+  // (Commenting on one element, group B: the picker goes in every page opened here.)
+  page.html = /<head[^>]*>/i.test(page.html) ? page.html.replace(/<head[^>]*>/i, (m) => m + PICKER_SCRIPT) : PICKER_SCRIPT + page.html;
+  return new Response(page.html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": contentCsp(page.csp || ARTIFACT_CSP), "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store", ...(page.policy ? { "permissions-policy": page.policy } : {}) } });
 }
 
 /** The artifacts' own list, with their own fields. */
-async function rawList(bucket, uid) {
+export async function rawList(bucket, uid) {
   const o = await bucket.get(pageListKey(uid, ARTIFACTS_NS));
   if (!o) return [];
   try { const l = JSON.parse(await o.text()); return (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string"); } catch { return []; }
 }
-const putList = (bucket, uid, list) => bucket.put(pageListKey(uid, ARTIFACTS_NS), JSON.stringify(list), { httpMetadata: { contentType: "application/json" } });
+export const putList = (bucket, uid, list) => bucket.put(pageListKey(uid, ARTIFACTS_NS), JSON.stringify(list), { httpMetadata: { contentType: "application/json" } });
 /** One artifact as a list row (Claude Code's title, url, updatedAt; Coder's id, version, icon, description, public). */
 const row = (p) => ({ title: p.title, url: p.id, id: p.id, version: Number(p.version) || 1, updatedAt: new Date(Number(p.updated) || Number(p.at) || 0).toISOString(), ...(p.icon ? { icon: p.icon } : {}), ...(p.description ? { description: p.description } : {}), ...(p.public === true ? { public: true } : {}) });
 
@@ -137,17 +148,37 @@ const row = (p) => ({ title: p.title, url: p.id, id: p.id, version: Number(p.ver
  * - op "list" `{ limit, scope }`, "get" `{ id }`, "read" `{ id }` (its page too), "delete" `{ id }`.
  * → { ok, text, ... } | { error } | { stale, error, html, version }.
  */
-export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now(), chat = "" } = {}) {
+export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now(), chat = "", actor = null } = {}) {
   if (meta && (meta.jobFromGithub === true || meta.kind === "gloopy")) return { error: "error: artifacts are published from Coder's chats on gofarther.dev, not from GitHub" };
   const op = body.op || "publish";
+  const me = actor || { uid, chat };
+  // SOMEONE ELSE'S PAGE, BY ITS LINK (group B, 2026-11-30; Claude Code: "A shared artifact can be updated only when the person
+  // was given edit access to it"): read and get need any role, publish the editor role; delete, db and sharing stay the owner's.
+  if (typeof body.link === "string" && body.link) {
+    const f = await findLink(bucket, body.link);
+    const role = f ? await roleOf(bucket, f.uid, f.page.id, uid) : "";
+    if (!f || !role) return { error: "error: no artifact has the url " + String(body.link).slice(0, 40) + " that this account can open" };
+    const rest = { ...body, id: f.page.id }; delete rest.link;
+    if (f.uid === uid) return artifactNow(env, bucket, uid, meta, rest, { now, chat, actor });
+    if (op === "delete" || op === "db") return { error: "error: only the page's owner can " + (op === "delete" ? "delete it" : "change its database") };
+    if (op === "publish" && !roleAtLeast(role, "editor")) return { error: "error: the page “" + f.page.title + "” is shared with this account as " + role + ", so it cannot be updated: publish a separate artifact instead" };
+    if (op === "publish") { delete rest.public; delete rest.capabilities; delete rest.contract; }
+    const r = await artifactNow(env, bucket, f.uid, meta, rest, { now, chat: uid + ":" + chat, actor: me });
+    if (!r.ok) return r;
+    const prof = await getJson(bucket, "coder/" + f.uid + "/profile.json");
+    const out = { ...r, url: pageLinkUrl(env, body.link), path: pageLinkUrl(env, body.link), shared: true, role, owner: nameOf(prof && prof.email), text: String(r.text || "").replace("It is private to the owner, who opens it from its card in the chat.", "It is " + nameOf(prof && prof.email) + "'s page, shared with this account as " + role + ".") };
+    delete out.link;
+    return out;
+  }
   const list = await rawList(bucket, uid);
   if (op === "list") {
     const scope = ["mine", "shared", "all"].includes(body.scope) ? body.scope : "mine";
     const limit = Math.min(200, Math.max(1, Number.isInteger(body.limit) ? body.limit : 25));
-    // (Coder has no sharing between people: "shared" lists none; "all" is the owner's own, each marked rel mine.)
-    const mine = scope === "shared" ? [] : list.slice().sort((a, b) => (Number(b.updated) || 0) - (Number(a.updated) || 0));
-    const rows = mine.slice(0, limit).map((p) => ({ ...row(p), ...(scope === "mine" ? {} : { rel: "mine" }) }));
-    return { ok: true, artifacts: rows, total: mine.length, ...(mine.length > limit ? { truncated: true } : {}), ...(scope === "mine" ? {} : { scope }) };
+    // ("shared": the pages other people shared with this account; "all": its own (rel mine) and those (rel shared).)
+    const mine = scope === "shared" ? [] : list.slice().sort((a, b) => (Number(b.updated) || 0) - (Number(a.updated) || 0)).map((p) => ({ ...row(p), ...(scope === "mine" ? {} : { rel: "mine" }) }));
+    const theirs = scope === "mine" ? [] : await sharedRows(bucket, uid, (o) => rawList(bucket, o), (l) => pageLinkUrl(env, l));
+    const all = [...mine, ...theirs];
+    return { ok: true, artifacts: all.slice(0, limit), total: all.length, ...(all.length > limit ? { truncated: true } : {}), ...(scope === "mine" ? {} : { scope }) };
   }
   const id = typeof body.id === "string" ? body.id.trim() : "";
   const found = id ? list.find((p) => p.id === id) : null;
@@ -164,16 +195,19 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     if (op !== "delete" && (await ensureLink(bucket, uid, found))) await putList(bucket, uid, list);
     const pageLink = op === "delete" ? "" : pageLinkUrl(env, found.link);
     const facts = { ok: true, id, title: found.title, version: Number(found.version) || 1, ...(found.public === true ? { public: true } : {}), ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
-    if (op === "get") return facts;
+    // (A chat that read a page watches it: group B.)
+    const watched = op === "delete" ? false : await watchPage(bucket, uid, id, me.uid, me.chat);
+    if (op === "get") return { ...facts, watched };
     if (op === "read") {
       const o = await bucket.get(pageFileKey(uid, id, ARTIFACTS_NS));
       const html = o ? await o.text() : "";
-      return { ...facts, html: html.slice(0, READ_MAX), ...(html.length > READ_MAX ? { cut: html.length } : {}), versions: Array.isArray(found.versions) ? found.versions : [] };
+      return { ...facts, watched, html: html.slice(0, READ_MAX), ...(html.length > READ_MAX ? { cut: html.length } : {}), versions: Array.isArray(found.versions) ? found.versions : [] };
     }
     await putList(bucket, uid, list.filter((p) => p.id !== id));
     if (typeof bucket.delete === "function") await bucket.delete(pageFileKey(uid, id, ARTIFACTS_NS));
     await dropLink(bucket, found);
     await dropDb(bucket, uid, id);
+    await dropShare(bucket, uid, id); await dropComments(bucket, uid, id);
     return { ok: true, text: "Deleted the artifact “" + found.title + "” (" + id + "). Its link no longer works, for anyone." };
   }
   if (op !== "publish") return { error: "error: op is publish, list, get, read or delete" };
@@ -204,7 +238,9 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   const p = found || { id: newId, version: 0, at: now };
   if (!found) list.unshift(p);
   p.title = title; p.version = (Number(p.version) || 0) + 1; p.updated = now; p.size = size;
-  if (chat) p.chat = String(chat).slice(0, 60);
+  if (chat) p.chat = String(chat).slice(0, 130);
+  // (The chat a comment sent to Coder goes to: the last one that published it from a chat, not from the page itself.)
+  if (chat && body.fromPage !== true) p.coderChat = String(chat).slice(0, 130);
   // (The icon is kept on an update that leaves it out; a description likewise.)
   if (typeof body.icon === "string" && words(body.icon, 40)) p.icon = words(body.icon, 40);
   if (typeof body.description === "string") { if (words(body.description, 1000)) p.description = words(body.description, 1000); else delete p.description; }
@@ -218,10 +254,13 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   p.versions = [...(Array.isArray(p.versions) ? p.versions : []), { version: p.version, at: new Date(now).toISOString(), size, ...(label ? { label } : {}) }].slice(-VERSIONS_KEPT);
   await ensureLink(bucket, uid, p);
   await putList(bucket, uid, list);
+  // (Watching, group B: this chat now watches the page; the others watching it get a notice of the new version.)
+  const watched = await watchPage(bucket, uid, newId, me.uid, me.chat);
+  if (found) await noticeWatchers(bucket, uid, newId, "The page “" + title + "” (" + (pageLinkUrl(env, p.link) || newId) + ") has a new version, " + p.version + ", published from " + (body.fromPage ? "the page itself" : "another chat") + ". Read it before publishing it again.", me, now);
   const link = p.public ? await publicAddress(env, uid, newId) : "";
   const pageLink = pageLinkUrl(env, p.link);
   const text = (found ? "Updated" : "Published") + " the artifact “" + title + "” (url " + newId + ", version " + p.version + (label ? ", “" + label + "”" : "") + "). It is private to the owner, who opens it from its card in the chat." + (link ? " Public link (anyone with it can open the page): " + link : p.public ? " It is marked public, but its link could not be made: Coder's key is not set." : "");
-  return { ok: true, text, id: newId, url: newId, path: newId, title, version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: false, public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
+  return { ok: true, text, id: newId, url: newId, path: newId, title, version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: watched, watched, public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
 }
 
 /**
@@ -238,7 +277,8 @@ async function pagesWithLinks(env, bucket, uid) {
   return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
 }
 export async function artifactPages(request, env, bucket, uid) {
-  if (request.method === "GET") return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid) });
+  // (And the pages other people shared with this account, group B 2026-11-30.)
+  if (request.method === "GET") return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid), shared: await sharedRows(bucket, uid, (o) => rawList(bucket, o), (l) => pageLinkUrl(env, l)) });
   if (request.method !== "POST") return json({ error: "No artifacts " + request.method }, 400);
   let body = {}; try { body = await request.json(); } catch { body = {}; }
   const all = await rawList(bucket, uid);
@@ -270,6 +310,7 @@ export async function artifactPages(request, env, bucket, uid) {
     await putList(bucket, uid, all.filter((p) => p.id !== body.remove));
     if (typeof bucket.delete === "function") await bucket.delete(pageFileKey(uid, body.remove, ARTIFACTS_NS));
     await dropDb(bucket, uid, body.remove);
+    await dropShare(bucket, uid, body.remove); await dropComments(bucket, uid, body.remove);
     return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid) });
   }
   return json({ error: "Give open, link, share or remove." }, 400);

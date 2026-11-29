@@ -1,0 +1,77 @@
+// A PAGE'S SHARE BOX (2026-11-30, group B): the people a page is shared with and their roles (viewer, commenter, editor),
+// an invite by email or username, and the public link's switch. Opened by its owner from the page at gofarther.dev/page/<link>
+// (page-view.js) and from the Pages list (coder.js). `api(path, opts)` calls /api/coder/<path> with the sign-in.
+(function () {
+  var ROLES = [['viewer', 'Can view'], ['commenter', 'Can comment'], ['editor', 'Can edit']];
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function roleSelect(value) {
+    var s = el('select', 'gfs-role');
+    ROLES.forEach(function (r) { var o = el('option', '', r[1]); o.value = r[0]; if (r[0] === value) o.selected = true; s.appendChild(o); });
+    return s;
+  }
+  function open(opts) {
+    var link = opts.link, api = opts.api;
+    var root = (opts.into || document.getElementById('gfApp') || document.body);
+    var wrap = el('div', 'gfs-wrap'); wrap.id = 'gfsShare';
+    var box = el('div', 'gfs-box'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Share');
+    wrap.appendChild(box); root.appendChild(wrap);
+    function close() { wrap.remove(); document.removeEventListener('keydown', esc); }
+    function esc(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', esc);
+    wrap.addEventListener('click', function (e) { if (e.target === wrap) close(); });
+    var data = null, error = '';
+    function paint() {
+      box.innerHTML = '';
+      var head = el('div', 'gfs-head'); head.appendChild(el('b', 'gfs-title', 'Share “' + ((data && data.title) || 'page') + '”'));
+      var x = el('button', 'gfs-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.onclick = close; head.appendChild(x);
+      box.appendChild(head);
+      if (!data) { box.appendChild(el('p', 'gfs-none', error || 'Loading…')); return; }
+      var form = el('form', 'gfs-invite');
+      var who = el('input', 'gfs-who'); who.type = 'text'; who.placeholder = 'Email or username'; who.setAttribute('aria-label', 'Email or username'); who.autocomplete = 'off';
+      var role = roleSelect('viewer');
+      var go = el('button', 'gfs-btn gfs-go', 'Invite'); go.type = 'submit';
+      form.appendChild(who); form.appendChild(role); form.appendChild(go);
+      form.onsubmit = function (e) { e.preventDefault(); if (who.value.trim()) change({ who: who.value.trim(), role: role.value }); };
+      box.appendChild(form);
+      if (error) box.appendChild(el('p', 'gfs-err', error));
+      var list = el('div', 'gfs-people');
+      var me = el('div', 'gfs-person');
+      me.appendChild(el('span', 'gfs-av', 'Y')); var mn = el('span', 'gfs-main'); mn.appendChild(el('b', '', 'You')); mn.appendChild(el('span', '', 'Owner')); me.appendChild(mn);
+      list.appendChild(me);
+      (data.people || []).forEach(function (p) {
+        var row = el('div', 'gfs-person');
+        row.appendChild(el('span', 'gfs-av', String(p.name || '?').slice(0, 1).toUpperCase()));
+        var m = el('span', 'gfs-main'); m.appendChild(el('b', '', p.name)); m.appendChild(el('span', '', p.email)); row.appendChild(m);
+        var s = roleSelect(p.role); s.setAttribute('aria-label', 'Role for ' + p.name); s.onchange = function () { change({ who: p.email, role: s.value }); };
+        row.appendChild(s);
+        var rm = el('button', 'gfs-btn gfs-rm', 'Remove'); rm.type = 'button'; rm.onclick = function () { change({ who: p.email, role: '' }); };
+        row.appendChild(rm);
+        list.appendChild(row);
+      });
+      box.appendChild(list);
+      var pub = el('label', 'gfs-pub');
+      var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!data.public; cb.onchange = function () { change({ public: cb.checked }); };
+      pub.appendChild(cb); pub.appendChild(el('span', '', data.public ? 'Anyone with the link can view' : 'Only the people above can open it'));
+      box.appendChild(pub);
+      var foot = el('div', 'gfs-foot');
+      var copy = el('button', 'gfs-btn', 'Copy link'); copy.type = 'button';
+      copy.onclick = function () {
+        var done = function (t) { copy.textContent = t; setTimeout(function () { copy.textContent = 'Copy link'; }, 1600); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(data.link).then(function () { done('Copied'); }, function () { done('Could not copy'); }); else done('Could not copy');
+      };
+      var fin = el('button', 'gfs-btn gfs-go', 'Done'); fin.type = 'button'; fin.onclick = close;
+      foot.appendChild(copy); foot.appendChild(fin); box.appendChild(foot);
+      if (opts.focus !== false) setTimeout(function () { if (who.isConnected) who.focus(); }, 0);
+    }
+    function load(r) {
+      if (r && r.status === 200 && r.data && r.data.ok) { data = r.data; error = ''; if (opts.onChange) opts.onChange(data); }
+      else error = (r && r.data && r.data.error) || 'That did not work. Try again.';
+      paint();
+    }
+    function change(body) { api('page-share/' + link, { method: 'POST', body: JSON.stringify(body) }).then(load, function () { error = 'Coder could not be reached.'; paint(); }); }
+    paint();
+    api('page-share/' + link).then(load, function () { error = 'Coder could not be reached.'; paint(); });
+    return { close: close };
+  }
+  window.GFShare = { open: open };
+})();

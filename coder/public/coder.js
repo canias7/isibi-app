@@ -441,14 +441,19 @@
   }
   async function showPagesList() {
     const body = listPage('pages', 'Pages', 'cd-pages-box');
+    let shared = [];
+    // (Shared with you, group B 2026-11-30: pages other people shared with this account, with the role they gave.)
+    const roleWord = { viewer: 'Can view', commenter: 'Can comment', editor: 'Can edit' };
+    const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-list">' + shared.filter((p) => pageLinkOk(p.url)).map((p) => '<div class="cd-list-row"><span class="cd-list-ic">' + ICON.page + '</span><span class="cd-list-main"><b>' + esc(p.title) + '</b><span><em class="cd-list-tag">' + esc(roleWord[p.role] || p.role) + '</em> From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></span><a class="cd-list-btn" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open</a></div>').join('') + '</div>' : '';
     const paint = (pages, err) => {
       if (!body.isConnected) return;
       body.innerHTML = '<p class="cd-sure-text">The pages Coder published for you from your chats. Private ones open only for you.</p>' + (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') +
         (pages.length ? '<div class="cd-list">' + pages.map((p) => '<div class="cd-list-row" data-pg="' + esc(p.id) + '"><span class="cd-list-ic">' + ICON.page + '</span><span class="cd-list-main"><b>' + esc(p.title) + '</b><span>' + (p.public ? '<em class="cd-list-tag is-pub">Public</em>' : '<em class="cd-list-tag">Private</em>') + ' Updated ' + esc(agoOf(p.updated || p.at)) + '</span></span>' +
           // (Each page's own link, 2026-11-30: Open goes to it in a new tab, full screen; Copy link copies it.)
-          (pageLinkOk(p.link) ? '<button type="button" class="cd-list-btn" data-pg-copy="' + esc(p.link) + '">Copy link</button><a class="cd-list-btn" href="' + esc(p.link) + '" target="_blank" rel="noopener">Open</a>' : '<button type="button" class="cd-list-btn" data-pg-open="' + esc(p.id) + '">Open</button>') +
+          (pageLinkOk(p.link) ? '<button type="button" class="cd-list-btn" data-pg-share="' + esc(p.link.split('/page/')[1]) + '">Share</button><button type="button" class="cd-list-btn" data-pg-copy="' + esc(p.link) + '">Copy link</button><a class="cd-list-btn" href="' + esc(p.link) + '" target="_blank" rel="noopener">Open</a>' : '<button type="button" class="cd-list-btn" data-pg-open="' + esc(p.id) + '">Open</button>') +
           '<button type="button" class="cd-list-btn is-del" data-pg-del="' + esc(p.id) + '">Delete</button></div>').join('') + '</div>'
-          : '<p class="cd-list-none">No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”.</p>');
+          : '<p class="cd-list-none">No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”.</p>') + sharedHtml();
+      body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => window.GFShare && window.GFShare.open({ link: b.dataset.pgShare, api: (path, o) => call('/' + path, o), onChange: (s) => { const p = pages.find((x) => pageLinkOk(x.link) && x.link.endsWith('/' + b.dataset.pgShare)); if (p && !!p.public !== !!s.public) { p.public = s.public; paint(pages); } } })));
       body.querySelectorAll('[data-pg-open]').forEach((b) => b.addEventListener('click', () => openPage(b.dataset.pgOpen, true)));
       body.querySelectorAll('[data-pg-copy]').forEach((b) => b.addEventListener('click', () => copyPageLink(b, b.dataset.pgCopy)));
       body.querySelectorAll('[data-pg-del]').forEach((b) => b.addEventListener('click', async () => {
@@ -462,6 +467,7 @@
     const sortPages = (l) => l.slice().sort((a, b) => (b.updated || b.at || 0) - (a.updated || a.at || 0));
     const r = await call('/pages');
     if (r.status !== 200 || !r.data) return paint([], (r.data && r.data.error) || 'Your pages could not be read.');
+    shared = Array.isArray(r.data.shared) ? r.data.shared : [];
     paint(sortPages(r.data.pages || []));
   }
   async function showSchedule() {
