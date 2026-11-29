@@ -173,10 +173,10 @@ test("P8 allowed-tools grants last for the turn that loaded the skill: the next 
   let asked = 0;
   const ask = async () => { asked++; return { choice: "yes" }; };
   await job([say("", [call("skill", { skill: "rel" }, "s1")]), say("", [call("bash", { command: "npm publish x" }, "b1")]), say("done")], { skills: [sk], mode: "default", deps: { ask } });
-  assert.equal(asked, 0, "granted in the turn that loaded it");
+  assert.equal(asked, 1, "only the skill's own load card (tools audit 2026-11-29); its grant covers the command");
   const later = [{ role: "user", content: "/rel" }, { role: "assistant", content: "Launching skill: rel\n\nGo" }];
   await job([say("", [call("bash", { command: "npm publish x" }, "b2")]), say("done")], { text: "again", skills: [sk], mode: "default", deps: { ask }, opts: { messages: later } });
-  assert.equal(asked, 1, "the next message's turn asks: the grant cleared");
+  assert.equal(asked, 2, "the next message's turn asks: the grant cleared");
 });
 
 test("P9 Explore and Plan start without CLAUDE.md; general-purpose has it", async () => {

@@ -108,7 +108,8 @@ test("DP6 (row 376) WebFetch: a redirect to another host comes back with its URL
 // ask. skills-agents-1128.test.mjs.)
 test("DP7 (row 326) a saved or plugin skill that sets hooks keeps it, so loading it asks first; allowed-tools is read as a grant", async () => {
   const got = CP.withOwnerSkills([], [{ name: "tooly", body: "---\nallowed-tools: Bash(ls *)\nhooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: command\n          command: echo hi\n---\nrun ls" }, { name: "plug:x", body: "do x", asks: "hooks", source: "plugin plug" }, { name: "plain", body: "---\nallowed-tools: Read\n---\nhi" }]);
-  assert.deepEqual(got.map((s) => s.asks), ["hooks", "hooks", undefined]);
+  // (Tools audit 2026-11-29: allowed-tools asks too, as Claude Code's Skill row says.)
+  assert.deepEqual(got.map((s) => s.asks), ["hooks, allowed-tools", "hooks", "allowed-tools"]);
   assert.deepEqual(got[2].allowed, ["Read"]);
   assert.equal(SP.cleanSkill({ name: "x", body: "b", asks: "allowed-tools" }).asks, "allowed-tools");
   assert.equal(SP.cleanSkill({ name: "x", body: "b", asks: "<script>" }).asks, undefined);
