@@ -2014,7 +2014,7 @@
     const after = S.sendAfterOpen && S.sendAfterOpen.id === id ? S.sendAfterOpen : null;
     if (S.sendAfterOpen && S.sendAfterOpen.id !== id) S.sendAfterOpen = null;
     if (r.status !== 200) { S.sendAfterOpen = null; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
-    S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
+    S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
     S.running = S.project.status === 'running';
     S.background = undefined; startBgWatch();
     S.envInfo = null; loadEnvInfo();
@@ -2351,8 +2351,12 @@
       if (r.data.project) S.project = keepWanted(r.data.project);
       if (Array.isArray(r.data.background)) S.background = r.data.background;
       if (Array.isArray(r.data.queue)) S.queue = r.data.queue;
+      const progWas = JSON.stringify(S.progress || null), draftWas = S.drafting ? S.drafting.text : '';
       S.progress = r.data.progress || null;
+      S.drafting = r.data.drafting && typeof r.data.drafting.text === 'string' && r.data.drafting.text ? { at: Number(r.data.drafting.at) || 0, text: r.data.drafting.text } : null;
       bootSeen(r.data);
+      // ONLY THE DRAFT GREW: its own box is redrawn in place (draftSoon, at most every DRAFT_DRAW_MS), not the whole chat.
+      if (!fresh.length && S.drafting && draftWas && S.running && !!r.data.running && !r.data.ending && !S.ending && progWas === JSON.stringify(S.progress) && draftSoon()) return true;
       // A JOB THAT JUST ENDED (live test, 2026-11-10): the schedules card asks again, so a run that was Running says how
       // it went (Succeeded, Failed, Waiting for you) without typing /schedules.
       // A JOB THAT JUST ENDED, LOADED AS SAVED (live, group 2, 2026-11-17: the Undo under an answer was missing after a few
@@ -2391,7 +2395,7 @@
     // after 15 s the page gave up, and the chat kept its old title and its "working" dot in the sidebar until a reload: the
     // frontend audit of 2026-11-24.)
     if (ended && r.data.project.status === 'running') { if (tries < 20) setTimeout(() => reloadChat(id, { ended: true, tries: tries + 1 }), Math.min(3000 + tries * 1000, 10000)); return; }
-    S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; fbTake(r.data.fbCards);
+    S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; fbTake(r.data.fbCards);
     if (GLOOPY) S.sched = null;
     S.running = S.project.status === 'running';
     S.background = undefined;
@@ -2573,6 +2577,50 @@
       list(kind, items, from);
     }
     return out.map((x) => (typeof x === 'object' ? '<ol' + (x.start === 1 ? '' : ' start="' + x.start + '"') + '>' + x.items.map((i) => '<li>' + i + '</li>').join('') + '</ol>' : x)).join('');
+  }
+  // THE DRAFT'S BOX (the answer's words so far): drawn with the chat, and redrawn on its own while only it grows.
+  // WORD BY WORD, SMOOTHLY (the owner, 2026-11-29): whatever bursts the words come in, the box shows them at a steady pace,
+  // a word or so every DRAFT_DRAW_MS, more at a time when it falls far behind, so it catches up quickly (draftStep).
+  const DRAFT_DRAW_MS = 30;
+  // (How far to show next: the end of the next word, plus a tenth of what is still behind, ended at a word's end.)
+  function draftStep(text, shown) {
+    const t = String(text || ''), n = Math.max(0, Math.min(shown || 0, t.length));
+    if (n >= t.length) return t.length;
+    const behind = t.length - n;
+    let k = n + Math.ceil(behind / 10);
+    const m = /\S\s|\S$/.exec(t.slice(k)) ? k + /\S\s|\S$/.exec(t.slice(k)).index + 1 : t.length;
+    k = Math.max(m, n + 1);
+    return Math.min(k, t.length);
+  }
+  function draftShown() {
+    const t = S.drafting ? S.drafting.text : '';
+    // (Words that start over, a retried answer: shown from the start again.)
+    if (!S.draftSeen || !t.startsWith(S.draftSeen.slice(0, S.draftLen || 0))) S.draftLen = 0;
+    S.draftSeen = t;
+    return t.slice(0, S.draftLen || 0);
+  }
+  function draftHTML() { const t = draftShown(); if (S.running && S.drafting && (S.draftLen || 0) < S.drafting.text.length) setTimeout(draftSoon, 0); return '<div class="cd-ai cd-draft" id="cdDraft">' + prose(t) + '</div>'; }
+  // (true: the box is there and will be redrawn; false: the chat is drawn whole instead.)
+  function draftSoon() {
+    const root = S.root, box = root && root.querySelector('#cdDraft');
+    if (!box) return false;
+    if (S.draftTimer) return true;
+    const tick = () => {
+      S.draftTimer = null;
+      const el = S.root && S.root.querySelector('#cdDraft');
+      if (!el || !S.drafting || !S.running) return;
+      draftShown();
+      const next = draftStep(S.drafting.text, S.draftLen || 0);
+      if (next === (S.draftLen || 0)) return;
+      S.draftLen = next;
+      const log = S.root.querySelector('#cdLog');
+      const atBottom = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+      el.innerHTML = prose(S.drafting.text.slice(0, next));
+      if (log && atBottom) log.scrollTop = log.scrollHeight;
+      if (next < S.drafting.text.length) S.draftTimer = setTimeout(tick, DRAFT_DRAW_MS);
+    };
+    S.draftTimer = setTimeout(tick, DRAFT_DRAW_MS);
+    return true;
   }
   function prose(t) {
     t = String(t == null ? '' : t).replace(/(^|\n)[ \t]*<next-prompt>[^\n]*?<\/next-prompt>\s*$/i, ''); // (an old saved suggestion, a complete tag on the last line, never shows)
@@ -3466,6 +3514,9 @@
       else if (e.type === 'paused') out.push('<div class="cd-paused" role="status"><b>Gloopy paused this task</b><p>' + esc(e.why || 'Something in it looked wrong.') + '</p><p class="cd-paused-how">Its monitor watches over each run and stops when something looks off. Tell Gloopy how to carry on, or leave it.</p></div>');
     });
     flush();
+    // THE ANSWER AS GROK WRITES IT (2026-11-29, the owner: "make it arrive little by little"): its words so far, drawn as the
+    // answer is (markdown as it comes), until the answer's own step takes its place.
+    if (S.running && S.drafting && S.drafting.text) out.push(draftHTML());
     if (S.running && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results));
     // A QUESTION CODER WAITS ON (the frontend audit of 2026-11-24: its card showed the "working" dots and Stop): only its own
     // "Needs your input" line says it waits for you, as Claude Code's question does.

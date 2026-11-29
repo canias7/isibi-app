@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-29: Coder's answer appears word by word as Grok writes it
+
+Before, Coder's answer showed up all at once at the end: Coder asked Grok for the whole answer in one piece, so there was nothing to show until it was finished. Now Coder asks Grok to send the answer as it writes it. The words go from Coder's machine to the Worker to the page while Grok is still writing, and the page shows them word by word at a steady pace. If a burst of words arrives at once, the page speeds up to catch up. Markdown formatting is drawn as the text comes in. When the answer is finished, the saved message replaces the draft and is the same as before. Tool steps are unchanged, a subagent's own words are not streamed into your chat, text that went stale is dropped from the page, and if you reload during an answer you see the words so far. Grok's prompt cache is unaffected, because the start of the request is the same. Tests: `coder/test/streamed-answer.test.mjs`.
+
 ## 2026-11-29: Repositories is a page like the others
 
 Repositories (in the sidebar) now opens as a page like Tools and Permission rules: Back to chat at the top, the title Repositories, the same width. Everything on it stays: your repositories with Code review, Disconnect GitHub, open any public repository; clicking one starts a new chat. Its address /repositories survives back, forward and reload. New chat's repository picker and the first-run Connect GitHub screen are unchanged. Picture: docs/screens/repos-page-1129.jpg.

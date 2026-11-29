@@ -132,6 +132,46 @@ export const retryLine = ({ attempt, maxRetries, waitMs, error }) =>
   " · Retrying in " + Math.max(1, Math.ceil((Number(waitMs) || 0) / 1000)) + "s · attempt " + attempt + "/" + maxRetries;
 
 /**
+ * A streamed Responses answer (server-sent events) read to its end: the final response object, as `r.json()` gives without
+ * streaming (from response.completed, or response.incomplete for an answer cut at the output limit). `onDelta(text)` is told
+ * the answer's words so far at each piece, two messages two paragraphs as fromResponsesOutput joins them. A stream that ends
+ * before its final event throws (the loop's retry for an answer cut off while it came); response.failed or an error event
+ * throws with its message.
+ */
+export async function readStream(r, onDelta) {
+  const tell = (x) => { try { onDelta(x); } catch { /* the answer goes on */ } };
+  tell("");
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  let buf = "", text = "", lastIndex = null, final = null;
+  const take = (block) => {
+    const data = block.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).replace(/^ /, "")).join("\n");
+    if (!data || data === "[DONE]") return;
+    let e; try { e = JSON.parse(data); } catch { return; }
+    if (!e || typeof e !== "object") return;
+    if (e.type === "response.output_text.delta" && typeof e.delta === "string" && e.delta) {
+      if (lastIndex !== null && e.output_index !== lastIndex && text) text += "\n\n";
+      lastIndex = e.output_index;
+      text += e.delta; tell(text);
+    } else if ((e.type === "response.completed" || e.type === "response.incomplete") && e.response) final = e.response;
+    else if (e.type === "response.failed" || e.type === "error") {
+      const er = (e.response && e.response.error) || e.error || e;
+      throw Object.assign(new Error("AI call failed: " + String((er && er.message) || "the answer failed").slice(0, 200)), { status: 500 });
+    }
+  };
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (value) buf += dec.decode(value, { stream: true });
+    buf = buf.replace(/\r\n/g, "\n");
+    let k;
+    while ((k = buf.indexOf("\n\n")) >= 0) { const block = buf.slice(0, k); buf = buf.slice(k + 2); take(block); }
+    if (done) break;
+  }
+  if (buf.trim()) take(buf);
+  if (!final) throw new TypeError("the stream ended before the answer did");
+  return final;
+}
+
+/**
  * A `send` for `runCoder`: `{ model, messages, tools, tool_choice, onRetry } → { message, searches, usage }`.
  * Throws on a missing key, a failed call (after Claude Code's retries, above) or an answer with no message (the loop says so).
  * A request with `emptyOk` (the page reader's and a web search's own, which say an empty answer in Claude Code's words: "The
@@ -148,10 +188,14 @@ export function coderSend(env, { fetchFn = fetch, wait = (ms) => new Promise((r)
   return async (req) => {
     if (!via && !key) throw Object.assign(new Error("no AI key in Coder's container"), { status: 0 });
     let withEffort = !!req.effort;
+    // THE ANSWER AS IT IS WRITTEN (the owner, 2026-11-29: "make it arrive little by little", like Claude Code): a request with
+    // `onDelta` asks xAI to stream (stream: true, at the body's end, so its start, and Grok's prompt cache, stay the same), and
+    // is told the answer's words so far as each piece comes. The answer returned is the same as without it.
+    const streamed = typeof req.onDelta === "function";
     const { instructions, input } = toResponsesInput(req.messages);
     // (A web search's own request, coder-websearch.mjs: xAI's search with its filters, its turns limited, max_turns, one
     // tool call a turn, parallel_tool_calls, and its sources asked for, include. 2026-11-14.)
-    const make = () => JSON.stringify({ model: req.model || coderModel(env), instructions, input, ...(() => { const t = toResponsesTools(req.tools, { webSearch: req.webSearch || false }); return t.length ? { tools: t, tool_choice: req.tool_choice || "auto" } : {}; })(), ...(Number.isInteger(req.maxTurns) && req.maxTurns > 0 ? { max_turns: req.maxTurns } : {}), ...(req.parallelToolCalls === false ? { parallel_tool_calls: false } : {}), ...(Array.isArray(req.include) && req.include.length ? { include: req.include.filter((x) => typeof x === "string") } : {}), store: false, ...(withEffort ? { reasoning: { effort: req.effort } } : {}) });
+    const make = () => JSON.stringify({ model: req.model || coderModel(env), instructions, input, ...(() => { const t = toResponsesTools(req.tools, { webSearch: req.webSearch || false }); return t.length ? { tools: t, tool_choice: req.tool_choice || "auto" } : {}; })(), ...(Number.isInteger(req.maxTurns) && req.maxTurns > 0 ? { max_turns: req.maxTurns } : {}), ...(req.parallelToolCalls === false ? { parallel_tool_calls: false } : {}), ...(Array.isArray(req.include) && req.include.length ? { include: req.include.filter((x) => typeof x === "string") } : {}), store: false, ...(withEffort ? { reasoning: { effort: req.effort } } : {}), ...(streamed ? { stream: true } : {}) });
     let body = make();
     let attempt = 0, effortAsked = false;
     // (Stopped by the job, `req.signal`: the owner's Stop while Grok answers, round 6. No retry after it, and no request.)
@@ -202,7 +246,7 @@ export function coderSend(env, { fetchFn = fetch, wait = (ms) => new Promise((r)
       // connection dropped after Grok had begun to answer. Tried again like a connection that failed (Claude Code retries its
       // connection errors); the owner's Stop or the call's own time limit still end it.
       let j;
-      try { j = await r.json(); }
+      try { j = streamed && /event-stream/i.test(String((r.headers && typeof r.headers.get === "function" && r.headers.get("content-type")) || "")) ? await readStream(r, req.onDelta) : await r.json(); }
       catch (e) {
         stopIfAborted();
         const stopped = e && (e.name === "TimeoutError" || e.name === "AbortError");
