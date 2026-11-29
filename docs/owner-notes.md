@@ -4,6 +4,11 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-29: Workflow hooks get the result, like Claude Code
+
+- A hook that runs after Coder starts a workflow now gets the workflow's details (its id, name and run id), not just a sentence of text, as Claude Code's hooks do.
+- A workflow whose script has a mistake now shows as "started, with an error" rather than a failed step, the way Claude Code reports it.
+
 ## 2026-11-29: Rules on any tool's settings, connector names with "__", and subagent model, effort and memory follow Claude Code
 
 - **Rules on a tool's settings.** A Never or Ask rule can now name one setting of any built-in tool, the way Claude Code allows: for example `Read(offset:5)`, `Edit(replace_all:true)`, `WebFetch(prompt:*)`, `Write(content:*secret*)`, `NotebookEdit(edit_mode:delete)` or `TaskStop(task_id:*)`. Before, these only worked for a few tools. Some were ignored, and some were wrongly read as file paths. Path rules like `Read(./.env)` work as before.

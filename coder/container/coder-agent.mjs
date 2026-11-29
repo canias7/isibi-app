@@ -4719,7 +4719,8 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
     const subTools = [...chatTools, ...STOCK_TOOLS.values()];
     // (A helper agent's result object, Claude Code's AgentOutput, is what the Agent call's PostToolUse hooks get as
     // tool_response, not its text: the "result" event's agentResult. 2026-11-24.)
-    const emitK = (e) => { if (e && e.type === "result" && e.agentResult && typeof e.agentResult === "object" && e.id) toolFacts.set(e.id, e.agentResult); return emit(e); };
+    // (A workflow's launch object too, Claude Code's Workflow Output for PostToolUse: tools audit 2026-11-29.)
+    const emitK = (e) => { const o = e && e.type === "result" && e.id ? (e.agentResult && typeof e.agentResult === "object" ? e.agentResult : e.workflowResult && typeof e.workflowResult === "object" ? e.workflowResult : null) : null; if (o) toolFacts.set(e.id, o); return emit(e); };
     return {
       emit: emitK, reply, budget: agentBudget, agents: agentsStarted, runs: workflowRuns, isSub: isSubHere(), stopped, now,
       chat: { model, effort }, bg: agentBg, early: agentEarly, pluginAgents: Array.isArray(pluginAgents) ? pluginAgents : [],

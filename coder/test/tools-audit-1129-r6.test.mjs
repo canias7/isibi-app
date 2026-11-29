@@ -142,3 +142,10 @@ test("R6-8 CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1: Explore and Plan are gone 
   const ok = await G.startAgent({ id: "a2", args: { description: "d", prompt: "x", subagent_type: "Explore", run_in_background: false } }, k2);
   assert.ok(ok.entry);
 });
+
+test("R7 a workflow's launch object reaches PostToolUse hooks as tool_response; a syntax-check failure is a normal result with error", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
+  assert.match(src, /e\.workflowResult && typeof e\.workflowResult === "object" \? e\.workflowResult/);
+  const ag = (await import("node:fs")).readFileSync(new URL("../container/coder-agents.mjs", import.meta.url), "utf8");
+  assert.match(ag, /say\(0, "Workflow launched with an error: the script failed its syntax check/);
+});

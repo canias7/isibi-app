@@ -1314,7 +1314,7 @@ export async function agentToolCall(c, k) {
     const launched = { status: "async_launched", taskId, taskType: "local_workflow", workflowName: meta0 ? meta0.name : "", runId, summary: meta0 ? meta0.description : "", ...(scriptPath ? { scriptPath } : {}) };
     if (chk.error) {
       record.status = "failed";
-      say(1, "Workflow launched with an error: the script failed its syntax check, so it never ran: " + chk.error + "\ntaskId: " + taskId + " · runId " + runId + (scriptPath ? "\nscriptPath: " + scriptPath + " (edit it and run again)" : ""), "Workflow not run: " + oneLine(chk.error, 80), { workflowResult: { ...launched, error: chk.error } });
+      say(0, "Workflow launched with an error: the script failed its syntax check, so it never ran: " + chk.error + "\ntaskId: " + taskId + " · runId " + runId + (scriptPath ? "\nscriptPath: " + scriptPath + " (edit it and run again)" : ""), "Workflow not run: " + oneLine(chk.error, 80), { workflowResult: { ...launched, error: chk.error } });
       return { usage };
     }
     const own = [];
