@@ -165,6 +165,7 @@ export async function artifactPages(request, env, bucket, uid) {
     if (!pick("remove")) return json({ error: "That artifact is not there any more." }, 404);
     await putList(bucket, uid, all.filter((p) => p.id !== body.remove));
     if (typeof bucket.delete === "function") await bucket.delete(pageFileKey(uid, body.remove, ARTIFACTS_NS));
+    await dropDb(bucket, uid, body.remove);
     return json({ ok: true, pages: await readPages(bucket, uid, ARTIFACTS_NS) });
   }
   return json({ error: "Give open, share or remove." }, 400);

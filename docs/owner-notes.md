@@ -11,6 +11,12 @@ log (81,000 lines) is in git history.
 ## 2026-11-30: Artifacts are now called "Pages"
 
 - Everywhere you see it in Coder, "Artifact" is now **Pages**: the Tools page row, the ask cards ("Publish the page …", "Delete the page …"), the step labels and the page viewer. It works exactly the same; behind the scenes it still follows Claude Code's Artifact rules, so a settings file that says Artifact still works.
+## 2026-11-30: Pages and Schedule in the sidebar
+
+- Two new items in the left sidebar, right under Repositories: **Pages** and then **Schedule**. Each is its own page (gofarther.dev/pages, gofarther.dev/schedule), like Repositories, with Back to chat.
+- Pages lists every page Coder published for you: its title, Private or Public, when it was last updated, Open (shows it, like the chat's page card) and Delete (asks first).
+- Schedule lists everything set to run later, across all your chats: each chat's scheduled prompts and /loop wake-ups, and your cloud scheduled tasks. Each row shows what it runs, when, the next run and its chat (click to go there), with Stop or Delete.
+- Pictures: docs/screens/pages-schedule-1130-sidebar.jpg, -pages.jpg, -schedule.jpg.
 
 ## 2026-11-30: Context panel says "Memory files"
 

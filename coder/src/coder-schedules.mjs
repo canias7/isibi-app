@@ -333,6 +333,29 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
   return reply({ ...(await view()), ...(token ? { token } : {}) });
 }
 
+/**
+ * THE SCHEDULE PAGE (owner, 2026-11-30: "Schedule" under "Pages" in the sidebar): every scheduled task of the owner's, across
+ * all chats: each chat's crons and loop wake-up, and the cloud scheduled tasks. `chats` is the owner's chats ({ id, title,
+ * repo }). Its Stop and Delete use schedulesRoute's own POSTs, with that row's chat.
+ */
+export async function allSchedules(bucket, uid, chats, now = Date.now()) {
+  const named = new Map((chats || []).map((c) => [c.id, c]));
+  const name = (id) => { const c = named.get(id); return c ? c.title || "New chat · " + String(c.repo || "").split("/").pop() : ""; };
+  const items = [];
+  for (const c of chats || []) {
+    if (!c || !CHAT.test(String(c.id))) continue;
+    const d = await readCrons(bucket, uid, c.id);
+    for (const x of d.items) { const j = cronJob(x, now); items.push({ kind: "cron", id: j.id, chat: c.id, chatTitle: name(c.id), prompt: j.prompt, when: j.humanSchedule + (j.recurring ? "" : " (once)"), next: j.nextFireAt, enabled: true }); }
+    if (d.wake) items.push({ kind: "wake", id: "wake", chat: c.id, chatTitle: name(c.id), prompt: d.wake.reason || "Loop wake-up", when: "Loop wake-up (once)", next: d.wake.at, enabled: true });
+  }
+  const t = await readTriggers(bucket, uid);
+  for (const x of t.items) {
+    const v = triggerView(x), last = x.runs.slice().reverse().find((r) => r.chat && named.has(r.chat));
+    items.push({ kind: "trigger", id: x.id, name: v.name, chat: last ? last.chat : "", chatTitle: last ? name(last.chat) : "", repo: v.repo, prompt: v.prompt, when: v.schedule, next: x.enabled && Number.isFinite(x.next) ? x.next : null, enabled: !!x.enabled });
+  }
+  return { ok: true, items };
+}
+
 export { CRON_ID };
 
 /** A GitHub event, said for the run it starts (data, not instructions): repository, event, action, number, title, who, link. */

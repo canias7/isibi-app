@@ -1774,3 +1774,20 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 
 /* TEMPORARY (the owner, 2026-11-30): each tool's size on the Tools page. */
 #gfApp .cd-tl-size { display: block; color: #8b8a86; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+/* PAGES AND SCHEDULE (owner, 2026-11-30): the sidebar's two list pages, one row per page or scheduled task. */
+#gfApp .cd-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+#gfApp .cd-list-row { display: flex; align-items: center; gap: 12px; border: 1px solid #e6e2db; background: #fff; border-radius: 12px; padding: 12px 14px; }
+#gfApp .cd-list-row.is-off { opacity: .65; }
+#gfApp .cd-list-ic { flex: none; display: inline-flex; color: #6b6a68; }
+#gfApp .cd-list-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+#gfApp .cd-list-main b { font-size: 14px; font-weight: 600; color: #0d1b2a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-list-main span { font-size: 12px; color: #6b6a68; }
+#gfApp .cd-list-tag { font-style: normal; font-size: 11px; color: #4b5563; border: 1px solid #e6e2db; border-radius: 999px; padding: 1px 7px; margin-right: 4px; }
+#gfApp .cd-list-tag.is-pub { color: #166534; border-color: #bbf7d0; background: #f0fdf4; }
+#gfApp .cd-list-chat { color: #0d1b2a; text-decoration: underline; text-underline-offset: 2px; }
+#gfApp .cd-list-btn { flex: none; font: 13px Inter, system-ui, sans-serif; color: #0d1b2a; background: #fff; border: 1px solid #ddd8d0; border-radius: 9px; padding: 6px 12px; cursor: pointer; }
+#gfApp .cd-list-btn:hover { background: #f5f3ef; }
+#gfApp .cd-list-btn.is-del { color: #b42318; }
+#gfApp .cd-list-none { margin: 18px 0 0; font-size: 14px; color: #6b6a68; }
+#gfApp .cd-list-err { margin: 10px 0 0; font-size: 13px; color: #b42318; }
+@media (max-width: 560px) { #gfApp .cd-list-row { flex-wrap: wrap; } #gfApp .cd-list-main { flex-basis: calc(100% - 40px); } }

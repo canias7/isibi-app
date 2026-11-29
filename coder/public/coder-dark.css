@@ -979,6 +979,18 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-page .cd-in-page > .cd-sure-box.cd-gset, #gfGloopyApp .cd-page .cd-in-page > .cd-sure-box.cd-gset { border: 1px solid #484641; background: #272727 !important }
 #gfApp .cd-page .cd-repos-page .cd-sub { color: #b6b2ab }
 #gfApp .cd-tl-size { color: #83827e }
+#gfApp .cd-list-row { border: 1px solid #4e4b46; background: #252525 }
+#gfApp .cd-list-ic { color: #a1a09e }
+#gfApp .cd-list-main b { color: #ebedef }
+#gfApp .cd-list-main span { color: #a1a09e }
+#gfApp .cd-list-tag { color: #abb1ba; border: 1px solid #4e4b46 }
+#gfApp .cd-list-tag.is-pub { color: #adeac4; border-color: #4c534e; background: #292c2a }
+#gfApp .cd-list-chat { color: #ebedef }
+#gfApp .cd-list-btn { color: #ebedef; background: #252525; border: 1px solid #55524d }
+#gfApp .cd-list-btn:hover { background: #2f2e2b }
+#gfApp .cd-list-btn.is-del { color: #da746c }
+#gfApp .cd-list-none { color: #a1a09e }
+#gfApp .cd-list-err { color: #da746c }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
