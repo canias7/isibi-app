@@ -36,7 +36,7 @@ export const OUTCOMES = Object.freeze(["fixed", "skipped", "no_change_needed"]);
 
 // ── WHAT CODER IS TOLD ─────────────────────────────────────────────────────────────────────────────────────────────────
 // (Claude Code's own descriptions, word for word where they fit; "the user" is the owner, "session" the chat, and Coder's
-// names for its tools. Coder has no worktree.baseRef setting: a new worktree branches from the current HEAD. Since
+// names for its tools. Since 2026-11-30 Coder reads Claude Code's worktree.baseRef, symlinkDirectories and sparsePaths settings. Since
 // 2026-11-27 Coder has Claude Code's WorktreeCreate and WorktreeRemove hooks: a WorktreeCreate hook replaces the git step
 // and gives the path, and WorktreeRemove hooks remove that worktree; coder-hookevents.mjs and coder-agent.mjs.)
 export const ENTER_WORKTREE_DESCRIPTION = `Use this tool ONLY when explicitly instructed to work in a worktree — either by the owner directly, or by project instructions (CLAUDE.md / memory). This tool creates an isolated git worktree and switches the current chat into it.
@@ -59,7 +59,7 @@ export const ENTER_WORKTREE_DESCRIPTION = `Use this tool ONLY when explicitly in
 
 ## Behavior
 
-- In a git repository: creates a new git worktree inside \`${WORKTREE_DIR}/\` on a new branch worktree-<name>, from your current local HEAD
+- In a git repository: creates a new git worktree inside \`${WORKTREE_DIR}/\` on a new branch worktree-<name>. The base ref is governed by the \`worktree.baseRef\` setting: \`fresh\` (default) branches from origin/<default-branch>; \`head\` branches from your current local HEAD
 - With a WorktreeCreate hook configured, the hook makes the worktree instead and gives its path (no branch, and .worktreeinclude is not processed)
 - Copies the gitignored files that the repository's \`.worktreeinclude\` names (in .gitignore syntax: such as .env) into the new worktree
 - Switches the chat's working directory to the new worktree
@@ -156,6 +156,35 @@ export function worktreeNameOk(name) {
 }
 /** A random name for a new worktree. */
 export const randomWorktreeName = (rand = Math.random) => "wt-" + Math.floor(rand() * 0xffffff).toString(16).padStart(6, "0");
+
+/**
+ * CLAUDE CODE'S worktree SETTINGS (settings-reference "worktree", worktrees.md "Customize worktree creation"; 2026-11-30):
+ * `baseRef` "fresh" (default: branch from origin/<default-branch>) or "head" (the current local HEAD); `symlinkDirectories`
+ * (folders of the main checkout linked into each new worktree instead of copied); `sparsePaths` (git sparse-checkout: only
+ * these folders plus the root's files). "Any file"; lists merge across the settings files, the later file's baseRef wins.
+ * bgIsolation and location are not read: Coder has no background sessions or desktop SSH sessions.
+ */
+export const WORKTREE_LIST_MAX = 50;
+export const relDirOk = (d) => typeof d === "string" && d.length > 0 && d.length <= 400 && !d.startsWith("/") && !/[\u0000-\u001f\u007f]/.test(d)
+  && d.replace(/\/+$/, "").split("/").every((s) => s && s !== "." && s !== "..");
+export function worktreeSettingsFrom(j, prev = null) {
+  const out = { baseRef: (prev && prev.baseRef) || "", symlinkDirectories: [...((prev && prev.symlinkDirectories) || [])], sparsePaths: [...((prev && prev.sparsePaths) || [])] };
+  const w = j && typeof j.worktree === "object" && j.worktree && !Array.isArray(j.worktree) ? j.worktree : null;
+  if (!w) return out;
+  if (w.baseRef === "fresh" || w.baseRef === "head") out.baseRef = w.baseRef;
+  for (const k of ["symlinkDirectories", "sparsePaths"]) if (Array.isArray(w[k])) for (const d of w[k]) { const v = typeof d === "string" ? d.trim().replace(/^\.\//, "").replace(/\/+$/, "") : ""; if (relDirOk(v) && !out[k].includes(v) && out[k].length < WORKTREE_LIST_MAX) out[k].push(v); }
+  return out;
+}
+/**
+ * A `git status --porcelain` filter (stdin to stdout) that drops each untracked entry that is a link from the worktree
+ * (`top`, a shell expression) to the same path in the main checkout (`$__main`): a folder worktree.symlinkDirectories linked
+ * in is never work at risk, even when .gitignore's `node_modules/` (a folder pattern) doesn't match the link.
+ */
+export const dropLinked = (top) => "while IFS= read -r __l; do case \"$__l\" in '?? '*) __p=${__l#?? }; __p=${__p%/}; if [ -L \"" + top + "/$__p\" ] && [ \"$(readlink -- \"" + top + "/$__p\")\" = \"$__main/$__p\" ]; then continue; fi;; esac; printf '%s\\n' \"$__l\"; done";
+/** Whether a new worktree branches from the remote's default branch (Claude Code's default) rather than the local HEAD. */
+export const freshBase = (cfg) => !(cfg && cfg.baseRef === "head");
+/** The refs a "fresh" worktree tries, in order: origin/HEAD, then origin/<the chat's base branch>, origin/main, origin/master; else HEAD. */
+export const freshRefs = (defaultBranch = "") => [...new Set(["refs/remotes/origin/HEAD", ...(/^[A-Za-z0-9._/-]{1,200}$/.test(defaultBranch) && !defaultBranch.includes("..") ? ["refs/remotes/origin/" + defaultBranch] : []), "refs/remotes/origin/main", "refs/remotes/origin/master"])];
 
 export function checkEnterWorktree(args) {
   const a = args && typeof args === "object" ? args : {};
@@ -319,15 +348,21 @@ const FACTS = [
 ].join("\n") + "\n";
 
 /** The script that makes a new worktree and moves into it. */
-export function enterNewScript(name, { fresh = false } = {}) {
+export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch = "" } = {}) {
+  const sparse = (cfg && cfg.sparsePaths) || [], links = (cfg && cfg.symlinkDirectories) || [];
   return FACTS + [
     "if [ \"$__inwt\" = 1 ]; then echo \"" + MARK + " ERR Already in a worktree session: from inside a worktree only path works, under " + WORKTREE_DIR + "/\"; exit 3; fi",
     "__wt=\"$__main/" + WORKTREE_DIR + "/\"" + shq(name) + "; __br=" + shq("worktree-" + name),
     "if [ -e \"$__wt\" ]; then echo \"" + MARK + " ERR A worktree named " + name.replace(/["$`\\]/g, "") + " already exists at $__wt; pass it as path to enter it\"; exit 3; fi",
     "if git -C \"$__main\" show-ref --verify --quiet \"refs/heads/$__br\"; then echo \"" + MARK + " ERR the branch $__br already exists\"; exit 3; fi",
     // (`fresh`: a subagent's, from the default branch, as Claude Code's isolation "worktree": origin/HEAD when cached, else HEAD.)
-    fresh ? "__from=HEAD; git -C \"$__main\" rev-parse -q --verify 'refs/remotes/origin/HEAD^{commit}' >/dev/null 2>&1 && __from=refs/remotes/origin/HEAD" : "__from=HEAD",
-    "mkdir -p \"$(dirname \"$__wt\")\" && git -C \"$__main\" worktree add -q --no-track -b \"$__br\" \"$__wt\" \"$__from\" >/dev/null 2>&1 || { echo \"" + MARK + " ERR git could not create the worktree\"; exit 3; }",
+    // (worktree.baseRef: "fresh", Claude Code's default, unless the settings say "head".)
+    fresh ? "__from=HEAD; for __r in " + freshRefs(defaultBranch).map(shq).join(" ") + "; do if git -C \"$__main\" rev-parse -q --verify \"$__r^{commit}\" >/dev/null 2>&1; then __from=$__r; break; fi; done" : "__from=HEAD",
+    "mkdir -p \"$(dirname \"$__wt\")\" && git -C \"$__main\" worktree add -q " + (sparse.length ? "--no-checkout " : "") + "--no-track -b \"$__br\" \"$__wt\" \"$__from\" >/dev/null 2>&1 || { echo \"" + MARK + " ERR git could not create the worktree\"; exit 3; }",
+    // (worktree.sparsePaths: git sparse-checkout in cone mode, those folders plus the root's files.)
+    ...(sparse.length ? ["{ git -C \"$__wt\" sparse-checkout set --cone -- " + sparse.map(shq).join(" ") + " && git -C \"$__wt\" checkout -q; } >/dev/null 2>&1 || { git -C \"$__main\" worktree remove --force \"$__wt\" >/dev/null 2>&1; git -C \"$__main\" branch -D \"$__br\" >/dev/null 2>&1; echo \"" + MARK + " ERR git could not set up the sparse checkout\"; exit 3; }"] : []),
+    // (worktree.symlinkDirectories: each folder of the main checkout that is a real folder, linked in where the worktree has nothing.)
+    ...links.map((d) => "if [ -d \"$__main\"/" + shq(d) + " ] && [ ! -L \"$__main\"/" + shq(d) + " ] && [ ! -e \"$__wt\"/" + shq(d) + " ]; then mkdir -p \"$(dirname \"$__wt\"/" + shq(d) + ")\" && ln -s \"$__main\"/" + shq(d) + " \"$__wt\"/" + shq(d) + "; fi"),
     INCLUDE_COPY,
     "cd -- \"$__wt\" && echo \"" + MARK + " OK $__wt|$__br|$__main|$__n\"",
   ].join("\n");
@@ -392,7 +427,7 @@ export function exitFactsScript() {
     "__br=$(git -C \"$__top\" symbolic-ref --short -q HEAD 2>/dev/null || true)",
     // (A status git could not give counts as unknown, never as clean: the live test of 2026-11-24 removed a worktree with an
     // uncommitted file because the count came back 0. Unknown refuses as uncommitted work does.)
-    "if __st=$(git --no-optional-locks -c safe.directory='*' -C \"$__top\" status --porcelain --untracked-files=all 2>/dev/null); then __files=$(printf '%s' \"$__st\" | grep -c . || true); else __files='?'; fi",
+    "if __st=$(git --no-optional-locks -c safe.directory='*' -C \"$__top\" status --porcelain --untracked-files=all 2>/dev/null); then __files=$(printf '%s\\n' \"$__st\" | " + dropLinked("$__top") + " | grep -c . || true); else __files='?'; fi",
     "__base=$(git -C \"$__main\" rev-parse -q --verify HEAD 2>/dev/null || true)",
     "if git -C \"$__top\" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then __commits=$(git -C \"$__top\" rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0); else __commits=$(git -C \"$__top\" rev-list --count HEAD --not ${__base:+\"$__base\"} --remotes 2>/dev/null || echo 0); fi",
     "echo \"" + MARK + " STATE $__top|$__br|$__main|$__files|$__commits\"",

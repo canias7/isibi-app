@@ -13,6 +13,15 @@ A full check of Coder's helpers against Claude Code's subagents found three thin
 - **Which helpers it may start.** In that agent's tools, `Agent(worker, researcher)` lets the chat start only those helpers; others are refused. (In a helper's own file the list is ignored, as Claude Code does.)
 
 Not done, because they need your own computer or don't apply: the `--agents` and `--agent` command-line flags, agents in your home folder (`~/.claude/agents/`), the `experimental.cacheTtl` setting (Grok has no such cache), and agent teams. Not tried live on gofarther.dev yet. Tests: helpers-parity-1130.test.mjs.
+## 2026-11-30: Worktrees follow Claude Code's worktree settings
+
+Checked Coder's worktree tools (enter_worktree, exit_worktree, a helper's own worktree) against Claude Code's again. Most of it already matched. What was missing is now built:
+- **Where a new worktree starts.** Claude Code starts a new worktree from the main branch on GitHub (its "fresh" default), not from whatever is checked out. Coder's enter_worktree started from the current commit, and a helper's worktree looked for a pointer Coder's machines don't have, so it did the same. Now both start from the main branch as fetched for the job. A repository can say `"worktree": {"baseRef": "head"}` in `.claude/settings.json` to start from the current commit instead, as in Claude Code.
+- **`worktree.symlinkDirectories`**: folders such as `node_modules` are linked into each new worktree instead of copied. Removing the worktree leaves the original alone.
+- A linked folder never counts as unsaved work: leaving a worktree with "remove", or a helper's worktree being cleaned up, ignores it, even when `.gitignore` says `node_modules/` (which doesn't match a link). Real new files still count.
+- **`worktree.sparsePaths`**: only the listed folders, plus the files at the top, are checked out in each new worktree.
+- Not copied, because Coder doesn't have these: `worktree.bgIsolation` (background sessions), `worktree.location` (desktop SSH), the `--worktree` start flag, pull-request worktrees, the tmux session and the prompt when the session ends.
+- Tests: coder/test/worktree-parity-1130.test.mjs (real git). Not live yet: it needs a deploy and a try in the browser.
 
 ## 2026-11-30: Desktop app: a page's own link opens in your browser
 

@@ -24,7 +24,7 @@
 import vm from "node:vm";
 import { Worker } from "node:worker_threads";
 import { CODER_MODELS } from "./coder-model.mjs";
-import { enterNewScript, shq, MARK } from "./coder-worktree.mjs";
+import { enterNewScript, shq, MARK, freshBase, dropLinked } from "./coder-worktree.mjs";
 import { frontmatterHooks, frontmatterOf } from "./coder-yaml.mjs";
 import { agentRuleDenied } from "./coder-perms.mjs";
 
@@ -1571,17 +1571,17 @@ export function agentFilesOf(output) {
   return out.slice(0, 100).map((x) => ({ file: x.file, text: x.lines.join("\n") }));
 }
 /** A subagent's worktree: the script that makes one without moving the chat's shell, and the one that cleans it up when unchanged. */
-export function agentWorktreeScript(name) { return "(\n" + enterNewScript(name, { fresh: true }) + "\n)"; }
+export function agentWorktreeScript(name, { cfg = null, defaultBranch = "" } = {}) { return "(\n" + enterNewScript(name, { fresh: freshBase(cfg), cfg, defaultBranch }) + "\n)"; }
 export function agentWorktreeFinishScript({ path, branch }, { service = false } = {}) {
   // (`service`: on Coder's machines root removes it (worktreeNow); the shell only says it is clean, and where the main checkout is.)
   if (service) return "( cd -- " + shq(path) + " 2>/dev/null || { echo '" + MARK + " GONE'; exit 0; }\n"
     + "__main=${PWD%%/.claude/worktrees/*}\n"
-    + "__files=$(git status --porcelain 2>/dev/null | wc -l | tr -d ' ')\n"
+    + "__files=$(git status --porcelain 2>/dev/null | " + dropLinked("$PWD") + " | wc -l | tr -d ' ')\n"
     + (branch ? "__commits=$(git rev-list --count HEAD --not --exclude=" + shq(branch) + " --branches --remotes 2>/dev/null || echo 0)\n" : "__commits=$(git rev-list --count HEAD --not \"$(git -C \"$__main\" rev-parse HEAD)\" 2>/dev/null || echo 0)\n")
     + "if [ \"$__files\" = 0 ] && [ \"$__commits\" = 0 ]; then echo \"" + MARK + " CLEAN $__main\"; else echo '" + MARK + " KEPT'; fi )";
   return "( cd -- " + shq(path) + " 2>/dev/null || { echo '" + MARK + " GONE'; exit 0; }\n"
     + "__main=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")\n"
-    + "__files=$(git status --porcelain 2>/dev/null | wc -l | tr -d ' ')\n"
+    + "__files=$(git status --porcelain 2>/dev/null | " + dropLinked("$PWD") + " | wc -l | tr -d ' ')\n"
     + (branch ? "__commits=$(git rev-list --count HEAD --not --exclude=" + shq(branch) + " --branches --remotes 2>/dev/null || echo 0)\n" : "__commits=$(git rev-list --count HEAD --not \"$(git -C \"$__main\" rev-parse HEAD)\" 2>/dev/null || echo 0)\n")
     + "if [ \"$__files\" = 0 ] && [ \"$__commits\" = 0 ]; then cd -- \"$__main\" && git worktree remove --force " + shq(path) + " >/dev/null 2>&1; " + (branch ? "git branch -D " + shq(branch) + " >/dev/null 2>&1; " : "") + "echo '" + MARK + " REMOVED'; else echo '" + MARK + " KEPT'; fi )";
 }
