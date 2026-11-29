@@ -71,7 +71,8 @@ test("CTX1 (the owner's check) one chat on Coder's real machine: the system mess
     // 3. The chat's machine started again (Claude Code's resume: its context is read again).
     m.S.SEEN_CHATS.delete(project);
     const three = await m.job({ project, text: "go on", messages: two.result.messages, cwd: two.result.cwd, memory: two.result.memory }, [say("ok")]);
-    const reqs = [...one.sent, ...two.sent, ...three.sent];
+    // (The next-message suggestion is its own short request after each answer, 2026-11-17: not part of the turn.)
+    const reqs = [...one.sent, ...two.sent, ...three.sent].filter((r) => "onDelta" in r);
     assert.equal(reqs.length, 5);
     // THE SYSTEM MESSAGE: byte-identical at every request, and none of the chat's context in it.
     for (const q of reqs) assert.equal(q.messages[0].content, reqs[0].messages[0].content);
@@ -85,7 +86,8 @@ test("CTX1 (the owner's check) one chat on Coder's real machine: the system mess
       assert.ok(b.input.length > a.input.length);
     }
     // THE FACTS, IN THE CONVERSATION. Message 1: the whole context in one note before the owner's message.
-    const first = one.sent[0].messages;
+    // (The built-in page skills add the skills note before the owner's message, 2026-11-30: left out here.)
+    const first = one.sent[0].messages.filter((x) => !(x.role === "user" && /^\(Note from Coder's app, not the owner:\nThe following skills are available/.test(String(x.content || ""))));
     assert.deepEqual(first.slice(1, 3).map((x) => x.role + ":" + (C.isContextNote(x) ? "ctx" : x.content)), ["user:ctx", "user:set it up"]);
     const all = first[1];
     assert.equal(all.ctxAll, true);
