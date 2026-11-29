@@ -92,11 +92,11 @@ const capsWords = "at most 3 subagents run at the same time and at most 10 in al
 /** Claude Code's Agent tool, its inputs (AgentInput) and its description, in Coder's words. */
 export const AGENT_TOOL = Object.freeze({ type: "function", function: {
   name: "agent",
-  description: "Launch a new agent to handle complex, multi-step tasks autonomously.\n\nThe agent tool launches specialized agents (subprocesses) that autonomously handle complex tasks. Each agent type has specific capabilities and tools available to it.\n\nAvailable agent types and the tools they have access to:\n- general-purpose: " + AGENT_TYPES["general-purpose"].description + " (Tools: " + SUBAGENT_BACKGROUND.join(", ") + ", list_agents when it runs in the foreground, and the chat's connector tools)\n- Explore: " + AGENT_TYPES.Explore.description + " (Tools: " + AGENT_TYPES.Explore.tools.join(", ") + ", and the chat's connector tools)\n- Plan: " + AGENT_TYPES.Plan.description + " (Tools: " + AGENT_TYPES.Plan.tools.join(", ") + ", and the chat's connector tools)\n- web-fetch: " + AGENT_TYPES["web-fetch"].description + " (Tools: web_fetch)\n- the repository's custom agents: each .md file in " + AGENTS_DIR + "/ (subfolders too) with a name and a description in its frontmatter (and optionally tools, disallowedTools, model, effort, maxTurns, isolation, background, skills, memory, omitClaudeMd and permissionMode; the file's body is its instructions). One named like a built-in type replaces it. list_agents lists them.\n\nWhen using the agent tool, specify a subagent_type parameter to select which agent type to use. If omitted, the general-purpose agent is used. The old name of this tool, Task, still works.\n\nWhen NOT to use the agent tool:\n- If you want to read a specific file path, use read or glob instead, to find the match more quickly\n- If you are searching for a specific class definition like \"class Foo\", use glob instead\n- If you are searching for code within a specific file or set of 2-3 files, use read instead\n- Other tasks that are not related to the agent descriptions above\n\nUsage notes:\n- Always include a short description (3-5 words) summarizing what the agent will do\n- Launch multiple agents concurrently whenever possible, to maximize performance; to do that, use a single message with multiple agent calls (they run side by side; " + capsWords + ")\n- When the agent is done, it will return a single message back to you. The result returned by the agent is not visible to the owner. To show the owner the result, you should send a text message back to the owner with a concise summary of the result.\n- run_in_background: left out, an agent you start from the main conversation runs in the background, and one a subagent starts is waited for (unless its definition sets background: true); set it to false to wait for the result, true to run in the background. When an agent runs in the background, you will be automatically notified when it completes; do not sleep, poll, or proactively check on its progress. Continue with other work or respond to the owner instead.\n- To continue a previously spawned agent, use send_message with the agent's ID or name as the `to` field. The agent resumes with its full context preserved. Each fresh agent invocation with a prompt starts without context, so provide a complete task description.\n- The agent's outputs should generally be trusted\n- Clearly tell the agent whether you expect it to write code or just to do research (search, file reads, web fetches, etc.), since it is not aware of the owner's intent\n- If the agent description mentions that it should be used proactively, then you should try your best to use it without the owner having to ask for it first. Use your judgement.\n- You can optionally set isolation: \"worktree\" to run the agent in a temporary git worktree, giving it an isolated copy of the repository. The worktree is automatically cleaned up if the agent makes no changes; if changes are made, the worktree path and branch are returned in the result.\n- model and effort run the agent on another of Coder's models (" + AGENT_MODELS.join(", ") + ") or effort level; the chat's are used when left out. An effort the model doesn't take runs at the nearest level it does.\n- Launching an agent never asks the owner; the agent's own steps are checked against the chat's rules and mode as it runs, and a step that needs the owner's OK shows the owner its card, as the chat's own steps do. A general-purpose subagent can start agents of its own (they share the job's caps), up to three layers below the chat (CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH changes it); a nested agent runs on its parent's model unless the call or its definition names another.\n- Coder has no agent teams and no remote agents: team_name and mode are accepted for Claude Code's input and ignored, and isolation \"remote\" is refused.",
+  description: "Launch a new agent to handle complex, multi-step tasks autonomously.\n\nThe agent tool launches specialized agents (subprocesses) that autonomously handle complex tasks. Each agent type has specific capabilities and tools available to it.\n\nAvailable agent types and the tools they have access to:\n- general-purpose: " + AGENT_TYPES["general-purpose"].description + " (Tools: " + SUBAGENT_BACKGROUND.join(", ") + ", list_agents when it runs in the foreground, and the chat's connector tools)\n- Explore: " + AGENT_TYPES.Explore.description + " (Tools: " + AGENT_TYPES.Explore.tools.join(", ") + ", and the chat's connector tools)\n- Plan: " + AGENT_TYPES.Plan.description + " (Tools: " + AGENT_TYPES.Plan.tools.join(", ") + ", and the chat's connector tools)\n- web-fetch: " + AGENT_TYPES["web-fetch"].description + " (Tools: web_fetch)\n- the repository's custom agents: each .md file in " + AGENTS_DIR + "/ (subfolders too) with a name and a description in its frontmatter (and optionally tools, disallowedTools, model, effort, maxTurns, isolation, background, skills, memory, omitClaudeMd and permissionMode; the file's body is its instructions). One named like a built-in type replaces it. list_agents lists them.\n\nWhen using the agent tool, specify a subagent_type parameter to select which agent type to use. If omitted, the general-purpose agent is used. subagent_type \"fork\" (while fork mode is on, as it is by default) starts a fork instead: a subagent that inherits this whole conversation so far, with the same system prompt, tools and model, so its prompt only needs the task, not the background. Use a fork when any other agent would need too much background to be useful, or to try several approaches side by side from the same starting point; only its final result comes back, not its tool calls. A fork can't start further forks, and model and effort are ignored for one (it runs on this chat's). The old name of this tool, Task, still works.\n\nWhen NOT to use the agent tool:\n- If you want to read a specific file path, use read or glob instead, to find the match more quickly\n- If you are searching for a specific class definition like \"class Foo\", use glob instead\n- If you are searching for code within a specific file or set of 2-3 files, use read instead\n- Other tasks that are not related to the agent descriptions above\n\nUsage notes:\n- Always include a short description (3-5 words) summarizing what the agent will do\n- Launch multiple agents concurrently whenever possible, to maximize performance; to do that, use a single message with multiple agent calls (they run side by side; " + capsWords + ")\n- When the agent is done, it will return a single message back to you. The result returned by the agent is not visible to the owner. To show the owner the result, you should send a text message back to the owner with a concise summary of the result.\n- run_in_background: left out, an agent you start from the main conversation runs in the background, and one a subagent starts is waited for (unless its definition sets background: true); set it to false to wait for the result, true to run in the background. When an agent runs in the background, you will be automatically notified when it completes; do not sleep, poll, or proactively check on its progress. Continue with other work or respond to the owner instead.\n- To continue a previously spawned agent, use send_message with the agent's ID or name as the `to` field. The agent resumes with its full context preserved. Each fresh agent invocation with a prompt starts without context, so provide a complete task description.\n- The agent's outputs should generally be trusted\n- Clearly tell the agent whether you expect it to write code or just to do research (search, file reads, web fetches, etc.), since it is not aware of the owner's intent\n- If the agent description mentions that it should be used proactively, then you should try your best to use it without the owner having to ask for it first. Use your judgement.\n- You can optionally set isolation: \"worktree\" to run the agent in a temporary git worktree, giving it an isolated copy of the repository. The worktree is automatically cleaned up if the agent makes no changes; if changes are made, the worktree path and branch are returned in the result.\n- model and effort run the agent on another of Coder's models (" + AGENT_MODELS.join(", ") + ") or effort level; the chat's are used when left out. An effort the model doesn't take runs at the nearest level it does.\n- Launching an agent never asks the owner; the agent's own steps are checked against the chat's rules and mode as it runs, and a step that needs the owner's OK shows the owner its card, as the chat's own steps do. A general-purpose subagent can start agents of its own (they share the job's caps), up to three layers below the chat (CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH changes it); a nested agent runs on its parent's model unless the call or its definition names another.\n- Coder has no agent teams and no remote agents: team_name and mode are accepted for Claude Code's input and ignored, and isolation \"remote\" is refused.",
   parameters: { type: "object", properties: {
     description: { type: "string", description: "A short (3-5 word) description of the task" },
     prompt: { type: "string", description: "The task for the agent to perform" },
-    subagent_type: { type: "string", description: "The type of specialized agent to use for this task: general-purpose (the default), Explore, Plan, or the name of a custom agent in " + AGENTS_DIR + "/" },
+    subagent_type: { type: "string", description: "The type of specialized agent to use for this task: general-purpose (the default), Explore, Plan, the name of a custom agent in " + AGENTS_DIR + "/, or fork (a fork of this conversation)" },
     model: { type: "string", enum: [...AGENT_MODELS], description: "Optional model to use for this agent. If not specified, inherits from the chat" },
     effort: { type: "string", enum: [...AGENT_EFFORTS], description: "Optional effort level for this agent. If not specified, inherits from the chat (or the custom agent's effort)" },
     run_in_background: { type: "boolean", description: "Whether to run this agent in the background (you will be notified when it completes). Left out: true from the main conversation, false from a subagent" },
@@ -690,8 +690,10 @@ async function runAgent(entry, prompt, past, k) {
   const lasting = (r) => { if (r && typeof k.lasting === "function" && (r.sessionRules || (Array.isArray(r.rulesAdded) && r.rulesAdded.length))) { try { k.lasting({ sessionRules: r.sessionRules || null, rulesAdded: Array.isArray(r.rulesAdded) ? r.rulesAdded : [] }); } catch { /* the agent's own run still counts */ } } };
   const once = (text, messages) => k.budget.run(() => Promise.resolve().then(() => k.startSub({
     type: entry.type, prompt: text, messages, label, emit: taggedEmit(emit, tag, label),
-    model: entry.model, effort: entry.effort, toolNames: entry.toolNames, background: entry.background !== false, mode: entry.mode, depth: entry.depth, contextOf: (c) => subagentContext(c, entry.type, entry.def), def: entry.def,
-    system: systemFor(entry.type, entry.def) + entry.startup + (context.length ? "\n\n" + context.join("\n") : ""),
+    model: entry.model, effort: entry.effort, toolNames: entry.toolNames, background: entry.background !== false, mode: entry.mode, depth: entry.depth, contextOf: entry.fork ? (c) => c : (c) => subagentContext(c, entry.type, entry.def), def: entry.def,
+    // (A fork: the parent's own system prompt and tools, as they are.)
+    ...(entry.fork ? { fork: { tools: entry.fork.tools } } : {}),
+    system: entry.fork ? entry.fork.system : systemFor(entry.type, entry.def) + entry.startup + (context.length ? "\n\n" + context.join("\n") : ""),
     maxRounds: entry.def && entry.def.maxTurns ? entry.def.maxTurns : SUBAGENT_ROUNDS,
     cwd: wt ? wt.path : "", agentId: entry.id, stopReq: () => entry.stopReq === true, ...(fm.own.length ? { hooks: fm.own } : {}),
     ...(entry.def && entry.def.autoCompactWindow ? { compactWindow: entry.def.autoCompactWindow } : {}),
@@ -847,6 +849,10 @@ export async function startAgent(c, k) {
   const def = defs.find((d) => d && d.name === type) || null;
   // (Claude Code's "Disable specific subagents": Agent(name) in the deny rules, built-in and custom alike; Task(name) too.)
   if (typeof k.typeDenied === "function" && k.typeDenied(type)) return { error: "error: Permission to use Agent with subagent_type " + oneLine(type, 80) + " has been denied." };
+  // (A FORK AT THE DEPTH LIMIT: Claude Code "A fork at the limit keeps Agent in its inherited tool list, but the tool returns
+  // an error instead of spawning". 2026-11-29.)
+  if (k.isFork && (Number(k.depth) || 0) >= spawnDepthOf(k.env)) return { error: "error: this fork is at the subagent depth limit (" + spawnDepthOf(k.env) + " layers below the chat), so the agent tool can't start agents here: do the work yourself" };
+  if (type === FORK_TYPE && !def) return startFork(c, k, args, prompt, description);
   if (!AGENT_TYPES[type] && !def) return { error: "error: Agent type '" + oneLine(type, 80) + "' not found. Available agents: " + [...Object.keys(AGENT_TYPES), ...defs.map((d) => d.name)].join(", ") };
   const tools = resolveAgentTools(type, def);
   if (tools.error) return { error: "error: " + tools.error };
@@ -868,6 +874,61 @@ export async function startAgent(c, k) {
   const entry = { id, name, type, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: mdl.model, effort: mdl.effort, toolNames, def, depth, mode, isolation: args.isolation === "worktree" || (def && def.isolation === "worktree") ? "worktree" : "", background: backgroundOf(args.run_in_background, def, k.isSub) };
   k.agents.set(id, entry);
   entry.promise = runAgent(entry, prompt, [], k);
+  entry.promise.catch(() => {});
+  return { entry };
+}
+
+/**
+ * CLAUDE CODE'S FORK (2026-11-29; the sub-agents docs, "Fork the current conversation"): "A fork is a subagent that inherits
+ * the entire conversation so far instead of starting fresh". "Input: a fork sees the same system prompt, tools, model, and
+ * message history as its parent conversation"; "Output: the fork's own tool calls stay out of its parent conversation and only
+ * its final result comes back". "Claude can start a fork on its own while fork mode is on, as it is by default"; off with
+ * CLAUDE_CODE_FORK_SUBAGENT=0 (settings' env), or "Agent(fork)" in the deny rules stops forks only. "A fork can't spawn
+ * further forks"; it can pass isolation "worktree"; it gets no SubagentHandback ("other than forks"); forks run in the
+ * background with their full tool set. Coder's caps (3 at once, 10 a job) count forks too.
+ */
+export const FORK_TYPE = "fork", FORK_VAR = "CLAUDE_CODE_FORK_SUBAGENT";
+/** Whether fork mode is on (Claude Code: on by default; CLAUDE_CODE_FORK_SUBAGENT "0" turns it off). */
+export const forkModeOn = (env) => { const v = env && env[FORK_VAR] !== undefined ? String(env[FORK_VAR]).trim().toLowerCase() : ""; return !["0", "false", "no", "off"].includes(v); };
+/** What the fork is told with its task (in its first message, so its system prompt stays the parent's). */
+export const FORK_DIRECTIVE = "[You are a fork of the conversation above: a subagent that inherits it. The parent conversation goes on without you; nobody reads your steps, only your final answer, which goes back to the parent as your result. You can't talk to the owner (a step that needs their OK shows them its card). Do only the task below, then end with your full report as your final answer, in words. Don't start forks.]";
+/**
+ * The parent's conversation as the fork gets it: everything up to the message with this agent call, that message's other calls
+ * answered as not run in the fork, and this call answered as the fork's start (the fork's task follows as its next message).
+ */
+export function forkMessages(convo, callId) {
+  const list = (Array.isArray(convo) ? convo : []).filter((m) => m && m.role !== "system");
+  let at = -1;
+  for (let i = list.length - 1; i >= 0; i--) { const m = list[i]; if (m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls.some((x) => x && x.id === callId)) { at = i; break; } }
+  if (at < 0) return resumable(list);
+  const out = list.slice(0, at + 1);
+  const answered = new Map();
+  for (let j = at + 1; j < list.length && list[j].role === "tool"; j++) answered.set(list[j].tool_call_id, list[j]);
+  for (const x of list[at].tool_calls) {
+    if (!x) continue;
+    if (x.id === callId) out.push({ role: "tool", tool_call_id: x.id, content: "Fork started: you are this fork. Your task is the next message." });
+    else out.push(answered.get(x.id) || { role: "tool", tool_call_id: x.id, content: "not run in the fork: this call belongs to the parent conversation" });
+  }
+  return resumable(out);
+}
+async function startFork(c, k, args, prompt, description) {
+  if (!forkModeOn(k.env)) return { error: "error: Agent type 'fork' not found: fork mode is off (" + FORK_VAR + " is 0). Available agents: " + [...Object.keys(AGENT_TYPES), ...(await customOf(k)).map((d) => d.name)].join(", ") };
+  if (k.isFork) return { error: "error: a fork can't spawn further forks; start another agent type, or do the work yourself" };
+  if (typeof k.forkOf !== "function") return { error: "error: this conversation can't be forked here" };
+  if (args.isolation !== undefined && args.isolation !== "worktree") return { error: "error: isolation is \"worktree\"" };
+  const name = oneLine(args.name, 40);
+  if (name && (name === "main" || [...k.agents.values()].some((a) => a.name === name))) return { error: "error: an agent named “" + name + "” already exists: send_message continues it" };
+  let snap = null;
+  try { snap = k.forkOf(c && c.id); } catch { snap = null; }
+  if (!snap || typeof snap.system !== "string" || !Array.isArray(snap.tools)) return { error: "error: this conversation can't be forked here" };
+  if (!k.budget.take()) return { error: capNote(k) };
+  const id = "agent-" + (k.agents.size + 1);
+  const chat = k.chat || {};
+  // (The parent's tools, agent too, but no subagent_handback: Claude Code gives SubagentHandback to subagents "other than forks".)
+  const tools = snap.tools.filter((t) => t && t.function && t.function.name !== "subagent_handback");
+  const entry = { id, name, type: FORK_TYPE, fork: { system: snap.system, tools }, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: chat.model || CODER_MODELS[0].id, effort: chat.effort || "", toolNames: tools.map((t) => t.function.name), def: null, depth: (Number(k.depth) || 0) + 1, mode: k.mode || "auto", isolation: args.isolation === "worktree" ? "worktree" : "", background: backgroundOf(args.run_in_background, null, k.isSub), startup: "" };
+  k.agents.set(id, entry);
+  entry.promise = runAgent(entry, FORK_DIRECTIVE + "\n\n" + prompt, forkMessages(snap.messages, c && c.id), k);
   entry.promise.catch(() => {});
   return { entry };
 }
@@ -912,7 +973,8 @@ export async function agentToolCall(c, k) {
 
   if (c.name === "agent") {
     const description = oneLine(args.description, 80), prompt = String(args.prompt ?? "").trim();
-    emit({ type: "bash", id: c.id, tool: "agent", verb: args.run_in_background === true || (args.run_in_background === undefined && !k.isSub) ? "Started an agent in the background" : "Started an agent", command: description || oneLine(prompt, 80) });
+    const bgVerb = args.run_in_background === true || (args.run_in_background === undefined && !k.isSub);
+    emit({ type: "bash", id: c.id, tool: "agent", verb: args.subagent_type === FORK_TYPE ? (bgVerb ? "Forked the conversation in the background" : "Forked the conversation") : bgVerb ? "Started an agent in the background" : "Started an agent", command: description || oneLine(prompt, 80) });
     const pre = k.early instanceof Map ? k.early.get(c.id) : null;
     if (pre) k.early.delete(c.id);
     const st = pre ? await pre : await startAgent(c, k);
