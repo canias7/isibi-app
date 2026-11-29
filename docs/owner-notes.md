@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-29: Workflows can't freeze Coder any more, and follow Claude Code's rules more closely
+
+- **A runaway workflow script is stopped.** A script stuck in an endless loop (for example, right after waiting on an agent) used to freeze Coder's whole machine. Each step of a script now runs on its own, and one that runs too long is ended with a clear error ("the script ran for more than 5 seconds … endless loop?"). The rest of Coder keeps working.
+- **Answers in a set shape get five tries.** When a workflow asks an agent for an answer in a set shape (a schema) and the answer doesn't fit, the agent is told what was wrong and tries again, up to five times. After that the step fails with the last problem, instead of quietly giving nothing. Inside a group of agents run side by side, that one slot gives nothing and the rest carry on (as in Claude Code).
+- **Shapes are checked properly.** A shape that contradicts itself (a required field it also forbids) is refused before any agent starts. Answers are now checked all the way down (lists, nested fields, allowed values), not just the outer layer.
+- **Your own agents work in workflows.** A workflow that names one of your repository's agents (.claude/agents) or a plugin's agent now runs that agent, with its instructions and tools, instead of a general helper. An unknown name fails with the list of agents there are.
+- **A silent agent starts over.** An agent that produces nothing for too long (10 minutes, or the `stallMs` the script gives it) starts again from the same task, up to five times; then the step fails with "agent stalled on all 6 attempts".
+- Unchanged: at most 3 helpers at once and 10 per job; the Tools page's Ask / Always allow / Never.
+
 ## 2026-11-29: Coder's helper agents get the same tools as Claude Code's
 
 - **More tools for helper agents.** A helper agent Coder starts now has Claude Code's set: besides reading, searching, editing and commands, it can keep its own to-do list, watch a command (monitor), stop a background job, search its tools, enter or leave a worktree, message an agent it started, publish an artifact, and list or search skills and plugins. One Coder waits for can also list agents. A helper working in its own worktree copy can't "leave" it (as in Claude Code). Explore and Plan helpers get the read-only ones only.
