@@ -295,15 +295,48 @@ export function subagentConnectors(list, type, def = null) {
 /** A forked skill's step (Claude Code shows the agent type it runs as, such as Explore, with the skill's name). 2026-11-28. */
 export const forkLabel = (sk) => ((sk && sk.agent ? String(sk.agent) : "general-purpose") + ": " + String((sk && sk.name) || "skill")).slice(0, 80);
 
-/** The model and effort an agent runs on: the call's, else its definition's, else the chat's; only Coder's models. */
-export function resolveAgentModel({ model = "", effort = "" } = {}, def = null, chat = {}) {
-  let m = model ? String(model) : "";
+/**
+ * CLAUDE CODE'S SUBAGENT MODEL AND EFFORT VARIABLES (its sub-agents docs, 2026-11-29), read by Claude Code's names or Coder's
+ * (CODER_SUBAGENT_MODEL …), from the owner's variables and the repository's settings env (k.env): CLAUDE_CODE_SUBAGENT_MODEL,
+ * CLAUDE_CODE_SUBAGENT_MODEL_FORCE, CLAUDE_CODE_EFFORT_LEVEL, CLAUDE_CODE_SUBAGENT_EFFORT and
+ * CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS.
+ */
+export const agentEnv = (env, name) => { const e = env && typeof env === "object" ? env : {}; const v = e["CLAUDE_CODE_" + name] !== undefined ? e["CLAUDE_CODE_" + name] : e["CODER_" + name]; return v === undefined || v === null ? "" : String(v).trim(); };
+const envOn = (v) => ["1", "true", "yes", "on"].includes(String(v || "").toLowerCase());
+/** The built-in agent types there are (CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1 removes Explore and Plan: "Claude reads and explores files directly instead of delegating to them"). */
+export const builtinTypesOf = (env) => Object.keys(AGENT_TYPES).filter((t) => !(envOn(agentEnv(env, "DISABLE_EXPLORE_PLAN_AGENTS")) && (t === "Explore" || t === "Plan")));
+/** The agent tool as Coder is shown it: without the Explore and Plan lines while they are removed. */
+export function agentToolForEnv(tool, env) {
+  if (builtinTypesOf(env).includes("Explore") || !tool || !tool.function) return tool;
+  const d = String(tool.function.description || "").split("\n").filter((l) => !l.startsWith("- Explore: ") && !l.startsWith("- Plan: ")).join("\n");
+  return { ...tool, function: { ...tool.function, description: d } };
+}
+/**
+ * The model and effort an agent runs on; only Coder's models. MODEL, in Claude Code's order: the call's `model`, its
+ * definition's (`inherit` the parent's), CLAUDE_CODE_SUBAGENT_MODEL ("by itself doesn't change the model the built-in Explore
+ * and Plan subagents run on"), the parent's (`chat`). With CLAUDE_CODE_SUBAGENT_MODEL_FORCE on, "Claude Code ignores the model
+ * field in subagent definitions, and Claude can't pass a model": that variable's model, else the parent's. EFFORT:
+ * CLAUDE_CODE_EFFORT_LEVEL "takes precedence over both", then the call's, the definition's; with none of these, the spawning
+ * subagent's (`opts.nested`), CLAUDE_CODE_SUBAGENT_EFFORT; else "a subagent on the main conversation's model runs at the level
+ * you pick in the session … On another model, that level doesn't apply": that model's own default. 2026-11-29.
+ */
+export function resolveAgentModel({ model = "", effort = "" } = {}, def = null, chat = {}, { env = {}, type = "", nested = false } = {}) {
+  const force = envOn(agentEnv(env, "SUBAGENT_MODEL_FORCE"));
+  const subModel = agentEnv(env, "SUBAGENT_MODEL");
+  let m = model && !force ? String(model) : "";
   if (m && !AGENT_MODELS.includes(m)) return { error: "model is one of " + AGENT_MODELS.join(", ") + " (Coder's models); leave it out to use the chat's" };
   if (effort && !AGENT_EFFORTS.includes(String(effort))) return { error: "effort is one of " + AGENT_EFFORTS.join(", ") };
-  if (!m && def && def.model && AGENT_MODELS.includes(def.model)) m = def.model;
+  let inherit = false;
+  if (!m && !force && def && def.model === "inherit") inherit = true;
+  if (!m && !force && !inherit && def && def.model && AGENT_MODELS.includes(def.model)) m = def.model;
+  const builtInExplorePlan = !def && (type === "Explore" || type === "Plan");
+  if (!m && !inherit && AGENT_MODELS.includes(subModel) && (force || !builtInExplorePlan)) m = subModel;
   if (!m) m = chat.model || CODER_MODELS[0].id;
   const spec = CODER_MODELS.find((x) => x.id === m);
-  let e = String(effort || (def && def.effort) || chat.effort || (spec ? spec.effort : ""));
+  const envLevel = AGENT_EFFORTS.includes(agentEnv(env, "EFFORT_LEVEL")) ? agentEnv(env, "EFFORT_LEVEL") : "";
+  const subEffort = AGENT_EFFORTS.includes(agentEnv(env, "SUBAGENT_EFFORT")) ? agentEnv(env, "SUBAGENT_EFFORT") : "";
+  const sameModel = m === (chat.model || CODER_MODELS[0].id);
+  let e = String(envLevel || effort || (def && def.effort) || (nested && chat.effort) || subEffort || (sameModel && chat.effort) || (spec ? spec.effort : ""));
   if (spec && !spec.efforts.includes(e)) { const want = Math.max(0, AGENT_EFFORTS.indexOf(e)); e = [...spec.efforts].sort((a, b) => Math.abs(AGENT_EFFORTS.indexOf(a) - want) - Math.abs(AGENT_EFFORTS.indexOf(b) - want))[0]; }
   return { model: m, effort: e };
 }
@@ -1024,7 +1057,7 @@ async function startupOf(entry, k) {
     const sk = skills.find((s) => s && s.model && s.name.toLowerCase() === String(n).toLowerCase());
     if (sk && typeof k.skillText === "function") { try { out += "\n\n<preloaded-skill name=\"" + sk.name + "\">\n" + k.skillText(sk) + "\n</preloaded-skill>"; } catch { /* skipped */ } }
   }
-  if (def.memory) {
+  if (def.memory && k.memoryOn !== false) {
     const dir = agentMemoryDir(def, { root: k.root || "", home: k.home || "" });
     let text = "";
     if (typeof k.readText === "function") { try { const r = await k.readText(dir + "/MEMORY.md"); text = r && typeof r.text === "string" ? r.text : ""; } catch { text = ""; } }
@@ -1064,10 +1097,10 @@ export async function startAgent(c, k) {
   // an error instead of spawning". 2026-11-29.)
   if (k.isFork && (Number(k.depth) || 0) >= spawnDepthOf(k.env)) return { error: "error: this fork is at the subagent depth limit (" + spawnDepthOf(k.env) + " layers below the chat), so the agent tool can't start agents here: do the work yourself" };
   if (type === FORK_TYPE && !def) return startFork(c, k, args, prompt, description);
-  if (!AGENT_TYPES[type] && !def) return { error: "error: Agent type '" + oneLine(type, 80) + "' not found. Available agents: " + [...Object.keys(AGENT_TYPES), ...defs.map((d) => d.name)].join(", ") };
+  if (!builtinTypesOf(k.env).includes(type) && !def) return { error: "error: Agent type '" + oneLine(type, 80) + "' not found. Available agents: " + [...builtinTypesOf(k.env), ...defs.map((d) => d.name)].join(", ") };
   const tools = resolveAgentTools(type, def);
   if (tools.error) return { error: "error: " + tools.error };
-  const mdl = resolveAgentModel({ model: args.model, effort: args.effort }, def, k.chat || {});
+  const mdl = resolveAgentModel({ model: args.model, effort: args.effort }, def, k.chat || {}, { env: k.env, type, nested: !!k.isSub });
   if (mdl.error) return { error: "error: " + mdl.error };
   const name = oneLine(args.name, 40);
   if (name && (name === "main" || [...k.agents.values()].some((a) => a.name === name))) return { error: "error: an agent named “" + name + "” already exists: send_message continues it" };
@@ -1081,7 +1114,7 @@ export async function startAgent(c, k) {
   const mode = agentModeOf(k.mode, def, { autoOff: k.autoOff === true });
   // (AGENT MEMORY: Claude Code turns on Read, Write and Edit for a memory scope, in plan mode too, where plan mode's own write
   // handling decides whether a write runs; a tool in disallowedTools stays removed. 2026-11-28.)
-  if (def && def.memory) for (const n of memoryToolsFor(mode)) if (!toolNames.includes(n) && !(def.disallowedTools || []).map(toolEntry).includes(n)) toolNames = [...toolNames, n];
+  if (def && def.memory && k.memoryOn !== false) for (const n of memoryToolsFor(mode)) if (!toolNames.includes(n) && !(def.disallowedTools || []).map(toolEntry).includes(n)) toolNames = [...toolNames, n];
   // (EXIT_PLAN_MODE FOR ONE IN PLAN MODE, Claude Code's first filter: "ExitPlanMode, unless the subagent's permissionMode is plan";
   // a general-purpose agent, or a custom one whose tools field leaves it in, and not in its disallowedTools. 2026-11-29.)
   if (mode === "plan" && (def ? !(Array.isArray(def.tools) && def.tools.length && !def.tools.map(toolEntry).includes("exit_plan_mode")) && !(def.disallowedTools || []).map(toolEntry).includes("exit_plan_mode") : !Array.isArray((AGENT_TYPES[type] || {}).tools))) toolNames = planWithExit(toolNames, mode);
@@ -1126,7 +1159,7 @@ export function forkMessages(convo, callId) {
   return resumable(out);
 }
 async function startFork(c, k, args, prompt, description) {
-  if (!forkModeOn(k.env)) return { error: "error: Agent type 'fork' not found: fork mode is off (" + FORK_VAR + " is 0). Available agents: " + [...Object.keys(AGENT_TYPES), ...(await customOf(k)).map((d) => d.name)].join(", ") };
+  if (!forkModeOn(k.env)) return { error: "error: Agent type 'fork' not found: fork mode is off (" + FORK_VAR + " is 0). Available agents: " + [...builtinTypesOf(k.env), ...(await customOf(k)).map((d) => d.name)].join(", ") };
   if (k.isFork) return { error: "error: a fork can't spawn further forks; start another agent type, or do the work yourself" };
   if (typeof k.forkOf !== "function") return { error: "error: this conversation can't be forked here" };
   if (args.isolation !== undefined && args.isolation !== "worktree") return { error: "error: isolation is \"worktree\"" };
@@ -1340,10 +1373,10 @@ export async function agentToolCall(c, k) {
           if (dr) { done.set(p.key, { error: agentRuleDenied(dr) }); return; }
           const ar = typeof k.agentRule === "function" ? k.agentRule(agIn, "ask") : "";
           if (ar) { const ok = typeof k.askAgent === "function" ? await k.askAgent(ar, { ...agIn, label: p.label }) : { ok: false, why: "Coder requested permissions to use Agent, but you haven't granted it yet." }; if (!ok || !ok.ok) { done.set(p.key, { error: String((ok && ok.why) || "not run: the owner said no").slice(0, 500) }); return; } }
-          if (!AGENT_TYPES[type] && !def) { done.set(p.key, { error: "Agent type '" + oneLine(type, 80) + "' not found. Available agents: " + [...Object.keys(AGENT_TYPES), ...defs.map((d) => d.name)].join(", ") }); return; }
+          if (!builtinTypesOf(k.env).includes(type) && !def) { done.set(p.key, { error: "Agent type '" + oneLine(type, 80) + "' not found. Available agents: " + [...builtinTypesOf(k.env), ...defs.map((d) => d.name)].join(", ") }); return; }
           const tools = resolveAgentTools(type, def);
           if (tools.error) { done.set(p.key, { error: tools.error }); return; }
-          const mdl = resolveAgentModel({ model: AGENT_MODELS.includes(p.model) ? p.model : "", effort: AGENT_EFFORTS.includes(p.effort) ? p.effort : "" }, def, k.chat || {});
+          const mdl = resolveAgentModel({ model: AGENT_MODELS.includes(p.model) ? p.model : "", effort: AGENT_EFFORTS.includes(p.effort) ? p.effort : "" }, def, k.chat || {}, { env: k.env, type, nested: !!k.isSub });
           const toolNames = (Number(k.depth) || 0) + 1 >= spawnDepthOf(k.env) ? tools.names.filter((x) => x !== "agent") : tools.names;
           const prompt = p.prompt + (p.schema ? "\n\nYour report (subagent_handback's message, or your final answer) must be only JSON matching this JSON Schema, with no other words:\n" + JSON.stringify(p.schema) : "");
           const label = (ph ? ph + " · " : "") + (p.label || "step " + (base + j + 1));

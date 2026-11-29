@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-29: Rules on any tool's settings, connector names with "__", and subagent model, effort and memory follow Claude Code
+
+- **Rules on a tool's settings.** A Never or Ask rule can now name one setting of any built-in tool, the way Claude Code allows: for example `Read(offset:5)`, `Edit(replace_all:true)`, `WebFetch(prompt:*)`, `Write(content:*secret*)`, `NotebookEdit(edit_mode:delete)` or `TaskStop(task_id:*)`. Before, these only worked for a few tools. Some were ignored, and some were wrongly read as file paths. Path rules like `Read(./.env)` work as before.
+- **Connectors named with "__".** For a connector named `reports__v2`, an allow rule `mcp__reports__v2` or `mcp__reports` no longer lets its tools through, as Claude Code says. You write `mcp__reports__v2__*` instead. As Never or Ask rules, all three still cover it.
+- **Subagent memory obeys the memory switch.** With memory turned off, a custom agent's `memory` setting now does nothing: it gets no memory instructions and no extra read/write/edit tools.
+- **Subagent model and effort settings.** Coder now reads Claude Code's settings (by their own names or as CODER_…): CLAUDE_CODE_SUBAGENT_MODEL (used after the call's and the agent file's model, but not for the built-in Explore and Plan), CLAUDE_CODE_SUBAGENT_MODEL_FORCE (one model for every subagent), CLAUDE_CODE_EFFORT_LEVEL (wins over everything), CLAUDE_CODE_SUBAGENT_EFFORT (the fallback) and CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS (removes Explore and Plan).
+- **Effort on another model.** A subagent uses the chat's effort only when it runs on the chat's model. On another model it uses that model's own default, as Claude Code does.
+- The Tools page's Ask / Always allow / Never and the cost caps are unchanged. New tests: `coder/test/tools-audit-1129-r6.test.mjs`.
+
 ## 2026-11-29: Workflow scripts are sealed off, and resuming a workflow follows Claude Code
 
 - **Security fix: a workflow script could reach the machine.** A trick on the helpers Coder gave the script (`log`, `agent`, `phase`) handed it the real machine, so it could read files and run commands. Claude Code says a workflow script has no file or shell access of its own. Now everything the script can touch is built inside its sealed box, and the box and Coder only pass plain text to each other. The box can't turn text into code either. New tests try every known trick and none gets out.

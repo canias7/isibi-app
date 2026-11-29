@@ -16,7 +16,7 @@
 import { psRuleMatches, psExactRule, psAllParts } from "./coder-ps.mjs";
 import { psRedefines, psRedefinesWhy, psParseFail, psCommands, psRedirections, psFileRedirections, psPatterns, psCmdlet, psSafetyWhy, psProviderWhy, psDynamicArgs, psWritesState, psCommandReadOnly, psPathArgs, psRecurse, psRemovalDenied, psRemovalWorkdir, psNameType, PS_FORMATTERS } from "./coder-psparse.mjs";
 import { parseShell, unwrapped, unwrapSteps, progName, leadWords, basename, wrapperDirs, processWrappers } from "./coder-shell.mjs";
-import { FILE_RULE_TOOLS, TOOL_RULE_NAMES, fileRuleHit, folderReadAllowed, readRuleFor, starAllowTool, STAR_EDIT_TOOLS, fullPathFrom, ifPathMatches } from "./coder-filerules.mjs";
+import { FILE_RULE_TOOLS, TOOL_RULE_NAMES, TOOL_RULE_PARAMS, toolParamSpec, ccParamInput, fileRuleHit, folderReadAllowed, readRuleFor, starAllowTool, STAR_EDIT_TOOLS, fullPathFrom, ifPathMatches } from "./coder-filerules.mjs";
 import { docSite, pickDomainRule, webFetchRuleProblem } from "./coder-webfetch-sites.mjs";
 import { REMOTE_TOOL_NAMES, remoteAliases } from "./coder-envtools.mjs";
 export { fileRuleHit, readRuleFor } from "./coder-filerules.mjs";
@@ -1059,6 +1059,11 @@ export function parseRule(text) {
   // (TaskStop's old names, KillShell and KillBash, name it still: Claude Code 2.1.322 keeps them as its aliases.)
   if (m[1] === "KillShell" || m[1] === "KillBash") m[1] = "TaskStop";
   const spec = m[2] === undefined ? null : m[2].trim();
+  // A RULE ON ONE OF ANY OTHER BUILT-IN TOOL'S INPUTS (Claude Code's "Match by input parameter", "on any built-in tool", "any
+  // scalar parameter the tool accepts"; 2026-11-29): `Read(offset:5)`, `Edit(replace_all:true)`, `WebFetch(prompt:*)`,
+  // `Write(content:*)`, `TaskStop(task_id:*)`; used by deny and ask lists (toolParamRule). Never the primary field
+  // (Read(file_path:…), WebFetch(url:…)), which is not in TOOL_RULE_PARAMS.
+  if (spec !== null && Object.hasOwn(TOOL_RULE_PARAMS, m[1])) { const pr = toolParamSpec(m[1], spec); if (pr) return { tool: m[1], spec, param: pr }; }
   // (WebFetch's: `domain:` and its host pattern, Claude Code's rule check; the owner, 2026-11-14. `WebFetch(*)` is the whole
   // tool, as Claude Code reads any `Tool(*)`: its permissions docs, "`Bash(*)` is equivalent to `Bash`"; its rule parser makes
   // a content of "*" none, so its domain check never sees it. 2026-11-14.)
@@ -1176,7 +1181,34 @@ const CODER_NAME_OF = Object.freeze(Object.assign(Object.create(null), Object.fr
 const ruleNamesOf = (tool) => { const t = String(tool ?? ""); if (githubMcpName(t)) return [t, githubMcpName(t)]; { const bare = t.startsWith("mcp__" + GITHUB_CONNECTOR + "__") ? t.slice(("mcp__" + GITHUB_CONNECTOR + "__").length) : ""; if (bare && githubMcpName(bare)) return [bare, t]; } const cc = CODER_NAME_OF[t] ? t : Object.hasOwn(REMOTE_TOOL_NAMES, t) ? REMOTE_TOOL_NAMES[t] : ""; return cc ? [cc, ...remoteAliases(cc), CODER_NAME_OF[cc]] : [t]; };
 /** A rule of `kind` on all of a tool (`Bash`, `Bash(*)`, `Monitor`; a connector's `mcp__<server>__<tool>`, or `mcp__<server>` for all of
  * that connector's; an allow rule's wildcard only after a literal mcp__<server>__, as Claude Code's), or "". */
-export const wholeRule = (rules, kind, tool) => (Array.isArray(rules && rules[kind]) ? rules[kind] : []).find((r) => { const x = parseRule(r); return !!x && x.spec === null && ruleNamesOf(tool).some((n) => (x.glob ? (kind !== "allow" || anchoredGlob(x.tool)) && toolGlobMatches(x.tool, n) : x.tool === n || (x.mcp === true && n.startsWith(x.tool + "__")))); }) || "";
+// (`server`: a connector tool's server name, when known. AN ALLOW RULE ON A SERVER NAMED WITH "__" OR ENDING IN "_" (Claude
+// Code's permissions docs: for a server named reports__v2, "The bare mcp__reports__v2 and the shorter mcp__reports don't match
+// its tools as allow rules, because Claude Code reads both as rules for a server named reports"; "As a deny or ask rule, though,
+// each of those two names also covers every tool of the reports__v2 server"): an allow rule mcp__<s> covers a server named
+// exactly <s>, one with no "__" in it and not ending in "_"; deny and ask rules go by the name's start, as before. 2026-11-29.)
+const mcpAllowCovers = (rule, n, server) => {
+  const s = String(rule).slice(5);
+  if (s.includes("__") || !n.startsWith(rule + "__")) return false;
+  const srv = typeof server === "string" && server ? server : (n.slice(5).split("__")[0] || "");
+  return srv === s && !srv.includes("__") && !srv.endsWith("_");
+};
+export const wholeRule = (rules, kind, tool, server = "") => (Array.isArray(rules && rules[kind]) ? rules[kind] : []).find((r) => { const x = parseRule(r); return !!x && x.spec === null && ruleNamesOf(tool).some((n) => (x.glob ? (kind !== "allow" || anchoredGlob(x.tool)) && toolGlobMatches(x.tool, n) : x.tool === n || (x.mcp === true && (kind === "allow" ? mcpAllowCovers(x.tool, n, server) : n.startsWith(x.tool + "__"))))); }) || "";
+/**
+ * A DENY OR ASK RULE ON ONE OF A BUILT-IN TOOL'S INPUTS, `Tool(param:value)` (TOOL_RULE_PARAMS; Claude Code's "A parameter
+ * rule matches when Claude calls the tool with that parameter set to that exact value", "A parameter the model omits is never
+ * matched", "compared against the literal input Claude sends"), or "". `tool`: Coder's name (read, stop_job …); `input` its
+ * call's input as sent. 2026-11-29.
+ */
+export function toolParamRule(rules, kind, tool, input) {
+  const cc = tool === "stop_job" ? "TaskStop" : TOOL_RULE_NAMES[tool] || CC_PARAM_TOOL[tool] || "";
+  if (!cc || !Object.hasOwn(TOOL_RULE_PARAMS, cc) || !input || typeof input !== "object") return "";
+  const a = ccParamInput(tool, input);
+  return (Array.isArray(rules && rules[kind]) ? rules[kind] : []).find((r) => { const x = parseRule(r); return !!x && x.tool === cc && !!x.param && Object.hasOwn(a, x.param.name) && settingMatches(x.param.value, a[x.param.name]); }) || "";
+}
+/** Claude Code's refusal under such a rule: "Permission to use Read with offset:5 has been denied.". */
+export const toolParamDenied = (rule) => { const x = parseRule(rule) || {}; return "Permission to use " + (x.tool || "") + " with " + (x.param ? x.param.name + ":" + x.param.value : x.spec || "") + " has been denied."; };
+/** Coder's tools with input rules beyond the file tools, by Claude Code's names. */
+const CC_PARAM_TOOL = Object.freeze({ web_fetch: "WebFetch", ask_user: "AskUserQuestion", exit_plan_mode: "ExitPlanMode", todo: "TodoWrite", todo_write: "TodoWrite", task_create: "TaskCreate", task_get: "TaskGet", task_update: "TaskUpdate", list_mcp_resources: "ListMcpResourcesTool", read_mcp_resource: "ReadMcpResourceTool" });
 /**
  * A WEBSOCKET WATCH'S QUESTION (Claude Code's Monitor `ws` source): a rule denying every Bash command refuses it, as one
  * denying Monitor does; one asking for every Bash command asks the owner, and only the owner (or a PermissionRequest hook)
@@ -1284,11 +1316,11 @@ export function ruleProblem(text) {
   // (Claude Code, for its file tools: 'The ":*" syntax is only for Bash prefix rules'.)
   // (Not on a rule written on a search tool's input, Grep(output_mode:*) or Glob(pattern:*.env): Claude Code's "Match by
   // input parameter" lets its value use `*`.)
-  if (FILE_RULE_TOOLS.has(tool) && content !== null && content.includes(":*") && !searchParamSpec(tool, content)) return say('The ":*" syntax is only for Bash prefix rules', 'Use glob patterns like "*" or "**" for file matching', [tool + "(*.ts) - matches .ts files", tool + "(src/**) - matches all files in src", tool + "(**/*.test.ts) - matches test files"]);
+  if (FILE_RULE_TOOLS.has(tool) && content !== null && content.includes(":*") && !searchParamSpec(tool, content) && !toolParamSpec(tool, content)) return say('The ":*" syntax is only for Bash prefix rules', 'Use glob patterns like "*" or "**" for file matching', [tool + "(*.ts) - matches .ts files", tool + "(src/**) - matches all files in src", tool + "(**/*.test.ts) - matches test files"]);
   // (WebFetch's own, Claude Code's rule check: "WebFetch permissions use domain format, not URLs", 'WebFetch permissions must
   // use "domain:" prefix'; the owner, 2026-11-14: "start fixing and filling in gaps on those tools".)
   // (Not on `WebFetch(*)`: Claude Code reads it as the whole tool, so its check of the content never runs.)
-  if (tool === "WebFetch" && content !== null && content !== "*") { const w = webFetchRuleProblem(content); if (w) return say(w.error, w.suggestion, w.examples); }
+  if (tool === "WebFetch" && content !== null && content !== "*" && !toolParamSpec(tool, content)) { const w = webFetchRuleProblem(content); if (w) return say(w.error, w.suggestion, w.examples); }
   // (WebSearch's own, in Claude Code's words: a `*` or `?` in its content; `WebSearch(*)` is the whole tool. 2026-11-14.)
   if (tool === "WebSearch" && content !== null && content !== "*" && /[*?]/.test(content)) return say("WebSearch does not support wildcards", "Use exact search terms without * or ?", ["WebSearch(claude ai)", "WebSearch(typescript tutorial)"]);
   return "";
@@ -1324,6 +1356,8 @@ export function ruleKept(text) {
 function keptPathRule(r) {
   const c = String(r.content || "").trim();
   if (!c || c === "*" || c.includes(":*")) return "";
+  // (A rule on one of the tool's own inputs, Write(content:*), Read(offset:5): applied, not kept. 2026-11-29.)
+  if (toolParamSpec(r.tool, c)) return "";
   if (r.tool === "Write" || r.tool === "NotebookEdit" || r.tool === "MultiEdit") return "Edit";
   // (A Grep or Glob rule on one of its inputs is applied, not kept; one on its `path` is kept, Claude Code's raw-string rule.)
   if ((r.tool === "Glob" || r.tool === "Grep") && searchParamSpec(r.tool, c)) return "";
@@ -2217,7 +2251,8 @@ function fileToolDecisionOf(tool, path, { rules = {}, root = "/", cwd = "", home
   // that exact value", "* … matches any sequence of characters", "A parameter the model omits is never matched"), denied in
   // its words, 2.1.325's: "Permission to use Grep with output_mode:content has been denied.".
   // (LSP's too, `LSP(operation:hover)`: "Fix base on Claude Code docs, please", 2026-11-14.)
-  const paramHit = (kind) => ((search || tool === "lsp") && input && typeof input === "object" ? (Array.isArray(rules[kind]) ? rules[kind] : []).find((r) => { const x = parseRule(r); if (!x || x.tool !== name || !x.param) return false; const v = input[x.param.name]; return settingMatches(x.param.value, typeof v === "string" ? v.trim() : v); }) || "" : "");
+  // (Read's, Write's, Edit's and NotebookEdit's own inputs too, Read(offset:5), Edit(replace_all:true): toolParamRule. 2026-11-29.)
+  const paramHit = (kind) => (!(search || tool === "lsp") ? toolParamRule(rules, kind, tool, input) : (search || tool === "lsp") && input && typeof input === "object" ? (Array.isArray(rules[kind]) ? rules[kind] : []).find((r) => { const x = parseRule(r); if (!x || x.tool !== name || !x.param) return false; const v = input[x.param.name]; return settingMatches(x.param.value, typeof v === "string" ? v.trim() : v); }) || "" : "");
   const pd = paramHit("deny");
   if (pd) return { verdict: "deny", rule: pd, why: "Permission to use " + name + " with " + parseRule(pd).spec + " has been denied." };
   if (edits) {
@@ -2262,6 +2297,9 @@ function fileToolDecisionOf(tool, path, { rules = {}, root = "/", cwd = "", home
   // "Claude" is Coder here.)
   const pa = fileRuleHit(rules.ask, edits ? "Edit" : "Read", p, "ask", { ...ctx, pathOnly: true });
   if (pa) return { verdict: "ask", rule: pa, why: "Coder requested permissions to " + (edits ? "write to " : "read from ") + ccPath(p) + ", but you haven't granted it yet.", ...(edits ? {} : leads()) };
+  // (An ask rule on one of the call's own inputs, Read(offset:5), after the path's: 2026-11-29.)
+  const ip = paramHit("ask");
+  if (ip) return { verdict: "ask", rule: ip, why: "Coder requested permissions to use " + name + ", but you haven't granted it yet." };
   const wa = (name !== "Read" && name !== "Edit" ? whole("ask") : "") || globWhole("ask") || hit(rules.ask, edits ? "Edit" : "Read", "ask");
   if (wa) return { verdict: "ask", rule: wa, why: edits && mode === "auto" ? "Coder requested permissions to write to " + ccPath(p) + ", but you haven't granted it yet." : "Coder requested permissions to use " + name + ", but you haven't granted it yet." };
   return { verdict: "", rule: "", why: "" };
@@ -2812,14 +2850,17 @@ export function readBlockWhy(command, { cwd = "/", workdirs = [], home = "", rea
 // dropped, in any case; an exact rule before a wildcard one.
 export { docSite };
 /** WHAT HAPPENS TO A WEB FETCH, like bashDecision; in Claude Code's words ("WebFetch denied access to domain:<host>."). */
-export function fetchDecision(url, { mode = "auto", rules = {} } = {}) {
+export function fetchDecision(url, { mode = "auto", rules = {}, input = null } = {}) {
   let host = "";
   try { host = new URL(String(url)).hostname.toLowerCase(); } catch { host = ""; }
   // (A rule on the whole tool, or one whose domain covers the host: an exact one first.)
   const pick = (list, globs = false) => { const all = rulesFor(list, "WebFetch", globs); return all.find((x) => x.spec === null) || (host ? pickDomainRule(all, host) : undefined); };
   const d = pick(rules.deny, true);
   if (d) return { verdict: "deny", rule: d.text, why: d.spec === null ? "Permission to use WebFetch has been denied." : "WebFetch denied access to domain:" + host + ".", suggest: null };
-  const a = pick(rules.ask, true);
+  // (A deny or ask rule on the call's prompt, WebFetch(prompt:*): Claude Code's "Match by input parameter". 2026-11-29.)
+  const pd = input ? toolParamRule(rules, "deny", "web_fetch", input) : "";
+  if (pd) return { verdict: "deny", rule: pd, why: toolParamDenied(pd), suggest: null };
+  const a = pick(rules.ask, true) || (() => { const r = input ? toolParamRule(rules, "ask", "web_fetch", input) : ""; return r ? { text: r } : undefined; })();
   // (An ask rule's question still carries the domain's allow rule as its suggestion, as Claude Code's does (its checkPermissions
   // adds `suggestions` to the rule's ask: W7, round 5): PermissionRequest hooks see it, and the card offers it, though the ask
   // rule still asks next time.)

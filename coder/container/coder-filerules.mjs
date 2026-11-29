@@ -31,6 +31,44 @@ export const FILE_RULE_TOOLS = new Set(["Read", "Edit", "Write", "Glob", "Grep",
 /** Coder's own tools, by the names Claude Code's rules give them: a rule on the whole tool (`Write`, `Grep` …) matches each call. */
 export const TOOL_RULE_NAMES = { read: "Read", edit: "Edit", write: "Write", notebook_edit: "NotebookEdit", grep: "Grep", glob: "Glob", lsp: "LSP" };
 /**
+ * EVERY BUILT-IN TOOL'S INPUTS A DENY OR ASK RULE MAY NAME, `Tool(param:value)` (Claude Code's permissions docs, "Match by input
+ * parameter": "Deny and ask rules can match a top-level input parameter on any built-in tool with Tool(param:value)", "This
+ * works for any scalar parameter the tool accepts"; "You can't match a tool's primary content field this way: … file_path for
+ * Read, Edit, and Write, … notebook_path for NotebookEdit, and url for WebFetch"). By Claude Code's input names; one holding
+ * a list or object (TodoWrite's todos, AskUserQuestion's questions) makes a rule that never matches, as it is no scalar.
+ * Bash, PowerShell, Monitor, Grep, Glob, LSP, WebSearch, ToolSearch, Agent and Skill keep their own lists. 2026-11-29.
+ */
+export const TOOL_RULE_PARAMS = Object.freeze({
+  Read: ["offset", "limit", "pages"],
+  Edit: ["old_string", "new_string", "replace_all"],
+  Write: ["content"],
+  NotebookEdit: ["cell_id", "new_source", "cell_type", "edit_mode"],
+  WebFetch: ["prompt"],
+  TaskStop: ["task_id", "shell_id"],
+  AskUserQuestion: ["questions"],
+  ExitPlanMode: ["plan", "allowedPrompts"],
+  TodoWrite: ["todos"],
+  TaskCreate: ["subject", "description", "activeForm", "metadata"],
+  TaskGet: ["taskId"],
+  TaskUpdate: ["taskId", "status", "subject", "description", "activeForm", "owner", "addBlocks", "addBlockedBy", "metadata"],
+  ListMcpResourcesTool: ["server"],
+  ReadMcpResourceTool: ["server", "uri"],
+});
+/** A rule's content read as one of those, `{ name, value }` ("Whitespace around the colon is ignored"), or null. */
+export function toolParamSpec(tool, spec) {
+  const t = String(spec ?? ""), k = t.indexOf(":");
+  if (k <= 0) return null;
+  const name = t.slice(0, k).trim(), value = t.slice(k + 1).trim();
+  return name && value && Object.hasOwn(TOOL_RULE_PARAMS, tool) && TOOL_RULE_PARAMS[tool].includes(name) ? { name, value } : null;
+}
+/** A Coder tool call's input by Claude Code's names, for those rules: Edit's old_string and new_string, TaskStop's task_id. */
+export function ccParamInput(tool, input) {
+  const a = input && typeof input === "object" && !Array.isArray(input) ? { ...input } : {};
+  if (tool === "edit") for (const [k, cc] of [["old_str", "old_string"], ["new_str", "new_string"]]) if (a[cc] === undefined && a[k] !== undefined) a[cc] = a[k];
+  if (tool === "stop_job" && a.task_id === undefined && a.job !== undefined) a.task_id = a.job;
+  return a;
+}
+/**
  * THE TOOLS WHOSE ALLOW RULE `X(*)` OR `X()` IS A PATH RULE, "*" (Claude Code 2.1.325's Lg and yzs, its flag on by default,
  * and in its cloud): it covers the working directories only, not every path as `X` does. Round 3, 2026-11-14.
  */
@@ -235,7 +273,7 @@ export function fileRuleHit(list, tool, path, kind, ctx = {}) {
     // (An allow rule `Read(*)` or `Read()`: the working folders, not the whole tool: STAR_PATH_TOOLS, and below.)
     if (kind === "allow" && starAllowTool(t)) return { text: t, spec: "*", srcs: srcsOf(t), star: true };
     return { text: t, spec: m[2] === undefined ? null : m[2].trim(), srcs: srcsOf(t) };
-  }).filter((r) => r && !(ctx.pathOnly === true && !r.star && (r.spec === null || r.spec === "*" || r.spec === "")));
+  }).filter((r) => r && !(kind !== "allow" && r.spec && toolParamSpec(tool, r.spec)) && !(ctx.pathOnly === true && !r.star && (r.spec === null || r.spec === "*" || r.spec === "")));
   if (!rules.length) return "";
   const whole = rules.find((r) => !r.star && (r.spec === null || r.spec === "*"));
   if (whole) return whole.text;

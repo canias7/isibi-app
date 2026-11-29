@@ -6351,6 +6351,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // CODER'S MEMORY FILE, which stays writable under the write block (Claude Code's auto memory does). None while memory is
         // off for the job (MISS-69: "Claude doesn't read from or write to the auto memory directory").
         memFile: memOn ? memFile : "",
+        // (The memory switch itself, for subagents: Claude Code, "if you turn auto memory off … the memory field has no effect". 2026-11-29.)
+        memoryOn: memOn,
         // THE CHAT'S PLAN FILE (coder-plan.mjs, the owner, 2026-11-14): Claude Code's plan mode with a disk.
         ...(planBox ? { plan: planBox } : {}),
         // THE WORKING FOLDERS ONLY THE REPOSITORY'S SETTINGS ADD (the write block refuses them).

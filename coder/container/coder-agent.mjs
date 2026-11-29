@@ -75,7 +75,7 @@ import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
 import { githubMcpName } from "./coder-perms.mjs";
-import { psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied } from "./coder-perms.mjs";
+import { psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -90,7 +90,7 @@ import { subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
 export const ownDirsOf = (deps) => [...new Set([...(Array.isArray(deps && deps.ownDirs) ? deps.ownDirs : []), AGENT_OUTPUT_DIR])];
 import { connectAgentServers } from "./coder-agentmcp.mjs";
-import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, workflowToolFor } from "./coder-agents.mjs";
+import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor } from "./coder-agents.mjs";
 /** A contact entry from the owner's Vault in one line (as gloopy-agent.mjs's contactWords, kept here to import nothing of it). */
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
@@ -3939,6 +3939,9 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
   const mcpTools = !github && typeof deps.mcp === "function" ? (offered && !subagent ? gloopyConnectorTools(connectorTools(connectors)) : connectorTools(connectors).filter((t) => !t.failed)).filter((t) => !toolDenied(t.name)) : [];
   const mcpFailedTools = !github && !offered ? new Set(connectorTools(connectors).filter((t) => t.failed).map((t) => t.name)) : new Set();
   const mcpByName = new Map(mcpTools.map((t) => [t.name, t]));
+  // (A connector tool's server as its name has it, mcp__<server>__<tool>: for an allow rule on a server named with "__"
+  // (coder-perms.mjs wholeRule). "" when it can't be told. 2026-11-29.)
+  const mcpServerOf = (n) => { const t = mcpByName.get(n); if (!t || typeof t.tool !== "string") return ""; const s = "__" + (t.tool.toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 64) || "x"); return n.endsWith(s) && n.length > 5 + s.length ? n.slice(5, n.length - s.length) : ""; };
   const mcpBg = new Map();
   let mcpBgN = 0;
   /** The background connector calls that have ended: a note for Coder on each, and they leave the list. */
@@ -3983,7 +3986,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
   // or the machine's zsh), as Claude Code's Bash description names the user's shell; `shell` is the owner's own `!` command,
   // which it had been given by mistake, so it never said zsh. The cache fix's follow-up, 2026-11-14.)
   const ownOffered = (t) => { if (t && t.function) tsCatalog.set(t.function.name, t); return !(t && t.function && (toolDenied(t.function.name) || (denyInstead === true && PROMPT_TOOLS.includes(t.function.name)))); };
-  const chatTools = [...withPs(toolsFor(github ? GITHUB_TOOLS : CODER_TOOLS, { noBg: noBg === true, inlineMax: Math.min(lim.inlineMax, lim.readBack), bgMaxMs: timeouts && timeouts.bgMaxMs, defaultMs: timeouts && timeouts.defaultMs, maxMs: timeouts && timeouts.maxMs, bgDefaultMs: timeouts && timeouts.bgDefaultMs, shell: cmdShell })).map((t) => (t && t.function && t.function.name === "agent" && pluginAgents ? agentToolFor(pluginAgents) : t)).filter((t) => !(workflowsOff === true && t && t.function && t.function.name === "workflow")).map((t) => (t && t.function && t.function.name === "workflow" && workflowSize && workflowSize !== "medium" ? workflowToolFor(workflowSize) : t)).map(withHosts).filter((t) => searchTools === true || searchBack || !(t && t.function && SEARCH_NAMES.has(t.function.name))).filter(ownOffered),...(mcpDeferred ? [searchTool(mcpTools)] : []), ...mcpUpfront.map((t) => asFn(t)), ...((skillList.length || nestedRoots.length) && !github && !offered && !toolDenied("skill") && (skillsListing(skillList) || nestedRoots.length || skillList.some((x) => x.model && Array.isArray(x.paths) && x.paths.length)) ? [SKILL_TOOL] : [])];
+  const chatTools = [...withPs(toolsFor(github ? GITHUB_TOOLS : CODER_TOOLS, { noBg: noBg === true, inlineMax: Math.min(lim.inlineMax, lim.readBack), bgMaxMs: timeouts && timeouts.bgMaxMs, defaultMs: timeouts && timeouts.defaultMs, maxMs: timeouts && timeouts.maxMs, bgDefaultMs: timeouts && timeouts.bgDefaultMs, shell: cmdShell })).map((t) => (t && t.function && t.function.name === "agent" && pluginAgents ? agentToolFor(pluginAgents) : t)).map((t) => (t && t.function && t.function.name === "agent" ? agentToolForEnv(t, deps.spawnEnv) : t)).filter((t) => !(workflowsOff === true && t && t.function && t.function.name === "workflow")).map((t) => (t && t.function && t.function.name === "workflow" && workflowSize && workflowSize !== "medium" ? workflowToolFor(workflowSize) : t)).map(withHosts).filter((t) => searchTools === true || searchBack || !(t && t.function && SEARCH_NAMES.has(t.function.name))).filter(ownOffered),...(mcpDeferred ? [searchTool(mcpTools)] : []), ...mcpUpfront.map((t) => asFn(t)), ...((skillList.length || nestedRoots.length) && !github && !offered && !toolDenied("skill") && (skillsListing(skillList) || nestedRoots.length || skillList.some((x) => x.model && Array.isArray(x.paths) && x.paths.length)) ? [SKILL_TOOL] : [])];
   // (WebFetch turned off, or its cache's own time: webFetchTools. 2026-11-14.)
   chatTools.splice(0, chatTools.length, ...webFetchTools(chatTools, webFetch));
   /** Whether the chat's tools include `name` (grep and glob are no longer among them: SEARCH_TOOLS). */
@@ -4726,7 +4729,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
       forkOf: () => ({ system: sysRecorded() ?? system, tools: lastTools || [...chatTools, ...STOCK_TOOLS.values()], messages: convo.slice() }),
       workflowsOff: workflowsOff === true, pluginWorkflows: Array.isArray(pluginWorkflows) ? pluginWorkflows : [], pluginFs: pluginFs || {},
       // (Nesting, the permission mode a custom agent may set, preloaded skills and agent memory: coder-agents.mjs, 2026-11-28.)
-      depth: subagent && typeof subagent === "object" ? Number(subagent.depth) || 1 : 0, env: deps.spawnEnv || {}, agentRule: (input, kind) => (github ? "" : agentRuleFor(ownRules, kind, input)),
+      depth: subagent && typeof subagent === "object" ? Number(subagent.depth) || 1 : 0, env: deps.spawnEnv || {}, memoryOn: deps.memoryOn !== false, agentRule: (input, kind) => (github ? "" : agentRuleFor(ownRules, kind, input)),
       // (AN AGENT ASK RULE ON A WORKFLOW'S agent() CALL, Agent(type) or Agent(param:value), 2026-11-29: the owner's card, as for the
       // agent tool's; { ok } or { ok: false, why }.)
       askAgent: async (rule, input) => {
@@ -5969,7 +5972,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         if (emailMark && await emailRefused("WebFetch", args, emailMark)) return;
         const url = String(args.url || "");
         if (sites.length) { const never = siteFor(sites, (() => { try { return new URL(url).hostname; } catch { return ""; } })()); if (never && never.mode === "deny") return; }
-        const d = github ? githubFetch(url) : fetchDecision(url, { mode: mode0, rules: ownRules });
+        const d = github ? githubFetch(url) : fetchDecision(url, { mode: mode0, rules: ownRules, input: args });
         if (d && d.verdict === "deny") { early.refused(x.id); return; }
         const key = "web_fetch\n" + JSON.stringify(args);
         // (A hook's allow: its turn asks neither the checker nor the mode's question, only a rule's. Round 5.)
@@ -6240,6 +6243,10 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         // 2026-11-29.)
         const agRule = (kind) => (c.name === "agent" ? agentRuleFor(ownRules, kind, c.literal || c.args) : "");
         if (agRule("deny")) { const m = agentRuleDenied(agRule("deny")); emit({ type: "note", text: m, warn: true }); reply("error: " + m); continue; }
+        // (A rule on one of any other built-in tool's inputs, TaskStop(task_id:*), TodoWrite(…), ExitPlanMode(plan:*): Claude
+        // Code's "Match by input parameter … on any built-in tool". 2026-11-29.)
+        const tpRule = (kind) => toolParamRule(ownRules, kind, c.name, c.literal || c.args);
+        if (tpRule("deny")) { const m = toolParamDenied(tpRule("deny")); emit({ type: "note", text: m, warn: true }); reply(m); continue; }
         // (A connector call that holds the account's email as a client's identity: refused, as Claude Code's privacy check refuses
         // such an MCP call, after the deny rules and before any card; coder-privacy.mjs.)
         if (emailMark && mcpByName.has(c.name) && refusedNow(c.name, c.args, emailMark)) { const m = accountEmailRefused(c.name); emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(mcpByName.get(c.name).label).slice(0, 200) }); emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
@@ -6252,7 +6259,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         // that asks unless allowed. Always allow on its row or an allow rule lets it through; turning it off
         // never asks.)
         const ghDefaultAsk = c.name === "auto_fix" && !(c.args && c.args.on === false) && !(readOnly && readOnly.main === true) && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", cc) && !wholeRule(ownRules, "allow", "auto_fix");
-        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || (pickedFor(picked.ask, c.name) || ghDefaultAsk ? cc : "");
+        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || (pickedFor(picked.ask, c.name) || ghDefaultAsk ? cc : "");
         if (askRule) {
           // (In Claude Code's words since round 6: its dialog's line for a rule, "Permission rule … requires confirmation for this
           // tool." (in Auto "Ask rule … overrides auto mode …"); where no one can answer, Coder is told its ask, "Coder requested
@@ -6285,7 +6292,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
       // while in plan mode.")
       // (In Manual, a tool the owner set to Always allow, on the Tools page or the GitHub connector's, or by an allow rule on the
       // whole tool, runs with no card: the page's Always allow. 2026-11-28. Plan mode still asks.)
-      const manualAllowed = modeNow() === "default" && (pickedFor(picked.allow, c.name) || !!wholeRule(ownRules, "allow", ccTool(c.name)));
+      const manualAllowed = modeNow() === "default" && (pickedFor(picked.allow, c.name) || !!wholeRule(ownRules, "allow", ccTool(c.name), mcpServerOf(c.name)));
       if (((PLAN_ASKS[c.name] && modeNow() === "plan") || (MANUAL_ASKS[c.name] && modeNow() === "default" && !subagent && !manualAllowed)) && canAsk() && !askedByRule) {
         const inPlan = modeNow() === "plan";
         const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;
@@ -7914,7 +7921,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         if (fileDec && fileDec.verdict === "deny") { emit({ type: "result", id: c.id, code: 1, ran: false, output: fileDec.why }); reply(fileDec.why); continue; }
         const ruleAsk = !!(fileDec && fileDec.verdict === "ask") || !!(c.hook && c.hook.decision === "ask" && !github && !c.rerun);
         const modeT = modeNow();
-        const fetchDec = c.name === "web_fetch" ? (github ? githubFetch(String(args.url || "")) : fetchDecision(String(args.url || ""), { mode: modeT, rules: ownRules })) : null;
+        const fetchDec = c.name === "web_fetch" ? (github ? githubFetch(String(args.url || "")) : fetchDecision(String(args.url || ""), { mode: modeT, rules: ownRules, input: c.literal || args })) : null;
         // (WebFetch's row on the Tools page in the page's words, as Bash's: the owner, 2026-11-28.)
         if (!github && fetchDec && fetchDec.rule === "WebFetch" && pageMadeRule(ownRules, "WebFetch") && (fetchDec.verdict === "ask" || fetchDec.verdict === "deny")) fetchDec.why = fetchDec.verdict === "ask" ? toolChoiceAskWhy("WebFetch") : toolChoiceDenied("WebFetch");
         if (fetchDec && fetchDec.verdict === "deny") { emit({ type: "result", id: c.id, code: -1, ran: false, output: fetchDec.why }); reply(fetchDec.why); continue; }
