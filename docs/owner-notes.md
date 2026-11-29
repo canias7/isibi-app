@@ -5,6 +5,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-29: Coder's words now name only Auto and Plan
+
+An approved plan says "Approved · Auto"; the connector Tool permissions text, the
+/permissions command and the help page no longer mention Accept edits. Gloopy keeps
+its own modes and wording.
+
 ## 2026-11-29: Sidebar items open as their own pages, each with its own address
 
 - What used to open as a pop-up over the chat now opens as a full page where the chat is, with the sidebar still there:
