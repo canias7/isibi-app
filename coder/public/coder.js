@@ -500,6 +500,210 @@
     await load();
   }
 
+  // CODER'S BROWSER, A FLOATING WINDOW IN THE CHAT (owner, 2026-11-30: "like a regular browser window"; Gloopy's live view
+  // pieces, .cd-web): opened by Browser in the chat's bar or Watch on a browser step. Small at the bottom right, above the
+  // message box, dragged by its title bar and kept inside the chat; ⤢ (or a double-click on the title bar) fills the chat
+  // area, and again restores; a phone opens it filled. It looks about twice a second only while open and the tab is
+  // visible; a sleeping machine is never woken for a look (Wake instead). Take over sends your clicks, scrolling, typing,
+  // keys, Back, Forward, Reload and an address to that browser; Coder's browser tools are refused until Hand back.
+  const BROWSER_LOOK_MS = 600;
+  const BROWSER_KEYS = ['Enter', 'Backspace', 'Delete', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'];
+  const BW_W = 440, BW_H = 330;
+  let BW = null;
+  const bwPhone = () => typeof window !== 'undefined' && window.innerWidth <= 640;
+  function closeBrowserWin() {
+    if (!BW) return;
+    const b = BW; BW = null;
+    b.closed = true; clearTimeout(b.timer);
+    if (b.el.isConnected) b.el.remove();
+    if (BB && S.root) drawBubble(S.root);
+  }
+  // THE BROWSER BUBBLE (owner, 2026-11-30): a round 🌐 button floating over the page, dragged anywhere (kept inside the
+  // window, its place not kept); a click, not a drag, opens or closes the browser window near it. Green dot: live.
+  // (Positions are never kept: a reload puts the button back, and a window opened again starts at its own place. Owner, 2026-11-30.)
+  const BB_SIZE = 52, BB_H = 72;
+  let BB = null;
+  function browserLive() {
+    if (BW && BW.state === 'on') return true;
+    if (!S.running) return false;
+    for (let i = S.events.length - 1; i >= 0; i--) { const e = S.events[i]; if (e.type === 'user') return false; if (e.type === 'bash') return e.tool === 'browser'; }
+    return false;
+  }
+  function drawBubble(root) {
+    const want = !GLOOPY && S.phase === 'chat' && S.project;
+    if (!want) { if (BB && BB.isConnected) BB.remove(); return; }
+    if (!BB) {
+      BB = document.createElement('button');
+      BB.type = 'button'; BB.className = 'cd-bb'; BB.setAttribute('aria-label', 'Coder’s browser');
+      BB.innerHTML = '<span class="cd-bb-c">' + SIDE_ICON.globe.replace('width="18" height="18"', 'width="26" height="26"').replace('stroke-width="2"', 'stroke-width="1.6"') + '<i class="cd-bb-dot"></i></span><span class="cd-bb-t">Browser</span>';
+      let at = null;
+      const keep = (p) => ({ x: Math.max(0, Math.min(window.innerWidth - BB_SIZE, p.x)), y: Math.max(0, Math.min(window.innerHeight - BB_H, p.y)) });
+      // (Its own place: the chat's right side near the top, just under its bar. Owner, 2026-11-30.)
+      const home = () => { const r = S.root.getBoundingClientRect(); return { x: r.right - BB_SIZE - 24, y: r.top + 96 }; };
+      const put = () => { const p = keep(at || home()); BB.style.left = p.x + 'px'; BB.style.top = p.y + 'px'; };
+      put();
+      window.addEventListener('resize', put);
+      let moved = false;
+      BB.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        const r = BB.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
+        moved = false;
+        const mv = (m) => { if (!moved && Math.abs(m.clientX - sx) + Math.abs(m.clientY - sy) < 5) return; moved = true; at = keep({ x: r.left + m.clientX - sx, y: r.top + m.clientY - sy }); put(); };
+        const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+        window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+      });
+      BB.addEventListener('click', () => {
+        if (moved) { moved = false; return; }
+        if (BW && S.project && BW.chat === S.project.id) closeBrowserWin(); else if (S.project) openBrowserWin(S.project.id, BB.getBoundingClientRect());
+        drawBubble(S.root);
+      });
+    }
+    BB.classList.toggle('is-live', browserLive());
+    BB.classList.toggle('is-open', !!BW);
+    BB.setAttribute('aria-pressed', BW ? 'true' : 'false');
+    if (!BB.isConnected || BB.parentNode !== root) root.append(BB);
+  }
+  function openBrowserWin(chatId, near) {
+    const chat = S.projects.find((x) => x.id === chatId) || (S.project && S.project.id === chatId ? S.project : null);
+    if (!chat || !S.root) return;
+    if (BW && BW.chat === chatId) { if (!BW.el.isConnected) S.root.append(BW.el); return; }
+    closeBrowserWin();
+    const B = BW = { chat: chatId, hash: '', shot: '', w: 1280, h: 800, control: false, state: '', url: '', title: '', working: false, busy: false, msg: '', big: bwPhone(), timer: 0, closed: false };
+    const path = '/projects/' + encodeURIComponent(chatId) + '/browser';
+    const el = B.el = document.createElement('div');
+    el.className = 'cd-bw' + (B.big ? ' is-big' : '');
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Coder’s browser');
+    S.root.append(el);
+    // (Where it was in this tab, else bottom right above the message box.)
+    const area = () => ({ w: S.root.clientWidth, h: S.root.clientHeight });
+    const fit = (x, y) => { const a = area(); return { x: Math.max(0, Math.min(a.w - BW_W, x)), y: Math.max(0, Math.min(a.h - BW_H, y)) }; };
+    let pos = null;
+    if (near) { const r = S.root.getBoundingClientRect(); pos = { x: near.left - r.left + near.width - BW_W, y: near.bottom - r.top + 8 }; if (pos.y + BW_H > r.height) pos.y = near.top - r.top - BW_H - 8; }
+    if (!pos) { const a = area(); pos = { x: a.w - BW_W - 20, y: a.h - BW_H - 130 }; }
+    const place = () => { if (B.big) { el.style.left = el.style.top = ''; return; } const p = fit(pos.x, pos.y); el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; };
+    const html = () => {
+      const live = B.state === 'on' && B.shot;
+      const tag = B.control ? ['is-you', 'You are driving'] : B.working ? ['is-work', 'Live'] : live ? ['is-work', 'Live'] : B.state === 'asleep' ? ['', 'Asleep'] : ['', 'Closed'];
+      const empty = B.state === 'asleep' ? 'This chat’s machine is asleep. Looking doesn’t wake it.'
+        : B.state === 'none' ? 'This chat’s machine has no browser.'
+        : B.state === 'closed' ? 'Coder hasn’t opened a browser in this chat yet.'
+        : B.state === 'error' ? 'Coder’s machine could not be reached.' : !live ? 'Opening…' : '';
+      return '<div class="cd-web cd-bw-web">' +
+        '<div class="cd-web-bar cd-bw-title"><span class="cd-bw-name">' + SIDE_ICON.globe + 'Browser</span><span class="cd-web-st ' + tag[0] + '"><i></i>' + tag[1] + '</span><span class="cd-web-addr"></span>' +
+          (B.state === 'asleep' ? '<button type="button" class="cd-web-mini" data-br="wake">Wake</button>' : '') +
+          '<button type="button" class="cd-web-mini cd-br-take" data-br="take"' + (live || B.control ? '' : ' disabled') + '>' + (B.control ? 'Hand back' : 'Take over') + '</button>' +
+          '<button type="button" class="cd-web-x cd-bw-size" data-br="size" aria-label="' + (B.big ? 'Restore' : 'Expand') + '" title="' + (B.big ? 'Restore' : 'Expand') + '">⤢</button>' +
+          '<button type="button" class="cd-web-x" data-br="close" aria-label="Close the browser">✕</button></div>' +
+        '<div class="cd-web-tools cd-web-nav"><button type="button" data-br="back"' + (B.control ? '' : ' disabled') + ' aria-label="Back">‹</button><button type="button" data-br="forward"' + (B.control ? '' : ' disabled') + ' aria-label="Forward">›</button><button type="button" data-br="reload"' + (B.control ? '' : ' disabled') + ' aria-label="Reload">↻</button>' +
+          '<input class="cd-web-in cd-br-url" type="text" inputmode="url" aria-label="Address" autocomplete="off" autocapitalize="off" spellcheck="false"' + (B.control ? '' : ' readonly') + ' placeholder="No page yet"></div>' +
+        '<div class="cd-web-screen' + (B.control ? ' is-you' : '') + '"' + (B.control ? ' tabindex="0" aria-label="Coder’s browser: click to use it, type to type into it"' : '') + '>' +
+          (empty ? '<p class="cd-web-empty">' + esc(empty) + '</p>' : '<span class="cd-web-pic"><img class="cd-br-shot" src="data:image/jpeg;base64,' + B.shot + '" alt="Coder’s browser" draggable="false"></span>') + '</div>' +
+        (B.msg ? '<div class="cd-web-foot"><p class="cd-web-err">' + esc(B.msg) + '</p></div>' : '') +
+      '</div>';
+    };
+    const paint = () => {
+      if (B.closed) return;
+      const a = document.activeElement, keep = a && el.contains(a) ? (a.classList.contains('cd-br-url') ? '.cd-br-url' : a.classList.contains('cd-web-screen') ? '.cd-web-screen' : '') : '';
+      const u0 = el.querySelector('.cd-br-url'), typing = u0 && keep === '.cd-br-url' ? u0.value : null;
+      el.className = 'cd-bw' + (B.big ? ' is-big' : '') + (B.control ? ' is-you' : '');
+      el.innerHTML = html();
+      const u = el.querySelector('.cd-br-url'); u.value = typing !== null ? typing : B.url;
+      if (keep) { const k = el.querySelector(keep); if (k) k.focus(); }
+      place();
+    };
+    const sig = () => [B.state, B.control, B.working, B.url, B.msg, B.big].join('|');
+    let drawn = '';
+    const got = (d) => {
+      if (!d) { if (!B.state) B.state = 'error'; }
+      else {
+        if (typeof d.control === 'boolean') B.control = d.control;
+        if (typeof d.working === 'boolean') B.working = d.working;
+        if (d.asleep) B.state = 'asleep';
+        else if (d.none) B.state = 'none';
+        else if (d.closed) B.state = 'closed';
+        else if (d.shot || d.same) {
+          B.state = 'on';
+          if (typeof d.url === 'string') B.url = d.url;
+          if (typeof d.title === 'string') B.title = d.title;
+          if (d.shot) { B.shot = d.shot; B.hash = d.hash || ''; B.w = Number(d.w) || B.w; B.h = Number(d.h) || B.h; }
+        }
+      }
+      if (BB) BB.classList.toggle('is-live', browserLive());
+      const s = sig(), img = el.querySelector('.cd-br-shot');
+      if (s === drawn && img && B.shot) { if (img.getAttribute('src').slice(23) !== B.shot) img.src = 'data:image/jpeg;base64,' + B.shot; return; }
+      drawn = s; paint();
+    };
+    const send = async (x) => {
+      B.msg = '';
+      const r = await call(path, { method: 'POST', body: JSON.stringify(x) });
+      if (B.closed) return r;
+      if (r.status !== 200) B.msg = (r.data && r.data.error) || 'That did not reach the browser.';
+      const d = r.data || {};
+      if (typeof d.control === 'boolean') B.control = d.control;
+      got(d.shot || d.closed || d.none || d.same || d.asleep ? d : B.state ? {} : null);
+      return r;
+    };
+    const input = (i) => { if (B.control) send({ input: i }); };
+    const look = async () => {
+      if (B.closed) return;
+      if (document.visibilityState === 'visible' && !B.busy) {
+        B.busy = true;
+        const r = await call(path + (B.hash ? '?since=' + encodeURIComponent(B.hash) : '')).catch(() => null);
+        B.busy = false;
+        if (B.closed) return;
+        got(r && r.status === 200 ? r.data : null);
+      }
+      B.timer = setTimeout(look, B.state === 'asleep' || B.state === 'none' ? 4000 : BROWSER_LOOK_MS);
+    };
+    const size = () => { B.big = !B.big; paint(); };
+    el.addEventListener('click', async (e) => {
+      const b = e.target.closest('button');
+      const k = b && b.dataset.br;
+      if (k === 'close') return closeBrowserWin();
+      if (k === 'size') return size();
+      if (k === 'take') { b.disabled = true; const r = await send({ take: !B.control }); if (r.status === 200 && B.control) { const sc = el.querySelector('.cd-web-screen'); if (sc) sc.focus(); } return; }
+      if (k === 'wake') { b.disabled = true; b.textContent = 'Waking…'; send({ wake: true }); return; }
+      if (k === 'back' || k === 'forward' || k === 'reload') return input({ kind: k });
+      // (Where you clicked on the picture, in the browser's own pixels.)
+      const img = e.target.closest('.cd-br-shot');
+      if (img && B.control) {
+        const r = img.getBoundingClientRect();
+        img.closest('.cd-web-screen').focus();
+        input({ kind: 'click', x: Math.round((e.clientX - r.left) / r.width * B.w), y: Math.round((e.clientY - r.top) / r.height * B.h) });
+      }
+    });
+    el.addEventListener('dblclick', (e) => { if (e.target.closest('.cd-bw-title') && !e.target.closest('button')) size(); });
+    // DRAGGED BY ITS TITLE BAR, inside the chat area.
+    el.addEventListener('pointerdown', (e) => {
+      const bar = e.target.closest('.cd-bw-title');
+      if (!bar || e.target.closest('button') || B.big || e.button !== 0) return;
+      e.preventDefault();
+      const sx = e.clientX, sy = e.clientY, p0 = fit(pos.x, pos.y);
+      const mv = (m) => { pos = fit(p0.x + m.clientX - sx, p0.y + m.clientY - sy); place(); };
+      const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+    });
+    let wheel = 0, wheelT = 0;
+    el.addEventListener('wheel', (e) => { if (!B.control || !e.target.closest('.cd-web-screen')) return; e.preventDefault(); wheel += e.deltaY; if (!wheelT) wheelT = setTimeout(() => { const dy = Math.max(-3000, Math.min(3000, Math.round(wheel))); wheel = 0; wheelT = 0; if (dy) input({ kind: 'scroll', dy }); }, 120); }, { passive: false });
+    let typed = '', typeT = 0;
+    const flush = () => { clearTimeout(typeT); typeT = 0; if (typed) { const t = typed; typed = ''; input({ kind: 'type', text: t }); } };
+    el.addEventListener('keydown', (e) => {
+      if (e.target.classList.contains('cd-br-url')) {
+        if (e.key !== 'Enter' || !B.control) return;
+        e.preventDefault();
+        let u = e.target.value.trim(); if (!u) return;
+        if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u;
+        e.target.blur(); B.url = u; input({ kind: 'open', url: u });
+        return;
+      }
+      if (!B.control || !e.target.closest('.cd-web-screen') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key.length === 1) { e.preventDefault(); typed += e.key; clearTimeout(typeT); typeT = setTimeout(flush, 250); return; }
+      if (BROWSER_KEYS.includes(e.key)) { e.preventDefault(); flush(); input({ kind: 'key', key: e.key }); }
+    });
+    paint();
+    look();
+  }
+
   // CODE REVIEW ON OR OFF FOR A REPOSITORY, and its level (owner item 11).
   async function saveReview(repo, change) {
     const cur = (S.reviews || {})[repo] || { runs: 'off', level: 'standard' };
@@ -2863,6 +3067,8 @@
         stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" title="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + esc(what.split('\n')[0]) + '</code>')) +
         changeCounts(r) + tail +
       '</button>' +
+      // (WATCH, on a step of Coder's own browser: opens its floating window. The owner, 2026-11-30.)
+      (!GLOOPY && e.tool === 'browser' ? '<button type="button" class="cd-bgmove cd-bw-watch" data-bw-watch="1">Watch</button>' : '') +
       // A COMMAND STILL RUNNING: how long it has run and its timeout (Claude Code 2.1.23), its last lines (1.0.48), and a way to
       // move it to the background (Claude Code's Ctrl+B): Coder goes on, and is told when it ends.
       (state === 'run' && !e.tool && S.running ? '<div class="cd-run-info">' + esc(runWords(e)) + '</div>' + (S.progress && Array.isArray(S.progress.lines) && S.progress.lines.length ? '<pre class="cd-progress">' + esc(noColor(S.progress.lines.join('\n'))) + '</pre>' : '') + (e.noBg ? '' : '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends">Run in background</button>') : '') +
@@ -4338,6 +4544,7 @@
 
   // THE SIDEBAR: New chat, Repositories, and Recents (the chats).
   const SIDE_ICON = {
+    globe: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
     plus: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     search: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>',
     plugins: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>',
@@ -6180,6 +6387,9 @@
     const pageFocus = PAGE.cur && PAGE.cur.page.contains(document.activeElement) ? document.activeElement : null, pageTop = PAGE.cur ? PAGE.cur.page.scrollTop : 0;
     root.innerHTML = '<div class="cd' + (rp ? ' rp-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>';
     // (An open page stays over the chat when the chat is drawn again under it.)
+    if (BW && (GLOOPY || S.phase !== 'chat' || !S.project || S.project.id !== BW.chat)) closeBrowserWin();
+    else if (BW && !BW.el.isConnected) root.append(BW.el);
+    drawBubble(root);
     if (PAGE.cur && PAGE.cur.where === root && !PAGE.cur.page.isConnected) { root.append(PAGE.cur.page); PAGE.cur.page.scrollTop = pageTop; if (pageFocus) try { pageFocus.focus({ preventScroll: true }); } catch (e) {} }
     if (!GLOOPY && !S.metaTimer) S.metaTimer = setInterval(metaTick, 1000);
     drawSide();
@@ -6945,6 +7155,7 @@
     on('[data-btw-copy]', 'click', () => { try { navigator.clipboard.writeText(String((S.btw && S.btw.a) || '')); } catch { /* no clipboard */ } });
     on('.cd-mention-i', 'mousedown', (e) => { e.preventDefault(); if (e.currentTarget.dataset.slash) return; const f = e.currentTarget.dataset.file; return S.mention && S.mention.shell ? pickShellPath(f) : pickMention(f); });
     on('#cdPush', 'click', () => pushBranch());
+    on('[data-bw-watch]', 'click', (e) => { e.stopPropagation(); if (S.project) openBrowserWin(S.project.id, BB && BB.isConnected ? BB.getBoundingClientRect() : null); draw(); });
     on('#cdChanges', 'click', () => { S.showChanges = !S.showChanges; if (S.showChanges) loadChanges(); draw(); });
     on('#cdCompare', 'change', (e) => { const v = e.currentTarget.value; S.compareAgainst = v === ((S.project && S.project.base) || 'main') ? '' : v; loadChanges(); });
     // (The pick keeps its other parts, the mode new chats start in too: before, changing the model dropped it, and the

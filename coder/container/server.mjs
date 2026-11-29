@@ -5116,6 +5116,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   // Take over): only while no Gloopy turn runs; Gloopy's browser steps are refused meanwhile, and the owner's next message
   // hands it back (Grok Bot: "tell the Bot to continue").
   let ownerControl = null;
+  // THE OWNER HAS TAKEN OVER CODER'S OWN BROWSER (owner, 2026-11-30: the Browser page): Coder's browser tools are refused
+  // until they hand it back; then its next browser tool result says the owner changed the page.
+  let coderControl = null, coderHandedBack = false;
   const notWhileOwner = () => { if (ownerControl) throw new Error("the owner has taken over your browser: wait for their next message before you use it"); };
   // THROUGH THE OWNER'S OWN COMPUTER (the owner, 2026-11-11: "Yes do that"; Grok Bot's "Route traffic through this
   // computer"): the link from their Go Farther desktop app (a WebSocket that comes through Coder's Worker, with this
@@ -6480,7 +6483,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           lane: (k) => ({ act: (a) => browserHub().act(a, k), describe: (ref) => browserHub().describe(ref, k) }),
           closeLanes: async () => ((await browserHub().running().catch(() => false)) ? browserHub().closeLanes() : null) } } : {}),
         // CODER'S OWN BROWSER (2026-11-23; Claude in Chrome's tools, coder-chrome.mjs): a second hub, never Gloopy's.
-        ...(!gloopy && hasBrowser ? { chrome: coderBrowserHub() } : {}),
+        ...(!gloopy && hasBrowser ? { chrome: coderBrowserHub(), chromeTaken: () => !!coderControl, chromeHandedBack: () => { const v = coderHandedBack; coderHandedBack = false; return v; } } : {}),
       };
       // (Kept for the chat's SessionEnd hooks, run when this machine stops: sessionEnd.)
       t.turnDeps = turnDeps; t.hooksLast = turnHooks; t.home0 = home0; t.fileEdits = repoSet.defaultMode === "acceptEdits";
@@ -6897,6 +6900,37 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           const line = (k) => ((new RegExp("^" + k + ": (.*)$", "m").exec(r.text) || [])[1] || "").slice(0, 500);
           return send(200, { done: true, did: line("Did"), title: line("Page"), url: line("Address") });
         } catch (e) { return send(200, { done: false, why: String((e && e.message) || e).slice(0, 300) }); }
+      }
+      // THE BROWSER PAGE (owner, 2026-11-30): the owner's live view of CODER'S OWN browser in this chat, and taking it over.
+      // A look never starts the browser; the owner's input only while they have it.
+      if (url.pathname.startsWith("/browser/")) {
+        if (env.CODER_IMAGE !== "full") return send(200, { none: true });
+        const hubC = coderBrowserHub();
+        const on = await hubC.running().catch(() => false);
+        if (url.pathname === "/browser/screen" && req.method === "GET") {
+          if (!on) return send(200, { closed: true, control: !!coderControl });
+          try { return send(200, { ...(await hubC.screen({ since: url.searchParams.get("since") || "" })), control: !!coderControl, working: !!(t && t.running) }); }
+          catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 300), control: !!coderControl }); }
+        }
+        if (url.pathname === "/browser/control" && req.method === "POST") {
+          if (body.take !== true) {
+            const had = !!coderControl;
+            coderControl = null;
+            if (had) coderHandedBack = true;
+            return send(200, { control: false, had });
+          }
+          if (!on) return send(409, { error: "Coder hasn't opened a browser in this chat yet." });
+          coderControl = { since: Date.now() };
+          try { return send(200, { ...(await hubC.screen({})), control: true }); }
+          catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 300), control: true }); }
+        }
+        if (url.pathname === "/browser/input" && req.method === "POST") {
+          if (!coderControl) return send(409, { error: "Take over first." });
+          if (!on) return send(409, { error: "The browser is closed." });
+          try { return send(200, { ...(await hubC.input(body)), control: true }); }
+          catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 700), control: true }); }
+        }
+        return send(404, { error: "no such browser route" });
       }
       // THE OWNER'S LIVE VIEW OF GLOOPY'S BROWSER, and the owner taking over (2026-11-09): only on a machine with a browser
       // (the full image); a look never starts the browser; the owner's clicks and typing only while they have control and
