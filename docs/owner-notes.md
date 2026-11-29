@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Every page has its own link
+
+- Each page Coder makes now has its own address, like gofarther.dev/page/ followed by 22 random letters (impossible to guess). It opens full screen in its own browser tab, with no chat around it: just a thin bar with the page's title, Public or Private, and a Copy link button.
+- Private pages open only for you, signed in. Anyone else, or a link that doesn't exist, sees "This page is private or does not exist." Public pages open for anyone with the link.
+- Safety: the page itself runs in a locked box (a sandboxed frame), never as gofarther.dev, so its code can't read your sign-in or anything else of the site's. Opening the page's inner address directly is locked the same way.
+- In Pages and on page cards in the chat: a new "Copy link" button, and Open now opens the page's link in a new tab. Older pages get their link the first time they are listed or opened.
+- Screenshots: docs/screens/page-links-1130-*.png. Tests: coder/test/page-links-1130.test.mjs.
+
 ## 2026-11-30: Tools page shows each tool's size (temporary)
 
 - Under each tool on the Tools page: how many characters of instructions Coder sends Grok for it, and how big its input definition is. The owner asked for this for now, to take off later: set SHOW_TOOL_SIZES to false in coder/src/coder-routes.mjs. Only accounts on the allowed list can open Coder at all right now, so only you and the test accounts see it. PowerShell shows no count (its definition is only built when it is turned on).

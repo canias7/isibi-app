@@ -149,7 +149,7 @@ test("CR6 the Worker side: an artifact is kept in its own folder (Gloopy's pages
   const one = await ART.artifactNow(KEY, b, "u1", meta, { html: "<p>1</p>", title: "Board" });
   assert.equal(one.ok, true);
   assert.match(one.id, PG.PAGE_ID);
-  assert.ok([...b.m.keys()].every((k) => k.startsWith("coder/u1/artifacts/")), "its own folder");
+  assert.ok([...b.m.keys()].every((k) => k.startsWith("coder/u1/artifacts/") || /^coder\/page-links\/[A-Za-z0-9]{22}\.json$/.test(k)), "its own folder (and its link's index, 2026-11-30)");
   assert.deepEqual(await PG.readPages(b, "u1"), [], "Gloopy's list untouched");
   const two = await ART.artifactNow(KEY, b, "u1", meta, { html: "<p>2</p>", title: "Board", id: one.id, public: true });
   assert.equal(two.version, 2);

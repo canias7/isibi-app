@@ -367,7 +367,7 @@ async function artifactCall(c, h, args, done) {
     const r = await ask(deps, { action: "artifact", op: action === "read" ? "read" : "get", id });
     if (!r.ok) return done(1, answerText(r));
     if (h.seen && r.version) h.seen.set(id, r.version);
-    if (action === "open") { emit({ type: "page", id, title: r.title, version: r.version, artifact: true, ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}) }); return done(0, "Showed the owner the artifact “" + r.title + "” (" + id + ", version " + r.version + ") as a card in the chat.", { label: "Opened “" + String(r.title).slice(0, 60) + "”" }); }
+    if (action === "open") { emit({ type: "page", id, title: r.title, version: r.version, artifact: true, ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}), ...(r.pageLink ? { pageLink: r.pageLink } : {}) }); return done(0, "Showed the owner the artifact “" + r.title + "” (" + id + ", version " + r.version + ") as a card in the chat.", { label: "Opened “" + String(r.title).slice(0, 60) + "”" }); }
     return done(0, "Artifact “" + r.title + "” (url " + id + ", version " + r.version + "; writer: the owner). Versions: " + JSON.stringify(r.versions || []) + "\n" + (r.cut ? "(The page is cut at " + r.html.length + " of " + r.cut + " characters.)\n" : "") + r.html, { label: "Read “" + String(r.title).slice(0, 60) + "”" });
   }
   if (action === "delete") {
@@ -434,7 +434,7 @@ async function artifactCall(c, h, args, done) {
   if (!r.ok) return done(1, answerText(r));
   if (h.approved) h.approved.add(r.id);
   if (h.seen) h.seen.set(r.id, r.version);
-  emit({ type: "page", id: r.id, title, version: r.version, artifact: true, ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}) });
+  emit({ type: "page", id: r.id, title, version: r.version, artifact: true, ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}), ...(r.pageLink ? { pageLink: r.pageLink } : {}) });
   const facts = { url: r.url || r.id, path: r.path || r.id, title, version: r.version, contract: r.contract || ARTIFACT_RUNTIME, capabilities: r.capabilities || {}, warnings: Array.isArray(r.warnings) ? r.warnings : [], updated: r.updated === true, liveSubscription: false };
   // (Its PostToolUse hooks get this object, as Claude Code's tool_response, not the text: h.facts. 2026-11-24.)
   if (typeof h.facts === "function") h.facts(facts);

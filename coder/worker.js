@@ -4,7 +4,8 @@ import { Container, getContainer } from "@cloudflare/containers";
 import { handleCoder } from "./src/coder-routes.mjs";
 import { authUser } from "./src/coder-auth.mjs";
 import { corsHeaders } from "./src/coder-cors.mjs";
-import { servePage } from "./src/coder-page.mjs";
+import { servePage, servePageWrapper, pageNotThere, PAGE_LINK_PATH, PAGE_CONTENT_PATH } from "./src/coder-page.mjs";
+import { servePageContent } from "./src/coder-artifacts.mjs";
 import { handleSignin } from "./src/coder-signin.mjs";
 import { handleEgress, EGRESS_PATH } from "./src/coder-egress.mjs";
 import { handleLive, LIVE_PATH, handleLivePic, LIVE_PIC_PATH } from "./src/coder-live.mjs";
@@ -147,6 +148,12 @@ export default {
       if (res && res.status === 101) return res;
     } else if (url.pathname === "/health") {
       res = Response.json({ ok: true, service: "coder", on: env.CODER_ON === "on" });
+    } else if (url.pathname.startsWith("/page/") && (request.method === "GET" || request.method === "HEAD")) {
+      // A PAGE'S OWN LINK (owner, 2026-11-30): the wrapper at /page/<link>, the page itself (sandboxed) at /page/<link>/content.
+      const content = PAGE_CONTENT_PATH.exec(url.pathname);
+      if (content && env.CODER_ON === "on" && env.CODER_BUCKET) res = await servePageContent(env, env.CODER_BUCKET, content[1], url);
+      else if (!content && PAGE_LINK_PATH.test(url.pathname)) res = servePageWrapper();
+      else res = pageNotThere();
     } else if (env.ASSETS && (request.method === "GET" || request.method === "HEAD")) {
       // THE APP ITSELF (2026-11-05: gofarther.dev is now only Coder): the page,
       // its scripts and styles, from public/. Any other path gets the page.

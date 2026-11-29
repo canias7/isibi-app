@@ -1788,6 +1788,8 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-list-btn { flex: none; font: 13px Inter, system-ui, sans-serif; color: #0d1b2a; background: #fff; border: 1px solid #ddd8d0; border-radius: 9px; padding: 6px 12px; cursor: pointer; }
 #gfApp .cd-list-btn:hover { background: #f5f3ef; }
 #gfApp .cd-list-btn.is-del { color: #b42318; }
+#gfApp a.cd-list-btn { text-decoration: none; display: inline-flex; align-items: center; }
 #gfApp .cd-list-none { margin: 18px 0 0; font-size: 14px; color: #6b6a68; }
 #gfApp .cd-list-err { margin: 10px 0 0; font-size: 13px; color: #b42318; }
 @media (max-width: 560px) { #gfApp .cd-list-row { flex-wrap: wrap; } #gfApp .cd-list-main { flex-basis: calc(100% - 40px); } }
+#gfApp a.cd-pagecard-open { text-decoration: none; }

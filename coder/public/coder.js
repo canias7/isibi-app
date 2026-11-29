@@ -445,9 +445,12 @@
       if (!body.isConnected) return;
       body.innerHTML = '<p class="cd-sure-text">The pages Coder published for you from your chats. Private ones open only for you.</p>' + (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') +
         (pages.length ? '<div class="cd-list">' + pages.map((p) => '<div class="cd-list-row" data-pg="' + esc(p.id) + '"><span class="cd-list-ic">' + ICON.page + '</span><span class="cd-list-main"><b>' + esc(p.title) + '</b><span>' + (p.public ? '<em class="cd-list-tag is-pub">Public</em>' : '<em class="cd-list-tag">Private</em>') + ' Updated ' + esc(agoOf(p.updated || p.at)) + '</span></span>' +
-          '<button type="button" class="cd-list-btn" data-pg-open="' + esc(p.id) + '">Open</button><button type="button" class="cd-list-btn is-del" data-pg-del="' + esc(p.id) + '">Delete</button></div>').join('') + '</div>'
+          // (Each page's own link, 2026-11-30: Open goes to it in a new tab, full screen; Copy link copies it.)
+          (pageLinkOk(p.link) ? '<button type="button" class="cd-list-btn" data-pg-copy="' + esc(p.link) + '">Copy link</button><a class="cd-list-btn" href="' + esc(p.link) + '" target="_blank" rel="noopener">Open</a>' : '<button type="button" class="cd-list-btn" data-pg-open="' + esc(p.id) + '">Open</button>') +
+          '<button type="button" class="cd-list-btn is-del" data-pg-del="' + esc(p.id) + '">Delete</button></div>').join('') + '</div>'
           : '<p class="cd-list-none">No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”.</p>');
       body.querySelectorAll('[data-pg-open]').forEach((b) => b.addEventListener('click', () => openPage(b.dataset.pgOpen, true)));
+      body.querySelectorAll('[data-pg-copy]').forEach((b) => b.addEventListener('click', () => copyPageLink(b, b.dataset.pgCopy)));
       body.querySelectorAll('[data-pg-del]').forEach((b) => b.addEventListener('click', async () => {
         const p = pages.find((x) => x.id === b.dataset.pgDel);
         if (!p || !(await askSure('Delete “' + p.title + '”?', 'The page is deleted for good, and its links stop working for everyone.', 'Delete'))) return;
@@ -3530,8 +3533,14 @@
         const kind = 'Page';
         const later = S.events.slice(i + 1).some((x) => x.type === 'page' && x.id === e.id);
         const sub = later ? 'Updated below' : (Number(e.version) > 1 ? 'Updated' + (e.note ? ': ' + e.note : '') : kind) + (e.public ? ' · Public' : e.artifact ? ' · Private' : '');
-        const pubLink = !later && e.link && /^https:\/\//.test(String(e.link)) ? '<a class="cd-card-no cd-pagecard-open" href="' + esc(e.link) + '" target="_blank" rel="noopener noreferrer">Public link</a>' : '';
-        out.push('<div class="cd-pagecard"><span class="cd-pagecard-ic">' + ICON.page + '</span><span class="cd-pagecard-txt"><b>' + esc(e.title || kind) + '</b><span>' + esc(sub) + '</span></span>' + pubLink + '<button type="button" class="cd-card-yes cd-pagecard-open" data-page-open="' + esc(e.id) + '">Open</button></div>');
+        // (Each page's own link, 2026-11-30: a Coder page opens in a new tab, full screen, and Copy link copies its link. A card
+        // from before then has no link with it: its buttons ask for it first.)
+        const own = e.artifact ? (pageLinkOk(e.pageLink) ? e.pageLink : '') : '';
+        const pubLink = !later && !e.artifact && e.link && /^https:\/\//.test(String(e.link)) ? '<a class="cd-card-no cd-pagecard-open" href="' + esc(e.link) + '" target="_blank" rel="noopener noreferrer">Public link</a>' : '';
+        const btns = !e.artifact ? '<button type="button" class="cd-card-yes cd-pagecard-open" data-page-open="' + esc(e.id) + '">Open</button>'
+          : own ? '<button type="button" class="cd-card-no cd-pagecard-open" data-page-copy="' + esc(own) + '">Copy link</button><a class="cd-card-yes cd-pagecard-open" href="' + esc(own) + '" target="_blank" rel="noopener">Open</a>'
+          : '<button type="button" class="cd-card-no cd-pagecard-open" data-page-copyid="' + esc(e.id) + '">Copy link</button><button type="button" class="cd-card-yes cd-pagecard-open" data-page-tab="' + esc(e.id) + '">Open</button>';
+        out.push('<div class="cd-pagecard"><span class="cd-pagecard-ic">' + ICON.page + '</span><span class="cd-pagecard-txt"><b>' + esc(e.title || kind) + '</b><span>' + esc(sub) + '</span></span>' + pubLink + btns + '</div>');
       }
       else if (e.type === 'handoff') {
         // A STEP ONLY YOU CAN DO, IN GLOOPY'S BROWSER (2026-11-09; Grok Bot hands you the computer, dots' browser handoff):
@@ -3886,6 +3895,25 @@
         const a = document.createElement('a'); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove();
       };
     };
+  }
+  // EACH PAGE ITS OWN LINK (owner, 2026-11-30): gofarther.dev/page/<link>, opened in a new tab; Copy link copies it.
+  const pageLinkOk = (u) => /^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/.test(String(u || ''));
+  async function pageLinkOf(id) {
+    const r = await call('/pages', { method: 'POST', body: JSON.stringify({ link: id }) });
+    if (r.status !== 200 || !r.data || !pageLinkOk(r.data.link)) { S.error = (r.data && r.data.error) || 'The page’s link could not be made.'; draw(); return ''; }
+    return r.data.link;
+  }
+  function copyPageLink(btn, url) {
+    const said = (t) => { btn.textContent = t; setTimeout(() => { if (btn.isConnected) btn.textContent = 'Copy link'; }, 1800); };
+    const fallback = () => {
+      const t = document.createElement('textarea');
+      t.value = url; t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      t.remove(); said(ok ? 'Copied' : 'Could not copy');
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(() => said('Copied'), fallback);
+    else fallback();
   }
   async function openPage(id, own) {
     // (From the Pages page, `own`: the owner's own /pages route, which answers the same with no chat open.)
@@ -6550,6 +6578,15 @@
     });
     on('[data-ho-resume]', 'click', () => { if (S.web) { S.web.paused = false; S.web.touched = Date.now(); webTick(); draw(); } });
     on('[data-page-open]', 'click', (e) => openPage(e.currentTarget.dataset.pageOpen));
+    on('[data-page-copy]', 'click', (e) => copyPageLink(e.currentTarget, e.currentTarget.dataset.pageCopy));
+    on('[data-page-copyid]', 'click', async (e) => { const b = e.currentTarget; const u = await pageLinkOf(b.dataset.pageCopyid); if (u) copyPageLink(b, u); });
+    on('[data-page-tab]', 'click', async (e) => {
+      // (The tab is opened at once, while the click still counts, then sent to the page's link.)
+      const w = window.open('', '_blank');
+      const u = await pageLinkOf(e.currentTarget.dataset.pageTab);
+      if (!u) { if (w) w.close(); return; }
+      if (w) { w.opener = null; w.location.href = u; } else window.open(u, '_blank', 'noopener');
+    });
     on('[data-handoff-skip]', 'click', (e) => {
       if (!S.project) return;
       e.currentTarget.disabled = true;

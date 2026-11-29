@@ -32,6 +32,44 @@ export function withPageHeaders(res) {
 export const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/repositories", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks"];
 export const isAppPath = (p) => { const x = String(p || "").replace(/\/+$/, "") || "/"; return x === "/" || x === "/gloopy" || APP_PATHS.includes(x) || APP_PATHS.some((a) => x === "/gloopy" + a); };
 
+/**
+ * A PAGE'S OWN LINK (owner, 2026-11-30): gofarther.dev/page/<link> opens one of Coder's pages full screen in its own tab, with
+ * no chat around it. This is only the thin wrapper (a title bar and Copy link) with the app's own rules; its script
+ * (public/page-view.js) asks what the link shows, with the sign-in when this browser has one, and loads the page itself into
+ * a sandboxed frame (no allow-same-origin) from /page/<link>/content, so the page never runs as gofarther.dev.
+ */
+export const PAGE_LINK_PATH = /^\/page\/([A-Za-z0-9]{22})\/?$/;
+export const PAGE_CONTENT_PATH = /^\/page\/([A-Za-z0-9]{22})\/content$/;
+export const PAGE_FRAME_SANDBOX = "allow-scripts allow-forms allow-popups allow-modals allow-downloads";
+export function pageWrapperHtml() {
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">' +
+    '<title>Page · Go Farther</title><link rel="icon" href="/icons/icon-192.png">' +
+    '<style>:root{--bg:#fff;--bar:#f7f7f5;--line:#e6e6e3;--ink:#1f1f1e;--soft:#6b6b68;--btn:#fff}' +
+    '@media (prefers-color-scheme:dark){:root{--bg:#1f1f1e;--bar:#262624;--line:#3a3a37;--ink:#f1f0ec;--soft:#a5a49f;--btn:#30302e}}' +
+    'html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}' +
+    'body{display:flex;flex-direction:column}' +
+    '.pv-bar{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--bar);border-bottom:1px solid var(--line);min-height:28px}' +
+    '.pv-home{color:var(--ink);text-decoration:none;font-weight:700;white-space:nowrap}' +
+    '.pv-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}' +
+    '.pv-tag{font-size:12px;color:var(--soft);border:1px solid var(--line);border-radius:999px;padding:1px 8px}' +
+    '.pv-copy{font:inherit;color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer}' +
+    '.pv-copy:hover{border-color:var(--soft)}' +
+    '.pv-frame{flex:1;width:100%;border:0;background:#fff}' +
+    '.pv-none{margin:18vh auto 0;max-width:420px;padding:0 16px;text-align:center;color:var(--soft);font-size:16px}' +
+    '</style></head><body>' +
+    '<header class="pv-bar"><a class="pv-home" href="/">Go Farther</a><span class="pv-t" id="pvTitle"></span><span class="pv-tag" id="pvTag" hidden></span>' +
+    '<button type="button" class="pv-copy" id="pvCopy" hidden>Copy link</button></header>' +
+    '<main id="pvMain" style="flex:1;display:flex;flex-direction:column"></main>' +
+    '<script src="/auth.js"></script><script src="/page-view.js"></script></body></html>';
+}
+/** The plain answer for a link that is not one, or not yours. */
+export function pageNotThere() {
+  return withPageHeaders(new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Page · Go Farther</title></head><body style="font:16px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;text-align:center;margin-top:18vh;color:#6b6b68">This page is private or does not exist.</body></html>', { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }));
+}
+export function servePageWrapper() {
+  return withPageHeaders(new Response(pageWrapperHtml(), { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }));
+}
+
 /** The page or one of its files, with the safety headers. */
 export async function servePage(request, env) {
   const path = new URL(request.url).pathname;

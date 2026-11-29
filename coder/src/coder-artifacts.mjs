@@ -11,7 +11,7 @@
  * here for Coder's chats), from its own short-lived signed address, sandboxed as Gloopy's pages are; a public link opens it
  * for anyone while it is marked public.
  */
-import { readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, PAGES_MAX, ARTIFACT_CAPABILITIES, dbChange, dropDb } from "./gloopy-pages.mjs";
+import { readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, PAGES_MAX, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, dbChange, dropDb } from "./gloopy-pages.mjs";
 
 export const ARTIFACTS_NS = "artifacts";
 /** How many versions' records an artifact keeps (number, when, label, size), and how much of a page a read answers. */
@@ -35,6 +35,89 @@ export function capabilitiesProblem(caps) {
 const enc = new TextEncoder();
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const words = (t, max) => String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, max);
+
+// ── EACH PAGE ITS OWN LINK (owner, 2026-11-30): gofarther.dev/page/<link>, a random 22-letter id (base62, about 131 bits,
+// unguessable) kept with the page, opened full screen in its own tab. The artifact's own id (p + 10 letters) is too short to
+// be a secret, so the link is its own. An index (coder/page-links/<link>.json -> { uid, id }) finds whose page a link is. ──
+export const LINK_ID = /^[A-Za-z0-9]{22}$/;
+const B62 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+/** A fresh link id: 22 base62 letters from crypto (bytes of 248 and up are thrown away, so every letter is as likely). */
+export function newLinkId() {
+  let out = "";
+  while (out.length < 22) for (const b of crypto.getRandomValues(new Uint8Array(32))) { if (b < 248 && out.length < 22) out += B62[b % 62]; }
+  return out;
+}
+export const linkKey = (link) => "coder/page-links/" + link + ".json";
+const siteOrigin = (env) => String((env && (env.APP_ORIGIN || env.CODER_PUBLIC_URL)) || "https://gofarther.dev").replace(/\/+$/, "");
+/** A page's whole link: https://gofarther.dev/page/<link>. */
+export const pageLinkUrl = (env, link) => (LINK_ID.test(String(link || "")) ? siteOrigin(env) + "/page/" + link : "");
+/** Gives the page a link when it has none (and keeps the index): -> true when the list changed (the caller saves it). */
+async function ensureLink(bucket, uid, p) {
+  if (LINK_ID.test(String(p.link || ""))) return false;
+  p.link = newLinkId();
+  await bucket.put(linkKey(p.link), JSON.stringify({ uid, id: p.id }), { httpMetadata: { contentType: "application/json" } });
+  return true;
+}
+async function dropLink(bucket, p) { if (p && LINK_ID.test(String(p.link || "")) && typeof bucket.delete === "function") await bucket.delete(linkKey(p.link)); }
+/** Whose page a link is, and the page's row: -> { uid, page } | null. */
+async function findLink(bucket, link) {
+  if (!LINK_ID.test(String(link || ""))) return null;
+  const o = await bucket.get(linkKey(link));
+  if (!o) return null;
+  let at = null; try { at = JSON.parse(await o.text()); } catch { return null; }
+  if (!at || typeof at.uid !== "string" || !/^[\w-]{1,80}$/.test(at.uid) || !PAGE_ID.test(String(at.id || ""))) return null;
+  const page = (await rawList(bucket, at.uid)).find((p) => p.id === at.id && p.link === link);
+  return page ? { uid: at.uid, page } : null;
+}
+export const NOT_THERE = "This page is private or does not exist.";
+/** The content's own sandbox (no allow-same-origin), on top of the artifacts' rules (ARTIFACT_CSP). */
+export const CONTENT_SANDBOX = "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads";
+const contentCsp = (csp) => String(csp).replace(/^sandbox [^;]*/, CONTENT_SANDBOX);
+// (A private page's content pass: the artifacts' page pass for "link:<id>", so it is never the same as the chat's Open pass.)
+const linkPass = (env, uid, id, until) => pagePass(env, uid, "link:" + id, until, ARTIFACTS_NS);
+
+/**
+ * WHAT /page/<link> SHOWS (GET /api/coder/page-link/<link>, asked by the wrapper page with the sign-in when it has one): a
+ * public page for anyone; a private one only for its owner, signed in and in CODER_USERS (`who`: -> that user, or null). The
+ * content's address: /page/<link>/content, with a 10-minute pass for a private page. Anything else: the same plain 404.
+ */
+export async function pageLinkInfo(env, bucket, link, who, now = Date.now()) {
+  const nope = json({ error: NOT_THERE }, 404);
+  const f = await findLink(bucket, link);
+  if (!f) return nope;
+  const base = "/page/" + link + "/content";
+  const facts = { ok: true, title: words(f.page.title, 80), link: pageLinkUrl(env, link) };
+  if (f.page.public === true) return json({ ...facts, public: true, content: base });
+  const user = await who();
+  if (!user || user.id !== f.uid) return nope;
+  const until = now + PAGE_PASS_MS;
+  const t = await linkPass(env, f.uid, f.page.id, until);
+  if (!t) return json({ error: "Pages cannot be opened yet: Coder's key is not set." }, 503);
+  return json({ ...facts, public: false, content: base + "?e=" + until + "&t=" + t });
+}
+
+/**
+ * THE PAGE ITSELF (GET /page/<link>/content), loaded in the wrapper's sandboxed frame: its HTML with the artifacts' rules and
+ * a CSP sandbox without allow-same-origin, so even opened on its own it never runs as gofarther.dev and reads no sign-in.
+ */
+export async function servePageContent(env, bucket, link, url, now = Date.now()) {
+  const nope = () => new Response(NOT_THERE, { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "content-security-policy": CONTENT_SANDBOX + "; default-src 'none'", "x-content-type-options": "nosniff" } });
+  const f = await findLink(bucket, link);
+  if (!f) return nope();
+  if (f.page.public !== true) {
+    const until = Number(url.searchParams.get("e")), given = String(url.searchParams.get("t") || "");
+    if (!Number.isFinite(until) || until < now || until > now + PAGE_PASS_MS + 60_000 || !given) return nope();
+    const want = await linkPass(env, f.uid, f.page.id, until);
+    if (!want || want.length !== given.length) return nope();
+    let diff = 0;
+    for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ given.charCodeAt(i);
+    if (diff) return nope();
+  }
+  const o = await bucket.get(pageFileKey(f.uid, f.page.id, ARTIFACTS_NS));
+  if (!o) return nope();
+  const page = await withCapabilities(env, bucket, f.uid, f.page.id, await o.text());
+  return new Response(page.html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": contentCsp(page.csp || ARTIFACT_CSP), "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store" } });
+}
 
 /** The artifacts' own list, with their own fields. */
 async function rawList(bucket, uid) {
@@ -78,7 +161,9 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (op === "get" || op === "read" || op === "delete") {
     if (!found) return { error: "error: no artifact has the url " + id.slice(0, 20) + " (action list gives the owner's artifacts)" };
     const link = found.public === true ? await publicAddress(env, uid, id) : "";
-    const facts = { ok: true, id, title: found.title, version: Number(found.version) || 1, ...(found.public === true ? { public: true } : {}), ...(link ? { link } : {}) };
+    if (op !== "delete" && (await ensureLink(bucket, uid, found))) await putList(bucket, uid, list);
+    const pageLink = op === "delete" ? "" : pageLinkUrl(env, found.link);
+    const facts = { ok: true, id, title: found.title, version: Number(found.version) || 1, ...(found.public === true ? { public: true } : {}), ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
     if (op === "get") return facts;
     if (op === "read") {
       const o = await bucket.get(pageFileKey(uid, id, ARTIFACTS_NS));
@@ -87,6 +172,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     }
     await putList(bucket, uid, list.filter((p) => p.id !== id));
     if (typeof bucket.delete === "function") await bucket.delete(pageFileKey(uid, id, ARTIFACTS_NS));
+    await dropLink(bucket, found);
     await dropDb(bucket, uid, id);
     return { ok: true, text: "Deleted the artifact “" + found.title + "” (" + id + "). Its link no longer works, for anyone." };
   }
@@ -130,10 +216,12 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   const warnings = size > 4 * 1024 * 1024 ? ["The page is " + (size / 1048576).toFixed(1) + " MiB: big pages open slowly on phones; embedded images are the usual cause."] : [];
   const label = words(body.label, 60);
   p.versions = [...(Array.isArray(p.versions) ? p.versions : []), { version: p.version, at: new Date(now).toISOString(), size, ...(label ? { label } : {}) }].slice(-VERSIONS_KEPT);
+  await ensureLink(bucket, uid, p);
   await putList(bucket, uid, list);
   const link = p.public ? await publicAddress(env, uid, newId) : "";
+  const pageLink = pageLinkUrl(env, p.link);
   const text = (found ? "Updated" : "Published") + " the artifact “" + title + "” (url " + newId + ", version " + p.version + (label ? ", “" + label + "”" : "") + "). It is private to the owner, who opens it from its card in the chat." + (link ? " Public link (anyone with it can open the page): " + link : p.public ? " It is marked public, but its link could not be made: Coder's key is not set." : "");
-  return { ok: true, text, id: newId, url: newId, path: newId, title, version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: false, public: !!p.public, ...(link ? { link } : {}) };
+  return { ok: true, text, id: newId, url: newId, path: newId, title, version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: false, public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
 }
 
 /**
@@ -141,8 +229,16 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
  * { open: id } answers the address that shows it (10 minutes); { share: id, public: bool } turns its public link on or off;
  * { remove: id } takes it away.
  */
+async function pagesWithLinks(env, bucket, uid) {
+  const all = await rawList(bucket, uid);
+  let changed = false;
+  for (const p of all) if (await ensureLink(bucket, uid, p)) changed = true;
+  if (changed) await putList(bucket, uid, all);
+  const links = new Map(all.map((p) => [p.id, pageLinkUrl(env, p.link)]));
+  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
+}
 export async function artifactPages(request, env, bucket, uid) {
-  if (request.method === "GET") return json({ ok: true, pages: await readPages(bucket, uid, ARTIFACTS_NS) });
+  if (request.method === "GET") return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid) });
   if (request.method !== "POST") return json({ error: "No artifacts " + request.method }, 400);
   let body = {}; try { body = await request.json(); } catch { body = {}; }
   const all = await rawList(bucket, uid);
@@ -152,7 +248,14 @@ export async function artifactPages(request, env, bucket, uid) {
     if (!p) return json({ error: "That artifact is not there any more." }, 404);
     const address = await pageAddress(env, uid, p.id, Date.now(), ARTIFACTS_NS);
     const caps = (all.find((x) => x.id === p.id) || {}).capabilities || {};
-    return address ? json({ ok: true, page: caps.downloads ? { ...p, downloads: true } : p, url: address, ...(p.public ? { link: await publicAddress(env, uid, p.id) } : {}) }) : json({ error: "Artifacts cannot be opened yet: Coder's key is not set." }, 503);
+    return address ? json({ ok: true, page: caps.downloads ? { ...p, downloads: true } : p, url: address, ...(p.public ? { link: await publicAddress(env, uid, p.id) } : {}), pageLink: pageLinkUrl(env, (all.find((x) => x.id === p.id) || {}).link) }) : json({ error: "Artifacts cannot be opened yet: Coder's key is not set." }, 503);
+  }
+  // (Each page's own link, 2026-11-30: { link: id } answers it, making one for a page that has none.)
+  if (typeof body.link === "string") {
+    const one = pick("link");
+    if (!one) return json({ error: "That page is not there any more." }, 404);
+    if (await ensureLink(bucket, uid, one)) await putList(bucket, uid, all);
+    return json({ ok: true, link: pageLinkUrl(env, one.link), title: one.title });
   }
   if (typeof body.share === "string") {
     const one = pick("share");
@@ -163,10 +266,11 @@ export async function artifactPages(request, env, bucket, uid) {
   }
   if (typeof body.remove === "string") {
     if (!pick("remove")) return json({ error: "That artifact is not there any more." }, 404);
+    await dropLink(bucket, pick("remove"));
     await putList(bucket, uid, all.filter((p) => p.id !== body.remove));
     if (typeof bucket.delete === "function") await bucket.delete(pageFileKey(uid, body.remove, ARTIFACTS_NS));
     await dropDb(bucket, uid, body.remove);
-    return json({ ok: true, pages: await readPages(bucket, uid, ARTIFACTS_NS) });
+    return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid) });
   }
-  return json({ error: "Give open, share or remove." }, 400);
+  return json({ error: "Give open, link, share or remove." }, 400);
 }
