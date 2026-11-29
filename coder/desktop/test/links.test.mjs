@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-const { isInsideApp, isSafeOutside, HOME } = createRequire(import.meta.url)("../links.js");
+const { isInsideApp, isSafeOutside, HOME, isPageLink } = createRequire(import.meta.url)("../links.js");
 
 test("D1 the app's own pages and GitHub's sign-in stay in the window; everything else goes to the browser", () => {
   assert.equal(HOME, "https://gofarther.dev/");
@@ -29,4 +29,11 @@ test("D2 the app is locked down: no Node in the page, sandboxed, single window, 
   // Unsigned for now: ad-hoc signed so Apple Silicon Macs open it (after "Open Anyway"), and the page knows it is in the app.
   assert.equal(pkg.build.mac.identity, "-"); assert.equal(pkg.build.mac.hardenedRuntime, false);
   assert.match(main, /app\.userAgentFallback = app\.userAgentFallback \+ " GoFartherDesktop\/" \+ app\.getVersion\(\);/);
+});
+
+test("a page's own link opens in the computer's browser, not over the chat (2026-11-30)", () => {
+  assert.equal(isPageLink("https://gofarther.dev/page/AbCdEfGhIjKlMnOpQrStUv"), true);
+  assert.equal(isPageLink("https://gofarther.dev/pages"), false);
+  assert.equal(isPageLink("https://gofarther.dev/page/short"), false);
+  assert.equal(isPageLink("https://evil.com/page/AbCdEfGhIjKlMnOpQrStUv"), false);
 });

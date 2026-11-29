@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Desktop app: a page's own link opens in your browser
+
+In the desktop app, opening a page's link (gofarther.dev/page/...) used to replace your chat in the app's window. Now it opens in your computer's browser and the chat stays. Needs a new desktop build to reach installed apps. Test: links.test.mjs.
+
 ## 2026-11-30: Pages groups A, B and C merged together
 
 The three Pages pieces (storage and editing; sharing, comments and live pages; page types and templates) are now in one branch. The Pages page has all of it: type filter and New from template, Pin, Versions, Share, and Shared with you. The page-capabilities guide Coder reads now lists every live capability (who is viewing, shared data, self-saving pages, asking Coder, added files, connectors, camera and so on), not just the database and downloads. Tests: pages-a/b/c-1130. Not tried live on gofarther.dev yet.

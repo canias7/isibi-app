@@ -8,7 +8,7 @@
 const { app, BrowserWindow, Menu, shell, session, ipcMain } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
-const { HOME, isInsideApp, isSafeOutside, isAppPage } = require("./links");
+const { HOME, isInsideApp, isSafeOutside, isAppPage, isPageLink } = require("./links");
 const { makeRoute } = require("./route");
 const { makeKeys } = require("./key");
 
@@ -37,7 +37,7 @@ function createWindow() {
   win.on("closed", () => { win = null; });
 
   // LINKS: the app's own pages (and GitHub's sign-in) stay; everything else opens in the browser.
-  win.webContents.setWindowOpenHandler(({ url }) => { if (isInsideApp(url)) win.loadURL(url); else openOutside(url); return { action: "deny" }; });
+  win.webContents.setWindowOpenHandler(({ url }) => { if (isPageLink(url)) openOutside(url); else if (isInsideApp(url)) win.loadURL(url); else openOutside(url); return { action: "deny" }; });
   win.webContents.on("will-navigate", (e, url) => { if (!isInsideApp(url)) { e.preventDefault(); openOutside(url); } });
   win.webContents.on("will-redirect", (e, url) => { if (!isInsideApp(url)) { e.preventDefault(); openOutside(url); } });
 

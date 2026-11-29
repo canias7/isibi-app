@@ -32,4 +32,10 @@ function isAppPage(raw) {
   return u.protocol === "https:" && !u.username && !u.password && !u.port && APP_HOSTS.has(u.hostname);
 }
 
-module.exports = { HOME, isInsideApp, isSafeOutside, isAppPage };
+/** A page's own link (gofarther.dev/page/<id>, 2026-11-30): opened in a new tab on the web, so in the app it goes to
+ *  the computer's browser instead of replacing the chat in the app's window. */
+function isPageLink(raw) {
+  try { const u = new URL(String(raw)); return isAppPage(raw) && /^\/page\/[A-Za-z0-9]{22}\/?$/.test(u.pathname); } catch { return false; }
+}
+
+module.exports = { HOME, isInsideApp, isSafeOutside, isAppPage, isPageLink };
