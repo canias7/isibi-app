@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Pages and Schedule in the sidebar
+
+- Two new items in the left sidebar, right under Repositories: **Pages** and then **Schedule**. Each is its own page (gofarther.dev/pages, gofarther.dev/schedule), like Repositories, with Back to chat.
+- Pages lists every page Coder published for you: its title, Private or Public, when it was last updated, Open (shows it, like the chat's page card) and Delete (asks first).
+- Schedule lists everything set to run later, across all your chats: each chat's scheduled prompts and /loop wake-ups, and your cloud scheduled tasks. Each row shows what it runs, when, the next run and its chat (click to go there), with Stop or Delete.
+- Pictures: docs/screens/pages-schedule-1130-sidebar.jpg, -pages.jpg, -schedule.jpg.
+
 ## 2026-11-30: Context panel says "Memory files"
 
 - The context panel's row for instructions and memory now reads "Memory files" instead of "Memory / CLAUDE.md" (the owner asked).

@@ -190,7 +190,7 @@ import { parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, 
 import { FROM_COPY, FROM_COPY_GB, CACHE_PENDING_MS, STREAM_HEADER, flyOn, flyAwake, markFlyUnpushed } from "./coder-fly.mjs";
 import { makeRouteTicket, readRouteTicket, ROUTE_TICKET_MS } from "./coder-auth.mjs";
 // CODER'S SCHEDULED PROMPTS AND CLOUD SCHEDULED TASKS (2026-11-23; Claude Code's CronCreate … RemoteTrigger).
-import { cronTurnOn, applyCronTurn, runTriggersNow, triggerHookCall, schedulesRoute } from "./coder-schedules.mjs";
+import { cronTurnOn, applyCronTurn, runTriggersNow, triggerHookCall, schedulesRoute, allSchedules } from "./coder-schedules.mjs";
 import { readSchedules, writeSchedules, schedulesForTurn, addSchedule, addFromTurn, runsLeft, queueEvent, setPaused, pauseAll, editSchedule, logRun, endRun, testText, LATE_MS } from "./gloopy-schedules.mjs";
 import { FILE_IN_MAX, FILE_OUT_MAX, ATTACH_MAX, readFiles, keepFile, removeFile, fileOf, filesForTurn, fileDownload, fileViewAddress, serveFileView, PREVIEW_TYPES, extOf, canPreview } from "./gloopy-files.mjs";
 import { ATTACH_FILE_MAX, keepAttach, attachOf, attachedFor } from "./coder-attach.mjs";
@@ -1536,6 +1536,10 @@ export async function handleCoder(request, env, ctx, deps) {
   // CODER'S SCHEDULES ON THE PAGE (2026-11-23; src/coder-schedules.mjs): a chat's crons and wake-up and the owner's cloud
   // scheduled tasks, to see and cancel; a task's web address token is made here and shown once.
   if (parts[0] === "schedules" && parts.length === 1) return schedulesRoute(request, env, uid, user.email, url);
+  // THE SIDEBAR'S SCHEDULE AND PAGES (owner, 2026-11-30): every chat's scheduled tasks and the cloud ones, on one page; and the
+  // owner's pages (Coder's artifacts), listed, opened and deleted outside a chat.
+  if (parts[0] === "schedules" && parts[1] === "all" && parts.length === 2 && request.method === "GET") return json(await allSchedules(bucket, uid, await listChats(bucket, uid)));
+  if (parts[0] === "pages" && parts.length === 1) return artifactPages(request, env, bucket, uid);
 
   if (parts[0] === "github") {
     if (!githubReady(env)) return json({ error: "GitHub is not set up for Coder yet." }, 503);

@@ -24,7 +24,7 @@
   const PAGE = (typeof window !== 'undefined' && window.CoderPage) || (function () {
     const P = { cur: null };
     const PATHS = { tools: '/tools', permissions: '/permissions', settings: '/settings', notifications: '/notifications', repositories: '/repositories',
-      plugins: '/plugins' };
+      pages: '/pages', schedule: '/schedule', plugins: '/plugins' };
     // (Plugins' own parts under it: /plugins/skills, /plugins/connectors…)
     ['skills', 'connectors', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
@@ -426,6 +426,75 @@
     const f = b.querySelector('#cdOpenRepo'), v = f ? f.value : '', had = f && document.activeElement === f;
     b.innerHTML = pickHTML('repos'); wire(b);
     const n = b.querySelector('#cdOpenRepo'); if (n && v) n.value = v; if (n && had) n.focus({ preventScroll: true });
+  }
+
+  // PAGES AND SCHEDULE, PAGES OF THEIR OWN (owner, 2026-11-30: right under Repositories in the sidebar; "Pages" is Coder's
+  // name for Claude Code's Artifacts). /pages lists the owner's published pages (Open, Delete); /schedule lists every chat's
+  // crons and loop wake-ups and the cloud scheduled tasks (Stop, Delete), each with its chat.
+  const agoOf = (ms) => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : s < 86400 * 30 ? (Math.floor(s / 86400) === 1 ? '1 day ago' : Math.floor(s / 86400) + ' days ago') : new Date(ms).toLocaleDateString(); };
+  function listPage(hash, title, cls) {
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    wrap.innerHTML = '<div class="cd-sure-box cd-list-box ' + cls + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="cd-sure-title">' + esc(title) + '</div><div class="cd-list-body"><p class="cd-list-none cd-list-wait">Loading…</p></div></div>';
+    PAGE.mount(wrap, hash, () => wrap.remove());
+    window.dispatchEvent(new CustomEvent('gf:side', { detail: false }));
+    return wrap.querySelector('.cd-list-body');
+  }
+  async function showPagesList() {
+    const body = listPage('pages', 'Pages', 'cd-pages-box');
+    const paint = (pages, err) => {
+      if (!body.isConnected) return;
+      body.innerHTML = '<p class="cd-sure-text">The pages Coder published for you from your chats. Private ones open only for you.</p>' + (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') +
+        (pages.length ? '<div class="cd-list">' + pages.map((p) => '<div class="cd-list-row" data-pg="' + esc(p.id) + '"><span class="cd-list-ic">' + ICON.page + '</span><span class="cd-list-main"><b>' + esc(p.title) + '</b><span>' + (p.public ? '<em class="cd-list-tag is-pub">Public</em>' : '<em class="cd-list-tag">Private</em>') + ' Updated ' + esc(agoOf(p.updated || p.at)) + '</span></span>' +
+          '<button type="button" class="cd-list-btn" data-pg-open="' + esc(p.id) + '">Open</button><button type="button" class="cd-list-btn is-del" data-pg-del="' + esc(p.id) + '">Delete</button></div>').join('') + '</div>'
+          : '<p class="cd-list-none">No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”.</p>');
+      body.querySelectorAll('[data-pg-open]').forEach((b) => b.addEventListener('click', () => openPage(b.dataset.pgOpen, true)));
+      body.querySelectorAll('[data-pg-del]').forEach((b) => b.addEventListener('click', async () => {
+        const p = pages.find((x) => x.id === b.dataset.pgDel);
+        if (!p || !(await askSure('Delete “' + p.title + '”?', 'The page is deleted for good, and its links stop working for everyone.', 'Delete'))) return;
+        const r = await call('/pages', { method: 'POST', body: JSON.stringify({ remove: p.id }) });
+        if (r.status !== 200 || !r.data) return paint(pages, (r.data && r.data.error) || 'The page could not be deleted.');
+        paint(sortPages(r.data.pages || []));
+      }));
+    };
+    const sortPages = (l) => l.slice().sort((a, b) => (b.updated || b.at || 0) - (a.updated || a.at || 0));
+    const r = await call('/pages');
+    if (r.status !== 200 || !r.data) return paint([], (r.data && r.data.error) || 'Your pages could not be read.');
+    paint(sortPages(r.data.pages || []));
+  }
+  async function showSchedule() {
+    const body = listPage('schedule', 'Schedule', 'cd-schedule-box');
+    const paint = (items, err) => {
+      if (!body.isConnected) return;
+      const row = (x, i) => '<div class="cd-list-row' + (x.enabled ? '' : ' is-off') + '"><span class="cd-list-ic">' + SIDE_ICON.clock + '</span><span class="cd-list-main"><b>' + esc(String(x.prompt || x.name || '').slice(0, 200)) + '</b>' +
+        '<span>' + esc(x.when) + ' · ' + (x.enabled ? (x.next ? 'next ' + esc(whenOf(x.next)) : 'no next run') : 'off') + '</span>' +
+        '<span>' + (x.chat ? '<a href="#" class="cd-list-chat" data-sc-chat="' + esc(x.chat) + '">' + esc(x.chatTitle || 'Open the chat') + '</a>' : '') + (x.kind === 'trigger' ? (x.chat ? ' · ' : '') + 'Cloud task' + (x.repo ? ' on ' + esc(x.repo) : '') : '') + '</span></span>' +
+        (x.kind === 'trigger' ? (x.enabled ? '<button type="button" class="cd-list-btn" data-sc-stop="' + i + '">Stop</button>' : '<button type="button" class="cd-list-btn" data-sc-start="' + i + '">Turn on</button>') + '<button type="button" class="cd-list-btn is-del" data-sc-del="' + i + '">Delete</button>'
+          : x.kind === 'wake' ? '<button type="button" class="cd-list-btn" data-sc-del="' + i + '">Stop</button>' : '<button type="button" class="cd-list-btn is-del" data-sc-del="' + i + '">Delete</button>') + '</div>';
+      body.innerHTML = '<p class="cd-sure-text">Everything set to run later: each chat’s scheduled prompts and /loop wake-ups, and your cloud scheduled tasks.</p>' + (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') +
+        (items.length ? '<div class="cd-list">' + items.map(row).join('') + '</div>' : '<p class="cd-list-none">Nothing is scheduled. In a chat, ask Coder to do something on a schedule, or use /loop.</p>');
+      body.querySelectorAll('[data-sc-chat]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); PAGE.close(); openProject(a.dataset.scChat); }));
+      const act = async (x, change, sure) => {
+        if (sure && !(await askSure(sure[0], sure[1], sure[2]))) return;
+        const r = await call('/schedules?chat=' + encodeURIComponent(x.chat || ''), { method: 'POST', body: JSON.stringify(change) });
+        if (r.status !== 200) return paint(items, (r.data && r.data.error) || 'That could not be changed.');
+        load();
+      };
+      const at = (b, k) => items[Number(b.dataset[k])];
+      body.querySelectorAll('[data-sc-stop]').forEach((b) => b.addEventListener('click', () => { const x = at(b, 'scStop'); act(x, { trigger: x.id, enabled: false }); }));
+      body.querySelectorAll('[data-sc-start]').forEach((b) => b.addEventListener('click', () => { const x = at(b, 'scStart'); act(x, { trigger: x.id, enabled: true }); }));
+      body.querySelectorAll('[data-sc-del]').forEach((b) => b.addEventListener('click', () => {
+        const x = at(b, 'scDel');
+        if (x.kind === 'trigger') act(x, { trigger: x.id, remove: true }, ['Delete “' + (x.name || 'this task') + '”?', 'The cloud scheduled task is deleted and will not run again.', 'Delete']);
+        else if (x.kind === 'wake') act(x, { stopWake: true }, ['Stop the loop wake-up?', 'The loop in “' + (x.chatTitle || 'its chat') + '” will not wake up again.', 'Stop']);
+        else act(x, { cancel: x.id }, ['Delete this scheduled prompt?', 'It will not run again in “' + (x.chatTitle || 'its chat') + '”.', 'Delete']);
+      }));
+    };
+    const load = async () => {
+      const r = await call('/schedules/all');
+      if (r.status !== 200 || !r.data) return paint([], (r.data && r.data.error) || 'Your scheduled tasks could not be read.');
+      paint(r.data.items || []);
+    };
+    await load();
   }
 
   // CODE REVIEW ON OR OFF FOR A REPOSITORY, and its level (owner item 11).
@@ -3818,9 +3887,9 @@
       };
     };
   }
-  async function openPage(id) {
-    if (!S.project) return;
-    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/pages', { method: 'POST', body: JSON.stringify({ open: id }) });
+  async function openPage(id, own) {
+    // (From the Pages page, `own`: the owner's own /pages route, which answers the same with no chat open.)
+    const r = await call(own || !S.project ? '/pages' : '/projects/' + encodeURIComponent(S.project.id) + '/pages', { method: 'POST', body: JSON.stringify({ open: id }) });
     if (r.status !== 200 || !r.data || !r.data.url) { S.error = (r.data && r.data.error) || 'The page could not be opened.'; return draw(); }
     closePage();
     const v = document.createElement('div');
@@ -4248,6 +4317,8 @@
     shield: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>',
     folder: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
     tools: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.1-.4-.4-2.1z"/></svg>',
+    pages: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/></svg>',
+    clock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     chev: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   };
   // THE SIDE MENU'S ITEMS AND THEIR "!" NOTES (the owner's approved layout, 2026-11-24).
@@ -4289,6 +4360,9 @@
       // THE SIDEBAR'S OTHER ITEMS (the owner, 2026-11-23, with a picture of the Claude app's sidebar: "under repo ... put plugins
       // with a drop down and it has connectors, skills, etc"): Plugins (folds open) and More (owner: no Search or Artifacts).
       (sharedView ? '' :
+        // (PAGES AND SCHEDULE, right under Repositories: the owner, 2026-11-30.)
+        '<button type="button" class="gf-nav" id="cdSidePages"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.pages + 'Pages</button>' +
+        '<button type="button" class="gf-nav" id="cdSideSchedule"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.clock + 'Schedule</button>' +
         '<button type="button" class="gf-nav" id="cdSidePlugins" aria-expanded="' + !!S.sidePlugins + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.plugins + 'Plugins<span class="gf-chev' + (S.sidePlugins ? ' open' : '') + '">' + SIDE_ICON.chev + '</span></button>' +
         (S.sidePlugins && ready ? '<div class="gf-sub" role="group" aria-label="Plugins">' +
           // (THE SIDE MENU, the owner's approved layout of 2026-11-24, side3: Plugins holds the plugin parts only, each with a "!".)
@@ -4319,6 +4393,8 @@
     const on = (el, sel, ev, fn) => el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
     on(sd.tools, '#cdSideRepos', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('repos'); });
+    on(sd.tools, '#cdSidePages', 'click', () => showPagesList());
+    on(sd.tools, '#cdSideSchedule', 'click', () => showSchedule());
     on(sd.tools, '#cdSidePlugins', 'click', () => { S.sidePlugins = !S.sidePlugins; drawSide(); });
     on(sd.tools, '#cdSideMore', 'click', () => { S.sideMore = !S.sideMore; drawSide(); });
     on(sd.tools, '#cdSideConnectors', 'click', () => showConnectors());
@@ -6911,7 +6987,7 @@
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showTools, permissions: () => showRules(), settings: showSettings, connectors: () => showConnectors(), notifications: showNotifications,
-      repositories: () => showPicker('repos'),
+      repositories: () => showPicker('repos'), pages: showPagesList, schedule: showSchedule,
       skills: () => { const sk = S.project ? skillsSlash().map(([c, d]) => [c, d]) : null; if (window.CoderPluginsUI) window.CoderPluginsUI.skillsPanel(sk); },
     };
     // (/plugins and the pages taken off the menu open Skills: the owner, 2026-11-29.)
