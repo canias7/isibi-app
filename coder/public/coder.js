@@ -299,6 +299,7 @@
     const r = await call('/github/disconnect', { method: 'POST' });
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'GitHub was not disconnected.'; return draw(); }
     S.repos = null; S.github = null; S.error = '';
+    if (S.reposPage && PAGE.cur) PAGE.close();
     return load();
   }
 
@@ -392,16 +393,39 @@
   const desktopRouteKick = () => { if (DESKTOP_ROUTE) DESKTOP_ROUTE.kick().catch(() => {}); };
 
   async function showPicker(mode) {
-    if (PAGE.cur) PAGE.close(); if (mode === 'repos') PAGE.setHash('repositories'); else if (PAGE.hash() === 'repositories') PAGE.setHash('');
-    stopPoll(); S.pickMode = mode || 'new'; S.phase = 'pick'; S.repos = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
+    // REPOSITORIES IS A PAGE like Tools (CoderPage: Back to chat, its title, /repositories); the chat stays under it.
+    if (mode === 'repos') {
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+      wrap.innerHTML = '<div class="cd-sure-box cd-repos-box" role="dialog" aria-modal="true" aria-label="Repositories"><div class="cd-sure-title">Repositories</div><div class="cd-repos-body"></div></div>';
+      S.reposPage = wrap.querySelector('.cd-repos-body'); S.pickMode = 'repos'; S.repos = null;
+      PAGE.mount(wrap, 'repositories', () => { if (S.reposPage && wrap.contains(S.reposPage)) { S.reposPage = null; S.pickMode = 'new'; } wrap.remove(); });
+      window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); drawRepos();
+      const body = S.reposPage;
+      const r = await call('/github/repos');
+      if (S.reposPage !== body) return;
+      if (r.data && r.data.connect) { PAGE.close(); S.phase = 'connect'; return draw(); }
+      S.repos = (r.data && r.data.repos) || [];
+      S.reposPartial = !!(r.data && r.data.partial); S.reposSso = !!(r.data && r.data.ssoHidden);
+      if (r.data && r.data.install && S.github) S.github.install = r.data.install;
+      // CODE REVIEW, PER REPOSITORY (owner item 11, like Claude Code's "Review runs"): on the Repositories page.
+      const rs = await call('/review/settings'); S.reviews = (rs.data && rs.data.repos) || {};
+      return drawRepos();
+    }
+    if (PAGE.cur) PAGE.close();
+    stopPoll(); S.pickMode = 'new'; S.phase = 'pick'; S.repos = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
     const r = await call('/github/repos');
     if (r.data && r.data.connect) { S.phase = 'connect'; return draw(); }
     S.repos = (r.data && r.data.repos) || [];
     S.reposPartial = !!(r.data && r.data.partial); S.reposSso = !!(r.data && r.data.ssoHidden);
     if (r.data && r.data.install && S.github) S.github.install = r.data.install;
-    // CODE REVIEW, PER REPOSITORY (owner item 11, like Claude Code's "Review runs"): on the Repositories screen.
-    if (S.pickMode === 'repos') { const rs = await call('/review/settings'); S.reviews = (rs.data && rs.data.repos) || {}; }
     draw();
+  }
+  function drawRepos() {
+    const b = S.reposPage; if (!b || !b.isConnected) return;
+    // (A chat redrawing under the page keeps what you were typing in "Or open any public repository".)
+    const f = b.querySelector('#cdOpenRepo'), v = f ? f.value : '', had = f && document.activeElement === f;
+    b.innerHTML = pickHTML('repos'); wire(b);
+    const n = b.querySelector('#cdOpenRepo'); if (n && v) n.value = v; if (n && had) n.focus({ preventScroll: true });
   }
 
   // CODE REVIEW ON OR OFF FOR A REPOSITORY, and its level (owner item 11).
@@ -1976,7 +2000,7 @@
   async function openProject(id) {
     stopPoll();
     keepDraft(S, id);
-    if (PAGE.cur) PAGE.close(); else if (!GLOOPY && S.phase === 'pick' && PAGE.hash() === 'repositories') PAGE.setHash('');
+    if (PAGE.cur) PAGE.close();
     S.opening = id;
     stopBgWatch(); stopBgOut(); S.bgOut = null; S.bgUntold = 0;
     S.phase = 'chat'; S.project = null; S.events = []; S.next = 0; S.showEarlier = false; S.error = (S.sendFailed && S.sendFailed[id]) || ''; if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
@@ -5791,7 +5815,13 @@
       '<p class="cd-sub">Coder works on your code in your own GitHub. You choose which repositories it can use, and it saves its work to its own branch. Ask it for a pull request when you are ready.</p>' +
       '<button type="button" class="cd-btn" id="cdConnect">' + ICON.gh + ' Connect GitHub</button>' +
       (S.error ? '<p class="cd-errline">' + esc(S.error) + '</p>' : ''));
-    if (S.phase === 'pick') {
+    if (S.phase === 'pick') return pickHTML('new');
+    return chatHTML();
+  }
+  // THE REPOSITORY LIST: New chat's picker in the main area ('new'), and the Repositories page ('repos', a page like Tools:
+  // the owner, 2026-11-29, it showed the old "Your repositories" screen with no Back to chat).
+  function pickHTML(mode) {
+    {
       const install = S.github && S.github.install;
       const repoBtn = (r) => '<button type="button" class="cd-repo' + (S.adding === r.repo ? ' is-busy' : '') + '" data-repo="' + esc(r.repo) + '"' + (S.adding ? ' disabled aria-disabled="true"' : '') + (S.adding === r.repo ? ' aria-busy="true"' : '') + '>' + ICON.gh + '<span>' + esc(r.repo) + '</span>' + (S.adding === r.repo ? '<span class="cd-spin" aria-hidden="true"></span><i class="cd-repo-busy">Opening…</i>' : '') + (r.readOnly ? '<em title="You can read it but not push to it">read-only</em>' : '') + (r.private ? '<em>private</em>' : '') + '</button>';
       // ON THE REPOSITORIES SCREEN: each repository you can push to has its Code review setting (owner item 11).
@@ -5804,7 +5834,7 @@
           (cur ? '<select data-review-level="' + esc(r.repo) + '" aria-label="Review level for ' + esc(r.repo) + '">' + opts(LEVELS, cur.level || 'standard') + '</select>' : '') + '</div>') + '</div>';
       };
       const list = S.repos === null ? '<span class="cd-spin cd-spin-lg"></span>'
-        : S.repos.length ? '<div class="cd-repos">' + S.repos.map((r) => (S.pickMode === 'repos' ? reviewRow(r) : repoBtn(r))).join('') + '</div>'
+        : S.repos.length ? '<div class="cd-repos">' + S.repos.map((r) => (mode === 'repos' ? reviewRow(r) : repoBtn(r))).join('') + '</div>'
         : '<p class="cd-sub">Coder can’t see any repositories yet.</p>';
       // SOME HIDDEN (like Claude Code's picker: single sign-on said even with others listed; a list GitHub cut short).
       const hidden = S.repos === null ? '' : (S.reposSso ? '<p class="cd-sub cd-repos-sso" id="cdReposSso">Your GitHub organization requires single sign-on, so some of its repositories are hidden. Connect GitHub again and click Authorize next to your organization. <button type="button" class="cd-btn-2" id="cdReconnectGh">Connect GitHub again</button></p>' : '') +
@@ -5813,14 +5843,17 @@
       const open = '<form class="cd-open" id="cdOpenForm"><label for="cdOpenRepo">Or open any public repository</label>' +
         '<div class="cd-open-row"><input id="cdOpenRepo" placeholder="owner/name or its GitHub address" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200"><button type="submit" class="cd-btn-2">Open</button></div>' +
         '<p class="cd-open-note">One you can’t push to is read-only: Coder keeps its work on its machine, and you download it as a patch.</p></form>';
-      return centerHTML((S.pickMode === 'repos' ? '' : playFig()) + '<b class="cd-title">' + (S.pickMode === 'repos' ? 'Your repositories' : 'New chat: pick a repository') + '</b>' +
+      const inner = (mode === 'repos' ? '' : playFig() + '<b class="cd-title">New chat: pick a repository</b>') +
         '<p class="cd-sub">Signed in as <b>' + esc(S.github && S.github.login) + '</b>. Coder will work on its own branch and never touch your main branch.</p>' +
-        (S.pickMode === 'repos' ? '<p class="cd-sub cd-gh-off"><button type="button" class="cd-btn-2" id="cdDisconnectGh">Disconnect GitHub</button></p>' : '') +
-        (S.pickMode === 'repos' ? '<p class="cd-sub cd-review-note">Turn on <b>Code review</b> for a repository and Coder reviews its pull requests, posting what it finds on them. It never approves or blocks one. People who use Coder and have write access can also comment <code>@coder review</code>.</p>' : '') +
+        (mode === 'repos' ? '<p class="cd-sub cd-gh-off"><button type="button" class="cd-btn-2" id="cdDisconnectGh">Disconnect GitHub</button></p>' : '') +
+        (mode === 'repos' ? '<p class="cd-sub cd-review-note">Turn on <b>Code review</b> for a repository and Coder reviews its pull requests, posting what it finds on them. It never approves or blocks one. People who use Coder and have write access can also comment <code>@coder review</code>.</p>' : '') +
         list + hidden + open +
         (install ? '<a class="cd-btn-2" href="' + esc(install) + '" target="_blank" rel="noopener">Add repositories on GitHub</a>' : '') +
-        (S.error ? '<p class="cd-errline">' + esc(S.error) + '</p>' : ''));
+        (S.error ? '<p class="cd-errline">' + esc(S.error) + '</p>' : '');
+      return mode === 'repos' ? '<div class="cd-repos-page">' + inner + '</div>' : centerHTML(inner);
     }
+  }
+  function chatHTML() {
     // chat
     // THE EMPTY CHAT names its repository once it is known; before (no repository picked, or the chat still loading)
     // it asks "What should we work on?" (the owner, 2026-11-15: "fix"; it said "What should we work on in ?").
@@ -5948,6 +5981,7 @@
     if (!GLOOPY && !S.metaTimer) S.metaTimer = setInterval(metaTick, 1000);
     drawSide();
     wire(root);
+    if (S.reposPage) drawRepos();
     { const rpEl = root.querySelector('.cd-rpanel'), hd = root.querySelector('.cd > .cd-head'); if (rpEl && hd) rpEl.style.top = (hd.offsetTop + hd.offsetHeight) + 'px'; }
     const keyPid = keyKept ? String(keyKept.dataset.secretPid || '') : '';
     const keyNew = /^p[0-9a-z]{2,24}$/.test(keyPid) ? root.querySelector('.cd-secret-key[data-secret-pid="' + keyPid + '"]') : null;

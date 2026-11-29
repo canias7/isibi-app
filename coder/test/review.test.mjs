@@ -283,8 +283,8 @@ test("CD186 the every-minute check runs queued reviews (three at most), once eac
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   assert.match(ui, /const RUNS = \[\['off', 'Off'\], \['push', 'After every push'\], \['open', 'Once after PR creation'\], \['manual', 'Manual \(@coder review\)'\]\];/);
   assert.match(ui, /const LEVELS = \[\['quick', 'Quick'\], \['standard', 'Standard'\], \['deep', 'Deep'\]\];/);
-  assert.match(ui, /S\.repos\.map\(\(r\) => \(S\.pickMode === 'repos' \? reviewRow\(r\) : repoBtn\(r\)\)\)/);
-  assert.match(ui, /if \(S\.pickMode === 'repos'\) \{ const rs = await call\('\/review\/settings'\);/);
+  assert.match(ui, /S\.repos\.map\(\(r\) => \(mode === 'repos' \? reviewRow\(r\) : repoBtn\(r\)\)\)/);
+  assert.match(ui, /const rs = await call\('\/review\/settings'\); S\.reviews = /);
 });
 
 // ── Batch 20 (Claude Code's Code Review): Re-run, stop, tips, retry once, failed titles, big files, refused comments, resolved threads.

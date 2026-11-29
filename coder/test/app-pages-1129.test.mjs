@@ -138,3 +138,50 @@ test("pages: opening /tools or /plugins/skills directly shows that page, and a r
     assert.deepEqual([...errors, ...p2.errors], []);
   } finally { await browser.close(); }
 });
+
+// REPOSITORIES IS A PAGE LIKE THE OTHERS (the owner's live test, 2026-11-29: /repositories changed the address but still
+// showed the old "Your repositories" screen, with no Back to chat).
+test("pages: Repositories opens as a page with Back to chat; its list, back, forward, reload, Recents", { skip: !chromium && "playwright not installed" }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errors } = await openApp(browser);
+    await page.route("https://gofarther.test/api/coder/github/repos", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ repos: [{ repo: "ana/shop", private: true }, { repo: "ana/blog" }, { repo: "vercel/next.js", readOnly: true }] }) }));
+    await page.route("https://gofarther.test/api/coder/review/settings", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ repos: { "ana/shop": { runs: "push", level: "standard" } } }) }));
+    await page.click("#cdSideRepos");
+    await page.waitForSelector("#gfApp .cd-page .cd-repos-page .cd-repo");
+    assert.equal(at(page), "/repositories");
+    assert.equal((await page.textContent(".cd-page .cd-sure-title")).trim(), "Repositories");
+    assert.ok(await page.isVisible(".cd-page .cd-page-back"), "Back to chat");
+    assert.equal(await page.$(".cd-page .cd-title"), null, "not the old screen's title");
+    assert.equal((await page.textContent(".cd-page")).includes("Your repositories"), false);
+    assert.equal(await page.$$eval(".cd-page .cd-repo", (x) => x.length), 3);
+    assert.ok(await page.isVisible(".cd-page #cdDisconnectGh"));
+    assert.ok(await page.isVisible(".cd-page #cdOpenForm"));
+    assert.equal(await page.$eval(".cd-page [data-review-runs='ana/shop']", (s) => s.value), "push");
+    const w = await page.$eval(".cd-page .cd-sure-box", (b) => b.getBoundingClientRect().width);
+    assert.ok(w <= 861 && w > 700, "the pages' width: " + w);
+    assert.ok(await page.isVisible("#gfColTools"), "the sidebar stays");
+    if (process.env.REPOS_SHOT) await page.screenshot({ path: process.env.REPOS_SHOT, type: "jpeg", quality: 72 });
+    await page.click(".cd-page-back");
+    await page.waitForFunction(() => !document.querySelector(".cd-page") && location.pathname === "/");
+    await page.goBack();
+    await page.waitForSelector(".cd-page .cd-repos-page .cd-repo");
+    assert.equal(at(page), "/repositories");
+    await page.goBack();
+    await page.waitForFunction(() => !document.querySelector(".cd-page"));
+    await page.goForward();
+    await page.waitForSelector(".cd-page .cd-repos-page .cd-repo");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".cd-page .cd-repos-page .cd-repo", { timeout: 15000 });
+    assert.equal(at(page), "/repositories");
+    await page.click("#gfRecents .gf-item");
+    await page.waitForFunction(() => !document.querySelector(".cd-page") && location.pathname === "/");
+    // NEW CHAT's picker is still the main-area screen, not a page.
+    await page.click("#cdSideNew");
+    await page.waitForSelector(".cd-center .cd-title");
+    assert.match(await page.textContent(".cd-center .cd-title"), /New chat: pick a repository/);
+    assert.equal(await page.$(".cd-page"), null);
+    assert.equal(at(page), "/");
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

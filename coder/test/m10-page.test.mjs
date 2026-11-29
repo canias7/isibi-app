@@ -73,8 +73,8 @@ test("L-ops-20: Disconnect GitHub asks first, says the sign-in stays valid on Gi
     await page.evaluate(() => document.querySelector("#cdSideRepos").click());
     await page.waitForSelector("#cdDisconnectGh", { timeout: 10000 });
     await page.click("#cdDisconnectGh");
-    await page.waitForSelector(".cd-sure-box", { timeout: 5000 });
-    const text = await page.textContent(".cd-sure-box");
+    await page.waitForSelector(".cd-sure:not(.cd-in-page) .cd-sure-box", { timeout: 5000 });
+    const text = await page.textContent(".cd-sure:not(.cd-in-page) .cd-sure-box");
     assert.match(text, /Disconnect GitHub\?/);
     assert.match(text, /chats lose GitHub access until you connect again/);
     assert.match(text, /stays valid on GitHub: to cancel it there, remove Coder under GitHub's Settings > Applications > Authorized GitHub Apps/);

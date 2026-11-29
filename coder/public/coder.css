@@ -1753,3 +1753,8 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
   #gfApp .cd-page-bar, #gfGloopyApp .cd-page-bar { padding: 8px 12px; }
   #gfApp .cd-page .cd-sure.cd-in-page, #gfGloopyApp .cd-page .cd-sure.cd-in-page { padding: 18px 16px 48px; }
 }
+/* THE REPOSITORIES PAGE (2026-11-29): a page like Tools (CoderPage), its list the full width of the page, left aligned. */
+#gfApp .cd-page .cd-repos-page { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; text-align: left; }
+#gfApp .cd-page .cd-repos-page .cd-sub { margin: 0; color: #5f5b53; }
+#gfApp .cd-page .cd-repos-page .cd-repos { max-width: none; max-height: none; overflow: visible; }
+#gfApp .cd-page .cd-repos-page .cd-open { max-width: 520px; }

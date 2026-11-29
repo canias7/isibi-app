@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-29: Repositories is a page like the others
+
+Repositories (in the sidebar) now opens as a page like Tools and Permission rules: Back to chat at the top, the title Repositories, the same width. Everything on it stays: your repositories with Code review, Disconnect GitHub, open any public repository; clicking one starts a new chat. Its address /repositories survives back, forward and reload. New chat's repository picker and the first-run Connect GitHub screen are unchanged. Picture: docs/screens/repos-page-1129.jpg.
+
 ## 2026-11-29: The Tools page shows only tools
 
 You asked for the Tools page to list only Coder's tools. Taken off the page: Connector tools, Connector files, Projects, Install plugin, Save skill and EndConversation (none of them is one of the agent's tools). They still work exactly as before, with your saved choice or their starting value; they are just not shown. GitHub's rows were already on the Connectors page, not here. Skill now has its own "Skills" group. ReportFindings and SendFeedback stay: they are real tools the agent calls. 32 rows now. Screenshot: docs/screens/tools-only-1129.jpg.
