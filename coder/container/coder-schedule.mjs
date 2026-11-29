@@ -21,8 +21,10 @@ import { localParts, zoned } from "./gloopy-schedule.mjs";
 
 export { localParts };
 export const CRON_DEFAULTS = Object.freeze({ max: 10, minMinutes: 1, runsPerDay: 24, triggerMinHours: 1, triggerMax: 10, effort: "low" });
-/** Claude Code: "Recurring tasks automatically expire 7 days after creation. The task fires one final time, then deletes itself." */
-export const RECURRING_DAYS = 7;
+/** Claude Code: "Recurring tasks automatically expire 30 days after creation. The task fires one final time, then deletes itself." (7 days before v2.1.330.) */
+export const RECURRING_DAYS = 30;
+/** Claude Code: a self-paced loop "expires 30 days after it starts". */
+export const LOOP_DAYS = 30;
 /** Claude Code: "The runtime clamps delaySeconds to between 60 and 3600 seconds." */
 export const WAKE_MIN_S = 60, WAKE_MAX_S = 3600;
 export const CRON_ID = /^[0-9a-f]{8}$/;
@@ -52,7 +54,8 @@ export const zoneOf = (z) => { if (typeof z !== "string" || !z || z.length > 64)
 // ── CRON EXPRESSIONS ────────────────────────────────────────────────────────────────────────────────────────────────
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const DOWS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-const FIELDS = [["minute", 0, 59, null], ["hour", 0, 23, null], ["day of month", 1, 31, null], ["month", 1, 12, MONTHS], ["day of week", 0, 7, DOWS]];
+// (Claude Code: "name aliases such as MON or JAN is not supported": numbers only.)
+const FIELDS = [["minute", 0, 59, null], ["hour", 0, 23, null], ["day of month", 1, 31, null], ["month", 1, 12, null], ["day of week", 0, 7, null]];
 
 function field(text, [label, lo, hi, names]) {
   const out = new Set();
@@ -196,7 +199,7 @@ export function checkWakeup(raw, now = Date.now()) {
   const s = Math.min(WAKE_MAX_S, Math.max(WAKE_MIN_S, Math.round(d)));
   return { at: now + s * 1000, seconds: s, prompt, reason, noop: x.noop, wasClamped: s !== d };
 }
-export const cleanWake = (w) => (w && typeof w === "object" && Number.isFinite(w.at) && plain(w.prompt, 4000) ? { at: Number(w.at), prompt: plain(w.prompt, 4000), reason: plain(w.reason, 300) } : null);
+export const cleanWake = (w) => (w && typeof w === "object" && Number.isFinite(w.at) && plain(w.prompt, 4000) ? { at: Number(w.at), prompt: plain(w.prompt, 4000), reason: plain(w.reason, 300), ...(Number.isFinite(w.started) ? { started: Number(w.started) } : {}) } : null);
 
 /** One cron in a line: "abc12345 · every 5 minutes · recurring · next 2026-11-23 10:05 UTC · prompt". */
 export const cronLine = (c, now = Date.now()) => [c.id, cronWords(c.cron, c.tz), (c.recurring ? "recurring (ends " + iso(c.expires || c.at + RECURRING_DAYS * DAY, c.tz) + ")" : "one-shot") + (c.durable ? ", durable" : ", session-only"), "next run " + iso(Math.max(now, c.fire ?? c.next), c.tz), "prompt: " + String(c.prompt).replace(/\s+/g, " ").slice(0, 200)].join(" · ");
@@ -311,7 +314,7 @@ By default (durable: false) the job lives only in this chat's current session: i
 
 Jobs only fire while the chat is idle (not mid-response): one that comes due while a message is running fires once the chat is free, once, never once per missed time. Each run is a new message in this chat with the prompt. The scheduler adds a small deterministic jitter on top of whatever you pick: recurring tasks fire late by up to half the gap to their next run (at most 30 minutes; "*/5 * * * *" instead starts 15 seconds early); one-shot tasks landing on :00 or :30 fire up to 90 s early. Picking an off-minute is still the bigger lever. The answer's nextFireAt is when it is set to run, jitter included.
 
-Recurring tasks auto-expire after 7 days — they fire one final time, then are deleted. This bounds how long a forgotten loop can run. Tell the user about the 7-day limit when scheduling recurring jobs.
+Recurring tasks auto-expire after 30 days — they fire one final time, then are deleted. This bounds how long a forgotten loop can run. Tell the user about the 30-day limit when scheduling recurring jobs.
 
 ${capWords(CRON_DEFAULTS)} (The owner can change these.)
 
@@ -368,7 +371,7 @@ export const CRON_TOOLS = Object.freeze([
   { type: "function", function: { name: "cron_create", description: CRON_CREATE_DESCRIPTION, parameters: { type: "object", properties: {
     cron: { type: "string", description: "Standard 5-field cron expression in local time: \"M H DoM Mon DoW\" (e.g. \"*/5 * * * *\" = every 5 minutes, \"30 14 28 2 *\" = Feb 28 at 2:30pm local once)." },
     prompt: { type: "string", description: "The prompt to enqueue at each fire time." },
-    recurring: { type: "boolean", description: "true (default) = fire on every cron match until deleted or auto-expired after 7 days. false = fire once at the next match, then auto-delete. Use false for \"remind me at X\" one-shot requests with pinned minute/hour/dom/month." },
+    recurring: { type: "boolean", description: "true (default) = fire on every cron match until deleted or auto-expired after 30 days. false = fire once at the next match, then auto-delete. Use false for \"remind me at X\" one-shot requests with pinned minute/hour/dom/month." },
     durable: { type: "boolean", description: "true = keep the job past a /clear of this chat. false (default) = session-only: it ends when the chat is cleared." },
   }, required: ["cron", "prompt"] } } },
   { type: "function", function: { name: "cron_delete", description: CRON_DELETE_DESCRIPTION, parameters: { type: "object", properties: { id: { type: "string", description: "Job ID returned by cron_create." } }, required: ["id"] } } },
@@ -456,7 +459,10 @@ export function cronTool(st, name, args, now = Date.now()) {
         return (had ? "Pending wakeup cancelled. The loop won't fire again." : "No pending wake-up; the loop is ended.") + " (Scheduled crons aren't cancelled by stop.)\n" + JSON.stringify({ scheduledFor: now, clampedDelaySeconds: 0, wasClamped: false, stopped: true, cancelledWakeups: had ? 1 : 0 });
       }
       const { wasClamped, seconds, ...keep } = w;
-      st.wakeup = keep;
+      const prev = st.wakeup && !st.wakeup.stop ? st.wakeup : st.wake;
+      const started = prev && Number.isFinite(prev.started) ? prev.started : now;
+      if (now - started >= LOOP_DAYS * DAY) { st.wakeup = { stop: true }; return "This loop started more than " + LOOP_DAYS + " days ago and has expired; no wake-up was scheduled. Start a new /loop to keep going.\n" + JSON.stringify({ scheduledFor: now, clampedDelaySeconds: 0, wasClamped: false, stopped: true, expired: true }); }
+      st.wakeup = { ...keep, started };
       return "Next wake-up in " + seconds + "s, at " + iso(w.at, st.zone) + (wasClamped ? " (clamped to 60-3600 seconds)" : "") + ": " + w.reason + ". It fires only when this chat is idle, at effort " + L.effort + ".\n" + JSON.stringify({ scheduledFor: w.at, clampedDelaySeconds: seconds, wasClamped });
     }
     if (name === "remote_trigger") return remoteTrigger(st, a, now);

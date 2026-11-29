@@ -69,7 +69,7 @@ test("cron_create, cron_list, cron_delete in a turn, within the cap of crons; Cl
   const o = out(a);
   assert.deepEqual(Object.keys(o), ["id", "humanSchedule", "recurring", "durable", "nextFireAt", "maxAgeMs"]);
   assert.equal(o.durable, false);
-  assert.equal(o.maxAgeMs, 7 * 86400000);
+  assert.equal(o.maxAgeMs, 30 * 86400000);
   // "*/5 * * * *" starts 15 seconds early (4 min 45 s after the last run).
   assert.equal(o.nextFireAt, T0 + 5 * MIN - 15 * S);
   const id = o.id;
@@ -351,4 +351,23 @@ test("Worker: the page lists a chat's crons and cancels one and the wake-up", as
   assert.equal(after.crons.length, 0);
   assert.equal(after.wake, null);
   assert.ok(!bucket.m.has(CRON_DUE + "u1/c6.json"));
+});
+
+// Tools audit, 2026-11-29 (Claude Code's scheduled-tasks docs): 30-day recurring expiry, no name aliases, a self-paced loop ends 30 days after it starts.
+test("TA1 recurring crons expire after 30 days; MON/JAN names are refused; a /loop ends 30 days after it starts", () => {
+  const st = cronState({});
+  const o = JSON.parse(cronTool(st, "cron_create", { cron: "0 9 * * 1", prompt: "weekly" }, T0).split("\n").pop());
+  assert.equal(o.maxAgeMs, 30 * 86400000);
+  assert.throws(() => parseCron("0 9 * * MON"));
+  assert.throws(() => parseCron("0 9 1 JAN *"));
+  const w = { delaySeconds: 600, prompt: "/loop check", reason: "watch CI", noop: false };
+  const s1 = cronState({});
+  assert.match(cronTool(s1, "schedule_wakeup", w, T0), /^Next wake-up/);
+  assert.equal(s1.wakeup.started, T0);
+  const s2 = cronState({ wake: { ...s1.wakeup } });
+  cronTool(s2, "schedule_wakeup", w, T0 + 86400000);
+  assert.equal(s2.wakeup.started, T0, "the start carries over");
+  const s3 = cronState({ wake: { ...s1.wakeup } });
+  assert.match(cronTool(s3, "schedule_wakeup", w, T0 + 30 * 86400000), /expired/);
+  assert.deepEqual(s3.wakeup, { stop: true });
 });
