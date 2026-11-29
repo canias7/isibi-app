@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-29: Coder's helper agents get the same tools as Claude Code's
+
+- **More tools for helper agents.** A helper agent Coder starts now has Claude Code's set: besides reading, searching, editing and commands, it can keep its own to-do list, watch a command (monitor), stop a background job, search its tools, enter or leave a worktree, message an agent it started, publish an artifact, and list or search skills and plugins. One Coder waits for can also list agents. A helper working in its own worktree copy can't "leave" it (as in Claude Code). Explore and Plan helpers get the read-only ones only.
+- **Your Tools page still decides.** A tool you set to Never is not given to helpers either; Ask and Always allow work exactly as before.
+- **A helper's to-do list is its own**: it no longer touches the chat's checklist.
+- **Clearer instructions.** A helper is told to "hand back" its report only when it actually has that tool (auto mode); otherwise it is told to end with its report in words.
+- **Stopping a task by a wrong ID** now lists the helper agents running in the background (with what each is doing), including ones another helper started, so the right one can be stopped.
+- Not deployed yet.
+
 
 ## 2026-11-29: Tests brought up to date after the Projects removal
 

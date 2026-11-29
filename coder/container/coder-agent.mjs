@@ -88,7 +88,7 @@ import { subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
 export const ownDirsOf = (deps) => [...new Set([...(Array.isArray(deps && deps.ownDirs) ? deps.ownDirs : []), AGENT_OUTPUT_DIR])];
 import { connectAgentServers } from "./coder-agentmcp.mjs";
-import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, AGENT_TOOL_NAMES, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor } from "./coder-agents.mjs";
+import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor } from "./coder-agents.mjs";
 /** A contact entry from the owner's Vault in one line (as gloopy-agent.mjs's contactWords, kept here to import nothing of it). */
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
@@ -2485,7 +2485,9 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
   // CLAUDE CODE'S TodoWrite IN THEIR PLACE (CLAUDE_CODE_ENABLE_TASKS=0, Coder's CODER_ENABLE_TASKS: `tasksOff`; 2026-11-14): the
   // chat's todo list, read once a job when first needed (deps.todos), written back after each call.
   let todoState = null;
-  const todosNow = async () => { if (!todoState) { try { todoState = readTodos({ todos: deps.todos && typeof deps.todos.load === "function" ? await deps.todos.load() : [] }); } catch { todoState = []; } } return todoState; };
+  // (A subagent's todo_write list is its own, as Claude Code keeps one per agent: never the chat's saved list. 2026-11-29.)
+  const ownTodos = !(subagent && typeof subagent === "object");
+  const todosNow = async () => { if (!todoState) { try { todoState = readTodos({ todos: ownTodos && deps.todos && typeof deps.todos.load === "function" ? await deps.todos.load() : [] }); } catch { todoState = []; } } return todoState; };
   // (What each model call used: Coder's answers, the checker's, and prompt and agent hooks'.)
   const usage = [];
   // (When each call started running, past its questions and its PreToolUse hooks, and when its result came: duration_ms.)
@@ -3922,6 +3924,8 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
   // subagent's connector tools are deferred the same way, named in tool search's note, with tool_search to load them; those
   // marked to load upfront are sent from the start. Before, a helper got every connector tool upfront and no tool_search.
   const sTs = !!offered && !!subagent && typeof subagent === "object" && subagent.toolSearch === true && !toolDenied(TOOL_SEARCH) && mcpTools.some((t) => !t.alwaysLoad);
+  // (A subagent given tool_search with none of its connectors deferred: it searches its own tools, nothing held back. 2026-11-29.)
+  const subTs = !sTs && !!offered && !!subagent && typeof subagent === "object" && offered.has(TOOL_SEARCH);
   const sHold = sTs ? new Set(mcpTools.filter((t) => !t.alwaysLoad).map((t) => t.name)) : new Set();
   // (ask_user, Claude Code's AskUserQuestion, is not offered under permissions.denyInsteadOfPrompting: its isEnabled. The
   // owner, 2026-11-14: "Do all the talk to you tools execpt for the notify one". Nor enter_plan_mode and exit_plan_mode, its
@@ -4028,7 +4032,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
     if (!sTs) return fns;
     // (A subagent's deferred connectors: tool_search first, then those upfront and those it loaded, in the found form.)
     const loaded = toolSearchRecord(convo).loaded;
-    return [...(gTs ? [] : [TOOL_SEARCH_TOOL]), ...fns.filter((f) => !sHold.has(f.function.name)), ...[...loaded].filter((n) => sHold.has(n)).map((n) => asFn(mcpByName.get(n), true))];
+    return [...(gTs || offered.has(TOOL_SEARCH) ? [] : [TOOL_SEARCH_TOOL]), ...fns.filter((f) => !sHold.has(f.function.name)), ...[...loaded].filter((n) => sHold.has(n)).map((n) => asFn(mcpByName.get(n), true))];
   };
   /** Tool search's note for a subagent's deferred connectors (announcement), as the chat's. */
   const sNote = () => {
@@ -4631,6 +4635,10 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
   // (Agents in the background, their notifications to come; a message's agent calls started together; the repository's
   // custom agents (.claude/agents/*.md), read once a job. 2026-11-23, Claude Code's way.)
   const agentBg = new Map();
+  // (Every loop's background agents in this job, the chat's and its subagents': TaskStop's not-found error lists them all,
+  // "including agents that another agent spawned", and stops one by its id. 2026-11-29.)
+  const bgAll = deps.agentBgAll instanceof Set ? deps.agentBgAll : new Set();
+  bgAll.add(agentBg);
   let agentEarly = new Map();
   let customAgentsP = null;
   // (A subagent's loop: runCoder's `subagent`. Not whether it has subagent_handback, which only auto mode gives.)
@@ -4687,13 +4695,13 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         if (o.decision === "block") return o.blocks.join("\n") || o.reason || "";
         return o.context.length ? "SubagentStop hook feedback:\n" + o.context.join("\n") : "";
       },
-      startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow }) => {
+      startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg }) => {
         // (ITS OWN mcpServers, Claude Code's: inline servers "connected when the subagent starts, subject to the trust rule",
         // "disconnected when the last agent using them finishes"; a plugin agent's ignored; coder-agentmcp.mjs. 2026-11-28.)
         const inl = agentDef && !agentDef.plugin && Array.isArray(agentDef.mcpServers) && agentDef.mcpServers.length ? await connectAgentServers(agentDef.mcpServers, { trusted: repoTrusted === true, connected: connectorTools(connectors).flatMap((t) => [t.server, t.connector, t.label && t.label.split(":")[0]]).filter(Boolean), ...(typeof deps.fetch === "function" ? { fetchFn: deps.fetch } : {}), ...(typeof deps.spawnStdio === "function" ? { spawnFn: deps.spawnStdio } : {}) }).catch(() => null) : null;
         for (const n of inl ? inl.notes : []) emit({ type: "note", text: scrub(String(n)).slice(0, 400), warn: true });
         const subMcp = inl && inl.call ? (name, args, o) => (inl.has(name) ? inl.call(name, args) : typeof deps.mcp === "function" ? deps.mcp(name, args, o) : Promise.resolve({ text: "error: no such connector tool", isError: true })) : deps.mcp;
-        try { return await runCoder({ ...deps, ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder(deps, cwd) : {}), ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()) } : {}) }, { text: prompt, messages: past || [], system: (sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : "")) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: subagentTools(subTools, type, toolNames, { mode: subMode || modeNow() }), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, maxRounds: mr || SUBAGENT_ROUNDS, maxMs: Math.min(SUBAGENT_MS, left), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); } },
+        try { return await runCoder({ ...deps, ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder(deps, cwd) : {}), ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()) } : {}) }, { text: prompt, messages: past || [], system: fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd }).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, maxRounds: mr || SUBAGENT_ROUNDS, maxMs: Math.min(SUBAGENT_MS, left), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); } },
       // (A LASTING APPROVAL IN A SUBAGENT COVERS THE SESSION, Claude Code's "applies your answer to the whole session, including
       // your main conversation": the session rules its run added join this chat's, and the rules it saved join this job's
       // rules at once (the Worker already has them from the agent's own rule steps). 2026-11-28.)
@@ -6617,9 +6625,9 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         // (Claude Code 2.1.322's words for TaskStop: "No task found with ID: …", "Task … is not running (status: …)", and when it
         // stopped one, its JSON, {"message":"Successfully stopped task: … (…)", …}; Bash docs pass 9.)
         // (A background agent or workflow, by its id or an agent's name: Claude Code's TaskStop from v2.1.198. 2026-11-23.)
-        const sa = !j ? stopBgTask(agentBg, asText(c.args.job)) : null;
+        const sa = !j ? stopBgTask(agentBg, asText(c.args.job)) || stopAnyBgTask(bgAll, asText(c.args.job)) : null;
         if (sa) { let shown = sa.text; try { const o = JSON.parse(sa.text); shown = o.message; toolFacts.set(c.id, o); } catch { /* not JSON */ } emit({ type: "result", id: c.id, code: sa.code, output: shown }); reply(sa.text); continue; }
-        if (!j) { const m = "No task found with ID: " + asText(c.args.job).slice(0, 40); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
+        if (!j) { const m = noTaskFound(asText(c.args.job).slice(0, 40), bgAll, agentBg); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
         const name = asText(c.args.job);
         // WHETHER IT RUNS, AND ITS STOP, COME FROM CODER'S SERVICE, which started it (live test, 2026-11-08: a check
         // run inside the admin sandbox could not see the job's process: "[not running]" while it ran, and stop_job
@@ -8149,8 +8157,8 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         if (v.error) { reply(v.error); continue; }
         const old = await todosNow(), fresh = v.args.todos;
         todoState = fresh.every((t) => t.status === "completed") ? [] : fresh;
-        try { if (deps.todos && typeof deps.todos.save === "function") await deps.todos.save(todoState); } catch { /* kept for this job */ }
-        emit({ type: "todo", items: todoItems(fresh, scrub) });
+        try { if (ownTodos && deps.todos && typeof deps.todos.save === "function") await deps.todos.save(todoState); } catch { /* kept for this job */ }
+        if (ownTodos) emit({ type: "todo", items: todoItems(fresh, scrub) });
         toolFacts.set(c.id, { oldTodos: old, newTodos: fresh });
         reply(TODO_WRITE_RESULT);
       } else if (isTaskTool(c.name)) {
@@ -8554,7 +8562,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         if (repo) prExtra = [...prExtra.filter((x) => x.repo !== repo), { ...one, repo }].slice(-3); else prRequest = one;
         emit({ type: "pr", text: (repo ? repo + ": " : "") + one.title });
         reply("ok: the pull request opens when your turn ends, after your changes are pushed. Finish by telling the owner.");
-      } else if (c.name === TOOL_SEARCH && (tsOn || gTs || sTs)) {
+      } else if (c.name === TOOL_SEARCH && (tsOn || gTs || sTs || subTs)) {
         // CLAUDE CODE'S ToolSearch (coder-toolsearch.mjs): the tools found, named in its words for tools whose definitions
         // were just delivered elsewhere (each definition goes once, in the request's tools: the owner, 2026-11-14, "fix it"),
         // or "No matching deferred tools found" (with the connectors that failed); the deferred ones found are kept with the
@@ -8563,14 +8571,14 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         // loads (postHooks, `tsAnswer`). The chat shows no line for it, as Claude Code shows none.
         // (Gloopy's: its own tools, those held back to load; its connectors keep their connector_search. 2026-11-15.)
         // (A subagent's: its own tools and its connectors' found definitions, the connectors deferred.)
-        const pool = sTs ? [...tools, ...mcpTools.map((t) => asFn(t, true))] : gTs ? tools : tsPool(modeNow() === "plan" ? !!(await planNow()) : !!planBox), deferred = sTs ? sHold : gTs ? holding : tsDeferred(pool);
-        const r = runToolSearch(c.args, { pool, deferred, hints: gTs && !sTs ? null : mcpHints, descMax: descUp, failed: gTs || sTs ? [] : mcpFailed });
+        const pool = sTs ? [...tools, ...mcpTools.map((t) => asFn(t, true))] : gTs || subTs ? tools : tsPool(modeNow() === "plan" ? !!(await planNow()) : !!planBox), deferred = sTs ? sHold : gTs || subTs ? holding : tsDeferred(pool);
+        const r = runToolSearch(c.args, { pool, deferred, hints: (gTs || subTs) && !sTs ? null : mcpHints, descMax: descUp, failed: gTs || sTs || subTs ? [] : mcpFailed });
         toolFacts.set(c.id, r.facts);
-        if (!gTs && !sTs && !github && suggestConnectorsFor(c.args && c.args.query, (r.loaded || []).length)) emit({ type: "connectors_suggest", id: c.id, query: scrub(String(c.args.query || "")).slice(0, 100) });
+        if (!gTs && !sTs && !subTs && !github && suggestConnectorsFor(c.args && c.args.query, (r.loaded || []).length)) emit({ type: "connectors_suggest", id: c.id, query: scrub(String(c.args.query || "")).slice(0, 100) });
         c.tsAnswer = (v) => toolSearchAnswer(v, { pool, deferred });
         c.keepTail = r.note ? "\n\n(Note from Coder's app, not the owner: " + r.note + ")" : "";
         reply(r.text + c.keepTail, { toolsLoaded: r.loaded, ...(r.defs.length ? { toolDefs: r.defs } : {}) });
-      } else if (PLUGIN_TOOL_NAMES.includes(c.name) && !github && !offered) {
+      } else if (PLUGIN_TOOL_NAMES.includes(c.name) && !github && (!offered || isSubHere())) {
         // (Claude Code's plugin, skill and onboarding tools: coder-plugins.mjs, 2026-11-23.)
         const o = await pluginTool(c.name, { args: c.args || {}, id: c.id, deps, emit, reply, scrub, skills: skillList, root: deps.root, canAsk, askOwner, answerOutcome, askQuestions: (ev) => askQuestions(ev, c.args || {}, c.id) });
         if (o === "stop") return stopNow(reply);

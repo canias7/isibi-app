@@ -60,9 +60,9 @@ export function subagentBudget(caps) {
 
 /** The kinds of subagent (Claude Code's built-in general-purpose, Explore and Plan), and the tools each gets. */
 export const AGENT_TYPES = Object.freeze({
-  "general-purpose": { tools: ["bash", "read", "edit", "write", "notebook_edit", "grep", "glob", "web_fetch", "web_search", "skill", "agent"], note: "", description: "General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. When you are searching for a keyword or file and are not confident that you will find the right match in the first few tries use this agent to perform the search for you." },
-  Explore: { tools: ["bash", "read", "grep", "glob", "web_fetch", "web_search", "skill"], note: "You are an Explore agent: search and read only. Never change a file: no edits, no writes, no commands that change anything (no installs, no git commit, no rm, no redirects into files).", description: "Fast agent specialized for exploring codebases. Use this when you need to quickly find files by patterns, search code for keywords, or answer questions about the codebase (read-only)." },
-  Plan: { tools: ["bash", "read", "grep", "glob", "web_fetch", "web_search", "skill"], note: "You are a Plan agent: research the code and design an implementation plan (the steps, the files, the risks). Never change a file: no edits, no writes, no commands that change anything.", description: "Software architect agent for designing implementation plans. Use this when you need to plan the implementation strategy for a task: it returns step-by-step plans, identifies critical files, and considers architectural trade-offs (read-only)." },
+  "general-purpose": { tools: null, note: "", description: "General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. When you are searching for a keyword or file and are not confident that you will find the right match in the first few tries use this agent to perform the search for you." },
+  Explore: { tools: ["bash", "read", "grep", "glob", "lsp", "web_fetch", "web_search", "todo_write", "skill", "tool_search", "monitor", "stop_job", "list_plugins", "list_skills", "search_plugins", "search_skills"], note: "You are an Explore agent: search and read only. Never change a file: no edits, no writes, no commands that change anything (no installs, no git commit, no rm, no redirects into files).", description: "Fast agent specialized for exploring codebases. Use this when you need to quickly find files by patterns, search code for keywords, or answer questions about the codebase (read-only)." },
+  Plan: { tools: ["bash", "read", "grep", "glob", "lsp", "web_fetch", "web_search", "todo_write", "skill", "tool_search", "monitor", "stop_job", "list_plugins", "list_skills", "search_plugins", "search_skills"], note: "You are a Plan agent: research the code and design an implementation plan (the steps, the files, the risks). Never change a file: no edits, no writes, no commands that change anything.", description: "Software architect agent for designing implementation plans. Use this when you need to plan the implementation strategy for a task: it returns step-by-step plans, identifies critical files, and considers architectural trade-offs (read-only)." },
   // CLAUDE CODE'S web-fetch (2026-11-23; its tools reference: "the subagent built into Claude Code that reads web pages for
   // Claude … The subagent calls WebFetch, reads the page, and sends Claude the answer"; "reads pages of up to about 48,000
   // characters in full"): its web_fetch gives the page's own text, up to 48,000 characters a call (coder-agent.mjs). The
@@ -72,7 +72,15 @@ export const AGENT_TYPES = Object.freeze({
 /** The tools a subagent can ever have (Claude Code's "tools available to subagents", in Coder's names). */
 // (skill, Claude Code's Skill: "Subagents can still invoke unlisted project, user, and plugin skills through the Skill tool";
 // "To prevent a subagent from invoking skills entirely, omit Skill from the tools list or add it to disallowedTools". 2026-11-28.)
-export const SUBAGENT_AVAILABLE = Object.freeze(["bash", "read", "edit", "write", "notebook_edit", "grep", "glob", "lsp", "web_fetch", "web_search", "skill", "agent"]);
+// CLAUDE CODE'S TWO FILTERS (sub-agents.md "Available tools"; 2026-11-29): a background subagent (the default) keeps Read, Grep,
+// Glob, LSP, Bash, PowerShell, Edit, Write, NotebookEdit, WebFetch, WebSearch, TodoWrite, Skill, ToolSearch, EnterWorktree,
+// ExitWorktree, Monitor, TaskStop, SendMessage, Artifact, ListPlugins, ListSkills, SearchPlugins and SearchSkills (and Agent,
+// under the depth limit); a foreground one also inherits ListAgents. ExitWorktree is not for a subagent already in its own
+// working directory (isolation "worktree"). The chat's rules and Tools page choices still decide each call, as for the chat.
+export const SUBAGENT_BACKGROUND = Object.freeze(["bash", "powershell", "read", "edit", "write", "notebook_edit", "grep", "glob", "lsp", "web_fetch", "web_search", "todo_write", "skill", "tool_search", "enter_worktree", "exit_worktree", "monitor", "stop_job", "send_message", "artifact", "list_plugins", "list_skills", "search_plugins", "search_skills", "agent"]);
+export const SUBAGENT_AVAILABLE = Object.freeze([...SUBAGENT_BACKGROUND, "list_agents"]);
+/** The tools of a built-in type (general-purpose: every tool a subagent can have, Claude Code's "*"). */
+export const typeTools = (type) => { const t = AGENT_TYPES[type] || AGENT_TYPES["general-purpose"]; return [...(Array.isArray(t.tools) ? t.tools : SUBAGENT_AVAILABLE)]; };
 /** The models an agent can run on: Coder's own (coder-model.mjs), and the effort levels Claude Code's input takes. */
 export const AGENT_MODELS = Object.freeze(CODER_MODELS.map((m) => m.id));
 export const AGENT_EFFORTS = Object.freeze(["low", "medium", "high", "xhigh", "max"]);
@@ -84,7 +92,7 @@ const capsWords = "at most 3 subagents run at the same time and at most 10 in al
 /** Claude Code's Agent tool, its inputs (AgentInput) and its description, in Coder's words. */
 export const AGENT_TOOL = Object.freeze({ type: "function", function: {
   name: "agent",
-  description: "Launch a new agent to handle complex, multi-step tasks autonomously.\n\nThe agent tool launches specialized agents (subprocesses) that autonomously handle complex tasks. Each agent type has specific capabilities and tools available to it.\n\nAvailable agent types and the tools they have access to:\n- general-purpose: " + AGENT_TYPES["general-purpose"].description + " (Tools: bash, read, edit, write, notebook_edit, grep, glob, web_fetch, web_search, skill, agent, and the chat's connector tools)\n- Explore: " + AGENT_TYPES.Explore.description + " (Tools: bash, read, grep, glob, web_fetch, web_search, skill, and the chat's connector tools)\n- Plan: " + AGENT_TYPES.Plan.description + " (Tools: bash, read, grep, glob, web_fetch, web_search, skill, and the chat's connector tools)\n- web-fetch: " + AGENT_TYPES["web-fetch"].description + " (Tools: web_fetch)\n- the repository's custom agents: each .md file in " + AGENTS_DIR + "/ (subfolders too) with a name and a description in its frontmatter (and optionally tools, disallowedTools, model, effort, maxTurns, isolation, background, skills, memory, omitClaudeMd and permissionMode; the file's body is its instructions). One named like a built-in type replaces it. list_agents lists them.\n\nWhen using the agent tool, specify a subagent_type parameter to select which agent type to use. If omitted, the general-purpose agent is used. The old name of this tool, Task, still works.\n\nWhen NOT to use the agent tool:\n- If you want to read a specific file path, use read or glob instead, to find the match more quickly\n- If you are searching for a specific class definition like \"class Foo\", use glob instead\n- If you are searching for code within a specific file or set of 2-3 files, use read instead\n- Other tasks that are not related to the agent descriptions above\n\nUsage notes:\n- Always include a short description (3-5 words) summarizing what the agent will do\n- Launch multiple agents concurrently whenever possible, to maximize performance; to do that, use a single message with multiple agent calls (they run side by side; " + capsWords + ")\n- When the agent is done, it will return a single message back to you. The result returned by the agent is not visible to the owner. To show the owner the result, you should send a text message back to the owner with a concise summary of the result.\n- run_in_background: left out, an agent you start from the main conversation runs in the background, and one a subagent starts is waited for (unless its definition sets background: true); set it to false to wait for the result, true to run in the background. When an agent runs in the background, you will be automatically notified when it completes; do not sleep, poll, or proactively check on its progress. Continue with other work or respond to the owner instead.\n- To continue a previously spawned agent, use send_message with the agent's ID or name as the `to` field. The agent resumes with its full context preserved. Each fresh agent invocation with a prompt starts without context, so provide a complete task description.\n- The agent's outputs should generally be trusted\n- Clearly tell the agent whether you expect it to write code or just to do research (search, file reads, web fetches, etc.), since it is not aware of the owner's intent\n- If the agent description mentions that it should be used proactively, then you should try your best to use it without the owner having to ask for it first. Use your judgement.\n- You can optionally set isolation: \"worktree\" to run the agent in a temporary git worktree, giving it an isolated copy of the repository. The worktree is automatically cleaned up if the agent makes no changes; if changes are made, the worktree path and branch are returned in the result.\n- model and effort run the agent on another of Coder's models (" + AGENT_MODELS.join(", ") + ") or effort level; the chat's are used when left out. An effort the model doesn't take runs at the nearest level it does.\n- Launching an agent never asks the owner; the agent's own steps are checked against the chat's rules and mode as it runs, and a step that needs the owner's OK shows the owner its card, as the chat's own steps do. A general-purpose subagent can start agents of its own (they share the job's caps), up to three layers below the chat (CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH changes it); a nested agent runs on its parent's model unless the call or its definition names another.\n- Coder has no agent teams and no remote agents: team_name and mode are accepted for Claude Code's input and ignored, and isolation \"remote\" is refused.",
+  description: "Launch a new agent to handle complex, multi-step tasks autonomously.\n\nThe agent tool launches specialized agents (subprocesses) that autonomously handle complex tasks. Each agent type has specific capabilities and tools available to it.\n\nAvailable agent types and the tools they have access to:\n- general-purpose: " + AGENT_TYPES["general-purpose"].description + " (Tools: " + SUBAGENT_BACKGROUND.join(", ") + ", list_agents when it runs in the foreground, and the chat's connector tools)\n- Explore: " + AGENT_TYPES.Explore.description + " (Tools: " + AGENT_TYPES.Explore.tools.join(", ") + ", and the chat's connector tools)\n- Plan: " + AGENT_TYPES.Plan.description + " (Tools: " + AGENT_TYPES.Plan.tools.join(", ") + ", and the chat's connector tools)\n- web-fetch: " + AGENT_TYPES["web-fetch"].description + " (Tools: web_fetch)\n- the repository's custom agents: each .md file in " + AGENTS_DIR + "/ (subfolders too) with a name and a description in its frontmatter (and optionally tools, disallowedTools, model, effort, maxTurns, isolation, background, skills, memory, omitClaudeMd and permissionMode; the file's body is its instructions). One named like a built-in type replaces it. list_agents lists them.\n\nWhen using the agent tool, specify a subagent_type parameter to select which agent type to use. If omitted, the general-purpose agent is used. The old name of this tool, Task, still works.\n\nWhen NOT to use the agent tool:\n- If you want to read a specific file path, use read or glob instead, to find the match more quickly\n- If you are searching for a specific class definition like \"class Foo\", use glob instead\n- If you are searching for code within a specific file or set of 2-3 files, use read instead\n- Other tasks that are not related to the agent descriptions above\n\nUsage notes:\n- Always include a short description (3-5 words) summarizing what the agent will do\n- Launch multiple agents concurrently whenever possible, to maximize performance; to do that, use a single message with multiple agent calls (they run side by side; " + capsWords + ")\n- When the agent is done, it will return a single message back to you. The result returned by the agent is not visible to the owner. To show the owner the result, you should send a text message back to the owner with a concise summary of the result.\n- run_in_background: left out, an agent you start from the main conversation runs in the background, and one a subagent starts is waited for (unless its definition sets background: true); set it to false to wait for the result, true to run in the background. When an agent runs in the background, you will be automatically notified when it completes; do not sleep, poll, or proactively check on its progress. Continue with other work or respond to the owner instead.\n- To continue a previously spawned agent, use send_message with the agent's ID or name as the `to` field. The agent resumes with its full context preserved. Each fresh agent invocation with a prompt starts without context, so provide a complete task description.\n- The agent's outputs should generally be trusted\n- Clearly tell the agent whether you expect it to write code or just to do research (search, file reads, web fetches, etc.), since it is not aware of the owner's intent\n- If the agent description mentions that it should be used proactively, then you should try your best to use it without the owner having to ask for it first. Use your judgement.\n- You can optionally set isolation: \"worktree\" to run the agent in a temporary git worktree, giving it an isolated copy of the repository. The worktree is automatically cleaned up if the agent makes no changes; if changes are made, the worktree path and branch are returned in the result.\n- model and effort run the agent on another of Coder's models (" + AGENT_MODELS.join(", ") + ") or effort level; the chat's are used when left out. An effort the model doesn't take runs at the nearest level it does.\n- Launching an agent never asks the owner; the agent's own steps are checked against the chat's rules and mode as it runs, and a step that needs the owner's OK shows the owner its card, as the chat's own steps do. A general-purpose subagent can start agents of its own (they share the job's caps), up to three layers below the chat (CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH changes it); a nested agent runs on its parent's model unless the call or its definition names another.\n- Coder has no agent teams and no remote agents: team_name and mode are accepted for Claude Code's input and ignored, and isolation \"remote\" is refused.",
   parameters: { type: "object", properties: {
     description: { type: "string", description: "A short (3-5 word) description of the task" },
     prompt: { type: "string", description: "The task for the agent to perform" },
@@ -140,7 +148,7 @@ export const WORKFLOW_TOOL = Object.freeze({ type: "function", function: {
 } });
 
 /** Claude Code's tool names, in Coder's (for a custom agent's tools and disallowedTools lists). */
-const CC_TO_CODER = { Bash: "bash", Read: "read", Edit: "edit", Write: "write", NotebookEdit: "notebook_edit", Grep: "grep", Glob: "glob", LSP: "lsp", WebFetch: "web_fetch", WebSearch: "web_search", MultiEdit: "edit", Skill: "skill" };
+const CC_TO_CODER = { Bash: "bash", Read: "read", Edit: "edit", Write: "write", NotebookEdit: "notebook_edit", Grep: "grep", Glob: "glob", LSP: "lsp", WebFetch: "web_fetch", WebSearch: "web_search", MultiEdit: "edit", Skill: "skill", PowerShell: "powershell", TodoWrite: "todo_write", ToolSearch: "tool_search", EnterWorktree: "enter_worktree", ExitWorktree: "exit_worktree", Monitor: "monitor", TaskStop: "stop_job", SendMessage: "send_message", Artifact: "artifact", ListPlugins: "list_plugins", ListSkills: "list_skills", SearchPlugins: "search_plugins", SearchSkills: "search_skills", ListAgents: "list_agents", Agent: "agent", Task: "agent" };
 const toolEntry = (t) => { const n = String(t).trim().replace(/\(.*\)$/, "").trim(); return CC_TO_CODER[n] || n.toLowerCase(); };
 const listField = (v) => (Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : []).map((x) => String(x).trim()).filter(Boolean);
 
@@ -211,7 +219,7 @@ export function parseAgentFile(text, file = "") {
  * "Agent would be spawned with zero tools", naming the entries).
  */
 export function resolveAgentTools(type, def = null) {
-  let names = def ? [...SUBAGENT_AVAILABLE] : [...(AGENT_TYPES[type] || AGENT_TYPES["general-purpose"]).tools];
+  let names = def ? [...SUBAGENT_AVAILABLE] : typeTools(type);
   if (def && Array.isArray(def.tools) && def.tools.length) {
     const want = def.tools.map(toolEntry);
     names = SUBAGENT_AVAILABLE.filter((n) => want.includes(n));
@@ -306,20 +314,31 @@ export function systemFor(type, def = null) {
   return SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : "");
 }
 
+/** The last line of a subagent's instructions: subagent_handback when it has that tool (auto mode: handbackFor), else its last words. */
+export const HANDBACK_LINE = "- When you are done, call subagent_handback with your full report for Coder (what you did, what you found, the relevant file paths). It ends your run. Coder relays what matters to the owner, so give the essentials, with no emojis.";
+export const NO_HANDBACK_LINE = "- When you are done, end with your full report for Coder as your final answer, in words (what you did, what you found, the relevant file paths): your last message is your report. Coder relays what matters to the owner, so give the essentials, with no emojis.";
+export const TAIL_HANDBACK = "When you are done, call subagent_handback with your full report (it ends your run).";
+export const TAIL_NO_HANDBACK = "When you are done, end with your full report as your final answer, in words: your last message is your report.";
+/** A subagent's instructions made to match its tools: the handback words only when it has subagent_handback (2026-11-29). */
+export function fitHandback(text, has) {
+  const s = String(text ?? "");
+  return has ? s : s.split(HANDBACK_LINE).join(NO_HANDBACK_LINE).split(TAIL_HANDBACK).join(TAIL_NO_HANDBACK);
+}
 /** A subagent's instructions (Claude Code's general-purpose agent's, in Coder's words). */
 export const SUBAGENT_SYSTEM = `You are an agent for Coder, the owner's AI coding assistant on gofarther.dev. Coder gave you one task: use the tools available to complete it. Complete the task fully: don't gold-plate, but don't leave it half-done.
 
 - Your strengths: searching for code, configurations and patterns across large codebases; analyzing several files to understand a system; investigating questions that need many files; multi-step research and changes.
 - Search broadly when you don't know where something lives; read when you know the path. Prefer editing an existing file to creating one. Never write report files: your report is your answer.
 - Never ask the owner questions: you can't talk to them. A step that needs their OK shows them its approval card, as Coder's own steps do, and waits for their answer; if they say no, don't try it another way: say so in your report.
-- When you are done, call subagent_handback with your full report for Coder (what you did, what you found, the relevant file paths). It ends your run. Coder relays what matters to the owner, so give the essentials, with no emojis.`;
+${HANDBACK_LINE}`;
 
 /** What every custom agent is told after its own instructions. */
-export const SUBAGENT_TAIL = "You run as a subagent of Coder, the owner's AI coding assistant on gofarther.dev, with one task from Coder. Never ask the owner questions: you can't talk to them; a step that needs their OK shows them its approval card and waits for their answer (if they say no, say so in your report). When you are done, call subagent_handback with your full report if you have that tool (it ends your run); otherwise end with your full report as your final answer. No emojis.";
+export const SUBAGENT_TAIL = "You run as a subagent of Coder, the owner's AI coding assistant on gofarther.dev, with one task from Coder. Never ask the owner questions: you can't talk to them; a step that needs their OK shows them its approval card and waits for their answer (if they say no, say so in your report). " + TAIL_HANDBACK + " No emojis.";
 
 /** The tools a subagent of `type` gets from `coderTools` (Coder's own definitions), and subagent_handback (`names`: a custom agent's). */
-export function subagentTools(coderTools, type, names = null, { mode = "auto" } = {}) {
-  const want = Array.isArray(names) ? names.filter((n) => SUBAGENT_AVAILABLE.includes(n)) : (AGENT_TYPES[type] || AGENT_TYPES["general-purpose"]).tools;
+export function subagentTools(coderTools, type, names = null, { mode = "auto", background = true, isolated = false } = {}) {
+  const can = background === false ? SUBAGENT_AVAILABLE : SUBAGENT_BACKGROUND;
+  const want = (Array.isArray(names) ? names : typeTools(type)).filter((n) => can.includes(n) && !(isolated && n === "exit_worktree"));
   const list = Array.isArray(coderTools) ? coderTools : [...(coderTools || [])];
   const got = want.map((n) => list.find((t) => t && t.function && t.function.name === n) || (n === "agent" ? AGENT_TOOL : null)).filter(Boolean);
   // (Claude Code gives SubagentHandback only in auto mode, and then whatever the agent's tools say: handbackFor.)
@@ -671,7 +690,7 @@ async function runAgent(entry, prompt, past, k) {
   const lasting = (r) => { if (r && typeof k.lasting === "function" && (r.sessionRules || (Array.isArray(r.rulesAdded) && r.rulesAdded.length))) { try { k.lasting({ sessionRules: r.sessionRules || null, rulesAdded: Array.isArray(r.rulesAdded) ? r.rulesAdded : [] }); } catch { /* the agent's own run still counts */ } } };
   const once = (text, messages) => k.budget.run(() => Promise.resolve().then(() => k.startSub({
     type: entry.type, prompt: text, messages, label, emit: taggedEmit(emit, tag, label),
-    model: entry.model, effort: entry.effort, toolNames: entry.toolNames, mode: entry.mode, depth: entry.depth, contextOf: (c) => subagentContext(c, entry.type, entry.def), def: entry.def,
+    model: entry.model, effort: entry.effort, toolNames: entry.toolNames, background: entry.background !== false, mode: entry.mode, depth: entry.depth, contextOf: (c) => subagentContext(c, entry.type, entry.def), def: entry.def,
     system: systemFor(entry.type, entry.def) + entry.startup + (context.length ? "\n\n" + context.join("\n") : ""),
     maxRounds: entry.def && entry.def.maxTurns ? entry.def.maxTurns : SUBAGENT_ROUNDS,
     cwd: wt ? wt.path : "", agentId: entry.id, stopReq: () => entry.stopReq === true, ...(fm.own.length ? { hooks: fm.own } : {}),
@@ -918,7 +937,6 @@ export async function agentToolCall(c, k) {
     const to = oneLine(args.to, 80), message = String(args.message ?? "").trim();
     const summary = summaryOf(args.summary, message);
     emit({ type: "bash", id: c.id, tool: "agent", verb: "Messaged an agent", command: (to + (summary ? ": " + summary : "")).slice(0, 240) });
-    if (k.isSub) return no("error: a subagent can't message agents");
     if (!to || !message) return no("error: give to (an agent's id or name) and message");
     if (to === "main") return no("error: main is you");
     const a = k.agents.get(to) || [...k.agents.values()].find((x) => x.name === to);
@@ -982,7 +1000,7 @@ export async function agentToolCall(c, k) {
     const own = [];
     const runAll = async () => {
       const stoppedHere = async () => record.stopReq || (await stopped());
-      const runOne = async (o) => { const r = await k.budget.run(() => Promise.resolve().then(() => k.startSub({ type: o.type, prompt: o.prompt, messages: [], label: o.label, emit: taggedEmit(emit, o.tag, o.label), model: o.model, effort: o.effort, toolNames: (AGENT_TYPES[o.type] || AGENT_TYPES["general-purpose"]).tools, system: systemFor(o.type), maxRounds: SUBAGENT_ROUNDS, cwd: "", agentId: o.tag.replace(/-$/, ""), stopReq: () => record.stopReq })).catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }))); for (const u of (r && r.usage) || []) own.push(u); return r || { status: "error", messages: [], usage: [] }; };
+      const runOne = async (o) => { const r = await k.budget.run(() => Promise.resolve().then(() => k.startSub({ type: o.type, prompt: o.prompt, messages: [], label: o.label, emit: taggedEmit(emit, o.tag, o.label), model: o.model, effort: o.effort, toolNames: typeTools(o.type), background: true, system: systemFor(o.type), maxRounds: SUBAGENT_ROUNDS, cwd: "", agentId: o.tag.replace(/-$/, ""), stopReq: () => record.stopReq })).catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }))); for (const u of (r && r.usage) || []) own.push(u); return r || { status: "error", messages: [], usage: [] }; };
       let pass = null, agentsRun = 0, capped = 0, logs = [];
       const byPhase = new Map();
       for (let n = 0; n < WORKFLOW_PASSES; n++) {
@@ -1064,6 +1082,31 @@ export function stopBgTask(bg, idOrName) {
   if (b.entry.record) b.entry.record.stopReq = true;
   const type = b.kind === "workflow" ? "local_workflow" : "local_agent";
   return { code: 0, text: JSON.stringify({ message: "Successfully stopped task: " + id + " (" + (b.entry.description || id) + ")", task_id: id, task_type: type }) };
+}
+
+/** stopBgTask over every loop's background agents in the job (`maps`: a Set of bg Maps), the first that knows the id or name. */
+export function stopAnyBgTask(maps, idOrName) {
+  for (const bg of maps instanceof Set ? maps : []) { const r = stopBgTask(bg, idOrName); if (r) return r; }
+  return null;
+}
+/** The background agents still running in the job (the chat's and those another agent spawned): [{ id, description, by }]. */
+export function runningBgAgents(maps, own = null) {
+  const out = [];
+  for (const bg of maps instanceof Set ? maps : []) {
+    if (!(bg instanceof Map)) continue;
+    for (const [id, b] of bg) if (b && !b.done && b.kind !== "workflow" && b.entry) out.push({ id, description: b.entry.description || b.entry.name || id, by: bg === own ? "" : "spawned by another agent" });
+  }
+  return out;
+}
+/**
+ * TaskStop's error when no task matches (Claude Code: "the error lists the running background agents by ID and description,
+ * including agents that another agent spawned"). 2026-11-29.
+ */
+export function noTaskFound(id, maps, own = null) {
+  const list = runningBgAgents(maps, own);
+  const head = "No task found with ID: " + String(id ?? "");
+  if (!list.length) return head;
+  return head + ". Running background agents:\n" + list.map((a) => "- " + a.id + ": " + a.description + (a.by ? " (" + a.by + ")" : "")).join("\n");
 }
 
 /** The background agents that have ended: a notification for each (Claude Code's task notification), and they leave the list. */
