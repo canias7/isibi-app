@@ -86,7 +86,7 @@ test("CR3 Artifact asks the owner first, then publishes through Coder's server; 
     { envApi, ask: (card) => { cards.push(card); return { choice: "yes" }; }, files: { "out/report.md": "# Report\n\nAll good." } });
   assert.equal(cards.length, 1, "asked once");
   assert.equal(cards[0].tool, "artifact");
-  assert.match(cards[0].what, /^Publish the artifact “Report” \(out\/report\.md\) as a private page$/);
+  assert.match(cards[0].what, /^Publish the page “Report” \(out\/report\.md\) as a private page$/);
   assert.equal(api.length, 2);
   assert.equal(api[0].action, "artifact");
   assert.match(api[0].html, /<h1>Report<\/h1>/);
@@ -312,7 +312,7 @@ test("CR12 the loop: list, read and open need no card (open shows the artifact's
   assert.equal(api.filter((q) => q.op === "publish")[1].label, undefined);
   assert.match(told("r1"), /^Artifact “A” \(url pabcdefghij, version 3; writer: the owner\)\. Versions: \[\{"version":1\},\{"version":2\}\]\n<p>live<\/p>$/);
   assert.equal(cards.length, 1, "only the delete asked, despite the allow rule");
-  assert.match(cards[0].what, /^Delete the artifact “A” \(pabcdefghij\) permanently/);
+  assert.match(cards[0].what, /^Delete the page “A” \(pabcdefghij\) permanently/);
   assert.match(told("d1"), /^Deleted/);
 });
 

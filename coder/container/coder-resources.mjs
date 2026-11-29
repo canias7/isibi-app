@@ -338,7 +338,7 @@ async function artifactCall(c, h, args, done) {
   const { emit, reply, deps } = h;
   const action = args.action === undefined ? "publish" : args.action;
   const id = artifactIdOf(args.url);
-  const verb = { publish: "Publish", list: "List artifacts", read: "Read artifact", delete: "Delete artifact", open: "Open artifact" }[action] || "Artifact";
+  const verb = { publish: "Publish", list: "List pages", read: "Read page", delete: "Delete page", open: "Open page" }[action] || "Pages";
   emit({ type: "bash", id: c.id, tool: "artifact", verb, command: action === "publish" ? (str(args.title, 80) || "artifact") + (typeof args.file_path === "string" ? " · " + h.plain(args.file_path).slice(0, 160) : "") : action === "list" ? (args.scope || "mine") : id || String(args.url || "") });
   const bad = artifactInputProblem(args);
   if (bad) return done(1, bad);
@@ -361,7 +361,7 @@ async function artifactCall(c, h, args, done) {
     if (!r.ok) return done(1, answerText(r));
     const out = { artifacts: r.artifacts || [], truncated: r.truncated === true || (Number(r.total) || 0) > (Array.isArray(r.artifacts) ? r.artifacts.length : 0), total: r.total || 0, ...(args.scope && args.scope !== "mine" ? { scope: args.scope } : {}) };
     if (typeof h.facts === "function") h.facts(out);
-    return done(0, JSON.stringify(out, null, 2), { label: "Listed " + out.artifacts.length + " artifact" + (out.artifacts.length === 1 ? "" : "s") });
+    return done(0, JSON.stringify(out, null, 2), { label: "Listed " + out.artifacts.length + " page" + (out.artifacts.length === 1 ? "" : "s") });
   }
   if (action === "read" || action === "open") {
     const r = await ask(deps, { action: "artifact", op: action === "read" ? "read" : "get", id });
@@ -374,7 +374,7 @@ async function artifactCall(c, h, args, done) {
     const got = await ask(deps, { action: "artifact", op: "get", id });
     if (!got.ok) return done(1, answerText(got));
     // (The owner confirms every delete, as in Claude Code, an allow rule or not.)
-    const e = await card("Delete the artifact “" + got.title + "” (" + id + ") permanently: its link stops working for everyone, and it cannot be undone", "Coder wants to delete a page it published.");
+    const e = await card("Delete the page “" + got.title + "” (" + id + ") permanently: its link stops working for everyone, and it cannot be undone", "Coder wants to delete a page it published.");
     if (e !== undefined) return e;
     const r = await ask(deps, { action: "artifact", op: "delete", id });
     if (!r.ok) return done(1, answerText(r));
@@ -421,7 +421,7 @@ async function artifactCall(c, h, args, done) {
   const declares = !!(args.capabilities && typeof args.capabilities === "object" && Object.keys(args.capabilities).length);
   const firstEach = (typeof h.modeNow === "function" && h.modeNow() === "plan") || h.scheduled === true;
   if (declares || (!again && (!allowed || firstEach))) {
-    const e = await card((id ? "Publish a new version of the artifact “" : "Publish the artifact “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : " as a private page") + (args.force === true ? ", discarding any newer version" : ""), "Coder wants to publish a page from this chat.");
+    const e = await card((id ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : " as a private page") + (args.force === true ? ", discarding any newer version" : ""), "Coder wants to publish a page from this chat.");
     if (e !== undefined) return e;
   }
   const seen = id && h.seen ? h.seen.get(id) : undefined;

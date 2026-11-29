@@ -31,3 +31,13 @@ test("CTX3 the machine lists the system prompt's sections, each built-in tool an
   const k = contextKept(u);
   assert.equal(k.systemSections.length, 3); assert.equal(k.deferredTools[0].name, "monitor"); assert.ok(k.deferredTokens > 0);
 });
+
+test("CTX4 the owner sees Artifact as Pages: Tools page row, cards and the page viewer; Claude Code's rule name stays Artifact", async () => {
+  const { TOOL_ROWS } = await import("../container/coder-toolchoices.mjs");
+  const row = TOOL_ROWS.find((r) => r.id === "artifact");
+  assert.equal(row.name, "Pages"); assert.ok(row.rules.includes("Artifact"));
+  const P = await import("../container/coder-perms.mjs");
+  assert.match(P.toolChoiceAskWhy("Artifact"), /uses Pages\./);
+  const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  assert.match(js, /const kind = 'Page';/);
+});

@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Artifacts are now called "Pages"
+
+- Everywhere you see it in Coder, "Artifact" is now **Pages**: the Tools page row, the ask cards ("Publish the page …", "Delete the page …"), the step labels and the page viewer. It works exactly the same; behind the scenes it still follows Claude Code's Artifact rules, so a settings file that says Artifact still works.
+
 ## 2026-11-30: Context panel says "Memory files"
 
 - The context panel's row for instructions and memory now reads "Memory files" instead of "Memory / CLAUDE.md" (the owner asked).
