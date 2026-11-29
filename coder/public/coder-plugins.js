@@ -137,7 +137,8 @@
   function modal(label, cls) {
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cpx-modal';
     const box = document.createElement('div'); box.className = 'cd-sure-box cpx-panel ' + (cls || ''); box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', label);
-    wrap.append(box); document.body.append(wrap);
+    wrap.append(box);
+    if (window.CoderPage) window.CoderPage.mount(wrap, String(label).toLowerCase(), () => close()); else document.body.append(wrap);
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);

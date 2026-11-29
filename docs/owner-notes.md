@@ -5,6 +5,20 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-29: Sidebar items open as their own pages, each with its own address
+
+- What used to open as a pop-up over the chat now opens as a full page where the chat is, with the sidebar still there:
+  Tools, Permission rules, Projects, Repositories, Plugins and everything under it (Installed plugins, Skills, Commands,
+  Helpers, Hooks, Connectors), and the gear's Settings and Notifications (Gloopy's Settings too, in Gloopy's tab).
+  It's still one page per item, not one big settings page. What's on each page and how it works hasn't changed.
+- Each page has its title at the top and "Back to chat" above it. Clicking a chat in Recents or New chat also takes you
+  back to the chat.
+- Each page has its own address: gofarther.dev/tools, /permissions, /projects, /repositories, /plugins,
+  /plugins/skills, /plugins/connectors, /settings, /notifications (and /gloopy/settings). Back and forward work,
+  reloading keeps you on the page, and opening the address directly opens that page.
+- The small menus in the chat (Auto/Plan, model, effort, this chat's connectors, the environment) are still small pop-ups.
+- Screenshots: docs/screens/pages-1129-tools.jpg, pages-1129-permissions.jpg, pages-1129-settings.jpg.
+
 ## 2026-11-28: Two fixes to the new permission design, from the live test
 
 - **Plan no longer asks to write its own plan.** In Plan, asking "create hello.txt" showed a normal Allow/Deny card

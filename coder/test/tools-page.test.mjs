@@ -196,8 +196,9 @@ test("tools page: phone width, the ! opens on a tap; dark mode", { skip: !chromi
   try {
     const { page, errors } = await open(b2, { choices: { bash: "deny", read: "ask" }, posts: [] }, { dark: true });
     await openTools(page);
-    const bg = await page.$eval(".cd-tools", (b) => getComputedStyle(b).backgroundColor);
-    assert.equal(bg, "rgb(38, 38, 36)");
+    // (A page since 2026-11-29: the Tools page is dark as a whole; its box has no colour of its own.)
+    const bg = await page.$eval(".cd-page", (b) => getComputedStyle(b).backgroundColor);
+    assert.equal(bg, "rgb(43, 42, 39)");
     await page.hover('[data-tool="read"] .cd-ti');
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "tools-dark.png") });
     assert.deepEqual(errors, []);

@@ -29,9 +29,11 @@
   let busy = false;
 
   // WHICH AGENT: the address says (/gloopy), Coder otherwise.
-  const agentNow = () => (/^\/gloopy\/?$/.test(location.pathname) ? 'gloopy' : 'coder');
+  const agentNow = () => (/^\/gloopy(\/|$)/.test(location.pathname) ? 'gloopy' : 'coder');
   let coderMounted = false, gloopyMounted = false;
   function pick(agent, push) {
+    // (A page open in one tab, Tools or Settings, closes on going to the other: coder.js window.CoderPage.)
+    if (push && agentNow() !== agent && window.CoderPage) window.CoderPage.close(true);
     if (push && agentNow() !== agent) { try { history.pushState({}, '', agent === 'gloopy' ? '/gloopy' : '/'); } catch (e) {} }
     document.querySelectorAll('.gf-tab').forEach((t) => t.classList.toggle('on', t.dataset.agent === agent));
     $('gfApp').hidden = agent !== 'coder';
