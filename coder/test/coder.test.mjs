@@ -287,8 +287,9 @@ test("CD10 the routes: connect GitHub, list repos, a project per repo, a turn, t
     const forged = await handleCoder(new Request("https://c/api/coder/github/callback?code=good&state=" + st.replace(/.$/, "x")), env, {}, deps);
     assert.match(forged.headers.get("location"), /github=failed/);
     // THE AUDIT: a link someone else made (no cookie, or another browser's) is refused.
-    assert.match((await handleCoder(new Request("https://c/api/coder/github/callback?code=good&state=" + encodeURIComponent(st)), env, {}, deps)).headers.get("location"), /github=failed/, "no cookie");
-    assert.match((await handleCoder(new Request("https://c/api/coder/github/callback?code=good&state=" + encodeURIComponent(st), { headers: { cookie: "gf_ghs=someone-elses-value-123" } }), env, {}, deps)).headers.get("location"), /github=failed/, "another browser");
+    assert.match((await handleCoder(new Request("https://c/api/coder/github/callback?code=good&state=" + encodeURIComponent(st)), env, {}, deps)).headers.get("location"), /github=finish&code=good&state=/, "no cookie: finished by the signed-in page");
+    assert.match((await handleCoder(new Request("https://c/api/coder/github/callback?code=good&state=" + encodeURIComponent(st), { headers: { cookie: "gf_ghs=someone-elses-value-123" } }), env, {}, deps)).headers.get("location"), /github=finish/, "another browser: only the state's own account can finish it");
+    assert.equal(bucket.m.get("coder/user-1234567890abcdef/github.json"), undefined, "nothing saved without the cookie");
     const cb = await handleCoder(new Request("https://c/api/coder/github/callback?code=good&state=" + encodeURIComponent(st), { headers: { cookie } }), env, {}, deps);
     assert.equal(cb.headers.get("location"), "https://gofarther.dev/?github=connected");
     const stored = bucket.m.get("coder/user-1234567890abcdef/github.json");
@@ -2580,4 +2581,32 @@ test("CD-F9 the @ file list: GitHub failing to list the tree is an error (not an
   assert.deepEqual([empty.status, (await empty.json()).files], [200, []]);
   treeStatus = 200;
   assert.deepEqual((await (await go("projects/" + p.id + "/files")).json()).files, ["src/a.js"]);
+});
+
+test("CD-GH1 GitHub's first return without the cookie is finished by the signed-in page; the account picker shows; sign-out keeps GitHub", async () => {
+  const bucket = fakeBucket();
+  const env = { ...GH_ENV, CODER_BUCKET: bucket };
+  const ghFake = fakeGithub();
+  const who = { "Bearer ok": { id: "user-1234567890abcdef", email: "me@x.y" }, "Bearer other": { id: "user-other0000000000", email: "me@x.y" } };
+  const deps = { fetchFn: ghFake.fetchFn, authUser: async (r) => who[r.headers.get("Authorization")] || null };
+  const go = (path, init = {}, as = "Bearer ok") => handleCoder(new Request("https://coder.gofarther.dev/api/coder/" + path, { ...init, headers: { Authorization: as, "content-type": "application/json" } }), env, {}, deps);
+  const start = await (await go("github/start")).json();
+  assert.equal(new URL(start.url).searchParams.get("prompt"), "select_account", "GitHub's account picker");
+  const st = new URL(start.url).searchParams.get("state");
+  // The owner's first try: GitHub sends them back, but the browser left the cookie out.
+  const cb = await handleCoder(new Request("https://coder.gofarther.dev/api/coder/github/callback?code=good&state=" + encodeURIComponent(st)), env, {}, deps);
+  const loc = new URL(cb.headers.get("location"));
+  assert.equal(loc.searchParams.get("github"), "finish");
+  // Someone else signed in cannot finish it; a forged state cannot either.
+  assert.equal((await go("github/finish", { method: "POST", body: JSON.stringify({ code: "good", state: st }) }, "Bearer other")).status, 400);
+  assert.equal((await go("github/finish", { method: "POST", body: JSON.stringify({ code: "good", state: st.replace(/.$/, "x") }) })).status, 400);
+  assert.equal((await (await go("github")).json()).connected, false);
+  // The page finishes it, signed in as the state's own account: connected on the first try.
+  const fin = await go("github/finish", { method: "POST", body: JSON.stringify({ code: loc.searchParams.get("code"), state: loc.searchParams.get("state") }) });
+  assert.equal(fin.status, 200);
+  assert.equal((await (await go("github")).json()).connected, true);
+  // SIGN-OUT KEEPS THE GITHUB LINK: the logout route never touches the saved connection.
+  const signin = readFileSync(new URL("../src/coder-signin.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(signin, /github|forgetConnection/i, "sign-out must not drop GitHub");
+  assert.match(readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), /g === 'finish'[^\n]*\/github\/finish/, "the page finishes it");
 });

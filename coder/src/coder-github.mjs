@@ -70,6 +70,8 @@ export function signInUrl(env, state) {
   u.searchParams.set("client_id", env.GITHUB_APP_CLIENT_ID);
   u.searchParams.set("redirect_uri", String(env.CODER_PUBLIC_URL).replace(/\/+$/, "") + "/api/coder/github/callback");
   u.searchParams.set("state", state);
+  // GitHub's account picker (owner, 2026-11-29: it signed in to the same account, with no way to pick another).
+  u.searchParams.set("prompt", "select_account");
   return u.toString();
 }
 /** Where the user picks which repositories Coder may use. */

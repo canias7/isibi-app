@@ -1417,6 +1417,23 @@ export function leftOutNote(left) {
     (list.some((x) => x.kind === "repo" || !what[x.kind]) ? "; to save a folder's files, remove its .git." : ".");
 }
 
+/** GitHub's code turned into the owner's saved connection; false when GitHub would not give a token. */
+async function finishGithub(env, bucket, uid, code, fetchFn) {
+  try {
+      const tok = await exchangeCode(env, code, fetchFn);
+      const me = await gh(tok.access, "/user", { fetchFn });
+      const login = me.ok && me.data ? String(me.data.login || "") : "";
+      // A different GitHub account than before: the old login no longer points here (the audit).
+      const before = await getJson(bucket, "coder/" + uid + "/github.json", null);
+      if (before && before.login && before.login.toLowerCase() !== login.toLowerCase() && typeof bucket.delete === "function") await bucket.delete(loginKey(before.login));
+      await saveConnection(env, bucket, uid, tok, login);
+      // (Who they are on GitHub, for the co-author line on Coder's commits: audit M-d-20.)
+      if (me.ok && me.data && coAuthorOf({ id: me.data.id, login })) await putJson(bucket, "coder/" + uid + "/github-who.json", { id: Number(me.data.id), login, name: String(me.data.name || "") });
+      // Who this GitHub login is on Coder, for @coder in comments.
+      if (login) await bucket.put(loginKey(login), JSON.stringify({ uid }), { httpMetadata: { contentType: "application/json" } });
+  } catch (e) { console.log("coder github connect failed: " + String((e && e.message) || e).slice(0, 160)); return false; }
+  return true;
+}
 /**
  * Handle one /api/coder/ request. `deps`: `authUser(request) → { id } | { signin } | { down } | null`
  * (only `id` is signed in; coder-auth.mjs),
@@ -1472,20 +1489,13 @@ export async function handleCoder(request, env, ctx, deps) {
     const cookie = String(request.headers.get("cookie") || "").split(/;\s*/).find((c) => c.startsWith(STATE_COOKIE + "="));
     const uid = await readState(env, url.searchParams.get("state"), Date.now(), cookie ? decodeURIComponent(cookie.slice(STATE_COOKIE.length + 1)) : "");
     const code = url.searchParams.get("code");
+    // THE FIRST TRY FAILED (owner, 2026-11-29: "GitHub did not connect. Try again.", then the second try worked): the browser
+    // did not send the start's cookie back on GitHub's first return (its sign-in or authorize step in between). A genuine,
+    // fresh state then goes back to the page, which finishes it signed in (POST github/finish): only for the account the
+    // state was made for, so a link someone else made still cannot attach their GitHub to you.
+    if (!uid && code && (await readState(env, url.searchParams.get("state"), Date.now()))) return Response.redirect(back + "?github=finish&code=" + encodeURIComponent(code) + "&state=" + encodeURIComponent(url.searchParams.get("state")), 302);
     if (!uid || !code) return Response.redirect(back + "?github=failed", 302);
-    try {
-      const tok = await exchangeCode(env, code, fetchFn);
-      const me = await gh(tok.access, "/user", { fetchFn });
-      const login = me.ok && me.data ? String(me.data.login || "") : "";
-      // A different GitHub account than before: the old login no longer points here (the audit).
-      const before = await getJson(bucket, "coder/" + uid + "/github.json", null);
-      if (before && before.login && before.login.toLowerCase() !== login.toLowerCase() && typeof bucket.delete === "function") await bucket.delete(loginKey(before.login));
-      await saveConnection(env, bucket, uid, tok, login);
-      // (Who they are on GitHub, for the co-author line on Coder's commits: audit M-d-20.)
-      if (me.ok && me.data && coAuthorOf({ id: me.data.id, login })) await putJson(bucket, "coder/" + uid + "/github-who.json", { id: Number(me.data.id), login, name: String(me.data.name || "") });
-      // Who this GitHub login is on Coder, for @coder in comments.
-      if (login) await bucket.put(loginKey(login), JSON.stringify({ uid }), { httpMetadata: { contentType: "application/json" } });
-    } catch { return Response.redirect(back + "?github=failed", 302); }
+    if (!(await finishGithub(env, bucket, uid, code, fetchFn))) return Response.redirect(back + "?github=failed", 302);
     return Response.redirect(back + "?github=connected", 302);
   }
 
@@ -1541,6 +1551,13 @@ export async function handleCoder(request, env, ctx, deps) {
       const host = new URL(String(env.CODER_PUBLIC_URL || "https://coder.gofarther.dev")).hostname.split(".").slice(-2).join(".");
       res.headers.append("set-cookie", STATE_COOKIE + "=" + nonce + "; Path=/api/coder/github; Domain=" + host + "; Max-Age=900; HttpOnly; Secure; SameSite=Lax");
       return res;
+    }
+    if (what === "finish" && request.method === "POST") {
+      let b = {}; try { b = await request.json(); } catch { b = {}; }
+      const who = await readState(env, String(b.state || ""), Date.now());
+      if (!who || who !== uid || !b.code) return json({ error: "GitHub did not connect. Try again." }, 400);
+      if (!(await finishGithub(env, bucket, uid, String(b.code), fetchFn))) return json({ error: "GitHub did not connect. Try again." }, 502);
+      return json({ ok: true });
     }
     if (what === "disconnect" && request.method === "POST") {
       const before = await getJson(bucket, "coder/" + uid + "/github.json", null);

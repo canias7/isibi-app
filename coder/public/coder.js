@@ -6891,6 +6891,8 @@
       if (q.has('github') && !GLOOPY) {
         const g = q.get('github');
         try { history.replaceState(history.state, '', location.pathname); } catch (e) {}
+        // (GitHub's first return came without this browser's cookie: finished here, signed in. 2026-11-29.)
+        if (g === 'finish') { return call('/github/finish', { method: 'POST', body: JSON.stringify({ code: q.get('code') || '', state: q.get('state') || '' }) }).then((r) => { if (r.status !== 200) S.error = 'GitHub did not connect. Try again.'; return load(); }); }
         if (g !== 'connected') S.error = g === 'failed' ? 'GitHub did not connect. Try again.' : 'GitHub is not set up for Coder yet.';
         return load();
       }

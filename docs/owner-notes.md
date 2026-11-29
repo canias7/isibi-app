@@ -5,6 +5,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-29: Connect GitHub works on the first try, and lets you pick the account
+
+- **Signing out does not forget GitHub.** Sign-out only ends your Go Farther session; your GitHub connection stays saved (now checked by a test).
+- **"GitHub did not connect. Try again." on the first try is fixed.** On the first try GitHub sometimes sends you back without the small browser cookie Coder set when you clicked Connect (after GitHub's own sign-in or authorize step), and Coder refused it. Now, when that happens and the sign-in link is genuine and fresh, the page finishes the connection itself while you are signed in, and only for the account that started it.
+- **Pick which GitHub account to connect.** Connect GitHub now opens GitHub's account picker, so it no longer signs in silently to the account you used last.
+- Not deployed yet.
+
 ## 2026-11-29: Repositories is a page like the others
 
 Repositories (in the sidebar) now opens as a page like Tools and Permission rules: Back to chat at the top, the title Repositories, the same width. Everything on it stays: your repositories with Code review, Disconnect GitHub, open any public repository; clicking one starts a new chat. Its address /repositories survives back, forward and reload. New chat's repository picker and the first-run Connect GitHub screen are unchanged. Picture: docs/screens/repos-page-1129.jpg.
