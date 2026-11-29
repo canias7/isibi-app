@@ -51,6 +51,7 @@ export const ARTIFACT_CSP = [
 ].join("; ");
 
 import { queryProblem, runQuery, batchProblem } from "./coder-artifact-db.mjs";
+import { LIVE_CAPABILITIES, BRIDGE_SCRIPT, permissionsPolicy } from "./coder-artifact-caps.mjs";
 const enc = new TextEncoder();
 // (`ns`: whose pages. "gloopy", Gloopy's, as always; "artifacts", Coder's artifacts (src/coder-artifacts.mjs, 2026-11-23),
 // kept the same way in their own folder: coder/<uid>/artifacts/.)
@@ -196,6 +197,8 @@ export const ARTIFACT_CAPABILITIES = Object.freeze({
   db: (cfg) => (cfg && typeof cfg === "object" && !Array.isArray(cfg) && Object.keys(cfg).length === 0 ? "" : "the db capability takes an empty config ({})"),
   // (2026-11-29, Claude Code: "Offer a file download — Claude declares the downloads capability as part of publishing.")
   downloads: (cfg) => (cfg && typeof cfg === "object" && !Array.isArray(cfg) && Object.keys(cfg).length === 0 ? "" : "the downloads capability takes an empty config ({})"),
+  // (The live ones, 2026-11-30 group B: src/coder-artifact-caps.mjs.)
+  ...LIVE_CAPABILITIES,
 });
 /** The biggest file a page may hand the viewer. */
 export const DOWNLOAD_MAX = 16 * 1024 * 1024;
@@ -230,6 +233,7 @@ export async function withCapabilities(env, bucket, uid, id, html) {
   const inject = (h, script) => (/<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, (m) => m + script) : script + h);
   let out = html, csp = ARTIFACT_CSP;
   if (caps.downloads) out = inject(out, DOWNLOAD_SCRIPT);
+  if (Object.keys(caps).some((k) => LIVE_CAPABILITIES[k])) out = inject(out, BRIDGE_SCRIPT);
   const t = caps.db ? await dbPass(env, uid, id) : "";
   if (t) {
     const at = appOrigin(env) + "/api/coder/artifact-db/" + encodeURIComponent(uid) + "/" + id + "?k=" + t;
@@ -240,7 +244,7 @@ export async function withCapabilities(env, bucket, uid, id, html) {
     out = inject(out, script);
     csp = ARTIFACT_CSP.replace("connect-src 'self'", "connect-src 'self' " + appOrigin(env));
   }
-  return { html: out, csp };
+  return { html: out, csp, policy: permissionsPolicy(caps) };
 }
 const dbAnswer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*", "access-control-allow-methods": "GET, PUT, POST, DELETE, OPTIONS", "access-control-allow-headers": "content-type" } });
 export async function readDb(bucket, uid, id) { const v = await getJson(bucket, dbKey(uid, id), {}); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }

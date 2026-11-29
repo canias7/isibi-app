@@ -98,6 +98,9 @@ import { headersHelperFor, withHeadersHelper } from "./coder-mcphelper.mjs";
 import { RESOURCE_TOOL_NAMES, RESOURCE_CC_NAMES, resourceToolsFor, resourceToolCall, WAIT_SERVERS, ARTIFACT_TOOL } from "./coder-resources.mjs";
 import { CC_TOOL as RESOURCE_CC_TOOL } from "./coder-hooks.mjs";
 Object.assign(RESOURCE_CC_TOOL, RESOURCE_CC_NAMES);
+// (Claude Code's ArtifactComments, group B 2026-11-30: coder-artifact-comments.mjs.)
+import { ARTIFACT_COMMENTS, ARTIFACT_COMMENTS_CC, ARTIFACT_COMMENTS_TOOL, artifactCommentsCall } from "./coder-artifact-comments.mjs";
+RESOURCE_CC_TOOL[ARTIFACT_COMMENTS] = ARTIFACT_COMMENTS_CC;
 import { checkSchedule, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
 
 // THE TOOLS (owner, 2026-11-05: "you can add all of this"): besides bash, the
@@ -1538,6 +1541,7 @@ export const CODER_TOOLS = Object.freeze([
   } },
   // CLAUDE CODE'S ARTIFACT (2026-11-23): a page published from the chat, asked first (coder-resources.mjs).
   ARTIFACT_TOOL,
+  ARTIFACT_COMMENTS_TOOL,
   // AUTO-FIX, LIKE CLAUDE CODE'S (owner item 2; its docs: "paste the PR URL into a session and tell Claude
   // to auto-fix it", "tell Claude to stop watching the PR").
   { type: "function", function: {
@@ -8850,6 +8854,8 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         // as Claude Code's get an MCP tool's: c.keepHead.)
         c.keepHead = CONNECTOR_DATA;
         reply(CONNECTOR_DATA + told);
+      } else if (c.name === ARTIFACT_COMMENTS) {
+        await artifactCommentsCall(c, { emit, reply, deps, github, scrub });
       } else if (RESOURCE_TOOL_NAMES.includes(c.name)) {
         // CLAUDE CODE'S Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools AND WaitForMcpServers (coder-resources.mjs, 2026-11-23).
         const o = await resourceToolCall(c, { facts: (o) => toolFacts.set(c.id, o), emit, reply, deps, github, scrub, plain, readFile: readOwnFile, ownRules, wholeRule, canAsk, askOwner, noOneHooks, answerOutcome, saidReply, REJECTED, askedWhy, modeNow, outsideWhy, outsideTold, approved: artifactsOk, seen: artifactsSeen, scheduled: turnScheduled, writeFile: async (path, content) => { await appTool(deps, "read", { path }); const w = await appTool(deps, "write", { path, content }); return w.code === 0 ? {} : { error: w.output.replace(/^error:\s*/, "").slice(0, 200) }; }, saveFile: async (name, data) => { const r = await appTool(deps, "save_upload", { name, data }); return r.code === 0 ? r.output.trim() : ""; } });

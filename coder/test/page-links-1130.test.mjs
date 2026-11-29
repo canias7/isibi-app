@@ -149,7 +149,8 @@ test("the content: sandboxed by its own CSP (no allow-same-origin), private only
 test("the wrapper: a title bar, Copy link, and a frame sandboxed without allow-same-origin; the worker routes /page/", () => {
   const html = pageWrapperHtml();
   assert.match(html, /id="pvCopy"[^>]*>Copy link</);
-  assert.match(html, /<script src="\/auth\.js"><\/script><script src="\/page-view\.js"><\/script>/);
+  // (Group B, 2026-11-30: the share box's script between them.)
+  assert.match(html, /<script src="\/auth\.js"><\/script><script src="\/page-share\.js"><\/script><script src="\/page-view\.js"><\/script>/);
   assert.doesNotMatch(html, /<script>(?!<)/, "no inline script (the app's CSP)");
   assert.equal(PAGE_FRAME_SANDBOX, "allow-scripts allow-forms allow-popups allow-modals allow-downloads");
   const js = readFileSync(new URL("../public/page-view.js", import.meta.url), "utf8");

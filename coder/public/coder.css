@@ -1822,3 +1822,28 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-bb-t { font: 12px Inter, system-ui, sans-serif; color: #57534e; line-height: 16px; }
 #gfApp .cd-bb-dot { position: absolute; right: 3px; bottom: 3px; width: 10px; height: 10px; border-radius: 50%; background: #2f9e44; border: 2px solid #fff; display: none; }
 #gfApp .cd-bb.is-live .cd-bb-dot { display: block; }
+
+/* A PAGE'S SHARE BOX (group B, 2026-11-30; public/page-share.js), opened from the Pages list. */
+#gfApp .cd-list-sub { margin-top: 18px; font-size: 14px; }
+#gfApp .gfs-wrap { position: fixed; inset: 0; background: rgba(13, 27, 42, .35); display: flex; align-items: flex-start; justify-content: center; z-index: 400; padding: 10vh 16px 16px; }
+#gfApp .gfs-box { background: #fff; color: #0d1b2a; border: 1px solid #ddd8d0; border-radius: 14px; padding: 16px; width: 100%; max-width: 460px; box-shadow: 0 10px 40px rgba(13, 27, 42, .18); font: 14px Inter, system-ui, sans-serif; }
+#gfApp .gfs-head { display: flex; align-items: center; margin-bottom: 12px; }
+#gfApp .gfs-title { flex: 1; font-size: 16px; }
+#gfApp .gfs-x { border: 0; background: none; color: #6b6b68; font-size: 22px; cursor: pointer; }
+#gfApp .gfs-invite { display: flex; gap: 6px; }
+#gfApp .gfs-who { flex: 1; min-width: 0; font: inherit; color: #0d1b2a; background: #fff; border: 1px solid #ddd8d0; border-radius: 9px; padding: 6px 9px; }
+#gfApp .gfs-role { font: inherit; color: #0d1b2a; background: #fff; border: 1px solid #ddd8d0; border-radius: 9px; padding: 5px 6px; }
+#gfApp .gfs-btn { font: inherit; color: #0d1b2a; background: #fff; border: 1px solid #ddd8d0; border-radius: 9px; padding: 6px 12px; cursor: pointer; }
+#gfApp .gfs-btn:hover { background: #f5f3ef; }
+#gfApp .gfs-go { background: #0d1b2a; color: #fff; border-color: #0d1b2a; }
+#gfApp .gfs-go:hover { background: #1f2f40; }
+#gfApp .gfs-err { color: #b42318; font-size: 13px; margin: 8px 0 0; }
+#gfApp .gfs-none { color: #6b6b68; }
+#gfApp .gfs-people { margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+#gfApp .gfs-person { display: flex; align-items: center; gap: 8px; }
+#gfApp .gfs-av { width: 28px; height: 28px; border-radius: 50%; background: #ece9e3; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex: none; }
+#gfApp .gfs-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#gfApp .gfs-main span { font-size: 12px; color: #6b6b68; overflow: hidden; text-overflow: ellipsis; }
+#gfApp .gfs-rm { font-size: 12px; padding: 3px 8px; }
+#gfApp .gfs-pub { display: flex; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid #ece9e3; }
+#gfApp .gfs-foot { display: flex; justify-content: flex-end; gap: 8px; }

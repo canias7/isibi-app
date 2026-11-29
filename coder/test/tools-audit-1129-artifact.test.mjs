@@ -37,7 +37,7 @@ test("AR-2 a served artifact gets ARTIFACT_CSP (db adds Coder's server); the des
 });
 
 test("AR-3 downloads: declared and checked, the page gets window.claude.download, the viewer gets a Save button", async () => {
-  assert.deepEqual([...R.ARTIFACT_CAPABILITY_NAMES], ["db", "downloads"]);
+  assert.deepEqual([...R.ARTIFACT_CAPABILITY_NAMES], ["db", "downloads", "user", "state", "artifact", "sample", "assets", "mcp", "device"]);
   assert.match(R.ARTIFACT_DESCRIPTION, /window\.claude\.download\(filename, data, mimeType\)/);
   assert.equal(R.artifactInputProblem({ action: "publish", file_path: "a.html", capabilities: { downloads: {} } }), "");
   assert.match(R.artifactInputProblem({ action: "publish", file_path: "a.html", capabilities: { downloads: 1 } }), /downloads capability takes an empty config/);
