@@ -131,3 +131,33 @@ test("WP6 the wiring: the tool's words name worktree.baseRef; the server hands t
   assert.match(a, /enterNewScript\(name, \{ fresh: freshBase\(worktreeSet\), cfg: worktreeSet, defaultBranch: base \}\)/);
   assert.match(a, /agentWorktreeScript\(name, \{ cfg: worktreeSet, defaultBranch: base \}\)/);
 });
+
+test("WP7 a folder linked by symlinkDirectories is never work at risk, even with .gitignore's `node_modules/`: exit_worktree's check and a helper's clean-up skip it; real untracked files still count", async () => {
+  const { agentWorktreeFinishScript } = await import("../container/coder-agents.mjs");
+  for (const layout of ["plain", "coder"]) {
+    const r0 = layout === "plain" ? await plainRepo() : await coderRepo();
+    const { d } = r0;
+    await writeFile(join(d, ".gitignore"), "node_modules/\n"); r0.g("commit", "-qam", "folder pattern");
+    let wt;
+    if (layout === "plain") {
+      const m = W.markOf(sh(d, W.enterNewScript("l1", { fresh: false, cfg: { symlinkDirectories: ["node_modules"] } })).output);
+      assert.equal(m.kind, "OK", JSON.stringify(m));
+      wt = m.rest.split("|")[0];
+    } else {
+      const r = await worktreeNow({ dirs: [d], gitRoot: r0.gitRoot, root: r0.root, owner: null, quiet, op: "add", main: d, name: "l1", cfg: { baseRef: "head", symlinkDirectories: ["node_modules"] } });
+      assert.equal(r.ok, true, JSON.stringify(r)); wt = r.path;
+    }
+    assert.ok(lstatSync(join(wt, "node_modules")).isSymbolicLink());
+    // (Without the filter git would list it: `node_modules/` doesn't match a link.)
+    assert.match(sh(wt, "git status --porcelain").output, /\?\? node_modules/);
+    const f = W.markOf(sh(wt, W.exitFactsScript()).output);
+    assert.equal(f.kind, "STATE", JSON.stringify(f));
+    assert.equal(W.exitState(f.rest).files, 0, layout + ": " + f.rest);
+    await writeFile(join(wt, "new.txt"), "x\n");
+    assert.equal(W.exitState(W.markOf(sh(wt, W.exitFactsScript()).output).rest).files, 1);
+    sh(wt, "rm new.txt");
+    const fin = W.markOf(sh(d, agentWorktreeFinishScript({ path: wt, branch: "" }, { service: layout === "coder" })).output);
+    assert.equal(fin.kind, layout === "coder" ? "CLEAN" : "REMOVED", layout + ": " + JSON.stringify(fin));
+    assert.equal(await readFile(join(d, "node_modules/x/i.js"), "utf8"), "1\n");
+  }
+});

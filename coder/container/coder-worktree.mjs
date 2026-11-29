@@ -175,6 +175,12 @@ export function worktreeSettingsFrom(j, prev = null) {
   for (const k of ["symlinkDirectories", "sparsePaths"]) if (Array.isArray(w[k])) for (const d of w[k]) { const v = typeof d === "string" ? d.trim().replace(/^\.\//, "").replace(/\/+$/, "") : ""; if (relDirOk(v) && !out[k].includes(v) && out[k].length < WORKTREE_LIST_MAX) out[k].push(v); }
   return out;
 }
+/**
+ * A `git status --porcelain` filter (stdin to stdout) that drops each untracked entry that is a link from the worktree
+ * (`top`, a shell expression) to the same path in the main checkout (`$__main`): a folder worktree.symlinkDirectories linked
+ * in is never work at risk, even when .gitignore's `node_modules/` (a folder pattern) doesn't match the link.
+ */
+export const dropLinked = (top) => "while IFS= read -r __l; do case \"$__l\" in '?? '*) __p=${__l#?? }; __p=${__p%/}; if [ -L \"" + top + "/$__p\" ] && [ \"$(readlink -- \"" + top + "/$__p\")\" = \"$__main/$__p\" ]; then continue; fi;; esac; printf '%s\\n' \"$__l\"; done";
 /** Whether a new worktree branches from the remote's default branch (Claude Code's default) rather than the local HEAD. */
 export const freshBase = (cfg) => !(cfg && cfg.baseRef === "head");
 /** The refs a "fresh" worktree tries, in order: origin/HEAD, then origin/<the chat's base branch>, origin/main, origin/master; else HEAD. */
@@ -421,7 +427,7 @@ export function exitFactsScript() {
     "__br=$(git -C \"$__top\" symbolic-ref --short -q HEAD 2>/dev/null || true)",
     // (A status git could not give counts as unknown, never as clean: the live test of 2026-11-24 removed a worktree with an
     // uncommitted file because the count came back 0. Unknown refuses as uncommitted work does.)
-    "if __st=$(git --no-optional-locks -c safe.directory='*' -C \"$__top\" status --porcelain --untracked-files=all 2>/dev/null); then __files=$(printf '%s' \"$__st\" | grep -c . || true); else __files='?'; fi",
+    "if __st=$(git --no-optional-locks -c safe.directory='*' -C \"$__top\" status --porcelain --untracked-files=all 2>/dev/null); then __files=$(printf '%s\\n' \"$__st\" | " + dropLinked("$__top") + " | grep -c . || true); else __files='?'; fi",
     "__base=$(git -C \"$__main\" rev-parse -q --verify HEAD 2>/dev/null || true)",
     "if git -C \"$__top\" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then __commits=$(git -C \"$__top\" rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0); else __commits=$(git -C \"$__top\" rev-list --count HEAD --not ${__base:+\"$__base\"} --remotes 2>/dev/null || echo 0); fi",
     "echo \"" + MARK + " STATE $__top|$__br|$__main|$__files|$__commits\"",
