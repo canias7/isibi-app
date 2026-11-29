@@ -4762,7 +4762,7 @@
   // Grok's window in use, amber from 80%; clicked, a card above it (Esc or a click outside closes it) with a greyscale bar,
   // one segment per part and the autocompact buffer hatched at its end, "X of Y tokens", the parts by name, and when Coder
   // summarises. The numbers are /context's (S.project.context, from Coder's last answer); the chevron folds it to the bar.
-  const CTX_CARD = [['System prompt', 'System prompt'], ['System tools', 'Tools (built-in)'], ['MCP tools', 'Connector / MCP tools'], ['Skills', 'Skills'], ['Memory files', 'Memory / CLAUDE.md'], ['Messages', 'Messages'], ['Tool results', 'Files read / tool results']];
+  const CTX_CARD = [['System prompt', 'System prompt'], ['System tools', 'Tools (built-in)'], ['MCP tools', 'Connector / MCP tools'], ['Skills', 'Skills'], ['Memory files', 'Memory files'], ['Messages', 'Messages'], ['Tool results', 'Files read / tool results']];
   const ctxPctUsed = (c) => (c && Number(c.window) > 0 ? Math.min(100, Math.round((Number(c.used) / Number(c.window)) * 100)) : 0);
   function ctxChipHTML() {
     const c = S.project && S.project.context, p = ctxPctUsed(c), r = 5.5, len = 2 * Math.PI * r;

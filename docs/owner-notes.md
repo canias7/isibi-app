@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Context panel says "Memory files"
+
+- The context panel's row for instructions and memory now reads "Memory files" instead of "Memory / CLAUDE.md" (the owner asked).
+
 ## 2026-11-29: Workflow hooks get the result, like Claude Code
 
 - A hook that runs after Coder starts a workflow now gets the workflow's details (its id, name and run id), not just a sentence of text, as Claude Code's hooks do.
