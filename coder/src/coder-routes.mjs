@@ -1986,7 +1986,10 @@ export async function handleCoder(request, env, ctx, deps) {
   // THE BROWSER PAGE (owner, 2026-11-30): this chat's own browser, watched and taken over, on its own machine.
   if (action === "browser" && !isGloopy(meta)) {
     const awake = typeof deps.awake === "function" ? () => deps.awake(uid + "-" + id) : flyOn(env) ? () => flyAwake(env, uid + "-" + id) : null;
-    return coderBrowser({ request, url, call, post, awake });
+    // (The machine finds the chat by its project id: every browser call names it, 2026-11-30 live fix.)
+    const callP = (path, init) => call(path + (path.includes("?") ? "&" : "?") + "project=" + encodeURIComponent(id), init);
+    const postP = (path, b, more) => post(path, { ...(b || {}), project: id }, more);
+    return coderBrowser({ request, url, call: callP, post: postP, awake });
   }
   // GLOOPY'S CHAT: its own turns and their end (no GitHub, no environment), and Stop as a chat's; nothing of Coder's else.
   if (isGloopy(meta)) {

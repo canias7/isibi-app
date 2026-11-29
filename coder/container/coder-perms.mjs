@@ -2180,7 +2180,10 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
 /** A Tools page choice in its own words (the owner, 2026-11-28): the card's line for Ask, and the refusal for Never. */
 /** Names the owner sees for a tool where Coder's differ from Claude Code's (the owner, 2026-11-30: Artifact is "Pages"). */
 export const SHOWN_TOOL_NAME = Object.freeze({ Artifact: "Pages" });
-export const toolChoiceAskWhy = (name) => "Your Tools page says to ask before Coder uses " + (SHOWN_TOOL_NAME[name] || name) + ".";
+/** The name a person sees for a tool (owner, 2026-11-30: nothing user-visible names Claude): the browser's tools by their
+ *  own short name ("Browser: navigate"), Artifact as Pages, anything else as it is. */
+export const shownTool = (name) => { const n = String(name || ""); const m = /^mcp__claude-in-chrome__(.+)$/.exec(n); return m ? "Browser: " + m[1].replace(/_mcp$/, "") : SHOWN_TOOL_NAME[n] || n; };
+export const toolChoiceAskWhy = (name) => "Your Tools page says to ask before Coder uses " + shownTool(name) + ".";
 export const toolChoiceDenied = (name) => "Permission to use " + name + " has been denied: " + name + " is set to Never on your Tools page.";
 /** The system message's line for the tools the Tools page set to Never, so Coder names the right place when it says why. */
 export const pageNeverWords = (names) => "The owner set these tools to Never on their Tools page, so they are not available here: " + names.join(", ") + ". If the task needs one, say it is set to Never on the owner's Tools page (not a permission rule) and that they can change it there.";
@@ -2467,7 +2470,7 @@ export const linkOutWhy = (from, to) => from + " resolves through a symlink to "
  */
 export const ruleAskWhy = (rule, mode = "", what = "command") => (mode === "auto" ? "Ask rule " + rule + " overrides auto mode for this " + what + "." : "Permission rule " + rule + " requires confirmation for this " + what + ".");
 /** A rule's ask as its model is told it: "Claude requested permissions to use Bash, but you haven't granted it yet." */
-export const askedWhy = (tool) => "Coder requested permissions to use " + (SHOWN_TOOL_NAME[tool] || tool) + ", but you haven't granted it yet.";
+export const askedWhy = (tool) => "Coder requested permissions to use " + shownTool(tool) + ", but you haven't granted it yet.";
 /**
  * A PreToolUse hook's ask with no reason of its own: its dialog's line, "Hook PreToolUse:Bash requires confirmation for this
  * command." (with one, the hook's reason, as its cloud card is given it), and what its model is told, "Hook PreToolUse:Bash asked

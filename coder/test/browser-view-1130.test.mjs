@@ -103,24 +103,24 @@ test("BV5 the Worker: signed in, in CODER_USERS, the chat's owner; a sleeping ma
   // Wake: asked on purpose.
   answer = { "/browser/screen": { closed: true, control: false } };
   assert.deepEqual(await (await act({ wake: true })).json(), { ok: true, closed: true, control: false });
-  assert.deepEqual(machine.at(-1), { name: "u1-shop-bv5", path: "/browser/screen", body: null });
+  assert.deepEqual(machine.at(-1), { name: "u1-shop-bv5", path: "/browser/screen?project=shop-bv5", body: null });
   awake = true;
   answer = { "/browser/screen": { url: "https://shop.example/", title: "Shop", hash: "abc", shot: "AAAA", w: 1280, h: 800, control: false } };
   const r = await (await look("?since=ab%3Cx%3E")).json();
   assert.equal(r.url, "https://shop.example/");
-  assert.equal(machine.at(-1).path, "/browser/screen?since=ab");
+  assert.equal(machine.at(-1).path, "/browser/screen?since=ab&project=shop-bv5");
   answer = { "/browser/control": { control: true, shot: "BBBB", hash: "h1" } };
   assert.equal((await (await act({ take: true })).json()).control, true);
-  assert.deepEqual(machine.at(-1).body, { take: true });
+  assert.deepEqual(machine.at(-1).body, { take: true, project: "shop-bv5" });
   answer = {};
   await act({ input: { kind: "click", x: 10, y: 20, extra: "no" } });
-  assert.deepEqual(machine.at(-1).body, { kind: "click", x: 10, y: 20 }, "only the input's own fields");
+  assert.deepEqual(machine.at(-1).body, { kind: "click", x: 10, y: 20, project: "shop-bv5" }, "only the input's own fields");
   await act({ input: { kind: "open", url: "https://example.com/" } });
-  assert.deepEqual(machine.at(-1).body, { kind: "open", url: "https://example.com/" });
+  assert.deepEqual(machine.at(-1).body, { kind: "open", url: "https://example.com/", project: "shop-bv5" });
   assert.equal((await act({ input: { kind: "file", name: "x", data: "AA" } })).status, 400);
   answer = { "/browser/control": { control: false, had: true } };
   assert.deepEqual(await (await act({ take: false })).json(), { ok: true, control: false, had: true });
-  assert.deepEqual(machine.at(-1).body, { take: false });
+  assert.deepEqual(machine.at(-1).body, { take: false, project: "shop-bv5" });
 });
 
 // ── IN THE BROWSER (Playwright, stubbed API; no model calls) ──────────────────────────────────────────────────────────
@@ -320,4 +320,21 @@ test("BV7 browser: on a phone the bubble drags too and the window opens filling 
     await page.waitForSelector(".cd-bw.is-big");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+test("BV8 every browser call names the chat (live fix: the machine refused with \"bad project\")", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
+  assert.match(src, /callP = \(path, init\) => call\(path \+ \(path\.includes\("\?"\) \? "&" : "\?"\) \+ "project=" \+ encodeURIComponent\(id\)/);
+  assert.match(src, /postP = \(path, b, more\) => post\(path, \{ \.\.\.\(b \|\| \{\}\), project: id \}, more\)/);
+  assert.match(src, /coderBrowser\(\{ request, url, call: callP, post: postP, awake \}\)/);
+});
+
+test("BV9 the browser's tools are shown by a plain name, never their internal one", async () => {
+  const { shownTool, toolChoiceAskWhy, askedWhy } = await import("../container/coder-perms.mjs");
+  assert.equal(shownTool("mcp__claude-in-chrome__tabs_context_mcp"), "Browser: tabs_context");
+  assert.equal(shownTool("mcp__claude-in-chrome__navigate"), "Browser: navigate");
+  assert.equal(shownTool("Artifact"), "Pages");
+  assert.equal(shownTool("Bash"), "Bash");
+  assert.doesNotMatch(toolChoiceAskWhy("mcp__claude-in-chrome__navigate") + askedWhy("mcp__claude-in-chrome__computer"), /claude/i);
 });

@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Browser window fixed after the first live try
+
+Tried live on gofarther.dev: Coder opened example.com, but the Browser window said "Coder's machine could not be reached". The window wasn't telling Coder's machine which chat it belonged to, so the machine refused. Fixed: every look, take-over and click now names the chat. Also, the permission card showed the browser tools' internal names (which contain "claude"); they now show as "Browser: navigate", "Browser: tabs_context" and so on. Tests: BV8, BV9.
+
 ## 2026-11-30: Coder's browser in a floating window
 
 - In a chat, on the right near the top (just under the chat's bar), there is now a round white "Browser" button with a globe floating over the page. Drag it anywhere; it stays on screen. Its place is not saved: a reload puts it back. A small green dot on it means Coder's browser is live.
