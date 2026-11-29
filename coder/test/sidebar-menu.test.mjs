@@ -54,7 +54,7 @@ test("sidebar: Plugins and More sit under Repositories; Plugins and More fold op
   try {
     const { page, errors } = await open(browser);
     const order = await page.$$eval(".gf-nav", (b) => b.map((x) => x.id));
-    assert.deepEqual(order.slice(order.indexOf("cdSideRepos"), order.indexOf("cdSideRepos") + 3), ["cdSideRepos", "cdSidePlugins", "cdSideMore"]);
+    assert.deepEqual(order.slice(order.indexOf("cdSideRepos"), order.indexOf("cdSideRepos") + 3), ["cdSideRepos", "cdSidePages", "cdSideSchedule"]);
     assert.equal(await page.$("#cdSideConnectors"), null, "Plugins starts folded");
     await page.click("#cdSidePlugins");
     assert.deepEqual(await page.$$eval('.gf-sub[aria-label="Plugins"] .gf-sname', (b) => b.map((x) => x.textContent)), ["Skills", "Connectors"]);

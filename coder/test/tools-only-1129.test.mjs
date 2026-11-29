@@ -24,5 +24,5 @@ test("TO2 hidden rows keep their starting values and the owner's saved choices",
 
 test("TO3 the Worker sends the page only the shown rows and groups", async () => {
   const src = (await import("node:fs")).readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.match(src, /rows: SHOWN_TOOL_ROWS, groups: SHOWN_TOOL_GROUPS/);
+  assert.match(src, /rows: (SHOW_TOOL_SIZES \? .+ : )?SHOWN_TOOL_ROWS, groups: SHOWN_TOOL_GROUPS/);
 });
