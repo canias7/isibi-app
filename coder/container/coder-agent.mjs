@@ -8852,7 +8852,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         reply(CONNECTOR_DATA + told);
       } else if (RESOURCE_TOOL_NAMES.includes(c.name)) {
         // CLAUDE CODE'S Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools AND WaitForMcpServers (coder-resources.mjs, 2026-11-23).
-        const o = await resourceToolCall(c, { facts: (o) => toolFacts.set(c.id, o), emit, reply, deps, github, scrub, plain, readFile: readOwnFile, ownRules, wholeRule, canAsk, askOwner, noOneHooks, answerOutcome, saidReply, REJECTED, askedWhy, modeNow, outsideWhy, outsideTold, approved: artifactsOk, seen: artifactsSeen, scheduled: turnScheduled, saveFile: async (name, data) => { const r = await appTool(deps, "save_upload", { name, data }); return r.code === 0 ? r.output.trim() : ""; } });
+        const o = await resourceToolCall(c, { facts: (o) => toolFacts.set(c.id, o), emit, reply, deps, github, scrub, plain, readFile: readOwnFile, ownRules, wholeRule, canAsk, askOwner, noOneHooks, answerOutcome, saidReply, REJECTED, askedWhy, modeNow, outsideWhy, outsideTold, approved: artifactsOk, seen: artifactsSeen, scheduled: turnScheduled, writeFile: async (path, content) => { await appTool(deps, "read", { path }); const w = await appTool(deps, "write", { path, content }); return w.code === 0 ? {} : { error: w.output.replace(/^error:\s*/, "").slice(0, 200) }; }, saveFile: async (name, data) => { const r = await appTool(deps, "save_upload", { name, data }); return r.code === 0 ? r.output.trim() : ""; } });
         if (o && o.end === "stop") return stopNow(reply);
         if (o && o.end === "no") return noEnd(i, "stopped: the owner said no");
       } else if (AGENT_TOOL_NAMES.includes(c.name)) {

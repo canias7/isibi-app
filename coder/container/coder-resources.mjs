@@ -23,6 +23,7 @@
  * the job's pass (deps.envApi, src/coder-envapi.mjs actions "artifact", "mcp_resources" and "mcp_wait").
  */
 
+import { groupAProblem, groupACall, applyEdits, readPublishFiles, cdnVersionProblem } from "./coder-artifact-edits.mjs";
 export const ARTIFACT = "artifact", LIST_RESOURCES = "list_mcp_resources", READ_RESOURCE = "read_mcp_resource", READ_RESOURCE_DIR = "read_mcp_resource_dir", REFRESH_TOOLS = "refresh_mcp_tools", WAIT_SERVERS = "wait_for_mcp_servers";
 export const RESOURCE_TOOL_NAMES = Object.freeze([ARTIFACT, LIST_RESOURCES, READ_RESOURCE, READ_RESOURCE_DIR, REFRESH_TOOLS, WAIT_SERVERS]);
 /** Their names in Claude Code (hooks' tool_name, permission rules). */
@@ -37,7 +38,9 @@ export const RESOURCE_HINTS = Object.freeze({
 });
 
 /** Claude Code's limits on the Artifact tool's inputs. */
-export const ARTIFACT_ACTIONS = Object.freeze(["publish", "list", "read", "delete", "open"]);
+export const ARTIFACT_ACTIONS = Object.freeze(["publish", "list", "read", "delete", "open", "pin", "unpin"]);
+/** list's scopes for one page (with url): its published files and its asset store (2026-11-30). */
+export const ARTIFACT_PAGE_SCOPES = Object.freeze(["files", "assets"]);
 export const ARTIFACT_SCOPES = Object.freeze(["mine", "shared", "all"]);
 /** Coder's page runtime version, and the capabilities its pages can declare (src/gloopy-pages.mjs ARTIFACT_CAPABILITIES). */
 export const ARTIFACT_RUNTIME = "1.0.0";
@@ -52,22 +55,26 @@ export const ARTIFACT_DESCRIPTION = [
   "",
   "When a finished piece of work is meant for other people, don't treat it as finished while it exists only in the chat or in a local file: publish it and give the owner the page, so they have a private page ready to share when they choose. When the owner asks only for your own verdict, answer in words and offer the page in one line instead of publishing it. When the owner asks for the file itself (\"just give me the .html file\"), give them the file and don't publish it.",
   "",
-  "Before publishing, write the page as ONE self-contained file with your file tools: its own <style>, a <title> that is a name of two to four words, colors as tokens on :root redefined for dark mode under @media (prefers-color-scheme: dark), an explicit body background, and a layout that works at phone width with a 16px side gutter and no horizontal scroll. Load external scripts only from cdnjs.cloudflare.com (preferred), cdn.jsdelivr.net/npm/, unpkg.com, cdn.tailwindcss.com or code.jquery.com, stylesheets and fonts only from Google Fonts, and put everything else inline (charts as inline SVG, images as data: URIs: the page's rules block every external image). Each script URL names an exact version at least two weeks old, such as react@18.3.1. The page makes no network calls of its own: put its data in it.",
+  "Before publishing, write the page as ONE self-contained file with your file tools: its own <style>, a <title> that is a name of two to four words, colors as tokens on :root redefined for dark mode under @media (prefers-color-scheme: dark), an explicit body background, and a layout that works at phone width with a 16px side gutter and no horizontal scroll. Load external scripts only from cdnjs.cloudflare.com (preferred), cdn.jsdelivr.net/npm/, unpkg.com, cdn.tailwindcss.com or code.jquery.com, stylesheets and fonts only from Google Fonts, and put everything else inline (charts as inline SVG, images as data: URIs: the page's rules block every external image). Each script URL names an exact version at least two weeks old, such as react@18.3.1, cdnjs.cloudflare.com/ajax/libs/react/18.3.1/… or cdn.tailwindcss.com/3.4.17, never react, react@18 or @latest: a script URL on those hosts without an exact version is refused. The page makes no network calls of its own: put its data in it.",
   "",
   "**Runtime capabilities**: a page can declare `capabilities` Coder really provides. Coder has two. `db` (config {}): a small shared database the page keeps on Coder's server (at most 1,000 documents and 1 MB), the same for every viewer: the page calls `window.claude.db.get(collection, doc)`, `.list(collection)`, `.set(collection, doc, data)`, `.update(collection, doc, data)` and `.delete(collection, doc)`, each answering a promise. Use it when the page's job is to hold records people add to or change (a tracker, a sign-up sheet, a checklist). `downloads` (config {}): offer the viewer a file the page generates (a CSV export of a table, a PNG of a chart): the page calls `window.claude.download(filename, data, mimeType)` (data a string, Blob or ArrayBuffer, at most 16 MiB) from a control such as a button, and the viewer saves it with the Save button Coder shows; a page can't start a download itself (ordinary download links and data:/blob: links are blocked), so declare downloads for any download button. Any other capability is refused. Leave `capabilities` out on a republish to keep the stored ones; {} clears them. `contract` is the page's runtime version: Coder has one, " + ARTIFACT_RUNTIME + " ('latest' is that one); left out, it is kept.",
+  "",
+  "**Supporting files**: a multi-file page (separate stylesheets, scripts, data, images, or further HTML pages) publishes its other files through `files`, which maps each published path to a source file. The published path is what the HTML references, relative and with no leading slash; the files are served next to the page, so relative URLs work. An HTML file in `files` is another page: start it with its own <!doctype html>, charset and viewport metas and base styles. On an update, files you pass are added or replaced, files you leave out are kept, and `null` removes one. A source is a path (relative to `root` when given), or {from, contentType} when the type cannot be inferred, or {artifact, path} to copy another of the owner's pages' published files (scripts, styles, data, fonts and images; not an HTML document). Limits: 16 MB for the page and each text file, 15 MB for each binary file; one publish sends at most 255 files, and a version holds at most 511 files and 256 MB in all, so a larger set goes up over several publishes to the same `url`. `preflight.js` at the page's root is reserved: it must be a JavaScript module of at most 8 KiB whose default export is a function, or the publish is refused (Coder keeps it; it is not run).",
   "",
   "**Format**: author the page as .html; a .md file is made into a styled page. The file must be .html, .htm or .md and decode as UTF-8 (or as little-endian UTF-16 with its byte-order mark); a file that doesn't decode, or contains U+FFFD, is refused with the line and column to fix.",
   "",
   "**Size**: keep the rendered page at 16 MiB or smaller; at most 100 artifacts. Embedded data: URIs count toward that limit.",
   "",
   "**Calls**: `action` picks one (publish when omitted):",
-  "- **publish** (the default): takes `file_path`, plus `icon` on a first publish and an optional one-sentence `description`, and with `url` updates that existing artifact in place. `title` is the fallback title for an HTML page whose file has no <title>. `label` is a short name for this publish. `public: true` also makes a public link anyone can open (only when the owner wants to share it); `public: false` takes the link away.",
-  "- **read**: takes `url` (an artifact's id or link) and returns the published page's content, its title, version and versions.",
-  "- **list**: returns the owner's artifacts, most recently updated first, with title, url, version and last-updated time. It takes only `limit` (1 to 200, 25 when left out) and `scope` set to \"mine\" (the default), \"shared\" or \"all\". Coder has no sharing between people, so \"shared\" lists none.",
+  "- **publish** (the default): takes `file_path`, plus `icon` on a first publish and an optional one-sentence `description`, and with `url` updates that existing artifact in place. `title` is the fallback title for an HTML page whose file has no <title> in its first 8 KB. `pin: true` also pins the page (shown first on the owner's Pages page); pass it only when the owner asked. With `url`, `file_path` and `asset: true`, it instead uploads that local image, video, PDF, font, stylesheet, script or text file to the page's asset store; `file_paths` in place of `file_path` uploads up to 25 (a CSV, Markdown, JSON or text file goes in a call of its own), and the result gives each one's `url`: reference the file from the page by that url, exactly as given. To reuse assets another of the owner's pages holds, pass `from_url` (that page) and up to ten `asset_ids` in place of `file_path`. `label` is a short name for this publish. `public: true` also makes a public link anyone can open (only when the owner wants to share it); `public: false` takes the link away.",
+  "- **read**: takes `url` (an artifact's id or link) and returns the published page's content, its title, version and versions. With `ver` it returns that older version. With `path` it fetches one published file or uploaded asset (an asset's 32-hex id) instead: a small text file comes back inline, as data, anything else is saved to a file and the result says where; with `paths` it fetches several (up to 256) in one call.",
+  "- **list**: returns the owner's artifacts, most recently updated first, with title, url, version and last-updated time. It takes only `limit` (1 to 200, 25 when left out) and `scope` set to \"mine\" (the default), \"shared\" or \"all\". Coder has no sharing between people, so \"shared\" lists none. With `url`, the scopes \"files\" and \"assets\" list that page's published files or its asset store.",
   "- **delete**: with `url`, permanently deletes a published artifact, which cannot be undone and stops its link working for everyone. Do this only when the owner asks for that artifact to be deleted, never on your own initiative; the owner confirms every delete.",
   "- **open**: takes `url` and shows the owner that existing artifact (its card in the chat) without changing it.",
+  "- **pin** / **unpin**: takes `url` and adds the page to, or removes it from, the owner's pinned pages (shown first on the Pages page). Pin or unpin only when the owner asks; after publishing something the owner will keep reopening, such as a dashboard, you may offer once.",
+  "- **delete** with `url` and `path` (an asset's id) removes that one uploaded asset: only one nothing references any more, and only when the owner asks or when replacing an asset you uploaded.",
   "",
-  "**To update** an artifact, edit its file and call Artifact again with its `url`: the same artifact, its next version. A publish to an artifact this chat has not read or published in this message is refused when another chat published it last, and a publish built on an older version than the newest is refused; both hand you the live version: merge your changes onto it and publish again. `force: true` is a last-resort overwrite that discards the newer published version: pass it only when the owner explicitly said to discard that version.",
+  "**To update** an artifact, edit its file and call Artifact again with its `url`: the same artifact, its next version. For a small change, send it as `edits` on the publish itself (old_str/new_str pairs copied exactly from the file as it now stands, each occurring in it exactly once) instead of editing the file first: they apply in order, all or none; the file is published with them and then saved with them on disk; on a miss nothing is changed or published, and the result says which edit failed. To roll back, read the older version with `ver` and publish it again (the owner can also Restore a version on the Pages page). A publish to an artifact this chat has not read or published in this message is refused when another chat published it last, and a publish built on an older version than the newest is refused; both hand you the live version: merge your changes onto it and publish again. `force: true` is a last-resort overwrite that discards the newer published version: pass it only when the owner explicitly said to discard that version.",
   "",
   "**Files you did not write**: read the whole file before publishing it. Publishing distributes the content, and you never distribute what you have not seen.",
   "",
@@ -83,7 +90,7 @@ export const WAIT_SERVERS_DESCRIPTION = "Waits for one or more MCP servers (this
 
 const fn = (name, description, properties, required) => Object.freeze({ type: "function", function: { name, description, parameters: { type: "object", properties, required, additionalProperties: false } } });
 export const ARTIFACT_TOOL = fn(ARTIFACT, ARTIFACT_DESCRIPTION, {
-  action: { type: "string", enum: [...ARTIFACT_ACTIONS], description: "One of 'publish', 'list', 'read', 'delete', 'open'. Omitting it means 'publish'. **Calls** in the description says what each one does and takes." },
+  action: { type: "string", enum: [...ARTIFACT_ACTIONS], description: "One of 'publish', 'list', 'read', 'delete', 'open', 'pin', 'unpin'. Omitting it means 'publish'. **Calls** in the description says what each one does and takes." },
   file_path: { type: "string", description: "publish: the local page you publish (.html, .htm or .md; absolute, or relative to the current working directory). A short, distinctive basename also serves as the title when nothing else gives one." },
   url: { type: "string", description: "An existing artifact's id or link (as publish, list or read gave it). On a publish, it is the artifact to update in place; leave it out for a new artifact. For read, delete and open, it is the artifact to act on." },
   title: { type: "string", description: "publish: the fallback title for an HTML page whose file has no <title>. It is a name, not a summary, and you keep it the same across republishes." },
@@ -93,9 +100,20 @@ export const ARTIFACT_TOOL = fn(ARTIFACT, ARTIFACT_DESCRIPTION, {
   label: { type: "string", maxLength: ARTIFACT_LIMITS.label, description: "A short name for this publish, at most 60 characters (e.g. \"Draft to legal\"). Optional. It is a few words, not a description." },
   force: { type: "boolean", description: "publish: a last-resort overwrite that **discards** the newer published version. On a conflict, merge your changes onto the newer content that the refusal hands you and publish again. Pass true only when the owner explicitly said to discard that specific version." },
   limit: { type: "integer", minimum: ARTIFACT_LIMITS.limitMin, maximum: ARTIFACT_LIMITS.limitMax, description: "list only: the maximum number of artifacts to return (default 25)." },
-  scope: { type: "string", enum: [...ARTIFACT_SCOPES], description: "list: which listing to return. 'mine' is the default; 'shared' (artifacts other people shared with the owner: Coder has none) and 'all'." },
+  scope: { type: "string", enum: [...ARTIFACT_SCOPES, ...ARTIFACT_PAGE_SCOPES], description: "list: which listing to return. 'mine' is the default; 'shared' (artifacts other people shared with the owner: Coder has none) and 'all'; 'files' and 'assets' (with url) list that page's published files or asset store." },
   capabilities: { type: "object", description: "publish: the runtime capabilities this page declares, as {name: config}: Coder has db ({}), the page's shared database, and downloads ({}), files the page offers the viewer to save. On a redeploy omit the field to keep what the page has, and {} clears it." },
   contract: { type: "string", description: "publish: the artifact's runtime version. Leaving it out keeps the current version (the default), 'latest' upgrades, and an exact version pins it (Coder has " + ARTIFACT_RUNTIME + ")." },
+  edits: { type: "array", minItems: 1, maxItems: 64, items: { type: "object", properties: { old_str: { type: "string", description: "Text copied exactly from the file; must occur once." }, new_str: { type: "string", description: "Its replacement; empty deletes old_str." } }, required: ["old_str", "new_str"], additionalProperties: false }, description: "publish: small changes made to the file at file_path in this same call, instead of editing the file first. Each old_str is text copied exactly from the file as it now stands and must occur in it exactly once; new_str takes its place (empty deletes it). The edits apply in order, all or none: the file is published with them and then saved with them on disk; on a miss nothing is changed or published, and the result says which edit failed. Not allowed with files." },
+  files: { type: "object", description: "publish: supporting files to publish alongside the page, as a map {\"published/path\": \"source/path\" | {from, contentType} | {artifact, path, ver?} | null}. The key is what the HTML references (relative, no leading slash). null removes that path on an update; files left out are kept. {artifact, path} copies another of the owner's pages' published file (not an HTML document). preflight.js at the root must be a JavaScript module of at most 8 KiB whose default export is a function." },
+  root: { type: "string", description: "The base folder that relative files sources resolve against. It never changes a file's published path. Requires files." },
+  asset: { type: "boolean", description: "publish with url: true uploads file_path (or each of file_paths) to that page's asset store instead of publishing it as the page, or, with from_url and asset_ids, copies those assets of another page into it." },
+  file_paths: { type: "array", minItems: 1, maxItems: 25, items: { type: "string" }, description: "publish with asset: true only: several local image, video, PDF, font, stylesheet or script files in place of file_path, up to 25 in one call; a CSV, Markdown, JSON or text file goes in a call of its own with file_path." },
+  from_url: { type: "string", description: "publish with asset: true, in place of file_path: the source page (another of the owner's pages) whose assets asset_ids names." },
+  asset_ids: { type: "array", minItems: 1, maxItems: 10, items: { type: "string", pattern: "^[0-9a-f]{32}$" }, description: "publish with asset: true and from_url only: 1 to 10 distinct asset ids from the source page (from a list with scope assets of it)." },
+  path: { type: "string", description: "read: a published file's path inside the page, exactly as a files listing printed it (index.html is the page itself), or an uploaded asset's id. delete: the id of the one asset to remove." },
+  paths: { type: "array", minItems: 1, maxItems: 256, items: { type: "string" }, description: "read: several published paths in place of path, up to 256 in one call." },
+  ver: { type: ["string", "integer"], description: "read: an older version of the page to read (its number, from versions) instead of the newest." },
+  pin: { type: "boolean", description: "publish only: true also pins the published page (shown first on the owner's Pages page). Pass it only when the owner asked for that." },
   public: { type: "boolean", description: "publish: true also gives the artifact a public link anyone can open (only when the owner wants to share it); false takes its public link away. Leave out to keep it as it is (a new artifact is private)." },
 }, []);
 export const LIST_RESOURCES_TOOL = fn(LIST_RESOURCES, LIST_RESOURCES_DESCRIPTION, { server: { type: "string", description: "Optional server name to filter resources by" } }, []);
@@ -205,7 +223,8 @@ export function artifactPageOf(name, base64, title = "") {
   const d = decodeSource(Buffer.from(String(base64 || ""), "base64"));
   if (d.error) return { error: d.error };
   if (!d.text.trim()) return { error: "file_path: the file is empty" };
-  const own = kind === "html" ? (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(d.text) || [])[1] : "";
+  // (Its own <title> counts only in the first 8 KB, as Claude Code reads it; past that, title is the name. 2026-11-30.)
+  const own = kind === "html" ? (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(d.text.slice(0, 8192)) || [])[1] : "";
   const base = String(name || "").split(/[\\/]/).pop().replace(/\.(html?|md)$/i, "");
   const t = String(own || title || base).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim().slice(0, 80) || "Artifact";
   return { html: kind === "html" ? d.text : markdownPage(d.text, t), title: t };
@@ -310,19 +329,22 @@ export async function resourceToolCall(c, h) {
 }
 
 // ── ARTIFACT ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-const PUBLISH_ONLY = ["file_path", "title", "description", "icon", "favicon", "label", "force", "capabilities", "contract", "public"];
+const PUBLISH_ONLY = ["edits", "files", "root", "asset", "file_paths", "from_url", "asset_ids", "pin", "file_path", "title", "description", "icon", "favicon", "label", "force", "capabilities", "contract", "public"];
 /** Its inputs checked as Claude Code checks them: → an error line, or "". */
 export function artifactInputProblem(args) {
   const action = args.action === undefined ? "publish" : args.action;
-  if (!ARTIFACT_ACTIONS.includes(action)) return "error: action must be one of " + ARTIFACT_ACTIONS.map((a) => "'" + a + "'").join(", ") + " (pin, unpin and quickstart are not available in Coder)";
+  if (!ARTIFACT_ACTIONS.includes(action)) return "error: action must be one of " + ARTIFACT_ACTIONS.map((a) => "'" + a + "'").join(", ") + " (quickstart is not available in Coder)";
   for (const k of ["description", "icon", "label"]) if (args[k] !== undefined && (typeof args[k] !== "string" || args[k].length > ARTIFACT_LIMITS[k])) return "error: " + k + " must be a string of at most " + ARTIFACT_LIMITS[k] + " characters";
   // (favicon: Claude Code's deprecated input, taken and left unused, as its own is: icon names the icon. 2026-11-24.)
   if (args.favicon !== undefined && (typeof args.favicon !== "string" || !args.favicon.length || args.favicon.length > 32)) return "error: favicon must be a string of 1 to 32 characters (it is deprecated: use icon)";
   if (args.limit !== undefined && !(Number.isInteger(args.limit) && args.limit >= ARTIFACT_LIMITS.limitMin && args.limit <= ARTIFACT_LIMITS.limitMax)) return "error: limit must be a whole number from 1 to 200";
-  if (args.scope !== undefined && !ARTIFACT_SCOPES.includes(args.scope)) return "error: scope must be 'mine', 'shared' or 'all'";
+  if (args.scope !== undefined && !ARTIFACT_SCOPES.includes(args.scope) && !ARTIFACT_PAGE_SCOPES.includes(args.scope)) return "error: scope must be 'mine', 'shared', 'all', 'files' or 'assets'";
+  if (action === "list" && ARTIFACT_PAGE_SCOPES.includes(args.scope)) { const extra = Object.keys(args).filter((k) => !["action", "scope", "url"].includes(k) && args[k] !== undefined); if (extra.length) return "error: list with scope " + args.scope + " takes only url (not " + extra.join(", ") + ")"; return artifactIdOf(args.url) ? "" : "error: list with scope " + args.scope + " takes url: the page whose " + args.scope + " to list"; }
+  { const a = groupAProblem(action, args); if (a) return a; }
   if (action === "list") { const extra = Object.keys(args).filter((k) => !["action", "limit", "scope"].includes(k) && args[k] !== undefined); if (extra.length) return "error: with action list, only limit and scope may be passed (not " + extra.join(", ") + ")"; return ""; }
   if (args.limit !== undefined || args.scope !== undefined) return "error: limit and scope are for action list only";
-  if (action !== "publish") { const extra = PUBLISH_ONLY.filter((k) => args[k] !== undefined); if (extra.length) return "error: " + extra.join(", ") + " " + (extra.length === 1 ? "is" : "are") + " for action publish only"; if (!artifactIdOf(args.url)) return "error: " + action + " takes url: the artifact's id or link (action list gives them)"; return ""; }
+  if (action !== "publish") { if (args.path !== undefined || args.paths !== undefined || args.ver !== undefined) { if (action !== "read" && action !== "delete") return "error: path, paths and ver are for action read"; } const extra = PUBLISH_ONLY.filter((k) => args[k] !== undefined); if (extra.length) return "error: " + extra.join(", ") + " " + (extra.length === 1 ? "is" : "are") + " for action publish only"; if (!artifactIdOf(args.url)) return "error: " + action + " takes url: the artifact's id or link (action list gives them)"; return ""; }
+  if (args.asset === true) return artifactIdOf(args.url) ? "" : "error: url is not one of Coder's artifacts (its id looks like p followed by 10 letters and digits)";
   if (typeof args.file_path !== "string" || !args.file_path.trim()) return "error: publish takes file_path: the .html, .htm or .md file to publish";
   if (args.url !== undefined && !artifactIdOf(args.url)) return "error: url is not one of Coder's artifacts (its id looks like p followed by 10 letters and digits); leave it out to publish a new artifact";
   if (args.capabilities !== undefined && (typeof args.capabilities !== "object" || args.capabilities === null || Array.isArray(args.capabilities))) return "error: capabilities must be an object";
@@ -338,7 +360,7 @@ async function artifactCall(c, h, args, done) {
   const { emit, reply, deps } = h;
   const action = args.action === undefined ? "publish" : args.action;
   const id = artifactIdOf(args.url);
-  const verb = { publish: "Publish", list: "List pages", read: "Read page", delete: "Delete page", open: "Open page" }[action] || "Pages";
+  const verb = { publish: args.asset === true ? "Upload to page" : "Publish", list: "List pages", read: "Read page", delete: "Delete page", open: "Open page", pin: "Pin page", unpin: "Unpin page" }[action] || "Pages";
   emit({ type: "bash", id: c.id, tool: "artifact", verb, command: action === "publish" ? (str(args.title, 80) || "artifact") + (typeof args.file_path === "string" ? " · " + h.plain(args.file_path).slice(0, 160) : "") : action === "list" ? (args.scope || "mine") : id || String(args.url || "") });
   const bad = artifactInputProblem(args);
   if (bad) return done(1, bad);
@@ -355,6 +377,13 @@ async function artifactCall(c, h, args, done) {
     if (o === "no" || o === "time") { reply(h.REJECTED); return { end: "no" }; }
     return undefined;
   };
+  // (Pins, a page's files and assets, reading a file or an older version, removing an asset, uploading: 2026-11-30.)
+  if (action === "read" && args.ver !== undefined && args.path === undefined && args.paths === undefined) {
+    const r = await ask(deps, { action: "artifact", op: "read", id, ver: args.ver });
+    if (!r.ok) return done(1, answerText(r));
+    return done(0, "Artifact “" + r.title + "” (url " + id + ", version " + r.version + " of " + r.newest + "; writer: the owner). To roll back, publish this content again.\n" + (r.cut ? "(The page is cut at " + r.html.length + " of " + r.cut + " characters.)\n" : "") + r.html, { label: "Read version " + r.version });
+  }
+  { const g = await groupACall(action, id, args, h, done, card); if (g !== undefined) return g; }
 
   if (action === "list") {
     const r = await ask(deps, { action: "artifact", op: "list", limit: args.limit === undefined ? ARTIFACT_LIMITS.limitDefault : args.limit, scope: args.scope || "mine" });
@@ -408,8 +437,19 @@ async function artifactCall(c, h, args, done) {
     if (ok) file = await h.readFile(deps, path, { max: ARTIFACT_FILE_MAX, outside: true });
   }
   if (file.error) return done(1, "error: " + file.error);
+  // (EDITS ON THE PUBLISH, 2026-11-30: applied in order, all or none; saved on disk once published.)
+  let edited = null;
+  if (args.edits !== undefined) {
+    const e = applyEdits(Buffer.from(String(file.data || ""), "base64").toString("utf8"), args.edits);
+    if (e.error) return done(1, e.error);
+    edited = e.text;
+    file = { ...file, data: Buffer.from(edited, "utf8").toString("base64") };
+  }
   const page = artifactPageOf(file.name || path, file.data, h.scrub(str(args.title, 80)));
   if (page.error) return done(1, page.error);
+  let sent = null;
+  if (args.files !== undefined) { sent = await readPublishFiles(h, deps, args, ARTIFACT_FILE_MAX); if (sent.error) return done(1, sent.error); }
+  { const bad = cdnVersionProblem(page.html) || (sent ? sent.texts.map(([p, t]) => cdnVersionProblem(t, p)).find(Boolean) || "" : ""); if (bad) return done(1, bad); }
   const title = h.scrub(page.title);
   // (Asked first: every new artifact, and every publish that makes it public or changes a public one; an allow rule on
   // Artifact skips the card for a private one only. One already approved in this job is published again without a card.)
@@ -425,18 +465,20 @@ async function artifactCall(c, h, args, done) {
     if (e !== undefined) return e;
   }
   const seen = id && h.seen ? h.seen.get(id) : undefined;
-  const r = await ask(deps, { action: "artifact", op: "publish", html: page.html, title, ...(id ? { id } : {}), ...(seen ? { base: seen } : {}), ...(args.force === true ? { force: true } : {}), ...(pub === undefined ? {} : { public: pub }), ...(args.description !== undefined ? { description: h.scrub(str(args.description, ARTIFACT_LIMITS.description)) } : {}), ...(args.icon !== undefined ? { icon: str(args.icon, ARTIFACT_LIMITS.icon) } : {}), ...(args.label !== undefined ? { label: h.scrub(str(args.label, ARTIFACT_LIMITS.label)) } : {}), ...(args.capabilities !== undefined ? { capabilities: args.capabilities } : {}), ...(args.contract !== undefined ? { contract: args.contract } : {}) });
+  const r = await ask(deps, { action: "artifact", op: "publish", html: page.html, title, ...(id ? { id } : {}), ...(seen ? { base: seen } : {}), ...(args.force === true ? { force: true } : {}), ...(pub === undefined ? {} : { public: pub }), ...(args.description !== undefined ? { description: h.scrub(str(args.description, ARTIFACT_LIMITS.description)) } : {}), ...(args.icon !== undefined ? { icon: str(args.icon, ARTIFACT_LIMITS.icon) } : {}), ...(args.label !== undefined ? { label: h.scrub(str(args.label, ARTIFACT_LIMITS.label)) } : {}), ...(args.capabilities !== undefined ? { capabilities: args.capabilities } : {}), ...(args.contract !== undefined ? { contract: args.contract } : {}), ...(sent ? { files: sent.files } : {}), ...(args.pin === true ? { pin: true } : {}) });
   if (r.stale) {
     // (Refused: a newer version than this job's. The live one is handed over and counts as read, as in Claude Code.)
     if (h.seen && r.version) h.seen.set(id, r.version);
     return done(1, answerText(r) + "\n" + (r.html || ""));
   }
   if (!r.ok) return done(1, answerText(r));
+  let savedNote = "";
+  if (edited !== null) { const w = typeof h.writeFile === "function" ? await h.writeFile(path, edited).catch((x) => ({ error: String(x) })) : { error: "no file writer" }; savedNote = w && w.error ? "\n(Published with the edits, but the file on disk could not be updated: " + String(w.error).slice(0, 200) + ". Make the same edits to it before the next publish.)" : "\nThe edits were also saved to " + h.plain(path).slice(0, 160) + "."; }
   if (h.approved) h.approved.add(r.id);
   if (h.seen) h.seen.set(r.id, r.version);
   emit({ type: "page", id: r.id, title, version: r.version, artifact: true, ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}), ...(r.pageLink ? { pageLink: r.pageLink } : {}) });
   const facts = { url: r.url || r.id, path: r.path || r.id, title, version: r.version, contract: r.contract || ARTIFACT_RUNTIME, capabilities: r.capabilities || {}, warnings: Array.isArray(r.warnings) ? r.warnings : [], updated: r.updated === true, liveSubscription: false };
   // (Its PostToolUse hooks get this object, as Claude Code's tool_response, not the text: h.facts. 2026-11-24.)
   if (typeof h.facts === "function") h.facts(facts);
-  return done(0, answerText(r) + "\n" + JSON.stringify(facts), { label: (r.version > 1 ? "Updated “" : "Published “") + title.slice(0, 60) + "”" });
+  return done(0, answerText(r) + savedNote + "\n" + JSON.stringify(facts), { label: (r.version > 1 ? "Updated “" : "Published “") + title.slice(0, 60) + "”" });
 }

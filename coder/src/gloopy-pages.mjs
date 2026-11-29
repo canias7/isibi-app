@@ -50,6 +50,7 @@ export const ARTIFACT_CSP = [
   "frame-ancestors 'self'",
 ].join("; ");
 
+import { queryProblem, runQuery, batchProblem } from "./coder-artifact-db.mjs";
 const enc = new TextEncoder();
 // (`ns`: whose pages. "gloopy", Gloopy's, as always; "artifacts", Coder's artifacts (src/coder-artifacts.mjs, 2026-11-23),
 // kept the same way in their own folder: coder/<uid>/artifacts/.)
@@ -235,21 +236,33 @@ export async function withCapabilities(env, bucket, uid, id, html) {
     const script = "<script>(function(){var A=" + JSON.stringify(at) + ";function q(o){var u=A;for(var k in o)if(o[k]!=null)u+='&'+k+'='+encodeURIComponent(o[k]);return u}function j(r){return r.json().then(function(b){if(!r.ok)throw new Error(b&&b.error||'db error');return b})}" +
       "var db={get:function(c,d){return fetch(q({collection:c,doc:d})).then(j).then(function(b){return b.doc})},list:function(c){return fetch(q({collection:c})).then(j).then(function(b){return b.docs})}," +
       "set:function(c,d,v){return fetch(q({collection:c,doc:d}),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(v)}).then(j)},update:function(c,d,v){return fetch(q({collection:c,doc:d,merge:1}),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(v)}).then(j)}," +
-      "delete:function(c,d){return fetch(q({collection:c,doc:d}),{method:'DELETE'}).then(j)}};window.claude=Object.assign(window.claude||{},{db:db})})();</script>";
+      "delete:function(c,d){return fetch(q({collection:c,doc:d}),{method:'DELETE'}).then(j)},query:function(c,o){return fetch(q({}),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'query',collection:c,query:o||{}})}).then(j).then(function(b){return b.docs})},batch:function(w){return fetch(q({}),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'batch',writes:w})}).then(j)}};window.claude=Object.assign(window.claude||{},{db:db})})();</script>";
     out = inject(out, script);
     csp = ARTIFACT_CSP.replace("connect-src 'self'", "connect-src 'self' " + appOrigin(env));
   }
   return { html: out, csp };
 }
-const dbAnswer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*", "access-control-allow-methods": "GET, PUT, DELETE, OPTIONS", "access-control-allow-headers": "content-type" } });
+const dbAnswer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*", "access-control-allow-methods": "GET, PUT, POST, DELETE, OPTIONS", "access-control-allow-headers": "content-type" } });
 export async function readDb(bucket, uid, id) { const v = await getJson(bucket, dbKey(uid, id), {}); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
 export async function dropDb(bucket, uid, id) { if (typeof bucket.delete === "function") await bucket.delete(dbKey(uid, id)); }
 /** One change to a page's database (the page's or Coder's): op get | list | set | update | delete. → { ok, ... } | { error }. */
-export async function dbChange(bucket, uid, id, { op, collection, doc, data }) {
+export async function dbChange(bucket, uid, id, { op, collection, doc, data, query, writes }) {
+  // (query and batch, 2026-11-30: src/coder-artifact-db.mjs. A batch applies all its writes or none, in one save.)
+  if (op === "batch") {
+    const bad = batchProblem(writes);
+    if (bad) return { error: bad };
+    const mem = { all: await readDb(bucket, uid, id) };
+    for (const [i, w] of writes.entries()) { const r = await dbChange(null, uid, id, { ...w, mem }); if (r.error) return { error: "write " + (i + 1) + ": " + r.error + " (nothing was written)" }; }
+    await bucket.put(dbKey(uid, id), JSON.stringify(mem.all), { httpMetadata: { contentType: "application/json" } });
+    return { ok: true, written: writes.length };
+  }
+  const mem = arguments[3].mem;
+  if (mem) bucket = { get: async () => ({ text: async () => JSON.stringify(mem.all) }), put: async (_k, v) => { mem.all = JSON.parse(v); } };
   if (!DB_NAME.test(String(collection || ""))) return { error: "collection: 1 to 64 letters, digits, _, . or -" };
   const all = await readDb(bucket, uid, id);
   const col = all[collection] && typeof all[collection] === "object" ? all[collection] : {};
   if (op === "list") return { ok: true, docs: Object.entries(col).map(([k, v]) => ({ id: k, data: v })) };
+  if (op === "query") { const bad = queryProblem(query); return bad ? { error: bad } : { ok: true, docs: runQuery(col, query || {}) }; }
   if (!DB_NAME.test(String(doc || ""))) return { error: "doc: 1 to 64 letters, digits, _, . or -" };
   if (op === "get") return { ok: true, doc: Object.prototype.hasOwnProperty.call(col, doc) ? col[doc] : null };
   if (op === "delete") { delete col[doc]; all[collection] = col; await bucket.put(dbKey(uid, id), JSON.stringify(all), { httpMetadata: { contentType: "application/json" } }); return { ok: true }; }
@@ -282,6 +295,10 @@ export async function serveArtifactDb(request, env, bucket, uid, id, url) {
     const raw = (await request.text()).slice(0, DB_DOC_MAX + 1);
     let data = null; try { data = JSON.parse(raw); } catch { data = null; }
     r = await dbChange(bucket, uid, id, { op: url.searchParams.get("merge") ? "update" : "set", collection, doc, data });
+  } else if (request.method === "POST") {
+    let b = null; try { b = JSON.parse((await request.text()).slice(0, DB_BYTES_MAX + 1)); } catch { b = null; }
+    if (!b || (b.op !== "query" && b.op !== "batch")) return dbAnswer({ error: "POST takes { op: query | batch }" }, 400);
+    r = await dbChange(bucket, uid, id, b.op === "query" ? { op: "query", collection: b.collection, query: b.query } : { op: "batch", writes: b.writes });
   } else return dbAnswer({ error: "method" }, 405);
   return dbAnswer(r, r.ok ? 200 : 400);
 }
