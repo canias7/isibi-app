@@ -1784,6 +1784,11 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-list-main span { font-size: 12px; color: #6b6a68; }
 #gfApp .cd-list-tag { font-style: normal; font-size: 11px; color: #4b5563; border: 1px solid #e6e2db; border-radius: 999px; padding: 1px 7px; margin-right: 4px; }
 #gfApp .cd-list-tag.is-pub { color: #166534; border-color: #bbf7d0; background: #f0fdf4; }
+#gfApp .cd-list-pin { font-style: normal; font-size: 11px; font-weight: 600; color: #92400e; background: #fef3c7; border-radius: 999px; padding: 1px 7px; margin-right: 2px; }
+#gfApp .cd-list-row.is-pinned { background: #fffbeb; }
+#gfApp .cd-list-vers { margin: -2px 0 8px 36px; padding: 6px 10px; border-left: 2px solid #e6e2db; }
+#gfApp .cd-list-ver { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 13px; color: #4b5563; }
+#gfApp .cd-list-ver b { color: #1f2937; font-weight: 600; }
 #gfApp .cd-list-chat { color: #0d1b2a; text-decoration: underline; text-underline-offset: 2px; }
 #gfApp .cd-list-btn { flex: none; font: 13px Inter, system-ui, sans-serif; color: #0d1b2a; background: #fff; border: 1px solid #ddd8d0; border-radius: 9px; padding: 6px 12px; cursor: pointer; }
 #gfApp .cd-list-btn:hover { background: #f5f3ef; }

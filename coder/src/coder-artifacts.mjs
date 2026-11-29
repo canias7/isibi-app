@@ -11,6 +11,7 @@
  * here for Coder's chats), from its own short-lived signed address, sandboxed as Gloopy's pages are; a public link opens it
  * for anyone while it is marked public.
  */
+import { artifactFilesOp, nextManifest, saveVersion, dropFiles, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
 import { readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, PAGES_MAX, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, dbChange, dropDb } from "./gloopy-pages.mjs";
 
 export const ARTIFACTS_NS = "artifacts";
@@ -86,8 +87,10 @@ export async function pageLinkInfo(env, bucket, link, who, now = Date.now()) {
   const f = await findLink(bucket, link);
   if (!f) return nope;
   const base = "/page/" + link + "/content";
+  const withFiles = await servedWithFiles(bucket, f.uid, f.page);
   const facts = { ok: true, title: words(f.page.title, 80), link: pageLinkUrl(env, link) };
-  if (f.page.public === true) return json({ ...facts, public: true, content: base });
+  if (f.page.public === true) return json({ ...facts, public: true, content: withFiles ? await filesAddress(env, f.uid, f.page.id, { pub: true }) : base });
+  if (withFiles) { const user = await who(); if (!user || user.id !== f.uid) return nope; return json({ ...facts, public: false, content: await filesAddress(env, f.uid, f.page.id, { now }) }); }
   const user = await who();
   if (!user || user.id !== f.uid) return nope;
   const until = now + PAGE_PASS_MS;
@@ -127,7 +130,7 @@ async function rawList(bucket, uid) {
 }
 const putList = (bucket, uid, list) => bucket.put(pageListKey(uid, ARTIFACTS_NS), JSON.stringify(list), { httpMetadata: { contentType: "application/json" } });
 /** One artifact as a list row (Claude Code's title, url, updatedAt; Coder's id, version, icon, description, public). */
-const row = (p) => ({ title: p.title, url: p.id, id: p.id, version: Number(p.version) || 1, updatedAt: new Date(Number(p.updated) || Number(p.at) || 0).toISOString(), ...(p.icon ? { icon: p.icon } : {}), ...(p.description ? { description: p.description } : {}), ...(p.public === true ? { public: true } : {}) });
+const row = (p) => ({ ...(p.pinned === true ? { pinned: true } : {}), title: p.title, url: p.id, id: p.id, version: Number(p.version) || 1, updatedAt: new Date(Number(p.updated) || Number(p.at) || 0).toISOString(), ...(p.icon ? { icon: p.icon } : {}), ...(p.description ? { description: p.description } : {}), ...(p.public === true ? { public: true } : {}) });
 
 /**
  * A CALL FROM A JOB (`{ action: "artifact", op, ... }`; never from a job started from GitHub, or Gloopy's):
@@ -137,6 +140,7 @@ const row = (p) => ({ title: p.title, url: p.id, id: p.id, version: Number(p.ver
  * - op "list" `{ limit, scope }`, "get" `{ id }`, "read" `{ id }` (its page too), "delete" `{ id }`.
  * → { ok, text, ... } | { error } | { stale, error, html, version }.
  */
+export const artifactsOf = (bucket, uid) => rawList(bucket, uid);
 export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now(), chat = "" } = {}) {
   if (meta && (meta.jobFromGithub === true || meta.kind === "gloopy")) return { error: "error: artifacts are published from Coder's chats on gofarther.dev, not from GitHub" };
   const op = body.op || "publish";
@@ -151,12 +155,15 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   }
   const id = typeof body.id === "string" ? body.id.trim() : "";
   const found = id ? list.find((p) => p.id === id) : null;
+  // (Files, assets, versions and pins: src/coder-artifact-files.mjs, 2026-11-30.)
+  const more = await artifactFilesOp(env, bucket, uid, body, { list, save: () => putList(bucket, uid, list), now });
+  if (more) return more;
   // (Claude Code's ArtifactData: the page's shared database, read and written as the owner. Only for a page that declares db.)
   if (op === "db") {
     if (!found) return { error: "error: no artifact has the url " + id.slice(0, 20) + " (action list gives the owner's artifacts)" };
     if (!(found.capabilities && found.capabilities.db)) return { error: "error: the artifact “" + found.title + "” has no database: publish it with capabilities { db: {} } first" };
-    const r = await dbChange(bucket, uid, id, { op: body.dbOp, collection: body.collection, doc: body.doc, data: body.data });
-    return r.ok ? { ...r, text: JSON.stringify(r.docs ? { docs: r.docs } : r.doc !== undefined ? { doc: r.doc } : { ok: true }) } : { error: "error: " + r.error };
+    const r = await dbChange(bucket, uid, id, { op: body.dbOp, collection: body.collection, doc: body.doc, data: body.data, query: body.query, writes: body.writes });
+    return r.ok ? { ...r, text: JSON.stringify(r.docs ? { docs: r.docs } : r.doc !== undefined ? { doc: r.doc } : r.written ? { ok: true, written: r.written } : { ok: true }) } : { error: "error: " + r.error };
   }
   if (op === "get" || op === "read" || op === "delete") {
     if (!found) return { error: "error: no artifact has the url " + id.slice(0, 20) + " (action list gives the owner's artifacts)" };
@@ -174,6 +181,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     if (typeof bucket.delete === "function") await bucket.delete(pageFileKey(uid, id, ARTIFACTS_NS));
     await dropLink(bucket, found);
     await dropDb(bucket, uid, id);
+    await dropFiles(bucket, uid, id);
     return { ok: true, text: "Deleted the artifact “" + found.title + "” (" + id + "). Its link no longer works, for anyone." };
   }
   if (op !== "publish") return { error: "error: op is publish, list, get, read or delete" };
@@ -200,6 +208,9 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (!found && list.length >= PAGES_MAX) return { error: "error: the artifact could not be kept (at most " + PAGES_MAX + " artifacts; delete one first)" };
   let newId = id;
   if (!newId) { do newId = "p" + crypto.getRandomValues(new Uint8Array(10)).reduce((s, b) => s + "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36], ""); while (list.some((p) => p.id === newId)); }
+  // (Each version's files kept, with the files map: those left out kept, null removing one. 2026-11-30.)
+  const made = await nextManifest(bucket, uid, found, newId, html, body.files, async (u) => { const x = String(u || "").match(/p[a-z0-9]{10}/); return x ? list.find((q) => q.id === x[0]) : null; });
+  if (made.error) return { error: made.error };
   await bucket.put(pageFileKey(uid, newId, ARTIFACTS_NS), html, { httpMetadata: { contentType: "text/html; charset=utf-8" } });
   const p = found || { id: newId, version: 0, at: now };
   if (!found) list.unshift(p);
@@ -215,13 +226,16 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (!p.contract) p.contract = ARTIFACT_RUNTIME;
   const warnings = size > 4 * 1024 * 1024 ? ["The page is " + (size / 1048576).toFixed(1) + " MiB: big pages open slowly on phones; embedded images are the usual cause."] : [];
   const label = words(body.label, 60);
+  if (body.pin === true) p.pinned = true;
+  await saveVersion(bucket, uid, newId, p.version, made, { at: new Date(now).toISOString(), label });
   p.versions = [...(Array.isArray(p.versions) ? p.versions : []), { version: p.version, at: new Date(now).toISOString(), size, ...(label ? { label } : {}) }].slice(-VERSIONS_KEPT);
   await ensureLink(bucket, uid, p);
   await putList(bucket, uid, list);
   const link = p.public ? await publicAddress(env, uid, newId) : "";
   const pageLink = pageLinkUrl(env, p.link);
   const text = (found ? "Updated" : "Published") + " the artifact “" + title + "” (url " + newId + ", version " + p.version + (label ? ", “" + label + "”" : "") + "). It is private to the owner, who opens it from its card in the chat." + (link ? " Public link (anyone with it can open the page): " + link : p.public ? " It is marked public, but its link could not be made: Coder's key is not set." : "");
-  return { ok: true, text, id: newId, url: newId, path: newId, title, version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: false, public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
+  const fileList = Object.keys(made.manifest.files);
+  return { ok: true, text: text + (fileList.length > 1 ? " Its files (" + fileList.length + "): " + fileList.slice(0, 40).join(", ") + (fileList.length > 40 ? ", …" : "") + "." : "") + (body.pin === true ? " Pinned." : ""), files: fileList.length, ...(p.pinned ? { pinned: true } : {}), id: newId, url: newId, path: newId, title, version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: false, public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
 }
 
 /**
@@ -235,7 +249,8 @@ async function pagesWithLinks(env, bucket, uid) {
   for (const p of all) if (await ensureLink(bucket, uid, p)) changed = true;
   if (changed) await putList(bucket, uid, all);
   const links = new Map(all.map((p) => [p.id, pageLinkUrl(env, p.link)]));
-  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
+  const pinned = new Set(all.filter((p) => p.pinned === true).map((p) => p.id));
+  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, ...(pinned.has(p.id) ? { pinned: true } : {}), ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
 }
 export async function artifactPages(request, env, bucket, uid) {
   if (request.method === "GET") return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid) });
@@ -246,7 +261,7 @@ export async function artifactPages(request, env, bucket, uid) {
   if (typeof body.open === "string") {
     const p = (await readPages(bucket, uid, ARTIFACTS_NS)).find((x) => x.id === body.open);
     if (!p) return json({ error: "That artifact is not there any more." }, 404);
-    const address = await pageAddress(env, uid, p.id, Date.now(), ARTIFACTS_NS);
+    const address = (await servedWithFiles(bucket, uid, all.find((x) => x.id === p.id))) ? await filesAddress(env, uid, p.id) : await pageAddress(env, uid, p.id, Date.now(), ARTIFACTS_NS);
     const caps = (all.find((x) => x.id === p.id) || {}).capabilities || {};
     return address ? json({ ok: true, page: caps.downloads ? { ...p, downloads: true } : p, url: address, ...(p.public ? { link: await publicAddress(env, uid, p.id) } : {}), pageLink: pageLinkUrl(env, (all.find((x) => x.id === p.id) || {}).link) }) : json({ error: "Artifacts cannot be opened yet: Coder's key is not set." }, 503);
   }
@@ -271,6 +286,13 @@ export async function artifactPages(request, env, bucket, uid) {
     if (typeof bucket.delete === "function") await bucket.delete(pageFileKey(uid, body.remove, ARTIFACTS_NS));
     await dropDb(bucket, uid, body.remove);
     return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid) });
+  }
+  // (Versions and Restore on the Pages page, pin and unpin: 2026-11-30.)
+  for (const [k, op] of [["versions", "versions"], ["restore", "restore"], ["pin", "pin"], ["unpin", "unpin"]]) {
+    if (typeof body[k] !== "string") continue;
+    const r = await artifactFilesOp(env, bucket, uid, { op, id: body[k], version: body.version }, { list: all, save: () => putList(bucket, uid, all) });
+    if (!r || r.error) return json({ error: String((r && r.error) || "That could not be done.").replace(/^error: /, "") }, 400);
+    return json(op === "versions" ? r : { ...r, pages: await pagesWithLinks(env, bucket, uid) });
   }
   return json({ error: "Give open, link, share or remove." }, 400);
 }

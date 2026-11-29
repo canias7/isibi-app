@@ -4,6 +4,22 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Pages: storage and editing (more files, assets, versions, pins)
+
+Coder's Pages tool now does the storage and editing parts the same way the reference tool does:
+
+- **Small edits on publish:** Coder can send a few "replace this exact text with that" changes with a publish instead of rewriting the file. They apply in order, all or nothing; each piece of text must appear exactly once. If one misses, nothing is published and Coder is told which one failed. The file on disk gets the same changes.
+- **Pages with several files:** a page can publish its own stylesheet, scripts, data, pictures and extra HTML pages next to it, and refer to them with plain relative links (style.css, img/a.png, about.html). Files Coder leaves out of a later publish are kept; it can remove one, or copy a file from another of your pages. Limits: 16 MB for the page and each text file, 15 MB for each picture or other binary file, 255 files in one publish, 511 files and 256 MB in a version.
+- **Uploaded files (assets):** Coder can upload pictures, videos, PDFs, fonts and so on to a page (up to 25 at once) and gets a link for each to use in the page. It can list them, copy them from another page, and delete one.
+- **Reading back:** Coder can read any published file or asset of a page, or an older version of the page.
+- **Versions kept for real:** every version's files are now kept (before, only a note of each version was kept). On the Pages page, each page has a **Versions** button: it lists the versions with their names and times; **Restore** publishes an older one again as the newest (you are asked first; later versions are kept). Versions from before today show "Not kept".
+- **Pin:** a **Pin** button on each page on the Pages page; pinned pages come first with a yellow "Pinned" tag. Coder can pin or unpin too (only when you ask).
+- **preflight.js:** a page may include a small check script named preflight.js; it must be a small module (8 KB at most) whose main export is a function, or the publish is refused. Coder keeps it but does not run it (there are no other open copies of the page to check it against).
+- **Title:** the title Coder gives is used only when the page has no title of its own near the top (first 8 KB).
+- **Page database:** a page's database can now be searched (filter, sort, limit) and can take several changes at once, all or nothing, from Coder and from the page itself.
+- **Script versions:** a page that loads a script from the allowed code libraries without an exact version (like react@18 or "latest" instead of react@18.3.1) is refused with a clear message.
+- Tests: coder/test/pages-a-1130.test.mjs. Screenshots: docs/screens/pages-a-1130-*.png. Not yet tried live in the browser on gofarther.dev.
+
 ## 2026-11-30: Coder's browser in a floating window
 
 - In a chat, on the right near the top (just under the chat's bar), there is now a round white "Browser" button with a globe floating over the page. Drag it anywhere; it stays on screen. Its place is not saved: a reload puts it back. A small green dot on it means Coder's browser is live.
