@@ -244,7 +244,7 @@ test("PM7 in Plan mode Coder is told where its plan file is; it writes it withou
   ], { plan: box, answers: [{ choice: "acceptEdits" }] });
   // Plan mode's reminder, Claude Code's whole one, in the conversation right after the owner's message (fix round 3: never in
   // the system message, which stays the same for the whole chat).
-  assert.deepEqual(t.seen[0].messages[2], { role: "user", appNote: true, planReminder: "file", content: "(Note from Coder's app, not the owner:\n" + P.planModeNote({ file: f, exists: false }) + ")" });
+  assert.deepEqual(t.seen[0].messages[2], { role: "user", appNote: true, planReminder: "file", content: "(Note from Coder's app, not the owner:\n" + P.planModeNote({ file: f, exists: false, agents: true }) + ")" });
   assert.ok(!t.seen[0].messages[0].content.includes("Plan mode is active") && !t.seen[0].messages[0].content.includes("PERMISSION MODE"));
   const exit0 = t.seen[0].tools.find((x) => x.function.name === "exit_plan_mode");
   assert.equal(exit0, P.EXIT_PLAN_TOOL, "Claude Code's tool: no plan parameter");
@@ -429,7 +429,7 @@ test("PM12 the file tools and the plan file: Plan asks before any other write, n
 
 test("PM13 a run with no plan file plans as Claude Code's sessions without a disk: the plan as `plan` (checked before any hook), shown on the card, echoed when approved; with exit_plan_mode denied, the plan goes in the reply", async () => {
   let t = await loop([say("", [call("exit_plan_mode", {}, "x1")]), say("", [call("exit_plan_mode", { plan: "1. Fix it", allowedPrompts: [] }, "x2")]), say("", [call("exit_plan_mode", { plan: "1. Fix it" }, "x3")]), say("Done.")], { plan: null, answers: [{ choice: "auto" }] });
-  assert.deepEqual(t.seen[0].messages[2], { role: "user", appNote: true, planReminder: "exit", content: "(Note from Coder's app, not the owner:\n" + P.PLAN_NOTE + ")" });
+  assert.deepEqual(t.seen[0].messages[2], { role: "user", appNote: true, planReminder: "exit", content: "(Note from Coder's app, not the owner:\n" + P.planModeNote({ agents: true }) + ")" });
   assert.equal(t.seen[0].tools.find((x) => x.function.name === "exit_plan_mode"), P.EXIT_PLAN_TOOL_NO_FILE);
   assert.equal(t.told("x1"), P.PLAN_ARG_NEEDED);
   assert.equal(t.told("x2"), P.PLAN_ARG_NEEDED);
@@ -443,7 +443,7 @@ test("PM13 a run with no plan file plans as Claude Code's sessions without a dis
   assert.equal(t.told("x1"), P.planTooBig(Buffer.byteLength(JSON.stringify({ plan: "x".repeat(40000) }))));
   t = await loop([say("Here is the plan.")], { plan: null, extra: { rules: { allow: [], ask: [], deny: ["ExitPlanMode"] } } });
   assert.ok(!t.seen[0].tools.some((x) => x.function.name === "exit_plan_mode"));
-  assert.deepEqual([t.seen[0].messages[2].planReminder, t.seen[0].messages[2].content], ["reply", "(Note from Coder's app, not the owner:\n" + P.planModeNote({ exitOffered: false }) + ")"]);
+  assert.deepEqual([t.seen[0].messages[2].planReminder, t.seen[0].messages[2].content], ["reply", "(Note from Coder's app, not the owner:\n" + P.planModeNote({ exitOffered: false, agents: true }) + ")"]);
 });
 
 test("PM14 the tools script opens the chat's plan file by its exact path (CODER_PLAN_FILE), outside the project, never through a link", async () => {
@@ -636,7 +636,7 @@ test("PM20 enter_plan_mode in a chat: no card (a session with a disk), the chat 
   assert.equal(t.seen[0].tools.find((x) => x.function.name === "exit_plan_mode"), P.EXIT_PLAN_TOOL);
   const f = box.current();
   assert.ok(f.startsWith(box.dir + "/fix-the-cart-total-") && f.endsWith(".md"), f);
-  assert.deepEqual(t.seen[1].messages.at(-1), { role: "user", appNote: true, planReminder: "file", content: "(Note from Coder's app, not the owner:\n" + P.planModeNote({ file: f, exists: false }) + ")" });
+  assert.deepEqual(t.seen[1].messages.at(-1), { role: "user", appNote: true, planReminder: "file", content: "(Note from Coder's app, not the owner:\n" + P.planModeNote({ file: f, exists: false, agents: true }) + ")" });
   assert.equal(t.seen[1].tools.find((x) => x.function.name === "exit_plan_mode"), P.EXIT_PLAN_TOOL);
   assert.equal(t.seen[1].messages[0].content, t.seen[0].messages[0].content);
   assert.deepEqual(t.seen[1].tools, t.seen[0].tools);

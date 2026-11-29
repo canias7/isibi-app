@@ -1860,6 +1860,10 @@ export async function makeWorktreeByService(deps, run, name, { base = "" } = {})
 }
 /** What a subagent that answered in words without subagent_handback is told, once (Claude Code's own reminder, in Coder's words). */
 export const HANDBACK_NUDGE = "(Note from Coder's app, not the owner: your final report is delivered through subagent_handback. Only a subagent_handback call reaches Coder as your result; plain text you write at the end is not delivered. Call subagent_handback now with your full report as message. It ends your run.)";
+/** The worktree tools, left out while permissions.blockWritesOutsideWorkingDirectories is on (2026-11-29). */
+export const WORKTREE_TOOL_NAMES = new Set(["enter_worktree", "exit_worktree"]);
+/** The refusal for a worktree call made while that setting is on. */
+export const WORKTREE_BLOCKED = "Error: enter_worktree and exit_worktree are not available while permissions.blockWritesOutsideWorkingDirectories is on: a worktree would move your writes outside the working folders.";
 export const NOT_FROM_GITHUB = Object.freeze(["request_secret", ...ENV_TOOL_NAMES, "pr_comments", "pr_read", "pr_update", "suggest_connectors", "undo_last_job", "auto_fix", "enter_plan_mode", "rename_chat", "enter_worktree", "exit_worktree", "end_conversation", "send_feedback", "agent", "subagent_handback", "list_agents", "send_message", "workflow", "artifact", ...CRON_TOOL_NAMES, ...PLUGIN_TOOL_NAMES, ...CHROME_TOOL_NAMES]);
 export const GITHUB_TOOLS = Object.freeze(CODER_TOOLS.filter((t) => !NOT_FROM_GITHUB.includes(t.function.name)));
 /**
@@ -4420,7 +4424,11 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
     const locking = !offered && !github, recNow = locking ? toolSearchRecord(convo) : null;
     const locked = (list) => (locking ? lockTools(list, recNow.locks, { stock: STOCK_TOOLS, version: TOOLS_V }) : { tools: list, locks: null });
     if (tsOn) { const pool = tsPool(modeRound === "plan" ? !!planRound : !!planBox), rec = toolSearchRecord(convo), was = github ? [] : rec.upfront; tsSent = requestTools(pool, tsDeferred(pool), rec.loaded, github ? new Map() : rec.kept, was, tsCatalog); const here = new Set(pool.map((t) => t.function.name)); keptOnly = new Set(tsSent.map((t) => t.function.name).filter((n) => !here.has(n))); if (!github) { const up = upfrontRecord(locked(upfrontTools(pool, tsDeferred(pool), was, tsCatalog)).tools, tsCatalog); if (!sameTools(up, was)) upfrontNew = up; } }
-    const sending = locked(offered ? [...gloopyTools(), ...connectorFns()] : tsSent ? tsSent : exitListed ? withExit(chatTools, (modeRound === "plan" ? planRound : planBox) ? EXIT_PLAN_TOOL : EXIT_PLAN_TOOL_NO_FILE) : chatTools);
+    // WRITES OUTSIDE THE WORKING FOLDERS BLOCKED (2026-11-29; Claude Code's worktrees docs: "once
+    // permissions.blockWritesOutsideWorkingDirectories is on, Claude Code removes EnterWorktree and ExitWorktree"): the two
+    // worktree tools leave the list while it is on (read each round, as it can change mid-chat); a call that comes anyway is refused.
+    const noWt = (list) => (writeBlock ? list.filter((t) => !(t && t.function && WORKTREE_TOOL_NAMES.has(t.function.name))) : list);
+    const sending = locked(noWt(offered ? [...gloopyTools(), ...connectorFns()] : tsSent ? tsSent : exitListed ? withExit(chatTools, (modeRound === "plan" ? planRound : planBox) ? EXIT_PLAN_TOOL : EXIT_PLAN_TOOL_NO_FILE) : chatTools));
     return { sending, keptOnly, upfrontNew };
   };
   /** The system message of every request of the chat: Coder's instructions, and a job from GitHub's own note (its context is in the conversation: ctxOn). */
@@ -5305,7 +5313,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
     if (modeRound === "plan" && notesNow) {
       const where = { file: planRound ? planRound.file : "", exitOffered }, kind = planKind(where);
       const due = planReminderDue(convo, { kind, skipFrom: firstStep && !takeUp ? jobStart : Infinity, owners: ownersMessage });
-      if (due) convo.push({ role: "user", appNote: true, planReminder: kind, content: "(Note from Coder's app, not the owner:\n" + (due === "full" ? planModeNote({ ...where, exists: !!(planRound && planRound.text !== null) }) : planModeSparse(where)) + ")" });
+      if (due) convo.push({ role: "user", appNote: true, planReminder: kind, content: "(Note from Coder's app, not the owner:\n" + (due === "full" ? planModeNote({ ...where, exists: !!(planRound && planRound.text !== null), agents: chatTools.some((t) => t && t.function && t.function.name === "agent") && !toolDenied("agent") }) : planModeSparse(where)) + ")" });
     }
     firstStep = false;
     // (Plan mode's end after an approved plan in a chat with no plan file, and auto mode's after Coder entered Plan from Auto:
@@ -8323,6 +8331,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         // CLAUDE CODE'S EnterWorktree AND ExitWorktree (2026-11-23): on the chat's machine, under the repository's
         // .claude/worktrees/, through the chat's own shell, so the move carries over to its next commands as a cd does.
         if (github) { reply("error: worktrees are used from the chat on gofarther.dev, not from GitHub"); continue; }
+        if (writeBlock) { reply(WORKTREE_BLOCKED); continue; }
         const enter = c.name === "enter_worktree";
         const v = enter ? checkEnterWorktree(c.args) : checkExitWorktree(c.args);
         if (v.error) { reply(v.error); continue; }

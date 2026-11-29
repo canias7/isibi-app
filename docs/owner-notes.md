@@ -5,6 +5,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-29: Three tool gaps closed (worktrees, plan mode, ask_user previews)
+
+- When the setting that blocks writes outside the working folders is on, Coder no longer offers the two worktree tools, and refuses one if Grok calls it anyway. Claude Code does the same.
+- Plan mode's instructions now tell Grok to send Explore helpers to look around and a Plan helper to draft the plan, when the helper (agent) tool is available. Without it, the old "read the files yourself" steps stay.
+- The ask_user tool's description now explains what goes in an option's preview (mockups, code, diagrams; shown side by side; single-choice questions only), which the preview field already pointed to.
+- The Tools page's Ask / Always allow / Never are unchanged. Not deployed yet.
+
+
 ## 2026-11-29: Tests brought up to date after the Projects removal
 
 - The checks now match your new design: no Projects tool, Plugins shows only Skills and Connectors, More shows Tools and Permission rules.
