@@ -746,7 +746,35 @@ export async function dropBranchRecords(bucket, uid, id, meta) {
 function listEntry(meta) {
   // `waiting`: its last job ended asking the owner something; `ran`: how long that job took (the desktop
   // app's notifications, owner item 8).
-  return { id: meta.id, name: meta.repo, repo: meta.repo, title: meta.title || "", status: meta.status || "idle", pr: meta.pr ? meta.pr.number : null, at: meta.at, waiting: meta.waiting || null, ran: Number(meta.ran) || 0, ...(meta.archived ? { archived: true } : {}) };
+  return { id: meta.id, name: meta.repo, repo: meta.repo, title: meta.title || "", status: meta.status || "idle", pr: meta.pr ? meta.pr.number : null, at: meta.at, waiting: meta.waiting || null, ran: Number(meta.ran) || 0, ...(meta.archived ? { archived: true } : {}), ...(isEmptyChat(meta) ? { empty: true } : {}) };
+}
+/**
+ * AN EMPTY CHAT (owner, 2026-11-29, Claude Code's way: a session shows in the list only once its first message is sent): a
+ * chat made by New chat with no message sent yet. The page keeps it out of Recents (on every device); it joins once sent.
+ */
+export function isEmptyChat(meta) {
+  return !!meta && !(Number(meta.turn) > 0) && !String(meta.title || "").trim() && meta.status !== "running" && !meta.start && !startingOf(meta);
+}
+/** How long an abandoned empty chat is kept before it is cleaned up (its records and its machine). */
+export const EMPTY_CHAT_TTL = 60 * 60 * 1000;
+/**
+ * ABANDONED EMPTY CHATS GO (owner, 2026-11-29): one made more than an hour ago that never had a message is deleted, records
+ * and machine, when the list is read. Only chats with no saved messages at all: nothing written by the owner is lost.
+ */
+export async function sweepEmptyChats(bucket, uid, list, deps, now = Date.now()) {
+  const old = list.filter((x) => x.empty && !x.archived && (Number(x.at) || 0) < now - EMPTY_CHAT_TTL);
+  if (!old.length || typeof bucket.delete !== "function") return list;
+  const gone = new Set();
+  for (const x of old) {
+    const meta = await getJson(bucket, keyOf(uid, x.id, "meta.json"), null);
+    if (!isEmptyChat(meta)) continue;
+    const msgs = await getJson(bucket, keyOf(uid, x.id, "messages.json"), []);
+    if (Array.isArray(msgs) && msgs.length) continue;
+    for (const k of ["meta.json", "messages.json", "events.json", "queue.json"]) await bucket.delete(keyOf(uid, x.id, k)).catch(() => {});
+    if (deps && typeof deps.dropMachine === "function") await deps.dropMachine(uid + "-" + x.id).catch(() => {});
+    gone.add(x.id);
+  }
+  return list.filter((x) => !gone.has(x.id));
 }
 // THE AUDIT (2026-11-05): one shared index.json lost updates when two chats
 // changed at once. Now each chat keeps only its own meta.json, and the list is
@@ -1781,7 +1809,8 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") return sharedChat(bucket, parts[1], uid);
   if (parts[0] !== "projects") return json({ error: "not found" }, 404);
   if (parts.length === 1) {
-    const index = await listChats(bucket, uid);
+    let index = await listChats(bucket, uid);
+    if (request.method === "GET") index = await sweepEmptyChats(bucket, uid, index, deps).catch(() => index);
     if (request.method === "GET") return json({ ok: true, projects: index });
     if (request.method !== "POST") return json({ error: "method" }, 405);
     if (!githubReady(env)) return json({ error: "GitHub is not set up for Coder yet." }, 503);

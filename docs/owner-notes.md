@@ -5,6 +5,17 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-29: Empty chats stay out of Recents
+
+Like Claude Code, a new chat shows in Recents only once its first message is sent.
+Picking a repository still opens the chat and starts its machine at once, but no
+"New chat · repo" row appears (on any device) until you send something. Chats
+already saved with no message are hidden the same way. An empty chat left for
+over an hour is cleaned up (its record and its machine) the next time the list
+loads; a chat with any saved message is never touched. Gloopy has one fixed
+chat, so nothing changes there.
+
+
 ## 2026-11-29: Coder's words now name only Auto and Plan
 
 An approved plan says "Approved · Auto"; the connector Tool permissions text, the

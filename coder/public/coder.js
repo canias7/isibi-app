@@ -347,7 +347,7 @@
     const want = new URLSearchParams(location.search).get('chat');
     if (want) { try { history.replaceState(history.state, '', location.pathname); } catch (e) {} }
     if (want && S.projects.some((x) => x.id === want)) return openProject(want);
-    if (S.projects.length) return openProject(S.projects[0].id);
+    { const first = S.projects.find((x) => !x.empty && !x.archived); if (first) return openProject(first.id); }
     return showPicker('new');
   }
 
@@ -460,7 +460,10 @@
   }
 
   // THE CHAT LIST (each chat its own session): what the sidebar shows.
-  const entryOf = (m) => ({ id: m.id, repo: m.repo, title: m.title || '', status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}) });
+  const entryOf = (m) => ({ id: m.id, repo: m.repo, title: m.title || '', status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), empty: emptyOf(m) });
+  // AN EMPTY CHAT (owner, 2026-11-29, Claude Code's way): no message sent yet, so it stays out of Recents. A list entry says so
+  // (`empty`); a whole chat is empty while its turn is 0, it has no title and no job runs.
+  const emptyOf = (m) => (m && 'turn' in m ? !(Number(m.turn) > 0) && !String(m.title || '').trim() && m.status !== 'running' : !!(m && m.empty === true));
   function syncEntry() {
     if (!S.project) return;
     const e = entryOf(S.project);
@@ -2140,7 +2143,7 @@
         S.drafts[sent.id] = { draft: text, pics, comments };
         S.sendFailed = S.sendFailed || {}; S.sendFailed[sent.id] = sendFailText(r, true);
       } else if (r.data && r.data.project) {
-        S.projects = (S.projects || []).map((p) => (p.id === sent.id ? { ...p, ...r.data.project } : p));
+        S.projects = (S.projects || []).map((p) => (p.id === sent.id ? { ...p, ...r.data.project, empty: false } : p));
       }
       return draw();
     }
@@ -2157,6 +2160,8 @@
       return draw();
     }
     // (It went out with the messages that waited in line for that card: the chat is loaded, as after a job's end.)
+    // (Sent: the chat joins Recents now, Claude Code's way.)
+    if (S.project) { const sid = S.project.id; S.projects = S.projects.map((p) => (p.id === sid ? { ...p, empty: false } : p)); }
     if (r.data.reload && r.data.project) { S.events = S.events.slice(0, base); S.project = r.data.project; syncEntry(); return reloadChat(r.data.project.id); }
     if (closed.length) S.events.splice(base, 0, ...closed);
     // /compact in Gloopy's chat (like Claude Code's): the summary is made by the Worker; no job runs. (Coder's own /compact runs
@@ -4211,7 +4216,9 @@
         '<button type="button" class="gf-x" data-remove="' + esc(x.id) + '" aria-label="Remove this chat">×</button>' +
         (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-archive="' + esc(x.id) + '">Archive</button></div>' : '') +
       '</div>';
-    const live = S.projects.filter((x) => !x.archived), kept = S.projects.filter((x) => x.archived);
+    // EMPTY CHATS STAY OUT OF RECENTS (owner, 2026-11-29, Claude Code's way): a chat joins the list once its first message
+    // is sent; this tab still holds it while it is open. (The server marks them `empty`; a sent one is no longer.)
+    const live = S.projects.filter((x) => !x.archived && !x.empty), kept = S.projects.filter((x) => x.archived);
     sd.recents.innerHTML = (live.length ? live.map(row).join('') : '<p class="gf-none">' + (sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'connect' && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'Connect GitHub to start.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
       (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : '');
     const on = (el, sel, ev, fn) => el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
