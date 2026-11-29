@@ -60,3 +60,11 @@ deleted (the old file is in git history).
 - Coder's tools: `bash` only (the owner removed `ask` and `done`). It finishes by answering in words.
 - Coder has, from Claude Code: several chats at once (3 per person), the repo's own rules (CODER.md, CLAUDE.md, AGENTS.md), memory per repo, comments on the changes, background commands, slash commands.
 - The left tabs: Coder and the Gloopy agent (the yellow figure; coming soon).
+
+## Nothing about Claude Code on the site (owner, 2026-11-30)
+
+"Whenever you put something in the frontend of our site, even though we are comparing it to Claude Code, you can't put in the frontend anything about Claude Code. If we are going to make a business we can't do that."
+
+- No "Claude Code", "Claude" or "Anthropic" in anything a user sees: the page, its cards, buttons, tooltips, help text, the docs page, emails, error messages, and text Coder's machine sends that is shown in the chat.
+- Comparing with Claude Code stays fine in code comments, tests, docs/ files and in chat with the owner.
+
