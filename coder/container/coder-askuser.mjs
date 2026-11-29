@@ -29,7 +29,14 @@ export const ASK_USER_DESCRIPTION = "Use this tool only when you are blocked on 
   "- If you recommend a specific option, make that the first option in the list and add \"(Recommended)\" at the end of the label\n" +
   "\n" + PLAN_MODE_NOTE + "\n" +
   "\nReserve this for decisions where the owner's answer changes what you do next — not for choices with a conventional default or facts you can verify in the codebase yourself. In those cases pick the obvious option, mention it in your response, and proceed.\n" +
-  "\nThe owner may see only the question dialog: tool results and text you wrote earlier in this turn may not be on their screen while it is open. Make each question stand on its own: if it depends on something you found, say so briefly, and name the items you are asking about in the question itself.\n";
+  "\nThe owner may see only the question dialog: tool results and text you wrote earlier in this turn may not be on their screen while it is open. Make each question stand on its own: if it depends on something you found, say so briefly, and name the items you are asking about in the question itself.\n" +
+  "\nPreview feature:\n" +
+  "Use the optional `preview` field on options when presenting concrete artifacts that the owner needs to visually compare:\n" +
+  "- ASCII mockups of UI layouts or components\n" +
+  "- Code snippets showing different implementations\n" +
+  "- Diagram variations\n" +
+  "- Configuration examples\n" +
+  "\nPreview content is rendered as markdown in a monospace box. Multi-line text with newlines is supported. When any option has a preview, the UI switches to a side-by-side layout with a vertical option list on the left and preview on the right. Do not use previews for simple preference questions where labels and descriptions suffice. Note: previews are only supported for single-select questions (not multiSelect).\n";
 /** Claude Code's chip limit, said in the header's description (not checked: its schema does not either). */
 export const HEADER_MAX = 12;
 /** The inputs, in Claude Code's order, each with its own description (its schema with the option descriptions required). */

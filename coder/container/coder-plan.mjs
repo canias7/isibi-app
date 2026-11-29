@@ -182,8 +182,8 @@ export const EXIT_PLAN_TOOL_NO_FILE = Object.freeze({ type: "function", function
 // ── PLAN MODE, AS THE MODEL IS TOLD OF IT ────────────────────────────────────
 /** Plan mode's first lines (Claude Code's), with what may still be changed. */
 const planActive = (except) => "Plan mode is active. The owner indicated that they do not want you to execute yet -- you MUST NOT make any edits" + except + ", run any non-readonly tools (including changing configs or making commits), or otherwise make any changes to the system. This supercedes any other instructions you have received.";
-/** Its workflow's first three phases (Claude Code's, for a session with no subagents to send out, as Coder has none). */
-const PHASES = `### Phase 1: Initial Understanding
+/** Its workflow's first three phases (Claude Code's, for a session with no subagents to send out: the agent tool off or denied). */
+const PHASES_SOLO = `### Phase 1: Initial Understanding
 Goal: Gain a comprehensive understanding of the owner's request by reading through code and asking them questions.
 
 1. Focus on understanding the owner's request and the code associated with their request. Actively search for existing functions, utilities, and patterns that can be reused — avoid proposing new code when suitable implementations already exist.
@@ -200,6 +200,42 @@ Goal: Design an implementation approach based on the owner's intent and your exp
 ### Phase 3: Review
 Goal: Review the plan(s) from Phase 2 and ensure alignment with the owner's intentions.
 1. Read the critical files you identified during exploration to deepen your understanding
+2. Ensure that the plans align with the owner's original request
+3. Use ask_user to clarify any remaining questions with the owner`;
+/**
+ * THE SAME THREE PHASES WITH SUBAGENTS (2026-11-29; Claude Code's plan mode reminder when its Agent tool is on, with Coder's
+ * names: the agent tool, its Explore and Plan types, ask_user, "the owner"): Explore agents in Phase 1, a Plan agent in Phase 2.
+ */
+const PHASES_AGENTS = `### Phase 1: Initial Understanding
+Goal: Gain a comprehensive understanding of the owner's request by reading through code and asking them questions. Critical: In this phase you should only use the Explore subagent type.
+
+1. Focus on understanding the owner's request and the code associated with their request. Actively search for existing functions, utilities, and patterns that can be reused — avoid proposing new code when suitable implementations already exist.
+
+2. **Launch up to 3 Explore agents IN PARALLEL** (single message, multiple tool calls) to efficiently explore the codebase, using the agent tool with subagent_type "Explore".
+   - Use 1 agent when the task is isolated to known files, the owner provided specific file paths, or you're making a small targeted change.
+   - Use multiple agents when: the scope is uncertain, multiple areas of the codebase are involved, or you need to understand existing patterns before planning.
+   - Quality over quantity - 3 agents maximum, but you should try to use the minimum number of agents necessary (usually just 1)
+   - If using multiple agents: Provide each agent with a specific search focus or area to explore. Example: One agent searches for existing implementations, another explores related components, a third investigates testing patterns
+
+### Phase 2: Design
+Goal: Design an implementation approach.
+
+Launch Plan agent(s) (the agent tool with subagent_type "Plan") to design the implementation based on the owner's intent and your exploration results from Phase 1.
+
+You can launch up to 1 agent(s) in parallel.
+
+**Guidelines:**
+- **Default**: Launch at least 1 Plan agent for most tasks - it helps validate your understanding and consider alternatives
+- **Skip agents**: Only for truly trivial tasks (typo fixes, single-line changes, simple renames)
+
+In the agent prompt:
+- Provide comprehensive background context from Phase 1 exploration including filenames and code path traces
+- Describe requirements and constraints
+- Request a detailed implementation plan
+
+### Phase 3: Review
+Goal: Review the plan(s) from Phase 2 and ensure alignment with the owner's intentions.
+1. Read the critical files identified by agents to deepen your understanding
 2. Ensure that the plans align with the owner's original request
 3. Use ask_user to clarify any remaining questions with the owner`;
 /** What the final plan holds (Claude Code's list, for "plan file" or "plan"). */
@@ -224,7 +260,8 @@ export const PLAN_QUESTION_LINE = "If the owner only asked a question, answer it
  * every round, so always whole): with a plan file, where it is and whether it is there yet; with none, Claude Code's
  * words for a session without a disk (the plan goes to exit_plan_mode, or, when that tool is denied, in the reply).
  */
-export function planModeNote({ file = "", exists = false, exitOffered = true } = {}) {
+export function planModeNote({ file = "", exists = false, exitOffered = true, agents = false } = {}) {
+  const PHASES = agents ? PHASES_AGENTS : PHASES_SOLO;
   if (file) {
     return planActive(" (with the exception of the plan file mentioned below)") + "\n\n## Plan File Info:\n" +
       (exists ? "A plan file already exists at " + file + ". You can read it and make incremental edits using the edit tool." : "No plan file exists yet. You should create your plan at " + file + " using the write tool.") +
