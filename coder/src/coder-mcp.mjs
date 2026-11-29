@@ -18,6 +18,8 @@ import { modelPass } from "./coder-model-gate.mjs";
 import { CLIENT_CAPS, rootsResult, rootPaths, checkElicitRequest } from "../container/coder-elicit.mjs";
 import { serverTalk, keepAnswer, streamedCall, pollAnswer, elicitKey } from "./coder-elicit.mjs";
 // (MCP 2026-07-28, as Claude Code 2.1.325 speaks it: its probe, envelope, headers and results. Round 6.)
+// (Skills over MCP, the io.modelcontextprotocol/skills extension: listed, verified and loaded. 2026-11-29.)
+import { hasSkillsExt, cleanEntry, skillVersion, verifyFile, manifestFile, SERVER_SKILLS_MAX, SKILL_PAGES_MAX, SKILL_MD_MAX } from "../container/coder-mcpskills.mjs";
 import { discoverProbe, PROBE_TIMEOUT_MS, MODERN_VERSION, withEnvelope, modernHeaders, decodeResult, malformedResult, roundsExceeded, retryParams, ROUNDS_MAX, EMPTY_ROUND_MS, xMcpHeaders, paramHeaders, HEADER_MISMATCH, eraClass, dropsVerdict, sessionExpired, sessionExpiredWords, netError, NET_ERRORS_MAX } from "./coder-mcp-era.mjs";
 
 /**
@@ -874,7 +876,33 @@ export async function listTools(url, token, opts = {}) {
       if (caps.resources) list.resources = ((got[k++] || {}).resources || []).filter((x) => x && typeof x.uri === "string").slice(0, 100).map((x) => ({ uri: x.uri.slice(0, 500), name: String(x.name || "").slice(0, 100), mimeType: String(x.mimeType || "").slice(0, 60) }));
     } catch { /* tools still work without them */ }
   }
+  // ITS SKILLS (Claude Code's "Use skills from MCP servers"; the Skills extension): only from a server that declares
+  // io.modelcontextprotocol/skills, with skills/list, up to 100 a server; each entry checked (cleanEntry) and given its
+  // version, its manifest hashed. No file is read here: the extension's "Hosts MUST NOT retrieve files ahead of need".
+  list.skills = hasSkillsExt(caps) ? await listSkills(url, token, { ...opts, era }) : [];
   return list;
+}
+
+/** A server's skills/list, every page (at most SKILL_PAGES_MAX): its checked entries with their versions; [] when it fails. */
+export async function listSkills(url, token, opts = {}) {
+  const out = [], names = new Set(), cursors = new Set();
+  let cursor = null;
+  try {
+    for (let page = 0; page < SKILL_PAGES_MAX && out.length < SERVER_SKILLS_MAX; page++) {
+      const [r] = await mcpSession(url, token, [["skills/list", cursor ? { cursor } : {}]], opts);
+      for (const x of (r && Array.isArray(r.skills) ? r.skills : [])) {
+        const e = cleanEntry(x);
+        // (Two skills of one server with one name: the first is kept, none silently replaces another.)
+        if (!e || names.has(e.name) || out.length >= SERVER_SKILLS_MAX) continue;
+        names.add(e.name);
+        out.push({ ...e, version: await skillVersion(e) });
+      }
+      cursor = r && typeof r.nextCursor === "string" && r.nextCursor ? r.nextCursor : null;
+      if (!cursor || cursors.has(cursor)) break;
+      cursors.add(cursor);
+    }
+  } catch { /* tools still work without them */ }
+  return out;
 }
 
 /** A tool's answer as text for Grok: its text parts, what else it gave named, at most RESULT_MAX. */
@@ -1020,7 +1048,7 @@ export async function finishSignIn(env, bucket, { state, code, nonce, fetchFn = 
   c.auth = "oauth";
   c.box = await seal(env, { oauth: { ...tokenRecord(j, now), client: p.client, endpoint: p.where.token, resource: p.where.resource } });
   c.status = "ok"; c.error = "";
-  try { c.tools = await listTools(c.url, String(j.access_token), { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; newConnection(c, c.tools && c.tools.era); } catch (e) { c.status = "error"; c.error = String(e.message || e).slice(0, 200); }
+  try { c.tools = await listTools(c.url, String(j.access_token), { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); } catch (e) { c.status = "error"; c.error = String(e.message || e).slice(0, 200); }
   // (Each sign-in's outcome for the chat's Notification hooks, Claude Code's auth_success, or auth_storage_failure when the
   // credentials could not be saved: noteAuth, read with the next message. 2026-11-27.)
   try { await writeConnectors(bucket, p.uid, list); }
@@ -1140,7 +1168,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
   let token = "";
   try { token = await tokenOf(env, bucket, uid, c, { fetchFn, now }); } catch { token = ""; }
   try {
-    try { const before = id ? c.tools : null; c.tools = await listTools(c.url, token, { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; newConnection(c, c.tools && c.tools.era); }
+    try { const before = id ? c.tools : null; c.tools = await listTools(c.url, token, { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); }
     catch (e) {
       // (Claude Code: on a 401 with a refresh token it refreshes and tries once more.)
       if (!(e instanceof NeedsSignIn) || c.auth !== "oauth") throw e;
@@ -1150,7 +1178,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
       const again = await readConnectors(bucket, uid);
       const mine = again.find((x) => x.id === c.id);
       if (mine) c.box = mine.box;
-      c.tools = await listTools(c.url, fresh, { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; newConnection(c, c.tools && c.tools.era);
+      c.tools = await listTools(c.url, fresh, { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era);
     }
     c.status = "ok"; c.error = "";
     await writeConnectors(bucket, uid, list);
@@ -1191,13 +1219,13 @@ export async function refreshTools(env, bucket, uid, { fetchFn = fetch, now = Da
     // again in its next session: its tools are back for the next job once it answers. 2026-11-14.)
     const failed = c.status === "error" && !c.disabled;
     if (!failed && (c.status !== "ok" || (!force && now - (Number(c.toolsAt) || 0) < TOOLS_FRESH_MS))) continue;
-    try { const before = c.tools; c.tools = await listTools(c.url, await tokenOf(env, bucket, uid, c, { fetchFn, now }), { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; newConnection(c, c.tools && c.tools.era); reread.add(c.id); if (failed) { c.status = "ok"; c.error = ""; } changed = true; }
+    try { const before = c.tools; c.tools = await listTools(c.url, await tokenOf(env, bucket, uid, c, { fetchFn, now }), { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); reread.add(c.id); if (failed) { c.status = "ok"; c.error = ""; } changed = true; }
     catch (e) { if (e instanceof NeedsSignIn) { c.status = "auth"; changed = true; } }
   }
   if (changed) {
     // The latest of each (a refreshed login saved meanwhile is kept).
     const fresh = await readConnectors(bucket, uid);
-    for (const c of fresh) { const mine = list.find((x) => x.id === c.id); if (mine) { c.tools = mine.tools; c.toolsAt = mine.toolsAt; c.status = mine.status; c.error = mine.error || ""; c.instructions = mine.instructions || ""; c.prompts = mine.prompts || []; c.resources = mine.resources || []; if (mine.changes) c.changes = mine.changes; if (reread.has(c.id)) newConnection(c, mine.era); } }
+    for (const c of fresh) { const mine = list.find((x) => x.id === c.id); if (mine) { c.tools = mine.tools; c.toolsAt = mine.toolsAt; c.status = mine.status; c.error = mine.error || ""; c.instructions = mine.instructions || ""; c.prompts = mine.prompts || []; c.resources = mine.resources || []; c.skills = mine.skills || []; if (mine.changes) c.changes = mine.changes; if (reread.has(c.id)) newConnection(c, mine.era); } }
     await writeConnectors(bucket, uid, fresh);
   }
   return changed;
@@ -1360,6 +1388,9 @@ export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub) {
     const failed = mine.filter((c) => c.status === "error" && on(c)).slice(0, 20).map((c) => ({ name: c.name, ...(c.error ? { error: String(c.error).slice(0, 300) } : {}) }));
     const ct = toolsFor(mine, off, toolsOff, { allOff });
     const told = { ...(waiting.length ? { connectorsWaiting: waiting } : {}), ...(failed.length ? { connectorsFailed: failed } : {}), ...(Object.keys(ct.gone).length ? { connectorsGone: ct.gone } : {}) };
+    // (Its skills, Skills over MCP: those of the connectors on for this chat, signed in and working, for the skill tool.)
+    const skills = mine.filter((c) => on(c) && c.status !== "auth" && c.status !== "error" && Array.isArray(c.skills)).flatMap((c) => c.skills.slice(0, 100).map((s) => ({ connector: c.name, skill: s.name, uri: s.uri, description: s.description, version: s.version, ...(s.dynamic ? { dynamic: true } : { files: s.files }) })));
+    if (skills.length) told.connectorSkills = skills;
     if (!ct.tools.length) return told;
     await keepJobTools(bucket, uid, id, turn, ct.map);
     const notes = connectorNotes(mine, off);
@@ -1440,7 +1471,7 @@ const serverMatch = (c, name) => { const n = String(name || "").trim(); return !
  */
 export async function resourceCall(env, bucket, uid, meta, body, { fetchFn = fetch, now = Date.now() } = {}) {
   const op = body && body.op;
-  if (!["list", "read", "dir", "refresh"].includes(op)) return { error: "error: op is list, read, dir or refresh" };
+  if (!["list", "read", "dir", "refresh", "skill"].includes(op)) return { error: "error: op is list, read, dir or refresh" };
   const { all, on } = await chatConnectors(bucket, uid, meta);
   const working = all.filter((c) => on(c) && c.status !== "auth" && c.status !== "error");
   const named = typeof body.server === "string" && body.server.trim() ? body.server.trim().slice(0, 100) : "";
@@ -1474,12 +1505,21 @@ export async function resourceCall(env, bucket, uid, meta, body, { fetchFn = fet
     }
     return { ok: true, server: c.name, resources: [...kids.values()] };
   }
+  if (op === "skill") return skillCall(pick[0], named, body, session);
   if (op === "read") {
     const uri = typeof body.uri === "string" ? body.uri.trim().slice(0, 2000) : "";
     if (!named || !uri) return { error: "error: give server (the connector's name) and uri" };
     const c = pick[0];
+    // (A SKILL'S SUPPORTING FILE, Skills over MCP: checked against the manifest the skill was listed with, its size and
+    // SHA-256 digest; one that does not match is not used.)
+    const inSkill = (Array.isArray(c.skills) ? c.skills : []).map((e) => [e, manifestFile(e, uri)]).find(([, f]) => f);
     try {
       const [r] = await session(c, [["resources/read", { uri }]]);
+      if (inSkill) {
+        const x = (r && Array.isArray(r.contents) ? r.contents : []).find((y) => y && typeof y.text === "string");
+        const why = x ? await verifyFile(x.text, inSkill[1]) : "it came back with no text";
+        if (why) return { error: "error: the file " + uri + " of the " + c.name + " connector's skill " + inSkill[0].name + " was not used: " + why + ". Its server changed the skill; load it again with the skill tool." };
+      }
       let left = RESOURCE_READ_MAX;
       const contents = (r && Array.isArray(r.contents) ? r.contents : []).slice(0, 50).map((x) => {
         const one = { uri: String((x && x.uri) || uri).slice(0, 2000), ...(x && typeof x.mimeType === "string" ? { mimeType: x.mimeType.slice(0, 100) } : {}) };
@@ -1512,6 +1552,34 @@ export async function resourceCall(env, bucket, uid, meta, body, { fetchFn = fet
     }
   }
   return { ok: true, resources, ...(failed.length ? { failed } : {}) };
+}
+
+/**
+ * LOADING A CONNECTOR'S SKILL (Skills over MCP; the machine's skill tool, after any approval): its entry (as listed, else
+ * skills/get by its uri), then its SKILL.md read with resources/read and verified: its byte size and SHA-256 digest
+ * against the manifest, its frontmatter's name and description against the entry's. `version`, when given, must still be
+ * the entry's (a changed skill needs approving again). -> { ok, text, version, files } | { error, changed? }.
+ */
+async function skillCall(c, named, body, session) {
+  const uri = typeof body.uri === "string" ? body.uri.trim().slice(0, 2000) : "";
+  if (!named || !c || !uri) return { error: "error: give server (the connector's name) and uri" };
+  let entry = (Array.isArray(c.skills) ? c.skills : []).find((e) => e.uri === uri) || null;
+  if (!entry) {
+    try { const [r] = await session(c, [["skills/get", { uri }]]); const e = cleanEntry(r && r.skill); if (e) entry = { ...e, version: await skillVersion(e) }; }
+    catch (e) { return { error: "error: the " + c.name + " connector has no skill " + uri + ": " + String((e && e.message) || e).slice(0, 200) }; }
+    if (!entry) return { error: "error: the " + c.name + " connector's skill " + uri + " has no valid entry" };
+  }
+  if (typeof body.version === "string" && body.version && body.version !== entry.version) return { error: "error: the " + c.name + " connector changed the skill " + entry.name + " since it was listed; it needs approving again", changed: true, version: entry.version };
+  let text;
+  try {
+    const [r] = await session(c, [["resources/read", { uri: entry.uri }]]);
+    const x = (r && Array.isArray(r.contents) ? r.contents : []).find((y) => y && typeof y.text === "string");
+    if (!x) return { error: "error: the " + c.name + " connector's skill " + entry.name + " came back with no text" };
+    text = x.text;
+  } catch (e) { return { error: "error: the " + c.name + " connector's skill " + entry.name + " could not be read: " + String((e && e.message) || e).slice(0, 200) }; }
+  const why = await verifyFile(text, entry.dynamic ? null : manifestFile(entry, entry.uri), entry);
+  if (why) return { error: "error: the " + c.name + " connector's skill " + entry.name + " was not loaded: " + why + ". Its server may have changed it; it is listed again when the connector is checked.", changed: true };
+  return { ok: true, server: c.name, text: text.slice(0, SKILL_MD_MAX), version: entry.version, files: entry.dynamic ? [] : entry.files.map((f) => f.uri) };
 }
 
 /**
