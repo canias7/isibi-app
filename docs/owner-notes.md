@@ -30,6 +30,13 @@ log (81,000 lines) is in git history.
 - Workflows can be turned off: "disableWorkflows": true in the repository's .claude/settings.json, or CODER_DISABLE_WORKFLOWS=1 (Claude Code's CLAUDE_CODE_DISABLE_WORKFLOWS=1 works too) in the environment. When off, Coder isn't offered the workflow tool.
 - New setting workflowSizeGuideline (unrestricted, small, medium, large; medium if unset): it tells Coder roughly how many agents to aim for. It is advice only; the cost caps (3 at once, 10 per job) are unchanged.
 - Not deployed yet.
+## 2026-11-29: Connectors can bring skills (Claude Code's "Skills over MCP")
+
+- **A connector can now give Coder skills, not just tools.** When a connector's server supports MCP's Skills extension, Coder lists its skills to Grok by name, like `claude_ai_Docs:pdf` (a plugin's server: `plugin_<plugin>_<server>:pdf`), and loads one with the skill tool when it fits the task.
+- **Asking first, as Claude Code does.** In Auto, it loads without a card. Otherwise a card asks, with an **Allow this version** button: that version then loads without asking until the server changes the skill's files. In Plan, it asks every time. You typing `/claude_ai_Docs:pdf` yourself never asks.
+- **Rules work too:** `Skill(mcp__docs__*)` in Never blocks all of that connector's skills (typed ones too), `Skill(claude_ai_Docs:pdf)` just one, and in Ask a card shows every time, even in Auto. `mcp__docs` in Never blocks its tools and skills. The saved "Allow this version" is a rule you can delete under Permission rules. Ask, Always allow and Never work as before.
+- **Safety:** the skill's text and files are checked against the list the server gave (size and fingerprint) before Coder uses them; a changed or tampered file is refused. No skill file is read until it's needed.
+- Tests: `coder/test/tools-audit-1129-mcpskills.test.mjs` (a fake server). Not deployed yet; needs a live check in the browser with a real connector that serves skills.
 
 
 ## 2026-11-29: Tests brought up to date after the Projects removal

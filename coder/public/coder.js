@@ -5121,7 +5121,9 @@
     // text. Round 6, 2026-11-21: the "don't ask again" line showed the whole token. Also when the machine hid part of it.)
     const partial = Number(e.more) > 0 || !!(e.change && (Number(e.change.more) > 0 || e.change.cut === true)) || e.secret === true || (Array.isArray(e.lines) && e.lines.some((l) => String(l).includes('[hidden]')));
     if (partial) { o.push(['no', e.tool === 'web_fetch' ? 'No, and tell Coder what to do differently' : 'No']); return o; }
-    if (Array.isArray(e.rules) && e.rules.length) o.push(['always', 'Yes, and don\'t ask again for ' + e.rules.map((r) => '<code>' + esc(ruleShown(r)) + '</code>').join(' and ')]);
+    // (A connector's skill, Skills over MCP: Claude Code's "Allow this version", until its server changes the skill's files.)
+    if (Array.isArray(e.rules) && e.rules.length && e.alwaysLabel === 'Allow this version') o.push(['always', 'Allow this version']);
+    else if (Array.isArray(e.rules) && e.rules.length) o.push(['always', 'Yes, and don\'t ask again for ' + e.rules.map((r) => '<code>' + esc(ruleShown(r)) + '</code>').join(' and ')]);
     // (Claude Code's option on a card for its .claude folder: "Yes, and allow Claude to edit its own settings for this session".)
     if (e.claudeDir === true) o.push(['claudeDir', 'Yes, and allow Coder to edit its own settings for this session']);
     // (Gloopy keeps its own modes; Coder's chats have one Plan switch, 2026-11-28.)

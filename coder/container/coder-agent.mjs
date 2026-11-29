@@ -68,6 +68,8 @@ import { outputRewrite, checkHookInput, sameInput } from "./coder-hookcheck.mjs"
 import { psDescription, psCommand, psSleepWhat } from "./coder-ps.mjs";
 import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, psFileRedirections, psCmdlet, psWriteTargets } from "./coder-psparse.mjs";
 import { posix as pathPosix } from "node:path";
+// (Skills over MCP: a connector's skills, their approvals and rules. 2026-11-29.)
+import { mcpSkillDecision, mcpSkillLoaded, mcpSkillRule, versionRule } from "./coder-mcpskills.mjs";
 import { readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch } from "./coder-skills.mjs";
 import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs";
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
@@ -2369,7 +2371,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
   // THE REPOSITORY'S SKILLS (coder-skills.mjs; the audit, 2026-11-20): Coder's chats only, never Gloopy's or a job from GitHub.
   // (A subagent has them too, Claude Code's "Subagents can still invoke unlisted project, user, and plugin skills through the
   // Skill tool": its parent passes the list when the agent has the skill tool. 2026-11-28.)
-  let skillList = Array.isArray(skills) && (!Array.isArray(tools) || !!subagent) && !github ? skills.filter((s) => s && typeof s.name === "string" && typeof s.body === "string").slice(0, 100) : [];
+  let skillList = Array.isArray(skills) && (!Array.isArray(tools) || !!subagent) && !github ? skills.filter((s) => s && typeof s.name === "string" && typeof s.body === "string").slice(0, 100 + (skills.filter((s) => s && s.mcp).length)) : [];
   // (SKILLS AND SUBAGENTS ROUND, 2026-11-28, Claude Code's skills docs: nested .claude/skills folders load when Coder first
   // touches a file there; a skill with `paths` is listed once a file it covers is touched; ${CLAUDE_*} variables.)
   let nestedRoots = [];
@@ -3103,6 +3105,15 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
    * disableSkillShellExecution puts Claude Code's placeholder in each command's place. → { text } | { error }.
    */
   async function skillText(sk, args) {
+    // (A CONNECTOR'S SKILL, Skills over MCP: its SKILL.md read now, from its own server, and verified there against the
+    // manifest and the version it was listed (and approved) with; no shell commands, hooks or allowed-tools of its own run.)
+    if (sk && sk.mcp) {
+      if (typeof deps.envApi !== "function") return { error: "error: Coder's server could not be reached" };
+      let r;
+      try { r = (await deps.envApi({ action: "mcp_resources", op: "skill", server: sk.mcp.connector, uri: sk.mcp.uri, ...(sk.mcp.version && sk.mcp.version !== "dynamic" ? { version: sk.mcp.version } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
+      if (!r.ok || typeof r.text !== "string") return { error: String(r.error || "error: Coder's server did not answer") };
+      return { text: mcpSkillLoaded(sk, scrub(r.text), args) };
+    }
     const vars = skillVars(sk);
     if (!hasShell(sk)) return { text: skillLoaded(sk, args, vars) };
     return renderSkill(sk, args, { vars, off: skillShellOff === true, run: async (cmd, p) => {
@@ -4187,7 +4198,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
     if (o && o.context.length) convo.push({ role: "user", appNote: true, content: hookNote("SessionStart", o.context) });
     // (reloadSkills: "re-scans the skill and command directories after the SessionStart hooks complete", so skills a hook wrote
     // are there for this message: Coder's machine reads them again, deps.reloadSkills.)
-    if (o && o.reloadSkills && typeof deps.reloadSkills === "function" && !github && !Array.isArray(tools)) { try { const again = await deps.reloadSkills(); if (Array.isArray(again)) skillList = again.filter((x) => x && typeof x.name === "string" && typeof x.body === "string").slice(0, 100); } catch { /* the skills as read */ } }
+    if (o && o.reloadSkills && typeof deps.reloadSkills === "function" && !github && !Array.isArray(tools)) { try { const again = await deps.reloadSkills(); if (Array.isArray(again)) skillList = again.filter((x) => x && typeof x.name === "string" && typeof x.body === "string").slice(0, 100 + again.filter((x) => x && x.mcp).length); } catch { /* the skills as read */ } }
     // (initialUserMessage: "the first user message of the session … It becomes the first turn even if you pass no prompt. A
     // prompt you do pass follows as the next turn": on a new conversation, never on a resume.)
     if (o && o.initialUserMessage && source !== "resume") { const first = scrub(o.initialUserMessage); convo.push({ role: "user", content: first }); emit({ type: "note", text: "SessionStart hook's first message: " + first.slice(0, 2000), hook: "SessionStart" }); }
@@ -4270,7 +4281,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
       // THE OWNER'S /skill-name (Claude Code: "invoke it directly with /skill-name"): the skill's whole text goes to Coder with
       // the message, as Claude Code loads it, unless a rule denies that skill.
       const sl = skillList.length ? slashSkill(text, skillList) : null;
-      if (sl && !toolDenied("skill") && !skillRule(ownRules, "deny", sl.skill.name, parseRule)) {
+      if (sl && !toolDenied("skill") && !skillRule(ownRules, "deny", sl.skill.name, parseRule) && !mcpSkillRule(ownRules, "deny", sl.skill, parseRule)) {
         const sk = sl.skill;
         // (Claude Code's model: "Model for the turn when you run this skill with /name"; inherit, or a model Coder doesn't
         // have, keeps the chat's. A forked skill's is its subagent's.)
@@ -8253,7 +8264,28 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         const sk = skillList.find((x) => x.name.toLowerCase() === nm.toLowerCase());
         emit({ type: "bash", id: c.id, tool: "skill", verb: "Skill", command: scrub(nm).slice(0, 80) });
         if (!sk || !sk.model) { const m = "Unknown skill: " + nm.slice(0, 80); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
-        if (skillRule(ownRules, "deny", sk.name, parseRule)) { const m = "Permission to use Skill with skill " + sk.name + " has been denied."; emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
+        if (skillRule(ownRules, "deny", sk.name, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)) { const m = "Permission to use Skill with skill " + sk.name + " has been denied."; emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
+        if (sk.mcp) {
+          // A CONNECTOR'S SKILL (Skills over MCP, coder-mcpskills.mjs mcpSkillDecision): no card in Auto; a card in Plan, and
+          // otherwise until its version is allowed ("Always allow" here is Claude Code's "Allow this version"); an ask rule's
+          // card each time, in every mode.
+          const d = mcpSkillDecision(sk, { rules: ownRules, mode: modeNow(), parse: parseRule });
+          if (d.ask) {
+            const card = { tool: "skill", id: c.id, what: "Load the skill " + sk.name + " from the " + sk.mcp.connector + " connector", why: d.ask === "version" || d.ask === "plan" ? d.why : ruleAskWhy(d.ask, modeNow(), "tool"), ...(d.always ? { rules: [versionRule(sk)], alwaysLabel: "Allow this version" } : {}), told: askedWhy("Skill") };
+            const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
+            if (!a) { reply(card.told); continue; }
+            const o = answerOutcome(a);
+            if (o === "stop") return stopNow(reply);
+            if (o === "said") { reply(saidReply(a)); continue; }
+            if (o === "no" || o === "time") { reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
+            if (a.choice === "always") for (const r of card.rules || []) addRule(r);
+          }
+          const loaded = await skillText(sk, String((c.args && c.args.args) || ""));
+          if (loaded.error) { emit({ type: "result", id: c.id, code: 1, output: scrub(loaded.error).slice(0, 2000) }); reply(loaded.error); continue; }
+          emit({ type: "result", id: c.id, code: 0, output: "Loaded " + sk.name });
+          reply("Launching skill: " + sk.name + "\n\n" + loaded.text);
+          continue;
+        }
         const askR0 = skillRule(ownRules, "ask", sk.name, parseRule);
         // (A skill that sets hooks asks first, as Claude Code's can, unless a Skill(name) (allowed-tools and disallowed-tools
         // don't, since 2026-11-28: Claude Code's allowed-tools pre-approves tools for the turn)
