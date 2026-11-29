@@ -952,6 +952,9 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-ctxc-n { color: #a1a09e }
 #gfApp .cd-ctxc-list { border-top: 1px solid #4d4b46 }
 #gfApp .cd-ctxc-list em { color: #83827e }
+#gfApp .cd-ctxc-car { color: #83827e }
+#gfApp .cd-ctxc-list li.cd-ctxc-memf { color: #a3a29e }
+#gfApp .cd-ctxc-memf b { color: #83827e }
 #gfApp .cd-ctxc-g0 { background: #e1e0df }
 #gfApp .cd-ctxc-g1 { background: #d4d3d1 }
 #gfApp .cd-ctxc-g2 { background: #c6c5c3 }

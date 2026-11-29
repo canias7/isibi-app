@@ -4779,7 +4779,36 @@
     const segs = rows.filter((x) => x.n > 0).map((x) => '<i class="cd-ctxc-s cd-ctxc-g' + x.i + '" style="width:' + ((x.n / w) * 100).toFixed(3) + '%"></i>').join('');
     const bar = '<div class="cd-ctxc-bar" aria-hidden="true">' + segs + '<i class="cd-ctxc-free"></i>' + (c.buffer > 0 ? '<i class="cd-ctxc-buf" style="width:' + ((c.buffer / w) * 100).toFixed(3) + '%"></i>' : '') + '</div>';
     const row = (cls, label, n) => '<li><i class="cd-ctxc-sq ' + cls + '"></i><span>' + esc(label) + '</span><b>' + esc(CTX_FMT(n)) + '</b><em>' + pc(n) + '</em></li>';
-    const list = '<ul class="cd-ctxc-list">' + rows.map((x) => row('cd-ctxc-g' + x.i, x.label, x.n)).join('') + row('cd-ctxc-sqfree', 'Free space', c.free) + (c.buffer > 0 ? row('cd-ctxc-sqbuf', 'Autocompact buffer', c.buffer) : '') + '</ul>';
+    // (Memory files opens to the files themselves, each by its path and size, as Claude Code's /context shows them: the owner,
+    // 2026-11-30.)
+    // (Every part with items opens to them, as Claude Code's /context does: System prompt to its sections, System tools to each
+    // built-in tool, MCP tools to each connector tool, Memory files to each file by path and size; and a "System tools
+    // (deferred)" row for the tools tool search holds back, not counted in the window. The owner, 2026-11-30.)
+    const kb = (b) => (b >= 1024 ? (b / 1024).toFixed(1).replace(/\.0$/, '') + 'K' : b + 'B');
+    const short = (t) => (t.length > 34 ? t.slice(0, 14) + '\u2026' + t.slice(-17) : t);
+    const mcpName = (t) => String(t).replace(/^mcp__/, '').replace(/__/g, ' \u00b7 ').replace(/_/g, ' ');
+    const arr = (v) => (Array.isArray(v) ? v : []);
+    const KIDS = {
+      'System prompt': { key: 'sys', items: arr(c.systemSections), show: (m) => m.name, size: (m) => CTX_FMT(m.tokens) },
+      'System tools': { key: 'tools', items: arr(c.systemTools), show: (m) => m.name, size: (m) => CTX_FMT(m.tokens) },
+      'MCP tools': { key: 'mcp', items: arr(c.connectors), show: (m) => mcpName(m.name), size: (m) => CTX_FMT(m.tokens) },
+      'Memory files': { key: 'mem', items: arr(c.memory), show: (m) => m.name, size: (m) => (m.bytes ? kb(m.bytes) : CTX_FMT(m.tokens)) },
+      deferred: { key: 'def', items: arr(c.deferredTools), show: (m) => m.name, size: (m) => CTX_FMT(m.tokens) },
+    };
+    S.ctxOpenParts = S.ctxOpenParts || {};
+    const group = (cls, label, n, pct, kid) => {
+      const open = !!S.ctxOpenParts[kid.key];
+      const head = '<li class="cd-ctxc-memh"><i class="cd-ctxc-sq ' + cls + '"></i><button type="button" class="cd-ctxc-tog" data-ctx-part="' + kid.key + '" aria-expanded="' + open + '"><span class="cd-ctxc-car">' + (open ? '\u25BE' : '\u25B8') + '</span>' + esc(label) + '</button><b>' + esc(CTX_FMT(n)) + '</b><em>' + pct + '</em></li>';
+      const items = open ? kid.items.map((m) => '<li class="cd-ctxc-memf"><span title="' + esc(m.name) + '">' + esc(short(kid.show(m))) + '</span><b>' + esc(kid.size(m)) + '</b></li>').join('') : '';
+      return head + (items ? '<li class="cd-ctxc-sub"><ul>' + items + '</ul></li>' : '');
+    };
+    const memRow = (x) => {
+      const kid = KIDS[x.k];
+      const main = kid && kid.items.length ? group('cd-ctxc-g' + x.i, x.label, x.n, pc(x.n), kid) : row('cd-ctxc-g' + x.i, x.label, x.n);
+      if (x.k !== 'System tools' || !KIDS.deferred.items.length) return main;
+      return main + group('cd-ctxc-sqfree', 'System tools (deferred)', Number(c.deferredTokens) || 0, '\u2014', KIDS.deferred);
+    };
+    const list = '<ul class="cd-ctxc-list">' + rows.map(memRow).join('') + row('cd-ctxc-sqfree', 'Free space', c.free) + (c.buffer > 0 ? row('cd-ctxc-sqbuf', 'Autocompact buffer', c.buffer) : '') + '</ul>';
     const at = Number(c.autoPct) || (c.buffer > 0 ? Math.round(((w - c.buffer) / w) * 100) : 0);
     const can = !!(S.project && S.project.turn && !S.running && !S.sending);
     const foot = '<div class="cd-ctxc-foot"><span>' + (at ? 'Coder summarises the chat at ' + at + '%, keeping your files and decisions.' : 'Auto-compact is off for this chat.') + '</span>' + (can ? '<button type="button" class="cd-ctxc-compact" id="cdCtxCompact">Compact now</button>' : '') + '</div>';
@@ -6822,6 +6851,7 @@
     on('#cdCtxChip', 'click', (e) => { e.stopPropagation(); S.ctxOpen = !S.ctxOpen; draw(); });
     on('.cd-ctxc', 'click', (e) => e.stopPropagation());
     on('#cdCtxFold', 'click', () => { S.ctxFolded = !S.ctxFolded; draw(); });
+    document.querySelectorAll('[data-ctx-part]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const k = b.dataset.ctxPart; S.ctxOpenParts = S.ctxOpenParts || {}; S.ctxOpenParts[k] = !S.ctxOpenParts[k]; draw(); }; });
     on('#cdCtxCompact', 'click', () => { S.ctxOpen = false; send('/compact'); });
     on('.cd-modes', 'click', (e) => e.stopPropagation());
     on('[data-mode]', 'click', (e) => setChatMode(e.currentTarget.dataset.mode));

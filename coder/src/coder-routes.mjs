@@ -163,10 +163,10 @@ export function usageSummary(list, turn) {
 export function contextKept(c) {
   if (!c || typeof c !== "object" || Array.isArray(c)) return null;
   const n = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.min(Math.round(Number(v)), 100_000_000) : 0);
-  const named = (arr, max) => (Array.isArray(arr) ? arr : []).filter((x) => x && typeof x.name === "string").slice(0, max).map((x) => ({ name: scrub(x.name).slice(0, 200), tokens: n(x.tokens) }));
+  const named = (arr, max) => (Array.isArray(arr) ? arr : []).filter((x) => x && typeof x.name === "string").slice(0, max).map((x) => ({ name: scrub(x.name).slice(0, 200), tokens: n(x.tokens), ...(n(x.bytes) ? { bytes: n(x.bytes) } : {}) }));
   const window = n(c.window);
   if (!window) return null;
-  return { model: typeof c.model === "string" ? c.model.slice(0, 60) : "", window, used: n(c.used), parts: named(c.parts, 10), free: n(c.free), buffer: n(c.buffer), autoPct: Math.min(100, n(c.autoPct)), memory: named(c.memory, 50), connectors: named(c.connectors, 50), level: ["ok", "warn", "compact", "blocked"].includes(c.level) ? c.level : "ok", warning: typeof c.warning === "string" ? c.warning.slice(0, 200) : "", at: Date.now() };
+  return { model: typeof c.model === "string" ? c.model.slice(0, 60) : "", window, used: n(c.used), parts: named(c.parts, 10), free: n(c.free), buffer: n(c.buffer), autoPct: Math.min(100, n(c.autoPct)), memory: named(c.memory, 50), systemSections: named(c.systemSections, 40), systemTools: named(c.systemTools, 120), deferredTools: named(c.deferredTools, 120), deferredTokens: n(c.deferredTokens), connectors: named(c.connectors, 50), level: ["ok", "warn", "compact", "blocked"].includes(c.level) ? c.level : "ok", warning: typeof c.warning === "string" ? c.warning.slice(0, 200) : "", at: Date.now() };
 }
 import { normMode, ruleProblem, ruleWarning, ruleSaved, MODES } from "../container/coder-perms.mjs";
 import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, GITHUB_ROWS, cleanToolChoices, changeToolChoice, startingChoices } from "../container/coder-toolchoices.mjs";

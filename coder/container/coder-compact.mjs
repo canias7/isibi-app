@@ -532,14 +532,28 @@ export function tooShortToCompact(msgs) {
  * connectors' ({ name, tokens } each counted here), `memory` the instruction files and memory as loaded ({ name, text }),
  * `messages` the conversation, `limits` compactLimits' answer, `window` the window shown. → plain data for the page.
  */
-export function contextUsage({ system = "", tools = [], connectors = [], memory = [], messages = [], limits = null, window = 0, model = "" } = {}) {
+export function contextUsage({ deferred = [], system = "", tools = [], connectors = [], memory = [], messages = [], limits = null, window = 0, model = "" } = {}) {
   const est = (s) => Math.ceil(String(s || "").length / CHARS_PER_TOKEN);
   const list = Array.isArray(messages) ? messages : [];
   const sys = est(system);
   const own = est(JSON.stringify(Array.isArray(tools) ? tools : []));
   const mcp = (Array.isArray(connectors) ? connectors : []).map((t) => ({ name: String(t.name).slice(0, 120), tokens: est(JSON.stringify(t)) }));
   const mcpAll = mcp.reduce((n, t) => n + t.tokens, 0);
-  const mem = (Array.isArray(memory) ? memory : []).filter((m) => m && m.text).map((m) => ({ name: String(m.name).slice(0, 200), tokens: est(m.text) }));
+  // (Each built-in tool, and those tool search holds back, by name and size, for the card's dropdowns: the owner, 2026-11-30.)
+  const toolName = (t) => String((t && t.function && t.function.name) || (t && t.name) || "").slice(0, 120);
+  const sysList = (Array.isArray(tools) ? tools : []).map((t) => ({ name: toolName(t), tokens: est(JSON.stringify(t)) })).filter((t) => t.name);
+  // (The system prompt's sections, each by its heading (an all-capitals first line) and size; text before the first heading is
+  // "Who Coder is". The owner, 2026-11-30.)
+  const sysParts = [];
+  for (const para of String(system || "").split(/\n\s*\n/)) {
+    const first = para.split("\n")[0].trim();
+    const head = /^[A-Z][A-Z0-9 ,'&\/-]{3,}(\s*\(.*\))?:?$/.test(first) ? first.replace(/\s*\(.*\)\s*$/, "").replace(/:$/, "") : "";
+    if (head || !sysParts.length) sysParts.push({ name: head ? head.charAt(0) + head.slice(1).toLowerCase() : "Who Coder is", text: para });
+    else sysParts[sysParts.length - 1].text += "\n\n" + para;
+  }
+  const sysSections = sysParts.map((x) => ({ name: x.name.slice(0, 80), tokens: est(x.text) }));
+  const defList = (Array.isArray(deferred) ? deferred : []).map((t) => ({ name: toolName(t), tokens: est(JSON.stringify(t)) })).filter((t) => t.name);
+  const mem = (Array.isArray(memory) ? memory : []).filter((m) => m && m.text).map((m) => ({ name: String(m.name).slice(0, 200), tokens: est(m.text), bytes: Buffer.byteLength(String(m.text)) }));
   const memAll = mem.reduce((n, m) => n + m.tokens, 0);
   const skills = list.filter((m) => m && typeof m.skillsList === "string").reduce((n, m) => n + messageTokens(m), 0);
   // (Messages: the conversation's own estimate less what loaded in it as memory and skills; or, when the last answer's real
@@ -556,7 +570,7 @@ export function contextUsage({ system = "", tools = [], connectors = [], memory 
   const win = Math.max(1, Math.round(Number(window) || 0));
   const buffer = limits && limits.enabled ? Math.max(0, win - limits.threshold) : 0;
   const free = Math.max(0, win - buffer - total);
-  return { model: String(model || ""), window: win, used: total, parts: [["System prompt", sys], ["System tools", own], ["MCP tools", mcpAll], ["Memory files", memAll], ["Skills", skills], ["Messages", msgs - results], ["Tool results", results]].map(([name, tokens]) => ({ name, tokens })), free, buffer, autoPct: buffer > 0 ? Math.round(((win - buffer) / win) * 100) : 0, memory: mem.slice(0, 50), connectors: mcp.sort((a, b) => b.tokens - a.tokens).slice(0, 50), ...(limits ? { level: compactLevel(total, limits), warning: contextWarning(total, limits) } : {}) };
+  return { model: String(model || ""), window: win, used: total, parts: [["System prompt", sys], ["System tools", own], ["MCP tools", mcpAll], ["Memory files", memAll], ["Skills", skills], ["Messages", msgs - results], ["Tool results", results]].map(([name, tokens]) => ({ name, tokens })), free, buffer, autoPct: buffer > 0 ? Math.round(((win - buffer) / win) * 100) : 0, memory: mem.slice(0, 50), systemSections: sysSections.slice(0, 40), systemTools: sysList.sort((a, b) => b.tokens - a.tokens).slice(0, 120), deferredTools: defList.sort((a, b) => b.tokens - a.tokens).slice(0, 120), deferredTokens: defList.reduce((n, t) => n + t.tokens, 0), connectors: mcp.sort((a, b) => b.tokens - a.tokens).slice(0, 50), ...(limits ? { level: compactLevel(total, limits), warning: contextWarning(total, limits) } : {}) };
 }
 
 /**

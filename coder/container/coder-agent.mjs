@@ -5142,14 +5142,18 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
    * (Claude Code's "Memory files": the repository's files and the memory, not the chat's state), and the conversation. Coder's
    * own chats only; handed to the Worker with the job's result.
    */
-  const memoryName = (key) => { const t = String(key).slice(2); return t === "YOUR MEMORY FOR THIS REPO" ? "Auto memory" : t === "THE OWNER'S STYLE" ? "Your style" : /[./]/.test(t) ? "Project (" + t + ")" : ""; };
+  // (Each file by its full path, as Claude Code's /context lists "Memory files"; the owner, 2026-11-30.)
+  const memoryName = (key) => { const t = String(key).slice(2); return t === "YOUR MEMORY FOR THIS REPO" ? (typeof deps.memFile === "string" && deps.memFile ? deps.memFile : "Auto memory") : t === "THE OWNER'S STYLE" ? "Your style" : /[./]/.test(t) ? (t.startsWith("/") ? t : pathPosix.join(deps.root || "/", t)) : ""; };
   const usageNow = () => {
     if (offered || github || !cset) return null;
     const sending = roundTools(modeNow(), null).sending.tools;
     const isMcp = (t) => t && t.function && (mcpByName.has(t.function.name) || t.function.name === "connector_search");
     const L = limitsNow();
     const shown = Math.min(ctxWindow, Number.isFinite(cset.window) && cset.window > 0 ? cset.window : ctxWindow);
-    return contextUsage({ system: systemText(), tools: sending.filter((t) => !isMcp(t)), connectors: sending.filter(isMcp).map((t) => ({ name: t.function.name, ...t })), memory: (Array.isArray(ctxNow) ? ctxNow : []).filter((p) => String(p.key).startsWith("i:") && memoryName(p.key)).map((p) => ({ name: memoryName(p.key), text: p.text })), messages: convo, limits: L && !L.chars ? L : null, window: shown, model });
+    // (Claude Code's "System tools (deferred)": tools tool search holds back, listed apart and not counted in the window. 2026-11-30.)
+    let deferred = [];
+    if (tsOn) { try { const pool = tsPool(modeNow() === "plan" ? !!planBox : !!planBox), dn = new Set(tsDeferred(pool)), sent = new Set(sending.map((t) => t && t.function && t.function.name)); deferred = pool.filter((t) => t && t.function && dn.has(t.function.name) && !sent.has(t.function.name) && !isMcp(t)); } catch { deferred = []; } }
+    return contextUsage({ deferred, system: systemText(), tools: sending.filter((t) => !isMcp(t)), connectors: sending.filter(isMcp).map((t) => ({ name: t.function.name, ...t })), memory: (Array.isArray(ctxNow) ? ctxNow : []).filter((p) => String(p.key).startsWith("i:") && memoryName(p.key)).map((p) => ({ name: memoryName(p.key), text: p.text })), messages: convo, limits: L && !L.chars ? L : null, window: shown, model });
   };
   /** What an allow_large read may give (Claude Code: "sized against the room left in the session's context window"), in characters. */
   const readRoom = () => {

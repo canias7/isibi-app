@@ -7,6 +7,7 @@ log (81,000 lines) is in git history.
 ## 2026-11-30: Context panel says "Memory files"
 
 - The context panel's row for instructions and memory now reads "Memory files" instead of "Memory / CLAUDE.md" (the owner asked).
+- **Dropdowns, like Claude Code's /context:** System prompt opens to its sections, System tools to each built-in tool, MCP tools to each connector tool, and Memory files to each file by its full path and size. A new "System tools (deferred)" row shows the tools kept back until needed; they don't count toward the window.
 
 ## 2026-11-29: Workflow hooks get the result, like Claude Code
 

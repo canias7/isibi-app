@@ -1721,6 +1721,13 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-ctxc-list span { flex: 1; min-width: 0; }
 #gfApp .cd-ctxc-list b { font-weight: 500; font-variant-numeric: tabular-nums; }
 #gfApp .cd-ctxc-list em { font-style: normal; color: #8b8a86; width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+#gfApp .cd-ctxc-memh button { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+#gfApp .cd-ctxc-car { width: 10px; color: #8b8a86; font-size: 11px; }
+#gfApp .cd-ctxc-list li.cd-ctxc-sub { display: block; padding: 0; }
+#gfApp .cd-ctxc-sub ul { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
+#gfApp .cd-ctxc-list li.cd-ctxc-memf { padding: 2px 0 2px 38px; font-size: 13px; color: #6b6a66; }
+#gfApp .cd-ctxc-memf span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+#gfApp .cd-ctxc-memf b { font-weight: 400; color: #8b8a86; margin-right: 64px; }
 #gfApp .cd-ctxc-sq { flex: none; width: 11px; height: 11px; border-radius: 3px; }
 #gfApp .cd-ctxc-g0 { background: #1f1e1d; } #gfApp .cd-ctxc-g1 { background: #3d3c3a; } #gfApp .cd-ctxc-g2 { background: #5c5b58; } #gfApp .cd-ctxc-g3 { background: #7a7975; } #gfApp .cd-ctxc-g4 { background: #9a9893; } #gfApp .cd-ctxc-g5 { background: #b8b6b0; } #gfApp .cd-ctxc-g6 { background: #d3d1cb; }
 #gfApp .cd-ctxc-sqfree { background: #fff; box-shadow: inset 0 0 0 1.5px #8b8a86; }

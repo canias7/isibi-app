@@ -117,7 +117,7 @@ test("MISS-62 /context as Claude Code's: the machine counts what fills the conve
   assert.equal(u.used, u.parts.reduce((n, p) => n + p.tokens, 0));
   assert.equal(u.buffer, 500_000 - L.threshold, "the room auto-compact keeps");
   assert.equal(u.free, 500_000 - u.buffer - u.used);
-  assert.deepEqual(u.memory, [{ name: "Project (CLAUDE.md)", tokens: 500 }], "an empty file is not listed");
+  assert.deepEqual(u.memory, [{ name: "Project (CLAUDE.md)", tokens: 500, bytes: 2000 }], "an empty file is not listed");
   assert.equal(u.connectors[0].name, "mcp__docs__search");
   assert.equal(u.level, "ok");
   // Near the limit: Claude Code's warning.
@@ -127,7 +127,7 @@ test("MISS-62 /context as Claude Code's: the machine counts what fills the conve
   // A real job hands it back with its result (Coder's chats only), the instruction files and memory by name.
   const t = await job([say("done")], { mode: "acceptEdits", context: [{ key: "i:CLAUDE.md", text: "THE REPO'S OWN INSTRUCTIONS (CLAUDE.md)\nUse tabs." }, { key: "i:YOUR MEMORY FOR THIS REPO", text: "YOUR MEMORY FOR THIS REPO (empty so far)." }, { key: "s:cwd", text: "The working folder: /w" }] });
   assert.ok(t.r.context, "the job's result carries it");
-  assert.deepEqual(t.r.context.memory.map((m) => m.name), ["Project (CLAUDE.md)", "Auto memory"]);
+  assert.deepEqual(t.r.context.memory.map((m) => m.name), ["/data/coder/projects/shop-b7/CLAUDE.md", "Auto memory"]);
   assert.ok(t.r.context.parts.find((p) => p.name === "System tools").tokens > 0);
   assert.equal(t.sent.length, 1, "no extra AI call");
   // The Worker keeps it, checked, on the chat; /clear empties it.
