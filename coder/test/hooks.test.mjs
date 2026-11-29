@@ -259,7 +259,7 @@ test("CD383d Settings has the owner's hooks: a box of Claude Code's settings JSO
   const page = read("public/coder.js");
   assert.match(page, /'<div class="cd-set-head">Hooks<\/div>'/);
   assert.match(page, /<textarea id="cdSetHooks" class="cd-set-hooks"/);
-  assert.match(page, /\$\('cdSetHooksSave'\)\.onclick = \(\) => save\('hooks', hooksDraft\);/);
+  assert.match(page, /\$\('cdSetHooks'\)\.onchange = \(\) => save\('hooks', hooksDraft\);/);
   assert.match(read("container/Dockerfile"), / coder-filerules\.mjs coder-hooks\.mjs /);
   // A call a hook blocked shows the hook's words under its step, and "✕ blocked by hook" (as an auto mode block does).
   const grab = (name) => page.slice(page.indexOf("  function " + name + "("), page.indexOf("\n  }\n", page.indexOf("  function " + name + "(")) + 4);

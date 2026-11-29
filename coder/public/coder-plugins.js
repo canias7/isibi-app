@@ -192,7 +192,7 @@
         '<input type="search" class="cpx-in cpx-q" placeholder="Search plugins" aria-label="Search plugins" value="' + esc(v.q) + '"></div>' +
         (v.note ? '<div class="cpx-note" role="status">' + esc(v.note) + '</div>' : '') + (v.err ? '<div class="cpx-note cpx-err">' + esc(v.err) + '</div>' : '') +
         (v.confirm ? confirmHTML(v.confirm) : v.tab === 'markets' ? marketsHTML() : list.length ? '<ul class="cpx-list">' + list.map(row).join('') + '</ul>' : '<p class="gf-none cpx-empty">' + (v.tab === 'installed' ? (v.installed.length ? 'No installed plugin matches.' : 'No plugins installed yet. Find some in Discover.') : 'No plugin matches.') + '</p>') +
-        '<div class="cd-sure-row"><button type="button" class="cd-notify-done" data-pp="done">Done</button></div>';
+        '';
       box.querySelectorAll('[data-pp-tab]').forEach((b) => { b.onclick = () => { v.tab = b.dataset.ppTab; v.note = ''; paint(); }; });
       const q = box.querySelector('.cpx-q'); q.oninput = () => { v.q = q.value; const at = q.selectionStart; paint(); const n = box.querySelector('.cpx-q'); n.focus(); try { n.setSelectionRange(at, at); } catch (e) {} };
       const form = box.querySelector('[data-pp-mkform]');
@@ -281,7 +281,7 @@
         group('Your saved skills', v.saved.map((s) => li('/' + s.name, s.description, '<button type="button" class="cpx-btn cpx-rm" data-sk="remove" data-sk-name="' + esc(s.name) + '">Remove</button>')), 'None yet. Save one from Coder’s Proposed skills card, or add one below.') +
         group('From your plugins', v.plugin.map((s) => li(s.name, s.description + ' (' + s.source + ')')), 'None: install a plugin under Plugins.') +
         group('Skills you can add', v.catalog.filter((s) => !repoSet.has(s.name.toLowerCase())).map((s) => li(s.name, s.description, s.saved ? '<span class="cpx-on">Added</span>' : '<button type="button" class="cpx-btn" data-sk="add" data-sk-name="' + esc(s.name) + '">Add</button>')), 'Nothing more to add.') +
-        '</div><div class="cd-sure-row"><button type="button" class="cd-notify-done" data-sk="done">Done</button></div>';
+        '</div>';
       box.querySelectorAll('[data-sk]').forEach((b) => { b.onclick = async () => {
         if (b.dataset.sk === 'done') return close();
         const name = b.dataset.skName; b.disabled = true;

@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 const PUB = new URL("./public/", import.meta.url).pathname;
-export const SOURCES = ["app.css", "coder.css", "gloopy.css", "coder-logo.css", "coder-plugins.css", "coder-projects.css"];
+export const SOURCES = ["app.css", "coder.css", "gloopy.css", "coder-logo.css", "coder-plugins.css"];
 const DARK_MEDIA = /^@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)\s*$/i;
 
 // ── colours ──

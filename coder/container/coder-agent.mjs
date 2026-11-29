@@ -70,7 +70,6 @@ import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, p
 import { posix as pathPosix } from "node:path";
 import { readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch } from "./coder-skills.mjs";
 import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs";
-import { PROJECTS_TOOL, PROJECTS_TOOL_NAME, projectsTool } from "./coder-projects.mjs";
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
 import { githubMcpName } from "./coder-perms.mjs";
@@ -1571,8 +1570,7 @@ export const CODER_TOOLS = Object.freeze([
   WORKFLOW_TOOL,
   // CLAUDE CODE'S PLUGIN, SKILL AND ONBOARDING TOOLS (2026-11-23; coder-plugins.mjs).
   ...PLUGIN_TOOLS,
-  // CLAUDE CODE'S Projects AND CLAUDE IN CHROME'S BROWSER TOOLS (2026-11-23; coder-projects.mjs, coder-chrome.mjs), held back.
-  PROJECTS_TOOL,
+  // CLAUDE IN CHROME'S BROWSER TOOLS (2026-11-23; coder-chrome.mjs), held back.
   ...CHROME_TOOLS,
 ]);
 /** A chat's title from an approved plan (Claude Code titles the session after the plan): its first Markdown heading, else its
@@ -1862,7 +1860,7 @@ export async function makeWorktreeByService(deps, run, name, { base = "" } = {})
 }
 /** What a subagent that answered in words without subagent_handback is told, once (Claude Code's own reminder, in Coder's words). */
 export const HANDBACK_NUDGE = "(Note from Coder's app, not the owner: your final report is delivered through subagent_handback. Only a subagent_handback call reaches Coder as your result; plain text you write at the end is not delivered. Call subagent_handback now with your full report as message. It ends your run.)";
-export const NOT_FROM_GITHUB = Object.freeze(["request_secret", ...ENV_TOOL_NAMES, "pr_comments", "pr_read", "pr_update", "suggest_connectors", "undo_last_job", "auto_fix", "enter_plan_mode", "rename_chat", "enter_worktree", "exit_worktree", "end_conversation", "send_feedback", "agent", "subagent_handback", "list_agents", "send_message", "workflow", "artifact", ...CRON_TOOL_NAMES, ...PLUGIN_TOOL_NAMES, PROJECTS_TOOL_NAME, ...CHROME_TOOL_NAMES]);
+export const NOT_FROM_GITHUB = Object.freeze(["request_secret", ...ENV_TOOL_NAMES, "pr_comments", "pr_read", "pr_update", "suggest_connectors", "undo_last_job", "auto_fix", "enter_plan_mode", "rename_chat", "enter_worktree", "exit_worktree", "end_conversation", "send_feedback", "agent", "subagent_handback", "list_agents", "send_message", "workflow", "artifact", ...CRON_TOOL_NAMES, ...PLUGIN_TOOL_NAMES, ...CHROME_TOOL_NAMES]);
 export const GITHUB_TOOLS = Object.freeze(CODER_TOOLS.filter((t) => !NOT_FROM_GITHUB.includes(t.function.name)));
 /**
  * THIS CHAT'S TOOL LIST, bash as its environment sets it: with background commands off (CODER_DISABLE_BACKGROUND_TASKS,
@@ -8556,9 +8554,6 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         const o = await pluginTool(c.name, { args: c.args || {}, id: c.id, deps, emit, reply, scrub, skills: skillList, root: deps.root, canAsk, askOwner, answerOutcome, askQuestions: (ev) => askQuestions(ev, c.args || {}, c.id) });
         if (o === "stop") return stopNow(reply);
         if (o === "no") return noEnd(i, "stopped: the owner said no");
-      } else if (c.name === PROJECTS_TOOL_NAME && !github && !offered) {
-        // (Claude Code's Projects: the owner's project attached to their chats, coder-projects.mjs, 2026-11-23.)
-        await projectsTool({ args: c.args || {}, id: c.id, deps, emit, reply, scrub, root: deps.root, facts: (o) => toolFacts.set(c.id, o) });
       } else if (CHROME_TOOL_NAMES.includes(c.name) && !github && !offered) {
         // (Claude in Chrome's browser tools, on Coder's own browser, not Gloopy's: coder-chrome.mjs, 2026-11-23.)
         const o = await chromeTool(c.name, { args: c.args || {}, id: c.id, deps, emit, reply, scrub, root: deps.root, plan: modeNow() === "plan", canAsk, askOwner, answerOutcome,

@@ -314,6 +314,10 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-pageview-frame { background: #252525 }
 .cd-attach { color: #a1a09e }
 .cd-attach:hover { background: #302f2d; color: #ecebeb }
+.cd-attach-menu { background: #252525; border: 1px solid #53514c; box-shadow: 0 6px 24px rgba(25, 27, 30, 0.12) }
+.cd-attach-menu button { color: #ecebeb }
+.cd-attach-menu button:hover,.cd-attach-menu button:focus-visible { background: #302f2d }
+.cd-attach-menu svg { color: #a1a09e }
 .cd-pic { border: 1px solid #53514c; background: #252525 }
 .cd-pic button { background: rgba(237, 237, 237, 0.6); color: #212121 }
 .cd-thumbs img { border: 1px solid #53514c }
@@ -1019,35 +1023,6 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 .cpx-modal .cpx-warn { background: #302e2c; border: 1px solid #56534e; color: #ccc8c1 !important }
 .cpx-modal .cpx-go { background: #e1e0df; color: #212121; border-color: #e2e1e0 }
 .cpx-modal .cpx-go:hover { background: #d9d8d5 }
-#gfApp .cpj-note { color: #c8c5c0 }
-#gfApp .cpj-err { color: #d96e68 }
-#gfApp .cpj-empty { color: #a9a59f }
-#gfApp .cpj-list, #gfApp .cpj-docs { border: 1px solid #494742 }
-#gfApp .cpj-item, #gfApp .cpj-docs li { border-top: 1px solid #45433e }
-#gfApp .cpj-ic { background: #302f2d; color: #c8c5c0 }
-#gfApp .cpj-name b { color: #edeceb }
-#gfApp .cpj-name span { color: #c8c5c0 }
-#gfApp .cpj-name small, #gfApp .cpj-docs small, #gfApp .cpj-gh small { color: #8d887f }
-#gfApp .cpj-btn { border: 1px solid #56534e; background: #252525; color: #edeceb }
-#gfApp .cpj-btn:hover { background: #2f2e2b }
-#gfApp .cpj-main { background: #e1e0de; border-color: #e3e2e0; color: #212121 }
-#gfApp .cpj-main:hover { background: #d6d5d2 }
-#gfApp .cpj-quiet { color: #a9a59f }
-#gfApp .cpj-rm { color: #d96e68 }
-#gfApp .cpj-on { color: #91d6ae }
-#gfApp .cpj-back { color: #c8c5c0 }
-#gfApp .cpj-back:hover { color: #edeceb }
-#gfApp .cpj-form { border: 1px solid #494742; background: #2a2927 }
-#gfApp .cpj-form label { color: #c8c5c0 }
-#gfApp .cpj-in { color: #edeceb; border: 1px solid #56534e; background: #252525 }
-#gfApp .cpj-in:focus { outline: 2px solid #e3e2e0 }
-#gfApp .cpj-gh { color: #edeceb }
-#gfApp .cpj-bar { background: #343230 }
-#gfApp .cpj-bar i { background: #ade1c2 }
-#gfApp .cpj-dic { color: #8d887f }
-#gfApp .cpj-dname { color: #edeceb }
-#gfApp .cpj-view { border: 1px solid #494742 }
-#gfApp .cpj-vh { background: #2d2d2a }
 }
 /* The hand-made dark rules, last. */
 @media (prefers-color-scheme: dark) {

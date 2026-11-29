@@ -11,6 +11,14 @@ log (81,000 lines) is in git history.
 - **"GitHub did not connect. Try again." on the first try is fixed.** On the first try GitHub sometimes sends you back without the small browser cookie Coder set when you clicked Connect (after GitHub's own sign-in or authorize step), and Coder refused it. Now, when that happens and the sign-in link is genuine and fresh, the page finishes the connection itself while you are signed in, and only for the account that started it.
 - **Pick which GitHub account to connect.** Connect GitHub now opens GitHub's account picker, so it no longer signs in silently to the account you used last.
 - Not deployed yet.
+## 2026-11-29: Projects removed; pages save on their own; the 📎 menu; Plugins shows Skills and Connectors
+
+- **Projects is gone.** No more More → Projects, no /projects page, no `projects` tool for Coder, no Worker routes for it. Your stored projects (coder/<uid>/owner-projects.json) are kept untouched, just no longer used. Gloopy never used it.
+- **No more Done buttons** on Tools, Permission rules, Settings, Notifications, Skills and the other pages: "Back to chat" leaves. Every change saves the moment you make it. On Tools a small "Saved: Bash, Ask" note shows for a moment. Settings' hooks box (under Advanced) now saves when you click outside it (it had a "Save hooks" button before).
+- **Connectors moved into the 📎 button.** The "Connectors" chip under the message box is gone; 📎 now opens a small menu: "Attach a file" and "Connectors" (the same per-chat on/off list as before). Gloopy's 📎 still opens the file picker. Picture: docs/screens/attach-menu-1129.jpg.
+- **Plugins in the sidebar shows only Skills and Connectors.** Installed plugins, Commands, Helpers and Hooks are off the menu, but they all still work (repository commands, helpers and hooks still run). /plugins and their old addresses open Skills.
+- **Why Tools showed "Ask" for AskUserQuestion, Task list, Plan mode and others:** their starting value has always been Always allow (since the page was built on 11-24). The page shows Ask only when an "Ask" choice is saved for that row in your account, so those rows were set to Ask at some point (by a click on the page). Nothing was overwritten; set them back on the Tools page if you want them on Always allow.
+Tests: coder/test/tools-page.test.mjs, coder/test/app-pages-1129.test.mjs.
 
 ## 2026-11-29: Repositories is a page like the others
 

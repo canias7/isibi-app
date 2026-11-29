@@ -71,13 +71,13 @@ test("sidebar: Plugins and More sit under Repositories; Plugins and More fold op
     await page.click("#cdHooksEdit");
     await page.waitForSelector("#cdSetHooks");
     assert.equal(await page.$eval("#cdSetAdv", (d) => d.open), true);
-    await page.click("#cdSetDone");
+    await page.click(".cd-page-back");
     // Skills in an open chat.
     await page.click('.gf-item[data-chat="c1"]');
     await page.waitForSelector(".cd-filecard");
     await page.click("#cdSideSkills .gf-sname");
     assert.match(await page.textContent(".gf-sidelist"), /\/deploy[\s\S]*How we deploy the shop/);
-    await page.click(".gf-sidelist .cd-notify-done");
+    await page.click(".cd-page-back");
     assert.equal(await page.$(".gf-sidelist"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

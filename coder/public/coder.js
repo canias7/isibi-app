@@ -17,13 +17,13 @@
     t.setAttribute('aria-label', t.title);
   }
   // EACH SIDEBAR PANEL ITS OWN PAGE (the owner, 2026-11-29): Tools, Permission rules, Settings, Connectors, Notifications,
-  // Plugins, Skills, Projects and the other lists open as a full page in the main area, where the chat is, the sidebar still
+  // Plugins, Skills and the other lists open as a full page in the main area, where the chat is, the sidebar still
   // showing; one page at a time, each with its title, "Back to chat", and its own address (gofarther.dev/tools,
   // /permissions, /plugins/skills…; the owner, 2026-11-29: real addresses, not #), so back, forward and reload keep it. The
   // Worker serves the app's page at these paths (src/coder-page.mjs APP_PATHS). The quick in-chat menus (mode, model, effort, this chat's connectors, environment) stay pop-ups.
   const PAGE = (typeof window !== 'undefined' && window.CoderPage) || (function () {
     const P = { cur: null };
-    const PATHS = { tools: '/tools', permissions: '/permissions', settings: '/settings', notifications: '/notifications', projects: '/projects', repositories: '/repositories',
+    const PATHS = { tools: '/tools', permissions: '/permissions', settings: '/settings', notifications: '/notifications', repositories: '/repositories',
       plugins: '/plugins' };
     // (Plugins' own parts under it: /plugins/skills, /plugins/connectors…)
     ['skills', 'connectors', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
@@ -634,20 +634,19 @@
         '<div class="cd-set-head">Hooks</div>' +
         '<div class="cd-set-hint">Your own checks that run at points in Coder’s work, written as in Claude Code’s settings: <code>PreToolUse</code>, <code>PostToolUse</code>, <code>UserPromptSubmit</code>, <code>Stop</code>, <code>SessionStart</code>, <code>FileChanged</code> and more. A <code>command</code> hook runs on Coder’s machine like its commands, with the details on stdin; an <code>http</code> hook posts them to a web address; a <code>prompt</code> or <code>agent</code> hook asks Coder’s model (Grok, low effort). <code>"async": true</code> runs one in the background. The repository’s own hooks in <code>.claude/settings.json</code> run too (not in a chat with several repositories, as in Claude Code’s cloud); <code>"disableAllHooks": true</code> turns them all off.</div>' +
         '<textarea id="cdSetHooks" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Your hooks (JSON)" placeholder="' + esc('{ "hooks": { "PostToolUse": [ { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "npx prettier --write \"$(jq -r .tool_input.file_path)\"" } ] } ] } }') + '">' + esc(hooksDraft) + '</textarea>' +
-        '<div class="cd-sure-row cd-set-hooks-row"><button type="button" class="cd-notify-done" id="cdSetHooksSave">Save hooks</button></div>' +
+        '<div class="cd-set-hint">Saved when you click outside the box.</div>' +
         '</details>' +
         (warns.length ? warns.map((w) => '<p class="cd-rules-warn">⚠ ' + esc(w) + '</p>').join('') : '') +
-        (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '') +
-        '<div class="cd-sure-row"><button type="button" class="cd-notify-done" id="cdSetDone">Done</button></div>';
+        (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '');
+      // (No Done button: every change saves the moment it is made; "Back to chat" leaves. The owner, 2026-11-29.)
       const $ = (id) => box.querySelector('#' + id);
-      $('cdSetDone').onclick = close;
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
       $('cdSetDisk').onchange = (e) => save('diskWarnGib', Number(e.currentTarget.value));
       $('cdSetMem').onchange = (e) => save('memWarnGib', Number(e.currentTarget.value));
       $('cdSetHooks').oninput = (e) => { hooksDraft = e.currentTarget.value; };
-      $('cdSetHooksSave').onclick = () => save('hooks', hooksDraft);
+      $('cdSetHooks').onchange = () => save('hooks', hooksDraft);
       $('cdSetDeny').onchange = (e) => save('denyInstead', e.currentTarget.checked);
       $('cdSetSuggest').onchange = (e) => save('suggestOff', !e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
@@ -985,9 +984,8 @@
         '<label class="cd-notify-sw"><input type="checkbox" id="cdPushDecides"' + (info.decides ? ' checked' : '') + '><span><b>Push when ' + who + ' decides</b><br>A long job finished, or you asked to be told (“notify me when the tests finish”).</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdPushActions"' + (info.actions ? ' checked' : '') + '><span><b>Push when actions are required</b><br>' + who + ' asks you something, or needs a key or your approval.</span></label>' +
         (note ? '<div class="cd-notify-note">' + esc(note) + '</div>' : '') +
-        '<div class="cd-sure-row">' + (info.devices || localOn ? '<button type="button" id="cdPushTest">Send a test</button>' : '') + '<button type="button" class="cd-notify-done" id="cdNotifyDone">Done</button></div>';
+        '<div class="cd-sure-row">' + (info.devices || localOn ? '<button type="button" id="cdPushTest">Send a test</button>' : '') + '</div>';
       const $ = (id) => box.querySelector('#' + id);
-      $('cdNotifyDone').onclick = close;
       const sw = async (field, el) => { const x = await call('/push/settings', { method: 'POST', body: JSON.stringify({ [field]: el.checked }) }); if (x.status === 200) { info[field] = el.checked; S.pushInfo = info; } else { el.checked = !el.checked; note = (x.data && x.data.error) || 'Not saved.'; paint(); } };
       $('cdPushDecides').onchange = (e) => sw('decides', e.currentTarget);
       $('cdPushActions').onchange = (e) => sw('actions', e.currentTarget);
@@ -4177,18 +4175,15 @@
     chev: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   };
   // THE SIDE MENU'S ITEMS AND THEIR "!" NOTES (the owner's approved layout, 2026-11-24).
+  // (Plugins shows only Skills and Connectors: the owner, 2026-11-29. Commands, helpers, hooks and installed plugins still work
+  // as before; their pages are only off the menu, and their old addresses open Skills.)
   const SIDE_PLUGINS = [
-    ['cdSidePluginsList', 'Installed plugins', 'Bundles you install in one go. Each one can bring skills, commands, helpers, hooks and connectors. Browse, install and remove them here.'],
     ['cdSideSkills', 'Skills', 'Saved instructions Coder follows for a kind of job, from the repository or saved by you. Plugins can add their own.'],
-    ['cdSideCommands', 'Commands', 'Shortcuts you type with / in the message box, like /review or /compact. Plugins can add their own.'],
-    ['cdSideHelpers', 'Helpers', 'Helper AIs Coder can start for part of a job, like Explore or Plan. Plugins can add their own.'],
-    ['cdSideHooks', 'Hooks', 'Your own commands that run at set moments, like after every file edit. Plugins can add their own.'],
     ['cdSideConnectors', 'Connectors', 'Apps Coder can use once you connect them, like Notion or Linear. Plugins can add their own.'],
   ];
   const SIDE_MORE = [
     ['cdSideTools', 'Tools', 'For each of Coder\'s tools: ask you first, always allow it, or never use it.', 'tools'],
     ['cdSideRules', 'Permission rules', 'Your written rules for one repository, like Bash(npm test *): allow, ask or deny. They come before the Tools page.', 'shield'],
-    ['cdSideProjects', 'Projects', 'Files you keep for Coder to read and search in every chat that uses the project.', 'folder'],
   ];
   const subNav = (id, name, tip, icon) => '<button type="button" class="gf-nav gf-subnav' + (icon ? ' gf-subnav-ic' : '') + '" id="' + id + '">' + icon + '<span class="gf-sname">' + esc(name) + '</span>' +
     '<span class="gf-sinfo" role="button" tabindex="0" aria-label="About ' + esc(name) + '">!<span class="gf-stip" role="tooltip">' + esc(tip) + '</span></span></button>';
@@ -4251,15 +4246,9 @@
     on(sd.tools, '#cdSidePlugins', 'click', () => { S.sidePlugins = !S.sidePlugins; drawSide(); });
     on(sd.tools, '#cdSideMore', 'click', () => { S.sideMore = !S.sideMore; drawSide(); });
     on(sd.tools, '#cdSideConnectors', 'click', () => showConnectors());
-    on(sd.tools, '#cdSideHooks', 'click', () => showHooks());
     on(sd.tools, '#cdSideRules', 'click', () => showRules());
     on(sd.tools, '#cdSideTools', 'click', () => showTools());
-    on(sd.tools, '#cdSideCommands', 'click', () => showCommands());
-    on(sd.tools, '#cdSideHelpers', 'click', () => showHelpers());
     sideTips(sd.tools);
-    on(sd.tools, '#cdSidePluginsList', 'click', () => { if (window.CoderPluginsUI) window.CoderPluginsUI.pluginsPanel(); });
-    // (The owner's projects, Claude Code's Projects tool: coder-projects.js, 2026-11-23.)
-    on(sd.tools, '#cdSideProjects', 'click', () => { if (window.CoderProjectsUI) window.CoderProjectsUI.projectsPanel(); });
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
     on(sd.tools, '#cdSideSkills', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.skillsPanel(S.project ? skillsSlash().map(([c, d]) => [c, d]) : null) : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
       'Skills are saved instructions in the repository’s .claude/skills folder. Type / in the message box to use one.', 'Open a chat to see its repository’s skills.', 'This chat’s repository has no skills yet.'));
@@ -4278,14 +4267,12 @@
     box.innerHTML = '<div class="cd-sure-title">' + esc(title) + '</div><div class="cd-sure-text">' + esc(hint) + '</div>' +
       (items === null ? '<p class="gf-none">' + esc(noChat) + '</p>' : !items.length ? '<p class="gf-none">' + esc(empty) + '</p>' :
         '<ul class="gf-sidelist-ul" style="list-style:none;margin:8px 0;padding:0;max-height:50vh;overflow:auto">' + items.map(([a, b]) => '<li style="display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid #eee9e1"><b>' + esc(a) + '</b><small style="color:#6b665e">' + esc(b) + '</small></li>').join('') + '</ul>') +
-      '<div class="cd-sure-row"><button type="button" class="cd-notify-done">Done</button></div>';
+      '';
     wrap.append(box); PAGE.mount(wrap, String(title).toLowerCase(), () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
     wrap.onclick = (e) => { if (e.target === wrap) close(); };
-    box.querySelector('.cd-notify-done').onclick = close;
-    box.querySelector('.cd-notify-done').focus();
   }
   // THE COMMANDS AND HELPERS LISTS (the owner's approved side menu, 2026-11-24): read-only, as the Skills list. Commands: Coder's
   // / commands, the repository's skills (in an open chat) and installed plugins' commands; Helpers: the helper types the agent
@@ -5557,7 +5544,7 @@
     const r = await call('/tool-choices');
     if (r.status !== 200 || !r.data || !Array.isArray(r.data.rows)) { S.error = (r.data && r.data.error) || 'The Tools page could not be opened.'; return draw(); }
     const rows = r.data.rows, groups = Array.isArray(r.data.groups) ? r.data.groups : [];
-    let choices = r.data.choices && typeof r.data.choices === 'object' ? r.data.choices : {}, err = '', busy = '';
+    let choices = r.data.choices && typeof r.data.choices === 'object' ? r.data.choices : {}, err = '', busy = '', saved = '', savedT = 0;
     const NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-tools-modal';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-tools'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Tools');
@@ -5583,8 +5570,9 @@
         '<div class="cd-sure-title">Tools</div>' +
         '<div class="cd-sure-text">This page decides what Coder asks about. Ask: Coder asks you before every use, even one that only looks. Always allow: it runs with no card. Never: Coder can\'t use it. In Auto, each tool does what this page says. In Plan, Coder only looks and plans, and nothing that changes things runs until you approve the plan. Your written rules and the repository\'s rules come first, and Coder\'s safety checks (protected files, risky deletes, secrets) always ask.</div>' +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
-        groups.map((g) => { const list = rows.filter((t) => t.group === g); return list.length ? '<div class="cd-tl-sec">' + esc(g) + '</div><div class="cd-tl-card">' + list.map(rowHTML).join('') + '</div>' : ''; }).join('') +
-        '<div class="cd-sure-row"><button type="button" class="cd-sure-yes" data-close>Done</button></div>';
+        // (Each change saves at once; a small "Saved" note says so for a moment. No Done button: the owner, 2026-11-29.)
+        '<div class="cd-notify-note cd-tl-saved" role="status">' + (saved ? 'Saved: ' + esc(saved) : '') + '</div>' +
+        groups.map((g) => { const list = rows.filter((t) => t.group === g); return list.length ? '<div class="cd-tl-sec">' + esc(g) + '</div><div class="cd-tl-card">' + list.map(rowHTML).join('') + '</div>' : ''; }).join('');
       box.scrollTop = keep;
       box.querySelectorAll('[data-close]').forEach((b) => { b.onclick = close; });
       box.querySelectorAll('.cd-ti').forEach((i) => {
@@ -5599,7 +5587,7 @@
           busy = id; err = ''; paint();
           const x = await call('/tool-choices', { method: 'POST', body: JSON.stringify({ id, value }) });
           busy = '';
-          if (x.status === 200 && x.data && x.data.choices) choices = x.data.choices; else err = (x.data && x.data.error) || 'That choice could not be saved.';
+          if (x.status === 200 && x.data && x.data.choices) { choices = x.data.choices; const row = rows.find((t) => t.id === id); saved = (row ? row.name : id) + ', ' + NAMES[value]; clearTimeout(savedT); savedT = setTimeout(() => { saved = ''; const n = box.querySelector('.cd-tl-saved'); if (n) n.textContent = ''; }, 2500); } else err = (x.data && x.data.error) || 'That choice could not be saved.';
           paint();
           const back = box.querySelector('.cd-tl-row[data-tool="' + id + '"] select'); if (back) back.focus();
         };
@@ -5651,8 +5639,8 @@
         (warn ? '<p class="cd-rules-warn">⚠ ' + esc(warn) + '</p>' : '') +
         // TRUSTING THE REPOSITORY'S OWN SETTINGS (Claude Code's workspace trust): its allow rules and working folders.
         '<label class="cd-rules-trust"><input type="checkbox" data-rules-trust' + (rules.trust ? ' checked' : '') + '><span><b>Trust this repository’s settings</b>Use the allow rules and working folders in its own <code>.claude/settings.json</code>, as Claude Code does once you trust a folder. Its deny and ask rules always apply.</span></label>' +
-        '<div class="cd-sure-row"><button type="button" class="cd-sure-yes" data-close>Done</button></div>';
-      box.querySelector('[data-close]').onclick = close;
+        '';
+      
       const trustBox = box.querySelector('[data-rules-trust]');
       if (trustBox) trustBox.onchange = async () => { await change({ kind: 'trust', on: trustBox.checked }); paint(); };
       box.querySelectorAll('[data-rule-del]').forEach((b) => { b.onclick = async () => { await change({ kind: b.dataset.ruleDel, remove: b.dataset.rule }); paint(); }; });
@@ -5754,7 +5742,12 @@
     return '<div class="cd-composewrap">' + goalBarHTML() + btwHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() + picsHTML() + attachHTML() +
       '<form class="cd-compose' + (/^!/.test(S.draft || '') ? ' is-shell' : '') + '" id="cdForm">' +
         '<textarea id="cdIn" rows="1"' + (suggestNow() ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (permWaiting() ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Enter to send, Ctrl+Enter to queue for later') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
-        '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.clip + '</button><input type="file" id="cdFile" accept="' + (GLOOPY ? 'image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.html,.htm,.ics,.vcf,.eml,.ipynb,.log,.zip,.mp3,.m4a,.wav,.mp4,.mov,.webm,.heic,.svg' : '') + '" multiple hidden>' +
+        '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.clip + '</button>' +
+        // (THE 📎 MENU, as the Claude app's "+": Attach a file, and this chat's Connectors, which left the bar under the box.
+        // The owner, 2026-11-29. Gloopy, and a box with no chat yet, keep the plain file picker.)
+        (S.attachMenu && S.project && !GLOOPY ? '<div class="cd-attach-menu" id="cdAttachMenu" role="menu"><button type="button" role="menuitem" id="cdAttachFile">' + ICON.clip + 'Attach a file</button>' +
+          '<button type="button" role="menuitem" id="cdAttachConn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>Connectors</button></div>' : '') +
+        '<input type="file" id="cdFile" accept="' + (GLOOPY ? 'image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.html,.htm,.ics,.vcf,.eml,.ipynb,.log,.zip,.mp3,.m4a,.wav,.mp4,.mov,.webm,.heic,.svg' : '') + '" multiple hidden>' +
         // (And while a card Coder's paused job left open waits, as while its job ran: Stop closes the card. coder-park.mjs.)
         (waitsOnYou()
           ? '<button type="submit" class="cd-send" aria-label="Reply" title="Your message is the answer to Coder\'s question"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button>'
@@ -5791,7 +5784,6 @@
         // THE PERMISSION MODE (the Claude app's: the mode's chip beside the model and effort, its menu above it).
         (S.project && !GLOOPY ? modeHTML() : '') +
         // THIS CHAT'S CONNECTORS (Claude: "+", then "Connectors", for each conversation).
-        (S.project && !GLOOPY ? '<button type="button" class="cd-pick cd-connchip" id="cdConnChip" title="Connectors in this chat"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>Connectors</button>' : '') +
         // THE CONTEXT WINDOW CHIP, last in the row (design 3).
         (S.project && !GLOOPY ? ctxChipHTML() : '') +
       '</div>' +
@@ -6705,7 +6697,14 @@
       if (file.size > 65536) { S.envMsg = 'That file is over 64 KB.'; return draw(); }
       const rd = new FileReader(); rd.onload = () => { S.envForm.text = String(rd.result || ''); draw(); }; rd.readAsText(file);
     });
-    on('#cdAttach', 'click', () => { const f = root.querySelector('#cdFile'); if (f) f.click(); });
+    const pickFile = () => { const f = root.querySelector('#cdFile'); if (f) f.click(); };
+    on('#cdAttach', 'click', (e) => {
+      if (GLOOPY || !S.project) return pickFile();
+      e.stopPropagation(); S.attachMenu = !S.attachMenu; draw();
+      if (S.attachMenu) { const off = (ev) => { if (ev.target.closest && ev.target.closest('#cdAttachMenu, #cdAttach')) return; document.removeEventListener('click', off, true); if (S.attachMenu) { S.attachMenu = false; draw(); } }; document.addEventListener('click', off, true); }
+    });
+    on('#cdAttachFile', 'click', () => { S.attachMenu = false; draw(); pickFile(); });
+    on('#cdAttachConn', 'click', () => { S.attachMenu = false; draw(); showChatConnectors(); });
     on('#cdFile', 'change', (e) => { addPics(e.target.files); e.target.value = ''; });
     on('[data-unpic]', 'click', (e) => { S.pics.splice(Number(e.currentTarget.dataset.unpic), 1); draw(); });
     on('[data-unattach]', 'click', (e) => { S.attach.splice(Number(e.currentTarget.dataset.unattach), 1); draw(); });
@@ -6732,7 +6731,6 @@
     // settings read at load could put back an older pick over one just made. The frontend audit of 2026-11-24.)
     on('#cdModel', 'change', (e) => { const m = MODELS.find((x) => x.id === e.target.value) || MODELS[0]; if (m.id !== S.pick.model) S.modelVia = 'picker'; S.pick = { ...S.pick, model: m.id, effort: m.efforts.includes(S.pick.effort) ? S.pick.effort : m.effort }; S.pickTouched = true; savePick(); draw(); });
     on('#cdEffort', 'change', (e) => { S.pick = { ...S.pick, effort: e.target.value }; S.pickTouched = true; savePick(); });
-    on('#cdConnChip', 'click', () => { showChatConnectors(); });
     on('#cdRpToggle', 'click', () => { rpSet(!rpOpen()); draw(); });
     on('#cdRpEnv', 'click', () => { S.showEnv = true; S.showChanges = false; loadEnv(); draw(); });
     on('#cdRpConn', 'click', () => { showChatConnectors(); });
@@ -6835,11 +6833,11 @@
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showTools, permissions: () => showRules(), settings: showSettings, connectors: () => showConnectors(), notifications: showNotifications,
-      hooks: showHooks, commands: showCommands, helpers: showHelpers, repositories: () => showPicker('repos'),
+      repositories: () => showPicker('repos'),
       skills: () => { const sk = S.project ? skillsSlash().map(([c, d]) => [c, d]) : null; if (window.CoderPluginsUI) window.CoderPluginsUI.skillsPanel(sk); },
-      plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.pluginsPanel(); },
-      projects: () => { if (window.CoderProjectsUI) window.CoderProjectsUI.projectsPanel(); },
     };
+    // (/plugins and the pages taken off the menu open Skills: the owner, 2026-11-29.)
+    if (!GLOOPY && ['plugins', 'commands', 'helpers', 'hooks'].includes(h)) h = 'skills';
     if (!R[h]) return false;
     R[h]();
     return true;
