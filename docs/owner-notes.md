@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Tools page shows each tool's size (temporary)
+
+- Under each tool on the Tools page: how many characters of instructions Coder sends Grok for it, and how big its input definition is. The owner asked for this for now, to take off later: set SHOW_TOOL_SIZES to false in coder/src/coder-routes.mjs. Only accounts on the allowed list can open Coder at all right now, so only you and the test accounts see it. PowerShell shows no count (its definition is only built when it is turned on).
+
 ## 2026-11-30: Artifacts are now called "Pages"
 
 - Everywhere you see it in Coder, "Artifact" is now **Pages**: the Tools page row, the ask cards ("Publish the page …", "Delete the page …"), the step labels and the page viewer. It works exactly the same; behind the scenes it still follows Claude Code's Artifact rules, so a settings file that says Artifact still works.

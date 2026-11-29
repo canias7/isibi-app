@@ -1771,3 +1771,6 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-page .cd-repos-page .cd-sub { margin: 0; color: #5f5b53; }
 #gfApp .cd-page .cd-repos-page .cd-repos { max-width: none; max-height: none; overflow: visible; }
 #gfApp .cd-page .cd-repos-page .cd-open { max-width: 520px; }
+
+/* TEMPORARY (the owner, 2026-11-30): each tool's size on the Tools page. */
+#gfApp .cd-tl-size { display: block; color: #8b8a86; font-size: 11.5px; font-variant-numeric: tabular-nums; }

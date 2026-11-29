@@ -169,6 +169,15 @@ export function contextKept(c) {
   return { model: typeof c.model === "string" ? c.model.slice(0, 60) : "", window, used: n(c.used), parts: named(c.parts, 10), free: n(c.free), buffer: n(c.buffer), autoPct: Math.min(100, n(c.autoPct)), memory: named(c.memory, 50), systemSections: named(c.systemSections, 40), systemTools: named(c.systemTools, 120), deferredTools: named(c.deferredTools, 120), deferredTokens: n(c.deferredTokens), connectors: named(c.connectors, 50), level: ["ok", "warn", "compact", "blocked"].includes(c.level) ? c.level : "ok", warning: typeof c.warning === "string" ? c.warning.slice(0, 200) : "", at: Date.now() };
 }
 import { normMode, ruleProblem, ruleWarning, ruleSaved, MODES } from "../container/coder-perms.mjs";
+import { TOOL_SIZES } from "../container/coder-toolsizes.mjs";
+/** TEMPORARY (the owner, 2026-11-30): show each tool's size on the Tools page; set to false, or delete, to take it off. */
+export const SHOW_TOOL_SIZES = true;
+/** A Tools page row's characters: its tools' instructions and input definitions, summed over the names its rules stand for. */
+export function rowSize(row) {
+  let instructions = 0, input = 0;
+  for (const [name, z] of Object.entries(TOOL_SIZES)) if ((row.rules || []).some((r) => name === r || name.endsWith("__" + r))) { instructions += z.instructions; input += z.input; }
+  return instructions || input ? { instructions, input } : null;
+}
 import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, GITHUB_ROWS, cleanToolChoices, changeToolChoice, startingChoices } from "../container/coder-toolchoices.mjs";
 import { hooksSetting } from "../container/coder-hooks.mjs";
 import { autoModeSetting } from "../container/coder-checker.mjs";
@@ -1688,7 +1697,9 @@ export async function handleCoder(request, env, ctx, deps) {
   // THE TOOLS PAGE (the sidebar's More, Tools): GET its rows and the owner's choices; POST { id, value: allow | ask | deny |
   // default }. A row never changed is not stored and changes nothing; the choices reach each chat from its next message.
   if (parts[0] === "tool-choices") {
-    const out = (choices) => json({ ok: true, rows: SHOWN_TOOL_ROWS, groups: SHOWN_TOOL_GROUPS, github: GITHUB_ROWS, choices });
+    // (TEMPORARY, the owner's own look, 2026-11-30: "just for me ... later on we gonna take it off": each row's characters of
+    // instructions and input definition, from container/coder-toolsizes.mjs. Remove SHOW_TOOL_SIZES's use to take it off.)
+    const out = (choices) => json({ ok: true, rows: SHOW_TOOL_SIZES ? SHOWN_TOOL_ROWS.map((r) => ({ ...r, size: rowSize(r) })) : SHOWN_TOOL_ROWS, groups: SHOWN_TOOL_GROUPS, github: GITHUB_ROWS, choices });
     if (request.method === "GET") return out(await toolChoicesOf(bucket, uid));
     if (request.method !== "POST") return json({ error: "Tools take GET or POST" }, 405);
     const body = await request.json().catch(() => null);
