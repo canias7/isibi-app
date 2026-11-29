@@ -185,3 +185,12 @@ test("R12 background: marked failed; the notification names the API error and in
   assert.match(n.text, /Its last output:\n {2}Halfway there/);
   assert.equal(G.statusWords("send"), "failed (API error)");
 });
+
+test("R4-loop rounding: the next unit up is a candidate (50m → hourly, 45m → hourly, 20h → daily)", async () => {
+  const L = await import("../container/coder-loop.mjs");
+  assert.equal(L.intervalCron(3000).cron, "0 * * * *");
+  assert.equal(L.intervalCron(2700).cron, "0 * * * *");
+  assert.equal(L.intervalCron(72000).cron, "0 0 * * *");
+  assert.equal(L.intervalCron(420).cron, "*/6 * * * *");
+  assert.equal(L.intervalCron(300).cron, "*/5 * * * *");
+});

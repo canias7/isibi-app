@@ -24,12 +24,15 @@ const nearest = (list, v) => list.reduce((b, x) => (Math.abs(x - v) < Math.abs(b
 /** An interval in seconds as a clean cron step: { cron, seconds, words, rounded }. */
 export function intervalCron(seconds) {
   const mins = Math.max(1, Math.ceil(Number(seconds) / 60));
-  if (mins < 60) {
-    const m = nearest(MIN_STEPS, mins);
+  // (The next unit up is a candidate too: 50m is nearer hourly than every 30 minutes, 20h nearer daily. Tools audit 2026-11-29.)
+  const mStep = mins < 60 ? nearest([...MIN_STEPS, 60], mins) : 60;
+  const hStep = mStep === 60 && mins < 1440 ? nearest([...HOUR_STEPS, 24], Math.max(1, mins / 60)) : 24;
+  if (mStep < 60) {
+    const m = mStep;
     return { cron: m === 1 ? "* * * * *" : "*/" + m + " * * * *", seconds: m * 60, words: m === 1 ? "every minute" : "every " + m + " minutes", rounded: m * 60 !== Number(seconds) };
   }
-  if (mins < 1440) {
-    const h = nearest(HOUR_STEPS, mins / 60);
+  if (hStep < 24) {
+    const h = hStep;
     return { cron: h === 1 ? "0 * * * *" : "0 */" + h + " * * *", seconds: h * 3600, words: h === 1 ? "every hour" : "every " + h + " hours", rounded: h * 3600 !== Number(seconds) };
   }
   const d = Math.min(31, Math.max(1, Math.round(mins / 1440)));
