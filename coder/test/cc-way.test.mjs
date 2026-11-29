@@ -143,7 +143,7 @@ test("CC7 archiving a chat only marks it: it leaves the main list, shows under A
   const a = await w.go("projects/" + w.id + "/archive", { method: "POST", body: JSON.stringify({ archived: true }) });
   assert.equal(a.status, 200);
   assert.ok(JSON.parse(w.m.get(w.mk)).archived > 0);
-  assert.deepEqual([...w.m.keys()].sort(), keysBefore, "nothing deleted");
+  assert.deepEqual([...w.m.keys()].filter((k) => !k.startsWith("coder/people/")).sort(), keysBefore.filter((k) => !k.startsWith("coder/people/")), "nothing deleted"); // (coder/people/: who signed in, group B sharing)
   const list = await (await w.go("projects")).json();
   assert.equal(list.projects.find((p) => p.id === w.id).archived, true);
   await w.go("projects/" + w.id + "/archive", { method: "POST", body: JSON.stringify({ archived: false }) });
