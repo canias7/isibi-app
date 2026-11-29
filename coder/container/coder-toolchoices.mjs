@@ -88,7 +88,7 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "reportfindings", "group": "Other", "name": "ReportFindings", "line": "Show code review findings", "tip": "Lets Coder show code review findings as a list card.", "rules": ["ReportFindings"], "def": "allow"},
   {"id": "sendfeedback", "group": "Other", "name": "SendFeedback", "line": "Draft feedback for you", "tip": "Lets Coder draft feedback about Coder for you to review. Nothing is sent unless you press Send.", "rules": ["SendFeedback"], "def": "allow"},
   {"id": "undo", "group": "Other", "name": "Undo", "line": "Undo the last job's changes", "tip": "Lets Coder undo the file changes from its last job.", "rules": ["undo_last_job"], "def": "ask"},
-  {"id": "endconversation", "hidden": true, "group": "Other", "name": "EndConversation", "line": "End the chat", "tip": "Lets Coder end the chat. Only for abuse, or when you ask and confirm.", "rules": ["EndConversation"], "def": "deny", "note": "Claude Code's rule: it can't be turned off while other tools remain."},
+  {"id": "endconversation", "hidden": true, "group": "Other", "name": "EndConversation", "line": "End the chat", "tip": "Lets Coder end the chat. Only for abuse, or when you ask and confirm.", "rules": ["EndConversation"], "def": "deny", "note": "It can't be turned off while other tools remain."},
 ].map((r) => Object.freeze({ ...r, defText: DEF_WORDS[r.def], rules: Object.freeze(r.rules) })));
 /**
  * THE TOOLS PAGE SHOWS ONLY TOOLS (the owner, 2026-11-29): rows that are not one of the agent's tools (connectors, plugins,

@@ -134,7 +134,7 @@ test("CD563 Rewind's Restore code in the Worker: the machine is asked to restore
   assert.deepEqual(r.project.commits.map((c) => c.sha), ["a1"], "the later jobs are no longer on record");
   // (Batch 6, M-a-08, as Claude Code's checkpoints: no commit and no push; the next message's save takes it to the branch.)
   assert.equal(x.read("events.json").at(-1).text, "Rewound to before an earlier message: the code is back as it was (2 files restored, not committed: your next message's save takes it to the branch; files only commands changed stay as they are).");
-  assert.equal(x.read("messages.json").at(-1).content, "(Note from Coder's app: the owner restored the code to before an earlier message, as Claude Code's checkpoints do. The files your file tools (write, edit) had changed since then are back as they were: src/app.js, src/new.js. Files that only commands changed were left as they are. Nothing to do now.)");
+  assert.equal(x.read("messages.json").at(-1).content, "(Note from Coder's app: the owner restored the code to before an earlier message, as checkpoints do. The files your file tools (write, edit) had changed since then are back as they were: src/app.js, src/new.js. Files that only commands changed were left as they are. Nothing to do now.)");
   // THE CHANGED-FILES BOX'S UNDO BUTTON (2026-11-17): the same restore, said like an undo; Rewind keeps its own words.
   x = await setup(tracked);
   await rw(x.go, { turn: 2, code: true, undo: true });

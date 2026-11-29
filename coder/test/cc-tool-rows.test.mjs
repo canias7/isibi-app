@@ -95,7 +95,7 @@ test("CT5 BASH_MAX_TIMEOUT_MS (or BASH_DEFAULT_TIMEOUT_MS) above 7,200,000 raise
 });
 
 test("CT6 a pkill whose pattern matches Coder's own service is refused in Claude Code's words; others run", () => {
-  assert.equal(C.pkillRefusal(12345), "pkill: refusing to run — this pattern matches the Claude CLI process (PID 12345). Narrow the pattern, or target your own children with `pkill -P $$ ...`.");
+  assert.equal(C.pkillRefusal(12345), "pkill: refusing to run — this pattern matches Coder's own process (PID 12345). Narrow the pattern, or target your own children with `pkill -P $$ ...`.");
   // This test's own process stands in for the service: the wrapper names process.pid.
   // (Signal 0, so nothing is ended even if the guard failed; the pattern matches every node process, this one among them.)
   const r = spawnSync("bash", ["-c", C.PROC_WRAPPERS + "pkill --signal 0 -f " + JSON.stringify(process.execPath) + "; echo code=$?; pkill --signal 0 -f zzz-no-such-process-zzz; echo code2=$?"], { encoding: "utf8" });

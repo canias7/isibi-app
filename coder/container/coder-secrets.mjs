@@ -218,7 +218,7 @@ export function neverKeyWhy(host) {
   const h = String(host || "").toLowerCase();
   if (keyAllowed(h)) return "";
   if (h === "github.com" || h === "api.github.com") return "Coder's GitHub proxy authenticates requests to GitHub instead (git and gh use the owner's GitHub sign-in), so no network secret is needed for it.";
-  return "Coder's proxy never attaches a network secret to " + h + ": the Anthropic API and public package registries never get one." + (h === "api.anthropic.com" ? "" : " For a private registry, ask for the key for that registry's own host.");
+  return "Coder's proxy never attaches a network secret to " + h + ": the model API and public package registries never get one." + (h === "api.anthropic.com" ? "" : " For a private registry, ask for the key for that registry's own host.");
 }
 /**
  * A SAVED KEY THAT IS NEVER SENT, AND WHY (Bash docs pass 9, part F; Claude Code's cloud docs: "If the list marks a secret
@@ -241,7 +241,7 @@ export function notSentWhy(secrets, i) {
   const why = [];
   if (gh.length) why.push("GitHub never gets a saved key: Coder reaches GitHub with your GitHub sign-in, so this key isn't needed there.");
   const anthropic = reg.includes("api.anthropic.com"), registry = reg.some((h) => h !== "api.anthropic.com");
-  if (reg.length) why.push((anthropic && registry ? "The Anthropic API and the public package registries never get" : anthropic ? "The Anthropic API never gets" : "Public package registries never get") + " a saved key (" + reg.join(", ") + ")." + (registry ? " For a private registry, save the key for that registry's own site." : ""));
+  if (reg.length) why.push((anthropic && registry ? "The model API and the public package registries never get" : anthropic ? "The model API never gets" : "Public package registries never get") + " a saved key (" + reg.join(", ") + ")." + (registry ? " For a private registry, save the key for that registry's own site." : ""));
   if (dup.length) why.push("A key saved before this one names the same site" + (dup.length > 1 ? "s" : "") + " (" + dup.join(", ") + "), and only the first key for a site is sent. Delete one of the two, or give this one other sites.");
   return why.join(" ");
 }

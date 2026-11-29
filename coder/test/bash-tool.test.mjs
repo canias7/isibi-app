@@ -179,7 +179,7 @@ test("CD274 bash in the agent: Claude Code's inputs (description shown in place 
   // A protected file written by a redirection: the card, the job stops there, nothing after it runs.
   const card = events.find((e) => e.type === "runask");
   assert.deepEqual({ kind: card.kind, paths: card.paths, allow: card.allow, lines: card.lines, desc: card.desc }, { kind: "protected", paths: [".npmrc"], allow: "I allowed Coder to change .npmrc.", lines: ["echo registry=x > .npmrc"], desc: "Point npm at the example registry" });
-  assert.match(reply("e1"), /^not run yet: this command writes \.npmrc, a protected file \(it can make code run on the owner's computer when the branch is pulled, or change how the project is built\), so the owner is asked first, as Claude Code asks for such commands\./);
+  assert.match(reply("e1"), /^not run yet: this command writes \.npmrc, a protected file \(it can make code run on the owner's computer when the branch is pulled, or change how the project is built\), so the owner is asked first\./);
   assert.equal(reply("e2"), "not run: you asked the owner to allow a command first");
   assert.ok(!execs.some((x) => /registry=x|echo after/.test(x.command)));
   // Allowed (the card's own words, as the owner's message): it runs. The same Allow as write's card.

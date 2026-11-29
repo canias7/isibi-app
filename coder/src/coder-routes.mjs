@@ -2310,7 +2310,7 @@ export async function handleCoder(request, env, ctx, deps) {
         messages = squeezed.messages;
         await putJson(bucket, keyOf(uid, id, "messages.json"), messages);
         const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
-        await putJson(bucket, keyOf(uid, id, "events.json"), [...evs, { at: Date.now(), type: "note", text: "Compacted: the earlier part of this chat is now a summary for Coder, to make room (like Claude Code's auto-compact). The chat still shows it all." }].slice(-MAX_EVENTS));
+        await putJson(bucket, keyOf(uid, id, "events.json"), [...evs, { at: Date.now(), type: "note", text: "Compacted: the earlier part of this chat is now a summary for Coder, to make room. The chat still shows it all." }].slice(-MAX_EVENTS));
         baseMarks = marksAfter(baseMarks, { from: squeezed.from, to: squeezed.to });
       }
       const saved = await savedP;
@@ -3306,7 +3306,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const ev = { at: Date.now(), type: "github", text: note };
     events = [...events, ev].slice(-MAX_EVENTS);
     // Code only: Coder is told, so it knows those changes are gone.
-    if (code && !chat && restored && restored.length) msgs = [...msgs, { role: "user", content: "(Note from Coder's app: the owner restored the code to before an earlier message, as Claude Code's checkpoints do. The files your file tools (write, edit) had changed since then are back as they were: " + namesSaid(restored) + "." + (skippedFiles.length ? " Skipped and left as they are: " + namesSaid(skippedFiles) + "." : "") + " Files that only commands changed were left as they are. Nothing to do now.)" }];
+    if (code && !chat && restored && restored.length) msgs = [...msgs, { role: "user", content: "(Note from Coder's app: the owner restored the code to before an earlier message, as checkpoints do. The files your file tools (write, edit) had changed since then are back as they were: " + namesSaid(restored) + "." + (skippedFiles.length ? " Skipped and left as they are: " + namesSaid(skippedFiles) + "." : "") + " Files that only commands changed were left as they are. Nothing to do now.)" }];
     else if (code && !chat && !restored && later.length) msgs = [...msgs, { role: "user", content: "(Note from Coder's app: the owner rewound the code to before an earlier message. The commits of the later jobs were reverted: " + later.map((c) => "\"" + c.title + "\"").join(", ") + ". Those changes are no longer in the files. Nothing to do now.)" }];
     await putJson(bucket, keyOf(uid, id, "events.json"), events);
     await putJson(bucket, keyOf(uid, id, "messages.json"), capHistory(msgs, historyMaxFor(meta)));

@@ -267,7 +267,7 @@ const CHECKS = [
             const y = w.toLowerCase();
             if (y.startsWith("-t") && "-typename".startsWith(y)) { g++; continue; }
             const h = w.indexOf(":");
-            if (h !== -1) { if (w.slice(h + 1).trim() === "") return ask(`New-Object argument '${w}' has nothing after its colon, so Claude Code cannot tell which .NET type this command would create`); continue; }
+            if (h !== -1) { if (w.slice(h + 1).trim() === "") return ask(`New-Object argument '${w}' has nothing after its colon, so Coder cannot tell which .NET type this command would create`); continue; }
             if (lone.has(y)) continue;
             if (skipNext.has(y)) { g++; continue; }
             continue;

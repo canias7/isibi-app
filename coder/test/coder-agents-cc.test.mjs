@@ -167,7 +167,7 @@ test("isolation worktree: the agent's worktree is made without moving the chat's
   assert.ok(made.startsWith("(\n"), "made in a subshell");
   assert.ok(cmds.some((c) => c.startsWith("( cd -- '" + ROOT + "/.claude/worktrees/agent-1-x' 2>/dev/null || {") && c.includes("exit 1; }\nls -la")), "its command ran in the worktree");
   assert.match(toolAnswer(r, "a1"), /worktreePath: .*agent-1-x\nworktreeBranch: worktree-agent-1-x/);
-  assert.match(toolAnswer(r, "a2"), /isolation "remote" runs Claude Code's agents in a cloud session/);
+  assert.match(toolAnswer(r, "a2"), /isolation "remote" runs agents in a cloud session/);
 });
 
 test("SubagentStart adds context to the agent; SubagentStop (matched on the agent's type) keeps it going once; the chat's Stop hook doesn't run for it", async () => {

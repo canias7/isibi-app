@@ -2390,7 +2390,7 @@ test("CD83 (recorded browser test, 2026-11-06) when the owner changes the setup 
     // (Since 2026-11-14 a changed script does not run on this machine: Claude Code's "a change to the script reaches an
     // existing session only when its VM was reclaimed and is rebuilt".)
     await m.run({ setup: { script: "echo two", network: { mode: "full" } } });
-    assert.match(userMsg(), /^\(Note from Coder's app, not the owner: since the last message, the owner changed the setup script in Environment\. The setup script now is:\necho two\nIt did not run on this machine: like Claude Code, a change to the setup script reaches a chat only on a fresh machine \(new chats run it\), so what it adds is not here unless you install it\. Go by this, not by what the chat said before\.\)\n\ngo$/);
+    assert.match(userMsg(), /^\(Note from Coder's app, not the owner: since the last message, the owner changed the setup script in Environment\. The setup script now is:\necho two\nIt did not run on this machine: a change to the setup script reaches a chat only on a fresh machine \(new chats run it\), so what it adds is not here unless you install it\. Go by this, not by what the chat said before\.\)\n\ngo$/);
     await m.run({ setup: { script: "echo two\nnope-cmd-xyz", network: { mode: "full" } } });
     assert.match(userMsg(), /The setup script now is:\necho two\nnope-cmd-xyz\nIt did not run on this machine: /);
     // Back to the one that ran here: said so.
@@ -2450,7 +2450,7 @@ test("CD84 (owner '2', '3', '4', like Claude Code) the question card has explana
   // The last job was a review (changed nothing): refused until the owner chooses, as Claude Code asks.
   let u = await undo({ title: "Add one.txt", changed: false }, {}, [say("", [call("undo_last_job", {})]), say("", [call("ask_user", { questions: [{ question: "What should I undo?", header: "Undo", options: [{ label: "The one.txt job", description: "Removes one.txt with a revert commit." }, { label: "Something else", description: "An environment change or a saved key, in Environment." }] }] })])]);
   assert.equal(u.r.undoRequest, undefined);
-  assert.match(JSON.stringify(u.seen[1].messages), /your last job changed no files, so it is not clear what the owner wants undone\. The last job that changed files was \\"Add one\.txt\\"\. Like Claude Code, ask first with ask_user/);
+  assert.match(JSON.stringify(u.seen[1].messages), /your last job changed no files, so it is not clear what the owner wants undone\. The last job that changed files was \\"Add one\.txt\\"\. Ask first with ask_user/);
   assert.ok(u.ev.some((e) => e.type === "question"));
   // After they choose it: confirmed, undone.
   u = await undo({ title: "Add one.txt", changed: false }, {}, [say("", [call("undo_last_job", { confirmed: true })])]);
@@ -2463,7 +2463,7 @@ test("CD84 (owner '2', '3', '4', like Claude Code) the question card has explana
   u = await undo(null, {}, [say("", [call("undo_last_job", {})])]);
   assert.equal(u.r.undoRequest, true);
   // 4. After a key is saved on the card and used: where it is saved and how to remove it.
-  assert.match(CODER_SYSTEM, /After the owner saves a key on the card and you have used it, tell them in one line, like Claude Code, that it is saved on this chat's environment \(every chat using it gets it\) and only sent to that host, and that they can remove it in Environment → Network secrets\./);
+  assert.match(CODER_SYSTEM, /After the owner saves a key on the card and you have used it, tell them in one line that it is saved on this chat's environment \(every chat using it gets it\) and only sent to that host, and that they can remove it in Environment → Network secrets\./);
 });
 
 test("CD85 (owner: 'make it like claude code') environments: named, Default made for you, picked before a chat's first message, shared by every chat that picks it; old per-repo settings move into one; Coder can propose a new one", async () => {

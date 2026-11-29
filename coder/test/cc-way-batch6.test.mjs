@@ -290,6 +290,6 @@ test("M-a-08 Rewind's Restore code as Claude Code's checkpoints: the files go ba
   assert.match(routes, /\.\.\.\(firstNew \? \{ restoredPrior: undefined \} : \{\}\)/);
   // The page's Rewind box says so.
   const page = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(page, /They are put back on Coder\\'s machine with no new commit, as Claude Code\\'s checkpoints do; your next message\\'s save takes them to the branch\. /);
+  assert.match(page, /They are put back on Coder\\'s machine with no new commit, as checkpoints do; your next message\\'s save takes them to the branch\. /);
   assert.doesNotMatch(page, /It is undone with a new commit ' \+ kept/);
 });

@@ -109,7 +109,7 @@ test("EN1 Claude Code's four environment tools take propose_env's place, with it
   for (const n of E.ENV_TOOL_NAMES) assert.ok(!GITHUB_TOOLS.some((x) => x.function.name === n), n);
   assert.match(readFileSync(HERE("test/gloopy.test.mjs"), "utf8"), /"get_environment", "update_environment", "create_environment", "switch_environment"/);
   // Told where the environment is described: the tools, not propose_env.
-  assert.match(CODER_SYSTEM, /is changed only with update_environment, create_environment or switch_environment, like Claude Code's, which the owner approves on a card; get_environment looks it up/);
+  assert.match(CODER_SYSTEM, /is changed only with update_environment, create_environment or switch_environment, which the owner approves on a card; get_environment looks it up/);
   assert.doesNotMatch(CODER_SYSTEM, /propose_env|allow_host|new_environment/);
 });
 
@@ -747,9 +747,9 @@ test("EN14 the setup script runs once on a chat's machine, as Claude Code's (\"a
     // THE OWNER CHANGES THE SCRIPT: it does not run on this machine; said once, in the chat and to Coder.
     s = await run("shop-s1", B0);
     assert.equal(ran(s), 0);
-    assert.deepEqual(s.events.filter((e) => e.type === "note").map((e) => e.text), ["Setup: the setup script changed after this chat's machine had its setup, so it did not run here: like Claude Code, a change reaches a chat only on a fresh machine (new chats run it)."]);
-    assert.match(told(), /THE ENVIRONMENT'S SETUP SCRIPT \(the owner's; it has NOT run on this machine: the owner set or changed it after this chat's machine had its setup, and like Claude Code, a change to the setup script reaches a chat only on a fresh machine \(new chats run it\), so what it installs is not here unless you install it\):\\ncd shop && echo b >> runs\.txt/);
-    assert.match(told(), /It did not run on this machine: like Claude Code, a change to the setup script reaches a chat only on a fresh machine/);
+    assert.deepEqual(s.events.filter((e) => e.type === "note").map((e) => e.text), ["Setup: the setup script changed after this chat's machine had its setup, so it did not run here: a change reaches a chat only on a fresh machine (new chats run it)."]);
+    assert.match(told(), /THE ENVIRONMENT'S SETUP SCRIPT \(the owner's; it has NOT run on this machine: the owner set or changed it after this chat's machine had its setup, and a change to the setup script reaches a chat only on a fresh machine \(new chats run it\), so what it installs is not here unless you install it\):\\ncd shop && echo b >> runs\.txt/);
+    assert.match(told(), /It did not run on this machine: a change to the setup script reaches a chat only on a fresh machine/);
     s = await run("shop-s1", B0);
     assert.deepEqual([ran(s), s.events.filter((e) => e.type === "note").length], [0, 0], "the next message: nothing more said");
     assert.match(told(), /it has NOT run on this machine: the owner set or changed it/);
@@ -1066,7 +1066,7 @@ test("EN20 E7: the setup script starts in the folder that holds the repository c
   assert.match(CODER_SYSTEM, /propose the whole setup script with that line added \(the script starts one directory above a repository, so a repository's command goes after a `cd` into its directory\); only lines you ran yourself/);
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   assert.match(ui, /It starts in the folder that holds the chat\\'s repositories, not inside one: reach each one by its name, like <code>if \[ -d myapp \]; then \(cd myapp &amp;&amp; npm install\); fi<\/code>\./);
-  assert.match(ui, /\(e\.scriptInRepo \? '<p class="cd-em-help cd-em-warnnote">This script was saved before 14 November, when setup scripts started inside the chat\\'s repository, so it still starts there\. Once you change it, it starts in the folder above, like Claude Code\\'s\.<\/p>' : ''\)/);
+  assert.match(ui, /\(e\.scriptInRepo \? '<p class="cd-em-help cd-em-warnnote">This script was saved before 14 November, when setup scripts started inside the chat\\'s repository, so it still starts there\. Once you change it, it starts in the folder above\.<\/p>' : ''\)/);
 });
 
 test("EN21 E8: the Environment window shows which repositories an environment is for, and the owner adds and takes them away there (Claude Code's environment \"Repositories list in Settings where offered (the Default environment has none)\")", async () => {

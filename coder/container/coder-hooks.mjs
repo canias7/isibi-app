@@ -213,7 +213,7 @@ export function hooksSetting(text) {
   if (t.length > HOOKS_SETTING_MAX) return { ok: false, error: "The hooks are over " + HOOKS_SETTING_MAX.toLocaleString("en-US") + " characters." };
   let v;
   try { v = JSON.parse(t); } catch (e) { return { ok: false, error: "The hooks are not valid JSON: " + String((e && e.message) || e).slice(0, 200) }; }
-  if (!v || typeof v !== "object" || Array.isArray(v)) return { ok: false, error: "The hooks must be a JSON object, as in Claude Code's settings: { \"hooks\": { \"PreToolUse\": [ … ] } }." };
+  if (!v || typeof v !== "object" || Array.isArray(v)) return { ok: false, error: "The hooks must be a JSON object, in settings format: { \"hooks\": { \"PreToolUse\": [ … ] } }." };
   const settings = TOP_KEYS.some((k) => v[k] !== undefined) ? v : { hooks: v };
   const r = hooksFrom(settings, "settings");
   if (r.problems.length) return { ok: false, error: r.problems[0] + "." };

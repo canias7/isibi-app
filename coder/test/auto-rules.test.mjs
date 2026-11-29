@@ -18,7 +18,7 @@ test("CD386 the owner's auto mode rules, as Claude Code's autoMode: four lists o
   // THE BOX: Claude Code's autoMode block, or the settings around it.
   const ok = C.autoModeSetting('{ "autoMode": { "environment": ["$defaults", "Trusted internal domains: *.corp.example.com"], "soft_deny": ["$defaults", "Never change the billing tables"], "classifyAllShell": true } }');
   assert.deepEqual(ok, { ok: true, value: { environment: ["$defaults", "Trusted internal domains: *.corp.example.com"], soft_deny: ["$defaults", "Never change the billing tables"], classifyAllShell: true }, warnings: [] });
-  assert.deepEqual(C.autoModeSetting('{ "hard_deny": ["Never email customers"] }').warnings, ["Your hard_deny list has no \"$defaults\", so it replaces Claude Code's built-in hard_deny entries (the data exfiltration rule)."]);
+  assert.deepEqual(C.autoModeSetting('{ "hard_deny": ["Never email customers"] }').warnings, ["Your hard_deny list has no \"$defaults\", so it replaces the built-in hard_deny entries (the data exfiltration rule)."]);
   assert.deepEqual(C.autoModeSetting(""), { ok: true, value: null, warnings: [] });
   assert.match(C.autoModeSetting("{ nope").error, /^The auto mode rules are not valid JSON: /);
   assert.equal(C.autoModeSetting('{ "deny": [] }').error, "deny is not one of auto mode's settings (environment, allow, soft_deny, hard_deny, classifyAllShell).");
@@ -112,7 +112,7 @@ test("CD386d the Worker keeps them: the auto mode rules and refusing instead of 
   const R = await import("../src/coder-routes.mjs");
   const box = '{ "soft_deny": ["Never change the billing tables"] }';
   const c = R.prefsChange({}, { autoMode: box, denyInstead: true });
-  assert.deepEqual([c.prefs.autoMode, c.prefs.denyInstead, c.warnings], [box, true, ["Your soft_deny list has no \"$defaults\", so it replaces Claude Code's built-in soft_deny entries (force push, curl | bash, production deploys and the rest)."]]);
+  assert.deepEqual([c.prefs.autoMode, c.prefs.denyInstead, c.warnings], [box, true, ["Your soft_deny list has no \"$defaults\", so it replaces the built-in soft_deny entries (force push, curl | bash, production deploys and the rest)."]]);
   assert.match(R.prefsChange({}, { autoMode: "{" }).error, /^The auto mode rules are not valid JSON/);
   assert.equal(R.prefsChange({}, { denyInstead: "yes" }).error, "Refusing instead of asking is on or off.");
   assert.deepEqual(R.machineAutoMode({ autoMode: box }), { soft_deny: ["Never change the billing tables"] });
@@ -158,6 +158,6 @@ test("CD386e on a real machine: a working folder of the owner's is one of the ch
     let st; for (let i = 0; i < 200; i++) { st = await (await fetch(base + "/state?project=wf-t1&since=0")).json(); if (st.result) break; await new Promise((ok) => setTimeout(ok, 50)); }
     assert.equal(st.events.find((e) => e.type === "result" && e.id === "c2").output, shared, "the cd carried over");
     // (In the chat's context, told in the conversation since fix round 4: context-cache.test.mjs.)
-    assert.match(seen[0].messages.filter((m) => m.ctx).map((m) => m.content).join("\n"), new RegExp("THE OWNER'S ADDITIONAL WORKING DIRECTORIES \\(Claude Code's additionalDirectories\\): " + shared.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\."));
+    assert.match(seen[0].messages.filter((m) => m.ctx).map((m) => m.content).join("\n"), new RegExp("THE OWNER'S ADDITIONAL WORKING DIRECTORIES: " + shared.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\."));
   } finally { srv.close(); }
 });

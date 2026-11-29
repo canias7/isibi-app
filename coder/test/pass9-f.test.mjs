@@ -83,8 +83,8 @@ test("CD500 a saved key that is never sent says why and what to do (Claude Code:
   assert.match(SEC.notSentWhy([k(["github.com"])], 0), /^GitHub never gets a saved key: Coder reaches GitHub with your GitHub sign-in/);
   assert.match(SEC.notSentWhy([k(["api.github.com", "github.com"])], 0), /^GitHub never gets/);
   assert.match(SEC.notSentWhy([k(["registry.npmjs.org", "pypi.org"])], 0), /^Public package registries never get a saved key \(registry\.npmjs\.org, pypi\.org\)\. For a private registry, save the key for that registry's own site\.$/);
-  assert.equal(SEC.notSentWhy([k(["api.anthropic.com"])], 0), "The Anthropic API never gets a saved key (api.anthropic.com).", "no registry tip for it");
-  assert.match(SEC.notSentWhy([k(["api.anthropic.com", "jsr.io"])], 0), /^The Anthropic API and the public package registries never get a saved key \(api\.anthropic\.com, jsr\.io\)\. For a private registry/);
+  assert.equal(SEC.notSentWhy([k(["api.anthropic.com"])], 0), "The model API never gets a saved key (api.anthropic.com).", "no registry tip for it");
+  assert.match(SEC.notSentWhy([k(["api.anthropic.com", "jsr.io"])], 0), /^The model API and the public package registries never get a saved key \(api\.anthropic\.com, jsr\.io\)\. For a private registry/);
   // The same site as a key saved before it: only the first is sent (Coder's proxy and server take the first that names a site).
   const two = [k(["api.example.com"]), k(["api.example.com"])];
   assert.equal(SEC.notSentWhy(two, 0), "", "the first is sent");

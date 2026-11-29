@@ -85,7 +85,7 @@ test("AQ1 what Grok is told: Claude Code's AskUserQuestion description and input
   // Gloopy's own, unchanged: its card ends the turn.
   const G = await import("../container/gloopy-agent.mjs");
   const g = G.GLOOPY_TOOLS.find((t) => t.function.name === "ask_user").function;
-  assert.match(g.description, /^Ask the owner 1 to 4 questions at once, like Claude Code's[\s\S]*Your turn ends there; their answers come back as the next message\./);
+  assert.match(g.description, /^Ask the owner 1 to 4 questions at once, when you truly[\s\S]*Your turn ends there; their answers come back as the next message\./);
   assert.deepEqual(Object.keys(g.parameters.properties.questions.items.properties), ["question", "header", "options", "multi_select"]);
   // The machine's copy holds the new module.
   const copy = readFileSync(HERE("container/Dockerfile"), "utf8").split("\n").find((l) => /^COPY package\.json /.test(l));

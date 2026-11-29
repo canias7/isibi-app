@@ -150,7 +150,7 @@ test("CD167 on the Worker: a long chat's older jobs are summarized before the ne
   const sent = c.machine.calls.find((x) => x.path === "/turn").body.messages;
   assert.ok(K.isSummary(sent[0]) && sent[0].content.endsWith("THE SUMMARY"));
   assert.deepEqual(sent.slice(1).map((m) => m.content.slice(0, 6)), ["ask 6", "answer", "ask 7", "answer", "ask 8", "answer"]);
-  assert.match(c.read("events.json").slice(-1)[0].text, /^Compacted: the earlier part of this chat is now a summary for Coder, to make room \(like Claude Code's auto-compact\)\. The chat still shows it all\.$/);
+  assert.match(c.read("events.json").slice(-1)[0].text, /^Compacted: the earlier part of this chat is now a summary for Coder, to make room\. The chat still shows it all\.$/);
   assert.equal(c.read("events.json").length, 17, "every message still in the chat, and the note");
   assert.deepEqual(c.read("meta.json").marks.map((m) => [m.turn, m.msg]), [[6, 1], [7, 3], [8, 5], [9, 7]], "Rewind's points moved with it; the summarized ones are gone");
 

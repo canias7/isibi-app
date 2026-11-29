@@ -151,7 +151,7 @@ export function autoModeSetting(text) {
   let v;
   try { v = JSON.parse(t); } catch (e) { return { ok: false, error: "The auto mode rules are not valid JSON: " + String((e && e.message) || e).slice(0, 200) }; }
   if (v && typeof v === "object" && !Array.isArray(v) && v.autoMode && typeof v.autoMode === "object") v = v.autoMode;
-  if (!v || typeof v !== "object" || Array.isArray(v)) return { ok: false, error: "The auto mode rules must be a JSON object, as Claude Code's autoMode: { \"environment\": [ \"$defaults\", … ], \"soft_deny\": [ … ] }." };
+  if (!v || typeof v !== "object" || Array.isArray(v)) return { ok: false, error: "The auto mode rules must be a JSON object, as autoMode: { \"environment\": [ \"$defaults\", … ], \"soft_deny\": [ … ] }." };
   const value = {}, warnings = [];
   for (const [k, x] of Object.entries(v)) {
     if (k === "classifyAllShell") { if (typeof x !== "boolean") return { ok: false, error: "classifyAllShell is true or false." }; value.classifyAllShell = x; continue; }
@@ -159,7 +159,7 @@ export function autoModeSetting(text) {
     if (!Array.isArray(x) || x.some((e) => typeof e !== "string")) return { ok: false, error: k + " must be a list of sentences." };
     if (x.length > 200) return { ok: false, error: k + " has more than 200 entries." };
     value[k] = x.map((e) => e.trim()).filter(Boolean);
-    if (!value[k].includes("$defaults")) warnings.push("Your " + k + " list has no \"$defaults\", so it replaces Claude Code's built-in " + k + " entries" + (k === "soft_deny" ? " (force push, curl | bash, production deploys and the rest)" : k === "hard_deny" ? " (the data exfiltration rule)" : "") + ".");
+    if (!value[k].includes("$defaults")) warnings.push("Your " + k + " list has no \"$defaults\", so it replaces the built-in " + k + " entries" + (k === "soft_deny" ? " (force push, curl | bash, production deploys and the rest)" : k === "hard_deny" ? " (the data exfiltration rule)" : "") + ".");
   }
   return { ok: true, value, warnings };
 }

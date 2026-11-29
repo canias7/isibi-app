@@ -299,7 +299,7 @@ test("CD148 the service runs the AI's commands and the setup script in the job's
   assert.match(s, /createApp\(\{ kept: bootKept\(\), gitVia: true, modelVia: true, room: true, sandbox: true, data: process\.env\.CODER_DATA \|\| null, image: process\.env\.CODER_IMAGE_REF \|\| imageId\(\),/);
   // WHAT CODER IS TOLD.
   const { MACHINE_ADMIN, MACHINE_TOOLS } = await import("../container/coder-agent.mjs");
-  assert.match(MACHINE_ADMIN, /You have admin for anything, as on Claude Code's machine: sudo works for every command/);
+  assert.match(MACHINE_ADMIN, /You have admin for anything, sudo works for every command/);
   assert.doesNotMatch(MACHINE_ADMIN, /The master key's jobs/);
   assert.match(MACHINE_TOOLS, /The master key's jobs are yours/, "without the sandbox, as before");
   // THE WRAPPERS: in the sandbox only, admin for anything with no sudo to type.
