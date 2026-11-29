@@ -558,3 +558,35 @@ export function contextUsage({ system = "", tools = [], connectors = [], memory 
   const free = Math.max(0, win - buffer - total);
   return { model: String(model || ""), window: win, used: total, parts: [["System prompt", sys], ["System tools", own], ["MCP tools", mcpAll], ["Memory files", memAll], ["Skills", skills], ["Messages", msgs - results], ["Tool results", results]].map(([name, tokens]) => ({ name, tokens })), free, buffer, autoPct: buffer > 0 ? Math.round(((win - buffer) / win) * 100) : 0, memory: mem.slice(0, 50), connectors: mcp.sort((a, b) => b.tokens - a.tokens).slice(0, 50), ...(limits ? { level: compactLevel(total, limits), warning: contextWarning(total, limits) } : {}) };
 }
+
+/**
+ * THE SKILLS CARRIED PAST A SUMMARY (Claude Code's skills docs: "Claude Code re-attaches the most recent invocation of each
+ * skill after the summary, keeping the first 5,000 tokens of each. Re-attached skills share a combined budget of 25,000
+ * tokens. Claude Code fills this budget starting from the most recently invoked skill"; 2026-11-29). From the summarized
+ * `messages`: each skill's last loaded text (the skill tool's "Launching skill: name", the owner's /name, or one re-attached
+ * at an earlier summary), as notes for right after the summary, the newest last. Tokens at CHARS_PER_TOKEN.
+ */
+export const SKILL_REATTACH_TOKENS = 5_000, SKILL_REATTACH_TOTAL = 25_000;
+export function skillsReattached(messages, { each = SKILL_REATTACH_TOKENS, total = SKILL_REATTACH_TOTAL } = {}) {
+  const last = new Map();
+  for (const m of Array.isArray(messages) ? messages : []) {
+    if (!m || typeof m.content !== "string") continue;
+    let name = "", text = "";
+    if (typeof m.skillLoad === "string") { name = m.skillLoad; text = typeof m.skillText === "string" ? m.skillText : m.content.slice(m.content.indexOf(":)\n") + 3); }
+    else if (m.role === "tool") { const x = /^Launching skill: ([^\n]{1,200})\n\n([\s\S]+)$/.exec(m.content); if (x) { name = x[1]; text = x[2]; } }
+    else if (m.role === "user") { const x = /^<command-name>\/([^<\n]{1,200})<\/command-name>\n([\s\S]+)$/.exec(m.content); if (x && !x[2].startsWith("(Note from Coder's app")) { name = x[1]; text = x[2]; } }
+    if (!name) continue;
+    last.delete(name);
+    last.set(name, text);
+  }
+  const out = [];
+  let left = total * CHARS_PER_TOKEN;
+  for (const [name, text] of [...last.entries()].reverse()) {
+    if (left <= 0) break;
+    const kept = text.slice(0, Math.min(each * CHARS_PER_TOKEN, left));
+    left -= kept.length;
+    const whole = kept === text;
+    out.unshift({ role: "user", appNote: true, skillLoad: name, ...(whole ? { skillText: text } : {}), content: "(Note from Coder's app, not the owner: the skill " + name + " was invoked earlier in this chat; its instructions, as last loaded" + (whole ? "" : ", their first " + each.toLocaleString("en-US") + " tokens") + ":)\n" + kept });
+  }
+  return out;
+}

@@ -16,8 +16,17 @@ import { join } from "node:path";
 import { frontmatterOf, frontmatterHooks } from "./coder-yaml.mjs";
 import { globAny } from "./coder-globs.mjs";
 
-export const SKILLS_MAX = 100;
-export const SKILL_TEXT_MAX = 20_000;
+// (SKILL TOOL GAPS, 2026-11-29, Claude Code's skills docs: "The listing always contains every skill name"; the docs cap
+// neither how many skills load nor how long a SKILL.md is ("Keep SKILL.md under 500 lines" is advice). Coder's own safety caps,
+// so one repository can't fill the machine's memory or one request: 1,000 skills, and a file of 256 KB, read whole, never cut.)
+export const SKILLS_MAX = 1000;
+export const SKILL_FILE_MAX = 256 * 1024;
+export const SKILL_TEXT_MAX = SKILL_FILE_MAX;
+/** Claude Code: the listing's "budget scales at 1% of the model's context window" (in characters, at 4 per token). */
+export const LISTING_SHARE = 0.01;
+/** Claude Code's reserved namespace for skills synced from claude.ai (Coder's saved skills). */
+export const SYNCED_NS = "anthropic-skills";
+const reservedName = (n) => { const t = String(n || "").trim().toLowerCase(); return t === SYNCED_NS || t.startsWith(SYNCED_NS + ":"); };
 /** Claude Code: "the combined description and when_to_use text is truncated at 1,536 characters in the skill listing". */
 export const SKILL_DESC_MAX = 1536;
 /** Claude Code's substitution of a !`cmd` when skill shell execution is off. */
@@ -66,9 +75,11 @@ const str = (v) => (v === null || v === undefined || typeof v === "object" ? "" 
  * fork, agent, background, paths, shell, body, dir, model, user, hooks?, asks? } or null. `command`: a .claude/commands file,
  * which takes every field "except name and paths".
  */
-export function skillFrom(text, fallbackName, dir, { command = false } = {}) {
+export function skillFrom(text, fallbackName, dir, { command = false, plugin = false } = {}) {
   const { meta, body } = frontMatter(text);
   const own = command ? "" : str(meta.name);
+  // (Claude Code: outside a plugin, "a frontmatter `name`" of anthropic-skills or inside its namespace "doesn't load".)
+  if (!plugin && reservedName(own)) return null;
   const name = NAME_RE.test(own) ? own : fallbackName;
   if (!/^[A-Za-z0-9][\w./:-]{0,200}$/.test(String(name || ""))) return null;
   // (No description: Claude Code "uses the first non-empty line of the markdown content".)
@@ -86,6 +97,8 @@ export function skillFrom(text, fallbackName, dir, { command = false } = {}) {
     paths: command ? [] : listOf(meta.paths, { spaces: false }).slice(0, 100), shell: str(meta.shell).toLowerCase() === "powershell" ? "powershell" : "bash",
     body: body.slice(0, SKILL_TEXT_MAX), dir, model: !boolOf(meta["disable-model-invocation"], false), user: boolOf(meta["user-invocable"], true),
   };
+  // (Claude Code: when `name` sets another command, "The directory name also invokes the skill".)
+  if (!command && !plugin && fallbackName && String(fallbackName).toLowerCase() !== String(name).toLowerCase() && NAME_RE.test(String(fallbackName))) sk.aliases = [String(fallbackName)];
   const hooks = skillHooksField(text);
   if (hooks) sk.hooks = hooks;
   const asks = skillAsks(meta);
@@ -97,14 +110,14 @@ export function skillFrom(text, fallbackName, dir, { command = false } = {}) {
 function skillHooksField(text) { try { return frontmatterHooks(text); } catch { return null; } }
 
 const list = (d) => { try { return readdirSync(d).sort(); } catch { return []; } };
-const textOf = (f) => { try { const st = statSync(f); return st.isFile() && st.size <= 256 * 1024 ? readFileSync(f, "utf8") : null; } catch { return null; } };
+const textOf = (f) => { try { const st = statSync(f); return st.isFile() && st.size <= SKILL_FILE_MAX ? readFileSync(f, "utf8") : null; } catch { return null; } };
 const isDir = (f) => { try { return statSync(f).isDirectory(); } catch { return false; } };
 
 /** The skills in one `.claude` folder's skills/ (and commands/, unless `commands` is false). */
 function skillsIn(claudeDir, { commands = true } = {}) {
   const out = [];
   const sk = join(claudeDir, "skills");
-  for (const d of list(sk)) { if (/^(synced|anthropic-skills.*)$/i.test(d)) continue; const t = textOf(join(sk, d, "SKILL.md")); if (t !== null) { const s = skillFrom(t, d, join(sk, d)); if (s) out.push(s); } }
+  for (const d of list(sk)) { if (/^synced$/i.test(d) || reservedName(d)) continue; const t = textOf(join(sk, d, "SKILL.md")); if (t !== null) { const s = skillFrom(t, d, join(sk, d)); if (s) out.push(s); } }
   if (!commands) return out;
   // (Claude Code: "File in a subdirectory of .claude/commands/: Subdirectory path relative to commands/ with each / replaced by
   // :, then the file name without extension".)
@@ -116,6 +129,8 @@ function skillsIn(claudeDir, { commands = true } = {}) {
       const t = textOf(full);
       const base = f.replace(/\.md$/i, "");
       if (t === null || !NAME_RE.test(base) || prefix.split(":").some((p) => p && !NAME_RE.test(p))) continue;
+      // (Claude Code: "a file or subfolder in .claude/commands/" named anthropic-skills doesn't load.)
+      if (reservedName(prefix + base)) continue;
       const s = skillFrom(t, prefix + base, dir, { command: true });
       if (s) { s.command = true; out.push(s); }
     }
@@ -197,12 +212,21 @@ const esc = (t) => String(t).replace(/</g, "&lt;").replace(/>/g, "&gt;");
  * What Coder is told of the skills it may load: Claude Code's listing, each skill's name and description (with when_to_use,
  * capped at 1,536 characters). A skill with `paths` is listed once a file it covers was touched (`active`).
  */
-export function skillsListing(skills) {
+export function skillsListing(skills, { budget = Infinity } = {}) {
   const mine = (Array.isArray(skills) ? skills : []).filter((s) => s && s.model && (!(Array.isArray(s.paths) && s.paths.length) || s.active));
   if (!mine.length) return "";
   const text = (s) => esc((s.description + (s.whenToUse ? " " + s.whenToUse : "")).slice(0, SKILL_DESC_MAX));
   const qualified = mine.some((s) => s.nested && s.name.includes(":"));
-  return "The following skills are available for use with the skill tool:\n\n" + mine.map((s) => "- " + s.name + ": " + text(s)).join("\n")
+  // (Claude Code: "The listing always contains every skill name, but if you have many skills, Claude Code drops some
+  // descriptions to fit the listing's character budget", "starting with the skills you invoke least": `uses`, and on a tie
+  // the later-listed first.)
+  const lines = mine.map((s) => "- " + s.name + ": " + text(s));
+  let size = lines.reduce((n, l) => n + l.length + 1, 0);
+  if (size > budget) {
+    const order = mine.map((_, i) => i).sort((a, b) => (Number(mine[a].uses) || 0) - (Number(mine[b].uses) || 0) || b - a);
+    for (const i of order) { if (size <= budget) break; const bare = "- " + mine[i].name; size -= lines[i].length - bare.length; lines[i] = bare; }
+  }
+  return "The following skills are available for use with the skill tool:\n\n" + lines.join("\n")
     + (qualified ? "\n\nWhen skills share a name, invoke the one whose directory holds the files you're working on (dir:name)." : "");
 }
 
@@ -239,10 +263,17 @@ function substitute(text, args, argv, names, state) {
     return bs + val;
   });
 }
-/** ${CLAUDE_SKILL_DIR}, ${CLAUDE_SESSION_ID}, ${CLAUDE_EFFORT} and ${CLAUDE_PROJECT_DIR} (not touched by a backslash). */
+/** The listing's budget in characters for a context window of `tokens` (Claude Code's 1%, at 4 characters per token). */
+export const listingBudget = (tokens) => (Number(tokens) > 0 ? Math.floor(Number(tokens) * 4 * LISTING_SHARE) : Infinity);
+
+/**
+ * ${CLAUDE_SKILL_DIR}, ${CLAUDE_SESSION_ID}, ${CLAUDE_EFFORT} and ${CLAUDE_PROJECT_DIR} (not touched by a backslash); in a plugin
+ * skill also ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_PLUGIN_DATA} (Claude Code: "Substituted only in plugin skills": `pluginRoot` and
+ * `pluginData` are given only for one).
+ */
 export function claudeVars(text, vars = {}) {
-  const v = { CLAUDE_SKILL_DIR: vars.skillDir, CLAUDE_SESSION_ID: vars.sessionId, CLAUDE_EFFORT: vars.effort, CLAUDE_PROJECT_DIR: vars.projectDir };
-  return String(text).replace(/\$\{(CLAUDE_SKILL_DIR|CLAUDE_SESSION_ID|CLAUDE_EFFORT|CLAUDE_PROJECT_DIR)\}/g, (all, k) => (v[k] === undefined || v[k] === null ? all : String(v[k])));
+  const v = { CLAUDE_SKILL_DIR: vars.skillDir, CLAUDE_SESSION_ID: vars.sessionId, CLAUDE_EFFORT: vars.effort, CLAUDE_PROJECT_DIR: vars.projectDir, CLAUDE_PLUGIN_ROOT: vars.pluginRoot, CLAUDE_PLUGIN_DATA: vars.pluginData };
+  return String(text).replace(/\$\{(CLAUDE_SKILL_DIR|CLAUDE_SESSION_ID|CLAUDE_EFFORT|CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_ROOT|CLAUDE_PLUGIN_DATA)\}/g, (all, k) => (v[k] === undefined || v[k] === null ? all : String(v[k])));
 }
 
 /**
@@ -320,12 +351,57 @@ export function exitOk(cmd, code) {
   return /^(?:grep|egrep|fgrep|rg|ag|diff|cmp|comm|test|\[|find|git\s+(?:diff|grep))\b/.test(first);
 }
 
-/** The owner's "/name args" when name is a skill they may run: { skill, args } or null. */
+/** The skill called `name`: by its own name first, then by another it answers to (its folder's, a saved one's full name). */
+export function skillNamed(skills, name, ok = () => true) {
+  const n = String(name || "").toLowerCase();
+  const list = (Array.isArray(skills) ? skills : []).filter((s) => s && typeof s.name === "string" && ok(s));
+  return list.find((s) => s.name.toLowerCase() === n) || list.find((s) => Array.isArray(s.aliases) && s.aliases.some((a) => String(a).toLowerCase() === n)) || null;
+}
+/** Claude Code: "Claude Code expands the first skill plus up to five more stacked after it." */
+export const STACK_MORE_MAX = 5;
+const SLASH_RE = /^\/([A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*)(?:\s+([\s\S]*))?$/;
+/**
+ * The owner's "/name args" when name is a skill they may run: { skill, args, more } or null. Stacked skills (Claude Code:
+ * "typing /write-tests /fix-issue 123 loads both skills and passes the trailing text 123 as $ARGUMENTS to each of them"):
+ * `more`, up to five, ending at the first token that isn't an inline user-invocable skill (a forked one ends it, and stays
+ * in the arguments).
+ */
 export function slashSkill(text, skills) {
-  const m = /^\/([A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*)(?:\s+([\s\S]*))?$/.exec(String(text || "").trim());
+  const m = SLASH_RE.exec(String(text || "").trim());
   if (!m) return null;
-  const skill = (Array.isArray(skills) ? skills : []).find((s) => s && s.user && s.name.toLowerCase() === m[1].toLowerCase());
-  return skill ? { skill, args: String(m[2] || "").trim() } : null;
+  const mayRun = (s) => !!s.user;
+  const skill = skillNamed(skills, m[1], mayRun);
+  if (!skill) return null;
+  let rest = String(m[2] || "").trim();
+  const more = [];
+  while (!skill.fork && more.length < STACK_MORE_MAX) {
+    const n = SLASH_RE.exec(rest);
+    const next = n ? skillNamed(skills, n[1], mayRun) : null;
+    if (!next || next.fork || next === skill || more.includes(next)) break;
+    more.push(next);
+    rest = String(n[2] || "").trim();
+  }
+  return { skill, args: rest, more };
+}
+/**
+ * The skills the owner's message names as a separate word, "/name" with no punctuation attached (Claude Code: after plain
+ * text, "The name counts as your permission for that message"): their names, lowercased.
+ */
+export function skillsMentioned(text, skills) {
+  const out = new Set();
+  const re = /(^|\s)\/([A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*)(?=\s|$)/g;
+  const t = String(text || "");
+  let x;
+  while ((x = re.exec(t))) { const sk = skillNamed(skills, x[2]); if (sk) out.add(sk.name.toLowerCase()); }
+  return out;
+}
+
+/** Claude Code: a re-invoked skill whose rendered content is the same as the copy in context gets "a short note". */
+export const alreadyLoaded = (name) => "The skill " + name + " is already loaded: its instructions, exactly as they would load now, are earlier in this conversation. Follow them from there.";
+/** Whether `convo` already holds this skill's text exactly as just rendered (from the skill tool, a /name, or re-attached). */
+export function skillInContext(convo, name, text) {
+  const n = String(name), t = String(text);
+  return (Array.isArray(convo) ? convo : []).some((m) => m && typeof m.content === "string" && (m.content === "Launching skill: " + n + "\n\n" + t || m.content === "<command-name>/" + n + "</command-name>\n" + t || (m.skillLoad === n && m.skillText === t)));
 }
 
 /**

@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { CC_TOOL } from "./coder-hooks.mjs";
 
 import { PLUGIN_TOOL_NAMES, PLUGIN_DEFERRED, PLUGIN_CC_NAMES, PLUGIN_HINTS } from "./coder-plugin-names.mjs";
-import { frontMatter, skillAsks, skillFrom } from "./coder-skills.mjs";
+import { frontMatter, skillAsks, skillFrom, SKILLS_MAX, SKILL_TEXT_MAX, SYNCED_NS } from "./coder-skills.mjs";
 const frontMatterOf = (t) => frontMatter(String(t || "")).meta;
 export { PLUGIN_TOOL_NAMES, PLUGIN_DEFERRED, PLUGIN_CC_NAMES, PLUGIN_HINTS };
 Object.assign(CC_TOOL, PLUGIN_CC_NAMES);
@@ -92,10 +92,19 @@ export function readGuide(root) {
  */
 export function withOwnerSkills(repo, owner) {
   const out = Array.isArray(repo) ? repo.slice() : [];
-  const seen = new Set(out.map((s) => String(s.name).toLowerCase()));
-  for (const s of Array.isArray(owner) ? owner.slice(0, 100) : []) {
-    if (!s || typeof s.name !== "string" || typeof s.body !== "string" || !/^[a-z0-9][\w:-]{0,128}$/i.test(s.name) || seen.has(s.name.toLowerCase())) continue;
-    seen.add(s.name.toLowerCase());
+  const seen = new Set(out.flatMap((s) => [String(s.name).toLowerCase(), ...(Array.isArray(s.aliases) ? s.aliases.map((a) => String(a).toLowerCase()) : [])]));
+  for (const s of Array.isArray(owner) ? owner.slice(0, SKILLS_MAX) : []) {
+    if (!s || typeof s.name !== "string" || typeof s.body !== "string" || !/^[a-z0-9][\w:-]{0,128}$/i.test(s.name)) continue;
+    // (A SAVED SKILL is Coder's claude.ai synced skill: Claude Code's "You can invoke a synced skill by its short name, /<name>,
+    // or by its full name, /anthropic-skills:<name>. When another command uses the short name, /<name> runs the other
+    // command, and the synced skill runs only as /anthropic-skills:<name>". 2026-11-29.)
+    const saved = String(s.source || "saved") === "saved" && !s.plugin;
+    const full = SYNCED_NS + ":" + s.name;
+    const clash = seen.has(s.name.toLowerCase());
+    if (clash && (!saved || seen.has(full.toLowerCase()))) continue;
+    const name = clash ? full : s.name;
+    seen.add(name.toLowerCase());
+    if (saved && !clash) seen.add(full.toLowerCase());
     // (A saved or plugin skill that sets hooks asks before it loads, as a repository's does: its `asks`, or its own frontmatter
     // when its text kept it. The spreadsheet's row 326, 2026-11-24. Since 2026-11-28, as Claude Code's: allowed-tools and
     // disallowed-tools don't ask, and the rest of its frontmatter (arguments, allowed-tools, context: fork …) is read too.)
@@ -103,11 +112,19 @@ export function withOwnerSkills(repo, owner) {
     // (A marketplace plugin's skill has its folder on the machine, with the files beside its SKILL.md: coder-pluginfiles.mjs.)
     const dir = typeof s.dir === "string" && /^\/opt\/coder-plugins\/cache\/[^\0]{1,400}$/.test(s.dir) && !s.dir.includes("/../") ? s.dir : "(" + String(s.source || "saved").slice(0, 80) + ": no folder)";
     let fields = null;
-    try { fields = skillFrom(s.body, s.name, dir); } catch { fields = null; }
-    const { asks: _a, hooks: _h, name: _n, description: _d, dir: _dir, model: _m, user: _u, ...rest } = fields || {};
-    out.push({ ...rest, name: s.name, description: String(s.description || "").replace(/\s+/g, " ").slice(0, 1536), body: s.body.slice(0, 20_000), dir, model: true, user: true, source: String(s.source || "saved").slice(0, 80), ...(asks ? { asks } : {}) });
+    try { fields = skillFrom(s.body, s.name, dir, { plugin: true }); } catch { fields = null; }
+    // (Since 2026-11-29, as a repository's skill: disable-model-invocation and user-invocable are honored, and its frontmatter
+    // hooks register when it is invoked (still asking first, as above).)
+    const { asks: _a, name: _n, description: _d, dir: _dir, aliases: _al, ...rest } = fields || { model: true, user: true };
+    // (A plugin's skill: its ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_PLUGIN_DATA}, Claude Code's ~/.claude/plugins/data/<id>/ as
+    // Coder's /opt/coder-plugins/data/<id>/ (coder-pluginfiles.mjs). From the Worker, else from the skill's folder.)
+    const okP = (p) => typeof p === "string" && /^\/opt\/coder-plugins\/[^\0]{1,400}$/.test(p) && !p.includes("/../");
+    const rootM = /^(\/opt\/coder-plugins\/cache\/[^/]+\/[^/]+\/[^/]+)/.exec(dir);
+    const pluginRoot = s.plugin ? (okP(s.root) ? s.root : rootM ? rootM[1] : "") : "";
+    const pluginData = s.plugin ? (okP(s.data) ? s.data : "/opt/coder-plugins/data/" + String(s.plugin).replace(/[^A-Za-z0-9_-]/g, "-")) : "";
+    out.push({ ...rest, name, description: String(s.description || "").replace(/\s+/g, " ").slice(0, 1536), body: s.body.slice(0, SKILL_TEXT_MAX), dir, source: String(s.source || "saved").slice(0, 80), ...(saved ? { owner: true } : {}), ...(saved && !clash ? { aliases: [full] } : {}), ...(s.plugin ? { plugin: String(s.plugin).slice(0, 130), ...(pluginRoot ? { pluginRoot } : {}), pluginData } : {}), ...(asks ? { asks } : {}) });
   }
-  return out.slice(0, 100);
+  return out.slice(0, SKILLS_MAX);
 }
 
 const line = (p) => "- " + p.name + (p.installed ? " (installed)" : "") + ": " + p.description + " Contains: " + p.contents + ".";

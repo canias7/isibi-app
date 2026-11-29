@@ -476,7 +476,7 @@ export async function ownerSkills(bucket, uid, { off = false } = {}) {
       if (!c) continue;
       const name = nsOf(p) + ":" + c.name;
       if (out.some((x) => x.name.toLowerCase() === name.toLowerCase())) continue;
-      out.push({ name, description: c.description, body: c.body, ...(c.asks ? { asks: c.asks } : {}), source: "plugin " + nsOf(p), plugin: pluginId(p), ...(p.marketplace && s.dir ? { dir: pluginRootOf(p.marketplace, p.name, p.version || "unknown") + "/" + s.dir } : {}) });
+      out.push({ name, description: c.description, body: c.body, ...(c.asks ? { asks: c.asks } : {}), source: "plugin " + nsOf(p), plugin: pluginId(p), ...(p.marketplace ? { root: pluginRootOf(p.marketplace, p.name, p.version || "unknown"), data: pluginDataOf(pluginId(p)) } : {}), ...(p.marketplace && s.dir ? { dir: pluginRootOf(p.marketplace, p.name, p.version || "unknown") + "/" + s.dir } : {}) });
     }
   }
   return out.slice(0, SAVED_SKILLS_MAX * 2);
