@@ -16,6 +16,56 @@
     t.title = on ? 'Gloopy agent · needs you' : 'Gloopy agent';
     t.setAttribute('aria-label', t.title);
   }
+  // EACH SIDEBAR PANEL ITS OWN PAGE (the owner, 2026-11-29): Tools, Permission rules, Settings, Connectors, Notifications,
+  // Plugins, Skills, Projects and the other lists open as a full page in the main area, where the chat is, the sidebar still
+  // showing; one page at a time, each with its title, "Back to chat", and its own address (gofarther.dev/tools,
+  // /permissions, /plugins/skills…; the owner, 2026-11-29: real addresses, not #), so back, forward and reload keep it. The
+  // Worker serves the app's page at these paths (src/coder-page.mjs APP_PATHS). The quick in-chat menus (mode, model, effort, this chat's connectors, environment) stay pop-ups.
+  const PAGE = (typeof window !== 'undefined' && window.CoderPage) || (function () {
+    const P = { cur: null };
+    const PATHS = { tools: '/tools', permissions: '/permissions', settings: '/settings', notifications: '/notifications', projects: '/projects', repositories: '/repositories',
+      plugins: '/plugins' };
+    // (Plugins' own parts under it: /plugins/skills, /plugins/connectors…)
+    ['skills', 'connectors', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
+    const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
+    const pathOf = (h) => (gl() ? '/gloopy' : '') + (PATHS[h] || '/' + h);
+    const setHash = (h) => {
+      const base = gl() ? '/gloopy' : '/';
+      const want = h ? pathOf(h) : base;
+      if (location.pathname === want) return;
+      try { if (h) history.pushState(null, '', want + location.search); else history.pushState(null, '', base + location.search); } catch (e) {}
+    };
+    const host = () => Array.from(document.querySelectorAll('.gf-app')).find((x) => !x.hidden) || document.body;
+    P.close = (keepHash) => {
+      const c = P.cur; if (!c) return; P.cur = null; c.obs.disconnect();
+      try { c.close(); } catch (e) {}
+      if (c.wrap.isConnected) c.wrap.remove();
+      c.page.remove(); if (!keepHash) setHash('');
+    };
+    P.mount = (wrap, hash, close) => {
+      P.close(true);
+      const page = document.createElement('div'); page.className = 'cd-page'; page.dataset.page = hash;
+      page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Back to chat</button></div>';
+      wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
+      const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
+      const where = host(); page.append(wrap); where.append(page);
+      const cur = { wrap, page, hash, where, close: close || (() => wrap.remove()) };
+      cur.obs = new MutationObserver(() => { if (!wrap.isConnected && P.cur === cur) { P.cur = null; cur.obs.disconnect(); page.remove(); setHash(''); } });
+      cur.obs.observe(page, { childList: true });
+      P.cur = cur;
+      page.querySelector('.cd-page-back').onclick = () => P.close();
+      setHash(hash);
+    };
+    P.setHash = setHash;
+    P.paths = PATHS;
+    // (The page the address names, as its key: /plugins/skills → skills, /gloopy/settings → settings; '' for a chat.)
+    P.hash = () => { const p = location.pathname.replace(/^\/gloopy(?=\/|$)/, '').replace(/\/+$/, '') || '/'; const k = Object.keys(PATHS).find((x) => PATHS[x] === p); return k || ''; };
+    if (typeof window !== 'undefined') {
+      window.CoderPage = P;
+      window.addEventListener('popstate', () => { const h = P.hash(); if (!h) P.close(true); else if (!P.cur || P.cur.hash !== h) window.dispatchEvent(new CustomEvent('gf:route', { detail: h })); });
+    }
+    return P;
+  })();
   function makeView(KIND) {
   const GLOOPY = KIND === 'gloopy';
   const API = '/api/coder';
@@ -342,6 +392,7 @@
   const desktopRouteKick = () => { if (DESKTOP_ROUTE) DESKTOP_ROUTE.kick().catch(() => {}); };
 
   async function showPicker(mode) {
+    if (PAGE.cur) PAGE.close(); if (mode === 'repos') PAGE.setHash('repositories'); else if (PAGE.hash() === 'repositories') PAGE.setHash('');
     stopPoll(); S.pickMode = mode || 'new'; S.phase = 'pick'; S.repos = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
     const r = await call('/github/repos');
     if (r.data && r.data.connect) { S.phase = 'connect'; return draw(); }
@@ -512,7 +563,7 @@
     const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, ...((r.data && r.data.prefs) || {}) };
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Settings');
-    wrap.append(box); document.body.append(wrap);
+    wrap.append(box); PAGE.mount(wrap, 'settings', () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
@@ -622,7 +673,7 @@
     const ghOn = () => !!(S.github && S.github.connected && gh.rows.length);
     const GH_NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
     const page = document.createElement('div'); page.className = 'cx'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true'); page.setAttribute('aria-label', 'Connectors');
-    document.body.append(page);
+    PAGE.mount(page, 'connectors', () => close());
     const close = () => { document.removeEventListener('keydown', key); page.remove(); };
     const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.cd-sure')) { if (st.open) { st.open = ''; paint(); } else close(); } };
     document.addEventListener('keydown', key);
@@ -887,7 +938,7 @@
     let sub = await deviceSub();
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-notify'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Notifications');
-    wrap.append(box); document.body.append(wrap);
+    wrap.append(box); PAGE.mount(wrap, 'notifications', () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
@@ -997,7 +1048,7 @@
     };
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-gset-wrap';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-gset'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Gloopy’s settings');
-    wrap.append(box); document.body.append(wrap);
+    wrap.append(box); if (window.CoderPage) window.CoderPage.mount(wrap, 'settings', () => close()); else document.body.append(wrap);
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape' && !st.edit) close(); };
     document.addEventListener('keydown', key);
@@ -1922,6 +1973,7 @@
   async function openProject(id) {
     stopPoll();
     keepDraft(S, id);
+    if (PAGE.cur) PAGE.close(); else if (!GLOOPY && S.phase === 'pick' && PAGE.hash() === 'repositories') PAGE.setHash('');
     S.opening = id;
     stopBgWatch(); stopBgOut(); S.bgOut = null; S.bgUntold = 0;
     S.phase = 'chat'; S.project = null; S.events = []; S.next = 0; S.showEarlier = false; S.error = (S.sendFailed && S.sendFailed[id]) || ''; if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
@@ -4196,7 +4248,7 @@
       (items === null ? '<p class="gf-none">' + esc(noChat) + '</p>' : !items.length ? '<p class="gf-none">' + esc(empty) + '</p>' :
         '<ul class="gf-sidelist-ul" style="list-style:none;margin:8px 0;padding:0;max-height:50vh;overflow:auto">' + items.map(([a, b]) => '<li style="display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid #eee9e1"><b>' + esc(a) + '</b><small style="color:#6b665e">' + esc(b) + '</small></li>').join('') + '</ul>') +
       '<div class="cd-sure-row"><button type="button" class="cd-notify-done">Done</button></div>';
-    wrap.append(box); document.body.append(wrap);
+    wrap.append(box); PAGE.mount(wrap, String(title).toLowerCase(), () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
@@ -5476,7 +5528,7 @@
     const NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-tools-modal';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-tools'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Tools');
-    wrap.append(box); (document.getElementById('gfApp') || document.body).append(wrap);
+    wrap.append(box); PAGE.mount(wrap, 'tools', () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') { const open = box.querySelector('.cd-ti.show'); if (open) open.classList.remove('show'); else close(); } };
     document.addEventListener('keydown', key);
@@ -5543,7 +5595,7 @@
     if (r.status === 200 && r.data && r.data.rules) { rules = r.data.rules; notices = r.data.notices || {}; } else err = (r.data && r.data.error) || 'The rules could not be loaded.';
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-rules'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Permission rules');
-    wrap.append(box); document.body.append(wrap);
+    wrap.append(box); PAGE.mount(wrap, 'permissions', () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
@@ -5880,7 +5932,10 @@
     // (A plan being edited on its card keeps its cursor and scroll through the redraws too. 2026-11-14.)
     const planAt = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.planText ? { pid: document.activeElement.dataset.planText, a: document.activeElement.selectionStart, b: document.activeElement.selectionEnd, d: document.activeElement.selectionDirection, top: document.activeElement.scrollTop } : null;
     const rp = RPANEL && S.phase === 'chat' && !GLOOPY && S.project && rpOpen() ? rpanelHTML() : '';
+    const pageFocus = PAGE.cur && PAGE.cur.page.contains(document.activeElement) ? document.activeElement : null, pageTop = PAGE.cur ? PAGE.cur.page.scrollTop : 0;
     root.innerHTML = '<div class="cd' + (rp ? ' rp-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>';
+    // (An open page stays over the chat when the chat is drawn again under it.)
+    if (PAGE.cur && PAGE.cur.where === root && !PAGE.cur.page.isConnected) { root.append(PAGE.cur.page); PAGE.cur.page.scrollTop = pageTop; if (pageFocus) try { pageFocus.focus({ preventScroll: true }); } catch (e) {} }
     if (!GLOOPY && !S.metaTimer) S.metaTimer = setInterval(metaTick, 1000);
     drawSide();
     wire(root);
@@ -6732,6 +6787,20 @@
     if (form) form.addEventListener('submit', (e) => { e.preventDefault(); send(input && input.value); });
   }
 
+  // (Each page by its address: the sidebar's pages, opened again on reload and on back or forward.)
+  function routeTo(h) {
+    if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
+    const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
+      tools: showTools, permissions: () => showRules(), settings: showSettings, connectors: () => showConnectors(), notifications: showNotifications,
+      hooks: showHooks, commands: showCommands, helpers: showHelpers, repositories: () => showPicker('repos'),
+      skills: () => { const sk = S.project ? skillsSlash().map(([c, d]) => [c, d]) : null; if (window.CoderPluginsUI) window.CoderPluginsUI.skillsPanel(sk); },
+      plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.pluginsPanel(); },
+      projects: () => { if (window.CoderProjectsUI) window.CoderProjectsUI.projectsPanel(); },
+    };
+    if (!R[h]) return false;
+    R[h]();
+    return true;
+  }
   // ── THE HOOK chat.js CALLS ────────────────────────────────────────────────
   const view = {
     mount(el, side) {
@@ -6784,7 +6853,13 @@
       }
       // THE LANDING PAGE'S ASK, waiting in the box when Coder first shows after sign-in (sign-in does not reload the page).
       if (first && !GLOOPY) { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); if (a && !S.draft) S.draft = a.slice(0, 4000); } catch (e) {} }
-      if (first) return load();
+      if (!S.routeHook) { S.routeHook = true; window.addEventListener('gf:route', (e) => { routeTo(e.detail); }); }
+      // (Opened at a page's own address, /tools: that page, once the chat or the picker under it has started showing.)
+      if (first) {
+        const h = PAGE.hash();
+        if (h) { let n = 0; const t = setInterval(() => { n++; const ready = GLOOPY ? S.phase === 'chat' || !!S.project : S.github && S.github.connected && (S.phase === 'chat' || S.phase === 'pick'); if ((ready && !PAGE.cur && PAGE.hash() === h && routeTo(h)) || n > 300 || PAGE.hash() !== h) clearInterval(t); }, 100); }
+        return load();
+      }
       draw();
     },
     drawSide,

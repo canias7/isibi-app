@@ -1703,3 +1703,23 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-seg.is-cur { background: #fff; color: #0d1b2a; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 #gfApp .cd-plan-sw.is-on .cd-seg.is-cur { color: #2f5d8a; }
 #gfApp .cd-plan-sw:hover { border-color: #d6d3cc; }
+
+/* EACH SIDEBAR PANEL ITS OWN PAGE (the owner, 2026-11-29): Tools, Permission rules, Settings, Connectors, Plugins, Skills,
+   Projects and the rest open in the main area, where the chat is, the sidebar still showing (coder.js PAGE). The panel's own
+   box is laid out as a page: no dim, no shadow, the width used up to a reading measure, its title at the top. */
+#gfApp, #gfGloopyApp { position: relative; }
+#gfApp .cd-page, #gfGloopyApp .cd-page { position: absolute; inset: 0; z-index: 60; background: #faf9f7; overflow-y: auto; color: #1f1e1d; font: 14px/1.5 Inter, -apple-system, system-ui, sans-serif; }
+#gfApp .cd-page-bar, #gfGloopyApp .cd-page-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; padding: 10px 24px; background: #faf9f7; border-bottom: 1px solid #ece9e3; }
+#gfApp .cd-page-back, #gfGloopyApp .cd-page-back { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; font: inherit; font-size: 13.5px; color: #4a4741; padding: 6px 10px 6px 6px; border-radius: 8px; cursor: pointer; }
+#gfApp .cd-page-back:hover, #gfGloopyApp .cd-page-back:hover { background: #efede8; color: #1f1e1d; }
+#gfApp .cd-page .cd-sure.cd-in-page, #gfGloopyApp .cd-page .cd-sure.cd-in-page { position: static; inset: auto; z-index: auto; background: none; display: block; padding: 28px 24px 64px; pointer-events: none; }
+#gfApp .cd-page .cd-sure.cd-in-page > *, #gfGloopyApp .cd-page .cd-sure.cd-in-page > * { pointer-events: auto; }
+#gfApp .cd-page .cd-in-page > .cd-sure-box, #gfGloopyApp .cd-page .cd-in-page > .cd-sure-box { max-width: 860px !important; width: 100%; max-height: none !important; height: auto !important; overflow: visible !important; margin: 0 auto; padding: 0 !important; background: none !important; box-shadow: none !important; border-radius: 0 !important; }
+#gfApp .cd-page .cd-in-page > .cd-sure-box > .cd-sure-title, #gfGloopyApp .cd-page .cd-in-page > .cd-sure-box > .cd-sure-title { font-size: 22px; font-weight: 600; margin-bottom: 8px; }
+#gfApp .cd-page .cd-in-page .cpx-list, #gfGloopyApp .cd-page .cd-in-page .cpx-list, #gfApp .cd-page .cd-in-page .cpx-scroll, #gfGloopyApp .cd-page .cd-in-page .cpx-scroll, #gfApp .cd-page .cd-in-page .gf-sidelist-ul, #gfGloopyApp .cd-page .cd-in-page .gf-sidelist-ul { max-height: none !important; overflow: visible !important; }
+#gfApp .cd-page .cd-in-page > .cd-sure-box.cd-gset, #gfGloopyApp .cd-page .cd-in-page > .cd-sure-box.cd-gset { display: flex; height: min(640px, calc(100vh - 140px)) !important; border: 1px solid #ece9e3; border-radius: 14px !important; background: #fcfcfc !important; overflow: hidden !important; }
+#gfApp .cd-page .cx.cd-in-page, #gfGloopyApp .cd-page .cx.cd-in-page { position: static; inset: auto; z-index: auto; overflow: visible; background: none; }
+@media (max-width: 640px) {
+  #gfApp .cd-page-bar, #gfGloopyApp .cd-page-bar { padding: 8px 12px; }
+  #gfApp .cd-page .cd-sure.cd-in-page, #gfGloopyApp .cd-page .cd-sure.cd-in-page { padding: 18px 16px 48px; }
+}

@@ -19,7 +19,8 @@
     const host = document.getElementById('gfApp') || document.body;
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cpj-modal';
     const box = document.createElement('div'); box.className = 'cd-sure-box cpj-panel'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Projects');
-    wrap.append(box); host.append(wrap);
+    wrap.append(box);
+    if (window.CoderPage) window.CoderPage.mount(wrap, 'projects', () => close()); else host.append(wrap);
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
