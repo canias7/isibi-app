@@ -22,6 +22,16 @@ log (81,000 lines) is in git history.
 - To stop forks only, add the rule `Agent(fork)` to "never". To turn fork mode off, set `CLAUDE_CODE_FORK_SUBAGENT` to `0` in the repository's settings env.
 - Tests added. Not deployed yet; not tried in the browser yet.
 
+## 2026-11-29: Workflows now match Claude Code's rules in five more places
+
+- A single parallel() or pipeline() step can take at most 4,096 items; a longer list stops the run with a clear error instead of quietly running.
+- A workflow script that tries to load code with import() is refused before it starts.
+- Plugins can carry workflows: a script in a plugin's workflows/ folder runs by the name plugin-name:workflow-name.
+- Workflows can be turned off: "disableWorkflows": true in the repository's .claude/settings.json, or CODER_DISABLE_WORKFLOWS=1 (Claude Code's CLAUDE_CODE_DISABLE_WORKFLOWS=1 works too) in the environment. When off, Coder isn't offered the workflow tool.
+- New setting workflowSizeGuideline (unrestricted, small, medium, large; medium if unset): it tells Coder roughly how many agents to aim for. It is advice only; the cost caps (3 at once, 10 per job) are unchanged.
+- Not deployed yet.
+
+
 ## 2026-11-29: Tests brought up to date after the Projects removal
 
 - The checks now match your new design: no Projects tool, Plugins shows only Skills and Connectors, More shows Tools and Permission rules.

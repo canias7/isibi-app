@@ -133,12 +133,12 @@ export const SEND_MESSAGE_TOOL = Object.freeze({ type: "function", function: {
 } });
 
 /** Claude Code's Workflow tool, its inputs (WorkflowInput) and its description, in Coder's words. */
-export const WORKFLOW_TOOL = Object.freeze({ type: "function", function: {
+const WORKFLOW_TOOL_BASE = Object.freeze({ type: "function", function: {
   name: "workflow",
   description: "Runs a dynamic workflow: a script that orchestrates many subagents in the background and returns one consolidated result. Use it only when the owner asks for a workflow or a task needs the same step over many items (an audit of many files, a migration, cross-checked research). At least one of script, name or scriptPath is required.\n\nThe script must begin with `export const meta = { name: '...', description: '...' }` as a literal (an optional `phases` array names its stages), then plain JavaScript with top-level await:\n- `await agent(prompt, { label, schema, subagent_type, model, effort, phase })` runs one subagent and gives its report; with `schema` (a JSON Schema) the parsed JSON it returns. It gives null when the agent failed, its answer didn't match the schema, or the cap was reached.\n- `parallel([() => agent(...), ...])` runs several at once and waits for all; `pipeline(items, (item) => agent(...))` runs one per item.\n- `phase(title)` starts a stage (agents after it are grouped under it) and `log(message)` shows progress.\n- `args` is the input; `return` the result.\nDate.now(), Math.random() and new Date() with no argument throw (pass a time in args). The script runs in the chat's sandbox, not with your tools. The call returns at once (status async_launched: taskId, taskType local_workflow, workflowName, runId, summary, scriptPath; error if the script fails its syntax check, and then it never ran) and the workflow runs in the background; you are notified when it completes, with the agents run per phase, the log and the result. stop_job with the taskId stops it. resumeFromRunId with the runId reruns a script and reuses the agent() calls already done with unchanged input (in this chat, later messages too). name may be a built-in workflow: deep-research (args: the question) fans out web searches across several angles, cross-checks the claims and returns a cited report. Limits: " + capsWords + ".",
   parameters: { type: "object", properties: {
     script: { type: "string", description: "Inline workflow script. Must begin with export const meta = { name, description } as a literal, followed by the script body using agent(), parallel(), pipeline(), and phase()" },
-    name: { type: "string", description: "Name of a built-in workflow (deep-research) or one saved in .claude/workflows/<name>.js. Resolved to a script" },
+    name: { type: "string", description: "Name of a built-in workflow (deep-research), one saved in .claude/workflows/<name>.js, or a plugin's as <plugin>:<name>. Resolved to a script" },
     scriptPath: { type: "string", description: "Path to a workflow script file on disk. Takes precedence over script and name" },
     args: { description: "Input value exposed to the script as the global args. Pass arrays and objects as actual JSON values, not as a JSON-encoded string" },
     resumeFromRunId: { type: "string", description: "Run ID of a prior workflow invocation to resume. Completed agent() calls with unchanged inputs return cached results; the rest run live. Works in later messages of the same chat too" },
@@ -146,6 +146,41 @@ export const WORKFLOW_TOOL = Object.freeze({ type: "function", function: {
     description: { type: "string", description: "Ignored; the script's meta block sets the description" },
   }, required: [] },
 } });
+
+/** Claude Code's cap on one parallel() or pipeline() call: "Up to 4,096 items … the runtime rejects a longer list with an error". */
+export const WORKFLOW_ITEMS_MAX = 4096;
+/** Claude Code's workflowSizeGuideline values and the agent count each aims for (advice, not a cap; default medium). */
+export const WORKFLOW_SIZES = Object.freeze({ unrestricted: 0, small: 5, medium: 10, large: 50 });
+export const sizeGuidelineOf = (v) => (typeof v === "string" && Object.hasOwn(WORKFLOW_SIZES, v.trim().toLowerCase()) ? v.trim().toLowerCase() : "medium");
+/** The workflow tool with the size guideline in its description (Claude Code "sends the guideline to Claude as advice"). */
+export function workflowToolFor(size) {
+  const z = sizeGuidelineOf(size), n = WORKFLOW_SIZES[z], WORKFLOW_TOOL = WORKFLOW_TOOL_BASE;
+  const note = n ? "\n\nSize guideline (" + z + "): aim for fewer than " + n + " agents in a workflow, unless the owner's request calls for a different scale. This is advice, not a cap." : "\n\nSize guideline (unrestricted): size the workflow to the task.";
+  return { type: "function", function: { ...WORKFLOW_TOOL.function, description: WORKFLOW_TOOL.function.description + note } };
+}
+/** The workflow tool as sent by default: its description ends with the default size guideline, medium (workflowToolFor). */
+export const WORKFLOW_TOOL = Object.freeze(workflowToolFor("medium"));
+/**
+ * A PLUGIN'S WORKFLOW (Claude Code: "Place the script in a workflows/ directory at the plugin root … runs as
+ * /<plugin>:<name>", name being the script's meta.name). `roots`: [{ plugin, root }] of the plugins on in this chat;
+ * `read(path)` → text, `list(dir)` → file names. → { script, scriptPath } | { error } | null (not a plugin's name).
+ */
+export function pluginWorkflow(roots, ref, { read, list } = {}) {
+  const m = /^([a-z0-9][\w.-]{0,63}):([\w-]{1,80})$/i.exec(String(ref || "").trim().replace(/^\//, "").replace(/\.js$/, ""));
+  if (!m) return null;
+  const want = m[1].toLowerCase(), nm = m[2];
+  const p = (Array.isArray(roots) ? roots : []).find((x) => x && typeof x.plugin === "string" && x.plugin.toLowerCase() === want && typeof x.root === "string" && x.root.startsWith("/opt/coder-plugins/") && !x.root.includes("/../"));
+  if (!p) return { error: "no plugin " + m[1] + " is installed and on in this chat" };
+  const dir = p.root.replace(/\/$/, "") + "/workflows";
+  let files = [];
+  try { files = (list(dir) || []).filter((f) => /^[\w.-]{1,120}\.js$/.test(f)).sort(); } catch { files = []; }
+  for (const f of files) {
+    let text = ""; try { text = String(read(dir + "/" + f) || ""); } catch { continue; }
+    const parts = splitScript(text);
+    if ((parts.meta && parts.meta.name === nm) || (!parts.meta && f === nm + ".js")) return { script: text, scriptPath: dir + "/" + f };
+  }
+  return { error: "plugin " + m[1] + " has no workflow " + nm + " (in its workflows/ folder)" };
+}
 
 /** Claude Code's tool names, in Coder's (for a custom agent's tools and disallowedTools lists). */
 const CC_TO_CODER = { Bash: "bash", Read: "read", Edit: "edit", Write: "write", NotebookEdit: "notebook_edit", Grep: "grep", Glob: "glob", LSP: "lsp", WebFetch: "web_fetch", WebSearch: "web_search", MultiEdit: "edit", Skill: "skill", PowerShell: "powershell", TodoWrite: "todo_write", ToolSearch: "tool_search", EnterWorktree: "enter_worktree", ExitWorktree: "exit_worktree", Monitor: "monitor", TaskStop: "stop_job", SendMessage: "send_message", Artifact: "artifact", ListPlugins: "list_plugins", ListSkills: "list_skills", SearchPlugins: "search_plugins", SearchSkills: "search_skills", ListAgents: "list_agents", Agent: "agent", Task: "agent" };
@@ -589,8 +624,9 @@ export async function workflowStep({ script, args, done } = {}) {
 const agent = (p, o) => __agent(p, o);
 const log = (m) => __log(m);
 const phase = (t) => __phase(t);
-const parallel = (tasks) => Promise.all(Array.from(tasks || [], (t) => (typeof t === "function" ? t() : t)));
-const pipeline = (items, fn) => Promise.all(Array.from(items || [], (x, i) => fn(x, i)));
+const __many = (what, list) => { const a = Array.from(list || []); if (a.length > ${WORKFLOW_ITEMS_MAX}) throw new RangeError(what + "() received " + a.length + " items, more than the limit of 4,096 in a single call. Split the list into batches of at most 4,096 items."); return a; };
+const parallel = (tasks) => Promise.all(__many("parallel", tasks).map((t) => (typeof t === "function" ? t() : t)));
+const pipeline = (items, fn) => Promise.all(__many("pipeline", items).map((x, i) => fn(x, i)));
 Date.now = () => { throw new Error("Date.now() is not available in a workflow: pass a timestamp in through args"); };
 Math.random = () => { throw new Error("Math.random() is not available in a workflow"); };
 globalThis.Date = new Proxy(Date, { construct(t, a) { if (!a.length) throw new Error("new Date() needs an argument in a workflow: pass a timestamp in through args"); return new t(...a); }, apply(t, s, a) { throw new Error("Date() is not available in a workflow"); } });
@@ -617,6 +653,8 @@ export const OUTPUT_DIR = "/tmp/coder-agents";
 export function syntaxCheck(script) {
   const parts = splitScript(script);
   if (parts.error) return { error: parts.error };
+  // (Claude Code: "No module loading: a script that contains import() fails before the run starts". 2026-11-29.)
+  if (/\bimport\s*\(/.test(parts.body)) return { error: "the script contains import(), and a workflow can't load modules: put work that needs a library in an agent's task", meta: parts.meta };
   try { new vm.Script("(async () => {\n" + parts.body + "\n})", { filename: "workflow.js" }); } catch (e) { return { error: String((e && e.message) || e).slice(0, 300), meta: parts.meta }; }
   return { meta: parts.meta };
 }
@@ -1018,6 +1056,7 @@ export async function agentToolCall(c, k) {
   if (c.name === "workflow") {
     emit({ type: "bash", id: c.id, tool: "workflow", verb: "Started a workflow", command: oneLine(args.scriptPath || (typeof args.script === "string" && args.script.trim() ? (/name\s*:\s*["'`]([^"'`]{1,80})/.exec(args.script) || [])[1] || "inline script" : "") || args.name || args.resumeFromRunId || "inline script", 120) });
     if (k.isSub) return no("error: a subagent can't run workflows");
+    if (k.workflowsOff) return no("error: workflows are turned off (disableWorkflows or CODER_DISABLE_WORKFLOWS)");
     // (A run of an earlier message of this chat: its saved results, on the chat's machine. Claude Code: "resumable within the
     // same session"; "nothing to resume" when its saved results can't be found. 2026-11-24.)
     const prev = typeof args.resumeFromRunId === "string" && args.resumeFromRunId ? k.runs.get(args.resumeFromRunId) || (await loadRun(k, args.resumeFromRunId)) : null;
@@ -1033,12 +1072,17 @@ export async function agentToolCall(c, k) {
     // start failed.)
     else if (typeof args.name === "string" && args.name.trim()) {
       const nm = args.name.trim().replace(/^\//, "").replace(/\.js$/, "");
-      if (!/^[\w-]{1,80}$/.test(nm)) return no("error: name is a built-in workflow's name (" + Object.keys(BUILTIN_WORKFLOWS).join(", ") + ") or one in .claude/workflows/");
+      const fromPlugin = nm.includes(":") ? pluginWorkflow(k.pluginWorkflows, nm, k.pluginFs || {}) : null;
+      if (fromPlugin && fromPlugin.error) return no("error: " + fromPlugin.error);
+      if (fromPlugin) { script = fromPlugin.script; scriptPath = fromPlugin.scriptPath; }
+      else if (!/^[\w-]{1,80}$/.test(nm)) return no("error: name is a built-in workflow's name (" + Object.keys(BUILTIN_WORKFLOWS).join(", ") + ") or one in .claude/workflows/");
       // (A saved one first, as Claude Code's own commands come after the project's; then a built-in one.)
-      const got = await k.readText(".claude/workflows/" + nm + ".js");
-      if (!got.error) { script = got.text; scriptPath = ".claude/workflows/" + nm + ".js"; }
-      else if (Object.hasOwn(BUILTIN_WORKFLOWS, nm)) script = BUILTIN_WORKFLOWS[nm];
-      else return no("error: " + got.error + " (no saved workflow " + nm + "; the built-in ones: " + Object.keys(BUILTIN_WORKFLOWS).join(", ") + ")");
+      else {
+        const got = await k.readText(".claude/workflows/" + nm + ".js");
+        if (!got.error) { script = got.text; scriptPath = ".claude/workflows/" + nm + ".js"; }
+        else if (Object.hasOwn(BUILTIN_WORKFLOWS, nm)) script = BUILTIN_WORKFLOWS[nm];
+        else return no("error: " + got.error + " (no saved workflow " + nm + "; the built-in ones: " + Object.keys(BUILTIN_WORKFLOWS).join(", ") + ")");
+      }
     } else if (prev) { script = prev.script; scriptPath = prev.scriptPath || ""; }
     else return no("error: give script, name or scriptPath");
     const input = args.args === undefined && prev ? prev.args : args.args;
