@@ -67,7 +67,7 @@ test("TS3 a connector denied for the chat, or none sent (off for this chat): the
   for (const r of denied.subs) assert.ok(!names(r).includes("mcp__mcpdemo__echo"), names(r).join(","));
   // (Tools audit 2026-11-29: a background subagent keeps ToolSearch, as Claude Code's docs list; it just finds no denied connector.)
   const off = await job({ main: [say("", [agentCall()]), say("done")], connectors: [], deps: { mcp: async () => ({ text: "x" }) }, sub: () => say("", [call("subagent_handback", { message: "ok" }, "h")]) });
-  assert.ok(!names(off.subs[0]).some((n) => n === "tool_search" || n.startsWith("mcp__")), names(off.subs[0]).join(","));
+  assert.ok(!names(off.subs[0]).some((n) => n.startsWith("mcp__")), names(off.subs[0]).join(","));
 });
 
 test("TS4 a read outside the working folders offers that folder's Read rule, as a cd out of the project does", () => {
