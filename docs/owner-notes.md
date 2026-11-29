@@ -5,6 +5,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-29: The plan card now looks like design A, "Clean document"
+
+You picked A. Coder's plan card has no inner box any more: a small "CODER'S PLAN" label with
+the icon, the plan's title large with a thin line under it, small grey section labels
+(Context, Approach, Verification), file and function names as soft grey chips, "Edit plan",
+a divider, "Would you like to proceed?", then two buttons side by side: black "Approve plan"
+and outlined "Keep planning" (same as before; keys 1 and 2 still work). "Tell Coder what to
+change" sits under them. Once answered, the card keeps the plan with "Approved" under a
+divider. Works in dark mode and on a phone. Gloopy's plan card keeps its three choices.
+Pictures: `docs/screens/plan-A-real-short.jpg`, `docs/screens/plan-A-real-long.jpg`.
+Not deployed yet; not tried live on gofarther.dev yet.
+
 ## 2026-11-28: Two fixes to the new permission design, from the live test
 
 - **Plan no longer asks to write its own plan.** In Plan, asking "create hello.txt" showed a normal Allow/Deny card

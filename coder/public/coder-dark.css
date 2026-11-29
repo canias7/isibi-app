@@ -579,7 +579,22 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-perm-done { color: #bbb7b3 }
 .cd-perm-ok { color: #a4e6bd }
 .cd-perm-no { color: #d96e68 }
-.cd-plan-body { border: 1px solid #484642; background: #292826 }
+.cd-perm.cd-plan { border-color: #4d4b45; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(31, 30, 29, 0.05) }
+.cd-perm.cd-plan.is-live { border-color: #4d4b45; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(31, 30, 29, 0.06) }
+.cd-plan .cd-perm-head { color: #85837f }
+.cd-plan .cd-perm-ic { color: #84add5 }
+.cd-plan-body { color: #e1e0df }
+.cd-plan-body h4 { color: #85837f }
+.cd-plan-body h4:first-child { border-bottom: 1px solid #46433f; color: #ecebeb }
+.cd-plan-body li::marker { color: #85837f }
+.cd-plan-body code { background: #302f2d }
+.cd-plan .cd-perm-q { border-top: 1px solid #46433f; color: #a3a29e }
+.cd-plan .cd-perm-opt[data-perm-choice=acceptEdits] { background: #e1e0df; border-color: #e2e1e0; color: #212121 }
+.cd-plan .cd-perm-opt[data-perm-choice=acceptEdits]:hover:not(:disabled), .cd-plan .cd-perm-opt[data-perm-choice=acceptEdits]:focus-visible { background: #d5d5d2; border-color: #c9c8c5 }
+.cd-plan .cd-perm-opt.is-no { background: #252525; border-color: #57554f }
+.cd-plan .cd-perm-opt.is-sent { box-shadow: 0 0 0 2px #333333, 0 0 0 4px #e2e1e0 }
+.cd-plan .cd-perm-note { background: #2b2a28; border-color: #4d4b45 }
+.cd-plan .cd-perm-done { border-top: 1px solid #46433f }
 .cd-plan-edit { color: #84add5 }
 .cd-perm.cd-pl { border-left: 2px solid #4d4b46 }
 .cd-perm.cd-pl.is-live { border-left-color: #e2e1e0 }

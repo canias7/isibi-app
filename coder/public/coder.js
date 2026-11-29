@@ -5195,6 +5195,8 @@
     // (A DISPLAY NAME at the heading's end, round 6, the owner: "do what claude code does": Claude Code sends its cloud page
     // each permission request's `display_name`, for a connector tool made from the tool's own name; how its page draws it is
     // in neither its docs nor its program, so a small label here, as on a connector question's card.)
+    // (Plan card design A, the owner, 2026-11-29: "Approve plan" and "Keep planning" on Coder's two buttons; Gloopy's three keep their words.)
+    const planShort = plan && !GLOOPY && opts.length === 2 ? { acceptEdits: 'Approve plan', no: 'Keep planning' } : {};
     const dn = !plan && typeof e.displayName === 'string' ? e.displayName.trim() : '';
     return '<div class="cd-perm' + (plan ? ' cd-plan' : '') + (live ? ' is-live' : '') + '" data-perm="' + esc(e.pid) + '" tabindex="-1">' +
       '<div class="cd-perm-head"><span class="cd-perm-ic">' + (plan ? ICON.plan : ICON.term) + '</span><b>' + (plan ? 'Coder\'s plan' : esc(PERM_TITLE[e.tool] || 'Coder asks')) + '</b>' + (dn ? '<span class="cd-perm-dn" title="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' +
@@ -5202,7 +5204,7 @@
       (!plan && e.why ? '<p class="cd-perm-why">' + esc(e.why) + '</p>' : '') +
       (live
         ? '<p class="cd-perm-q">' + (plan ? 'Would you like to proceed?' : 'Do you want to proceed?') + '</p>' +
-          '<div class="cd-perm-opts">' + opts.map(([c, label], k) => '<button type="button" class="cd-perm-opt' + (c === 'no' ? ' is-no' : '') + (sent === c ? ' is-sent' : '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '"' + (sent ? ' disabled' : '') + '><kbd>' + (k + 1) + '</kbd><span>' + label + '</span></button>').join('') + '</div>' +
+          '<div class="cd-perm-opts">' + opts.map(([c, label], k) => '<button type="button" class="cd-perm-opt' + (c === 'no' ? ' is-no' : '') + (sent === c ? ' is-sent' : '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '"' + (planShort[c] ? ' aria-label="' + esc(label) + '"' : '') + (sent ? ' disabled' : '') + '><kbd>' + (k + 1) + '</kbd><span>' + (planShort[c] || label) + '</span></button>').join('') + '</div>' +
           // (No note on a page fetch's card, as Claude Code's: "WebFetch and browser prompts don't offer the field"; 2026-11-14.)
           (e.tool === 'web_fetch' ? '' : '<input type="text" class="cd-perm-note" data-perm-note="' + esc(e.pid) + '" value="' + esc(note) + '" maxlength="2000" autocomplete="off" placeholder="' + (plan ? 'Tell Coder what to change' : 'Add a note for Coder (optional)') + '"' + (sent ? ' disabled' : '') + '>') +
           (S.permErr && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '')
