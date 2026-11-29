@@ -3121,8 +3121,17 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
     const vars = skillVars(sk);
     if (!hasShell(sk)) return { text: skillLoaded(sk, args, vars) };
     return renderSkill(sk, args, { vars, off: skillShellOff === true, run: async (cmd, p) => {
+      // (Claude Code's tools reference: "shell: powershell in skill frontmatter: runs !`command` blocks in PowerShell. Requires
+      // the PowerShell tool to be enabled." Judged by the PowerShell rules then. Tools audit, 2026-11-29.)
+      const psSkill = sk.shell === "powershell";
+      if (psSkill && !powershell) return { error: "Shell command failed for pattern \"" + p.raw + "\": this skill sets shell: powershell, and the PowerShell tool is not enabled (CODER_USE_POWERSHELL_TOOL)" };
       let d = null;
-      try { d = bashDecision(cmd, { mode: modeNow(), rules: ownRules, cwd: deps.root || "/", workdirs: [deps.root || "/"], home: deps.home || "" }); } catch { d = null; }
+      const root0 = deps.root || "/";
+      try {
+        d = psSkill
+          ? psDecision(cmd, { mode: modeNow(), rules: ownRules, parsed: await psParse(cmd), cwd: root0, home: deps.home || "", dirs: [root0], pathAbs: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); return t ? pathPosix.resolve(root0, t) : null; }, inside: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); const a = t ? pathPosix.resolve(root0, t) : ""; return !!a && (a === root0 || a.startsWith(root0.replace(/\/$/, "") + "/")); } })
+          : bashDecision(cmd, { mode: modeNow(), rules: ownRules, cwd: root0, workdirs: [root0], home: deps.home || "" });
+      } catch { d = null; }
       const v = d && d.verdict;
       if (v === "deny") return { error: "Shell command permission check failed for pattern \"" + p.raw + "\"" };
       if (v !== "allow") {
@@ -3130,8 +3139,8 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         return { error: "Shell command permission check failed for pattern \"" + p.raw + "\": it needs the owner's OK, and a skill's commands never ask (allow it in the skill's allowed-tools or a permission rule)" };
       }
       let r;
-      try { r = await deps.exec({ command: cmd, timeoutS: 120, tool: true }); } catch (e) { r = { code: -1, output: String((e && e.message) || e) }; }
-      if (!r || !exitOk(cmd, r.code)) return { error: "Shell command failed for pattern \"" + p.raw + "\": " + scrub(String((r && r.output) || "")).slice(0, 2000) };
+      try { r = await deps.exec({ command: psSkill ? psCommand(cmd, { bypass: powershell.bypass !== false }) : cmd, ...(psSkill ? { shown: cmd, ps: true } : {}), timeoutS: 120, tool: true }); } catch (e) { r = { code: -1, output: String((e && e.message) || e) }; }
+      if (!r || !(psSkill ? r.code === 0 : exitOk(cmd, r.code))) return { error: "Shell command failed for pattern \"" + p.raw + "\": " + scrub(String((r && r.output) || "")).slice(0, 2000) };
       const out = scrub(String(r.output || ""));
       return { output: out.length > 30_000 ? out.slice(0, 30_000) + "\n[output cut at 30,000 characters]" : out };
     } });
@@ -8298,10 +8307,10 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         // (A skill that sets hooks asks first, as Claude Code's can, unless a Skill(name) (allowed-tools and disallowed-tools
         // don't, since 2026-11-28: Claude Code's allowed-tools pre-approves tools for the turn)
         // allow rule covers it or the chat bypasses permissions. 2026-11-23.)
-        const askFields = !askR0 && typeof sk.asks === "string" && /\bhooks\b/.test(sk.asks) && modeNow() !== "bypassPermissions" && !skillRule(ownRules, "allow", sk.name, parseRule) ? sk.asks : "";
+        const askFields = !askR0 && typeof sk.asks === "string" && /\b(hooks|allowed-tools|disallowed-tools)\b/.test(sk.asks) && modeNow() !== "bypassPermissions" && !skillRule(ownRules, "allow", sk.name, parseRule) ? sk.asks : "";
         const askR = askR0 || askFields;
         if (askR) {
-          const card = { tool: "skill", id: c.id, what: "Load the skill " + sk.name, why: askR0 ? ruleAskWhy(askR0, modeNow(), "tool") : "This skill sets hooks, which run commands while it is in use.", told: askedWhy("Skill") };
+          const card = { tool: "skill", id: c.id, what: "Load the skill " + sk.name, why: askR0 ? ruleAskWhy(askR0, modeNow(), "tool") : "This skill sets " + askFields + (/hooks/.test(askFields) ? "; its hooks run commands while it is in use." : ", which changes which tools Coder may use while it is in use."), told: askedWhy("Skill") };
           const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
           if (!a) { reply(card.told); continue; }
           const o = answerOutcome(a);

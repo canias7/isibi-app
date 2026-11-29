@@ -115,14 +115,14 @@ test("S5 in a chat: a skill's commands run under the rules (allowed-tools lets o
   assert.match(server, /skillShellOff: repoSet\.skillShellOff === true/);
 });
 
-test("S6 allowed-tools no longer asks; it pre-approves its tools for the turn; disallowed-tools removes tools for the turn", async () => {
-  assert.equal(K.skillAsks({ "allowed-tools": "Read" }), "");
+test("S6 allowed-tools asks before loading (tools audit 2026-11-29), then pre-approves its tools for the turn; disallowed-tools removes tools for the turn", async () => {
+  assert.equal(K.skillAsks({ "allowed-tools": "Read" }), "allowed-tools");
   const sk = { ...skill("---\ndescription: d\nallowed-tools: Bash(npm publish *)\ndisallowed-tools: Write, Bash(rm *)\n---\nGo", "rel") };
   assert.deepEqual(K.skillDenied(sk), ["Write", "Bash"]);
   assert.deepEqual(K.skillGrant({ ...sk, allowed: ["Bash(${CLAUDE_SKILL_DIR}/run.sh *)"] }), ["Bash(" + ROOT + "/.claude/skills/rel/run.sh *)"]);
   let asked = 0;
   const t = await job([say("", [call("skill", { skill: "rel" }, "s1")]), say("", [call("write", { path: "a.txt", content: "x" }, "w1")]), say("done")], { skills: [sk], mode: "default", deps: { ask: async () => { asked++; return { choice: "yes" }; } } });
-  assert.equal(asked, 0, "loading the skill didn't ask");
+  assert.equal(asked, 1, "loading a skill that sets allowed-tools/disallowed-tools asks once");
   assert.match(t.told("s1"), /^Launching skill: rel/);
   assert.match(t.told("w1"), /denied|not allowed|No such tool/i);
 });

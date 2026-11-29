@@ -335,7 +335,11 @@ export function slashSkill(text, skills) {
  */
 export function skillAsks(meta) {
   const m = meta && typeof meta === "object" ? meta : {};
-  return Object.prototype.hasOwnProperty.call(m, "hooks") ? "hooks" : "";
+  // (Tools audit 2026-11-29, two checks of the docs: the tools reference's Skill row "Can prompt for skills that set
+  // `allowed-tools`, `disallowed-tools`, or `hooks`"; skills.md: "A skill can grant itself broad tool access, so review the
+  // allowed-tools". allowed-tools still pre-approves its tools once loaded.)
+  const has = (k) => Object.prototype.hasOwnProperty.call(m, k);
+  return ["hooks", "allowed-tools", "disallowed-tools"].filter(has).join(", ");
 }
 
 /** A skill's allowed-tools as permission rules for its turn, ${CLAUDE_SKILL_DIR} and ${CLAUDE_PROJECT_DIR} filled in. */

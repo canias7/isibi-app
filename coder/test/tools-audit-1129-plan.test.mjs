@@ -52,3 +52,11 @@ test("A5 ask_user: the description has the preview format the preview input poin
   assert.match(ASK_USER_DESCRIPTION, /rendered as markdown in a monospace box/);
   assert.match(ASK_USER_DESCRIPTION, /only supported for single-select questions/);
 });
+
+// Tools audit round 2 (2026-11-29): a skill's shell: powershell runs its !`cmd` blocks through PowerShell.
+test("TA-PS skill shell: powershell is wired to the PowerShell runner", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
+  assert.match(src, /const psSkill = sk\.shell === "powershell";/);
+  assert.match(src, /psSkill \? psCommand\(cmd/);
+  assert.match(src, /psSkill\s*\?\s*psDecision\(cmd/);
+});

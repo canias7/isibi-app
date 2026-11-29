@@ -99,7 +99,7 @@ export function withOwnerSkills(repo, owner) {
     // (A saved or plugin skill that sets hooks asks before it loads, as a repository's does: its `asks`, or its own frontmatter
     // when its text kept it. The spreadsheet's row 326, 2026-11-24. Since 2026-11-28, as Claude Code's: allowed-tools and
     // disallowed-tools don't ask, and the rest of its frontmatter (arguments, allowed-tools, context: fork …) is read too.)
-    const asks = typeof s.asks === "string" && /\bhooks\b/.test(s.asks) ? "hooks" : skillAsks(frontMatterOf(s.body));
+    const asks = skillAsks(frontMatterOf(s.body)) || (typeof s.asks === "string" && /\bhooks\b/.test(s.asks) ? "hooks" : "");
     // (A marketplace plugin's skill has its folder on the machine, with the files beside its SKILL.md: coder-pluginfiles.mjs.)
     const dir = typeof s.dir === "string" && /^\/opt\/coder-plugins\/cache\/[^\0]{1,400}$/.test(s.dir) && !s.dir.includes("/../") ? s.dir : "(" + String(s.source || "saved").slice(0, 80) + ": no folder)";
     let fields = null;

@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-29: Overnight tools check, round 2 fixes
+
+- **Skills that use PowerShell.** A skill whose settings say `shell: powershell` now runs its commands in PowerShell, as Claude Code does. Before, they ran in Bash by mistake. If PowerShell isn't turned on, the skill says so instead of running them.
+- **Skills that change tool access ask first.** A skill that sets `allowed-tools` or `disallowed-tools` now shows an approval card before it loads, like one that sets hooks. Two separate checks of Claude Code's docs agreed on this.
+- **Scheduled tasks:** a repeating task now ends after 30 days (Claude Code's new limit, was 7), names like MON or JAN are refused (numbers only, as Claude Code), and a self-paced /loop ends 30 days after it started.
+
 ## 2026-11-29: Coder's helper agents get the same tools as Claude Code's
 
 - **More tools for helper agents.** A helper agent Coder starts now has Claude Code's set: besides reading, searching, editing and commands, it can keep its own to-do list, watch a command (monitor), stop a background job, search its tools, enter or leave a worktree, message an agent it started, publish an artifact, and list or search skills and plugins. One Coder waits for can also list agents. A helper working in its own worktree copy can't "leave" it (as in Claude Code). Explore and Plan helpers get the read-only ones only.
