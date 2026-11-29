@@ -22,7 +22,7 @@
 // message continues from the same messages.
 import { toolChoiceSets, toolChoiceAskWhy, toolChoiceDenied } from "./coder-toolchoices.mjs";
 import { isMemoryPath } from "./memory-files.mjs";
-import { recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary } from "./coder-compact.mjs";
+import { recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary, skillsReattached } from "./coder-compact.mjs";
 // A command that views one file counts as reading it (moved to coder-compact.mjs, which the Worker uses too).
 export { viewedFile };
 import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS } from "./coder-model.mjs";
@@ -70,7 +70,7 @@ import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, p
 import { posix as pathPosix } from "node:path";
 // (Skills over MCP: a connector's skills, their approvals and rules. 2026-11-29.)
 import { mcpSkillDecision, mcpSkillLoaded, mcpSkillRule, versionRule } from "./coder-mcpskills.mjs";
-import { readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch } from "./coder-skills.mjs";
+import { readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch, skillNamed, skillsMentioned, skillInContext, alreadyLoaded, listingBudget, SKILLS_MAX } from "./coder-skills.mjs";
 import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs";
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
@@ -2393,14 +2393,18 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
   // THE REPOSITORY'S SKILLS (coder-skills.mjs; the audit, 2026-11-20): Coder's chats only, never Gloopy's or a job from GitHub.
   // (A subagent has them too, Claude Code's "Subagents can still invoke unlisted project, user, and plugin skills through the
   // Skill tool": its parent passes the list when the agent has the skill tool. 2026-11-28.)
-  let skillList = Array.isArray(skills) && (!Array.isArray(tools) || !!subagent) && !github ? skills.filter((s) => s && typeof s.name === "string" && typeof s.body === "string").slice(0, 100 + (skills.filter((s) => s && s.mcp).length)) : [];
+  let skillList = Array.isArray(skills) && (!Array.isArray(tools) || !!subagent) && !github ? skills.filter((s) => s && typeof s.name === "string" && typeof s.body === "string").slice(0, SKILLS_MAX + (skills.filter((s) => s && s.mcp).length)) : [];
   // (SKILLS AND SUBAGENTS ROUND, 2026-11-28, Claude Code's skills docs: nested .claude/skills folders load when Coder first
   // touches a file there; a skill with `paths` is listed once a file it covers is touched; ${CLAUDE_*} variables.)
   let nestedRoots = [];
   try { nestedRoots = skillList.length || (Array.isArray(skills) && !Array.isArray(tools) && !github && typeof deps.root === "string" && deps.root && deps.nestedSkills !== false) ? (Array.isArray(deps.nestedSkillRoots) ? deps.nestedSkillRoots : nestedSkillRoots(deps.root)) : []; } catch { nestedRoots = []; }
   const nestedLoaded = new Set();
   let skillsNews = false;
-  const skillVars = (sk) => ({ skillDir: sk && sk.dir, sessionId: String(deps.chatId || ""), effort: String(effort || ""), projectDir: String(deps.root || "") });
+  // (A plugin's skill also has ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_PLUGIN_DATA}, in its text and its allowed-tools' rules; the
+  // data folder is made when the plugin is unpacked, coder-pluginfiles.mjs. 2026-11-29.)
+  const skillVars = (sk) => ({ skillDir: sk && sk.dir, sessionId: String(deps.chatId || ""), effort: String(effort || ""), projectDir: String(deps.root || ""), ...(sk && sk.plugin && sk.pluginRoot ? { pluginRoot: sk.pluginRoot } : {}), ...(sk && sk.plugin && sk.pluginData ? { pluginData: sk.pluginData } : {}) });
+  // (Claude Code's skill listing "budget scales at 1% of the model's context window": every name, descriptions dropped to fit.)
+  const listBudget = () => listingBudget(modelWindow(model));
   /** A file Coder touched: the nested skills it brings, and the `paths` skills it turns on (told before Grok's next answer). */
   const skillsTouched = (rel) => {
     if (github || Array.isArray(tools) || typeof rel !== "string" || !rel) return;
@@ -3163,7 +3167,14 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
       try { r = await deps.exec({ command: psSkill ? psCommand(cmd, { bypass: powershell.bypass !== false }) : cmd, ...(psSkill ? { shown: cmd, ps: true } : {}), timeoutS: 120, tool: true }); } catch (e) { r = { code: -1, output: String((e && e.message) || e) }; }
       if (!r || !(psSkill ? r.code === 0 : exitOk(cmd, r.code))) return { error: "Shell command failed for pattern \"" + p.raw + "\": " + scrub(String((r && r.output) || "")).slice(0, 2000) };
       const out = scrub(String(r.output || ""));
-      return { output: out.length > 30_000 ? out.slice(0, 30_000) + "\n[output cut at 30,000 characters]" : out };
+      // (Claude Code: "output past the Bash tool's inline ceiling arrives as a file path plus a short preview, not truncated
+      // text": Bash's own saving, bashResultText, with the file the machine kept or one saved now. 2026-11-29.)
+      const lim0 = outLimits && Number.isInteger(outLimits.inlineMax) && Number.isInteger(outLimits.readBack) ? outLimits : { inlineMax: BASH_INLINE_MAX, readBack: BASH_READ_BACK };
+      if (out.length <= lim0.inlineMax && !(typeof r.file === "string" && r.file && Number(r.size) > lim0.readBack)) return { output: out };
+      let f = typeof r.file === "string" ? r.file : "";
+      if (!f && typeof deps.saveText === "function") { try { f = String(deps.saveText(out) || ""); } catch { f = ""; } }
+      if (!f) return { output: out.slice(0, lim0.inlineMax) + "\n[output cut at " + lim0.inlineMax.toLocaleString("en-US") + " characters: it could not be saved to a file]" };
+      return { output: bashResultText({ output: out, size: Number(r.size) > 0 ? Number(r.size) : out.length, file: f, inlineMax: lim0.inlineMax, readBack: lim0.readBack, truncatedAt: Number(r.truncatedAt) > 0 ? Number(r.truncatedAt) : 0, ends: false, hide: (x) => x }) };
     } });
   }
   /** A forked skill's Agent call (Claude Code: "starts a new subagent of the type set in the agent field and gives it the skill content as its prompt"; in the background unless background: false). */
@@ -4308,7 +4319,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
       // THE SKILLS CODER MAY LOAD (Claude Code lists each skill's name and description; told again only when the list changed).
       // (And the page's / menu: the skills the owner may run, Claude Code's "/skill-name".)
       if (!subagent && skillList.some((x) => x.user)) emit({ type: "skills", list: skillList.filter((x) => x.user).map((x) => ({ name: x.name, description: scrub(x.description).slice(0, 200), ...(x.argHint ? { hint: scrub(x.argHint).slice(0, 100) } : {}) })) });
-      { const ls = skillList.length && !toolDenied("skill") ? skillsListing(skillList) : ""; const told = [...convo].reverse().find((m) => m && typeof m.skillsList === "string"); if (ls && (!told || told.skillsList !== ls)) convo.push({ role: "user", appNote: true, skillsList: ls, content: "(Note from Coder's app, not the owner:\n" + ls + ")" }); }
+      { const ls = skillList.length && !toolDenied("skill") ? skillsListing(skillList, { budget: listBudget() }) : ""; const told = [...convo].reverse().find((m) => m && typeof m.skillsList === "string"); if (ls && (!told || told.skillsList !== ls)) convo.push({ role: "user", appNote: true, skillsList: ls, content: "(Note from Coder's app, not the owner:\n" + ls + ")" }); }
       convo.push({ role: "user", content: text.trim() + picNote, ...(fitted.send.length ? { images: fitted.send.map((x) => "data:" + x.type + ";base64," + x.data) } : {}) });
       // The chat shows what the owner typed (`shown`); Coder also gets the notes added to it. (A scheduled run of Gloopy's,
       // 2026-11-09, opens with a note in the chat, not as the owner's own message.)
@@ -4318,15 +4329,19 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
       // THE OWNER'S /skill-name (Claude Code: "invoke it directly with /skill-name"): the skill's whole text goes to Coder with
       // the message, as Claude Code loads it, unless a rule denies that skill.
       const sl = skillList.length ? slashSkill(text, skillList) : null;
-      if (sl && !toolDenied("skill") && !skillRule(ownRules, "deny", sl.skill.name, parseRule) && !mcpSkillRule(ownRules, "deny", sl.skill, parseRule)) {
-        const sk = sl.skill;
+      // (Stacked, Claude Code's "/write-tests /fix-issue 123": the first skill and up to five more, each with the trailing text
+      // as its arguments, in the order typed. 2026-11-29.)
+      for (const sk of sl ? [sl.skill, ...(sl.more || [])] : []) {
+        if (toolDenied("skill") || skillRule(ownRules, "deny", sk.name, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)) break;
         // (Claude Code's model: "Model for the turn when you run this skill with /name"; inherit, or a model Coder doesn't
         // have, keeps the chat's. A forked skill's is its subagent's.)
         if (!sk.fork && sk.modelName && sk.modelName !== "inherit" && CODER_MODELS.some((x) => x.id === sk.modelName)) model = sk.modelName;
         skillInvoked(sk);
+        sk.uses = (Number(sk.uses) || 0) + 1;
         const r = await skillText(sk, sl.args);
         if (r.error) { emit({ type: "note", text: scrub(r.error).slice(0, 2000), warn: true }); convo.push({ role: "user", appNote: true, content: "<command-name>/" + sk.name + "</command-name>\n(Note from Coder's app: the skill did not load: " + scrub(r.error).slice(0, 2000) + ")" }); }
         else if (sk.fork) { pendingFork = { sk, text: r.text, id: "slash-" + randomUUID().slice(0, 8) }; emit({ type: "note", text: "Running the skill " + sk.name + " in a subagent." }); }
+        else if (skillInContext(convo, sk.name, r.text)) { convo.push({ role: "user", appNote: true, content: "<command-name>/" + sk.name + "</command-name>\n(Note from Coder's app: " + alreadyLoaded(sk.name) + ")" }); emit({ type: "note", text: "The skill " + sk.name + " is already loaded." }); }
         else { convo.push({ role: "user", appNote: true, content: "<command-name>/" + sk.name + "</command-name>\n" + r.text }); emit({ type: "note", text: "Loaded the skill " + sk.name + "." }); }
       }
       }
@@ -4977,6 +4992,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
     }
     if (!sumText) { emit({ type: "error", text: sumLong ? COMPACT_TOO_LONG : "The summary could not be made. Try again in a minute." }); return end("done", { compact: { done: false } }); }
     convo.splice(0, convo.length, summaryMessage(scrub(sumText), "the conversation before the owner's /compact" + (focus ? ", focused on: " + focus : ""), filesTouched(history), history, { headCut: sumCut, gloopy: !!offered }));
+    if (!offered) for (const m of skillsReattached(history)) convo.push(m);
     // (Claude Code's compact boundary, "Conversation compacted", in Coder's chats; Gloopy's line as before.)
     emit(offered ? { type: "note", text: "Compacted: the conversation so far is now a summary for Coder" + (focus ? " (kept in focus: " + focus.slice(0, 160) + ")" : "") + ". The chat still shows it all." } : { type: "note", text: COMPACTED_SHOWN, compacted: { trigger: "manual" } });
     if (hookList.length) {
@@ -5181,6 +5197,8 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
     const files = new Map(filesTouched(part).map((p, i) => [normPath(p), i + 1]));
     for (const [p, n] of touched) { files.delete(p); files.set(p, 100000 + n); }
     convo.splice(0, convo.length, { ...summaryMessage(scrub(text), "the conversation so far", [], part, { auto: true, headCut: made.headCut }), compactBoundary: compactBoundary(L.chars ? Math.ceil(before / CHARS_PER_TOKEN) : before) });
+    // (The skills invoked before it, re-attached after the summary: coder-compact.mjs skillsReattached.)
+    if (!offered) for (const m of skillsReattached(part)) convo.push(m);
     jobStart = 0;
     if (typeof deps.compacted === "function") { try { deps.compacted(); } catch { /* the service's own business */ } }
     emit({ type: "note", text: COMPACTED_SHOWN, compacted: { trigger: "auto", preTokens: L.chars ? Math.ceil(before / CHARS_PER_TOKEN) : before } });
@@ -8326,9 +8344,12 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
         // CLAUDE CODE'S SKILL TOOL (coder-skills.mjs): the skill's whole text, for Coder to follow; Skill(name) deny and ask rules
         // apply, as Claude Code's do. A skill marked disable-model-invocation is the owner's to run with /name only.
         const nm = String((c.args && c.args.skill) || "").trim().replace(/^\//, "");
-        const sk = skillList.find((x) => x.name.toLowerCase() === nm.toLowerCase());
+        const sk = skillNamed(skillList, nm);
         emit({ type: "bash", id: c.id, tool: "skill", verb: "Skill", command: scrub(nm).slice(0, 80) });
-        if (!sk || !sk.model) { const m = "Unknown skill: " + nm.slice(0, 80); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
+        // (Claude Code: the owner's "/name" after plain text, as a separate word, "counts as your permission for that message",
+        // even for a skill marked disable-model-invocation. Not in a subagent: its prompt is not the owner's message.)
+        const ownerNamed = !!sk && !subagent && typeof text === "string" && skillsMentioned(text, skillList).has(sk.name.toLowerCase());
+        if (!sk || (!sk.model && !ownerNamed)) { const m = "Unknown skill: " + nm.slice(0, 80); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
         if (skillRule(ownRules, "deny", sk.name, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)) { const m = "Permission to use Skill with skill " + sk.name + " has been denied."; emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
         if (sk.mcp) {
           // A CONNECTOR'S SKILL (Skills over MCP, coder-mcpskills.mjs mcpSkillDecision): no card in Auto; a card in Plan, and
@@ -8377,6 +8398,10 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
           for (const u of got.usage || []) usage.push(u);
           continue;
         }
+        sk.uses = (Number(sk.uses) || 0) + 1;
+        // (Claude Code: "When Claude re-invokes a skill whose rendered content is identical to the copy already in context,
+        // Claude Code adds a short note that the skill is already loaded rather than a second copy". 2026-11-29.)
+        if (skillInContext(convo, sk.name, loaded.text)) { emit({ type: "result", id: c.id, code: 0, output: "Already loaded " + sk.name }); reply(alreadyLoaded(sk.name)); continue; }
         emit({ type: "result", id: c.id, code: 0, output: "Loaded " + sk.name });
         reply("Launching skill: " + sk.name + "\n\n" + loaded.text);
       } else if (c.name === "rename_chat") {
@@ -8867,7 +8892,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
     // notification arrives as a message of its own).
     { const an = takeAgentNotes(); if (an.length) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: a background agent finished.\n" + an.join("\n\n") + ")" }); }
     // (SKILLS A TOUCHED FILE BROUGHT: nested ones, and `paths` ones it turned on; the listing again, and the page's / menu.)
-    if (skillsNews) { skillsNews = false; const ls = !toolDenied("skill") ? skillsListing(skillList) : ""; if (ls) convo.push({ role: "user", appNote: true, skillsList: ls, content: "(Note from Coder's app, not the owner:\n" + ls + ")" }); if (skillList.some((x) => x.user)) emit({ type: "skills", list: skillList.filter((x) => x.user).map((x) => ({ name: x.name, description: scrub(x.description).slice(0, 200), ...(x.argHint ? { hint: scrub(x.argHint).slice(0, 100) } : {}) })) }); }
+    if (skillsNews) { skillsNews = false; const ls = !toolDenied("skill") ? skillsListing(skillList, { budget: listBudget() }) : ""; if (ls) convo.push({ role: "user", appNote: true, skillsList: ls, content: "(Note from Coder's app, not the owner:\n" + ls + ")" }); if (skillList.some((x) => x.user)) emit({ type: "skills", list: skillList.filter((x) => x.user).map((x) => ({ name: x.name, description: scrub(x.description).slice(0, 200), ...(x.argHint ? { hint: scrub(x.argHint).slice(0, 100) } : {}) })) }); }
     // (A round that ended early: the job ends as its No, Stop or pause ends it, every call of the round answered or, for a
     // pause, left for the job that takes it up again. Round 5.)
     if (closing) return closedEnd();

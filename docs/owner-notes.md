@@ -13,6 +13,19 @@ log (81,000 lines) is in git history.
 - **Page rules match Claude Code's.** An artifact page can load code only from cdnjs, unpkg, the Tailwind and jQuery sites and jsDelivr's /npm/ path; styles and fonts only from Google Fonts; no pictures from other sites (they go inside the page); and it can only talk to its own address and Google Fonts. Gloopy's pages keep their own rules, unchanged.
 - **The Artifact tool's instructions list the same sites.**
 - **"Downloads".** A page Coder publishes with the downloads capability can offer you a file it makes, such as a table as a CSV. When the page offers one, a "Save <file name>" button appears in the page's top bar, and you click it to save the file. A page still can't start a download by itself. Publishing a page that declares it asks you first, as before.
+## 2026-11-29: Skills work the way Claude Code's skills docs say (ten gaps closed)
+
+- **Your saved skills and plugin skills follow their own settings.** "Only I can run this" (`disable-model-invocation`) and "hide from the / menu" (`user-invocable: false`) now work for them too. Hooks in their settings now switch on when the skill is used, as they do for repository skills. Coder still asks first.
+- **The folder name works too.** A skill in `.claude/skills/deploy-staging` that names itself `deploy` runs with either `/deploy` or `/deploy-staging`.
+- **The `anthropic-skills` name is reserved.** A repository skill or command named exactly `anthropic-skills`, or starting with `anthropic-skills:`, doesn't load. A name that only begins with those letters, like `anthropic-skillset`, now loads (before, it was skipped by mistake). A folder named `synced` is still skipped.
+- **Name clashes.** When a saved skill has the same name as a repository skill, `/name` runs the repository one, and the saved one still runs as `/anthropic-skills:name`. Every saved skill also answers to that full name.
+- **Plugin folders in plugin skills.** `${CLAUDE_PLUGIN_ROOT}` (the plugin's files) and `${CLAUDE_PLUGIN_DATA}` (its own lasting folder, `/opt/coder-plugins/data/<id>`) are filled in, in the skill's text and in its allowed-tools rules.
+- **"/name" in the middle of a message.** Writing `go ahead and /deploy to staging` lets Coder run that skill for that message, even if it is marked "only I can run this".
+- **Several skills at once.** `/write-tests /fix-issue 123` loads both skills, each given `123`: the first skill plus up to five more. A skill that runs in a subagent ends the list.
+- **No double copies.** When Coder loads a skill again and the text would be exactly the same, it gets a short "already loaded" note instead of a second copy.
+- **Skills survive a summary.** After the chat is summarized, the last loaded text of each skill is put back right after the summary, newest first: up to 5,000 tokens each and 25,000 in all.
+- **Long command output in a skill.** If a skill's `!` command prints more than the Bash limit, Coder gets a saved file plus a short preview, the way Bash does, instead of cut-off text.
+- **Every skill is listed.** The list Coder sees now has every skill name. When it gets too long (over 1% of the model's context), descriptions are dropped, starting with the skills used least. The old limit of 100 skills is gone. Coder keeps two safety limits of its own: 1,000 skills, and 256 KB for one skill's file. A skill's text is no longer cut at 20,000 characters.
 
 ## 2026-11-29: Rules on any tool's settings, connector names with "__", and subagent model, effort and memory follow Claude Code
 

@@ -124,7 +124,8 @@ test("Worker: an onboarding guide is shared under a new link and read through th
 test("machine: the owner's saved and plugins' skills join the repository's (whose names win) for the skill tool", () => {
   const repo = [{ name: "deploy", description: "d", body: "b", dir: "/r", model: true, user: true }];
   const out = C.withOwnerSkills(repo, [{ name: "deploy", body: "x" }, { name: "docs-writer:changelog", description: "Changelog", body: "Write it.", source: "plugin docs-writer" }, { name: "bad name", body: "x" }, null]);
-  assert.deepEqual(out.map((s) => [s.name, s.source || "repo"]), [["deploy", "repo"], ["docs-writer:changelog", "plugin docs-writer"]]);
+  // (Since 2026-11-29, Claude Code's synced skills: the saved one that clashes stays reachable as anthropic-skills:deploy.)
+  assert.deepEqual(out.map((s) => [s.name, s.source || "repo"]), [["deploy", "repo"], ["anthropic-skills:deploy", "saved"], ["docs-writer:changelog", "plugin docs-writer"]]);
   assert.match(read("container/server.mjs"), /withOwnerSkills\(readSkills\(dir\), body\.ownerSkills\)/);
   assert.match(read("src/coder-routes.mjs"), /path === "\/turn" && body && typeof body === "object" && !body\.agent \? \{ \.\.\.body, ownerSkills: await ownerSkills\(bucket, uid\)/);
 });
