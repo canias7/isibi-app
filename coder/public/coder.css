@@ -1857,3 +1857,13 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .gfs-rm { font-size: 12px; padding: 3px 8px; }
 #gfApp .gfs-pub { display: flex; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid #ece9e3; }
 #gfApp .gfs-foot { display: flex; justify-content: flex-end; gap: 8px; }
+/* A HELPER'S COLOR (its definition's color field, one of eight; helpers parity 2026-11-30): a dot before its step. */
+#gfApp .cd-agent-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; flex: none; }
+#gfApp .cd-agent-dot.is-red { background: #d9534f; }
+#gfApp .cd-agent-dot.is-blue { background: #3b7dd8; }
+#gfApp .cd-agent-dot.is-green { background: #3c9a5f; }
+#gfApp .cd-agent-dot.is-yellow { background: #d8b23b; }
+#gfApp .cd-agent-dot.is-purple { background: #8a5cc7; }
+#gfApp .cd-agent-dot.is-orange { background: #e07b39; }
+#gfApp .cd-agent-dot.is-pink { background: #d46aa6; }
+#gfApp .cd-agent-dot.is-cyan { background: #2fa8b8; }
