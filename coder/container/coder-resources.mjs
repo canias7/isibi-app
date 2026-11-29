@@ -412,9 +412,14 @@ async function artifactCall(c, h, args, done) {
   const title = h.scrub(page.title);
   // (Asked first: every new artifact, and every publish that makes it public or changes a public one; an allow rule on
   // Artifact skips the card for a private one only. One already approved in this job is published again without a card.)
+  // (ALWAYS ASKED, artifacts.md "When Claude Code asks before publishing", 2026-11-29, whatever an allow rule says: a publish that
+  // declares runtime capabilities, each time; in plan mode, and in a turn a scheduled task of this chat started (a cron_create
+  // run or a /loop wake-up, not a prompt the owner typed), the first publish of each artifact.)
   const allowed = !!h.wholeRule(rules, "allow", "Artifact") && pub !== true;
   const again = id && h.approved && h.approved.has(id) && pub !== true;
-  if (!allowed && !again) {
+  const declares = !!(args.capabilities && typeof args.capabilities === "object" && Object.keys(args.capabilities).length);
+  const firstEach = (typeof h.modeNow === "function" && h.modeNow() === "plan") || h.scheduled === true;
+  if (declares || (!again && (!allowed || firstEach))) {
     const e = await card((id ? "Publish a new version of the artifact “" : "Publish the artifact “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : " as a private page") + (args.force === true ? ", discarding any newer version" : ""), "Coder wants to publish a page from this chat.");
     if (e !== undefined) return e;
   }

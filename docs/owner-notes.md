@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-29: Overnight tools check, round 3 fixes (helpers and artifacts)
+
+- **A helper's `cd` no longer moves the chat.** Before, a helper (subagent) that changed folder also changed where the chat's own next commands ran. Now each of a helper's commands starts in the project folder (or its own worktree), and its `cd` carries over to nothing, as Claude Code's docs say.
+- **A fork in its own worktree is told so.** A fork started with a separate worktree now gets Claude Code's "you are in an isolated worktree" note in its first message. Its instructions stay exactly the chat's.
+- **Helpers in Plan mode can finish planning.** A helper running in Plan mode now has the "exit plan mode" tool, so it can show its plan for approval. Approving it ends the helper's plan mode only, never the chat's.
+- **Helpers Coder waits for get more tools.** A helper that runs in the foreground now gets the chat's other tools too (scheduled tasks, the task list, cloud scheduled tasks, send a file, and so on). It still never gets the few Claude Code holds back from every helper (ask you a question, plan mode, end chat, workflows, skill proposals, /loop wake-ups). Helpers in the background are unchanged.
+- **Artifacts ask in three more cases, even with "Always allow".** Coder now always shows the publish card when a page uses a runtime feature (its shared database), for the first publish of each page while in Plan mode, and for the first publish of each page in a run a scheduled task started. The Tools page's Ask / Always allow / Never work as before otherwise.
+
 ## 2026-11-29: Overnight tools check, round 2 fixes
 
 - **Skills that use PowerShell.** A skill whose settings say `shell: powershell` now runs its commands in PowerShell, as Claude Code does. Before, they ran in Bash by mistake. If PowerShell isn't turned on, the skill says so instead of running them.
