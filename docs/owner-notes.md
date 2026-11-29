@@ -30,6 +30,16 @@ The three Pages pieces (storage and editing; sharing, comments and live pages; p
 - **Watching.** A chat that published or read a page watches it. A new version from somewhere else, or a new comment, leaves a short notice that Coder gets with your next message in that chat (no extra run, so no extra cost).
 - **Live pages** (declared when Coder publishes): who is viewing; shared votes/data with versions; a page that saves new versions of itself; ask Coder a question from the page (Low effort, 20 an hour, your Grok account); files people add (10 MB each); your connectors' read-only tools (you allow each tool once per page); camera, mic, location, screen, motion (the viewer is asked first).
 - Not tried live on gofarther.dev yet (not deployed from this branch). Screenshots: docs/screens/pages-b-1130-*.png.
+## 2026-11-30: Coder's browser catches up with Claude in Chrome
+
+- New browser tools for Coder: read the page's console messages and network requests (each tab keeps its own), find things on a page by words (a plain search, no AI call), get a page's main text, resize the browser window, upload a screenshot into a page, and a browser plan.
+- More mouse and keyboard: click by a point on the screenshot as well as by element, right-click, double- and triple-click, clicks with keys held (ctrl, shift…), drag, scroll up/down/left/right at a point, scroll to an element, wait (up to 30 seconds), zoom into part of the page, and key combos like "ctrl+a" or "Tab Tab Enter". Screenshots and zooms get an id that "upload image" can reuse. "Forward" works too, and file uploads work in any tab.
+- Reading the page can now be narrowed: only the buttons/links/fields, only a few levels deep, or only one element.
+- Sites: the first time Coder's browser goes to a new site in a chat, a card asks "Coder wants to use <site>": Allow once, Allow for this chat, or Deny. In Auto mode there is no card; a note in the chat says which site it went to. Rules work like the fetch rules: `Browser(domain:example.com)` in deny, ask or allow. A browser plan card lists the sites and steps; approving it allows all of those sites for the chat. Picture: `docs/screens/browser-gaps-1130-site-card.png`.
+- Sign-in pages and CAPTCHAs: Coder is told to ask you to sign in or solve it yourself with Take over. Pop-up messages from a page are answered and reported in the next step (as before).
+- /clear closes Coder's browser tabs (the first one goes blank) and forgets the allowed sites; deleting a chat closes them too.
+- The floating Browser window's clicks follow the page's real size after a resize.
+- Not done: GIF recording (your decision is pending). Gloopy's browser is unchanged.
 
 ## 2026-11-30: Browser window fixed after the first live try
 

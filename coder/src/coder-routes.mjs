@@ -3840,6 +3840,10 @@ export async function handleCoder(request, env, ctx, deps) {
     await dropBranchRecords(bucket, uid, id, meta).catch(() => {});
     // (A shared chat's link goes with it: MISS-54. Only its own record, never another's.)
     if (meta.visibility === "public" && typeof bucket.delete === "function") { const sh = await getJson(bucket, sharedKey(id), null); if (sh && sh.uid === uid) await bucket.delete(sharedKey(id)).catch(() => {}); }
+    // ITS BROWSER'S TABS CLOSE FIRST (2026-11-30, Claude in Chrome's tools: a deleted chat's tabs never stay open; the
+    // machine's /browser/close), only while its machine is up: a sleeping one is never woken for it (its browser goes with
+    // the machine, below).
+    if (meta.status === "running" || startingOf(meta)) await post("/browser/close", { project: id }).catch(() => null);
     // ITS MACHINE GOES TOO (Fly.io: the chat's own VM and its kept disk; worker.js).
     if (typeof deps.dropMachine === "function") await deps.dropMachine(uid + "-" + id).catch(() => {});
     return json({ ok: true });

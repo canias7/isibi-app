@@ -723,7 +723,9 @@
       if (img && B.control) {
         const r = img.getBoundingClientRect();
         img.closest('.cd-web-screen').focus();
-        input({ kind: 'click', x: Math.round((e.clientX - r.left) / r.width * B.w), y: Math.round((e.clientY - r.top) / r.height * B.h) });
+        // (In the page's own pixels, its size as the machine says it: resize_window can change it. 2026-11-30.)
+        const at = (v, of) => Math.max(0, Math.min(of - 1, Math.round(v * of)));
+        input({ kind: 'click', x: at((e.clientX - r.left) / r.width, B.w), y: at((e.clientY - r.top) / r.height, B.h) });
       }
     });
     el.addEventListener('dblclick', (e) => { if (e.target.closest('.cd-bw-title') && !e.target.closest('button')) size(); });
@@ -5534,6 +5536,9 @@
     // card, and its docs' when auto mode isn't available. Audit M-b-38, "Go Claude Code way", 2026-11-22.)
     // (One switch, 2026-11-28: approving the plan turns Plan off; then the Tools page decides each tool.)
     if (e.tool === 'plan') return (typeof GLOOPY !== 'undefined' && GLOOPY) ? [['auto', 'Yes, and use auto mode'], ['acceptEdits', 'Yes, auto-accept edits'], ['no', 'No, keep planning']].filter(([c]) => !(S.autoOff && c === 'auto')) : [['acceptEdits', 'Yes, approve the plan'], ['no', 'No, keep planning']];
+    // (Coder's browser, a site the first time in a chat and a browser plan: Claude in Chrome's own choices. 2026-11-30.)
+    if (e.tool === 'browser_site') return [['yes', 'Allow once'], ['always', 'Allow for this chat'], ['no', 'Deny']];
+    if (e.tool === 'browser_plan') return [['always', 'Approve plan'], ['no', 'Deny']];
     const o = [['yes', 'Yes']];
     // (Not everything could be shown: only a one-time Yes, as Claude Code withholds "don't ask again" then.)
     // (A command holding a secret-looking value: only a one-time Yes, as Claude Code, and never the secret in an option's
@@ -5647,6 +5652,8 @@
     if (e.tool === 'web_fetch') { let host = ''; try { host = new URL(String(e.url)).host; } catch (er) { host = String(e.url || ''); } return { icon: PL_ICON.globe, verb: 'Fetch', obj: host, detail: [e.url, why].filter(Boolean) }; }
     if (e.tool === 'web_search') return { icon: PL_ICON.search, verb: 'Search the web for', obj: after(e.what), detail: [why].filter(Boolean) };
     if (e.tool === 'monitor') return { icon: PL_ICON.globe, verb: 'Watch', obj: e.url || '', mono: true, detail: [e.desc, why].filter(Boolean) };
+    if (e.tool === 'browser_site') return { icon: PL_ICON.globe, verb: 'Coder wants to use', obj: e.site || '', detail: [e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', 'In Coder’s own browser'].filter(Boolean) };
+    if (e.tool === 'browser_plan') return { icon: PL_ICON.globe, verb: 'Coder’s browser plan', obj: (Array.isArray(e.sites) ? e.sites : []).join(', '), detail: (Array.isArray(e.steps) ? e.steps : []).map((s, k) => (k + 1) + '. ' + s) };
     if (/^(read|grep|glob|lsp)$/.test(e.tool || '')) return { icon: PL_ICON.file, verb: (PERM_TITLE[e.tool] || 'Read'), obj: e.path || '', mono: true, detail: [why].filter(Boolean) };
     const gh = plIsGitHub(e);
     if (e.tool === 'connector') {
@@ -5658,6 +5665,7 @@
     return { icon: gh ? PL_ICON.gh : PL_ICON.tool, verb: title, obj: k > 0 ? w.slice(k + 2) : w, detail: [why].filter(Boolean), gh };
   }
   // The pills' short words; the whole of Claude Code's option is each one's title.
+  const BROWSER_CARDS = ['browser_site', 'browser_plan'];
   const PL_WORDS = { yes: 'Allow', claudeDir: 'Allow settings edits', auto: 'Switch to Auto', acceptEdits: 'Allow all edits', no: 'Deny' };
   // The answer, in one quiet line.
   function permAnswered(e, ans) {
@@ -5667,6 +5675,8 @@
     if (c === 'closed') return '<span class="cd-perm-no">Closed</span> · you sent a new message before answering';
     if (ans.hook === true) return c === 'yes' ? '<span class="cd-perm-ok">Allowed</span> by your PermissionRequest hook' : c === 'stop' ? '<span class="cd-perm-no">Stopped</span>' : '<span class="cd-perm-no">Denied</span> by your PermissionRequest hook';
     if (c === 'yes') return '<span class="cd-perm-ok">Allowed once</span>' + said;
+    if (c === 'always' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Allowed for this chat</span>';
+    if (c === 'always' && e.tool === 'browser_plan') return '<span class="cd-perm-ok">Plan approved</span> · its sites are allowed for this chat';
     if (c === 'always') return '<span class="cd-perm-ok">Always allowed</span> for ' + scope;
     if (c === 'acceptEdits') return '<span class="cd-perm-ok">Allowed</span> · Accept edits from now on';
     if (c === 'claudeDir') return '<span class="cd-perm-ok">Allowed</span> · Coder may edit its own settings for this session';
@@ -5685,7 +5695,7 @@
     if (!live) return '<div class="cd-perm cd-pl is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + (ans ? '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>' : '') + '</div></div>';
     const opts = permOptions(e);
     const pill = ([c, label]) => {
-      const words = c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
+      const words = BROWSER_CARDS.includes(e.tool) ? esc(label) : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
       const key = c === 'yes' ? '<kbd>↵</kbd>' : c === 'no' ? '<kbd>esc</kbd>' : '';
       const tip = String(label).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
       return '<button type="button" class="cd-perm-opt cd-pl-btn is-' + c + (sent === c ? ' is-sent' : '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '" title="' + esc(tip) + '"' + (sent ? ' disabled' : '') + '><span>' + words + '</span>' + key + '</button>';
