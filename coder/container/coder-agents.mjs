@@ -24,7 +24,7 @@
 import vm from "node:vm";
 import { Worker } from "node:worker_threads";
 import { CODER_MODELS } from "./coder-model.mjs";
-import { enterNewScript, shq, MARK } from "./coder-worktree.mjs";
+import { enterNewScript, shq, MARK, freshBase } from "./coder-worktree.mjs";
 import { frontmatterHooks, frontmatterOf } from "./coder-yaml.mjs";
 import { agentRuleDenied } from "./coder-perms.mjs";
 
@@ -1527,7 +1527,7 @@ export function agentFilesOf(output) {
   return out.slice(0, 100).map((x) => ({ file: x.file, text: x.lines.join("\n") }));
 }
 /** A subagent's worktree: the script that makes one without moving the chat's shell, and the one that cleans it up when unchanged. */
-export function agentWorktreeScript(name) { return "(\n" + enterNewScript(name, { fresh: true }) + "\n)"; }
+export function agentWorktreeScript(name, { cfg = null, defaultBranch = "" } = {}) { return "(\n" + enterNewScript(name, { fresh: freshBase(cfg), cfg, defaultBranch }) + "\n)"; }
 export function agentWorktreeFinishScript({ path, branch }, { service = false } = {}) {
   // (`service`: on Coder's machines root removes it (worktreeNow); the shell only says it is clean, and where the main checkout is.)
   if (service) return "( cd -- " + shq(path) + " 2>/dev/null || { echo '" + MARK + " GONE'; exit 0; }\n"
