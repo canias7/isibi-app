@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Scheduled tasks, checked against Claude Code's tools
+
+You asked to compare Coder's scheduling tools with Claude Code's before building the Schedule page form. Already the same: scheduled prompts in a chat, the self-paced /loop wake-up, cloud tasks with list, get, create, update, run, web addresses and GitHub events, runs and run logs, time zones, jitter, hourly minimum. What was missing, now added (no page changes):
+
+- **One-time cloud tasks:** "run once at 5pm tomorrow" or "in 90 minutes". After its run it turns itself off and says "run_once_fired"; it can't be turned back on without a new time.
+- **Run into an existing chat:** a cloud task can now send each run to one chat (for example "this chat") instead of opening a new chat each time. If that chat was deleted, the run is marked failed and says why.
+- **Delete** a cloud task from a chat (its web addresses and GitHub events go with it).
+- **Each task now shows** when it was made, its last run (worked, skipped or failed, with its chat), why it ended, and who asked for it (you now, a schedule, or Coder's own follow-up).
+- **"Every hour at :00"** is moved to the minute the task is made, so tasks don't all start at once, as Claude Code does.
+- **Fixed:** repeating prompts in a chat were kept only 7 days although Coder says 30 (you changed it to 30 on 2026-11-23). Now 30.
+- **Not built:** per-task phone or email notices (runs already notify like any chat), connectors chosen per task, and the paused-subscription reason (Coder has no subscriptions).
+- Tests: coder/test/schedule-parity-1130.test.mjs. Not yet tried live on gofarther.dev.
+
 ## 2026-11-30: Browser window fixed after the first live try
 
 Tried live on gofarther.dev: Coder opened example.com, but the Browser window said "Coder's machine could not be reached". The window wasn't telling Coder's machine which chat it belonged to, so the machine refused. Fixed: every look, take-over and click now names the chat. Also, the permission card showed the browser tools' internal names (which contain "claude"); they now show as "Browser: navigate", "Browser: tabs_context" and so on. Tests: BV8, BV9.
