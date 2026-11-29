@@ -65,7 +65,7 @@ test("TS2 tool search off for the chat: the subagent gets the connector tool upf
 test("TS3 a connector denied for the chat, or none sent (off for this chat): the subagent has neither it nor tool_search for it", async () => {
   const denied = await job({ main: [say("", [agentCall()]), say("done")], rules: { allow: [], ask: [], deny: ["mcp__mcpdemo"] }, deps: { mcp: async () => ({ text: "x" }) }, sub: (req) => (req.messages.some((m) => m.role === "tool") ? say("", [call("subagent_handback", { message: "ok" }, "h")]) : say("", [call("tool_search", { query: "select:mcp__mcpdemo__echo" }, "s1")])) });
   for (const r of denied.subs) assert.ok(!names(r).includes("mcp__mcpdemo__echo"), names(r).join(","));
-  assert.ok(!names(denied.subs[0]).includes("tool_search"));
+  // (Tools audit 2026-11-29: a background subagent keeps ToolSearch, as Claude Code's docs list; it just finds no denied connector.)
   const off = await job({ main: [say("", [agentCall()]), say("done")], connectors: [], deps: { mcp: async () => ({ text: "x" }) }, sub: () => say("", [call("subagent_handback", { message: "ok" }, "h")]) });
   assert.ok(!names(off.subs[0]).some((n) => n === "tool_search" || n.startsWith("mcp__")), names(off.subs[0]).join(","));
 });
