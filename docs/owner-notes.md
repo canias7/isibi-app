@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-29 — Deploys happen on their own now
+
+You asked that finished work goes live without you saying "deploy". From now on, once a fix passes its tests, Claude merges it, deploys it to gofarther.dev and tests it in the browser. Also deployed today: new chats only show in Recents after the first message.
+
 ## 2026-11-29: Empty chats stay out of Recents
 
 Like Claude Code, a new chat shows in Recents only once its first message is sent.

@@ -7,8 +7,10 @@ deleted (the old file is in git history).
 - **Spending:** no paid run or AI call without the owner's approval. Propose the
   exact request and a cost estimate first.
 - **Presses:** Claude may run workflows itself when the owner asks (2026-11-05). Deletion runs still need the owner's word each time.
-- **Git:** merge to `main` and deploy only when the owner says so. No pull
-  request unless asked.
+- **Git:** no pull request unless asked.
+- **Deploy (owner, 2026-11-29: "next time just deploy automatically pls"):** once a
+  fix or feature is finished and its tests pass, merge it to `main`, deploy it live
+  and test it in the browser, without waiting to be asked.
 - **Deleting:** nothing permanent (Workers, storage, databases, branches) without
   the owner's word, and then through a button they press or a list they see.
 - **Secrets:** never read or print a secret's value. The owner types secrets in.
