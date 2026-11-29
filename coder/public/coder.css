@@ -1793,3 +1793,6 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-list-err { margin: 10px 0 0; font-size: 13px; color: #b42318; }
 @media (max-width: 560px) { #gfApp .cd-list-row { flex-wrap: wrap; } #gfApp .cd-list-main { flex-basis: calc(100% - 40px); } }
 #gfApp a.cd-pagecard-open { text-decoration: none; }
+/* THE BROWSER PAGE (owner, 2026-11-30: "Kinda like the gloopy one"): Gloopy's live view (.cd-web), on its own page. */
+#gfApp .cd-br-web { max-width: none; width: 100%; margin: 14px 0 0; }
+#gfApp .cd-br-web .cd-web-foot .cd-card-yes:disabled { opacity: .45; cursor: default; }

@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Browser in the left column
+
+- New "Browser" item right under Schedule (globe icon). It opens a page of its own, gofarther.dev/browser.
+- It looks and works like Gloopy's browser view (same status bar, address row, typing row and buttons). It shows Coder's browser for the chat you have open (or your most recent chat), live: the page it is on, refreshed about twice a second while you look, with its address on top.
+- If the chat's machine is asleep, it says so and shows a Wake button (just looking never wakes it). If Coder hasn't used a browser in that chat yet, it says "Coder hasn't opened a browser in this chat yet."
+- "Take over": your clicks, scrolling, typing, keys, Back, Reload and a typed address go to that same browser. While you have it, Coder's browser tools are refused ("The user has taken over the browser; wait until they hand it back."). "Hand back" returns it, and Coder's next browser step is told you may have changed the page.
+- Everything stays on the chat's own machine. Tests: coder/test/browser-view-1130.test.mjs. Screenshots: docs/screens/browser-view-1130-*.png.
+
 ## 2026-11-30: Every page has its own link
 
 - Each page Coder makes now has its own address, like gofarther.dev/page/ followed by 22 random letters (impossible to guess). It opens full screen in its own browser tab, with no chat around it: just a thin bar with the page's title, Public or Private, and a Copy link button.

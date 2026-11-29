@@ -24,7 +24,7 @@
   const PAGE = (typeof window !== 'undefined' && window.CoderPage) || (function () {
     const P = { cur: null };
     const PATHS = { tools: '/tools', permissions: '/permissions', settings: '/settings', notifications: '/notifications', repositories: '/repositories',
-      pages: '/pages', schedule: '/schedule', plugins: '/plugins' };
+      pages: '/pages', schedule: '/schedule', browser: '/browser', plugins: '/plugins' };
     // (Plugins' own parts under it: /plugins/skills, /plugins/connectors…)
     ['skills', 'connectors', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
     const gl = () => /^\/gloopy(\/|$)/.test(location.pathname);
@@ -498,6 +498,138 @@
       paint(r.data.items || []);
     };
     await load();
+  }
+
+  // THE BROWSER PAGE (owner, 2026-11-30): Coder's own browser in the open chat (else the most recent one), live: its page
+  // as a picture, looked at about twice a second while the page is showing; a sleeping machine is not woken for a look
+  // (a Wake button instead). Take over sends the owner's clicks, scrolling, typing, keys, Back, Reload and addresses to
+  // that browser, and Coder's browser tools are refused until Hand back; Coder then hears the owner changed the page.
+  const BROWSER_LOOK_MS = 600;
+  const BROWSER_KEYS = ['Enter', 'Backspace', 'Delete', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'];
+  function showBrowser() {
+    const body = listPage('browser', 'Browser', 'cd-browser-box');
+    const chat = (S.project && S.phase === 'chat' ? S.projects.find((x) => x.id === S.project.id) || S.project : null) || S.projects.find((x) => !x.archived && !x.empty) || null;
+    if (!chat) { body.innerHTML = '<p class="cd-list-none">Start a chat first. Its browser shows here when Coder opens one.</p>'; return; }
+    // (The same live view as Gloopy's browser, owner 2026-11-30: "Kinda like the gloopy one": its bar, address row, picture,
+    // typing row and foot, with Take over and Hand it back.)
+    const B = { hash: '', shot: '', w: 1280, h: 800, control: false, state: '', url: '', title: '', working: false, busy: false, msg: '', box: '' };
+    const path = '/projects/' + encodeURIComponent(chat.id) + '/browser';
+    body.innerHTML = '<p class="cd-sure-text">Coder’s browser in “' + esc(chat.title || 'New chat · ' + String(chat.repo || '').split('/').pop()) + '”, live.</p><div class="cd-br-host"></div>';
+    const hostEl = body.querySelector('.cd-br-host');
+    const html = () => {
+      const live = B.state === 'on' && B.shot;
+      const st = B.control ? ['is-you', 'You have control'] : B.working ? ['is-work', 'Coder is using it'] : B.state === 'asleep' ? ['', 'Asleep'] : B.state === 'closed' ? ['', 'Closed'] : ['', 'Coder isn’t using it'];
+      const host = (() => { try { return B.url && /^https?:/.test(B.url) ? new URL(B.url).host : ''; } catch (e) { return ''; } })();
+      const empty = B.state === 'asleep' ? 'This chat’s machine is asleep. Looking doesn’t wake it.'
+        : B.state === 'none' ? 'This chat’s machine has no browser.'
+        : B.state === 'closed' ? 'Coder hasn’t opened a browser in this chat yet.'
+        : B.state === 'error' ? 'Coder’s machine could not be reached.' : !live ? 'Opening…' : '';
+      return '<div class="cd-web cd-br-web">' +
+        '<div class="cd-web-bar"><span class="cd-web-st ' + st[0] + '"><i></i>' + st[1] + '</span><span class="cd-web-addr" title="' + esc(B.url) + '">' + esc(B.title || '') + (host ? ' · ' + esc(host) : '') + '</span></div>' +
+        (B.control ? '<div class="cd-web-tools cd-web-nav"><button type="button" data-br="back">Back</button><button type="button" data-br="forward">Forward</button><button type="button" data-br="reload">Reload</button>' +
+            '<input class="cd-web-in cd-br-url" type="text" inputmode="url" placeholder="' + esc(B.url || 'Go to an address') + '" aria-label="Go to an address" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" data-br="go">Go</button></div>'
+          : '<div class="cd-web-tools cd-web-nav cd-web-ro"><span class="cd-web-lock" aria-hidden="true">' + (/^https:/.test(B.url) ? '🔒' : 'ⓘ') + '</span><span class="cd-web-full cd-br-addr" title="' + esc(B.url) + '">' + esc(B.url) + '</span></div>') +
+        '<div class="cd-web-screen' + (B.control ? ' is-you' : '') + '"' + (B.control ? ' tabindex="0" aria-label="Coder’s browser: click to use it, type to type into it"' : '') + '>' +
+          (empty ? '<p class="cd-web-empty">' + esc(empty) + '</p>' : '<span class="cd-web-pic"><img class="cd-br-shot" src="data:image/jpeg;base64,' + B.shot + '" alt="Coder’s browser" draggable="false"></span>') + '</div>' +
+        (B.control ? '<div class="cd-web-tools"><input class="cd-web-in cd-br-type" type="text" placeholder="Type into the page" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(B.box) + '">' +
+          '<button type="button" data-br="type">Type</button><button type="button" data-br-key="Enter">Enter</button><button type="button" data-br-key="Tab">Tab</button><button type="button" data-br-key="Backspace" aria-label="Backspace">⌫</button>' +
+          '<button type="button" data-br-scroll="-600" aria-label="Scroll up">↑</button><button type="button" data-br-scroll="600" aria-label="Scroll down">↓</button></div>' : '') +
+        '<div class="cd-web-foot">' + (B.msg ? '<p class="cd-web-err">' + esc(B.msg) + '</p>'
+          : B.control ? '<p>Click on the page to use it. Coder sees the page again when you hand it back.</p>'
+          : B.working ? '<p>You’re watching Coder work.</p>' : '<p>Take over to use Coder’s browser yourself, then hand it back.</p>') +
+          (B.state === 'asleep' ? '<button type="button" class="cd-card-no" data-br="wake">Wake</button>' : '') +
+          (B.control ? '<button type="button" class="cd-card-yes cd-br-take" data-br="take">Hand it back</button>'
+            : '<button type="button" class="cd-card-yes cd-br-take" data-br="take"' + (live ? '' : ' disabled') + '>Take over</button>') +
+        '</div></div>';
+    };
+    const paint = () => {
+      if (!body.isConnected) return;
+      const a = document.activeElement, keep = a && hostEl.contains(a) ? (a.classList.contains('cd-br-url') ? '.cd-br-url' : a.classList.contains('cd-br-type') ? '.cd-br-type' : a.classList.contains('cd-web-screen') ? '.cd-web-screen' : '') : '';
+      const urlNow = hostEl.querySelector('.cd-br-url'), typed = urlNow ? urlNow.value : '';
+      const tb = hostEl.querySelector('.cd-br-type'); if (tb) B.box = tb.value;
+      hostEl.innerHTML = html();
+      const u = hostEl.querySelector('.cd-br-url'); if (u && typed) u.value = typed;
+      if (keep) { const el = hostEl.querySelector(keep); if (el) el.focus(); }
+    };
+    // (Only the picture changes while nothing else does: no redraw under the owner's typing.)
+    const sig = () => [B.state, B.control, B.working, B.url, B.title, B.msg].join('|');
+    let drawn = '';
+    const got = (d) => {
+      if (!d) { if (!B.state) B.state = 'error'; }
+      else {
+        if (typeof d.control === 'boolean') B.control = d.control;
+        if (typeof d.working === 'boolean') B.working = d.working;
+        if (d.asleep) B.state = 'asleep';
+        else if (d.none) B.state = 'none';
+        else if (d.closed) B.state = 'closed';
+        else if (d.shot || d.same) {
+          B.state = 'on';
+          if (typeof d.url === 'string') B.url = d.url;
+          if (typeof d.title === 'string') B.title = d.title;
+          if (d.shot) { B.shot = d.shot; B.hash = d.hash || ''; B.w = Number(d.w) || B.w; B.h = Number(d.h) || B.h; }
+        }
+      }
+      const s = sig(), img = hostEl.querySelector('.cd-br-shot');
+      if (s === drawn && img && B.shot) { if (img.getAttribute('src').slice(23) !== B.shot) img.src = 'data:image/jpeg;base64,' + B.shot; return; }
+      drawn = s; paint();
+    };
+    const send = async (x) => {
+      B.msg = '';
+      const r = await call(path, { method: 'POST', body: JSON.stringify(x) });
+      if (r.status !== 200) B.msg = (r.data && r.data.error) || 'That did not reach the browser.';
+      const d = r.data || {};
+      if (typeof d.control === 'boolean') B.control = d.control;
+      got(d.shot || d.closed || d.none || d.same || d.asleep ? d : B.state ? {} : null);
+      return r;
+    };
+    const input = (i) => { if (B.control) send({ input: i }); };
+    const look = async () => {
+      if (!body.isConnected) return;
+      if (document.visibilityState === 'visible' && !B.busy) {
+        B.busy = true;
+        const r = await call(path + (B.hash ? '?since=' + encodeURIComponent(B.hash) : '')).catch(() => null);
+        B.busy = false;
+        if (!body.isConnected) return;
+        got(r && r.status === 200 ? r.data : null);
+      }
+      setTimeout(look, B.state === 'asleep' || B.state === 'none' ? 4000 : BROWSER_LOOK_MS);
+    };
+    const go = () => {
+      const el = hostEl.querySelector('.cd-br-url'); let u = el ? el.value.trim() : ''; if (!u) return;
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u;
+      el.value = ''; input({ kind: 'open', url: u });
+    };
+    const typeBox = () => { const el = hostEl.querySelector('.cd-br-type'); const t = el ? el.value : ''; if (!t) return; el.value = ''; B.box = ''; input({ kind: 'type', text: t }); };
+    hostEl.addEventListener('click', async (e) => {
+      const b = e.target.closest('button');
+      if (b && b.dataset.br === 'take') { b.disabled = true; const r = await send({ take: !B.control }); if (r.status === 200 && B.control) { const sc = hostEl.querySelector('.cd-web-screen'); if (sc) sc.focus(); } return; }
+      if (b && b.dataset.br === 'wake') { b.disabled = true; b.textContent = 'Waking…'; send({ wake: true }); return; }
+      if (b && ['back', 'forward', 'reload'].includes(b.dataset.br)) return input({ kind: b.dataset.br });
+      if (b && b.dataset.br === 'go') return go();
+      if (b && b.dataset.br === 'type') return typeBox();
+      if (b && b.dataset.brKey) return input({ kind: 'key', key: b.dataset.brKey });
+      if (b && b.dataset.brScroll) return input({ kind: 'scroll', dy: Number(b.dataset.brScroll) });
+      // (Where the owner clicked on the picture, in the browser's own pixels.)
+      const img = e.target.closest('.cd-br-shot');
+      if (img && B.control) {
+        const r = img.getBoundingClientRect();
+        img.closest('.cd-web-screen').focus();
+        input({ kind: 'click', x: Math.round((e.clientX - r.left) / r.width * B.w), y: Math.round((e.clientY - r.top) / r.height * B.h) });
+      }
+    });
+    let wheel = 0, wheelT = 0;
+    hostEl.addEventListener('wheel', (e) => { if (!B.control || !e.target.closest('.cd-web-screen')) return; e.preventDefault(); wheel += e.deltaY; if (!wheelT) wheelT = setTimeout(() => { const dy = Math.max(-3000, Math.min(3000, Math.round(wheel))); wheel = 0; wheelT = 0; if (dy) input({ kind: 'scroll', dy }); }, 120); }, { passive: false });
+    let typed = '', typeT = 0;
+    const flush = () => { clearTimeout(typeT); typeT = 0; if (typed) { const t = typed; typed = ''; input({ kind: 'type', text: t }); } };
+    hostEl.addEventListener('keydown', (e) => {
+      if (e.target.classList.contains('cd-br-url')) { if (e.key === 'Enter') { e.preventDefault(); go(); } return; }
+      if (e.target.classList.contains('cd-br-type')) { if (e.key === 'Enter') { e.preventDefault(); typeBox(); } return; }
+      if (!B.control || !e.target.closest('.cd-web-screen') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key.length === 1) { e.preventDefault(); typed += e.key; clearTimeout(typeT); typeT = setTimeout(flush, 250); return; }
+      if (BROWSER_KEYS.includes(e.key)) { e.preventDefault(); flush(); input({ kind: 'key', key: e.key }); }
+    });
+    paint();
+    look();
   }
 
   // CODE REVIEW ON OR OFF FOR A REPOSITORY, and its level (owner item 11).
@@ -4338,6 +4470,7 @@
 
   // THE SIDEBAR: New chat, Repositories, and Recents (the chats).
   const SIDE_ICON = {
+    globe: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
     plus: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     search: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>',
     plugins: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>',
@@ -4391,6 +4524,8 @@
         // (PAGES AND SCHEDULE, right under Repositories: the owner, 2026-11-30.)
         '<button type="button" class="gf-nav" id="cdSidePages"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.pages + 'Pages</button>' +
         '<button type="button" class="gf-nav" id="cdSideSchedule"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.clock + 'Schedule</button>' +
+        // (BROWSER, right after Schedule: the owner, 2026-11-30.)
+        '<button type="button" class="gf-nav" id="cdSideBrowser"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.globe + 'Browser</button>' +
         '<button type="button" class="gf-nav" id="cdSidePlugins" aria-expanded="' + !!S.sidePlugins + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.plugins + 'Plugins<span class="gf-chev' + (S.sidePlugins ? ' open' : '') + '">' + SIDE_ICON.chev + '</span></button>' +
         (S.sidePlugins && ready ? '<div class="gf-sub" role="group" aria-label="Plugins">' +
           // (THE SIDE MENU, the owner's approved layout of 2026-11-24, side3: Plugins holds the plugin parts only, each with a "!".)
@@ -4423,6 +4558,7 @@
     on(sd.tools, '#cdSideRepos', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('repos'); });
     on(sd.tools, '#cdSidePages', 'click', () => showPagesList());
     on(sd.tools, '#cdSideSchedule', 'click', () => showSchedule());
+    on(sd.tools, '#cdSideBrowser', 'click', () => showBrowser());
     on(sd.tools, '#cdSidePlugins', 'click', () => { S.sidePlugins = !S.sidePlugins; drawSide(); });
     on(sd.tools, '#cdSideMore', 'click', () => { S.sideMore = !S.sideMore; drawSide(); });
     on(sd.tools, '#cdSideConnectors', 'click', () => showConnectors());
@@ -7054,7 +7190,7 @@
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showTools, permissions: () => showRules(), settings: showSettings, connectors: () => showConnectors(), notifications: showNotifications,
-      repositories: () => showPicker('repos'), pages: showPagesList, schedule: showSchedule,
+      repositories: () => showPicker('repos'), pages: showPagesList, schedule: showSchedule, browser: showBrowser,
       skills: () => { const sk = S.project ? skillsSlash().map(([c, d]) => [c, d]) : null; if (window.CoderPluginsUI) window.CoderPluginsUI.skillsPanel(sk); },
     };
     // (/plugins and the pages taken off the menu open Skills: the owner, 2026-11-29.)

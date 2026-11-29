@@ -29,7 +29,7 @@ export function withPageHeaders(res) {
  * THE APP'S OWN PAGES' ADDRESSES (the owner, 2026-11-29: each sidebar page its own address, gofarther.dev/tools): the app's
  * page is served at each, in Coder's tab and in Gloopy's (/gloopy/settings), so a reload or a link opens that page.
  */
-export const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/repositories", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks"];
+export const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/repositories", "/pages", "/schedule", "/browser", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks"];
 export const isAppPath = (p) => { const x = String(p || "").replace(/\/+$/, "") || "/"; return x === "/" || x === "/gloopy" || APP_PATHS.includes(x) || APP_PATHS.some((a) => x === "/gloopy" + a); };
 
 /**

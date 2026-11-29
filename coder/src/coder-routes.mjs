@@ -1983,6 +1983,11 @@ export async function handleCoder(request, env, ctx, deps) {
 
   if (!action && request.method === "GET") return json({ ok: true, project: (await compactOffFor(env, bucket, uid, meta)) ? { ...meta, compactOff: true } : meta, events: await getJson(bucket, keyOf(uid, id, "events.json"), []), queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), shellHistory: await shellHistoryOf(bucket, uid, meta.repo), fbCards: await readCardStates(bucket, uid, id) });
 
+  // THE BROWSER PAGE (owner, 2026-11-30): this chat's own browser, watched and taken over, on its own machine.
+  if (action === "browser" && !isGloopy(meta)) {
+    const awake = typeof deps.awake === "function" ? () => deps.awake(uid + "-" + id) : flyOn(env) ? () => flyAwake(env, uid + "-" + id) : null;
+    return coderBrowser({ request, url, call, post, awake });
+  }
   // GLOOPY'S CHAT: its own turns and their end (no GitHub, no environment), and Stop as a chat's; nothing of Coder's else.
   if (isGloopy(meta)) {
     // Whether Gloopy's computer is awake, from Coder's own record of it (never by asking it, which would wake it).
@@ -5140,6 +5145,41 @@ export function changedNote(changed) {
 }
 /** The commands the owner ran in Gloopy's terminal while they had control (2026-11-12), told at its next message. */
 export const ranNote = (ran) => "(Note from Gloopy's app, not the owner: while they had your computer, the owner ran these commands in your terminal, in your folder: " + ran.slice(-20).map((c) => "`" + String(c).replace(/`/g, "'").slice(0, 300) + "`").join(", ") + ". What they changed may be in your folder.)";
+
+/**
+ * CODER'S BROWSER, ON THE BROWSER PAGE (owner, 2026-11-30): GET is the page Coder's browser shows now (a sleeping machine
+ * is never woken for a look: { asleep: true }); POST { wake: true } wakes it, { take: true | false } takes the browser over
+ * or hands it back, and { input: { kind, ... } } is the owner's click, scroll, typing, key, Back, Reload or address while
+ * they have it. Behind sign-in, CODER_USERS and the chat being this person's (handleCoder, the meta read above).
+ */
+export const BROWSER_KINDS = Object.freeze(["click", "type", "key", "scroll", "back", "forward", "reload", "open"]);
+async function coderBrowser({ request, url, call, post, awake }) {
+  const asleep = async () => !!awake && !(await awake().catch(() => true));
+  const out = async (r) => { const o = r ? await r.json().catch(() => null) : null; return o ? json({ ok: r.ok && !o.error, ...o }, r.ok ? 200 : r.status) : json({ error: "Coder's machine could not be reached." }, 502); };
+  if (request.method === "GET") {
+    if (await asleep()) return json({ ok: true, asleep: true });
+    const since = String(url.searchParams.get("since") || "").replace(/[^a-f0-9]/g, "").slice(0, 40);
+    let r = null;
+    try { r = await call("/browser/screen" + (since ? "?since=" + since : ""), { method: "GET" }); } catch { r = null; }
+    return out(r);
+  }
+  if (request.method !== "POST") return json({ error: "method" }, 405);
+  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  if (body.wake === true) { let r = null; try { r = await call("/browser/screen", { method: "GET" }); } catch { r = null; } return out(r); }
+  if (await asleep()) return json({ error: "Coder's machine is asleep.", asleep: true }, 409);
+  const input = body.input && typeof body.input === "object" ? body.input : null;
+  if (input) {
+    const kind = String(input.kind || "");
+    if (!BROWSER_KINDS.includes(kind)) return json({ error: "bad input" }, 400);
+    const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+    const ask = { kind, x: num(input.x), y: num(input.y), dy: num(input.dy), ...(typeof input.text === "string" ? { text: input.text.slice(0, 1000) } : {}), ...(typeof input.key === "string" ? { key: input.key.slice(0, 40) } : {}), ...(typeof input.url === "string" ? { url: input.url.slice(0, 4000) } : {}) };
+    let r = null; try { r = await post("/browser/input", ask); } catch { r = null; }
+    return out(r);
+  }
+  if (typeof body.take !== "boolean") return json({ error: "bad request" }, 400);
+  let r = null; try { r = await post("/browser/control", { take: body.take }); } catch { r = null; }
+  return out(r);
+}
 
 /**
  * THE OWNER'S LIVE VIEW OF GLOOPY'S BROWSER (owner, 2026-11-09: "Ok you can start"; Grok Bot's computer preview, dots'
