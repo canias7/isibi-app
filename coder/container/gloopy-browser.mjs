@@ -67,6 +67,11 @@ export function fileNameOf(raw, fallback = "download") {
 /** The most of a page's outline one answer carries (a big page's goes on past it; the screenshot shows what is in view). */
 export const OUTLINE_MAX = 20000;
 export const VIEW = Object.freeze({ width: 1280, height: 800 });
+/** Coder's resize_window: the sizes its browser's window may have (2026-11-30). */
+export const VIEW_MIN = Object.freeze({ width: 320, height: 240 }), VIEW_MAX = Object.freeze({ width: 2560, height: 1600 });
+/** What Coder is told on a sign-in page or a captcha (2026-11-30; Claude in Chrome stops and asks the user at these). */
+export const LOGIN_NOTE = "This page asks to sign in. You never type passwords: ask the owner to sign in themselves (Take over in the Browser window), and go on once they hand it back.";
+export const CAPTCHA_NOTE = "This page shows a CAPTCHA (a check that a person is there). You never solve those: ask the owner to do it themselves (Take over in the Browser window), and go on once they hand it back.";
 /** How long one action may take, how long the browser may take to start, and after how long unused it closes itself. */
 export const ACT_MS = 45_000, START_MS = 30_000, IDLE_MS = 30 * 60 * 1000;
 const SETTLE_MS = 800;
@@ -167,13 +172,13 @@ export function checkAsk(a) {
  * THE OWNER'S OWN INPUT, checked: a click at a point of the page (its pixels, as in the screenshot), text typed where the
  * focus is, one key, a scroll, or Back. Throws with what is wrong.
  */
-export function checkInput(a) {
+export function checkInput(a, view = VIEW) {
   const x = a && typeof a === "object" ? a : {};
   const kind = String(x.kind || "");
   if (!OWNER_INPUTS.includes(kind)) throw new Error("kind is one of: " + OWNER_INPUTS.join(", "));
   if (kind === "click") {
     const px = Number(x.x), py = Number(x.y);
-    if (!Number.isFinite(px) || !Number.isFinite(py) || px < 0 || py < 0 || px >= VIEW.width || py >= VIEW.height) throw new Error("click inside the page");
+    if (!Number.isFinite(px) || !Number.isFinite(py) || px < 0 || py < 0 || px >= view.width || py >= view.height) throw new Error("click inside the page");
     return { kind, x: Math.round(px), y: Math.round(py) };
   }
   if (kind === "type") { if (typeof x.text !== "string" || !x.text || x.text.length > 1000) throw new Error("type 1 to 1000 characters"); return { kind, text: x.text }; }
@@ -433,10 +438,28 @@ export async function serve(dir) {
     })();
     dl.going.set(job, name);
   };
+  // CODER'S BROWSER ONLY (GLOOPY_EVAL; Claude in Chrome's read_console_messages and read_network_requests, 2026-11-30): each
+  // tab's console messages and network requests, the newest LOG_MAX of each, from Playwright's page events. And its window
+  // size (resize_window): every tab, and each new one, at `viewNow` (Gloopy's stays VIEW).
+  const LOG_MAX = 500;
+  let viewNow = { ...VIEW };
+  const logs = new WeakMap();
+  const logOf = (p) => { let l = logs.get(p); if (!l) { l = { console: [], net: [] }; logs.set(p, l); } return l; };
+  const logPush = (arr, x) => { arr.push(x); if (arr.length > LOG_MAX) arr.splice(0, arr.length - LOG_MAX); };
+  const logWatch = (p) => {
+    const l = logOf(p), reqs = new WeakMap();
+    p.on("console", (m) => { let loc = {}; try { loc = m.location() || {}; } catch { loc = {}; } logPush(l.console, { type: m.type(), text: String(m.text()).slice(0, 2000), url: String(loc.url || "").slice(0, 300), line: Number(loc.lineNumber) || 0, at: Date.now() }); });
+    p.on("pageerror", (e) => logPush(l.console, { type: "error", exception: true, text: ("Uncaught " + String((e && (e.stack || e.message)) || e)).slice(0, 2000), url: "", line: 0, at: Date.now() }));
+    p.on("request", (r) => { const x = { method: r.method(), url: r.url().slice(0, 2000), type: r.resourceType(), status: null, at: Date.now() }; reqs.set(r, x); logPush(l.net, x); });
+    p.on("response", (res) => { const x = reqs.get(res.request()); if (x) { x.status = res.status(); x.ms = Date.now() - x.at; } });
+    p.on("requestfailed", (r) => { const x = reqs.get(r); if (x) { let f = null; try { f = r.failure(); } catch { f = null; } x.failed = String((f && f.errorText) || "failed").slice(0, 200); x.ms = Date.now() - x.at; } });
+    if (viewNow.width !== VIEW.width || viewNow.height !== VIEW.height) p.setViewportSize(viewNow).catch(() => {});
+  };
   const watched = new WeakSet();
   const watch = (p) => {
     if (watched.has(p)) return;
     watched.add(p);
+    if (evalOn) logWatch(p);
     // Its brands, as a page reads them, said as ordinary Chrome's too (the user agent and the header are the context's).
     if (name) ctx.newCDPSession(p).then((s) => s.send("Emulation.setUserAgentOverride", { userAgent: name.userAgent, userAgentMetadata: name.metadata })).catch(() => {});
     p.on("dialog", (d) => {
@@ -534,12 +557,13 @@ export async function serve(dir) {
       + (L.key ? "\nThe page asks for a security key, to sign in to " + L.key.site + ". It waits for the owner: their key is plugged into their own computer." : "")
       + (L.keyNote ? "\nThe page asked for a security key (" + L.keyNote + "): a helper can't use the owner's key. Say so in your answer, and Gloopy will do it." : "");
     L.fileAsked = false; L.keyNote = "";
+    const gate = evalOn ? await gateOf(page) : "";
     // ITS OTHER TABS (live test, 2026-11-12: asked what was open, Gloopy saw only its own tab and said "one tab"): the
     // others the owner or a site opened, each by its title and address (open an address to go there).
     const others = L === L0 ? mainTabs().filter((p) => p !== page).slice(0, 8) : [];
     const tabsLine = others.length ? "\nYour other tabs (the owner can switch to one in the live view; open its address to go there yourself): " + (await Promise.all(others.map(async (p) => JSON.stringify((await p.title().catch(() => "")) || "(no title)") + " " + p.url().slice(0, 300)))).join("; ") : "";
     // Blanked in all of it, what was done too (a step's words name an element, never what is typed in it, but never trust that alone).
-    const bare = redactCards(redactPasswords("Did: " + did + "\nPage: " + (title || "(no title)") + "\nAddress: " + page.url() + tabsLine + said + "\n\n" + outline + cut, hide.passwords), hide.cards);
+    const bare = redactCards(redactPasswords("Did: " + did + "\nPage: " + (title || "(no title)") + "\nAddress: " + page.url() + tabsLine + said + (gate ? "\n" + gate : "") + "\n\n" + outline + cut, hide.passwords), hide.cards);
     // WHAT A BLANK MEANS (found live, 2026-11-12: with the password blanked and covered after the page's Show button,
     // Gloopy told the owner the box showed a password from earlier in the chat).
     const blanks = bare.includes(BLANKED) ? bare + "\n(" + BLANKED + " stands for a password, a code or a card number: it is hidden from you, even when the page shows it, and a grey box covers it in your screenshot. Never guess it; if the owner asks what it says, tell them it is hidden from you.)" : bare;
@@ -879,6 +903,144 @@ export async function serve(dir) {
     return { result: String(result), url: L.page.url(), title: await L.page.title().catch(() => "") };
   };
   // THE SERVICE'S OWN: what an element is (none: the one with the focus), and where the page is.
+  // A SIGN-IN PAGE OR A CAPTCHA (Coder's browser, 2026-11-30; Claude in Chrome stops at these and asks the user): a password
+  // field with sign-in words, or a known captcha's frame or box. The note tells Coder to ask the owner to take over.
+  const gateOf = async (p) => {
+    const g = await p.evaluate(() => {
+      const text = String((document.body && document.body.innerText) || "").slice(0, 20000);
+      const pw = [...document.querySelectorAll("input[type=password]")].some((i) => i.offsetParent !== null || i.getClientRects().length);
+      const login = pw && (/\b(sign\s?in|log\s?in|login|password|sign\s?on)\b/i.test(text + " " + document.title) || /log-?in|sign-?in|auth|account/i.test(location.href));
+      const re = /recaptcha|hcaptcha|challenges\.cloudflare\.com|turnstile|arkoselabs|funcaptcha|geetest|captcha/i;
+      const captcha = [...document.querySelectorAll("iframe")].some((f) => re.test(String(f.src || "") + " " + String(f.title || ""))) || !!document.querySelector(".g-recaptcha, .h-captcha, .cf-turnstile, #cf-challenge-running, [data-sitekey], #captcha, .captcha") || /verify you are (a )?human|are you a robot|i'm not a robot/i.test(text);
+      return { login, captcha };
+    }).catch(() => ({ login: false, captcha: false }));
+    if (g.captcha) return CAPTCHA_NOTE;
+    if (g.login) return LOGIN_NOTE;
+    return "";
+  };
+  // CODER'S CLAUDE-IN-CHROME STEPS (GLOOPY_EVAL only, 2026-11-30): { action: "cc", op, ... } in a tab (lane).
+  const MOD = { ctrl: "Control", control: "Control", shift: "Shift", alt: "Alt", option: "Alt", cmd: "Meta", meta: "Meta", command: "Meta", super: "Meta", win: "Meta", windows: "Meta" };
+  const modsOf = (raw) => [...new Set(String(raw || "").split(/[+\s]+/).filter(Boolean).map((m) => MOD[m.toLowerCase()]).filter(Boolean))];
+  const pt = (v, what) => {
+    if (!Array.isArray(v) || v.length !== 2 || !v.every((n) => Number.isFinite(Number(n)))) throw new Error("give " + what + ": [x, y] in the screenshot's pixels");
+    const x = Math.round(Number(v[0])), y = Math.round(Number(v[1]));
+    if (x < 0 || y < 0 || x >= viewNow.width || y >= viewNow.height) throw new Error(what + " [" + x + ", " + y + "] is outside the page (" + viewNow.width + "×" + viewNow.height + ")");
+    return { x, y };
+  };
+  const pageText = async (L) => {
+    const r = await L.page.evaluate(() => {
+      const main = document.querySelector("main, article, [role=main]") || document.body;
+      return { text: String((main && main.innerText) || "").replace(/\n{3,}/g, "\n\n").trim(), whole: main === document.body };
+    }).catch(() => ({ text: "", whole: true }));
+    const hide = await secrets(L);
+    return { text: redactCards(redactPasswords(r.text, hide.passwords), hide.cards), whole: r.whole, title: await L.page.title().catch(() => ""), url: L.page.url() };
+  };
+  const ccAct = async (L, did, fn) => {
+    L.dialogs = []; L.fileAsked = false;
+    L.armed = false;
+    await fn(L.page);
+    await settle(L);
+    return report(did, {}, L);
+  };
+  const ccLog = (list, x, keep) => {
+    const limit = Math.max(1, Math.min(LOG_MAX, Number(x.limit) || 100));
+    const all = list.filter(keep);
+    const out = all.slice(-limit);
+    if (x.clear === true) list.splice(0);
+    return { items: out, total: all.length };
+  };
+  const ccPattern = (raw) => { if (!raw) return null; try { return new RegExp(String(raw).slice(0, 500), "i"); } catch { throw new Error("that pattern is not a valid regular expression"); } };
+  const cc = async (x, L = L0) => {
+    if (!evalOn) throw new Error("that is not available in this browser");
+    const op = String(x.op || "");
+    const p = L.page;
+    if (op === "console") {
+      const re = ccPattern(x.pattern);
+      return ccLog(logOf(p).console, x, (m) => (!x.onlyErrors || m.type === "error" || m.exception) && (!re || re.test(m.text)));
+    }
+    if (op === "network") {
+      const re = ccPattern(x.urlPattern);
+      return ccLog(logOf(p).net, x, (r) => !re || re.test(r.url));
+    }
+    if (op === "text") return pageText(L);
+    if (op === "mouse") {
+      const button = x.button === "right" ? "right" : "left", clickCount = Math.max(1, Math.min(3, Number(x.clicks) || 1)), modifiers = modsOf(x.modifiers);
+      const name = (clickCount === 3 ? "Triple-clicked" : clickCount === 2 ? "Double-clicked" : button === "right" ? "Right-clicked" : "Clicked") + (modifiers.length ? " with " + modifiers.join("+") : "");
+      if (x.ref) { const ref = needRef(x); const el = await about(ref, L); return ccAct(L, name + " " + (el.name ? quote(el.name) : ref), () => target(ref, L).click({ button, clickCount, modifiers, timeout: 8000 })); }
+      const at = pt(x.coordinate, "coordinate");
+      return ccAct(L, name + " at [" + at.x + ", " + at.y + "]", async (pg) => {
+        for (const m of modifiers) await pg.keyboard.down(m);
+        try { await pg.mouse.click(at.x, at.y, { button, clickCount }); } finally { for (const m of modifiers.reverse()) await pg.keyboard.up(m); }
+      });
+    }
+    if (op === "typeHere") {
+      const t = String(x.text ?? "");
+      if (!t) throw new Error("give text: what to type");
+      const f = await p.evaluate((sel) => { const n = document.activeElement; return { password: !!(n && n instanceof HTMLInputElement && n.type === "password"), card: !!(n && n.matches && n.matches(sel)) }; }, CARD_FIELDS).catch(() => ({ password: false, card: false }));
+      if (f.password) throw new Error(PASSWORD_REFUSED);
+      if (f.card) throw new Error(CARD_REFUSED);
+      return ccAct(L, "Typed " + quote(t) + " where the focus is", (pg) => pg.keyboard.type(t.slice(0, 5000)));
+    }
+    if (op === "move") { const at = pt(x.coordinate, "coordinate"); return ccAct(L, "Hovered at [" + at.x + ", " + at.y + "]", (pg) => pg.mouse.move(at.x, at.y)); }
+    if (op === "drag") {
+      const a = pt(x.start_coordinate, "start_coordinate"), b = pt(x.coordinate, "coordinate");
+      return ccAct(L, "Dragged from [" + a.x + ", " + a.y + "] to [" + b.x + ", " + b.y + "]", async (pg) => { await pg.mouse.move(a.x, a.y); await pg.mouse.down(); await pg.mouse.move(b.x, b.y, { steps: 12 }); await pg.mouse.up(); });
+    }
+    if (op === "scroll") {
+      const dir = ["up", "down", "left", "right"].includes(x.direction) ? x.direction : "down";
+      const n = Math.max(1, Math.min(30, Math.round(Number(x.amount) || 3)));
+      const at = x.coordinate ? pt(x.coordinate, "coordinate") : { x: Math.floor(viewNow.width / 2), y: Math.floor(viewNow.height / 2) };
+      const d = 100 * n;
+      return ccAct(L, "Scrolled " + dir + " " + n + (n === 1 ? " tick" : " ticks") + " at [" + at.x + ", " + at.y + "]", async (pg) => { await pg.mouse.move(at.x, at.y); await pg.mouse.wheel(dir === "left" ? -d : dir === "right" ? d : 0, dir === "up" ? -d : dir === "down" ? d : 0); });
+    }
+    if (op === "scrollTo") { const ref = needRef(x); const el = await about(ref, L); return ccAct(L, "Scrolled to " + (el.name ? quote(el.name) : ref), () => target(ref, L).scrollIntoViewIfNeeded({ timeout: 8000 })); }
+    if (op === "forward") return ccAct(L, "Went forward", (pg) => pg.goForward({ waitUntil: "domcontentloaded", timeout: 20000 }));
+    if (op === "zoom") {
+      const r = x.region;
+      if (!Array.isArray(r) || r.length !== 4 || !r.every((n) => Number.isFinite(Number(n)))) throw new Error("give region: [x0, y0, x1, y1] in the screenshot's pixels");
+      const [x0, y0, x1, y1] = r.map((n) => Math.round(Number(n)));
+      const cx = Math.max(0, Math.min(x0, x1)), cy = Math.max(0, Math.min(y0, y1)), cw = Math.min(viewNow.width, Math.max(x0, x1)) - cx, ch = Math.min(viewNow.height, Math.max(y0, y1)) - cy;
+      if (cw < 1 || ch < 1) throw new Error("that region is empty or outside the page");
+      const hide = await secrets(L);
+      const buf = await p.screenshot({ type: "png", clip: { x: cx, y: cy, width: cw, height: ch }, timeout: 10000, mask: cardMasks(hide.cards, L, hide.typed), maskColor: "#9ca3af" });
+      return { picture: { type: "png", data: buf.toString("base64") }, region: [cx, cy, cx + cw, cy + ch] };
+    }
+    if (op === "resize") {
+      const w = Math.round(Number(x.width)), h = Math.round(Number(x.height));
+      if (!(w >= VIEW_MIN.width && w <= VIEW_MAX.width && h >= VIEW_MIN.height && h <= VIEW_MAX.height)) throw new Error("width is " + VIEW_MIN.width + " to " + VIEW_MAX.width + " and height " + VIEW_MIN.height + " to " + VIEW_MAX.height);
+      viewNow = { width: w, height: h };
+      for (const q of ctx.pages()) await q.setViewportSize(viewNow).catch(() => {});
+      return { ok: true, width: w, height: h };
+    }
+    if (op === "upload") return run(checkAsk({ action: "upload", ref: x.ref, staged: x.staged }), L);
+    if (op === "drop") {
+      const id = String(x.staged || "");
+      if (!STAGED_RE.test(id)) throw new Error("give the file to drop");
+      const f = await stagedFile(id);
+      const data = (await readFile(f.path)).toString("base64");
+      const at = x.ref ? null : pt(x.coordinate, "coordinate");
+      const handle = x.ref ? await target(needRef(x), L).elementHandle({ timeout: 8000 }) : await p.evaluateHandle(({ x: px, y: py }) => document.elementFromPoint(px, py), at);
+      return ccAct(L, "Dropped " + quote(f.name) + " on " + (x.ref ? x.ref : "[" + at.x + ", " + at.y + "]"), () => p.evaluate(({ el, name, data, type }) => {
+        if (!el) throw new Error("nothing is there to drop on");
+        const bin = atob(data), u = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+        const dt = new DataTransfer();
+        dt.items.add(new File([u], name, { type }));
+        for (const t of ["dragenter", "dragover", "drop"]) el.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt }));
+      }, { el: handle, name: f.name, data, type: /\.png$/i.test(f.name) ? "image/png" : /\.jpe?g$/i.test(f.name) ? "image/jpeg" : "application/octet-stream" }));
+    }
+    if (op === "closeAll") {
+      const n = lanes.size;
+      await lanesClose();
+      for (const q of mainTabs()) if (q !== page) await q.close().catch(() => {});
+      await page.goto("about:blank").catch(() => {});
+      logs.delete(page);
+      viewNow = { ...VIEW };
+      for (const q of ctx.pages()) await q.setViewportSize(viewNow).catch(() => {});
+      return { ok: true, closed: n };
+    }
+    throw new Error("no such step: " + op);
+  };
   const describe = async (x, L = L0) => {
     const page = L.page;
     const ref = x.ref ? needRef(x) : "";
@@ -1087,7 +1249,7 @@ export async function serve(dir) {
         wakeSoon();
         setTimeout(() => { if (cast.s === s) s.send("Page.screencastFrameAck", { sessionId }).catch(() => {}); }, CAST_GAP_MS);
       });
-      await s.send("Page.startScreencast", { format: "jpeg", quality: 60, maxWidth: VIEW.width, maxHeight: VIEW.height });
+      await s.send("Page.startScreencast", { format: "jpeg", quality: 60, maxWidth: viewNow.width, maxHeight: viewNow.height });
       cast.timer = setInterval(() => { if (Date.now() - cast.last > CAST_IDLE_MS || cast.page !== page) castStop(); }, 2000);
     })().finally(() => { cast.starting = null; });
     await cast.starting;
@@ -1107,7 +1269,7 @@ export async function serve(dir) {
       const shot = await L.page.screenshot({ type: "jpeg", quality: 60, timeout: 5000 }).catch(() => null);
       if (!shot) return { ...where, same: true };
       const hash = createHash("sha1").update(shot).digest("hex").slice(0, 16);
-      return x.since === hash ? { ...where, same: true, hash } : { ...where, hash, shot: shot.toString("base64"), w: VIEW.width, h: VIEW.height };
+      return x.since === hash ? { ...where, same: true, hash } : { ...where, hash, shot: shot.toString("base64"), w: viewNow.width, h: viewNow.height };
     }
     const wait = Math.max(0, Math.min(CAST_WAIT_MS, Number(x && x.wait) || 0));
     if (wait) {
@@ -1118,18 +1280,18 @@ export async function serve(dir) {
     if (chooser && Date.now() - chooser.at > CHOOSER_MS) chooser = null;
     const tabs = await tabsNow();
     const where = { url: page.url(), title: await page.title().catch(() => ""), ...(tabs ? { tabs } : {}), ...(last ? { last } : {}), ...(chooser ? { chooser: { multiple: chooser.multiple } } : {}), ...keyNow(), ...(teach ? { teaching: { steps: teach.steps.length, full: !!teach.full } } : {}), ...(others.length ? { lanes: others } : {}) };
-    if (wait && newest.from === "cast" && newest.page === page && newest.hash) return x.since === newest.hash ? { ...where, same: true, hash: newest.hash } : { ...where, hash: newest.hash, shot: newest.shot, w: VIEW.width, h: VIEW.height };
+    if (wait && newest.from === "cast" && newest.page === page && newest.hash) return x.since === newest.hash ? { ...where, same: true, hash: newest.hash } : { ...where, hash: newest.hash, shot: newest.shot, w: viewNow.width, h: viewNow.height };
     const shot = await page.screenshot({ type: "jpeg", quality: 60, timeout: 5000 }).catch(() => null);
     if (!shot) return { ...where, same: true };
     const hash = createHash("sha1").update(shot).digest("hex").slice(0, 16);
     if (wait) newest = { hash, shot: shot.toString("base64"), from: "shot", page };
-    return x && x.since === hash ? { ...where, same: true, hash } : { ...where, hash, shot: shot.toString("base64"), w: VIEW.width, h: VIEW.height };
+    return x && x.since === hash ? { ...where, same: true, hash } : { ...where, hash, shot: shot.toString("base64"), w: viewNow.width, h: viewNow.height };
   };
   // THE OWNER'S OWN CLICKS, TYPING, KEYS, SCROLLING AND BACK, while they have control; then the page as it is. A page's
   // "Are you sure?" after their own click is answered OK (their click is their own decision; the live view cannot show
   // the box), and said with the page (`said`).
   const input = async (x) => {
-    const i = checkInput(x);
+    const i = checkInput(x, viewNow);
     L0.dialogs = [];
     ownerHand = true;
     // A file field the owner clicks asks them for a file (the page shows no box of its own here: see watch).
@@ -1215,6 +1377,7 @@ export async function serve(dir) {
             const x = JSON.parse(body || "{}");
             if (x.action === "describe") out = await describe(x, L);
             else if (x.action === "evaluate") out = await evaluate(x, L);
+            else if (x.action === "cc") out = await cc(x, L);
             else { ask = checkAsk(x); if (ask.action === "upload") throw new Error("a helper's tab can't upload files: say in your answer what should go where, and Gloopy will do it"); out = await run(ask, L); }
           } catch (e) { out = { error: e && [PASSWORD_REFUSED, CARD_REFUSED].includes(e.message) ? e.message : plainError(e, ask || {}) }; }
           L.last = last = Date.now();
@@ -1244,6 +1407,7 @@ export async function serve(dir) {
           else if (x.action === "keyAnswer") out = await keyAnswer(x);
           else if (x.action === "collect") out = await handOver(false);
           else if (x.action === "closeLanes") out = await lanesClose();
+          else if (x.action === "cc") out = await cc(x);
           else { ask = checkAsk(x); out = await run(ask); }
         } catch (e) { out = { error: e && [PASSWORD_REFUSED, CARD_REFUSED].includes(e.message) ? e.message : plainError(e, ask || {}) }; }
         last = Date.now();
@@ -1535,6 +1699,12 @@ export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS
     },
     // CODER'S javascript_tool (a hub made with allowEval): { result, url, title }.
     evaluate: (code, lane = 0) => call({ action: "evaluate", code: String(code || ""), ...(Number.isInteger(lane) && lane > 0 ? { lane } : {}) }),
+    // CODER'S CLAUDE-IN-CHROME STEPS (a hub made with allowEval): one op in a tab; a page step comes back as act's does.
+    cc: async (op, args = {}, lane = 0) => {
+      const r = await call({ ...(args && typeof args === "object" ? args : {}), action: "cc", op: String(op || ""), ...(Number.isInteger(lane) && lane > 0 ? { lane } : {}) });
+      if (typeof r.text === "string") { const shot = typeof r.shot === "string" ? r.shot : ""; return { ...r, text: r.text, shot, thumb: thumbOf(shot), ...handed(r) }; }
+      return r;
+    },
     describe: (ref, lane = 0) => call({ action: "describe", ...(ref ? { ref } : {}), ...(Number.isInteger(lane) && lane > 0 ? { lane } : {}) }),
     fill: ({ site = "", userRef = "", passRef, submitRef = "", username = "", password, secureOnly = false }) => call({ action: "fill", site, userRef, passRef, submitRef, username, password, secureOnly: secureOnly === true }),
     // THE OWNER'S CARD (2026-11-09): { site, numberRef, expRef?, monthRef?, yearRef?, cvcRef?, nameRef?, postalRef?, card }.

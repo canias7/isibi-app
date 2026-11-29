@@ -46,6 +46,7 @@ import { webFetchSettings } from "./coder-webfetch.mjs";
 import { scrubVars, scriptCapsIn } from "./coder-scrub.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE } from "./gloopy-browser.mjs";
+import { closeChromeTabs } from "./coder-chrome.mjs";
 import { makeTunnel, makeRouteProxy, wsAccept } from "./gloopy-route.mjs";
 import { coderSend, coderModel, pickModel } from "./coder-model.mjs";
 import { CLOUD_AUTOCOMPACT_PCT } from "./coder-compact.mjs";
@@ -6483,7 +6484,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           lane: (k) => ({ act: (a) => browserHub().act(a, k), describe: (ref) => browserHub().describe(ref, k) }),
           closeLanes: async () => ((await browserHub().running().catch(() => false)) ? browserHub().closeLanes() : null) } } : {}),
         // CODER'S OWN BROWSER (2026-11-23; Claude in Chrome's tools, coder-chrome.mjs): a second hub, never Gloopy's.
-        ...(!gloopy && hasBrowser ? { chrome: coderBrowserHub(), chromeTaken: () => !!coderControl, chromeHandedBack: () => { const v = coderHandedBack; coderHandedBack = false; return v; } } : {}),
+        // (A /clear: its tabs closed first, before any browser step of the new conversation; closeChromeTabs. 2026-11-30.)
+        ...(!gloopy && hasBrowser ? { chrome: coderBrowserHub(), ...(body.cleared === true ? { chromeReady: closeChromeTabs(coderBrowserHub()).catch(() => {}) } : {}), chromeTaken: () => !!coderControl, chromeHandedBack: () => { const v = coderHandedBack; coderHandedBack = false; return v; } } : {}),
       };
       // (Kept for the chat's SessionEnd hooks, run when this machine stops: sessionEnd.)
       t.turnDeps = turnDeps; t.hooksLast = turnHooks; t.home0 = home0; t.fileEdits = repoSet.defaultMode === "acceptEdits";
@@ -6912,6 +6914,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           try { return send(200, { ...(await hubC.screen({ since: url.searchParams.get("since") || "" })), control: !!coderControl, working: !!(t && t.running) }); }
           catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 300), control: !!coderControl }); }
         }
+        // THE CHAT IS DELETED (the Worker, before its machine goes; 2026-11-30): Coder's tabs closed.
+        if (url.pathname === "/browser/close" && req.method === "POST") { coderControl = null; coderHandedBack = false; return send(200, { ok: true, ...(await closeChromeTabs(hubC)) }); }
         if (url.pathname === "/browser/control" && req.method === "POST") {
           if (body.take !== true) {
             const had = !!coderControl;

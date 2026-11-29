@@ -4,7 +4,7 @@
  * held-back ones and their hints from this file.
  */
 /** Claude in Chrome's tools as Coder offers them (Claude Code's names, as its /mcp "View tools" lists them). */
-export const CHROME_TOOL_NAMES = Object.freeze(["tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "computer", "form_input", "javascript_tool", "file_upload", "browser_batch"]);
+export const CHROME_TOOL_NAMES = Object.freeze(["tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "resize_window", "file_upload", "upload_image", "update_plan", "browser_batch"]);
 /** All held back until tool_search loads them (coder-toolsearch.mjs DEFERRED_TOOLS takes these). */
 export const EXTRA_DEFERRED = Object.freeze([...CHROME_TOOL_NAMES]);
 /** Claude Code's names, for rules and hooks (Projects; Claude in Chrome's are its MCP server's tools). */
@@ -15,7 +15,14 @@ export const EXTRA_HINTS = Object.freeze({
   tabs_create_mcp: "browser: open a new tab in Coder's own browser",
   navigate: "browser: go to a web address, or back or forward, in a tab",
   read_page: "browser: read a page as an outline of numbered elements",
-  computer: "browser: click, type, press keys, scroll, hover or take a screenshot in a tab",
+  find: "browser: find elements on a page by words",
+  get_page_text: "browser: get a page's main text",
+  computer: "browser: click, right-click, double-click, drag, type, press keys, scroll, hover, wait, zoom or take a screenshot in a tab",
+  read_console_messages: "browser: read a tab's console messages and errors",
+  read_network_requests: "browser: read a tab's network requests",
+  resize_window: "browser: resize the browser window",
+  upload_image: "browser: upload a screenshot into a page",
+  update_plan: "browser: tell the owner the sites and steps of a browser task, approved with one card",
   form_input: "browser: set a form field's value by its ref",
   javascript_tool: "browser: run JavaScript in the page and get its result",
   file_upload: "browser: upload files from the working directory to a page's file field",

@@ -1054,7 +1054,7 @@ export function parseRule(text) {
   // Agent(*), stay the Tools page's (toolChoiceSets), as before.
   { const am = /^(Agent|Task)\(([\s\S]*)\)$/.exec(String(text || "").trim());
     if (am) { const sp = am[2].trim(); if (!sp || sp === "*") return null; const pm = /^([A-Za-z_]\w*)\s*:\s*([\s\S]*)$/.exec(sp); if (pm && AGENT_PARAMS.includes(pm[1]) && pm[2].trim()) return { tool: "Agent", spec: sp, param: { name: pm[1], value: pm[2].trim() } }; return { tool: "Agent", spec: sp, agentType: sp }; } }
-  const m = /^(Bash|WebFetch|Read|Edit|Write|NotebookEdit|Grep|Glob|LSP|Monitor|WebSearch|TaskStop|KillShell|KillBash|AskUserQuestion|ExitPlanMode|EnterPlanMode|TodoWrite|TaskCreate|TaskGet|TaskList|TaskUpdate|PowerShell|ToolSearch|Skill|Artifact|ListMcpResourcesTool|ReadMcpResourceTool|ReadMcpResourceDirTool|RefreshMcpTools|WaitForMcpServers)(?:\(([\s\S]*)\))?$/.exec(String(text || "").trim());
+  const m = /^(Bash|WebFetch|Read|Edit|Write|NotebookEdit|Grep|Glob|LSP|Monitor|WebSearch|TaskStop|KillShell|KillBash|AskUserQuestion|ExitPlanMode|EnterPlanMode|TodoWrite|TaskCreate|TaskGet|TaskList|TaskUpdate|PowerShell|ToolSearch|Skill|Artifact|ListMcpResourcesTool|ReadMcpResourceTool|ReadMcpResourceDirTool|RefreshMcpTools|WaitForMcpServers|Browser)(?:\(([\s\S]*)\))?$/.exec(String(text || "").trim());
   if (!m) return null;
   // (TaskStop's old names, KillShell and KillBash, name it still: Claude Code 2.1.322 keeps them as its aliases.)
   if (m[1] === "KillShell" || m[1] === "KillBash") m[1] = "TaskStop";
@@ -1069,6 +1069,10 @@ export function parseRule(text) {
   // a content of "*" none, so its domain check never sees it. 2026-11-14.)
   if (m[1] === "WebFetch" && m[2] === "*") return { tool: "WebFetch", spec: null };
   if (m[1] === "WebFetch" && spec !== null && !/^domain:\S+$/.test(spec)) return null;
+  // (Coder's browser sites, Browser(domain:example.com), 2026-11-30: like WebFetch's, the site its browser goes to; the bare
+  // `Browser` is every site. browserSiteDecision.)
+  if (m[1] === "Browser" && m[2] === "*") return { tool: "Browser", spec: null };
+  if (m[1] === "Browser" && spec !== null && !/^domain:\S+$/.test(spec)) return null;
   if (spec === "" ) return null;
   // (A rule on the command itself, Bash(command:…) or PowerShell(command:…), is never one: see ruleProblem.)
   if ((m[1] === "Bash" || m[1] === "PowerShell") && spec !== null && settingSpec(spec) && settingSpec(spec).name === "command") return null;
@@ -2873,6 +2877,19 @@ export function fetchDecision(url, { mode = "auto", rules = {}, input = null } =
   if (normMode(mode) === "auto") return { verdict: "allow", why: "", suggest: null };
   if (pick(rules.allow) || docSite(url)) return { verdict: "allow", why: "", suggest: null };
   return { verdict: "ask", why: "Coder wants to fetch content from " + (host || "this URL"), suggest: host && !host.includes("*") ? [ruleText("WebFetch", "domain:" + host)] : null, host };
+}
+
+/**
+ * WHERE CODER'S BROWSER MAY GO (2026-11-30; Claude in Chrome's per-site permission): a host by the owner's Browser rules,
+ * deny first, then ask, then allow -> { verdict: "deny" | "ask" | "allow" | "", rule }. "" is no rule: the chat decides (a
+ * card the first time, none in Auto).
+ */
+export function browserSiteDecision(host, rules = {}) {
+  const h = String(host || "").toLowerCase();
+  const pick = (list) => { const all = rulesFor(list, "Browser", false); return all.find((x) => x.spec === null) || (h ? pickDomainRule(all, h) : undefined); };
+  const r = rules && typeof rules === "object" ? rules : {};
+  for (const k of ["deny", "ask", "allow"]) { const x = pick(r[k]); if (x) return { verdict: k, rule: x.text }; }
+  return { verdict: "", rule: "" };
 }
 
 /**
