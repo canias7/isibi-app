@@ -154,7 +154,8 @@ export function findInOutline(text, query) {
   const out = [];
   for (const l of splitPage(text).outline) {
     const m = /\[ref=([a-z0-9]+)\]/.exec(l);
-    if (m && test(l.replace(/\[ref=[^\]]+\]/g, ""))) out.push({ ref: m[1], line: l.trim().replace(/^- /, "") });
+    const line = l.trim().replace(/^- /, "");
+    if (m && test(line.replace(/\s*\[ref=[^\]]+\]/g, ""))) out.push({ ref: m[1], line });
   }
   return out;
 }

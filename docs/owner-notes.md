@@ -4,6 +4,17 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Coder's browser catches up with Claude in Chrome
+
+- New browser tools for Coder: read the page's console messages and network requests (each tab keeps its own), find things on a page by words (a plain search, no AI call), get a page's main text, resize the browser window, upload a screenshot into a page, and a browser plan.
+- More mouse and keyboard: click by a point on the screenshot as well as by element, right-click, double- and triple-click, clicks with keys held (ctrl, shift…), drag, scroll up/down/left/right at a point, scroll to an element, wait (up to 30 seconds), zoom into part of the page, and key combos like "ctrl+a" or "Tab Tab Enter". Screenshots and zooms get an id that "upload image" can reuse. "Forward" works too, and file uploads work in any tab.
+- Reading the page can now be narrowed: only the buttons/links/fields, only a few levels deep, or only one element.
+- Sites: the first time Coder's browser goes to a new site in a chat, a card asks "Coder wants to use <site>": Allow once, Allow for this chat, or Deny. In Auto mode there is no card; a note in the chat says which site it went to. Rules work like the fetch rules: `Browser(domain:example.com)` in deny, ask or allow. A browser plan card lists the sites and steps; approving it allows all of those sites for the chat. Picture: `docs/screens/browser-gaps-1130-site-card.png`.
+- Sign-in pages and CAPTCHAs: Coder is told to ask you to sign in or solve it yourself with Take over. Pop-up messages from a page are answered and reported in the next step (as before).
+- /clear closes Coder's browser tabs (the first one goes blank) and forgets the allowed sites; deleting a chat closes them too.
+- The floating Browser window's clicks follow the page's real size after a resize.
+- Not done: GIF recording (your decision is pending). Gloopy's browser is unchanged.
+
 ## 2026-11-30: Browser window fixed after the first live try
 
 Tried live on gofarther.dev: Coder opened example.com, but the Browser window said "Coder's machine could not be reached". The window wasn't telling Coder's machine which chat it belonged to, so the machine refused. Fixed: every look, take-over and click now names the chat. Also, the permission card showed the browser tools' internal names (which contain "claude"); they now show as "Browser: navigate", "Browser: tabs_context" and so on. Tests: BV8, BV9.
