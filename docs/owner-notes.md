@@ -4,13 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
-## 2026-11-30: Browser in the left column
+## 2026-11-30: Coder's browser in a floating window
 
-- New "Browser" item right under Schedule (globe icon). It opens a page of its own, gofarther.dev/browser.
-- It looks and works like Gloopy's browser view (same status bar, address row, typing row and buttons). It shows Coder's browser for the chat you have open (or your most recent chat), live: the page it is on, refreshed about twice a second while you look, with its address on top.
-- If the chat's machine is asleep, it says so and shows a Wake button (just looking never wakes it). If Coder hasn't used a browser in that chat yet, it says "Coder hasn't opened a browser in this chat yet."
-- "Take over": your clicks, scrolling, typing, keys, Back, Reload and a typed address go to that same browser. While you have it, Coder's browser tools are refused ("The user has taken over the browser; wait until they hand it back."). "Hand back" returns it, and Coder's next browser step is told you may have changed the page.
-- Everything stays on the chat's own machine. Tests: coder/test/browser-view-1130.test.mjs. Screenshots: docs/screens/browser-view-1130-*.png.
+- In a chat, on the right near the top (just under the chat's bar), there is now a round white "Browser" button with a globe floating over the page. Drag it anywhere; it stays on screen. Its place is not saved: a reload puts it back. A small green dot on it means Coder's browser is live.
+- Click it (or "Watch" on any browser step in the chat) to open Coder's browser for that chat in a small window just under it, like a normal browser window: Back, Forward, Reload, the address, and the page live (about twice a second). Click it again, or ✕, to close it; closed, it stops looking.
+- Drag the window by its title bar (it stays inside the chat, never over the sidebar); closed and opened again, it starts next to the button again. ⤢ or a double-click on the title bar fills the chat area; again shrinks it back. On a phone it opens full.
+- If the chat's machine is asleep it says so, with a Wake button (just looking never wakes it). If Coder hasn't used a browser in that chat yet, it says so.
+- "Take over": your clicks, scrolling, typing, keys, Back/Forward/Reload and a typed address go to Coder's browser, and the tag says "You are driving". While you have it, Coder's browser tools are refused ("The user has taken over the browser; wait until they hand it back."). "Hand back" returns it, and Coder's next browser step is told you may have changed the page.
+- The earlier sidebar "Browser" item and the /browser page are gone. Everything stays on the chat's own machine.
+- Tests: coder/test/browser-view-1130.test.mjs. Screenshots: docs/screens/browser-window-1130-*.png.
 
 ## 2026-11-30: Every page has its own link
 

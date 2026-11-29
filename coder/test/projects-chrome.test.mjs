@@ -96,7 +96,7 @@ test("Gloopy's browser is as it was: no new action for its AI, 5 MB uploads, no 
   const srv = read("container/server.mjs");
   assert.match(srv, /const browserHub = \(\) => \(hub \|\|= makeBrowserHub\(\{ dir: browserRoot \|\| \(data \? join\(data, "browser"\)/, "Gloopy's hub made as before");
   assert.match(srv, /coderBrowserHub = \(\) => \(coderHub \|\|= makeBrowserHub\(\{ dir: \(browserRoot \? browserRoot \+ "-coder" : data \? join\(data, "coder-browser"\)/);
-  assert.match(srv, /\.\.\.\(!gloopy && hasBrowser \? \{ chrome: coderBrowserHub\(\) \} : \{\}\)/);
+  assert.match(srv, /\.\.\.\(!gloopy && hasBrowser \? \{ chrome: coderBrowserHub\(\), chromeTaken: /, "Coder's hub, with the take-over checks (browser-view-1130)");
 });
 
 const listen = async (srv) => { await new Promise((r) => srv.listen(0, "127.0.0.1", r)); return "http://127.0.0.1:" + srv.address().port; };
