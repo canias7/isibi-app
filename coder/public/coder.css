@@ -508,6 +508,8 @@
 .cd-pageview-t { font-size: 15px; color: #1f1e1d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-pageview-v { color: #6b7280; font-size: 13px; white-space: nowrap; }
 .cd-pageview-x { margin-left: auto; border: 0; background: none; font-size: 26px; line-height: 1; color: #6b7280; cursor: pointer; padding: 0 4px; }
+.cd-pageview-save { margin-left: auto; border: 1px solid #d1d5db; background: #fff; color: #111827; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 14px; cursor: pointer; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-pageview-save + .cd-pageview-x { margin-left: 8px; }
 .cd-pageview-frame { flex: 1; width: 100%; border: 0; background: #fff; }
 /* Three answers on a phone (Gloopy's approval card): a little more room for each word. */
 @media (max-width: 640px) { .cd-approve .cd-secret-btns { gap: 8px; } .cd-approve .cd-secret-btns button { font-size: 14px; padding: 11px 4px; } }

@@ -311,6 +311,7 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-pageview-t { color: #ecebeb }
 .cd-pageview-v { color: #8a919d }
 .cd-pageview-x { color: #8a919d }
+.cd-pageview-save { border: 1px solid #4e5156; background: #252525; color: #ebedef }
 .cd-pageview-frame { background: #252525 }
 .cd-attach { color: #a1a09e }
 .cd-attach:hover { background: #302f2d; color: #ecebeb }

@@ -3793,7 +3793,27 @@
   // frame sealed off from the app (its own sandbox: no sign-in, nothing stored for the site, nothing sent anywhere). It
   // lives outside the redrawn chat, so it does not reload while Gloopy works. Close or Escape returns to the chat.
   const pageEsc = (e) => { if (e.key === 'Escape') closePage(); };
-  function closePage() { const v = document.getElementById('cdPageView'); if (v) v.remove(); document.removeEventListener('keydown', pageEsc); }
+  // THE DOWNLOADS CAPABILITY (2026-11-29, Claude Code: "The viewer saves it through a download control on the page"): an
+  // artifact that declares downloads hands a file here (window.claude.download); the bar shows a Save button for it, and the
+  // viewer's click saves it. Only from that artifact's own frame, and only when it declares downloads.
+  let pageOffer = null;
+  function closePage() { const v = document.getElementById('cdPageView'); if (v) v.remove(); document.removeEventListener('keydown', pageEsc); if (pageOffer) window.removeEventListener('message', pageOffer); pageOffer = null; }
+  function offerSave(v, f) {
+    return (e) => {
+      if (e.source !== f.contentWindow || !e.data || typeof e.data !== 'object' || !e.data.claudeDownload) return;
+      const d = e.data.claudeDownload;
+      if (!(d.data instanceof Blob) || d.data.size > 16 * 1024 * 1024) return;
+      const name = String(d.name || 'download').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 120) || 'download';
+      let b = v.querySelector('.cd-pageview-save');
+      if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'cd-pageview-save'; v.querySelector('.cd-pageview-x').before(b); }
+      b.textContent = 'Save ' + name;
+      b.onclick = () => {
+        const u = URL.createObjectURL(new Blob([d.data], { type: String(d.type || 'application/octet-stream').slice(0, 100) }));
+        const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(u), 60000);
+      };
+    };
+  }
   async function openPage(id) {
     if (!S.project) return;
     const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/pages', { method: 'POST', body: JSON.stringify({ open: id }) });
@@ -3809,6 +3829,7 @@
     f.title = r.data.page.title;
     f.src = r.data.url;
     v.querySelector('.cd-pageview-x').addEventListener('click', closePage);
+    if (r.data.page.downloads) { pageOffer = offerSave(v, f); window.addEventListener('message', pageOffer); }
     document.body.appendChild(v);
     document.addEventListener('keydown', pageEsc);
   }

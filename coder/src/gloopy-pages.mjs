@@ -27,6 +27,28 @@ export const PAGE_CSP = [
   "base-uri 'none'",
   "frame-ancestors 'self'",
 ].join("; ");
+/**
+ * CODER'S ARTIFACTS' RULES (2026-11-29, Claude Code's artifacts doc: "scripts from five public CDN hosts: cdnjs, unpkg, the
+ * Tailwind and jQuery CDNs, and selected paths on jsDelivr such as /npm/. The CSP blocks every external image and all other
+ * external scripts, stylesheets, and fonts, and lets fetch, XHR, and WebSocket calls reach only the page's own origin and
+ * the Google Fonts hosts"). Gloopy's pages keep PAGE_CSP. No allow-downloads: a page never starts a download itself
+ * (the downloads capability hands the viewer a Save button instead).
+ */
+export const ARTIFACT_SCRIPT_HOSTS = Object.freeze(["https://cdnjs.cloudflare.com", "https://unpkg.com", "https://cdn.tailwindcss.com", "https://code.jquery.com", "https://cdn.jsdelivr.net/npm/"]);
+export const ARTIFACT_FONT_HOSTS = Object.freeze(["https://fonts.googleapis.com", "https://fonts.gstatic.com"]);
+export const ARTIFACT_CSP = [
+  "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox",
+  "default-src 'none'",
+  "script-src 'unsafe-inline' " + ARTIFACT_SCRIPT_HOSTS.join(" "),
+  "style-src 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src https://fonts.gstatic.com data:",
+  "img-src data: blob:",
+  "media-src data: blob:",
+  "connect-src 'self' " + ARTIFACT_FONT_HOSTS.join(" "),
+  "form-action 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'self'",
+].join("; ");
 
 const enc = new TextEncoder();
 // (`ns`: whose pages. "gloopy", Gloopy's, as always; "artifacts", Coder's artifacts (src/coder-artifacts.mjs, 2026-11-23),
@@ -143,7 +165,7 @@ export async function publicAddress(env, uid, id) {
 }
 /**
  * AN ARTIFACT, OPENED FROM ITS PUBLIC LINK (no sign-in): only while it is marked public (taking the link away turns it
- * off), with the same rules as every page (PAGE_CSP); anything wrong is a plain "not found".
+ * off), with the artifacts' rules (ARTIFACT_CSP); anything wrong is a plain "not found".
  */
 export async function servePublicArtifact(env, bucket, uid, id, url) {
   const nope = () => new Response("This page is not shared, or no longer exists.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
@@ -171,7 +193,20 @@ export async function servePublicArtifact(env, bucket, uid, id, url) {
 /** The capabilities Coder's artifacts can declare, each with its config's check (→ an error line, or ""). */
 export const ARTIFACT_CAPABILITIES = Object.freeze({
   db: (cfg) => (cfg && typeof cfg === "object" && !Array.isArray(cfg) && Object.keys(cfg).length === 0 ? "" : "the db capability takes an empty config ({})"),
+  // (2026-11-29, Claude Code: "Offer a file download — Claude declares the downloads capability as part of publishing.")
+  downloads: (cfg) => (cfg && typeof cfg === "object" && !Array.isArray(cfg) && Object.keys(cfg).length === 0 ? "" : "the downloads capability takes an empty config ({})"),
 });
+/** The biggest file a page may hand the viewer. */
+export const DOWNLOAD_MAX = 16 * 1024 * 1024;
+/**
+ * THE DOWNLOADS CAPABILITY, IN THE PAGE: window.claude.download(filename, data, mimeType?) (data: a string, Blob or
+ * ArrayBuffer) hands the file to gofarther.dev's page viewer, which shows a Save button for it; the viewer saves it with
+ * that button. Opened outside the viewer (a public link), it answers an error.
+ */
+export const DOWNLOAD_SCRIPT = "<script>(function(){function dl(n,d,m){return new Promise(function(ok,no){if(window.parent===window)return no(new Error('Open this page from gofarther.dev to save files'));" +
+  "n=String(n||'download').slice(0,120);var b=d instanceof Blob?d:new Blob([d==null?'':d],{type:m||'application/octet-stream'});if(b.size>" + DOWNLOAD_MAX + ")return no(new Error('That file is too big to save (16 MiB at most)'));" +
+  "window.parent.postMessage({claudeDownload:{name:n,type:String(m||b.type||'application/octet-stream'),data:b}},'*');ok({offered:true,name:n})})}" +
+  "window.claude=Object.assign(window.claude||{},{download:dl})})();</script>";
 /** What a page's database may hold. */
 export const DB_DOCS_MAX = 1000, DB_BYTES_MAX = 1024 * 1024, DB_DOC_MAX = 64 * 1024;
 const DB_NAME = /^[\w.-]{1,64}$/;
@@ -188,19 +223,23 @@ export async function dbPass(env, uid, id) {
   const k = await passKey(env);
   return k ? b64url(await crypto.subtle.sign("HMAC", k, enc.encode("db:artifacts:" + uid + ":" + id))) : "";
 }
-/** The page with what its capabilities need: { html, csp }. */
+/** The page with what its capabilities need: { html, csp } (always the artifacts' rules, ARTIFACT_CSP). */
 export async function withCapabilities(env, bucket, uid, id, html) {
   const caps = await artifactCapabilities(bucket, uid, id);
-  if (!caps.db) return { html, csp: PAGE_CSP };
-  const t = await dbPass(env, uid, id);
-  if (!t) return { html, csp: PAGE_CSP };
-  const at = appOrigin(env) + "/api/coder/artifact-db/" + encodeURIComponent(uid) + "/" + id + "?k=" + t;
-  const script = "<script>(function(){var A=" + JSON.stringify(at) + ";function q(o){var u=A;for(var k in o)if(o[k]!=null)u+='&'+k+'='+encodeURIComponent(o[k]);return u}function j(r){return r.json().then(function(b){if(!r.ok)throw new Error(b&&b.error||'db error');return b})}" +
-    "var db={get:function(c,d){return fetch(q({collection:c,doc:d})).then(j).then(function(b){return b.doc})},list:function(c){return fetch(q({collection:c})).then(j).then(function(b){return b.docs})}," +
-    "set:function(c,d,v){return fetch(q({collection:c,doc:d}),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(v)}).then(j)},update:function(c,d,v){return fetch(q({collection:c,doc:d,merge:1}),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(v)}).then(j)}," +
-    "delete:function(c,d){return fetch(q({collection:c,doc:d}),{method:'DELETE'}).then(j)}};window.claude=Object.assign(window.claude||{},{db:db})})();</script>";
-  const out = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + script) : script + html;
-  return { html: out, csp: PAGE_CSP.replace("connect-src 'none'", "connect-src " + appOrigin(env)) };
+  const inject = (h, script) => (/<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, (m) => m + script) : script + h);
+  let out = html, csp = ARTIFACT_CSP;
+  if (caps.downloads) out = inject(out, DOWNLOAD_SCRIPT);
+  const t = caps.db ? await dbPass(env, uid, id) : "";
+  if (t) {
+    const at = appOrigin(env) + "/api/coder/artifact-db/" + encodeURIComponent(uid) + "/" + id + "?k=" + t;
+    const script = "<script>(function(){var A=" + JSON.stringify(at) + ";function q(o){var u=A;for(var k in o)if(o[k]!=null)u+='&'+k+'='+encodeURIComponent(o[k]);return u}function j(r){return r.json().then(function(b){if(!r.ok)throw new Error(b&&b.error||'db error');return b})}" +
+      "var db={get:function(c,d){return fetch(q({collection:c,doc:d})).then(j).then(function(b){return b.doc})},list:function(c){return fetch(q({collection:c})).then(j).then(function(b){return b.docs})}," +
+      "set:function(c,d,v){return fetch(q({collection:c,doc:d}),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(v)}).then(j)},update:function(c,d,v){return fetch(q({collection:c,doc:d,merge:1}),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(v)}).then(j)}," +
+      "delete:function(c,d){return fetch(q({collection:c,doc:d}),{method:'DELETE'}).then(j)}};window.claude=Object.assign(window.claude||{},{db:db})})();</script>";
+    out = inject(out, script);
+    csp = ARTIFACT_CSP.replace("connect-src 'self'", "connect-src 'self' " + appOrigin(env));
+  }
+  return { html: out, csp };
 }
 const dbAnswer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*", "access-control-allow-methods": "GET, PUT, DELETE, OPTIONS", "access-control-allow-headers": "content-type" } });
 export async function readDb(bucket, uid, id) { const v = await getJson(bucket, dbKey(uid, id), {}); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
