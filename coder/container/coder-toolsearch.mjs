@@ -114,7 +114,7 @@ export const SEARCH_HINTS = Object.freeze({
   send_message: "send a message to an agent this job started, resuming it",
   // (Claude Code's plugin and skill tools held back: coder-plugins.mjs, 2026-11-23.)
   ...PLUGIN_HINTS,
-  // (Claude Code's Projects and Claude in Chrome's tools, held back: coder-projects.mjs, coder-chrome.mjs, 2026-11-23.)
+  // (Claude in Chrome's tools, held back: coder-chrome.mjs, 2026-11-23.)
   ...EXTRA_HINTS,
   // (Claude Code's ListMcpResourcesTool and ReadMcpResourceTool, held back as it holds them: coder-resources.mjs, 2026-11-23.)
   list_mcp_resources: "list resources exposed by connected connectors (MCP servers)",

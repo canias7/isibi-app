@@ -516,6 +516,10 @@
 .cd-compose{position:relative}
 .cd-attach{position:absolute;left:8px;bottom:8px;border:0;background:transparent;color:#6b6a68;cursor:pointer;padding:6px;border-radius:8px}
 .cd-attach:hover{background:#f3f1ec;color:#1f1e1d}
+.cd-attach-menu{position:absolute;left:6px;bottom:46px;z-index:30;display:flex;flex-direction:column;min-width:190px;padding:5px;background:#fff;border:1px solid #e0dbd2;border-radius:12px;box-shadow:0 6px 24px rgba(13,27,42,.12)}
+.cd-attach-menu button{display:flex;align-items:center;gap:9px;border:0;background:transparent;color:#1f1e1d;font:inherit;font-size:14px;text-align:left;padding:8px 10px;border-radius:8px;cursor:pointer}
+.cd-attach-menu button:hover,.cd-attach-menu button:focus-visible{background:#f3f1ec}
+.cd-attach-menu svg{width:16px;height:16px;flex:none;color:#6b6a68}
 .cd-compose textarea{margin-bottom:30px}
 .cd-pics{display:flex;gap:8px;max-width:760px;width:calc(100% - 40px);margin:6px auto 0;flex-wrap:wrap}
 .cd-pic{position:relative;width:64px;height:64px;border-radius:10px;overflow:hidden;border:1px solid #e0dbd2;background:#fff}

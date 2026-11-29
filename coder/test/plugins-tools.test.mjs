@@ -344,7 +344,7 @@ test("page in Chromium: the sidebar's Plugins ▸ Plugins panel (install, remove
     await page.click('.cpx-panel [data-pp="remove"][data-pp-name="frontend"]');
     await page.waitForFunction(() => /frontend is removed\./.test(document.querySelector(".cpx-panel").textContent));
     assert.ok(posts.some((x) => x[0] === "DELETE" && x[1] === "/api/coder/plugins/frontend"));
-    await page.click('.cpx-panel [data-pp="done"]');
+    await page.click('.cd-page-back');
     // Skills: the repository's, saved, plugins' and ones to add.
     await page.click("#cdSideSkills .gf-sname");
     await page.waitForSelector(".cpx-panel [data-sk='add']");
@@ -353,7 +353,7 @@ test("page in Chromium: the sidebar's Plugins ▸ Plugins panel (install, remove
     if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "panel-skills.png") });
     await page.click(".cpx-panel [data-sk='add'][data-sk-name='security-check']");
     await page.waitForFunction(() => /security-check is added/.test(document.querySelector(".cpx-panel").textContent));
-    await page.click(".cpx-panel .cd-notify-done");
+    await page.click(".cd-page-back");
     assert.equal(await page.$(".cpx-panel"), null);
     // DARK (2026-11-23, second pass): both panels take the chat cards' dark colours.
     await page.emulateMedia({ colorScheme: "dark" });
@@ -365,13 +365,13 @@ test("page in Chromium: the sidebar's Plugins ▸ Plugins panel (install, remove
     assert.equal(await page.$eval(".cd-page", (el) => getComputedStyle(el).backgroundColor), "rgb(43, 42, 39)");
     assert.equal(await page.$eval(".cpx-panel .cpx-btn", (el) => getComputedStyle(el).backgroundColor), "rgb(47, 46, 43)");
     if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "p2-panel-plugins-dark.png") });
-    await page.click('.cpx-panel [data-pp="done"]');
+    await page.click('.cd-page-back');
     await page.click("#cdSideSkills .gf-sname");
     await page.waitForSelector(".cpx-panel [data-sk='add']");
     // (A page since 2026-11-29: the panel sits on the dark page, not in a dark box.)
     assert.equal(await page.$eval(".cd-page", (el) => getComputedStyle(el).backgroundColor), "rgb(43, 42, 39)");
     if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "p2-panel-skills-dark.png") });
-    await page.click(".cpx-panel .cd-notify-done");
+    await page.click(".cd-page-back");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

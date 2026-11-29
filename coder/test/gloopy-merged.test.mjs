@@ -110,7 +110,7 @@ test("GM4 one page, two views (Coder's and Gloopy's): the mode and connectors ch
   const ui = read("public/coder.js");
   assert.match(ui, /window\.CoderView = makeView\('coder'\);\n\s+window\.GloopyView = makeView\('gloopy'\);/);
   assert.match(ui, /\(S\.project && !GLOOPY \? modeHTML\(\) : ''\) \+/);
-  assert.match(ui, /\(S\.project && !GLOOPY \? '<button type="button" class="cd-pick cd-connchip" id="cdConnChip"/);
+  assert.match(ui, /\(S\.attachMenu && S\.project && !GLOOPY \? '<div class="cd-attach-menu" id="cdAttachMenu"/);
   assert.match(ui, /if \(!S\.modeKeys && !GLOOPY\) \{/);
   const shown = "if \\(S\\.root && S\\.root\\.isConnected && S\\.root\\.getClientRects\\(\\)\\.length\\)";
   for (const [ev, fn] of [["gf:notify", "showNotifications"], ["gf:connectors", "showConnectors"]]) {
@@ -171,7 +171,8 @@ test("GM5 in a real browser: Coder's tab keeps its chips, Gloopy's has neither; 
     await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#gfApp #cdIn", { timeout: 15000 });
     assert.equal(await shown("#gfApp #cdPlanSw"), 1, "Coder's Plan switch");
-    assert.equal(await shown("#gfApp #cdConnChip"), 1, "Coder's connectors chip");
+    assert.equal(await shown("#gfApp #cdConnChip"), 0, "no connectors chip under the box (in the 📎 menu since 2026-11-29)");
+    await page.click("#gfApp #cdAttach"); assert.equal(await shown("#gfApp #cdAttachConn"), 1, "Coder's 📎 menu: Connectors"); await page.click("#gfApp #cdIn");
     await page.click('.gf-tab[data-agent="gloopy"]');
     await page.waitForSelector("#gfGloopyApp #cdIn", { timeout: 15000 });
     assert.equal(await shown("#gfGloopyApp #cdPlanSw"), 0, "no mode chip in Gloopy's chat");

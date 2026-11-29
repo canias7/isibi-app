@@ -113,7 +113,7 @@ test("FA3 dark theme: made from the light style sheets and up to date", () => {
   const r = spawnSync(process.execPath, [new URL("../make-dark-css.mjs", import.meta.url).pathname, "--check"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const html = readFileSync(PUB + "index.html", "utf8");
-  assert.ok(html.indexOf("/coder-dark.css") > html.indexOf("/coder-projects.css"), "loaded last");
+  assert.ok(html.indexOf("/coder-dark.css") > html.indexOf("/coder-plugins.css"), "loaded last");
   // (The stray tooltip rule that made it pale on a light page is gone.)
   assert.doesNotMatch(readFileSync(PUB + "app.css", "utf8"), /prefers-color-scheme/);
 });

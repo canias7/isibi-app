@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 // EACH SIDEBAR PANEL ITS OWN PAGE, AT ITS OWN ADDRESS (the owner, 2026-11-29): the Worker serves the app's page at
 // /tools, /permissions, /plugins/skills… (and Gloopy's /gloopy/settings), never in place of /api, /docs or a real file;
 // the page (coder.js PAGE) opens each panel in the main area, not as a pop-up, and keeps the address.
@@ -21,7 +22,7 @@ const env = {
 const get = async (p) => (await servePage(new Request("https://gofarther.dev" + p), env)).text();
 
 test("every page's address serves the app's page, in Coder's tab and Gloopy's", async () => {
-  for (const p of ["/tools", "/permissions", "/projects", "/repositories", "/plugins", "/plugins/skills", "/plugins/connectors", "/settings", "/notifications", "/gloopy/settings", "/tools/"]) {
+  for (const p of ["/tools", "/permissions", "/repositories", "/plugins", "/plugins/skills", "/plugins/connectors", "/settings", "/notifications", "/gloopy/settings", "/tools/"]) {
     assert.equal(await get(p), APP, p);
   }
   assert.ok(APP_PATHS.includes("/plugins/skills"));
@@ -40,7 +41,7 @@ test("the page opens the sidebar's panels as pages with their own addresses", ()
   for (const k of ["tools", "permissions", "settings", "connectors", "notifications"]) assert.match(js, new RegExp("PAGE\\.mount\\([a-z]+, '" + k + "'"), k);
   assert.match(js, /history\.pushState\(null, '', want/);
   assert.match(js, /addEventListener\('popstate'/);
-  assert.match(readFileSync(new URL("../public/coder-projects.js", import.meta.url), "utf8"), /CoderPage\.mount\(wrap, 'projects'/);
+  assert.doesNotMatch(js, /CoderProjectsUI|cdSideProjects/, "Projects removed (2026-11-29)");
   assert.match(readFileSync(new URL("../public/coder-plugins.js", import.meta.url), "utf8"), /CoderPage\.mount\(wrap, String\(label\)/);
 });
 
@@ -184,4 +185,12 @@ test("pages: Repositories opens as a page with Back to chat; its list, back, for
     assert.equal(at(page), "/");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+test("Projects is removed (owner, 2026-11-29): no /projects page, no panel, no projects tool", () => {
+  const ex = (p) => existsSync(new URL("../" + p, import.meta.url));
+  assert.ok(!APP_PATHS.includes("/projects"));
+  for (const p of ["public/coder-projects.js", "src/coder-owner-projects.mjs", "container/coder-projects.mjs"]) assert.ok(!ex(p), p);
+  assert.doesNotMatch(readFileSync(new URL("../public/index.html", import.meta.url), "utf8"), /coder-projects/);
+  assert.doesNotMatch(readFileSync(new URL("../container/coder-toolchoices.mjs", import.meta.url), "utf8"), /"id": "projects"/);
 });

@@ -42,7 +42,7 @@ async function open(browser, store, { width = 1200, height = 900, dark = false, 
     const u = new URL(route.request().url()), m = route.request().method();
     if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
     if (u.pathname.startsWith("/api/")) { let b = {}; try { b = JSON.parse(route.request().postData() || "{}"); } catch { b = {}; } const [st, out] = api(m, u.pathname, b); return route.fulfill({ status: st, contentType: "application/json", body: JSON.stringify(out) }); }
-    const file = path.join(PUB, u.pathname === "/" ? "index.html" : u.pathname);
+    const file = path.join(PUB, u.pathname === "/" || /^\/plugins(\/|$)/.test(u.pathname) ? "index.html" : u.pathname);
     if (!file.startsWith(PUB) || !existsSync(file) || statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "" });
     return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
   });
@@ -63,8 +63,8 @@ test("tools page: More holds Tools alone; Settings and Notifications stay in the
     const { page, errors } = await open(browser, { choices: {}, posts: [] });
     await page.click("#cdSideMore");
     const sub = await page.$$eval('.gf-sub[aria-label="More"] .gf-sname', (b) => b.map((x) => x.textContent.trim()));
-    assert.deepEqual(sub, ["Tools", "Permission rules", "Projects"]);
-    for (const id of ["cdSideTools", "cdSideRules", "cdSideProjects"]) assert.ok(await page.$("#" + id + " > svg"), id + ": a line icon");
+    assert.deepEqual(sub, ["Tools", "Permission rules"]);
+    for (const id of ["cdSideTools", "cdSideRules"]) assert.ok(await page.$("#" + id + " > svg"), id + ": a line icon");
     assert.doesNotMatch(await page.textContent(".gf-sub"), /\p{Extended_Pictographic}/u);
     for (const id of ["cdSideSettings", "cdSideNotify"]) assert.equal(await page.$("#" + id), null);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sidebar-more-open.png"), clip: { x: 0, y: 0, width: 520, height: 600 } });
@@ -206,42 +206,68 @@ test("tools page: phone width, the ! opens on a tap; dark mode", { skip: !chromi
   } finally { await b2.close(); }
 });
 
-test("side menu: Plugins holds the plugin parts with their notes; the ! never opens the item; Commands and Helpers list plugins' own", { skip: !chromium && "playwright not installed" }, async () => {
+test("side menu: Plugins holds only Skills and Connectors (owner, 2026-11-29); the ! never opens the item; /plugins opens Skills", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
-    const { page, errors } = await open(browser, { choices: {}, posts: [] }, { extra: { "GET /api/coder/plugins": { installed: [{ name: "shipit", commands: ["pre-push"], agents: ["code-reviewer"], skills: [] }], catalog: [] } } });
+    const { page, errors } = await open(browser, { choices: {}, posts: [] }, { extra: { "GET /api/coder/plugins": { installed: [], catalog: [] } } });
     await page.click("#cdSidePlugins");
     await page.click("#cdSideMore");
     const names = await page.$$eval('.gf-sub[aria-label="Plugins"] .gf-sname', (b) => b.map((x) => x.textContent));
-    assert.deepEqual(names, ["Installed plugins", "Skills", "Commands", "Helpers", "Hooks", "Connectors"]);
-    const tips = await page.$$eval(".gf-sub .gf-stip", (b) => b.map((x) => x.textContent));
-    assert.equal(tips.length, 9);
-    for (const t of tips.slice(1, 6)) assert.match(t, /Plugins can add their own\.$/);
-    // Hover shows the note beside the sidebar.
-    await page.hover("#cdSidePluginsList .gf-sinfo");
-    assert.equal(await page.isVisible("#cdSidePluginsList .gf-stip"), true);
-    assert.match(await page.textContent("#cdSidePluginsList .gf-stip"), /^Bundles you install in one go\./);
-    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "side-menu-tip.png"), clip: { x: 0, y: 0, width: 700, height: 640 } });
-    // A click on the ! shows the note and opens nothing.
-    await page.click("#cdSideCommands .gf-sinfo");
-    assert.equal(await page.$(".gf-sidelist"), null);
-    assert.equal(await page.isVisible("#cdSideCommands .gf-stip"), true);
-    await page.click("#cdSideCommands .gf-sinfo");
-    await page.mouse.move(900, 600);
-    // Commands: Coder's own, and the plugin's.
-    await page.click("#cdSideCommands .gf-sname");
-    await page.waitForSelector(".gf-sidelist");
-    const cmds = await page.textContent(".gf-sidelist");
-    assert.match(cmds, /\/compact/);
-    assert.match(cmds, /\/shipit:pre-push[\s\S]*From the shipit plugin/);
-    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "commands-list.png") });
-    await page.click(".gf-sidelist .cd-notify-done");
-    await page.click("#cdSideHelpers .gf-sname");
-    await page.waitForSelector(".gf-sidelist");
-    const helpers = await page.$$eval(".gf-sidelist li b", (b) => b.map((x) => x.textContent));
-    assert.deepEqual(helpers, ["general-purpose", "Explore", "Plan", "web-fetch"]); // (Plugins' helpers are not shown on the page: owner, 2026-11-28.)
-    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "helpers-list.png") });
-    await page.click(".gf-sidelist .cd-notify-done");
+    assert.deepEqual(names, ["Skills", "Connectors"]);
+    for (const id of ["cdSidePluginsList", "cdSideCommands", "cdSideHelpers", "cdSideHooks", "cdSideProjects"]) assert.equal(await page.$("#" + id), null, id);
+    await page.click("#cdSideSkills .gf-sinfo");
+    assert.equal(await page.$(".cd-page"), null);
+    assert.equal(await page.isVisible("#cdSideSkills .gf-stip"), true);
+    for (const p of ["/plugins", "/plugins/commands", "/plugins/hooks"]) {
+      await page.goto("https://gofarther.test" + p, { waitUntil: "domcontentloaded" });
+      await page.waitForSelector(".cd-page .cpx-panel, .cd-page .gf-sidelist", { timeout: 15000 });
+      assert.match(await page.textContent(".cd-page"), /Skills/, p);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("pages save on change, with no Done button; Tools shows a short Saved note (owner, 2026-11-29)", { skip: !chromium && "playwright not installed" }, async () => {
+  const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8") + readFileSync(new URL("../public/coder-plugins.js", import.meta.url), "utf8");
+  for (const id of ["cdSetDone", "cdNotifyDone", "cdSetHooksSave", 'data-pp="done"', 'data-sk="done"', "data-close>Done"]) assert.ok(!js.includes(id), id);
+  assert.match(js, /\$\('cdSetHooks'\)\.onchange = \(\) => save\('hooks', hooksDraft\);/);
+  const browser = await chromium.launch();
+  try {
+    const store = { choices: {}, posts: [] };
+    const { page, errors } = await open(browser, store);
+    await openTools(page);
+    assert.equal(await page.$(".cd-tools .cd-sure-yes, .cd-tools .cd-notify-done"), null, "no Done");
+    const row = TOOL_ROWS.find((t) => t.def === "allow");
+    await page.selectOption('.cd-tl-row[data-tool="' + row.id + '"] select', "ask");
+    await page.waitForFunction(() => /Saved: /.test(document.querySelector(".cd-tl-saved").textContent));
+    assert.deepEqual(store.posts, [{ id: row.id, value: "ask" }], "saved at once, no button");
+    assert.match(await page.textContent(".cd-tl-saved"), new RegExp("Saved: " + row.name + ", Ask"));
+    await page.waitForFunction(() => document.querySelector(".cd-tl-saved").textContent === "", null, { timeout: 5000 });
+    await page.click(".cd-page-back");
+    assert.equal(await page.$(".cd-tools"), null);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("the attach menu: Attach a file and this chat's Connectors; no Connectors chip under the box (owner, 2026-11-29)", { skip: !chromium && "playwright not installed" }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const conns = { connectors: [{ id: "notion", name: "Notion", on: true, tools: [] }] };
+    const { page, errors } = await open(browser, { choices: {}, posts: [] }, { scale: 2, extra: { "GET /api/coder/projects/c1/connectors": conns } });
+    await page.click('.gf-item[data-chat="c1"]');
+    await page.waitForSelector("#cdAttach");
+    assert.equal(await page.$("#cdConnChip"), null);
+    await page.click("#cdAttach");
+    await page.waitForSelector("#cdAttachMenu");
+    assert.deepEqual(await page.$$eval("#cdAttachMenu button", (b) => b.map((x) => x.textContent.trim())), ["Attach a file", "Connectors"]);
+    const shot = process.env.ATTACH_SHOT;
+    if (shot) { const b = await (await page.$("#cdForm")).boundingBox(); await page.screenshot({ path: shot, type: "jpeg", quality: 80, clip: { x: Math.max(0, b.x - 10), y: Math.max(0, b.y - 110), width: Math.min(b.width + 20, 800), height: b.height + 130 } }); }
+    // A click outside closes it; Connectors opens this chat's toggles.
+    await page.mouse.click(600, 120);
+    await page.waitForFunction(() => !document.querySelector("#cdAttachMenu"));
+    await page.click("#cdAttach");
+    await page.click("#cdAttachConn");
+    await page.waitForFunction(() => !document.querySelector("#cdAttachMenu") && !!document.querySelector("#cxChatDone, .cd-sure"));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

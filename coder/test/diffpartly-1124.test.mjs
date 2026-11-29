@@ -15,7 +15,6 @@ const H = await import("../container/coder-hooks.mjs");
 const W = await import("../container/coder-worktree.mjs");
 const B = await import("../container/coder-bashcheck.mjs");
 const F = await import("../container/coder-webfetch.mjs");
-const P = await import("../container/coder-projects.mjs");
 const CP = await import("../container/coder-plugins.mjs");
 const SP = await import("../src/coder-plugins.mjs");
 const MK = await import("../src/coder-marketplace.mjs");
@@ -52,20 +51,12 @@ test("DP1 (rows 5-8, 414-416, 421) a PostToolUse hook gets the Agent call's resu
   assert.ok(!("modelsUsed" in o), "modelsUsed only on a swap");
 });
 
-test("DP2 (rows 235, 243) Projects hands its result object to the hooks; Coder still reads the JSON", async () => {
-  let facts = null; const said = [];
-  await P.projectsTool({ args: { method: "project_info" }, id: "p1", deps: { envApi: async (b) => ({ ok: true, method: b.method, name: "Shop", docs: [{ path: "a.md", created_at: null }] }) }, emit: () => {}, reply: (t) => said.push(t), facts: (o) => { facts = o; } });
-  assert.deepEqual(facts, { method: "project_info", name: "Shop", docs: [{ path: "a.md", created_at: null }] });
-  assert.deepEqual(JSON.parse(said[0]), facts);
-});
-
 test("DP3 (row 427) Artifact's publish and list hand their result objects to the hooks", () => {
   const src = readFileSync(new URL("../container/coder-resources.mjs", import.meta.url), "utf8");
   assert.match(src, /if \(typeof h\.facts === "function"\) h\.facts\(out\);/);
   assert.match(src, /if \(typeof h\.facts === "function"\) h\.facts\(facts\);/);
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   assert.match(agent, /resourceToolCall\(c, \{ facts: \(o\) => toolFacts\.set\(c\.id, o\)/);
-  assert.match(agent, /projectsTool\(\{ args: c\.args \|\| \{\}, id: c\.id, deps, emit, reply, scrub, root: deps\.root, facts: \(o\) => toolFacts\.set\(c\.id, o\) \}\)/);
 });
 
 test("DP4 (rows 134, 135) exit_worktree: an uncommitted file is counted; a state git could not give refuses; Claude Code's words", () => {
