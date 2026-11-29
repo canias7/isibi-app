@@ -5,6 +5,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-29: Tests brought up to date after the Projects removal
+
+- The checks now match your new design: no Projects tool, Plugins shows only Skills and Connectors, More shows Tools and Permission rules.
+- One leftover fixed in the page: it still tried to start the removed Projects panel. That line is gone.
+- Not deployed yet.
+
 ## 2026-11-29: Connect GitHub works on the first try, and lets you pick the account
 
 - **Signing out does not forget GitHub.** Sign-out only ends your Go Farther session; your GitHub connection stays saved (now checked by a test).

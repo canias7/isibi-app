@@ -57,21 +57,16 @@ test("sidebar: Plugins and More sit under Repositories; Plugins and More fold op
     assert.deepEqual(order.slice(order.indexOf("cdSideRepos"), order.indexOf("cdSideRepos") + 3), ["cdSideRepos", "cdSidePlugins", "cdSideMore"]);
     assert.equal(await page.$("#cdSideConnectors"), null, "Plugins starts folded");
     await page.click("#cdSidePlugins");
-    assert.deepEqual(await page.$$eval('.gf-sub[aria-label="Plugins"] .gf-sname', (b) => b.map((x) => x.textContent)), ["Installed plugins", "Skills", "Commands", "Helpers", "Hooks", "Connectors"]);
+    assert.deepEqual(await page.$$eval('.gf-sub[aria-label="Plugins"] .gf-sname', (b) => b.map((x) => x.textContent)), ["Skills", "Connectors"]);
+    // (Plugins shows only Skills and Connectors: the owner, 2026-11-29.)
+    for (const id of ["cdSidePluginsList", "cdSideCommands", "cdSideHelpers", "cdSideHooks"]) assert.equal(await page.$("#" + id), null, id);
     await page.click("#cdSideMore");
     // (Since 2026-11-24 More holds Tools alone; Settings and Notifications are in the gear's menu: tools-page.test.mjs.)
-    assert.deepEqual(await page.$$eval('.gf-sub[aria-label="More"] .gf-sname', (b) => b.map((x) => x.textContent)), ["Tools", "Permission rules", "Projects"]);
+    assert.deepEqual(await page.$$eval('.gf-sub[aria-label="More"] .gf-sname', (b) => b.map((x) => x.textContent)), ["Tools", "Permission rules"]);
     for (const id of ["cdSideSettings", "cdSideNotify"]) assert.equal(await page.$("#" + id), null, id);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sidebar-menu.png") });
     assert.equal(await page.$("#cdSideSearch"), null);
     assert.equal(await page.$("#cdSideArtifacts"), null);
-    // Hooks opens the hooks list (the frontend audit of 2026-11-24); its Edit hooks opens Settings with Advanced open.
-    await page.click("#cdSideHooks .gf-sname");
-    await page.waitForSelector("#cdHooksEdit");
-    await page.click("#cdHooksEdit");
-    await page.waitForSelector("#cdSetHooks");
-    assert.equal(await page.$eval("#cdSetAdv", (d) => d.open), true);
-    await page.click(".cd-page-back");
     // Skills in an open chat.
     await page.click('.gf-item[data-chat="c1"]');
     await page.waitForSelector(".cd-filecard");

@@ -317,17 +317,17 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
   } finally { await browser.close(); }
 });
 
-test("page in Chromium: the sidebar's Plugins ▸ Plugins panel (install, remove, search) and Skills (all kinds)", { skip: !chromium && "playwright not installed" }, async () => {
+test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugins panel (install, remove, search) and Skills (all kinds)", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors, posts } = await openPage(browser, { events: [{ type: "user", text: "hi" }, { type: "skills", list: [{ name: "deploy", description: "How we deploy the shop" }] }, { type: "done", text: "Hello." }] });
     await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
     await page.click("#cdSidePlugins");
-    // (The owner's approved side menu, 2026-11-24: the plugin parts only, each with a "!" note.)
+    // (Plugins shows only Skills and Connectors: the owner, 2026-11-29. The installed-plugins panel is off the menu but still works.)
     const order = await page.$$eval(".gf-sub .gf-sname", (b) => b.map((x) => x.textContent));
-    assert.deepEqual(order, ["Installed plugins", "Skills", "Commands", "Helpers", "Hooks", "Connectors"]);
+    assert.deepEqual(order, ["Skills", "Connectors"]);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sidebar-plugins-menu.png") });
-    await page.click("#cdSidePluginsList .gf-sname");
+    await page.evaluate(() => window.CoderPluginsUI.pluginsPanel());
     await page.waitForSelector(".cpx-panel .cpx-empty");
     assert.match(await page.textContent(".cpx-panel"), /No plugins installed yet/);
     await page.click('.cpx-panel [data-pp-tab="catalog"]');
@@ -357,8 +357,7 @@ test("page in Chromium: the sidebar's Plugins ▸ Plugins panel (install, remove
     assert.equal(await page.$(".cpx-panel"), null);
     // DARK (2026-11-23, second pass): both panels take the chat cards' dark colours.
     await page.emulateMedia({ colorScheme: "dark" });
-    if (!(await page.$("#cdSidePluginsList"))) await page.click("#cdSidePlugins");
-    await page.click("#cdSidePluginsList .gf-sname");
+    await page.evaluate(() => window.CoderPluginsUI.pluginsPanel());
     await page.click('.cpx-panel [data-pp-tab="catalog"]');
     await page.waitForSelector('.cpx-panel [data-pp="install"][data-pp-name="frontend"]');
     // (A page since 2026-11-29: the panel sits on the dark page, not in a dark box.)

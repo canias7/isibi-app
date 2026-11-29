@@ -6919,7 +6919,6 @@
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)
   if (!GLOOPY && window.CoderPluginsUI) window.CoderPluginsUI.init({ call, draw: () => draw(), project: () => S.project, events: () => S.events || [] });
-  if (!GLOOPY && window.CoderProjectsUI) window.CoderProjectsUI.init({ call });
   return view;
   }
   window.CoderView = makeView('coder');

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TOOL_ROWS, SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, applyToolChoices, changeToolChoice } from "../container/coder-toolchoices.mjs";
 
-const HIDDEN = ["connector-tools", "connector-files", "install-plugin", "save-skill", "projects", "endconversation"];
+const HIDDEN = ["connector-tools", "connector-files", "install-plugin", "save-skill", "endconversation"];
 const KEPT = ["read", "write", "edit", "notebookedit", "grep", "glob", "lsp", "bash", "powershell", "monitor", "taskstop", "webfetch", "websearch", "browser", "agent", "workflow", "sendmessage", "croncreate", "schedulewakeup", "remotetrigger", "artifact", "senduserfile", "pushnotification", "enterworktree", "exitworktree", "skill", "askuserquestion", "task-list", "plan-mode", "reportfindings", "sendfeedback", "undo"];
 
 test("TO1 only the agent's tools are shown; the rest are hidden, not removed", () => {
@@ -16,10 +16,10 @@ test("TO1 only the agent's tools are shown; the rest are hidden, not removed", (
 test("TO2 hidden rows keep their starting values and the owner's saved choices", () => {
   const s = applyToolChoices({}, {}, { starting: true }).toolChoices;
   assert.ok(s.ask.includes("mcp__*") && s.ask.includes("suggest_plugin_install") && s.ask.includes("propose_skills"));
-  assert.ok(s.allow.includes("projects") && s.allow.includes("list_mcp_resources"));
+  assert.ok(s.allow.includes("list_mcp_resources") && !s.allow.includes("projects"));
   assert.ok(applyToolChoices({}, { "connector-tools": "deny" }, { starting: true }).toolChoices.deny.includes("mcp__*"));
-  assert.ok(applyToolChoices({}, { projects: "ask" }, { starting: true }).toolChoices.ask.includes("projects"));
-  assert.deepEqual(changeToolChoice({ projects: "deny" }, "write", "allow").choices, { projects: "deny", write: "allow" });
+  assert.ok(applyToolChoices({}, { "install-plugin": "deny" }, { starting: true }).toolChoices.deny.includes("suggest_plugin_install"));
+  assert.deepEqual(changeToolChoice({ "save-skill": "deny" }, "write", "allow").choices, { "save-skill": "deny", write: "allow" });
 });
 
 test("TO3 the Worker sends the page only the shown rows and groups", async () => {

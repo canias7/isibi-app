@@ -256,7 +256,7 @@ test("FA8 live: a new title and the end of the job reach the sidebar without a r
   } finally { await browser.close(); }
 });
 
-test("FA9 More > Tools opens on a click in the middle of the item, the ! sits at its right edge; Hooks opens the hooks list", { skip }, async () => {
+test("FA9 More > Tools opens on a click in the middle of the item, the ! sits at its right edge; Plugins holds only Skills and Connectors", { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openPage(browser, {
@@ -276,16 +276,11 @@ test("FA9 More > Tools opens on a click in the middle of the item, the ! sits at
     await page.waitForSelector(".cd-tools-modal", { timeout: 3000 });
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.querySelector(".cd-tools-modal"));
+    // (Plugins shows only Skills and Connectors: the owner, 2026-11-29. Hooks is off the menu.)
     await page.click("#cdSidePlugins");
-    await page.waitForSelector("#cdSideHooks");
-    await clickCenter(page, "#cdSideHooks");
-    await page.waitForSelector(".gf-sidelist", { timeout: 3000 });
-    const txt = await page.textContent(".gf-sidelist");
-    assert.match(txt, /Hooks[\s\S]*PostToolUse · Edit\|Write[\s\S]*npx prettier --write/);
-    assert.equal(await page.$("#cdSetHooks"), null, "not Settings");
-    await shot(page, "M-after-hooks-list.png", ".gf-sidelist");
-    await page.click("#cdHooksEdit");
-    await page.waitForSelector("#cdSetHooks", { timeout: 3000 });
+    await page.waitForSelector("#cdSideSkills");
+    assert.deepEqual(await page.$$eval("#gfColTools .gf-sub[aria-label=Plugins] .gf-sname", (n) => n.map((x) => x.textContent)), ["Skills", "Connectors"]);
+    assert.equal(await page.$("#cdSideHooks"), null, "no Hooks item");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

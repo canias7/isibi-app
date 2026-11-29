@@ -47,7 +47,7 @@ test("the page opens the sidebar's panels as pages with their own addresses", ()
 
 // ── IN THE BROWSER (Playwright, stubbed API; no model calls) ──────────────────────────────────────────────────────────
 import { createRequire } from "node:module";
-import { existsSync, statSync, mkdirSync } from "node:fs";
+import { statSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { SHOWN_TOOL_ROWS as TOOL_ROWS, SHOWN_TOOL_GROUPS as TOOL_CHOICE_GROUPS } from "../container/coder-toolchoices.mjs";
 let chromium = null;
