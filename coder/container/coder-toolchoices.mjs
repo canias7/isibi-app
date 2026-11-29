@@ -49,7 +49,7 @@ const OLD_GITHUB_ROWS = Object.freeze({ "push": ["github:push_branch"], "pull-re
 const GH_NAMES = new Set(GITHUB_CONNECTOR_TOOLS);
 
 export const TOOL_CHOICE_VALUES = Object.freeze(["allow", "ask", "deny"]);
-export const TOOL_CHOICE_GROUPS = Object.freeze(["Files", "Commands", "Web", "Helpers", "Scheduling", "Sharing", "Side copies", "Connectors", "Plugins and skills", "Other"]);
+export const TOOL_CHOICE_GROUPS = Object.freeze(["Files", "Commands", "Web", "Helpers", "Scheduling", "Sharing", "Side copies", "Skills", "Connectors", "Plugins and skills", "Other"]);
 /** Each row of the page: its id, group, name, short line, the "!" explanation, the rule names it stands for, and its default. */
 export const TOOL_ROWS = Object.freeze([
   {"id": "read", "group": "Files", "name": "Read", "line": "Read a file, picture, PDF or notebook", "tip": "Lets Coder open and look at a file in your repository, including pictures, PDFs and notebooks. It never changes anything.", "rules": ["Read"], "def": "allow"},
@@ -77,20 +77,27 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "pushnotification", "group": "Sharing", "name": "PushNotification", "line": "Notify your phone", "tip": "Lets Coder send a notification to your phone, for example when a long job finishes.", "rules": ["PushNotification"], "def": "allow"},
   {"id": "enterworktree", "group": "Side copies", "name": "EnterWorktree", "line": "Make a side copy of the code", "tip": "Lets Coder make a side copy of the code on a new branch, so it can try something without touching the main copy.", "rules": ["EnterWorktree"], "def": "ask"},
   {"id": "exitworktree", "group": "Side copies", "name": "ExitWorktree", "line": "Leave or remove a side copy", "tip": "Lets Coder leave a side copy, keeping it or removing it. Removing asks first if work would be lost.", "rules": ["ExitWorktree"], "def": "ask"},
-  {"id": "connector-tools", "group": "Connectors", "name": "Connector tools", "line": "Your connected apps' tools", "tip": "Lets Coder use tools from apps you connected, like Notion or Linear.", "rules": ["mcp__*"], "def": "ask", "note": "Only when you have connectors in the chat."},
-  {"id": "connector-files", "group": "Connectors", "name": "Connector files", "line": "List and read a connector's files", "tip": "Lets Coder list and read files your connected apps share.", "rules": ["ListMcpResourcesTool", "ReadMcpResourceTool", "ReadMcpResourceDirTool", "list_mcp_resources", "read_mcp_resource", "read_mcp_resource_dir"], "def": "allow", "note": "Only when a connector shares files."},
-  {"id": "skill", "group": "Plugins and skills", "name": "Skill", "line": "Use a saved skill", "tip": "Lets Coder use a saved skill (saved instructions for a kind of job).", "rules": ["Skill"], "def": "allow"},
-  {"id": "install-plugin", "group": "Plugins and skills", "name": "Install plugin", "line": "Install a plugin or marketplace", "tip": "Lets Coder install a plugin or add a marketplace.", "rules": ["suggest_plugin_install"], "def": "ask"},
-  {"id": "save-skill", "group": "Plugins and skills", "name": "Save skill", "line": "Save a proposed skill", "tip": "Lets Coder save a new skill it wrote for you.", "rules": ["propose_skills"], "def": "ask"},
-  {"id": "projects", "group": "Plugins and skills", "name": "Projects", "line": "Read and search your project", "tip": "Lets Coder read and search the files in the project you attached to chats.", "rules": ["projects"], "def": "allow"},
+  {"id": "connector-tools", "hidden": true, "group": "Connectors", "name": "Connector tools", "line": "Your connected apps' tools", "tip": "Lets Coder use tools from apps you connected, like Notion or Linear.", "rules": ["mcp__*"], "def": "ask", "note": "Only when you have connectors in the chat."},
+  {"id": "connector-files", "hidden": true, "group": "Connectors", "name": "Connector files", "line": "List and read a connector's files", "tip": "Lets Coder list and read files your connected apps share.", "rules": ["ListMcpResourcesTool", "ReadMcpResourceTool", "ReadMcpResourceDirTool", "list_mcp_resources", "read_mcp_resource", "read_mcp_resource_dir"], "def": "allow", "note": "Only when a connector shares files."},
+  {"id": "skill", "group": "Skills", "name": "Skill", "line": "Use a saved skill", "tip": "Lets Coder use a saved skill (saved instructions for a kind of job).", "rules": ["Skill"], "def": "allow"},
+  {"id": "install-plugin", "hidden": true, "group": "Plugins and skills", "name": "Install plugin", "line": "Install a plugin or marketplace", "tip": "Lets Coder install a plugin or add a marketplace.", "rules": ["suggest_plugin_install"], "def": "ask"},
+  {"id": "save-skill", "hidden": true, "group": "Plugins and skills", "name": "Save skill", "line": "Save a proposed skill", "tip": "Lets Coder save a new skill it wrote for you.", "rules": ["propose_skills"], "def": "ask"},
+  {"id": "projects", "hidden": true, "group": "Plugins and skills", "name": "Projects", "line": "Read and search your project", "tip": "Lets Coder read and search the files in the project you attached to chats.", "rules": ["projects"], "def": "allow"},
   {"id": "askuserquestion", "group": "Other", "name": "AskUserQuestion", "line": "Ask you a question", "tip": "Lets Coder ask you a multiple-choice question when it needs your choice.", "rules": ["AskUserQuestion"], "def": "allow"},
   {"id": "task-list", "group": "Other", "name": "Task list", "line": "Keep a checklist", "tip": "Lets Coder keep a checklist of the steps it is working through.", "rules": ["TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"], "def": "allow"},
   {"id": "plan-mode", "group": "Other", "name": "Plan mode", "line": "Make a plan before changing things", "tip": "Lets Coder make a plan for you to approve before it changes anything.", "rules": ["EnterPlanMode", "ExitPlanMode"], "def": "allow"},
   {"id": "reportfindings", "group": "Other", "name": "ReportFindings", "line": "Show code review findings", "tip": "Lets Coder show code review findings as a list card.", "rules": ["ReportFindings"], "def": "allow"},
   {"id": "sendfeedback", "group": "Other", "name": "SendFeedback", "line": "Draft feedback for you", "tip": "Lets Coder draft feedback about Coder for you to review. Nothing is sent unless you press Send.", "rules": ["SendFeedback"], "def": "allow"},
   {"id": "undo", "group": "Other", "name": "Undo", "line": "Undo the last job's changes", "tip": "Lets Coder undo the file changes from its last job.", "rules": ["undo_last_job"], "def": "ask"},
-  {"id": "endconversation", "group": "Other", "name": "EndConversation", "line": "End the chat", "tip": "Lets Coder end the chat. Only for abuse, or when you ask and confirm.", "rules": ["EndConversation"], "def": "deny", "note": "Claude Code's rule: it can't be turned off while other tools remain."},
+  {"id": "endconversation", "hidden": true, "group": "Other", "name": "EndConversation", "line": "End the chat", "tip": "Lets Coder end the chat. Only for abuse, or when you ask and confirm.", "rules": ["EndConversation"], "def": "deny", "note": "Claude Code's rule: it can't be turned off while other tools remain."},
 ].map((r) => Object.freeze({ ...r, defText: DEF_WORDS[r.def], rules: Object.freeze(r.rules) })));
+/**
+ * THE TOOLS PAGE SHOWS ONLY TOOLS (the owner, 2026-11-29): rows that are not one of the agent's tools (connectors, plugins,
+ * saving a skill, projects, EndConversation) are `hidden`: not sent to the page, but they keep their saved or starting value
+ * and are applied exactly as before. The GitHub connector's rows were never on this page (Connectors page: GitHub).
+ */
+export const SHOWN_TOOL_ROWS = Object.freeze(TOOL_ROWS.filter((r) => !r.hidden));
+export const SHOWN_TOOL_GROUPS = Object.freeze(TOOL_CHOICE_GROUPS.filter((g) => SHOWN_TOOL_ROWS.some((r) => r.group === g)));
 /** Every row with a choice: the Tools page's and the GitHub connector's. */
 export const ALL_ROWS = Object.freeze([...TOOL_ROWS, ...GITHUB_ROWS]);
 const BY_ID = new Map(ALL_ROWS.map((r) => [r.id, r]));

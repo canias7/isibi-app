@@ -5,6 +5,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-29: The Tools page shows only tools
+
+You asked for the Tools page to list only Coder's tools. Taken off the page: Connector tools, Connector files, Projects, Install plugin, Save skill and EndConversation (none of them is one of the agent's tools). They still work exactly as before, with your saved choice or their starting value; they are just not shown. GitHub's rows were already on the Connectors page, not here. Skill now has its own "Skills" group. ReportFindings and SendFeedback stay: they are real tools the agent calls. 32 rows now. Screenshot: docs/screens/tools-only-1129.jpg.
+
 ## 2026-11-29 — Deploys happen on their own now
 
 You asked that finished work goes live without you saying "deploy". From now on, once a fix passes its tests, Claude merges it, deploys it to gofarther.dev and tests it in the browser. Also deployed today: new chats only show in Recents after the first message.

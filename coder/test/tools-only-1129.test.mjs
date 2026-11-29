@@ -1,0 +1,28 @@
+// THE TOOLS PAGE SHOWS ONLY TOOLS (the owner, 2026-11-29). Hidden rows keep working with their saved or starting value.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { TOOL_ROWS, SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, applyToolChoices, changeToolChoice } from "../container/coder-toolchoices.mjs";
+
+const HIDDEN = ["connector-tools", "connector-files", "install-plugin", "save-skill", "projects", "endconversation"];
+const KEPT = ["read", "write", "edit", "notebookedit", "grep", "glob", "lsp", "bash", "powershell", "monitor", "taskstop", "webfetch", "websearch", "browser", "agent", "workflow", "sendmessage", "croncreate", "schedulewakeup", "remotetrigger", "artifact", "senduserfile", "pushnotification", "enterworktree", "exitworktree", "skill", "askuserquestion", "task-list", "plan-mode", "reportfindings", "sendfeedback", "undo"];
+
+test("TO1 only the agent's tools are shown; the rest are hidden, not removed", () => {
+  assert.deepEqual(TOOL_ROWS.filter((r) => r.hidden).map((r) => r.id), HIDDEN);
+  assert.deepEqual(SHOWN_TOOL_ROWS.map((r) => r.id).sort(), [...KEPT].sort());
+  assert.deepEqual(SHOWN_TOOL_GROUPS, ["Files", "Commands", "Web", "Helpers", "Scheduling", "Sharing", "Side copies", "Skills", "Other"]);
+  assert.ok(!SHOWN_TOOL_ROWS.some((r) => r.group === "GitHub" || r.connector));
+});
+
+test("TO2 hidden rows keep their starting values and the owner's saved choices", () => {
+  const s = applyToolChoices({}, {}, { starting: true }).toolChoices;
+  assert.ok(s.ask.includes("mcp__*") && s.ask.includes("suggest_plugin_install") && s.ask.includes("propose_skills"));
+  assert.ok(s.allow.includes("projects") && s.allow.includes("list_mcp_resources"));
+  assert.ok(applyToolChoices({}, { "connector-tools": "deny" }, { starting: true }).toolChoices.deny.includes("mcp__*"));
+  assert.ok(applyToolChoices({}, { projects: "ask" }, { starting: true }).toolChoices.ask.includes("projects"));
+  assert.deepEqual(changeToolChoice({ projects: "deny" }, "write", "allow").choices, { projects: "deny", write: "allow" });
+});
+
+test("TO3 the Worker sends the page only the shown rows and groups", async () => {
+  const src = (await import("node:fs")).readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
+  assert.match(src, /rows: SHOWN_TOOL_ROWS, groups: SHOWN_TOOL_GROUPS/);
+});
