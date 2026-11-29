@@ -136,7 +136,7 @@ export const SEND_MESSAGE_TOOL = Object.freeze({ type: "function", function: {
 /** Claude Code's Workflow tool, its inputs (WorkflowInput) and its description, in Coder's words. */
 const WORKFLOW_TOOL_BASE = Object.freeze({ type: "function", function: {
   name: "workflow",
-  description: "Runs a dynamic workflow: a script that orchestrates many subagents in the background and returns one consolidated result. Use it only when the owner asks for a workflow or a task needs the same step over many items (an audit of many files, a migration, cross-checked research). At least one of script, name or scriptPath is required.\n\nThe script must begin with `export const meta = { name: '...', description: '...' }` as a literal (an optional `phases` array names its stages), then plain JavaScript with top-level await:\n- `await agent(prompt, { label, schema, subagent_type, model, effort, phase })` runs one subagent and gives its report; with `schema` (a JSON Schema) the parsed JSON it returns. It gives null when the agent failed, its answer didn't match the schema, or the cap was reached.\n- `parallel([() => agent(...), ...])` runs several at once and waits for all; `pipeline(items, (item) => agent(...))` runs one per item.\n- `phase(title)` starts a stage (agents after it are grouped under it) and `log(message)` shows progress.\n- `args` is the input; `return` the result.\nDate.now(), Math.random() and new Date() with no argument throw (pass a time in args). The script runs in the chat's sandbox, not with your tools. The call returns at once (status async_launched: taskId, taskType local_workflow, workflowName, runId, summary, scriptPath; error if the script fails its syntax check, and then it never ran) and the workflow runs in the background; you are notified when it completes, with the agents run per phase, the log and the result. stop_job with the taskId stops it. resumeFromRunId with the runId reruns a script and reuses the agent() calls already done with unchanged input (in this chat, later messages too). name may be a built-in workflow: deep-research (args: the question) fans out web searches across several angles, cross-checks the claims and returns a cited report. Limits: " + capsWords + ".",
+  description: "Runs a dynamic workflow: a script that orchestrates many subagents in the background and returns one consolidated result. Use it only when the owner asks for a workflow or a task needs the same step over many items (an audit of many files, a migration, cross-checked research). At least one of script, name or scriptPath is required.\n\nThe script must begin with `export const meta = { name: '...', description: '...' }` as a literal (an optional `phases` array names its stages), then plain JavaScript with top-level await:\n- `await agent(prompt, { label, schema, subagent_type, model, effort, phase })` runs one subagent and gives its report; with `schema` (a JSON Schema) the parsed JSON it returns. Awaited directly, it throws when the agent fails or its answer still doesn't match the schema after its retries (catch it with try/catch); inside parallel() or pipeline() that agent's slot is null instead. It gives null when the agent is stopped or the cap was reached.\n- `parallel([() => agent(...), ...])` runs several at once and waits for all; `pipeline(items, (item) => agent(...))` runs one per item.\n- `phase(title)` starts a stage (agents after it are grouped under it) and `log(message)` shows progress.\n- `args` is the input; `return` the result.\nDate.now(), Math.random() and new Date() with no argument throw (pass a time in args). The script runs in the chat's sandbox, not with your tools. The call returns at once (status async_launched: taskId, taskType local_workflow, workflowName, runId, summary, scriptPath; error if the script fails its syntax check, and then it never ran) and the workflow runs in the background; you are notified when it completes, with the agents run per phase, the log and the result. stop_job with the taskId stops it. resumeFromRunId with the runId reruns a script: in the order the agents start, each completed one returns its saved result until the first that failed, was stopped or now has a different prompt; that one and every agent after it run again (in this chat, later messages too). name may be a built-in workflow: deep-research (args: the question) fans out web searches across several angles, cross-checks the claims and returns a cited report. Limits: " + capsWords + ".",
   parameters: { type: "object", properties: {
     script: { type: "string", description: "Inline workflow script. Must begin with export const meta = { name, description } as a literal, followed by the script body using agent(), parallel(), pipeline(), and phase()" },
     name: { type: "string", description: "Name of a built-in workflow (deep-research), one saved in .claude/workflows/<name>.js, or a plugin's as <plugin>:<name>. Resolved to a script" },
@@ -596,10 +596,17 @@ export function splitScript(script) {
  */
 export const RUNS_DIR = "/tmp/coder-agents/workflow-runs";
 export const RUN_SAVE_MAX = 90_000;
+/** A run's settled agents in the order they started: its replayed prefix, then the ones it ran (a saved run: as saved). */
+export function settledInOrder(record) {
+  if (!record || !(record.done instanceof Map)) return [];
+  if (!Array.isArray(record.order)) return [...record.done];
+  const head = Array.isArray(record.replay) ? record.replay.slice(0, Number(record.replayed) || 0) : [];
+  return [...head, ...record.order.filter((key) => record.done.has(key)).map((key) => [key, record.done.get(key)])];
+}
 export async function saveRun(k, record, first = false) {
   if (typeof k.writeText !== "function" || !record || !/^wf-\d{1,6}$/.test(String(record.runId))) return false;
   let text = "";
-  try { text = JSON.stringify({ runId: record.runId, script: record.script, scriptPath: record.scriptPath || "", args: record.args === undefined ? null : record.args, done: [...record.done] }); } catch { return false; }
+  try { text = JSON.stringify({ runId: record.runId, script: record.script, scriptPath: record.scriptPath || "", args: record.args === undefined ? null : record.args, done: settledInOrder(record) }); } catch { return false; }
   try {
     if (first) await k.writeText(RUNS_DIR + "/last", String(record.runId).slice(3));
     if (text.length > RUN_SAVE_MAX) return false;
@@ -653,63 +660,104 @@ export const BUILTIN_WORKFLOWS = Object.freeze({
 });
 
 /**
- * ONE PASS OF A WORKFLOW'S SCRIPT (in the chat's sandbox, as `dev`: coder-tools.mjs workflow_step). `done` holds the agent()
- * calls finished so far ([key, { ok } | { error }]); a call not among them is listed in `pending` and never settles in this
- * pass. → { status: "done", result, logs } | { status: "pending", pending, logs } | { status: "error", error, logs }.
+ * ONE PASS OF A WORKFLOW'S SCRIPT (in the chat's sandbox, as `dev`: coder-tools.mjs workflow_step). `done` holds this run's
+ * agent() calls finished so far ([key, { ok } | { error }]); `replay` holds a resumed run's completed agents in the order they
+ * started, and only its unchanged prefix is reused (positional, as Claude Code's resume: the first agent that differs runs again,
+ * and so does every agent after it). A call not among them is listed in `pending` and never settles in this pass.
+ * → { status: "done", result, logs, replayed } | { status: "pending", pending, logs, replayed } | { status: "error", error, logs }.
+ *
+ * THE SANDBOX HOLDS NO HOST OBJECT (2026-11-29; Claude Code: "No direct filesystem or shell access from the workflow itself"):
+ * agent(), log() and phase() used to be this file's own functions put into the vm context, so
+ * `__log.constructor('return process')()` gave the real process, and with it fs and child_process. Now everything the script can
+ * touch is made inside the context from source text: the input goes in as one JSON string, and what the pass did comes back as one
+ * JSON string; the host never hands the context a function or an object, nor calls a context function with one. The context
+ * can't make code from strings either (no eval, no Function()).
  */
-export async function workflowStepHere({ script, args, done } = {}) {
-  const parts = splitScript(script);
-  if (parts.error) return { status: "error", error: parts.error, logs: [] };
-  const cache = new Map(Array.isArray(done) ? done.filter((x) => Array.isArray(x) && typeof x[0] === "string") : []);
-  const pending = [], logs = [], seen = new Map();
-  const keyOf = (prompt, opts) => { const base = JSON.stringify([prompt, opts.schema || null, opts.subagent_type || ""]) + (opts.model || opts.effort ? JSON.stringify([opts.model || "", opts.effort || ""]) : ""); const n = seen.get(base) || 0; seen.set(base, n + 1); return base + "#" + n; };
-  let phaseNow = "";
-  const ctx = vm.createContext(Object.create(null));
-  const clone = vm.runInContext("(s) => (s === undefined ? undefined : JSON.parse(s))", ctx);
-  const never = vm.runInContext("() => new Promise(() => {})", ctx);
-  const ok = vm.runInContext("(v) => Promise.resolve(v)", ctx);
-  const bad = vm.runInContext("(m) => { const e = new Error(m); e.agentFailed = true; return Promise.reject(e); }", ctx);
+const IN_SANDBOX = (contra) => `"use strict";
+(() => {
+  const H = JSON.parse(globalThis.__in); delete globalThis.__in;
+  const J = JSON.stringify, P = JSON.parse, S = String, then = Promise.prototype.then, apply = Reflect.apply, Pr = Promise, E = Error;
+  const schemaContradiction = ${contra};
+  const cache = new Map(H.done), replay = H.replay, seen = new Map();
+  const st = { pending: [], logs: [], phase: "", idx: 0, replayed: 0, diverged: false, finished: false, result: undefined, failed: null };
+  const ok = (v) => Pr.resolve(P(J(v === undefined ? null : v)));
+  const bad = (m) => { const e = new E(m); e.agentFailed = true; return Pr.reject(e); };
+  const keyOf = (o) => { const base = J([o.p, o.schema || null, o.type]) + (o.model || o.effort ? J([o.model, o.effort]) : ""); const n = seen.get(base) || 0; seen.set(base, n + 1); return base + "#" + n; };
   const agent = (prompt, opts) => {
     const o = opts && typeof opts === "object" ? opts : {};
-    const p = String(prompt ?? "");
+    const p = S(prompt ?? "");
     const type = typeof o.subagent_type === "string" ? o.subagent_type : "";
-    const schema = o.schema && typeof o.schema === "object" ? JSON.parse(JSON.stringify(o.schema)) : null;
+    const schema = o.schema && typeof o.schema === "object" ? P(J(o.schema)) : null;
     const model = typeof o.model === "string" ? o.model.slice(0, 60) : "", effort = typeof o.effort === "string" ? o.effort.slice(0, 10) : "";
-    const ph = typeof o.phase === "string" && o.phase ? o.phase.slice(0, 120) : phaseNow;
-    const key = keyOf(p, { schema, subagent_type: type, model, effort });
-    // (A schema that contradicts itself fails the call before any subagent starts. 2026-11-29.)
-    const contra = schema ? schemaContradiction(schema) : "";
-    if (contra) return bad("agent() schema contradicts itself, so the subagent never started: " + contra);
-    if (cache.has(key)) { const r = cache.get(key) || {}; return r.error ? bad(String(r.error)) : ok(clone(JSON.stringify(r.ok ?? null))); }
-    const stallMs = typeof o.stallMs === "number" && o.stallMs > 0 ? Math.min(o.stallMs, 86_400_000) : 0;
-    pending.push({ key, ...(stallMs ? { stallMs } : {}), prompt: p.slice(0, 20_000), label: typeof o.label === "string" ? o.label.slice(0, 80) : "", ...(schema ? { schema } : {}), ...(type ? { subagent_type: type } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(ph ? { phase: ph } : {}) });
-    return never();
+    const ph = typeof o.phase === "string" && o.phase ? o.phase.slice(0, 120) : st.phase;
+    const key = keyOf({ p, schema, type, model, effort });
+    const c = schema ? schemaContradiction(schema) : "";
+    if (c) return bad("agent() schema contradicts itself, so the subagent never started: " + c);
+    const i = st.idx++;
+    if (!st.diverged && i < replay.length && replay[i][0] === key) { st.replayed++; return ok(replay[i][1].ok); }
+    st.diverged = true;
+    if (cache.has(key)) { const r = cache.get(key) || {}; return r.error ? bad(S(r.error)) : ok(r.ok); }
+    const stallMs = typeof o.stallMs === "number" && o.stallMs > 0 ? Math.min(o.stallMs, 86400000) : 0;
+    const q = { key, prompt: p.slice(0, 20000), label: typeof o.label === "string" ? o.label.slice(0, 80) : "" };
+    if (stallMs) q.stallMs = stallMs;
+    if (schema) q.schema = schema;
+    if (type) q.subagent_type = type;
+    if (model) q.model = model;
+    if (effort) q.effort = effort;
+    if (ph) q.phase = ph;
+    st.pending.push(q);
+    return new Pr(() => {});
   };
-  ctx.__agent = agent;
-  ctx.__log = (m) => { if (logs.length < 200) logs.push(String(m).slice(0, 500)); };
-  ctx.__phase = (t) => { phaseNow = String(t).slice(0, 120); if (logs.length < 200) logs.push("## " + phaseNow); };
-  ctx.args = clone(args === undefined ? undefined : JSON.stringify(args));
-  const prelude = `"use strict";
-const agent = (p, o) => __agent(p, o);
-const log = (m) => __log(m);
-const phase = (t) => __phase(t);
-const __many = (what, list) => { const a = Array.from(list || []); if (a.length > ${WORKFLOW_ITEMS_MAX}) throw new RangeError(what + "() received " + a.length + " items, more than the limit of 4,096 in a single call. Split the list into batches of at most 4,096 items."); return a; };
-const __soft = (f) => Promise.resolve().then(f).catch((e) => (e && e.agentFailed ? null : Promise.reject(e)));
-const parallel = (tasks) => Promise.all(__many("parallel", tasks).map((t) => __soft(() => (typeof t === "function" ? t() : t))));
-const pipeline = (items, fn) => Promise.all(__many("pipeline", items).map((x, i) => __soft(() => fn(x, i))));
-Date.now = () => { throw new Error("Date.now() is not available in a workflow: pass a timestamp in through args"); };
-Math.random = () => { throw new Error("Math.random() is not available in a workflow"); };
-globalThis.Date = new Proxy(Date, { construct(t, a) { if (!a.length) throw new Error("new Date() needs an argument in a workflow: pass a timestamp in through args"); return new t(...a); }, apply(t, s, a) { throw new Error("Date() is not available in a workflow"); } });
-`;
-  let finished = false, result, failed = null;
-  try {
-    const p = vm.runInContext(prelude + "(async () => {\n" + parts.body + "\n})()", ctx, { timeout: 5000, filename: "workflow.js" });
-    p.then((v) => { finished = true; result = v; }, (e) => { finished = true; failed = e; });
-  } catch (e) { return { status: "error", error: String((e && e.message) || e).slice(0, 500), logs }; }
-  for (let k = 0; k < 20 && !finished; k++) await new Promise((r) => setImmediate(r));
-  if (failed) return { status: "error", error: String((failed && failed.message) || failed).slice(0, 500), logs };
-  if (finished) { let out; try { out = JSON.parse(JSON.stringify(result ?? null)); } catch { out = String(result); } return { status: "done", result: out, logs, meta: parts.meta }; }
-  if (pending.length) return { status: "pending", pending, logs, meta: parts.meta };
+  const log = (m) => { if (st.logs.length < 200) st.logs.push(S(m).slice(0, 500)); };
+  const phase = (t) => { st.phase = S(t).slice(0, 120); if (st.logs.length < 200) st.logs.push("## " + st.phase); };
+  const __many = (what, list) => { const a = Array.from(list || []); if (a.length > ${WORKFLOW_ITEMS_MAX}) throw new RangeError(what + "() received " + a.length + " items, more than the limit of 4,096 in a single call. Split the list into batches of at most 4,096 items."); return a; };
+  const __soft = (f) => Pr.resolve().then(f).catch((e) => (e && e.agentFailed ? null : Pr.reject(e)));
+  const parallel = (tasks) => Pr.all(__many("parallel", tasks).map((t) => __soft(() => (typeof t === "function" ? t() : t))));
+  const pipeline = (items, fn) => Pr.all(__many("pipeline", items).map((x, i) => __soft(() => fn(x, i))));
+  const args = H.args === null ? undefined : H.args;
+  const fail = (e) => { st.finished = true; try { st.failed = S((e && e.message) || e).slice(0, 500); } catch { st.failed = "the script failed"; } };
+  const read = () => {
+    let result = null;
+    if (st.finished && !st.failed) { try { const t = J(st.result === undefined ? null : st.result); result = t === undefined ? null : P(t); } catch { try { result = S(st.result); } catch { result = null; } } }
+    return J({ finished: st.finished, failed: st.failed, result, pending: st.pending, logs: st.logs, replayed: st.replayed });
+  };
+  Date.now = () => { throw new Error("Date.now() is not available in a workflow: pass a timestamp in through args"); };
+  Math.random = () => { throw new Error("Math.random() is not available in a workflow"); };
+  globalThis.Date = new Proxy(Date, { construct(t, a) { if (!a.length) throw new Error("new Date() needs an argument in a workflow: pass a timestamp in through args"); return new t(...a); }, apply(t, s, a) { throw new Error("Date() is not available in a workflow"); } });
+  const run = async () => {/*BODY*/};
+  try { apply(then, run(), [(v) => { st.finished = true; st.result = v; }, fail]); } catch (e) { fail(e); }
+  return read;
+})()`;
+const strOr = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+export async function workflowStepHere({ script, args, done, replay } = {}) {
+  const parts = splitScript(script);
+  if (parts.error) return { status: "error", error: parts.error, logs: [] };
+  const okEntry = (x) => Array.isArray(x) && typeof x[0] === "string" && x[1] && typeof x[1] === "object";
+  const rep = Array.isArray(replay) ? replay.filter(okEntry) : [];
+  let input;
+  try { input = JSON.stringify({ args: args === undefined ? null : args, done: Array.isArray(done) ? done.filter(okEntry) : [], replay: rep }); } catch { return { status: "error", error: "the workflow's args are not JSON", logs: [] }; }
+  const ctx = vm.createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false } });
+  ctx.__in = input;
+  let read;
+  try { read = vm.runInContext(IN_SANDBOX(schemaContradiction.toString()).replace("/*BODY*/", () => "\n" + parts.body + "\n"), ctx, { timeout: 5000, filename: "workflow.js" }); }
+  catch (e) { let m = "the script failed"; try { m = e && typeof e === "object" && typeof e.message === "string" ? e.message : typeof e === "string" ? e : m; } catch { /* its own error object */ } return { status: "error", error: m.slice(0, 500), logs: [] }; }
+  for (let k = 0; k < 20; k++) await new Promise((r) => setImmediate(r));
+  // (What the pass did, read back as one string and checked here: the script could have changed its own copy of anything.)
+  let s = null;
+  try { const t = typeof read === "function" ? read() : ""; s = typeof t === "string" ? JSON.parse(t) : null; } catch { s = null; }
+  if (!s || typeof s !== "object") return { status: "error", error: "the script's sandbox gave no readable state", logs: [] };
+  const logs = Array.isArray(s.logs) ? s.logs.slice(0, 200).map((x) => String(x).slice(0, 500)) : [];
+  const replayed = Number.isInteger(s.replayed) && s.replayed >= 0 ? Math.min(s.replayed, rep.length) : 0;
+  if (s.failed) return { status: "error", error: String(s.failed).slice(0, 500), logs };
+  if (s.finished) return { status: "done", result: s.result === undefined ? null : s.result, logs, meta: parts.meta, replayed };
+  const pending = (Array.isArray(s.pending) ? s.pending : []).filter((p) => p && typeof p === "object" && typeof p.key === "string").slice(0, WORKFLOW_ITEMS_MAX).map((p) => {
+    const q = { key: p.key.slice(0, 30_000), prompt: strOr(p.prompt, 20_000), label: strOr(p.label, 80) };
+    if (typeof p.stallMs === "number" && p.stallMs > 0) q.stallMs = Math.min(p.stallMs, 86_400_000);
+    if (p.schema && typeof p.schema === "object" && !Array.isArray(p.schema)) q.schema = p.schema;
+    for (const f of ["subagent_type", "model", "effort", "phase"]) if (strOr(p[f], 120)) q[f] = strOr(p[f], 120);
+    return q;
+  });
+  if (pending.length) return { status: "pending", pending, logs, meta: parts.meta, replayed };
   return { status: "error", error: "the script is waiting on something that never ends (only agent(), parallel() and pipeline() can be awaited)", logs };
 }
 
@@ -725,12 +773,12 @@ import(workerData.url).then((m) => { parentPort.postMessage({ ready: true }); re
   .then((r) => parentPort.postMessage({ out: r }), (e) => parentPort.postMessage({ out: { status: "error", error: String((e && e.message) || e).slice(0, 500), logs: [] } }));`;
 export function workflowStep(args = {}, { timeoutMs = WORKFLOW_STEP_MS } = {}) {
   let input;
-  try { input = JSON.parse(JSON.stringify({ script: args.script, args: args.args, done: args.done })); } catch { return Promise.resolve({ status: "error", error: "the workflow's args are not JSON", logs: [] }); }
+  try { input = JSON.parse(JSON.stringify({ script: args.script, args: args.args, done: args.done, replay: args.replay })); } catch { return Promise.resolve({ status: "error", error: "the workflow's args are not JSON", logs: [] }); }
   return new Promise((resolve) => {
     let w, timer = null, over = false;
     const end = (r) => { if (over) return; over = true; clearTimeout(timer); resolve(r); if (w) w.terminate().catch(() => {}); };
     const late = (ms, why) => { clearTimeout(timer); timer = setTimeout(() => end({ status: "error", error: why, logs: [] }), ms); };
-    try { w = new Worker(STEP_WORKER, { eval: true, workerData: { url: import.meta.url, args: input }, resourceLimits: { maxOldGenerationSizeMb: 256 } }); } catch (e) { end({ status: "error", error: "the script couldn't start: " + String((e && e.message) || e).slice(0, 200), logs: [] }); return; }
+    try { w = new Worker(STEP_WORKER, { eval: true, workerData: { url: import.meta.url, args: input }, env: {}, stdout: false, resourceLimits: { maxOldGenerationSizeMb: 256 } }); } catch (e) { end({ status: "error", error: "the script couldn't start: " + String((e && e.message) || e).slice(0, 200), logs: [] }); return; }
     late(30_000, "the script's sandbox didn't start in time");
     w.on("message", (m) => { if (m && m.ready) late(timeoutMs, "the script ran for more than " + Math.round(timeoutMs / 100) / 10 + " seconds without waiting on an agent (an endless loop?), so it was stopped"); else if (m && m.out) end(m.out); });
     w.on("error", (e) => end({ status: "error", error: String((e && e.message) || e).slice(0, 500), logs: [] }));
@@ -1181,10 +1229,15 @@ export async function agentToolCall(c, k) {
     } else if (prev) { script = prev.script; scriptPath = prev.scriptPath || ""; }
     else return no("error: give script, name or scriptPath");
     const input = args.args === undefined && prev ? prev.args : args.args;
-    const done = new Map(prev ? prev.done : []);
+    // (RESUME, POSITIONAL as Claude Code's: the previous run's agents replay in the order they started, each returning its saved
+    // result, only while the script calls the same agent at the same place; the first one that failed, was stopped, never
+    // started or now has a different prompt runs again, and so does every agent after it, even ones that completed. 2026-11-29.)
+    const replay = [];
+    for (const [key, r] of prev ? settledInOrder(prev) : []) { if (!r || r.error || r.ok === undefined || r.ok === null) break; replay.push([key, { ok: r.ok }]); }
+    const done = new Map();
     const runId = "wf-" + (Math.max(k.runs.size, await lastRunNo(k)) + 1);
     const taskId = runId;
-    const record = { runId, script, scriptPath, args: input, done, status: "running", stopReq: false };
+    const record = { runId, script, scriptPath, args: input, done, order: [], replay, replayed: 0, status: "running", stopReq: false };
     k.runs.set(runId, record);
     await saveRun(k, record, true);
     // CLAUDE CODE'S WORKFLOW RETURNS AT ONCE (2026-11-23): status async_launched with taskId, taskType local_workflow,
@@ -1227,14 +1280,16 @@ export async function agentToolCall(c, k) {
       const byPhase = new Map();
       for (let n = 0; n < WORKFLOW_PASSES; n++) {
         if (await stoppedHere()) { record.status = "stopped"; return { code: 1, killed: true, text: "workflow " + runId + " was stopped (resumeFromRunId " + runId + " continues it)", usage: own }; }
-        pass = await k.step({ script, args: input, done: [...done] });
+        pass = await k.step({ script, args: input, done: [...done], replay });
         if (!pass || typeof pass !== "object") pass = { status: "error", error: "the script's pass gave nothing" };
         if (Array.isArray(pass.logs)) logs = pass.logs;
+        if (Number.isInteger(pass.replayed)) record.replayed = Math.max(record.replayed, Math.min(pass.replayed, replay.length));
         if (pass.status !== "pending") break;
         const fresh = [];
         for (const p of pass.pending || []) if (p && typeof p.key === "string" && !done.has(p.key) && !fresh.some((x) => x.key === p.key)) fresh.push(p);
         if (!fresh.length) { pass = { status: "error", error: "the script waits on agent() calls that never settle" }; break; }
-        const base = done.size;
+        const base = record.replayed + record.order.length;
+        for (const p of fresh) record.order.push(p.key);
         await Promise.all(fresh.map(async (p, j) => {
           if (!k.budget.take()) { capped++; done.set(p.key, { ok: null }); return; }
           agentsRun++;
