@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Helpers: colors, a chat that runs as one of your agents, and limits on which helpers it starts
+
+A full check of Coder's helpers against Claude Code's subagents found three things missing. All three are built:
+
+- **A helper's color.** An agent file in `.claude/agents/` can say `color: purple` (red, blue, green, yellow, purple, orange, pink or cyan). Its step in the chat now has a small dot in that color. Screenshot: docs/screens/helpers-1130-color.png.
+- **The whole chat as one agent.** `"agent": "reviewer"` in the repository's `.claude/settings.json` makes the chat run as that agent: its instructions are added to Coder's, it gets only that agent's tools, its model and effort, and its `initialPrompt` goes in front of your first message. The chat says so in a note. A name that matches no agent is said, and the chat runs as usual.
+- **Which helpers it may start.** In that agent's tools, `Agent(worker, researcher)` lets the chat start only those helpers; others are refused. (In a helper's own file the list is ignored, as Claude Code does.)
+
+Not done, because they need your own computer or don't apply: the `--agents` and `--agent` command-line flags, agents in your home folder (`~/.claude/agents/`), the `experimental.cacheTtl` setting (Grok has no such cache), and agent teams. Not tried live on gofarther.dev yet. Tests: helpers-parity-1130.test.mjs.
+
 ## 2026-11-30: Desktop app: a page's own link opens in your browser
 
 In the desktop app, opening a page's link (gofarther.dev/page/...) used to replace your chat in the app's window. Now it opens in your computer's browser and the chat stays. Needs a new desktop build to reach installed apps. Test: links.test.mjs.
