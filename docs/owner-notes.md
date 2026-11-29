@@ -5,6 +5,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 log (81,000 lines) is in git history.
 
 
+## 2026-11-29: Coder can fork the conversation, as Claude Code does
+
+- Coder can now start a "fork": a helper that gets a copy of the whole chat so far (same instructions, same tools, same model), so it needs no long briefing. Only its final answer comes back to the chat; its steps stay out.
+- Good for trying two approaches side by side from the same point. It runs in the background by default.
+- Limits, as in Claude Code: a fork can't start another fork; it doesn't get the hand-back tool; it can use its own worktree. Forks count toward Coder's caps (3 at once, 10 per job).
+- To stop forks only, add the rule `Agent(fork)` to "never". To turn fork mode off, set `CLAUDE_CODE_FORK_SUBAGENT` to `0` in the repository's settings env.
+- Tests added. Not deployed yet; not tried in the browser yet.
+
 ## 2026-11-29: Tests brought up to date after the Projects removal
 
 - The checks now match your new design: no Projects tool, Plugins shows only Skills and Connectors, More shows Tools and Permission rules.
