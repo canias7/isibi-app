@@ -5664,7 +5664,7 @@
       const v = choices[t.id], now = v || t.def;
       return '<div class="cd-tl-row" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) +
           '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(t.name) + '" data-tip="' + esc(t.id) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(t.tip) + '</span></span></b>' +
-          '<small>' + esc(t.line) + '</small>' + (t.size ? '<small class="cd-tl-size">Instructions ' + Number(t.size.instructions).toLocaleString() + ' · Input ' + Number(t.size.input).toLocaleString() + ' characters</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + '</div>' +
+          '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools ? t.size.tools.map((z) => '<small class="cd-tl-size">' + (t.size.tools.length > 1 ? '<b>' + esc(z.name) + '</b> · ' : '') + 'Instructions ' + Number(z.instructions).toLocaleString() + ' · Input ' + Number(z.input).toLocaleString() + ' characters</small>').join('') : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + '</div>' +
         '<label class="cd-tl-pick is-' + now + '">' +
           '<select aria-label="' + esc(t.name) + '"' + (busy === t.id ? ' disabled' : '') + '>' +
             // (Every row shows plainly what it does, with no "(default)" label: the owner, 2026-11-28.)

@@ -10,6 +10,8 @@ test("TS-SIZE the sizes file is up to date and each Tools page row gets its size
   const R = await import("../src/coder-routes.mjs");
   const { SHOWN_TOOL_ROWS } = await import("../container/coder-toolchoices.mjs");
   const bash = R.rowSize(SHOWN_TOOL_ROWS.find((r) => r.id === "bash"));
-  assert.ok(bash.instructions > 500 && bash.input > 100);
-  assert.match(readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), /Instructions ' \+ Number\(t\.size\.instructions\)/);
+  assert.equal(bash.tools.length, 1); assert.ok(bash.tools[0].instructions > 500 && bash.tools[0].input > 100);
+  const tasks = R.rowSize(SHOWN_TOOL_ROWS.find((r) => r.id === "task-list"));
+  assert.ok(tasks.tools.length >= 4, "per tool: " + tasks.tools.map((t) => t.name).join(","));
+  assert.match(readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), /t\.size\.tools\.map/);
 });

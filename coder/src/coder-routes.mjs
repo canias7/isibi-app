@@ -174,9 +174,9 @@ import { TOOL_SIZES } from "../container/coder-toolsizes.mjs";
 export const SHOW_TOOL_SIZES = true;
 /** A Tools page row's characters: its tools' instructions and input definitions, summed over the names its rules stand for. */
 export function rowSize(row) {
-  let instructions = 0, input = 0;
-  for (const [name, z] of Object.entries(TOOL_SIZES)) if ((row.rules || []).some((r) => name === r || name.endsWith("__" + r))) { instructions += z.instructions; input += z.input; }
-  return instructions || input ? { instructions, input } : null;
+  // (Per tool, the owner: "do it per tool": each tool the row stands for, by name, with its own counts.)
+  const tools = Object.entries(TOOL_SIZES).filter(([name]) => (row.rules || []).some((r) => name === r || name.endsWith("__" + r))).map(([name, z]) => ({ name: name.replace(/^mcp__[^_]+(?:-[^_]+)*__/, ""), instructions: z.instructions, input: z.input }));
+  return tools.length ? { tools } : null;
 }
 import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, GITHUB_ROWS, cleanToolChoices, changeToolChoice, startingChoices } from "../container/coder-toolchoices.mjs";
 import { hooksSetting } from "../container/coder-hooks.mjs";
