@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Page previews and Open in chat show private pages (like Claude Code)
+
+The live check after today's deploy found the Pages cards' previews blank, and Open in chat blank too: a page's own link
+refused to be shown inside any window. Now it may be shown inside gofarther.dev itself (never on another site), and the
+two windows that hold it can use your sign-in, so private pages show, like Claude Code shows them in the app. The page's
+own code still runs locked in its inner box, as when you open its link in a new tab. Test: coder/test/page-frame-1201.test.mjs.
+
 ## 2026-11-30: The Windows desktop build's tests pass again
 
 The Windows build stopped at its tests (run 46364973156). Four reasons:

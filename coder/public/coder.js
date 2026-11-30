@@ -479,7 +479,7 @@
     back.className = 'cd-pwin-back'; back.id = 'cdPageWinBack';
     const w = document.createElement('div');
     w.className = 'cd-pwin'; w.id = 'cdPageWin'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', title || 'Page');
-    w.innerHTML = '<div class="cd-pwin-bar"><b class="cd-pwin-t">' + esc(title || 'Page') + '</b><button type="button" class="cd-pwin-btn cd-pwin-copy" data-pwin-copy>Copy link</button><button type="button" class="cd-pwin-btn cd-pwin-ic" data-pwin-size aria-label="Make the page bigger">⤢</button><button type="button" class="cd-pwin-btn cd-pwin-ic" data-pwin-x aria-label="Close the page">✕</button></div><iframe class="cd-pwin-frame" src="' + esc(link) + '" title="' + esc(title || 'Page') + '" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>';
+    w.innerHTML = '<div class="cd-pwin-bar"><b class="cd-pwin-t">' + esc(title || 'Page') + '</b><button type="button" class="cd-pwin-btn cd-pwin-copy" data-pwin-copy>Copy link</button><button type="button" class="cd-pwin-btn cd-pwin-ic" data-pwin-size aria-label="Make the page bigger">⤢</button><button type="button" class="cd-pwin-btn cd-pwin-ic" data-pwin-x aria-label="Close the page">✕</button></div><iframe class="cd-pwin-frame" src="' + esc(link) + '" title="' + esc(title || 'Page') + '" referrerpolicy="no-referrer"></iframe>';
     app.appendChild(back); app.appendChild(w);
     const size = w.querySelector('[data-pwin-size]');
     w.querySelector('[data-pwin-x]').addEventListener('click', pageWinClose);
@@ -538,7 +538,7 @@
     const roleWord = { viewer: 'Can view', commenter: 'Can comment', editor: 'Can edit' };
     // (Pages as cards, option B1 2026-11-30: a preview of each page's own link on top, its name and a grey line below, and one
     // ⋯ menu with the actions; a click anywhere else on the card opens the page window.)
-    const prevHtml = (link) => '<div class="cd-pgc-prev" aria-hidden="true"><div class="cd-pgc-ph"></div>' + (pageLinkOk(link) ? '<iframe class="cd-pgc-frame" src="' + esc(link) + '" loading="lazy" tabindex="-1" sandbox="allow-scripts" referrerpolicy="no-referrer" title=""></iframe>' : '') + '</div>';
+    const prevHtml = (link) => '<div class="cd-pgc-prev" aria-hidden="true"><div class="cd-pgc-ph"></div>' + (pageLinkOk(link) ? '<iframe class="cd-pgc-frame" src="' + esc(link) + '" loading="lazy" tabindex="-1" referrerpolicy="no-referrer" title=""></iframe>' : '') + '</div>';
     const menuHtml = (key, items) => '<button type="button" class="cd-pgc-more" data-pg-more="' + esc(key) + '" aria-label="More actions" aria-haspopup="menu" aria-expanded="' + (menuOpen === key) + '">⋯</button>' +
       '<div class="cd-pgc-menu" role="menu"' + (menuOpen === key ? '' : ' hidden') + '>' + items + '</div>';
     const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-pgc-grid">' + shared.filter((p) => pageLinkOk(p.url)).map((p) => '<div class="cd-pgc" data-pg-win="' + esc(p.url) + '" data-pg-title="' + esc(p.title) + '">' + prevHtml(p.url) + '<div class="cd-pgc-info"><div class="cd-pgc-text"><b class="cd-pgc-name">' + esc(p.title) + '</b><span class="cd-pgc-meta">' + esc(roleWord[p.role] || p.role) + ' · From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></div>' +

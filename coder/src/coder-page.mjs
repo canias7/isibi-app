@@ -15,12 +15,14 @@ const CSP = [
   "form-action 'self'",
   "object-src 'none'",
 ].join("; ");
-export function withPageHeaders(res) {
+export function withPageHeaders(res, opts = {}) {
   const out = new Response(res.body, res);
-  out.headers.set("content-security-policy", CSP);
+  // A page's own link (/page/<link>) may sit in a frame on gofarther.dev itself: the Pages cards' previews and the
+  // Open in chat window (live check 2026-12-01: both were blank, "frame-ancestors 'none'"). Never on another site.
+  out.headers.set("content-security-policy", opts.frameSelf ? CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'") : CSP);
   out.headers.set("x-content-type-options", "nosniff");
   out.headers.set("referrer-policy", "strict-origin-when-cross-origin");
-  out.headers.set("x-frame-options", "DENY");
+  out.headers.set("x-frame-options", opts.frameSelf ? "SAMEORIGIN" : "DENY");
   out.headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
   return out;
 }
@@ -97,7 +99,7 @@ export function pageNotThere() {
   return withPageHeaders(new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Page · Go Farther</title></head><body style="font:16px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;text-align:center;margin-top:18vh;color:#6b6b68">This page is private or does not exist.</body></html>', { status: 404, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }));
 }
 export function servePageWrapper() {
-  return withPageHeaders(new Response(pageWrapperHtml(), { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }));
+  return withPageHeaders(new Response(pageWrapperHtml(), { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }), { frameSelf: true });
 }
 
 /** The page or one of its files, with the safety headers. */
