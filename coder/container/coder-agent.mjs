@@ -38,7 +38,7 @@ import { wsPrivateHost, PRIVATE_DEST, PICS_MARK, WRITE_MARK, FACTS_MARK, WRITE_S
 import { okHost, HEADER_RE, PREFIXES, listProblem } from "./coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, neverKeyWhy } from "./coder-secrets.mjs";
 import { inputCheckFor } from "./coder-inputs.mjs";
-import { worktreeCommandCheck, protectedCheckouts } from "./coder-worktree.mjs";
+import { worktreeCommandCheck, protectedCheckouts, sessionIsolationCheck } from "./coder-worktree.mjs";
 import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree, checkEndConversation, checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, FEEDBACK_QUEUED, FEEDBACK_MAX, ENDED_RESULT, endConversationDenied, enterResult, exitResult, feedbackQuietText } from "./coder-worktree.mjs";
 // (A reply's calls side by side, in Claude Code's groups: coder-parallel.mjs. 2026-11-14.)
 import { safeCall, groupEnd, earlyRuns, RoundClosing, closedAs, interruptedNote, SKIPPED_BY_CHECK, INTERRUPTED_TOOL_USE } from "./coder-parallel.mjs";
@@ -4815,13 +4815,26 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // status line has worktree.name, worktree.path and worktree.branch "in a worktree session" (statusline docs); its sweep
   // "removes worktrees that Claude created for subagents ... once they are older than your cleanupPeriodDays setting" and
   // keeps any that "still holds work" (worktrees docs). The chat's own loop only, never on GitHub.
+  // (THE CHAT'S OWN ISOLATION, recheck 2 of 2026-12-01: "A session becomes isolated when ... Claude moves it with EnterWorktree.
+  // The same enforcement covers every subagent Claude spawns from the isolated session" (worktrees.md "How Claude Code enforces
+  // isolation"). `chatIso`: the worktree the chat is in and its main checkouts, from the turn's start check and each
+  // enter_worktree / exit_worktree (wtEvent); a helper without its own worktree reads its chat's (deps.isoOf).
+  // coder-worktree.mjs sessionIsolationCheck.)
+  let chatIso = null;
+  const isoNow = () => chatIso || (isSubHere() && typeof deps.isoOf === "function" ? deps.isoOf() : null);
+  const wtEvent = (path = "", branch = "", main = "") => {
+    const p = String(path || "").replace(/\/+$/, "");
+    const mains = p ? (main ? [String(main).replace(/\/+$/, "")] : protectedCheckouts(p).slice(1)) : [];
+    chatIso = p && mains.length ? { wt: p, mains } : null;
+    return worktreeEvent(path, branch, main);
+  };
   if (!isSubHere() && who !== "Gloopy" && !github && typeof deps.exec === "function" && typeof deps.worktree === "function") {
     {
       try { const sw = await deps.worktree({ op: "sweep", days: Number.isInteger(cleanupDays) && cleanupDays > 0 ? cleanupDays : 30 }); if (sw && Array.isArray(sw.removed) && sw.removed.length) emit({ type: "note", text: sweptText(sw.removed), quiet: true }); } catch { /* the sweep never costs the job */ }
     }
     try {
       const h = markOf((await deps.exec({ command: "(\n" + hereScript() + "\n)", timeoutS: 20, tool: true, here: true, desc: "Check the worktree" })).output);
-      if (h && h.kind === "HERE") { const [p0, b0, m0] = h.rest.split("|"); emit(worktreeEvent(p0, b0, m0)); } else emit(worktreeEvent());
+      if (h && h.kind === "HERE") { const [p0, b0, m0] = h.rest.split("|"); emit(wtEvent(p0, b0, m0)); } else emit(wtEvent());
     } catch { /* no top-bar chip this turn */ }
   }
   const rawHookRuns = async (event, extra) => {
@@ -4910,7 +4923,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // stop a subagent that started monitors, for example from /tasks, those monitors stop with it"): the ones it started
         // are noted as they start (subExec) and stopped at its end by subJobsToStop's rule.
         const subStarted = [];
-        try { return await runCoder(subExec(subStarted, { ...deps, ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()) } : {}) }), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, maxRounds: mr || SUBAGENT_ROUNDS, maxMs: Math.min(SUBAGENT_MS, left), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(subBg === true ? { background: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
+        try { return await runCoder(subExec(subStarted, { ...deps, ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()) } : {}) }), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, maxRounds: mr || SUBAGENT_ROUNDS, maxMs: Math.min(SUBAGENT_MS, left), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(subBg === true ? { background: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
       // (A LASTING APPROVAL IN A SUBAGENT COVERS THE SESSION, Claude Code's "applies your answer to the whole session, including
       // your main conversation": the session rules its run added join this chat's, and the rules it saved join this job's
       // rules at once (the Worker already has them from the agent's own rule steps). 2026-11-28.)
@@ -6381,6 +6394,21 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       if (c.name === "powershell" && c.args && typeof c.args === "object") { c.ps = true; c.name = "bash"; }
       if (c.name === "monitor" && c.args && typeof c.args === "object") { c.monitor = true; c.monitorArgs = c.args; c.name = "bash"; c.args = { command: c.args.command, description: c.args.description, run_in_background: true, timeout: monitorMs(c.args.timeout_ms), ...(c.args.allowed_domains !== undefined ? { allowed_domains: c.args.allowed_domains } : {}) }; }
       if (hookList.length) postFor = c;
+      // WORKTREE ISOLATION OF THE CHAT ITSELF (recheck 2, 2026-12-01): while the chat (or the chat a helper works for) is in a
+      // worktree it entered, an edit aimed at the main checkout, a command whose folder resolves there, and git pointed there
+      // are refused, as Claude Code refuses them: "Claude sees each refusal as a tool error that names the worktree and says how
+      // to proceed" (worktrees.md). coder-worktree.mjs sessionIsolationCheck.
+      if (!github && c.args && typeof c.args === "object" && isoNow()) {
+        const iso = isoNow();
+        const isoNo = sessionIsolationCheck(c.name, c.args, { wt: iso.wt, mains: iso.mains, ps: !!c.ps });
+        if (isoNo) {
+          if (c.name === "bash") emit({ type: "bash", id: c.id, command: scrub(String(c.args.command || "")).slice(0, 2000), ...(c.monitor ? { monitor: true } : {}) });
+          else emit({ type: "note", text: isoNo, warn: true });
+          if (c.name === "bash") emit({ type: "result", id: c.id, code: 1, output: isoNo });
+          reply("Error: " + isoNo);
+          continue;
+        }
+      }
       // CODER'S OTHER TOOLS UNDER A RULE ON THE WHOLE TOOL (Bash docs pass 6: a bare name, or a wildcard such as `*`, Claude
       // Code's "Tool name wildcards"): a deny rule refuses the call, in Claude Code's words ("Permission to use … has been
       // denied."); an ask rule asks on a card first (its own question or plan is already the question for ask_user and
@@ -8619,7 +8647,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             const wtp = e.rest.split("|")[0];
             const saidH = "Created worktree at " + wtp + " (made by the WorktreeCreate hook). Your commands now start in the worktree. Use exit_worktree to leave it.";
             emit({ type: "result", id: c.id, code: 0, output: saidH, label: "Created worktree " + plain(name).slice(0, 80) });
-            emit(worktreeEvent(wtp, ""));
+            emit(wtEvent(wtp, ""));
             reply(enterResult(wtp, "", saidH));
             continue;
           }
@@ -8644,7 +8672,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           const nCopied = Number(copied) || 0;
           const said = (v.args.path ? "Switched to worktree at " + wt : "Created worktree at " + wt + (br ? " on branch " + br : "") + (nCopied ? "; copied " + nCopied + " file" + (nCopied === 1 ? "" : "s") + " named in .worktreeinclude" : "")) + ". Your commands now start in the worktree. Use exit_worktree to leave it.";
           emit({ type: "result", id: c.id, code: 0, output: said, label: v.args.path ? "Entered the worktree at " + plain(wt).slice(0, 160) : "Created worktree " + plain(name).slice(0, 80) });
-          emit(worktreeEvent(wt, br, wtMain));
+          emit(wtEvent(wt, br, wtMain));
           reply(enterResult(wt, br, said));
         } else {
           let remove = v.args.action === "remove";
@@ -8674,7 +8702,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
               saidW = gone ? "Exited and removed the worktree at " + hp + ". Your commands now start in " + back + "." : "Exited the worktree; " + hp + " is still on disk (" + (hasHooksFor("WorktreeRemove") ? "the WorktreeRemove hook left it" : "git doesn't know it as a worktree") + "). Your commands now start in " + back + ".";
             }
             emit({ type: "result", id: c.id, code: 0, output: saidW, label: remove ? "Removed the worktree" : "Left the worktree (kept)" });
-            emit(worktreeEvent());
+            emit(wtEvent());
             reply(exitResult({ action: v.args.action, originalCwd: back, worktreePath: hp, message: saidW }));
             continue;
           }
@@ -8712,7 +8740,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           }
           const said = (keptByOwner ? "The owner chose to keep the worktree. " : "") + (remove ? "Exited and removed the worktree at " + st.top + (st.own ? " and its branch " + st.own : "") + (risk ? " (discarded " + risk + ")" : "") + ". Your commands now start in " + st.main + "." : "Exited the worktree. Your work is preserved at " + st.top + (st.branch ? " on branch " + st.branch : "") + ". Your commands now start in " + st.main + ".");
           emit({ type: "result", id: c.id, code: 0, output: said, label: remove ? "Removed the worktree" : "Left the worktree (kept)" });
-          emit(worktreeEvent());
+          emit(wtEvent());
           reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: st.main, worktreePath: st.top, worktreeBranch: st.branch, discardedFiles: remove && risk ? Math.max(0, st.files) : 0, discardedCommits: remove && risk ? Math.max(0, st.commits) : 0, message: said }));
         }
       } else if (c.name === "send_user_file") {
