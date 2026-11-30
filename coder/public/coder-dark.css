@@ -1047,13 +1047,13 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-list-diff { border: 1px solid #4d4b46; background: #292926; color: #c8c5c0 }
 #gfApp .cd-list-diff .is-add { color: #b3ecc3; background: #2b2f2c }
 #gfApp .cd-list-diff .is-del { color: #e8a2af; background: #2e2a2a }
-.cd-pwin-host .cd-pwin, #gfGloopyApp .cd-pwin { background: #252525; border: 1px solid #4d4b46 }
-.cd-pwin-host .cd-pwin-back, #gfGloopyApp .cd-pwin-back { background: rgba(237, 237, 237, 0.28) }
-.cd-pwin-host .cd-pwin-bar, #gfGloopyApp .cd-pwin-bar { border-bottom: 1px solid #484641; background: #2b2a27 }
-.cd-pwin-host .cd-pwin-t, #gfGloopyApp .cd-pwin-t { color: #ecebeb }
-.cd-pwin-host .cd-pwin-btn, #gfGloopyApp .cd-pwin-btn { border: 1px solid #4d4b46; background: #252525; color: #ecebeb }
-.cd-pwin-host .cd-pwin-btn:hover, #gfGloopyApp .cd-pwin-btn:hover { background: #2f2e2c }
-.cd-pwin-host .cd-pwin-frame, #gfGloopyApp .cd-pwin-frame { background: #252525 }
+#gfApp .cd-pwin, .cd-pwin-host .cd-pwin, #gfGloopyApp .cd-pwin { background: #252525; border: 1px solid #4d4b46 }
+#gfApp .cd-pwin-back, .cd-pwin-host .cd-pwin-back, #gfGloopyApp .cd-pwin-back { background: rgba(237, 237, 237, 0.28) }
+#gfApp .cd-pwin-bar, .cd-pwin-host .cd-pwin-bar, #gfGloopyApp .cd-pwin-bar { border-bottom: 1px solid #484641; background: #2b2a27 }
+#gfApp .cd-pwin-t, .cd-pwin-host .cd-pwin-t, #gfGloopyApp .cd-pwin-t { color: #ecebeb }
+#gfApp .cd-pwin-btn, .cd-pwin-host .cd-pwin-btn, #gfGloopyApp .cd-pwin-btn { border: 1px solid #4d4b46; background: #252525; color: #ecebeb }
+#gfApp .cd-pwin-btn:hover, .cd-pwin-host .cd-pwin-btn:hover, #gfGloopyApp .cd-pwin-btn:hover { background: #2f2e2c }
+#gfApp .cd-pwin-frame, .cd-pwin-host .cd-pwin-frame, #gfGloopyApp .cd-pwin-frame { background: #252525 }
 #gfApp .cd-wf { border: 1px solid #4d4a45; background: #252525 }
 #gfApp .cd-wf-head { color: #ececeb }
 #gfApp .cd-wf-chev { color: #89867f }
