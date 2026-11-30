@@ -386,25 +386,109 @@ const FACTS = [
   // checkout: there the main checkout is the top itself, or, from a worktree, the folder that holds .claude/worktrees/.)
   "case \"$__common\" in */.git) __main=$(dirname \"$__common\");; *) if [ \"$__inwt\" = 1 ]; then __main=${__top%%/" + WORKTREE_DIR + "/*}; else __main=$__top; fi;; esac",
 ].join("\n") + "\n";
+/**
+ * CLAUDE CODE'S WORKTREE CREATION GUARDS (worktrees.md, 2026-12-01): "Claude Code skips the repository's own filter drivers when
+ * it creates a worktree because a filter driver is a shell command, and anything that can write to the repository, including
+ * Claude, could have put one there"; "Claude Code runs the git commands that check out the worktree's files with
+ * GIT_NO_REPLACE_OBJECTS=1". Its errors, word for word: WT_CONFIG_ERRORS. `names`: `git config --file <git folder>/config
+ * --null --name-only --list` of the repository's own config (null: it could not be read). → { error } or { args }: the `-c`
+ * pairs that turn each of its filter drivers off for the git commands that check the worktree out.
+ */
+export const WT_CONFIG_ERRORS = Object.freeze({
+  unreadable: "Could not read the repository git config to neutralize filter drivers",
+  badName: "The repository git config defines a filter driver whose name cannot be neutralized (contains \"=\" or a newline)",
+  includeIf: "The repository git config has a conditional include (includeIf)",
+  key: (k) => "Git was not run: the repository's own git config sets " + k,
+});
+export function repoConfigGuard(names) {
+  if (names == null) return { error: WT_CONFIG_ERRORS.unreadable };
+  const keys = String(names).split("\0").filter(Boolean);
+  const filters = new Set();
+  for (const k of keys) {
+    const low = k.toLowerCase();
+    if (low.startsWith("includeif.")) return { error: WT_CONFIG_ERRORS.includeIf };
+    if (low === "lfs.standalonetransferagent" || (low.startsWith("lfs.customtransfer.") && low.endsWith(".path"))) return { error: WT_CONFIG_ERRORS.key(k) };
+  }
+  for (const k of keys) {
+    if (!/^filter\./i.test(k)) continue;
+    const name = k.slice(7, k.lastIndexOf("."));
+    if (k.lastIndexOf(".") <= 7) continue;
+    if (/[=\n]/.test(name)) return { error: WT_CONFIG_ERRORS.badName };
+    filters.add(name);
+  }
+  return { args: [...filters].flatMap((n) => ["-c", "filter." + n + ".clean=", "-c", "filter." + n + ".smudge=", "-c", "filter." + n + ".process=", "-c", "filter." + n + ".required=false"]) };
+}
+/**
+ * The same guard in the chat's shell (enterNewScript): reads "$__common/config"; sets the shell's arguments ($@) to the `-c`
+ * pairs, or stops with the error. Newlines inside a key show as \001 (tr), so a filter name holding one is caught.
+ */
+export const CONFIG_GUARD = [
+  "__cfg=\"$__common/config\"; set --; __cl=''",
+  "if [ -e \"$__cfg\" ]; then if [ -r \"$__cfg\" ]; then __cl=$(git config --file \"$__cfg\" --null --name-only --list 2>/dev/null | tr '\\n\\000' '\\001\\n') || __cl='@@unreadable'; else __cl='@@unreadable'; fi; fi",
+  "if [ \"$__cl\" = '@@unreadable' ]; then echo \"@@CODER-WT ERR " + WT_CONFIG_ERRORS.unreadable + "\"; exit 3; fi",
+  "if printf '%s\\n' \"$__cl\" | grep -qi '^includeif\\.'; then echo \"@@CODER-WT ERR " + WT_CONFIG_ERRORS.includeIf + "\"; exit 3; fi",
+  "__k=$(printf '%s\\n' \"$__cl\" | grep -i -m1 -e '^lfs\\.standalonetransferagent$' -e '^lfs\\.customtransfer\\..*\\.path$' || true); if [ -n \"$__k\" ]; then echo \"@@CODER-WT ERR Git was not run: the repository's own git config sets $__k\"; exit 3; fi",
+  "__x=$(printf '\\001')",
+  "while IFS= read -r __l; do case \"$__l\" in [Ff][Ii][Ll][Tt][Ee][Rr].*.*) __fn=${__l#*.}; __fn=${__fn%.*}; case \"$__fn\" in *=*|*\"$__x\"*) echo \"@@CODER-WT ERR " + WT_CONFIG_ERRORS.badName.replace(/"/g, "\\\"") + "\"; exit 3;; esac; set -- \"$@\" -c \"filter.$__fn.clean=\" -c \"filter.$__fn.smudge=\" -c \"filter.$__fn.process=\" -c \"filter.$__fn.required=false\";; esac; done <<EOFCFG\n$__cl\nEOFCFG",
+].join("\n");
+/**
+ * CLAUDE CODE'S IDENTITY CHECK BEFORE IT ADOPTS A WORKTREE (worktrees.md "Claude Code refuses to use a worktree"): "An error
+ * starting Refusing to use <path> as an isolation worktree means Claude Code checked the directory's git identity before adopting
+ * it as a session's or subagent's isolated checkout, and declined it. The check runs whether Claude Code is creating the worktree,
+ * entering an existing one, or reusing one from an earlier run." Refused: a .git file that "points at the main repository's own
+ * .git directory", git resolving "its working tree to the main checkout through a core.worktree redirect" (with no git metadata,
+ * a directory inside a repository is refused "with the git resolves its working tree to message"), "a .git entry it can't read",
+ * and a directory that contains the protected checkout. Reads $__p (the directory, physical), $__pc (the protected checkout) and
+ * $__mc (the main repository's git folder, may be empty). "Claude Code leaves the refused directory in place."
+ */
+export const REFUSE_HEAD = "Refusing to use ";
+export const IDENTITY_CHECK = [
+  "__ref() { echo \"@@CODER-WT ERR " + REFUSE_HEAD + "$__p as an isolation worktree: $1\"; exit 3; }",
+  "case \"$__pc/\" in \"$__p/\"*) __ref \"it contains the protected checkout $__pc. Change the worktree path so the worktree doesn't contain the checkout.\";; esac",
+  "if [ -e \"$__p/.git\" ] || [ -L \"$__p/.git\" ]; then [ -r \"$__p/.git\" ] || __ref \"it has a .git entry that could not be read. Fix its permissions or recreate the worktree.\"",
+  "  if [ -f \"$__p/.git\" ]; then __gd=$(sed -n 's/^gitdir: *//p' \"$__p/.git\" | head -n 1); case \"$__gd\" in /*) ;; *) __gd=\"$__p/$__gd\";; esac; __gdp=$(cd -- \"$__gd\" 2>/dev/null && pwd -P); if [ -n \"$__gdp\" ] && [ -n \"$__mc\" ] && [ \"$__gdp\" = \"$(cd -- \"$__mc\" 2>/dev/null && pwd -P)\" ]; then __ref \"its .git file points at the main repository's own .git directory $__gdp, so git commands there would act on the main checkout. Recreate the worktree.\"; fi; fi",
+  "fi",
+  "__tl=$(git -C \"$__p\" rev-parse --show-toplevel 2>/dev/null || true); if [ -n \"$__tl\" ]; then __tlp=$(cd -- \"$__tl\" 2>/dev/null && pwd -P); [ \"$__tlp\" = \"$__p\" ] || __ref \"git resolves its working tree to $__tlp, so git commands there would act on that checkout. Remove the core.worktree redirect, or create the directory outside any repository, or recreate the worktree.\"; fi",
+].join("\n");
 
-/** The script that makes a new worktree and moves into it. */
+/** The script that makes a new worktree and moves into it (or, Claude Code's "Reuse a worktree name", reopens one of that name). */
 export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch = "" } = {}) {
   const sparse = (cfg && cfg.sparsePaths) || [], links = (cfg && cfg.symlinkDirectories) || [];
   return FACTS + [
     "if [ \"$__inwt\" = 1 ]; then echo \"" + MARK + " ERR Already in a worktree session: from inside a worktree only path works, under " + WORKTREE_DIR + "/\"; exit 3; fi",
     "__wt=\"$__main/" + WORKTREE_DIR + "/\"" + shq(name) + "; __br=" + shq("worktree-" + name),
-    "if [ -e \"$__wt\" ]; then echo \"" + MARK + " ERR A worktree named " + name.replace(/["$`\\]/g, "") + " already exists at $__wt; pass it as path to enter it\"; exit 3; fi",
-    "if git -C \"$__main\" show-ref --verify --quiet \"refs/heads/$__br\"; then echo \"" + MARK + " ERR the branch $__br already exists\"; exit 3; fi",
     // (`fresh`: a subagent's, from the default branch, as Claude Code's isolation "worktree": origin/HEAD when cached, else HEAD.)
     // (worktree.baseRef: "fresh", Claude Code's default, unless the settings say "head".)
     fresh ? "__from=HEAD; for __r in " + freshRefs(defaultBranch).map(shq).join(" ") + "; do if git -C \"$__main\" rev-parse -q --verify \"$__r^{commit}\" >/dev/null 2>&1; then __from=$__r; break; fi; done" : "__from=HEAD",
-    "mkdir -p \"$(dirname \"$__wt\")\" && git -C \"$__main\" worktree add -q " + (sparse.length ? "--no-checkout " : "") + "--no-track -b \"$__br\" \"$__wt\" \"$__from\" >/dev/null 2>&1 || { echo \"" + MARK + " ERR git could not create the worktree\"; exit 3; }",
+    // (The repository's own filter drivers off, and its includeIf and Git LFS program keys refused: CONFIG_GUARD, 2026-12-01.)
+    CONFIG_GUARD,
+    "__pc=$(cd -- \"$__main\" && pwd -P); __mc=$__common",
+    // (REUSE A WORKTREE NAME, worktrees.md, 2026-12-01: "If a worktree with the name you pass ... already exists, Claude Code
+    // opens it instead of creating a new one." With the "fresh" base it "resets to the repository's default branch instead of
+    // continuing at its old tip" when it has no uncommitted changes or untracked files, is still on the branch Claude Code
+    // created for it, and has no commits of its own or all of them already on the default branch; "In every other case, Claude
+    // Code reopens the worktree at its old tip", including when it "can't verify the worktree's state" and baseRef "head".
+    // Coder has no Claude Code sandbox setting, so that condition always holds.)
+    "__reo=0; if [ -e \"$__wt\" ] || [ -L \"$__wt\" ]; then",
+    "  __p=$(cd -- \"$__wt\" 2>/dev/null && pwd -P) || { echo \"" + MARK + " ERR " + REFUSE_HEAD + "$__wt as an isolation worktree: it could not be opened\"; exit 3; }",
+    "  __ok=0; __cur=''; while IFS= read -r __l; do case \"$__l\" in \"worktree \"*) __cur=${__l#worktree }; [ \"$(cd -- \"$__cur\" 2>/dev/null && pwd -P)\" = \"$__p\" ] && __ok=1;; esac; done <<EOF\n$(git -C \"$__main\" worktree list --porcelain 2>/dev/null)\nEOF",
+    "  if [ \"$__ok\" != 1 ]; then echo \"" + MARK + " ERR The worktree directory $__wt belongs to a different repository: git does not list it as a worktree of $__main. Pass a different worktree name.\"; exit 3; fi",
+    IDENTITY_CHECK.split("\n").map((l) => "  " + l).join("\n"),
+    "  __hb=$(git -C \"$__p\" symbolic-ref --short -q HEAD 2>/dev/null || true)",
+    "  if [ \"$__from\" != HEAD ] && [ \"$__hb\" = \"$__br\" ] && __st=$(git -C \"$__p\" status --porcelain 2>/dev/null) && [ -z \"$__st\" ] && git -C \"$__p\" merge-base --is-ancestor HEAD \"$__from\" 2>/dev/null; then GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__p\" reset -q --hard \"$__from\" >/dev/null 2>&1 && __hb=\"$__br\"; fi",
+    "  __reo=1",
+    "else",
+    "if git -C \"$__main\" show-ref --verify --quiet \"refs/heads/$__br\"; then echo \"" + MARK + " ERR the branch $__br already exists\"; exit 3; fi",
+    "mkdir -p \"$(dirname \"$__wt\")\" && GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__main\" worktree add -q " + (sparse.length ? "--no-checkout " : "") + "--no-track -b \"$__br\" \"$__wt\" \"$__from\" >/dev/null 2>&1 || { echo \"" + MARK + " ERR git could not create the worktree\"; exit 3; }",
     // (worktree.sparsePaths: git sparse-checkout in cone mode, those folders plus the root's files.)
-    ...(sparse.length ? ["{ git -C \"$__wt\" sparse-checkout set --cone -- " + sparse.map(shq).join(" ") + " && git -C \"$__wt\" checkout -q; } >/dev/null 2>&1 || { git -C \"$__main\" worktree remove --force \"$__wt\" >/dev/null 2>&1; git -C \"$__main\" branch -D \"$__br\" >/dev/null 2>&1; echo \"" + MARK + " ERR git could not set up the sparse checkout\"; exit 3; }"] : []),
+    ...(sparse.length ? ["{ GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__wt\" sparse-checkout set --cone -- " + sparse.map(shq).join(" ") + " && GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__wt\" checkout -q; } >/dev/null 2>&1 || { git -C \"$__main\" worktree remove --force \"$__wt\" >/dev/null 2>&1; git -C \"$__main\" branch -D \"$__br\" >/dev/null 2>&1; echo \"" + MARK + " ERR git could not set up the sparse checkout\"; exit 3; }"] : []),
+    "__p=$(cd -- \"$__wt\" && pwd -P)",
+    IDENTITY_CHECK,
     // (worktree.symlinkDirectories: each folder of the main checkout that is a real folder, linked in where the worktree has nothing.)
     ...links.map((d) => "if [ -d \"$__main\"/" + shq(d) + " ] && [ ! -L \"$__main\"/" + shq(d) + " ] && [ ! -e \"$__wt\"/" + shq(d) + " ]; then mkdir -p \"$(dirname \"$__wt\"/" + shq(d) + ")\" && ln -s \"$__main\"/" + shq(d) + " \"$__wt\"/" + shq(d) + "; fi"),
     INCLUDE_COPY,
-    "cd -- \"$__wt\" && echo \"" + MARK + " OK $__wt|$__br|$__main|$__n\"",
+    "fi",
+    "if [ \"$__reo\" = 1 ]; then cd -- \"$__p\" && echo \"" + MARK + " OK $__p|$__hb|$__main|0|reopened\"; else cd -- \"$__wt\" && echo \"" + MARK + " OK $__wt|$__br|$__main|$__n\"; fi",
   ].join("\n");
 }
 /**
@@ -420,7 +504,9 @@ export function whereScript() {
 /** WHERE's fields. */
 export function whereOf(rest) { const [top, main, inwt] = String(rest || "").split("|"); return { top, main, inwt: inwt === "1" }; }
 /** After Coder's service made the worktree: copy what .worktreeinclude names into it, and move the chat's shell there. */
-export function enterMadeScript({ path, branch, main }) {
+export function enterMadeScript({ path, branch, main, reopened = false }) {
+  // (A reopened worktree (Claude Code's "Reuse a worktree name"): nothing copied again, "|reopened" on the end.)
+  if (reopened) return ["__main=" + shq(main) + "; __wt=" + shq(path), "cd -- \"$__wt\" && echo \"" + MARK + " OK $__wt|\"" + shq(branch || "") + "\"|$__main|0|reopened\""].join("\n");
   return ["__main=" + shq(main) + "; __wt=" + shq(path), INCLUDE_COPY, "cd -- \"$__wt\" && echo \"" + MARK + " OK $__wt|\"" + shq(branch || "") + "\"|$__main|$__n\""].join("\n");
 }
 /**
@@ -453,6 +539,9 @@ export function enterPathScript(path, approved = false) {
     // repository's own .claude/worktrees/ as its place. 2026-11-23.)
     "if [ \"$__ok\" != 1 ] && [ \"$__inwt\" != 1 ]; then __pc=$(git -C \"$__p\" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true); __pt=$(git -C \"$__p\" rev-parse --show-toplevel 2>/dev/null || true); __pm=''; [ -n \"$__pc\" ] && __pm=$(cd -- \"$(dirname \"$__pc\")\" 2>/dev/null && pwd -P); __tp=$(cd -- \"$__top\" && pwd -P); if [ -n \"$__pm\" ] && [ \"$(cd -- \"$__pt\" 2>/dev/null && pwd -P)\" = \"$__p\" ] && [ \"$__pm\" != \"$__tp\" ]; then case \"$__pm/\" in \"$__tp/\"*) while IFS= read -r __l; do case \"$__l\" in \"worktree \"*) __cur=${__l#worktree }; [ \"$(cd -- \"$__cur\" 2>/dev/null && pwd -P)\" = \"$__p\" ] && __ok=1;; \"branch \"*) [ \"$__ok\" = 1 ] && [ -z \"$__br\" ] && __br=${__l#branch refs/heads/};; esac; done <<EOF\n$(git -C \"$__pm\" worktree list --porcelain 2>/dev/null)\nEOF\n [ \"$__ok\" = 1 ] && __main=$__pm;; esac; fi; fi",
     "if [ \"$__ok\" != 1 ] || [ \"$__p\" = \"$(cd -- \"$__main\" && pwd -P)\" ]; then echo \"" + MARK + " ERR $__p is not a worktree of this repository or of a repository nested inside it (see git worktree list)\"; exit 3; fi",
+    // (Claude Code's identity check before it adopts the worktree: IDENTITY_CHECK, 2026-12-01.)
+    "__pc=$(cd -- \"$__main\" && pwd -P); __mc=$(git -C \"$__main\" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)",
+    IDENTITY_CHECK,
     "__under=0; case \"$__p/\" in \"$(cd -- \"$__main\" && pwd -P)/" + WORKTREE_DIR + "/\"*) __under=1;; esac",
     "if [ \"$__inwt\" = 1 ] && [ \"$__under\" != 1 ]; then echo \"" + MARK + " ERR from inside a worktree, the path must be under " + WORKTREE_DIR + "/ of the repository\"; exit 3; fi",
     approved ? ":" : "if [ \"$__under\" != 1 ]; then echo \"" + MARK + " ASK $__p\"; exit 4; fi",

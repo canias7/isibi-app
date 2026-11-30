@@ -57,8 +57,8 @@ test("WT3 the worktree scripts in real git: create under .claude/worktrees, refu
   const [wt, br] = m.rest.split("|");
   assert.equal(wt, join(d, ".claude/worktrees/one")); assert.equal(br, "worktree-one");
   assert.ok(existsSync(join(wt, "a.txt")));
-  // A second with the same name is refused; from inside a worktree a new one is refused too.
-  assert.equal(W.markOf(sh(d, W.enterNewScript("one")).output).kind, "ERR");
+  // A second with the same name reopens it (Claude Code's "Reuse a worktree name", 2026-12-01); from inside a worktree a new one is refused.
+  assert.match(W.markOf(sh(d, W.enterNewScript("one")).output).rest, /\|reopened$/);
   assert.match(W.markOf(sh(wt, W.enterNewScript("two")).output).rest, /Already in a worktree/);
   // Not in a worktree: nothing to exit.
   assert.equal(W.markOf(sh(d, W.exitFactsScript()).output).kind, "NONE");

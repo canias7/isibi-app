@@ -1910,7 +1910,7 @@ export async function makeWorktreeByService(deps, run, name, { base = "" } = {})
   let made;
   try { made = await deps.worktree({ op: "add", main: w.main, name, ...(base ? { baseRef: base } : {}) }); } catch (e) { made = { ok: false, why: String((e && e.message) || e) }; }
   if (!made || !made.ok) return { error: String((made && made.why) || "git could not create the worktree").slice(0, 300) };
-  return { r: await run(enterMadeScript({ path: made.path, branch: made.branch, main: w.main }), "Enter worktree"), main: w.main };
+  return { r: await run(enterMadeScript({ path: made.path, branch: made.branch, main: w.main, reopened: !!made.reopened }), "Enter worktree"), main: w.main };
 }
 /** What a subagent that answered in words without subagent_handback is told, once (Claude Code's own reminder, in Coder's words). */
 export const HANDBACK_NUDGE = "(Note from Coder's app, not the owner: your final report is delivered through subagent_handback. Only a subagent_handback call reaches Coder as your result; plain text you write at the end is not delivered. Call subagent_handback now with your full report as message. It ends your run.)";
@@ -8668,10 +8668,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             m = markOf(r && r.output);
           }
           if (!m || m.kind !== "OK") { no("error: " + (m && m.kind === "ERR" ? m.rest : "could not enter the worktree")); continue; }
-          const [wt, br, wtMain, copied] = m.rest.split("|");
+          const [wt, br, wtMain, copied, reo] = m.rest.split("|");
           const nCopied = Number(copied) || 0;
-          const said = (v.args.path ? "Switched to worktree at " + wt : "Created worktree at " + wt + (br ? " on branch " + br : "") + (nCopied ? "; copied " + nCopied + " file" + (nCopied === 1 ? "" : "s") + " named in .worktreeinclude" : "")) + ". Your commands now start in the worktree. Use exit_worktree to leave it.";
-          emit({ type: "result", id: c.id, code: 0, output: said, label: v.args.path ? "Entered the worktree at " + plain(wt).slice(0, 160) : "Created worktree " + plain(name).slice(0, 80) });
+          const said = (v.args.path ? "Switched to worktree at " + wt : reo === "reopened" ? "Opened the existing worktree at " + wt + (br ? " on branch " + br : "") : "Created worktree at " + wt + (br ? " on branch " + br : "") + (nCopied ? "; copied " + nCopied + " file" + (nCopied === 1 ? "" : "s") + " named in .worktreeinclude" : "")) + ". Your commands now start in the worktree. Use exit_worktree to leave it.";
+          emit({ type: "result", id: c.id, code: 0, output: said, label: v.args.path ? "Entered the worktree at " + plain(wt).slice(0, 160) : reo === "reopened" ? "Opened worktree " + plain(name).slice(0, 80) : "Created worktree " + plain(name).slice(0, 80) });
           emit(wtEvent(wt, br, wtMain));
           reply(enterResult(wt, br, said));
         } else {

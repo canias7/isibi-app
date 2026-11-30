@@ -1,3 +1,4 @@
+import { IDENTITY_CHECK } from "./coder-worktree.mjs";
 // CLAUDE CODE'S HOOK EVENTS OF 2026-11-27 IN CODER (the round "make Coder's hooks match Claude Code's"): WorktreeCreate,
 // WorktreeRemove, PreModelSwitch, PostModelSwitch, InstructionsLoaded, ConfigChange, DirectoryAdded and UserPromptExpansion,
 // and the fields Stop and SubagentStop hooks get about work still in flight. From Claude Code's hooks reference
@@ -72,7 +73,10 @@ export const HOOK_WT_FILE = "$HOME/.coder/hook-worktrees";
 const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 /** Enter a hook-made worktree: remember it with the folder the chat came from, then cd there. Prints "@@CODER-WT OK <path>||<origin>". */
 export function enterHookWorktreeScript(path) {
-  return ["__o=$(pwd -P); __p=" + shq(path), "cd -- \"$__p\" 2>/dev/null || { echo \"@@CODER-WT ERR the WorktreeCreate hook's path $__p is not a directory Coder can enter\"; exit 3; }", "mkdir -p \"$HOME/.coder\" && printf '%s|%s\\n' \"$(pwd -P)\" \"$__o\" >> \"" + HOOK_WT_FILE + "\"", "echo \"@@CODER-WT OK $(pwd -P)||$__o\""].join("\n");
+  // (Claude Code's identity check before it adopts the worktree, IDENTITY_CHECK in coder-worktree.mjs, 2026-12-01: the protected
+  // checkout is the repository the chat is in, else the folder it came from.)
+  return ["__o=$(pwd -P); __p=" + shq(path), "cd -- \"$__p\" 2>/dev/null || { echo \"@@CODER-WT ERR the WorktreeCreate hook's path $__p is not a directory Coder can enter\"; exit 3; }",
+    "__p=$(pwd -P); cd -- \"$__o\"; __pc=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P); __pc=$(cd -- \"$__pc\" && pwd -P); __mc=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)", IDENTITY_CHECK, "cd -- \"$__p\"","mkdir -p \"$HOME/.coder\" && printf '%s|%s\\n' \"$(pwd -P)\" \"$__o\" >> \"" + HOOK_WT_FILE + "\"", "echo \"@@CODER-WT OK $(pwd -P)||$__o\""].join("\n");
 }
 /** Where the chat's shell is, against the hook-made worktrees: "@@CODER-WT HOOKWT <path>|<origin>" or "@@CODER-WT NOHOOKWT". */
 export function hookWorktreeHereScript() {
