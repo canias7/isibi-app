@@ -9,10 +9,11 @@ const { app, BrowserWindow, Menu, shell, session, ipcMain, dialog } = require("e
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
-const { HOME, isInsideApp, isSafeOutside, isAppPage, isPageLink } = require("./links");
+const { HOME, isInsideApp, isSafeOutside, isPageLink, fromAppFrame } = require("./links");
 const { makeRoute } = require("./route");
 const { makeKeys } = require("./key");
 const { makeFolders } = require("./folders");
+const { makeLocal } = require("./local");
 
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -72,7 +73,8 @@ app.userAgentFallback = app.userAgentFallback + " GoFartherDesktop/" + app.getVe
 // app is open, a link to Gloopy's computer carries its browser's new connections, opened from here (never to a private
 // or VPN address). Only gofarther.dev's own pages may start, stop or read it.
 const route = makeRoute();
-const fromApp = (e) => { try { return isAppPage(e.senderFrame && e.senderFrame.url); } catch { return false; } };
+// (Only the window's own top frame, on gofarther.dev: never a frame inside it, nor any other window. 2026-11-30.)
+const fromApp = (e) => fromAppFrame(e, win);
 const allowed = (f) => (e, arg) => { if (!fromApp(e)) throw new Error("not allowed"); return f(arg); };
 ipcMain.handle("route:start", allowed((o) => route.start(o)));
 ipcMain.handle("route:stop", allowed(() => route.stop()));
@@ -87,7 +89,7 @@ ipcMain.handle("key:get", allowed((o) => keys.get(o)));
 // runs in a folder yet (phase 2).
 let folders = null;
 const fold = () => folders || (folders = makeFolders({ file: path.join(app.getPath("userData"), "local-folders.json"), home: os.homedir() }));
-ipcMain.handle("local:info", allowed(() => ({ computer: os.hostname().replace(/\.local$/, ""), platform: process.platform, version: app.getVersion() })));
+ipcMain.handle("local:info", allowed(() => ({ computer: os.hostname().replace(/\.local$/, ""), computerId: loc().install, platform: process.platform, version: app.getVersion(), signedIn: loc().hasCredential() })));
 ipcMain.handle("local:recent", allowed(() => fold().recent()));
 ipcMain.handle("local:choose", allowed(async () => {
   const r = await dialog.showOpenDialog(win, { title: "Choose a folder to work in", properties: ["openDirectory", "createDirectory"] });
@@ -95,6 +97,16 @@ ipcMain.handle("local:choose", allowed(async () => {
 }));
 ipcMain.handle("local:trust", allowed((p) => fold().trust(String(p || ""))));
 ipcMain.handle("local:forget", allowed((p) => fold().forget(String(p || ""))));
+// LOCAL MODE, PHASE 2 (2026-11-30; local.js): a Local chat's runner, Coder's agent in the trusted folder, reached only over
+// its child process's IPC channel (no port). The desktop credential stays in this process; the page gets only "ok".
+let localRun = null;
+const runnerScript = () => (app.isPackaged ? path.join(process.resourcesPath, "coder-agent", "coder-local.mjs") : path.join(__dirname, "..", "container", "coder-local.mjs"));
+const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript(), folders: fold(), installFile: path.join(app.getPath("userData"), "desktop-install.json"), computer: os.hostname().replace(/\.local$/, "") }));
+ipcMain.handle("local:signin", allowed((o) => loc().signin({ token: String((o && o.token) || ""), proof: String((o && o.proof) || "") })));
+ipcMain.handle("local:start", allowed((o) => loc().start(o || {})));
+ipcMain.handle("local:call", allowed((o) => loc().call(o || {})));
+ipcMain.handle("local:stop", allowed((o) => loc().stop(o || {})));
+app.on("before-quit", () => { if (localRun) localRun.stopAll(); });
 
 app.whenReady().then(() => {
   // ONLY WHAT THE SITE NEEDS: notifications and copying; nothing else (camera, location…).

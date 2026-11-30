@@ -77,11 +77,11 @@ test("D8 the link: only to Go Farther's own address; each connection Gloopy's br
 test("D9 the page may ask the app only this: start, stop or nudge the link and read how it is doing, and only from gofarther.dev's own pages; the test copy only by a gofarther.dev address; the files go in the app", () => {
   const preload = readFileSync(new URL("../preload.js", import.meta.url), "utf8");
   assert.match(preload, /contextBridge\.exposeInMainWorld\("gofartherDesktop", \{\n  route: \{/);
-  assert.deepEqual([...preload.matchAll(/ipcRenderer\.invoke\("([^"]+)"/g)].map((m) => m[1]), ["route:start", "route:stop", "route:kick", "route:status", "key:get", "local:info", "local:recent", "local:choose", "local:trust", "local:forget"]); // (local mode, 2026-11-30: folders.test.mjs)
+  assert.deepEqual([...preload.matchAll(/ipcRenderer\.invoke\("([^"]+)"/g)].map((m) => m[1]), ["route:start", "route:stop", "route:kick", "route:status", "key:get", "local:info", "local:recent", "local:choose", "local:trust", "local:forget", "local:signin", "local:start", "local:call", "local:stop"]); // (local mode, 2026-11-30: folders.test.mjs)
   const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
   assert.match(main, /preload: path\.join\(__dirname, "preload\.js"\) \}/);
   assert.match(main, /contextIsolation: true, sandbox: true, nodeIntegration: false/);
-  assert.match(main, /const fromApp = \(e\) => \{ try \{ return isAppPage\(e\.senderFrame && e\.senderFrame\.url\); \} catch \{ return false; \} \};/);
+  assert.match(main, /const fromApp = \(e\) => fromAppFrame\(e, win\);/); // (2026-11-30: the top frame of the app's window only, local.test.mjs LD5)
   assert.match(main, /const allowed = \(f\) => \(e, arg\) => \{ if \(!fromApp\(e\)\) throw new Error\("not allowed"\); return f\(arg\); \};/);
   for (const k of ["start", "stop", "kick", "status"]) assert.match(main, new RegExp('ipcMain\\.handle\\("route:' + k + '", allowed\\('));
   assert.match(main, /ipcMain\.handle\("key:get", allowed\(\(o\) => keys\.get\(o\)\)\);/, "your key, only for the app's own pages too");

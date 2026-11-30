@@ -4,6 +4,31 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Local mode, phase 2 (a chat that runs on your computer)
+
+- **You need a new desktop build before you can try it.** Press the build-desktop workflow (Mac `.dmg`, Windows `.exe`)
+  and install it. The app you have now does not have the code. I have not pressed it, deployed or pushed.
+- **What works:** in the desktop app, New chat → 🖥 Local → pick a trusted folder → **Start**. The chat is made on
+  Coder's server marked Local, with your computer's name and the folder. Your message goes to Coder's own agent, which the
+  app now runs on your computer, inside that folder. Its steps show in the same chat as cloud chats, and each turn is
+  saved on the server. Stop ends it and every command it started.
+- **The Grok key stays on the server.** Each AI call goes from your computer to gofarther.dev, which checks you are
+  signed in, in CODER_USERS, using the desktop app, and under the daily limit (1,500 local AI calls per person,
+  `CODER_LOCAL_CALLS_DAY`). Then it adds the key.
+- **Only from the desktop app (your rule).** Nothing on your computer opens a network port. Only gofarther.dev's own
+  main page in the app can use the app's local controls, never a frame inside it or another site. The app gets its own
+  pass from the server when you sign in. It keeps the pass in memory only, and no web page can ask for one. In a normal
+  browser, Local is greyed out, and a Local chat shows "This chat lives on <your computer>" and can't be sent to.
+- **Starts in Manual.** Your Tools page and permission rules apply. Git and GitHub use your own git on the computer.
+  Coder's GitHub App is never sent there. The sealed room, admin sandbox and saved copies are off in Local.
+- **Not yet:** Windows without Git Bash (install Git for Windows), the header's Environment/See changes buttons still
+  show on Local chats, the mode pill can show Auto though the turn runs in Manual, and the trust dialog doesn't list the
+  folder's `.claude/settings.json` yet.
+- Compared with how Claude Code does it: `docs/local-mode-plan.md`, "How Claude Code does it".
+- Screenshots (bridge stubbed): `docs/screens/local-mode-1130b-*.png`. Tests: `coder/test/local-mode-1130b.test.mjs`
+  (the server side and one real end-to-end turn with a fake model), `coder/test/local-mode-1130c.test.mjs` (Chromium),
+  `coder/desktop/test/local.test.mjs`. Not tried live in the browser yet: that needs the new desktop build.
+
 ## 2026-11-30: Local mode, phase 1 (Cloud | Local switch)
 
 - **The plan** is in `docs/local-mode-plan.md`: a Local chat will run Coder's own loop and tools inside the desktop app, in a folder you pick, while every Grok call still goes through Coder's server so the key never leaves it. It also covers the trust dialog, permissions, what needs the internet (thinking does), Mac and Windows, and what the website shows.

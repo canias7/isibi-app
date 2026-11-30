@@ -38,4 +38,10 @@ function isPageLink(raw) {
   try { const u = new URL(String(raw)); return isAppPage(raw) && /^\/page\/[A-Za-z0-9]{22}\/?$/.test(u.pathname); } catch { return false; }
 }
 
-module.exports = { HOME, isInsideApp, isSafeOutside, isAppPage, isPageLink };
+// THE BRIDGE ANSWERS ONLY THE WINDOW'S OWN TOP FRAME ON GOFARTHER.DEV (2026-11-30): an IPC call from a frame inside the page,
+// another window, or any other site is refused (main.js's allowed()).
+function fromAppFrame(e, win) {
+  try { return !!e && !!e.senderFrame && !!e.sender && e.senderFrame === e.sender.mainFrame && !!win && e.sender === win.webContents && isAppPage(e.senderFrame.url) && !/^\/page\//.test(new URL(e.senderFrame.url).pathname); } catch { return false; }
+}
+
+module.exports = { HOME, isInsideApp, isSafeOutside, isAppPage, isPageLink, fromAppFrame };

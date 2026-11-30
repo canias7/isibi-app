@@ -255,6 +255,15 @@
   // goes back to sign-in. A token refused as old gets one fresh token and one
   // more try, never more; other refusals (like "Connect GitHub again") stay as they are.
   async function call(path, init, again) {
+    // A LOCAL CHAT's cards, mode and queue go to its runner through the desktop app, never to Coder's server (2026-11-30).
+    const lm = /^\/projects\/([^/?]+)\/(answer|mode|queue|unqueue|go)(?:\?|$)/.exec(path);
+    if (lm && S.project && S.project.where === 'local' && S.project.id === decodeURIComponent(lm[1])) {
+      if (!localHere(S.project)) return { status: 409, data: { error: livesOnText(S.project) } };
+      let b = {}; try { b = init && init.body ? JSON.parse(init.body) : {}; } catch (er) { b = {}; }
+      if (lm[2] === 'mode' && b && b.mode) S.localMode = b.mode;
+      const r = await localCall('POST', '/' + lm[2], b).catch(() => null);
+      return r ? { status: r.status, data: r.body || {} } : { status: 503, data: { error: 'The desktop app did not answer.' } };
+    }
     // Going back to sign-in reloads the page, so what is in the chat box (or a
     // message that was just being sent) is kept for after sign-in, where the box
     // picks it up again (the audit, 2026-11-06, after review).
@@ -2450,6 +2459,8 @@
     if (S.sendAfterOpen && S.sendAfterOpen.id !== id) S.sendAfterOpen = null;
     if (r.status !== 200) { S.sendAfterOpen = null; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
+    // A LOCAL CHAT (2026-11-30): its messages for the next turn; nothing of Coder's machine is asked for (it has none).
+    if (S.project.where === 'local') { S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } draw(true); return; }
     S.running = S.project.status === 'running';
     S.background = undefined; S.bgFinished = undefined; S.bgSentAt = 0; startBgWatch();
     S.envInfo = null; loadEnvInfo();
@@ -2480,6 +2491,8 @@
   function boxEmpty() { S.draft = ''; const box = document.getElementById('cdIn'); if (box) box.value = ''; }
   async function send(text, opts) {
     text = String(text || '').trim();
+    // A LOCAL CHAT's message goes to the runner on this computer, through the desktop app (2026-11-30).
+    if (!GLOOPY && S.project && S.project.where === 'local') return localSend(text);
     // /permissions OPENS THE MODE MENU, as in Claude Code (the owner, 2026-11-15, with its screenshot): nothing is sent.
     // /rewind, AS IN CLAUDE CODE (the owner, 2026-11-15: "put rewind as a model call or a / please", then its screenshot):
     // no Rewind link above every message; /rewind opens a small Rewind window listing your messages to pick from.
@@ -2881,6 +2894,7 @@
   }
   async function stop() {
     if (!S.project || S.stopping) return;
+    if (!GLOOPY && S.project.where === 'local') { if (localHere(S.project) && S.running) return localStop(); return; }
     S.rewindAfter = false;
     const id = S.project.id;
     // STOP WHILE THE MESSAGE IS STILL ON ITS WAY (the frontend audit of 2026-11-24): the Worker puts the chat back with the
@@ -4881,14 +4895,15 @@
         (S.renaming ? '<input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '">' : '') +
         (S.renaming ? '' : '<span class="cd-title-wrap"><button type="button" class="cd-title-more" id="cdTitleMore" aria-label="Chat menu" aria-expanded="' + (S.titleMenu ? 'true' : 'false') + '">▾</button>' +
           (S.titleMenu ? '<span class="cd-title-menu" role="menu"><button type="button" role="menuitem" id="cdRename">Rename</button><button type="button" role="menuitem" id="cdShare">Share</button></span>' : '') + '</span>') +
-        '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>' +
+        (p.where === 'local' ? '<span class="cd-repo-bar" title="' + esc((p.computer ? p.computer + ': ' : '') + (p.folder || '')) + '">' + FOLDER_IC + '<span class="cd-ell">' + esc(p.name || p.folder || '') + '</span></span>'
+          : '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>') +
         // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
         (p.where === 'local' ? '<span class="cd-where-lock" title="Local chat: runs on this computer. A chat can’t switch between Cloud and Local.">🖥 Local' + LOCK_IC + '</span>'
           : '<span class="cd-where-lock" title="Cloud chat: runs on Coder’s machine. A chat can’t switch between Cloud and Local.">☁ Cloud' + LOCK_IC + '</span>') : '') +
       // THE CHAT'S WORKTREE (2026-11-30, the owner: in the chat, like Claude Code's worktree.branch on its status line): while
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
       (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + ' (the chat\'s branch is ' + p.branch + ')') + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
-        : p ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
+        : p && p.where !== 'local' ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
       // A READ-ONLY REPOSITORY (owner item 5, like Claude Code: any public repository can be worked on).
       (p && p.readOnly ? '<span class="cd-ro" title="You can read this repository on GitHub but not push to it, so Coder keeps its work on its machine (See changes shows it, and downloads it as a patch file).">Read-only</span>' : '') +
       (p && p.pr && p.pr.url ? '<a class="cd-pr" href="' + esc(p.pr.url) + '" target="_blank" rel="noopener">Pull request #' + esc(p.pr.number) + '</a><button type="button" class="cd-hbtn cd-autofix' + (p.autofix === true ? ' on' : '') + '" id="cdAutofix" title="Auto-fix: when one of its checks fails or you review it, Coder fixes it in this chat (up to 3 tries in a row). Off until you turn it on.">Auto-fix: ' + (p.autofix === true ? 'On' : 'Off') + '</button>' : '') +
@@ -6637,6 +6652,8 @@
     return true;
   }
   function composerHTML() {
+    // A LOCAL CHAT OPENED ELSEWHERE (another device, a plain browser): read-only, saying where it lives (2026-11-30).
+    if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) return '<div class="cd-composewrap"><p class="cd-local-away" id="cdLocalAway">🖥 ' + esc(livesOnText(S.project)) + '</p></div>';
     const busy = (S.running && !S.ending) || S.sending;
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     return '<div class="cd-composewrap">' + goalBarHTML() + btwHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() + picsHTML() + attachHTML() +
@@ -6733,7 +6750,7 @@
     return '<b class="cd-title">New chat: pick a folder</b>' +
       '<p class="cd-sub">Coder will work in a folder on this computer.</p>' + list +
       '<p class="cd-local-conn">' + (L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
-      (L.pick ? '<button type="button" class="cd-btn" id="cdLocalStart" disabled aria-disabled="true">Local chats are coming next</button>' : '') +
+      (L.pick ? '<button type="button" class="cd-btn" id="cdLocalStart"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + (S.localStarting ? 'Starting…' : 'Start') + '</button>' : '') +
       (L.error ? '<p class="cd-errline">' + esc(L.error) + '</p>' : '');
   }
   // TRUST THIS FOLDER? (like Claude Code's workspace trust dialog, "Trust this folder in Claude Code?" in VS Code): the
@@ -6777,6 +6794,88 @@
       S.local.error = 'That folder can’t be trusted. Choose a folder inside your home folder instead.';
     }
     draw();
+  }
+  // ── LOCAL CHATS, PHASE 2 (2026-11-30; docs/local-mode-plan.md) ──────────────────────────────────────────────────────────
+  // Start makes the chat's record on the server (where: "local", this computer and the folder), signs the desktop app in for
+  // Local (its credential stays in the app), and opens the chat. Each message goes to the runner in the app through the
+  // bridge; its steps come back through the bridge into the same chat; at the turn's end they are saved on the server.
+  const localHere = (p) => !!(p && p.where === 'local' && DESKTOP_LOCAL && S.local && S.local.info && S.local.info.computerId && S.local.info.computerId === p.computerId);
+  const livesOnText = (p) => 'This chat lives on ' + ((p && p.computer) || 'another computer') + '. Open it in the desktop app there to continue.';
+  async function authPair() {
+    const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : '';
+    return { token: token || '', proof: window.Auth && typeof window.Auth.proof === 'function' ? window.Auth.proof() || '' : '' };
+  }
+  async function startLocalChat() {
+    const L = S.local || {};
+    if (!DESKTOP_LOCAL || !L.pick || !L.info || S.localStarting) return;
+    S.localStarting = true; L.error = ''; draw();
+    try {
+      const a = await authPair();
+      const si = await DESKTOP_LOCAL.signin(a).catch(() => null);
+      if (!si || !si.ok) { L.error = 'The desktop app could not be signed in for Local. Sign in again and retry.'; return; }
+      const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: L.pick, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '' }) });
+      if (r.status !== 200 || !r.data || !r.data.project) { L.error = (r.data && r.data.error) || 'The chat could not be made.'; return; }
+      L.info.computerId = L.info.computerId || si.computerId;
+      S.local.pick = '';
+      refreshProjects().catch(() => {});
+      return openProject(r.data.project.id);
+    } finally { S.localStarting = false; draw(); }
+  }
+  // The runner for this chat, started once (in its folder) before its first message here.
+  async function localRunner(p) {
+    const a = await authPair();
+    if (!(S.local && S.local.info && S.local.info.signedIn)) { const si = await DESKTOP_LOCAL.signin(a).catch(() => null); if (!si || !si.ok) throw new Error('The desktop app could not be signed in for Local.'); S.local.info.signedIn = true; }
+    await DESKTOP_LOCAL.start({ chat: p.id, folder: p.folder, ...a });
+    return a;
+  }
+  async function localCall(method, path, body) {
+    const p = S.project, a = await authPair();
+    return DESKTOP_LOCAL.call({ chat: p.id, method, path, body: body ? { project: p.id, ...body } : null, ...a });
+  }
+  async function localSend(text) {
+    const p = S.project;
+    if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
+    if (!text || S.running) return;
+    boxEmpty();
+    S.running = true; S.error = ''; S.localTurnFrom = S.events.length; draw(true);
+    try {
+      await localRunner(p);
+      const setup = await call('/projects/' + encodeURIComponent(p.id) + '/local-setup');
+      const st = setup.status === 200 && setup.data ? setup.data : {};
+      const r = await localCall('POST', '/turn', { text, messages: S.localMsgs || [], mode: S.localMode || st.mode || 'default', rules: st.rules || { allow: [] }, toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort });
+      if (!r || r.status !== 200) throw new Error((r && r.body && r.body.error) || 'Coder could not start on this computer.');
+      S.localNext = 0; localPoll(text);
+    } catch (er) { S.running = false; S.error = String((er && er.message) || er); draw(); }
+  }
+  function localPoll(text) {
+    clearTimeout(S.localTimer);
+    S.localTimer = setTimeout(async () => {
+      const p = S.project; if (!p || p.where !== 'local') return;
+      const r = await localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + (S.localNext || 0)).catch(() => null);
+      const st = r && r.body;
+      if (st && Array.isArray(st.events)) { S.events = S.events.concat(st.events); S.localNext = Number(st.next) || S.localNext; draw(true); }
+      if (st && st.result) return localEnd(st.result, text);
+      if (st && st.running === false && !st.result) return localEnd(null, text);
+      localPoll(text);
+    }, 400);
+  }
+  // The turn's steps, saved on the server as a cloud chat's are (so every device lists and shows it).
+  async function localEnd(result, text) {
+    const p = S.project;
+    S.running = false; draw(true);
+    if (result && Array.isArray(result.messages)) S.localMsgs = result.messages;
+    const evs = S.events.slice(S.localTurnFrom || 0);
+    const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: S.localMsgs || [], title: text }) }).catch(() => null);
+    if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = r.data.project; draw(); }
+  }
+  // Stop: the turn is told to stop, then the runner and every command it started are ended.
+  async function localStop() {
+    const p = S.project; if (!p) return;
+    await localCall('POST', '/stop', {}).catch(() => null);
+    await DESKTOP_LOCAL.stop({ chat: p.id }).catch(() => null);
+    clearTimeout(S.localTimer);
+    S.events = S.events.concat([{ at: Date.now(), type: 'note', text: 'Stopped.' }]);
+    await localEnd(null, '');
   }
   function pickHTML(mode) {
     if (mode !== 'repos' && whereNow() === 'local') return centerHTML(playFig() + whereHTML() + localHTML()) + trustHTML();
@@ -7010,6 +7109,7 @@
     on('[data-folder]', 'click', (e) => pickFolder(((S.local && S.local.folders) || []).find((f) => f.path === e.currentTarget.dataset.folder)));
     on('#cdChooseFolder', 'click', chooseFolder);
     on('#cdTrustYes', 'click', () => trustFolder(true));
+    on('#cdLocalStart', 'click', () => startLocalChat());
     on('#cdTrustNo', 'click', () => trustFolder(false));
     on('#cdOpenForm', 'submit', (e) => {
       e.preventDefault();

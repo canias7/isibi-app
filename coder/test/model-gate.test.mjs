@@ -92,7 +92,7 @@ test("CD138 the machine has no Grok key: its AI calls go to the Worker with the 
   // (1,600: round 5 gave the connectors' caller the chat's working folders, a comment and a longer line between the two.)
   assert.match(server, /const via = modelVia && !send \? modelTarget\(body\.model\) : null;\n[\s\S]{0,2600}?\n\s+const turnDeps = \{\n\s+send: timedSend\(t\.timing, via \? coderSend\(retryEnv\(env, rawVars\), \{ via \}\) : send \? sendFn : coderSend\(retryEnv\(env, rawVars\)\)\),/);
   const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
-  assert.match(worker, /\} else if \(url\.pathname === MODEL_PATH\) \{[\s\S]{0,200}res = await handleModel\(request, env\);/);
+  assert.match(worker, /\} else if \(url\.pathname === MODEL_PATH\) \{[\s\S]{0,500}: await handleModel\(request, env\);/);
   assert.doesNotMatch(worker, /XAI_API_KEY: env\.XAI_API_KEY/, "Cloudflare's backup machines are not given the key either");
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(routes, /model: await modelAccess\(env, uid, id, meta\.turn \+ 1\)/);

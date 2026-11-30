@@ -1099,6 +1099,7 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-folder em { color: #8a919d; border: 1px solid #4e4b46 }
 #gfApp .cd-folder-add { color: #aba69f }
 #gfApp .cd-local-conn { color: #8d887f }
+#gfApp .cd-local-away { border: 1px dashed #595751; color: #a8a39b }
 #gfApp .cd-trust-path { background: #2f2e2c; color: #ebedef }
 #gfApp .cd-sure-row .cd-trust-yes { background: #dee1e4; border-color: #e1e3e6; color: #212121 }
 #gfApp .cd-where-lock { color: #aba69f }

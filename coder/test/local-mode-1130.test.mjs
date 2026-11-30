@@ -1,7 +1,7 @@
 // LOCAL MODE, PHASE 1 (2026-11-30; docs/local-mode-plan.md): the New chat screen's Cloud | Local switch (the owner's
 // Option A), the Local folder list, the "Trust this folder?" dialog, and the locked ☁ / 🖥 chip in an existing chat.
 // Local works only inside the desktop app (its preload's `local` bridge); in a plain browser it is shown but disabled.
-// A Local chat can't be started yet: Start says "Local chats are coming next".
+// A Local chat starts from Start (phase 2, 2026-11-30: local-mode-1130b.test.mjs and the browser checks there).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, statSync, mkdirSync } from "node:fs";
@@ -26,12 +26,12 @@ test("LM2 the switch is on New chat only, never on the Repositories page", () =>
 });
 
 test("LM3 the wording: hint, folder list, Start not yet, trust dialog; no Claude names", () => {
-  for (const s of ["Open the desktop app to use Local", "New chat: pick a folder", "Choose a folder to work in…", "desktop app open", "Local chats are coming next", "Trust this folder?", "Trust folder", "Cancel"]) assert.ok(page.includes(s), s);
+  for (const s of ["Open the desktop app to use Local", "New chat: pick a folder", "Choose a folder to work in…", "desktop app open", "Trust this folder?", "Trust folder", "Cancel"]) assert.ok(page.includes(s), s);
   const start = page.indexOf("  // CLOUD | LOCAL (2026-11-30");
   const end = page.indexOf("  function pickHTML(mode) {");
   const ui = page.slice(start, end).split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
   assert.doesNotMatch(ui, /Claude/);
-  assert.match(page, /id="cdLocalStart" disabled aria-disabled="true">Local chats are coming next</);
+  assert.match(page, /id="cdLocalStart"' \+ \(S\.localStarting/); // (phase 2: Start works)
 });
 
 test("LM4 an existing chat shows where it runs, locked", () => {
@@ -99,7 +99,7 @@ async function site(browser, { desktop, dark } = {}) {
   return { ctx, p, errors };
 }
 
-test("browser: in the desktop app, Local lists folders, asks to trust a new one, and can't start yet", { skip: !chromium && "playwright not installed" }, async () => {
+test("browser: in the desktop app, Local lists folders, asks to trust a new one, and Start is ready", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { desktop: true });
@@ -116,7 +116,7 @@ test("browser: in the desktop app, Local lists folders, asks to trust a new one,
     // A trusted folder is picked at once; Start says Local chats are next.
     await p.click('[data-folder="/Users/ana/projects/shop"]');
     await p.waitForSelector("#cdLocalStart");
-    assert.equal(await p.$eval("#cdLocalStart", (b) => [b.disabled, b.textContent].join("|")), "true|Local chats are coming next");
+    assert.equal(await p.$eval("#cdLocalStart", (b) => [b.disabled, b.textContent].join("|")), "false|Start"); // (phase 2)
     assert.equal(await p.$("#cdTrustWrap"), null);
     await shot(p, "2-local-desktop");
     // One not trusted yet: the dialog with its path. Cancel leaves it untrusted.

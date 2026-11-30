@@ -186,6 +186,7 @@ import { hooksSetting } from "../container/coder-hooks.mjs";
 import { autoModeSetting } from "../container/coder-checker.mjs";
 import { descriptionOk, DESCRIPTION_MAX } from "../container/coder-envtools.mjs";
 import { modelAccess } from "./coder-model-gate.mjs";
+import { localChatMeta, saveLocalTurn, LOCAL_REFUSED, livesOn } from "./coder-local.mjs";
 import { PROJECT_ID, SETUP_SCRIPT_MAX, scrub, secretVar } from "../container/coder-checks.mjs";
 import { handlePluginRoutes, sharedGuide, ownerSkills, ownerPluginParts, readCardStates, autoUpdatePlugins } from "./coder-plugins.mjs";
 import { repoSkillsMenu } from "./coder-repo-skills.mjs";
@@ -764,7 +765,7 @@ export async function dropBranchRecords(bucket, uid, id, meta) {
 function listEntry(meta) {
   // `waiting`: its last job ended asking the owner something; `ran`: how long that job took (the desktop
   // app's notifications, owner item 8).
-  return { id: meta.id, name: meta.repo, repo: meta.repo, title: meta.title || "", status: meta.status || "idle", pr: meta.pr ? meta.pr.number : null, at: meta.at, waiting: meta.waiting || null, ran: Number(meta.ran) || 0, ...(meta.archived ? { archived: true } : {}), ...(isEmptyChat(meta) ? { empty: true } : {}) };
+  return { id: meta.id, name: meta.repo, repo: meta.repo, title: meta.title || "", status: meta.status || "idle", pr: meta.pr ? meta.pr.number : null, at: meta.at, waiting: meta.waiting || null, ran: Number(meta.ran) || 0, ...(meta.archived ? { archived: true } : {}), ...(meta.where === "local" ? { where: "local", computer: meta.computer || "", computerId: meta.computerId || "", name: meta.name || "" } : {}), ...(isEmptyChat(meta) ? { empty: true } : {}) };
 }
 /**
  * AN EMPTY CHAT (owner, 2026-11-29, Claude Code's way: a session shows in the list only once its first message is sent): a
@@ -1905,9 +1906,17 @@ export async function handleCoder(request, env, ctx, deps) {
     if (request.method === "GET") index = await sweepEmptyChats(bucket, uid, index, deps).catch(() => index);
     if (request.method === "GET") return json({ ok: true, projects: index });
     if (request.method !== "POST") return json({ error: "method" }, 405);
-    if (!githubReady(env)) return json({ error: "GitHub is not set up for Coder yet." }, 503);
     if (index.length >= MAX_PROJECTS) return json({ error: "at most " + MAX_PROJECTS + " projects" }, 409);
     let body = {}; try { body = await request.json(); } catch { body = {}; }
+    // A LOCAL CHAT (2026-11-30, local mode phase 2; src/coder-local.mjs): it runs in a folder on the person's computer, in
+    // the desktop app; here only its record, marked where: "local", with the computer and the folder. No GitHub needed.
+    if (body.where === "local") {
+      const meta = localChatMeta(projectIdFor("local"), body);
+      if (!meta) return json({ error: "pick a folder on this computer" }, 400);
+      await saveMeta(bucket, uid, meta);
+      return json({ ok: true, project: meta });
+    }
+    if (!githubReady(env)) return json({ error: "GitHub is not set up for Coder yet." }, 503);
     const repo = String(body.repo || "").trim();
     // A CHAT WITH NO REPOSITORY, FOR A SCHEDULED TASK'S RUN (owner, 2026-11-30; routines.md: "If you skip the repository in
     // that case and add only a schedule trigger, you create a scheduled task for claude.ai chat"): an empty work folder, the
@@ -2041,6 +2050,21 @@ export async function handleCoder(request, env, ctx, deps) {
     return interrupt("busy");
   };
   const action = parts[2] || "";
+  // A LOCAL CHAT (2026-11-30): its turns run in the desktop app on its computer, never on Coder's machines. Here: read it,
+  // and save a turn's steps when the page sends them (local-save); everything that would start or steer a machine says
+  // where it lives.
+  if (meta.where === "local") {
+    if (action === "local-save" && request.method === "POST") {
+      let b = {}; try { b = await request.json(); } catch { b = {}; }
+      const next = await saveLocalTurn(bucket, uid, meta, b, { maxEvents: MAX_EVENTS });
+      await saveMeta(bucket, uid, next);
+      return json({ ok: true, project: next });
+    }
+    if (!action && request.method === "GET") return json({ ok: true, project: meta, events: await getJson(bucket, keyOf(uid, id, "events.json"), []), messages: await getJson(bucket, keyOf(uid, id, "messages.json"), []), queue: [] });
+    // (What each local turn takes from the account, as a cloud turn does: the Tools page's choices and the permission rules.)
+    if (action === "local-setup" && request.method === "GET") return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), rules: await rulesOf(bucket, uid, meta.repo), mode: meta.mode || "default" });
+    if (LOCAL_REFUSED.has(action)) return json({ error: livesOn(meta), local: true }, 409);
+  }
 
   if (!action && request.method === "GET") return json({ ok: true, project: (await compactOffFor(env, bucket, uid, meta)) ? { ...meta, compactOff: true } : meta, events: await getJson(bucket, keyOf(uid, id, "events.json"), []), queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), shellHistory: await shellHistoryOf(bucket, uid, meta.repo), fbCards: await readCardStates(bucket, uid, id) });
 
