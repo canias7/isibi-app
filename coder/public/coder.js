@@ -880,7 +880,7 @@
       if (e.type === 'user' && typeof e.text === 'string') out.push('<div class="cd-user"><div class="cd-bubble">' + esc(e.text) + '</div></div>');
       else if ((e.type === 'text' || e.type === 'done') && typeof e.text === 'string' && e.text.trim() && e.quiet !== true) out.push('<div class="cd-ai">' + prose(e.text) + '</div>');
       else if (e.type === 'bash') out.push('<div class="cd-shared-step">' + esc(String((e.verb || 'Ran') + ' ' + String(e.command || e.tool || '').split('\n')[0]).slice(0, 200)) + '</div>');
-      else if (e.type === 'note' && typeof e.text === 'string' && !e.ctxUsage && !e.cronView) out.push('<div class="cd-localnote">' + esc(noColor(e.text)) + '</div>');
+      else if (e.type === 'note' && typeof e.text === 'string' && !e.ctxUsage && !e.cronView && !e.wfView) out.push('<div class="cd-localnote">' + esc(noColor(e.text)) + '</div>');
     }
     return '<div class="cd-shared"><div class="cd-shared-head"><b>' + esc(c.title || 'Shared chat') + '</b><span>' + (c.repo ? ICON.gh + ' ' + esc(c.repo) + (c.branch ? ' · ' + esc(c.branch) : '') : '') + '</span><span class="cd-shared-by">Shared by ' + esc(c.owner || 'a Coder user') + ' · Read only</span><a class="cd-btn-2" href="/">Your chats</a></div>' +
       '<div class="cd-shared-log">' + (out.length ? out.join('') : '<p class="cd-sub">This chat has no messages yet.</p>') + '</div></div>';
@@ -2982,6 +2982,44 @@
   // (A WebSocket watch's end: how its socket closed, CD385.)
   const wsEnd = (w) => (w.error ? 'could not connect' : w.tooBig ? 'ended: a message over 1 MiB' : 'closed (code ' + esc(String(w.close)) + ')');
   const MONITOR_END = { exit: (e) => (e.ws && typeof e.ws === 'object' ? wsEnd(e.ws) : 'ended (exit ' + esc(String(e.code)) + ')'), limit: () => 'reached its deadline', flood: () => 'stopped: too many lines', stopped: () => 'stopped', coder: () => 'stopped' };
+  // A WORKFLOW RUN IN THE CHAT (2026-11-30, the owner: "mirror Claude Code"; its /workflows progress view: "each phase with its
+  // agent counts", an agent's status and "each agent's token usage", log() "a message above the phases", "x: Stop the selected
+  // agent"): one block a run, folded open while it runs; its name and description, the log lines, a group per phase with its
+  // agents (label, status, model, tokens, time; Skip on a running one), the agents reused from cache on a resume, and the result.
+  function wfLatest() {
+    const first = new Map(), view = new Map();
+    S.events.forEach((x, i) => { if (x && x.type === 'note' && x.wfView && typeof x.wfView === 'object') { const id = String(x.wfView.runId || ''); if (!first.has(id)) first.set(id, i); view.set(id, x.wfView); } });
+    return { first, view };
+  }
+  const wfTok = (n) => { n = Number(n) || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n); };
+  const wfTime = (a) => { const ms = a.status === 'running' && a.at ? Date.now() - Number(a.at) : Number(a.ms) || 0; const s = Math.round(ms / 1000); return !ms ? '' : s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; };
+  const WF_STATUS = { running: 'Running', done: 'Done', failed: 'Failed', skipped: 'Skipped', cached: 'Cached', stopped: 'Stopped' };
+  function wfHTML(v) {
+    if (!v) return '';
+    const id = String(v.runId || ''), agents = Array.isArray(v.agents) ? v.agents : [], live = v.status === 'running';
+    const shut = S.wfShut instanceof Set ? S.wfShut.has(id) : false, open = S.wfOpen instanceof Set && S.wfOpen.has(id) ? true : live ? !shut : false;
+    const phases = (Array.isArray(v.phases) ? v.phases : []).filter((x) => x && x.title);
+    const groups = phases.map((x) => ({ title: x.title, detail: x.detail || '', list: agents.filter((a) => a.phase === x.title) }));
+    const loose = agents.filter((a) => !phases.some((x) => x.title === a.phase));
+    if (loose.length) groups.push({ title: '', detail: '', list: loose });
+    const row = (a) => '<div class="cd-wf-row" data-st="' + esc(a.status) + '"><span class="cd-wf-dot" aria-hidden="true"></span><span class="cd-wf-label">' + esc(a.label) + (a.retry ? ' (retry ' + esc(a.retry) + ')' : '') + '</span><span class="cd-wf-st">' + esc(WF_STATUS[a.status] || a.status) + '</span><span class="cd-wf-model">' + esc(a.model || '') + '</span><span class="cd-wf-tok">' + (a.tokens ? esc(wfTok(a.tokens)) + ' tokens' : '') + '</span><span class="cd-wf-time">' + esc(wfTime(a)) + '</span>' + (live && a.status === 'running' ? '<button type="button" class="cd-wf-skip" data-wf-skip="' + esc(id + ':' + a.n) + '">Skip</button>' : '') + '</div>';
+    const count = (l) => { const d = l.filter((a) => a.status !== 'running').length; return l.length ? d + '/' + l.length : '0'; };
+    const body = (Array.isArray(v.logs) && v.logs.length ? '<div class="cd-wf-logs">' + v.logs.slice(-20).map((l) => '<div class="cd-wf-log">' + esc(l) + '</div>').join('') + '</div>' : '') +
+      groups.map((g) => '<div class="cd-wf-phase"><div class="cd-wf-phead"><b>' + esc(g.title || 'Agents') + '</b>' + (g.detail ? '<span class="cd-wf-pdetail">' + esc(g.detail) + '</span>' : '') + '<span class="cd-wf-pcount">' + count(g.list) + '</span></div>' + g.list.map(row).join('') + '</div>').join('') +
+      (v.cached ? '<div class="cd-wf-cached">' + esc(v.cached) + ' agent call' + (v.cached === 1 ? '' : 's') + ' reused from cache</div>' : '') +
+      (v.error ? '<div class="cd-wf-error">' + esc(v.error) + '</div>' : '') +
+      (v.result ? '<div class="cd-wf-result"><div class="cd-wf-rhead">Result</div><pre>' + esc(v.result) + '</pre></div>' : '');
+    const st = WF_STATUS[v.status] || v.status || '';
+    return '<div class="cd-wf" data-wf="' + esc(id) + '" data-st="' + esc(v.status || '') + '"><button type="button" class="cd-wf-head" data-wf-toggle="' + esc(id) + '" aria-expanded="' + (open ? 'true' : 'false') + '"><span class="cd-wf-chev" aria-hidden="true">' + (open ? '▾' : '▸') + '</span><span class="cd-wf-name">Workflow · ' + esc(v.name || id) + '</span><span class="cd-wf-state">' + esc(st) + ' · ' + agents.length + ' agent' + (agents.length === 1 ? '' : 's') + '</span></button>' +
+      (v.description ? '<div class="cd-wf-desc">' + esc(v.description) + '</div>' : '') + (open ? '<div class="cd-wf-body">' + body + '</div>' : '') + '</div>';
+  }
+  async function wfControl(run, what, btn) {
+    const id = S.project && S.project.id;
+    if (!id) return;
+    if (btn) { btn.disabled = true; btn.textContent = what.stop ? 'Stopping…' : 'Skipping…'; }
+    const r = await call('/projects/' + encodeURIComponent(id) + '/background', { method: 'POST', body: JSON.stringify({ workflow: run, ...what }) });
+    if (!(r.status === 200 && r.data && r.data.ok)) { S.error = (r.data && r.data.error) || (what.stop ? 'It could not be stopped.' : 'It could not be skipped.'); draw(); }
+  }
   function monitorHTML(m) {
     const lines = Array.isArray(m.lines) ? m.lines.filter((l) => typeof l === 'string').slice(-40) : [];
     const end = m.end && typeof m.end === 'object' ? (MONITOR_END[m.end.why] || MONITOR_END.exit)(m.end) : '';
@@ -3831,6 +3869,8 @@
       // (A hook's line: its warning when it ended the turn, `warn`; its statusMessage while it ran, `hookStatus`.)
       else if (e.type === 'note' && e.ctxUsage && typeof e.ctxUsage === 'object') out.push(contextHTML(e.ctxUsage));
       else if (e.type === 'note' && e.cronView && typeof e.cronView === 'object') out.push(cronViewHTML(e.cronView, i));
+      // (A workflow run: one block, drawn where its first note is, from its newest one: wfHTML.)
+      else if (e.type === 'note' && e.wfView && typeof e.wfView === 'object') { const w = wfLatest(); const id = String(e.wfView.runId || ''); if (w.first.get(id) === i) out.push(wfHTML(w.view.get(id))); }
       else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(noColor(e.text)) + '</div>');
       else if (e.type === 'expired') return;
       // CODER'S START-UP, DONE (2026-11-16): one quiet "Initialized session ›" line; › shows its steps and their times.
@@ -5359,10 +5399,14 @@
   // Stop): they go on after Coder's answer, until they end, are stopped, or reach their time limit; Coder is told when one ends.
   const bgList = () => (Array.isArray(S.background) ? S.background : S.project && Array.isArray(S.project.background) ? S.project.background : []);
   const bgAge = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.round(s / 60) + 'm' : (s / 3600).toFixed(1).replace(/\.0$/, '') + 'h'; };
+  // (And the chat's workflow runs still going, each with its Stop: Claude Code's task panel lists a running workflow. 2026-11-30.)
+  const wfRunning = () => [...wfLatest().view.values()].filter((v) => v && v.status === 'running');
   function bgHTML() {
-    const list = bgList();
-    if (!list.length) return '';
-    return '<div class="cd-bg" role="status" aria-label="Background commands"><div class="cd-bg-head">' + list.length + ' background command' + (list.length === 1 ? '' : 's') + ' running</div>' +
+    const list = bgList(), wfs = wfRunning();
+    if (!list.length && !wfs.length) return '';
+    const n = list.length + wfs.length;
+    return '<div class="cd-bg" role="status" aria-label="Background commands"><div class="cd-bg-head">' + (list.length ? list.length + ' background command' + (list.length === 1 ? '' : 's') : '') + (list.length && wfs.length ? ' and ' : '') + (wfs.length ? wfs.length + ' workflow' + (wfs.length === 1 ? '' : 's') : '') + ' running</div>' +
+      wfs.map((v) => '<div class="cd-bg-row cd-bg-wf"><span class="cd-bg-dot" aria-hidden="true"></span><span class="cd-bg-name">Workflow · ' + esc(v.name || v.runId) + '</span><span class="cd-bg-time">' + (Array.isArray(v.agents) ? v.agents.filter((a) => a.status === 'running').length : 0) + ' running</span><button type="button" class="cd-bg-stop" data-wf-stop="' + esc(v.runId) + '">Stop</button></div>').join('') +
       list.map((b) => '<div class="cd-bg-row"><span class="cd-bg-dot" aria-hidden="true"></span><span class="cd-bg-name" title="' + esc(b.command || '') + '">' + esc(b.desc || b.command || b.id) + '</span><span class="cd-bg-time" title="Running for">' + esc(bgAge(b)) + '</span><button type="button" class="cd-bg-stop cd-bg-outbtn" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'Output') + '</button><button type="button" class="cd-bg-stop" data-bg-stop="' + esc(b.id) + '">Stop</button></div>' + bgOutHTML(b.id)).join('') + '</div>';
   }
   // ONE'S OUTPUT, OPENED FROM ITS ROW (like Claude Code's tasks list, where a background task shows its output): its last
@@ -6621,6 +6665,15 @@
     // command's own "I allowed Coder to run command …"), checked again on the machine.
     on('[data-runask-ok]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.runaskOk)]; if (x && typeof x.allow === 'string' && /^(I allowed Coder to (change .+|run command [0-9a-f]{8})\.\n?)+$/.test(x.allow + '\n')) { e.currentTarget.disabled = true; send(x.allow); } });
     on('[data-bg-stop]', 'click', (e) => { stopBg(e.currentTarget.dataset.bgStop, e.currentTarget); });
+    on('[data-wf-stop]', 'click', (e) => { wfControl(e.currentTarget.dataset.wfStop, { stop: true }, e.currentTarget); });
+    on('[data-wf-skip]', 'click', (e) => { const [run, n] = String(e.currentTarget.dataset.wfSkip).split(':'); wfControl(run, { agent: Number(n) }, e.currentTarget); });
+    on('[data-wf-toggle]', 'click', (e) => {
+      const id = e.currentTarget.dataset.wfToggle, open = e.currentTarget.getAttribute('aria-expanded') === 'true';
+      if (!(S.wfShut instanceof Set)) S.wfShut = new Set();
+      if (!(S.wfOpen instanceof Set)) S.wfOpen = new Set();
+      if (open) { S.wfShut.add(id); S.wfOpen.delete(id); } else { S.wfOpen.add(id); S.wfShut.delete(id); }
+      draw();
+    });
     on('[data-bg-out]', 'click', (e) => { toggleBgOut(e.currentTarget.dataset.bgOut); });
     on('[data-unqueue]', 'click', async (e) => {
       const qid = e.currentTarget.dataset.unqueue, id = S.project && S.project.id;

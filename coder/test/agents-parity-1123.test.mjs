@@ -104,7 +104,8 @@ test("a workflow returns at once (async_launched, local_workflow, workflowName, 
   assert.match(w0.error, /Unexpected token/);
   assert.match(toolAnswer(r, "w0"), /failed its syntax check, so it never ran/);
   const w1 = events.find((e) => e.type === "result" && e.id === "w1").workflowResult;
-  assert.deepEqual(w1, { status: "async_launched", taskId: "wf-2", taskType: "local_workflow", workflowName: "two", runId: "wf-2", summary: "two steps" });
+  // (An inline script is saved to a file and its path returned, as Claude Code does: 2026-11-30.)
+  assert.deepEqual(w1, { status: "async_launched", taskId: "wf-2", taskType: "local_workflow", workflowName: "two", runId: "wf-2", summary: "two steps", scriptPath: "/tmp/coder-agents/workflow-runs/wf-2.js" });
   assert.equal(subs, 1, "only the good workflow ran");
   const n = noteOf(r, "wf-2");
   assert.match(n, /<task-type>local_workflow<\/task-type>\n<status>completed<\/status>/);

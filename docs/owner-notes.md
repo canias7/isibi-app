@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Workflows mirror Claude Code's, and show as one block in the chat
+
+You asked to "mirror Claude Code" on workflows. Built from Claude Code's workflow-writing guide and its workflows docs page:
+- **pipeline with stages:** `pipeline(items, step1, step2, ...)`. Each item goes through all steps on its own, with no waiting for the others. Each step gets the last step's answer, the item and its number. A step that fails turns that item into nothing and skips its later steps.
+- **agent() options:** `agentType` (the old `subagent_type` still works) and `isolation: 'worktree'` (the agent works in its own copy of the repo; removed if it changed nothing).
+- **Token budget:** write "+500k" in your message and the script gets `budget` (total, spent, remaining). Once it is spent, new agents are refused.
+- **A workflow inside a workflow:** `workflow('name', args)`, one level only.
+- **Limits like Claude Code's:** up to 16 agents at once (fewer on a small machine: CPUs minus 2), 1,000 agents a run, 4,096 items a call. A workflow no longer counts against the chat's limit of 10 helpers.
+- **The script is saved to a file** and its path is given back, so it can be edited and run again.
+- **In the chat:** one folding block for each run: its name and description, the log lines, a group per phase with its agents (status, model, tokens, time), a **Skip** button on running agents (that agent gives nothing back), how many agents came from the cache on a resume, and the result. The run is also listed under the message box with **Stop**. The old loose "Workflow N · phase" lines are gone.
+
+Screenshots: `docs/screens/workflow-1130-running.png`, `docs/screens/workflow-1130-done.png`. Not tried live on gofarther.dev yet. Tests: `coder/test/workflow-mirror-1130.test.mjs`.
+
 ## 2026-11-30: Coder's browser can record a GIF
 
 You asked for browser recording like Claude Code's `gif_creator` ("record a demo GIF"). It is built as a new browser tool, shown in the chat as "Browser: gif_creator":

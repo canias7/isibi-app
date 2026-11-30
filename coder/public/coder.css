@@ -1867,3 +1867,33 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-agent-dot.is-orange { background: #e07b39; }
 #gfApp .cd-agent-dot.is-pink { background: #d46aa6; }
 #gfApp .cd-agent-dot.is-cyan { background: #2fa8b8; }
+
+/* A workflow run in the chat (2026-11-30): one block a run, its phases and their agents. */
+#gfApp .cd-wf { border: 1px solid #e7e3dc; border-radius: 12px; background: #fff; margin: 8px 0; padding: 8px 12px; font-size: 13px; min-width: 0; }
+#gfApp .cd-wf-head { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 2px 0; cursor: pointer; text-align: left; font: inherit; color: #1f1f1d; min-width: 0; }
+#gfApp .cd-wf-chev { color: #8a8780; width: 12px; flex: none; }
+#gfApp .cd-wf-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#gfApp .cd-wf-state { margin-left: auto; color: #6b7280; font-size: 12px; white-space: nowrap; }
+#gfApp .cd-wf-desc { color: #6b7280; font-size: 12.5px; padding: 0 0 4px 20px; }
+#gfApp .cd-wf-body { padding: 4px 0 2px 20px; }
+#gfApp .cd-wf-logs { color: #57534e; font-size: 12.5px; padding: 2px 0 6px; }
+#gfApp .cd-wf-log::before { content: "› "; color: #a8a29e; }
+#gfApp .cd-wf-phase { margin: 4px 0; }
+#gfApp .cd-wf-phead { display: flex; align-items: baseline; gap: 8px; padding: 4px 0 2px; }
+#gfApp .cd-wf-pdetail { color: #8a8780; font-size: 12px; }
+#gfApp .cd-wf-pcount { margin-left: auto; color: #8a8780; font-size: 12px; }
+#gfApp .cd-wf-row { display: flex; align-items: center; gap: 8px; padding: 3px 0 3px 8px; min-width: 0; font-size: 12.5px; }
+#gfApp .cd-wf-row + .cd-wf-row { border-top: 1px solid #f1eee9; }
+#gfApp .cd-wf-dot { width: 7px; height: 7px; border-radius: 50%; background: #a8a29e; flex: none; }
+#gfApp .cd-wf-row[data-st="running"] .cd-wf-dot { background: #d97706; }
+#gfApp .cd-wf-row[data-st="done"] .cd-wf-dot { background: #16a34a; }
+#gfApp .cd-wf-row[data-st="failed"] .cd-wf-dot { background: #dc2626; }
+#gfApp .cd-wf-row[data-st="cached"] .cd-wf-dot { background: #2563eb; }
+#gfApp .cd-wf-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#gfApp .cd-wf-st, #gfApp .cd-wf-model, #gfApp .cd-wf-tok, #gfApp .cd-wf-time { color: #6b7280; white-space: nowrap; font-size: 12px; }
+#gfApp .cd-wf-skip { border: 1px solid #e7e3dc; background: #fff; border-radius: 6px; padding: 1px 8px; font: inherit; font-size: 12px; cursor: pointer; color: #1f1f1d; }
+#gfApp .cd-wf-cached { color: #2563eb; font-size: 12px; padding: 4px 0; }
+#gfApp .cd-wf-error { color: #b91c1c; font-size: 12.5px; padding: 4px 0; }
+#gfApp .cd-wf-rhead { font-weight: 600; padding: 6px 0 2px; }
+#gfApp .cd-wf-result pre { background: #f7f5f2; border-radius: 8px; padding: 8px; margin: 0; max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; }
+@media (max-width: 560px) { #gfApp .cd-wf-model, #gfApp .cd-wf-tok { display: none; } }
