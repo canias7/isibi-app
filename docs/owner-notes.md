@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Comparison sheet: Summary tab recounted
+
+The Summary tab's totals were typed in by hand and had drifted (some since before today). They are now recounted from each
+tab's Status column: "In both" = same, "Different", "Only Claude Code" = doesn't have, "Only Coder"; "Doesn't apply" counts
+as a feature but in no other column. All sections now: 17,850 features, 2,575 same, 3,064 different, 12,044 Coder doesn't have.
+
 ## 2026-12-01: Comparison sheets: worktree rows updated
 
 The comparison sheet (docs/claude-code-vs-coder.xlsx) still said "Coder has no worktrees" on rows Coder now does. Each row was checked against the code (coder/container/coder-worktree.mjs, enter_worktree/exit_worktree in coder-agent.mjs, server.mjs) and 19 rows changed, each in its own tab and in "Everything" (38 rows in all):
