@@ -4823,7 +4823,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       workflowsOff: workflowsOff === true, pluginWorkflows: Array.isArray(pluginWorkflows) ? pluginWorkflows : [], pluginFs: pluginFs || {},
       // (Nesting, the permission mode a custom agent may set, preloaded skills and agent memory: coder-agents.mjs, 2026-11-28.)
       spawnTypes: mainDef && !isSubHere() ? mainDef.spawnTypes : null,
-      depth: subagent && typeof subagent === "object" ? Number(subagent.depth) || 1 : 0, env: deps.spawnEnv || {}, memoryOn: deps.memoryOn !== false, agentRule: (input, kind) => (github ? "" : agentRuleFor(ownRules, kind, input)),
+      depth: subagent && typeof subagent === "object" ? Number(subagent.depth) || 1 : 0, env: deps.spawnEnv || {}, noBg: noBg === true, memoryOn: deps.memoryOn !== false, agentRule: (input, kind) => (github ? "" : agentRuleFor(ownRules, kind, input)),
       // (AN AGENT ASK RULE ON A WORKFLOW'S agent() CALL, Agent(type) or Agent(param:value), 2026-11-29: the owner's card, as for the
       // agent tool's; { ok } or { ok: false, why }.)
       askAgent: async (rule, input) => {

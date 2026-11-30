@@ -1255,7 +1255,10 @@ async function startupOf(entry, k) {
  * WHETHER AN AGENT RUNS IN THE BACKGROUND (Claude Code's run_in_background: "Left out, a call from the main conversation runs
  * the new agent in the background, and a call from a subagent waits for it", unless the agent's definition sets background).
  */
-export function backgroundOf(asked, def, isSub) {
+export function backgroundOf(asked, def, isSub, noBg = false) {
+  // (sub-agents.md "Let Claude wait for a subagent": "If you set the CLAUDE_CODE_DISABLE_BACKGROUND_TASKS environment variable
+  // to `1` ..., Claude waits for subagents to finish before it continues." Coder's CODER_DISABLE_BACKGROUND_TASKS. 2026-12-01.)
+  if (noBg === true) return false;
   if (asked === true || asked === false) return asked;
   if (def && def.background) return true;
   return !isSub;
@@ -1306,7 +1309,7 @@ export async function startAgent(c, k) {
   // (EXIT_PLAN_MODE FOR ONE IN PLAN MODE, Claude Code's first filter: "ExitPlanMode, unless the subagent's permissionMode is plan";
   // a general-purpose agent, or a custom one whose tools field leaves it in, and not in its disallowedTools. 2026-11-29.)
   if (mode === "plan" && (def ? !(Array.isArray(def.tools) && def.tools.length && !def.tools.map(toolEntry).includes("exit_plan_mode")) && !(def.disallowedTools || []).map(toolEntry).includes("exit_plan_mode") : !Array.isArray((AGENT_TYPES[type] || {}).tools))) toolNames = planWithExit(toolNames, mode);
-  const entry = { id, name, type, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: mdl.model, effort: mdl.effort, toolNames, def, depth, mode, isolation: args.isolation === "worktree" || (def && def.isolation === "worktree") ? "worktree" : "", background: backgroundOf(args.run_in_background, def, k.isSub) };
+  const entry = { id, name, type, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: mdl.model, effort: mdl.effort, toolNames, def, depth, mode, isolation: args.isolation === "worktree" || (def && def.isolation === "worktree") ? "worktree" : "", background: backgroundOf(args.run_in_background, def, k.isSub, k.noBg === true) };
   entry.prompt = String(prompt || "").slice(0, 20_000);
   entry.callId = String((c && c.id) || "");
   k.agents.set(id, entry);
@@ -1363,7 +1366,7 @@ async function startFork(c, k, args, prompt, description) {
   const chat = k.chat || {};
   // (The parent's tools, agent too, but no subagent_handback: Claude Code gives SubagentHandback to subagents "other than forks".)
   const tools = snap.tools.filter((t) => t && t.function && t.function.name !== "subagent_handback");
-  const entry = { id, name, type: FORK_TYPE, fork: { system: snap.system, tools }, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: chat.model || CODER_MODELS[0].id, effort: chat.effort || "", toolNames: tools.map((t) => t.function.name), def: null, depth: (Number(k.depth) || 0) + 1, mode: k.mode || "auto", isolation: args.isolation === "worktree" ? "worktree" : "", background: backgroundOf(args.run_in_background, null, k.isSub), startup: "" };
+  const entry = { id, name, type: FORK_TYPE, fork: { system: snap.system, tools }, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: chat.model || CODER_MODELS[0].id, effort: chat.effort || "", toolNames: tools.map((t) => t.function.name), def: null, depth: (Number(k.depth) || 0) + 1, mode: k.mode || "auto", isolation: args.isolation === "worktree" ? "worktree" : "", background: backgroundOf(args.run_in_background, null, k.isSub, k.noBg === true), startup: "" };
   entry.prompt = String(prompt || "").slice(0, 20_000);
   entry.callId = String((c && c.id) || "");
   k.agents.set(id, entry);
