@@ -4728,6 +4728,8 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
   // "including agents that another agent spawned", and stops one by its id. 2026-11-29.)
   const bgAll = deps.agentBgAll instanceof Set ? deps.agentBgAll : new Set();
   bgAll.add(agentBg);
+  // (The page's Stop on a helper in the background list: the chat's own loop answers it, over every loop's helpers. 2026-11-30.)
+  if (!subagent && deps.agentStop && typeof deps.agentStop === "object") deps.agentStop.fn = (id) => { const r = stopBgTask(agentBg, id) || stopAnyBgTask(bgAll, id); if (r && r.code === 0) for (const bg of bgAll) { const b = bg.get(id); if (b && b.entry) b.entry.ownerStopped = true; } return r; };
   let agentEarly = new Map();
   let customAgentsP = null;
   // (A subagent's loop: runCoder's `subagent`. Not whether it has subagent_handback, which only auto mode gives.)
@@ -4830,7 +4832,7 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
     };
   };
   /** The background agents that have finished: their notifications for Grok (Claude Code's task notifications), counted. */
-  const takeAgentNotes = () => { const out = takeBgAgents(agentBg); for (const n of out) { for (const u of n.usage) usage.push(u); emit({ type: "note", text: (n.kind === "workflow" ? "Background workflow " : "Background agent ") + n.id + (n.ok ? " finished." : " failed.") }); } return out.map((n) => n.text); };
+  const takeAgentNotes = () => { const out = takeBgAgents(agentBg); for (const n of out) { for (const u of n.usage) usage.push(u); emit({ type: "note", text: (n.kind === "workflow" ? "Background workflow " : "Background agent ") + n.id + (n.status === "killed" ? " was stopped." : n.ok ? " finished." : " failed."), ...(n.card ? { card: n.card } : {}) }); } return out.map((n) => n.text); };
   // GLOOPY'S PAGES published in this turn (the Worker keeps them when the turn ends).
   const pageRequests = [];
   // Gloopy's schedules it stopped in this turn, and the wake-ups it set (the Worker keeps the schedules; it applies these
@@ -5493,6 +5495,8 @@ export async function runCoder(deps, { notices = [], lost = [], stalls = [], pro
       return end("send", { why: String((e && e.message) || e).slice(0, 200) });
     }
     if (answer && answer !== STOP_SEEN && answer.usage) usage.push(answer.usage);
+    // (A HELPER'S TOKENS, live on its card in the chat: each answer's usage, as Claude Code's task row counts tokens. 2026-11-30.)
+    if (subagent && answer && answer !== STOP_SEEN && answer.usage) emit({ type: "subusage", in: Number(answer.usage.in) || 0, out: Number(answer.usage.out) || 0 });
     reactiveTried = false;
     answeredAt = now();
     // (The owner's Stop while Grok answered, sendOrStop: its answer is not kept, cut by the Stop or come after the Stop's time,

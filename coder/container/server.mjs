@@ -5240,7 +5240,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // MARKED RUNNING FIRST, so two requests at once cannot both start.
     // (`mode`: the chat's permission mode, which the owner may change while it runs, /mode; `answers`: the owner's answers
     // to its cards, /answer; `asking`: the card a step waits on.)
-    const t = { running: true, stop: false, events: [], result: null, fg: new Set(), started: Date.now(), resume: null, queue: [], mode: normMode(body.mode), answers: new Map(), asking: "", writes: { check: null }, start };
+    const t = { running: true, stop: false, events: [], result: null, fg: new Set(), started: Date.now(), resume: null, queue: [], mode: normMode(body.mode), answers: new Map(), asking: "", writes: { check: null }, agentStop: { fn: null }, start };
     t.fgMarks = new Set();
     // THE TURN'S STEP TIMES (2026-11-15: where a message's seconds go), handed to the Worker with the result: `timing`.
     t.timing = { got: t.started };
@@ -6506,6 +6506,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // Gloopy's browser, through this service (its own user); the sign-in's filling is never the AI's.
         ...(files ? { files } : {}),
         ...(gloopy ? { writes: t.writes } : {}),
+        // (A helper stopped from the page's background list: coder-agent.mjs sets the function. 2026-11-30.)
+        agentStop: t.agentStop,
         // THE OWNER'S VAULT (owner, 2026-11-12: "yes do 1 and 2"): a login's nickname or hints changed when they ask.
         ...(gloopy && eg && typeof eg.url === "string" && /^https?:\/\//.test(eg.url) ? { vault: { edit: vaultEdit, contact: (x) => vaultSay({ contact: x }), card: (x) => vaultSay({ cardEdit: x }) } } : {}),
         // The order Gloopy is paying for (the order card, the receipt line).
@@ -6907,6 +6909,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // THE OWNER STOPS ONE (the page's background list, like Claude Code's tasks panel): Coder is told (Claude Code 2.1.257).
       if (url.pathname === "/bgstop" && req.method === "POST") {
         const j = [...JOBS.values()].find((x) => x.project === project && x.id === String(body.id || "") && !x.end);
+        // (A HELPER OR WORKFLOW in the background, from the same list: the stop stop_job uses. 2026-11-30.)
+        if (!j && /^(?:agent|wf)-[0-9a-z-]{1,40}$/.test(String(body.id || "")) && t && t.running && t.agentStop && typeof t.agentStop.fn === "function") { const r = t.agentStop.fn(String(body.id)); return send(200, r && r.code === 0 ? { ok: true, agent: true } : { ok: false, why: (r && r.text) || "that helper is not running" }); }
         if (!j) return send(200, { ok: false, why: "that background command is not running" });
         stopJob(j, "owner");
         return send(200, { ok: true });

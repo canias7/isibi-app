@@ -1023,6 +1023,25 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .gfs-av { background: #363431 }
 #gfApp .gfs-main span { color: #a1a19e }
 #gfApp .gfs-pub { border-top: 1px solid #484641 }
+#gfApp .cd-agent-dot.is-none { background: #595b60 }
+#gfApp .cd-helper { border: 1px solid #4e4b46; background: #252525; color: #bfc4cb }
+#gfApp .cd-helper.is-flash { box-shadow: 0 0 0 2px #68645e }
+#gfApp .cd-helper-name { color: #dbdee1 }
+#gfApp .cd-helper-type { color: #8a919d }
+#gfApp .cd-helper-desc { color: #abb1ba }
+#gfApp .cd-helper-head .cd-chev { color: #737c8c }
+#gfApp .cd-helper-meta { color: #8a919d }
+#gfApp .cd-helper.is-running .cd-helper-st { color: #98e5b5 }
+#gfApp .cd-helper.is-failed .cd-helper-st { color: #da746c }
+#gfApp .cd-helper.is-stopped .cd-helper-st { color: #e3af8f }
+#gfApp .cd-helper-body { border-top: 1px solid #44413d }
+#gfApp .cd-helper-none { color: #8a919d }
+#gfApp .cd-helper-sub { color: #8a919d }
+#gfApp .cd-helper-report pre, #gfApp .cd-helper-msg pre { background: #2e2c2a }
+#gfApp .cd-helper-more, #gfApp .cd-helper-go, #gfApp .cd-perm-agentbtn { border: 1px solid #53514c; background: #252525; color: #ebedef }
+#gfApp .cd-helper-msg { border-left: 2px solid #4e4b46 }
+#gfApp .cd-helper-msg b { color: #8a919d }
+#gfApp .cd-helper-msg code { color: #bfc4cb }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

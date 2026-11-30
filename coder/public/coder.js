@@ -3391,6 +3391,33 @@
     for (let i = evs.length - DRAW_STEPS; i >= 0; i--) if (evs[i].type === 'user') return i;
     return 0;
   }
+  // ── HELPERS IN THE CHAT (2026-11-30, the owner: "helpers show in the CHAT like Claude Code") ──
+  // Each agent call's card, from its newest "agent" event: { id, agentId, name, color, agentType, description, status,
+  // toolUses, tokens, ms, startedAt, background, report, transcript, kind, parent }.
+  const HELPER_WORDS = { running: 'Running', done: 'Done', failed: 'Failed', stopped: 'Stopped' };
+  const HELPER_COLORS = /^(red|blue|green|yellow|purple|orange|pink|cyan)$/;
+  function helperCards(evs) {
+    const out = {};
+    for (const e of evs || []) if (e && e.type === 'agent' && e.id) out[e.id] = { ...(out[e.id] || {}), ...e, ...(e.status === 'running' && !e.report && out[e.id] && out[e.id].report ? { report: out[e.id].report } : {}) };
+    // (A card still "running" after its job ended was cut off with it.)
+    if (!S.running) for (const h of Object.values(out)) if (h.status === 'running' && !(h.background && bgHelpersLive())) h.status = 'stopped';
+    return out;
+  }
+  const bgHelpersLive = () => !!(S.project && S.project.status === 'running');
+  const helperDot = (h) => '<span class="cd-agent-dot' + (HELPER_COLORS.test(String(h.color || '')) ? ' is-' + h.color : ' is-none') + '" aria-hidden="true"></span>';
+  const tokWords = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n)) + ' tokens';
+  const msWords = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; };
+  const helperMs = (h) => (h.status === 'running' && Number(h.startedAt) > 0 ? Math.max(Number(h.ms) || 0, Date.now() - Number(h.startedAt)) : Number(h.ms) || 0);
+  const helperCounts = (h) => (h.kind === 'workflow' ? '' : '<span>' + (Number(h.toolUses) || 0) + ' tool use' + (Number(h.toolUses) === 1 ? '' : 's') + '</span><span>' + tokWords(Number(h.tokens) || 0) + '</span>') + '<span data-helper-ms="' + esc(h.id) + '">' + msWords(helperMs(h)) + '</span>';
+  // (The running cards' times tick every second without a redraw.)
+  setInterval(() => { if (!S.root || !S.events) return; const live = S.root.querySelectorAll('.cd-helper.is-running [data-helper-ms]'); if (!live.length) return; const cards = helperCards(S.events); live.forEach((n) => { const h = cards[n.dataset.helperMs]; if (h) n.textContent = msWords(helperMs(h)); }); }, 1000);
+  function openHelper(id) {
+    const cards = helperCards(S.events);
+    for (let h = cards[id]; h; h = h.parent ? cards[h.parent] : null) S.open['h' + h.id] = true;
+    draw();
+    const el = S.root.querySelector('#cdHelper-' + CSS.escape(id));
+    if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('is-flash'); setTimeout(() => el.classList.remove('is-flash'), 1200); }
+  }
   function stepsHTML() {
     const out = [];
     const results = {};
@@ -3476,10 +3503,30 @@
     // (A step shown again with a changed command, after a PermissionRequest hook changed it: its last showing only.)
     const lastStep = {};
     S.events.forEach((e, i) => { if (e.type === 'bash' && e.id) lastStep[e.id] = i; });
+    // A HELPER'S CARD (2026-11-30, Claude Code's agent row in the chat): drawn in its agent call's place, its own steps folded
+    // inside it (helperCardHTML), not flattened into the chat.
+    const cards = helperCards(S.events);
+    const helperStep = (e, i) => cmdHTML({ ...e, command: String(e.command || '').replace(/^“[^”]*” · /, '') }, results[e.id], stateOf(e, i), String(e.id || i));
+    const helperCardHTML = (h) => {
+      const k = 'h' + h.id, open = !!S.open[k];
+      const kids = [];
+      S.events.forEach((x, j) => { if (x.type === 'bash' && x.parent === h.id && lastStep[x.id] === j) kids.push(cards[x.id] ? helperCardHTML(cards[x.id]) : helperStep(x, j)); });
+      const convo = open && S.open['ht' + h.id] ? '<div class="cd-helper-convo">' + (Array.isArray(h.transcript) && h.transcript.length ? h.transcript.map((m) => '<div class="cd-helper-msg is-' + esc(m.role) + '"><b>' + esc(m.role === 'assistant' ? (h.name || 'Helper') : m.role === 'tool' ? 'Tool result' : m.role === 'note' ? '' : 'Prompt') + '</b>' + (m.text ? (m.role === 'tool' ? '<pre>' + esc(noColor(m.text)) + '</pre>' : prose(m.text)) : '') + (Array.isArray(m.calls) ? m.calls.map((c) => '<code>' + esc(c) + '</code>').join('') : '') + '</div>').join('') : '<p class="cd-helper-none">Its conversation shows here once it has ended.</p>') + '</div>' : '';
+      const body = !open ? '' : '<div class="cd-helper-body">' + (kids.length ? '<div class="cd-helper-steps">' + kids.join('') + '</div>' : '<p class="cd-helper-none">No steps yet.</p>') +
+        (h.report ? '<div class="cd-helper-report"><div class="cd-helper-sub">' + (h.kind === 'workflow' ? 'Result' : 'Report') + '</div>' + (h.kind === 'workflow' ? '<pre>' + esc(h.report) + '</pre>' : prose(String(h.report).replace(/^(#{1,4}[ \t]+.*)$/gm, '\n$1\n'))) + '</div>' : '') +
+        (h.kind === 'workflow' ? '' : '<button type="button" class="cd-helper-more" data-helper-convo="' + esc(h.id) + '" aria-expanded="' + !!S.open['ht' + h.id] + '">' + (S.open['ht' + h.id] ? 'Hide its conversation' : 'Show its conversation') + '</button>') + convo + '</div>';
+      return '<div class="cd-helper is-' + esc(h.status) + (open ? ' is-open' : '') + '" id="cdHelper-' + esc(h.id) + '" data-helper-card="' + esc(h.id) + '">' +
+        '<button type="button" class="cd-helper-head" data-helper="' + esc(h.id) + '" aria-expanded="' + open + '">' + helperDot(h) +
+        '<span class="cd-helper-name">' + esc(h.name || (h.kind === 'workflow' ? 'Workflow' : h.agentType || 'Helper')) + '</span>' + (h.name && h.agentType ? '<span class="cd-helper-type">' + esc(h.agentType) + '</span>' : '') +
+        '<span class="cd-helper-desc">' + esc(h.description || '') + '</span>' + (h.model ? '<span class="cd-helper-type">' + esc(h.model + (h.effort ? ' · ' + h.effort : '')) + '</span>' : '') + '<span class="cd-chev">›</span></button>' +
+        '<div class="cd-helper-meta"><span class="cd-helper-st">' + esc(HELPER_WORDS[h.status] || h.status) + '</span>' + helperCounts(h) + '</div>' + body + '</div>';
+    };
     S.events.forEach((e, i) => {
       if (i < from) return;
       if (e.type === 'bash') {
         if (e.id && lastStep[e.id] !== i) return;
+        if (e.parent && cards[e.parent]) return;
+        if (cards[e.id]) { flush(); out.push(helperCardHTML(cards[e.id])); return; }
         // THE SETUP SCRIPT IS NOT A STEP IN THE CHAT (owner, 2026-11-16, like Claude Code): the start-up line says it ran; it
         // shows here only if it failed.
         if (e.tool === 'setup' && !GLOOPY && !(results[e.id] && Number(results[e.id].code) !== 0)) return;
@@ -3493,7 +3540,7 @@
         group.push([e, i]);
         return;
       }
-      if (e.type === 'result') return;
+      if (e.type === 'result' || e.type === 'agent') return;
       if (e.type === 'todo' && !GLOOPY) { if (!S.events.slice(i + 1).some((x) => x.type === 'todo')) plan = todoHTML(e); if (!group.length) flush(); return; }
       // A line of Gloopy's said soon after another: the status line only (SAY_EVERY_MS), not the chat.
       if (e.type === 'text' && e.quiet === true) return;
@@ -3831,7 +3878,7 @@
       // (A hook's line: its warning when it ended the turn, `warn`; its statusMessage while it ran, `hookStatus`.)
       else if (e.type === 'note' && e.ctxUsage && typeof e.ctxUsage === 'object') out.push(contextHTML(e.ctxUsage));
       else if (e.type === 'note' && e.cronView && typeof e.cronView === 'object') out.push(cronViewHTML(e.cronView, i));
-      else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(noColor(e.text)) + '</div>');
+      else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(noColor(e.text)) + (e.card && cards[e.card] ? ' <button type="button" class="cd-helper-go" data-helper-go="' + esc(e.card) + '">See its card</button>' : '') + '</div>');
       else if (e.type === 'expired') return;
       // CODER'S START-UP, DONE (2026-11-16): one quiet "Initialized session ›" line; › shows its steps and their times.
       else if (e.type === 'startup') { if (!GLOOPY) out.push(startupHTML(e, i, results)); }
@@ -5359,10 +5406,16 @@
   // Stop): they go on after Coder's answer, until they end, are stopped, or reach their time limit; Coder is told when one ends.
   const bgList = () => (Array.isArray(S.background) ? S.background : S.project && Array.isArray(S.project.background) ? S.project.background : []);
   const bgAge = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.round(s / 60) + 'm' : (s / 3600).toFixed(1).replace(/\.0$/, '') + 'h'; };
+  // (And the helpers and workflows running in the background, each with a link to its card and Stop. 2026-11-30.)
+  const bgHelpers = () => (GLOOPY ? [] : Object.values(helperCards(S.events)).filter((h) => h.background && h.status === 'running' && h.agentId));
   function bgHTML() {
-    const list = bgList();
-    if (!list.length) return '';
-    return '<div class="cd-bg" role="status" aria-label="Background commands"><div class="cd-bg-head">' + list.length + ' background command' + (list.length === 1 ? '' : 's') + ' running</div>' +
+    const list = bgList(), hs = bgHelpers();
+    if (!list.length && !hs.length) return '';
+    const hHead = hs.length ? hs.length + ' helper' + (hs.length === 1 ? '' : 's') + ' running' : '';
+    const cHead = list.length ? list.length + ' background command' + (list.length === 1 ? '' : 's') + ' running' : '';
+    return '<div class="cd-bg" role="status" aria-label="Background commands"><div class="cd-bg-head">' + [cHead, hHead].filter(Boolean).join(' · ') + '</div>' +
+      (hs.length > 1 ? '<div class="cd-bg-row cd-bg-helper"><span class="cd-bg-name">All helpers</span><button type="button" class="cd-bg-stop" data-helper-stopall="1">Stop all</button></div>' : '') +
+      hs.map((h) => '<div class="cd-bg-row cd-bg-helper">' + helperDot(h) + '<span class="cd-bg-name">' + esc(h.name || (h.kind === 'workflow' ? 'Workflow' : h.agentType || 'Helper')) + ' · ' + esc(h.description || h.agentId) + '</span><span class="cd-bg-time" title="Running for">' + esc(msWords(helperMs(h))) + '</span><button type="button" class="cd-bg-stop cd-bg-outbtn" data-helper-go="' + esc(h.id) + '">Open</button><button type="button" class="cd-bg-stop" data-bg-stop="' + esc(h.agentId) + '">Stop</button></div>').join('') +
       list.map((b) => '<div class="cd-bg-row"><span class="cd-bg-dot" aria-hidden="true"></span><span class="cd-bg-name" title="' + esc(b.command || '') + '">' + esc(b.desc || b.command || b.id) + '</span><span class="cd-bg-time" title="Running for">' + esc(bgAge(b)) + '</span><button type="button" class="cd-bg-stop cd-bg-outbtn" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'Output') + '</button><button type="button" class="cd-bg-stop" data-bg-stop="' + esc(b.id) + '">Stop</button></div>' + bgOutHTML(b.id)).join('') + '</div>';
   }
   // ONE'S OUTPUT, OPENED FROM ITS ROW (like Claude Code's tasks list, where a background task shows its output): its last
@@ -5706,7 +5759,16 @@
       (S.permErr && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') +
       '<div class="cd-ask-wait cd-pl-wait">Waiting for your approval</div></div></div>';
   }
+  // A CARD A HELPER RAISED wears the helper's name and color (Claude Code passes a subagent's prompts through to you; 2026-11-30),
+  // and its name opens the helper's card.
   function permHTML(e) {
+    const h = permCardHTML(e);
+    if (!e || !e.agent || GLOOPY) return h;
+    const at = h.indexOf('>') + 1;
+    const badge = '<div class="cd-perm-agent">' + (e.agentCard ? '<button type="button" class="cd-perm-agentbtn" data-helper-go="' + esc(e.agentCard) + '">' : '<span class="cd-perm-agentbtn">') + helperDot({ color: e.agentColor }) + 'From helper ' + esc(e.agent) + (e.agentCard ? '</button>' : '</span>') + '</div>';
+    return h.slice(0, at) + badge + h.slice(at);
+  }
+  function permCardHTML(e) {
     const ans = S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid);
     const live = (S.running || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans;
     const sent = S.permSent && S.permSent[e.pid];
@@ -6621,6 +6683,10 @@
     // command's own "I allowed Coder to run command …"), checked again on the machine.
     on('[data-runask-ok]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.runaskOk)]; if (x && typeof x.allow === 'string' && /^(I allowed Coder to (change .+|run command [0-9a-f]{8})\.\n?)+$/.test(x.allow + '\n')) { e.currentTarget.disabled = true; send(x.allow); } });
     on('[data-bg-stop]', 'click', (e) => { stopBg(e.currentTarget.dataset.bgStop, e.currentTarget); });
+    on('[data-helper]', 'click', (e) => { const k = 'h' + e.currentTarget.dataset.helper; S.open[k] = !S.open[k]; draw(); });
+    on('[data-helper-convo]', 'click', (e) => { const k = 'ht' + e.currentTarget.dataset.helperConvo; S.open[k] = !S.open[k]; draw(); });
+    on('[data-helper-stopall]', 'click', (e) => { e.currentTarget.disabled = true; for (const h of bgHelpers()) stopBg(h.agentId, null); });
+    on('[data-helper-go]', 'click', (e) => { openHelper(e.currentTarget.dataset.helperGo); });
     on('[data-bg-out]', 'click', (e) => { toggleBgOut(e.currentTarget.dataset.bgOut); });
     on('[data-unqueue]', 'click', async (e) => {
       const qid = e.currentTarget.dataset.unqueue, id = S.project && S.project.id;

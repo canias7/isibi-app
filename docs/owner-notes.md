@@ -4,6 +4,20 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Helpers show in the chat, each with its own card
+
+You asked for helpers to show in the chat like Claude Code's subagents (no sidebar item, no Helpers page, no agent teams). Built:
+- **A card for each helper**, in the place where Coder started it: its color dot, name, type, model, what it is doing, and live counts (tool uses, tokens, time) that update while it runs, then Done, Failed or Stopped.
+- **Its steps fold inside the card** (closed at first; click to open) instead of filling the main chat. A helper that starts its own helper shows as a card inside the card.
+- **"Show its conversation"** opens what the helper was asked, what it ran and what came back.
+- **Its report in full** inside the card, with headings and lists.
+- **The background list** under the message box now also lists running helpers and workflows, each with Open (jumps to its card) and Stop. With two or more there is "Stop all" (Claude Code's Ctrl+X Ctrl+K). The "Background agent … finished" note has a "See its card" button.
+- **A permission card a helper asks** wears a "From helper <name>" badge in its color; clicking it opens the helper's card.
+- **A helper you stop stays stopped:** if Coder messages it later, it is told the helper was cancelled (Claude Code's docs say the same).
+- **Checked:** background helpers are not cut off when Coder's turn would end: the job stays open while they run (within the usual limits), then Coder is told and answers with their results (as before). One difference from Claude Code stays: Coder's own answer is held until then, where Claude Code shows it at once.
+
+Not tried live on gofarther.dev yet. Screenshots: docs/screens/helpers-chat-1130-card.png, -expanded.png, -background.png. Tests: `coder/test/helpers-chat-1130.test.mjs`.
+
 ## 2026-11-30: Coder's browser can record a GIF
 
 You asked for browser recording like Claude Code's `gif_creator` ("record a demo GIF"). It is built as a new browser tool, shown in the chat as "Browser: gif_creator":

@@ -3154,7 +3154,7 @@ export async function handleCoder(request, env, ctx, deps) {
     let stopped = null;
     if (request.method === "POST") {
       const job = String(body.id || "");
-      if (!/^job\d{1,6}$/.test(job)) return json({ error: "no such background command" }, 400);
+      if (!/^job\d{1,6}$/.test(job) && !/^(?:agent|wf)-[0-9a-z-]{1,40}$/.test(job)) return json({ error: "no such background command" }, 400);
       stopped = await post("/bgstop", { project: id, id: job }).then((r) => r.json()).catch(() => null);
       if (!stopped || stopped.ok !== true) return json({ error: (stopped && stopped.why) || "Coder's machine could not stop it", project: meta }, 409);
     }

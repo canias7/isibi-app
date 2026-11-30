@@ -909,14 +909,20 @@ export const AGENT_ALIASES = Object.freeze(["Task", "task", "Agent"]);
 
 const oneLine = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 /** A subagent's steps in the chat: under its own id and name, as Gloopy's helpers' are. */
-export function taggedEmit(emit, tag, label) {
+export function taggedEmit(emit, tag, label, card = null) {
+  // (`card`: { callId, color, on(e) } — the helper's card in the chat: its steps carry `parent`, the card's id, so the page
+  // folds them inside the card; `on` sees each event, for the card's live counters. 2026-11-30.)
+  const par = (e) => (card && card.callId ? { parent: e.parent ? tag + e.parent : card.callId } : {});
   return (e) => {
     if (typeof emit !== "function" || !e) return;
-    if (e.type === "bash" || e.type === "result") emit({ ...e, id: tag + e.id, ...(e.type === "bash" ? { command: "“" + label + "” · " + String(e.command || "") } : {}), ...(e.type === "result" && typeof e.label === "string" && e.label ? { label: "“" + label + "” · " + e.label } : {}) });
+    if (card && typeof card.on === "function") { try { card.on(e); } catch { /* the counters only */ } }
+    if (e.type === "subusage") return;
+    if (e.type === "agent") { emit({ ...e, id: tag + e.id, ...par(e) }); return; }
+    if (e.type === "bash" || e.type === "result") emit({ ...e, id: tag + e.id, ...par(e), ...(e.type === "bash" ? { command: "“" + label + "” · " + String(e.command || "") } : {}), ...(e.type === "result" && typeof e.label === "string" && e.label ? { label: "“" + label + "” · " + e.label } : {}) });
     else if (e.type === "paused") emit({ ...e, why: "Its agent “" + label + "”: " + String(e.why || "") });
     // (A subagent's permission card, passed through to the owner as Claude Code passes a subagent's prompts ("Permission prompts
     // are passed through to you as they come up"; 2026-11-24): its call's id tagged, the agent named on it; and its answer.)
-    else if (e.type === "permission") emit({ ...e, id: tag + e.id, agent: String(label).slice(0, 80), why: "Its agent “" + label + "”: " + String(e.why || "") });
+    else if (e.type === "permission") emit({ ...e, id: tag + e.id, agent: e.agent || String(label).slice(0, 80), ...(card && card.color && !e.agent ? { agentColor: card.color } : {}), ...(card && card.callId && !e.agent ? { agentCard: card.callId } : {}), why: "Its agent “" + label + "”: " + String(e.why || "") });
     else if (e.type === "permanswer") emit(e);
   };
 }
@@ -930,6 +936,44 @@ async function customOf(k) {
   let d = [];
   try { d = await k.customAgents(); } catch { d = []; }
   return [...(Array.isArray(d) ? d : []), ...plugins];
+}
+
+/** A helper's conversation for its card: its messages and steps, in order, cut to fit (the page's "show its conversation"). */
+export function transcriptOf(messages, max = 60_000) {
+  const out = [];
+  let n = 0;
+  for (const m of Array.isArray(messages) ? messages : []) {
+    if (!m || m.appNote) continue;
+    const text = typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.map((x) => (x && typeof x.text === "string" ? x.text : "")).join("\n") : "";
+    const calls = Array.isArray(m.tool_calls) ? m.tool_calls.map((c) => (c && c.function ? String(c.function.name || "") + " " + oneLine(c.function.arguments, 300) : "")).filter(Boolean) : [];
+    if (m.role === "system") continue;
+    const row = { role: m.role === "tool" ? "tool" : m.role === "assistant" ? "assistant" : "user", text: String(text).slice(0, m.role === "tool" ? 2000 : 8000), ...(calls.length ? { calls } : {}) };
+    n += row.text.length + calls.join("").length;
+    if (n > max) { out.push({ role: "note", text: "(the rest is cut here)" }); break; }
+    if (row.text.trim() || calls.length) out.push(row);
+  }
+  return out;
+}
+/** The live card of one helper: counters from its events, sent at most every CARD_EVERY_MS while it runs. */
+export const CARD_EVERY_MS = 1500;
+function cardOf(entry, emit, t0, k) {
+  let toolUses = 0, tokens = 0, last = 0, timer = null;
+  const head = () => ({ type: "agent", id: entry.callId, agentId: entry.id, ...(entry.name ? { name: entry.name } : {}), ...(entry.def && entry.def.color ? { color: entry.def.color } : {}), agentType: entry.type, description: entry.description, background: entry.background === true, startedAt: t0, ...(entry.model ? { model: String(entry.model) } : {}), ...(entry.effort ? { effort: String(entry.effort) } : {}) });
+  const card = {
+    callId: entry.callId, color: (entry.def && entry.def.color) || "",
+    send(status, extra = {}) { if (timer) { clearTimeout(timer); timer = null; } last = nowOf(k); emit({ ...head(), status, toolUses, tokens, ms: Math.max(0, nowOf(k) - t0), ...extra }); },
+    on(e) {
+      if (!e) return;
+      if (e.type === "bash" && !e.parent) toolUses++;
+      else if (e.type === "subusage") tokens = (Number(e.in) || 0) + (Number(e.out) || 0);
+      else return;
+      if (entry.status !== "running") return;
+      const wait = CARD_EVERY_MS - (nowOf(k) - last);
+      if (wait <= 0) card.send("running");
+      else if (!timer) { timer = setTimeout(() => { timer = null; if (entry.status === "running") card.send("running"); }, wait); if (timer.unref) timer.unref(); }
+    },
+  };
+  return card;
 }
 
 /** How many times in a row SubagentStop hooks can keep one agent going (Claude Code's Stop hook cap, 8). */
@@ -969,8 +1013,12 @@ async function runAgent(entry, prompt, past, k) {
   // that lasts for the rest of the session, Claude Code applies your answer to the whole session, including your main
   // conversation": the session rules and saved rules a run of the agent added reach the chat that started it. 2026-11-28.)
   const lasting = (r) => { if (r && typeof k.lasting === "function" && (r.sessionRules || (Array.isArray(r.rulesAdded) && r.rulesAdded.length))) { try { k.lasting({ sessionRules: r.sessionRules || null, rulesAdded: Array.isArray(r.rulesAdded) ? r.rulesAdded : [] }); } catch { /* the agent's own run still counts */ } } };
+  // (ITS CARD IN THE CHAT, Claude Code's agent row: name, color, type, description, tool uses, tokens and time, live while it
+  // runs, then its status and its report. `id` is the agent call's, so the page draws it in that step's place. 2026-11-30.)
+  const card = entry.callId ? cardOf(entry, emit, t0, k) : null;
+  if (card) card.send("running");
   const once = (text, messages) => k.budget.run(() => Promise.resolve().then(() => k.startSub({
-    type: entry.type, prompt: text, messages, label, emit: taggedEmit(emit, tag, label),
+    type: entry.type, prompt: text, messages, label, emit: taggedEmit(emit, tag, label, card),
     model: entry.model, effort: entry.effort, toolNames: entry.toolNames, background: entry.background !== false, mode: entry.mode, depth: entry.depth, contextOf: entry.fork ? (c) => c : (c) => subagentContext(c, entry.type, entry.def), def: entry.def,
     // (A fork: the parent's own system prompt and tools, as they are.)
     ...(entry.fork ? { fork: { tools: entry.fork.tools } } : {}),
@@ -1016,6 +1064,7 @@ async function runAgent(entry, prompt, past, k) {
     ...(kept ? { worktreePath: kept.path, ...(kept.branch ? { worktreeBranch: kept.branch } : {}) } : {}),
   };
   entry.result = result;
+  if (card) card.send(res.status === "stopped" || entry.stopReq ? "stopped" : (apiErr && apiErr.code) || res.status !== "done" ? "failed" : "done", { report, tokens: u.totalTokens, toolUses, ms: result.totalDurationMs, transcript: transcriptOf(res.messages) });
   if (entry.outputFile && typeof k.writeText === "function") { try { await k.writeText(entry.outputFile, report + "\n"); } catch { /* the notification carries it too */ } }
   const text = report + "\n\nagentId: " + entry.id + (entry.name ? " (name: " + entry.name + ")" : "") + " · " + entry.status + " · send_message continues it"
     + (kept ? "\nworktreePath: " + kept.path + (kept.branch ? "\nworktreeBranch: " + kept.branch : "") : "")
@@ -1160,7 +1209,7 @@ export async function startAgent(c, k) {
   // (EXIT_PLAN_MODE FOR ONE IN PLAN MODE, Claude Code's first filter: "ExitPlanMode, unless the subagent's permissionMode is plan";
   // a general-purpose agent, or a custom one whose tools field leaves it in, and not in its disallowedTools. 2026-11-29.)
   if (mode === "plan" && (def ? !(Array.isArray(def.tools) && def.tools.length && !def.tools.map(toolEntry).includes("exit_plan_mode")) && !(def.disallowedTools || []).map(toolEntry).includes("exit_plan_mode") : !Array.isArray((AGENT_TYPES[type] || {}).tools))) toolNames = planWithExit(toolNames, mode);
-  const entry = { id, name, type, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: mdl.model, effort: mdl.effort, toolNames, def, depth, mode, isolation: args.isolation === "worktree" || (def && def.isolation === "worktree") ? "worktree" : "", background: backgroundOf(args.run_in_background, def, k.isSub) };
+  const entry = { id, callId: c && c.id ? String(c.id) : "", name, type, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: mdl.model, effort: mdl.effort, toolNames, def, depth, mode, isolation: args.isolation === "worktree" || (def && def.isolation === "worktree") ? "worktree" : "", background: backgroundOf(args.run_in_background, def, k.isSub) };
   k.agents.set(id, entry);
   entry.promise = runAgent(entry, prompt, [], k);
   entry.promise.catch(() => {});
@@ -1294,6 +1343,9 @@ export async function agentToolCall(c, k) {
     if (to === "main") return no("error: main is you");
     const a = k.agents.get(to) || [...k.agents.values()].find((x) => x.name === to);
     if (!a) return no("error: no agent is called " + to + " (list_agents shows them). Coder has no agent teams or other sessions to message.");
+    // (Claude Code: "A subagent you stopped yourself ... doesn't auto-resume. If Claude sends it a message, the message is
+    // refused and Claude is told the agent was cancelled." The owner's Stop in the page's background list. 2026-11-30.)
+    if (a.ownerStopped) return no("error: the owner stopped agent " + to + ", so it was cancelled and does not resume");
     // (One still running in the background: the message waits for it, as Claude Code queues a message to a running agent.)
     if (a.status === "running" && a.promise) { try { await a.promise; } catch { /* its end is its status */ } }
     if (!k.budget.take()) return no(capNote(k));
@@ -1460,11 +1512,15 @@ export async function agentToolCall(c, k) {
       if (out.length > WORKFLOW_RESULT_MAX) out = out.slice(0, WORKFLOW_RESULT_MAX) + "\n…(cut: " + out.length + " characters)";
       return { code: 0, text: head + logText + "\nresult:\n" + out, usage: own };
     };
-    const entry = { id: taskId, name: "", description: "workflow" + (meta0 && meta0.name ? " “" + meta0.name + "”" : ""), type: "workflow", status: "running", record };
+    const entry = { id: taskId, name: "", description: "workflow" + (meta0 && meta0.name ? " “" + meta0.name + "”" : ""), type: "workflow", status: "running", record, callId: c && c.id ? String(c.id) : "" };
     const p = runAll().catch((e) => ({ code: 1, text: "error: " + String((e && e.message) || e).slice(0, 300), usage: own }));
     if (k.bg instanceof Map) {
       const b = { entry, done: false, out: null, kind: "workflow" };
-      b.promise = p.then((x) => { b.done = true; b.out = x; entry.status = x && x.code === 0 ? "completed" : "failed"; });
+      // (Its row in the page's background list, with Stop, and its card: running, then how it ended. 2026-11-30.)
+      const wcard = (status, extra = {}) => emit({ type: "agent", id: c.id, kind: "workflow", agentId: taskId, agentType: "workflow", description: entry.description, background: true, startedAt: wfT0, status, ...extra });
+      const wfT0 = nowOf(k);
+      wcard("running");
+      b.promise = p.then((x) => { b.done = true; b.out = x; entry.status = x && x.code === 0 ? "completed" : "failed"; wcard(record.stopReq ? "stopped" : x && x.code === 0 ? "done" : "failed", { ms: Math.max(0, nowOf(k) - wfT0), report: String((x && x.text) || "").slice(0, SUBAGENT_REPORT_MAX) }); });
       k.bg.set(taskId, b);
       say(0, "Workflow launched in the background.\ntaskId: " + taskId + " · taskType: local_workflow · runId: " + runId + (launched.workflowName ? "\nworkflowName: " + launched.workflowName : "") + (launched.summary ? "\nsummary: " + launched.summary : "") + (scriptPath ? "\nscriptPath: " + scriptPath : "") + "\nYou will be notified automatically when it completes (resumeFromRunId " + runId + " reruns it later, reusing finished agents; stop_job with " + taskId + " stops it). Do not poll for it; go on with other work or tell the owner what you launched.", "Workflow started in the background" + (launched.workflowName ? ": " + launched.workflowName : ""), { workflowResult: launched });
       return { usage };
@@ -1531,7 +1587,7 @@ export function takeBgAgents(bg) {
     const o = b.out || { code: 1, text: "(no report)", usage: [] };
     const st = b.entry.stopReq || o.killed ? "killed" : o.code === 0 ? "completed" : "failed";
     const what = b.kind === "workflow" ? "Workflow " + (b.entry.record && b.entry.record.runId ? b.entry.record.runId : id) : "Agent “" + (b.entry.name || b.entry.description) + "”";
-    out.push({ id, kind: b.kind || "agent", usage: o.usage || [], ok: o.code === 0, text: "<task-notification>\n<task-id>" + id + "</task-id>\n" + (b.kind === "workflow" ? "<task-type>local_workflow</task-type>\n" : "") + "<status>" + st + "</status>\n<summary>" + what + " " + (st === "killed" ? "was stopped" : st) + "</summary>\n" + (b.entry.outputFile ? "<output-file>" + b.entry.outputFile + "</output-file>\n" : "") + "<result>\n" + (b.kind === "workflow" ? o.text : frameReport(o.text)) + "\n</result>\n</task-notification>" });
+    out.push({ id, kind: b.kind || "agent", usage: o.usage || [], ok: o.code === 0, card: b.entry.callId || "", status: st, text: "<task-notification>\n<task-id>" + id + "</task-id>\n" + (b.kind === "workflow" ? "<task-type>local_workflow</task-type>\n" : "") + "<status>" + st + "</status>\n<summary>" + what + " " + (st === "killed" ? "was stopped" : st) + "</summary>\n" + (b.entry.outputFile ? "<output-file>" + b.entry.outputFile + "</output-file>\n" : "") + "<result>\n" + (b.kind === "workflow" ? o.text : frameReport(o.text)) + "\n</result>\n</task-notification>" });
   }
   return out;
 }
