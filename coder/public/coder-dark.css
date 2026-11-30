@@ -1090,6 +1090,18 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-bgp-step { color: #dbdee1 }
 #gfApp .cd-bgp-step code { color: #abb1ba }
 #gfApp .cd-bgp-note { color: #8a919d }
+#gfApp .cd-where { background: #343230 }
+#gfApp .cd-where-opt { color: #aba69f }
+#gfApp .cd-where-opt.on { background: #252525; color: #ebedef; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08) }
+#gfApp .cd-where-hint { color: #8d887f }
+#gfApp .cd-folder { border: 1px solid #4e4b46; background: #252525; color: #ebedef }
+#gfApp .cd-folder:hover, #gfApp .cd-folder.on { border-color: #e1e3e6 }
+#gfApp .cd-folder em { color: #8a919d; border: 1px solid #4e4b46 }
+#gfApp .cd-folder-add { color: #aba69f }
+#gfApp .cd-local-conn { color: #8d887f }
+#gfApp .cd-trust-path { background: #2f2e2c; color: #ebedef }
+#gfApp .cd-sure-row .cd-trust-yes { background: #dee1e4; border-color: #e1e3e6; color: #212121 }
+#gfApp .cd-where-lock { color: #aba69f }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
@@ -1169,6 +1181,18 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-tools-modal .cd-tl-def { color: #8f8b83; }
 #gfApp .cd-tools-modal .cd-tl-x { color: #b9b5ad; }
 #gfApp .cd-tools-modal .cd-sure-row .cd-sure-yes { background: #eeece6; border-color: #eeece6; color: #1f1e1d; }
+/* coder.css */
+#gfApp .cd-where { background: #2f2e2b; }
+#gfApp .cd-where-opt { color: #a8a49c; }
+#gfApp .cd-where-opt.on { background: #45433f; color: #eeece6; }
+#gfApp .cd-folder { background: #262624; border-color: #3a3936; color: #eeece6; }
+#gfApp .cd-folder:hover, #gfApp .cd-folder.on { border-color: #a8a49c; }
+#gfApp .cd-folder em { border-color: #45433f; color: #a8a49c; }
+#gfApp .cd-trust { background: #262624; }
+#gfApp .cd-trust .cd-sure-title { color: #eeece6; }
+#gfApp .cd-sure-row .cd-trust-yes { background: #eeece6; border-color: #eeece6; color: #1f1e1d; }
+#gfApp .cd-trust-path { background: #2f2e2b; color: #eeece6; }
+#gfApp .cd-where-lock, #gfApp .cd-local-conn, #gfApp .cd-where-hint { color: #a8a49c; }
 /* coder-plugins.css */
 #gfApp .cpx-card { background: #262624; border-color: #3a3936; }
 #gfApp .cpx-head b, #gfApp .cpx-name b { color: #eeece6; }

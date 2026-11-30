@@ -77,7 +77,7 @@ test("D8 the link: only to Go Farther's own address; each connection Gloopy's br
 test("D9 the page may ask the app only this: start, stop or nudge the link and read how it is doing, and only from gofarther.dev's own pages; the test copy only by a gofarther.dev address; the files go in the app", () => {
   const preload = readFileSync(new URL("../preload.js", import.meta.url), "utf8");
   assert.match(preload, /contextBridge\.exposeInMainWorld\("gofartherDesktop", \{\n  route: \{/);
-  assert.deepEqual([...preload.matchAll(/ipcRenderer\.invoke\("([^"]+)"/g)].map((m) => m[1]), ["route:start", "route:stop", "route:kick", "route:status", "key:get"]);
+  assert.deepEqual([...preload.matchAll(/ipcRenderer\.invoke\("([^"]+)"/g)].map((m) => m[1]), ["route:start", "route:stop", "route:kick", "route:status", "key:get", "local:info", "local:recent", "local:choose", "local:trust", "local:forget"]); // (local mode, 2026-11-30: folders.test.mjs)
   const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
   assert.match(main, /preload: path\.join\(__dirname, "preload\.js"\) \}/);
   assert.match(main, /contextIsolation: true, sandbox: true, nodeIntegration: false/);

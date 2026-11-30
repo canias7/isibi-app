@@ -16,4 +16,12 @@ contextBridge.exposeInMainWorld("gofartherDesktop", {
   securityKey: {
     get: (o) => ipcRenderer.invoke("key:get", { origin: String((o && o.origin) || ""), request: o && typeof o.request === "object" ? o.request : {} }),
   },
+  // LOCAL MODE, PHASE 1 (2026-11-30): which computer, the folders chosen on it, the system folder dialog, trusting one.
+  local: {
+    info: () => ipcRenderer.invoke("local:info"),
+    recent: () => ipcRenderer.invoke("local:recent"),
+    choose: () => ipcRenderer.invoke("local:choose"),
+    trust: (p) => ipcRenderer.invoke("local:trust", String(p || "")),
+    forget: (p) => ipcRenderer.invoke("local:forget", String(p || "")),
+  },
 });

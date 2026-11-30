@@ -5,12 +5,14 @@
 // window, a menu with the usual shortcuts, and links that open in the browser.
 "use strict";
 
-const { app, BrowserWindow, Menu, shell, session, ipcMain } = require("electron");
+const { app, BrowserWindow, Menu, shell, session, ipcMain, dialog } = require("electron");
+const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
 const { HOME, isInsideApp, isSafeOutside, isAppPage, isPageLink } = require("./links");
 const { makeRoute } = require("./route");
 const { makeKeys } = require("./key");
+const { makeFolders } = require("./folders");
 
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -80,6 +82,19 @@ ipcMain.handle("route:status", allowed(() => route.status()));
 // chose "Use my security key": your key, plugged into this computer, signs that very request for that page's site only.
 const keys = makeKeys({ BrowserWindow, session, parent: () => win });
 ipcMain.handle("key:get", allowed((o) => keys.get(o)));
+// LOCAL MODE, PHASE 1 (2026-11-30; folders.js, docs/local-mode-plan.md): the page learns it is in the app and on which
+// computer, lists the folders you chose here, opens the system's folder dialog, and marks a chosen folder trusted. Nothing
+// runs in a folder yet (phase 2).
+let folders = null;
+const fold = () => folders || (folders = makeFolders({ file: path.join(app.getPath("userData"), "local-folders.json"), home: os.homedir() }));
+ipcMain.handle("local:info", allowed(() => ({ computer: os.hostname().replace(/\.local$/, ""), platform: process.platform, version: app.getVersion() })));
+ipcMain.handle("local:recent", allowed(() => fold().recent()));
+ipcMain.handle("local:choose", allowed(async () => {
+  const r = await dialog.showOpenDialog(win, { title: "Choose a folder to work in", properties: ["openDirectory", "createDirectory"] });
+  return r.canceled || !r.filePaths[0] ? null : fold().add(r.filePaths[0]);
+}));
+ipcMain.handle("local:trust", allowed((p) => fold().trust(String(p || ""))));
+ipcMain.handle("local:forget", allowed((p) => fold().forget(String(p || ""))));
 
 app.whenReady().then(() => {
   // ONLY WHAT THE SITE NEEDS: notifications and copying; nothing else (camera, location…).
