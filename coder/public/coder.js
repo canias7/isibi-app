@@ -4653,6 +4653,16 @@
       };
     };
   }
+  // THE PAGE PILL (owner's pick A, 2026-12-02; Claude Code's ⧉ button): when the open chat has published a page, one small
+  // pill under the box reads "⧉ <newest page's title>" and opens it as the card's Open in chat does (the same data-page-win
+  // or data-page-winid, so pageBtnAct handles it). Gloopy publishes pages in its chat too, so it shows there as well.
+  function pagePillHTML() {
+    if (!S.project) return '';
+    const e = [...(S.events || [])].reverse().find((x) => x && x.type === 'page' && x.id);
+    if (!e) return '';
+    const t = esc(e.title || 'Page'), own = e.artifact && pageLinkOk(e.pageLink) ? e.pageLink : '';
+    return '<div class="cd-pagepill-row"><button type="button" class="cd-pagepill" ' + (own ? 'data-page-win="' + esc(own) + '"' : 'data-page-winid="' + esc(e.id) + '"') + ' data-page-title="' + t + '" title="Open ' + t + ' in the chat"><span class="cd-pagepill-ic" aria-hidden="true">⧉</span><span class="cd-pagepill-t">' + t + '</span></button></div>';
+  }
   // EACH PAGE ITS OWN LINK (owner, 2026-11-30): gofarther.dev/page/<link>, opened in a new tab; Copy link copies it.
   const pageLinkOk = (u) => /^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/.test(String(u || ''));
   // (Live test 2026-11-30: while the chat was still "Saving to the branch…", Open in chat sometimes did nothing on the first
@@ -7073,6 +7083,7 @@
       (permWaiting() ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
       // SHELL MODE (tool 4, part 3, like Claude Code's "! npm test"): the box says so while the message starts with "!".
       '<div class="cd-shellhint" role="note">Shell mode: runs this command on Coder\'s machine, then Coder answers what it printed · Tab completes</div>' +
+      pagePillHTML() +
       '<div class="cd-picks">' +
         (S.project && !S.project.turn && S.branches && S.branches.length && !S.running && !S.sending
           ? '<label class="cd-pick cd-pick-branch" title="Starting branch (picked before the first message)">' + ICON.branch + '<select id="cdBaseSel" aria-label="Starting branch">' + S.branches.map((b) => '<option value="' + esc(b) + '"' + (b === S.project.base ? ' selected' : '') + '>' + esc(b) + '</option>').join('') + '</select></label>'
