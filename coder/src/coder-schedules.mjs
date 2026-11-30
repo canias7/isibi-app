@@ -11,7 +11,7 @@
 // scheduled task opens a new chat on its repository and sends its prompt there. Every run is at the caps' effort (Low by
 // default), and at most `runsPerDay` start a day (UTC) per chat, and as many across the cloud scheduled tasks.
 
-import { ghEventMatches, ghSourceOf } from "../container/coder-schedule.mjs";
+import { ghEventMatches, ghFiltersMatch, ghSourceOf } from "../container/coder-schedule.mjs";
 import { cleanCron, cleanWake, cleanTrigger, nextCron, cronLimits, cronRunText, zoneOf, triggerView, triggerNext, triggerWhen, cronJob, cronWords, iso, CRON_ID, TRIGGER_ID, HOOK_RX, HOOKS_PER_TRIGGER, RECURRING_DAYS } from "../container/coder-schedule.mjs";
 
 export const CRON_DUE = "coder/cron-due/", TRIGGER_DUE = "coder/trigger-due/", TRIGGER_HOOKS = "coder/trigger-hooks/", TRIGGER_GH = "coder/trigger-gh/";
@@ -220,9 +220,12 @@ async function runCronDue(env, bucket, deps, rec, L, now) {
   if (d.runs >= L.runsPerDay) return skip("this chat already had " + L.runsPerDay + " scheduled runs today (UTC), the most a day (each is a paid model call).");
   const meta = await getJson(bucket, ["coder", rec.uid, rec.chat, "meta.json"].join("/"), null);
   if (!meta) { await drop(bucket, cronsKey(rec.uid, rec.chat)); await drop(bucket, cronDueKey(rec.uid, rec.chat)); return "skipped"; }
-  // Only while the chat is idle (and not waiting on a card): else it waits, and after CRON_LATE_MS it is skipped.
+  // Only while the chat is idle (and not waiting on a card): else it waits however long the turn takes, and then fires ONCE
+  // (scheduled-tasks.md#limitations: "No catch-up for missed fires. If a task's scheduled time passes while Claude is busy on
+  // a long-running request, it fires once when Claude becomes idle, not once per missed interval"; onward() moves a recurring
+  // one to its first time after now). CRON_LATE_MS is only for a run that could not start.
   const busy = meta.status === "running" || meta.status === "starting" || !!meta.parked;
-  if (busy) return now - due.at > CRON_LATE_MS ? skip("the chat was busy for 30 minutes.") : "waiting";
+  if (busy) return "waiting";
   const res = await deps.coder(new Request("https://gofarther.dev/api/coder/projects/" + rec.chat + "/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: cronRunText(due.kind, due.it), effort: L.effort }) }), { id: rec.uid, email: rec.email }).catch(() => null);
   if (res && res.status === 200) { d.runs++; onward(); await writeCrons(bucket, rec.uid, rec.email, rec.chat, d); return "started"; }
   return now - due.at > CRON_LATE_MS ? skip("its run could not start.") : "waiting";
@@ -416,7 +419,8 @@ export async function githubTriggerEvent(env, deps, event, p, now = Date.now()) 
     const h = it && it.hooks.find((x) => x.id === rec.hook && x.source === "github");
     if (!it || !h || String(h.repo).toLowerCase() !== repo.toLowerCase()) continue;
     keep.push(rec);
-    if (!it.enabled || !ghEventMatches(h.events, event, action)) continue;
+    // (Pull request filters, routines.md#filter-pull-requests: all must match, or no run.)
+    if (!it.enabled || !ghEventMatches(h.events, event, action) || !ghFiltersMatch(h.filters, p)) continue;
     const last = (it.runs || []).filter((r) => r.via === "github").at(-1);
     if (last && now - last.at < TRIGGER_HOOK_GAP_MS) continue;
     dayCount(t, now);

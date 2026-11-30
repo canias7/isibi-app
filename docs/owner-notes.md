@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Scheduled tasks, second check against Claude Code
+
+A second pass on scheduling, behind the scenes only (the Schedule page form is still on hold, as you asked).
+
+- **Pull request filters for GitHub-event tasks:** a cloud task that runs on pull requests can now be narrowed, for example "only PRs into main", "not drafts", or "only PRs labelled needs-backport". Fields: author, title, description, base branch, head branch, labels, draft, merged. Ways to compare: equals, contains, starts with, is one of, is not one of, matches a pattern. All of them must match. Same as Claude Code's scheduled tasks page.
+- **Text sent with "run now" is treated as information, not orders,** the same as text a web-address call sends. Claude Code wraps both the same way.
+- **No skipping while a chat is busy:** before, a scheduled prompt in a busy chat was skipped after 30 minutes. Now it waits until the chat is free and then runs once (not once for every time it missed), as Claude Code does.
+- **Not built:** the extra /loop wake-up 20 minutes later (Claude Code's CLAUDE_CODE_LOOP_KEEPALIVE; each one is a paid run, so it needs your OK), Claude Code's 50 prompts a chat (your cap stays at 10), and per-task connectors or phone/email notices (as in the first pass).
+- Tests: coder/test/schedule-round2-1130.test.mjs. Not yet tried live on gofarther.dev.
+
 ## 2026-11-30: Coder's browser can record a GIF
 
 You asked for browser recording like Claude Code's `gif_creator` ("record a demo GIF"). It is built as a new browser tool, shown in the chat as "Browser: gif_creator":
