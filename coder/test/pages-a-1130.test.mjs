@@ -340,18 +340,21 @@ test("browser: /pages shows pinned pages first with a marker, Pin/Unpin, Version
     });
     await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
     await page.goto("https://gofarther.test/pages", { waitUntil: "domcontentloaded" });
-    await page.waitForSelector(".cd-pages-box .cd-list-row", { timeout: 15000 });
-    const titles = await page.$$eval(".cd-pages-box .cd-list-row b", (l) => l.map((b) => b.textContent));
+    await page.waitForSelector(".cd-pages-box .cd-pgc", { timeout: 15000 });
+    const titles = await page.$$eval(".cd-pages-box .cd-pgc b", (l) => l.map((b) => b.textContent));
     assert.deepEqual(titles, ["Pinned Cart checkout flow", "Weekly numbers"], "pinned first, with its marker");
     mkdirSync(SHOTS, { recursive: true });
     await page.locator(".cd-pages-box").screenshot({ path: path.join(SHOTS, "pages-a-1130-pinned.png") });
     // Pin the other one.
+    await page.click('[data-pg-more="pweekly00001"]');
     await page.click('[data-pg-pin="pweekly00001"]');
     await page.waitForFunction(() => document.querySelectorAll(".cd-pages-box .is-pinned").length === 2);
     assert.deepEqual(posts.at(-1), { pin: "pweekly00001" });
+    await page.click('[data-pg-more="pweekly00001"]');
     await page.click('[data-pg-pin="pweekly00001"]');
     await page.waitForFunction(() => document.querySelectorAll(".cd-pages-box .is-pinned").length === 1);
     // Versions, then Restore version 2.
+    await page.click('[data-pg-more="pweekly00001"]');
     await page.click('[data-pg-vers="pweekly00001"]');
     await page.waitForSelector(".cd-list-ver");
     assert.deepEqual(await page.$$eval(".cd-list-ver b", (l) => l.map((b) => b.textContent)), ["Version 3", "Version 2", "Version 1"]);

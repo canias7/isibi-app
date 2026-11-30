@@ -298,8 +298,9 @@ test("R2-B2 in Chromium: /pages shows each row's comments; Versions has labels, 
     const { ctx, errors } = await site(browser);
     const page = await ctx.newPage();
     await page.goto("https://gofarther.test/pages", { waitUntil: "domcontentloaded" });
-    await page.waitForSelector(".cd-pages-box .cd-list-row [data-pg-vers]", { timeout: 15000 });
+    await page.waitForSelector(".cd-pages-box .cd-pgc [data-pg-vers]", { state: "attached", timeout: 15000 });
     assert.equal(await page.textContent(".cd-list-cmt"), "2 comments");
+    await page.click("[data-pg-more]");
     await page.click("[data-pg-vers]");
     await page.waitForSelector(".cd-list-vlabel");
     assert.deepEqual(await page.$$eval(".cd-list-vlabel", (l) => l.map((x) => x.textContent)), ["Added visits", "First draft"]);
