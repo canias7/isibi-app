@@ -250,14 +250,19 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
   if (!name) throw new Error("body.name: give the task a short name");
   const prompt = plain(bodyPrompt(b) || o.prompt, 4000);
   if (!prompt) throw new Error("body.prompt: give the prompt each run starts its new chat with");
-  const askedCron = b.cron_expression !== undefined || b.cron !== undefined && !!b.cron;
-  const askedOnce = b.run_once_at !== undefined || b.delay_minutes !== undefined;
+  // NO SCHEDULE TRIGGER (routines.md: "To remove a schedule or GitHub event trigger, click its trash icon, then Save changes";
+  // create_trigger: "Omit both for a poke-only scheduled task that never fires on its own schedule"): cron_expression: null
+  // with no run_once_at. It runs only on its GitHub events, its web address and Run now. A new cron or time gives it one again.
+  const dropSched = b.cron_expression === null && (b.run_once_at === undefined || b.run_once_at === null) && b.delay_minutes === undefined;
+  const askedCron = !dropSched && (b.cron_expression !== undefined || b.cron !== undefined && !!b.cron);
+  const askedOnce = !dropSched && ((b.run_once_at !== undefined && b.run_once_at !== null) || b.delay_minutes !== undefined);
+  const noSchedule = dropSched || (!askedCron && !askedOnce && o.noSchedule === true && !Number.isFinite(b.once));
   if (askedCron && askedOnce) throw new Error("body: give cron_expression or run_once_at (or delay_minutes), not both");
   // Its zone: body.timezone, else the one it has, else the owner's (Claude Code: a CRON_TZ= prefix keeps the hours in its zone).
   let zone = zoneOf(b.timezone ?? b.time_zone ?? o.tz ?? tz);
-  const once = askedCron ? null : askedOnce ? onceAt(b, now, zone) : Number.isFinite(b.once) ? Number(b.once) : Number.isFinite(o.once) ? Number(o.once) : null;
+  const once = askedCron || noSchedule ? null : askedOnce ? onceAt(b, now, zone) : Number.isFinite(b.once) ? Number(b.once) : Number.isFinite(o.once) ? Number(o.once) : null;
   let cron = "";
-  if (once === null) {
+  if (once === null && !noSchedule) {
     cron = String(b.cron_expression ?? b.cron ?? o.cron ?? "").trim().split(/\s+/).join(" ");
     const pre = /^CRON_TZ=(\S+)\s+(.*)$/.exec(cron);
     if (pre) { if (zoneOf(pre[1]) !== pre[1]) throw new Error("cron_expression: “" + pre[1].slice(0, 40) + "” is not a time zone"); zone = pre[1]; cron = pre[2]; }
@@ -286,10 +291,13 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
   if (ini && !INITIATIONS.includes(ini)) throw new Error("body.initiation: one of " + INITIATIONS.join(", "));
   const effort = String(b.effort ?? o.effort ?? limits.effort).toLowerCase();
   // ENDED (ended_reason "run_once_fired"): a one-shot that ran stays off; a new time or a cron clears it.
-  const ended = askedCron || askedOnce ? "" : String(b.ended ?? o.ended ?? "");
-  const enabled = (b.enabled === undefined ? o.enabled !== false : b.enabled !== false) && !ended;
+  // (A task GitHub's disconnect turned off goes back on when turned on: routines.md, "you turn it back on after reconnecting".)
+  const ended = askedCron || askedOnce || dropSched || (b.enabled === true && o.ended === "github_disconnected") ? "" : String(b.ended ?? o.ended ?? "");
+  // (A one-off that ran, given a new time, is on again: routines.md, "To run it again ... set a new date and time ... and save".)
+  const revived = !!o.ended && askedOnce && b.enabled === undefined;
+  const enabled = (b.enabled === undefined ? o.enabled !== false || revived : b.enabled !== false) && !ended;
   const connectors = connectorsOf(b.connectors !== undefined ? b.connectors : o.connectors);
-  return { ...(connectors ? { connectors } : {}), name, prompt, cron, ...(once !== null ? { once } : {}), tz: zone, repo, ...(noRepo ? { noRepo: true } : {}), ...(chat ? { chat } : {}), ...(ini ? { initiation: ini } : {}), enabled, ...(ended ? { ended } : {}), effort: EFFORTS.includes(effort) ? effort : limits.effort };
+  return { ...(connectors ? { connectors } : {}), name, prompt, cron, ...(once !== null ? { once } : {}), tz: zone, ...(noSchedule ? { noSchedule: true } : {}), repo, ...(noRepo ? { noRepo: true } : {}), ...(chat ? { chat } : {}), ...(ini ? { initiation: ini } : {}), enabled, ...(ended ? { ended } : {}), effort: EFFORTS.includes(effort) ? effort : limits.effort };
 }
 /**
  * A TASK'S CONNECTORS (routines.md: "All of your connected MCP connectors are included by default. Remove any the task doesn't
@@ -417,17 +425,17 @@ export function cleanTrigger(x) {
   try { t = checkTrigger({}, Number(x.at) || 0, { ...cronLimits(), triggerMinHours: 1 }, x); } catch { return null; }
   const runs = (Array.isArray(x.runs) ? x.runs : []).filter((r) => r && Number.isFinite(r.at)).map((r) => ({ at: r.at, result: String(r.result || "").slice(0, 20), ...(r.chat ? { chat: String(r.chat).slice(0, 80) } : {}), ...(r.why ? { why: String(r.why).slice(0, 200) } : {}), ...(r.via ? { via: String(r.via).slice(0, 20) } : {}) })).slice(-50);
   const hooks = (Array.isArray(x.hooks) ? x.hooks : []).map(cleanHook).filter(Boolean).slice(0, HOOKS_PER_TRIGGER);
-  return { id: x.id, ...t, at: Number(x.at) || 0, next: Number.isFinite(x.next) ? Number(x.next) : null, runs, hooks };
+  return { id: x.id, ...t, ...(Number.isFinite(x.ghOff) && !(t.enabled === true && x.ended === "github_disconnected") ? { ghOff: Number(x.ghOff) } : {}), at: Number(x.at) || 0, next: Number.isFinite(x.next) ? Number(x.next) : null, runs, hooks };
 }
 export const newTriggerId = () => "trig_" + base36(12);
 export const newHookId = () => "hook_" + base36(16);
 /** The inbound address of a webhook trigger. */
 export const hookUrl = (base, id) => String(base || "https://gofarther.dev").replace(/\/+$/, "") + "/api/coder/trigger-hook/" + id;
 /** A task's last_run, as the remote scheduled-task tools give it: { status, fired_at, session_id? }, or null. */
-const lastRun = (t) => { const r = (t.runs || []).at(-1); return r ? { status: r.result === "started" ? "SUCCEEDED" : r.result === "skipped" ? "SKIPPED" : "FAILED", fired_at: new Date(r.at).toISOString(), ...(r.chat ? { session_id: r.chat } : {}), ...(r.why ? { why: r.why } : {}) } : null; };
+const lastRun = (t) => { const r = (t.runs || []).filter((x) => x.via !== "rearm").at(-1); return r ? { status: r.result === "started" ? "SUCCEEDED" : r.result === "skipped" ? "SKIPPED" : "FAILED", fired_at: new Date(r.at).toISOString(), ...(r.chat ? { session_id: r.chat } : {}), ...(r.why ? { why: r.why } : {}) } : null; };
 /** A task's schedule in words: "once at <time>" for a one-shot, else its cron in words. */
-export const triggerWhen = (t) => (Number.isFinite(t.once) ? "once at " + iso(t.once, t.tz) : cronWords(t.cron, t.tz));
-export const triggerView = (t, base = "") => ({ id: t.id, name: t.name, cron_expression: t.cron || null, run_once_at: Number.isFinite(t.once) ? new Date(t.once).toISOString() : null, timezone: t.tz || "UTC", schedule: triggerWhen(t), prompt: t.prompt, repo: t.repo || "", ...(t.chat ? { persistent_session_id: t.chat, create_new_session_on_fire: false } : { create_new_session_on_fire: true }), ...(t.initiation ? { initiation: t.initiation } : {}), enabled: t.enabled, ended_reason: t.ended || null, effort: t.effort, connectors: Array.isArray(t.connectors) ? t.connectors : "all", created_at: t.at ? new Date(t.at).toISOString() : null, next_run_at: t.enabled && t.next ? new Date(t.next).toISOString() : null, last_run: lastRun(t), webhook_triggers: (t.hooks || []).map((h) => h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, ...(h.filters ? { filters: h.filters } : {}) } : ({ id: h.id, url: hookUrl(base, h.id), token: h.tokenAt ? "made on the page " + new Date(h.tokenAt).toISOString() : "not made yet: the owner makes it on the page (Schedules)" })) });
+export const triggerWhen = (t) => (Number.isFinite(t.once) ? "once at " + iso(t.once, t.tz) : !t.cron ? "no schedule (runs on its events, its web address and Run now)" : cronWords(t.cron, t.tz));
+export const triggerView = (t, base = "") => ({ id: t.id, name: t.name, cron_expression: t.cron || null, run_once_at: Number.isFinite(t.once) ? new Date(t.once).toISOString() : null, timezone: t.tz || "UTC", schedule: triggerWhen(t), has_schedule: !!t.cron || Number.isFinite(t.once), prompt: t.prompt, repo: t.repo || "", ...(t.chat ? { persistent_session_id: t.chat, create_new_session_on_fire: false } : { create_new_session_on_fire: true }), ...(t.initiation ? { initiation: t.initiation } : {}), enabled: t.enabled, ended_reason: t.ended || null, effort: t.effort, connectors: Array.isArray(t.connectors) ? t.connectors : "all", created_at: t.at ? new Date(t.at).toISOString() : null, next_run_at: t.enabled && t.next ? new Date(t.next).toISOString() : null, last_run: lastRun(t), github_disconnected_at: Number.isFinite(t.ghOff) ? new Date(t.ghOff).toISOString() : null, webhook_triggers: (t.hooks || []).map((h) => h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, ...(h.filters ? { filters: h.filters } : {}) } : ({ id: h.id, url: hookUrl(base, h.id), token: h.tokenAt ? "made on the page " + new Date(h.tokenAt).toISOString() : "not made yet: the owner makes it on the page (Schedules)" })) });
 
 // ── THE TOOLS, ON CODER'S MACHINE ──────────────────────────────────────────────────────────────────────────────────
 // Claude Code's descriptions, word for word where they fit, with Coder's caps and places put in.
@@ -655,7 +663,7 @@ function remoteTrigger(st, a, now) {
     if (action === "get") { const t = find(); if (!t) return missing(); return rt(200, triggerView(t, st.base), "“" + t.name + "”, " + triggerWhen(t) + (t.enabled ? "" : t.ended ? ", ended (" + t.ended + ")" : ", disabled") + "."); }
     if (action === "list_runs") {
       const t = find(); if (!t) return missing();
-      const runs = (t.runs || []).slice().reverse();
+      const runs = (t.runs || []).filter((r) => r.via !== "rearm").slice().reverse();
       const from = pageOf(a.cursor), page = runs.slice(from, from + RUNS_PAGE);
       const more = from + RUNS_PAGE < runs.length;
       return rt(200, { data: page.map((r) => ({ started_at: new Date(r.at).toISOString(), result: r.result, ...(r.via ? { trigger: r.via } : {}), ...(r.chat ? { session_id: r.chat } : {}), ...(r.why ? { why: r.why } : {}) })), has_more: more, ...(more ? { next_cursor: String(from + RUNS_PAGE) } : {}) }, page.length + " run" + (page.length === 1 ? "" : "s") + " of “" + t.name + "”" + (more ? "; more with cursor " + (from + RUNS_PAGE) : "") + ".");
@@ -688,7 +696,7 @@ function remoteTrigger(st, a, now) {
       const t = checkTrigger(body, now, L, old, st.zone, st.chat);
       delete t.noRepo;
       st.triggerOps.push({ op: "update", id: old.id, trigger: t });
-      const merged = { ...old, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, ...t };
+      const merged = { ...old, noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, ...t };
       return rt(200, triggerView({ ...merged, next: triggerNext(merged, now) }, st.base), "Updated " + old.id + ": “" + t.name + "”, " + triggerWhen(t) + (t.enabled ? "" : t.ended ? ", ended (" + t.ended + ")" : ", disabled") + ". Kept when your turn ends.");
     }
     if (action === "delete") {

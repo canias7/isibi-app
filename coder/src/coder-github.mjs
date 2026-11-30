@@ -87,7 +87,7 @@ async function tokenCall(env, params, fetchFn) {
     body: JSON.stringify({ client_id: env.GITHUB_APP_CLIENT_ID, client_secret: env.GITHUB_APP_CLIENT_SECRET, ...params }),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.access_token) throw new Error("GitHub would not give a token: " + String(j.error || r.status));
+  if (!r.ok || !j.access_token) { const e = new Error("GitHub would not give a token: " + String(j.error || r.status)); e.status = r.status; e.code = String(j.error || ""); throw e; }
   const now = Date.now();
   return {
     access: j.access_token,
@@ -122,13 +122,16 @@ export async function forgetConnection(bucket, uid) { if (typeof bucket.delete =
  * The user's GitHub token, refreshed when it is about to expire; `null` when they
  * never connected, or the connection can no longer be renewed (they sign in again).
  */
-export async function userToken(env, bucket, uid, { fetchFn = fetch, now = Date.now() } = {}) {
+export async function userToken(env, bucket, uid, { fetchFn = fetch, now = Date.now(), onFail = null } = {}) {
+  // WHY THERE IS NONE (onFail: "auth", GitHub is disconnected: never connected, a renewal token expired or refused; or
+  // "network": GitHub could not be reached or answered 5xx, an ordinary failure). Scheduled tasks use it (coder-schedules.mjs).
+  const fail = (kind) => { if (typeof onFail === "function") { try { onFail(kind); } catch { /* none */ } } return null; };
   const o = await bucket.get(tokenKey(uid));
-  if (!o) return null;
+  if (!o) return fail("auth");
   let rec, tok;
-  try { rec = JSON.parse(await o.text()); tok = await unseal(env, rec.box); } catch { return null; }
+  try { rec = JSON.parse(await o.text()); tok = await unseal(env, rec.box); } catch { return fail("auth"); }
   if (!tok.expires || tok.expires - now > REFRESH_EARLY_MS) return { token: tok.access, login: rec.login || "" };
-  if (!tok.refresh || (tok.refreshExpires && tok.refreshExpires <= now)) return null;
+  if (!tok.refresh || (tok.refreshExpires && tok.refreshExpires <= now)) return fail("auth");
   // ONE RENEWAL AT A TIME (Claude Code's shared refresh lock: "If another process completes the refresh first, this session
   // uses the renewed login"). GitHub's renewal token works once: two requests renewing at once must not both send it.
   // Here, the same Worker shares one renewal; another Worker that finds a fresh "renewing" marker waits for its result.
@@ -149,13 +152,15 @@ export async function userToken(env, bucket, uid, { fetchFn = fetch, now = Date.
       const fresh = await refreshToken(env, tok.refresh, fetchFn);
       await saveConnection(env, bucket, uid, fresh, rec.login || "");
       return { token: fresh.access, login: rec.login || "" };
-    } catch {
+    } catch (e) {
       // Renewed elsewhere meanwhile: that login is used. Else the old token, while it still works (it is renewed
       // REFRESH_EARLY_MS before it ends). Only then "not connected".
       const got = await renewedSince(env, bucket, uid, tok, now);
       if (got) return got;
       if (tok.expires > now) return { token: tok.access, login: rec.login || "" };
-      return null;
+      // (A 4xx answer, such as bad_refresh_token, is a disconnect; a thrown fetch or a 5xx is not.)
+      const st = Number(e && e.status) || 0;
+      return fail(st >= 400 && st < 500 ? "auth" : "network");
     } finally {
       if (typeof bucket.delete === "function") await bucket.delete(renewKey(uid)).catch(() => {});
     }

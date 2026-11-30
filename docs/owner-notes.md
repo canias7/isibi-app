@@ -60,6 +60,21 @@ Checked background commands, monitors, stopping, the Background tasks panel, com
 - Also checked the changelog, the rest of env-vars, both comparison sheets, claude-code-vs-coder.md, tool-by-tool.md and coder-features.md. The sheet now marks CODER_AUTO_BACKGROUND_TASKS as built (it still said "not in Coder") and the stop-all row as built.
 - Not built (ask first): Claude Code's check-in reminders on still-running helpers (CLAUDE_CODE_WORKER_CHECKIN_SCHEDULE), since each one is an extra Grok call.
 - Not tried live yet. Tests: `coder/test/recheck-background-1201.test.mjs`.
+## 2026-12-01: Scheduled tasks, fourth check against Claude Code (ready for the Schedule page)
+
+One more pass over scheduling, behind the scenes only, so the Schedule page can be built next. Four small gaps were found and filled (no extra cost):
+
+- **A task with no schedule:** a cloud task can now run only on its GitHub events, its web address or Run now, with no time of its own (Claude Code lets you remove a task's schedule trigger with its trash icon). The page sends "no schedule"; giving it a time later brings the schedule back.
+- **Running a finished one-off again:** giving a one-off task that already ran a new time turns it back on, and counts in the same 30 an hour as Run now and web-address calls (Claude Code's limit table says the same).
+- **"Cancelled" in a task's history:** a run whose chat you deleted now shows as Cancelled, as Claude Code's History does when you archive a run's session.
+- **A warning under History:** each task now carries "The last run failed." or "This didn't run ..." from its last run, cleared by the next run that starts.
+- **When GitHub is disconnected** (you asked for this one too). Claude Code: "If your GitHub connection is missing or expired when a run is due, the scheduled task skips runs until you reconnect, for up to 72 hours. Reconnect GitHub within that window and the task resumes on its own. After 72 hours without a connection, the task turns off, and you turn it back on after reconnecting GitHub." Coder now does the same:
+  - A run is skipped ("GitHub is disconnected") when GitHub refuses your sign-in: no saved sign-in, a renewal GitHub refuses or that expired, a 401, or the Coder app no longer on the repository.
+  - The task stays on and keeps trying. The page shows when it started and the warning "GitHub is disconnected. Reconnect GitHub; this task turns off after 72 hours."
+  - The next run that gets GitHub clears it. After 72 hours the task turns off; turning it back on starts it fresh.
+  - GitHub being slow or down is an ordinary failed run, not a disconnect. Tasks with no repository, or whose runs go into an existing chat, are never affected.
+- Also removed a repeated block of code in the Schedules API that never ran.
+- Tests: `coder/test/recheck-schedule-1201.test.mjs`. Not deployed or tried live yet.
 
 ## 2026-11-30: Local mode, phase 2 (a chat that runs on your computer)
 
