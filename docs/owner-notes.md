@@ -16,6 +16,12 @@ The Windows build stopped at its tests (run 46364973156). Four reasons:
   `C:\Users\you` now matches whatever the letters' case. New test for it.
 - A test read the link's status at the instant a retry was starting (Windows'
   timers are coarser); it now waits for the reason to show.
+## 2026-12-01: Helpers re-checked against Claude Code's subagents
+
+Checked Coder's helpers again against Claude Code's subagents page (all of it), the tools reference (Agent, SendMessage, TaskStop) and the changelog. The docs had not changed since the last check, and almost everything already matched. One thing was missing and is now built:
+- **Background tasks off means Coder waits for its helpers.** Claude Code: "If you set the CLAUDE_CODE_DISABLE_BACKGROUND_TASKS environment variable to `1` ..., Claude waits for subagents to finish before it continues." Before, Coder's switch (CODER_DISABLE_BACKGROUND_TASKS) turned off background commands only; helpers still started in the background. Now they run in the foreground too.
+
+Not changed: the one line in the chat and View transcript in the Background tasks panel. Nothing on the page changes. Not tried live on gofarther.dev yet. Tests: `coder/test/recheck-helpers-1201.test.mjs`.
 
 ## 2026-11-30: Local mode, phase 2 (a chat that runs on your computer)
 
