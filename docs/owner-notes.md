@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Mac desktop build: the real reason one test always failed
+
+One desktop-app test (Gloopy's browser going through an office proxy) failed every
+time on the Mac build machine. The cause: Gloopy's computer only lets its own
+browser use the link, and it checks who is calling by reading a Linux system file.
+A Mac has no such file, so in the test every connection was turned away. Real
+users are not affected (that part only ever runs on Gloopy's Linux computer). The
+test now says who it is, and the Mac build passes.
+
 ## 2026-12-01: Desktop build: one more timing fix
 
 The desktop build failed on both Mac and Windows on test D8. On the slower build machines, the test checked the computer's name and sent its first request before the test link had finished opening. The test now waits for the link before checking. It passed 3 runs in a row here.
