@@ -1924,6 +1924,8 @@ export async function handleCoder(request, env, ctx, deps) {
     // connectors and web tools, no GitHub tools and no branch. Only a scheduled task's run asks for one (startTrigger).
     if (!repo && body.noRepo === true && body.scheduled === true) {
       const meta = noRepoChatMeta(projectIdFor("chat"), { mode: noAuto(body.mode) });
+      // (Its scheduled task's cloud environment, when it picked one: routines.md, "pick a cloud environment for the task".)
+      if (typeof body.envId === "string" && (await listEnvs(bucket, uid)).some((e) => e.id === body.envId && !e.archived)) meta.envId = body.envId;
       await saveMeta(bucket, uid, meta);
       return json({ ok: true, project: meta });
     }

@@ -16,6 +16,7 @@
 
 import { ghEventMatches, ghFiltersMatch, ghSourceOf } from "../container/coder-schedule.mjs";
 import { readConnectors } from "./coder-mcp.mjs";
+import { listEnvs, envListOut } from "./coder-environments.mjs";
 import { checkTrigger, listFilter, newTriggerId, RUNS_PAGE, cronState, cronTool, cronResult } from "../container/coder-schedule.mjs";
 import { cleanCron, cleanWake, cleanTrigger, nextCron, cronLimits, cronRunText, zoneOf, triggerView, triggerNext, triggerWhen, cronJob, cronWords, iso, CRON_ID, TRIGGER_ID, HOOK_RX, HOOKS_PER_TRIGGER, RECURRING_DAYS, LOOP_KEEPALIVE_MS } from "../container/coder-schedule.mjs";
 
@@ -315,7 +316,14 @@ export async function startTrigger(env, bucket, deps, rec, t, due, L = cronLimit
   const call = (path, body) => deps.coder(new Request("https://gofarther.dev/api/coder/" + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), user).then(async (r) => ({ status: r.status, data: await r.json().catch(() => ({})) }));
   // PERSISTENT_SESSION_ID: the run is a message in that chat (it must still be one of the owner's), not a new chat.
   // (A task with no repository: a chat with none, routines.md's "scheduled task for claude.ai chat".)
-  const made = due.chat ? { status: 200, data: { project: { id: due.chat } } } : await call("projects", due.repo ? { repo: due.repo } : { noRepo: true, scheduled: true }).catch(() => ({ status: 0, data: {} }));
+  // ITS CLOUD ENVIRONMENT (routines.md: "The last run didn't start because its environment couldn't be found or used"; an
+  // archived one reads "Unavailable environment"): a new chat a run opens uses the task's environment.
+  if (!due.chat && due.env) {
+    const e = (await listEnvs(bucket, rec.uid).catch(() => [])).find((x) => x.id === due.env);
+    if (!e || e.archived) { log("failed", { why: "its environment couldn't be found or used" }); await writeTriggers(bucket, rec.uid, rec.email, t); return null; }
+  }
+  const envAsk = due.env ? { envId: due.env } : {};
+  const made = due.chat ? { status: 200, data: { project: { id: due.chat } } } : await call("projects", due.repo ? { repo: due.repo, ...envAsk } : { noRepo: true, scheduled: true, ...envAsk }).catch(() => ({ status: 0, data: {} }));
   if (due.chat && !(await getJson(bucket, ["coder", rec.uid, due.chat, "meta.json"].join("/"), null))) { log("failed", { why: "its chat " + due.chat + " is gone" }); await writeTriggers(bucket, rec.uid, rec.email, t); return null; }
   // GITHUB DISCONNECTED (routines.md: "If your GitHub connection is missing or expired when a run is due, the scheduled task
   // skips runs until you reconnect, for up to 72 hours. Reconnect GitHub within that window and the task resumes on its own.
@@ -409,13 +417,20 @@ export async function triggerHookCall(request, env, deps, hook, now = Date.now()
  * scheduled tasks; POST cancels a cron (cancel), stops the wake-up (stopWake), turns a task off or on (trigger, enabled),
  * deletes a task (trigger, remove) or a web address (hook, remove), or makes a web address's token (hook, token: shown once).
  */
+/** An environment a task may pick: one of the owner's, not archived (the Default always). Else the error to show. */
+async function envPickError(bucket, uid, id) {
+  if (!id) return "";
+  const e = (await listEnvs(bucket, uid)).find((x) => x.id === id);
+  return e && !e.archived ? "" : "body.environment_id: no environment “" + id + "” (pick one of yours, or Default)";
+}
+
 export async function schedulesRoute(request, env, uid, email, url, now = Date.now(), deps = null) {
   const bucket = env.CODER_BUCKET;
   const chat = String(url.searchParams.get("chat") || "");
   const view = async () => {
     const c = CHAT.test(chat) ? await readCrons(bucket, uid, chat) : { items: [], wake: null };
     const t = await readTriggers(bucket, uid);
-    return { ok: true, trigger_max: cronLimits(env).triggerMax, crons: c.items.map((x) => ({ ...cronJob(x, now), tz: x.tz, next: iso(Math.max(now, x.fire ?? x.next), x.tz) })), wake: c.wake ? { at: c.wake.at, reason: c.wake.reason } : null, triggers: t.items.map((x) => ({ ...triggerView(x, publicBase(env)), history_warning: historyWarning(x), run_counts: runCounts(x), runs: x.runs.filter((r) => r.via !== "rearm").slice(-5).reverse().map((r) => ({ at: r.at, result: r.result, via: r.via || "", chat: r.chat || "" })), hooks: x.hooks.map((h) => (h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, calls: h.calls || 0 } : { id: h.id, url: publicBase(env) + "/api/coder/trigger-hook/" + h.id, hasToken: !!h.tokenAt, calls: h.calls || 0 })) })) };
+    return { ok: true, trigger_max: cronLimits(env).triggerMax, environments: envListOut(await listEnvs(bucket, uid).catch(() => [])), crons: c.items.map((x) => ({ ...cronJob(x, now), tz: x.tz, next: iso(Math.max(now, x.fire ?? x.next), x.tz) })), wake: c.wake ? { at: c.wake.at, reason: c.wake.reason } : null, triggers: t.items.map((x) => ({ ...triggerView(x, publicBase(env)), history_warning: historyWarning(x), run_counts: runCounts(x), runs: x.runs.filter((r) => r.via !== "rearm").slice(-5).reverse().map((r) => ({ at: r.at, result: r.result, via: r.via || "", chat: r.chat || "" })), hooks: x.hooks.map((h) => (h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, calls: h.calls || 0 } : { id: h.id, url: publicBase(env) + "/api/coder/trigger-hook/" + h.id, hasToken: !!h.tokenAt, calls: h.calls || 0 })) })) };
   };
   // THE LIST'S FILTERS (list_triggers' enabled, recurring, include_completed): ?enabled=, ?recurring=, ?include_completed=.
   const flag = (n) => { const v = url.searchParams.get(n); return v === "true" ? true : v === "false" ? false : undefined; };
@@ -446,7 +461,7 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     const t = await readTriggers(bucket, uid);
     if (t.items.length >= L.triggerMax) return reply({ error: "You already have " + L.triggerMax + " cloud scheduled tasks, the most allowed." }, 409);
     let it;
-    try { const c = checkTrigger({ initiation: "human_request", ...b.create }, now, L, null, String(b.create.timezone || "UTC"), chat); delete c.noRepo; it = cleanTrigger({ ...c, id: newTriggerId(), at: now, runs: [], hooks: [] }); } catch (e) { return reply({ error: String((e && e.message) || e).slice(0, 300) }, 400); }
+    try { const c = checkTrigger({ initiation: "human_request", ...b.create }, now, L, null, String(b.create.timezone || "UTC"), chat); delete c.noRepo; const ee = await envPickError(bucket, uid, b.create.environment_id !== undefined ? c.env : ""); if (ee) throw new Error(ee); it = cleanTrigger({ ...c, id: newTriggerId(), at: now, runs: [], hooks: [] }); } catch (e) { return reply({ error: String((e && e.message) || e).slice(0, 300) }, 400); }
     if (!it) return reply({ error: "the task could not be kept" }, 400);
     it.next = triggerNext(it, now); t.items.push(it);
     await writeTriggers(bucket, uid, email, t);
@@ -514,9 +529,10 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     try {
       const c = checkTrigger(b.update, now, L, it, it.tz, chat);
       delete c.noRepo;
+      if (b.update.environment_id !== undefined) { const ee = await envPickError(bucket, uid, c.env); if (ee) throw new Error(ee); }
       const again = rearmBlocked(t, it, c, L, now);
       if (again) return reply({ error: again }, 429);
-      const n = cleanTrigger({ ...it, noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, ...c, id: it.id, at: it.at, runs: it.runs, hooks: it.hooks });
+      const n = cleanTrigger({ ...it, noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, env: undefined, ...c, id: it.id, at: it.at, runs: it.runs, hooks: it.hooks });
       if (!n) throw new Error("the task could not be kept");
       n.next = triggerNext(n, now); t.items[t.items.indexOf(it)] = n;
     } catch (e) { return reply({ error: String((e && e.message) || e).slice(0, 300) }, 400); }

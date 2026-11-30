@@ -678,7 +678,7 @@
     const body = listPage('schedule', 'Schedule', 'cd-schedule-box');
     const box = body.closest('.cd-sure-box'), title = box && box.querySelector('.cd-sure-title');
     if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Schedule</div><p class="cd-sc-sub">Tasks that start a new Coder chat on a time or a GitHub event.</p></div><button type="button" class="cd-sc-new" id="cdScNew">+ New task</button></div>';
-    let tasks = [], chatItems = [], max = 10, filter = '', q = '', sel = '', err = '', menu = false, history = null, form = null;
+    let tasks = [], envs = [], chatItems = [], max = 10, filter = '', q = '', sel = '', err = '', menu = false, history = null, form = null;
     const chosen = () => tasks.find((x) => x.id === sel) || null;
     const shown = () => tasks.filter((x) => (!filter || (filter === 'on' ? x.enabled : filter === 'off' ? !x.enabled : x.last_run && x.last_run.status === 'FAILED')) && (!q || (x.name + ' ' + x.prompt + ' ' + x.repo).toLowerCase().includes(q.toLowerCase())));
     const card = (x) => '<button type="button" class="cd-sc-card' + (x.id === sel ? ' is-sel' : '') + (x.enabled ? '' : ' is-off') + '" data-sc-pick="' + esc(x.id) + '"><b>' + esc(x.name) + '</b><span class="cd-sc-when">' + esc(scWhen(x)) + '</span><span class="cd-sc-meta"><span class="cd-sc-dots">' + (x.runs || []).slice().reverse().map((r) => '<i class="' + (r.result === 'failed' ? 'is-bad' : r.result === 'skipped' ? 'is-skip' : '') + '"></i>').join('') + '</span><span>' + esc(scNext(x)) + '</span></span></button>';
@@ -699,12 +699,16 @@
           : t.type === 'github' ? sel1('data-sc-tev aria-label="GitHub event"', SC_EVENTS, t.event) : '<span class="cd-sc-hint">A web address; make its token after saving</span>') +
         (i || form.trigs.length > 1 || form.id ? '<button type="button" class="cd-sc-more" data-sc-tdel aria-label="Remove this trigger">✕</button>' : '') + '</div>';
     };
+    // THE TASK'S CLOUD ENVIRONMENT (routines.md, step 5: "pick a cloud environment for the task"; one archived or gone reads
+    // "Unavailable environment", and another is chosen there): the owner's environments, Default first.
+    const envName = (id) => { const e = envs.find((x) => x.id === (id || 'default')); return e ? e.name : id && id !== 'default' ? 'Unavailable environment' : 'Default'; };
+    const envChoices = (cur) => { const l = envs.length ? envs.map((e) => [e.isDefault ? '' : e.id, e.name]) : [['', 'Default']]; return cur && !envs.some((e) => e.id === cur) ? [[cur, 'Unavailable environment'], ...l] : l; };
     const formHtml = () => { const f = form, ed = !!f.id; return '<div class="cd-sc-form-wrap"><div class="cd-sc-form" role="dialog" aria-modal="true" aria-label="' + (ed ? 'Edit' : 'New') + ' scheduled task"><div class="cd-sc-top"><b class="cd-sc-name">' + (ed ? 'Edit' : 'New') + ' scheduled task</b><button type="button" class="cd-sc-more" data-sc-fx aria-label="Close">✕</button></div>' +
       '<label class="cd-sc-lab" for="cdScfName">Name</label><input class="cd-sc-in" id="cdScfName" value="' + esc(f.name) + '" placeholder="Daily briefing" maxlength="80" autocomplete="off">' +
       '<label class="cd-sc-lab" for="cdScfPrompt">Instructions</label><div class="cd-sc-ibox"><textarea class="cd-sc-ita" id="cdScfPrompt" rows="5" placeholder="Give instructions for how you want this task to go">' + esc(f.prompt) + '</textarea><div class="cd-sc-ifoot">' + sel1('id="cdScfEffort" aria-label="Effort"', [['', 'Default · low effort'], ['low', 'Low effort'], ['medium', 'Medium effort'], ['high', 'High effort']], f.effort) + '</div></div>' +
       '<div class="cd-sc-frow cd-sc-ftrig"><span class="cd-sc-flab">Trigger</span><div class="cd-sc-trigs">' + (f.trigs.length ? f.trigs.map(trigRow).join('') : '<span class="cd-sc-hint">None: it runs only on Run now</span>') + '</div><button type="button" class="cd-sc-more" data-sc-tadd aria-label="Add a trigger">+</button></div>' +
       '<div class="cd-sc-frow"><span class="cd-sc-flab">Repository</span>' + sel1('id="cdScfRepo" aria-label="Repository"', [['', 'None'], ...repoChoices(f.repo).map((r) => [r, r])], f.repo) + '</div>' +
-      '<div class="cd-sc-frow"><span class="cd-sc-flab">Cloud environment<small>Permissions and network are set here</small></span><span class="cd-sc-pick cd-sc-env">' + ICON.cloud + ' Default</span></div>' +
+      '<div class="cd-sc-frow"><span class="cd-sc-flab">Cloud environment<small>Permissions and network are set here</small></span>' + sel1('id="cdScfEnv" aria-label="Cloud environment"', envChoices(f.env), f.env) + '</div>' +
       '<button type="button" class="cd-sc-frow cd-sc-adv" data-sc-adv aria-expanded="' + f.adv + '"><span class="cd-sc-flab">Advanced settings</span><span>' + (f.adv ? '⌄' : '›') + '</span></button>' +
       (f.adv ? '<label class="cd-sc-lab" for="cdScfConn">Connectors</label><input class="cd-sc-in" id="cdScfConn" value="' + esc(f.conn) + '" autocomplete="off"><span class="cd-sc-hint">All, None, or names with commas</span>' : '') +
       (f.err ? '<p class="cd-list-err">' + esc(f.err) + '</p>' : '') +
@@ -717,8 +721,8 @@
       return { ...t, preset: 'custom', cron };
     };
     const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
-    const newForm = () => ({ name: '', prompt: '', effort: '', repo: '', trigs: [newTrig('schedule')], conn: 'All', adv: false, tz: zone(), err: '', busy: false, dropped: [] });
-    const editForm = (x) => ({ ...newForm(), id: x.id, cron0: x.cron_expression || '', once0: !!x.run_once_at, name: x.name, prompt: x.prompt, effort: x.effort || '', repo: x.repo || '', tz: x.timezone || zone(), conn: Array.isArray(x.connectors) ? (x.connectors.length ? x.connectors.join(', ') : 'None') : 'All',
+    const newForm = () => ({ name: '', prompt: '', effort: '', repo: '', env: '', trigs: [newTrig('schedule')], conn: 'All', adv: false, tz: zone(), err: '', busy: false, dropped: [] });
+    const editForm = (x) => ({ ...newForm(), id: x.id, cron0: x.cron_expression || '', once0: !!x.run_once_at, name: x.name, prompt: x.prompt, effort: x.effort || '', repo: x.repo || '', env: x.environment_id && x.environment_id !== 'default' ? x.environment_id : '', tz: x.timezone || zone(), conn: Array.isArray(x.connectors) ? (x.connectors.length ? x.connectors.join(', ') : 'None') : 'All',
       trigs: [...(x.cron_expression ? [schedOf(x.cron_expression)] : x.run_once_at ? [{ type: 'once', text: x.schedule }] : []), ...(x.hooks || []).map((h) => h.source === 'github' ? { type: 'github', hook: h.id, events: h.events, repo: h.repo } : { type: 'webhook', hook: h.id, url: h.url, hasToken: h.hasToken })] });
     // THE CHOSEN TASK (the owner's approved design, 2026-12-01): its name, Edit, ⋯ (Duplicate, Delete), Run now and Active;
     // when it runs next; the warning; then History on the left and Instructions, Repeats, Runs with and Details on the right.
@@ -751,7 +755,7 @@
           : '<div class="cd-sc-norun">' + SIDE_ICON.clock + '<b>No runs yet</b>Run it once to check the instructions and connectors work before the first scheduled run.</div>') + '</div>' +
         '<div class="cd-sc-side"><div class="cd-sc-sec"><h4 class="cd-sc-h4">Instructions</h4><p>' + esc(x.prompt) + '</p></div>' +
         '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Repeats</h4>' + repeats(x).map((t) => '<p>' + esc(t) + '</p>').join('') + '</div>' +
-        '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Runs with</h4>' + ri(ICON.gh, x.repo || 'No repository') + (conns ? conns.map((n) => ri(PL_ICON.plug, n)).join('') : ri(PL_ICON.plug, 'All your connectors')) + ri(ICON.cloud, 'Default · ' + (x.effort || 'low') + ' effort') + '</div>' +
+        '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Runs with</h4>' + ri(ICON.gh, x.repo || 'No repository') + (conns ? conns.map((n) => ri(PL_ICON.plug, n)).join('') : ri(PL_ICON.plug, 'All your connectors')) + ri(ICON.cloud, envName(x.environment_id) + ' · ' + (x.effort || 'low') + ' effort') + '</div>' +
         (x.created_at ? '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Details</h4>' + ri(SIDE_ICON.clock, 'Created ' + (who ? 'by ' + who + ' · ' : '') + new Date(Date.parse(x.created_at)).toLocaleDateString([], { month: 'short', day: 'numeric' })) + '</div>' : '') +
         '</div></div></div>';
     };
@@ -762,12 +766,12 @@
       const root = body.querySelector('.cd-sc-form'); if (!root || !form) return;
       const v = (k) => root.querySelector('#cdScf' + k);
       if (v('Name')) form.name = v('Name').value; if (v('Prompt')) form.prompt = v('Prompt').value; if (v('Effort')) form.effort = v('Effort').value;
-      if (v('Repo')) form.repo = v('Repo').value; if (v('Conn')) form.conn = v('Conn').value;
+      if (v('Repo')) form.repo = v('Repo').value; if (v('Env')) form.env = v('Env').value; if (v('Conn')) form.conn = v('Conn').value;
       root.querySelectorAll('[data-sc-ti]').forEach((r) => { const t = form.trigs[Number(r.dataset.scTi)], q = (k) => r.querySelector('[' + k + ']'); if (q('data-sc-tpre')) t.preset = q('data-sc-tpre').value; if (q('data-sc-ttime')) t.time = q('data-sc-ttime').value; if (q('data-sc-tcron')) t.cron = q('data-sc-tcron').value; if (q('data-sc-tev')) t.event = q('data-sc-tev').value; });
     };
     const connOf = (cn) => { cn = String(cn || '').trim(); return /^all$/i.test(cn) ? null : /^none$/i.test(cn) || !cn ? [] : cn.split(',').map((x) => x.trim()).filter(Boolean); };
     const newTrig = (type) => ({ type, preset: 'daily', time: '09:00', cron: '', event: SC_EVENTS[0][0] });
-    const take = (d) => { tasks = d.triggers || []; if (Number(d.trigger_max) > 0) max = Number(d.trigger_max); };
+    const take = (d) => { tasks = d.triggers || []; if (Array.isArray(d.environments)) envs = d.environments; if (Number(d.trigger_max) > 0) max = Number(d.trigger_max); };
     const post = async (change) => {
       const r = await call('/schedules', { method: 'POST', body: JSON.stringify(change) });
       if (r.status !== 200 || !r.data) { err = (r.data && r.data.error) || 'That could not be changed.'; paint(); return null; }
@@ -834,11 +838,11 @@
         const repo = f.repo.trim(), sched = f.trigs.find((t) => t.type === 'schedule'), once = f.trigs.some((t) => t.type === 'once');
         let id = f.id, r;
         if (!id) {
-          const create = { name: f.name, prompt: f.prompt, repo: repo || null, timezone: f.tz, cron_expression: sched ? cronOf(sched) : null, ...(f.effort ? { effort: f.effort } : {}) };
+          const create = { name: f.name, prompt: f.prompt, repo: repo || null, timezone: f.tz, cron_expression: sched ? cronOf(sched) : null, ...(f.effort ? { effort: f.effort } : {}), ...(f.env ? { environment_id: f.env } : {}) };
           if (connOf(f.conn) !== null) create.connectors = connOf(f.conn);
           r = await call('/schedules', { method: 'POST', body: JSON.stringify({ create }) });
         } else {
-          const u = { name: f.name, prompt: f.prompt, repo: repo || null, ...(f.effort ? { effort: f.effort } : {}), connectors: connOf(f.conn) };
+          const u = { name: f.name, prompt: f.prompt, repo: repo || null, ...(f.effort ? { effort: f.effort } : {}), connectors: connOf(f.conn), environment_id: f.env || null };
           if (sched && cronOf(sched) !== f.cron0) u.cron_expression = cronOf(sched);
           else if (!sched && !once && (f.cron0 || f.once0)) u.cron_expression = null;
           r = await call('/schedules', { method: 'POST', body: JSON.stringify({ trigger: id, update: u }) });
