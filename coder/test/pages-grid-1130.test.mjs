@@ -83,7 +83,7 @@ test("browser: the grid, the previews, the ⋯ menu's actions and a card click",
     assert.match(metas[3], /^Can view · From bo@test.dev · Updated /);
     // Each preview is the page's own link, sandboxed, lazy and not clickable.
     const frames = await page.$$eval(".cd-pgc-frame", (l) => l.map((f) => [f.getAttribute("src"), f.getAttribute("sandbox"), f.getAttribute("loading"), getComputedStyle(f).pointerEvents]));
-    assert.deepEqual(frames, [[L("b"), "allow-scripts", "lazy", "none"], [L("c"), "allow-scripts", "lazy", "none"], [L("a"), "allow-scripts", "lazy", "none"], [L("d"), "allow-scripts", "lazy", "none"]]);
+    assert.deepEqual(frames, [[L("b"), null, "lazy", "none"], [L("c"), null, "lazy", "none"], [L("a"), null, "lazy", "none"], [L("d"), null, "lazy", "none"]]); // 2026-12-01: no outer sandbox, like Claude Code (the page link sandboxes its own content)
     // The menu is hidden until ⋯ is pressed.
     assert.equal(await page.isVisible('[data-pg-del="pcanias00001"]'), false);
     await page.waitForTimeout(800);
