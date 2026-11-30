@@ -11,7 +11,8 @@
  * here for Coder's chats), from its own short-lived signed address, sandboxed as Gloopy's pages are; a public link opens it
  * for anyone while it is marked public.
  */
-import { artifactFilesOp, nextManifest, saveVersion, dropFiles, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
+import { readPause, setPagePause, setAllPause } from "./coder-page-pause.mjs";
+import { artifactFilesOp, nextManifest, saveVersion, dropFiles, servedWithFiles, filesAddress, readFile } from "./coder-artifact-files.mjs";
 import { readShare, roleOf, roleAtLeast, sharedRows, watchPage, noticeWatchers, dropShare, nameOf } from "./coder-artifact-share.mjs";
 import { dropComments, readThreads } from "./coder-artifact-comments.mjs";
 // (Open comment threads, for the page card and the /pages list: pages round 2.)
@@ -123,6 +124,16 @@ const contentCsp = (csp) => String(csp).replace(/^sandbox [^;]*/, CONTENT_SANDBO
 const linkPass = (env, uid, id, until, ns) => pagePass(env, uid, (ns === "gloopy" ? "link:gloopy:" : "link:") + id, until, ARTIFACTS_NS);
 
 /**
+ * THE SHARED VERSION (2026-12-01; Claude Code's artifacts page: the Share menu has "the Always share latest version toggle, a
+ * version picker reading Sharing version 2"; "People you share with are viewers by default: they see each version you
+ * publish"). A page whose owner turned "Always share latest version" off keeps `shareVersion`: viewers, commenters and the
+ * public link see that version; the owner and editors see the newest. Single-file pages only (a page with files beside it
+ * always shares its newest version). -> the version shared, or 0 for the newest.
+ */
+export const sharedVersionOf = (p) => { const n = Number(p && p.shareVersion); return Number.isInteger(n) && n >= 1 && n < (Number(p.version) || 1) ? n : 0; };
+const latestPass = (env, uid, id, until) => pagePass(env, uid, "link-latest:" + id, until, ARTIFACTS_NS);
+
+/**
  * WHAT /page/<link> SHOWS (GET /api/coder/page-link/<link>, asked by the wrapper page with the sign-in when it has one): a
  * public page for anyone; a private one only for its owner, signed in and in CODER_USERS (`who`: -> that user, or null). The
  * content's address: /page/<link>/content, with a 10-minute pass for a private page. Anything else: the same plain 404.
@@ -140,6 +151,14 @@ export async function pageLinkInfo(env, bucket, link, who, now = Date.now()) {
   const role = user ? await roleOf(bucket, f.uid, f.page.id, user.id) : "";
   const caps = f.page.capabilities && typeof f.page.capabilities === "object" ? f.page.capabilities : {};
   const live = { role, ...(f.ns === "gloopy" ? { gloopy: true } : {}), viewer: user ? { signedIn: true, name: nameOf(user.email), initial: nameOf(user.email).slice(0, 1).toUpperCase() } : { signedIn: false, name: "Guest", initial: "?" }, caps: servedCaps(caps), device: deviceFeatures(caps), deviceKinds: (caps.device && caps.device.use) || [], version: Number(f.page.version) || 1, ...(caps.mcp ? { mcp: caps.mcp.servers.map((x) => ({ server: x.server, tools: x.tools })) } : {}) };
+  // (The shared version: the owner and editors get a pass for the newest; everyone else gets the version shared.)
+  const sv = f.ns !== "gloopy" && !withFiles ? sharedVersionOf(f.page) : 0;
+  if (sv) live.sharedVersion = sv;
+  if (sv && roleAtLeast(role, "editor")) {
+    const until = now + PAGE_PASS_MS, t = await latestPass(env, f.uid, f.page.id, until);
+    if (!t) return json({ error: "Pages cannot be opened yet: Coder's key is not set." }, 503);
+    return json({ ...facts, ...live, public: f.page.public === true, content: base + "?l=1&e=" + until + "&t=" + t });
+  }
   if (f.page.public === true) return json({ ...facts, ...live, public: true, content: withFiles ? await filesAddress(env, f.uid, f.page.id, { pub: true }) : base });
   if (!role) return nope;
   if (withFiles) return json({ ...facts, ...live, public: false, content: await filesAddress(env, f.uid, f.page.id, { now }) });
@@ -157,10 +176,13 @@ export async function servePageContent(env, bucket, link, url, now = Date.now())
   const nope = () => new Response(NOT_THERE, { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "content-security-policy": CONTENT_SANDBOX + "; default-src 'none'", "x-content-type-options": "nosniff" } });
   const f = await findLink(bucket, link, { gloopy: true });
   if (!f) return nope();
-  if (f.page.public !== true) {
+  // (The newest version, when another is shared: only with the owner's or an editor's latest pass, l=1.)
+  const sv = f.ns !== "gloopy" ? sharedVersionOf(f.page) : 0;
+  const latest = !!sv && url.searchParams.get("l") === "1";
+  if (f.page.public !== true || latest) {
     const until = Number(url.searchParams.get("e")), given = String(url.searchParams.get("t") || "");
     if (!Number.isFinite(until) || until < now || until > now + PAGE_PASS_MS + 60_000 || !given) return nope();
-    const want = await linkPass(env, f.uid, f.page.id, until, f.ns);
+    const want = latest ? await latestPass(env, f.uid, f.page.id, until) : await linkPass(env, f.uid, f.page.id, until, f.ns);
     if (!want || want.length !== given.length) return nope();
     let diff = 0;
     for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ given.charCodeAt(i);
@@ -170,7 +192,9 @@ export async function servePageContent(env, bucket, link, url, now = Date.now())
   if (!o) return nope();
   // (A Gloopy page: its HTML as it is, under Gloopy's own rules, PAGE_CSP, whose sandbox has no allow-same-origin either.)
   if (f.ns === "gloopy") return new Response(await o.text(), { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": PAGE_CSP, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store" } });
-  const page = await withCapabilities(env, bucket, f.uid, f.page.id, await o.text());
+  let source = await o.text();
+  if (sv && !latest) { const got = await readFile(bucket, f.uid, f.page, "index.html", sv); if (got.error) return nope(); source = new TextDecoder().decode(got.bytes); }
+  const page = await withCapabilities(env, bucket, f.uid, f.page.id, source);
   // (Commenting on one element, group B: the picker goes in every page opened here.)
   page.html = /<head[^>]*>/i.test(page.html) ? page.html.replace(/<head[^>]*>/i, (m) => m + PICKER_SCRIPT) : PICKER_SCRIPT + page.html;
   return new Response(page.html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": contentCsp(page.csp || ARTIFACT_CSP), "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store", ...(page.policy ? { "permissions-policy": page.policy } : {}) } });
@@ -245,8 +269,8 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (op === "db") {
     if (!found) return { error: "error: no artifact has the url " + id.slice(0, 20) + " (action list gives the owner's artifacts)" };
     if (!(found.capabilities && found.capabilities.db)) return { error: "error: the artifact “" + found.title + "” has no database: publish it with capabilities { db: {} } first" };
-    const r = await dbChange(bucket, uid, id, { op: body.dbOp, collection: body.collection, doc: body.doc, data: body.data, query: body.query, writes: body.writes, field: body.field, old_str: body.old_str, new_str: body.new_str, replace_all: body.replace_all });
-    return r.ok ? { ...r, text: JSON.stringify(r.docs ? { docs: r.docs, ...(r.next_cursor ? { next_cursor: r.next_cursor } : {}) } : r.doc !== undefined ? { doc: r.doc } : r.written ? { ok: true, written: r.written } : { ok: true }) } : { error: "error: " + r.error };
+    const r = await dbChange(bucket, uid, id, { op: body.dbOp, collection: body.collection, doc: body.doc, data: body.data, query: body.query, writes: body.writes, field: body.field, old_str: body.old_str, new_str: body.new_str, replace_all: body.replace_all, if_version: body.if_version, pinned: true });
+    return r.ok ? { ...r, text: JSON.stringify(r.docs ? { docs: r.docs, ...(r.next_cursor ? { next_cursor: r.next_cursor } : {}) } : r.doc !== undefined ? { doc: r.doc, ...(r.version ? { version: r.version } : {}) } : r.written ? { ok: true, written: r.written } : { ok: true, ...(r.version ? { version: r.version } : {}) }) } : { error: "error: " + r.error };
   }
   if (op === "get" || op === "read" || op === "delete") {
     if (!found) return { error: "error: no artifact has the url " + id.slice(0, 20) + " (action list gives the owner's artifacts)" };
@@ -356,7 +380,9 @@ async function pagesWithLinks(env, bucket, uid) {
 }
 export async function artifactPages(request, env, bucket, uid) {
   // (And the pages other people shared with this account, group B 2026-11-30.)
-  if (request.method === "GET") return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid), shared: await sharedRows(bucket, uid, (o) => rawList(bucket, o), (l) => pageLinkUrl(env, l)), types: typeRows() });
+  // (Pause replies, 2026-12-01: src/coder-page-pause.mjs. Each page row says repliesPaused; pausedAll for the list's header.)
+  const withPause = async (pages) => { const v = await readPause(bucket, uid); return { pages: pages.map((p) => (v.pages[p.id] ? { ...p, repliesPaused: true } : p)), pausedAll: v.all > 0 }; };
+  if (request.method === "GET") return json({ ok: true, ...(await withPause(await pagesWithLinks(env, bucket, uid))), shared: await sharedRows(bucket, uid, (o) => rawList(bucket, o), (l) => pageLinkUrl(env, l)), types: typeRows() });
   if (request.method !== "POST") return json({ error: "No artifacts " + request.method }, 400);
   let body = {}; try { body = await request.json(); } catch { body = {}; }
   const all = await rawList(bucket, uid);
@@ -374,6 +400,15 @@ export async function artifactPages(request, env, bucket, uid) {
     if (!one) return json({ error: "That page is not there any more." }, 404);
     if (await ensureLink(bucket, uid, one)) await putList(bucket, uid, all);
     return json({ ok: true, link: pageLinkUrl(env, one.link), title: one.title });
+  }
+  if (typeof body.pauseReplies === "string") {
+    if (!pick("pauseReplies")) return json({ error: "That page is not there any more." }, 404);
+    await setPagePause(bucket, uid, body.pauseReplies, body.on !== false);
+    return json({ ok: true, ...(await withPause(await pagesWithLinks(env, bucket, uid))) });
+  }
+  if (typeof body.pauseAll === "boolean") {
+    await setAllPause(bucket, uid, body.pauseAll);
+    return json({ ok: true, ...(await withPause(await pagesWithLinks(env, bucket, uid))) });
   }
   if (typeof body.share === "string") {
     const one = pick("share");
@@ -412,5 +447,5 @@ export async function artifactPages(request, env, bucket, uid) {
     if (!r || r.error) return json({ error: String((r && r.error) || "That could not be done.").replace(/^error: /, "") }, 400);
     return json(op === "versions" ? r : { ...r, pages: await pagesWithLinks(env, bucket, uid) });
   }
-  return json({ error: "Give open, link, share, create or remove." }, 400);
+  return json({ error: "Give open, link, share, create, remove, pauseReplies or pauseAll." }, 400);
 }

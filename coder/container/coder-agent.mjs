@@ -8994,7 +8994,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         c.keepHead = CONNECTOR_DATA;
         reply(CONNECTOR_DATA + told);
       } else if (c.name === ARTIFACT_COMMENTS) {
-        await artifactCommentsCall(c, { emit, reply, deps, github, scrub });
+        const o = await artifactCommentsCall(c, { emit, reply, deps, github, scrub, canAsk, askOwner, noOneHooks, answerOutcome, saidReply });
+        if (o && o.end === "stop") return stopNow(reply);
       } else if (c.name === ARTIFACT_DATA) {
         const o = await artifactDataCall(c, { emit, reply, deps, github, scrub, ownRules, wholeRule, canAsk, askOwner, noOneHooks, answerOutcome, saidReply });
         if (o && o.end === "stop") return stopNow(reply);

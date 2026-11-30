@@ -250,13 +250,31 @@ const dbAnswer = (body, status = 200) => new Response(JSON.stringify(body), { st
 export async function readDb(bucket, uid, id) { const v = await getJson(bucket, dbKey(uid, id), {}); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
 export async function dropDb(bucket, uid, id) { if (typeof bucket.delete === "function") await bucket.delete(dbKey(uid, id)); }
 /** One change to a page's database (the page's or Coder's): op get | list | set | update | delete. → { ok, ... } | { error }. */
-export async function dbChange(bucket, uid, id, { op, collection, doc, data, query, writes, field, old_str, new_str, replace_all }) {
+// (Version pins, 2026-12-01; Claude Code's ArtifactData: "Pin every write to a document you have read: pass the `version` you
+// last saw ... as `if_version`"; "if someone has edited the document since, a pinned write fails, writes nothing and names the
+// current version"; "A write to a document that already exists is refused without it; omit it only when creating a document".
+// Each document's version is kept beside the collections, under "#v" (not a collection name), "<collection>/<doc>" -> n. A
+// document from before versions is at version 1. `pinned`: Coder's page_data tool (the page's own window.claude.db is not pinned).)
+export const VER_KEY = "#v";
+const verOf = (all, c, d) => { const v = all[VER_KEY] && Number(all[VER_KEY][c + "/" + d]); return v > 0 ? v : all[c] && Object.prototype.hasOwnProperty.call(all[c], d) ? 1 : 0; };
+const bump = (all, c, d, before) => { const n = before + 1; all[VER_KEY] = { ...(all[VER_KEY] || {}), [c + "/" + d]: n }; return n; };
+export function pinProblem(all, c, d, ifVersion, pinned) {
+  const cur = verOf(all, c, d);
+  if (ifVersion !== undefined && ifVersion !== null) {
+    if (!Number.isInteger(ifVersion) || ifVersion < 1) return "if_version is a document's version: a whole number from 1";
+    if (cur !== ifVersion) return (cur ? c + "/" + d + " is now at version " + cur : c + "/" + d + " no longer exists") + " (you pinned version " + ifVersion + "): someone changed it since you read it. Nothing was written: read it again and redo the write";
+    return "";
+  }
+  if (pinned && cur) return c + "/" + d + " already exists (version " + cur + "): pass the version you last read as if_version. Nothing was written";
+  return "";
+}
+export async function dbChange(bucket, uid, id, { op, collection, doc, data, query, writes, field, old_str, new_str, replace_all, if_version, pinned }) {
   // (query and batch, 2026-11-30: src/coder-artifact-db.mjs. A batch applies all its writes or none, in one save.)
   if (op === "batch") {
     const bad = batchProblem(writes);
     if (bad) return { error: bad };
     const mem = { all: await readDb(bucket, uid, id) };
-    for (const [i, w] of writes.entries()) { const r = await dbChange(null, uid, id, { ...w, mem }); if (r.error) return { error: "write " + (i + 1) + ": " + r.error + " (nothing was written)" }; }
+    for (const [i, w] of writes.entries()) { const r = await dbChange(null, uid, id, { ...w, ...(pinned ? { pinned: true } : {}), mem }); if (r.error) return { error: "write " + (i + 1) + ": " + r.error + " (nothing was written)" }; }
     await bucket.put(dbKey(uid, id), JSON.stringify(mem.all), { httpMetadata: { contentType: "application/json" } });
     return { ok: true, written: writes.length };
   }
@@ -266,12 +284,14 @@ export async function dbChange(bucket, uid, id, { op, collection, doc, data, que
   const all = await readDb(bucket, uid, id);
   const col = all[collection] && typeof all[collection] === "object" ? all[collection] : {};
   // (Paged only when the caller asks with a query { limit, cursor }: the page's own window.claude.db list keeps every document.)
-  if (op === "list" && !(query && typeof query === "object" && (query.limit !== undefined || query.cursor !== undefined))) return { ok: true, docs: Object.entries(col).map(([k, v]) => ({ id: k, data: v })) };
-  if (op === "list") { const bad = queryProblem({ limit: query.limit, cursor: query.cursor }); return bad ? { error: bad } : { ok: true, ...pageOf(col, { limit: query.limit, cursor: query.cursor }) }; }
-  if (op === "query") { const bad = queryProblem(query); return bad ? { error: bad } : { ok: true, ...pageOf(col, query || {}) }; }
+  const withVer = (r) => (r.docs ? { ...r, docs: r.docs.map((d) => ({ ...d, version: verOf(all, collection, d.id) })) } : r);
+  if (op === "list" && !(query && typeof query === "object" && (query.limit !== undefined || query.cursor !== undefined))) return { ok: true, docs: Object.entries(col).map(([k, v]) => ({ id: k, data: v, version: verOf(all, collection, k) })) };
+  if (op === "list") { const bad = queryProblem({ limit: query.limit, cursor: query.cursor }); return bad ? { error: bad } : withVer({ ok: true, ...pageOf(col, { limit: query.limit, cursor: query.cursor }) }); }
+  if (op === "query") { const bad = queryProblem(query); return bad ? { error: bad } : withVer({ ok: true, ...pageOf(col, query || {}) }); }
   if (!DB_NAME.test(String(doc || ""))) return { error: "doc: 1 to 64 letters, digits, _, . or -" };
-  if (op === "get") return { ok: true, doc: Object.prototype.hasOwnProperty.call(col, doc) ? col[doc] : null };
-  if (op === "delete") { delete col[doc]; all[collection] = col; await bucket.put(dbKey(uid, id), JSON.stringify(all), { httpMetadata: { contentType: "application/json" } }); return { ok: true }; }
+  if (op === "get") return { ok: true, doc: Object.prototype.hasOwnProperty.call(col, doc) ? col[doc] : null, ...(Object.prototype.hasOwnProperty.call(col, doc) ? { version: verOf(all, collection, doc) } : {}) };
+  if (["set", "update", "delete", "str_replace"].includes(op)) { const bad = pinProblem(all, collection, doc, if_version, pinned); if (bad) return { error: bad, version: verOf(all, collection, doc) }; }
+  if (op === "delete") { delete col[doc]; all[collection] = col; if (all[VER_KEY]) { const v = { ...all[VER_KEY] }; delete v[collection + "/" + doc]; all[VER_KEY] = v; } await bucket.put(dbKey(uid, id), JSON.stringify(all), { httpMetadata: { contentType: "application/json" } }); return { ok: true }; }
   // (Round 3, 2026-11-30; Claude Code's ArtifactData: "str_replace changes text inside one string field in place ... old_str must
   // occur exactly once in the field, or nothing is written — or pass replace_all: true"; "To remove a field, write it as
   // {"__delete__": true} in an update ...; set rejects that value". Coder removes top-level fields this way.)
@@ -293,12 +313,14 @@ export async function dbChange(bucket, uid, id, { op, collection, doc, data, que
   let one = op === "update" && col[doc] && typeof col[doc] === "object" ? { ...col[doc], ...data } : { ...data };
   if (op === "update") one = Object.fromEntries(Object.entries(one).filter(([, v]) => !isDel(v)));
   if (enc.encode(JSON.stringify(one)).length > DB_DOC_MAX) return { error: "a document is at most " + DB_DOC_MAX / 1024 + " KB" };
+  const before = verOf(all, collection, doc);
   col[doc] = one; all[collection] = col;
-  if (Object.values(all).reduce((n, c) => n + Object.keys(c || {}).length, 0) > DB_DOCS_MAX) return { error: "the page's database holds at most " + DB_DOCS_MAX + " documents" };
+  const version = bump(all, collection, doc, before);
+  if (Object.entries(all).filter(([k]) => k !== VER_KEY).map(([, c]) => c).reduce((n, c) => n + Object.keys(c || {}).length, 0) > DB_DOCS_MAX) return { error: "the page's database holds at most " + DB_DOCS_MAX + " documents" };
   const text = JSON.stringify(all);
   if (enc.encode(text).length > DB_BYTES_MAX) return { error: "the page's database holds at most 1 MB" };
   await bucket.put(dbKey(uid, id), text, { httpMetadata: { contentType: "application/json" } });
-  return { ok: true };
+  return { ok: true, version };
 }
 /** THE PAGE'S CALLS (no sign-in: the signed address, while the artifact declares db). */
 export async function serveArtifactDb(request, env, bucket, uid, id, url) {

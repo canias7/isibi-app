@@ -12,6 +12,7 @@
  * hour. You see `Comments are waiting on Artifact: <name>` once").
  */
 import { noticeWatchers, nameOf } from "./coder-artifact-share.mjs";
+import { repliesPaused } from "./coder-page-pause.mjs";
 
 export const THREADS_MAX = 200, REPLIES_MAX = 100, COMMENT_MAX = 4000, AUTO_MAX = 60, AUTO_WINDOW_MS = 60 * 60 * 1000;
 export const THREAD_ID = /^c[a-z0-9]{8}$/;
@@ -100,6 +101,14 @@ export async function sendToCoder(bucket, owner, page, link, threadId, sender, c
   const t = (await readThreads(bucket, owner, page.id)).find((x) => x.id === threadId);
   if (!t) return { error: "That comment is not there any more." };
   if (!page.coderChat && !page.chat) return { error: "This page has no chat to send to: publish it from a chat first." };
+  // (Paused, 2026-12-01: src/coder-page-pause.mjs. The thread is marked sent, so Coder can answer it when asked; no turn starts.)
+  if (await repliesPaused(bucket, owner, page.id)) {
+    const threads = await readThreads(bucket, owner, page.id);
+    const same = threads.find((x) => x.id === threadId);
+    if (same) { same.sent = now; await save(bucket, owner, page.id, threads); }
+    await noticeWatchers(bucket, owner, page.id, WAITING + "“" + page.title + "”: Coder's replies on it are paused. Resume them from the page's ⋯ menu in Pages.", null, now, false);
+    return { ok: true, waiting: true };
+  }
   if (!(await takeAuto(bucket, owner, now, page.id, page.title))) return { error: "Coder has had " + AUTO_MAX + " comments on this page in the last hour. Try again later.", status: 429 };
   const at = String(page.coderChat || page.chat);
   const r = await coderAs(at, { text: commentTurnText(page, link, t, sender) });
