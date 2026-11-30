@@ -18,6 +18,7 @@ import { dropComments, readThreads } from "./coder-artifact-comments.mjs";
 // (Open comment threads, for the page card and the /pages list: pages round 2.)
 const openComments = async (bucket, uid, id) => (await readThreads(bucket, uid, id).catch(() => [])).filter((t) => !t.resolved).length;
 import { servedCaps, deviceFeatures, PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
+import { readConnectors } from "./coder-mcp.mjs";
 import { PAGE_CSP, readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, PAGES_MAX, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, dbChange, dropDb } from "./gloopy-pages.mjs";
 
 // (Page types, 2026-11-30: src/coder-page-types/; quickstart, type_url, scope "types" and the type filter.)
@@ -307,6 +308,10 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (size > ARTIFACT_MAX) return { error: "error: the page is " + (size / 1048576).toFixed(1) + " MiB; an artifact is at most 16 MiB (big embedded images are the usual cause). Nothing was published." };
   const capsBad = capabilitiesProblem(body.capabilities);
   if (capsBad) return { error: capsBad };
+  // (Pages recheck 2, 2026-12-01; Claude Code changelog: "Fixed artifact publish accepting connector tool names the connector
+  // doesn't expose; the publish is now refused when none of the declared tools exist, and warned when only some don't".)
+  const toolWarn = await mcpToolsProblem(bucket, uid, body.capabilities);
+  if (toolWarn.error) return { error: toolWarn.error };
   if (body.contract !== undefined && body.contract !== "latest" && body.contract !== ARTIFACT_RUNTIME) return { error: "error: contract " + String(body.contract).slice(0, 20) + " is not a runtime version Coder has (it has " + ARTIFACT_RUNTIME + "; 'latest' is that one). Nothing was published." };
   if (id && !found) return { error: "error: no artifact has the url " + id.slice(0, 20) + "; leave url out to publish a new one" };
   if (found && body.force !== true) {
@@ -343,6 +348,9 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (body.contract !== undefined) p.contract = ARTIFACT_RUNTIME;
   if (!p.contract) p.contract = ARTIFACT_RUNTIME;
   const warnings = size > 4 * 1024 * 1024 ? ["The page is " + (size / 1048576).toFixed(1) + " MiB: big pages open slowly on phones; embedded images are the usual cause."] : [];
+  // (Claude Code changelog: publish results "warn when the page contains a NUL byte".)
+  if (html.includes("\u0000")) warnings.push("The page contains a NUL byte (character 0) at character " + html.indexOf("\u0000") + ": browsers may show it as a stray mark or cut text there; remove it from the file.");
+  warnings.push(...toolWarn.warnings);
   const label = words(body.label, 60);
   if (body.pin === true) p.pinned = true;
   await saveVersion(bucket, uid, newId, p.version, made, { at: new Date(now).toISOString(), label });
@@ -357,7 +365,9 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   const text = (found ? "Updated" : "Published") + " the artifact “" + title + "” (url " + newId + ", version " + p.version + (label ? ", “" + label + "”" : "") + "). It is private to the owner, who opens it from its card in the chat." + (link ? " Public link (anyone with it can open the page): " + link : p.public ? " It is marked public, but its link could not be made: Coder's key is not set." : "");
   const fileList = Object.keys(made.manifest.files);
   const typedText = typed ? " It is made from the " + typed.type + " type (" + typeUrl(typed.type) + ")" + (typed.designSystem ? ", with the design system " + typed.designSystem : "") + ": change it by publishing its data file (.json) with this url." : "";
-  return { ok: true, text: text + typedText + (fileList.length > 1 ? " Its files (" + fileList.length + "): " + fileList.slice(0, 40).join(", ") + (fileList.length > 40 ? ", …" : "") + "." : "") + (body.pin === true ? " Pinned." : ""), files: fileList.length, ...(p.pinned ? { pinned: true } : {}), id: newId, url: newId, path: newId, title, version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: watched, watched, comments: await openComments(bucket, uid, newId), public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
+  // (Claude Code changelog: publish results "name the tab icon sent".)
+  const iconText = typeof body.icon === "string" && words(body.icon, 40) ? " Tab icon: " + words(body.icon, 40) + "." : "";
+  return { ok: true, text: text + iconText + typedText + (fileList.length > 1 ? " Its files (" + fileList.length + "): " + fileList.slice(0, 40).join(", ") + (fileList.length > 40 ? ", …" : "") + "." : "") + (body.pin === true ? " Pinned." : ""), files: fileList.length, ...(p.pinned ? { pinned: true } : {}), id: newId, url: newId, path: newId, title, version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: watched, watched, comments: await openComments(bucket, uid, newId), public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
 }
 
 /**
@@ -448,4 +458,28 @@ export async function artifactPages(request, env, bucket, uid) {
     return json(op === "versions" ? r : { ...r, pages: await pagesWithLinks(env, bucket, uid) });
   }
   return json({ error: "Give open, link, share, create, remove, pauseReplies or pauseAll." }, 400);
+}
+
+/**
+ * A page's mcp capability checked against the tools the owner's connectors list (Claude Code changelog: "the publish is now
+ * refused when none of the declared tools exist, and warned when only some don't"). A connector not connected, or with no
+ * tool list yet, is not checked here (the page says so when it calls it). → { error } | { warnings: [...] }.
+ */
+export async function mcpToolsProblem(bucket, uid, caps) {
+  const servers = caps && caps.mcp && Array.isArray(caps.mcp.servers) ? caps.mcp.servers : [];
+  if (!servers.length) return { warnings: [] };
+  const conns = await readConnectors(bucket, uid).catch(() => []);
+  const missing = [];
+  let declared = 0, checked = 0;
+  for (const s of servers) {
+    const c = (conns || []).find((x) => x && String(x.name || "").toLowerCase() === String(s.server).toLowerCase() && !x.disabled);
+    declared += s.tools.length;
+    if (!c || !Array.isArray(c.tools) || !c.tools.length) continue;
+    checked += s.tools.length;
+    const names = new Set(c.tools.map((t) => t && t.name));
+    for (const t of s.tools) if (!names.has(t)) missing.push(s.server + "/" + t);
+  }
+  if (!missing.length) return { warnings: [] };
+  if (checked === declared && missing.length === declared) return { error: "error: none of the connector tools this page declares exist (" + missing.slice(0, 10).join(", ") + "): check the names against the connector's tool list. Nothing was published." };
+  return { warnings: ["Some connector tools this page declares don't exist, and calls to them will fail: " + missing.slice(0, 10).join(", ") + (missing.length > 10 ? ", …" : "") + "."] };
 }
