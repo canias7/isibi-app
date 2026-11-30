@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Pages open by their link, not beside the chat
+
+The owner: "didn't we say the pages were going to open in a browser with a link?" The "Open beside" button from pages round 2 is gone. A page card's Open opens the page's own gofarther.dev/page link in a new tab, as decided before.
+
 ## 2026-11-30: Open question, saved for later: page comments
 
 Not decided yet (owner: "note that for later"). When someone leaves a comment on a page, should Coder:

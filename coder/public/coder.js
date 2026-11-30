@@ -3921,7 +3921,8 @@
         // beside, which shows the page in a panel next to the chat; Open still opens it in a new tab.)
         const facts = e.artifact ? [Number(e.version) > 0 ? 'Version ' + Number(e.version) : '', Number(e.comments) > 0 ? Number(e.comments) + ' comment' + (Number(e.comments) === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') : '';
         const thumb = own && !later ? '<span class="cd-pagecard-thumb" aria-hidden="true"><iframe src="' + esc(own) + '" tabindex="-1" loading="lazy" sandbox="allow-scripts" title=""></iframe></span>' : '';
-        const beside = own && !later ? '<button type="button" class="cd-card-no cd-pagecard-open" data-page-beside="' + esc(own) + '" data-page-title="' + esc(e.title || kind) + '">Open beside</button>' : '';
+        // (No Open beside: the owner, 2026-11-30, "the pages were going to open in a browser with a link". Open opens the page's own link in a new tab.)
+        const beside = '';
         out.push('<div class="cd-pagecard">' + (thumb || '<span class="cd-pagecard-ic">' + ICON.page + '</span>') + '<span class="cd-pagecard-txt"><b>' + esc(e.title || kind) + '</b><span>' + esc(sub) + '</span>' + (facts ? '<span class="cd-pagecard-facts">' + esc(facts) + '</span>' : '') + '</span>' + pubLink + beside + btns + '</div>');
       }
       else if (e.type === 'quickstart') {

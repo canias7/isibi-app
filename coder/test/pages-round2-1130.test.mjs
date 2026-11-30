@@ -189,7 +189,7 @@ test("R2-8 the capability card lists each declared capability with a one-line me
 });
 test("R2-9 the page: no new sidebar item; the cards and the Versions tools are in the chat and the existing /pages page", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  for (const s of ["data-page-beside", "cd-pagecard-thumb", "cd-pagecard-facts", "cd-qscard", "cd-noticecard", "cd-perm-caps", "data-pg-view", "data-pg-cmp", "cd-list-diff", "cd-list-cmt", "function lineDiff"]) assert.ok(js.includes(s), s);
+  for (const s of ["cd-pagecard-thumb", "cd-pagecard-facts", "cd-qscard", "cd-noticecard", "cd-perm-caps", "data-pg-view", "data-pg-cmp", "cd-list-diff", "cd-list-cmt", "function lineDiff"]) assert.ok(js.includes(s), s);
   assert.doesNotMatch(js.slice(js.indexOf("function besideOpen"), js.indexOf("function besideClose") + 400), /Claude|Anthropic/);
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   const mine = css.slice(css.indexOf("/* PAGES ROUND 2"));
@@ -252,7 +252,7 @@ test("R2-B1 in Chromium: the page card (version, comments, preview, Open beside)
     await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
     await page.waitForSelector('.gf-item[data-chat="c1"]', { timeout: 15000 });
     await page.click('.gf-item[data-chat="c1"]');
-    await page.waitForSelector(".cd-pagecard [data-page-beside]", { timeout: 15000 });
+    await page.waitForSelector(".cd-pagecard .cd-pagecard-facts", { timeout: 15000 });
     assert.equal(await page.textContent(".cd-pagecard-facts"), "Version 3 · 2 comments");
     assert.equal(await page.getAttribute(".cd-pagecard-thumb iframe", "src"), LINK);
     assert.match(await page.textContent(".cd-qscard"), /Types that may fit: Dashboard, Sheet, Whiteboard/);
@@ -261,14 +261,8 @@ test("R2-B1 in Chromium: the page card (version, comments, preview, Open beside)
     assert.equal(await page.textContent(".cd-noticecard-row:nth-child(1) a"), "Pages");
     await page.waitForTimeout(400);
     await shoot(page, "chat-cards");
-    await page.click(".cd-pagecard [data-page-beside]");
-    await page.waitForSelector("#cdBeside iframe.cd-beside-frame");
-    assert.equal(await page.getAttribute("#cdBeside iframe", "src"), LINK);
-    assert.equal(await page.getAttribute("#cdBeside a", "target"), "_blank");
-    await page.waitForTimeout(400);
-    await shoot(page, "open-beside");
-    await page.keyboard.press("Escape");
-    assert.equal(await page.$("#cdBeside"), null);
+    // (No Open beside: the owner wants pages opened by their own link in a new tab.)
+    assert.equal(await page.$(".cd-pagecard [data-page-beside]"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
