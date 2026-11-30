@@ -192,7 +192,7 @@ test("browser: the Schedule page draws the approved design from the backend's da
     const side = await page.$$eval(".cd-sc-side .cd-sc-sec", (l) => l.map((x) => x.innerText.replace(/\s+/g, " ").trim()));
     assert.match(side[0], /^Instructions Review every open pull request/);
     assert.equal(side[1], "Repeats Runs every weekday at 09:00 (America/New_York)");
-    assert.equal(side[2], "Runs with canias7/isibi-app Supabase Default · low effort");
+    assert.equal(side[2], "Runs with canias7/isibi-app Supabase Default · Default · low effort");
     assert.match(side[3], /^Details Created by ana · /);
     for (const gone of [".cd-sc-stats", "#cdSceName", "#cdScRepo", "#cdScPrompt", "[data-sc-save]"]) assert.equal(await page.$(gone), null, gone);
     if (SHOT) await page.screenshot({ path: SHOT });
@@ -249,7 +249,7 @@ test("browser: the Schedule page draws the approved design from the backend's da
     await page.fill(".cd-sc-form [data-sc-ttime]", "08:30");
     await page.click("[data-sc-fgo]");
     await page.waitForFunction(() => !document.querySelector(".cd-sc-form") && /Review the PRs\./.test(document.querySelector(".cd-sc-side").textContent));
-    assert.deepEqual(posts.at(-1).body, { trigger: "trig_aaaaaaaaaaaa", update: { name: "Review open PRs", prompt: "Review the PRs.", repo: "canias7/isibi-app", effort: "low", connectors: ["Supabase"], environment_id: null, cron_expression: "30 8 * * *" } });
+    assert.deepEqual(posts.at(-1).body, { trigger: "trig_aaaaaaaaaaaa", update: { name: "Review open PRs", prompt: "Review the PRs.", repo: "canias7/isibi-app", model: null, effort: "low", connectors: ["Supabase"], environment_id: null, cron_expression: "30 8 * * *" } });
     // Edit the GitHub task: drop its kept GitHub trigger, add a webhook, Save: the hook is removed and a web address added.
     await page.click(".cd-sc-card:nth-of-type(2)");
     await page.click("[data-sc-edit]");

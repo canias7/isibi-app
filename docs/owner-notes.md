@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Schedule: model picker
+
+The New / Edit scheduled task form now has a **model picker** next to effort, in the grey strip under Instructions:
+"Default · Grok 4.7 ⌄ · Default · low effort ⌄". Today there is one model; when more come, they show up here by
+themselves (it uses the same list as the chat's model picker, nothing typed in twice).
+
+- Each scheduled task keeps its model (none = Default). A model that isn't on the list is refused.
+- Each run starts its chat with the task's model and effort.
+- A task's page shows "Runs with: <environment> · <model> · <effort>".
+- Coder's own schedule tool can set `model` too.
+
+Tests: `coder/test/schedule-model-1201.test.mjs`. Screenshot: `docs/screens/schedule-model-1201.png`. Not deployed or tried live yet.
 ## 2026-12-01: Browser recheck 2
 
 Checked Coder's browser again against Claude Code's Chrome page and the whole changelog. Three small things fixed (nothing changes on the page):

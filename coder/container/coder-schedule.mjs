@@ -21,6 +21,7 @@
 // across the account for Run now and for API fires). Every run is at effort Low.
 
 import { localParts, zoned } from "./gloopy-schedule.mjs";
+import { CODER_MODELS } from "./coder-model.mjs";
 
 export { localParts };
 export const CRON_DEFAULTS = Object.freeze({ max: 50, minMinutes: 1, runsPerHour: 100, runNowPerHour: 30, accountRunNowPerHour: 100, triggerMinHours: 1, triggerMax: 10, effort: "low" });
@@ -236,6 +237,16 @@ export function onceAt(b, now = Date.now(), tz = "UTC") {
   // (Seconds are dropped: the scheduler looks once a minute.)
   return Math.floor(t / MIN) * MIN;
 }
+/** A scheduled task's model: the asked one checked against the chat's list (throws on one not on it), else the kept one if still listed; "" is Default. */
+export function modelOf(asked, kept) {
+  const listed = (m) => CODER_MODELS.some((x) => x.id === m);
+  if (asked === undefined) return typeof kept === "string" && listed(kept) ? kept : "";
+  if (asked === null) return "";
+  const m = String(asked).trim();
+  if (!m || m.toLowerCase() === "default") return "";
+  if (!listed(m)) throw new Error("body.model: one of " + CODER_MODELS.map((x) => x.id).join(", ") + " (or null for Default)");
+  return m;
+}
 /**
  * A cloud scheduled task as remote_trigger create or update asks: { name, cron, once?, prompt, repo, chat?, initiation?, enabled,
  * ended?, effort, tz }, or throws. With `old`, an update. A task has a cron OR a one-shot time (run_once_at / delay_minutes):
@@ -290,6 +301,9 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
   const ini = String(b.initiation ?? o.initiation ?? "");
   if (ini && !INITIATIONS.includes(ini)) throw new Error("body.initiation: one of " + INITIATIONS.join(", "));
   const effort = String(b.effort ?? o.effort ?? limits.effort).toLowerCase();
+  // ITS MODEL (owner, 2026-12-01: a model picker beside effort, "more models are coming"): one id from the chat's own list
+  // (CODER_MODELS), or none for Default. null, "" or "default" clears it; anything else not on the list is refused.
+  const model = modelOf(b.model, o.model);
   // ENDED (ended_reason "run_once_fired"): a one-shot that ran stays off; a new time or a cron clears it.
   // (A task GitHub's disconnect turned off goes back on when turned on: routines.md, "you turn it back on after reconnecting".)
   const ended = askedCron || askedOnce || dropSched || (b.enabled === true && o.ended === "github_disconnected") ? "" : String(b.ended ?? o.ended ?? "");
@@ -298,7 +312,7 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
   const enabled = (b.enabled === undefined ? o.enabled !== false || revived : b.enabled !== false) && !ended;
   const connectors = connectorsOf(b.connectors !== undefined ? b.connectors : o.connectors);
   const envId = envOf(b.environment_id !== undefined ? b.environment_id : o.env);
-  return { ...(connectors ? { connectors } : {}), ...(envId ? { env: envId } : {}), name, prompt, cron, ...(once !== null ? { once } : {}), tz: zone, ...(noSchedule ? { noSchedule: true } : {}), repo, ...(noRepo ? { noRepo: true } : {}), ...(chat ? { chat } : {}), ...(ini ? { initiation: ini } : {}), enabled, ...(ended ? { ended } : {}), effort: EFFORTS.includes(effort) ? effort : limits.effort };
+  return { ...(connectors ? { connectors } : {}), ...(envId ? { env: envId } : {}), name, prompt, cron, ...(once !== null ? { once } : {}), tz: zone, ...(noSchedule ? { noSchedule: true } : {}), repo, ...(noRepo ? { noRepo: true } : {}), ...(chat ? { chat } : {}), ...(ini ? { initiation: ini } : {}), enabled, ...(ended ? { ended } : {}), ...(model ? { model } : {}), effort: EFFORTS.includes(effort) ? effort : limits.effort };
 }
 /**
  * A TASK'S CONNECTORS (routines.md: "All of your connected MCP connectors are included by default. Remove any the task doesn't
@@ -446,7 +460,7 @@ export const hookUrl = (base, id) => String(base || "https://gofarther.dev").rep
 const lastRun = (t) => { const r = (t.runs || []).filter((x) => x.via !== "rearm").at(-1); return r ? { status: r.result === "started" ? "SUCCEEDED" : r.result === "skipped" ? "SKIPPED" : "FAILED", fired_at: new Date(r.at).toISOString(), ...(r.chat ? { session_id: r.chat } : {}), ...(r.why ? { why: r.why } : {}) } : null; };
 /** A task's schedule in words: "once at <time>" for a one-shot, else its cron in words. */
 export const triggerWhen = (t) => (Number.isFinite(t.once) ? "once at " + iso(t.once, t.tz) : !t.cron ? "no schedule (runs on its events, its web address and Run now)" : cronWords(t.cron, t.tz));
-export const triggerView = (t, base = "") => ({ id: t.id, name: t.name, cron_expression: t.cron || null, run_once_at: Number.isFinite(t.once) ? new Date(t.once).toISOString() : null, timezone: t.tz || "UTC", schedule: triggerWhen(t), has_schedule: !!t.cron || Number.isFinite(t.once), prompt: t.prompt, repo: t.repo || "", ...(t.chat ? { persistent_session_id: t.chat, create_new_session_on_fire: false } : { create_new_session_on_fire: true }), ...(t.initiation ? { initiation: t.initiation } : {}), enabled: t.enabled, ended_reason: t.ended || null, effort: t.effort, environment_id: t.env || "default", connectors: Array.isArray(t.connectors) ? t.connectors : "all", created_at: t.at ? new Date(t.at).toISOString() : null, next_run_at: t.enabled && t.next ? new Date(t.next).toISOString() : null, last_run: lastRun(t), github_disconnected_at: Number.isFinite(t.ghOff) ? new Date(t.ghOff).toISOString() : null, webhook_triggers: (t.hooks || []).map((h) => h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, ...(h.filters ? { filters: h.filters } : {}) } : ({ id: h.id, url: hookUrl(base, h.id), token: h.tokenAt ? "made on the page " + new Date(h.tokenAt).toISOString() : "not made yet: the owner makes it on the page (Schedules)" })) });
+export const triggerView = (t, base = "") => ({ id: t.id, name: t.name, cron_expression: t.cron || null, run_once_at: Number.isFinite(t.once) ? new Date(t.once).toISOString() : null, timezone: t.tz || "UTC", schedule: triggerWhen(t), has_schedule: !!t.cron || Number.isFinite(t.once), prompt: t.prompt, repo: t.repo || "", ...(t.chat ? { persistent_session_id: t.chat, create_new_session_on_fire: false } : { create_new_session_on_fire: true }), ...(t.initiation ? { initiation: t.initiation } : {}), enabled: t.enabled, ended_reason: t.ended || null, model: t.model || null, effort: t.effort, environment_id: t.env || "default", connectors: Array.isArray(t.connectors) ? t.connectors : "all", created_at: t.at ? new Date(t.at).toISOString() : null, next_run_at: t.enabled && t.next ? new Date(t.next).toISOString() : null, last_run: lastRun(t), github_disconnected_at: Number.isFinite(t.ghOff) ? new Date(t.ghOff).toISOString() : null, webhook_triggers: (t.hooks || []).map((h) => h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, ...(h.filters ? { filters: h.filters } : {}) } : ({ id: h.id, url: hookUrl(base, h.id), token: h.tokenAt ? "made on the page " + new Date(h.tokenAt).toISOString() : "not made yet: the owner makes it on the page (Schedules)" })) });
 
 // ── THE TOOLS, ON CODER'S MACHINE ──────────────────────────────────────────────────────────────────────────────────
 // Claude Code's descriptions, word for word where they fit, with Coder's caps and places put in.
@@ -518,7 +532,7 @@ export const REMOTE_TRIGGER_DESCRIPTION = `Call Coder's cloud scheduled task (fo
 Actions:
 - list: the owner's cloud scheduled tasks (one-shot tasks that already ran are hidden unless include_completed: true; enabled and recurring narrow it)
 - get: one task (requires trigger_id)
-- create: a new task (requires body: { name, prompt, and EITHER cron_expression (recurring) OR run_once_at (one run: an RFC3339 time such as "2026-12-01T17:00:00Z", or a local time and zone such as "2026-12-01T09:00:00[America/Los_Angeles]"; it must be in the future) or delay_minutes (one run that many minutes from now); repo? (owner/name; this chat's repository by default; "" or null for no repository), timezone? (IANA; the owner's own by default, or a "CRON_TZ=<zone> " prefix on cron_expression), persistent_session_id? (a chat id, or "this" for this chat: each run is a message in that chat instead of a new chat; leave it out, or create_new_session_on_fire: true, for a new chat each run), initiation? (human_request when the owner asked for it now, human_schedule when a schedule the owner set told you to, own_followup for your own check-in on work you are doing, own_initiative when you decided on your own), enabled?, effort? (low, medium or high), connectors? (connector names a run may use: leave it out for all of the owner's connectors, [] for none), environment_id? (the cloud environment each run uses; leave it out for Default) })
+- create: a new task (requires body: { name, prompt, and EITHER cron_expression (recurring) OR run_once_at (one run: an RFC3339 time such as "2026-12-01T17:00:00Z", or a local time and zone such as "2026-12-01T09:00:00[America/Los_Angeles]"; it must be in the future) or delay_minutes (one run that many minutes from now); repo? (owner/name; this chat's repository by default; "" or null for no repository), timezone? (IANA; the owner's own by default, or a "CRON_TZ=<zone> " prefix on cron_expression), persistent_session_id? (a chat id, or "this" for this chat: each run is a message in that chat instead of a new chat; leave it out, or create_new_session_on_fire: true, for a new chat each run), initiation? (human_request when the owner asked for it now, human_schedule when a schedule the owner set told you to, own_followup for your own check-in on work you are doing, own_initiative when you decided on your own), enabled?, model? (a model id such as grok-4.7; null for Default), effort? (low, medium or high), connectors? (connector names a run may use: leave it out for all of the owner's connectors, [] for none), environment_id? (the cloud environment each run uses; leave it out for Default) })
   An hourly or every-N-hours cron at minute 0 ("0 * * * *", "0 */4 * * *") is anchored to the minute it is created, so tasks spread across the hour; other crons are kept as given. For a fixed time of day, prefer a minute that is not :00 or :30 unless the owner named that exact time.
   A one-shot task runs once, then turns itself off with ended_reason "run_once_fired"; give it a new run_once_at or a cron_expression to use it again.
 - update: change a task (requires trigger_id and body, partial update; enabled: false pauses it; setting cron_expression clears run_once_at, and the other way round)
@@ -707,7 +721,7 @@ function remoteTrigger(st, a, now) {
       const t = checkTrigger(body, now, L, old, st.zone, st.chat);
       delete t.noRepo;
       st.triggerOps.push({ op: "update", id: old.id, trigger: t });
-      const merged = { ...old, noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, ...t };
+      const merged = { ...old, noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, model: undefined, ...t };
       return rt(200, triggerView({ ...merged, next: triggerNext(merged, now) }, st.base), "Updated " + old.id + ": “" + t.name + "”, " + triggerWhen(t) + (t.enabled ? "" : t.ended ? ", ended (" + t.ended + ")" : ", disabled") + ". Kept when your turn ends.");
     }
     if (action === "delete") {

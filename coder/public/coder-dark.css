@@ -1165,6 +1165,7 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-sc-ibox { border: 1px solid #55534d; background: #252525 }
 #gfApp .cd-sc-ita { color: #ecebeb; background: #252525 }
 #gfApp .cd-sc-ifoot { background: #2f2e2b; border-top: 1px solid #484641 }
+#gfApp .cd-sc-ifoot .cd-sc-idot { color: #89867f }
 #gfApp .cd-sc-ifoot .cd-sc-pick { color: #bab8b5 }
 #gfApp .cd-sc-frow { color: #ecebeb }
 #gfApp .cd-sc-flab small { color: #85837f }
