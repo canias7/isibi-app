@@ -1146,8 +1146,6 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-sc-tog { background: #44433f }
 #gfApp .cd-sc-tog::after { background: #252525 }
 #gfApp .cd-sc-warn { color: #e5d8a4; background: #302f2c; border: 1px solid #5b5952 }
-#gfApp .cd-sc-stats > div { background: #2b2b28; border: 1px solid #4d4b46 }
-#gfApp .cd-sc-stats small { color: #85837f }
 #gfApp .cd-sc-ok { color: #71d598 }
 #gfApp .cd-sc-bad { color: #d86f64 }
 #gfApp .cd-sc-skip { color: #85837f }
@@ -1171,6 +1169,16 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-sc-tic { color: #a1a09e }
 #gfApp .cd-sc-env { color: #bab8b5; background: #2b2b28 }
 #gfApp .cd-sc-adv { border-top: 1px solid #484641 }
+#gfApp .cd-sc-h2 { color: #ecebeb }
+#gfApp .cd-sc-active { color: #85837f }
+#gfApp .cd-sc-dsub { border-bottom: 1px solid #464440; color: #85837f }
+#gfApp .cd-sc-h4 { color: #ecebeb }
+#gfApp .cd-sc-sec { border-bottom: 1px solid #464440 }
+#gfApp .cd-sc-sec p { color: #bab8b5 }
+#gfApp .cd-sc-ri { color: #ecebeb }
+#gfApp .cd-sc-ri i { background: #33322f; color: #bab8b5 }
+#gfApp .cd-sc-norun { border: 1.5px dashed #55534d; color: #85837f }
+#gfApp .cd-sc-norun b { color: #ecebeb }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
