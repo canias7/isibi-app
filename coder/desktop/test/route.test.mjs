@@ -38,7 +38,9 @@ test("D8 the link: only to Go Farther's own address; each connection Gloopy's br
   const tickets = [];
   machine.on("upgrade", (req, socket, head) => { tickets.push(new URL(req.url, "http://x").searchParams.get("t")); const ws = wsAccept(req, socket, head); if (ws) tunnel.attach(ws); });
   const M = await listen(machine);
-  const proxy = makeRouteProxy({ tunnel, direct: async () => { throw new Error("not straight out"); } });
+  // (Who a connection came from is read from Linux's /proc, where this proxy runs, on Gloopy's machine; a Mac has no
+  // /proc, so the test says who it is, else every connection was turned away there: the Mac build, 2026-11-30.)
+  const proxy = makeRouteProxy({ tunnel, direct: async () => { throw new Error("not straight out"); }, uid: 0, uidOf: () => 0 });
   const P = Number(new URL((await proxy.listen()).server).port);
   const get = (path) => new Promise((ok) => { http.get({ host: "127.0.0.1", port: P, path, headers: { host: new URL(path).host } }, (r) => { const b = []; r.on("data", (d) => b.push(d)); r.on("end", () => ok([r.statusCode, Buffer.concat(b).toString()])); }).on("error", (e) => ok([0, e.message])); });
   // This computer's own "office proxy" (as HTTPS_PROXY says): CONNECTs go through it, by the site's name.
