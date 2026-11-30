@@ -28,11 +28,16 @@
  * so); the owner's Browser(domain:…) rules deny, ask or allow first (coder-perms.mjs browserSiteDecision).
  * PLAN MODE, as Claude Code's: opening a tab asks first (tabs_create_mcp, tabs_context_mcp with createIfEmpty, and a
  * browser_batch that includes either, or gif_creator), and nothing else does. All held back until tool_search loads them.
- * (GIF recording, Claude in Chrome's gif_creator, is not here: the owner's decision is pending.)
+ *   gif_creator            GIF recording, per tab (owner, 2026-11-30: "record a demo GIF"): start_recording, stop_recording,
+ *                          export (saved into the working folder with its filename, shown in the chat; or dropped on the
+ *                          page at a coordinate), clear. While recording, a frame after each browser step (with where a click
+ *                          went and the step's words) and one a second while the page changes; caps in coder-gif.mjs.
  */
 import { readFileSync, statSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve, relative, isAbsolute, basename } from "node:path";
 import { tmpdir } from "node:os";
+import { spawnSync } from "node:child_process";
+import { GIF_FRAMES_MAX, GIF_MAX_W, GIF_MAX_H, GIF_BYTES_MAX } from "./coder-gif.mjs";
 import { CC_TOOL } from "./coder-hooks.mjs";
 import { CHROME_TOOL_NAMES, EXTRA_CC_NAMES } from "./coder-extra-names.mjs";
 
@@ -75,9 +80,13 @@ export const CHROME_TOOLS = Object.freeze([
   fn("file_upload", "Upload files from the working directory to a page's file field (by its ref), in any tab. At most 10 MB in all; files under a credential name (.env, .pem, .key, .ssh), files with more than one hard link, and files a Read deny rule covers are refused.", { paths: { type: "array", minItems: 1, maxItems: 10, items: { type: "string" }, description: "Files in the working directory" }, ref: { type: "string", description: "The file field's ref" }, tabId }, ["paths", "ref"]),
   fn("upload_image", "Upload a screenshot taken earlier (its id, from computer screenshot or zoom) into a page: into a file field (ref), or dropped on an element (ref) or a point (coordinate), as a drag and drop.", { imageId: { type: "string" }, ref: { type: "string" }, coordinate: xy("Where to drop it"), filename: { type: "string", description: "The file's name (screenshot.png when omitted)" }, tabId }, ["imageId"]),
   fn("update_plan", "Before a browser task, tell the owner the sites you will use and the steps you plan. One card asks them; once approved, those sites need no other question in this chat.", { domains: { type: "array", minItems: 1, maxItems: 20, items: { type: "string" }, description: "The sites (example.com)" }, approach: { type: "array", minItems: 1, maxItems: 20, items: { type: "string" }, description: "The steps, in a few words each" } }, ["domains", "approach"]),
-  fn("browser_batch", "Run several browser steps in one call, in order, stopping at the first that fails. Each step: { tool, input } with tool one of " + "tabs_context_mcp, tabs_create_mcp, navigate, read_page, find, get_page_text, computer, form_input, javascript_tool, read_console_messages, read_network_requests, resize_window, upload_image" + ".", { actions: { type: "array", minItems: 1, maxItems: BATCH_MAX, items: { type: "object", properties: { tool: { type: "string" }, input: { type: "object" } }, required: ["tool"] } } }, ["actions"]),
+  fn("gif_creator", "Record the browser as an animated GIF, per tab: start_recording, then use the browser (a frame is taken after each step, with where a click went and what the step did, and one a second while the page changes), then stop_recording, then export. export with download: true saves the GIF into the working directory (filename, recording.gif when omitted) and shows it in the chat; you can then commit it or send it with send_user_file. export with coordinate drops it on the page there instead. clear forgets the recording. At most " + GIF_FRAMES_MAX + " frames (in-between ones are dropped past that), " + GIF_MAX_W + "×" + GIF_MAX_H + " pixels and " + Math.round(GIF_BYTES_MAX / 1024 / 1024) + " MB. In Plan mode the owner is asked first.", { action: { type: "string", enum: ["start_recording", "stop_recording", "export", "clear"] }, download: { type: "boolean", description: "export: save the GIF into the working directory" }, filename: { type: "string", description: "export: the file's name (.gif)" }, coordinate: xy("export: drop the GIF on the page at this point instead"), options: { type: "object", description: "export: what to draw on the frames (all on when omitted)", properties: { showClickIndicators: { type: "boolean" }, showActionLabels: { type: "boolean" }, showProgressBar: { type: "boolean" } } }, tabId }, ["action"]),
+  fn("browser_batch", "Run several browser steps in one call, in order, stopping at the first that fails. Each step: { tool, input } with tool one of " + "tabs_context_mcp, tabs_create_mcp, navigate, read_page, find, get_page_text, computer, form_input, javascript_tool, read_console_messages, read_network_requests, resize_window, upload_image, gif_creator" + ".", { actions: { type: "array", minItems: 1, maxItems: BATCH_MAX, items: { type: "object", properties: { tool: { type: "string" }, input: { type: "object" } }, required: ["tool"] } } }, ["actions"]),
 ]);
-const BATCH_TOOLS = Object.freeze(["tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "resize_window", "upload_image"]);
+const BATCH_TOOLS = Object.freeze(["tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "resize_window", "upload_image", "gif_creator"]);
+export const GIF_ACTIONS = Object.freeze(["start_recording", "stop_recording", "export", "clear"]);
+/** The exported GIF itself is shown in the chat up to this many characters of data URL; past it, a still of its first frame. */
+export const GIF_PREVIEW_MAX = 400_000;
 
 /** A batch step's tool name ({ tool } or { name }). */
 const stepName = (s) => String((s && (s.tool || s.name)) || "");
@@ -182,7 +191,7 @@ const laneOf = (args) => { const t = args && Number.isInteger(args.tabId) ? args
 const stateOf_ = new WeakMap();
 export function chromeState(hub) {
   let st = hub && stateOf_.get(hub);
-  if (!st) { st = { tabs: new Set([0]), sites: new Map(), shots: new Map(), shotSeq: 0 }; if (hub) stateOf_.set(hub, st); }
+  if (!st) { st = { tabs: new Set([0]), sites: new Map(), shots: new Map(), shotSeq: 0, rec: new Set(), thumbs: null }; if (hub) stateOf_.set(hub, st); }
   return st;
 }
 /** A host as a site's name ("" for none: about:blank, data:). */
@@ -215,13 +224,16 @@ export async function chromeTool(name, ctx) {
   const { id, deps, emit, reply } = ctx;
   const scrub = ctx.scrub || ((s) => s);
   const hub = deps && deps.chrome;
-  const say = (text, ok = true) => { emit({ type: "result", id, code: ok ? 0 : 1, output: String(text).slice(0, 2000) }); reply(text); return ""; };
+  let thumbs = null;
+  const say = (text, ok = true) => { emit({ type: "result", id, code: ok ? 0 : 1, output: String(text).slice(0, 2000), ...(ok && thumbs && thumbs.length ? { thumbs } : {}) }); reply(text); return ""; };
   const args = ctx.args && typeof ctx.args === "object" ? ctx.args : {};
-  emit({ type: "bash", id, tool: "browser", verb: name === "navigate" ? "Open" : name === "read_page" || name === "get_page_text" || name === "find" || name.startsWith("read_") ? "Look" : name === "javascript_tool" ? "Run" : name === "file_upload" || name === "upload_image" ? "Upload" : name === "update_plan" ? "Plan" : "Use", command: scrub(String(args.url || args.text || args.query || args.action || (Array.isArray(args.domains) ? args.domains.join(", ") : "") || name)).slice(0, 120) });
+  if (name === "gif_creator") emit({ type: "bash", id, tool: "browser", verb: "Use", command: "Browser: gif_creator" + (GIF_ACTIONS.includes(args.action) ? " (" + String(args.action).replace("_", " ") + ")" : "") });
+  else emit({ type: "bash", id, tool: "browser", verb: name === "navigate" ? "Open" : name === "read_page" || name === "get_page_text" || name === "find" || name.startsWith("read_") ? "Look" : name === "javascript_tool" ? "Run" : name === "file_upload" || name === "upload_image" ? "Upload" : name === "update_plan" ? "Plan" : "Use", command: scrub(String(args.url || args.text || args.query || args.action || (Array.isArray(args.domains) ? args.domains.join(", ") : "") || name)).slice(0, 120) });
   if (!hub || typeof hub.act !== "function") return say("error: there is no browser on this computer (Coder's small machine has none): use web_fetch and web_search instead", false);
   // PLAN MODE: opening a tab asks first (Claude Code's chrome docs, "Browser tools in plan mode").
   if (ctx.plan && planAsks(name, args)) {
-    const card = { tool: name, id, what: "Open a tab in Coder's browser", why: "Coder is in Plan mode and wants to open a browser tab.", told: "Permission to open a browser tab in Plan mode was not given." };
+    const gifAsk = name === "gif_creator" || (name === "browser_batch" && (Array.isArray(args.actions) ? args.actions : []).some((s) => stepName(s) === "gif_creator"));
+    const card = gifAsk ? { tool: name, id, what: "Record Coder's browser as a GIF", why: "Coder is in Plan mode and wants to use GIF recording in its browser.", told: "Permission to record the browser in Plan mode was not given." } : { tool: name, id, what: "Open a tab in Coder's browser", why: "Coder is in Plan mode and wants to open a browser tab.", told: "Permission to open a browser tab in Plan mode was not given." };
     const a = typeof ctx.askOwner === "function" && (typeof ctx.canAsk !== "function" || ctx.canAsk()) ? await ctx.askOwner(card) : null;
     if (!a) return say(card.told, false);
     const o = ctx.answerOutcome(a);
@@ -237,7 +249,9 @@ export async function chromeTool(name, ctx) {
   if (deps && deps.chromeReady && typeof deps.chromeReady.then === "function") await deps.chromeReady;
   const st = chromeState(hub);
   try {
+    st.thumbs = null;
     const out = await step(name, args, { hub, st, ctx });
+    thumbs = st.thumbs; st.thumbs = null;
     return say(back + out);
   } catch (e) {
     if (e && e.ownerStop) return "stop";
@@ -278,7 +292,96 @@ async function siteGate(url, { st, ctx }) {
   if (got === "chat") st.sites.set(host, "chat");
 }
 
-async function step(name, args, { hub, st, ctx }) {
+/** The steps a recording takes a frame after (its words, and the point a click went to). */
+const GIF_STEPS = Object.freeze(["navigate", "computer", "form_input", "file_upload", "upload_image", "resize_window"]);
+const CLICKS = Object.freeze(["left_click", "right_click", "double_click", "triple_click", "left_click_drag"]);
+export function gifLabel(name, a = {}) {
+  const q = (s, n = 40) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return '"' + (t.length > n ? t.slice(0, n - 1) + "…" : t) + '"'; };
+  if (name === "navigate") return a.url === "back" ? "Went back" : a.url === "forward" ? "Went forward" : "Opened " + (siteOfUrl(/^[a-z][a-z0-9+.-]*:/i.test(String(a.url)) ? a.url : "https://" + a.url) || String(a.url || "").slice(0, 60));
+  if (name === "form_input") return "Set " + (a.ref || "a field") + " to " + q(a.value);
+  if (name === "file_upload") return "Uploaded " + (Array.isArray(a.paths) ? a.paths.map((p) => basename(String(p))).join(", ") : "files");
+  if (name === "upload_image") return "Uploaded an image";
+  if (name === "resize_window") return "Resized to " + a.width + "x" + a.height;
+  const act = String(a.action || "");
+  if (act === "type") return "Typed " + q(a.text);
+  if (act === "key") return "Pressed " + String(a.text || "").slice(0, 40);
+  if (act === "scroll") return "Scrolled " + (a.scroll_direction || "down");
+  if (act === "scroll_to") return "Scrolled to " + (a.ref || "");
+  if (act === "left_click_drag") return "Dragged";
+  if (act === "wait") return "Waited " + a.duration + "s";
+  if (act === "screenshot" || act === "zoom") return act === "zoom" ? "Zoomed" : "Screenshot";
+  return (act.replace(/_/g, " ").replace(/^left /, "").replace(/^./, (c) => c.toUpperCase()) || "Step") + (a.ref ? " " + a.ref : "");
+}
+
+async function step(name, args, env) {
+  const { hub, st } = env;
+  const lane = laneOf(args);
+  if (!GIF_STEPS.includes(name) || !st.rec.has(lane) || typeof hub.cc !== "function") return stepOne(name, args, env);
+  let click = null, label = gifLabel(name, args);
+  if (name === "computer" && CLICKS.includes(args.action)) {
+    if (Array.isArray(args.coordinate)) click = { x: Number(args.coordinate[0]), y: Number(args.coordinate[1]) };
+    else if (args.ref) click = await hub.cc("gifPoint", { ref: String(args.ref) }, lane).catch(() => null);
+    if (click && click.name) label = label.replace(new RegExp(" " + String(args.ref).replace(/\W/g, "") + "$"), "") + ' "' + click.name + '"';
+  }
+  const out = await stepOne(name, args, env);
+  await hub.cc("gifFrame", { label, ...(click && Number.isFinite(click.x) ? { click: { x: click.x, y: click.y } } : {}) }, lane).catch(() => {});
+  return out;
+}
+
+/** gif_creator (Claude in Chrome's), on this tab's recording. */
+async function gifStep(args, { hub, st, ctx }, lane) {
+  const act = String(args.action || "");
+  if (!GIF_ACTIONS.includes(act)) throw new Error("action is one of " + GIF_ACTIONS.join(", "));
+  if (typeof hub.cc !== "function") throw new Error("GIF recording is not available in this browser");
+  const cc = (op, a = {}) => hub.cc(op, a, lane);
+  const tab = "tab " + (lane + 1);
+  if (act === "start_recording") {
+    if (!(await hub.running().catch(() => false)) && lane === 0) await hub.act({ action: "look" });
+    const r = await cc("gifStart");
+    st.rec.add(lane);
+    return r.already ? "Already recording " + tab + " (" + r.frames + " frames so far)." : "Recording " + tab + ". The first frame is taken; a frame follows each browser step (and one a second while the page changes), at most " + GIF_FRAMES_MAX + ". Do the steps, then stop_recording and export.";
+  }
+  if (act === "stop_recording") {
+    const r = await cc("gifStop");
+    st.rec.delete(lane);
+    if (!r.frames) return "There was no recording in " + tab + ".";
+    return "Stopped recording " + tab + ": " + r.frames + " frames" + (r.dropped ? " (" + r.dropped + " in-between frames were dropped to stay within " + GIF_FRAMES_MAX + ")" : "") + ". export makes the GIF.";
+  }
+  if (act === "clear") {
+    const r = await cc("gifClear");
+    st.rec.delete(lane);
+    return r.cleared ? "Cleared the recording of " + tab + " (" + r.cleared + " frames)." : "There was no recording in " + tab + " to clear.";
+  }
+  // export
+  const coord = Array.isArray(args.coordinate) ? args.coordinate : null;
+  if (!coord && args.download !== true) throw new Error("export needs download: true (save the GIF into the working directory) or coordinate (drop it on the page there)");
+  let fname = basename(String(args.filename || "").replace(/\\/g, "/")).replace(/[^\w.\- ]/g, "").trim().slice(0, 100) || "recording.gif";
+  if (!/\.gif$/i.test(fname)) fname += ".gif";
+  const r = await cc("gifExport", { options: args.options && typeof args.options === "object" ? args.options : {} });
+  const data = String(r.data || "");
+  if (!data) throw new Error("the GIF could not be made");
+  const facts = r.frames + " frames, " + r.width + "×" + r.height + ", " + (r.bytes >= 1048576 ? (r.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(r.bytes / 1024)) + " KB") + (r.dropped ? "; " + r.dropped + " frames were dropped to stay within the limits" : "") + (r.recording ? "; still recording (stop_recording to end it)" : "");
+  const url = "data:image/gif;base64," + data;
+  if (url.length <= GIF_PREVIEW_MAX) st.thumbs = [url];
+  else {
+    const p = spawnSync("convert", ["gif:-[0]", "-thumbnail", "320x320>", "-strip", "-quality", "70", "jpeg:-"], { input: Buffer.from(data, "base64"), timeout: 10000, maxBuffer: 1 << 20 });
+    const u = p.status === 0 && p.stdout && p.stdout.length ? "data:image/jpeg;base64," + p.stdout.toString("base64") : "";
+    if (u && u.length <= 60_000) st.thumbs = [u];
+  }
+  if (coord) {
+    const s = await hub.stage({ name: fname, data });
+    const d = await cc("drop", { coordinate: coord, staged: s.staged });
+    return "Dropped the GIF (" + fname + ", " + facts + ") on the page at [" + coord.join(", ") + "].\n\n" + String(d.text || "") + PAGE_NOTE;
+  }
+  const root = resolve(String(ctx.root || "/"));
+  const full = resolve(root, fname);
+  const rel = relative(root, full);
+  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error("filename must be inside the working directory");
+  writeFileSync(full, Buffer.from(data, "base64"));
+  return "Saved the GIF to " + full + " (" + facts + "). It is shown in the chat. To give it to the owner, send it with send_user_file, or commit it.";
+}
+
+async function stepOne(name, args, { hub, st, ctx }) {
   const tabs = st.tabs;
   const lane = laneOf(args);
   if (lane < 0) throw new Error("tabId is 1 to " + TABS_MAX);
@@ -450,6 +553,7 @@ async function step(name, args, { hub, st, ctx }) {
     } else r = await cc("drop", { coordinate: coord, staged: s.staged });
     return "Uploaded the image as " + fname + ".\n\n" + page(r);
   }
+  if (name === "gif_creator") return gifStep(args, { hub, st, ctx }, lane);
   if (name === "browser_batch") {
     const list = Array.isArray(args.actions) ? args.actions : [];
     if (!list.length || list.length > BATCH_MAX) throw new Error("actions is 1 to " + BATCH_MAX + " steps");

@@ -3318,8 +3318,9 @@
   }
   /** The small copies of the pictures a step opened: only JPEG data URLs, as Coder's machine makes them. */
   function stepPics(r) {
-    const list = r && Array.isArray(r.thumbs) ? r.thumbs.filter((u) => typeof u === 'string' && u.length <= 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(u)).slice(0, 4) : [];
-    return list.length ? '<div class="cd-cmd-pics">' + list.map((u) => '<img src="' + u + '" alt="The picture Coder opened" loading="lazy">').join('') + '</div>' : '';
+    // (A GIF Coder's browser recorded, 2026-11-30: the GIF itself, up to 400,000 characters, moving in the step.)
+    const list = r && Array.isArray(r.thumbs) ? r.thumbs.filter((u) => typeof u === 'string' && ((u.length <= 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(u)) || (u.length <= 400000 && /^data:image\/gif;base64,[A-Za-z0-9+/]+=*$/.test(u)))).slice(0, 4) : [];
+    return list.length ? '<div class="cd-cmd-pics">' + list.map((u) => '<img src="' + u + '" alt="' + (u.startsWith('data:image/gif') ? 'The GIF Coder’s browser recorded' : 'The picture Coder opened') + '" loading="lazy">').join('') + '</div>' : '';
   }
 
   // THE FILE A READ, WRITE OR EDIT STEP IS ABOUT, for the group line's count: its line without what a read adds after the

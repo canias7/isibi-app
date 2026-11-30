@@ -27,6 +27,7 @@ import { existsSync, mkdirSync, chownSync, chmodSync, openSync, closeSync, readd
 import { mkdir, rm, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { cookieForSite, originForSite } from "./gloopy-check.mjs";
 import { okZone } from "./gloopy-schedule.mjs";
+import { addFrame, buildGif, GIF_TICK_MS } from "./coder-gif.mjs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -341,7 +342,7 @@ export async function serve(dir) {
   // lanes are tabs of this one browser, so the owner's sign-ins are theirs too.
   // DOWNLOADS (fix 2), per lane: the ones going, the ones done (waiting to be handed over) and what to say about the others.
   // `key`: a page of the lane waiting for the owner's security key (see keyAsked); `keyNote`: a helper's page asked for one.
-  const laneState = () => ({ dialogs: [], armed: false, uploading: false, fileAsked: false, dl: { going: new Map(), ready: [], notes: [] }, busy: Promise.resolve(), last: Date.now(), key: null, keyNote: "" });
+  const laneState = () => ({ dialogs: [], armed: false, uploading: false, fileAsked: false, dl: { going: new Map(), ready: [], notes: [] }, busy: Promise.resolve(), last: Date.now(), key: null, keyNote: "", gif: null });
   const L0 = Object.assign(laneState(), { id: 0 });
   Object.defineProperty(L0, "page", { get: () => page, set: (p) => { page = p; } });
   const lanes = new Map();
@@ -366,7 +367,7 @@ export async function serve(dir) {
     lanes.set(k, L);
     return L;
   };
-  const laneDrop = async (k) => { const L = lanes.get(k); lanes.delete(k); if (!L) return; await L.ready.catch(() => {}); for (const p of L.pages) await p.close().catch(() => {}); };
+  const laneDrop = async (k) => { const L = lanes.get(k); lanes.delete(k); if (!L) return; gifEnd(L, true); await L.ready.catch(() => {}); for (const p of L.pages) await p.close().catch(() => {}); };
   const lanesClose = async () => { const n = lanes.size; for (const k of [...lanes.keys()]) await laneDrop(k); return { ok: true, closed: n }; };
   // A PAGE ASKS FOR THE OWNER'S SECURITY KEY (see keyPage): held for them (Gloopy's own page only; a newer ask takes the
   // place of an older one), answered with what their key signed or a refusal, or refused after KEY_WAIT_MS.
@@ -950,10 +951,58 @@ export async function serve(dir) {
     return { items: out, total: all.length };
   };
   const ccPattern = (raw) => { if (!raw) return null; try { return new RegExp(String(raw).slice(0, 500), "i"); } catch { throw new Error("that pattern is not a valid regular expression"); } };
+  // CODER'S GIF RECORDING (Claude in Chrome's gif_creator, 2026-11-30): per tab, PNG frames kept here (coder-gif.mjs caps
+  // them), one after each of Coder's steps (gifFrame) and one a GIF_TICK_MS while the page changes; made into a GIF on export.
+  const gifShot = async (L) => { const hide = await secrets(L); return L.page.screenshot({ type: "png", timeout: 10000, mask: cardMasks(hide.cards, L, hide.typed), maskColor: "#9ca3af" }); };
+  const gifTake = async (L, meta = {}) => {
+    const g = L.gif;
+    if (!g || !g.on || g.taking) return false;
+    g.taking = true;
+    try { const png = await gifShot(L).catch(() => null); return png && g === L.gif && g.on ? addFrame(g, { png, at: Date.now(), ...meta }) : false; } finally { g.taking = false; }
+  };
+  function gifEnd(L, forget = false) { const g = L && L.gif; if (g) { clearInterval(g.timer); g.on = false; } if (forget && L) L.gif = null; }
+  const gifWait = async (L) => { for (let i = 0; i < 40 && L.gif && L.gif.taking; i++) await new Promise((ok) => setTimeout(ok, 50)); };
+  const gifSays = (L) => { const g = L.gif; return { recording: !!(g && g.on), frames: g ? g.frames.length : 0, dropped: g ? g.dropped : 0 }; };
+  const gif = async (op, x, L) => {
+    if (op === "gifStart") {
+      if (L.gif && L.gif.on) return { ...gifSays(L), already: true };
+      gifEnd(L, true);
+      const g = L.gif = { on: true, frames: [], bytes: 0, dropped: 0, taking: false, timer: null };
+      await gifTake(L, { action: true, label: "Recording started" });
+      g.timer = setInterval(() => { gifTake(L).catch(() => {}); }, GIF_TICK_MS);
+      if (g.timer.unref) g.timer.unref();
+      return gifSays(L);
+    }
+    if (op === "gifPoint") { const b = await target(needRef(x), L).boundingBox({ timeout: 1500 }).catch(() => null); const el = await about(needRef(x), L).catch(() => null); return { ...(b ? { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) } : {}), ...(el && el.name ? { name: String(el.name).slice(0, 60) } : {}) }; }
+    if (op === "gifFrame") {
+      if (!L.gif || !L.gif.on) return gifSays(L);
+      await gifWait(L);
+      const c = x.click && Number.isFinite(Number(x.click.x)) && Number.isFinite(Number(x.click.y)) ? { x: Number(x.click.x), y: Number(x.click.y) } : null;
+      await gifTake(L, { action: true, label: String(x.label || "").slice(0, 200), ...(c ? { click: c } : {}) });
+      return gifSays(L);
+    }
+    if (op === "gifStop") {
+      if (L.gif && L.gif.on) { await gifWait(L); await gifTake(L, { action: true, label: "Recording stopped" }); }
+      gifEnd(L);
+      return gifSays(L);
+    }
+    if (op === "gifClear") { const n = L.gif ? L.gif.frames.length : 0; gifEnd(L, true); return { cleared: n }; }
+    if (op === "gifStatus") return gifSays(L);
+    if (op === "gifExport") {
+      const g = L.gif;
+      if (!g || !g.frames.length) throw new Error("there is no recording in this tab: start_recording first, then use the browser");
+      await gifWait(L);
+      const o = x.options && typeof x.options === "object" ? x.options : {};
+      const r = buildGif(g.frames, { showClickIndicators: o.showClickIndicators, showActionLabels: o.showActionLabels, showProgressBar: o.showProgressBar, maxWidth: x.maxWidth, maxHeight: x.maxHeight, maxBytes: x.maxBytes });
+      return { data: r.gif.toString("base64"), bytes: r.gif.length, frames: r.frames, width: r.width, height: r.height, dropped: g.dropped + r.dropped, recording: g.on };
+    }
+    return null;
+  };
   const cc = async (x, L = L0) => {
     if (!evalOn) throw new Error("that is not available in this browser");
     const op = String(x.op || "");
     const p = L.page;
+    if (op.startsWith("gif")) { const r = await gif(op, x, L); if (r) return r; }
     if (op === "console") {
       const re = ccPattern(x.pattern);
       return ccLog(logOf(p).console, x, (m) => (!x.onlyErrors || m.type === "error" || m.exception) && (!re || re.test(m.text)));
@@ -1030,6 +1079,7 @@ export async function serve(dir) {
       }, { el: handle, name: f.name, data, type: /\.png$/i.test(f.name) ? "image/png" : /\.jpe?g$/i.test(f.name) ? "image/jpeg" : "application/octet-stream" }));
     }
     if (op === "closeAll") {
+      gifEnd(L0, true);
       const n = lanes.size;
       await lanesClose();
       for (const q of mainTabs()) if (q !== page) await q.close().catch(() => {});

@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Coder's browser can record a GIF
+
+You asked for browser recording like Claude Code's `gif_creator` ("record a demo GIF"). It is built as a new browser tool, shown in the chat as "Browser: gif_creator":
+- **start_recording / stop_recording**, per tab. While it records, a picture is taken after each browser step (with a red ring where a click went and a dark band saying what the step did), and one a second while the page is changing. A page that doesn't change adds nothing.
+- **export** with `download: true` saves the GIF into the working folder (its own file name, `recording.gif` if none), so Coder can commit it or send it to you with send_user_file. The GIF is shown moving in the chat step (a still of its first picture if it is very big). Like Claude Code's, export can instead drop the GIF onto a page at a point.
+- **clear** forgets the recording.
+- **Limits:** at most 50 pictures (the in-between ones go first), at most 10 a second, at most 800×600 pixels and 10 MB. If it would be bigger, pictures are dropped and then it is made smaller.
+- In Plan mode it asks you first.
+- The GIF is made on Coder's machine by a small program written for this (nothing new is downloaded).
+
+Not in it: Claude Code's watermark and drag-path drawing. Not tried live on gofarther.dev yet. Tests: `coder/test/browser-gif-1130.test.mjs` (with a real browser: start, three clicks and typing, stop, export, then checks the file is a real GIF with several pictures, and clear).
+
 ## 2026-11-30: Helpers: colors, a chat that runs as one of your agents, and limits on which helpers it starts
 
 A full check of Coder's helpers against Claude Code's subagents found three things missing. All three are built:
