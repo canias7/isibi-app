@@ -22,6 +22,14 @@ Checked Coder's helpers again against Claude Code's subagents page (all of it), 
 - **Background tasks off means Coder waits for its helpers.** Claude Code: "If you set the CLAUDE_CODE_DISABLE_BACKGROUND_TASKS environment variable to `1` ..., Claude waits for subagents to finish before it continues." Before, Coder's switch (CODER_DISABLE_BACKGROUND_TASKS) turned off background commands only; helpers still started in the background. Now they run in the foreground too.
 
 Not changed: the one line in the chat and View transcript in the Background tasks panel. Nothing on the page changes. Not tried live on gofarther.dev yet. Tests: `coder/test/recheck-helpers-1201.test.mjs`.
+## 2026-12-01: Coder's browser, checked again against Claude Code
+
+Checked Coder's browser once more against Claude Code's Chrome page and its changelog. Nearly everything was already there from the earlier rounds. Two small things were missing, now built (nothing changes on the page):
+
+- **A warning on saved GIFs.** Claude Code's page says a recording "captures everything visible in the browser, including account details on logged-in pages, so review it before sharing it outside your team". Coder now says the same when it saves a GIF or drops one on a page.
+- **Text where a list belongs is refused.** Claude Code's changelog: browser tools "refuse some escaped or JSON-text inputs and tell Claude how to respell them". If Grok sends a click point, a batch of steps or the like as text instead of a real list, the step is refused before the browser is touched, with the right way to write it.
+
+Still only on your own Chrome (for later): connecting the extension, /chrome, choosing a browser. Tests: `coder/test/recheck-browser-1201.test.mjs`. Not deployed or tried live yet.
 
 ## 2026-11-30: Local mode, phase 2 (a chat that runs on your computer)
 
