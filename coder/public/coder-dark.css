@@ -999,6 +999,19 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-pg-tpl { color: #ebedef; background: #252525; border: 1px solid #4e4b46 }
 #gfApp .cd-pg-tpl:hover { background: #2f2e2b }
 #gfApp .cd-pg-tpl span { color: #a1a09e }
+#gfApp .cd-pgc { background: #252525; border: 1px solid #4e4b46 }
+#gfApp .cd-pgc:hover { border-color: #5b5853 }
+#gfApp .cd-pgc-prev { border-bottom: 1px solid #464440; background: #2f2e2b }
+#gfApp .cd-pgc-ph { background: #2f2e2b }
+#gfApp .cd-pgc-frame { background: #252525 }
+#gfApp .cd-pgc-name { color: #ebedef }
+#gfApp .cd-pgc-meta { color: #a1a09e }
+#gfApp .cd-pgc-more { color: #abb1ba; background: #252525; border: 1px solid #4e4b46 }
+#gfApp .cd-pgc-more:hover { background: #2f2e2b }
+#gfApp .cd-pgc-menu { background: #252525; border: 1px solid #4e4b46 }
+#gfApp .cd-pgc-mi { color: #ebedef }
+#gfApp .cd-pgc-mi:hover { background: #2f2e2b }
+#gfApp .cd-pgc-mi.is-del { color: #da746c }
 #gfApp .cd-list-none { color: #a1a09e }
 #gfApp .cd-list-err { color: #da746c }
 #gfApp .cd-bw, #gfGloopyApp .cd-bw { box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08) }

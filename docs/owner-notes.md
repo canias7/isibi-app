@@ -28,6 +28,13 @@ log (81,000 lines) is in git history.
 - Screenshots (bridge stubbed): `docs/screens/local-mode-1130b-*.png`. Tests: `coder/test/local-mode-1130b.test.mjs`
   (the server side and one real end-to-end turn with a fake model), `coder/test/local-mode-1130c.test.mjs` (Chromium),
   `coder/desktop/test/local.test.mjs`. Not tried live in the browser yet: that needs the new desktop build.
+## 2026-11-30: Pages is a grid of cards (your pick, option B1)
+
+- **Pages** now shows each page as a card: 3 a row on a computer, 2 on a tablet, 1 on a phone. On top is a small live preview of the page's own link (it can't be clicked; a plain grey box shows if it can't load). Below: the name in bold and a grey line like "Slides · Public · Updated yesterday", plus "· 3 comments" when it has some.
+- **The ⋯ button** on each card opens a small menu: Share, Copy link, Open in new tab, Pin/Unpin, Versions and Delete (in red). They do exactly what the old row buttons did. Versions opens under the cards.
+- **Click anywhere else on a card** to open the page in the chat's page window.
+- Kept: the type chips, New from template, and "Shared with you" (now cards too, with Copy link and Open in new tab). Dark mode included. Gloopy has no pages list, so nothing changed there.
+- Screenshots: `docs/screens/pages-grid-1130.png` and `docs/screens/pages-grid-1130-menu.png`. Tests: `coder/test/pages-grid-1130.test.mjs` (plus the old pages tests updated). Not deployed or tried live yet.
 
 ## 2026-11-30: Local mode, phase 1 (Cloud | Local switch)
 

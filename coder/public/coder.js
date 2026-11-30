@@ -536,7 +536,14 @@
     let shared = [];
     // (Shared with you, group B 2026-11-30: pages other people shared with this account, with the role they gave.)
     const roleWord = { viewer: 'Can view', commenter: 'Can comment', editor: 'Can edit' };
-    const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-list">' + shared.filter((p) => pageLinkOk(p.url)).map((p) => '<div class="cd-list-row"><span class="cd-list-ic">' + ICON.page + '</span><span class="cd-list-main"><b>' + esc(p.title) + '</b><span><em class="cd-list-tag">' + esc(roleWord[p.role] || p.role) + '</em> From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></span><a class="cd-list-btn" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open</a></div>').join('') + '</div>' : '';
+    // (Pages as cards, option B1 2026-11-30: a preview of each page's own link on top, its name and a grey line below, and one
+    // ⋯ menu with the actions; a click anywhere else on the card opens the page window.)
+    const prevHtml = (link) => '<div class="cd-pgc-prev" aria-hidden="true"><div class="cd-pgc-ph"></div>' + (pageLinkOk(link) ? '<iframe class="cd-pgc-frame" src="' + esc(link) + '" loading="lazy" tabindex="-1" sandbox="allow-scripts" referrerpolicy="no-referrer" title=""></iframe>' : '') + '</div>';
+    const menuHtml = (key, items) => '<button type="button" class="cd-pgc-more" data-pg-more="' + esc(key) + '" aria-label="More actions" aria-haspopup="menu" aria-expanded="' + (menuOpen === key) + '">⋯</button>' +
+      '<div class="cd-pgc-menu" role="menu"' + (menuOpen === key ? '' : ' hidden') + '>' + items + '</div>';
+    const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-pgc-grid">' + shared.filter((p) => pageLinkOk(p.url)).map((p) => '<div class="cd-pgc" data-pg-win="' + esc(p.url) + '" data-pg-title="' + esc(p.title) + '">' + prevHtml(p.url) + '<div class="cd-pgc-info"><div class="cd-pgc-text"><b class="cd-pgc-name">' + esc(p.title) + '</b><span class="cd-pgc-meta">' + esc(roleWord[p.role] || p.role) + ' · From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></div>' +
+      menuHtml('s:' + p.url, '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.url) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open in new tab</a>') + '</div></div>').join('') + '</div>' : '';
+    let menuOpen = '';
     let all = [], types = [], filter = '', picking = false;
     const typeName = (id) => { const t = types.find((x) => x.id === id); return t ? t.name : ''; };
     const paint = (err) => {
@@ -547,15 +554,20 @@
         '<div class="cd-pg-tools">' + (have.length ? '<div class="cd-pg-filter" role="group" aria-label="Show pages of one type"><button type="button" class="cd-pg-chip' + (filter ? '' : ' is-on') + '" data-pg-type="" aria-pressed="' + !filter + '">All</button>' + have.map((t) => '<button type="button" class="cd-pg-chip' + (filter === t.id ? ' is-on' : '') + '" data-pg-type="' + esc(t.id) + '" aria-pressed="' + (filter === t.id) + '">' + esc(t.name) + '</button>').join('') + '</div>' : '<span></span>') +
         (types.length ? '<button type="button" class="cd-list-btn cd-pg-new" id="cdPgNew" aria-expanded="' + picking + '">New from template</button>' : '') + '</div>' +
         (picking ? '<div class="cd-pg-templates" role="list" aria-label="Templates">' + types.map((t) => '<button type="button" class="cd-pg-tpl" role="listitem" data-pg-new="' + esc(t.id) + '"><b>' + esc(t.name) + '</b><span>' + esc(t.description) + '</span></button>').join('') + '</div>' : '') +
-        (pages.length ? '<div class="cd-list">' + pages.map((p) => '<div class="cd-list-row' + (p.pinned ? ' is-pinned' : '') + '" data-pg="' + esc(p.id) + '"><span class="cd-list-ic">' + ICON.page + '</span><span class="cd-list-main"><b>' + (p.pinned ? '<em class="cd-list-pin" title="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b><span>' + (p.public ? '<em class="cd-list-tag is-pub">Public</em>' : '<em class="cd-list-tag">Private</em>') + (p.type && typeName(p.type) ? ' <em class="cd-list-tag">' + esc(typeName(p.type)) + '</em>' : '') + ' Updated ' + esc(agoOf(p.updated || p.at)) + (Number(p.comments) > 0 ? ' · <span class="cd-list-cmt" data-pg-cmts="' + Number(p.comments) + '">' + Number(p.comments) + ' comment' + (Number(p.comments) === 1 ? '' : 's') + '</span>' : '') + '</span></span>' +
-          // (Each page's own link, 2026-11-30: Open goes to it in a new tab, full screen; Copy link copies it.)
-          (pageLinkOk(p.link) ? '<button type="button" class="cd-list-btn" data-pg-share="' + esc(p.link.split('/page/')[1]) + '">Share</button><button type="button" class="cd-list-btn" data-pg-copy="' + esc(p.link) + '">Copy link</button><a class="cd-list-btn" href="' + esc(p.link) + '" target="_blank" rel="noopener">Open</a>' : '<button type="button" class="cd-list-btn" data-pg-open="' + esc(p.id) + '">Open</button>') +
-          // (Pin and Versions with Restore, 2026-11-30: pinned pages first; each kept version can be restored as the newest.)
-          '<button type="button" class="cd-list-btn" data-pg-pin="' + esc(p.id) + '">' + (p.pinned ? 'Unpin' : 'Pin') + '</button>' +
-          '<button type="button" class="cd-list-btn" data-pg-vers="' + esc(p.id) + '">Versions</button>' +
-          '<button type="button" class="cd-list-btn is-del" data-pg-del="' + esc(p.id) + '">Delete</button></div>' + (openVers === p.id ? versHtml(p) : '')).join('') + '</div>'
+        (pages.length ? '<div class="cd-pgc-grid">' + pages.map((p) => { const ok = pageLinkOk(p.link); return '<div class="cd-pgc' + (p.pinned ? ' is-pinned' : '') + '" data-pg="' + esc(p.id) + '"' + (ok ? ' data-pg-win="' + esc(p.link) + '" data-pg-title="' + esc(p.title) + '"' : ' data-pg-open="' + esc(p.id) + '"') + '>' + prevHtml(p.link) +
+          '<div class="cd-pgc-info"><div class="cd-pgc-text"><b class="cd-pgc-name">' + (p.pinned ? '<em class="cd-list-pin" title="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b><span class="cd-pgc-meta">' + esc((p.type && typeName(p.type)) || 'Page') + ' · ' + (p.public ? 'Public' : (p.shared || (Array.isArray(p.sharedWith) && p.sharedWith.length)) ? 'Shared' : 'Private') + ' · Updated ' + esc(agoOf(p.updated || p.at)) + (Number(p.comments) > 0 ? ' · <span class="cd-list-cmt" data-pg-cmts="' + Number(p.comments) + '">' + Number(p.comments) + ' comment' + (Number(p.comments) === 1 ? '' : 's') + '</span>' : '') + '</span></div>' +
+          menuHtml(p.id, (ok ? '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-share="' + esc(p.link.split('/page/')[1]) + '">Share</button><button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.link) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.link) + '" target="_blank" rel="noopener">Open in new tab</a>' : '') +
+            '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pin="' + esc(p.id) + '">' + (p.pinned ? 'Unpin' : 'Pin') + '</button>' +
+            '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-vers="' + esc(p.id) + '">Versions</button>' +
+            '<button type="button" class="cd-pgc-mi is-del" role="menuitem" data-pg-del="' + esc(p.id) + '">Delete</button>') + '</div></div>' + (openVers === p.id ? '<div class="cd-pgc-vers">' + versHtml(p) + '</div>' : ''); }).join('') + '</div>'
           : '<p class="cd-list-none">' + (filter ? 'No ' + esc(typeName(filter)) + ' pages yet.' : 'No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”, or start one from a template.') + '</p>') + sharedHtml();
       body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => window.GFShare && window.GFShare.open({ link: b.dataset.pgShare, api: (path, o) => call('/' + path, o), onChange: (s) => { const p = pages.find((x) => pageLinkOk(x.link) && x.link.endsWith('/' + b.dataset.pgShare)); if (p && !!p.public !== !!s.public) { p.public = s.public; paint(); } } })));
+      body.querySelectorAll('.cd-pgc').forEach((c) => c.addEventListener('click', (e) => {
+        if (e.target.closest('.cd-pgc-more, .cd-pgc-menu')) return;
+        if (c.dataset.pgWin) { menuOpen = ''; pageWinOpen(c.dataset.pgWin, c.dataset.pgTitle); }
+      }));
+      body.querySelectorAll('[data-pg-more]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); menuOpen = menuOpen === b.dataset.pgMore ? '' : b.dataset.pgMore; paint(); }));
+      body.querySelectorAll('.cd-pgc-mi').forEach((b) => b.addEventListener('click', () => { if (!b.dataset.pgCopy) { menuOpen = ''; const m = b.closest('.cd-pgc-menu'); if (m) m.hidden = true; } }));
       body.querySelectorAll('[data-pg-type]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.pgType; paint(); }));
       const nb = body.querySelector('#cdPgNew'); if (nb) nb.addEventListener('click', () => { picking = !picking; paint(); });
       body.querySelectorAll('[data-pg-new]').forEach((b) => b.addEventListener('click', async () => {
@@ -566,7 +578,7 @@
         paint();
         if (r.data.id) openPage(r.data.id, true);
       }));
-      body.querySelectorAll('[data-pg-open]').forEach((b) => b.addEventListener('click', () => openPage(b.dataset.pgOpen, true)));
+      body.querySelectorAll('[data-pg-open]').forEach((b) => b.addEventListener('click', (e) => { if (!e.target.closest('.cd-pgc-more, .cd-pgc-menu')) openPage(b.dataset.pgOpen, true); }));
       body.querySelectorAll('[data-pg-pin]').forEach((b) => b.addEventListener('click', async () => {
         const p = pages.find((x) => x.id === b.dataset.pgPin);
         const r = await call('/pages', { method: 'POST', body: JSON.stringify(p.pinned ? { unpin: p.id } : { pin: p.id }) });
@@ -611,6 +623,9 @@
         all = sortPages(r.data.pages || []); paint();
       }));
     };
+    // (The ⋯ menu closes on a click outside it or Escape.)
+    const closeMenu = (e) => { if (!body.isConnected) { document.removeEventListener('click', closeMenu, true); document.removeEventListener('keydown', closeMenu, true); return; } if (!menuOpen || (e.type === 'keydown' ? e.key !== 'Escape' : e.target.closest && e.target.closest('.cd-pgc-more, .cd-pgc-menu'))) return; menuOpen = ''; paint(); };
+    document.addEventListener('click', closeMenu, true); document.addEventListener('keydown', closeMenu, true);
     const sortPages = (l) => l.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updated || b.at || 0) - (a.updated || a.at || 0));
     let openVers = '', vers = null, verView = null, verDiff = null;
     // (Pages round 2, 2026-11-30: each kept version's label, View (that version read-only, in a sandboxed frame) and Compare
