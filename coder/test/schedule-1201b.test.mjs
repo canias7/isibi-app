@@ -167,7 +167,7 @@ test("SE7 browser: the picker lists the environments, sends environment_id, and 
     // The archived one: Unavailable environment, on the task and in Edit; picking Default saves environment_id null.
     await page.$$eval(".cd-sc-card", (l) => l.find((x) => /Old check/.test(x.textContent)).click());
     await page.waitForFunction(() => document.querySelector(".cd-sc-right .cd-sc-h2").textContent === "Old check");
-    assert.match((await side())[2], /Unavailable environment · Default · low effort$/);
+    assert.match((await side())[2], /Unavailable environment · Grok 4.7 · low effort$/);
     await page.click("[data-sc-edit]"); await page.waitForSelector("#cdScfEnv");
     assert.equal(await page.inputValue("#cdScfEnv"), "old-zz99");
     assert.equal(await page.$eval("#cdScfEnv", (s) => s.selectedOptions[0].textContent), "Unavailable environment");
