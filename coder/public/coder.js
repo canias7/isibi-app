@@ -452,26 +452,50 @@
   function noticeCardHTML(notes) {
     return '<div class="cd-noticecard" role="note">' + notes.slice(0, 10).map((n) => { const u = (n.match(/https:\/\/[^\s)]+\/page\/[A-Za-z0-9]{22}/) || [])[0]; return '<div class="cd-noticecard-row"><span class="cd-noticecard-ic">' + ICON.page + '</span><span class="cd-noticecard-t">' + esc(n.slice(0, 300)) + '</span>' + (u && pageLinkOk(u) ? '<a class="cd-noticecard-a" href="' + esc(u) + '" target="_blank" rel="noopener">Open page</a>' : '<a class="cd-noticecard-a" href="#pages" data-notice-pages>Pages</a>') + '</div>'; }).join('') + '</div>';
   }
-  // OPEN BESIDE (pages round 2): a panel on the right of the chat with the page's own link in a frame (the page view keeps
-  // its own sandbox); on a phone it covers the chat. One at a time; Escape or Close shuts it.
-  function besideOpen(link, title) {
+  // THE PAGE WINDOW (the owner's pick, 2026-11-30: "C expanded, D normal"): Open in chat shows the page's own link in a small
+  // floating window at the top right of the chat, dragged by its bar; ⤢ makes it a big centred window over a dim backdrop with
+  // Copy link. One at a time; Escape, ✕ or the backdrop closes it. Its place is not remembered: it opens at the top right.
+  function pageWinOpen(link, title) {
     if (!/^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/.test(String(link || ''))) return;
-    besideClose();
-    const app = document.getElementById('gfApp') || document.body;
-    const w = document.createElement('aside');
-    w.className = 'cd-beside'; w.id = 'cdBeside'; w.setAttribute('aria-label', 'Page beside the chat');
-    w.innerHTML = '<div class="cd-beside-bar"><b class="cd-beside-t">' + esc(title || 'Page') + '</b><a class="cd-list-btn" href="' + esc(link) + '" target="_blank" rel="noopener">Open in new tab</a><button type="button" class="cd-list-btn" id="cdBesideClose" aria-label="Close the page">Close</button></div><iframe class="cd-beside-frame" src="' + esc(link) + '" title="' + esc(title || 'Page') + '"></iframe>';
-    app.appendChild(w);
-    app.classList.add('cd-has-beside');
-    w.querySelector('#cdBesideClose').addEventListener('click', besideClose);
-    document.addEventListener('keydown', besideKey);
+    pageWinClose();
+    // (In the tab it was opened from: Gloopy's has its own root.)
+    const app = document.getElementById(GLOOPY ? 'gfGloopyApp' : 'gfApp') || document.body;
+    const back = document.createElement('div');
+    back.className = 'cd-pwin-back'; back.id = 'cdPageWinBack';
+    const w = document.createElement('div');
+    w.className = 'cd-pwin'; w.id = 'cdPageWin'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', title || 'Page');
+    w.innerHTML = '<div class="cd-pwin-bar"><b class="cd-pwin-t">' + esc(title || 'Page') + '</b><button type="button" class="cd-pwin-btn cd-pwin-copy" data-pwin-copy>Copy link</button><button type="button" class="cd-pwin-btn cd-pwin-ic" data-pwin-size aria-label="Make the page bigger">⤢</button><button type="button" class="cd-pwin-btn cd-pwin-ic" data-pwin-x aria-label="Close the page">✕</button></div><iframe class="cd-pwin-frame" src="' + esc(link) + '" title="' + esc(title || 'Page') + '" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>';
+    app.appendChild(back); app.appendChild(w);
+    const size = w.querySelector('[data-pwin-size]');
+    w.querySelector('[data-pwin-x]').addEventListener('click', pageWinClose);
+    w.querySelector('[data-pwin-copy]').addEventListener('click', (e) => copyPageLink(e.currentTarget, link));
+    back.addEventListener('click', pageWinClose);
+    size.addEventListener('click', () => {
+      const big = !w.classList.contains('is-big');
+      w.classList.toggle('is-big', big); back.classList.toggle('is-on', big);
+      w.style.left = w.style.top = w.style.right = '';
+      size.setAttribute('aria-label', big ? 'Make the page smaller' : 'Make the page bigger');
+    });
+    // Dragging by the bar (the normal window only).
+    const bar = w.querySelector('.cd-pwin-bar');
+    bar.addEventListener('pointerdown', (e) => {
+      if (w.classList.contains('is-big') || e.target.closest('button')) return;
+      const r = w.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+      w.classList.add('is-drag');
+      const move = (m) => {
+        const x = Math.max(0, Math.min(window.innerWidth - 60, m.clientX - dx)), y = Math.max(0, Math.min(window.innerHeight - 40, m.clientY - dy));
+        w.style.left = x + 'px'; w.style.top = y + 'px'; w.style.right = 'auto';
+      };
+      const up = () => { w.classList.remove('is-drag'); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+      e.preventDefault();
+    });
+    document.addEventListener('keydown', pageWinKey);
   }
-  function besideKey(e) { if (e.key === 'Escape') besideClose(); }
-  function besideClose() {
-    const w = document.getElementById('cdBeside');
-    if (w) w.remove();
-    const app = document.getElementById('gfApp'); if (app) app.classList.remove('cd-has-beside');
-    document.removeEventListener('keydown', besideKey);
+  function pageWinKey(e) { if (e.key === 'Escape') pageWinClose(); }
+  function pageWinClose() {
+    for (const id of ['cdPageWin', 'cdPageWinBack']) { const x = document.getElementById(id); if (x) x.remove(); }
+    document.removeEventListener('keydown', pageWinKey);
   }
   // A SIMPLE LINE DIFF (pages round 2): the changed lines of two texts with 2 lines around each change, as "+ ", "- " and
   // "  " lines (an LCS over at most 2000 lines each; past that, the lines that differ in place).
@@ -3914,16 +3938,14 @@
         // from before then has no link with it: its buttons ask for it first.)
         const own = e.artifact ? (pageLinkOk(e.pageLink) ? e.pageLink : '') : '';
         const pubLink = !later && !e.artifact && e.link && /^https:\/\//.test(String(e.link)) ? '<a class="cd-card-no cd-pagecard-open" href="' + esc(e.link) + '" target="_blank" rel="noopener noreferrer">Public link</a>' : '';
-        const btns = !e.artifact ? '<button type="button" class="cd-card-yes cd-pagecard-open" data-page-open="' + esc(e.id) + '">Open</button>'
-          : own ? '<button type="button" class="cd-card-no cd-pagecard-open" data-page-copy="' + esc(own) + '">Copy link</button><a class="cd-card-yes cd-pagecard-open" href="' + esc(own) + '" target="_blank" rel="noopener">Open</a>'
-          : '<button type="button" class="cd-card-no cd-pagecard-open" data-page-copyid="' + esc(e.id) + '">Copy link</button><button type="button" class="cd-card-yes cd-pagecard-open" data-page-tab="' + esc(e.id) + '">Open</button>';
-        // (Pages round 2, 2026-11-30: the version, the open comments, a small preview of the newest card's page, and Open
-        // beside, which shows the page in a panel next to the chat; Open still opens it in a new tab.)
+        // (Gloopy's pages too, 2026-11-30: the same Copy link and Open in chat; the link is asked for the first time.)
+        const btns = own ? '<button type="button" class="cd-card-no cd-pagecard-open" data-page-copy="' + esc(own) + '">Copy link</button><button type="button" class="cd-card-yes cd-pagecard-open" data-page-win="' + esc(own) + '" data-page-title="' + esc(e.title || kind) + '">Open in chat</button>'
+          : '<button type="button" class="cd-card-no cd-pagecard-open" data-page-copyid="' + esc(e.id) + '">Copy link</button><button type="button" class="cd-card-yes cd-pagecard-open" data-page-winid="' + esc(e.id) + '" data-page-title="' + esc(e.title || kind) + '">Open in chat</button>';
+        // (Pages round 2, 2026-11-30: the version, the open comments, a small preview of the newest card's page, and Open in
+        // chat, which shows the page in a small window over the chat.)
         const facts = e.artifact ? [Number(e.version) > 0 ? 'Version ' + Number(e.version) : '', Number(e.comments) > 0 ? Number(e.comments) + ' comment' + (Number(e.comments) === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') : '';
         const thumb = own && !later ? '<span class="cd-pagecard-thumb" aria-hidden="true"><iframe src="' + esc(own) + '" tabindex="-1" loading="lazy" sandbox="allow-scripts" title=""></iframe></span>' : '';
-        // (No Open beside: the owner, 2026-11-30, "the pages were going to open in a browser with a link". Open opens the page's own link in a new tab.)
-        const beside = '';
-        out.push('<div class="cd-pagecard">' + (thumb || '<span class="cd-pagecard-ic">' + ICON.page + '</span>') + '<span class="cd-pagecard-txt"><b>' + esc(e.title || kind) + '</b><span>' + esc(sub) + '</span>' + (facts ? '<span class="cd-pagecard-facts">' + esc(facts) + '</span>' : '') + '</span>' + pubLink + beside + btns + '</div>');
+        out.push('<div class="cd-pagecard">' + (thumb || '<span class="cd-pagecard-ic">' + ICON.page + '</span>') + '<span class="cd-pagecard-txt"><b>' + esc(e.title || kind) + '</b><span>' + esc(sub) + '</span>' + (facts ? '<span class="cd-pagecard-facts">' + esc(facts) + '</span>' : '') + '</span>' + pubLink + btns + '</div>');
       }
       else if (e.type === 'quickstart') {
         // (Page quickstart, pages round 2: what kind of page Coder is making and the type it starts from. Informational.)
@@ -4288,7 +4310,8 @@
   // EACH PAGE ITS OWN LINK (owner, 2026-11-30): gofarther.dev/page/<link>, opened in a new tab; Copy link copies it.
   const pageLinkOk = (u) => /^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/.test(String(u || ''));
   async function pageLinkOf(id) {
-    const r = await call('/pages', { method: 'POST', body: JSON.stringify({ link: id }) });
+    // (Gloopy's pages have their own route: Gloopy's chat's /pages.)
+    const r = await call(GLOOPY && S.project ? '/projects/' + encodeURIComponent(S.project.id) + '/pages' : '/pages', { method: 'POST', body: JSON.stringify({ link: id }) });
     if (r.status !== 200 || !r.data || !pageLinkOk(r.data.link)) { S.error = (r.data && r.data.error) || 'The page’s link could not be made.'; draw(); return ''; }
     return r.data.link;
   }
@@ -7138,8 +7161,9 @@
     on('[data-ho-resume]', 'click', () => { if (S.web) { S.web.paused = false; S.web.touched = Date.now(); webTick(); draw(); } });
     on('[data-page-open]', 'click', (e) => openPage(e.currentTarget.dataset.pageOpen));
     on('[data-page-copy]', 'click', (e) => copyPageLink(e.currentTarget, e.currentTarget.dataset.pageCopy));
-    // (Open beside, pages round 2: the page in a panel next to the chat, with Close and Open in new tab.)
-    on('[data-page-beside]', 'click', (e) => besideOpen(e.currentTarget.dataset.pageBeside, e.currentTarget.dataset.pageTitle));
+    // (Open in chat, 2026-11-30: the page window; a card from before page links asks for its link first.)
+    on('[data-page-win]', 'click', (e) => pageWinOpen(e.currentTarget.dataset.pageWin, e.currentTarget.dataset.pageTitle));
+    on('[data-page-winid]', 'click', async (e) => { const t = e.currentTarget.dataset.pageTitle; const u = await pageLinkOf(e.currentTarget.dataset.pageWinid); if (u) pageWinOpen(u, t); });
     on('[data-notice-pages]', 'click', (e) => { e.preventDefault(); showPagesList(); });
     on('[data-page-copyid]', 'click', async (e) => { const b = e.currentTarget; const u = await pageLinkOf(b.dataset.pageCopyid); if (u) copyPageLink(b, u); });
     on('[data-page-tab]', 'click', async (e) => {

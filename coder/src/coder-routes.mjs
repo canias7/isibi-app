@@ -211,7 +211,7 @@ import { HOOK_PREFIX, HOOK_BODY_MAX, readWebhooks, addWebhook, removeWebhook, wr
 import { PERMISSIONS, PERMISSION_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions } from "../container/gloopy-permissions.mjs";
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
 import { readPages, pagesForTurn, keepPages, removePage, pageAddress, servePageFile } from "./gloopy-pages.mjs";
-import { artifactPages, pageLinkInfo, artifactsOf } from "./coder-artifacts.mjs";
+import { artifactPages, pageLinkInfo, artifactsOf, ensureGloopyLink, pageLinkUrl } from "./coder-artifacts.mjs";
 import { serveArtifactFile, serveArtifactAsset, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
 const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
 import { pageLiveRoute } from "./coder-artifact-live.mjs";
@@ -4831,6 +4831,11 @@ async function gloopyPages(g) {
     if (!p) return json({ error: "That page is not there any more." }, 404);
     const address = await pageAddress(env, uid, p.id);
     return address ? json({ ok: true, page: p, url: address }) : json({ error: "Pages cannot be opened yet: Coder's key is not set." }, 503);
+  }
+  // (Each Gloopy page its own link, 2026-11-30: { link: id } answers gofarther.dev/page/<link>, making it the first time.)
+  if (typeof body.link === "string") {
+    const l = await ensureGloopyLink(bucket, uid, body.link);
+    return l ? json({ ok: true, link: pageLinkUrl(env, l), title: (list.find((x) => x.id === body.link) || {}).title || "Page" }) : json({ error: "That page is not there any more." }, 404);
   }
   if (typeof body.remove === "string") {
     if (!(await removePage(bucket, uid, body.remove))) return json({ error: "That page is not there any more." }, 404);
