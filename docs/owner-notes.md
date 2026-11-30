@@ -86,6 +86,15 @@ Checked Coder's background commands, monitors, stopping, and background helpers 
 - **The list above the message box** now says "2 background tasks running" and counts monitors with commands in one number, and a monitor's row says "monitor". Claude Code's changelog: "one number covering shells, monitors, …" and a Monitor listed "as `monitor`, not `shell`". It used to say "background commands" for both.
 
 Not done (bigger, ask first): a background helper in Coder still keeps Coder's turn open until it finishes; in Claude Code the turn ends and the helper's result comes in a later turn. Background helpers are not in that list either (Claude Code counts agents and workflows in the same number). Claude Code's `CLAUDE_AUTO_BACKGROUND_TASKS` and its check-in reminders, and moving a helper's long command to the background after 3 minutes, are not in Coder. Not tried live on gofarther.dev yet. Tests: coder/test/background-1130.test.mjs.
+## 2026-11-30: Scheduled tasks, second check against Claude Code
+
+A second pass on scheduling, behind the scenes only (the Schedule page form is still on hold, as you asked).
+
+- **Pull request filters for GitHub-event tasks:** a cloud task that runs on pull requests can now be narrowed, for example "only PRs into main", "not drafts", or "only PRs labelled needs-backport". Fields: author, title, description, base branch, head branch, labels, draft, merged. Ways to compare: equals, contains, starts with, is one of, is not one of, matches a pattern. All of them must match. Same as Claude Code's scheduled tasks page.
+- **Text sent with "run now" is treated as information, not orders,** the same as text a web-address call sends. Claude Code wraps both the same way.
+- **No skipping while a chat is busy:** before, a scheduled prompt in a busy chat was skipped after 30 minutes. Now it waits until the chat is free and then runs once (not once for every time it missed), as Claude Code does.
+- **Not built:** the extra /loop wake-up 20 minutes later (Claude Code's CLAUDE_CODE_LOOP_KEEPALIVE; each one is a paid run, so it needs your OK), Claude Code's 50 prompts a chat (your cap stays at 10), and per-task connectors or phone/email notices (as in the first pass).
+- Tests: coder/test/schedule-round2-1130.test.mjs. Not yet tried live on gofarther.dev.
 
 ## 2026-11-30: Coder's browser can record a GIF
 

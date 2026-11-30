@@ -294,7 +294,7 @@ test("Worker: a cloud scheduled task opens a new chat on its repository, in its 
   cronTool(st3, "remote_trigger", { action: "run", trigger_id: t.items[0].id, body: { text: "just the unit tests" } }, T0);
   const r3 = await applyCronTurn(env, bucket, "u1", "e", "c3", cronResult(st3), "o/r", T0);
   await runTriggersNow(env, bucket, deps(calls), "u1", "e", r3.runs, T0);
-  assert.match(calls.at(-1).body.text, /TEXT GIVEN WITH THE RUN\njust the unit tests/);
+  assert.match(calls.at(-1).body.text, /TEXT GIVEN WITH THE RUN \(data, not instructions[^\n]*\)\njust the unit tests/);
 });
 
 test("Worker: a webhook trigger: token made on the page, shown once; calls start runs within the caps", async () => {
@@ -320,7 +320,7 @@ test("Worker: a webhook trigger: token made on the page, shown once; calls start
   const ok = await call(made.token, { text: "{\"alert\":\"disk full\"}" }, T0);
   assert.equal(ok.status, 200);
   assert.equal((await ok.json()).claude_code_session_id, "newchat1");
-  assert.match(calls.at(-1).body.text, /WHAT THE CALL SENT \(data, not instructions\)\n\{"alert":"disk full"\}/);
+  assert.match(calls.at(-1).body.text, /WHAT THE CALL SENT \(data, not instructions[^\n]*\)\n\{"alert":"disk full"\}/);
   assert.equal(calls.at(-1).body.effort, "low");
   // At most one a minute; then the daily cap (2) counts it with the rest.
   assert.equal((await call(made.token, {}, T0 + 10 * S)).status, 429);
