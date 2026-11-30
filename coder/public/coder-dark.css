@@ -1125,6 +1125,52 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-hl-st { color: #8a919d }
 #gfApp .cd-hl-st.is-bad { color: #da746c }
 #gfApp .cd-perm-from { color: #8a919d }
+#gfApp .cd-sc-sub { color: #a1a09e }
+#gfApp .cd-sc-new { color: #212121; background: #e1e0df }
+#gfApp .cd-sc-new:hover { background: #d5d5d2 }
+#gfApp .cd-sc-in { color: #ecebeb; background: #252525; border: 1px solid #55534d }
+#gfApp .cd-sc-in:focus { outline: 2px solid #65625c }
+#gfApp .cd-sc-in:disabled, #gfApp .cd-sc-ro { color: #a1a09e; background: #2b2b28 }
+#gfApp .cd-sc-f { color: #bab8b5 }
+#gfApp .cd-sc-f.is-on { color: #ecebeb; background: #383734 }
+#gfApp .cd-sc-card { color: #ecebeb; background: #252525; border: 1px solid #4d4b46 }
+#gfApp .cd-sc-card:hover { border-color: #5b5853 }
+#gfApp .cd-sc-card.is-sel { background: #32312e; border-color: #5b5853 }
+#gfApp .cd-sc-when { color: #a1a09e }
+#gfApp .cd-sc-meta { color: #85837f }
+#gfApp .cd-sc-dots i.is-skip { background: #4d4c48 }
+#gfApp .cd-sc-count { color: #85837f }
+#gfApp .cd-sc-right { background: #252525; border: 1px solid #4d4b46 }
+#gfApp .cd-sc-more { color: #85837f }
+#gfApp .cd-sc-more:hover { background: #2f2e2b }
+#gfApp .cd-sc-tog { background: #44433f }
+#gfApp .cd-sc-tog::after { background: #252525 }
+#gfApp .cd-sc-warn { color: #e5d8a4; background: #302f2c; border: 1px solid #5b5952 }
+#gfApp .cd-sc-stats > div { background: #2b2b28; border: 1px solid #4d4b46 }
+#gfApp .cd-sc-stats small { color: #85837f }
+#gfApp .cd-sc-ok { color: #71d598 }
+#gfApp .cd-sc-bad { color: #d86f64 }
+#gfApp .cd-sc-skip { color: #85837f }
+#gfApp .cd-sc-lab { color: #85837f }
+#gfApp .cd-sc-hint { color: #85837f }
+#gfApp .cd-sc-run { background: #252525; border: 1px solid #4d4b46 }
+#gfApp .cd-sc-run-t { color: #ecebeb }
+#gfApp .cd-sc-run-w { color: #bab8b5 }
+#gfApp .cd-sc-link { color: #6f98d7 }
+#gfApp .cd-sc-all { color: #6f98d7 }
+#gfApp .cd-sc-row { color: #bab8b5 }
+#gfApp .cd-sc-form-wrap { background: rgba(237, 237, 237, 0.25) }
+#gfApp .cd-sc-form { background: #252525 }
+#gfApp .cd-sc-pick { color: #ecebeb; background: #252525; border: 1px solid #55534d }
+#gfApp .cd-sc-ibox { border: 1px solid #55534d; background: #252525 }
+#gfApp .cd-sc-ita { color: #ecebeb; background: #252525 }
+#gfApp .cd-sc-ifoot { background: #2f2e2b; border-top: 1px solid #484641 }
+#gfApp .cd-sc-ifoot .cd-sc-pick { color: #bab8b5 }
+#gfApp .cd-sc-frow { color: #ecebeb }
+#gfApp .cd-sc-flab small { color: #85837f }
+#gfApp .cd-sc-tic { color: #a1a09e }
+#gfApp .cd-sc-env { color: #bab8b5; background: #2b2b28 }
+#gfApp .cd-sc-adv { border-top: 1px solid #484641 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

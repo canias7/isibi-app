@@ -222,6 +222,11 @@ export function historyWarning(it) {
   return "The last run failed." + (r.why ? " " + r.why : "");
 }
 /** How long a task's runs skip for a disconnected GitHub before it turns off (routines.md: "for up to 72 hours"). */
+/** A task's runs, counted (the Schedule page's Runs box): of the runs kept (the latest 50), how many started and how many failed. */
+export function runCounts(it) {
+  const r = (it.runs || []).filter((x) => x.via !== "rearm");
+  return { total: r.length, succeeded: r.filter((x) => x.result === "started").length, failed: r.filter((x) => x.result === "failed").length };
+}
 export const GITHUB_OFF_MS = 72 * 3_600_000;
 const listKeys = async (bucket, prefix) => {
   const keys = [];
@@ -410,7 +415,7 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
   const view = async () => {
     const c = CHAT.test(chat) ? await readCrons(bucket, uid, chat) : { items: [], wake: null };
     const t = await readTriggers(bucket, uid);
-    return { ok: true, crons: c.items.map((x) => ({ ...cronJob(x, now), tz: x.tz, next: iso(Math.max(now, x.fire ?? x.next), x.tz) })), wake: c.wake ? { at: c.wake.at, reason: c.wake.reason } : null, triggers: t.items.map((x) => ({ ...triggerView(x, publicBase(env)), history_warning: historyWarning(x), runs: x.runs.filter((r) => r.via !== "rearm").slice(-5).reverse().map((r) => ({ at: r.at, result: r.result, via: r.via || "", chat: r.chat || "" })), hooks: x.hooks.map((h) => (h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, calls: h.calls || 0 } : { id: h.id, url: publicBase(env) + "/api/coder/trigger-hook/" + h.id, hasToken: !!h.tokenAt, calls: h.calls || 0 })) })) };
+    return { ok: true, trigger_max: cronLimits(env).triggerMax, crons: c.items.map((x) => ({ ...cronJob(x, now), tz: x.tz, next: iso(Math.max(now, x.fire ?? x.next), x.tz) })), wake: c.wake ? { at: c.wake.at, reason: c.wake.reason } : null, triggers: t.items.map((x) => ({ ...triggerView(x, publicBase(env)), history_warning: historyWarning(x), run_counts: runCounts(x), runs: x.runs.filter((r) => r.via !== "rearm").slice(-5).reverse().map((r) => ({ at: r.at, result: r.result, via: r.via || "", chat: r.chat || "" })), hooks: x.hooks.map((h) => (h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, calls: h.calls || 0 } : { id: h.id, url: publicBase(env) + "/api/coder/trigger-hook/" + h.id, hasToken: !!h.tokenAt, calls: h.calls || 0 })) })) };
   };
   // THE LIST'S FILTERS (list_triggers' enabled, recurring, include_completed): ?enabled=, ?recurring=, ?include_completed=.
   const flag = (n) => { const v = url.searchParams.get(n); return v === "true" ? true : v === "false" ? false : undefined; };
@@ -425,7 +430,13 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     const from = Math.max(0, parseInt(url.searchParams.get("cursor") || "0", 10) || 0), page = all.slice(from, from + RUNS_PAGE), more = from + RUNS_PAGE < all.length;
     return reply({ ok: true, trigger_id: it.id, data: page, has_more: more, ...(more ? { next_cursor: String(from + RUNS_PAGE) } : {}) });
   }
-  if (request.method === "GET") { const v = await view(); v.triggers = listFilter(v.triggers.map((x) => ({ ...x, ended: x.ended_reason || "", cron: x.cron_expression })), { enabled: flag("enabled"), recurring: flag("recurring"), include_completed: flag("include_completed") !== false }).map(({ ended, cron, ...x }) => x); return reply(v); }
+  if (request.method === "GET") {
+    const v = await view();
+    v.triggers = listFilter(v.triggers.map((x) => ({ ...x, ended: x.ended_reason || "", cron: x.cron_expression })), { enabled: flag("enabled"), recurring: flag("recurring"), include_completed: flag("include_completed") !== false }).map(({ ended, cron, ...x }) => x);
+    // (The Schedule page's Failed filter, 2026-12-01: ?failed=true keeps the tasks whose last run failed.)
+    if (flag("failed") === true) v.triggers = v.triggers.filter((x) => x.last_run && x.last_run.status === "FAILED");
+    return reply(v);
+  }
   if (request.method !== "POST") return reply({ error: "method" }, 405);
   let b = {}; try { b = await request.json(); } catch { b = {}; }
   const L = cronLimits(env);
@@ -476,6 +487,16 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
   const t = await readTriggers(bucket, uid);
   const it = t.items.find((x) => x.id === b.trigger);
   if (!it) return reply({ error: "no such scheduled task" }, 404);
+  // DUPLICATE (the Schedule page, 2026-12-01): { trigger, duplicate: true } makes a copy named "<name> (copy)", with no runs
+  // and no event sources of its own, counted against the most tasks allowed.
+  if (b.duplicate === true) {
+    if (t.items.length >= L.triggerMax) return reply({ error: "You already have " + L.triggerMax + " cloud scheduled tasks, the most allowed." }, 409);
+    const n = cleanTrigger({ ...it, name: String(it.name).slice(0, 73) + " (copy)", id: newTriggerId(), at: now, runs: [], hooks: [], ghOff: undefined, ended: undefined });
+    if (!n) return reply({ error: "the task could not be copied" }, 400);
+    n.next = triggerNext(n, now); t.items.push(n);
+    await writeTriggers(bucket, uid, email, t);
+    return reply({ ...(await view()), created: n.id });
+  }
   let token = "";
   if (typeof b.hook === "string") {
     const h = it.hooks.find((x) => x.id === b.hook);
