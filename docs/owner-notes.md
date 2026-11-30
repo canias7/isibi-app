@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Your four scheduling choices, the Claude Code way
+
+- **Scheduled tasks without a repository.** A cloud scheduled task can now have no repository (Claude Code's routines page: "If you skip the repository in that case and add only a schedule trigger, you create a scheduled task for claude.ai chat"). Coder makes one when asked with `repo: ""` (or none, from a chat with no repository), and the Schedules page can create one with no repository. Each run starts a chat with an empty work folder, your connectors and the web tools, no GitHub tools (no pull requests, pushes, PR reading or auto-fix), and nothing saved to a branch. Tasks with a repository work as before. Only scheduled-task runs make these chats; the New chat page still needs a repository (that would be a bigger change to the page).
+- **50 scheduled prompts a chat**, up from 10 (Claude Code: "A session can hold up to 50 scheduled tasks at once").
+- **Claude Code's run limits instead of 24 a day.** At most 100 scheduled runs an hour (past that, a run waits for the next hour), and at most 30 Run now and web-address calls an hour for each task (past that, the call fails), with 100 an hour of each across all your tasks. The same 100 an hour applies to each chat's own scheduled prompts. GitHub-event runs keep their one-a-minute-per-task limit, with at most 100 an hour across your tasks.
+- **Loop check-in (`CODER_LOOP_KEEPALIVE`, or Claude Code's name `CLAUDE_CODE_LOOP_KEEPALIVE`).** Off unless you set it to 1 on an environment. When on, a self-paced /loop whose second or later round ends without scheduling the next one gets one more round about 20 minutes later, once.
+- The Tools page still asks before scheduling tools by default, as you chose. No notifications and no master switch (you said no).
+- Tests: `coder/test/schedule-owner-1130.test.mjs`. Not deployed or tried live yet.
+
 ## 2026-11-30: Fixes from today's live test
 
 - **Background helper.** A background helper's steps now show only in its transcript (View transcript), not in the main chat. It always reports when it ends, even when a step was blocked or it wrote no final answer: then its message says so and gives its last step's result. The likely reason no result came: the helper ended while the chat was still "Saving to the branch…"; Coder's machine gave up waking the chat after 12 tries, and the chat was on no watch list because the helper's row had already left. Now the machine keeps trying while the chat saves (up to 10 minutes), and a chat with untold news stays on the every-minute watch list.

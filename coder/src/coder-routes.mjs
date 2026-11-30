@@ -1286,6 +1286,10 @@ export function chatTitle(text) {
   return t.length > 60 ? t.slice(0, 57).replace(/\s+\S*$/, "") + "…" : t;
 }
 
+/** A chat with no repository (a scheduled task's run, owner 2026-11-30): no repo, base or branch, so nothing goes to GitHub. */
+export const isNoRepo = (meta) => !!meta && meta.noRepo === true && !meta.repo;
+export const noRepoChatMeta = (id, { mode = "", now = Date.now() } = {}) => ({ id, name: "No repository", repo: "", title: "", base: "", branch: "", turn: 0, saved: 0, status: "idle", pr: null, at: now, noRepo: true, ...(mode ? { mode } : {}) });
+
 /** A project id from a repository's name: lowercase words joined by dashes, with a short suffix. */
 export function projectIdFor(name, rand = Math.random) {
   const base = String(name || "project").split("/").pop().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "project";
@@ -1895,6 +1899,14 @@ export async function handleCoder(request, env, ctx, deps) {
     if (index.length >= MAX_PROJECTS) return json({ error: "at most " + MAX_PROJECTS + " projects" }, 409);
     let body = {}; try { body = await request.json(); } catch { body = {}; }
     const repo = String(body.repo || "").trim();
+    // A CHAT WITH NO REPOSITORY, FOR A SCHEDULED TASK'S RUN (owner, 2026-11-30; routines.md: "If you skip the repository in
+    // that case and add only a schedule trigger, you create a scheduled task for claude.ai chat"): an empty work folder, the
+    // connectors and web tools, no GitHub tools and no branch. Only a scheduled task's run asks for one (startTrigger).
+    if (!repo && body.noRepo === true && body.scheduled === true) {
+      const meta = noRepoChatMeta(projectIdFor("chat"), { mode: noAuto(body.mode) });
+      await saveMeta(bucket, uid, meta);
+      return json({ ok: true, project: meta });
+    }
     if (!REPO.test(repo)) return json({ error: "pick one of your GitHub repositories" }, 400);
     // THE SAME NEW CHAT ASKED FOR TWICE (the frontend audit of 2026-11-24: a double click on a repository, or a request the
     // browser sent again, made two chats): the page names each new chat it asks for (`cid`), and a second request with the
@@ -2509,7 +2521,7 @@ export async function handleCoder(request, env, ctx, deps) {
       next.timing.asked = Date.now();
       next.timing.w = wt;
       try {
-      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, meta.repo), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, lastJob: lastJobFor(meta), environment, envMoved: meta.envMoved === true, cache: { make: copyOn && !copyWait, ...(copyWait ? { note: copyWait } : {}) }, ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) }, useCopy ? { [FROM_COPY]: useCopy.snapshot, [FROM_COPY_GB]: String(Number(useCopy.size) || 0) } : {});
+      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, noRepo: isNoRepo(meta), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, meta.repo), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, lastJob: lastJobFor(meta), environment, envMoved: meta.envMoved === true, cache: { make: copyOn && !copyWait, ...(copyWait ? { note: copyWait } : {}) }, ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) }, useCopy ? { [FROM_COPY]: useCopy.snapshot, [FROM_COPY_GB]: String(Number(useCopy.size) || 0) } : {});
       // (Plugin auto-update, Claude Code's: marketplaces with it on are refreshed and their plugins updated in the background,
       // at most once an hour, while the job runs; an update loads in the chat's next job. coder-plugins.mjs, 2026-11-28.)
       if (body.fromGithub !== true && !isGloopy(meta)) autoUpdatePlugins(bucket, uid, { fetchFn }).catch(() => {});
@@ -2781,8 +2793,8 @@ export async function handleCoder(request, env, ctx, deps) {
       if (claim.result && typeof claim.result === "object") s.result = claim.result;
       // NOTHING TO COMMIT, NOTHING ASKED OF GITHUB (2026-11-16): no commit step, no token, no chat link.
       const res = s.result;
-      const pushNow = !meta.readOnly && pushWanted(res, meta);
-      const gitWork = !(res.dirty === false && !pushNow && !res.undoRequest && !res.prRequest && !(Array.isArray(res.prExtra) && res.prExtra.length) && !res.reviewPost && !(Array.isArray(res.reviewReplies) && res.reviewReplies.length) && !res.autofixRequest);
+      const pushNow = !meta.readOnly && !isNoRepo(meta) && pushWanted(res, meta);
+      const gitWork = !isNoRepo(meta) && !(res.dirty === false && !pushNow && !res.undoRequest && !res.prRequest && !(Array.isArray(res.prExtra) && res.prExtra.length) && !res.reviewPost && !(Array.isArray(res.reviewReplies) && res.reviewReplies.length) && !res.autofixRequest);
       // THE SAVE'S READS, TOGETHER (2026-11-16).
       const [old, t, chatLink, hidden, envNow, oldMemory, oldMemoryFiles] = await Promise.all([
         getJson(bucket, keyOf(uid, id, "events.json"), []),

@@ -13,14 +13,17 @@
 // paging and session_id.
 //
 // COST (CLAUDE.md: no paid run without the owner's approval): every run is a Grok call, so there are caps, each one the owner
-// can change with a Worker variable: at most CRON_MAX active crons a chat, a cron at most once a minute, a cloud scheduled
-// task at most once an hour, at most RUNS_PER_DAY scheduled runs a day per chat (UTC) and as many across the cloud scheduled
-// tasks (webhook calls and "run" included), and every run at effort Low.
+// can change with a Worker variable. Claude Code's own since 2026-11-30 (owner): at most 50 active crons a chat
+// (scheduled-tasks.md: "A session can hold up to 50 scheduled tasks at once"), a cron at most once a minute, a cloud scheduled
+// task at most once an hour, and routines.md's hourly limits: "Scheduled runs, including one-off runs | 100 per hour | Your
+// account | The run waits until the limit resets" and "Run now, API fires, and setting a one-off task to run again | 30 per
+// hour | Each scheduled task, one count shared by all three | The action fails until the limit resets" (and 100 an hour each
+// across the account for Run now and for API fires). Every run is at effort Low.
 
 import { localParts, zoned } from "./gloopy-schedule.mjs";
 
 export { localParts };
-export const CRON_DEFAULTS = Object.freeze({ max: 10, minMinutes: 1, runsPerDay: 24, triggerMinHours: 1, triggerMax: 10, effort: "low" });
+export const CRON_DEFAULTS = Object.freeze({ max: 50, minMinutes: 1, runsPerHour: 100, runNowPerHour: 30, accountRunNowPerHour: 100, triggerMinHours: 1, triggerMax: 10, effort: "low" });
 /** Claude Code: "Recurring tasks automatically expire 30 days after creation. The task fires one final time, then deletes itself." (7 days before v2.1.330.) */
 export const RECURRING_DAYS = 30;
 /** Claude Code: a self-paced loop "expires 30 days after it starts". */
@@ -38,15 +41,15 @@ export const EFFORTS = Object.freeze(["low", "medium", "high"]);
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
 const posInt = (v, d, lo, hi) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : d; };
-/** The caps, from the Worker's variables (CODER_CRON_MAX, CODER_CRON_MIN_MINUTES, CODER_CRON_RUNS_PER_DAY, CODER_TRIGGER_MIN_HOURS, CODER_TRIGGER_MAX, CODER_CRON_EFFORT), else the defaults. */
+/** The caps, from the Worker's variables (CODER_CRON_MAX, CODER_CRON_MIN_MINUTES, CODER_CRON_RUNS_PER_HOUR, CODER_RUN_NOW_PER_HOUR, CODER_ACCOUNT_RUN_NOW_PER_HOUR, CODER_TRIGGER_MIN_HOURS, CODER_TRIGGER_MAX, CODER_CRON_EFFORT), else the defaults. */
 export function cronLimits(env = {}) {
   const e = env && typeof env === "object" ? env : {};
   const d = CRON_DEFAULTS;
   const effort = String(e.CODER_CRON_EFFORT || "").trim().toLowerCase();
-  return { max: posInt(e.CODER_CRON_MAX, d.max, 1, 50), minMinutes: posInt(e.CODER_CRON_MIN_MINUTES, d.minMinutes, 1, 1440), runsPerDay: posInt(e.CODER_CRON_RUNS_PER_DAY, d.runsPerDay, 1, 500), triggerMinHours: posInt(e.CODER_TRIGGER_MIN_HOURS, d.triggerMinHours, 1, 168), triggerMax: posInt(e.CODER_TRIGGER_MAX, d.triggerMax, 1, 50), effort: EFFORTS.includes(effort) ? effort : d.effort };
+  return { max: posInt(e.CODER_CRON_MAX, d.max, 1, 50), minMinutes: posInt(e.CODER_CRON_MIN_MINUTES, d.minMinutes, 1, 1440), runsPerHour: posInt(e.CODER_CRON_RUNS_PER_HOUR, d.runsPerHour, 1, 1000), runNowPerHour: posInt(e.CODER_RUN_NOW_PER_HOUR, d.runNowPerHour, 1, 1000), accountRunNowPerHour: posInt(e.CODER_ACCOUNT_RUN_NOW_PER_HOUR, d.accountRunNowPerHour, 1, 1000), triggerMinHours: posInt(e.CODER_TRIGGER_MIN_HOURS, d.triggerMinHours, 1, 168), triggerMax: posInt(e.CODER_TRIGGER_MAX, d.triggerMax, 1, 50), effort: EFFORTS.includes(effort) ? effort : d.effort };
 }
 /** Caps sent with a turn, checked again (the machine never takes them on trust beyond these bounds). */
-export const limitsOf = (x) => (x && typeof x === "object" ? cronLimits({ CODER_CRON_MAX: x.max, CODER_CRON_MIN_MINUTES: x.minMinutes, CODER_CRON_RUNS_PER_DAY: x.runsPerDay, CODER_TRIGGER_MIN_HOURS: x.triggerMinHours, CODER_TRIGGER_MAX: x.triggerMax, CODER_CRON_EFFORT: x.effort }) : cronLimits());
+export const limitsOf = (x) => (x && typeof x === "object" ? cronLimits({ CODER_CRON_MAX: x.max, CODER_CRON_MIN_MINUTES: x.minMinutes, CODER_CRON_RUNS_PER_HOUR: x.runsPerHour, CODER_RUN_NOW_PER_HOUR: x.runNowPerHour, CODER_ACCOUNT_RUN_NOW_PER_HOUR: x.accountRunNowPerHour, CODER_TRIGGER_MIN_HOURS: x.triggerMinHours, CODER_TRIGGER_MAX: x.triggerMax, CODER_CRON_EFFORT: x.effort }) : cronLimits());
 
 /** The owner's IANA time zone (from their device), or UTC when it isn't known or isn't one. */
 export const zoneOf = (z) => { if (typeof z !== "string" || !z || z.length > 64) return "UTC"; try { new Intl.DateTimeFormat("en-US", { timeZone: z }); return z; } catch { return "UTC"; } };
@@ -199,7 +202,7 @@ export function checkWakeup(raw, now = Date.now()) {
   const s = Math.min(WAKE_MAX_S, Math.max(WAKE_MIN_S, Math.round(d)));
   return { at: now + s * 1000, seconds: s, prompt, reason, noop: x.noop, wasClamped: s !== d };
 }
-export const cleanWake = (w) => (w && typeof w === "object" && Number.isFinite(w.at) && plain(w.prompt, 4000) ? { at: Number(w.at), prompt: plain(w.prompt, 4000), reason: plain(w.reason, 300), ...(Number.isFinite(w.started) ? { started: Number(w.started) } : {}) } : null);
+export const cleanWake = (w) => (w && typeof w === "object" && Number.isFinite(w.at) && plain(w.prompt, 4000) ? { at: Number(w.at), prompt: plain(w.prompt, 4000), reason: plain(w.reason, 300), ...(Number.isFinite(w.started) ? { started: Number(w.started) } : {}), ...(w.keepalive === true ? { keepalive: true } : {}) } : null);
 
 /** One cron in a line: "abc12345 · every 5 minutes · recurring · next 2026-11-23 10:05 UTC · prompt". */
 export const cronLine = (c, now = Date.now()) => [c.id, cronWords(c.cron, c.tz), (c.recurring ? "recurring (ends " + iso(c.expires || c.at + RECURRING_DAYS * DAY, c.tz) + ")" : "one-shot") + (c.durable ? ", durable" : ", session-only"), "next run " + iso(Math.max(now, c.fire ?? c.next), c.tz), "prompt: " + String(c.prompt).replace(/\s+/g, " ").slice(0, 200)].join(" · ");
@@ -267,7 +270,9 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
     if (shortestGap(c, now, 200, zone) < limits.triggerMinHours * 60) throw new Error("cron_expression: a cloud scheduled task runs at most once every " + (limits.triggerMinHours === 1 ? "hour" : limits.triggerMinHours + " hours") + " (“" + cron + "” runs more often)");
     cron = c.text;
   }
-  const repo = String(b.repo ?? o.repo ?? "").trim();
+  // (No repository, owner 2026-11-30: body.repo "" or null says so; noRepo tells create not to put this chat's in.)
+  const noRepo = b.repo === null || (typeof b.repo === "string" && !b.repo.trim());
+  const repo = noRepo ? "" : String(b.repo ?? o.repo ?? "").trim();
   if (repo && !/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repo)) throw new Error("body.repo: owner/name of a GitHub repository");
   let chat = typeof b.chat === "string" ? b.chat : typeof o.chat === "string" ? o.chat : "";
   const psid = b.persistent_session_id;
@@ -284,7 +289,7 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
   const ended = askedCron || askedOnce ? "" : String(b.ended ?? o.ended ?? "");
   const enabled = (b.enabled === undefined ? o.enabled !== false : b.enabled !== false) && !ended;
   const connectors = connectorsOf(b.connectors !== undefined ? b.connectors : o.connectors);
-  return { ...(connectors ? { connectors } : {}), name, prompt, cron, ...(once !== null ? { once } : {}), tz: zone, repo, ...(chat ? { chat } : {}), ...(ini ? { initiation: ini } : {}), enabled, ...(ended ? { ended } : {}), effort: EFFORTS.includes(effort) ? effort : limits.effort };
+  return { ...(connectors ? { connectors } : {}), name, prompt, cron, ...(once !== null ? { once } : {}), tz: zone, repo, ...(noRepo ? { noRepo: true } : {}), ...(chat ? { chat } : {}), ...(ini ? { initiation: ini } : {}), enabled, ...(ended ? { ended } : {}), effort: EFFORTS.includes(effort) ? effort : limits.effort };
 }
 /**
  * A TASK'S CONNECTORS (routines.md: "All of your connected MCP connectors are included by default. Remove any the task doesn't
@@ -426,7 +431,7 @@ export const triggerView = (t, base = "") => ({ id: t.id, name: t.name, cron_exp
 
 // ── THE TOOLS, ON CODER'S MACHINE ──────────────────────────────────────────────────────────────────────────────────
 // Claude Code's descriptions, word for word where they fit, with Coder's caps and places put in.
-const capWords = (l) => "Caps (each scheduled run is a paid model call): at most " + l.max + " active crons in this chat, at most one run a minute" + (l.minMinutes > 1 ? " (every " + l.minMinutes + " minutes)" : "") + ", at most " + l.runsPerDay + " scheduled runs a day in this chat (crons and wake-ups together; past that, runs are skipped until the next day, UTC), each run at effort " + l.effort + ".";
+const capWords = (l) => "Caps (each scheduled run is a paid model call): at most " + l.max + " active crons in this chat, at most one run a minute" + (l.minMinutes > 1 ? " (every " + l.minMinutes + " minutes)" : "") + ", at most " + l.runsPerHour + " scheduled runs an hour in this chat (crons and wake-ups together; past that, a run waits until the hour resets), each run at effort " + l.effort + ".";
 export const CRON_CREATE_DESCRIPTION = `Schedule a prompt to be enqueued at a future time. Use for both recurring schedules and one-shot reminders.
 
 Uses standard 5-field cron in the user's local timezone: minute hour day-of-month month day-of-week. "0 9 * * *" means 9am local — no timezone conversion needed. (The owner's time zone comes from their device; the tool's answer names it. When it isn't known, times are UTC.)
@@ -489,12 +494,12 @@ Think about what you're actually waiting for, not just "how long should I sleep.
 \`delaySeconds\`, \`reason\`, \`prompt\` and \`noop\` are required unless \`stop\` is true. The \`reason\` is shown to the owner: one short specific sentence ("checking long build", "idle tick", "waiting on CI"). Set \`noop: true\` when this iteration found nothing new, else false.
 
 ${capWords(CRON_DEFAULTS)}`;
-export const REMOTE_TRIGGER_DESCRIPTION = `Call Coder's cloud scheduled task (formerly routines) API for the owner, on gofarther.dev. Each run of a task starts a NEW Coder chat on its repository with the task's prompt. This tool backs /schedule. Use it only when the owner asks for work that should start fresh chats on a schedule or on an event ("every weekday at 9, review open PRs"); for repeating work in THIS chat, use cron_create.
+export const REMOTE_TRIGGER_DESCRIPTION = `Call Coder's cloud scheduled task (formerly routines) API for the owner, on gofarther.dev. Each run of a task starts a NEW Coder chat on its repository with the task's prompt (or, for a task with no repository, a chat with an empty work folder, the connectors and web tools, and no GitHub tools). This tool backs /schedule. Use it only when the owner asks for work that should start fresh chats on a schedule or on an event ("every weekday at 9, review open PRs"); for repeating work in THIS chat, use cron_create.
 
 Actions:
 - list: the owner's cloud scheduled tasks (one-shot tasks that already ran are hidden unless include_completed: true; enabled and recurring narrow it)
 - get: one task (requires trigger_id)
-- create: a new task (requires body: { name, prompt, and EITHER cron_expression (recurring) OR run_once_at (one run: an RFC3339 time such as "2026-12-01T17:00:00Z", or a local time and zone such as "2026-12-01T09:00:00[America/Los_Angeles]"; it must be in the future) or delay_minutes (one run that many minutes from now); repo? (owner/name; this chat's repository by default), timezone? (IANA; the owner's own by default, or a "CRON_TZ=<zone> " prefix on cron_expression), persistent_session_id? (a chat id, or "this" for this chat: each run is a message in that chat instead of a new chat; leave it out, or create_new_session_on_fire: true, for a new chat each run), initiation? (human_request when the owner asked for it now, human_schedule when a schedule the owner set told you to, own_followup for your own check-in on work you are doing, own_initiative when you decided on your own), enabled?, effort? (low, medium or high), connectors? (connector names a run may use: leave it out for all of the owner's connectors, [] for none) })
+- create: a new task (requires body: { name, prompt, and EITHER cron_expression (recurring) OR run_once_at (one run: an RFC3339 time such as "2026-12-01T17:00:00Z", or a local time and zone such as "2026-12-01T09:00:00[America/Los_Angeles]"; it must be in the future) or delay_minutes (one run that many minutes from now); repo? (owner/name; this chat's repository by default; "" or null for no repository), timezone? (IANA; the owner's own by default, or a "CRON_TZ=<zone> " prefix on cron_expression), persistent_session_id? (a chat id, or "this" for this chat: each run is a message in that chat instead of a new chat; leave it out, or create_new_session_on_fire: true, for a new chat each run), initiation? (human_request when the owner asked for it now, human_schedule when a schedule the owner set told you to, own_followup for your own check-in on work you are doing, own_initiative when you decided on your own), enabled?, effort? (low, medium or high), connectors? (connector names a run may use: leave it out for all of the owner's connectors, [] for none) })
   An hourly or every-N-hours cron at minute 0 ("0 * * * *", "0 */4 * * *") is anchored to the minute it is created, so tasks spread across the hour; other crons are kept as given. For a fixed time of day, prefer a minute that is not :00 or :30 unless the owner named that exact time.
   A one-shot task runs once, then turns itself off with ended_reason "run_once_fired"; give it a new run_once_at or a cron_expression to use it again.
 - update: change a task (requires trigger_id and body, partial update; enabled: false pauses it; setting cron_expression clears run_once_at, and the other way round)
@@ -508,7 +513,7 @@ cursor pages through list_runs and get_run_log: pass the next_cursor of the last
 
 The answer is { status, json, summary }: the HTTP-style status, the response body as a JSON string, and a short summary.
 
-Caps (each run is a paid model call): at most ${CRON_DEFAULTS.triggerMax} cloud scheduled tasks, each on a schedule at most once an hour, at most ${CRON_DEFAULTS.runsPerDay} runs a day across them (scheduled runs, run and webhook calls together), each run at effort ${CRON_DEFAULTS.effort} unless body.effort says otherwise. (The owner can change these.) Changes take effect when your turn ends.`;
+Caps (each run is a paid model call): at most ${CRON_DEFAULTS.triggerMax} cloud scheduled tasks, each on a schedule at most once an hour, at most ${CRON_DEFAULTS.runsPerHour} scheduled runs an hour across them (past that, a run waits until the hour resets), and at most ${CRON_DEFAULTS.runNowPerHour} run and webhook calls an hour for each task (${CRON_DEFAULTS.accountRunNowPerHour} an hour across them for each; past that, the call fails until the hour resets), each run at effort ${CRON_DEFAULTS.effort} unless body.effort says otherwise. (The owner can change these.) Changes take effect when your turn ends.`;
 
 export const CRON_TOOLS = Object.freeze([
   { type: "function", function: { name: "schedule_wakeup", description: SCHEDULE_WAKEUP_DESCRIPTION, parameters: { type: "object", properties: {
@@ -545,8 +550,8 @@ export const CRON_TOOL_CC = Object.freeze({ cron_create: "CronCreate", cron_dele
  * (recent runs' logs, for get_run_log), `zone`, from the Worker) and what this turn changed (returned with the result:
  * cronAdds, cronRemovals, wakeup, triggerOps). `cleared`: the first turn after a /clear, which ends the session-only jobs.
  */
-export function cronState({ crons = [], wake = null, triggers = [], limits = null, repo = "", zone = "", logs = null, base = "", cleared = false, chat = "" } = {}) {
-  const st = { crons: (Array.isArray(crons) ? crons : []).map(cleanCron).filter(Boolean), wake: cleanWake(wake), triggers: (Array.isArray(triggers) ? triggers : []).map(cleanTrigger).filter(Boolean), limits: limitsOf(limits), repo: String(repo || ""), zone: zoneOf(zone), logs: logs && typeof logs === "object" && !Array.isArray(logs) ? logs : {}, base: String(base || ""), chat: /^[A-Za-z0-9_-]{1,80}$/.test(String(chat || "")) ? String(chat) : "", adds: [], removals: [], wakeup: undefined, triggerOps: [] };
+export function cronState({ crons = [], wake = null, triggers = [], limits = null, repo = "", zone = "", logs = null, base = "", cleared = false, chat = "", keepalive = false, wakeRun = false } = {}) {
+  const st = { crons: (Array.isArray(crons) ? crons : []).map(cleanCron).filter(Boolean), wake: cleanWake(wake), triggers: (Array.isArray(triggers) ? triggers : []).map(cleanTrigger).filter(Boolean), limits: limitsOf(limits), repo: String(repo || ""), zone: zoneOf(zone), logs: logs && typeof logs === "object" && !Array.isArray(logs) ? logs : {}, base: String(base || ""), chat: /^[A-Za-z0-9_-]{1,80}$/.test(String(chat || "")) ? String(chat) : "", adds: [], removals: [], wakeup: undefined, triggerOps: [], keepalive: keepalive === true, wakeRun: wakeRun === true };
   if (cleared) { for (const c of st.crons) if (!c.durable) st.removals.push(c.id); if (st.wake) st.wakeup = { stop: true }; }
   return st;
 }
@@ -565,7 +570,17 @@ export function sessionCrons(st) {
   return out;
 }
 /** What the turn's result carries for the Worker. */
-export const cronResult = (st) => ({ ...(st.adds.length ? { cronAdds: st.adds } : {}), ...(st.removals.length ? { cronRemovals: st.removals } : {}), ...(st.wakeup !== undefined ? { wakeup: st.wakeup } : {}), ...(st.triggerOps.length ? { triggerOps: st.triggerOps } : {}) });
+export const cronResult = (st) => ({ ...(st.adds.length ? { cronAdds: st.adds } : {}), ...(st.removals.length ? { cronRemovals: st.removals } : {}), ...(st.wakeup !== undefined ? { wakeup: st.wakeup } : {}), ...(st.triggerOps.length ? { triggerOps: st.triggerOps } : {}), ...(loopQuiet(st) ? { loopKeepalive: true } : {}) });
+/**
+ * CLAUDE CODE'S LOOP KEEP-ALIVE (CLAUDE_CODE_LOOP_KEEPALIVE, under Coder's name CODER_LOOP_KEEPALIVE; owner 2026-11-30). env-vars.md:
+ * "Set to `1` to run one extra iteration of an interactive self-paced `/loop` when its second or later iteration ends with
+ * nothing scheduled"; scheduled-tasks.md: "A self-paced loop can also stop when an iteration ends without Claude scheduling the
+ * next one. For one extra iteration about 20 minutes later, see CLAUDE_CODE_LOOP_KEEPALIVE". Off by default. A wake-up's run is
+ * the loop's second or later iteration; one that schedules nothing (no schedule_wakeup, not even stop: true) asks the Worker
+ * for one check-in LOOP_KEEPALIVE_MS later, once (a check-in that again schedules nothing ends the loop).
+ */
+export const LOOP_KEEPALIVE_MS = 20 * 60_000;
+export const loopQuiet = (st) => !!st && st.keepalive === true && st.wakeRun === true && st.wakeup === undefined;
 const liveCrons = (st) => [...st.crons.filter((c) => !st.removals.includes(c.id)), ...st.adds];
 // (The tasks as this turn left them: the kept ones and the ones it created, each with its last update and new sources, less
 // the ones it deleted.)
@@ -592,7 +607,7 @@ export function cronTool(st, name, args, now = Date.now()) {
       const c = checkCron(a, now, L, st.zone);
       st.adds.push(c);
       const out = { id: c.id, humanSchedule: cronWords(c.cron, c.tz), recurring: c.recurring, durable: c.durable, nextFireAt: c.fire, ...(c.recurring ? { maxAgeMs: RECURRING_DAYS * DAY } : {}) };
-      return "Scheduled " + c.id + " (" + out.humanSchedule + (c.recurring ? "" : ", once") + (c.durable ? ", durable" : ", session-only") + "). Next run " + iso(c.fire, c.tz) + "." + (c.recurring ? " Recurring: auto-expires after " + RECURRING_DAYS + " days (" + iso(c.expires, c.tz) + ")." : " It deletes itself after running.") + " It runs only while this chat is idle, at effort " + L.effort + "; at most " + L.runsPerDay + " scheduled runs a day here.\n" + JSON.stringify(out);
+      return "Scheduled " + c.id + " (" + out.humanSchedule + (c.recurring ? "" : ", once") + (c.durable ? ", durable" : ", session-only") + "). Next run " + iso(c.fire, c.tz) + "." + (c.recurring ? " Recurring: auto-expires after " + RECURRING_DAYS + " days (" + iso(c.expires, c.tz) + ")." : " It deletes itself after running.") + " It runs only while this chat is idle, at effort " + L.effort + "; at most " + L.runsPerHour + " scheduled runs an hour here.\n" + JSON.stringify(out);
     }
     if (name === "cron_delete") {
       const id = String(a.id || "").trim();
@@ -660,17 +675,18 @@ function remoteTrigger(st, a, now) {
       if (!body) return rtError(400, "body: required for create");
       if (all.length >= L.triggerMax) return rtError(400, "the owner already has " + L.triggerMax + " cloud scheduled tasks, the most allowed: update or disable one instead");
       const t = checkTrigger(body, now, L, null, st.zone, st.chat);
-      if (!t.repo) t.repo = st.repo;
-      if (!t.repo) return rtError(400, "body.repo: name the GitHub repository (owner/name) each run works in");
+      if (!t.repo && !t.noRepo) t.repo = st.repo;
+      delete t.noRepo;
       const tid = newTriggerId();
       st.triggerOps.push({ op: "create", id: tid, trigger: t });
       const next = triggerNext(t, now);
-      return rt(200, triggerView({ id: tid, ...t, at: now, next, hooks: [] }, st.base), "Created " + tid + ": “" + t.name + "”, " + triggerWhen(t) + ", in " + t.repo + (t.chat ? ", each run a message in chat " + t.chat : ", each run a new chat") + " at effort " + t.effort + (t.enabled ? ". Next run " + iso(next, t.tz) : " (disabled)") + ". Kept when your turn ends." + (Array.isArray(t.connectors) ? "" : " Note: its runs get ALL of the owner's connectors (none were named); tell the owner, and update it with body.connectors (a list, or [] for none) to remove the ones it doesn't need."));
+      return rt(200, triggerView({ id: tid, ...t, at: now, next, hooks: [] }, st.base), "Created " + tid + ": “" + t.name + "”, " + triggerWhen(t) + (t.repo ? ", in " + t.repo : ", with no repository") + (t.chat ? ", each run a message in chat " + t.chat : ", each run a new chat") + " at effort " + t.effort + (t.enabled ? ". Next run " + iso(next, t.tz) : " (disabled)") + ". Kept when your turn ends." + (Array.isArray(t.connectors) ? "" : " Note: its runs get ALL of the owner's connectors (none were named); tell the owner, and update it with body.connectors (a list, or [] for none) to remove the ones it doesn't need."));
     }
     if (action === "update") {
       const old = find(); if (!old) return missing();
       if (!body) return rtError(400, "body: required for update");
       const t = checkTrigger(body, now, L, old, st.zone, st.chat);
+      delete t.noRepo;
       st.triggerOps.push({ op: "update", id: old.id, trigger: t });
       const merged = { ...old, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, ...t };
       return rt(200, triggerView({ ...merged, next: triggerNext(merged, now) }, st.base), "Updated " + old.id + ": “" + t.name + "”, " + triggerWhen(t) + (t.enabled ? "" : t.ended ? ", ended (" + t.ended + ")" : ", disabled") + ". Kept when your turn ends.");
@@ -684,7 +700,7 @@ function remoteTrigger(st, a, now) {
       const t = find(); if (!t) return missing();
       const text = body && typeof body.text === "string" ? plain(body.text, 4000) : "";
       st.triggerOps.push({ op: "run", id: t.id, ...(text ? { text } : {}) });
-      return rt(200, { id: t.id, queued: true }, "Run of " + t.id + " (“" + t.name + "”) starts in a new chat when your turn ends (it counts toward the " + L.runsPerDay + " runs a day).");
+      return rt(200, { id: t.id, queued: true }, "Run of " + t.id + " (“" + t.name + "”) starts in a new chat when your turn ends (at most " + L.runNowPerHour + " run and webhook calls an hour for each task).");
     }
     if (action === "create_webhook_trigger") {
       if (!body) return rtError(400, "body: required for create_webhook_trigger ({ trigger_id, source: \"api\" })");
@@ -702,12 +718,12 @@ function remoteTrigger(st, a, now) {
         if (fl.error) return rtError(400, fl.error);
         const hook = newHookId(), filters = fl.filters.length ? { filters: fl.filters } : {};
         st.triggerOps.push({ op: "hook", id: t.id, hook, at: now, source: "github", repo, events: ev.events, ...filters });
-        return rt(200, { id: hook, trigger_id: t.id, source: "github", repo, events: ev.events, ...filters }, "“" + t.name + "” now runs on " + ev.events.join(", ") + " in " + repo + (fl.filters.length ? ", for pull requests matching all " + fl.filters.length + " filter(s)" : "") + " (through Coder's GitHub App, which must be installed on it; each event starts one run, at most one a minute, within the " + L.runsPerDay + " runs a day). It takes effect when your turn ends.");
+        return rt(200, { id: hook, trigger_id: t.id, source: "github", repo, events: ev.events, ...filters }, "“" + t.name + "” now runs on " + ev.events.join(", ") + " in " + repo + (fl.filters.length ? ", for pull requests matching all " + fl.filters.length + " filter(s)" : "") + " (through Coder's GitHub App, which must be installed on it; each event starts one run, at most one a minute, within the " + L.runsPerHour + " scheduled runs an hour). It takes effect when your turn ends.");
       }
       const hook = newHookId();
       st.triggerOps.push({ op: "hook", id: t.id, hook, at: now });
       const url = hookUrl(st.base, hook);
-      return rt(200, { id: hook, trigger_id: t.id, source: "api", url, method: "POST", auth: "Authorization: Bearer <token>", token: "made and shown once by the owner on the page (Schedules)", body: { text: "optional, up to 4000 characters, given to the run as a literal string" } }, "Added a web address to “" + t.name + "”: " + url + ". Tell the owner to make its secret token on the page (Schedules, shown once); each POST with it starts a run (counting toward the " + L.runsPerDay + " runs a day).");
+      return rt(200, { id: hook, trigger_id: t.id, source: "api", url, method: "POST", auth: "Authorization: Bearer <token>", token: "made and shown once by the owner on the page (Schedules)", body: { text: "optional, up to 4000 characters, given to the run as a literal string" } }, "Added a web address to “" + t.name + "”: " + url + ". Tell the owner to make its secret token on the page (Schedules, shown once); each POST with it starts a run (at most " + L.runNowPerHour + " run and webhook calls an hour for this task).");
     }
     return rtError(400, "action must be one of list, get, create, update, delete, run, create_webhook_trigger, list_runs, get_run_log");
   } catch (e) { return rtError(400, String((e && e.message) || e).slice(0, 300)); }
