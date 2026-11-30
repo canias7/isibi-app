@@ -155,7 +155,7 @@ test("SE7 browser: the picker lists the environments, sends environment_id, and 
     await page.goto("https://gofarther.test/schedule", { waitUntil: "domcontentloaded" });
     await page.waitForSelector(".cd-sc-card", { timeout: 15000 });
     const side = () => page.$$eval(".cd-sc-side .cd-sc-sec", (l) => l.map((x) => x.innerText.replace(/\s+/g, " ").trim()));
-    assert.match((await side())[2], /Shop · Default · low effort$/);
+    assert.match((await side())[2], /Shop · Grok 4.7 · low effort$/);
     if (process.env.SCHEDULE_1201B_SHOTS === "1") await page.screenshot({ path: SHOTS + "schedule-1201b-runs-with.png" });
     // New task: Default, then Shop.
     await page.click("#cdScNew"); await page.waitForSelector("#cdScfEnv");
@@ -175,7 +175,7 @@ test("SE7 browser: the picker lists the environments, sends environment_id, and 
     await page.click("[data-sc-fgo]");
     await page.waitForFunction(() => !document.querySelector(".cd-sc-form"));
     assert.equal(posts.at(-1).update.environment_id, null);
-    assert.match((await side())[2], /Default · Default · low effort$/);
+    assert.match((await side())[2], /Default · Grok 4.7 · low effort$/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

@@ -192,7 +192,7 @@ test("browser: the Schedule page draws the approved design from the backend's da
     const side = await page.$$eval(".cd-sc-side .cd-sc-sec", (l) => l.map((x) => x.innerText.replace(/\s+/g, " ").trim()));
     assert.match(side[0], /^Instructions Review every open pull request/);
     assert.equal(side[1], "Repeats Runs every weekday at 09:00 (America/New_York)");
-    assert.equal(side[2], "Runs with canias7/isibi-app Supabase Default · Default · low effort");
+    assert.equal(side[2], "Runs with canias7/isibi-app Supabase Default · Grok 4.7 · low effort");
     assert.match(side[3], /^Details Created by ana · /);
     for (const gone of [".cd-sc-stats", "#cdSceName", "#cdScRepo", "#cdScPrompt", "[data-sc-save]"]) assert.equal(await page.$(gone), null, gone);
     if (SHOT) await page.screenshot({ path: SHOT });

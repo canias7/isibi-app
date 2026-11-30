@@ -705,7 +705,7 @@
     const envChoices = (cur) => { const l = envs.length ? envs.map((e) => [e.isDefault ? '' : e.id, e.name]) : [['', 'Default']]; return cur && !envs.some((e) => e.id === cur) ? [[cur, 'Unavailable environment'], ...l] : l; };
     // THE TASK'S MODEL (owner, 2026-12-01: "more models are coming"): the chat's own list (MODELS, from /settings), Default
     // first; a model no longer listed reads "Unavailable model" until another is picked.
-    const modelName = (id) => { const m = MODELS.find((x) => x.id === id); return m ? m.name : id ? 'Unavailable model' : 'Default'; };
+    const modelName = (id) => { const m = MODELS.find((x) => x.id === id); return m ? m.name : id ? 'Unavailable model' : (MODELS[0] ? MODELS[0].name : 'Default'); }; // Default shows the model it runs on (owner 2026-12-01)
     const modelChoices = (cur) => { const l = [['', 'Default · ' + MODELS[0].name], ...MODELS.map((m) => [m.id, m.name])]; return cur && !MODELS.some((m) => m.id === cur) ? [[cur, 'Unavailable model'], ...l] : l; };
     const formHtml = () => { const f = form, ed = !!f.id; return '<div class="cd-sc-form-wrap"><div class="cd-sc-form" role="dialog" aria-modal="true" aria-label="' + (ed ? 'Edit' : 'New') + ' scheduled task"><div class="cd-sc-top"><b class="cd-sc-name">' + (ed ? 'Edit' : 'New') + ' scheduled task</b><button type="button" class="cd-sc-more" data-sc-fx aria-label="Close">✕</button></div>' +
       '<label class="cd-sc-lab" for="cdScfName">Name</label><input class="cd-sc-in" id="cdScfName" value="' + esc(f.name) + '" placeholder="Daily briefing" maxlength="80" autocomplete="off">' +
