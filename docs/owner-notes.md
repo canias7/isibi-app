@@ -80,6 +80,12 @@ You asked to "mirror Claude Code" on workflows. Built from Claude Code's workflo
 - **In the chat:** one folding block for each run: its name and description, the log lines, a group per phase with its agents (status, model, tokens, time), a **Skip** button on running agents (that agent gives nothing back), how many agents came from the cache on a resume, and the result. The run is also listed under the message box with **Stop**. The old loose "Workflow N · phase" lines are gone.
 
 Screenshots: `docs/screens/workflow-1130-running.png`, `docs/screens/workflow-1130-done.png`. Not tried live on gofarther.dev yet. Tests: `coder/test/workflow-mirror-1130.test.mjs`.
+## 2026-11-30: Background tasks checked against Claude Code's
+
+Checked Coder's background commands, monitors, stopping, and background helpers against Claude Code's docs (tools reference, interactive mode, subagents, environment variables, changelog). Almost all of it already matched. One small thing in the chat was different, and is now fixed:
+- **The list above the message box** now says "2 background tasks running" and counts monitors with commands in one number, and a monitor's row says "monitor". Claude Code's changelog: "one number covering shells, monitors, …" and a Monitor listed "as `monitor`, not `shell`". It used to say "background commands" for both.
+
+Not done (bigger, ask first): a background helper in Coder still keeps Coder's turn open until it finishes; in Claude Code the turn ends and the helper's result comes in a later turn. Background helpers are not in that list either (Claude Code counts agents and workflows in the same number). Claude Code's `CLAUDE_AUTO_BACKGROUND_TASKS` and its check-in reminders, and moving a helper's long command to the background after 3 minutes, are not in Coder. Not tried live on gofarther.dev yet. Tests: coder/test/background-1130.test.mjs.
 
 ## 2026-11-30: Coder's browser can record a GIF
 

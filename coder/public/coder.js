@@ -5546,10 +5546,13 @@
   function bgHTML() {
     const list = bgList(), wfs = wfRunning();
     if (!list.length && !wfs.length) return '';
+    // (One count for commands, monitors and workflows together, and a monitor's row says "monitor": Claude Code's changelog, "Changed the
+    // /tasks header and the footer's background count to one number covering shells, monitors, MCP calls, agents, workflows …", and
+    // "list a Monitor's script as `monitor`, not `shell`"; its docs call them "background tasks". background-1130.)
     const n = list.length + wfs.length;
-    return '<div class="cd-bg" role="status" aria-label="Background commands"><div class="cd-bg-head">' + (list.length ? list.length + ' background command' + (list.length === 1 ? '' : 's') : '') + (list.length && wfs.length ? ' and ' : '') + (wfs.length ? wfs.length + ' workflow' + (wfs.length === 1 ? '' : 's') : '') + ' running</div>' +
+    return '<div class="cd-bg" role="status" aria-label="Background tasks"><div class="cd-bg-head">' + n + ' background task' + (n === 1 ? '' : 's') + ' running</div>' +
       wfs.map((v) => '<div class="cd-bg-row cd-bg-wf"><span class="cd-bg-dot" aria-hidden="true"></span><span class="cd-bg-name">Workflow · ' + esc(v.name || v.runId) + '</span><span class="cd-bg-time">' + (Array.isArray(v.agents) ? v.agents.filter((a) => a.status === 'running').length : 0) + ' running</span><button type="button" class="cd-bg-stop" data-wf-stop="' + esc(v.runId) + '">Stop</button></div>').join('') +
-      list.map((b) => '<div class="cd-bg-row"><span class="cd-bg-dot" aria-hidden="true"></span><span class="cd-bg-name" title="' + esc(b.command || '') + '">' + esc(b.desc || b.command || b.id) + '</span><span class="cd-bg-time" title="Running for">' + esc(bgAge(b)) + '</span><button type="button" class="cd-bg-stop cd-bg-outbtn" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'Output') + '</button><button type="button" class="cd-bg-stop" data-bg-stop="' + esc(b.id) + '">Stop</button></div>' + bgOutHTML(b.id)).join('') + '</div>';
+      list.map((b) => '<div class="cd-bg-row"><span class="cd-bg-dot" aria-hidden="true"></span><span class="cd-bg-name" title="' + esc(b.command || '') + '">' + esc(b.desc || b.command || b.id) + '</span>' + (b.monitor === true ? '<span class="cd-bg-time cd-bg-kind">monitor</span>' : '') + '<span class="cd-bg-time" title="Running for">' + esc(bgAge(b)) + '</span><button type="button" class="cd-bg-stop cd-bg-outbtn" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'Output') + '</button><button type="button" class="cd-bg-stop" data-bg-stop="' + esc(b.id) + '">Stop</button></div>' + bgOutHTML(b.id)).join('') + '</div>';
   }
   // ONE'S OUTPUT, OPENED FROM ITS ROW (like Claude Code's tasks list, where a background task shows its output): its last
   // lines, newest at the bottom, looked at again every few seconds while open, and the path of its output file (Coder was

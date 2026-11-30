@@ -1024,7 +1024,6 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .gfs-av { background: #363431 }
 #gfApp .gfs-main span { color: #a1a19e }
 #gfApp .gfs-pub { border-top: 1px solid #484641 }
-<<<<<<< HEAD
 #gfApp .cd-wt-tag { background: #343230; color: #a1a19e }
 #gfApp .cd-wt-line { color: #85837f }
 #gfApp .cd-wt-line code { color: #a1a19e }
@@ -1052,7 +1051,6 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-beside-bar { border-bottom: 1px solid #484641 }
 #gfApp .cd-beside-t { color: #ecebeb }
 #gfApp .cd-beside-frame { background: #252525 }
-=======
 #gfApp .cd-wf { border: 1px solid #4d4a45; background: #252525 }
 #gfApp .cd-wf-head { color: #ececeb }
 #gfApp .cd-wf-chev { color: #89867f }
@@ -1069,7 +1067,6 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-wf-cached { color: #6488d8 }
 #gfApp .cd-wf-error { color: #d86565 }
 #gfApp .cd-wf-result pre { background: #2d2c2a }
->>>>>>> worktree-agent-a06f11da2ccce2dd6
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
