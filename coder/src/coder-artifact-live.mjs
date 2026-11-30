@@ -189,8 +189,22 @@ async function stateOp(bucket, a, op, args, now) {
 
 async function selfOp(env, bucket, a, link, op, args, now) {
   if (op === "version") return json({ ok: true, value: { version: Number(a.f.page.version) || 1 } });
-  if (op !== "publish") return err("bad_op", "artifact: publish or version");
+  if (op !== "publish" && op !== "publishData") return err("bad_op", "artifact: publish, publishData or version");
   if (!a.user || !roleAtLeast(a.role, "editor")) return err("not_writer", "Only the page's owner and editors can save it.", 403);
+  // (Design pages, 2026-12-01; Claude Code's design canvas: "Select an element on an artboard and change it, and your edits
+  // save automatically." A page made from a type saves its data file, not HTML: the type's viewer is built again from it.
+  // `base` is the version the edit was built on, its pin: a newer version saved since refuses it as a conflict.)
+  if (op === "publishData") {
+    if (!a.f.page.type) return err("bad_op", "publishData is for a page made from a type; this one saves HTML with publish.");
+    if (!args.data || typeof args.data !== "object" || Array.isArray(args.data)) return err("bad_data", "publishData takes the page's data (a JSON object).");
+    if (enc.encode(JSON.stringify(args.data)).length > 2 * 1024 * 1024) return err("too_big", "The page's data is at most 2 MiB.", 413);
+    const pin = Number(args.base);
+    if (!Number.isInteger(pin) || pin < 1) return err("bad_base", "publishData needs base: the version the edit was built on.");
+    const r = await artifactNow(env, bucket, a.f.uid, null, { op: "publish", id: a.f.page.id, data: args.data, title: a.f.page.title, base: pin, fromPage: true }, { now, chat: "page-" + link.slice(0, 20).toLowerCase(), actor: { uid: a.user.id, chat: "" } });
+    if (r.stale) return json({ ok: false, code: "conflict", error: "A newer version was saved first.", value: { version: r.version } }, 409);
+    if (!r.ok) return err("publish", String(r.error || "").replace(/^error: /, ""));
+    return json({ ok: true, value: { version: r.version } });
+  }
   const html = typeof args.html === "string" ? args.html : "";
   if (!/^\s*<!doctype html/i.test(html)) return err("bad_html", "publish takes a whole document, starting with <!doctype html>.");
   const r = await artifactNow(env, bucket, a.f.uid, null, { op: "publish", id: a.f.page.id, html, title: a.f.page.title, base: Number(args.base) || Number(a.f.page.version) || 1, fromPage: true }, { now, chat: "page-" + link.slice(0, 20).toLowerCase(), actor: { uid: a.user.id, chat: "" } });
