@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Live test of today's new Coder features (test account, Grok on Low)
+
+Tried on gofarther.dev in the browser with the test account. Screenshots: `docs/screens/live-1130b-*.png`.
+
+- **Background tasks: mostly works.** `sleep 120` in the background showed the blue "1 running task" link with no "Working…" next to it. The panel opened with Running, a Shell row, View output and a stop button; stopping it worked and Coder said so. A background helper started and the reply ended while it ran; it showed in the panel as Helper with View transcript. **Problem:** the helper's `sleep 60` was blocked by the sleep rule ("standalone sleep 60"), so it never reported, no result message came, and that blocked step showed in the main chat. Afterwards the panel said "No background tasks" with no Finished section, even though a shell and a helper had just finished.
+- **Page window: works.** The card has only Copy link and Open in chat. Copy link said "Copied" and copied the gofarther.dev/page link. Open in chat opened a small window at the top right; it dragged, ⤢ made it big and centred with a dim backdrop, and Escape closed it. Signed out, the link said "This page is private or does not exist." (Open in chat needed a second click the first time, once while the chat was still saving to the branch.)
+- **Gloopy's page: works.** Copy link and Open in chat on the card; the window opened. Gloopy's reply oddly began "You were away about two weeks, and nothing was left open."
+- **Comments: works.** A comment added on the page started no turn in the chat in over 2 minutes. Send to Coder put it in the chat; Coder made the heading blue and replied on the thread.
+- **Worktree: works.** The "worktree" tag showed in the top bar. Removing with an uncommitted file and no discard was refused, as in Claude Code. With discard on, the Keep/Remove card listed notes-1130b.txt; Keep kept it.
+- **Workflow: works.** Its block showed in the chat and counted in "1 running task". (Agent B's `sleep 30` was also blocked by the sleep rule.)
+- **Browser safety: partly.** The example.com card offered Allow once, Allow for this chat and Deny, but **no Always allow**. The globe window opened, showing the live page.
+- **Schedule: works.** "list my scheduled tasks" answered "You have no scheduled tasks in this chat." without error.
+
 ## 2026-11-30: Page comments reach Coder only through Send to Coder
 
 The owner chose Claude Code's way. A new comment or reply on a page no longer starts a turn in the chat by itself; it waits on the page until the owner presses Send to Coder. (A new version of a watched page published from somewhere else still leaves a notice and a short turn, as before.)
