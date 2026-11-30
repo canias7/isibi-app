@@ -1023,6 +1023,28 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .gfs-av { background: #363431 }
 #gfApp .gfs-main span { color: #a1a19e }
 #gfApp .gfs-pub { border-top: 1px solid #484641 }
+#gfApp .cd-pagecard-thumb { border: 1px solid #4d4b46; background: #252525 }
+#gfApp .cd-pagecard-facts { color: #89867f }
+#gfApp .cd-qscard { border: 1px solid #484641; background: #2b2a27 }
+#gfApp .cd-qscard-ic { color: #8a919d }
+#gfApp .cd-noticecard { border: 1px solid #484641; background: #2b2a27 }
+#gfApp .cd-noticecard-row { color: #c8c5c0 }
+#gfApp .cd-noticecard-ic { color: #89867f }
+#gfApp .cd-noticecard-a { color: #648cd8 }
+#gfApp .cd-perm-caps { color: #c8c5c0 }
+#gfApp .cd-list-cmt { color: #8a919d }
+#gfApp .cd-list-vlabel { color: #c8c5c0 }
+#gfApp .cd-list-vview small { color: #89867f }
+#gfApp .cd-list-vframe { border: 1px solid #4d4b46; background: #252525 }
+#gfApp .cd-list-cmp { color: #c8c5c0 }
+#gfApp .cd-list-cmp select { border: 1px solid #4d4b46; background: #252525; color: #ecebeb }
+#gfApp .cd-list-diff { border: 1px solid #4d4b46; background: #292926; color: #c8c5c0 }
+#gfApp .cd-list-diff .is-add { color: #b3ecc3; background: #2b2f2c }
+#gfApp .cd-list-diff .is-del { color: #e8a2af; background: #2e2a2a }
+#gfApp .cd-beside { background: #252525; border-left: 1px solid #4d4b46 }
+#gfApp .cd-beside-bar { border-bottom: 1px solid #484641 }
+#gfApp .cd-beside-t { color: #ecebeb }
+#gfApp .cd-beside-frame { background: #252525 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

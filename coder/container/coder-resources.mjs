@@ -23,6 +23,8 @@
  * the job's pass (deps.envApi, src/coder-envapi.mjs actions "artifact", "mcp_resources" and "mcp_wait").
  */
 
+// (preflight.js and the capability card's lines, pages round 2: coder-artifact-preflight.mjs.)
+import { runPreflight, capabilityLines } from "./coder-artifact-preflight.mjs";
 import { groupAProblem, groupACall, applyEdits, readPublishFiles, cdnVersionProblem } from "./coder-artifact-edits.mjs";
 // (Page types and quickstart, 2026-11-30: coder-page-quickstart.mjs.)
 import { PAGE_TYPE_PROPS, PAGE_TYPE_DESCRIPTION, pageTypeInputProblem, isPageTypeCall, pageTypeCall } from "./coder-page-quickstart.mjs";
@@ -380,8 +382,8 @@ async function artifactCall(c, h, args, done) {
   const rules = h.ownRules || {};
   if (h.wholeRule(rules, "deny", "Artifact")) return done(-1, "Permission to use Artifact has been denied.", { ran: false });
   /** The owner's card: → null to go on, or what the call ends with. */
-  const card = async (what, why) => {
-    const cd = { tool: "artifact", hookTool: "Artifact", id: c.id, what, why, told: h.askedWhy("Artifact") };
+  const card = async (what, why, extra = {}) => {
+    const cd = { tool: "artifact", hookTool: "Artifact", id: c.id, what, why, told: h.askedWhy("Artifact"), ...extra };
     const a = h.canAsk() ? await h.askOwner(cd) : await h.noOneHooks(cd);
     if (!a) return done(-1, cd.told, { ran: false });
     const o = h.answerOutcome(a);
@@ -410,7 +412,7 @@ async function artifactCall(c, h, args, done) {
     const r = await ask(deps, { action: "artifact", op: action === "read" ? "read" : "get", ...ref });
     if (!r.ok) return done(1, answerText(r));
     if (h.seen && r.version) h.seen.set(key, r.version);
-    if (action === "open") { emit({ type: "page", id, title: r.title, version: r.version, artifact: true, ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}), ...(r.pageLink ? { pageLink: r.pageLink } : {}) }); return done(0, "Showed the owner the artifact “" + r.title + "” (" + id + ", version " + r.version + ") as a card in the chat.", { label: "Opened “" + String(r.title).slice(0, 60) + "”" }); }
+    if (action === "open") { emit({ type: "page", id, title: r.title, version: r.version, artifact: true, ...(Number.isInteger(r.comments) ? { comments: r.comments } : {}), ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}), ...(r.pageLink ? { pageLink: r.pageLink } : {}) }); return done(0, "Showed the owner the artifact “" + r.title + "” (" + id + ", version " + r.version + ") as a card in the chat.", { label: "Opened “" + String(r.title).slice(0, 60) + "”" }); }
     return done(0, "Artifact “" + r.title + "” (url " + id + ", version " + r.version + "; writer: " + (r.shared ? (r.role === "editor" ? "yes, shared with this account as editor" : "no, shared with this account as " + r.role) : "the owner") + (r.watched ? "; this chat now watches it" : "") + "). Versions: " + JSON.stringify(r.versions || []) + "\n" + (r.cut ? "(The page is cut at " + r.html.length + " of " + r.cut + " characters.)\n" : "") + r.html, { label: "Read “" + String(r.title).slice(0, 60) + "”" });
   }
   if (action === "delete") {
@@ -464,6 +466,11 @@ async function artifactCall(c, h, args, done) {
   let sent = null;
   if (args.files !== undefined) { sent = await readPublishFiles(h, deps, args, ARTIFACT_FILE_MAX); if (sent.error) return done(1, sent.error); }
   { const bad = cdnVersionProblem(page.html) || (sent ? sent.texts.map(([p, t]) => cdnVersionProblem(t, p)).find(Boolean) || "" : ""); if (bad) return done(1, bad); }
+  // (preflight.js, pages round 2: checked and run against the page before it is published; refused when it throws or says false.)
+  if (sent && sent.files && sent.files["preflight.js"] && sent.files["preflight.js"].data) {
+    const pf = await runPreflight(Buffer.from(sent.files["preflight.js"].data, "base64").toString("utf8"), { html: page.html, title: h.scrub(page.title), version: (key && h.seen && h.seen.get(key)) || 0 });
+    if (pf) return done(1, pf);
+  }
   const title = h.scrub(page.title);
   // (Asked first: every new artifact, and every publish that makes it public or changes a public one; an allow rule on
   // Artifact skips the card for a private one only. One already approved in this job is published again without a card.)
@@ -475,7 +482,8 @@ async function artifactCall(c, h, args, done) {
   const declares = !!(args.capabilities && typeof args.capabilities === "object" && Object.keys(args.capabilities).length);
   const firstEach = (typeof h.modeNow === "function" && h.modeNow() === "plan") || h.scheduled === true;
   if (declares || (!again && (!allowed || firstEach))) {
-    const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : " as a private page") + (args.force === true ? ", discarding any newer version" : ""), "Coder wants to publish a page from this chat.");
+    // (Each declared capability listed on the card with a one-line meaning, pages round 2: CAPABILITY_MEANINGS.)
+    const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : " as a private page") + (args.force === true ? ", discarding any newer version" : ""), "Coder wants to publish a page from this chat.", declares ? { caps: capabilityLines(args.capabilities) } : {});
     if (e !== undefined) return e;
   }
   const seen = key && h.seen ? h.seen.get(key) : undefined;
@@ -490,7 +498,7 @@ async function artifactCall(c, h, args, done) {
   if (edited !== null) { const w = typeof h.writeFile === "function" ? await h.writeFile(path, edited).catch((x) => ({ error: String(x) })) : { error: "no file writer" }; savedNote = w && w.error ? "\n(Published with the edits, but the file on disk could not be updated: " + String(w.error).slice(0, 200) + ". Make the same edits to it before the next publish.)" : "\nThe edits were also saved to " + h.plain(path).slice(0, 160) + "."; }
   if (h.approved) h.approved.add(link || r.id);
   if (h.seen) h.seen.set(link || r.id, r.version);
-  emit({ type: "page", id: r.id, title, version: r.version, artifact: true, ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}), ...(r.pageLink ? { pageLink: r.pageLink } : {}) });
+  emit({ type: "page", id: r.id, title, version: r.version, artifact: true, ...(Number.isInteger(r.comments) ? { comments: r.comments } : {}), ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}), ...(r.pageLink ? { pageLink: r.pageLink } : {}) });
   const facts = { url: r.url || r.id, path: r.path || r.id, title, version: r.version, contract: r.contract || ARTIFACT_RUNTIME, capabilities: r.capabilities || {}, warnings: Array.isArray(r.warnings) ? r.warnings : [], updated: r.updated === true, liveSubscription: r.watched === true };
   // (Its PostToolUse hooks get this object, as Claude Code's tool_response, not the text: h.facts. 2026-11-24.)
   if (typeof h.facts === "function") h.facts(facts);

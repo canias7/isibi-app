@@ -115,6 +115,7 @@ export async function sharedRows(bucket, uid, rowsOf, linkUrl) {
   return out.sort((a, b) => b.updated - a.updated).map(({ updated, ...r }) => r);
 }
 
+import { queueWake } from "./coder-page-wakes.mjs";
 // ── WATCHING ──
 const watchKey = (owner, id) => ["coder", owner, "artifacts", "watch", id + ".json"].join("/");
 const noticeKey = (uid, chat) => ["coder", uid, chat, "page-notices.json"].join("/");
@@ -134,6 +135,8 @@ export async function noticeWatchers(bucket, owner, id, text, except = null, now
     if (except && w.uid === except.uid && w.chat === except.chat) continue;
     const list = await getJson(bucket, noticeKey(w.uid, w.chat), []);
     await putJson(bucket, noticeKey(w.uid, w.chat), [...(Array.isArray(list) ? list : []), { at: now, text: words(text, 600) }].slice(-NOTICES_MAX));
+    // (And a turn of its own when the chat is idle, pages round 2: src/coder-page-wakes.mjs.)
+    await queueWake(bucket, w.uid, w.chat, now).catch(() => {});
     n++;
   }
   return n;

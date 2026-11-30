@@ -13,7 +13,9 @@
  */
 import { artifactFilesOp, nextManifest, saveVersion, dropFiles, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
 import { roleOf, roleAtLeast, sharedRows, watchPage, noticeWatchers, dropShare, nameOf } from "./coder-artifact-share.mjs";
-import { dropComments } from "./coder-artifact-comments.mjs";
+import { dropComments, readThreads } from "./coder-artifact-comments.mjs";
+// (Open comment threads, for the page card and the /pages list: pages round 2.)
+const openComments = async (bucket, uid, id) => (await readThreads(bucket, uid, id).catch(() => [])).filter((t) => !t.resolved).length;
 import { servedCaps, deviceFeatures, PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, PAGES_MAX, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, dbChange, dropDb } from "./gloopy-pages.mjs";
 
@@ -213,7 +215,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     const link = found.public === true ? await publicAddress(env, uid, id) : "";
     if (op !== "delete" && (await ensureLink(bucket, uid, found))) await putList(bucket, uid, list);
     const pageLink = op === "delete" ? "" : pageLinkUrl(env, found.link);
-    const facts = { ok: true, id, title: found.title, version: Number(found.version) || 1, ...(found.public === true ? { public: true } : {}), ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
+    const facts = { ok: true, id, title: found.title, version: Number(found.version) || 1, ...(op === "delete" ? {} : { comments: await openComments(bucket, uid, id) }), ...(found.public === true ? { public: true } : {}), ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
     // (A chat that read a page watches it: group B.)
     const watched = op === "delete" ? false : await watchPage(bucket, uid, id, me.uid, me.chat);
     if (op === "get") return { ...facts, watched };
@@ -293,7 +295,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   const text = (found ? "Updated" : "Published") + " the artifact “" + title + "” (url " + newId + ", version " + p.version + (label ? ", “" + label + "”" : "") + "). It is private to the owner, who opens it from its card in the chat." + (link ? " Public link (anyone with it can open the page): " + link : p.public ? " It is marked public, but its link could not be made: Coder's key is not set." : "");
   const fileList = Object.keys(made.manifest.files);
   const typedText = typed ? " It is made from the " + typed.type + " type (" + typeUrl(typed.type) + ")" + (typed.designSystem ? ", with the design system " + typed.designSystem : "") + ": change it by publishing its data file (.json) with this url." : "";
-  return { ok: true, text: text + typedText + (fileList.length > 1 ? " Its files (" + fileList.length + "): " + fileList.slice(0, 40).join(", ") + (fileList.length > 40 ? ", …" : "") + "." : "") + (body.pin === true ? " Pinned." : ""), files: fileList.length, ...(p.pinned ? { pinned: true } : {}), id: newId, url: newId, path: newId, title, version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: watched, watched, public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
+  return { ok: true, text: text + typedText + (fileList.length > 1 ? " Its files (" + fileList.length + "): " + fileList.slice(0, 40).join(", ") + (fileList.length > 40 ? ", …" : "") + "." : "") + (body.pin === true ? " Pinned." : ""), files: fileList.length, ...(p.pinned ? { pinned: true } : {}), id: newId, url: newId, path: newId, title, version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: watched, watched, comments: await openComments(bucket, uid, newId), public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
 }
 
 /**
@@ -309,7 +311,8 @@ async function pagesWithLinks(env, bucket, uid) {
   const links = new Map(all.map((p) => [p.id, pageLinkUrl(env, p.link)]));
   const pinned = new Set(all.filter((p) => p.pinned === true).map((p) => p.id));
   const types = new Map(all.filter((p) => p.type).map((p) => [p.id, p.type]));
-  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, ...(pinned.has(p.id) ? { pinned: true } : {}), ...(types.get(p.id) ? { type: types.get(p.id) } : {}), ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
+  const comments = new Map(await Promise.all(all.map(async (p) => [p.id, await openComments(bucket, uid, p.id)])));
+  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, comments: comments.get(p.id) || 0, ...(pinned.has(p.id) ? { pinned: true } : {}), ...(types.get(p.id) ? { type: types.get(p.id) } : {}), ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
 }
 export async function artifactPages(request, env, bucket, uid) {
   // (And the pages other people shared with this account, group B 2026-11-30.)
@@ -355,6 +358,12 @@ export async function artifactPages(request, env, bucket, uid) {
     await dropDb(bucket, uid, body.remove);
     await dropShare(bucket, uid, body.remove); await dropComments(bucket, uid, body.remove); await dropTypedData(bucket, uid, body.remove);
     return json({ ok: true, pages: await pagesWithLinks(env, bucket, uid) });
+  }
+  // (One version's page as text, for the Versions list's read-only preview and its diff: pages round 2.)
+  if (typeof body.source === "string") {
+    const r = await artifactFilesOp(env, bucket, uid, { op: "read", id: body.source, ver: Number(body.version) }, { list: all, save: () => putList(bucket, uid, all) });
+    if (!r || r.error) return json({ error: String((r && r.error) || "That version could not be read.").replace(/^error: /, "") }, 400);
+    return json({ ok: true, version: r.version, html: r.html, ...(r.cut ? { cut: r.cut } : {}) });
   }
   // (Versions and Restore on the Pages page, pin and unpin: 2026-11-30.)
   for (const [k, op] of [["versions", "versions"], ["restore", "restore"], ["pin", "pin"], ["unpin", "unpin"]]) {

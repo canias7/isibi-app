@@ -2137,6 +2137,14 @@ export async function handleCoder(request, env, ctx, deps) {
       // started by the every-minute run (coder-watch.mjs), with no message of the owner's; the machine starts it only when it
       // has something to tell.
       const wake = body.fromBackground === true && !review;
+      // A WATCHED PAGE'S NOTICES, IN A TURN OF THEIR OWN (pages round 2, 2026-11-30; src/coder-page-wakes.mjs): only when the
+      // chat is idle and has notices; one short turn on Low. A running chat keeps them for its next message.
+      if (body.pageNotice === true) {
+        if (meta.status === "running" || meta.convoEnded === true) return json({ ok: true, held: true });
+        const notes = await takeNotices(bucket, uid, id).catch(() => "");
+        if (!notes) return json({ ok: true, none: true });
+        body = { text: notes, effort: "low" };
+      }
       const said = review ? review.label : wake ? "" : String(body.text || "").trim();
       // THE OWNER'S OWN COMMAND (tool 4, part 3; Claude Code's shell mode: "! npm test" runs it directly, its output goes into
       // the conversation, and Claude responds to it): a message starting with "!", typed in the page (never from GitHub, where
