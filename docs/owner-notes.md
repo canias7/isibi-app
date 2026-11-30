@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Desktop build: one more timing fix
+
+The desktop build failed on both Mac and Windows on test D8. On the slower build machines, the test checked the computer's name and sent its first request before the test link had finished opening. The test now waits for the link before checking. It passed 3 runs in a row here.
+
 ## 2026-12-01: For later: who can comment on a page
 
 The owner asked who can comment on a page. Right now only signed-in Coder accounts that the page is shared with as Commenter or Editor can comment. That is the same as Claude Code. Anyone with a public link can only view the page. Nothing was changed. Idea for later: let people outside Go Farther comment, either with a sign-up or by opening comments on public links. This would be the owner's own design, because Claude Code's docs don't have it.

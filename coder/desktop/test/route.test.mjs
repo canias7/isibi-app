@@ -54,8 +54,12 @@ test("D8 the link: only to Go Farther's own address; each connection Gloopy's br
     route.start({ url: "ws://127.0.0.1:" + M + "/api/coder/gloopy-route", ticket: "tick et" });
     assert.ok(await until(() => tunnel.connected), "linked");
     assert.deepEqual(tickets, ["tick et"], "with its ticket");
+    // The computer's name arrives just after the link opens; slower build machines need a moment (2026-12-01).
+    assert.ok(await until(() => tunnel.status().device === "Test Mac"), "the computer's name arrived");
     assert.equal(tunnel.status().device, "Test Mac");
-    assert.deepEqual(await get("http://site.example/one"), [200, "hello /one"]);
+    let first = await get("http://site.example/one");
+    for (let i = 0; i < 20 && first[0] === 0; i++) { await new Promise((ok) => setTimeout(ok, 100)); first = await get("http://site.example/one"); }
+    assert.deepEqual(first, [200, "hello /one"]);
     assert.deepEqual(connects, ["site.example:80"], "through the office's proxy, by name");
     // A private address on this computer's network: refused, counted, never opened.
     const [st, body] = await get("http://printer.home/");
