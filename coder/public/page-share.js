@@ -53,6 +53,22 @@
       var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!data.public; cb.onchange = function () { change({ public: cb.checked }); };
       pub.appendChild(cb); pub.appendChild(el('span', '', data.public ? 'Anyone with the link can view' : 'Only the people above can open it'));
       box.appendChild(pub);
+      // (The shared version, 2026-12-01: "Always share latest version", or "Sharing version N" from a picker.)
+      if (data.versions && data.versions.length > 1 && !data.filesBeside) {
+        var ver = el('div', 'gfs-ver');
+        var al = el('label');
+        var vc = el('input'); vc.type = 'checkbox'; vc.checked = !data.shareVersion;
+        vc.onchange = function () { change({ shareVersion: vc.checked ? 'latest' : (data.versions[1] || data.versions[0]).version }); };
+        al.appendChild(vc); al.appendChild(el('span', '', 'Always share latest version'));
+        ver.appendChild(al);
+        if (data.shareVersion) {
+          var pick = el('select', 'gfs-role gfs-ver-pick'); pick.setAttribute('aria-label', 'Version to share');
+          data.versions.forEach(function (v) { var o = el('option', '', 'Sharing version ' + v.version + (v.version === data.version ? ' (latest)' : '') + (v.label ? ' · ' + v.label : '')); o.value = String(v.version); if (v.version === data.shareVersion) o.selected = true; pick.appendChild(o); });
+          pick.onchange = function () { change({ shareVersion: Number(pick.value) }); };
+          ver.appendChild(pick);
+        }
+        box.appendChild(ver);
+      }
       var foot = el('div', 'gfs-foot');
       var copy = el('button', 'gfs-btn', 'Copy link'); copy.type = 'button';
       copy.onclick = function () {

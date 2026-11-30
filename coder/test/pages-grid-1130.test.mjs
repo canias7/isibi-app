@@ -91,7 +91,7 @@ test("browser: the grid, the previews, the ⋯ menu's actions and a card click",
     await page.screenshot({ path: path.join(SHOTS, "pages-grid-1130.png") });
     await page.click('[data-pg-more="pcanias00001"]');
     const items = await page.$$eval(".cd-pgc[data-pg='pcanias00001'] .cd-pgc-menu:not([hidden]) .cd-pgc-mi", (l) => l.map((b) => b.textContent));
-    assert.deepEqual(items, ["Share", "Copy link", "Open in new tab", "Pin", "Versions", "Delete"]);
+    assert.deepEqual(items, ["Share", "Copy link", "Open in new tab", "Pin", "Versions", "Pause replies", "Delete"]);
     assert.equal(await page.$eval('[data-pg-del="pcanias00001"]', (b) => getComputedStyle(b).color), "rgb(180, 35, 24)");
     await page.screenshot({ path: path.join(SHOTS, "pages-grid-1130-menu.png") });
     // Escape closes it.

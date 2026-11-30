@@ -255,10 +255,10 @@ test("A9 the page's database: query (where / orderBy / limit) and batch (all or 
   const b = memBucket();
   const p = await ART.artifactNow(KEY, b, "u1", { kind: "coder" }, { html: "<html><head></head><body></body></html>", title: "T", capabilities: { db: {} } });
   const db = (x) => ART.artifactNow(KEY, b, "u1", {}, { op: "db", id: p.id, ...x });
-  const w = await db({ dbOp: "batch", writes: [{ op: "set", collection: "t", doc: "a", data: { n: 2 } }, { op: "set", collection: "t", doc: "b", data: { n: 5 } }, { op: "update", collection: "t", doc: "a", data: { done: true } }] });
+  const w = await db({ dbOp: "batch", writes: [{ op: "set", collection: "t", doc: "a", data: { n: 2 } }, { op: "set", collection: "t", doc: "b", data: { n: 5 } }, { op: "update", collection: "t", doc: "a", data: { done: true }, if_version: 1 }] });
   assert.equal(w.written, 3);
   assert.deepEqual((await db({ dbOp: "query", collection: "t", query: { where: [["n", ">", 1]], orderBy: { field: "n", dir: "desc" } } })).docs.map((d) => [d.id, d.data]), [["b", { n: 5 }], ["a", { n: 2, done: true }]]);
-  const bad = await db({ dbOp: "batch", writes: [{ op: "delete", collection: "t", doc: "a" }, { op: "set", collection: "t", doc: "c", data: [1] }] });
+  const bad = await db({ dbOp: "batch", writes: [{ op: "delete", collection: "t", doc: "a", if_version: 2 }, { op: "set", collection: "t", doc: "c", data: [1] }] });
   assert.match(bad.error, /write 2: .*nothing was written/);
   assert.equal((await db({ dbOp: "get", collection: "t", doc: "a" })).doc.n, 2, "all or none: the delete did not happen");
   // From the page: POST query / batch at its signed address; the runtime script has query and batch.

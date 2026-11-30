@@ -33,6 +33,7 @@
 //   GET  /api/coder/projects/:id/state?since=n   new chat lines; when the turn ends,
 //                                                the branch is pushed and the pull request opened
 //   POST /api/coder/projects/:id/stop
+import { resumeAllOnMessage } from "./coder-page-pause.mjs";
 import { hookFactsFor } from "./coder-hookfacts.mjs";
 import { parseGoalCmd, goalAfter } from "../container/coder-goal.mjs";
 import { loopTurn } from "../container/coder-loop.mjs";
@@ -2195,6 +2196,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const wake = body.fromBackground === true && !review;
       // A WATCHED PAGE'S NOTICES, IN A TURN OF THEIR OWN (pages round 2, 2026-11-30; src/coder-page-wakes.mjs): only when the
       // chat is idle and has notices; one short turn on Low. A running chat keeps them for its next message.
+      const fromNotice = body.pageNotice === true;
       if (body.pageNotice === true) {
         if (meta.status === "running" || meta.convoEnded === true) return json({ ok: true, held: true });
         const notes = await takeNotices(bucket, uid, id).catch(() => "");
@@ -2214,6 +2216,8 @@ export async function handleCoder(request, env, ctx, deps) {
       const notes = commentsText(body.comments);
       const asked = ref ? ref.text : said;
       // (Notices on pages this chat watches, group B 2026-11-30: handed to Coder with the message, as data.)
+      // (A message of the owner's own resumes paused page replies: "Replies start again after you send your next message"; src/coder-page-pause.mjs.)
+      if (said && !wake && !review && !fromNotice && body.fromGithub !== true && !/^\[Page comment sent to Coder\]/.test(said)) await resumeAllOnMessage(bucket, uid).catch(() => false);
       const pageNotices = !wake && !review && shell === null && body.fromGithub !== true && meta.status !== "running" ? await takeNotices(bucket, uid, id).catch(() => "") : "";
       const text0 = notes ? notes + (asked ? "\n\n" + asked : "") : asked;
       const text = pageNotices && text0 ? pageNotices + "\n\n" + text0 : text0;

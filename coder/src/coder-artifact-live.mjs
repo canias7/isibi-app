@@ -10,7 +10,8 @@
  *   with the file as its body; GET page-cap/<link>/asset/<id> gives an added file back.
  * Every call is checked here against what the page declares (src/coder-artifact-caps.mjs) and the caller's role.
  */
-import { findLink, setGloopyPublic, rawList, putList, pageLinkUrl, artifactNow, LINK_ID } from "./coder-artifacts.mjs";
+import { findLink, setGloopyPublic, rawList, putList, pageLinkUrl, artifactNow, LINK_ID, sharedVersionOf } from "./coder-artifacts.mjs";
+import { readFile, servedWithFiles } from "./coder-artifact-files.mjs";
 import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage, watchedBy } from "./coder-artifact-share.mjs";
 import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText, THREAD_ID } from "./coder-artifact-comments.mjs";
 import { publicAddress, pageFileKey } from "./gloopy-pages.mjs";
@@ -76,13 +77,38 @@ export async function pageLiveRoute(request, env, bucket, parts, url, deps) {
 // ── SHARING ──
 async function shareRoute(request, env, bucket, a, link) {
   if (a.role !== "owner") return err("not_owner", "Only the page's owner can share it.", 403);
-  const answer = async () => ({ ok: true, title: a.f.page.title, link: pageLinkUrl(env, link), public: a.f.page.public === true, people: (await readShare(bucket, a.f.uid, a.f.page.id)).map((p) => ({ name: p.name, email: p.email, role: p.role })) });
+  // (The shared version, 2026-12-01: "Always share latest version", or one version chosen; src/coder-artifacts.mjs sharedVersionOf.)
+  const versionFacts = async () => {
+    if (a.f.ns === "gloopy") return {};
+    const p = a.f.page, newest = Number(p.version) || 1;
+    if (await servedWithFiles(bucket, a.f.uid, p)) return { version: newest, shareVersion: 0, versions: [], filesBeside: true };
+    const labels = new Map((Array.isArray(p.versions) ? p.versions : []).map((v) => [Number(v.version), v.label || ""]));
+    const versions = [];
+    for (let n = newest; n >= 1 && versions.length < 50; n--) if (n === newest || !(await readFile(bucket, a.f.uid, p, "index.html", n)).error) versions.push({ version: n, ...(labels.get(n) ? { label: labels.get(n) } : {}) });
+    return { version: newest, shareVersion: sharedVersionOf(p), versions };
+  };
+  const answer = async () => ({ ok: true, title: a.f.page.title, link: pageLinkUrl(env, link), public: a.f.page.public === true, ...(await versionFacts()), people: (await readShare(bucket, a.f.uid, a.f.page.id)).map((p) => ({ name: p.name, email: p.email, role: p.role })) });
   if (request.method === "GET") return json(await answer());
   if (request.method !== "POST") return err("method", "method", 405);
   let body = {}; try { body = await request.json(); } catch { body = {}; }
   if (typeof body.public === "boolean" && a.f.ns === "gloopy") {
     if (!(await setGloopyPublic(bucket, a.f.uid, a.f.page.id, body.public))) return err("not_found", NOPE, 404);
     a.f.page.public = body.public;
+    return json(await answer());
+  }
+  if (body.shareVersion !== undefined && a.f.ns !== "gloopy") {
+    const all = await rawList(bucket, a.f.uid);
+    const p = all.find((x) => x.id === a.f.page.id);
+    const n = Number(body.shareVersion), newest = Number(p.version) || 1;
+    if (body.shareVersion === null || body.shareVersion === "latest" || n === newest) delete p.shareVersion;
+    else {
+      if (!Number.isInteger(n) || n < 1 || n > newest) return err("share", "That page has no version " + String(body.shareVersion).slice(0, 12) + ".");
+      if (await servedWithFiles(bucket, a.f.uid, p)) return err("share", "This page has files beside it, so it always shares its newest version.");
+      if ((await readFile(bucket, a.f.uid, p, "index.html", n)).error) return err("share", "Version " + n + " was published before Coder kept each version, so it cannot be shared.");
+      p.shareVersion = n;
+    }
+    await putList(bucket, a.f.uid, all);
+    a.f.page = p;
     return json(await answer());
   }
   if (typeof body.public === "boolean") {
@@ -111,7 +137,7 @@ async function commentsRoute(request, env, bucket, a, link, deps, now) {
     if (!THREAD_ID.test(String(body.thread || ""))) return err("thread", "That comment is not there any more.");
     const r = await sendToCoder(bucket, a.f.uid, a.f.page, pageLinkUrl(env, link), body.thread, by.name, (chatRef, msg) => deps.coderAs(a.f.uid, chatRef, msg), now);
     if (r.error) return err("send", r.error, r.status || 400);
-    return json({ ok: true, sent: true, queued: r.queued, threads: await readThreads(bucket, a.f.uid, a.f.page.id) });
+    return json({ ok: true, sent: true, queued: r.queued, ...(r.waiting ? { waiting: true } : {}), ...(r.waiting ? { waiting: true } : {}), threads: await readThreads(bucket, a.f.uid, a.f.page.id) });
   }
   if ((body.op === "resolve" || body.op === "reopen") && !roleAtLeast(a.role, "editor")) {
     const t = (await readThreads(bucket, a.f.uid, a.f.page.id)).find((x) => x.id === body.thread);
@@ -296,6 +322,10 @@ export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now
   if ((op === "reply" || op === "resolve") && !t.sent) return { ok: true, text: "Thread " + t.id + " on the page “" + page.title + "” was NOT sent to Coder, so Coder cannot " + op + " it. Nothing was posted. Ask the owner to press Send to Coder on that thread, or to " + (op === "resolve" ? "resolve it" : "answer it") + " on the page." };
   if (op === "resolve" && t.resolved) return { ok: true, text: "Thread " + t.id + " is already resolved; it stays resolved. Answer new comments there with a reply." };
   if (op === "reply" && body.acknowledge_duplicate !== true && t.replies.some((r) => r.by && r.by.coder && Number(r.at) >= Number(t.sent))) return { error: "error: Coder already replied in thread " + t.id + " after it was last sent to Coder, so this reply was refused as a likely duplicate. Pass acknowledge_duplicate: true only for a follow-up that adds something new." };
+  // (2026-12-01; Claude Code's artifacts page, "When Claude Code asks before publishing": "You shared the artifact publicly |
+  // Asks at least once per conversation before changing it, and before each reply to a comment on it". The job asks the owner
+  // on its permission card, then sends the reply again with approved: true.)
+  if (op === "reply" && page.public === true && body.approved !== true) return { ask: true, error: "error: the page “" + page.title + "” is public, so the owner is asked before each reply to a comment on it" , title: page.title };
   if (op === "reply") {
     if (!(await takeAuto(bucket, owner, now, page.id, page.title))) return { error: "error: Coder has handled 60 comments on this page in the last hour; wait before replying again" };
     const r = await commentChange(bucket, owner, page.id, coderBy(uid), { op: "reply", thread: t.id, text: body.text }, { now, title: page.title });

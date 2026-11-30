@@ -544,7 +544,7 @@
     const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-pgc-grid">' + shared.filter((p) => pageLinkOk(p.url)).map((p) => '<div class="cd-pgc" data-pg-win="' + esc(p.url) + '" data-pg-title="' + esc(p.title) + '">' + prevHtml(p.url) + '<div class="cd-pgc-info"><div class="cd-pgc-text"><b class="cd-pgc-name">' + esc(p.title) + '</b><span class="cd-pgc-meta">' + esc(roleWord[p.role] || p.role) + ' · From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></div>' +
       menuHtml('s:' + p.url, '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.url) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open in new tab</a>') + '</div></div>').join('') + '</div>' : '';
     let menuOpen = '';
-    let all = [], types = [], filter = '', picking = false;
+    let all = [], types = [], filter = '', picking = false, pausedAll = false;
     const typeName = (id) => { const t = types.find((x) => x.id === id); return t ? t.name : ''; };
     const paint = (err) => {
       if (!body.isConnected) return;
@@ -552,13 +552,16 @@
       const have = types.filter((t) => all.some((p) => p.type === t.id));
       body.innerHTML = '<p class="cd-sure-text">The pages Coder published for you from your chats. Private ones open only for you.</p>' + (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') +
         '<div class="cd-pg-tools">' + (have.length ? '<div class="cd-pg-filter" role="group" aria-label="Show pages of one type"><button type="button" class="cd-pg-chip' + (filter ? '' : ' is-on') + '" data-pg-type="" aria-pressed="' + !filter + '">All</button>' + have.map((t) => '<button type="button" class="cd-pg-chip' + (filter === t.id ? ' is-on' : '') + '" data-pg-type="' + esc(t.id) + '" aria-pressed="' + (filter === t.id) + '">' + esc(t.name) + '</button>').join('') + '</div>' : '<span></span>') +
-        (types.length ? '<button type="button" class="cd-list-btn cd-pg-new" id="cdPgNew" aria-expanded="' + picking + '">New from template</button>' : '') + '</div>' +
+        '<span class="cd-pg-acts">' + (all.length ? '<button type="button" class="cd-list-btn cd-pg-pause" id="cdPgPauseAll" aria-pressed="' + pausedAll + '" title="' + (pausedAll ? 'Coder replies to comments sent to it again' : 'Coder stops replying to comments on every page until your next message') + '">' + (pausedAll ? 'Resume all' : 'Pause all') + '</button>' : '') +
+        (types.length ? '<button type="button" class="cd-list-btn cd-pg-new" id="cdPgNew" aria-expanded="' + picking + '">New from template</button>' : '') + '</span></div>' +
+        (pausedAll ? '<p class="cd-pg-paused">Replies to comments are paused on every page. They start again after you send your next message.</p>' : '') +
         (picking ? '<div class="cd-pg-templates" role="list" aria-label="Templates">' + types.map((t) => '<button type="button" class="cd-pg-tpl" role="listitem" data-pg-new="' + esc(t.id) + '"><b>' + esc(t.name) + '</b><span>' + esc(t.description) + '</span></button>').join('') + '</div>' : '') +
         (pages.length ? '<div class="cd-pgc-grid">' + pages.map((p) => { const ok = pageLinkOk(p.link); return '<div class="cd-pgc' + (p.pinned ? ' is-pinned' : '') + '" data-pg="' + esc(p.id) + '"' + (ok ? ' data-pg-win="' + esc(p.link) + '" data-pg-title="' + esc(p.title) + '"' : ' data-pg-open="' + esc(p.id) + '"') + '>' + prevHtml(p.link) +
-          '<div class="cd-pgc-info"><div class="cd-pgc-text"><b class="cd-pgc-name">' + (p.pinned ? '<em class="cd-list-pin" title="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b><span class="cd-pgc-meta">' + esc((p.type && typeName(p.type)) || 'Page') + ' · ' + (p.public ? 'Public' : (p.shared || (Array.isArray(p.sharedWith) && p.sharedWith.length)) ? 'Shared' : 'Private') + ' · Updated ' + esc(agoOf(p.updated || p.at)) + (Number(p.comments) > 0 ? ' · <span class="cd-list-cmt" data-pg-cmts="' + Number(p.comments) + '">' + Number(p.comments) + ' comment' + (Number(p.comments) === 1 ? '' : 's') + '</span>' : '') + '</span></div>' +
+          '<div class="cd-pgc-info"><div class="cd-pgc-text"><b class="cd-pgc-name">' + (p.pinned ? '<em class="cd-list-pin" title="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b><span class="cd-pgc-meta">' + esc((p.type && typeName(p.type)) || 'Page') + ' · ' + (p.public ? 'Public' : (p.shared || (Array.isArray(p.sharedWith) && p.sharedWith.length)) ? 'Shared' : 'Private') + ' · Updated ' + esc(agoOf(p.updated || p.at)) + (p.repliesPaused ? ' · Replies paused' : '') + (Number(p.comments) > 0 ? ' · <span class="cd-list-cmt" data-pg-cmts="' + Number(p.comments) + '">' + Number(p.comments) + ' comment' + (Number(p.comments) === 1 ? '' : 's') + '</span>' : '') + '</span></div>' +
           menuHtml(p.id, (ok ? '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-share="' + esc(p.link.split('/page/')[1]) + '">Share</button><button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.link) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.link) + '" target="_blank" rel="noopener">Open in new tab</a>' : '') +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pin="' + esc(p.id) + '">' + (p.pinned ? 'Unpin' : 'Pin') + '</button>' +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-vers="' + esc(p.id) + '">Versions</button>' +
+            '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pause="' + esc(p.id) + '" data-on="' + (p.repliesPaused ? '0' : '1') + '">' + (p.repliesPaused ? 'Resume replies' : 'Pause replies') + '</button>' +
             '<button type="button" class="cd-pgc-mi is-del" role="menuitem" data-pg-del="' + esc(p.id) + '">Delete</button>') + '</div></div>' + (openVers === p.id ? '<div class="cd-pgc-vers">' + versHtml(p) + '</div>' : ''); }).join('') + '</div>'
           : '<p class="cd-list-none">' + (filter ? 'No ' + esc(typeName(filter)) + ' pages yet.' : 'No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”, or start one from a template.') + '</p>') + sharedHtml();
       body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => window.GFShare && window.GFShare.open({ link: b.dataset.pgShare, api: (path, o) => call('/' + path, o), onChange: (s) => { const p = pages.find((x) => pageLinkOk(x.link) && x.link.endsWith('/' + b.dataset.pgShare)); if (p && !!p.public !== !!s.public) { p.public = s.public; paint(); } } })));
@@ -570,6 +573,14 @@
       body.querySelectorAll('.cd-pgc-mi').forEach((b) => b.addEventListener('click', () => { if (!b.dataset.pgCopy) { menuOpen = ''; const m = b.closest('.cd-pgc-menu'); if (m) m.hidden = true; } }));
       body.querySelectorAll('[data-pg-type]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.pgType; paint(); }));
       const nb = body.querySelector('#cdPgNew'); if (nb) nb.addEventListener('click', () => { picking = !picking; paint(); });
+      // (Pause replies, 2026-12-01: one page from its ⋯ menu, or every page from the header; the server keeps it.)
+      const pauseSet = async (msg) => {
+        const r = await call('/pages', { method: 'POST', body: JSON.stringify(msg) });
+        if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'That could not be changed.');
+        all = sortPages(r.data.pages || []); pausedAll = !!r.data.pausedAll; paint();
+      };
+      const pa = body.querySelector('#cdPgPauseAll'); if (pa) pa.addEventListener('click', () => pauseSet({ pauseAll: !pausedAll }));
+      body.querySelectorAll('[data-pg-pause]').forEach((b) => b.addEventListener('click', () => pauseSet({ pauseReplies: b.dataset.pgPause, on: b.dataset.on === '1' })));
       body.querySelectorAll('[data-pg-new]').forEach((b) => b.addEventListener('click', async () => {
         b.disabled = true;
         const r = await call('/pages', { method: 'POST', body: JSON.stringify({ create: b.dataset.pgNew }) });
@@ -642,7 +653,7 @@
     const r = await call('/pages');
     if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'Your pages could not be read.');
     all = sortPages(r.data.pages || []); types = Array.isArray(r.data.types) ? r.data.types : [];
-    shared = Array.isArray(r.data.shared) ? r.data.shared : [];
+    shared = Array.isArray(r.data.shared) ? r.data.shared : []; pausedAll = !!r.data.pausedAll;
     paint();
   }
   async function showSchedule() {

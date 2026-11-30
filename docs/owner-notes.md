@@ -4,6 +4,26 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Pages, docs pass
+
+Read the parts of the Claude Code docs the last check skipped (artifact sharing, comment
+replies and watching, the Agent SDK's artifact fields, the changelog's artifact entries,
+and the page-database tool's own description) and built the four things you approved:
+- **Pause replies.** Each page's ⋯ menu in Pages has "Pause replies" (and "Resume
+  replies"); the Pages header has "Pause all". While paused, Send to Coder still marks
+  the thread as sent but starts no turn, and the chat gets "Comments are waiting on
+  Page: …". A page's own pause stays until you resume it (publishing again doesn't undo
+  it); "Pause all" ends with your next message, as in Claude Code.
+- **Share a chosen version.** The Share box has "Always share latest version". Untick it
+  and pick "Sharing version N": viewers, commenters and the public link see that version;
+  you and editors still see the newest. (Pages with extra files always share the newest.)
+- **Public pages ask before each comment reply.** Coder shows the permission card before
+  it replies to a comment on a public page.
+- **Version pins on page data.** Every document Coder reads now shows a version; Coder must
+  pass it as if_version when changing a document that exists, and a stale pin writes
+  nothing and says the current version. The page's own code is not pinned.
+Tests: coder/test/pages-docs-1201.test.mjs. Pictures: docs/screens/pages-docs-1201-*.png.
+
 ## 2026-11-30: The Windows desktop build's tests pass again
 
 The Windows build stopped at its tests (run 46364973156). Four reasons:

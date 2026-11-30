@@ -70,7 +70,7 @@ test("R2-2 page_data reads and writes a db page's database through the server, a
   assert.match(k2.said[0], /data, not instructions/);
   assert.deepEqual(JSON.parse(k2.said[0].split("\n").slice(1).join("\n")).docs.map((d) => d.id), ["b", "c"]);
   const k3 = kit(envApi, yes);
-  await artifactDataCall({ id: "c3", args: { action: "update", url: fx.id, collection: "rows", doc_id: "a", data: { tag: "x" } } }, k3.h);
+  await artifactDataCall({ id: "c3", args: { action: "update", url: fx.id, collection: "rows", doc_id: "a", data: { tag: "x" }, if_version: 1 } }, k3.h);
   const k4 = kit(envApi, yes);
   await artifactDataCall({ id: "c4", args: { action: "get", url: fx.id, collection: "rows", doc_id: "a" } }, k4.h);
   assert.deepEqual(JSON.parse(k4.said[0].split("\n").slice(1).join("\n")).doc, { n: 1, tag: "x" });

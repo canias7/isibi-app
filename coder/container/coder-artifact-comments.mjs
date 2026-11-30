@@ -57,8 +57,21 @@ export async function artifactCommentsCall(c, h) {
   if (bad) return done(1, bad);
   if (typeof deps.envApi !== "function") return done(1, "error: Coder's server could not be reached");
   let r;
-  try { r = (await deps.envApi({ action: "artifact_comments", op: args.action, ...(pageRefOf(args.url) || {}), ...(args.thread ? { thread: args.thread } : {}), ...(args.text !== undefined ? { text: typeof h.scrub === "function" ? h.scrub(String(args.text)) : String(args.text) } : {}), ...(args.resolved === true ? { resolved: true } : {}), ...(args.acknowledge_duplicate === true ? { acknowledge_duplicate: true } : {}) })) || {}; }
+  const sent = { action: "artifact_comments", op: args.action, ...(pageRefOf(args.url) || {}), ...(args.thread ? { thread: args.thread } : {}), ...(args.text !== undefined ? { text: typeof h.scrub === "function" ? h.scrub(String(args.text)) : String(args.text) } : {}), ...(args.resolved === true ? { resolved: true } : {}), ...(args.acknowledge_duplicate === true ? { acknowledge_duplicate: true } : {}) };
+  try { r = (await deps.envApi(sent)) || {}; }
   catch { r = { error: "error: Coder's server could not be reached" }; }
+  // (A public page: the owner is asked before each reply to a comment on it, 2026-12-01; the server says so with ask: true.)
+  if (!r.ok && r.ask === true && args.action === "reply") {
+    if (typeof h.askOwner !== "function") return done(-1, "The page is public and the owner could not be asked, so nothing was posted.", { ran: false });
+    const cd = { tool: "artifact", hookTool: ARTIFACT_COMMENTS_CC, id: c.id, what: "Reply to comment thread " + args.thread + " on the public page “" + String(r.title || "") + "”", why: "This page is public: you're asked before each reply to a comment on it." };
+    const a = (!h.canAsk || h.canAsk()) ? await h.askOwner(cd) : (typeof h.noOneHooks === "function" ? await h.noOneHooks(cd) : null);
+    if (!a) return done(-1, "The owner was not asked, so nothing was posted.", { ran: false });
+    const o = typeof h.answerOutcome === "function" ? h.answerOutcome(a) : "go";
+    if (o === "stop") return { end: "stop" };
+    if (o === "said" && typeof h.saidReply === "function") return done(-1, h.saidReply(a), { ran: false });
+    if (o !== "go") return done(-1, "The owner said no. Nothing was posted.", { ran: false });
+    try { r = (await deps.envApi({ ...sent, approved: true })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
+  }
   if (!r.ok) return done(1, String(r.error || "error: the comments could not be reached"));
   return done(0, String(r.text || ""), { label: { reply: "Replied to a comment", resolve: "Resolved a comment", list: "Read comments" }[args.action] || "Page comments" });
 }

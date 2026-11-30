@@ -26,7 +26,8 @@ export const ARTIFACT_DATA_DESCRIPTION = [
   "- Paging: `limit` is 1 to 1000 (100 when left out); a result with more documents gives `next_cursor`: pass it as `query.cursor` for the next page rather than fetching documents one by one. A query with orderBy is a single page and never gives next_cursor.",
   "- **set** (`collection`, `doc_id`, `data`): replaces a document. **update**: merges `data`'s fields into it; a field given as {\"__delete__\": true} is removed (top-level fields; set rejects that value). **delete**: removes it.",
   "- **str_replace** (`collection`, `doc_id`, `field`, `old_str`, `new_str`, optional `replace_all`): changes text inside one string field in place. old_str must occur exactly once, or nothing is written (replace_all: true changes every occurrence). Prefer it to resending a large field for a small edit.",
-  "- **batch** (`writes`: [{ op: set | update | delete, collection, doc_id, data }], at most " + BATCH_MAX + "): applies them all or none, under one approval. Prefer a batch whenever you write more than a couple of documents.",
+  "- **Version pins**: pin every write to a document you have read: pass the `version` you last saw (every document you read shows it, and so does the result of every set, update and str_replace) as `if_version` on set, update, str_replace and delete, and in each batch entry. There is then no need to re-read first to check for changes: if someone has edited the document since, a pinned write fails, writes nothing and names the current version, and you re-read and redo that write rather than overwrite their change. A write to a document that already exists is refused without it; omit it only when creating a document.",
+  "- **batch** (`writes`: [{ op: set | update | delete, collection, doc_id, data, if_version }], at most " + BATCH_MAX + "): applies them all or none, under one approval. Prefer a batch whenever you write more than a couple of documents.",
 ].join("\n");
 const fn = (name, description, properties, required) => Object.freeze({ type: "function", function: { name, description, parameters: { type: "object", properties, required, additionalProperties: false } } });
 export const ARTIFACT_DATA_TOOL = fn(ARTIFACT_DATA, ARTIFACT_DATA_DESCRIPTION, {
@@ -41,6 +42,7 @@ export const ARTIFACT_DATA_TOOL = fn(ARTIFACT_DATA, ARTIFACT_DATA_DESCRIPTION, {
   old_str: { type: "string", description: "str_replace: the exact text to replace (must occur once unless replace_all)." },
   new_str: { type: "string", description: "str_replace: the replacement (may be empty)." },
   replace_all: { type: "boolean", description: "str_replace: change every occurrence." },
+  if_version: { type: "integer", minimum: 1, description: "set, update, str_replace, delete (a batch pins each entry in `writes` instead): the document's `version` as you last read it (every document a get, list or query returns carries it, and so does every set, update and str_replace result). Required on every write to a document that already exists; omit it only when creating one. The write applies only if the document is still at that version: if it changed, nothing is written and the result names the current version." },
 }, ["action", "url"]);
 
 const idOf = (url) => { const m = /(?:^|[/=])(p[a-z0-9]{10})(?=$|[/?#&])/.exec(String(url || "").trim()); return m ? m[1] : ""; };
@@ -82,9 +84,9 @@ export async function artifactDataCall(c, h) {
   }
   if (typeof deps.envApi !== "function") return done(1, "error: Coder's server could not be reached");
   const scrub = (v) => { if (typeof h.scrub !== "function") return v; try { return JSON.parse(h.scrub(JSON.stringify(v))); } catch { return v; } };
-  const writes = args.action === "batch" ? args.writes.map((w) => ({ op: w.op, collection: w.collection, doc: w.doc_id !== undefined ? w.doc_id : w.doc, ...(w.data !== undefined ? { data: scrub(w.data) } : {}) })) : undefined;
+  const writes = args.action === "batch" ? args.writes.map((w) => ({ op: w.op, collection: w.collection, doc: w.doc_id !== undefined ? w.doc_id : w.doc, ...(w.data !== undefined ? { data: scrub(w.data) } : {}), ...(w.if_version !== undefined ? { if_version: w.if_version } : {}) })) : undefined;
   let r;
-  try { r = (await deps.envApi({ action: "artifact", op: "db", id, dbOp: args.action, collection: args.collection, doc: args.doc_id, ...(args.data !== undefined ? { data: scrub(args.data) } : {}), ...(args.query !== undefined ? { query: args.query } : {}), ...(writes ? { writes } : {}), ...(args.action === "str_replace" ? { field: args.field, old_str: args.old_str, new_str: typeof h.scrub === "function" ? h.scrub(args.new_str) : args.new_str, replace_all: args.replace_all === true } : {}) })) || {}; }
+  try { r = (await deps.envApi({ action: "artifact", op: "db", id, dbOp: args.action, collection: args.collection, doc: args.doc_id, ...(args.data !== undefined ? { data: scrub(args.data) } : {}), ...(args.query !== undefined ? { query: args.query } : {}), ...(args.if_version !== undefined ? { if_version: args.if_version } : {}), ...(writes ? { writes } : {}), ...(args.action === "str_replace" ? { field: args.field, old_str: args.old_str, new_str: typeof h.scrub === "function" ? h.scrub(args.new_str) : args.new_str, replace_all: args.replace_all === true } : {}) })) || {}; }
   catch { r = { error: "error: Coder's server could not be reached" }; }
   if (!r.ok) return done(1, String(r.error || "error: the page's database could not be reached"));
   const read = ["get", "list", "query"].includes(args.action);

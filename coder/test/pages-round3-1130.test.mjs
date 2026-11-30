@@ -102,7 +102,7 @@ test("R3-4 page_data str_replace: exactly once, or replace_all; nothing written 
   // Through Coder's tool: the card asks first, then the server edits.
   const asked = [];
   const envApi = async (b) => artifactNow(fx.env, fx.bucket, "u1", {}, b, { chat: "chat-one" });
-  await artifactDataCall({ id: "c1", args: { action: "str_replace", url: fx.id, collection: "notes", doc_id: "a", field: "html", old_str: "$& 1", new_str: "uno" } }, { emit() {}, reply() {}, deps: { envApi }, scrub: (s) => s, askOwner: async (cd) => { asked.push(cd.what); return { ok: true }; }, answerOutcome: () => "go" });
+  await artifactDataCall({ id: "c1", args: { action: "str_replace", url: fx.id, collection: "notes", doc_id: "a", field: "html", old_str: "$& 1", new_str: "uno", if_version: 3 } }, { emit() {}, reply() {}, deps: { envApi }, scrub: (s) => s, askOwner: async (cd) => { asked.push(cd.what); return { ok: true }; }, answerOutcome: () => "go" });
   assert.match(asked[0], /^Update notes\/a/);
   assert.equal((await dbChange(fx.bucket, "u1", fx.id, { op: "get", collection: "notes", doc: "a" })).doc.html, "uno 2 2");
 });
