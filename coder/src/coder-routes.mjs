@@ -1098,7 +1098,7 @@ export function marksOnUser(marks, events) {
   return (Array.isArray(marks) ? marks : []).map((m) => {
     if (!m || !Number.isInteger(m.ev) || m.ev < 0 || (evs[m.ev] && evs[m.ev].type === "user")) return m;
     let i = m.ev;
-    while (evs[i] && (evs[i].type === "startup" || evs[i].type === "skills")) i++;
+    while (evs[i] && (evs[i].type === "startup" || evs[i].type === "skills" || evs[i].type === "agents")) i++;
     return evs[i] && evs[i].type === "user" ? { ...m, ev: i } : m;
   });
 }

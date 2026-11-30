@@ -4,6 +4,21 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Helpers gaps from the audit
+
+Three things from Claude Code's helper (subagent) docs, now in Coder:
+- **@ a helper in the chat box.** Typing @ now lists, after the files, the helper types (built-in, the repository's, plugins')
+  and this chat's named helpers that are running, with "running" beside them. Picking one writes `@"name (agent)"`; typing
+  `@agent-name` by hand works too (while you type that, the list shows files only, as in Claude Code). On send, Coder is told
+  to run that helper for the task (or continue a running one).
+- **Sibling roster.** A new helper that can use send_message is told, when it starts, the other named helpers in the chat
+  (and main, the chat itself). Only when at least one other helper has a name.
+- **Progress summaries.** A running helper's line now shows a short line of what it is doing now (screenshot:
+  docs/screens/helpers-1201d-summary.png). Each one is a small Grok call (lowest effort, no tools, from the helper's last
+  few steps, not its whole conversation), at most every 30 seconds and only when it took new steps. On by default, as in
+  Claude Code; `CLAUDE_CODE_DISABLE_AGENT_PROGRESS_SUMMARIES=1` in the chat's environment turns them off. Claude Code's docs
+  don't say how often it writes one: the 30 seconds is Coder's choice.
+
 ## 2026-12-01: Comparison sheet: Summary tab recounted
 
 The Summary tab's totals were typed in by hand and had drifted (some since before today). They are now recounted from each

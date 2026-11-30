@@ -1182,6 +1182,9 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-sc-ri i { background: #33322f; color: #bab8b5 }
 #gfApp .cd-sc-norun { border: 1.5px dashed #55534d; color: #85837f }
 #gfApp .cd-sc-norun b { color: #ecebeb }
+#gfApp .cd-mention-ag em { color: #85837f }
+#gfApp .cd-mention-ag span { color: #85837f }
+#gfApp .cd-hl-sum { color: #85837f }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

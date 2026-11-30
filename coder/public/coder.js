@@ -2157,7 +2157,7 @@
   function markEv(m) {
     let i = m ? Number(m.ev) : -1;
     if (!Number.isInteger(i) || i < 0) return -1;
-    while (S.events[i] && (S.events[i].type === 'startup' || S.events[i].type === 'skills')) i++;
+    while (S.events[i] && (S.events[i].type === 'startup' || S.events[i].type === 'skills' || S.events[i].type === 'agents')) i++;
     return S.events[i] && S.events[i].type === 'user' ? i : -1;
   }
   function codeToRestore(commits, turn) {
@@ -3339,7 +3339,9 @@
   function helperLineHTML(h) {
     const st = helperState(h), row = helperRow(h);
     const n = Number(h.toolUses) || 0;
-    return hlLineHTML('Helper', h.description || h.name || 'Helper', n + ' tool use' + (n === 1 ? '' : 's'), st, st === 'running' ? Number(h.startedAt) || 0 : Number(h.ms) || 0, row ? row.id : 'ev:' + h.id, h.model ? h.model + (h.effort ? ' · ' + h.effort : '') : '');
+    // (ITS PROGRESS SUMMARY while it runs, Claude Code's subagent progress summaries: one short line, coder-agents.mjs. 2026-12-01.)
+    return hlLineHTML('Helper', h.description || h.name || 'Helper', n + ' tool use' + (n === 1 ? '' : 's'), st, st === 'running' ? Number(h.startedAt) || 0 : Number(h.ms) || 0, row ? row.id : 'ev:' + h.id, h.model ? h.model + (h.effort ? ' · ' + h.effort : '') : '') +
+      (st === 'running' && h.summary ? '<div class="cd-hl-sum">' + esc(h.summary) + '</div>' : '');
   }
   function wfLineHTML(v) {
     if (!v) return '';
@@ -5459,8 +5461,30 @@
     if (!have) await go;
   }
   function mentionMatches() {
-    if (!S.mention || !S.files) return [];
-    return S.mention.shell ? shellPathMatches(S.files.list, S.mention.q) : rankMentions(S.files.list, S.mention.q);
+    if (!S.mention) return [];
+    if (S.mention.shell) return S.files ? shellPathMatches(S.files.list, S.mention.q) : [];
+    return [...(S.files ? rankMentions(S.files.list, S.mention.q) : []), ...agentMentions(S.mention.q)];
+  }
+  // HELPERS IN THE @ LIST (2026-12-01; Claude Code's sub-agents docs: "Type @ and pick the subagent from the typeahead, the same
+  // way you @-mention files: @"code-reviewer (agent)""; "Named background subagents currently running in the session also
+  // appear in the typeahead, showing their status next to the name"; "While you type this form [@agent-] the typeahead shows
+  // file matches rather than agents"). The agent types from the machine's last "agents" event, then this chat's named helpers
+  // that are running; after the files, at most 5. Not in Gloopy's tab.
+  function agentMentions(q) {
+    if (GLOOPY) return [];
+    q = String(q || '').toLowerCase();
+    if (q.startsWith('agent-')) return [];
+    // (The built-in types, as coder-agents.mjs AGENT_TYPES; the machine's "agents" event adds the plugins' and replaces these.)
+    const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'agents' && Array.isArray(e.list)) || { list: [{ name: 'general-purpose', description: 'General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks' }, { name: 'Explore', description: 'Fast agent specialized for exploring codebases' }, { name: 'Plan', description: 'Software architect agent for designing implementation plans' }, { name: 'web-fetch', description: 'Reads a web page for Coder' }] };
+    const out = [], seen = new Set();
+    for (const h of Object.values(helperLines(S.events))) {
+      if (!h || !h.name || seen.has(h.name) || helperState(h) !== 'running') continue;
+      seen.add(h.name); out.push({ agent: String(h.name), status: 'running', desc: String(h.description || '') });
+    }
+    for (const a of ev ? ev.list : []) if (a && a.name && !seen.has(a.name)) { seen.add(a.name); out.push({ agent: String(a.name), desc: String(a.description || '') }); }
+    // (The repository's own agents: its .claude/agents/*.md files in the @ list's file list, by file name.)
+    for (const f of S.files && Array.isArray(S.files.list) ? S.files.list : []) { const m = /^\.claude\/agents\/(?:[^/]+\/)*([\w.-]+)\.md$/.exec(f); if (m && !seen.has(m[1])) { seen.add(m[1]); out.push({ agent: m[1], desc: '' }); } }
+    return out.filter((a) => a.agent.toLowerCase().includes(q)).slice(0, 5);
   }
   /**
    * THE @ LIST'S ORDER (the owner, 2026-11-08: "Fix those 3"; Claude Code 2.1.280: "a file whose name contains the
@@ -5817,7 +5841,8 @@
     const list = mentionMatches();
     if (!list.length) return '';
     const sel = Math.min(S.mentionSel || 0, list.length - 1);
-    return '<div class="cd-mention" role="listbox">' + list.map((p, i) => '<button type="button" class="cd-mention-i' + (i === sel ? ' on' : '') + '" data-file="' + esc(p) + '" role="option">' + esc(p) + '</button>').join('') + '</div>';
+    return '<div class="cd-mention" role="listbox">' + list.map((p, i) => typeof p === 'string' ? '<button type="button" class="cd-mention-i' + (i === sel ? ' on' : '') + '" data-file="' + esc(p) + '" role="option">' + esc(p) + '</button>'
+      : '<button type="button" class="cd-mention-i cd-mention-ag' + (i === sel ? ' on' : '') + '" data-agent="' + esc(p.agent) + '" role="option"><b>' + esc(p.agent) + ' (agent)</b>' + (p.status ? '<em>' + esc(p.status) + '</em>' : '') + (p.desc ? '<span>' + esc(p.desc) + '</span>' : '') + '</button>').join('') + '</div>';
   }
   function pickMention(path) {
     const input = S.root && S.root.querySelector('#cdIn');
@@ -5825,6 +5850,8 @@
     if (at < 0) return;
     const v = S.draft;
     const end = at + 1 + S.mention.q.length;
+    // (A helper goes in as Claude Code's picker writes it: @"name (agent)".)
+    if (path && typeof path === 'object') path = '"' + path.agent + ' (agent)"';
     S.draft = v.slice(0, at) + '@' + path + ' ' + v.slice(end);
     S.mention = null; draw();
     const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); const pos = at + path.length + 2; i.setSelectionRange(pos, pos); }
@@ -8068,7 +8095,7 @@
     on('[data-slash]', 'mousedown', (e) => { e.preventDefault(); pickSlash(e.currentTarget.dataset.slash); });
     on('[data-btw-close]', 'click', () => { S.btw = null; draw(); });
     on('[data-btw-copy]', 'click', () => { try { navigator.clipboard.writeText(String((S.btw && S.btw.a) || '')); } catch { /* no clipboard */ } });
-    on('.cd-mention-i', 'mousedown', (e) => { e.preventDefault(); if (e.currentTarget.dataset.slash) return; const f = e.currentTarget.dataset.file; return S.mention && S.mention.shell ? pickShellPath(f) : pickMention(f); });
+    on('.cd-mention-i', 'mousedown', (e) => { e.preventDefault(); if (e.currentTarget.dataset.slash) return; if (e.currentTarget.dataset.agent) return pickMention({ agent: e.currentTarget.dataset.agent }); const f = e.currentTarget.dataset.file; return S.mention && S.mention.shell ? pickShellPath(f) : pickMention(f); });
     on('#cdPush', 'click', () => pushBranch());
     on('[data-bw-watch]', 'click', (e) => { e.stopPropagation(); if (S.project) openBrowserWin(S.project.id, BB && BB.isConnected ? BB.getBoundingClientRect() : null); draw(); });
     on('#cdChanges', 'click', () => { S.showChanges = !S.showChanges; if (S.showChanges) loadChanges(); draw(); });
