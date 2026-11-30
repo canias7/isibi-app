@@ -4,6 +4,26 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Worktree gaps from the audit
+
+Three things from Claude Code's worktrees page, now in Coder (tests: coder/test/worktree-1201d.test.mjs):
+
+- **Making a worktree skips the repository's own filter drivers** (Git LFS set up with `--local` and the like), because
+  a filter driver is a shell command anything could have put there; files come out as LFS pointer files (run `git lfs pull`
+  inside). Checkout runs with `GIT_NO_REPLACE_OBJECTS=1`. An `includeIf` or a Git LFS program setting
+  (`lfs.customtransfer.<name>.path`, `lfs.standalonetransferagent`) in the repository's own git config stops it, with Claude
+  Code's exact error.
+- **Reusing a worktree name** opens the existing worktree instead of the old "already exists" error. With the default
+  "fresh" base, a clean one still on its own branch with no commits of its own moves to the latest default branch; otherwise
+  it reopens where it was. A folder of that name that git doesn't list says it "belongs to a different repository".
+- **Identity check before using a worktree**: "Refusing to use <path> as an isolation worktree" when its `.git` points at
+  the main repository's own `.git`, git resolves it to another checkout (`core.worktree`, or a hook's folder made inside the
+  repository), its `.git` can't be read, or it contains the checkout. Applies to entering by path, reusing a name and a
+  WorktreeCreate hook's folder. The refused folder is left alone.
+
+Not built: helpers in a worktree refusing "some git commands that can rewrite branches shared with your checkout" (changelog).
+Claude Code's docs don't list which commands, so building it would mean guessing.
+
 ## 2026-12-01: Comparison sheet: Summary tab recounted
 
 The Summary tab's totals were typed in by hand and had drifted (some since before today). They are now recounted from each

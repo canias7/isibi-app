@@ -32,7 +32,7 @@ import { runCoder, connectorTools, connectorCaller, connectorHookCaller, MACHINE
 // (Each chat's plan file, kept here beside its memory: Claude Code's plan mode with a disk; the owner, 2026-11-14.)
 import { planStore, plansDirectoryFor, plansDirWarning } from "./coder-plan-file.mjs";
 import { envCaller } from "./coder-envtools.mjs";
-import { ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees, parseLockReason } from "./coder-worktree.mjs";
+import { ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees, parseLockReason, repoConfigGuard, REFUSE_HEAD } from "./coder-worktree.mjs";
 import { memoryLoaded, memorySafe } from "./coder-tools.mjs";
 import { IDLE_PROMPT_MS } from "./coder-fmhooks.mjs";
 import { hooksFrom, hooksFor, hookInput, transcriptLines, hookShell, splitHookOut, asyncHookTexts, sessionEndBudget, sessionEndHookLimit, httpUrlAllowed, runMcpToolHook, stopCapOf } from "./coder-hooks.mjs";
@@ -2115,7 +2115,7 @@ const RAW_MAX = 256 * 1024 * 1024;
  * only when git has sent nothing for 3 minutes (a stall), not at a fixed time, so a slow but moving download runs to its end.
  */
 export const GIT_FETCH_O = { timeoutS: 4 * 3600, stallS: 180, progress: true };
-export async function gitIn(dir, args, { token = "", headers = [], timeoutS = 180, stallS = 0, progress = false, bin = GIT_BIN, gitDir = gitDirFor(dir), remote = DEFAULT_REMOTE, root = PROJECT_ROOT, raw = false, workTree = "" } = {}) {
+export async function gitIn(dir, args, { token = "", headers = [], timeoutS = 180, stallS = 0, progress = false, bin = GIT_BIN, gitDir = gitDirFor(dir), remote = DEFAULT_REMOTE, root = PROJECT_ROOT, raw = false, workTree = "", env: moreEnv = null } = {}) {
   // Never in a project folder that fails the check: git is not even started.
   const bad = await projectDirProblem(dir, root);
   if (bad) return { code: -1, output: bad, stdout: "" };
@@ -2126,7 +2126,9 @@ export async function gitIn(dir, args, { token = "", headers = [], timeoutS = 18
   const extra = (Array.isArray(headers) ? headers : []).filter((x) => typeof x === "string" && /^X-Coder-[A-Za-z]+: [\w/.=-]{1,200}$/.test(x)).slice(0, 6);
   const sent = [...(token ? [header] : []), ...extra];
   const env = { PATH: GIT_PATH, HOME: "/root", GIT_TERMINAL_PROMPT: "0", LANG: "C.UTF-8",
-    GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_COUNT: String(sent.length), ...Object.fromEntries(sent.flatMap((v, i) => [["GIT_CONFIG_KEY_" + i, headerKey], ["GIT_CONFIG_VALUE_" + i, v]])) };
+    GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_COUNT: String(sent.length), ...Object.fromEntries(sent.flatMap((v, i) => [["GIT_CONFIG_KEY_" + i, headerKey], ["GIT_CONFIG_VALUE_" + i, v]])),
+    // (Only GIT_NO_REPLACE_OBJECTS may be added: worktree creation, worktrees.md, 2026-12-01.)
+    ...(moreEnv && moreEnv.GIT_NO_REPLACE_OBJECTS ? { GIT_NO_REPLACE_OBJECTS: "1" } : {}) };
   const safe = ["--git-dir=" + gitDir, "--work-tree=" + (workTree || dir), "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.sshCommand=false", "-c", "protocol.ext.allow=never", ...NO_SUBMODULES];
   return new Promise((done) => {
     let out = "", stdout = "", size = 0;
@@ -3107,6 +3109,51 @@ export async function worktreeNow({ op, main, name, path, branch, reason = "", l
       const br = "worktree-" + n;
       const target = join(base, n);
       if ((await gitIn(top, ["check-ref-format", "--branch", br], o)).code !== 0) return no("Invalid worktree name");
+      // (CLAUDE CODE'S WORKTREE CREATION GUARDS, worktrees.md, 2026-12-01: the repository's own filter drivers off, its includeIf
+      // and Git LFS program keys refused, and checkout with GIT_NO_REPLACE_OBJECTS=1. coder-worktree.mjs repoConfigGuard.)
+      const cfgPath = join(o.gitDir, "config");
+      const readable = await readFile(cfgPath, "utf8").then(() => true, (e) => e && e.code === "ENOENT");
+      const listedCfg = !readable ? null : await gitIn(top, ["config", "--file", cfgPath, "--null", "--name-only", "--list"], o).then((r) => (r.code === 0 || r.code === 1 ? r.stdout : null));
+      const guard = repoConfigGuard(listedCfg);
+      if (guard.error) return no(guard.error);
+      const og = { ...o, env: { GIT_NO_REPLACE_OBJECTS: "1" } };
+      const fresh = baseRef ? baseRef === "fresh" : freshBase(cfg);
+      let from = "HEAD";
+      if (fresh) for (const r of freshRefs(defaultBranch)) if ((await gitIn(top, ["rev-parse", "-q", "--verify", r + "^{commit}"], o)).code === 0) { from = r; break; }
+      // (REUSE A WORKTREE NAME, worktrees.md: "If a worktree with the name you pass ... already exists, Claude Code opens it
+      // instead of creating a new one"; with the "fresh" base it resets to the default branch when it has no uncommitted changes
+      // or untracked files, is still on the branch Claude Code created for it, and has no commits of its own or all of them on
+      // the default branch; "In every other case, Claude Code reopens the worktree at its old tip". Its identity is checked
+      // first: "Refusing to use <path> as an isolation worktree". Coder has no Claude Code sandbox setting.)
+      const there = await lstat(target).catch(() => null);
+      if (there) {
+        const refuse = (why) => no(REFUSE_HEAD + target + " as an isolation worktree: " + why);
+        if (there.isSymbolicLink() || !there.isDirectory() || (await realpath(target).catch(() => "")) !== target) return refuse("it is not a plain folder at that path");
+        const list = await gitIn(top, ["worktree", "list", "--porcelain"], o);
+        if (!String(list.stdout || "").split("\n").includes("worktree " + target)) return no("The worktree directory " + target + " belongs to a different repository: git does not list it as a worktree of " + top + ". Pass a different worktree name.");
+        const dotGit = await readFile(join(target, ".git"), "utf8").catch(() => null);
+        if (dotGit == null) return refuse("it has a .git entry that could not be read. Fix its permissions or recreate the worktree.");
+        const admin = resolve(target, dotGit.replace(/^gitdir:\s*/, "").trim());
+        if (admin === resolve(o.gitDir)) return refuse("its .git file points at the main repository's own .git directory " + admin + ", so git commands there would act on the main checkout. Recreate the worktree.");
+        if (!admin.startsWith(resolve(o.gitDir) + "/worktrees/")) return refuse("its .git file points at " + admin + ", which is not a worktree of this repository. Recreate the worktree.");
+        const ow = { ...og, gitDir: admin, workTree: target };
+        // (The worktree's own config only: the chat's git folder names its main checkout in core.worktree on purpose, prepareRepo.)
+        const cw = await gitIn(top, ["config", "--file", join(admin, "config.worktree"), "--get", "core.worktree"], o);
+        if (cw.code === 0 && String(cw.stdout).trim() && resolve(admin, String(cw.stdout).trim()) !== target) return refuse("git resolves its working tree to " + resolve(admin, String(cw.stdout).trim()) + " (a core.worktree redirect). Remove the core.worktree redirect or recreate the worktree.");
+        const hb = await gitIn(top, ["symbolic-ref", "--short", "-q", "HEAD"], ow);
+        let onBranch = hb.code === 0 ? String(hb.stdout).trim() : "";
+        if (from !== "HEAD" && onBranch === br) {
+          // (Clean: no change against HEAD (submodules ignored) and no untracked file.)
+          const di = await gitIn(top, ["diff-index", "--quiet", "--ignore-submodules=all", "HEAD", "--"], ow);
+          const un = di.code === 0 ? await gitIn(top, ["ls-files", "-o", "--exclude-standard"], ow) : { code: 1 };
+          const anc = un.code === 0 && !String(un.stdout).trim() ?await gitIn(top, ["merge-base", "--is-ancestor", "HEAD", from], ow) : { code: 1 };
+          if (anc.code === 0) {
+            const rs = await gitIn(top, [...guard.args, "reset", "-q", "--hard", from], ow);
+            if (rs.code === 0 && owner) { const g = await giveTree(target, owner, { root, inside: top }); if (g) return no(g); }
+          }
+        }
+        return { ok: true, path: target, branch: onBranch, reopened: true };
+      }
       if ((await gitIn(top, ["show-ref", "--verify", "--quiet", "refs/heads/" + br], o)).code === 0) return no("the branch " + br + " already exists");
       // Each folder from the checkout down to the new worktree's parent: a real folder (made here, the AI's), never a link.
       let at = top;
@@ -3117,25 +3164,21 @@ export async function worktreeNow({ op, main, name, path, branch, reason = "", l
         if (!st) { await mkdir(at, { mode: 0o755 }); if (owner) await lchown(at, owner.uid, owner.gid); }
       }
       if ((await realpath(dirname(target)).catch(() => "")) !== dirname(target)) return no(dirname(target) + " leads somewhere else, so no worktree was made there");
-      if (await lstat(target).then(() => true, () => false)) return no("A worktree named " + n + " already exists at " + target + "; pass it as path to enter it");
       // (A subagent's, Claude Code's isolation "worktree": "By default, the copy branches from your default branch rather than the
       // parent session's HEAD" (`baseRef` "fresh"): the remote's default branch as cached, origin/HEAD, else HEAD. 2026-11-28.)
       // (Since 2026-11-30 every new worktree, enter_worktree's too, follows Claude Code's worktree.baseRef: "fresh" (default)
       // tries origin/HEAD, then origin/<the chat's base branch> (each job fetches it), origin/main, origin/master, else HEAD.)
-      const fresh = baseRef ? baseRef === "fresh" : freshBase(cfg);
-      let from = "HEAD";
-      if (fresh) for (const r of freshRefs(defaultBranch)) if ((await gitIn(top, ["rev-parse", "-q", "--verify", r + "^{commit}"], o)).code === 0) { from = r; break; }
       const sparse = (cfg && Array.isArray(cfg.sparsePaths) ? cfg.sparsePaths : []).filter((x) => typeof x === "string");
-      const a = await gitIn(top, ["worktree", "add", "-q", ...(sparse.length ? ["--no-checkout"] : []), "--no-track", "-b", br, target, from], o);
+      const a = await gitIn(top, [...guard.args, "worktree", "add", "-q", ...(sparse.length ? ["--no-checkout"] : []), "--no-track", "-b", br, target, from], og);
       if (a.code !== 0) return no("git could not create the worktree: " + String(a.output || "").trim().slice(0, 200));
       if (sparse.length) {
         // (worktree.sparsePaths: git sparse-checkout in cone mode in the new worktree, then its files.)
         const admin = String(await readFile(join(target, ".git"), "utf8").catch(() => "")).replace(/^gitdir:\s*/, "").trim();
         // (Root runs git with the new worktree as its work tree, before it is handed to the AI's user: just made, root's own.)
-        const ow = { ...o, gitDir: admin, workTree: target };
+        const ow = { ...og, gitDir: admin, workTree: target };
         const inBad = await insideProblem(target, top, root);
-        const sp = inBad ? { code: 1, output: inBad } : admin.startsWith(o.gitDir + "/worktrees/") ? await gitIn(top, ["sparse-checkout", "set", "--cone", "--", ...sparse], ow) : { code: 1, output: "no worktree git folder" };
-        const co = sp.code === 0 ? await gitIn(top, ["checkout", "-q"], ow) : sp;
+        const sp = inBad ? { code: 1, output: inBad } : admin.startsWith(o.gitDir + "/worktrees/") ? await gitIn(top, [...guard.args, "sparse-checkout", "set", "--cone", "--", ...sparse], ow) : { code: 1, output: "no worktree git folder" };
+        const co = sp.code === 0 ? await gitIn(top, [...guard.args, "checkout", "-q"], ow) : sp;
         if (co.code !== 0) { await gitIn(top, ["worktree", "remove", "--force", "--force", target], o); await gitIn(top, ["branch", "-D", br], o); return no("git could not set up the sparse checkout: " + String(co.output || "").trim().slice(0, 200)); }
       }
       await new Promise((r) => spawn("chmod", ["-R", "u+rwX,go+rX,go-w", join(o.gitDir, "worktrees")]).on("close", r).on("error", r));
