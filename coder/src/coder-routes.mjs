@@ -1586,7 +1586,7 @@ export async function handleCoder(request, env, ctx, deps) {
 
   // CODER'S SCHEDULES ON THE PAGE (2026-11-23; src/coder-schedules.mjs): a chat's crons and wake-up and the owner's cloud
   // scheduled tasks, to see and cancel; a task's web address token is made here and shown once.
-  if (parts[0] === "schedules" && parts.length === 1) return schedulesRoute(request, env, uid, user.email, url);
+  if (parts[0] === "schedules" && parts.length === 1) return schedulesRoute(request, env, uid, user.email, url, Date.now(), { coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
   // THE SIDEBAR'S SCHEDULE AND PAGES (owner, 2026-11-30): every chat's scheduled tasks and the cloud ones, on one page; and the
   // owner's pages (Coder's artifacts), listed, opened and deleted outside a chat.
   if (parts[0] === "schedules" && parts[1] === "all" && parts.length === 2 && request.method === "GET") return json(await allSchedules(bucket, uid, await listChats(bucket, uid)));

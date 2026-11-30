@@ -283,7 +283,29 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
   // ENDED (ended_reason "run_once_fired"): a one-shot that ran stays off; a new time or a cron clears it.
   const ended = askedCron || askedOnce ? "" : String(b.ended ?? o.ended ?? "");
   const enabled = (b.enabled === undefined ? o.enabled !== false : b.enabled !== false) && !ended;
-  return { name, prompt, cron, ...(once !== null ? { once } : {}), tz: zone, repo, ...(chat ? { chat } : {}), ...(ini ? { initiation: ini } : {}), enabled, ...(ended ? { ended } : {}), effort: EFFORTS.includes(effort) ? effort : limits.effort };
+  const connectors = connectorsOf(b.connectors !== undefined ? b.connectors : o.connectors);
+  return { ...(connectors ? { connectors } : {}), name, prompt, cron, ...(once !== null ? { once } : {}), tz: zone, repo, ...(chat ? { chat } : {}), ...(ini ? { initiation: ini } : {}), enabled, ...(ended ? { ended } : {}), effort: EFFORTS.includes(effort) ? effort : limits.effort };
+}
+/**
+ * A TASK'S CONNECTORS (routines.md: "All of your connected MCP connectors are included by default. Remove any the task doesn't
+ * need"; create_trigger's `connectors`: "Pass [] to store no connectors. Omit to keep the default"): null = all of the owner's
+ * connectors, a list = only those (by name), [] = none. Each new chat a run opens gets only those on.
+ */
+export const TRIGGER_CONNECTORS_MAX = 20;
+export function connectorsOf(v) {
+  if (v === undefined || v === null) return null;
+  if (!Array.isArray(v)) throw new Error("body.connectors: a list of connector names ([] for none; leave it out for all)");
+  const out = [...new Set(v.map((x) => plain(x, 64).trim()).filter(Boolean))];
+  if (out.length > TRIGGER_CONNECTORS_MAX) throw new Error("body.connectors: at most " + TRIGGER_CONNECTORS_MAX + " connectors");
+  return out;
+}
+/**
+ * list's filters (list_triggers: "enabled: When set, only scheduled tasks whose enabled state matches"; "recurring: true keeps
+ * only cron-driven (recurring) scheduled tasks, false only one-shot"; "One-shot scheduled tasks that already fired ... are hidden
+ * unless include_completed is true").
+ */
+export function listFilter(all, a = {}) {
+  return all.filter((t) => (a.include_completed === true || t.ended !== "run_once_fired") && (typeof a.enabled !== "boolean" || !!t.enabled === a.enabled) && (typeof a.recurring !== "boolean" || !!t.cron === a.recurring));
 }
 /** When a cloud scheduled task runs next after `after`: null when off; its one-shot time; else its cron's next. */
 export const triggerNext = (t, after) => (!t.enabled ? null : Number.isFinite(t.once) ? t.once : t.cron ? nextCron(t.cron, after, t.tz) : null);
@@ -400,7 +422,7 @@ export const hookUrl = (base, id) => String(base || "https://gofarther.dev").rep
 const lastRun = (t) => { const r = (t.runs || []).at(-1); return r ? { status: r.result === "started" ? "SUCCEEDED" : r.result === "skipped" ? "SKIPPED" : "FAILED", fired_at: new Date(r.at).toISOString(), ...(r.chat ? { session_id: r.chat } : {}), ...(r.why ? { why: r.why } : {}) } : null; };
 /** A task's schedule in words: "once at <time>" for a one-shot, else its cron in words. */
 export const triggerWhen = (t) => (Number.isFinite(t.once) ? "once at " + iso(t.once, t.tz) : cronWords(t.cron, t.tz));
-export const triggerView = (t, base = "") => ({ id: t.id, name: t.name, cron_expression: t.cron || null, run_once_at: Number.isFinite(t.once) ? new Date(t.once).toISOString() : null, timezone: t.tz || "UTC", schedule: triggerWhen(t), prompt: t.prompt, repo: t.repo || "", ...(t.chat ? { persistent_session_id: t.chat, create_new_session_on_fire: false } : { create_new_session_on_fire: true }), ...(t.initiation ? { initiation: t.initiation } : {}), enabled: t.enabled, ended_reason: t.ended || null, effort: t.effort, created_at: t.at ? new Date(t.at).toISOString() : null, next_run_at: t.enabled && t.next ? new Date(t.next).toISOString() : null, last_run: lastRun(t), webhook_triggers: (t.hooks || []).map((h) => h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, ...(h.filters ? { filters: h.filters } : {}) } : ({ id: h.id, url: hookUrl(base, h.id), token: h.tokenAt ? "made on the page " + new Date(h.tokenAt).toISOString() : "not made yet: the owner makes it on the page (Schedules)" })) });
+export const triggerView = (t, base = "") => ({ id: t.id, name: t.name, cron_expression: t.cron || null, run_once_at: Number.isFinite(t.once) ? new Date(t.once).toISOString() : null, timezone: t.tz || "UTC", schedule: triggerWhen(t), prompt: t.prompt, repo: t.repo || "", ...(t.chat ? { persistent_session_id: t.chat, create_new_session_on_fire: false } : { create_new_session_on_fire: true }), ...(t.initiation ? { initiation: t.initiation } : {}), enabled: t.enabled, ended_reason: t.ended || null, effort: t.effort, connectors: Array.isArray(t.connectors) ? t.connectors : "all", created_at: t.at ? new Date(t.at).toISOString() : null, next_run_at: t.enabled && t.next ? new Date(t.next).toISOString() : null, last_run: lastRun(t), webhook_triggers: (t.hooks || []).map((h) => h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, ...(h.filters ? { filters: h.filters } : {}) } : ({ id: h.id, url: hookUrl(base, h.id), token: h.tokenAt ? "made on the page " + new Date(h.tokenAt).toISOString() : "not made yet: the owner makes it on the page (Schedules)" })) });
 
 // ── THE TOOLS, ON CODER'S MACHINE ──────────────────────────────────────────────────────────────────────────────────
 // Claude Code's descriptions, word for word where they fit, with Coder's caps and places put in.
@@ -470,9 +492,9 @@ ${capWords(CRON_DEFAULTS)}`;
 export const REMOTE_TRIGGER_DESCRIPTION = `Call Coder's cloud scheduled task (formerly routines) API for the owner, on gofarther.dev. Each run of a task starts a NEW Coder chat on its repository with the task's prompt. This tool backs /schedule. Use it only when the owner asks for work that should start fresh chats on a schedule or on an event ("every weekday at 9, review open PRs"); for repeating work in THIS chat, use cron_create.
 
 Actions:
-- list: the owner's cloud scheduled tasks
+- list: the owner's cloud scheduled tasks (one-shot tasks that already ran are hidden unless include_completed: true; enabled and recurring narrow it)
 - get: one task (requires trigger_id)
-- create: a new task (requires body: { name, prompt, and EITHER cron_expression (recurring) OR run_once_at (one run: an RFC3339 time such as "2026-12-01T17:00:00Z", or a local time and zone such as "2026-12-01T09:00:00[America/Los_Angeles]"; it must be in the future) or delay_minutes (one run that many minutes from now); repo? (owner/name; this chat's repository by default), timezone? (IANA; the owner's own by default, or a "CRON_TZ=<zone> " prefix on cron_expression), persistent_session_id? (a chat id, or "this" for this chat: each run is a message in that chat instead of a new chat; leave it out, or create_new_session_on_fire: true, for a new chat each run), initiation? (human_request when the owner asked for it now, human_schedule when a schedule the owner set told you to, own_followup for your own check-in on work you are doing, own_initiative when you decided on your own), enabled?, effort? (low, medium or high) })
+- create: a new task (requires body: { name, prompt, and EITHER cron_expression (recurring) OR run_once_at (one run: an RFC3339 time such as "2026-12-01T17:00:00Z", or a local time and zone such as "2026-12-01T09:00:00[America/Los_Angeles]"; it must be in the future) or delay_minutes (one run that many minutes from now); repo? (owner/name; this chat's repository by default), timezone? (IANA; the owner's own by default, or a "CRON_TZ=<zone> " prefix on cron_expression), persistent_session_id? (a chat id, or "this" for this chat: each run is a message in that chat instead of a new chat; leave it out, or create_new_session_on_fire: true, for a new chat each run), initiation? (human_request when the owner asked for it now, human_schedule when a schedule the owner set told you to, own_followup for your own check-in on work you are doing, own_initiative when you decided on your own), enabled?, effort? (low, medium or high), connectors? (connector names a run may use: leave it out for all of the owner's connectors, [] for none) })
   An hourly or every-N-hours cron at minute 0 ("0 * * * *", "0 */4 * * *") is anchored to the minute it is created, so tasks spread across the hour; other crons are kept as given. For a fixed time of day, prefer a minute that is not :00 or :30 unless the owner named that exact time.
   A one-shot task runs once, then turns itself off with ended_reason "run_once_fired"; give it a new run_once_at or a cron_expression to use it again.
 - update: change a task (requires trigger_id and body, partial update; enabled: false pauses it; setting cron_expression clears run_once_at, and the other way round)
@@ -510,6 +532,9 @@ export const CRON_TOOLS = Object.freeze([
     session_id: { type: "string", description: "The run whose log get_run_log reads, from a list_runs result." },
     cursor: { type: "string", description: "Pages through list_runs and get_run_log results: the next_cursor of the last answer." },
     body: { type: "object", description: "Required for create, update and create_webhook_trigger; optional for run." },
+    enabled: { type: "boolean", description: "list only: when set, only tasks whose enabled state matches." },
+    recurring: { type: "boolean", description: "list only: true keeps only cron tasks, false only one-shot tasks." },
+    include_completed: { type: "boolean", description: "list only: also show one-shot tasks that already ran (hidden by default)." },
   }, required: ["action"] } } },
 ]);
 export const CRON_TOOL_NAMES = Object.freeze(CRON_TOOLS.map((t) => t.function.name));
@@ -611,7 +636,7 @@ function remoteTrigger(st, a, now) {
   const find = () => all.find((x) => x.id === id);
   const missing = () => rtError(404, "trigger_id: no cloud scheduled task " + (id ? id.slice(0, 30) : "given") + " (action list shows them)");
   try {
-    if (action === "list") { const data = all.map((t) => triggerView(t, st.base)); return rt(200, { data, has_more: false }, data.length + " cloud scheduled task" + (data.length === 1 ? "" : "s") + (data.length ? ": " + data.map((t) => t.id + " “" + t.name + "” " + t.schedule + (t.enabled ? "" : t.ended_reason ? " (ended: " + t.ended_reason + ")" : " (disabled)")).join("; ") : ".")); }
+    if (action === "list") { const data = listFilter(all, a).map((t) => triggerView(t, st.base)); return rt(200, { data, has_more: false }, data.length + " cloud scheduled task" + (data.length === 1 ? "" : "s") + (data.length ? ": " + data.map((t) => t.id + " “" + t.name + "” " + t.schedule + (t.enabled ? "" : t.ended_reason ? " (ended: " + t.ended_reason + ")" : " (disabled)")).join("; ") : ".")); }
     if (action === "get") { const t = find(); if (!t) return missing(); return rt(200, triggerView(t, st.base), "“" + t.name + "”, " + triggerWhen(t) + (t.enabled ? "" : t.ended ? ", ended (" + t.ended + ")" : ", disabled") + "."); }
     if (action === "list_runs") {
       const t = find(); if (!t) return missing();
@@ -647,7 +672,7 @@ function remoteTrigger(st, a, now) {
       if (!body) return rtError(400, "body: required for update");
       const t = checkTrigger(body, now, L, old, st.zone, st.chat);
       st.triggerOps.push({ op: "update", id: old.id, trigger: t });
-      const merged = { ...old, once: undefined, chat: undefined, initiation: undefined, ended: undefined, ...t };
+      const merged = { ...old, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, ...t };
       return rt(200, triggerView({ ...merged, next: triggerNext(merged, now) }, st.base), "Updated " + old.id + ": “" + t.name + "”, " + triggerWhen(t) + (t.enabled ? "" : t.ended ? ", ended (" + t.ended + ")" : ", disabled") + ". Kept when your turn ends.");
     }
     if (action === "delete") {

@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Scheduled tasks, third check against Claude Code (before the Schedule page form)
+
+You asked for one more full check before building the front end. Behind the scenes only, no page changes:
+
+- **Connectors per task:** a cloud task can now name the connectors its runs may use (left out: all of yours, as Claude Code includes them all by default; an empty list: none). Each new chat a run opens has only those on.
+- **List filters:** the task list hides one-time tasks that already ran unless asked, and can show only on or off tasks, or only repeating or one-time ones (Claude Code's include_completed, enabled and recurring).
+- **What the Schedule page can call now:** create a task, edit it, run it now (with optional text, treated as information), and see its full run history page by page, filtered by Worked, Failed or Skipped. Turning on/off, delete, web-address tokens and stopping chat schedules were already there. Run now is a paid run you press for; it counts in the same 24 runs a day.
+- **Still not built (needs your OK or doesn't fit Coder):** the extra /loop run 20 minutes later (CLAUDE_CODE_LOOP_KEEPALIVE, paid), Claude Code's 50 prompts a chat (yours stays 10), phone or email notices per task, a model per task (Coder has one model; effort per task is there), environment per task, tasks without a repository, and the switch that turns scheduling off (CLAUDE_CODE_DISABLE_CRON).
+- Tests: coder/test/schedule-round3-1130.test.mjs. Not yet tried live on gofarther.dev.
+
 ## 2026-11-30: Page comments reach Coder only through Send to Coder
 
 The owner chose Claude Code's way. A new comment or reply on a page no longer starts a turn in the chat by itself; it waits on the page until the owner presses Send to Coder. (A new version of a watched page published from somewhere else still leaves a notice and a short turn, as before.)

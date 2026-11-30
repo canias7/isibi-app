@@ -12,6 +12,8 @@
 // default), and at most `runsPerDay` start a day (UTC) per chat, and as many across the cloud scheduled tasks.
 
 import { ghEventMatches, ghFiltersMatch, ghSourceOf } from "../container/coder-schedule.mjs";
+import { readConnectors } from "./coder-mcp.mjs";
+import { checkTrigger, listFilter, newTriggerId, RUNS_PAGE } from "../container/coder-schedule.mjs";
 import { cleanCron, cleanWake, cleanTrigger, nextCron, cronLimits, cronRunText, zoneOf, triggerView, triggerNext, triggerWhen, cronJob, cronWords, iso, CRON_ID, TRIGGER_ID, HOOK_RX, HOOKS_PER_TRIGGER, RECURRING_DAYS } from "../container/coder-schedule.mjs";
 
 export const CRON_DUE = "coder/cron-due/", TRIGGER_DUE = "coder/trigger-due/", TRIGGER_HOOKS = "coder/trigger-hooks/", TRIGGER_GH = "coder/trigger-gh/";
@@ -132,7 +134,7 @@ export async function applyCronTurn(env, bucket, uid, email, chat, result, repo 
         const i = t.items.findIndex((x) => x.id === id);
         if (i < 0) continue;
         // (The machine sends the whole task as checked: what it leaves out, such as a one-shot time after a cron, is gone.)
-        const it = cleanTrigger({ ...t.items[i], once: undefined, chat: undefined, initiation: undefined, ended: undefined, ...(o.trigger || {}), id, at: t.items[i].at, runs: t.items[i].runs, hooks: t.items[i].hooks });
+        const it = cleanTrigger({ ...t.items[i], once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, ...(o.trigger || {}), id, at: t.items[i].at, runs: t.items[i].runs, hooks: t.items[i].hooks });
         if (!it) continue;
         it.next = triggerNext(it, now);
         t.items[i] = it; out.triggers++;
@@ -248,11 +250,22 @@ export async function startTrigger(env, bucket, deps, rec, t, due, L = cronLimit
   if (due.chat && !(await getJson(bucket, ["coder", rec.uid, due.chat, "meta.json"].join("/"), null))) { log("failed", { why: "its chat " + due.chat + " is gone" }); await writeTriggers(bucket, rec.uid, rec.email, t); return null; }
   const chat = made.status === 200 && made.data && made.data.project ? String(made.data.project.id || "") : "";
   if (!chat) { log("failed", { why: String((made.data && made.data.error) || "the chat could not be opened").slice(0, 200) }); await writeTriggers(bucket, rec.uid, rec.email, t); return null; }
+  // ITS CONNECTORS (routines.md, "Remove any the task doesn't need"): a new chat it opens has only the task's on.
+  if (!due.chat && Array.isArray(due.connectors)) await limitChatConnectors(bucket, rec.uid, chat, due.connectors).catch(() => {});
   const sent = await call("projects/" + chat + "/message", { text: cronRunText("trigger", due, via === "schedule" ? "" : { via: viaWords, text: (given && given.text) || "" }), effort: due.effort || L.effort }).catch(() => ({ status: 0 }));
   t.runs++;
   log(sent.status === 200 ? "started" : "failed", { chat });
   await writeTriggers(bucket, rec.uid, rec.email, t);
   return sent.status === 200 ? chat : null;
+}
+
+/** A new chat's connectors limited to a task's list (by name): the others go in the chat's own connectorsOff. */
+export async function limitChatConnectors(bucket, uid, chat, names) {
+  const k = ["coder", uid, chat, "meta.json"].join("/"), meta = await getJson(bucket, k, null);
+  if (!meta) return;
+  const want = new Set((names || []).map((n) => String(n).toLowerCase()));
+  meta.connectorsOff = (await readConnectors(bucket, uid)).filter((c) => c && !want.has(String(c.name || "").toLowerCase())).map((c) => c.id);
+  await putJson(bucket, k, meta);
 }
 
 /** A deleted task's event sources: its web addresses' records and its GitHub sources' entries in their repository's list. */
@@ -275,6 +288,8 @@ export async function runTriggersNow(env, bucket, deps, uid, email, ids, now = D
 
 const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(s))))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const sameHex = (a, b) => { a = String(a); b = String(b); if (!a || a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
+/** One run as the page's History shows it (routines.md: Succeeded, Failed; Coder also has Skipped, for its daily cap). */
+export const runRow = (r) => ({ started_at: new Date(r.at).toISOString(), status: r.result === "failed" ? "FAILED" : r.result === "skipped" ? "SKIPPED" : "SUCCEEDED", trigger: r.via || "schedule", ...(r.chat ? { session_id: r.chat } : {}), ...(r.why ? { why: r.why } : {}) });
 const reply = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
 /**
@@ -313,7 +328,7 @@ export async function triggerHookCall(request, env, deps, hook, now = Date.now()
  * scheduled tasks; POST cancels a cron (cancel), stops the wake-up (stopWake), turns a task off or on (trigger, enabled),
  * deletes a task (trigger, remove) or a web address (hook, remove), or makes a web address's token (hook, token: shown once).
  */
-export async function schedulesRoute(request, env, uid, email, url, now = Date.now()) {
+export async function schedulesRoute(request, env, uid, email, url, now = Date.now(), deps = null) {
   const bucket = env.CODER_BUCKET;
   const chat = String(url.searchParams.get("chat") || "");
   const view = async () => {
@@ -321,9 +336,50 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     const t = await readTriggers(bucket, uid);
     return { ok: true, crons: c.items.map((x) => ({ ...cronJob(x, now), tz: x.tz, next: iso(Math.max(now, x.fire ?? x.next), x.tz) })), wake: c.wake ? { at: c.wake.at, reason: c.wake.reason } : null, triggers: t.items.map((x) => ({ ...triggerView(x, publicBase(env)), runs: x.runs.slice(-5).reverse().map((r) => ({ at: r.at, result: r.result, via: r.via || "", chat: r.chat || "" })), hooks: x.hooks.map((h) => (h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, calls: h.calls || 0 } : { id: h.id, url: publicBase(env) + "/api/coder/trigger-hook/" + h.id, hasToken: !!h.tokenAt, calls: h.calls || 0 })) })) };
   };
-  if (request.method === "GET") return reply(await view());
+  // THE LIST'S FILTERS (list_triggers' enabled, recurring, include_completed): ?enabled=, ?recurring=, ?include_completed=.
+  const flag = (n) => { const v = url.searchParams.get(n); return v === "true" ? true : v === "false" ? false : undefined; };
+  // ONE TASK'S RUN HISTORY (routines.md: "a list of past runs"; History's Status filter): ?trigger=<id>&runs=1[&status=][&cursor=].
+  if (request.method === "GET" && url.searchParams.get("runs")) {
+    const it = (await readTriggers(bucket, uid)).items.find((x) => x.id === url.searchParams.get("trigger"));
+    if (!it) return reply({ error: "no such scheduled task" }, 404);
+    const status = String(url.searchParams.get("status") || "");
+    const all = it.runs.slice().reverse().map(runRow).filter((r) => !status || r.status === status.toUpperCase());
+    const from = Math.max(0, parseInt(url.searchParams.get("cursor") || "0", 10) || 0), page = all.slice(from, from + RUNS_PAGE), more = from + RUNS_PAGE < all.length;
+    return reply({ ok: true, trigger_id: it.id, data: page, has_more: more, ...(more ? { next_cursor: String(from + RUNS_PAGE) } : {}) });
+  }
+  if (request.method === "GET") { const v = await view(); v.triggers = listFilter(v.triggers.map((x) => ({ ...x, ended: x.ended_reason || "", cron: x.cron_expression })), { enabled: flag("enabled"), recurring: flag("recurring"), include_completed: flag("include_completed") !== false }).map(({ ended, cron, ...x }) => x); return reply(v); }
   if (request.method !== "POST") return reply({ error: "method" }, 405);
   let b = {}; try { b = await request.json(); } catch { b = {}; }
+  const L = cronLimits(env);
+  // CREATE FROM THE PAGE (routines.md, "Create from the web"): { create: { name, prompt, cron_expression | run_once_at, repo,
+  // timezone?, persistent_session_id?, effort?, connectors?, enabled? } }, checked as remote_trigger's create is.
+  if (b.create && typeof b.create === "object") {
+    const t = await readTriggers(bucket, uid);
+    if (t.items.length >= L.triggerMax) return reply({ error: "You already have " + L.triggerMax + " cloud scheduled tasks, the most allowed." }, 409);
+    let it;
+    try { const c = checkTrigger({ initiation: "human_request", ...b.create }, now, L, null, String(b.create.timezone || "UTC"), chat); if (!c.repo) throw new Error("body.repo: name the GitHub repository (owner/name) each run works in"); it = cleanTrigger({ ...c, id: newTriggerId(), at: now, runs: [], hooks: [] }); } catch (e) { return reply({ error: String((e && e.message) || e).slice(0, 300) }, 400); }
+    if (!it) return reply({ error: "the task could not be kept" }, 400);
+    it.next = triggerNext(it, now); t.items.push(it);
+    await writeTriggers(bucket, uid, email, t);
+    return reply({ ...(await view()), created: it.id });
+  }
+  if (typeof b.cancel === "string" || b.stopWake === true) {
+    if (!CHAT.test(chat)) return reply({ error: "no such chat" }, 404);
+    const d = await readCrons(bucket, uid, chat);
+    if (typeof b.cancel === "string") d.items = d.items.filter((x) => x.id !== b.cancel);
+    if (b.stopWake === true) d.wake = null;
+    await writeCrons(bucket, uid, email, chat, d);
+    return reply(await view());
+  }
+  // RUN NOW (routines.md: "Click Run now to start a run immediately"; with optional text, wrapped as data): { trigger, run: true, text? }.
+  // It is a paid run the owner pressed for; it counts in the same runs a day.
+  if (b.run === true && typeof b.trigger === "string") {
+    const t0 = await readTriggers(bucket, uid);
+    if (!t0.items.some((x) => x.id === b.trigger)) return reply({ error: "no such scheduled task" }, 404);
+    if (!deps) return reply({ error: "runs can't start from here" }, 503);
+    await runTriggersNow(env, bucket, deps, uid, email, [{ id: b.trigger, text: typeof b.text === "string" ? b.text.slice(0, 4000) : "" }], now);
+    return reply(await view());
+  }
   if (typeof b.cancel === "string" || b.stopWake === true) {
     if (!CHAT.test(chat)) return reply({ error: "no such chat" }, 404);
     const d = await readCrons(bucket, uid, chat);
@@ -346,6 +402,15 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
       await putJson(bucket, TRIGGER_HOOKS + h.id + ".json", { uid, email: String(email || ""), trigger: it.id, hash: await sha256(token) });
       h.tokenAt = now;
     }
+  } else if (b.update && typeof b.update === "object") {
+    // EDIT FROM THE PAGE (routines.md: "Edit to change the name, prompt, repositories, environment, connectors, or any of the
+    // task's triggers"): a partial update, as remote_trigger's update.
+    try {
+      const c = checkTrigger(b.update, now, L, it, it.tz, chat);
+      const n = cleanTrigger({ ...it, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, ...c, id: it.id, at: it.at, runs: it.runs, hooks: it.hooks });
+      if (!n) throw new Error("the task could not be kept");
+      n.next = triggerNext(n, now); t.items[t.items.indexOf(it)] = n;
+    } catch (e) { return reply({ error: String((e && e.message) || e).slice(0, 300) }, 400); }
   } else if (b.remove === true) {
     await dropTriggerHooks(bucket, it);
     t.items = t.items.filter((x) => x !== it);
