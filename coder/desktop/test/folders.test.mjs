@@ -19,12 +19,23 @@ const setup = () => {
 test("L1 a chosen folder is remembered, newest first, shown with ~, not trusted yet", () => {
   const { home, a, b, f } = setup();
   try {
-    assert.deepEqual(f.add(a), { path: a, label: "~/projects/shop", name: "shop", trusted: false });
+    assert.deepEqual(f.add(a), { path: a, label: "~" + path.sep + path.join("projects", "shop"), name: "shop", trusted: false });
     f.add(b);
-    assert.deepEqual(f.recent().map((x) => x.label), ["~/projects/notes", "~/projects/shop"]);
+    assert.deepEqual(f.recent().map((x) => x.label), ["~" + path.sep + path.join("projects", "notes"), "~" + path.sep + path.join("projects", "shop")]);
     f.add(a);
     assert.deepEqual(f.recent().map((x) => x.name), ["shop", "notes"]);
   } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("L1b on Windows the home folder shows as ~ in its own separators, whatever the drive letter's case", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "coder-local-"));
+  try {
+    const f = makeFolders({ file: path.join(dir, "f.json"), home: "C:\\Users\\me", paths: path.win32, isDir: () => true });
+    assert.equal(f.add("C:\\Users\\me\\projects\\shop").label, "~\\projects\\shop");
+    assert.equal(f.add("c:\\users\\me\\notes").label, "~\\notes");
+    assert.equal(f.add("C:\\Users\\meg\\x").label, "C:\\Users\\meg\\x", "a neighbour's folder is not home");
+    assert.equal(f.add("D:\\work").label, "D:\\work");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("L2 only a real, absolute folder is added; a gone one drops from the list", () => {

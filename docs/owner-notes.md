@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: The Windows desktop build's tests pass again
+
+The Windows build stopped at its tests (run 46364973156). Four reasons:
+- Windows checked the files out with Windows line endings. The offline page lets
+  its own script run only by the script's fingerprint, and those line endings
+  change it, so the Windows app would really have blocked that script. A new
+  `.gitattributes` keeps plain line endings on every computer.
+- The same line endings broke a test that reads the app's bridge file.
+- Your folders on Windows show as `~\projects\shop` (Windows' own slashes), and
+  `C:\Users\you` now matches whatever the letters' case. New test for it.
+- A test read the link's status at the instant a retry was starting (Windows'
+  timers are coarser); it now waits for the reason to show.
+
 ## 2026-11-30: Local mode, phase 2 (a chat that runs on your computer)
 
 - **You need a new desktop build before you can try it.** Press the build-desktop workflow (Mac `.dmg`, Windows `.exe`)

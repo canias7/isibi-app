@@ -1,0 +1,8 @@
+# Keep LF on every checkout, Windows included (2026-11-30): the desktop app's offline page allows its own script by
+# the script's sha256, which a CRLF checkout changes (the build would block it), and tests read sources expecting LF.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.icns binary
+*.bat -text

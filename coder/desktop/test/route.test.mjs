@@ -184,6 +184,8 @@ test("D13 live test (2026-11-11): a link Go Farther refuses says why (its own cl
     r.start({ url: "ws://127.0.0.1:1/api/coder/gloopy-route", ticket: "t" });
     assert.ok(await until(() => made.length >= 1 && !r.status().connected && r.status().error !== ""), "refused");
     await new Promise((ok) => setTimeout(ok, 250));
+    // Read between tries: while a retry is being opened its error is blank (Windows' coarser timers landed there).
+    await until(() => r.status().error !== "");
     const s = r.status();
     r.stop();
     return { tries: made.length, on: s.on, error: s.error };
