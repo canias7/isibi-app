@@ -4095,10 +4095,10 @@
     return '<div class="cd-head">' +
       '<button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button>' +
       '<span class="cd-gl-av" aria-hidden="true">' + gloopyFig(26) + '</span><b class="cd-title-bar">' + esc((S.project && S.project.title) || 'Gloopy') + '</b>' +
-      (S.webOK && S.project ? '<button type="button" class="cd-hbtn cd-web-btn" id="cdWeb"' + (S.web && !S.web.card ? ' aria-pressed="true"' : '') + '>' + ICON.web + 'Browser' + (S.web && S.web.control ? ' · You' : S.running ? ' · Live' : '') + '</button>' : '') +
+      // (Its browser is the round globe button and a floating window since 2026-11-30, as Coder's: gloopyBubbleHTML.)
       // WHAT GLOOPY MAY DO (the owner, 2026-11-10: "all of it"): its settings, your rules and your sites, in one place.
       (S.project ? '<button type="button" class="cd-hbtn cd-web-btn" id="cdGset">' + ICON.sliders + 'Settings</button>' : '') +
-    '</div>' + (S.web && !S.web.card ? webHTML() : '') + (S.view ? viewHTML() : '');
+    '</div>' + (S.view ? viewHTML() : '');
   }
   // A PICTURE SHOWN INLINE UNDER ITS FILE CARD (SendUserFile's display "render", 2026-11-24; Claude Code's render opens the file
   // inline: in a Coder chat a picture sent with render, or with no display, the page deciding by its type): its bytes fetched once, as a
@@ -4208,6 +4208,44 @@
   const webPath = () => '/projects/' + encodeURIComponent(S.project.id) + '/screen';
   // What you were asked to do in Gloopy's browser: a handoff, or a sign-in you chose to do there yourself (Take over on its card).
   const webHandoff = () => { const p = S.project && S.project.pending; return !p ? null : p.kind === 'handoff' ? p : p.kind === 'signin' && S.signTake === p.id ? { ...p, task: (p.code ? 'Type the code for ' : 'Sign in to ') + (p.site || 'the site'), signin: true } : null; };
+  // GLOOPY'S BROWSER LOOKS LIKE CODER'S (owner, 2026-11-30): the round globe button (drawBubble's look: dragged anywhere,
+  // its place not kept, green dot while live) and a floating window in the chat (dragged by its title bar inside the chat,
+  // ⤢ or a double-click fills the chat, a phone opens it filled). What is inside is Gloopy's own view (webHTML): its tabs,
+  // terminal, marking, typing row, hand-offs. Places live only in this page's memory.
+  const GW_W = 480, GW_H = 420;
+  const GW = { at: null, pos: null, big: false, moved: false };
+  function gloopyBubbleHTML() {
+    const w = S.web, open = !!(w && !w.card);
+    const live = S.running || !!(w && (w.working || w.control || (w.shot && !w.asleep && !w.off)));
+    return '<button type="button" class="cd-bb' + (live ? ' is-live' : '') + (open ? ' is-open' : '') + '" id="cdWeb" aria-label="Gloopy’s browser" aria-pressed="' + (open ? 'true' : 'false') + '">' +
+      '<span class="cd-bb-c">' + SIDE_ICON.globe.replace('width="18" height="18"', 'width="26" height="26"').replace('stroke-width="2"', 'stroke-width="1.6"') + '<i class="cd-bb-dot"></i></span><span class="cd-bb-t">Browser</span></button>';
+  }
+  function gloopyWinHTML() {
+    return '<div class="cd-bw cd-bw-gl' + (GW.big ? ' is-big' : '') + (S.web.control ? ' is-you' : '') + '" id="cdWebWin" role="dialog" aria-label="Gloopy’s browser">' + webHTML() + '</div>';
+  }
+  const gbKeep = (p) => ({ x: Math.max(0, Math.min(window.innerWidth - BB_SIZE, p.x)), y: Math.max(0, Math.min(window.innerHeight - BB_H, p.y)) });
+  function gbPlace() {
+    const b = S.root && S.root.querySelector('#cdWeb.cd-bb');
+    if (!b) return;
+    const r = S.root.getBoundingClientRect();
+    const p = gbKeep(GW.at || { x: r.right - BB_SIZE - 24, y: r.top + 96 });
+    b.style.left = p.x + 'px'; b.style.top = p.y + 'px';
+  }
+  const gwFit = (x, y) => ({ x: Math.max(0, Math.min(S.root.clientWidth - GW_W, x)), y: Math.max(0, Math.min(S.root.clientHeight - GW_H, y)) });
+  function gwPlace() {
+    const el = S.root && S.root.querySelector('#cdWebWin');
+    if (!el) return;
+    if (GW.big) { el.style.left = el.style.top = ''; return; }
+    if (!GW.pos) {
+      // (Next to the button, under it, else above it; as Coder's window opens.)
+      const b = S.root.querySelector('#cdWeb.cd-bb'), r = S.root.getBoundingClientRect();
+      if (b) { const n = b.getBoundingClientRect(); GW.pos = { x: n.right - r.left - GW_W, y: n.bottom - r.top + 8 }; if (GW.pos.y + GW_H > r.height) GW.pos.y = n.top - r.top - GW_H - 8; }
+      else GW.pos = { x: S.root.clientWidth - GW_W - 20, y: S.root.clientHeight - GW_H - 130 };
+    }
+    const p = gwFit(GW.pos.x, GW.pos.y);
+    el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
+  }
+  if (typeof window !== 'undefined') window.addEventListener('resize', () => { if (GLOOPY) { gbPlace(); gwPlace(); } });
   function webHTML() {
     const w = S.web;
     const st = w.control ? ['is-you', 'You have control'] : w.working || S.running ? ['is-work', 'Gloopy is using it'] : w.asleep ? ['', 'Asleep'] : w.off ? ['', 'Closed'] : ['', 'Gloopy isn’t using it'];
@@ -4217,8 +4255,11 @@
       : w.off ? 'Gloopy’s browser is closed. It opens when Gloopy uses it, or when you take over.'
       : !w.shot ? (w.error ? 'The browser could not be shown: ' + w.error : 'Opening…') : '';
     const ho = webHandoff();
-    return '<div class="cd-web" id="cdWebPanel">' +
-      '<div class="cd-web-bar"><span class="cd-web-st ' + st[0] + '"><i></i>' + st[1] + '</span>' +
+    // (Coder's window's title bar, 2026-11-30: the globe and Browser, Live or You are driving, then Gloopy's own pieces,
+    // Take over or Hand back, ⤢ and ✕.)
+    const tag = w.control ? ['is-you', 'You are driving'] : w.working || S.running || (w.shot && !w.asleep && !w.off) ? ['is-work', 'Live'] : w.asleep ? ['', 'Asleep'] : ['', 'Closed'];
+    return '<div class="cd-web cd-bw-web" id="cdWebPanel">' +
+      '<div class="cd-web-bar cd-bw-title"><span class="cd-bw-name">' + SIDE_ICON.globe + 'Browser</span><span class="cd-web-st ' + tag[0] + '" title="' + esc(st[1]) + '"><i></i>' + tag[1] + '</span>' +
         // ITS HELPERS' OWN TABS (2026-11-10: several browsers at once), while they browse: Gloopy's page, or a helper's.
         (w.lanes && w.lanes.length && !w.control ? '<span class="cd-web-lanes" role="group" aria-label="Whose tab">' + [{ id: 0, title: '' }, ...w.lanes].map((x) => '<button type="button" class="cd-web-lane" data-web-lane="' + x.id + '" aria-pressed="' + ((w.lane || 0) === x.id ? 'true' : 'false') + '"' + (x.title ? ' title="' + esc(x.title) + '"' : '') + '>' + (x.id ? 'Helper ' + x.id : 'Gloopy') + '</button>').join('') + '</span>' : '') +
         // THROUGH YOUR COMPUTER (2026-11-11): while its new connections go through the owner's computer.
@@ -4227,11 +4268,13 @@
         (w.paused ? '<button type="button" class="cd-web-mini" id="cdWebResume">Refresh</button>' : '') +
         // MARK A PART OF THE PAGE (dots' annotations): drag over it, then say what about it.
         (w.shot && !empty && !w.lane && !S.webTerm ? (w.marking ? '<button type="button" class="cd-web-mini" id="cdWebMarkOff">Cancel marking</button>' : '<button type="button" class="cd-web-mini" id="cdWebMarkOn">Mark a part</button>') : '') +
-        '<button type="button" class="cd-web-x" id="cdWebClose" aria-label="Close the browser view">×</button></div>' +
+        '<button type="button" class="cd-web-mini cd-br-take" id="cdWebTopTake"' + (w.none ? ' disabled' : '') + '>' + (w.control ? 'Hand back' : 'Take over') + '</button>' +
+        '<button type="button" class="cd-web-x cd-bw-size" id="cdWebSize" aria-label="' + (GW.big ? 'Restore' : 'Expand') + '" title="' + (GW.big ? 'Restore' : 'Expand') + '">⤢</button>' +
+        '<button type="button" class="cd-web-x" id="cdWebClose" aria-label="Close the browser view">✕</button></div>' +
       // THE WHOLE COMPUTER (owner, 2026-11-12: "yes build all four"; Grok Bot's live view is a real browser with its tabs
       // and address bar, and a terminal): Gloopy's tabs and its terminal, then the address row, as a browser has them.
       (w.lane ? '' : webTabsHTML(w)) +
-      (w.lane || S.webTerm ? '' : w.control ? webNavHTML() : '<div class="cd-web-tools cd-web-nav cd-web-ro"><span class="cd-web-lock" aria-hidden="true">' + (/^https:/.test(w.url || '') ? '🔒' : 'ⓘ') + '</span><span class="cd-web-full" id="cdWebFull" title="' + esc(w.url || '') + '">' + esc(w.url || '') + '</span></div>') +
+      (w.lane || S.webTerm ? '' : w.control ? webNavHTML() : '<div class="cd-web-tools cd-web-nav cd-web-ro"><button type="button" disabled aria-label="Back">‹</button><button type="button" disabled aria-label="Forward">›</button><button type="button" disabled aria-label="Reload">↻</button><span class="cd-web-lock" aria-hidden="true">' + (/^https:/.test(w.url || '') ? '🔒' : 'ⓘ') + '</span><span class="cd-web-full" id="cdWebFull" title="' + esc(w.url || '') + '">' + esc(w.url || '') + '</span></div>') +
       (S.webTerm && !w.lane ? webTermHTML(w) : '<div class="cd-web-screen' + (w.control ? ' is-you' : '') + (w.marking ? ' is-marking' : '') + '" id="cdWebScreen"' + (w.control ? ' tabindex="0" aria-label="Gloopy’s browser: click to use it, type to type into it"' : '') + '>' +
         // WHERE GLOOPY JUST ACTED (the second docs check, 2026-11-10: Grok Bot's preview shows "clicks, typing,
         // navigation"): a mark over the element of its last step, for a while.
@@ -4258,7 +4301,7 @@
   // YOUR OWN WAY AROUND (dots: Take over gives "its mouse and keyboard"): Back, Forward, Reload and an address; above the
   // page since 2026-11-12, where a browser has them.
   function webNavHTML() {
-    return '<div class="cd-web-tools cd-web-nav"><button type="button" id="cdWebBack">Back</button><button type="button" id="cdWebFwd">Forward</button><button type="button" id="cdWebReload">Reload</button>' +
+    return '<div class="cd-web-tools cd-web-nav"><button type="button" id="cdWebBack" aria-label="Back">‹</button><button type="button" id="cdWebFwd" aria-label="Forward">›</button><button type="button" id="cdWebReload" aria-label="Reload">↻</button>' +
       // The page's own address shows in the box (live test, 2026-11-12: Chrome's does), until you type another.
       '<input id="cdWebUrl" class="cd-web-in" type="text" inputmode="url" placeholder="' + esc(webAddr()) + '" aria-label="Go to an address" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(S.webUrl || '') + '"><button type="button" id="cdWebGo">Go</button></div>';
   }
@@ -4308,6 +4351,7 @@
   function webOpen(take, card) {
     if (!S.project) return;
     S.web = { url: '', title: '', shot: '', hash: '', control: false, working: false, touched: Date.now(), msg: '', card: !!card && !take };
+    GW.pos = null; GW.big = bwPhone();
     draw();
     if (take) webTake(); else webTick();
   }
@@ -6450,7 +6494,9 @@
     const planAt = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.planText ? { pid: document.activeElement.dataset.planText, a: document.activeElement.selectionStart, b: document.activeElement.selectionEnd, d: document.activeElement.selectionDirection, top: document.activeElement.scrollTop } : null;
     const rp = RPANEL && S.phase === 'chat' && !GLOOPY && S.project && rpOpen() ? rpanelHTML() : '';
     const pageFocus = PAGE.cur && PAGE.cur.page.contains(document.activeElement) ? document.activeElement : null, pageTop = PAGE.cur ? PAGE.cur.page.scrollTop : 0;
-    root.innerHTML = '<div class="cd' + (rp ? ' rp-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>';
+    root.innerHTML = '<div class="cd' + (rp ? ' rp-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>' +
+      (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : '');
+    if (GLOOPY) { gbPlace(); gwPlace(); }
     // (An open page stays over the chat when the chat is drawn again under it.)
     if (BW && (GLOOPY || S.phase !== 'chat' || !S.project || S.project.id !== BW.chat)) closeBrowserWin();
     else if (BW && !BW.el.isConnected) root.append(BW.el);
@@ -6868,7 +6914,28 @@
       cardAnswer(e.currentTarget.dataset.handoffSkip, 'handoff', { skip: true }, 'Your answer could not be sent.');
     });
     // GLOOPY'S BROWSER, LIVE: open or close the view; take over and hand back; your clicks, typing, keys and scrolling.
-    on('#cdWeb', 'click', () => (S.web && S.web.card ? (S.web.card = false, S.web.touched = Date.now(), draw()) : S.web ? webClose() : webOpen(false)));
+    on('#cdWeb', 'click', () => (GW.moved ? (GW.moved = false) : S.web && S.web.card ? (S.web.card = false, S.web.touched = Date.now(), GW.pos = null, GW.big = bwPhone(), draw()) : S.web ? webClose() : webOpen(false)));
+    // (The globe button drags anywhere, a drag is not a click; the window drags by its title bar inside the chat. 2026-11-30.)
+    on('#cdWeb', 'pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const b = e.currentTarget, r = b.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
+      GW.moved = false;
+      const mv = (m) => { if (!GW.moved && Math.abs(m.clientX - sx) + Math.abs(m.clientY - sy) < 5) return; GW.moved = true; GW.at = gbKeep({ x: r.left + m.clientX - sx, y: r.top + m.clientY - sy }); gbPlace(); };
+      const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+    });
+    const gwSize = () => { GW.big = !GW.big; draw(); };
+    on('#cdWebSize', 'click', gwSize);
+    on('#cdWebTopTake', 'click', (e) => { e.currentTarget.disabled = true; if (S.web && S.web.control) webGive(); else webTake(); });
+    on('#cdWebWin .cd-bw-title', 'dblclick', (e) => { if (!e.target.closest('button')) gwSize(); });
+    on('#cdWebWin .cd-bw-title', 'pointerdown', (e) => {
+      if (e.target.closest('button') || GW.big || e.button !== 0 || !GW.pos) return;
+      e.preventDefault();
+      const sx = e.clientX, sy = e.clientY, p0 = gwFit(GW.pos.x, GW.pos.y);
+      const mv = (m) => { GW.pos = gwFit(p0.x + m.clientX - sx, p0.y + m.clientY - sy); gwPlace(); };
+      const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+    });
     on('#cdWebClose', 'click', webClose);
     // GLOOPY'S TABS AND TERMINAL (2026-11-12). A tab: while you have control, the browser goes to it; otherwise only the
     // page is shown again (Gloopy's tab is Gloopy's to choose while it works).

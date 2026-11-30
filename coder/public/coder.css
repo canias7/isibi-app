@@ -1809,29 +1809,39 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 @media (max-width: 560px) { #gfApp .cd-list-row { flex-wrap: wrap; } #gfApp .cd-list-main { flex-basis: calc(100% - 40px); } }
 #gfApp a.cd-pagecard-open { text-decoration: none; }
 /* CODER'S BROWSER, A FLOATING WINDOW IN THE CHAT (owner, 2026-11-30): Gloopy's live view (.cd-web) in a window. */
-#gfApp .cd-bw { position: absolute; z-index: 40; width: 440px; height: 330px; display: flex; border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.18), 0 2px 8px rgba(0,0,0,.08); }
-#gfApp .cd-bw.is-big { inset: 8px; width: auto; height: auto; }
-#gfApp .cd-bw-web { margin: 0; width: 100%; max-width: none; display: flex; flex-direction: column; overflow: hidden; }
-#gfApp .cd-bw-title { cursor: grab; user-select: none; gap: 8px; padding: 6px 8px 6px 12px; }
-#gfApp .cd-bw.is-big .cd-bw-title { cursor: default; }
-#gfApp .cd-bw-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #1f1e1d; }
-#gfApp .cd-bw-name svg { width: 15px; height: 15px; }
-#gfApp .cd-bw .cd-web-nav { padding: 6px 8px; flex-wrap: nowrap; border-bottom: 1px solid #efece7; }
-#gfApp .cd-bw .cd-web-nav button { padding: 4px 10px; }
-#gfApp .cd-bw .cd-web-nav button:disabled, #gfApp .cd-bw .cd-web-mini:disabled { opacity: .45; cursor: default; }
-#gfApp .cd-bw .cd-web-in { padding: 5px 12px; font-size: 13px; }
-#gfApp .cd-bw .cd-web-in[readonly] { background: #f5f3ef; }
-#gfApp .cd-bw .cd-web-screen { flex: 1; min-height: 0; align-items: center; }
-#gfApp .cd-bw .cd-web-pic { max-height: 100%; }
-#gfApp .cd-bw .cd-web-screen img { max-height: 100%; max-width: 100%; }
-#gfApp .cd-bw .cd-web-empty { padding: 20px; }
-#gfApp .cd-bw-watch { margin-left: 8px; }
-#gfApp .cd-bb { position: fixed; z-index: 45; width: 52px; height: 72px; border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: grab; touch-action: none; }
-#gfApp .cd-bb-c { position: relative; width: 52px; height: 52px; box-sizing: border-box; border-radius: 50%; background: #fff; border: 1px solid #e3dfd7; box-shadow: 0 5px 16px #00000024; display: flex; align-items: center; justify-content: center; color: #1f1e1d; }
-#gfApp .cd-bb.is-open .cd-bb-c { border-color: #1f1e1d; }
-#gfApp .cd-bb-t { font: 12px Inter, system-ui, sans-serif; color: #57534e; line-height: 16px; }
-#gfApp .cd-bb-dot { position: absolute; right: 3px; bottom: 3px; width: 10px; height: 10px; border-radius: 50%; background: #2f9e44; border: 2px solid #fff; display: none; }
-#gfApp .cd-bb.is-live .cd-bb-dot { display: block; }
+#gfApp .cd-bw, #gfGloopyApp .cd-bw { position: absolute; z-index: 40; width: 440px; height: 330px; display: flex; border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.18), 0 2px 8px rgba(0,0,0,.08); }
+#gfApp .cd-bw.is-big, #gfGloopyApp .cd-bw.is-big { inset: 8px; width: auto; height: auto; }
+#gfApp .cd-bw-web, #gfGloopyApp .cd-bw-web { margin: 0; width: 100%; max-width: none; display: flex; flex-direction: column; overflow: hidden; }
+#gfApp .cd-bw-title, #gfGloopyApp .cd-bw-title { cursor: grab; user-select: none; gap: 8px; padding: 6px 8px 6px 12px; }
+#gfApp .cd-bw.is-big .cd-bw-title, #gfGloopyApp .cd-bw.is-big .cd-bw-title { cursor: default; }
+#gfApp .cd-bw-name, #gfGloopyApp .cd-bw-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #1f1e1d; }
+#gfApp .cd-bw-name svg, #gfGloopyApp .cd-bw-name svg { width: 15px; height: 15px; }
+#gfApp .cd-bw .cd-web-nav, #gfGloopyApp .cd-bw .cd-web-nav { padding: 6px 8px; flex-wrap: nowrap; border-bottom: 1px solid #efece7; }
+#gfApp .cd-bw .cd-web-nav button, #gfGloopyApp .cd-bw .cd-web-nav button { padding: 4px 10px; }
+#gfApp .cd-bw .cd-web-nav button:disabled, #gfApp .cd-bw .cd-web-mini:disabled, #gfGloopyApp .cd-bw .cd-web-nav button:disabled, #gfGloopyApp .cd-bw .cd-web-mini:disabled { opacity: .45; cursor: default; }
+#gfApp .cd-bw .cd-web-in, #gfGloopyApp .cd-bw .cd-web-in { padding: 5px 12px; font-size: 13px; }
+#gfApp .cd-bw .cd-web-in[readonly], #gfGloopyApp .cd-bw .cd-web-in[readonly] { background: #f5f3ef; }
+#gfApp .cd-bw .cd-web-screen, #gfGloopyApp .cd-bw .cd-web-screen { flex: 1; min-height: 0; align-items: center; }
+#gfApp .cd-bw .cd-web-pic, #gfGloopyApp .cd-bw .cd-web-pic { max-height: 100%; }
+#gfApp .cd-bw .cd-web-screen img, #gfGloopyApp .cd-bw .cd-web-screen img { max-height: 100%; max-width: 100%; }
+#gfApp .cd-bw .cd-web-empty, #gfGloopyApp .cd-bw .cd-web-empty { padding: 20px; }
+#gfApp .cd-bw-watch, #gfGloopyApp .cd-bw-watch { margin-left: 8px; }
+#gfApp .cd-bb, #gfGloopyApp .cd-bb { position: fixed; z-index: 45; width: 52px; height: 72px; border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: grab; touch-action: none; }
+#gfApp .cd-bb-c, #gfGloopyApp .cd-bb-c { position: relative; width: 52px; height: 52px; box-sizing: border-box; border-radius: 50%; background: #fff; border: 1px solid #e3dfd7; box-shadow: 0 5px 16px #00000024; display: flex; align-items: center; justify-content: center; color: #1f1e1d; }
+#gfApp .cd-bb.is-open .cd-bb-c, #gfGloopyApp .cd-bb.is-open .cd-bb-c { border-color: #1f1e1d; }
+#gfApp .cd-bb-t, #gfGloopyApp .cd-bb-t { font: 12px Inter, system-ui, sans-serif; color: #57534e; line-height: 16px; }
+#gfApp .cd-bb-dot, #gfGloopyApp .cd-bb-dot { position: absolute; right: 3px; bottom: 3px; width: 10px; height: 10px; border-radius: 50%; background: #2f9e44; border: 2px solid #fff; display: none; }
+#gfApp .cd-bb.is-live .cd-bb-dot, #gfGloopyApp .cd-bb.is-live .cd-bb-dot { display: block; }
+/* GLOOPY'S BROWSER IN CODER'S WINDOW (owner, 2026-11-30): a little bigger, for its tabs, typing row and hand-back. */
+#gfGloopyApp .cd-bw-gl { width: 480px; height: 420px; }
+#gfGloopyApp .cd-bw-gl.is-big { width: auto; height: auto; }
+#gfGloopyApp .cd-bw-gl .cd-bw-web > :not(.cd-web-screen):not(.cd-web-term) { flex-shrink: 0; }
+#gfGloopyApp .cd-bw-gl .cd-web-screen { min-height: 80px; overflow: hidden; }
+#gfGloopyApp .cd-bw-gl .cd-web-pic { height: 100%; }
+#gfGloopyApp .cd-bw-gl .cd-web-term { flex: 1; min-height: 0; overflow-y: auto; }
+#gfGloopyApp .cd-bw-gl .cd-web-bar { flex-wrap: nowrap; }
+#gfGloopyApp .cd-bw-gl .cd-web-addr { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfGloopyApp .cd-bw-gl .cd-web-ro .cd-web-full { flex: 1; min-width: 0; background: #f5f3ef; border: 1px solid #e6e2db; border-radius: 999px; padding: 4px 12px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* A PAGE'S SHARE BOX (group B, 2026-11-30; public/page-share.js), opened from the Pages list. */
 #gfApp .cd-list-sub { margin-top: 18px; font-size: 14px; }

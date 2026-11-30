@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Gloopy's browser looks like Coder's
+
+- Gloopy's Browser button in its top bar is gone. In its place is the same round white globe button Coder has, top right of the chat, with "Browser" under it and a green dot while Gloopy's browser is live. You can drag it anywhere; a reload puts it back.
+- Clicking it opens the same floating window as Coder's: globe and Browser, Live or "You are driving", Take over / Hand back, ⤢ to fill the chat (or double-click the title), ✕ to close. Drag it by its title bar. On a phone it opens filling the chat.
+- Inside, Gloopy keeps everything of its own: its tabs and terminal, Mark a part, the typing row, hand-off and teach buttons. Back, forward and reload are now ‹ › ↻ like Coder's.
+- Coder's browser is unchanged. Pictures: docs/screens/gloopy-float-1130-button.png and gloopy-float-1130-window.png.
+
 ## 2026-11-30: Coder's browser can record a GIF
 
 You asked for browser recording like Claude Code's `gif_creator` ("record a demo GIF"). It is built as a new browser tool, shown in the chat as "Browser: gif_creator":

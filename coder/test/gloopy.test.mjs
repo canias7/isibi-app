@@ -1040,7 +1040,7 @@ test("GL27 (2026-11-09) on the page: Gloopy's Browser button (only with a browse
   const { pushesFor } = await import("../src/coder-push.mjs");
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"), routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(ui, /S\.webOK = g\.data\.browser === true;/);
-  assert.match(ui, /\(S\.webOK && S\.project \? '<button type="button" class="cd-hbtn cd-web-btn" id="cdWeb"'/);
+  assert.ok(ui.includes("(GLOOPY && S.webOK && S.project ? gloopyBubbleHTML()"), "its globe button (2026-11-30)");
   assert.match(ui, /const WEB_EVERY_MS = 800, WEB_WATCH_MS = 2 \* 60 \* 1000, WEB_HOLD_MS = 15 \* 60 \* 1000, WEB_WAIT_MS = 6000, WEB_NEXT_MS = 30;/);
   // (2026-11-12: a hand-off card's live screen waits as long as taking over does; GL121.)
   assert.match(ui, /if \(!S\.running && !w\.working && quiet > \(w\.control \|\| w\.card \? WEB_HOLD_MS : WEB_WATCH_MS\)\) \{ const b = webShape\(\); w\.paused = true; return webPaint\(b\); \}/, "it pauses on its own");
@@ -4789,7 +4789,7 @@ test("GL95 (2026-11-10) on the page: the live view marks where Gloopy acted and 
   assert.match(ui, /\(w\.working \|\| S\.running \? 'Stop and take over' : 'Take over'\)/);
   assert.match(ui, /if \(S\.running \|\| w\.working\) \{\n\s+w\.msg = 'Stopping Gloopy…'; draw\(\);\n\s+await stop\(\);\n\s+for \(let i = 0; i < 60 && S\.running && S\.web === w; i\+\+\) await new Promise\(\(ok\) => setTimeout\(ok, 500\)\);/);
   // Your own way around, and a file when the page asks for one.
-  assert.match(ui, /<button type="button" id="cdWebBack">Back<\/button><button type="button" id="cdWebFwd">Forward<\/button><button type="button" id="cdWebReload">Reload<\/button>/);
+  assert.ok(ui.includes('<button type="button" id="cdWebBack" aria-label="Back">‹</button><button type="button" id="cdWebFwd" aria-label="Forward">›</button><button type="button" id="cdWebReload" aria-label="Reload">↻</button>'));
   // (2026-11-12: the page's own address shows in it until another is typed, as in Chrome; GL122.)
   assert.match(ui, /<input id="cdWebUrl" class="cd-web-in" type="text" inputmode="url" placeholder="' \+ esc\(webAddr\(\)\) \+ '" aria-label="Go to an address"/);
   assert.ok(ui.includes("const webAddr = () => { const u = S.web && S.web.url; return u && /^https?:/.test(u) ? u : 'Go to an address'; };"));
@@ -6255,9 +6255,9 @@ test("GL121 (2026-11-12) the hand-off card shows Gloopy's browser live, as Grok 
   assert.ok(ui.includes("cardAnswer(e.currentTarget.dataset.handoffDone, 'handoff', { done: true }, 'Your answer could not be sent.');"));
   assert.ok(ui.includes("on('[data-handoff-open]', 'click', () => { if (S.web) { S.web.card = false; webTake(); } else webOpen(true); });"));
   // Card mode: no panel, the Browser button not pressed (and pressing it shows the view), painted in place.
-  assert.ok(ui.includes("'</div>' + (S.web && !S.web.card ? webHTML() : '') + (S.view ? viewHTML() : '');"));
-  assert.ok(ui.includes("(S.web && !S.web.card ? ' aria-pressed=\"true\"' : '')"));
-  assert.ok(ui.includes("on('#cdWeb', 'click', () => (S.web && S.web.card ? (S.web.card = false, S.web.touched = Date.now(), draw()) : S.web ? webClose() : webOpen(false)));"));
+  assert.ok(ui.includes("(S.web && !S.web.card ? gloopyWinHTML() : '')"));
+  assert.ok(ui.includes("const w = S.web, open = !!(w && !w.card);"));
+  assert.ok(ui.includes("on('#cdWeb', 'click', () => (GW.moved ? (GW.moved = false) : S.web && S.web.card ? (S.web.card = false, S.web.touched = Date.now(), GW.pos = null, GW.big = bwPhone(), draw()) : S.web ? webClose() : webOpen(false)));"));
   assert.ok(ui.includes("S.web = { url: '', title: '', shot: '', hash: '', control: false, working: false, touched: Date.now(), msg: '', card: !!card && !take };"));
   assert.ok(ui.includes("if (ho && w.shot && ho.getAttribute('src') !== w.shot) ho.setAttribute('src', w.shot);\n    if (before === shape && !img && ho && w.card) return;"), "the card's picture changes in place, the chat is not redrawn for it");
   assert.ok(ui.includes("(S.running || w.working || Date.now() - w.touched <= (w.control || w.card ? WEB_HOLD_MS : WEB_WATCH_MS));"), "it waits for you as long as taking over does, then pauses");
