@@ -79,14 +79,12 @@ test("CR2 a Markdown file becomes a plain page (headings, lists, code, tables, l
   assert.match(R.artifactPageOf("a.txt", "eA==").error, /only an \.html/);
 });
 
-test("CR3 Artifact asks the owner first, then publishes through Coder's server; the chat gets a page card; a second publish of the same artifact in the job goes without a card", async () => {
+test("CR3 Artifact publishes through Coder's server; a new private page from a typed prompt goes without a card (2026-12-02, artifacts.md); the chat gets a page card", async () => {
   const api = [], cards = [];
-  const envApi = async (b) => { api.push(b); return { ok: true, text: "Published the artifact “Report” (id pabcdefghij, version " + api.length + ").", id: "pabcdefghij", version: api.length, public: false }; };
+  const envApi = async (b) => { if (b.op === "get") return { ok: true, public: false }; api.push(b); return { ok: true, text: "Published the artifact “Report” (id pabcdefghij, version " + api.length + ").", id: "pabcdefghij", version: api.length, public: false }; };
   const { events, told } = await run([say("", [call("artifact", { file_path: "out/report.md", title: "Report" }, "a1")]), say("", [call("artifact", { file_path: "out/report.md", title: "Report", url: "pabcdefghij" }, "a2")]), say("Done.")],
     { envApi, ask: (card) => { cards.push(card); return { choice: "yes" }; }, files: { "out/report.md": "# Report\n\nAll good." } });
-  assert.equal(cards.length, 1, "asked once");
-  assert.equal(cards[0].tool, "artifact");
-  assert.match(cards[0].what, /^Publish the page “Report” \(out\/report\.md\) as a private page$/);
+  assert.equal(cards.length, 0, "a typed prompt's private page: no card");
   assert.equal(api.length, 2);
   assert.equal(api[0].action, "artifact");
   assert.match(api[0].html, /<h1>Report<\/h1>/);
@@ -103,7 +101,7 @@ test("CR4 Artifact: a deny rule takes it out; No stops the turn; an allow rule s
   const files = { "p.html": "<h1>x</h1>" };
   const denied = await run([say("ok")], { envApi, files, rules: { allow: [], ask: [], deny: ["Artifact"] } });
   assert.ok(!names(denied.seen[0]).includes("artifact"), "a deny rule on Artifact: not offered, as Claude Code leaves out a denied tool");
-  const no = await run([say("", [call("artifact", { file_path: "p.html", title: "P" }, "n1")]), say("ok")], { envApi, ask: () => ({ choice: "no" }), files });
+  const no = await run([say("", [call("artifact", { file_path: "p.html", title: "P", public: true }, "n1")]), say("ok")], { envApi, ask: () => ({ choice: "no" }), files });
   assert.match(no.told("n1"), /^The owner doesn't want to proceed with this tool use/);
   assert.equal(api.length, 0, "nothing published");
   const cards = [];

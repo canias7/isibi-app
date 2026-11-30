@@ -18,6 +18,7 @@
   var framed = false; try { framed = window.self !== window.top; } catch (e) { framed = true; }
   if (framed) { var bar = document.querySelector('.pv-bar'); if (bar) bar.style.display = 'none'; }
   var tag = document.getElementById('pvTag');
+  var byEl = document.getElementById('pvBy');
   var copy = document.getElementById('pvCopy');
   var shareBtn = document.getElementById('pvShare');
   var commentsBtn = document.getElementById('pvComments');
@@ -204,6 +205,8 @@
     tag.textContent = d.public ? 'Public' : d.role && d.role !== 'owner' ? 'Shared with you' : 'Private';
     tag.title = d.public ? 'Anyone with the link can open it' : d.role && d.role !== 'owner' ? 'Shared with you as ' + d.role : 'Only you and the people you share it with can open it';
     tag.hidden = false;
+    // (Who published it, or the label for a viewer who isn't signed in: src/coder-artifacts.mjs pageLinkInfo.)
+    if (byEl) { byEl.textContent = d.publisher ? 'By ' + d.publisher : d.unverified || ''; byEl.hidden = !byEl.textContent; }
     copy.hidden = false;
     commentsBtn.hidden = !d.role;
     shareBtn.hidden = d.role !== 'owner';

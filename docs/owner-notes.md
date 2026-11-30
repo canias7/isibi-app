@@ -25,6 +25,47 @@ The Mac build sat in its tests for 4 hours. One test compared folder paths, and 
 - Left as they were where the code didn't clearly show it: the scheduling-off switch (CLAUDE_CODE_DISABLE_CRON: Coder has
   none), bundled skills, page refresh/cache, a few database and workflow details.
 
+## 2026-12-02: Pages, second round
+
+- **"Yes, and don't ask again for Artifact"** is now on the publish card, as in Claude Code, but not for a helper, after a
+  background result or another session's message, or after the chat was compacted. As before, pages with capabilities, public
+  pages and the first publish in plan mode or a scheduled turn always ask.
+- **Auto mode:** Coder's checker reviews a publish that would ask, instead of showing you the card. It shows the card if
+  it can't decide.
+- **Manual mode:** a publish that also edits its file asks first, even with an Artifact allow rule.
+- **Background tasks panel:** lists the pages the chat is watching ("Watching page"). Stop asks first, then pauses Coder's
+  replies on that page until you resume them.
+- Not built: the cached-then-fresh live data (still no source). The ⧉ pill under the chat box needs your pick: two mock
+  options are in the screenshots (A: the latest page's name; B: a count that opens a list).
+Tests: coder/test/pages-1202.test.mjs (P12-13 to P12-16). Sheet Artifacts tab: 83 In both, 31 Different.
+
+## 2026-12-02: Pages: the last gaps from Claude Code's artifacts
+
+Checked every row of the sheet's Artifacts tab against Coder's code and Claude Code's docs and changelog. Many rows still said
+"Coder has no artifacts" from before Pages were built; they are now marked from the code (79 In both, 35 Different). New:
+
+- **Each viewer's private rows.** A page with `db` and `user` can keep rows under `data/users/me`: each signed-in viewer
+  sees only their own. Someone else's read as empty, and writing to them says not found. Coder's page_data uses `me` for you.
+- **Clearer database errors:** updating a row that doesn't exist (use set to create it); a page with no database says
+  republishing with `db` helps (and a page that doesn't exist says it doesn't); the size limit says how big the write would
+  make it and to delete rows to free space; an ordered query that fills its page says how to read the rest.
+- **page_data `out_dir`:** saves the rows it reads as JSON files in a folder.
+- **.docx files** can be uploaded to a page as assets.
+- **A new private page from your own message no longer asks first** (Claude Code's rule). Pages with capabilities, public
+  pages (once per job, also when changing one already public), plan mode and scheduled turns still ask.
+- **The page opens over the chat on its first publish**, and **Ctrl+]** reopens the chat's latest page.
+- **Who published it:** the page's top bar shows "By <name>" to people it is shared with, and "Content is user-generated and
+  unverified." to someone opening a public link signed out.
+- Publishing with edits: an empty list of edits now just publishes; with a hook on Edit or Write the edits are refused with
+  Claude Code's message; the approval card says "Also makes N edits to that file on disk."; a file on a network share is
+  refused unread.
+- Page rules: a sticky header paints the band above it on phones (the Docs type's bar does); for a page with views, Coder
+  writes out each view's link and says the address bar stays the same.
+
+Not built, with the reason: the "hidden marker file" for rows others wrote and the pause after repeated refused writes (the
+changelog doesn't say what they are), the live-data browser cache (the docs don't say how a page gets the cached answer and
+then the fresh one), a ⧉ pill under the chat box (needs your design), and claude.ai plan, organization and sign-in rows.
+Tests: coder/test/pages-1202.test.mjs. Screenshots: the header label (scratchpad pages1202). Not yet tried live on gofarther.dev.
 ## 2026-12-01: Fixes from the live test
 
 - **Helpers' cards ended "No answer" by themselves (A, and the workflow Pause, B).** When Coder's reply finished, a

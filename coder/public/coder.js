@@ -467,6 +467,25 @@
   // THE PAGE WINDOW (the owner's pick, 2026-11-30: "C expanded, D normal"): Open in chat shows the page's own link in a small
   // floating window at the top right of the chat, dragged by its bar; ⤢ makes it a big centred window over a dim backdrop with
   // Copy link. One at a time; Escape, ✕ or the backdrop closes it. Its place is not remembered: it opens at the top right.
+  // THE PAGE OPENS ON ITS FIRST PUBLISH (2026-12-02; artifacts.md "Create an artifact": "After the first publish, Claude prints
+  // the artifact's URL and your browser opens it"): a page Coder has just published for the first time, arriving live in this
+  // chat, opens over the chat once; its card keeps Open in chat. Not for pages from the chat's history.
+  // CTRL+] REOPENS THE CHAT'S MOST RECENT PAGE (2026-12-02; artifacts.md: "Press Ctrl+] at any time to reopen the session's most
+  // recent artifact"): over the chat, as Open in chat does.
+  function latestPageOpen() {
+    const e = (S.events || []).filter((x) => x && x.type === 'page' && x.artifact && pageLinkOk(x.pageLink)).pop();
+    if (e) pageWinOpen(e.pageLink, e.title || 'Page');
+    return !!e;
+  }
+  document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === ']' && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && latestPageOpen()) e.preventDefault(); });
+  function firstPublishOpen(fresh) {
+    const e = (fresh || []).filter((x) => x && x.type === 'page' && x.artifact && Number(x.version) === 1 && pageLinkOk(x.pageLink)).pop();
+    if (!e) return;
+    S.openedFirst = S.openedFirst || {};
+    if (S.openedFirst[e.id]) return;
+    S.openedFirst[e.id] = true;
+    pageWinOpen(e.pageLink, e.title || 'Page');
+  }
   function pageWinOpen(link, title) {
     if (!/^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/.test(String(link || ''))) return;
     pageWinClose();
@@ -2903,6 +2922,7 @@
     if (d.reload) { draw(); return reloadChat(sent.id); }
     const fresh = mergeEvents(S.events, evs);
     S.events = S.events.concat(fresh);
+    firstPublishOpen(fresh);
     draw(true);
     startBgWatch();
   }
@@ -3022,6 +3042,7 @@
       const fresh = mergeEvents(S.events, r.data.events || []);
       if (fresh.length) S.events = S.events.concat(fresh);
       // CODER RENAMED THE CHAT (rename_chat): the new name at once, in the top bar and the sidebar.
+      firstPublishOpen(fresh);
       for (const e of fresh) if (e.type === 'renamed' && e.text && S.project) { S.project.title = String(e.text).slice(0, 80); syncEntry(); drawSide(); }
       // THE DESKTOP APP, its window not in front: Coder's own notify, or a question, in this chat (owner item 8).
       if (DESKTOP_APP && localNotifyOn() && !document.hasFocus() && 'Notification' in window && Notification.permission === 'granted') {
@@ -5967,6 +5988,18 @@
       for (const x of Array.isArray(c.crons) ? c.crons : []) if (x && x.id) out.push({ id: 'cron:' + x.id, sched: 'cron', cronId: String(x.id), desc: String(x.prompt || '').slice(0, 120) || 'Scheduled prompt', when: (x.humanSchedule ? String(x.humanSchedule) : '') + (x.nextFireAt ? (x.humanSchedule ? ' · ' : '') + 'next ' + new Date(Number(x.nextFireAt)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '') });
       if (c.wake && c.wake.at) out.push({ id: 'wake', sched: 'wake', desc: String(c.wake.reason || 'Loop wake-up').slice(0, 120), when: 'wakes ' + new Date(Number(c.wake.at)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });
     }
+    // (THE PAGES THIS CHAT WATCHES, 2026-12-02; artifacts.md: "Run /tasks to see the artifacts your session is watching" and
+    // "Stop the task in /tasks: Claude stops replying on that artifact until you ask it to resume replies there. Publishing
+    // the artifact again doesn't start replies again". Stop pauses that page's replies, kept by the server: src/coder-page-pause.mjs.)
+    if (!(typeof GLOOPY !== 'undefined' && GLOOPY)) {
+      const seen = new Set(), paused = (c && c.pausedPages) || {};
+      for (const e of (S.events || []).slice().reverse()) {
+        if (!e || e.type !== 'page' || !e.artifact || !e.id || seen.has(e.id)) continue;
+        seen.add(e.id);
+        if (paused[e.id] || (c && c.pausedAll)) continue;
+        out.push({ id: 'watch:' + e.id, sched: 'watch', pageId: String(e.id), desc: String(e.title || 'Page').slice(0, 120), when: 'replies to comments' });
+      }
+    }
     const g = S.project && S.project.goal;
     if (g && typeof g.condition === 'string' && !GLOOPY) out.push({ id: 'goal', sched: 'goal', desc: g.condition.slice(0, 120), at: Number(g.at) || 0 });
     return out;
@@ -5975,7 +6008,11 @@
     if (GLOOPY || !id) return;
     const r = await call('/schedules?chat=' + encodeURIComponent(id)).catch(() => null);
     if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return;
-    S.chatSched = { chat: id, crons: Array.isArray(r.data.crons) ? r.data.crons : [], wake: r.data.wake || null };
+    const pg = await call('/pages').catch(() => null);
+    const pausedPages = {};
+    for (const x of (pg && pg.status === 200 && pg.data && Array.isArray(pg.data.pages) ? pg.data.pages : [])) if (x && x.repliesPaused) pausedPages[x.id] = true;
+    if (!S.project || S.project.id !== id) return;
+    S.chatSched = { chat: id, crons: Array.isArray(r.data.crons) ? r.data.crons : [], wake: r.data.wake || null, pausedPages, pausedAll: !!(pg && pg.data && pg.data.pausedAll) };
     if (!S.running) draw();
   }
   // (Stop on one of these asks first: "Stop this? Yes / No"; Yes cancels the cron, stops the wake-up or clears the goal.)
@@ -5983,13 +6020,14 @@
     const id = S.project && S.project.id; if (!id) return;
     const row = schedRows().find((b) => b.id === rowId); S.bgAsk = ''; if (!row) return draw();
     let r;
-    if (row.sched === 'goal') { r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ clear: true }) }); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
+    if (row.sched === 'watch') r = await call('/pages', { method: 'POST', body: JSON.stringify({ pauseReplies: row.pageId, on: true }) });
+    else if (row.sched === 'goal') { r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ clear: true }) }); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
     else r = await call('/schedules?chat=' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify(row.sched === 'wake' ? { stopWake: true } : { cancel: row.cronId }) });
     if (!r || r.status !== 200) note((r && r.data && r.data.error) || 'That could not be stopped.');
     await loadChatSched(id); draw();
   }
   const bgClock = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); const m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's'; };
-  const bgType = (b) => (b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? 'Helper' : b.helper === 'workflow' ? 'Workflow' : b.monitor === true ? 'Monitor' : 'Shell');
+  const bgType = (b) => (b.sched === 'watch' ? 'Watching page' : b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? 'Helper' : b.helper === 'workflow' ? 'Workflow' : b.monitor === true ? 'Monitor' : 'Shell');
   const bgIsHelper = (b) => b.helper === 'agent' || b.helper === 'workflow';
   // STOP ALL (recheck 1201; Claude Code's Ctrl+X Ctrl+K: "Stop all running background subagents in this session"): the
   // running helpers and workflows only; shells and monitors are left running. The link shows from two of them.

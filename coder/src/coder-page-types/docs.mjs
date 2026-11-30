@@ -29,7 +29,7 @@ export const docs = {
   },
 };
 
-const CSS = "#bar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--border)}#bar .sp{flex:1}" +
+const CSS = "#bar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top,0px));background:var(--bg);border-bottom:1px solid var(--border)}#bar .sp{flex:1}" +
   "#paper{max-width:760px;margin:24px auto 80px;padding:40px 48px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);min-height:60vh}" +
   "#doc{outline:none;font-size:17px;line-height:1.65}#doc h1{font-size:34px;line-height:1.2;margin:.2em 0 .5em}#doc h2{font-size:24px;margin:1.4em 0 .4em}#doc h3{font-size:19px;margin:1.2em 0 .3em}#doc p{margin:.6em 0}" +
   "#doc blockquote{margin:.8em 0;padding:.2em 1em;border-left:4px solid var(--accent);color:var(--muted)}#doc code{font-family:ui-monospace,Menlo,monospace;background:var(--bg);padding:.05em .3em;border-radius:5px}#doc a{color:var(--accent)}" +

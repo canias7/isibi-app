@@ -61,7 +61,7 @@ export const ARTIFACT_DESCRIPTION = [
   "",
   "When a finished piece of work is meant for other people, don't treat it as finished while it exists only in the chat or in a local file: publish it and give the owner the page, so they have a private page ready to share when they choose. When the owner asks only for your own verdict, answer in words and offer the page in one line instead of publishing it. When the owner asks for the file itself (\"just give me the .html file\"), give them the file and don't publish it.",
   "",
-  "Before publishing, write the page as ONE self-contained file with your file tools: its own <style>, a <title> that is a name of two to four words, colors as tokens on :root redefined for dark mode under @media (prefers-color-scheme: dark), an explicit body background, and a layout that works at phone width with a 16px side gutter and no horizontal scroll. Load external scripts only from cdnjs.cloudflare.com (preferred), cdn.jsdelivr.net/npm/, unpkg.com, cdn.tailwindcss.com or code.jquery.com, stylesheets and fonts only from Google Fonts, and put everything else inline (charts as inline SVG, images as data: URIs: the page's rules block every external image). Each script URL names an exact version at least two weeks old, such as react@18.3.1, cdnjs.cloudflare.com/ajax/libs/react/18.3.1/… or cdn.tailwindcss.com/3.4.17, never react, react@18 or @latest: a script URL on those hosts without an exact version is refused. The page makes no network calls of its own: put its data in it.",
+  "Before publishing, write the page as ONE self-contained file with your file tools: its own <style>, a <title> that is a name of two to four words, colors as tokens on :root redefined for dark mode under @media (prefers-color-scheme: dark), an explicit body background, a sticky header (if any) that paints the band above it (padding-top with env(safe-area-inset-top) and an opaque background), and a layout that works at phone width with a 16px side gutter and no horizontal scroll. Load external scripts only from cdnjs.cloudflare.com (preferred), cdn.jsdelivr.net/npm/, unpkg.com, cdn.tailwindcss.com or code.jquery.com, stylesheets and fonts only from Google Fonts, and put everything else inline (charts as inline SVG, images as data: URIs: the page's rules block every external image). Each script URL names an exact version at least two weeks old, such as react@18.3.1, cdnjs.cloudflare.com/ajax/libs/react/18.3.1/… or cdn.tailwindcss.com/3.4.17, never react, react@18 or @latest: a script URL on those hosts without an exact version is refused. The page makes no network calls of its own: put its data in it.",
   "",
   PAGE_TYPE_DESCRIPTION,
   "",
@@ -368,6 +368,8 @@ export function artifactInputProblem(args) {
   return "";
 }
 
+/** A path that names a network host (\\\\server\\share, //server/share, /net/<host>/...): never read. */
+export const networkSharePath = (p) => /^(\\\\|\/\/)[^\\/]+[\\/]/.test(String(p || "")) || /^\/net\/[^/]+\//.test(String(p || ""));
 async function artifactCall(c, h, args, done) {
   const { emit, reply, deps } = h;
   const action = args.action === undefined ? "publish" : args.action;
@@ -383,6 +385,14 @@ async function artifactCall(c, h, args, done) {
   if (h.wholeRule(rules, "deny", "Artifact")) return done(-1, "Permission to use Artifact has been denied.", { ran: false });
   /** The owner's card: → null to go on, or what the call ends with. */
   const card = async (what, why, extra = {}) => {
+    // (AUTO MODE, 2026-12-02; artifacts.md: "the publish needs your approval in cases such as these, or the classifier's review in
+    // auto mode": Coder's auto-mode checker reviews it instead of the card; no verdict: the card.)
+    if (extra.review === true && typeof h.autoReview === "function") {
+      const v = await h.autoReview(what);
+      if (v && v.block) return done(-1, v.block, { ran: false });
+      if (v && v.allow) return undefined;
+    }
+    delete extra.review;
     const cd = { tool: "artifact", hookTool: "Artifact", id: c.id, what, why, told: h.askedWhy("Artifact"), ...extra };
     const a = h.canAsk() ? await h.askOwner(cd) : await h.noOneHooks(cd);
     if (!a) return done(-1, cd.told, { ran: false });
@@ -435,6 +445,12 @@ async function artifactCall(c, h, args, done) {
   // ── PUBLISH ──
   const path = args.file_path.trim();
   const pub = typeof args.public === "boolean" ? args.public : undefined;
+  // (ONE-STEP UPDATE REFUSED, 2026-12-02; Claude Code's errors page: "Claude Code doesn't allow one-step updates while your
+  // session has a PreToolUse hook or mod on Edit or Write"; "Nothing was published and the file is unchanged". Its message.)
+  if (Array.isArray(args.edits) && args.edits.length && typeof h.editHooked === "function" && h.editHooked()) return done(1, "Refusing to apply edits to " + path + ": a hook is configured for file edits in this session, so a publish can't apply edits here. Edit the file, then publish it without edits. Nothing was published.");
+  // (A NETWORK SHARE, 2026-12-02; Claude Code's errors page: a path that names a network host, "a `\\\\server\\share` path" or
+  // "an automount path such as `/net/<host>/page.html`": "Claude Code refuses to publish the file and doesn't read it". Its message.)
+  if (networkSharePath(path)) return done(1, "Not published: that file is on a network share. Publish a file from this session's folders instead.");
   let file = await h.readFile(deps, path, { max: ARTIFACT_FILE_MAX });
   // A FILE OUTSIDE THE WORKING FOLDERS (the spreadsheet's row 24, 2026-11-24: refused at once, "that path is outside the
   // project", with no card): the owner's card first, as Claude Code asks before it reads outside its working directories,
@@ -459,7 +475,7 @@ async function artifactCall(c, h, args, done) {
   if (file.error) return done(1, "error: " + file.error);
   // (EDITS ON THE PUBLISH, 2026-11-30: applied in order, all or none; saved on disk once published.)
   let edited = null;
-  if (args.edits !== undefined) {
+  if (Array.isArray(args.edits) && args.edits.length) {
     const e = applyEdits(Buffer.from(String(file.data || ""), "base64").toString("utf8"), args.edits);
     if (e.error) return done(1, e.error);
     edited = e.text;
@@ -484,10 +500,26 @@ async function artifactCall(c, h, args, done) {
   const allowed = !!h.wholeRule(rules, "allow", "Artifact") && pub !== true;
   const again = key && h.approved && h.approved.has(key) && pub !== true;
   const declares = !!(args.capabilities && typeof args.capabilities === "object" && Object.keys(args.capabilities).length);
+  // (A PUBLIC PAGE, 2026-12-02; artifacts.md "When Claude Code asks before publishing": "You shared the artifact publicly | Asks
+  // at least once per conversation before changing it". Asked once in this job, whatever an allow rule says.)
+  let wasPublic = false;
+  if (key && !again && pub === undefined) { try { const g = await ask(deps, { action: "artifact", op: "get", ...(link ? { link } : { id }) }); wasPublic = !!(g && g.ok && g.public === true); } catch { wasPublic = false; } }
   const firstEach = (typeof h.modeNow === "function" && h.modeNow() === "plan") || h.scheduled === true;
-  if (declares || (!again && (!allowed || firstEach))) {
+  // (2026-12-02, artifacts.md: "A new artifact that Claude publishes in response to a prompt you type can go through without a
+  // permission prompt or classifier review": a private publish in a turn the owner typed, outside plan mode, no card.)
+  // ("DON'T ASK AGAIN", 2026-12-02; changelog 2.1.327: "Changed the Artifact publish prompt to stop offering "don't ask again" in
+  // subagents and after a background task result, someone else's message or a compaction". Choosing it saves an Artifact allow
+  // rule; as before, it never skips the cases artifacts.md always asks for: capabilities, plan mode's and a scheduled turn's
+  // first publish, and public pages (2.1.326: not skipped for pages people outside can see).)
+  const publishExtra = (x) => ({ ...(x || {}), review: true, ...(typeof h.noAlways === "function" && h.noAlways() ? {} : { rules: ["Artifact"] }) });
+  // (EDITS IN MANUAL MODE, 2026-12-02; artifacts.md: "In Manual or acceptEdits mode, Claude makes a small change to an artifact's
+  // file it can't edit without your approval, such as a project file in Manual mode | Asks before publishing the change. You're
+  // asked even if an allow rule covers the Artifact tool". Coder's Manual mode is "default"; a file outside the working folders
+  // already asks above.)
+  const editsNeedOk = Array.isArray(args.edits) && args.edits.length > 0 && typeof h.modeNow === "function" && h.modeNow() === "default";
+  if (declares || editsNeedOk || (!again && (firstEach || pub === true || wasPublic))) {
     // (Each declared capability listed on the card with a one-line meaning, pages round 2: CAPABILITY_MEANINGS.)
-    const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : " as a private page") + (args.force === true ? ", discarding any newer version" : ""), "Coder wants to publish a page from this chat.", declares ? { caps: capabilityLines(args.capabilities) } : {});
+    const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : " as a private page") + (args.force === true ? ", discarding any newer version" : "") + (Array.isArray(args.edits) && args.edits.length ? ". Also makes " + args.edits.length + " edit" + (args.edits.length === 1 ? "" : "s") + " to that file on disk." : ""), "Coder wants to publish a page from this chat.", publishExtra(declares ? { caps: capabilityLines(args.capabilities) } : {}));
     if (e !== undefined) return e;
   }
   const seen = key && h.seen ? h.seen.get(key) : undefined;

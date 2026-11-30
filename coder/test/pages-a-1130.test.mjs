@@ -60,7 +60,8 @@ test("A1 edits on publish: applied in order, all or none; each old_str exactly o
   const miss = await t.call({ file_path: "r.html", url: id, edits: [{ old_str: "nope", new_str: "" }] });
   assert.match(miss.output, /edit 1 of 1 failed: its old_str is not in the file/);
   assert.equal((await t.envApi({ op: "get", id })).version, 2, "nothing published on a miss");
-  assert.match(R.artifactInputProblem({ file_path: "a.html", edits: [] }), /1 to 64/);
+  assert.equal(R.artifactInputProblem({ file_path: "a.html", edits: [] }), "", "an empty list is no edits (2026-12-02, v2.1.302)");
+  assert.match(R.artifactInputProblem({ file_path: "a.html", edits: Array(65).fill({ old_str: "a", new_str: "" }) }), /1 to 64/);
   assert.match(R.artifactInputProblem({ file_path: "a.html", edits: [{ old_str: "a" }] }), /edit 1 must be/);
   assert.match(R.artifactInputProblem({ file_path: "a.html", edits: [{ old_str: "a", new_str: "b" }], files: {} }), /not with asset, files or root/);
   assert.deepEqual(E.applyEdits("abc", [{ old_str: "b", new_str: "" }]), { text: "ac" });

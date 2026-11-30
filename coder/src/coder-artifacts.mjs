@@ -20,6 +20,7 @@ const openComments = async (bucket, uid, id) => (await readThreads(bucket, uid, 
 import { servedCaps, deviceFeatures, PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readConnectors } from "./coder-mcp.mjs";
 import { PAGE_CSP, readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, PAGES_MAX, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, dbChange, dropDb } from "./gloopy-pages.mjs";
+import { resolveCollection, isPrivatePath, seenBy, orderedPageNote } from "./coder-artifact-db.mjs";
 
 // (Page types, 2026-11-30: src/coder-page-types/; quickstart, type_url, scope "types" and the type filter.)
 import { quickstartAnswer, typeRows, typeIdOf, typedPublish, keepTypedData, readTypedData, dropTypedData, TYPE_IDS, typeUrl } from "./coder-page-types/index.mjs";
@@ -153,6 +154,13 @@ export async function pageLinkInfo(env, bucket, link, who, now = Date.now()) {
   const caps = f.page.capabilities && typeof f.page.capabilities === "object" ? f.page.capabilities : {};
   const live = { role, ...(f.ns === "gloopy" ? { gloopy: true } : {}), viewer: user ? { signedIn: true, name: nameOf(user.email), initial: nameOf(user.email).slice(0, 1).toUpperCase() } : { signedIn: false, name: "Guest", initial: "?" }, caps: servedCaps(caps), device: deviceFeatures(caps), deviceKinds: (caps.device && caps.device.use) || [], version: Number(f.page.version) || 1, ...(caps.mcp ? { mcp: caps.mcp.servers.map((x) => ({ server: x.server, tools: x.tools })) } : {}) };
   // (The shared version: the owner and editors get a pass for the newest; everyone else gets the version shared.)
+  // (WHO PUBLISHED IT, 2026-12-02; artifacts.md: "Viewers in your organization can see who published the page ... A viewer who
+  // opens a public link without signing in, or from outside your organization, sees the label `Content is user-generated and
+  // unverified.` instead of your name". Coder's accounts are all in CODER_USERS: a signed-in viewer sees the name.)
+  if (f.ns !== "gloopy" && role !== "owner") {
+    if (user) { const prof = await getJsonOf(bucket, "coder/" + f.uid + "/profile.json"); live.publisher = nameOf(prof && prof.email); }
+    else live.unverified = "Content is user-generated and unverified.";
+  }
   const sv = f.ns !== "gloopy" && !withFiles ? sharedVersionOf(f.page) : 0;
   if (sv) live.sharedVersion = sv;
   if (sv && roleAtLeast(role, "editor")) {
@@ -282,8 +290,10 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (more) return more;
   // (Claude Code's ArtifactData: the page's shared database, read and written as the owner. Only for a page that declares db.)
   if (op === "db") {
-    if (!found) return { error: "error: no artifact has the url " + id.slice(0, 20) + " (action list gives the owner's artifacts)" };
-    if (!(found.capabilities && found.capabilities.db)) return { error: "error: the artifact “" + found.title + "” has no database: publish it with capabilities { db: {} } first" };
+    // (2026-12-02; Claude Code 2.1.319: "Fixed Artifact database calls being re-sent to artifacts without a database; errors now
+    // say whether republishing helps".)
+    if (!found) return { error: "error: no artifact has the url " + id.slice(0, 20) + " (action list gives the owner's artifacts). Republishing does not help: there is no such page. Do not send this call again" };
+    if (!(found.capabilities && found.capabilities.db)) return { error: "error: the artifact “" + found.title + "” has no database. Republishing helps: publish it again with capabilities { db: {} } (keeping its other capabilities), then make this call. Do not send it again before that" };
     // (as_level, 2026-12-01; Claude Code's ArtifactData: "add `as_level` ("view" for someone who can only view the artifact,
     // "interact" for any signed-in viewer who can use it, "admin" for someone who can edit it) to a read or write: it acts with
     // only that level"; "at 'view' nothing can be written"; "At a lowered level a write the rules refuse reads as not found".
@@ -291,8 +301,18 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     // "interact" and "admin" act as the owner does, and "view" refuses every write.)
     if (body.asLevel !== undefined && !["view", "interact", "admin"].includes(body.asLevel)) return { error: "error: as_level is view, interact or admin" };
     if (body.asLevel === "view" && ["set", "update", "delete", "str_replace", "batch"].includes(body.dbOp)) return { error: "error: not found (as_level view: someone who can only view the page can't write its database)" };
+    // (Private rows, 2026-12-02: data/users/me is the owner's own; someone else's reads as empty and a write as not found.)
+    const userCap = !!found.capabilities.user;
+    const priv = (c) => resolveCollection(c, uid, userCap);
+    const one = priv(body.collection);
+    if (one.error) return { error: "error: " + one.error };
+    if (one.hidden && ["get", "list", "query"].includes(body.dbOp)) return { ok: true, text: body.dbOp === "get" ? JSON.stringify({ doc: null }) : JSON.stringify({ docs: [] }) };
+    if (one.hidden) return { error: "error: not found (data/users/<id> is that person's private part of the database)" };
+    if (Array.isArray(body.writes)) for (const w of body.writes) { const x = priv(w && w.collection); if (x.error) return { error: "error: " + x.error }; if (x.hidden) return { error: "error: not found (data/users/<id> is that person's private part of the database)" }; w.collection = x.collection; }
+    body.collection = one.collection;
     const r = await dbChange(bucket, uid, id, { op: body.dbOp, collection: body.collection, doc: body.doc, data: body.data, query: body.query, writes: body.writes, field: body.field, old_str: body.old_str, new_str: body.new_str, replace_all: body.replace_all, if_version: body.if_version, pinned: true });
-    return r.ok ? { ...r, text: JSON.stringify(r.docs ? { docs: r.docs, ...(r.next_cursor ? { next_cursor: r.next_cursor } : {}) } : r.doc !== undefined ? { doc: r.doc, ...(r.version ? { version: r.version } : {}) } : r.written ? { ok: true, written: r.written } : { ok: true, ...(r.version ? { version: r.version } : {}) }) } : { error: "error: " + r.error };
+    const note = r.ok ? [r.docs && body.dbOp === "query" ? orderedPageNote(body.query, r.docs.length) : "", ["set", "update", "delete", "str_replace"].includes(body.dbOp) ? seenBy(body.collection) : body.dbOp === "batch" ? (body.writes.some((w) => isPrivatePath(w.collection)) ? "Writes under data/users/ are seen only by that person; the others by everyone who can open the page." : seenBy("")) : ""].filter(Boolean).join("\n") : "";
+    return r.ok ? { ...r, ...(note ? { note } : {}), text: JSON.stringify(r.docs ? { docs: r.docs, ...(r.next_cursor ? { next_cursor: r.next_cursor } : {}) } : r.doc !== undefined ? { doc: r.doc, ...(r.version ? { version: r.version } : {}) } : r.written ? { ok: true, written: r.written } : { ok: true, ...(r.version ? { version: r.version } : {}) }) } : { error: "error: " + r.error };
   }
   // (profiles, 2026-12-01; Claude Code's ArtifactData: "`action: "profiles"` with the artifact's `url` and `ids` (1 to 64 of
   // them) returns, for each id the artifact's service knows and lets you see, whether that person is a guest ... and the
