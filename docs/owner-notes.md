@@ -17,6 +17,23 @@ Until the owner decides, Coder only works on a comment when it's sent to Coder.
 - Clicking it opens the same floating window as Coder's: globe and Browser, Live or "You are driving", Take over / Hand back, ⤢ to fill the chat (or double-click the title), ✕ to close. Drag it by its title bar. On a phone it opens filling the chat.
 - Inside, Gloopy keeps everything of its own: its tabs and terminal, Mark a part, the typing row, hand-off and teach buttons. Back, forward and reload are now ‹ › ↻ like Coder's.
 - Coder's browser is unchanged. Pictures: docs/screens/gloopy-float-1130-button.png and gloopy-float-1130-window.png.
+## 2026-11-30: Worktrees show in the chat
+
+Like Claude Code, and only in the chat (no sidebar, no list page, no settings):
+- **Top bar:** while Coder works in a worktree, the branch chip shows the worktree's
+  branch with a small "worktree" tag (hover: its folder and the chat's own branch).
+  It goes back to the chat's branch when Coder leaves. Claude Code shows the same
+  facts on its status line.
+- **Keep or remove:** when Coder wants to remove a worktree that still has work, the
+  card asks Keep or Remove (Enter keeps) and lists the uncommitted files and the
+  commits that would be lost. Keep leaves it on disk. Claude Code asks the same on exit.
+- **Old helper worktrees:** at the start of each message, helper worktrees
+  (`.claude/worktrees/agent-*`) older than `cleanupPeriodDays` (30 days by default)
+  with no changes and no unpushed commits are removed, with a quiet note. Ones with
+  work, locked ones and Coder's own are never touched. Claude Code does the same sweep.
+- **Helpers:** a helper started with its own worktree shows its branch and folder
+  under its row.
+Tests: `coder/test/worktree-chat-1130.test.mjs`. Screens: `docs/screens/worktree-chat-1130-*.png`.
 
 ## 2026-11-30: Coder's browser can record a GIF
 

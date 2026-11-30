@@ -32,7 +32,7 @@ import { runCoder, connectorTools, connectorCaller, connectorHookCaller, MACHINE
 // (Each chat's plan file, kept here beside its memory: Claude Code's plan mode with a disk; the owner, 2026-11-14.)
 import { planStore, plansDirectoryFor, plansDirWarning } from "./coder-plan-file.mjs";
 import { envCaller } from "./coder-envtools.mjs";
-import { ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs } from "./coder-worktree.mjs";
+import { ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees } from "./coder-worktree.mjs";
 import { memoryLoaded, memorySafe } from "./coder-tools.mjs";
 import { IDLE_PROMPT_MS } from "./coder-fmhooks.mjs";
 import { hooksFrom, hooksFor, hookInput, transcriptLines, hookShell, splitHookOut, asyncHookTexts, sessionEndBudget, sessionEndHookLimit, httpUrlAllowed, runMcpToolHook, stopCapOf } from "./coder-hooks.mjs";
@@ -2981,7 +2981,7 @@ export async function pushRepo({ dir, repo, branch, token, headers = [], message
  * worktree git lists under .claude/worktrees/ of that repository, and its branch. The sandbox is not changed.
  * op "add": { main, name } → { ok, path, branch } | { ok: false, why }. op "remove": { main, path, branch } → { ok } | { ok: false, why }.
  */
-export async function worktreeNow({ op, main, name, path, branch, dirs, baseRef = "", cfg = null, defaultBranch = "", gitRoot = GIT_ROOT, root = PROJECT_ROOT, owner = DEV, quiet = quietly }) {
+export async function worktreeNow({ op, main, name, path, branch, dirs, days = 30, baseRef = "", cfg = null, defaultBranch = "", gitRoot = GIT_ROOT, root = PROJECT_ROOT, owner = DEV, quiet = quietly }) {
   const no = (why) => ({ ok: false, why });
   const top = (Array.isArray(dirs) ? dirs : []).find((d) => typeof main === "string" && resolve(main) === d);
   if (!top) return no("that folder is not one of this chat's repositories");
@@ -3046,6 +3046,28 @@ export async function worktreeNow({ op, main, name, path, branch, dirs, baseRef 
         if (owner) await lchown(dst, owner.uid, owner.gid).catch(() => {});
       }
       return { ok: true, path: target, branch: br };
+    }
+    if (op === "sweep") {
+      // (THE STALE HELPER-WORKTREE SWEEP at a job's start, Claude Code's cleanupPeriodDays sweep: coder-worktree.mjs.)
+      const age = async (w) => {
+        const a = await stat(w).then((x) => x.mtimeMs, () => NaN);
+        const admin = String(await readFile(join(w, ".git"), "utf8").catch(() => "")).replace(/^gitdir:\s*/, "").trim();
+        const b = admin ? await stat(admin).then((x) => x.mtimeMs, () => NaN) : NaN;
+        return Number.isFinite(b) ? Math.max(Number.isFinite(a) ? a : 0, b) : a;
+      };
+      const git = async (args, { workTree = "" } = {}) => {
+        if (!workTree) return gitIn(top, args, o);
+        const admin = String(await readFile(join(workTree, ".git"), "utf8").catch(() => "")).replace(/^gitdir:\s*/, "").trim();
+        if (!admin.startsWith(o.gitDir + "/worktrees/")) return { code: 1, stdout: "" };
+        return gitIn(top, args, { ...o, gitDir: admin, workTree });
+      };
+      const remove = async (w, br) => {
+        if (!resolve(w).startsWith(base + "/")) return false;
+        if ((await gitIn(top, ["worktree", "remove", "--force", w], o)).code !== 0) return false;
+        if (br && /^[A-Za-z0-9._/-]{1,200}$/.test(br)) await gitIn(top, ["branch", "-D", br], o);
+        return true;
+      };
+      return { ok: true, removed: await sweepStaleWorktrees({ main: top, git, age, remove, days }) };
     }
     if (op === "remove") {
       const p = resolve(String(path || ""));
@@ -6086,7 +6108,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         ...(via ? { envApi: envCaller(via) } : {}),
         // PUSH NOW (push_branch, pull_request: pushMidTurn), never for a read-only chat (its work stays here).
         // WORKTREES BY ROOT (enter_worktree, exit_worktree, an agent's isolation: worktreeNow), in the chat's own repositories.
-        worktree: (a) => worktreeNow({ ...a, cfg: (t.repoSet && t.repoSet.worktree) || null, defaultBranch: String(body.base || ""), dirs: [dir, ...extras.map((x) => x.dir)], gitRoot, root }),
+        worktree: async (a) => {
+          const w = { cfg: (t.repoSet && t.repoSet.worktree) || null, defaultBranch: String(body.base || ""), dirs: [dir, ...extras.map((x) => x.dir)], gitRoot, root };
+          // (The sweep: each of the chat's repositories in turn.)
+          if (a && a.op === "sweep") { const removed = []; for (const d of w.dirs) { const r = await worktreeNow({ ...a, ...w, main: d }); if (r && Array.isArray(r.removed)) removed.push(...r.removed); } return { ok: true, removed }; }
+          return worktreeNow({ ...a, ...w });
+        },
         ...(body.readOnly === true ? {} : { pushNow: (message) => pushMidTurn({ body, project, root, gitRoot, gitVia, remote, message }), dirtyNow: () => treeDirty([dir, ...extras.map((x) => x.dir)], gitRoot, root), pushAtEnd: process.env.CODER_PUSH_IN_TURN === "1" }),
         // (The admin sandbox could not start on a machine made for one: no command runs. Fix 7.)
         boxDown: t.boxDown || "",

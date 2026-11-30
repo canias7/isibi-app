@@ -39,7 +39,7 @@ test("LF1 worktrees on Coder's layout: the shell never writes the git folder; Co
   const cmds = [];
   const exec = async ({ command }) => { cmds.push(command); const r = sh(cwd, command + "\necho \"@@PWD $(pwd -P)\""); const p = /@@PWD (.*)/.exec(r.output); if (p) cwd = p[1].trim(); return { code: r.code, output: r.output.replace(/@@PWD .*\n?/, "") }; };
   const calls = [];
-  const worktree = (a) => { calls.push(a.op); return worktreeNow({ ...a, dirs: [d], gitRoot, root, owner: null, quiet: async () => () => {} }); };
+  const worktree = (a) => { if (a.op !== "sweep") calls.push(a.op); return worktreeNow({ ...a, dirs: [d], gitRoot, root, owner: null, quiet: async () => () => {} }); };
   const s = scripted([say("", [call("enter_worktree", { name: "wt1" })]), say("", [call("bash", { command: "pwd" })]), say("", [call("exit_worktree", { action: "remove" })]),
     say("", [call("enter_worktree", { name: "wt2" })]), say("", [call("exit_worktree", { action: "keep" })]), say("Done.")]);
   await runCoder({ send: s.send, exec, emit: () => {}, worktree }, { text: "worktree" });

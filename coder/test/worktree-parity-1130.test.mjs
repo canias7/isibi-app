@@ -123,7 +123,8 @@ test("WP5 the chat's shell (no service): enterNewScript follows the same setting
 test("WP6 the wiring: the tool's words name worktree.baseRef; the server hands the repository's worktree settings and base branch to worktreeNow and runCoder; helpers no longer force fresh", () => {
   assert.match(W.ENTER_WORKTREE_DESCRIPTION, /worktree\.baseRef.*fresh.*\(default\) branches from origin\/<default-branch>; `head` branches from your current local HEAD/s);
   const s = readFileSync(HERE("container/server.mjs"), "utf8");
-  assert.match(s, /worktreeNow\(\{ \.\.\.a, cfg: \(t\.repoSet && t\.repoSet\.worktree\) \|\| null, defaultBranch: String\(body\.base \|\| ""\)/);
+  assert.match(s, /const w = \{ cfg: \(t\.repoSet && t\.repoSet\.worktree\) \|\| null, defaultBranch: String\(body\.base \|\| ""\)/);
+  assert.match(s, /return worktreeNow\(\{ \.\.\.a, \.\.\.w \}\);/);
   assert.match(s, /worktreeSet: repoSet\.worktree \|\| null/);
   assert.match(s, /if \(j\.worktree\) out\.worktree = worktreeSettingsFrom\(j, out\.worktree\)/);
   const a = readFileSync(HERE("container/coder-agent.mjs"), "utf8");
