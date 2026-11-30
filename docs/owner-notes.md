@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Open question, saved for later: page comments
+
+Not decided yet (owner: "note that for later"). When someone leaves a comment on a page, should Coder:
+1. only work on it when you press "Send to Coder" (Claude Code's way, recommended), or
+2. wake up by itself for every new comment?
+
+Until the owner decides, Coder only works on a comment when it's sent to Coder.
+
 ## 2026-11-30: Coder's browser can record a GIF
 
 You asked for browser recording like Claude Code's `gif_creator` ("record a demo GIF"). It is built as a new browser tool, shown in the chat as "Browser: gif_creator":
