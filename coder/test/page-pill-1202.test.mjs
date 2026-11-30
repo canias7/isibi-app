@@ -17,8 +17,8 @@ test("no pill in a chat with no pages, or with no chat open", () => {
   assert.equal(make({ project: null, events: [{ type: "page", id: "p1", title: "X" }] }), "");
 });
 
-test("the pill shows the newest page's title and opens its own link", () => {
-  const h = make({ project: { id: "c1" }, events: [{ type: "page", id: "p1", title: "Q4 launch plan", artifact: true, pageLink: L1 }, { type: "page", id: "p2", title: "Launch budget", artifact: true, pageLink: L2 }] });
+test("the pill shows the page's title and opens its own link", () => {
+  const h = make({ project: { id: "c1" }, events: [{ type: "page", id: "p2", title: "Launch budget", artifact: true, pageLink: L2 }, { type: "page", id: "p2", title: "Launch budget", artifact: true, pageLink: L2 }] });
   assert.match(h, /class="cd-pagepill"/);
   assert.match(h, /⧉/);
   assert.match(h, /cd-pagepill-t">Launch budget</);
@@ -27,13 +27,13 @@ test("the pill shows the newest page's title and opens its own link", () => {
   assert.equal((h.match(/class="cd-pagepill"/g) || []).length, 1, "one pill only");
 });
 
-test("it updates when a newer page is published, and asks for the link when a card has none (Gloopy's pages too)", () => {
-  const S = { project: { id: "c1" }, events: [{ type: "page", id: "p1", title: "Old", artifact: true, pageLink: L1 }] };
-  assert.match(make(S), /Old/);
-  S.events.push({ type: "page", id: "g9", title: "Gloopy <page>" });
+test("it asks for the link when a card has none (Gloopy's pages too); a second page makes it a count (pages-1202b)", () => {
+  const S = { project: { id: "c1" }, events: [{ type: "page", id: "g9", title: "Gloopy <page>" }] };
   const h = make(S);
   assert.ok(h.includes('data-page-winid="g9"'));
   assert.match(h, /Gloopy &lt;page&gt;/);
+  S.events.push({ type: "page", id: "p1", title: "Old", artifact: true, pageLink: L1 });
+  assert.match(make(S), /2 pages/);
 });
 
 test("it sits between the box and the model row, uses the Open in chat handler, and looks like mock A", () => {

@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Pages: the pill counts, live pages open faster, shared pages are summarised
+
+Three more things from Claude Code's artifacts page. **The page pill**: with one page it still shows that page's name. With two or more it now says "⧉ 3 pages", and clicking it opens a small list of the chat's pages (newest first). Clicking one opens it in the chat. **Live pages open faster**: when a page asks one of your connectors for data, the answer is now saved in your own browser, for that page and for you only. When you open the page again, the saved answer shows straight away and the fresh one replaces it a moment later. Nothing is saved for people who aren't signed in. **Reading a page someone shared with you**: Coder now gets a short summary of what it asked about, plus a file with the page's full code that it can open. Any instructions hidden in the page are listed in the summary and not followed. The summary is made by Grok, the same way Coder already reads web pages, so there is no new service and no new cost. The comparison sheet now says "In both" for these rows and for eleven changelog rows that Coder already did (.docx uploads, removing one field, the network-share refusal, out_dir reads, empty edits lists and others). Tests: coder/test/pages-1202b.test.mjs.
+
 ## 2026-12-02: A page button under the message box
 
 You chose option A for Claude Code's ⧉ page button. When a chat has made at least one page, a small rounded pill now sits under the message box, above the Default and Grok row, with ⧉ and the newest page's name. Clicking it opens that page in the chat, the same as the page card's "Open in chat". It changes as soon as a newer page is made, and chats with no pages don't show it. Gloopy makes pages in its chat too, so Gloopy's tab shows it as well. You also said watched pages should keep counting as running tasks, so that stays as it is. The comparison sheet now says "In both" for this row. Tests: coder/test/page-pill-1202.test.mjs.
