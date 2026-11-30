@@ -181,7 +181,7 @@ test("PC7 the dashboard: every number shows its source; numbers worked out from 
 });
 
 test("PC8 the skills: page-design, page-diagramming and page-capabilities load for Coder; /slides and /design are the owner's commands; a repository's skill of the same name wins", () => {
-  assert.deepEqual(PAGE_SKILL_NAMES, ["page-design", "page-diagramming", "page-capabilities", "slides", "design"]);
+  assert.deepEqual(PAGE_SKILL_NAMES, ["page-design", "page-diagramming", "page-capabilities", "slides", "design", "design-sync"]);
   const by = Object.fromEntries(PAGE_SKILLS.map((s) => [s.name, s]));
   for (const n of ["page-design", "page-diagramming", "page-capabilities"]) assert.ok(by[n].model && by[n].description, n);
   for (const n of ["slides", "design"]) assert.ok(by[n].user && !by[n].model, n);

@@ -18,6 +18,15 @@ log (81,000 lines) is in git history.
   search hides some (G); a GitHub-event task's **Runs with** names its repository (H); the background panel no longer shows
   an empty **Running** header (I). The ExitWorktree card keeps Yes/No: that is Claude Code's own wording for a tool's
   permission prompt (J).
+## 2026-12-01: /design-sync
+
+New command in a chat with a repository: `/design-sync` (optionally with a name, e.g. `/design-sync Acme DS`). On Coder's
+machine it finds the repository's React components, renders each one (each of its stories, else once) with the React
+installed in the project, reads the colors, fonts and corners from the CSS, and publishes it all as a Design System page:
+the real components are drawn on the page, with a note that the page follows the code. The first time it asks you to
+confirm the name; later runs show what is added, replaced and removed and ask before updating. The link is kept in
+`.design-sync/artifact.json` (to commit), so the next run updates the same page. Components that fail to render are listed.
+Screenshot: docs/screens/design-sync-1201-page.png. Not yet tried live in the browser.
 
 ## 2026-12-01: Comparison sheet: Summary tab recounted
 
