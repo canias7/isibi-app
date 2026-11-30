@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Desktop app downloads, as plain links
+
+The owner asked for normal downloads instead of GitHub build links. The desktop build was run with "publish" ticked, so the Mac and Windows installers are now a public download. Two short addresses were added to the site: gofarther.dev/download/mac and gofarther.dev/download/windows. Each one goes straight to the newest installer. The addresses work after the next deploy. The apps aren't signed yet: on a Mac, open System Settings, then Privacy & Security, then "Open Anyway" the first time; on Windows, "More info" then "Run anyway".
+
 ## 2026-12-01: Mac desktop build: the real reason one test always failed
 
 One desktop-app test (Gloopy's browser going through an office proxy) failed every

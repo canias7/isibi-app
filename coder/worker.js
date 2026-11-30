@@ -1,5 +1,6 @@
 // CODER'S WORKER: gofarther.dev (the page and /api/coder/*), its own
 // container and its own storage.
+import { DOWNLOADS } from "./src/coder-downloads.mjs";
 import { Container, getContainer } from "@cloudflare/containers";
 import { handleCoder } from "./src/coder-routes.mjs";
 import { authUser } from "./src/coder-auth.mjs";
@@ -155,6 +156,9 @@ export default {
       res = await handleCoder(request, env, ctx, { authUser: (r) => authUser(r, env), container: m.container, dropMachine: m.drop, snapshot: m.snapshot, cacheUsable: m.cacheUsable, copyState: m.copyState, routeLink: m.routeLink });
       // A WEBSOCKET'S ANSWER (the desktop app's link, 2026-11-11) goes back as it is: a copy would lose its socket.
       if (res && res.status === 101) return res;
+    } else if (DOWNLOADS[url.pathname]) {
+      // THE DESKTOP APP'S DOWNLOADS (owner, 2026-12-01): a short address that sends people to the newest public installer.
+      res = Response.redirect(DOWNLOADS[url.pathname], 302);
     } else if (url.pathname === "/health") {
       res = Response.json({ ok: true, service: "coder", on: env.CODER_ON === "on" });
     } else if (url.pathname.startsWith("/page/") && (request.method === "GET" || request.method === "HEAD")) {
