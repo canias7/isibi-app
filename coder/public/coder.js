@@ -2691,6 +2691,7 @@
     // The frontend audit of 2026-11-24.)
     if (seq !== S.openSeq) return;
     if (S.opening === id) S.opening = '';
+    S.chatSched = null; S.bgAsk = ''; loadChatSched(id); if (!GLOOPY) setTimeout(() => { if (S.project && S.project.id === id) bgFinishedNow(); }, 0);
     // (A message sent while the chat was still loading goes out once it has loaded: sendAfterOpen.)
     const after = S.sendAfterOpen && S.sendAfterOpen.id === id ? S.sendAfterOpen : null;
     if (S.sendAfterOpen && S.sendAfterOpen.id !== id) S.sendAfterOpen = null;
@@ -5929,8 +5930,39 @@
   // (And the chat's workflow runs still going: Claude Code's task panel lists a running workflow, in the same one count. 2026-11-30.)
   const wfRunning = () => [...wfLatest().view.values()].filter((v) => v && v.status === 'running');
   const wfRows = () => wfRunning().map((v) => ({ id: 'wf:' + String(v.runId || ''), wfRun: String(v.runId || ''), helper: 'workflow', desc: 'Workflow · ' + String(v.name || v.runId || ''), at: Number(v.at) || 0, agentsRunning: Array.isArray(v.agents) ? v.agents.filter((a) => a.status === 'running').length : 0, paused: v.paused === true, large: v.large === true }));
+  // THIS CHAT'S SCHEDULED TASKS, LOOP WAKE-UP AND GOAL IN THE PANEL (Claude Code's changelog: "Added this session's
+  // scheduled tasks, /loop wakeups, the goal and this conversation's forks to /tasks; x stops one after asking", and "the
+  // /tasks header and the footer's background count [are] one number covering ... scheduled tasks"). Coder has no forks of a
+  // chat. The crons and wake-up come from GET /schedules?chat=<id>; Stop asks first. background-1201d.
+  const schedRows = () => {
+    const c = S.chatSched && S.project && S.chatSched.chat === S.project.id ? S.chatSched : null, out = [];
+    if (c) {
+      for (const x of Array.isArray(c.crons) ? c.crons : []) if (x && x.id) out.push({ id: 'cron:' + x.id, sched: 'cron', cronId: String(x.id), desc: String(x.prompt || '').slice(0, 120) || 'Scheduled prompt', when: (x.humanSchedule ? String(x.humanSchedule) : '') + (x.nextFireAt ? (x.humanSchedule ? ' · ' : '') + 'next ' + new Date(Number(x.nextFireAt)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '') });
+      if (c.wake && c.wake.at) out.push({ id: 'wake', sched: 'wake', desc: String(c.wake.reason || 'Loop wake-up').slice(0, 120), when: 'wakes ' + new Date(Number(c.wake.at)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });
+    }
+    const g = S.project && S.project.goal;
+    if (g && typeof g.condition === 'string' && !GLOOPY) out.push({ id: 'goal', sched: 'goal', desc: g.condition.slice(0, 120), at: Number(g.at) || 0 });
+    return out;
+  };
+  async function loadChatSched(id) {
+    if (GLOOPY || !id) return;
+    const r = await call('/schedules?chat=' + encodeURIComponent(id)).catch(() => null);
+    if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return;
+    S.chatSched = { chat: id, crons: Array.isArray(r.data.crons) ? r.data.crons : [], wake: r.data.wake || null };
+    if (!S.running) draw();
+  }
+  // (Stop on one of these asks first: "Stop this? Yes / No"; Yes cancels the cron, stops the wake-up or clears the goal.)
+  async function stopSched(rowId) {
+    const id = S.project && S.project.id; if (!id) return;
+    const row = schedRows().find((b) => b.id === rowId); S.bgAsk = ''; if (!row) return draw();
+    let r;
+    if (row.sched === 'goal') { r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ clear: true }) }); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
+    else r = await call('/schedules?chat=' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify(row.sched === 'wake' ? { stopWake: true } : { cancel: row.cronId }) });
+    if (!r || r.status !== 200) note((r && r.data && r.data.error) || 'That could not be stopped.');
+    await loadChatSched(id); draw();
+  }
   const bgClock = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); const m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's'; };
-  const bgType = (b) => (b.helper === 'agent' ? 'Helper' : b.helper === 'workflow' ? 'Workflow' : b.monitor === true ? 'Monitor' : 'Shell');
+  const bgType = (b) => (b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? 'Helper' : b.helper === 'workflow' ? 'Workflow' : b.monitor === true ? 'Monitor' : 'Shell');
   const bgIsHelper = (b) => b.helper === 'agent' || b.helper === 'workflow';
   // STOP ALL (recheck 1201; Claude Code's Ctrl+X Ctrl+K: "Stop all running background subagents in this session"): the
   // running helpers and workflows only; shells and monitors are left running. The link shows from two of them.
@@ -5942,8 +5974,16 @@
     if (btn) { btn.disabled = true; btn.textContent = 'Stopping…'; }
     for (const b of list) { if (b.wfRun) await wfControl(b.wfRun, { stop: true }); else await stopBg(b.id); }
   }
-  const bgWhen = (b) => (b.wfRun && !b.at ? b.agentsRunning + ' running' : b.ended === 'stopped' ? 'Stopped' : b.ended === 'completed' ? 'Completed' : b.ended ? 'Failed' : bgClock(b));
+  const bgWhen = (b) => (b.sched && b.sched !== 'goal' ? b.when : b.wfRun && !b.at ? b.agentsRunning + ' running' : b.ended === 'stopped' ? 'Stopped' : b.ended === 'completed' ? 'Completed' : b.ended ? 'Failed' : bgClock(b));
   function bgCardHTML(b) {
+    if (b.sched) {
+      const asking = S.bgAsk === b.id;
+      return '<div class="cd-bgp-card"><span class="cd-bgp-icon" aria-hidden="true">' + (b.sched === 'goal' ? '&#9678;' : '&#9719;') + '</span><div class="cd-bgp-main">' +
+        '<div class="cd-bgp-name" title="' + esc(b.desc) + '">' + esc(b.desc) + '</div>' +
+        '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + bgType(b) + '</span><span class="cd-bgp-when"' + (b.sched === 'goal' && b.at > 0 ? ' data-bg-at="' + b.at + '"' : '') + '>' + esc(bgWhen(b) || '') + '</span></div>' +
+        (asking ? '<div class="cd-bgp-note">Stop this? <button type="button" class="cd-bgp-link" data-bg-xyes="' + esc(b.id) + '">Yes</button> <button type="button" class="cd-bgp-link" data-bg-xno="1">No</button></div>' : '') + '</div>' +
+        (asking ? '' : '<button type="button" class="cd-bgp-stop" data-bg-x="' + esc(b.id) + '" aria-label="Stop ' + esc(b.desc) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
+    }
     return '<div class="cd-bgp-card"><span class="cd-bgp-icon" aria-hidden="true">' + (bgIsHelper(b) ? '&#9671;' : '&gt;_') + '</span><div class="cd-bgp-main">' +
       '<div class="cd-bgp-name" title="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + '</div>' +
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + bgType(b) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(b.model + (b.effort ? ' · ' + b.effort : '')) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
@@ -5951,10 +5991,21 @@
       (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div><button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
       (b.ended ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.id)) + '" aria-label="Stop ' + esc(b.desc || b.id) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
   }
+  // EARLIER IN THIS SESSION (Claude Code's changelog: "an 'Earlier in this session' row to /tasks that lists finished
+  // subagents, so you can reopen one and message it even after it leaves the list or you restart"): the chat's finished
+  // helpers its machine keeps (earlier-N), each with View transcript (its prompt) and Message, which starts a message to it
+  // in the box; Coder's send_message resumes it. background-1201d.
+  const bgEarlierList = () => (Array.isArray(S.bgEarlier) && S.bgEarlierFor === (S.project && S.project.id) ? S.bgEarlier : []);
+  function bgEarlierCardHTML(p) {
+    return '<div class="cd-bgp-card"><span class="cd-bgp-icon" aria-hidden="true">&#9671;</span><div class="cd-bgp-main">' +
+      '<div class="cd-bgp-name" title="' + esc(p.desc || p.prompt || '') + '">' + esc((p.name ? p.name + ' · ' : '') + (p.desc || p.id)) + '</div>' +
+      '<div class="cd-bgp-meta"><span class="cd-bgp-type">Helper</span><span class="cd-bgp-type">' + esc(p.id) + '</span><span class="cd-bgp-when">' + esc(p.status === 'done' ? 'Completed' : p.status === 'stopped' ? 'Stopped' : p.status ? 'Ended' : '') + '</span></div>' +
+      '<button type="button" class="cd-bgp-link" data-bg-etr="' + esc(p.id) + '">View transcript</button> <button type="button" class="cd-bgp-link" data-bg-emsg="' + esc(p.id) + '">Message</button></div></div>';
+  }
   function bgSecHTML(key, label, rows) {
     const shut = !!(S.bgShut && S.bgShut[key]);
     return '<button type="button" class="cd-bgp-sec" data-bg-sec="' + key + '" aria-expanded="' + (shut ? 'false' : 'true') + '">' + label + ' <span class="cd-bgp-caret' + (shut ? ' shut' : '') + '" aria-hidden="true">&#8964;</span></button>' +
-      (shut ? '' : rows.map(bgCardHTML).join(''));
+      (shut ? '' : rows.map(key === 'earlier' ? bgEarlierCardHTML : bgCardHTML).join(''));
   }
   function bgTrHTML() {
     const o = S.bgTr;
@@ -5977,18 +6028,19 @@
     // (Live retest 1130c: a finished row wins over a stale running one with the same id, and the list saved with the chat
     // stands in until the machine is asked.)
     const fin = bgFinishedList();
-    const live = [...wfRows(), ...bgList()].filter((b) => !fin.some((f) => f.id === b.id));
+    const live = [...wfRows(), ...bgList()].filter((b) => !fin.some((f) => f.id === b.id)).concat(schedRows());
     const list = [...live, ...fin];
     const running = list.filter((b) => !b.ended), done = list.filter((b) => b.ended);
     // (Nothing running but some finished since the owner's last message: the same blue link, "N finished tasks", opens the
     // panel, as Claude Code keeps finished tasks viewable. It goes at the next message. Live retest 1130c.)
     const fresh0 = done.filter((b) => (Number(b.endedAt) || Date.now()) > (Number(S.bgSentAt) || 0)).length;
     let h = running.length ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>'
-      : fresh0 ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + fresh0 + ' finished task' + (fresh0 === 1 ? '' : 's') + '</button></div>' : '';
+      : fresh0 ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + fresh0 + ' finished task' + (fresh0 === 1 ? '' : 's') + '</button></div>' : bgEarlierList().length ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + bgEarlierList().length + ' earlier helper' + (bgEarlierList().length === 1 ? '' : 's') + '</button></div>' : '';
     if (S.bgPanel) {
       const inner = S.bgPanel.tr ? bgTrHTML()
         : '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-close="1" aria-label="Close">&#10005;</button><div class="cd-bgp-title">Background tasks</div>' + (bgStopAllOf(running).length >= 2 ? '<button type="button" class="cd-bgp-all" data-bg-stopall="1">Stop all</button>' : '') + '</div><div class="cd-bgp-body">' +
-          (list.length ? (running.length ? bgSecHTML('run', 'Running', running) : '') + (done.length ? bgSecHTML('fin', 'Finished ' + done.length, done) : '') : '<div class="cd-bgp-note">No background tasks.</div>') + '</div>';
+          (list.length ? (running.length ? bgSecHTML('run', 'Running', running) : '') + (done.length ? bgSecHTML('fin', 'Finished ' + done.length, done) : '') : bgEarlierList().length ? '' : '<div class="cd-bgp-note">No background tasks.</div>') +
+          (bgEarlierList().length ? bgSecHTML('earlier', 'Earlier in this session ' + bgEarlierList().length, bgEarlierList().slice().reverse()) : '') + '</div>';
       // (It slides up on a phone only as it opens, not at each redraw.)
       const fresh = S.bgPanelNew === true; S.bgPanelNew = false;
       h += '<div class="cd-bgp-back" data-bg-close="1"></div><div class="cd-bgp' + (fresh ? ' cd-bgp-in' : '') + '" role="dialog" aria-modal="true" aria-label="Background tasks">' + inner + '</div>';
@@ -6000,6 +6052,7 @@
     stopBgTr();
     const want = S.bgPanel && S.bgPanel.tr, id = S.project && S.project.id;
     if (!want || !id) return;
+    if (/^earlier-\d+$/.test(want)) { const p = bgEarlierList().find((x) => x.id === want); S.bgTr = { id: want, more: false, loaded: true, prompt: p ? String(p.prompt || '') : '', steps: [], count: 0, helper: 'agent', error: p ? '' : 'It is no longer kept.' }; draw(); return; }
     if (/^(ev|wv):/.test(want)) { const loc = localTranscript(want); const o = S.bgTr && S.bgTr.id === want ? S.bgTr : (S.bgTr = { id: want, more: false }); if (loc) { Object.assign(o, loc, { error: '' }); } else o.error = 'Its transcript is not in this chat.'; o.loaded = true; draw(); if (S.running) S.bgTrTimer = setTimeout(bgTrTick, BG_OUT_POLL_MS); return; }
     const r = await call('/projects/' + encodeURIComponent(id) + '/background?output=' + encodeURIComponent(want));
     if (!S.bgPanel || S.bgPanel.tr !== want || !S.project || S.project.id !== id) return;
@@ -6012,9 +6065,9 @@
   }
   // (Its clocks tick every second while it is open: live retest 1130c, where a timer stood at 53s because nothing redrew it.)
   function bgClockTick() { if (!S.bgPanel) { clearInterval(S.bgClockT); S.bgClockT = 0; return; } document.querySelectorAll('.cd-bgp-when[data-bg-at]').forEach((el) => { el.textContent = bgClock({ at: Number(el.dataset.bgAt) }); }); }
-  function openBgPanel(tr) { if (!S.bgClockT) S.bgClockT = setInterval(bgClockTick, 1000); stopBgTr(); if (!S.bgPanel) S.bgPanelNew = true; S.bgPanel = tr ? { tr } : {}; if (tr) { S.bgTr = { id: tr, more: false, loaded: false }; bgTrTick(); } else bgFinishedNow(); draw(); }
+  function openBgPanel(tr) { if (!S.bgClockT) S.bgClockT = setInterval(bgClockTick, 1000); stopBgTr(); if (!S.bgPanel) S.bgPanelNew = true; S.bgPanel = tr ? { tr } : {}; if (tr) { S.bgTr = { id: tr, more: false, loaded: false }; bgTrTick(); } else { bgFinishedNow(); if (S.project) loadChatSched(S.project.id); } draw(); }
   // (The panel opened: the chat's finished shells and monitors are asked for, for its Finished section. Live fixes 1130b.)
-  async function bgFinishedNow() { const id = S.project && S.project.id; if (!id) return; const r = await call('/projects/' + encodeURIComponent(id) + '/background').catch(() => null); if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; if (Array.isArray(r.data.background)) S.background = r.data.background; if (r.data.project) S.project = r.data.project; if (!S.running) draw(); }
+  async function bgFinishedNow() { const id = S.project && S.project.id; if (!id) return; const r = await call('/projects/' + encodeURIComponent(id) + '/background').catch(() => null); if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; if (Array.isArray(r.data.earlier)) { S.bgEarlier = r.data.earlier; S.bgEarlierFor = id; } if (Array.isArray(r.data.background)) S.background = r.data.background; if (r.data.project) S.project = r.data.project; if (!S.running) draw(); }
   function closeBgPanel() { stopBgTr(); clearInterval(S.bgClockT); S.bgClockT = 0; S.bgPanel = null; S.bgTr = null; draw(); }
   // ONE'S OUTPUT, OPENED FROM ITS ROW (like Claude Code's tasks list, where a background task shows its output): its last
   // lines, newest at the bottom, looked at again every few seconds while open, and the path of its output file (Coder was
@@ -7461,6 +7514,11 @@
     // command's own "I allowed Coder to run command …"), checked again on the machine.
     on('[data-runask-ok]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.runaskOk)]; if (x && typeof x.allow === 'string' && /^(I allowed Coder to (change .+|run command [0-9a-f]{8})\.\n?)+$/.test(x.allow + '\n')) { e.currentTarget.disabled = true; send(x.allow); } });
     on('[data-bg-stop]', 'click', (e) => { stopBg(e.currentTarget.dataset.bgStop, e.currentTarget); });
+    on('[data-bg-etr]', 'click', (e) => openBgPanel(e.currentTarget.dataset.bgEtr));
+    on('[data-bg-emsg]', 'click', (e) => { const id = e.currentTarget.dataset.bgEmsg; closeBgPanel(); S.draft = 'Send a message to helper ' + id + ': '; draw(); const box = document.getElementById('cdIn'); if (box) { box.value = S.draft; box.focus(); box.setSelectionRange(box.value.length, box.value.length); } });
+    on('[data-bg-x]', 'click', (e) => { S.bgAsk = e.currentTarget.dataset.bgX; draw(); });
+    on('[data-bg-xno]', 'click', () => { S.bgAsk = ''; draw(); });
+    on('[data-bg-xyes]', 'click', (e) => { e.currentTarget.disabled = true; stopSched(e.currentTarget.dataset.bgXyes); });
     on('[data-bg-stopall]', 'click', (e) => { stopAllBg(e.currentTarget); });
     on('[data-wf-stop]', 'click', (e) => { wfControl(e.currentTarget.dataset.wfStop, { stop: true }, e.currentTarget); });
     on('[data-wf-restart]', 'click', (e) => { const [run, n] = String(e.currentTarget.dataset.wfRestart).split(':'); wfControl(run, { agent: Number(n), restart: true }, e.currentTarget); });

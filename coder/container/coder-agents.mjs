@@ -1838,3 +1838,42 @@ export function agentWorktreeFinishScript({ path, branch }, { service = false } 
     + (branch ? "__commits=$(git rev-list --count HEAD --not --exclude=" + shq(branch) + " --branches --remotes 2>/dev/null || echo 0)\n" : "__commits=$(git rev-list --count HEAD --not \"$(git -C \"$__main\" rev-parse HEAD)\" 2>/dev/null || echo 0)\n")
     + "if [ \"$__files\" = 0 ] && [ \"$__commits\" = 0 ]; then cd -- \"$__main\" && git worktree remove --force " + shq(path) + " >/dev/null 2>&1; " + (branch ? "git branch -D " + shq(branch) + " >/dev/null 2>&1; " : "") + "echo '" + MARK + " REMOVED'; else echo '" + MARK + " KEPT'; fi )";
 }
+
+// ── EARLIER IN THIS SESSION (Claude Code's changelog: "Added an 'Earlier in this session' row to /tasks that lists finished
+// subagents, so you can reopen one and message it even after it leaves the list or you restart"). background-1201d.
+// A job's finished agents are kept with the chat on the machine's kept disk (EARLIER_MAX of them, the newest), each as
+// earlier-N, and the next job's agent map is seeded with them, so send_message reaches one from an earlier message.
+export const EARLIER_MAX = 20;
+export const EARLIER_BYTES = 300_000;
+const EARLIER_ID = /^earlier-\d{1,6}$/;
+/** A finished agent as it is kept: plain data, nothing running. */
+function earlierRow(a, id) {
+  const row = { id, name: String(a.name || "").slice(0, 40), type: String(a.type || "general-purpose").slice(0, 80), description: String(a.description || "").slice(0, 200), prompt: String(a.prompt || "").slice(0, 20_000), status: a.status === "running" ? "done" : String(a.status || "done").slice(0, 20), messages: Array.isArray(a.messages) ? a.messages : [], sends: Number(a.sends) || 0, model: String(a.model || ""), effort: String(a.effort || ""), toolNames: Array.isArray(a.toolNames) ? a.toolNames.map(String).slice(0, 200) : [], def: a.def && typeof a.def === "object" ? a.def : null, depth: 1, mode: String(a.mode || "auto"), endedAt: Number(a.endedAt) || 0 };
+  if (JSON.stringify(row).length > EARLIER_BYTES) row.messages = [];
+  return row;
+}
+/**
+ * The list to keep after a job: the earlier ones (any messaged again this job carry its new messages) and this job's
+ * top-level agents that ended, not running and not stopped by the owner, renumbered earlier-N after the highest kept.
+ */
+export function earlierOf(agents, prev = [], now = Date.now()) {
+  const out = new Map();
+  for (const p of Array.isArray(prev) ? prev : []) if (p && EARLIER_ID.test(String(p.id))) out.set(p.id, p);
+  let n = Math.max(0, ...[...out.keys()].map((k) => Number(k.slice(8))));
+  for (const a of agents instanceof Map ? agents.values() : []) {
+    if (!a || a.status === "running" || a.ownerStopped || (Number(a.depth) || 1) > 1) continue;
+    if (EARLIER_ID.test(String(a.id))) { out.set(a.id, earlierRow({ ...a, endedAt: (out.get(a.id) || {}).endedAt || now }, a.id)); continue; }
+    const id = "earlier-" + ++n;
+    out.set(id, earlierRow({ ...a, endedAt: now }, id));
+  }
+  return [...out.values()].sort((x, y) => Number(x.id.slice(8)) - Number(y.id.slice(8))).slice(-EARLIER_MAX);
+}
+/** Seeds a job's agent map with the kept ones (finished; send_message resumes one). */
+export function seedEarlier(agents, list) {
+  if (!(agents instanceof Map)) return 0;
+  let n = 0;
+  for (const p of Array.isArray(list) ? list : []) if (p && EARLIER_ID.test(String(p.id)) && !agents.has(p.id)) { agents.set(p.id, { ...p, status: p.status === "running" ? "done" : p.status, messages: Array.isArray(p.messages) ? p.messages : [], earlier: true }); n++; }
+  return n;
+}
+/** What the page shows for them: no messages, no definitions. */
+export const earlierView = (list) => (Array.isArray(list) ? list : []).map((p) => ({ id: p.id, name: p.name || "", type: p.type || "", desc: p.description || "", prompt: String(p.prompt || "").slice(0, 2000), status: p.status || "", endedAt: Number(p.endedAt) || 0 }));

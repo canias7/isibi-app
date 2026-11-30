@@ -65,6 +65,19 @@ new version. If someone else saved a newer version first, nothing is overwritten
 Viewers can only look. PNG and PDF buttons in the top bar save the chosen artboard (the selected element's, or the one in the
 picker), made inside the page, no outside library. Tests: `coder/test/design-edit-1201.test.mjs`. Screenshots:
 `docs/screens/design-edit-1201-*.png`. Not yet tried live on gofarther.dev.
+## 2026-12-01: Background tasks: schedules, loop wake-up and goal in the panel; "Earlier in this session"
+
+Two items from Claude Code's changelog.
+
+- **Scheduled tasks, the loop's wake-up and the goal now show in the Background tasks panel**, under Running, and count in
+  the "N running tasks" link. Each has a Stop button that asks "Stop this? Yes / No" first. Yes cancels the scheduled prompt,
+  stops the loop's wake-up or clears the goal. Coder has no forks of a chat, so that part of the changelog doesn't apply.
+- **"Earlier in this session"**: helpers that finished in earlier messages are listed in the panel (the newest 20 are kept on
+  Coder's machine with the chat, so they're still there after a restart). Each has "View transcript" (its prompt) and
+  "Message", which puts "Send a message to helper earlier-N: " in the message box. Coder can now continue one of them with
+  send_message in a later message, as Claude Code can. When nothing is running, the link reads "N earlier helpers".
+- Not yet tried live on gofarther.dev. Screenshots: `docs/screens/background-1201d-*.png`. Tests:
+  `coder/test/background-1201d.test.mjs`.
 
 ## 2026-12-01: Comparison sheet: Summary tab recounted
 
