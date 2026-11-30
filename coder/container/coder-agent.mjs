@@ -3034,7 +3034,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     if (first.hook) { if (first.hook.take) first.hook.take(); hookEnding(pid, first.hook.answer); return first.hook.answer; }
     const a = first.owner;
     if (a && a.choice === "park") parkNow(pid, "permission", siteOfCard(card), shownMode);
-    const choice = a && ["yes", "always", "claudeDir", "auto", "acceptEdits", "no", "stop"].includes(a.choice) ? a.choice : "none";
+    // ("forever": a site card's Always allow (coder-chrome.mjs siteGate saves Browser(domain:<site>) with addRule). Live test
+    // 2026-11-30: it was not on this list, so choosing it was read as no answer and the site was refused. Only that card offers it.)
+    const choice = a && (["yes", "always", "claudeDir", "auto", "acceptEdits", "no", "stop"].includes(a.choice) || (a.choice === "forever" && card && card.keep === true)) ? a.choice : "none";
     const comment = a && typeof a.comment === "string" ? scrub(a.comment).trim().slice(0, 2000) : "";
     // THE PLAN AS THE OWNER EDITED IT ON ITS CARD, with a Yes (Claude Code: on its web card, or with Ctrl+G, "Press Ctrl+G to
     // open the proposed plan in your default text editor and edit it directly before Claude proceeds"; its result then says

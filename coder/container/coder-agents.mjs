@@ -524,6 +524,15 @@ export function agentToolFor(defs) {
 }
 
 /** A finished subagent's report: what it handed back, else its last words. */
+/**
+ * A RUN THAT ENDED WITHOUT A FINAL ANSWER (live test 2026-11-30: a helper whose step was blocked): its notification still
+ * says how it ended and its last step's result, never only "(no report)".
+ */
+export function noAnswerReport(r) {
+  const st = String((r && r.status) || "ended");
+  const tool = ((r && r.messages) || []).filter((m) => m && m.role === "tool" && typeof m.content === "string" && m.content.trim()).at(-1);
+  return "The agent ended without a final answer (" + (st === "done" ? "it wrote no text" : "status: " + st) + ")." + (tool ? "\n\nIts last step's result:\n" + tool.content.trim().slice(0, 1500) : "");
+}
 export function reportOf(r) {
   if (r && typeof r.handback === "string" && r.handback.trim()) return r.handback.trim();
   const last = ((r && r.messages) || []).filter((m) => m && m.role === "assistant" && typeof m.content === "string" && m.content.trim()).at(-1);
@@ -984,9 +993,22 @@ export const AGENT_ALIASES = Object.freeze(["Task", "task", "Agent"]);
 
 const oneLine = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 /** A subagent's steps in the chat: under its own id and name, as Gloopy's helpers' are. */
-export function taggedEmit(emit, tag, label) {
+/**
+ * A BACKGROUND HELPER'S STEPS STAY IN ITS TRANSCRIPT (live test 2026-11-30: a background helper's blocked `sleep 60` showed in
+ * the main chat). Claude Code: a background subagent's tool calls are not shown in the conversation; its transcript holds
+ * them. With `own` ({ background(): bool, steps: [] }), the steps (bash and result events) of an agent running in the
+ * background go to `own.steps` (at most STEPS_KEPT, newest kept) and not to the chat; its permission cards still reach the
+ * owner, as Claude Code passes them through. A foreground agent's steps show in the chat as before.
+ */
+export const STEPS_KEPT = 400;
+export function taggedEmit(emit, tag, label, own = null) {
   return (e) => {
     if (typeof emit !== "function" || !e) return;
+    if ((e.type === "bash" || e.type === "result") && own && Array.isArray(own.steps) && typeof own.background === "function" && own.background()) {
+      own.steps.push({ ...e, id: tag + e.id, ...(e.type === "bash" ? { command: "“" + label + "” · " + String(e.command || "") } : {}) });
+      if (own.steps.length > STEPS_KEPT) own.steps.splice(0, own.steps.length - STEPS_KEPT);
+      return;
+    }
     if (e.type === "bash" || e.type === "result") emit({ ...e, id: tag + e.id, ...(e.type === "bash" ? { command: "“" + label + "” · " + String(e.command || "") } : {}), ...(e.type === "result" && typeof e.label === "string" && e.label ? { label: "“" + label + "” · " + e.label } : {}) });
     else if (e.type === "paused") emit({ ...e, why: "Its agent “" + label + "”: " + String(e.why || "") });
     // (A subagent's permission card, passed through to the owner as Claude Code passes a subagent's prompts ("Permission prompts
@@ -1048,7 +1070,7 @@ async function runAgent(entry, prompt, past, k) {
   // conversation": the session rules and saved rules a run of the agent added reach the chat that started it. 2026-11-28.)
   const lasting = (r) => { if (r && typeof k.lasting === "function" && (r.sessionRules || (Array.isArray(r.rulesAdded) && r.rulesAdded.length))) { try { k.lasting({ sessionRules: r.sessionRules || null, rulesAdded: Array.isArray(r.rulesAdded) ? r.rulesAdded : [] }); } catch { /* the agent's own run still counts */ } } };
   const once = (text, messages) => k.budget.run(() => Promise.resolve().then(() => k.startSub({
-    type: entry.type, prompt: text, messages, label, emit: taggedEmit(emit, tag, label),
+    type: entry.type, prompt: text, messages, label, emit: taggedEmit(emit, tag, label, { background: () => entry.background === true, steps: entry.steps || (entry.steps = []) }),
     model: entry.model, effort: entry.effort, toolNames: entry.toolNames, background: entry.background !== false, mode: entry.mode, depth: entry.depth, contextOf: entry.fork ? (c) => c : (c) => subagentContext(c, entry.type, entry.def), def: entry.def,
     // (A fork: the parent's own system prompt and tools, as they are.)
     ...(entry.fork ? { fork: { tools: entry.fork.tools } } : {}),
@@ -1080,7 +1102,7 @@ async function runAgent(entry, prompt, past, k) {
     if (f && f.kept) kept = wt; else entry.wt = null;
   }
   const apiErr = res.status === "send" ? apiErrorReport(res, entry.background === true) : null;
-  const report = scanReport((apiErr ? apiErr.report : reportOf(res) || "(no report)").slice(0, SUBAGENT_REPORT_MAX)).text;
+  const report = scanReport((apiErr ? apiErr.report : reportOf(res) || noAnswerReport(res)).slice(0, SUBAGENT_REPORT_MAX)).text;
   const stats = toolStatsOf(res.messages);
   const u = usageOf(res.usage);
   const toolUses = Object.entries(stats).filter(([n]) => n.endsWith("Count")).reduce((n, [, v]) => n + v, 0);

@@ -1274,6 +1274,10 @@ export function lastJobFor(meta) {
 
 /** A chat's title: the first words of its first message. */
 /** A chat's background commands still running, as its machine lists them (tool 4, part 2), checked: at most 20. */
+/** The machine's finished shells and monitors for the panel's Finished section (live fixes 1130b): at most 50, shown only. */
+export function finishedListOf(x) {
+  return (Array.isArray(x) ? x : []).slice(0, 50).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ["completed", "failed", "stopped"].includes(b.ended)).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, ended: b.ended, ...(b.monitor === true ? { monitor: true } : {}) }));
+}
 export function bgListOf(x) {
   return (Array.isArray(x) ? x : []).slice(0, 20).filter((b) => b && (/^job\d{1,6}$/.test(String(b.id || "")) || (/^h\d{1,6}$/.test(String(b.id || "")) && (b.helper === "agent" || b.helper === "workflow")))).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, deadline: Number(b.deadline) || 0, ...(b.monitor === true ? { monitor: true } : {}), ...(/^h\d/.test(String(b.id)) ? { helper: b.helper } : {}), ...(/^h\d/.test(String(b.id)) && (b.ended === "failed" || b.ended === "stopped") ? { ended: b.ended } : {}) }));
 }
@@ -3076,7 +3080,9 @@ export async function handleCoder(request, env, ctx, deps) {
       })();
       if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(tidy); else await tidy;
       // (And while one of its asyncRewake hooks runs, which may wake it.)
-      if (background.length || Number(s.result.hooksRunning) > 0) await watchBackground(bucket, { uid, email: user.email, id, maxMs: machinePrefs(await getJson(bucket, settingsKey(uid), {})).bgMaxMs }).catch(() => {});
+      // (And when something ended that Coder was not told of yet, such as a helper that finished as the turn ended: live fixes
+      // 1130b. Its row had already left the list, so the chat was on no list, and the every-minute look never told Coder.)
+      if (background.length || Number(s.result.hooksRunning) > 0 || Number(s.result.untold) > 0) await watchBackground(bucket, { uid, email: user.email, id, maxMs: machinePrefs(await getJson(bucket, settingsKey(uid), {})).bgMaxMs }).catch(() => {});
       // WHAT THE OWNER SENT WHILE IT WORKED AND CODER DID NOT READ (Claude Code: "When the turn ends with messages still
       // queued, they go out without another key press, in the order you typed them"): the next message starts now, and the
       // page loads the chat to follow it.
@@ -3185,7 +3191,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const now = await getJson(bucket, metaKey, meta);
     let saved = now;
     if (JSON.stringify(bgListOf(now.background)) !== JSON.stringify(background)) { saved = { ...now, background }; await saveMeta(bucket, uid, saved); }
-    return json({ ok: true, background, untold: Number(st.untold) || 0, hooks: Number(st.hooks) || 0, running: st.running === true, project: saved, ...(stopped ? { stopped: true } : {}) });
+    return json({ ok: true, background, finished: finishedListOf(st.finished), untold: Number(st.untold) || 0, hooks: Number(st.hooks) || 0, running: st.running === true, project: saved, ...(stopped ? { stopped: true } : {}) });
   }
 
   // PUSH (the page's Push button, owner 2026-11-16): the commits Coder made on its machine go to the chat's branch on GitHub.

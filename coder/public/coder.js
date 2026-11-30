@@ -2445,7 +2445,7 @@
     if (r.status !== 200) { S.sendAfterOpen = null; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
     S.running = S.project.status === 'running';
-    S.background = undefined; startBgWatch();
+    S.background = undefined; S.bgFinished = undefined; startBgWatch();
     S.envInfo = null; loadEnvInfo();
     S.branches = null; loadBranches();
     loadAllRepos();
@@ -2731,7 +2731,7 @@
       if (S.streamAbort === ac) S.streamAbort = null;
     }
     if (S.running && S.project && S.project.id === id && !S.poll) S.poll = setTimeout(tick, threw ? POLL_MS : 150);
-    else if (!S.running) { S.background = undefined; startBgWatch(); }
+    else if (!S.running) { S.background = undefined; S.bgFinished = undefined; startBgWatch(); }
   }
   async function tickOnce() {
     S.poll = 0;
@@ -2746,7 +2746,7 @@
     if (!S.project || S.project.id !== id) return;
     if (!applyState(r, id)) return;
     if (S.running) S.poll = setTimeout(tick, quickLook(r) ? QUICK_POLL_MS : POLL_MS);
-    else { S.background = undefined; startBgWatch(); }
+    else { S.background = undefined; S.bgFinished = undefined; startBgWatch(); }
   }
 
   // ONE STATE OF THE CHAT, from a look or from the live stream, drawn. false: nothing more to do now (an error, a reload).
@@ -2827,7 +2827,7 @@
     S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; fbTake(r.data.fbCards);
     if (GLOOPY) S.sched = null;
     S.running = S.project.status === 'running';
-    S.background = undefined;
+    S.background = undefined; S.bgFinished = undefined;
     syncEntry(); draw(true);
     if (S.running) { S.next = 0; stopBgWatch(); startPoll(); } else startBgWatch();
   }
@@ -4309,11 +4309,45 @@
   }
   // EACH PAGE ITS OWN LINK (owner, 2026-11-30): gofarther.dev/page/<link>, opened in a new tab; Copy link copies it.
   const pageLinkOk = (u) => /^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/.test(String(u || ''));
-  async function pageLinkOf(id) {
-    // (Gloopy's pages have their own route: Gloopy's chat's /pages.)
-    const r = await call(GLOOPY && S.project ? '/projects/' + encodeURIComponent(S.project.id) + '/pages' : '/pages', { method: 'POST', body: JSON.stringify({ link: id }) });
-    if (r.status !== 200 || !r.data || !pageLinkOk(r.data.link)) { S.error = (r.data && r.data.error) || 'The page’s link could not be made.'; draw(); return ''; }
-    return r.data.link;
+  // (Live test 2026-11-30: while the chat was still "Saving to the branch…", Open in chat sometimes did nothing on the first
+  // click. Now a link asked for is waited for and tried again, PAGE_LINK_TRIES times, before an error shows; one found is kept.)
+  const PAGE_LINK_TRIES = 6, PAGE_LINK_WAIT_MS = 700;
+  const pageLinks = new Map();
+  async function pageLinkOf(id, { tries = PAGE_LINK_TRIES, waitMs = PAGE_LINK_WAIT_MS } = {}) {
+    if (pageLinks.has(id)) return pageLinks.get(id);
+    let r = null;
+    for (let n = 0; n < tries; n++) {
+      if (n) await new Promise((ok) => setTimeout(ok, waitMs * n));
+      // (Gloopy's pages have their own route: Gloopy's chat's /pages.)
+      r = await call(GLOOPY && S.project ? '/projects/' + encodeURIComponent(S.project.id) + '/pages' : '/pages', { method: 'POST', body: JSON.stringify({ link: id }) });
+      if (r.status === 200 && r.data && pageLinkOk(r.data.link)) { pageLinks.set(id, r.data.link); return r.data.link; }
+      if (r.status === 401 || r.status === 403) break;
+    }
+    S.error = (r && r.data && r.data.error) || 'The page’s link could not be made.'; draw(); return '';
+  }
+  // OPEN IN CHAT AND COPY LINK, ALWAYS (live test 2026-11-30): the chat is drawn again often while it saves, and a click whose
+  // button was drawn again between the press and the release was lost. One listener on the document, set once: a press on
+  // one of these buttons is remembered, and its release acts on it even when the button was replaced meanwhile; a click
+  // (the keyboard's too) acts as before. Each press acts once.
+  let pageArm = null, pageBusy = false;
+  const PAGE_BTN = '[data-page-win],[data-page-winid],[data-page-copyid]';
+  async function pageBtnAct(d, el) {
+    if (pageBusy) return;
+    pageBusy = true;
+    try {
+      if (d.pageWin) pageWinOpen(d.pageWin, d.pageTitle);
+      else if (d.pageWinid) { const u = await pageLinkOf(d.pageWinid); if (u) pageWinOpen(u, d.pageTitle); }
+      else if (d.pageCopyid) { const u = await pageLinkOf(d.pageCopyid); if (u) copyPageLink(el && el.isConnected ? el : (document.querySelector('[data-page-copyid="' + CSS.escape(d.pageCopyid) + '"]') || document.createElement('button')), u); }
+    } finally { pageBusy = false; }
+  }
+  // (Coder's tab and Gloopy's each have their own: a button counts for the tab whose root holds it.)
+  const PAGE_MINE = (b) => { if (!b) return false; const mine = document.getElementById(GLOOPY ? 'gfGloopyApp' : 'gfApp'), other = document.getElementById(GLOOPY ? 'gfApp' : 'gfGloopyApp'); return mine ? mine.contains(b) : !(other && other.contains(b)); };
+  const PAGE_KEY = GLOOPY ? '__cdPageBtnsG' : '__cdPageBtnsC';
+  if (typeof document !== 'undefined' && !document[PAGE_KEY]) {
+    document[PAGE_KEY] = true;
+    document.addEventListener('pointerdown', (e) => { const b0 = e.target && e.target.closest ? e.target.closest(PAGE_BTN) : null; const b = PAGE_MINE(b0) ? b0 : null; if (!b0) pageArm = null; else if (b) pageArm = { el: b, d: { ...b.dataset }, at: Date.now() }; }, true);
+    document.addEventListener('pointerup', () => { const a = pageArm; if (a && !a.el.isConnected && Date.now() - a.at < 2000) { pageArm = null; pageBtnAct(a.d, null); } }, true);
+    document.addEventListener('click', (e) => { const b = e.target && e.target.closest ? e.target.closest(PAGE_BTN) : null; if (!PAGE_MINE(b)) return; pageArm = null; e.preventDefault(); pageBtnAct({ ...b.dataset }, b); }, true);
   }
   function copyPageLink(btn, url) {
     const said = (t) => { btn.textContent = t; setTimeout(() => { if (btn.isConnected) btn.textContent = 'Copy link'; }, 1800); };
@@ -5605,7 +5639,10 @@
     return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-back="1" aria-label="Back to background tasks">&#10005;</button><div class="cd-bgp-title">' + title + '</div></div><div class="cd-bgp-body">' + body + '</div>';
   }
   function bgHTML() {
-    const list = [...wfRows(), ...bgList()];
+    // (Finished: failed or stopped helpers for 30 seconds, and the chat's finished shells and monitors, the newest 50 the
+    // machine keeps, as Claude Code's "Finished N" lists them. Live fixes 1130b.)
+    const live = [...wfRows(), ...bgList()];
+    const list = [...live, ...(Array.isArray(S.bgFinished) ? S.bgFinished : []).filter((f) => f && f.ended && !live.some((b) => b.id === f.id))];
     const running = list.filter((b) => !b.ended), done = list.filter((b) => b.ended);
     let h = running.length ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>' : '';
     if (S.bgPanel) {
@@ -5632,7 +5669,9 @@
     draw();
     if (!o.error && bgList().some((b) => b.id === want && !b.ended)) S.bgTrTimer = setTimeout(bgTrTick, BG_OUT_POLL_MS);
   }
-  function openBgPanel(tr) { stopBgTr(); if (!S.bgPanel) S.bgPanelNew = true; S.bgPanel = tr ? { tr } : {}; if (tr) { S.bgTr = { id: tr, more: false, loaded: false }; bgTrTick(); } draw(); }
+  function openBgPanel(tr) { stopBgTr(); if (!S.bgPanel) S.bgPanelNew = true; S.bgPanel = tr ? { tr } : {}; if (tr) { S.bgTr = { id: tr, more: false, loaded: false }; bgTrTick(); } else bgFinishedNow(); draw(); }
+  // (The panel opened: the chat's finished shells and monitors are asked for, for its Finished section. Live fixes 1130b.)
+  async function bgFinishedNow() { const id = S.project && S.project.id; if (!id) return; const r = await call('/projects/' + encodeURIComponent(id) + '/background').catch(() => null); if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; if (Array.isArray(r.data.background)) S.background = r.data.background; if (S.bgPanel) draw(); }
   function closeBgPanel() { stopBgTr(); S.bgPanel = null; S.bgTr = null; draw(); }
   // ONE'S OUTPUT, OPENED FROM ITS ROW (like Claude Code's tasks list, where a background task shows its output): its last
   // lines, newest at the bottom, looked at again every few seconds while open, and the path of its output file (Coder was
@@ -5698,6 +5737,8 @@
     if (!S.project || S.project.id !== id || S.running) return;
     if (r.status === 200 && r.data && r.data.ok) {
       S.background = r.data.background || [];
+      // (Finished shells and monitors, for the panel's Finished section: live fixes 1130b.)
+      if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished;
       S.bgUntold = Number(r.data.untold) || 0;
       if (r.data.project) S.project = r.data.project;
       if (r.data.running || (r.data.project && r.data.project.status === 'running')) return reloadChat(id);
@@ -7162,10 +7203,8 @@
     on('[data-page-open]', 'click', (e) => openPage(e.currentTarget.dataset.pageOpen));
     on('[data-page-copy]', 'click', (e) => copyPageLink(e.currentTarget, e.currentTarget.dataset.pageCopy));
     // (Open in chat, 2026-11-30: the page window; a card from before page links asks for its link first.)
-    on('[data-page-win]', 'click', (e) => pageWinOpen(e.currentTarget.dataset.pageWin, e.currentTarget.dataset.pageTitle));
-    on('[data-page-winid]', 'click', async (e) => { const t = e.currentTarget.dataset.pageTitle; const u = await pageLinkOf(e.currentTarget.dataset.pageWinid); if (u) pageWinOpen(u, t); });
+    // (Open in chat and Copy link of a card: one listener on the document, pageBtnAct, so a redraw never loses the click.)
     on('[data-notice-pages]', 'click', (e) => { e.preventDefault(); showPagesList(); });
-    on('[data-page-copyid]', 'click', async (e) => { const b = e.currentTarget; const u = await pageLinkOf(b.dataset.pageCopyid); if (u) copyPageLink(b, u); });
     on('[data-page-tab]', 'click', async (e) => {
       // (The tab is opened at once, while the click still counts, then sent to the page's link.)
       const w = window.open('', '_blank');
