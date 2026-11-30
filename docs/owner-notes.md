@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Browser recheck 2
+
+Checked Coder's browser again against Claude Code's Chrome page and the whole changelog. Three small things fixed (nothing changes on the page):
+
+- **An address like `example.com:8080` now asks first.** Before, Coder read "example.com:" as the start of the address and skipped the "Coder wants to use example.com" card, so the page opened without asking. Now it asks like any other new site.
+- **An address with no readable site is refused** (Claude Code's changelog: it no longer asks to allow the host "https" when a URL "had a scheme but a host that could not be parsed"). Grok is told to give a full address.
+- **A batch of browser steps has 150 seconds** (Claude Code's changelog: "a long `browser_batch` call now has 150 seconds to answer"). Past that, Grok is told which step timed out, what was done before it, and to look at the page before repeating it.
+
+Still only on your own Chrome (for later): the extension, /chrome, choosing a browser. Tests: `coder/test/browser-1201b.test.mjs`. Not deployed or tried live yet.
+
 ## 2026-12-01: One bar, not two, when a page shows inside the app
 
 A page shown in a Pages card's preview or in the Open in chat window no longer draws its own top bar (Go Farther · Private ·

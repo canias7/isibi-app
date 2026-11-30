@@ -49,6 +49,17 @@ export const UPLOAD_TOTAL_MAX = 10 * 1024 * 1024;
 /** Claude Code: "javascript_tool results of up to 60,000 characters stay in the conversation instead of being saved to a file". */
 export const JS_INLINE_MAX = 60_000;
 export const TABS_MAX = 5, BATCH_MAX = 20;
+/** Claude Code's changelog: "a long `browser_batch` call now has 150 seconds to answer, up from 90". */
+export const BATCH_SECONDS = 150;
+
+/**
+ * WHERE A navigate GOES, as the browser will open it (gloopy-browser.mjs pageAddress: no "://" means https://, or http://
+ * for localhost). Before 2026-12-01 "example.com:8080" read as a scheme ("example.com:"), so the site card was skipped.
+ */
+export function navTarget(u) {
+  const s = String(u || "").trim();
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : (/^(localhost|127\.|\[::1\])/i.test(s) ? "http://" : "https://") + s;
+}
 /** get_page_text's text at most; find's matches at most; screenshots kept for upload_image; wait's longest. */
 export const PAGE_TEXT_MAX = 50_000, FIND_MAX = 20, SHOTS_KEPT = 20, WAIT_MAX_S = 30;
 /** resize_window's limits (as gloopy-browser.mjs VIEW_MIN and VIEW_MAX). */
@@ -323,7 +334,9 @@ async function askSite(ctx, card) {
  */
 async function siteGate(url, { st, ctx }) {
   const host = siteOfUrl(url);
-  if (!host) return;
+  // Claude Code's changelog: "Fixed Claude in Chrome asking to allow the host "https" when a navigation URL had a scheme
+  // but a host that could not be parsed". A web address with no readable site is refused here, never opened unasked.
+  if (!host) { if (/^https?:/i.test(String(url))) throw new Error("that address has no site Coder can read: " + String(url).slice(0, 200) + ". Give a full address such as https://example.com/page."); return; }
   const rule = typeof ctx.siteRule === "function" ? ctx.siteRule(host) || {} : {};
   if (rule.verdict === "deny") throw new Error("the owner's rule " + rule.rule + " blocks " + host + ": don't use that site, and don't reach it another way.");
   const cat = siteCategory(host);
@@ -386,7 +399,7 @@ const GIF_STEPS = Object.freeze(["navigate", "computer", "form_input", "file_upl
 const CLICKS = Object.freeze(["left_click", "right_click", "double_click", "triple_click", "left_click_drag"]);
 export function gifLabel(name, a = {}) {
   const q = (s, n = 40) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return '"' + (t.length > n ? t.slice(0, n - 1) + "…" : t) + '"'; };
-  if (name === "navigate") return a.url === "back" ? "Went back" : a.url === "forward" ? "Went forward" : "Opened " + (siteOfUrl(/^[a-z][a-z0-9+.-]*:/i.test(String(a.url)) ? a.url : "https://" + a.url) || String(a.url || "").slice(0, 60));
+  if (name === "navigate") return a.url === "back" ? "Went back" : a.url === "forward" ? "Went forward" : "Opened " + (siteOfUrl(navTarget(a.url)) || String(a.url || "").slice(0, 60));
   if (name === "form_input") return "Set " + (a.ref || "a field") + " to " + q(a.value);
   if (name === "file_upload") return "Uploaded " + (Array.isArray(a.paths) ? a.paths.map((p) => basename(String(p))).join(", ") : "files");
   if (name === "upload_image") return "Uploaded an image";
@@ -504,7 +517,7 @@ async function stepOne(name, args, { hub, st, ctx }) {
     if (!u) throw new Error("give url");
     if (u === "forward") return page(await cc("forward"));
     if (u === "back") return page(await hub.act({ action: "back" }, lane));
-    await siteGate(/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : "https://" + u, { st, ctx });
+    await siteGate(navTarget(u), { st, ctx });
     return page(await hub.act({ action: "open", url: u }, lane));
   }
   if (name === "update_plan") {
@@ -658,12 +671,17 @@ async function stepOne(name, args, { hub, st, ctx }) {
   if (name === "browser_batch") {
     const list = Array.isArray(args.actions) ? args.actions : [];
     if (!list.length || list.length > BATCH_MAX) throw new Error("actions is 1 to " + BATCH_MAX + " steps");
-    const outs = [];
+    const outs = [], ms = ctx.batchMs || BATCH_SECONDS * 1000, until = Date.now() + ms;
+    const late = (i, n) => Object.assign(new Error("browser_batch timed out after " + Math.round(ms / 1000) + " seconds at step " + (i + 1) + " (" + n + "): that step may still have run, so look at the page before repeating it." + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : "")), { batchLate: true });
     for (const [i, s] of list.entries()) {
       const n = stepName(s);
+      if (Date.now() >= until) throw late(i, n);
       if (!BATCH_TOOLS.includes(n)) throw new Error("step " + (i + 1) + ": tool is one of " + BATCH_TOOLS.join(", ") + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : ""));
-      try { outs.push("[" + (i + 1) + "] " + n + ": " + (await step(n, (s && (s.input || s.args)) || {}, { hub, st, ctx }))); }
-      catch (e) { if (e && (e.ownerStop || e.ownerNo)) throw e; throw new Error("step " + (i + 1) + " (" + n + ") failed: " + String((e && e.message) || e) + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : "")); }
+      let timer;
+      const over = new Promise((_, no) => { timer = setTimeout(() => no(late(i, n)), Math.max(0, until - Date.now())); });
+      try { outs.push("[" + (i + 1) + "] " + n + ": " + (await Promise.race([step(n, (s && (s.input || s.args)) || {}, { hub, st, ctx }), over]))); }
+      catch (e) { if (e && (e.ownerStop || e.ownerNo || e.batchLate)) throw e; throw new Error("step " + (i + 1) + " (" + n + ") failed: " + String((e && e.message) || e) + (outs.length ? "\n\nDone before it:\n" + outs.join("\n\n") : "")); }
+      finally { clearTimeout(timer); }
     }
     return outs.join("\n\n");
   }
