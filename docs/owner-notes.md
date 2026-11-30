@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Worktree recheck 2
+
+Checked worktrees again against Claude Code's worktrees page, its errors page and the whole changelog. One gap was left:
+- **Coder itself is now kept inside a worktree it moved into.** Claude Code: "A session becomes isolated when you start it
+  with --worktree but not --tmux, or Claude moves it with EnterWorktree. The same enforcement covers every subagent Claude
+  spawns from the isolated session." Before, only a helper in its own worktree was held there. Now, after enter_worktree,
+  Coder (and helpers it starts without their own worktree) can't edit a file in the main copy, can't `cd` into the main
+  copy, and can't point git at it (`git -C`, `--git-dir`, `GIT_DIR`). Each refusal says "This session is isolated in the
+  worktree …" and how to go on. After exit_worktree everything works as before. A `cp` into the main copy is still allowed,
+  as in Claude Code. PowerShell gets only the folder check, as in Claude Code.
+- Nothing changes on the page. Tests: coder/test/worktree-1201b.test.mjs. Not tried live yet: it needs a deploy and a try in the browser.
+
 ## 2026-12-01: One bar, not two, when a page shows inside the app
 
 A page shown in a Pages card's preview or in the Open in chat window no longer draws its own top bar (Go Farther · Private ·

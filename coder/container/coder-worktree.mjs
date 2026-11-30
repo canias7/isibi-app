@@ -297,13 +297,13 @@ const normAbs = (p) => { const out = []; for (const part of String(p).split("/")
  * ${ command; } could run a command the text doesn't spell out". `wt`: the worktree, `mains`: protectedCheckouts. → null (it
  * may run) or the refusal's text. Commands that write files without git (cp, a redirect) are not its business, as in Claude Code.
  */
-export function worktreeCommandCheck(command, { wt = "", mains = [] } = {}) {
+export function worktreeCommandCheck(command, { wt = "", mains = [], who = "subagent" } = {}) {
   const cmd = String(command || "");
   const w = String(wt || "").replace(/\/+$/, "");
   if (!w || !Array.isArray(mains) || !mains.length) return null;
   const inMain = (p) => { const a = normAbs(p); return !(a === w || a.startsWith(w + "/")) && mains.some((m) => a === m || a.startsWith(m + "/")); };
   const mainOf = (p) => mains.find((m) => { const a = normAbs(p); return a === m || a.startsWith(m + "/"); }) || mains[0];
-  const head = "This subagent is isolated in the worktree " + w + ", but ";
+  const head = "This " + (who === "session" ? "session" : "subagent") + " is isolated in the worktree " + w + ", but ";
   const tail = " Run git on your worktree only, from " + w + ".";
   // (Command shape: a command name computed at runtime, an indirect or command-running expansion, eval, or a shell run on text.)
   const starts = "(?:^|[;&|(){}\\n]|\\b(?:then|do|else|elif|exec|command|builtin|xargs|time|nohup|env|sudo)\\s)\\s*";
@@ -332,6 +332,46 @@ export function worktreeCommandCheck(command, { wt = "", mains = [] } = {}) {
     if (inMain(here)) return head + "this command runs git in the main checkout " + mainOf(here) + " (a cd into it before git)." + tail;
   }
   return null;
+}
+/**
+ * CLAUDE CODE'S ISOLATION FOR A SESSION MOVED INTO A WORKTREE (recheck 2, 2026-12-01; worktrees.md "How Claude Code enforces
+ * isolation"): "A session becomes isolated when you start it with --worktree but not --tmux, or Claude moves it with
+ * EnterWorktree. The same enforcement covers every subagent Claude spawns from the isolated session." Its four checks: "File
+ * edits: Claude Code blocks an Edit, Write, or NotebookEdit that targets a path in the main checkout"; "Command working
+ * directory: ... blocks a Bash, PowerShell, or Monitor command whose working directory resolves to the main checkout, or whose
+ * working directory it can't verify stays outside it"; git redirects and command shape (worktreeCommandCheck). "For PowerShell
+ * commands, Claude Code applies only the working-directory check." `name`: Coder's tool (a monitor or PowerShell call is
+ * "bash" here, `ps` for PowerShell), `wt`: the worktree, `mains`: the main checkouts. → null (it may run) or the refusal.
+ */
+export const EDIT_TOOL_NAMES = new Set(["write", "edit", "multi_edit", "notebook_edit"]);
+export function sessionIsolationCheck(name, args, { wt = "", mains = [], ps = false } = {}) {
+  const w = normAbs(String(wt || "").replace(/\/+$/, ""));
+  const ms = (Array.isArray(mains) ? mains : []).map((m) => normAbs(m)).filter((m) => m !== "/" && m !== w);
+  if (!wt || !ms.length || !args || typeof args !== "object") return null;
+  const inWt = (a) => a === w || a.startsWith(w + "/");
+  const inMain = (p) => { const a = normAbs(p); return !inWt(a) && ms.some((m) => a === m || a.startsWith(m + "/")); };
+  const mainOf = (p) => ms.find((m) => { const a = normAbs(p); return a === m || a.startsWith(m + "/"); }) || ms[0];
+  const head = "This session is isolated in the worktree " + w + ", but ";
+  if (EDIT_TOOL_NAMES.has(name)) {
+    for (const k of ["file_path", "path", "notebook_path"]) {
+      const v = typeof args[k] === "string" ? args[k].trim().replace(/^~(?=\/|$)/, "/root") : "";
+      if (v.startsWith("/") && inMain(v)) return head + "this edit targets " + normAbs(v) + " in the main checkout " + mainOf(v) + ". Refusing it — a worktree-isolated session edits files in its own worktree. Make the change in " + w + " instead; to change the main checkout's copy, the owner edits it there.";
+    }
+    return null;
+  }
+  if (name !== "bash" || typeof args.command !== "string") return null;
+  const cmd = args.command;
+  let here = w;
+  for (const raw of cmd.split(/(?:&&|\|\||;|\||\n)/)) {
+    const cd = /^\s*(?:cd|pushd|Set-Location|sl)\s+(?:--\s+|-Path\s+)?("[^"]*"|'[^']*'|\S+)/.exec(raw);
+    if (!cd) continue;
+    const t = cd[1].replace(/^["']|["']$/g, "");
+    if (/[$`]/.test(t) || /^~[^/]/.test(t)) return head + "this command's working directory can't be verified to stay outside the main checkout (it changes folder to " + t + "). Refusing to run it. Use a literal folder inside " + w + ".";
+    const v = t.replace(/^~(?=\/|$)/, "/root");
+    here = v.startsWith("/") ? normAbs(v) : normAbs(here + "/" + v);
+    if (inMain(here)) return head + "this command's working directory resolved to the shared checkout " + mainOf(here) + ". Refusing to run it — a worktree-isolated session's commands run in its own worktree. Run it from " + w + ".";
+  }
+  return ps ? null : worktreeCommandCheck(cmd, { wt: w, mains: ms, who: "session" });
 }
 /** The marks the scripts print for Coder's loop (each on its own line). */
 export const MARK = "@@CODER-WT";
