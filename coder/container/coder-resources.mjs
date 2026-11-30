@@ -385,6 +385,14 @@ async function artifactCall(c, h, args, done) {
   if (h.wholeRule(rules, "deny", "Artifact")) return done(-1, "Permission to use Artifact has been denied.", { ran: false });
   /** The owner's card: → null to go on, or what the call ends with. */
   const card = async (what, why, extra = {}) => {
+    // (AUTO MODE, 2026-12-02; artifacts.md: "the publish needs your approval in cases such as these, or the classifier's review in
+    // auto mode": Coder's auto-mode checker reviews it instead of the card; no verdict: the card.)
+    if (extra.review === true && typeof h.autoReview === "function") {
+      const v = await h.autoReview(what);
+      if (v && v.block) return done(-1, v.block, { ran: false });
+      if (v && v.allow) return undefined;
+    }
+    delete extra.review;
     const cd = { tool: "artifact", hookTool: "Artifact", id: c.id, what, why, told: h.askedWhy("Artifact"), ...extra };
     const a = h.canAsk() ? await h.askOwner(cd) : await h.noOneHooks(cd);
     if (!a) return done(-1, cd.told, { ran: false });
@@ -499,10 +507,19 @@ async function artifactCall(c, h, args, done) {
   const firstEach = (typeof h.modeNow === "function" && h.modeNow() === "plan") || h.scheduled === true;
   // (2026-12-02, artifacts.md: "A new artifact that Claude publishes in response to a prompt you type can go through without a
   // permission prompt or classifier review": a private publish in a turn the owner typed, outside plan mode, no card.)
-  void allowed;
-  if (declares || (!again && (firstEach || pub === true || wasPublic))) {
+  // ("DON'T ASK AGAIN", 2026-12-02; changelog 2.1.327: "Changed the Artifact publish prompt to stop offering "don't ask again" in
+  // subagents and after a background task result, someone else's message or a compaction". Choosing it saves an Artifact allow
+  // rule; as before, it never skips the cases artifacts.md always asks for: capabilities, plan mode's and a scheduled turn's
+  // first publish, and public pages (2.1.326: not skipped for pages people outside can see).)
+  const publishExtra = (x) => ({ ...(x || {}), review: true, ...(typeof h.noAlways === "function" && h.noAlways() ? {} : { rules: ["Artifact"] }) });
+  // (EDITS IN MANUAL MODE, 2026-12-02; artifacts.md: "In Manual or acceptEdits mode, Claude makes a small change to an artifact's
+  // file it can't edit without your approval, such as a project file in Manual mode | Asks before publishing the change. You're
+  // asked even if an allow rule covers the Artifact tool". Coder's Manual mode is "default"; a file outside the working folders
+  // already asks above.)
+  const editsNeedOk = Array.isArray(args.edits) && args.edits.length > 0 && typeof h.modeNow === "function" && h.modeNow() === "default";
+  if (declares || editsNeedOk || (!again && (firstEach || pub === true || wasPublic))) {
     // (Each declared capability listed on the card with a one-line meaning, pages round 2: CAPABILITY_MEANINGS.)
-    const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : " as a private page") + (args.force === true ? ", discarding any newer version" : "") + (Array.isArray(args.edits) && args.edits.length ? ". Also makes " + args.edits.length + " edit" + (args.edits.length === 1 ? "" : "s") + " to that file on disk." : ""), "Coder wants to publish a page from this chat.", declares ? { caps: capabilityLines(args.capabilities) } : {});
+    const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : " as a private page") + (args.force === true ? ", discarding any newer version" : "") + (Array.isArray(args.edits) && args.edits.length ? ". Also makes " + args.edits.length + " edit" + (args.edits.length === 1 ? "" : "s") + " to that file on disk." : ""), "Coder wants to publish a page from this chat.", publishExtra(declares ? { caps: capabilityLines(args.capabilities) } : {}));
     if (e !== undefined) return e;
   }
   const seen = key && h.seen ? h.seen.get(key) : undefined;

@@ -4,6 +4,20 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Pages, second round
+
+- **"Yes, and don't ask again for Artifact"** is now on the publish card, as in Claude Code, but not for a helper, after a
+  background result or another session's message, or after the chat was compacted. As before, pages with capabilities, public
+  pages and the first publish in plan mode or a scheduled turn always ask.
+- **Auto mode:** Coder's checker reviews a publish that would ask, instead of showing you the card. It shows the card if
+  it can't decide.
+- **Manual mode:** a publish that also edits its file asks first, even with an Artifact allow rule.
+- **Background tasks panel:** lists the pages the chat is watching ("Watching page"). Stop asks first, then pauses Coder's
+  replies on that page until you resume them.
+- Not built: the cached-then-fresh live data (still no source). The ⧉ pill under the chat box needs your pick: two mock
+  options are in the screenshots (A: the latest page's name; B: a count that opens a list).
+Tests: coder/test/pages-1202.test.mjs (P12-13 to P12-16). Sheet Artifacts tab: 83 In both, 31 Different.
+
 ## 2026-12-02: Pages: the last gaps from Claude Code's artifacts
 
 Checked every row of the sheet's Artifacts tab against Coder's code and Claude Code's docs and changelog. Many rows still said

@@ -223,3 +223,47 @@ test("P12-12 the page rules: sticky header band, views' links; the chat opens a 
   assert.equal((js.match(/firstPublishOpen\(fresh\);/g) || []).length, 2);
   assert.match(js, /e\.ctrlKey && !e\.altKey && !e\.metaKey && e\.key === '\]'/);
 });
+
+test("P12-13 the publish card offers 'don't ask again' (an Artifact rule), but not in a helper, after a note or a compaction; the rule never skips plan mode's card", async () => {
+  const t = harness({ "a.html": PAGE }, { modeNow: () => "plan" });
+  await t.call({ file_path: "a.html" });
+  assert.deepEqual(t.cards[0].rules, ["Artifact"]);
+  const no = harness({ "a.html": PAGE }, { modeNow: () => "plan", noAlways: () => true });
+  await no.call({ file_path: "a.html" });
+  assert.equal(no.cards[0].rules, undefined);
+  const ruled = harness({ "a.html": PAGE }, { modeNow: () => "plan", wholeRule: (_r, k) => k === "allow" });
+  await ruled.call({ file_path: "a.html" });
+  assert.equal(ruled.cards.length, 1, "an Artifact allow rule never skips plan mode's first publish");
+  const js = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
+  assert.match(js, /noAlways: \(\) => asHelper \|\| !!subagent \|\| opening === "note" \|\| compactions > 0/);
+});
+
+test("P12-14 auto mode: the checker reviews a publish that would ask, instead of the card; a block refuses; no verdict shows the card", async () => {
+  const seen = [];
+  const ok = harness({ "a.html": PAGE }, { autoReview: async (w) => { seen.push(w); return { allow: true }; } });
+  assert.equal((await ok.call({ file_path: "a.html", public: true })).code, 0);
+  assert.equal(ok.cards.length, 0); assert.match(seen[0], /public link/);
+  const blocked = harness({ "a.html": PAGE }, { autoReview: async () => ({ block: "Blocked by auto mode: [x] no" }) });
+  const r = await blocked.call({ file_path: "a.html", public: true });
+  assert.equal(r.code, -1); assert.match(r.output, /Blocked by auto mode/);
+  const none = harness({ "a.html": PAGE }, { autoReview: async () => null });
+  await none.call({ file_path: "a.html", public: true });
+  assert.equal(none.cards.length, 1);
+});
+
+test("P12-15 edits in Manual mode ask before publishing, even with an Artifact allow rule", async () => {
+  const t = harness({ "a.html": PAGE }, { modeNow: () => "default", wholeRule: (_r, k) => k === "allow" });
+  await t.call({ file_path: "a.html", edits: [{ old_str: "one", new_str: "two" }] });
+  assert.equal(t.cards.length, 1);
+  assert.match(t.cards[0].what, /Also makes 1 edit to that file on disk\./);
+  const acc = harness({ "a.html": PAGE }, { modeNow: () => "acceptEdits" });
+  await acc.call({ file_path: "a.html", edits: [{ old_str: "one", new_str: "two" }] });
+  assert.equal(acc.cards.length, 0);
+});
+
+test("P12-16 the Background tasks panel lists the pages the chat watches; Stop pauses that page's replies", () => {
+  const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  assert.match(js, /sched: 'watch', pageId: String\(e\.id\)/);
+  assert.match(js, /b\.sched === 'watch' \? 'Watching page'/);
+  assert.match(js, /row\.sched === 'watch'\) r = await call\('\/pages', \{ method: 'POST', body: JSON\.stringify\(\{ pauseReplies: row\.pageId, on: true \}\) \}\)/);
+});
