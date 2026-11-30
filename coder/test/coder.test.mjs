@@ -403,7 +403,7 @@ test("CD12 Coder is its own app: its own worker.js, config, container and bucket
   // owner's records, nothing else.
   for (const f of ["worker.js", "wrangler.jsonc", "Dockerfile", "builder", "public", "front", ".github/workflows/deploy.yml"]) assert.ok(!existsSync(MAIN(f)), f + " is back");
   const top = readdirSync(MAIN("")).filter((f) => f !== ".git" && f !== "node_modules").sort();
-  assert.deepEqual(top, [".github", ".gitignore", "CLAUDE.md", "coder", "docs"]);
+  assert.deepEqual(top, [".gitattributes", ".github", ".gitignore", "CLAUDE.md", "coder", "docs"]);
   // gofarther.dev is Coder's now.
   assert.match(J, /"pattern": "gofarther\.dev", "custom_domain": true/);
   assert.match(J, /"pattern": "www\.gofarther\.dev", "custom_domain": true/);
