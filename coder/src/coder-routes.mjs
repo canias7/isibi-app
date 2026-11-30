@@ -395,10 +395,11 @@ export const REVIEW_COMMENT_TEXT = " Then post the findings that survived as inl
 export const ONBOARDING_TEXT = "Write an onboarding guide for a teammate new to this repository, as ONBOARDING.md at its root: what the project is, how to set it up and run it, how to run the tests, the layout of the code and the big picture that takes reading several files to understand, the team's conventions (from CLAUDE.md, README and the rule files) and where to start. If there is already an ONBOARDING.md, improve it instead of starting over. When it is written and saved, call share_onboarding_guide to upload it and give the owner the share link.";
 export function slashTurn(text) {
   const t = String(text || "").trim();
-  const m = /^\/(init|review|code-review|security-review|team-onboarding|loop)(?:\s+([\s\S]*))?$/i.exec(t);
+  const m = /^\/(init|review|code-review|security-review|team-onboarding|loop|proactive)(?:\s+([\s\S]*))?$/i.exec(t);
   if (!m) return null;
   // /loop (Claude Code's bundled skill, 2026-11-29; container/coder-loop.mjs): a fixed interval through cron_create, else self-paced.
-  if (m[1].toLowerCase() === "loop") return loopTurn(String(m[2] || ""), t);
+  // /proactive: "Alias: `/proactive`" (code.claude.com/docs/en/commands, /loop row).
+  if (m[1].toLowerCase() === "loop" || m[1].toLowerCase() === "proactive") return loopTurn(String(m[2] || ""), t);
   let more = String(m[2] || "").trim().slice(0, 2000);
   const label = t.slice(0, 300);
   const cmd = m[1].toLowerCase();

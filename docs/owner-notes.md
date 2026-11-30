@@ -4,6 +4,17 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Schedule gaps from the audit
+
+- **Webhook token: Regenerate and Delete token.** In a task's Edit form, a webhook row now has "Generate token", and once
+  made, "Regenerate" (the old token stops working; the new one is shown once in "Token generated") and a trash icon,
+  "Delete token", which turns off API access by removing the web address. Both act at once, as in Claude Code's docs.
+- **"+ New task" opens a menu:** "Create with Coder" (opens a new chat with "Create a scheduled task for me…" in the box;
+  you describe it and Coder makes it) and "Set up manually" (the form, as before).
+- **/proactive** now works as another name for /loop, as in Claude Code.
+
+Screenshots: docs/screens/schedule-1201d-*.png. Tests: coder/test/schedule-1201d.test.mjs.
+
 ## 2026-12-01: Comparison sheet: Summary tab recounted
 
 The Summary tab's totals were typed in by hand and had drifted (some since before today). They are now recounted from each

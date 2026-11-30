@@ -267,20 +267,20 @@ test("browser: the Schedule page draws the approved design from the backend's da
     // ⋯: Duplicate and Delete.
     await page.click(".cd-sc-card:nth-of-type(1)");
     await page.click("[data-sc-more]");
-    assert.equal(await page.isVisible(".cd-sc-menu"), true);
-    await page.click(".cd-sc-menu [data-sc-dup]");
+    assert.equal(await page.isVisible(".cd-sc-right .cd-sc-menu"), true);
+    await page.click(".cd-sc-right .cd-sc-menu [data-sc-dup]");
     await page.waitForFunction(() => document.querySelector(".cd-sc-right .cd-sc-h2").textContent === "Review open PRs (copy)");
     assert.deepEqual(posts.at(-1).body, { trigger: "trig_aaaaaaaaaaaa", duplicate: true });
     assert.equal(await txt(".cd-sc-count"), "6 of 50 tasks");
     await page.click("[data-sc-more]");
-    await page.click(".cd-sc-menu [data-sc-remove]");
+    await page.click(".cd-sc-right .cd-sc-menu [data-sc-remove]");
     await page.click("body > .cd-sure .cd-sure-yes");
     await page.waitForFunction(() => document.querySelectorAll(".cd-sc-card").length === 5);
     assert.deepEqual(posts.at(-1).body, { trigger: "trig_copycopycopy", remove: true });
     // Chat schedules are still listed under the tasks.
     assert.match(await txt(".cd-sc-left .cd-list-row"), /Run the tests.*Fix the cart total/);
     // + New task: the owner's reference form.
-    await page.click("#cdScNew");
+    await page.click("#cdScNew"); await page.click("#cdScNewMenu [data-sc-manual]");
     await page.waitForSelector(".cd-sc-form");
     assert.equal(await txt(".cd-sc-form .cd-sc-name"), "New scheduled task");
     assert.equal(await txt("[data-sc-fgo]"), "Create");
@@ -303,7 +303,7 @@ test("browser: the Schedule page draws the approved design from the backend's da
     const c = posts.at(-1).body.create;
     assert.deepEqual([c.name, c.repo, c.cron_expression, c.prompt, c.effort, c.connectors], ["Daily briefing", "canias7/isibi-app", "59 14 * * 1-5", "Summarise yesterday.", "medium", ["Linear"]]);
     // A GitHub event and a webhook (+ adds a trigger): made with no schedule, then each trigger added.
-    await page.click("#cdScNew");
+    await page.click("#cdScNew"); await page.click("#cdScNewMenu [data-sc-manual]");
     await page.selectOption(".cd-sc-form [data-sc-ttype]", "github");
     await page.click(".cd-sc-form [data-sc-tadd]");
     await page.selectOption(".cd-sc-form [data-sc-ti='1'] [data-sc-ttype]", "webhook");
@@ -318,7 +318,7 @@ test("browser: the Schedule page draws the approved design from the backend's da
     assert.deepEqual(posts.at(-2).body.addGithub, { repo: "canias7/isibi-app", events: ["push"] });
     assert.equal(posts.at(-1).body.addHook, true);
     // A GitHub event with no repository is refused in the form.
-    await page.click("#cdScNew");
+    await page.click("#cdScNew"); await page.click("#cdScNewMenu [data-sc-manual]");
     await page.selectOption(".cd-sc-form [data-sc-ttype]", "github");
     await page.click("[data-sc-fgo]");
     assert.match(await txt(".cd-sc-form .cd-list-err"), /needs a repository/);
