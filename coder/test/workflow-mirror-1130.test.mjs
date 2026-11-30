@@ -211,17 +211,21 @@ test("in the browser: one workflow block a run, phases and agents, Skip and Stop
     assert.match(await page.textContent("#gfApp .cd-wf-cached"), /1 agent call reused from cache/);
     assert.match(await page.textContent("#gfApp .cd-wf-logs"), /3 files found/);
     assert.equal(await page.$$eval("#gfApp .cd-wf-skip", (x) => x.length), 1, "Skip only on the running row");
-    assert.match(await page.textContent("#gfApp .cd-bg"), /1 background task running/);
+    assert.match(await page.textContent("#gfApp .cd-bgline"), /^1 running task$/);
     const body = await page.textContent("#gfApp .cd-wf");
     assert.doesNotMatch(body, /Claude|Anthropic/);
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: path.join(SHOTS, "workflow-1130-running.png") });
     await page.click("#gfApp .cd-wf-skip");
     await page.waitForFunction(() => document.querySelector("#gfApp .cd-wf-skip") && document.querySelector("#gfApp .cd-wf-skip").disabled);
-    await page.click("#gfApp [data-wf-stop]");
+    await page.click("#gfApp .cd-bglink");
+    await page.waitForSelector("#gfApp .cd-bgp [data-wf-stop]");
+    assert.match(await page.textContent("#gfApp .cd-bgp"), /Workflow · audit-routes/);
+    await page.click("#gfApp .cd-bgp [data-wf-stop]");
     await page.waitForFunction((n) => true, 1);
     for (let i = 0; i < 50 && posts.length < 2; i++) await page.waitForTimeout(50);
     assert.deepEqual(posts, [{ workflow: "wf-3", agent: 4 }, { workflow: "wf-3", stop: true }]);
+    await page.click("#gfApp .cd-bgp-x");
     // Collapsed and opened again; then the run's end: the result shows, Skip and the background row are gone.
     await page.click("#gfApp .cd-wf-head");
     assert.equal(await page.$("#gfApp .cd-wf-body"), null);

@@ -22,30 +22,32 @@ test("BG1130b the Worker keeps the monitor mark, and only a real true", async ()
 });
 
 /** The page's bgHTML, run on its own with a small stand-in for the page. */
-function bgHTMLWith(list) {
+function bgHTMLWith(list, wfs = [], extra = {}) {
   const start = page.indexOf("  const bgList = () =>");
   const end = page.indexOf("  // ONE'S OUTPUT, OPENED FROM ITS ROW");
   assert.ok(start > 0 && end > start);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // eslint-disable-next-line no-new-func
-  const f = new Function("S", "esc", "bgOutHTML", "const wfLatest = () => ({ view: new Map() });\n" + page.slice(start, end) + "\nreturn bgHTML();");
-  return f({ background: list }, esc, () => "");
+  const f = new Function("S", "esc", "bgOutHTML", "WFS", "const wfLatest = () => ({ view: new Map(WFS.map((v) => [v.runId, v])) });\n" + page.slice(start, end) + "\nreturn bgHTML();");
+  return f({ background: list, ...extra }, esc, () => "", wfs);
 }
 
-test("BG1130c one count for commands and monitors, in Claude Code's word", () => {
-  const html = bgHTMLWith([{ id: "job1", desc: "dev server", at: Date.now() }, { id: "job2", desc: "watch log", at: Date.now(), monitor: true }]);
-  assert.match(html, /<div class="cd-bg-head">2 background tasks running<\/div>/);
-  assert.match(html, /aria-label="Background tasks"/);
-  assert.equal(bgHTMLWith([{ id: "job1", desc: "a", at: Date.now() }]).includes("1 background task running"), true);
+// (The list above the message box became the owner's design on 2026-11-30, "N running tasks" and its panel:
+// background-helpers-1130 tests it. Here: still one count for commands and monitors.)
+test("BG1130c one count for commands and monitors", () => {
+  assert.match(bgHTMLWith([{ id: "job1", desc: "dev server", at: Date.now() }, { id: "job2", desc: "watch log", at: Date.now(), monitor: true }]), />2 running tasks<\/button>/);
+  assert.match(bgHTMLWith([{ id: "job1", desc: "a", at: Date.now() }]), />1 running task<\/button>/);
   assert.equal(bgHTMLWith([]), "");
 });
 
-test("BG1130d a monitor's row says monitor; a command's row does not", () => {
-  const html = bgHTMLWith([{ id: "job1", desc: "dev server", at: Date.now() }, { id: "job2", desc: "watch log", at: Date.now(), monitor: true }]);
-  const rows = html.split('<div class="cd-bg-row">').slice(1);
-  assert.equal(rows.length, 2);
-  assert.ok(!rows[0].includes("cd-bg-kind"));
-  assert.match(rows[1], /watch log<\/span><span class="cd-bg-time cd-bg-kind">monitor<\/span>/);
-  // Each still has its Output and Stop.
-  for (const r of rows) { assert.match(r, /data-bg-out="job\d"/); assert.match(r, /data-bg-stop="job\d"/); }
+// (The chat's running workflows are in the same count and listed in the panel, with a Stop that stops the run. 2026-11-30.)
+test("BG1130d workflows are counted and listed in the panel", () => {
+  const wf = { runId: "wf-3", name: "audit-routes", status: "running", agents: [{ status: "running" }, { status: "done" }] };
+  assert.match(bgHTMLWith([{ id: "job1", desc: "dev server", at: Date.now() }], [wf]), />2 running tasks<\/button>/);
+  assert.match(bgHTMLWith([], [wf]), />1 running task<\/button>/);
+  assert.equal(bgHTMLWith([], [{ ...wf, status: "done" }]), "");
+  const open = bgHTMLWith([], [wf], { bgPanel: {} });
+  assert.match(open, /Workflow · audit-routes/);
+  assert.match(open, /data-wf-stop="wf-3"/);
+  assert.match(open, /1 agent running/);
 });

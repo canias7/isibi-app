@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Merge: workflows in the new Background tasks panel
+
+The background helpers branch was merged in. Its blue "N running tasks" link and Background tasks panel replace the old background list. The chat's running workflows are in the same count and show in the panel as "Workflow · name" cards with how many agents are running and a round Stop that stops the whole run. Tests: `coder/test/background-1130.test.mjs` (BG1130d) and `coder/test/workflow-mirror-1130.test.mjs`.
+
 ## 2026-11-30: Pages open by their link, not beside the chat
 
 The owner: "didn't we say the pages were going to open in a browser with a link?" The "Open beside" button from pages round 2 is gone. A page card's Open opens the page's own gofarther.dev/page link in a new tab, as decided before.
@@ -84,6 +88,17 @@ You asked to "mirror Claude Code" on workflows. Built from Claude Code's workflo
 - **In the chat:** one folding block for each run: its name and description, the log lines, a group per phase with its agents (status, model, tokens, time), a **Skip** button on running agents (that agent gives nothing back), how many agents came from the cache on a resume, and the result. The run is also listed under the message box with **Stop**. The old loose "Workflow N · phase" lines are gone.
 
 Screenshots: `docs/screens/workflow-1130-running.png`, `docs/screens/workflow-1130-done.png`. Not tried live on gofarther.dev yet. Tests: `coder/test/workflow-mirror-1130.test.mjs`.
+## 2026-11-30: Background helpers work like Claude Code's
+
+Built the three helper differences, each only as Claude Code's docs state it:
+- **A background helper no longer holds Coder's reply open.** Coder answers and the turn ends; the helper goes on, and when it finishes Coder is woken with its result in a new turn, just like a background command that ended. (Docs: "A background subagent's results reach Claude as a completion notification in a later turn.")
+- **Helpers and workflows are in the background list**, in the same count, with Stop. A finished one leaves the list at once; one that failed or was stopped stays 30 seconds under "Finished", marked "Failed" or "Stopped". (Docs: "removes its row immediately" / "keeps its row for 30 seconds".)
+- **Your new design for it:** above the message box only a blue "N running tasks" link. It opens the "Background tasks" panel (a centered box; a sheet from the bottom on a phone) with "Running" and "Finished" sections, a grey card for each with its kind (Helper, Workflow, Shell, Monitor) and time, a round stop button, and "View transcript" for helpers and workflows (their prompt, with Show more, and their tool calls). One addition to ask you about: shells and monitors have a blue "View output" link, so their output can still be seen. Pictures: `docs/screens/background-helpers-1130-desktop-*.png` and `-phone-*.png`.
+- **CODER_AUTO_BACKGROUND_TASKS=1** moves a helper Coder is waiting on to the background after 2 minutes (unless another step is queued behind it). It is off unless you set it, since the docs only say "set to 1 to force-enable".
+- **A background helper's command moves to the background after 3 minutes** (if its time limit is longer), with Claude Code's words: "Command was moved to the background (ID: …) after running for 180s".
+
+Not tried in the browser yet; not deployed.
+
 ## 2026-11-30: Background tasks checked against Claude Code's
 
 Checked Coder's background commands, monitors, stopping, and background helpers against Claude Code's docs (tools reference, interactive mode, subagents, environment variables, changelog). Almost all of it already matched. One small thing in the chat was different, and is now fixed:
