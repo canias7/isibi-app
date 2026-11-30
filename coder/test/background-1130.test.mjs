@@ -1,0 +1,53 @@
+// BACKGROUND TASKS, AS CLAUDE CODE SHOWS THEM (2026-11-30). The chat's list above the message box gives one count for
+// background commands and monitors together, and marks a monitor's row "monitor" (Claude Code's changelog: "Changed the
+// /tasks header and the footer's background count to one number covering shells, monitors, …" and "list a Monitor's
+// script as `monitor`, not `shell`"; its docs call them "background tasks").
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
+
+test("BG1130a the machine's list marks a monitor", () => {
+  assert.match(server, /export const jobsOf = [^\n]*deadline: j\.deadline, \.\.\.\(j\.monitor \? \{ monitor: true \} : \{\}\) \}\)\);/);
+});
+
+test("BG1130b the Worker keeps the monitor mark, and only a real true", async () => {
+  const { bgListOf } = await import("../src/coder-routes.mjs");
+  const out = bgListOf([{ id: "job1", desc: "dev server", command: "npm run dev", at: 1, deadline: 2 }, { id: "job2", desc: "watch log", command: "tail -f x", at: 1, deadline: 2, monitor: true }, { id: "job3", desc: "x", monitor: "yes" }]);
+  assert.equal(out[0].monitor, undefined);
+  assert.equal(out[1].monitor, true);
+  assert.equal(out[2].monitor, undefined);
+});
+
+/** The page's bgHTML, run on its own with a small stand-in for the page. */
+function bgHTMLWith(list, wfs = [], extra = {}) {
+  const start = page.indexOf("  const bgList = () =>");
+  const end = page.indexOf("  // ONE'S OUTPUT, OPENED FROM ITS ROW");
+  assert.ok(start > 0 && end > start);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  // eslint-disable-next-line no-new-func
+  const f = new Function("S", "esc", "bgOutHTML", "WFS", "const wfLatest = () => ({ view: new Map(WFS.map((v) => [v.runId, v])) });\n" + page.slice(start, end) + "\nreturn bgHTML();");
+  return f({ background: list, ...extra }, esc, () => "", wfs);
+}
+
+// (The list above the message box became the owner's design on 2026-11-30, "N running tasks" and its panel:
+// background-helpers-1130 tests it. Here: still one count for commands and monitors.)
+test("BG1130c one count for commands and monitors", () => {
+  assert.match(bgHTMLWith([{ id: "job1", desc: "dev server", at: Date.now() }, { id: "job2", desc: "watch log", at: Date.now(), monitor: true }]), />2 running tasks<\/button>/);
+  assert.match(bgHTMLWith([{ id: "job1", desc: "a", at: Date.now() }]), />1 running task<\/button>/);
+  assert.equal(bgHTMLWith([]), "");
+});
+
+// (The chat's running workflows are in the same count and listed in the panel, with a Stop that stops the run. 2026-11-30.)
+test("BG1130d workflows are counted and listed in the panel", () => {
+  const wf = { runId: "wf-3", name: "audit-routes", status: "running", agents: [{ status: "running" }, { status: "done" }] };
+  assert.match(bgHTMLWith([{ id: "job1", desc: "dev server", at: Date.now() }], [wf]), />2 running tasks<\/button>/);
+  assert.match(bgHTMLWith([], [wf]), />1 running task<\/button>/);
+  assert.equal(bgHTMLWith([], [{ ...wf, status: "done" }]), "");
+  const open = bgHTMLWith([], [wf], { bgPanel: {} });
+  assert.match(open, /Workflow · audit-routes/);
+  assert.match(open, /data-wf-stop="wf-3"/);
+  assert.match(open, /1 agent running/);
+});

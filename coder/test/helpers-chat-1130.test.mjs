@@ -1,8 +1,7 @@
-// HELPERS IN THE CHAT (2026-11-30, the owner: "helpers show in the CHAT like Claude Code"; no sidebar item, no Helpers page,
-// no agent teams). Each agent call gets a card: name, color dot, type, description, live counters (tool uses, tokens, time),
-// its status; its own steps fold inside it; its conversation and its full report open from it. Background helpers and
-// workflows show in the existing background list with Open and Stop; the "finished" notice links to the card; a permission
-// card a helper raised wears its name and color. The model is stubbed: no paid call.
+// HELPERS IN THE CHAT, ONE LINE EACH (2026-11-30; the owner turned down cards and picked docs/screens/helper-opt-A.png,
+// "like the background tasks"): a helper's or workflow's line, "View transcript" opening the background tasks' panel, the
+// panel row's model, a helper's permission card saying "From helper" in grey, and a helper the owner stopped staying stopped.
+// The model is stubbed: no paid call.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -38,48 +37,51 @@ const SUB = [
   say("", [call("subagent_handback", { message: "## Findings\n- **3 TODOs** in `src/`" }, "s2")], { in: 1500, out: 200 }),
 ];
 
-test("HC1 the card: running then done, with its name, color, type, counters, report and conversation; its steps carry the card's id", async () => {
+test("HC1 the line's data: running then done, with what it does, tool uses, tokens, time, model, prompt and tool calls; its steps carry the line's id", async () => {
   const { events } = await job([say("", [call("agent", { description: "Review the TODOs", prompt: "Find the TODOs", subagent_type: "reviewer", name: "rev", run_in_background: false }, "a1")]), say("Done.")], SUB);
-  const cards = events.filter((e) => e.type === "agent" && e.id === "a1");
-  assert.ok(cards.length >= 2, "a running card and its end");
-  assert.equal(cards[0].status, "running");
-  const end = cards.at(-1);
+  const lines = events.filter((e) => e.type === "agent" && e.id === "a1");
+  assert.ok(lines.length >= 2, "running, then its end");
+  assert.equal(lines[0].status, "running");
+  const end = lines.at(-1);
   assert.equal(end.status, "done");
-  assert.equal(end.name, "rev"); assert.equal(end.color, "purple"); assert.equal(end.agentType, "reviewer"); assert.equal(end.description, "Review the TODOs");
+  assert.equal(end.description, "Review the TODOs"); assert.equal(end.agentType, "reviewer"); assert.ok(end.model);
   assert.equal(end.toolUses, 1, "its bash (the handback is not counted, as totalToolUseCount)");
-  assert.equal(end.tokens, 1700, "the last answer's tokens");
-  assert.ok(end.report.includes("**3 TODOs**"), "the report in full");
-  assert.ok(Array.isArray(end.transcript) && end.transcript.some((x) => x.role === "user" && /Find the TODOs/.test(x.text)) && end.transcript.some((x) => (x.calls || []).some((c) => c.startsWith("bash "))));
-  const kids = events.filter((e) => e.type === "bash" && e.parent === "a1");
-  assert.ok(kids.length >= 2, "the helper's steps carry parent a1");
-  assert.ok(!events.some((e) => e.type === "subusage"), "the token counts stay inside");
+  assert.equal(end.tokens, 1700);
+  assert.equal(end.prompt, "Find the TODOs");
+  assert.deepEqual(end.steps.map((x) => x.tool), ["bash", "subagent_handback"]);
+  assert.equal(end.steps[0].arg, "grep -rn TODO src");
+  assert.ok(events.filter((e) => e.type === "bash" && e.parent === "a1").length >= 2, "its steps carry parent a1");
+  assert.ok(!events.some((e) => e.type === "subusage"));
 });
 
-test("HC2 a background helper keeps running after the chat's answer; the finished notice names its card; stop marks the card stopped", async () => {
+test("HC2 a background helper's line ends done; stopHelper marks it stopped by the owner", async () => {
   const { events } = await job([say("", [call("agent", { description: "Slow review", prompt: "review", subagent_type: "reviewer" }, "b1")]), say("Started it."), say("It finished.")], SUB);
   const end = events.filter((e) => e.type === "agent" && e.id === "b1").at(-1);
   assert.equal(end.status, "done"); assert.equal(end.background, true);
-  const note = events.find((e) => e.type === "note" && /Background agent agent-1 finished/.test(e.text));
-  assert.ok(note && note.card === "b1", "the notice links to card b1");
-  // Stop, the page's way (the background list's Stop calls the same stop stop_job uses).
-  const bg = new Map(); const entry = { id: "agent-1", description: "x", stopReq: false }; bg.set("agent-1", { entry, done: false, kind: "agent" });
-  assert.equal(G.stopBgTask(bg, "agent-1").code, 0); assert.equal(entry.stopReq, true);
+  const S = await import("../container/server.mjs");
+  const entry = { id: "agent-9", description: "x" };
+  S.HELPERS.set("h900", { key: "h900", project: "p1", id: "agent-9", kind: "agent", b: { entry }, end: null });
+  assert.equal(S.stopHelper("p1", "h900"), true);
+  assert.equal(entry.stopReq, true); assert.equal(entry.ownerStopped, true);
+  const row = S.helpersOf("p1").find((r) => r.id === "h900");
+  assert.equal(row.agentId, "agent-9");
+  S.HELPERS.delete("h900");
 });
 
-test("HC3 a permission card raised by a helper carries its name, color and card", () => {
+test("HC3 a permission card raised by a helper carries its name", () => {
   const out = [];
-  const em = G.taggedEmit((e) => out.push(e), "agent-1-", "rev", { callId: "a9", color: "green" });
+  const em = G.taggedEmit((e) => out.push(e), "agent-1-", "rev", { callId: "a9", background: () => false, steps: [] });
   em({ type: "permission", pid: "p1", id: "x", why: "run it" });
   em({ type: "bash", id: "s", command: "ls" });
-  assert.equal(out[0].agent, "rev"); assert.equal(out[0].agentColor, "green"); assert.equal(out[0].agentCard, "a9");
+  assert.equal(out[0].agent, "rev"); assert.equal(out[0].agentColor, undefined);
   assert.equal(out[1].parent, "a9");
 });
 
-test("HC4 the page's Stop reaches a helper: the route accepts an agent's id, the machine's /bgstop asks the turn's stop", () => {
-  const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.ok(routes.includes("!/^(?:agent|wf)-[0-9a-z-]{1,40}$/.test(job)"));
-  const srv = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.ok(/t\.agentStop\.fn\(String\(body\.id\)\)/.test(srv) && srv.includes("agentStop: t.agentStop,"));
+test("HC4 (Claude Code's docs) an agent the owner stopped is cancelled: send_message is refused", async () => {
+  const agents = new Map([["agent-1", { id: "agent-1", name: "rev", status: "stopped by the owner", ownerStopped: true, messages: [] }]]);
+  const out = [];
+  await G.agentToolCall({ id: "m1", name: "send_message", args: { to: "rev", message: "go on" } }, { emit: (e) => out.push(e), reply: () => {}, agents, budget: { take: () => true } });
+  assert.ok(out.some((e) => e.type === "result" && /cancelled/.test(e.output)), JSON.stringify(out));
 });
 
 let chromium = null;
@@ -114,68 +116,63 @@ async function openChat(browser, project, events) {
   await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
   return { page, st, errors };
 }
-const shot = async (page, name) => { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, "helpers-chat-1130-" + name + ".png") }); };
+const shot = async (page, name) => { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, "helpers-line-1130-" + name + ".png") }); };
 
-test("HC5 the page: the card folds its steps, opens them and its conversation; the report shows in full", { skip: !chromium && "playwright not installed" }, async () => {
+test("HC5 the page: one plain line per helper and workflow, no card; View transcript opens the background tasks' panel on its prompt and tool calls", { skip: !chromium && "playwright not installed" }, async () => {
   const { events } = await job([say("", [call("agent", { description: "Review the TODOs", prompt: "Find the TODOs", subagent_type: "reviewer", name: "rev", run_in_background: false }, "a1")]), say("The reviewer found 3 TODOs.")], SUB);
   const at = Date.now();
-  const evs = [{ type: "user", text: "Review the TODOs with a helper", at }, ...events.filter((e) => ["bash", "result", "agent", "text", "done", "note"].includes(e.type) && !(e.type === "note" && !e.card))];
+  const wf = { runId: "wf-1", name: "audit-files", description: "Audit each file", status: "done", phases: [], agents: [{ label: "src/a.js", status: "done", ms: 4000 }, { label: "src/b.js", status: "done", ms: 7000 }], logs: [], result: "" };
+  const evs = [{ type: "user", text: "Review the TODOs with a helper", at }, ...events.filter((e) => ["bash", "result", "agent", "text", "done"].includes(e.type)), { type: "note", text: "Workflow audit-files", workflow: "wf-1", wfView: wf }];
   const project = { id: "c1", title: "Shop", repo: "ana/shop", base: "main", branch: "coder/c1", status: "idle", mode: "auto", turn: 1, at };
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openChat(browser, project, evs);
-    await page.waitForSelector(".cd-helper", { timeout: 15000 });
-    const text = await page.textContent(".cd-helper");
-    for (const t of ["rev", "reviewer", "Review the TODOs", "Done", "1 tool use", "1.7k tokens"]) assert.ok(text.includes(t), t + " in " + text);
-    assert.ok(await page.$(".cd-helper .cd-agent-dot.is-purple"));
-    assert.equal(await page.$(".cd-helper-body"), null, "folded by default");
-    assert.ok(!(await page.textContent("#cdLog")).includes("Find the TODOs”"), "its steps are not in the main chat");
-    await shot(page, "card");
-    await page.click(".cd-helper-head");
-    await page.waitForSelector(".cd-helper-body");
-    assert.ok((await page.textContent(".cd-helper-steps")).includes("grep -rn TODO src") || (await page.textContent(".cd-helper-steps")).includes("Find the TODOs"));
-    assert.ok(await page.$(".cd-helper-report :is(strong, b, li)"), "the report as markdown: " + await page.innerHTML(".cd-helper-body"));
-    await page.click("[data-helper-convo]");
-    await page.waitForSelector(".cd-helper-convo .cd-helper-msg");
-    await shot(page, "expanded");
+    await page.waitForSelector(".cd-hl", { timeout: 15000 });
+    const lines = await page.$$eval(".cd-hl", (l) => l.map((x) => x.textContent));
+    assert.equal(lines.length, 2);
+    assert.match(lines[0], /^◇HelperReview the TODOs · 1 tool use · \d+s✓View transcript$/);
+    assert.match(lines[1], /^◇Workflowaudit-files · 2 agents · 7s✓View transcript$/);
+    assert.equal(await page.$(".cd-helper, .cd-agent-dot, .cd-wf"), null, "no card, no dot, no workflow block");
+    assert.ok(!(await page.textContent("#cdLog")).includes("grep -rn TODO src"), "its steps are not in the chat");
+    await shot(page, "chat");
+    await page.locator(".cd-hl").nth(0).locator(".cd-hl-v").click();
+    await page.waitForSelector(".cd-bgp .cd-bgp-step");
+    assert.equal((await page.textContent(".cd-bgp-title")).trim(), "Helper");
+    const tr = await page.textContent(".cd-bgp-body");
+    assert.ok(tr.includes("Find the TODOs") && tr.includes("Tool calls (2)") && tr.includes("grep -rn TODO src"), tr);
+    await shot(page, "transcript");
+    await page.click("[data-bg-back]");
+    await page.click(".cd-bgp-x[data-bg-close]");
+    await page.locator(".cd-hl").nth(1).locator(".cd-hl-v").click();
+    await page.waitForSelector(".cd-bgp .cd-bgp-step");
+    assert.equal((await page.textContent(".cd-bgp-title")).trim(), "Workflow");
+    assert.ok((await page.textContent(".cd-bgp-body")).includes("src/b.js"));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("HC6 the page: a running background helper in the background list with Open and Stop; Stop posts its id; a helper's permission card wears its badge", { skip: !chromium && "playwright not installed" }, async () => {
+test("HC6 the page: a running helper's line says running; the panel lists it with its model; a helper's permission card says From helper in grey", { skip: !chromium && "playwright not installed" }, async () => {
   const at = Date.now();
   const evs = [
     { type: "user", text: "Check the uploads in the background", at },
     { type: "bash", id: "b1", tool: "agent", verb: "Started an agent in the background", command: "Check the uploads" },
-    { type: "agent", id: "b1", agentId: "agent-1", name: "uploads", color: "green", agentType: "general-purpose", description: "Check the uploads", background: true, status: "running", toolUses: 3, tokens: 4200, ms: 9000, startedAt: at - 9000 },
+    { type: "agent", id: "b1", agentId: "agent-1", name: "uploads", agentType: "general-purpose", description: "Check the uploads", background: true, status: "running", toolUses: 4, tokens: 4200, ms: 9000, startedAt: at - 22000, model: "grok-4.7", effort: "low" },
     { type: "bash", id: "agent-1-c1", parent: "b1", command: "“uploads” · npm test", verb: "Ran" },
-    { type: "permission", pid: "p12", id: "agent-1-c2", tool: "bash", lines: ["rm -rf tmp"], desc: "Clear tmp", agent: "uploads", agentColor: "green", agentCard: "b1", why: "Its agent “uploads”: clear tmp" },
+    { type: "permission", pid: "p12", id: "agent-1-c2", tool: "bash", lines: ["rm -rf tmp"], desc: "Clear tmp", agent: "uploads", why: "Its agent “uploads”: clear tmp" },
   ];
-  const project = { id: "c1", title: "Shop", repo: "ana/shop", base: "main", branch: "coder/c1", status: "running", mode: "default", turn: 1, at };
+  const project = { id: "c1", title: "Shop", repo: "ana/shop", base: "main", branch: "coder/c1", status: "running", mode: "default", turn: 1, at, background: [{ id: "h1", desc: "Check the uploads", command: "", at: at - 22000, deadline: 0, helper: "agent", agentId: "agent-1", model: "grok-4.7", effort: "low" }] };
   const browser = await chromium.launch();
   try {
-    const { page, st, errors } = await openChat(browser, project, evs);
-    await page.waitForSelector(".cd-bg-helper", { timeout: 15000 });
-    assert.ok((await page.textContent(".cd-bg")).includes("1 helper running"));
-    assert.ok((await page.textContent(".cd-helper")).includes("Running"));
-    assert.ok(await page.$(".cd-perm .cd-perm-agent .cd-agent-dot.is-green"), "the permission card's badge");
-    assert.ok((await page.textContent(".cd-perm-agent")).includes("From helper uploads"));
-    await shot(page, "background");
-    await page.click(".cd-bg-helper [data-helper-go]");
-    await page.waitForSelector(".cd-helper.is-open");
-    await page.click(".cd-bg-helper [data-bg-stop]");
-    await page.waitForFunction(() => true);
-    for (let i = 0; i < 50 && !st.posts.some((p) => p.includes("/background")); i++) await page.waitForTimeout(100);
-    assert.ok(st.posts.some((p) => p.includes("/projects/c1/background") && p.includes('"id":"agent-1"')), JSON.stringify(st.posts));
+    const { page, errors } = await openChat(browser, project, evs);
+    await page.waitForSelector(".cd-hl", { timeout: 15000 });
+    assert.match(await page.textContent(".cd-hl"), /^◇HelperCheck the uploads · 4 tool uses· running 2\ds/);
+    const from = await page.$eval(".cd-perm-from", (n) => [n.textContent, getComputedStyle(n).color]);
+    assert.equal(from[0], "From helper uploads"); assert.equal(from[1], "rgb(107, 114, 128)");
+    assert.equal(await page.$(".cd-perm .cd-agent-dot"), null, "no color");
+    await page.click("[data-bg-panel]");
+    await page.waitForSelector(".cd-bgp-card");
+    assert.ok((await page.textContent(".cd-bgp-card")).includes("grok-4.7 · low"));
+    await shot(page, "panel");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
-});
-
-test("HC7 (Claude Code's docs) the card names the helper's model; an agent the owner stopped is cancelled: send_message is refused", async () => {
-  const { events } = await job([say("", [call("agent", { description: "Review", prompt: "Find the TODOs", subagent_type: "reviewer", name: "rev", run_in_background: false }, "a1")]), say("Done.")], SUB);
-  assert.ok(events.filter((e) => e.type === "agent").at(-1).model, "its model on the card");
-  const agents = new Map([["agent-1", { id: "agent-1", name: "rev", status: "stopped by the owner", ownerStopped: true, messages: [] }]]);
-  const out = [];
-  await G.agentToolCall({ id: "m1", name: "send_message", args: { to: "rev", message: "go on" } }, { emit: (e) => out.push(e), reply: () => {}, agents, budget: { take: () => true } });
-  assert.ok(out.some((e) => e.type === "result" && /cancelled/.test(e.output)), JSON.stringify(out));
 });

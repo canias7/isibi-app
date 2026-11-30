@@ -4,19 +4,203 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
-## 2026-11-30: Helpers show in the chat, each with its own card
+## 2026-11-30: Helpers and workflows show as one line in the chat
 
-You asked for helpers to show in the chat like Claude Code's subagents (no sidebar item, no Helpers page, no agent teams). Built:
-- **A card for each helper**, in the place where Coder started it: its color dot, name, type, model, what it is doing, and live counts (tool uses, tokens, time) that update while it runs, then Done, Failed or Stopped.
-- **Its steps fold inside the card** (closed at first; click to open) instead of filling the main chat. A helper that starts its own helper shows as a card inside the card.
-- **"Show its conversation"** opens what the helper was asked, what it ran and what came back.
-- **Its report in full** inside the card, with headings and lists.
-- **The background list** under the message box now also lists running helpers and workflows, each with Open (jumps to its card) and Stop. With two or more there is "Stop all" (Claude Code's Ctrl+X Ctrl+K). The "Background agent … finished" note has a "See its card" button.
-- **A permission card a helper asks** wears a "From helper <name>" badge in its color; clicking it opens the helper's card.
+You turned down the helper cards ("EWWW") and asked for it "like the background tasks". Now:
+- **One plain line per helper**, where Coder started it (your pick, docs/screens/helper-opt-A.png): "◇ Helper  what it does · 3 tool uses · 12s ✓", or "running 22s", or "failed"/"stopped", with a blue **View transcript** on the right. No card, no colors, no box. The helper's own steps no longer fill the chat; they are in its transcript. A workflow gets the same kind of line ("◇ Workflow …").
+- **View transcript** opens the same Background tasks panel, on that helper: its Prompt (with Show more) and "Tool calls (N)".
+- **Running helpers** stay in the Background tasks panel as before (the blue "N running tasks" link, View transcript and stop). The panel row now names the helper's model and effort.
+- **A permission card from a helper** says "From helper <name>" in small grey words.
 - **A helper you stop stays stopped:** if Coder messages it later, it is told the helper was cancelled (Claude Code's docs say the same).
-- **Checked:** background helpers are not cut off when Coder's turn would end: the job stays open while they run (within the usual limits), then Coder is told and answers with their results (as before). One difference from Claude Code stays: Coder's own answer is held until then, where Claude Code shows it at once.
 
-Not tried live on gofarther.dev yet. Screenshots: docs/screens/helpers-chat-1130-card.png, -expanded.png, -background.png. Tests: `coder/test/helpers-chat-1130.test.mjs`.
+Not tried live on gofarther.dev yet. Screenshots: docs/screens/helpers-line-1130-chat.png, -panel.png, -transcript.png. Tests: `coder/test/helpers-chat-1130.test.mjs`.
+
+## 2026-11-30: Fixes from the second live retest (1130c)
+
+- **Finished section.** Why it was empty: when a reply ended, the page threw away its finished list and never asked for it again. Also, Coder's machine only keeps that list in memory, so it is lost if the machine sleeps. Now the page keeps the list and asks for it again when each reply ends. The list is also saved with the chat (the newest 50), so it survives the machine restarting. A task the machine reports as finished moves straight to Finished; before, it could stay stuck under Running.
+- **Frozen timer.** The panel's clocks only changed when something else redrew the page. They now tick every second while the panel is open.
+- **A way back into the panel (needs your OK on the look).** When nothing is running but tasks have finished since your last message, the same blue link above the message box reads "1 finished task" (or "N finished tasks"). It goes away when you send your next message. Screenshot: `docs/screens/live-1130c-fix-finished-link.png`.
+- **Open in chat on the first click.** The card already had the page's link. The page window was put inside the chat area, and the chat area is redrawn at every step while a reply runs, so the window was wiped out at once. It now sits outside the chat area.
+- **Always allow card wording.** The card now says the rule is saved "on the Permission rules page".
+- **Sleep check (no change).** Claude Code also blocks `sleep 45 && echo done`. Its own message is "Blocked: sleep 45 followed by: echo done …", and Coder uses those same words. Coder matches it.
+- Tests: `coder/test/live-fixes-1130c.test.mjs`. Not deployed or tried live yet.
+
+## 2026-11-30: Live retest of today's fixes on gofarther.dev (1130c)
+
+Test account, Grok on Low, in the browser. Screenshots: `docs/screens/live-1130c-*.png`.
+
+- **Background helper: pass, with one note.** The reply ended in 14 seconds while the helper ran; the panel listed it with View transcript (its prompt and tool calls); its result came in by itself in a new message after about 90 seconds, no reload. The helper's own steps stayed out of the main chat, except its permission card for Bash ("Its agent ...: Your Tools page says to ask ..."), which shows there so you can answer it. `sleep 45 && echo done` itself is refused inside a helper by the sleep check (it copies Claude Code: sleep 25+ first is blocked), so the retest used two `sleep 20 && echo` commands. Grok then reported only the first output.
+- **Finished section: fail.** With the panel open, `sleep 30 && echo hi` stayed under Running, its timer stuck at 53s, then the panel jumped to "No background tasks." It never appeared under Finished / Completed. Once nothing is running the panel can't be opened again (the "1 running task" link is the only way in).
+- **Always allow: pass.** The site card offered Allow once, Allow for this chat, Always allow, Deny. Always allow went ahead ("saved as Browser(domain:example.org) on the Tools page"). The rule is on the **Permission rules** page, not the Tools page the card names. Removed again; the account is back to its one earlier rule.
+- **Open in chat: fail.** Clicked Open in chat the moment the page card appeared (reply still running, chat still saving): no window opened on that first click.
+
+## 2026-11-30: Your four scheduling choices, the Claude Code way
+
+- **Scheduled tasks without a repository.** A cloud scheduled task can now have no repository (Claude Code's routines page: "If you skip the repository in that case and add only a schedule trigger, you create a scheduled task for claude.ai chat"). Coder makes one when asked with `repo: ""` (or none, from a chat with no repository), and the Schedules page can create one with no repository. Each run starts a chat with an empty work folder, your connectors and the web tools, no GitHub tools (no pull requests, pushes, PR reading or auto-fix), and nothing saved to a branch. Tasks with a repository work as before. Only scheduled-task runs make these chats; the New chat page still needs a repository (that would be a bigger change to the page).
+- **50 scheduled prompts a chat**, up from 10 (Claude Code: "A session can hold up to 50 scheduled tasks at once").
+- **Claude Code's run limits instead of 24 a day.** At most 100 scheduled runs an hour (past that, a run waits for the next hour), and at most 30 Run now and web-address calls an hour for each task (past that, the call fails), with 100 an hour of each across all your tasks. The same 100 an hour applies to each chat's own scheduled prompts. GitHub-event runs keep their one-a-minute-per-task limit, with at most 100 an hour across your tasks.
+- **Loop check-in (`CODER_LOOP_KEEPALIVE`, or Claude Code's name `CLAUDE_CODE_LOOP_KEEPALIVE`).** Off unless you set it to 1 on an environment. When on, a self-paced /loop whose second or later round ends without scheduling the next one gets one more round about 20 minutes later, once.
+- The Tools page still asks before scheduling tools by default, as you chose. No notifications and no master switch (you said no).
+- Tests: `coder/test/schedule-owner-1130.test.mjs`. Not deployed or tried live yet.
+
+## 2026-11-30: Fixes from today's live test
+
+- **Background helper.** A background helper's steps now show only in its transcript (View transcript), not in the main chat. It always reports when it ends, even when a step was blocked or it wrote no final answer: then its message says so and gives its last step's result. The likely reason no result came: the helper ended while the chat was still "Saving to the branch…"; Coder's machine gave up waking the chat after 12 tries, and the chat was on no watch list because the helper's row had already left. Now the machine keeps trying while the chat saves (up to 10 minutes), and a chat with untold news stays on the every-minute watch list.
+- **Finished section.** The Background tasks panel now lists finished shells and monitors under "Finished N" (Completed, Failed or Stopped), the newest 50 per chat, as in Claude Code's "Finished" list. Helpers follow Claude Code's rule: a successful one leaves at once, a failed or stopped one stays 30 seconds.
+- **Always allow on a site card.** The button was there in the screenshot, but choosing it was read as no answer, so the site would have been refused. Now it allows the site and saves Browser(domain:…) to the repository's rules.
+- **Open in chat.** The click no longer gets lost while the chat redraws during saving, and the page's link is tried again a few times before an error shows.
+- **Gloopy's "You were away about two weeks".** Not a wrong time: Gloopy's "away" counts from the start of its last run, and the test account's Gloopy had not run for about two weeks. Gloopy is told to open with a one-line recap after a break of 2 hours or more, which reads oddly on a new request. Left as is; say if you want it shown only when something is open.
+- Tests: `coder/test/live-fixes-1130b.test.mjs`. Not deployed or tried live yet.
+
+## 2026-11-30: Live test of today's new Coder features (test account, Grok on Low)
+
+Tried on gofarther.dev in the browser with the test account. Screenshots: `docs/screens/live-1130b-*.png`.
+
+- **Background tasks: mostly works.** `sleep 120` in the background showed the blue "1 running task" link with no "Working…" next to it. The panel opened with Running, a Shell row, View output and a stop button; stopping it worked and Coder said so. A background helper started and the reply ended while it ran; it showed in the panel as Helper with View transcript. **Problem:** the helper's `sleep 60` was blocked by the sleep rule ("standalone sleep 60"), so it never reported, no result message came, and that blocked step showed in the main chat. Afterwards the panel said "No background tasks" with no Finished section, even though a shell and a helper had just finished.
+- **Page window: works.** The card has only Copy link and Open in chat. Copy link said "Copied" and copied the gofarther.dev/page link. Open in chat opened a small window at the top right; it dragged, ⤢ made it big and centred with a dim backdrop, and Escape closed it. Signed out, the link said "This page is private or does not exist." (Open in chat needed a second click the first time, once while the chat was still saving to the branch.)
+- **Gloopy's page: works.** Copy link and Open in chat on the card; the window opened. Gloopy's reply oddly began "You were away about two weeks, and nothing was left open."
+- **Comments: works.** A comment added on the page started no turn in the chat in over 2 minutes. Send to Coder put it in the chat; Coder made the heading blue and replied on the thread.
+- **Worktree: works.** The "worktree" tag showed in the top bar. Removing with an uncommitted file and no discard was refused, as in Claude Code. With discard on, the Keep/Remove card listed notes-1130b.txt; Keep kept it.
+- **Workflow: works.** Its block showed in the chat and counted in "1 running task". (Agent B's `sleep 30` was also blocked by the sleep rule.)
+- **Browser safety: partly.** The example.com card offered Allow once, Allow for this chat and Deny, but **no Always allow**. The globe window opened, showing the live page.
+- **Schedule: works.** "list my scheduled tasks" answered "You have no scheduled tasks in this chat." without error.
+## 2026-11-30: Scheduled tasks, third check against Claude Code (before the Schedule page form)
+
+You asked for one more full check before building the front end. Behind the scenes only, no page changes:
+
+- **Connectors per task:** a cloud task can now name the connectors its runs may use (left out: all of yours, as Claude Code includes them all by default; an empty list: none). Each new chat a run opens has only those on.
+- **Adding events from the page:** the Schedule page can also add a GitHub event (repository, events, pull request filters) or a web address to a task, checked the same way as when Coder adds one in a chat.
+- **Connector warning:** when Coder makes a task without naming connectors, its reply now says the runs get all of your connectors and how to remove them (Claude Code's /schedule warns the same way).
+- **List filters:** the task list hides one-time tasks that already ran unless asked, and can show only on or off tasks, or only repeating or one-time ones (Claude Code's include_completed, enabled and recurring).
+- **What the Schedule page can call now:** create a task, edit it, run it now (with optional text, treated as information), and see its full run history page by page, filtered by Worked, Failed or Skipped. Turning on/off, delete, web-address tokens and stopping chat schedules were already there. Run now is a paid run you press for; it counts in the same 24 runs a day.
+- **Still not built (needs your OK or doesn't fit Coder):** the extra /loop run 20 minutes later (CLAUDE_CODE_LOOP_KEEPALIVE, paid), Claude Code's 50 prompts a chat (yours stays 10), phone or email notices per task, a model per task (Coder has one model; effort per task is there), environment per task, tasks without a repository, and the switch that turns scheduling off (CLAUDE_CODE_DISABLE_CRON).
+- Tests: coder/test/schedule-round3-1130.test.mjs. Not yet tried live on gofarther.dev.
+
+## 2026-11-30: Page comments reach Coder only through Send to Coder
+
+The owner chose Claude Code's way. A new comment or reply on a page no longer starts a turn in the chat by itself; it waits on the page until the owner presses Send to Coder. (A new version of a watched page published from somewhere else still leaves a notice and a short turn, as before.)
+
+## 2026-11-30: Merge fix: a helper's worktree line
+
+After the merges, a helper's saved prompt (for View transcript) and its worktree link to its Agent row are both kept; their order was put back so the worktree test passes. Nothing changes on the page.
+
+## 2026-11-30: Merge: workflows in the new Background tasks panel
+
+The background helpers branch was merged in. Its blue "N running tasks" link and Background tasks panel replace the old background list. The chat's running workflows are in the same count and show in the panel as "Workflow · name" cards with how many agents are running and a round Stop that stops the whole run. Tests: `coder/test/background-1130.test.mjs` (BG1130d) and `coder/test/workflow-mirror-1130.test.mjs`.
+## 2026-11-30: Gloopy's pages work the same way
+
+The owner: "yes make gloopy pages work the same way". Each Gloopy page now has its own gofarther.dev/page link, made by the same code as Coder's pages. It is private by default, only you can open it while signed in, and it can be shared the same way. Comments stay on Coder's pages only. Gloopy's page card has the same Copy link and Open in chat buttons and opens the same small window, which ⤢ makes big. A page gets its link the first time you press either button, and pages Gloopy made before today get one the same way. A new version of a page keeps its link. No stored data was deleted. Pictures: docs/screens/page-window-1130-gloopy-card.png, page-window-1130-gloopy-normal.png and page-window-1130-gloopy-expanded.png.
+
+## 2026-11-30: Pages open in a small window in the chat
+
+The owner chose "C expanded, D normal". A page card now has two buttons: Copy link (says "Copied" for a moment) and Open in chat. Open in chat shows the page's own gofarther.dev/page link in a small window at the top right of the chat. You can drag it by its top bar, and it goes back to the top right each time it opens. The ⤢ button makes it a big centred window over a dimmed chat, with Copy link. Escape, ✕ or a click outside the big window closes it. Only one is open at a time. On a phone both sizes fill nearly the whole screen. It works in Gloopy's tab too. Pictures: docs/screens/page-window-1130-normal.png and page-window-1130-expanded.png.
+
+## 2026-11-30: Pages open by their link, not beside the chat
+
+The owner: "didn't we say the pages were going to open in a browser with a link?" The "Open beside" button from pages round 2 is gone. A page card's Open opens the page's own gofarther.dev/page link in a new tab, as decided before.
+
+## 2026-11-30: Open question, saved for later: page comments
+
+Not decided yet (owner: "note that for later"). When someone leaves a comment on a page, should Coder:
+1. only work on it when you press "Send to Coder" (Claude Code's way, recommended), or
+2. wake up by itself for every new comment?
+
+Until the owner decides, Coder only works on a comment when it's sent to Coder.
+## 2026-11-30: Gloopy's browser looks like Coder's
+
+- Gloopy's Browser button in its top bar is gone. In its place is the same round white globe button Coder has, top right of the chat, with "Browser" under it and a green dot while Gloopy's browser is live. You can drag it anywhere; a reload puts it back.
+- Clicking it opens the same floating window as Coder's: globe and Browser, Live or "You are driving", Take over / Hand back, ⤢ to fill the chat (or double-click the title), ✕ to close. Drag it by its title bar. On a phone it opens filling the chat.
+- Inside, Gloopy keeps everything of its own: its tabs and terminal, Mark a part, the typing row, hand-off and teach buttons. Back, forward and reload are now ‹ › ↻ like Coder's.
+- Coder's browser is unchanged. Pictures: docs/screens/gloopy-float-1130-button.png and gloopy-float-1130-window.png.
+## 2026-11-30: Worktrees show in the chat
+
+Like Claude Code, and only in the chat (no sidebar, no list page, no settings):
+- **Top bar:** while Coder works in a worktree, the branch chip shows the worktree's
+  branch with a small "worktree" tag (hover: its folder and the chat's own branch).
+  It goes back to the chat's branch when Coder leaves. Claude Code shows the same
+  facts on its status line.
+- **Keep or remove:** when Coder wants to remove a worktree that still has work, the
+  card asks Keep or Remove (Enter keeps) and lists the uncommitted files and the
+  commits that would be lost. Keep leaves it on disk. Claude Code asks the same on exit.
+- **Old helper worktrees:** at the start of each message, helper worktrees
+  (`.claude/worktrees/agent-*`) older than `cleanupPeriodDays` (30 days by default)
+  with no changes and no unpushed commits are removed, with a quiet note. Ones with
+  work, locked ones and Coder's own are never touched. Claude Code does the same sweep.
+- **Helpers:** a helper started with its own worktree shows its branch and folder
+  under its row.
+Tests: `coder/test/worktree-chat-1130.test.mjs`. Screens: `docs/screens/worktree-chat-1130-*.png`.
+## 2026-11-30: Coder's browser, round 3: the last two GIF options
+
+Checked Coder's browser again against Claude Code's Chrome page and Claude in Chrome's tool list. Almost everything was already there from the first two rounds. Two things were missing, both options when saving a GIF (`gif_creator` export), as in Claude in Chrome's tool list:
+- **Drag paths** (`showDragPaths`): when Coder drags something while recording, that frame shows a red line from where the drag started to where it ended. On unless turned off.
+- **Quality** (`quality`, 1 to 30, lower is better): a higher number keeps fewer colours, so the GIF file is smaller. Left out, the GIF keeps full colour as before. How many colours each number keeps is Coder's own choice (Claude Code doesn't say).
+
+Nothing changes on the page. Not built: the watermark (it is Claude's own branding), saved shortcuts and choosing between connected browsers (they belong to the Chrome extension on your own computer, which is for later). Tests: `coder/test/browser-round3-1130.test.mjs` (with a real browser: a recorded drag saved with quality 20). Not yet tried live on gofarther.dev.
+
+## 2026-11-30: Coder's browser, safety round 2
+
+Matched to the Claude in Chrome help pages (its safety page and its permissions guide) and Claude Code's Chrome docs. Nothing new in the sidebar; everything is in the chat or in the existing Settings and Tools pages.
+
+- **Web pages can't give Coder orders.** Everything Coder reads from a page (the page outline, its text, find, console, network and JavaScript results) now comes to Coder marked as the page's data, never instructions. A quick check on Coder's machine (no AI call) looks for text aimed at an AI ("ignore previous instructions", "you are now…", "note to AI agents…") and for hidden text (white on white, zero size, invisible). When it finds some, Coder is told to stop and ask you, and a yellow note shows in the chat: "Possible prompt injection on <site>…".
+- **Risky steps ask, even on a site you allowed, even in Auto:** deleting an account or other permanent deletions, granting an authorization, downloading a file, and typing into a password or bank field. The card says "High-risk step in Coder's browser" with Allow once and Deny.
+- **Steps it never takes** (the help pages say Claude in Chrome blocks these in every mode): placing an order or paying, creating an account, and typing card numbers or ID numbers. Coder is told to leave that step to you (Take over), and a yellow note says so.
+- **Blocked sites:** adult sites and known pirated-content sites are refused with a note. Your own `Browser(domain:site)` allow rule on the Tools page lets one through. Banks and other financial sites always ask first, even in Auto.
+- **"Always allow" on the site card:** saves `Browser(domain:site)` to the repository's rules, so later chats don't ask. It shows (and can be removed) on the Tools page with your other rules.
+- **Settings → "Use the browser by default":** the browser tools are ready in every chat without Coder searching for them, and new sites ask first in every mode (as Claude Code's "Enabled by default"). It uses more of the chat's context.
+- **Screenshots in the chat:** every screenshot and zoom now shows its picture under its step. "Save it to disk" also works (Coder saves the file and says where).
+- Where the brief went past the docs: gambling sites (not in the docs, left out); purchases ask (the docs block them, so they are refused); "send/post/publish" asking (not in the docs, left out).
+- Pictures: `docs/screens/browser-r2-1130-cards.png`, `docs/screens/browser-r2-1130-setting.png`. Tests: `coder/test/browser-round2-1130.test.mjs`. Not yet tried live on gofarther.dev.
+## 2026-11-30: Pages, round 2 (page data, notices that wake the chat, a richer page card, preflight, versions)
+
+Nothing new in the left sidebar: everything is in the chat or on the existing Pages page.
+- **Coder can now read and write a page's database.** Before, the server could do it but Coder had no way to ask. A new tool, `page_data` (Claude Code's ArtifactData): get, list, query, set, update, delete and batch, only for a page published with the db capability. Writing asks you first on a card (a batch asks once).
+- **Notices start a short turn.** When a page a chat watches gets a new version from elsewhere or a new comment, and that chat is not busy, Coder gets one short turn on Low with the notice (within about a minute). At most 10 such turns an hour per chat; past that, the notices wait for your next message. In the chat they show as a small card with a link to the page.
+- **The page card** now shows the version and the number of open comments, a small preview of the page, and **Open beside**, which shows the page in a panel on the right of the chat (Close or Escape shuts it). Open still opens it in a new tab.
+- **preflight.js:** if a publish includes a `preflight.js` file, Coder runs it against the page first (in a closed-off thread: no network, no imports, 2 seconds at most). If it fails or says false, the publish is refused with its message. It must be at most 8 KB with a default function, as in Claude Code.
+- **Versions** on the Pages page: each version's label, **View** (that version, read only) and **Compare** (the lines that changed between two versions).
+- **Quickstart card:** when Coder runs quickstart, a small card says which page type it starts from.
+- **Capability card:** a publish that asks for capabilities lists each one with a line on what it lets the page do.
+- **Pages list:** each row shows its open comment count.
+
+Not tried live on gofarther.dev yet. Tests: `coder/test/pages-round2-1130.test.mjs` (with a real browser). Screenshots: `docs/screens/pages-r2-1130-*.png`.
+## 2026-11-30: Workflows mirror Claude Code's, and show as one block in the chat
+
+You asked to "mirror Claude Code" on workflows. Built from Claude Code's workflow-writing guide and its workflows docs page:
+- **pipeline with stages:** `pipeline(items, step1, step2, ...)`. Each item goes through all steps on its own, with no waiting for the others. Each step gets the last step's answer, the item and its number. A step that fails turns that item into nothing and skips its later steps.
+- **agent() options:** `agentType` (the old `subagent_type` still works) and `isolation: 'worktree'` (the agent works in its own copy of the repo; removed if it changed nothing).
+- **Token budget:** write "+500k" in your message and the script gets `budget` (total, spent, remaining). Once it is spent, new agents are refused.
+- **A workflow inside a workflow:** `workflow('name', args)`, one level only.
+- **Limits like Claude Code's:** up to 16 agents at once (fewer on a small machine: CPUs minus 2), 1,000 agents a run, 4,096 items a call. A workflow no longer counts against the chat's limit of 10 helpers.
+- **The script is saved to a file** and its path is given back, so it can be edited and run again.
+- **In the chat:** one folding block for each run: its name and description, the log lines, a group per phase with its agents (status, model, tokens, time), a **Skip** button on running agents (that agent gives nothing back), how many agents came from the cache on a resume, and the result. The run is also listed under the message box with **Stop**. The old loose "Workflow N · phase" lines are gone.
+
+Screenshots: `docs/screens/workflow-1130-running.png`, `docs/screens/workflow-1130-done.png`. Not tried live on gofarther.dev yet. Tests: `coder/test/workflow-mirror-1130.test.mjs`.
+## 2026-11-30: Background helpers work like Claude Code's
+
+Built the three helper differences, each only as Claude Code's docs state it:
+- **A background helper no longer holds Coder's reply open.** Coder answers and the turn ends; the helper goes on, and when it finishes Coder is woken with its result in a new turn, just like a background command that ended. (Docs: "A background subagent's results reach Claude as a completion notification in a later turn.")
+- **Helpers and workflows are in the background list**, in the same count, with Stop. A finished one leaves the list at once; one that failed or was stopped stays 30 seconds under "Finished", marked "Failed" or "Stopped". (Docs: "removes its row immediately" / "keeps its row for 30 seconds".)
+- **Your new design for it:** above the message box only a blue "N running tasks" link. It opens the "Background tasks" panel (a centered box; a sheet from the bottom on a phone) with "Running" and "Finished" sections, a grey card for each with its kind (Helper, Workflow, Shell, Monitor) and time, a round stop button, and "View transcript" for helpers and workflows (their prompt, with Show more, and their tool calls). One addition to ask you about: shells and monitors have a blue "View output" link, so their output can still be seen. Pictures: `docs/screens/background-helpers-1130-desktop-*.png` and `-phone-*.png`.
+- **CODER_AUTO_BACKGROUND_TASKS=1** moves a helper Coder is waiting on to the background after 2 minutes (unless another step is queued behind it). It is off unless you set it, since the docs only say "set to 1 to force-enable".
+- **A background helper's command moves to the background after 3 minutes** (if its time limit is longer), with Claude Code's words: "Command was moved to the background (ID: …) after running for 180s".
+
+Not tried in the browser yet; not deployed.
+
+## 2026-11-30: Background tasks checked against Claude Code's
+
+Checked Coder's background commands, monitors, stopping, and background helpers against Claude Code's docs (tools reference, interactive mode, subagents, environment variables, changelog). Almost all of it already matched. One small thing in the chat was different, and is now fixed:
+- **The list above the message box** now says "2 background tasks running" and counts monitors with commands in one number, and a monitor's row says "monitor". Claude Code's changelog: "one number covering shells, monitors, …" and a Monitor listed "as `monitor`, not `shell`". It used to say "background commands" for both.
+
+Not done (bigger, ask first): a background helper in Coder still keeps Coder's turn open until it finishes; in Claude Code the turn ends and the helper's result comes in a later turn. Background helpers are not in that list either (Claude Code counts agents and workflows in the same number). Claude Code's `CLAUDE_AUTO_BACKGROUND_TASKS` and its check-in reminders, and moving a helper's long command to the background after 3 minutes, are not in Coder. Not tried live on gofarther.dev yet. Tests: coder/test/background-1130.test.mjs.
+## 2026-11-30: Scheduled tasks, second check against Claude Code
+
+A second pass on scheduling, behind the scenes only (the Schedule page form is still on hold, as you asked).
+
+- **Pull request filters for GitHub-event tasks:** a cloud task that runs on pull requests can now be narrowed, for example "only PRs into main", "not drafts", or "only PRs labelled needs-backport". Fields: author, title, description, base branch, head branch, labels, draft, merged. Ways to compare: equals, contains, starts with, is one of, is not one of, matches a pattern. All of them must match. Same as Claude Code's scheduled tasks page.
+- **Text sent with "run now" is treated as information, not orders,** the same as text a web-address call sends. Claude Code wraps both the same way.
+- **No skipping while a chat is busy:** before, a scheduled prompt in a busy chat was skipped after 30 minutes. Now it waits until the chat is free and then runs once (not once for every time it missed), as Claude Code does.
+- **Not built:** the extra /loop wake-up 20 minutes later (Claude Code's CLAUDE_CODE_LOOP_KEEPALIVE; each one is a paid run, so it needs your OK), Claude Code's 50 prompts a chat (your cap stays at 10), and per-task connectors or phone/email notices (as in the first pass).
+- Tests: coder/test/schedule-round2-1130.test.mjs. Not yet tried live on gofarther.dev.
 
 ## 2026-11-30: Coder's browser can record a GIF
 

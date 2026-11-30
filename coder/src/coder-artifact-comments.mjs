@@ -57,7 +57,7 @@ export async function commentChange(bucket, owner, id, by, body, { now = Date.no
     const t = { id: newId(), anchor: cleanAnchor(body.anchor), by: who, at: now, text, resolved: false, replies: [] };
     threads.push(t);
     await save(bucket, owner, id, threads);
-    if (!by.coder) await noticeWatchers(bucket, owner, id, "New comment on the page “" + title + "” by " + by.name + " (thread " + t.id + "): " + text.slice(0, 300));
+    if (!by.coder) await noticeWatchers(bucket, owner, id, "New comment on the page “" + title + "” by " + by.name + " (thread " + t.id + "): " + text.slice(0, 300), null, Date.now(), false);
     return { ok: true, thread: t, threads };
   }
   const t = threads.find((x) => x.id === (body && body.thread));
@@ -67,7 +67,7 @@ export async function commentChange(bucket, owner, id, by, body, { now = Date.no
     if (t.replies.length >= REPLIES_MAX) return { error: "This thread has " + REPLIES_MAX + " replies already." };
     t.replies.push({ id: newId(), by: who, at: now, text });
     await save(bucket, owner, id, threads);
-    if (!by.coder) await noticeWatchers(bucket, owner, id, "New reply on the page “" + title + "” by " + by.name + " (thread " + t.id + "): " + text.slice(0, 300));
+    if (!by.coder) await noticeWatchers(bucket, owner, id, "New reply on the page “" + title + "” by " + by.name + " (thread " + t.id + "): " + text.slice(0, 300), null, Date.now(), false);
     return { ok: true, thread: t, threads };
   }
   if (op === "resolve" || op === "reopen") {

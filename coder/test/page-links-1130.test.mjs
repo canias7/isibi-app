@@ -269,7 +269,7 @@ test("browser: the link opens the page full screen, sandboxed; Copy link copies 
   } finally { await browser.close(); }
 });
 
-test("browser: the Pages list and the chat's page cards have Copy link, and Open goes to the link in a new tab", { skip: !chromium && "playwright not installed" }, async () => {
+test("browser: the Pages list and the chat's page cards have Copy link, and Open in chat opens the page window", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { ctx, fx, errors } = await site(browser, { pages: (f) => [
@@ -295,17 +295,17 @@ test("browser: the Pages list and the chat's page cards have Copy link, and Open
     await page.waitForSelector('.gf-item[data-chat="c1"]', { timeout: 15000 });
     await page.click('.gf-item[data-chat="c1"]');
     await page.waitForSelector(".cd-pagecard [data-page-copy]", { timeout: 15000 });
-    assert.equal(await page.getAttribute(".cd-pagecard a.cd-pagecard-open", "href"), "https://gofarther.test/page/" + fx.pub);
-    assert.equal(await page.getAttribute(".cd-pagecard a.cd-pagecard-open", "target"), "_blank");
+    // (2026-11-30: Open in chat opens the page window with the page's own link.)
+    assert.equal(await page.getAttribute(".cd-pagecard [data-page-win]", "data-page-win"), "https://gofarther.test/page/" + fx.pub);
     assert.equal(await page.$$eval(".cd-pagecard", (l) => l.filter((c) => /Public link/.test(c.textContent)).length), 0, "one link, not two");
     await page.click(".cd-pagecard [data-page-copy]");
     await page.waitForFunction(() => document.querySelector(".cd-pagecard [data-page-copy]").textContent === "Copied");
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "https://gofarther.test/page/" + fx.pub);
     await shot(page, "chat-card");
-    const [t2] = await Promise.all([ctx.waitForEvent("page"), page.click(".cd-pagecard [data-page-tab]")]);
-    await t2.waitForURL(/\/page\//);
-    await t2.waitForSelector("#pvFrame");
-    assert.equal(new URL(t2.url()).pathname, "/page/" + fx.priv);
+    await page.click(".cd-pagecard [data-page-winid]");
+    await page.waitForSelector("#cdPageWin .cd-pwin-frame");
+    assert.equal(await page.getAttribute("#cdPageWin .cd-pwin-frame", "src"), "https://gofarther.test/page/" + fx.priv);
+    await page.keyboard.press("Escape");
     await page.click(".cd-pagecard [data-page-copyid]");
     await page.waitForFunction(() => document.querySelector(".cd-pagecard [data-page-copyid]").textContent === "Copied");
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "https://gofarther.test/page/" + fx.priv);

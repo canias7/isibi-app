@@ -29,7 +29,9 @@ test("the tools: agent, list_agents, workflow and subagent_handback upfront; sen
   assert.ok(TS.DEFERRED_TOOLS.includes("send_message"));
   for (const n of ["agent", "subagent_handback", "list_agents", "workflow"]) assert.ok(!TS.DEFERRED_TOOLS.includes(n), n + " is upfront");
   assert.deepEqual(["agent", "subagent_handback", "list_agents", "send_message", "workflow"].map((n) => H.ccTool(n)), ["Agent", "SubagentHandback", "ListAgents", "SendMessage", "Workflow"]);
-  for (const t of [G.AGENT_TOOL, G.WORKFLOW_TOOL, G.SEND_MESSAGE_TOOL]) assert.match(t.function.description, /at most 3 subagents run at the same time and at most 10 in all/);
+  for (const t of [G.AGENT_TOOL, G.SEND_MESSAGE_TOOL]) assert.match(t.function.description, /at most 3 subagents run at the same time and at most 10 in all/);
+  // (A workflow has its own caps, as Claude Code's: 2026-11-30.)
+  assert.match(G.WORKFLOW_TOOL.function.description, /capped at min\(16, available CPUs - 2\) per workflow.*capped at 1000.*at most 4096 items/);
   assert.deepEqual(G.AGENT_TOOL.function.parameters.required, ["description", "prompt"]);
   assert.ok(A.NOT_FROM_GITHUB.includes("agent") && A.NOT_FROM_GITHUB.includes("workflow"), "not from GitHub");
   assert.match(readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8"), / coder-agents\.mjs /);

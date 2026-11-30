@@ -112,6 +112,8 @@ export function prefsOf(saved) {
     suggestOff: s.suggestOff === true,
     // (Claude Code's bashEditDiffEnabled, a user setting: show the files a command changed in every mode.)
     bashEditDiffEnabled: s.bashEditDiffEnabled === true,
+    // ("Use the browser by default": Claude Code's Chrome "Enabled by default"; the browser tools are always loaded. 2026-11-30.)
+    browserDefault: s.browserDefault === true,
     // (Claude Code's askUserQuestionTimeout: how long an unanswered question card waits before it goes on by itself.)
     askTimeout: ASK_TIMEOUT_VALUES.includes(s.askTimeout) ? s.askTimeout : "never",
   };
@@ -138,11 +140,12 @@ export function prefsChange(saved, body) {
   if ("autoOff" in b && typeof b.autoOff !== "boolean") return { error: "Turning Auto mode off is on or off." };
   if ("suggestOff" in b && typeof b.suggestOff !== "boolean") return { error: "Prompt suggestions are on or off." };
   if ("bashEditDiffEnabled" in b && typeof b.bashEditDiffEnabled !== "boolean") return { error: "bashEditDiffEnabled is true or false." };
+  if ("browserDefault" in b && typeof b.browserDefault !== "boolean") return { error: "Using the browser by default is on or off." };
   if ("askTimeout" in b && !ASK_TIMEOUT_VALUES.includes(b.askTimeout)) return { error: "Question auto-continue is one of " + ASK_TIMEOUT_VALUES.join(", ") + "." };
-  return { prefs: { bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, denyInstead: "denyInstead" in b ? b.denyInstead : now.denyInstead, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout }, ...(warnings.length ? { warnings } : {}) };
+  return { prefs: { bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, denyInstead: "denyInstead" in b ? b.denyInstead : now.denyInstead, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault }, ...(warnings.length ? { warnings } : {}) };
 }
 /** What Coder's machine is given of them with each message. */
-export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, ...(p.denyInstead ? { denyInstead: true } : {}), ...(p.autoOff ? { autoOff: true } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}) }; };
+export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, ...(p.denyInstead ? { denyInstead: true } : {}), ...(p.autoOff ? { autoOff: true } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}), ...(p.browserDefault ? { browserDefault: true } : {}) }; };
 /** The owner's auto mode rules as Coder's machine takes them (Claude Code's autoMode block), or null. */
 export const machineAutoMode = (saved) => { const a = autoModeSetting(prefsOf(saved).autoMode); return a.ok && a.value ? a.value : null; };
 /** The owner's hooks as Coder's machine takes them (`{ hooks, disableAllHooks }`), or null. */
@@ -208,7 +211,7 @@ import { HOOK_PREFIX, HOOK_BODY_MAX, readWebhooks, addWebhook, removeWebhook, wr
 import { PERMISSIONS, PERMISSION_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions } from "../container/gloopy-permissions.mjs";
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
 import { readPages, pagesForTurn, keepPages, removePage, pageAddress, servePageFile } from "./gloopy-pages.mjs";
-import { artifactPages, pageLinkInfo, artifactsOf } from "./coder-artifacts.mjs";
+import { artifactPages, pageLinkInfo, artifactsOf, ensureGloopyLink, pageLinkUrl } from "./coder-artifacts.mjs";
 import { serveArtifactFile, serveArtifactAsset, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
 const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
 import { pageLiveRoute } from "./coder-artifact-live.mjs";
@@ -1271,13 +1274,31 @@ export function lastJobFor(meta) {
 
 /** A chat's title: the first words of its first message. */
 /** A chat's background commands still running, as its machine lists them (tool 4, part 2), checked: at most 20. */
+/** The machine's finished shells and monitors for the panel's Finished section (live fixes 1130b): at most 50, shown only. */
+export function finishedListOf(x) {
+  return (Array.isArray(x) ? x : []).slice(0, 50).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ["completed", "failed", "stopped"].includes(b.ended)).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, ended: b.ended, ...(Number(b.endedAt) > 0 ? { endedAt: Number(b.endedAt) } : {}), ...(b.monitor === true ? { monitor: true } : {}) }));
+}
+/**
+ * THE FINISHED LIST, KEPT WITH THE CHAT (live retest 1130c): the machine keeps its finished shells and monitors only in
+ * memory, so a machine that slept or started again answered with none, and the panel's Finished section was empty. The
+ * Worker now saves the list with the chat and adds the machine's newest to it: newest first, one row per id, at most 50.
+ */
+export function finishedMerge(fromMachine, saved) {
+  const out = [], seen = new Set();
+  for (const b of [...finishedListOf(fromMachine), ...finishedListOf(saved)]) { if (seen.has(b.id)) continue; seen.add(b.id); out.push(b); }
+  return out.sort((a, b) => (Number(b.endedAt) || Number(b.at) || 0) - (Number(a.endedAt) || Number(a.at) || 0)).slice(0, 50);
+}
 export function bgListOf(x) {
-  return (Array.isArray(x) ? x : []).slice(0, 20).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || ""))).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, deadline: Number(b.deadline) || 0 }));
+  return (Array.isArray(x) ? x : []).slice(0, 20).filter((b) => b && (/^job\d{1,6}$/.test(String(b.id || "")) || (/^h\d{1,6}$/.test(String(b.id || "")) && (b.helper === "agent" || b.helper === "workflow")))).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, deadline: Number(b.deadline) || 0, ...(b.monitor === true ? { monitor: true } : {}), ...(/^h\d/.test(String(b.id)) ? { helper: b.helper } : {}), ...(/^h\d/.test(String(b.id)) && /^(?:agent|wf)-[0-9a-z-]{1,40}$/.test(String(b.agentId || "")) ? { agentId: String(b.agentId) } : {}), ...(/^h\d/.test(String(b.id)) && b.model ? { model: String(b.model).slice(0, 60) } : {}), ...(/^h\d/.test(String(b.id)) && b.effort ? { effort: String(b.effort).slice(0, 20) } : {}), ...(/^h\d/.test(String(b.id)) && (b.ended === "failed" || b.ended === "stopped") ? { ended: b.ended } : {}) }));
 }
 export function chatTitle(text) {
   const t = String(text || "").replace(/\s+/g, " ").trim();
   return t.length > 60 ? t.slice(0, 57).replace(/\s+\S*$/, "") + "…" : t;
 }
+
+/** A chat with no repository (a scheduled task's run, owner 2026-11-30): no repo, base or branch, so nothing goes to GitHub. */
+export const isNoRepo = (meta) => !!meta && meta.noRepo === true && !meta.repo;
+export const noRepoChatMeta = (id, { mode = "", now = Date.now() } = {}) => ({ id, name: "No repository", repo: "", title: "", base: "", branch: "", turn: 0, saved: 0, status: "idle", pr: null, at: now, noRepo: true, ...(mode ? { mode } : {}) });
 
 /** A project id from a repository's name: lowercase words joined by dashes, with a short suffix. */
 export function projectIdFor(name, rand = Math.random) {
@@ -1583,7 +1604,7 @@ export async function handleCoder(request, env, ctx, deps) {
 
   // CODER'S SCHEDULES ON THE PAGE (2026-11-23; src/coder-schedules.mjs): a chat's crons and wake-up and the owner's cloud
   // scheduled tasks, to see and cancel; a task's web address token is made here and shown once.
-  if (parts[0] === "schedules" && parts.length === 1) return schedulesRoute(request, env, uid, user.email, url);
+  if (parts[0] === "schedules" && parts.length === 1) return schedulesRoute(request, env, uid, user.email, url, Date.now(), { coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
   // THE SIDEBAR'S SCHEDULE AND PAGES (owner, 2026-11-30): every chat's scheduled tasks and the cloud ones, on one page; and the
   // owner's pages (Coder's artifacts), listed, opened and deleted outside a chat.
   if (parts[0] === "schedules" && parts[1] === "all" && parts.length === 2 && request.method === "GET") return json(await allSchedules(bucket, uid, await listChats(bucket, uid)));
@@ -1888,6 +1909,14 @@ export async function handleCoder(request, env, ctx, deps) {
     if (index.length >= MAX_PROJECTS) return json({ error: "at most " + MAX_PROJECTS + " projects" }, 409);
     let body = {}; try { body = await request.json(); } catch { body = {}; }
     const repo = String(body.repo || "").trim();
+    // A CHAT WITH NO REPOSITORY, FOR A SCHEDULED TASK'S RUN (owner, 2026-11-30; routines.md: "If you skip the repository in
+    // that case and add only a schedule trigger, you create a scheduled task for claude.ai chat"): an empty work folder, the
+    // connectors and web tools, no GitHub tools and no branch. Only a scheduled task's run asks for one (startTrigger).
+    if (!repo && body.noRepo === true && body.scheduled === true) {
+      const meta = noRepoChatMeta(projectIdFor("chat"), { mode: noAuto(body.mode) });
+      await saveMeta(bucket, uid, meta);
+      return json({ ok: true, project: meta });
+    }
     if (!REPO.test(repo)) return json({ error: "pick one of your GitHub repositories" }, 400);
     // THE SAME NEW CHAT ASKED FOR TWICE (the frontend audit of 2026-11-24: a double click on a repository, or a request the
     // browser sent again, made two chats): the page names each new chat it asks for (`cid`), and a second request with the
@@ -2137,6 +2166,14 @@ export async function handleCoder(request, env, ctx, deps) {
       // started by the every-minute run (coder-watch.mjs), with no message of the owner's; the machine starts it only when it
       // has something to tell.
       const wake = body.fromBackground === true && !review;
+      // A WATCHED PAGE'S NOTICES, IN A TURN OF THEIR OWN (pages round 2, 2026-11-30; src/coder-page-wakes.mjs): only when the
+      // chat is idle and has notices; one short turn on Low. A running chat keeps them for its next message.
+      if (body.pageNotice === true) {
+        if (meta.status === "running" || meta.convoEnded === true) return json({ ok: true, held: true });
+        const notes = await takeNotices(bucket, uid, id).catch(() => "");
+        if (!notes) return json({ ok: true, none: true });
+        body = { text: notes, effort: "low" };
+      }
       const said = review ? review.label : wake ? "" : String(body.text || "").trim();
       // THE OWNER'S OWN COMMAND (tool 4, part 3; Claude Code's shell mode: "! npm test" runs it directly, its output goes into
       // the conversation, and Claude responds to it): a message starting with "!", typed in the page (never from GitHub, where
@@ -2494,7 +2531,7 @@ export async function handleCoder(request, env, ctx, deps) {
       next.timing.asked = Date.now();
       next.timing.w = wt;
       try {
-      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, meta.repo), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, lastJob: lastJobFor(meta), environment, envMoved: meta.envMoved === true, cache: { make: copyOn && !copyWait, ...(copyWait ? { note: copyWait } : {}) }, ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) }, useCopy ? { [FROM_COPY]: useCopy.snapshot, [FROM_COPY_GB]: String(Number(useCopy.size) || 0) } : {});
+      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, noRepo: isNoRepo(meta), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, meta.repo), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, lastJob: lastJobFor(meta), environment, envMoved: meta.envMoved === true, cache: { make: copyOn && !copyWait, ...(copyWait ? { note: copyWait } : {}) }, ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) }, useCopy ? { [FROM_COPY]: useCopy.snapshot, [FROM_COPY_GB]: String(Number(useCopy.size) || 0) } : {});
       // (Plugin auto-update, Claude Code's: marketplaces with it on are refreshed and their plugins updated in the background,
       // at most once an hour, while the job runs; an update loads in the chat's next job. coder-plugins.mjs, 2026-11-28.)
       if (body.fromGithub !== true && !isGloopy(meta)) autoUpdatePlugins(bucket, uid, { fetchFn }).catch(() => {});
@@ -2766,8 +2803,8 @@ export async function handleCoder(request, env, ctx, deps) {
       if (claim.result && typeof claim.result === "object") s.result = claim.result;
       // NOTHING TO COMMIT, NOTHING ASKED OF GITHUB (2026-11-16): no commit step, no token, no chat link.
       const res = s.result;
-      const pushNow = !meta.readOnly && pushWanted(res, meta);
-      const gitWork = !(res.dirty === false && !pushNow && !res.undoRequest && !res.prRequest && !(Array.isArray(res.prExtra) && res.prExtra.length) && !res.reviewPost && !(Array.isArray(res.reviewReplies) && res.reviewReplies.length) && !res.autofixRequest);
+      const pushNow = !meta.readOnly && !isNoRepo(meta) && pushWanted(res, meta);
+      const gitWork = !isNoRepo(meta) && !(res.dirty === false && !pushNow && !res.undoRequest && !res.prRequest && !(Array.isArray(res.prExtra) && res.prExtra.length) && !res.reviewPost && !(Array.isArray(res.reviewReplies) && res.reviewReplies.length) && !res.autofixRequest);
       // THE SAVE'S READS, TOGETHER (2026-11-16).
       const [old, t, chatLink, hidden, envNow, oldMemory, oldMemoryFiles] = await Promise.all([
         getJson(bucket, keyOf(uid, id, "events.json"), []),
@@ -3065,7 +3102,9 @@ export async function handleCoder(request, env, ctx, deps) {
       })();
       if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(tidy); else await tidy;
       // (And while one of its asyncRewake hooks runs, which may wake it.)
-      if (background.length || Number(s.result.hooksRunning) > 0) await watchBackground(bucket, { uid, email: user.email, id, maxMs: machinePrefs(await getJson(bucket, settingsKey(uid), {})).bgMaxMs }).catch(() => {});
+      // (And when something ended that Coder was not told of yet, such as a helper that finished as the turn ended: live fixes
+      // 1130b. Its row had already left the list, so the chat was on no list, and the every-minute look never told Coder.)
+      if (background.length || Number(s.result.hooksRunning) > 0 || Number(s.result.untold) > 0) await watchBackground(bucket, { uid, email: user.email, id, maxMs: machinePrefs(await getJson(bucket, settingsKey(uid), {})).bgMaxMs }).catch(() => {});
       // WHAT THE OWNER SENT WHILE IT WORKED AND CODER DID NOT READ (Claude Code: "When the turn ends with messages still
       // queued, they go out without another key press, in the order you typed them"): the next message starts now, and the
       // page loads the chat to follow it.
@@ -3133,17 +3172,19 @@ export async function handleCoder(request, env, ctx, deps) {
     // lines from the machine, with no secrets, and its output file's path, as Coder was told it.
     const want = request.method === "GET" ? new URL(request.url).searchParams.get("output") : null;
     if (want !== null) {
-      if (!/^job\d{1,6}$/.test(want)) return json({ error: "no such background command" }, 400);
+      if (!/^(job|h)\d{1,6}$/.test(want)) return json({ error: "no such background command" }, 400);
       let o = null;
       try { const r = await call("/bgout?project=" + id + "&id=" + want, { method: "GET" }); o = r.ok ? await r.json() : null; } catch { o = null; }
       if (!o) return json({ error: "Coder's machine could not be reached" }, 502);
       if (o.ok !== true) return json({ error: String(o.why || "that background command is not running") }, 404);
       const ended = o.ended && typeof o.ended === "object" ? { code: Number.isInteger(o.ended.code) ? o.ended.code : null, why: String(o.ended.why || "") } : null;
-      return json({ ok: true, id: want, file: String(o.file || "").slice(0, 300), lines: (Array.isArray(o.lines) ? o.lines : []).slice(-40).map((l) => String(l).slice(0, 300)), ...(ended ? { ended } : {}) });
+      // (A helper's: its prompt and steps, for the page's transcript; background-helpers-1130.)
+      const tr = /^h\d/.test(want) ? { prompt: String(o.prompt || "").slice(0, 20_000), steps: (Array.isArray(o.steps) ? o.steps : []).slice(-200).map((x) => ({ tool: String((x && x.tool) || "").slice(0, 60), arg: String((x && x.arg) || "").slice(0, 300) })), count: Number(o.count) || 0 } : {};
+      return json({ ok: true, id: want, file: String(o.file || "").slice(0, 300), lines: (Array.isArray(o.lines) ? o.lines : []).slice(-40).map((l) => String(l).slice(0, 300)), ...(ended ? { ended } : {}), ...tr });
     }
     // (A chat whose paused turn waits on a card, with no background command left running, is not asked about: its machine may
     // have stopped, and what ended is told to Coder in the turn the card's answer takes up again. coder-park.mjs.)
-    if (request.method === "GET" && parkedOf(meta) && !bgListOf(meta.background).length) return json({ ok: true, background: [], untold: 0, hooks: 0, running: false, project: meta });
+    if (request.method === "GET" && parkedOf(meta) && !bgListOf(meta.background).length) return json({ ok: true, background: [], finished: finishedListOf(meta.finished), untold: 0, hooks: 0, running: false, project: meta });
     let body = {};
     if (request.method === "POST") { try { body = await request.json(); } catch { body = {}; } }
     // THE OWNER MOVES THE RUNNING COMMAND TO THE BACKGROUND (the page's "Run in background", Claude Code's Ctrl+B).
@@ -3151,10 +3192,17 @@ export async function handleCoder(request, env, ctx, deps) {
       const m = await post("/bgmove", { project: id }).then((r) => r.json()).catch(() => null);
       return m && m.ok === true ? json({ ok: true, moved: true }) : json({ error: (m && m.why) || "Coder's machine could not move it" }, 409);
     }
+    // A WORKFLOW'S AGENT SKIPPED, OR THE RUN STOPPED (the chat's workflow block and the background list). 2026-11-30.
+    if (request.method === "POST" && typeof body.workflow === "string") {
+      if (!/^wf-\d{1,6}$/.test(body.workflow)) return json({ error: "no such workflow" }, 400);
+      if (body.stop !== true && !(Number.isInteger(body.agent) && body.agent > 0 && body.agent <= 1000)) return json({ error: "give agent or stop" }, 400);
+      const w = await post("/wfctl", { project: id, run: body.workflow, ...(body.stop === true ? { stop: true } : { agent: body.agent }) }).then((r) => r.json()).catch(() => null);
+      return w && w.ok === true ? json({ ok: true }) : json({ error: (w && w.why) || "Coder's machine could not be reached" }, 409);
+    }
     let stopped = null;
     if (request.method === "POST") {
       const job = String(body.id || "");
-      if (!/^job\d{1,6}$/.test(job) && !/^(?:agent|wf)-[0-9a-z-]{1,40}$/.test(job)) return json({ error: "no such background command" }, 400);
+      if (!/^(job|h)\d{1,6}$/.test(job)) return json({ error: "no such background command" }, 400);
       stopped = await post("/bgstop", { project: id, id: job }).then((r) => r.json()).catch(() => null);
       if (!stopped || stopped.ok !== true) return json({ error: (stopped && stopped.why) || "Coder's machine could not stop it", project: meta }, 409);
     }
@@ -3164,8 +3212,9 @@ export async function handleCoder(request, env, ctx, deps) {
     const background = bgListOf(st.background);
     const now = await getJson(bucket, metaKey, meta);
     let saved = now;
-    if (JSON.stringify(bgListOf(now.background)) !== JSON.stringify(background)) { saved = { ...now, background }; await saveMeta(bucket, uid, saved); }
-    return json({ ok: true, background, untold: Number(st.untold) || 0, hooks: Number(st.hooks) || 0, running: st.running === true, project: saved, ...(stopped ? { stopped: true } : {}) });
+    const finished = finishedMerge(st.finished, now.finished);
+    if (JSON.stringify(bgListOf(now.background)) !== JSON.stringify(background) || JSON.stringify(finishedListOf(now.finished)) !== JSON.stringify(finished)) { saved = { ...now, background, finished }; await saveMeta(bucket, uid, saved); }
+    return json({ ok: true, background, finished, untold: Number(st.untold) || 0, hooks: Number(st.hooks) || 0, running: st.running === true, project: saved, ...(stopped ? { stopped: true } : {}) });
   }
 
   // PUSH (the page's Push button, owner 2026-11-16): the commits Coder made on its machine go to the chat's branch on GitHub.
@@ -4811,6 +4860,11 @@ async function gloopyPages(g) {
     if (!p) return json({ error: "That page is not there any more." }, 404);
     const address = await pageAddress(env, uid, p.id);
     return address ? json({ ok: true, page: p, url: address }) : json({ error: "Pages cannot be opened yet: Coder's key is not set." }, 503);
+  }
+  // (Each Gloopy page its own link, 2026-11-30: { link: id } answers gofarther.dev/page/<link>, making it the first time.)
+  if (typeof body.link === "string") {
+    const l = await ensureGloopyLink(bucket, uid, body.link);
+    return l ? json({ ok: true, link: pageLinkUrl(env, l), title: (list.find((x) => x.id === body.link) || {}).title || "Page" }) : json({ error: "That page is not there any more." }, 404);
   }
   if (typeof body.remove === "string") {
     if (!(await removePage(bucket, uid, body.remove))) return json({ error: "That page is not there any more." }, 404);

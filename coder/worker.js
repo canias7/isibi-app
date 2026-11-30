@@ -13,6 +13,7 @@ import { handleGit, GIT_PATH } from "./src/coder-git.mjs";
 import { handleModel, MODEL_PATH } from "./src/coder-model-gate.mjs";
 import { handleMcp, MCP_PATH } from "./src/coder-mcp.mjs";
 import { handleEnvApi, ENV_PATH } from "./src/coder-envapi.mjs";
+import { runPageWakes } from "./src/coder-page-wakes.mjs";
 import { runMentionJobs, installationToken, pollAutofix } from "./src/coder-mentions.mjs";
 import { runReviewJobs } from "./src/coder-review.mjs";
 import { runWatchedJobs, runBackgroundJobs, holdDecision, BUSY_PROBE_MS, handleWake, WAKE_PATH } from "./src/coder-watch.mjs";
@@ -93,6 +94,8 @@ export default {
     job(runBackgroundJobs(env, { coder }).catch((e) => console.log("coder background: " + String((e && e.message) || e).slice(0, 200))));
     // GLOOPY'S SCHEDULES (2026-11-09): the runs that are due start now, each as a message for that person's Gloopy.
     job(runGloopySchedules(env, { coder }).catch((e) => console.log("gloopy schedules: " + String((e && e.message) || e).slice(0, 200))));
+    // A WATCHED PAGE'S NOTICES (pages round 2, 2026-11-30): one short turn in each idle watching chat (src/coder-page-wakes.mjs).
+    job(runPageWakes(env, { coder }).catch((e) => console.log("coder page wakes: " + String((e && e.message) || e).slice(0, 200))));
     // CODER'S SCHEDULED PROMPTS (2026-11-23; Claude Code's CronCreate, ScheduleWakeup, RemoteTrigger): the runs due now, within
     // the caps (src/coder-schedules.mjs).
     job(runCoderCrons(env, { coder }).catch((e) => console.log("coder crons: " + String((e && e.message) || e).slice(0, 200))));

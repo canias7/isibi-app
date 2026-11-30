@@ -10,7 +10,7 @@
  *   with the file as its body; GET page-cap/<link>/asset/<id> gives an added file back.
  * Every call is checked here against what the page declares (src/coder-artifact-caps.mjs) and the caller's role.
  */
-import { findLink, rawList, putList, pageLinkUrl, artifactNow, LINK_ID } from "./coder-artifacts.mjs";
+import { findLink, setGloopyPublic, rawList, putList, pageLinkUrl, artifactNow, LINK_ID } from "./coder-artifacts.mjs";
 import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage } from "./coder-artifact-share.mjs";
 import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText, THREAD_ID } from "./coder-artifact-comments.mjs";
 import { publicAddress, pageFileKey } from "./gloopy-pages.mjs";
@@ -35,7 +35,7 @@ export const ASSET_TYPES = /^(image\/(png|jpeg|gif|webp|avif)|video\/(mp4|webm)|
 
 /** Who is calling and what they may do with the page: -> { f, user, role, level, caps } | null (the plain not-there). */
 export async function access(bucket, link, user) {
-  const f = await findLink(bucket, link);
+  const f = await findLink(bucket, link, { gloopy: true });
   if (!f) return null;
   const role = user ? await roleOf(bucket, f.uid, f.page.id, user.id) : "";
   if (!role && f.page.public !== true) return null;
@@ -65,6 +65,8 @@ export async function pageLiveRoute(request, env, bucket, parts, url, deps) {
   if (!a) return err("not_found", NOPE, 404);
   const now = Date.now();
   if (parts[0] === "page-share") return shareRoute(request, env, bucket, a, link);
+  // (Gloopy's pages: the sharing box only; comments and live capabilities are Coder's artifacts'.)
+  if (a.f.ns === "gloopy") return err("not_found", NOPE, 404);
   if (parts[0] === "page-comments") return commentsRoute(request, env, bucket, a, link, deps, now);
   if (parts[0] === "page-cap" && parts[2] === "asset" && parts.length === 4 && request.method === "GET") return assetFile(bucket, a, parts[3]);
   if (parts[0] === "page-cap" && parts.length === 2 && request.method === "POST") return capRoute(request, env, bucket, a, link, url, deps, now);
@@ -78,6 +80,11 @@ async function shareRoute(request, env, bucket, a, link) {
   if (request.method === "GET") return json(await answer());
   if (request.method !== "POST") return err("method", "method", 405);
   let body = {}; try { body = await request.json(); } catch { body = {}; }
+  if (typeof body.public === "boolean" && a.f.ns === "gloopy") {
+    if (!(await setGloopyPublic(bucket, a.f.uid, a.f.page.id, body.public))) return err("not_found", NOPE, 404);
+    a.f.page.public = body.public;
+    return json(await answer());
+  }
   if (typeof body.public === "boolean") {
     const all = await rawList(bucket, a.f.uid);
     const p = all.find((x) => x.id === a.f.page.id);

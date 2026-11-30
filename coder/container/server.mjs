@@ -32,7 +32,7 @@ import { runCoder, connectorTools, connectorCaller, connectorHookCaller, MACHINE
 // (Each chat's plan file, kept here beside its memory: Claude Code's plan mode with a disk; the owner, 2026-11-14.)
 import { planStore, plansDirectoryFor, plansDirWarning } from "./coder-plan-file.mjs";
 import { envCaller } from "./coder-envtools.mjs";
-import { ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs } from "./coder-worktree.mjs";
+import { ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees } from "./coder-worktree.mjs";
 import { memoryLoaded, memorySafe } from "./coder-tools.mjs";
 import { IDLE_PROMPT_MS } from "./coder-fmhooks.mjs";
 import { hooksFrom, hooksFor, hookInput, transcriptLines, hookShell, splitHookOut, asyncHookTexts, sessionEndBudget, sessionEndHookLimit, httpUrlAllowed, runMcpToolHook, stopCapOf } from "./coder-hooks.mjs";
@@ -488,6 +488,8 @@ export function prefsIn(p) {
     autoOff: x.autoOff === true,
     // (Settings: Claude Code's bashEditDiffEnabled, a user setting; a true counts only from here: bashEditDiffOn.)
     ...(x.bashEditDiffEnabled === true ? { bashEditDiffEnabled: true } : {}),
+    // (Settings: "Use the browser by default", Claude Code's Chrome Enabled by default.)
+    ...(x.browserDefault === true ? { browserDefault: true } : {}),
   };
 }
 /**
@@ -613,7 +615,15 @@ export const OWNER_CC_NAMES = { CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "CODER_SUBPROC
   CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "CODER_ADDITIONAL_DIRECTORIES_CODER_MD", CLAUDE_CODE_DISABLE_SUBSTITUTION_RM_PROMPT: "CODER_DISABLE_SUBSTITUTION_RM_PROMPT",
   CLAUDE_CODE_DISABLE_INLINE_SHELL_RM_PROMPT: "CODER_DISABLE_INLINE_SHELL_RM_PROMPT", CLAUDE_CODE_DISABLE_MOUNTED_DRIVE_RM_PROMPT: "CODER_DISABLE_MOUNTED_DRIVE_RM_PROMPT",
   CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT: "CODER_DISABLE_DANGEROUS_RM_TIMEOUT", CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS: "CODER_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS",
-  CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY: "CODER_POWERSHELL_RESPECT_EXECUTION_POLICY", CLAUDE_CODE_BASH_EDIT_DIFF: "CODER_BASH_EDIT_DIFF", CLAUDE_CODE_DISABLE_WORKFLOWS: "CODER_DISABLE_WORKFLOWS" };
+  CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY: "CODER_POWERSHELL_RESPECT_EXECUTION_POLICY", CLAUDE_CODE_BASH_EDIT_DIFF: "CODER_BASH_EDIT_DIFF", CLAUDE_CODE_DISABLE_WORKFLOWS: "CODER_DISABLE_WORKFLOWS",
+  CLAUDE_CODE_LOOP_KEEPALIVE: "CODER_LOOP_KEEPALIVE" };
+/**
+ * THE LOOP'S KEEP-ALIVE CHECK-IN (owner, 2026-11-30; Claude Code's CLAUDE_CODE_LOOP_KEEPALIVE, env-vars.md: "Set to `1` to run
+ * one extra iteration of an interactive self-paced `/loop` when its second or later iteration ends with nothing scheduled";
+ * scheduled-tasks.md: "For one extra iteration about 20 minutes later"): off unless CODER_LOOP_KEEPALIVE (or the Claude Code
+ * name) is on.
+ */
+export const loopKeepaliveOn = (vars) => varOn(vars && vars.CODER_LOOP_KEEPALIVE) || varOn(vars && vars.CLAUDE_CODE_LOOP_KEEPALIVE);
 /** Workflows off: CODER_DISABLE_WORKFLOWS (or Claude Code's CLAUDE_CODE_DISABLE_WORKFLOWS) on, or disableWorkflows: true in the repository's settings. */
 export const workflowsOffFor = (vars, repoSet) => varOn(vars && vars.CODER_DISABLE_WORKFLOWS) || varOn(vars && vars.CLAUDE_CODE_DISABLE_WORKFLOWS) || !!(repoSet && repoSet.workflowsOff);
 /** The plugins on in this chat whose workflows/ folders can be run as <plugin>:<name>: [{ plugin, root }] from body.pluginFiles. */
@@ -775,7 +785,24 @@ export function jobEnded(pid, code, why = "") {
   // A BACKGROUND HOOK: what it said waits for Coder's next step or message (hookNews); only an asyncRewake one that exited 2
   // wakes the chat, as a background command that ended does.
   if (j.hook) { j.hookPending = true; j.told = !(j.hook.rewake && j.end.code === 2); }
+  else finishedAdd(j.project, { id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, monitor: !!j.monitor, ended: j.stopping || /stop|kill/i.test(String(j.end.why)) ? "stopped" : j.end.code === 0 ? "completed" : "failed", endedAt: j.end.at });
 }
+/**
+ * THE CHAT'S FINISHED SHELLS AND MONITORS (live fixes 1130b; the owner's Claude Code screenshot, "Finished 317" with its
+ * completed Shell rows): kept for the Background tasks panel's Finished section after their job rows leave, the newest
+ * FINISHED_MAX per chat (50). Helpers follow Claude Code's own rule instead (helpersOf): a successful one leaves at once, a
+ * failed or stopped one stays 30 seconds.
+ */
+export const FINISHED = new Map();
+export const FINISHED_MAX = 50;
+export function finishedAdd(project, row) {
+  if (!project || !row || !row.id) return;
+  const list = (FINISHED.get(project) || []).filter((x) => x.id !== row.id);
+  list.push(row);
+  FINISHED.set(project, list.slice(-FINISHED_MAX));
+}
+/** Newest first. */
+export const finishedOf = (project) => [...(FINISHED.get(project) || [])].reverse();
 /**
  * THE CHAT'S BACKGROUND HOOKS THAT ENDED (Claude Code's async and asyncRewake hooks): what each said, once, for Coder
  * (`{ event, texts, rewake }`): their additionalContext and systemMessage, or an asyncRewake one's stderr when it exited 2.
@@ -798,7 +825,81 @@ export function hookNews(project) {
 /** The chat's asyncRewake hooks still running (the Worker keeps an idle chat on its list for them). */
 export const rewakeHooksOf = (project) => [...JOBS.values()].filter((j) => j.project === project && j.hook && j.hook.rewake && !j.end).length;
 /** What the page, the Worker and Coder see of the running ones: newest last. */
-export const jobsOf = (project) => [...JOBS.values()].filter((j) => j.project === project && !j.end && !j.stopping && !j.hook).map((j) => ({ id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, deadline: j.deadline }));
+// (A monitor is marked as one, as Claude Code lists a Monitor as `monitor`, not `shell` (changelog: "Changed Stop and SubagentStop
+// hooks to list a Monitor's script as `monitor`"), so the chat's list can name it: background-1130.)
+export const jobsOf = (project) => [...JOBS.values()].filter((j) => j.project === project && !j.end && !j.stopping && !j.hook).map((j) => ({ id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, deadline: j.deadline, ...(j.monitor ? { monitor: true } : {}) }));
+/**
+ * BACKGROUND HELPERS AFTER CODER'S ANSWER (2026-11-30; Claude Code's sub-agents docs: "Background subagents run concurrently
+ * while you continue working", and "A background subagent's results reach Claude as a completion notification in a later
+ * turn"): the helpers and workflows a turn left running (runCoder's deps.helpersAfter), each a row of the chat's background
+ * list under its own key (`h1`, …; their own ids, agent-1 and on, start again each message). Its notification waits here
+ * until a turn takes it (the chat is woken for it as for a command that ended). The list: Claude Code's docs, "When a
+ * subagent finishes successfully, Claude Code removes its row immediately", and "When a subagent fails or you stop it,
+ * Claude Code keeps its row for 30 seconds" (HELPER_KEEP_MS).
+ */
+export const HELPERS = new Map();
+export const HELPER_KEEP_MS = 30_000;
+let helperN = 0;
+export function helpersAdd(project, list, now = Date.now, events = null) {
+  const rows = [];
+  for (const h of Array.isArray(list) ? list : []) {
+    if (!h || !h.b || !h.b.entry || typeof h.note !== "function") continue;
+    const key = "h" + (++helperN);
+    const e = h.b.entry;
+    const row = { key, project, id: String(h.id || ""), kind: h.b.kind === "workflow" ? "workflow" : "agent", desc: String(e.description || e.name || h.id || "").slice(0, 200), at: now(), b: h.b, end: null, note: null, told: false, events: Array.isArray(events) ? events : null };
+    HELPERS.set(key, row);
+    rows.push(row);
+    Promise.resolve(h.b.promise).catch(() => {}).then(() => {
+      let n = null;
+      try { n = h.note(); } catch { n = null; }
+      row.note = n || { id: row.id, kind: row.kind, ok: false, usage: [], text: "<task-notification>\n<task-id>" + row.id + "</task-id>\n<status>failed</status>\n</task-notification>" };
+      const st = /<status>(\w+)<\/status>/.exec(String(row.note.text || ""));
+      row.end = { at: now(), status: st ? st[1] : row.note.ok ? "completed" : "failed" };
+    });
+  }
+  return rows;
+}
+/**
+ * A HELPER'S TRANSCRIPT FOR THE PAGE (the background panel's "View transcript"): the prompt it was given and its steps, each
+ * a tool's name and what it was given (one line), from the steps its turn recorded under its id (taggedEmit's "<id>-").
+ */
+export function helperTranscript(row) {
+  const e = row && row.b && row.b.entry ? row.b.entry : {};
+  const tag = String(row && row.id || "") + "-";
+  // (A background helper's steps are kept on it, not in the chat's events: coder-agents.mjs taggedEmit, live fixes 1130b.)
+  const src = [...(Array.isArray(e.steps) ? e.steps : []), ...(Array.isArray(row && row.events) ? row.events : [])];
+  const steps = src.filter((x) => x && x.type === "bash" && typeof x.id === "string" && x.id.startsWith(tag))
+    .map((x) => ({ tool: String(x.tool || "bash").slice(0, 60), arg: String(x.command || "").replace(/^“[^”]*” · /, "").split("\n")[0].slice(0, 300) }));
+  return { prompt: String(e.prompt || "").slice(0, 20_000), steps: steps.slice(-200), count: steps.length };
+}
+/** How many helpers are still running on this machine (any chat), or in one chat. */
+export const helpersRunning = (project = null) => [...HELPERS.values()].filter((r) => !r.end && (project === null || r.project === project)).length;
+/** The chat's list rows: those running, and those that failed or were stopped, for HELPER_KEEP_MS after. */
+export function helpersOf(project, now = Date.now()) {
+  for (const [k, r] of HELPERS) if (r.end && r.told && (r.end.status === "completed" || now - r.end.at >= HELPER_KEEP_MS)) HELPERS.delete(k);
+  return [...HELPERS.values()].filter((r) => r.project === project && (!r.end || (r.end.status !== "completed" && now - r.end.at < HELPER_KEEP_MS))).map((r) => ({ id: r.key, desc: r.desc, command: "", at: r.at, deadline: 0, helper: r.kind, ...(r.id ? { agentId: r.id } : {}), ...(r.b && r.b.entry && r.b.entry.model ? { model: String(r.b.entry.model).slice(0, 60) } : {}), ...(r.b && r.b.entry && r.b.entry.effort ? { effort: String(r.b.entry.effort).slice(0, 20) } : {}), ...(r.end ? { ended: r.end.status === "killed" ? "stopped" : "failed" } : {}) }));
+}
+/** Those that ended and Coder was not told of yet (rows shaped for wakeIdle's look). */
+export const helperNewsOf = (project) => [...HELPERS.values()].filter((r) => r.project === project && r.end && !r.told).map((r) => ({ id: r.key, end: r.end }));
+/** Their notifications, once (for the turn that tells Coder). */
+export function takeHelperNews(project) {
+  const out = [];
+  for (const r of HELPERS.values()) if (r.project === project && r.end && !r.told && r.note) { r.told = true; out.push(r.note); }
+  return out;
+}
+/** The owner's Stop on one (the page's background list): it is asked to stop, as TaskStop asks it. */
+export function stopHelper(project, key) {
+  const r = HELPERS.get(String(key || ""));
+  if (!r || r.project !== project || r.end) return false;
+  r.b.entry.stopReq = true;
+  // (Claude Code: "A subagent you stopped yourself ... doesn't auto-resume. If Claude sends it a message, the message is
+  // refused and Claude is told the agent was cancelled." coder-agents.mjs send_message. 2026-11-30.)
+  r.b.entry.ownerStopped = true;
+  if (r.b.entry.record) r.b.entry.record.stopReq = true;
+  return true;
+}
+/** The chat's whole background list: its commands and monitors, then its helpers. */
+export const bgRowsOf = (project) => [...jobsOf(project), ...helpersOf(project)];
 /** The ones that ended and Coder was not told of yet (and those still running that look stuck on a typed question: watchStall). */
 export const untoldOf = (project) => [...JOBS.values()].filter((j) => j.project === project && ((j.end && !j.told) || (j.monitor && j.pending && j.pending.length) || (!j.end && j.stall && !j.stallTold)));
 /**
@@ -861,7 +962,7 @@ export function stallNews(project) {
  * every-minute look. Once for each new piece of news; while the server answers otherwise (its job not saved as ended yet),
  * again every WAKE_GAP_MS, WAKE_TRIES times at most. Per chat: { egress, sig, at, tries, busy }.
  */
-export const WAKE_PATH = "/api/coder/wake", WAKE_GAP_MS = 5000, WAKE_TRIES = 12;
+export const WAKE_PATH = "/api/coder/wake", WAKE_GAP_MS = 5000, WAKE_TRIES = 12, WAKE_SAVING_TRIES = 120;
 export const WAKES = new Map();
 /** The chats this machine has started a job for since it started (a chat not in it, with messages, is resumed). */
 export const SEEN_CHATS = new Set();
@@ -876,7 +977,7 @@ export function checksKeep(file) {
 export function noteWake(project, egress) {
   if (!egress || typeof egress.url !== "string" || !/^https?:\/\//.test(egress.url) || typeof egress.pass !== "string" || !egress.pass) return;
   const was = WAKES.get(project);
-  WAKES.set(project, { egress: { url: egress.url, chat: String(egress.chat || ""), turn: String(egress.turn ?? ""), pass: egress.pass }, sig: was ? was.sig : "", at: 0, tries: 0, busy: false });
+  WAKES.set(project, { egress: { url: egress.url, chat: String(egress.chat || ""), turn: String(egress.turn ?? ""), pass: egress.pass }, sig: was ? was.sig : "", at: 0, tries: 0, saving: 0, busy: false });
 }
 /** The every-few-seconds look's wakes (`turnsOf`: the chats' turns here): the requests sent, as promises. */
 export function wakeIdle(fetchFn, { now = Date.now(), turnsOf = turns } = {}) {
@@ -884,13 +985,16 @@ export function wakeIdle(fetchFn, { now = Date.now(), turnsOf = turns } = {}) {
   for (const [project, w] of WAKES) {
     const t = turnsOf.get(project);
     if ((t && t.running) || w.busy || now - w.at < WAKE_GAP_MS) continue;
-    const news = untoldOf(project);
+    const news = [...untoldOf(project), ...helperNewsOf(project)];
     if (!news.length) continue;
     const sig = news.map((j) => j.id + ":" + (j.end ? 1 : 0) + ":" + (j.readAt || 0) + ":" + (Array.isArray(j.pending) ? j.pending.length : 0) + (j.stall ? ":s" : "")).join(",");
     if (sig === w.sig) continue;
     w.busy = true;
     w.at = now;
-    const done = (status) => { w.busy = false; if (status === 200 || ++w.tries >= WAKE_TRIES) { w.sig = sig; w.tries = 0; } };
+    // (A 409 is the Worker still saving the chat's last job ("a job is running"): live test 2026-11-30, a helper that ended
+    // while the chat said "Saving to the branch…" was never told, as the 12 tries ran out during the save. Those are tried
+    // again for up to WAKE_SAVING_TRIES, apart from WAKE_TRIES.)
+    const done = (status) => { w.busy = false; if (status === 409 && ++w.saving < WAKE_SAVING_TRIES) return; if (status === 200 || status === 409 || ++w.tries >= WAKE_TRIES) { w.sig = sig; w.tries = 0; w.saving = 0; } };
     sent.push(Promise.resolve()
       .then(() => fetchFn(new URL(WAKE_PATH, w.egress.url).toString(), { method: "POST", headers: { "content-type": "application/json", "x-coder-chat": w.egress.chat, "x-coder-turn": w.egress.turn, "x-coder-egress": w.egress.pass }, body: "{}", signal: AbortSignal.timeout(20_000) }))
       .then((r) => done(r && r.status), () => done(0)));
@@ -1107,7 +1211,7 @@ export const REPO_ENV_OFF = /^(PATH|HOME|SHELL|USER|LOGNAME|TMPDIR|TMP|TEMP|CDPA
  * the launch environment "takes precedence instead: Claude Code ignores an `env` value from any settings file for a variable
  * the launch environment already sets"): withRepoOwn.
  */
-export const REPO_OWN_ENV = { BASH_DEFAULT_TIMEOUT_MS: "BASH_DEFAULT_TIMEOUT_MS", BASH_MAX_TIMEOUT_MS: "BASH_MAX_TIMEOUT_MS", BASH_MAX_OUTPUT_LENGTH: "BASH_MAX_OUTPUT_LENGTH", CLAUDE_CODE_USE_POWERSHELL_TOOL: "CODER_USE_POWERSHELL_TOOL", CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "CODER_DISABLE_BACKGROUND_TASKS", CLAUDE_CODE_TOOL_MEMORY_LIMIT: "CODER_TOOL_MEMORY_LIMIT", CLAUDE_ENV_FILE: "CODER_ENV_FILE", CLAUDE_CODE_SHELL: "CODER_SHELL",
+export const REPO_OWN_ENV = { BASH_DEFAULT_TIMEOUT_MS: "BASH_DEFAULT_TIMEOUT_MS", BASH_MAX_TIMEOUT_MS: "BASH_MAX_TIMEOUT_MS", BASH_MAX_OUTPUT_LENGTH: "BASH_MAX_OUTPUT_LENGTH", CLAUDE_CODE_USE_POWERSHELL_TOOL: "CODER_USE_POWERSHELL_TOOL", CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR", CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "CODER_DISABLE_BACKGROUND_TASKS", CLAUDE_AUTO_BACKGROUND_TASKS: "CODER_AUTO_BACKGROUND_TASKS", CLAUDE_CODE_TOOL_MEMORY_LIMIT: "CODER_TOOL_MEMORY_LIMIT", CLAUDE_ENV_FILE: "CODER_ENV_FILE", CLAUDE_CODE_SHELL: "CODER_SHELL",
   // (Bash docs pass 9: four more that Claude Code 2.1.322 lets a project's settings set, none of them on its list of names
   // project settings can't set.)
   CLAUDE_CODE_SHELL_PREFIX: "CODER_SHELL_PREFIX", CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE: "CODER_TOOL_MEMORY_CGROUP_EXCLUDE", CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP: "CODER_DISABLE_BG_SHELL_PRESSURE_REAP", CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS: "CODER_SESSIONEND_HOOKS_TIMEOUT_MS",
@@ -1243,6 +1347,7 @@ export function ownMidJob(t, ownerRaw, own, prefs) {
   if (t.tmo && typeof t.tmo === "object") Object.assign(t.tmo, bashTimeouts(raw, prefs)); else t.tmo = bashTimeouts(raw, prefs);
   if (t.outLimits && typeof t.outLimits === "object") Object.assign(t.outLimits, bashOutputLimits(raw)); else t.outLimits = bashOutputLimits(raw);
   t.noBg = varOn(raw.CODER_DISABLE_BACKGROUND_TASKS);
+  t.autoBg = varOn(raw.CODER_AUTO_BACKGROUND_TASKS);
   t.noReap = varOn(raw.CODER_DISABLE_BG_SHELL_PRESSURE_REAP);
   t.shellPrefix = shellPrefixOf(raw.CODER_SHELL_PREFIX);
   const sl = { max: raw.CODER_MAX_WEB_SEARCHES_PER_SESSION, refills: raw.CODER_WEB_SEARCH_REFILLS_PER_HOUR };
@@ -1683,7 +1788,7 @@ export function execIn(dir, command, timeoutS = 120, opts = {}) {
   if (PAUSED && !(opts && opts.uid === null)) return PAUSED.done.then(() => execIn(dir, command, timeoutS, opts));
   return execNow(dir, command, timeoutS, opts);
 }
-function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, kill = false, bgDir = BG_DIR, extraEnv = null, home = null, room = false, box = null, outMax = RAW_OUTPUT_MAX, start = null, follow = false, spillDir = null, spillAt = SPILL_AT, keep = READ_BACK_KEEP, stopAtTimeout = false, onStart = null, prefix = "", onMove = null, onProgress = null, outputKill = OUTPUT_KILL, memCg = "", shellPrefix = "", quietMs = 0, shell = "bash" , merge = false, taskMark = ""} = {}) {
+function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, kill = false, bgDir = BG_DIR, extraEnv = null, home = null, room = false, box = null, outMax = RAW_OUTPUT_MAX, start = null, follow = false, spillDir = null, spillAt = SPILL_AT, keep = READ_BACK_KEEP, stopAtTimeout = false, onStart = null, prefix = "", onMove = null, onProgress = null, outputKill = OUTPUT_KILL, memCg = "", shellPrefix = "", quietMs = 0, shell = "bash" , merge = false, taskMark = "", moveAfterS = 0} = {}) {
   // (`shell`: the owner's CODER_SHELL for the AI's commands, shellOf; bash otherwise.)
   const sh = typeof shell === "string" && (/^(bash|\/(usr\/(local\/)?)?bin\/(bash|zsh))$/.test(shell) || (/^\/[^\s'"`$;&|<>\\]*\/(bash|zsh)[^/\s'"`$;&|<>\\]*$/.test(shell))) ? shell : "bash";
   return new Promise((done) => {
@@ -1849,10 +1954,13 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
       } catch { /* the log could not be made: the note still says it runs */ }
       // (What it printed so far, as Claude Code shows it: its last 2,000 bytes, from a line start; movedSoFar.)
       const so = movedSoFar(lastBytes, bytes, log);
-      answer({ code: -1, background: true, pid: p.pid, log, timedOut: !byUser, ...(byUser === "turn" ? { byTurnEnd: true } : byUser ? { byUser: true } : {}), output: so, size: bytes, ...(box && uid !== null ? { inBox: true } : {}) });
+      answer({ code: -1, background: true, pid: p.pid, log, timedOut: !byUser, ...(byUser === "early" ? { movedAfterS: moveAfterS } : byUser === "turn" ? { byTurnEnd: true } : byUser ? { byUser: true } : {}), output: so, size: bytes, ...(box && uid !== null ? { inBox: true } : {}) });
       return true;
     };
+    // (A background helper's command, moved after 3 minutes, before its timeout: coder-agent.mjs moveEarlyS.)
+    const moveEarly = !kill && !stopAtTimeout && Number(moveAfterS) > 0 && Number(moveAfterS) < timeoutS;
     const t = setTimeout(async () => {
+      if (moveEarly) { await toBackground("early"); return; }
       timedOut = true;
       if (kill || stopAtTimeout) {
         // (2026-11-19: what it started in a session of its own, under setsid or as a daemon, is ended too by its mark, and if
@@ -1874,7 +1982,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
         return;
       }
       await toBackground(false);
-    }, Math.max(1, timeoutS) * 1000);
+    }, (moveEarly ? Number(moveAfterS) : Math.max(1, timeoutS)) * 1000);
     // The owner may move it now (only a command that would move at its timeout: never a tool's, never a sleep).
     if (!kill && !stopAtTimeout && typeof onMove === "function") { try { onMove((how) => { if (answered || moving) return false; clearTimeout(t); toBackground(how === "turn" ? "turn" : true); return true; }); } catch { /* none */ } }
     p.on("error", (e) => { clearTimeout(t); answer({ code: -1, output: "could not start the command: " + e.message, timedOut: false }); });
@@ -2981,7 +3089,7 @@ export async function pushRepo({ dir, repo, branch, token, headers = [], message
  * worktree git lists under .claude/worktrees/ of that repository, and its branch. The sandbox is not changed.
  * op "add": { main, name } → { ok, path, branch } | { ok: false, why }. op "remove": { main, path, branch } → { ok } | { ok: false, why }.
  */
-export async function worktreeNow({ op, main, name, path, branch, dirs, baseRef = "", cfg = null, defaultBranch = "", gitRoot = GIT_ROOT, root = PROJECT_ROOT, owner = DEV, quiet = quietly }) {
+export async function worktreeNow({ op, main, name, path, branch, dirs, days = 30, baseRef = "", cfg = null, defaultBranch = "", gitRoot = GIT_ROOT, root = PROJECT_ROOT, owner = DEV, quiet = quietly }) {
   const no = (why) => ({ ok: false, why });
   const top = (Array.isArray(dirs) ? dirs : []).find((d) => typeof main === "string" && resolve(main) === d);
   if (!top) return no("that folder is not one of this chat's repositories");
@@ -3046,6 +3154,28 @@ export async function worktreeNow({ op, main, name, path, branch, dirs, baseRef 
         if (owner) await lchown(dst, owner.uid, owner.gid).catch(() => {});
       }
       return { ok: true, path: target, branch: br };
+    }
+    if (op === "sweep") {
+      // (THE STALE HELPER-WORKTREE SWEEP at a job's start, Claude Code's cleanupPeriodDays sweep: coder-worktree.mjs.)
+      const age = async (w) => {
+        const a = await stat(w).then((x) => x.mtimeMs, () => NaN);
+        const admin = String(await readFile(join(w, ".git"), "utf8").catch(() => "")).replace(/^gitdir:\s*/, "").trim();
+        const b = admin ? await stat(admin).then((x) => x.mtimeMs, () => NaN) : NaN;
+        return Number.isFinite(b) ? Math.max(Number.isFinite(a) ? a : 0, b) : a;
+      };
+      const git = async (args, { workTree = "" } = {}) => {
+        if (!workTree) return gitIn(top, args, o);
+        const admin = String(await readFile(join(workTree, ".git"), "utf8").catch(() => "")).replace(/^gitdir:\s*/, "").trim();
+        if (!admin.startsWith(o.gitDir + "/worktrees/")) return { code: 1, stdout: "" };
+        return gitIn(top, args, { ...o, gitDir: admin, workTree });
+      };
+      const remove = async (w, br) => {
+        if (!resolve(w).startsWith(base + "/")) return false;
+        if ((await gitIn(top, ["worktree", "remove", "--force", w], o)).code !== 0) return false;
+        if (br && /^[A-Za-z0-9._/-]{1,200}$/.test(br)) await gitIn(top, ["branch", "-D", br], o);
+        return true;
+      };
+      return { ok: true, removed: await sweepStaleWorktrees({ main: top, git, age, remove, days }) };
     }
     if (op === "remove") {
       const p = resolve(String(path || ""));
@@ -4745,6 +4875,9 @@ export function busyState(map, now = Date.now(), jobs = JOBS) {
     if (!j.end) { background++; backgroundMs = Math.max(backgroundMs, now - (Number(j.at) || now)); }
     else if (!j.told) { untold++; untoldMs = Math.max(untoldMs, now - (Number(j.end.at) || now)); }
   }
+  // (Helpers a turn left running, and those Coder is not told of yet: background-helpers-1130.)
+  // (Their times count too, so one that ended and was never told stops holding the machine after TELL_WAIT_MS. 1130b.)
+  for (const r of HELPERS.values()) { if (!r.end) { background++; backgroundMs = Math.max(backgroundMs, now - (Number(r.at) || now)); } else if (!r.told) { untold++; untoldMs = Math.max(untoldMs, now - (Number(r.end.at) || now)); } }
   return { busy: working + unsaved + background + untold > 0, working, unsaved, workingMs: Math.max(0, workingMs), unsavedMs: Math.max(0, unsavedMs), background, untold, backgroundMs: Math.max(0, backgroundMs), untoldMs: Math.max(0, untoldMs), bgMaxMs: PREFS.bgMaxMs };
 }
 
@@ -5233,14 +5366,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     if (body.resume !== undefined && !takeUp) return [400, { error: "bad resume" }];
     // A TURN THAT ONLY TELLS CODER A BACKGROUND COMMAND ENDED (Coder's Worker starts it, like Claude Code, which "re-invokes
     // you when it exits"): not started when there is nothing to tell (another turn told it already).
-    if (body.wake === true) { checkJobs(); if (!untoldOf(project).length) return [409, { error: "nothing to tell" }]; }
+    if (body.wake === true) { checkJobs(); if (!untoldOf(project).length && !helperNewsOf(project).length) return [409, { error: "nothing to tell" }]; }
     pending.delete(project);
     // The owner's message hands the browser back to Gloopy.
     if (body.agent === "gloopy") ownerControl = null;
     // MARKED RUNNING FIRST, so two requests at once cannot both start.
     // (`mode`: the chat's permission mode, which the owner may change while it runs, /mode; `answers`: the owner's answers
     // to its cards, /answer; `asking`: the card a step waits on.)
-    const t = { running: true, stop: false, events: [], result: null, fg: new Set(), started: Date.now(), resume: null, queue: [], mode: normMode(body.mode), answers: new Map(), asking: "", writes: { check: null }, agentStop: { fn: null }, start };
+    const t = { running: true, stop: false, events: [], result: null, fg: new Set(), started: Date.now(), resume: null, queue: [], mode: normMode(body.mode), answers: new Map(), asking: "", writes: { check: null }, start };
     t.fgMarks = new Set();
     // THE TURN'S STEP TIMES (2026-11-15: where a message's seconds go), handed to the Worker with the result: `timing`.
     t.timing = { got: t.started };
@@ -6079,6 +6212,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         send: timedSend(t.timing, via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars))),
         // THE ANSWER'S WORDS SO FAR (2026-11-29, streamed), for the page only, as the running command's last lines: never saved.
         draft: (text) => { t.drafting = text ? { at: Date.now(), text: String(text).slice(-200_000) } : null; },
+        // (The turn's running workflows, for the chat block's Skip and the background list's Stop: /wfctl. 2026-11-30.)
+        wfLive: (t.wfLive = t.wfLive instanceof Map ? t.wfLive : new Map()),
         // (And the chat's mcp_tool hooks call its connectors' tools the same way: connectorHookCaller. Fix round 4, CL4.)
         ...(mcpCall ? { mcp: mcpCall, mcpHook: connectorHookCaller(via) } : {}),
         // CLAUDE CODE'S ENVIRONMENT TOOLS (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one"):
@@ -6086,7 +6221,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         ...(via ? { envApi: envCaller(via) } : {}),
         // PUSH NOW (push_branch, pull_request: pushMidTurn), never for a read-only chat (its work stays here).
         // WORKTREES BY ROOT (enter_worktree, exit_worktree, an agent's isolation: worktreeNow), in the chat's own repositories.
-        worktree: (a) => worktreeNow({ ...a, cfg: (t.repoSet && t.repoSet.worktree) || null, defaultBranch: String(body.base || ""), dirs: [dir, ...extras.map((x) => x.dir)], gitRoot, root }),
+        worktree: async (a) => {
+          const w = { cfg: (t.repoSet && t.repoSet.worktree) || null, defaultBranch: String(body.base || ""), dirs: [dir, ...extras.map((x) => x.dir)], gitRoot, root };
+          // (The sweep: each of the chat's repositories in turn.)
+          if (a && a.op === "sweep") { const removed = []; for (const d of w.dirs) { const r = await worktreeNow({ ...a, ...w, main: d }); if (r && Array.isArray(r.removed)) removed.push(...r.removed); } return { ok: true, removed }; }
+          return worktreeNow({ ...a, ...w });
+        },
         ...(body.readOnly === true ? {} : { pushNow: (message) => pushMidTurn({ body, project, root, gitRoot, gitVia, remote, message }), dirtyNow: () => treeDirty([dir, ...extras.map((x) => x.dir)], gitRoot, root), pushAtEnd: process.env.CODER_PUSH_IN_TURN === "1" }),
         // (The admin sandbox could not start on a machine made for one: no command runs. Fix 7.)
         boxDown: t.boxDown || "",
@@ -6180,7 +6320,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             return t.lspStarting;
           },
         },
-        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, toolCwd = "", addRoot = "" }) => {
+        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, moveAfterS = 0, toolCwd = "", addRoot = "" }) => {
           // (A worktree a WorktreeCreate hook made, entered now: one of the job's working folders from here on.)
           if (typeof addRoot === "string" && addRoot.startsWith("/")) { const rp = await realpath(addRoot).catch(() => addRoot); if (!workRoots.includes(rp)) workRoots.push(rp); }
           // NOT WITHOUT THE ADMIN SANDBOX (fix 7): a command, the AI's or the owner's `!`, is not started; Coder's own helpers
@@ -6278,7 +6418,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           }
           // (A file tool is told the owner's additional working folders, CODER_WORK_DIRS, which it treats as the project: Claude
           // Code's additionalDirectories, round 3, 2026-11-14.)
-          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? t.psPrefix : t.prefix, ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: bgDir + ":" + outDir + ":" + AGENT_OUTPUT_DIR, ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(":") } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(typeof toolCwd === "string" && toolCwd.startsWith(dir + "/") ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome) });
+          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? t.psPrefix : t.prefix, ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: bgDir + ":" + outDir + ":" + AGENT_OUTPUT_DIR, ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(":") } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(typeof toolCwd === "string" && toolCwd.startsWith(dir + "/") ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome) });
           // (Its output file is kept past either size, BASH_MAX_OUTPUT_LENGTH's too: Claude Code 2.1.325 saves such an output
           // whole, never cut, and a long one's preview ends with the file's last lines, read back here: bashResultText.)
           if (!tool && r && !r.background && typeof r.file === "string" && r.file && Number(r.size) > t.outLimits.readBack) Object.assign(r, await outputEnd(r.file, bashEndBytes(t.outLimits.readBack)));
@@ -6349,6 +6489,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         root: home0,
         here: () => t.cwd,
         stopped: () => t.stop,
+        // (Background helpers still running when Coder answers: the machine keeps them, and the turn ends. helpersAdd.)
+        ...(gloopy ? {} : { helpersAfter: (list) => helpersAdd(project, list, Date.now, t.events) }),
         // (When the owner pressed Stop: a call of the round whose result came before then keeps it, as Claude Code keeps it. Round 5.)
         stoppedAt: () => t.stopAt || 0,
         // (THE AUTO MODE CHECK'S DENIAL THAT ENDS THE TURN, round 6: every command of this job still running in the foreground goes
@@ -6506,8 +6648,6 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // Gloopy's browser, through this service (its own user); the sign-in's filling is never the AI's.
         ...(files ? { files } : {}),
         ...(gloopy ? { writes: t.writes } : {}),
-        // (A helper stopped from the page's background list: coder-agent.mjs sets the function. 2026-11-30.)
-        agentStop: t.agentStop,
         // THE OWNER'S VAULT (owner, 2026-11-12: "yes do 1 and 2"): a login's nickname or hints changed when they ask.
         ...(gloopy && eg && typeof eg.url === "string" && /^https?:\/\//.test(eg.url) ? { vault: { edit: vaultEdit, contact: (x) => vaultSay({ contact: x }), card: (x) => vaultSay({ cardEdit: x }) } } : {}),
         // The order Gloopy is paying for (the order card, the receipt line).
@@ -6543,7 +6683,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         t.answerDone = true;
         return { status: "error", messages, crashed: true, summary: why };
       };
-      picsIn(Array.isArray(body.messages) ? body.messages : [], picsTo).then((msgsIn) => runCoder(turnDeps, { notices, lost, stalls, ...(takeUp ? { takeUp: { ...takeUp, ...(envNote ? { note: envNote } : {}) } } : {}), timeouts: t.tmo, outLimits: t.outLimits, cmdShell: t.shell, compactVars: compactVarsFor(rawVars), noBg: t.noBg, diskWarnGib: warnGibFrom(body.setup && body.setup.vars, "DISK", PREFS.diskWarnGib), memWarnGib: warnGibFrom(body.setup && body.setup.vars, "MEMORY", PREFS.memWarnGib), searchLimits: t.searchLimits, hooks: turnHooks, autoMode: autoModeIn(body.autoMode), denyInstead: PREFS.denyInstead === true, tasksOff: varOff(rawVars.CODER_ENABLE_TASKS) || !taskToolsAvailable({ cloud: true, optIn: varOn(rawVars.CLAUDE_CODE_ENABLE_TODO_TOOLS) }), refreshTools: !gloopy && varOn(rawVars.CODER_ENABLE_REFRESH_MCP_TOOLS), mcpHeadersHelper: !gloopy && typeof rawVars.CODER_MCP_HEADERS_HELPER === "string" ? rawVars.CODER_MCP_HEADERS_HELPER : "", mentionsOff: varOn(rawVars.CODER_DISABLE_FILE_MENTIONS), stopCap: stopCapOf(rawVars.CODER_STOP_HOOK_BLOCK_CAP), box: !!t.box, autoOff: PREFS.autoOff === true || repoSet.autoOff, suggest: !gloopy && PREFS.suggestOff !== true && process.env.CODER_ENABLE_PROMPT_SUGGESTION !== "false", fileEdits: repoSet.defaultMode === "acceptEdits", startMode: repoSet.defaultMode, resumed, lastAt: Number(body.lastAt) || 0, hostLists: hostListsFor(nn.mode), rmChecksOff: { subst: varOn(rawVars.CODER_DISABLE_SUBSTITUTION_RM_PROMPT), inline: varOn(rawVars.CODER_DISABLE_INLINE_SHELL_RM_PROMPT), mounted: varOn(rawVars.CODER_DISABLE_MOUNTED_DRIVE_RM_PROMPT), timeout: varOn(rawVars.CODER_DISABLE_DANGEROUS_RM_TIMEOUT) }, powershell: psOn ? { bypass: !varOn(rawVars.CODER_POWERSHELL_RESPECT_EXECUTION_POLICY), defaultShell: String(rawVars.CODER_DEFAULT_SHELL || "").trim().toLowerCase() === "powershell", parseMs: Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS) > 0 ? Math.min(Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS), 60000) : 0 } : null, planExit: body.prePlanMode === "acceptEdits" ? "acceptEdits" : "auto", respondToBash: !varOff(rawVars.CODER_RESPOND_TO_BASH_COMMANDS), promptNotify: !varOn(rawVars.CODER_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS), readBlock: varOn(rawVars.CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES) || repoSet.blockReads, writeBlock: varOn(rawVars.CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES) || repoSet.blockWrites, connectors: mcpCall ? connectors : [], connectorNotes: mcpCall && Array.isArray(body.connectorNotes) ? body.connectorNotes.slice(0, 10) : [], connectorsWaiting: Array.isArray(body.connectorsWaiting) ? body.connectorsWaiting.map(String).slice(0, 20) : [], connectorsFailed: Array.isArray(body.connectorsFailed) ? body.connectorsFailed.slice(0, 20) : [], connectorsGone: body.connectorsGone && typeof body.connectorsGone === "object" && !Array.isArray(body.connectorsGone) ? body.connectorsGone : null, checker, checkerInPlan: !varOff(rawVars.CODER_USE_AUTO_MODE_DURING_PLAN), checkWhere: { key: project, repo: String(body.repo || ""), branch: String(body.branch || (body.repo ? "coder/" + project : "")) }, emailMark: typeof body.emailMark === "string" && /^\d{1,3}:[0-9a-f]{64}(?:,\d{1,3}:[0-9a-f]{64})?$/.test(body.emailMark) ? body.emailMark : "", editDiff: bashEditDiffOn({ vars: rawVars, prefs: PREFS, repoOff: repoSet.editDiffOff, mode: t.mode }), checkpoints: checkpointsOn(rawVars), searchTools: body.searchTools === true, cleared: !gloopy && body.cleared === true, hookFacts: !gloopy && body.hookFacts && typeof body.hookFacts === "object" ? body.hookFacts : null, schedule: !gloopy && body.schedule && typeof body.schedule === "object" ? body.schedule : null, goal: !gloopy && body.goal && typeof body.goal.condition === "string" ? { condition: body.goal.condition.slice(0, 4000) } : null, mode: t.mode, rules: withRepoRules(body.rules, repoSet), sessionRules: body.sessionRules && typeof body.sessionRules === "object" ? body.sessionRules : null, language: gloopy ? "" : repoSet.language, cleanupDays: gloopy ? 0 : Number(repoSet.cleanupDays) || 0, customTitle: !gloopy && typeof body.customTitle === "string" ? body.customTitle.slice(0, 200) : "", shell: typeof body.shell === "string" ? body.shell.slice(0, 100_000) : "", messages: msgsIn, text: (envNote && String(body.text || "").trim() ? envNote : "") + String(body.text || ""), ...(body.compact && typeof body.compact === "object" ? { compact: { focus: String(body.compact.focus || "").slice(0, 300) } } : {}), shown: typeof body.shown === "string" ? body.shown : envNote ? String(body.text || "") : undefined, images: Array.isArray(body.images) ? body.images.slice(0, 4) : [], context, github: body.github === true, readOnly: { main: body.readOnly === true, extra: extras.filter((x) => x.readOnly).map((x) => x.repo.toLowerCase()) }, base: String(body.base || ""), setupScript: script, setupFailed, lastJob: lastJobOf(body), replyTo: body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null, ...effortFor(body, repoSet, env, t) , skills: gloopy || body.github === true ? [] : (() => { try { return withPageSkills(withMcpSkills(withOwnerSkills(readSkills(dir), body.ownerSkills), body.connectorSkills)); } catch { return []; } })(), pluginAgents: gloopy || body.github === true ? [] : pluginAgentsFrom(body.pluginAgents), repoTrusted: !!(body.rules && body.rules.trust === true), skillShellOff: repoSet.skillShellOff === true, worktreeSet: repoSet.worktree || null, workflowsOff: workflowsOffFor(rawVars, repoSet), workflowSize: repoSet.workflowSize || "", mainAgent: gloopy || body.github === true ? "" : repoSet.agent || "", pluginWorkflows: gloopy || body.github === true ? [] : pluginWorkflowRoots(body.pluginFiles), pluginFs: { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) }, ...(!gloopy && body.github !== true && Array.isArray(body.attached) ? { attached: body.attached.filter((x) => x && typeof x.id === "string").slice(0, 20), attachedLeft: Math.max(0, Math.min(1000, Number(body.attachedLeft) || 0)) } : {}), ...gloopyOpts }))
+      picsIn(Array.isArray(body.messages) ? body.messages : [], picsTo).then((msgsIn) => runCoder(turnDeps, { notices, helperNotes: takeHelperNews(project), lost, stalls, ...(takeUp ? { takeUp: { ...takeUp, ...(envNote ? { note: envNote } : {}) } } : {}), timeouts: t.tmo, outLimits: t.outLimits, cmdShell: t.shell, compactVars: compactVarsFor(rawVars), autoBg: t.autoBg === true, noBg: t.noBg, diskWarnGib: warnGibFrom(body.setup && body.setup.vars, "DISK", PREFS.diskWarnGib), memWarnGib: warnGibFrom(body.setup && body.setup.vars, "MEMORY", PREFS.memWarnGib), searchLimits: t.searchLimits, hooks: turnHooks, autoMode: autoModeIn(body.autoMode), denyInstead: PREFS.denyInstead === true, browserDefault: !gloopy && PREFS.browserDefault === true, tasksOff: varOff(rawVars.CODER_ENABLE_TASKS) || !taskToolsAvailable({ cloud: true, optIn: varOn(rawVars.CLAUDE_CODE_ENABLE_TODO_TOOLS) }), refreshTools: !gloopy && varOn(rawVars.CODER_ENABLE_REFRESH_MCP_TOOLS), mcpHeadersHelper: !gloopy && typeof rawVars.CODER_MCP_HEADERS_HELPER === "string" ? rawVars.CODER_MCP_HEADERS_HELPER : "", mentionsOff: varOn(rawVars.CODER_DISABLE_FILE_MENTIONS), stopCap: stopCapOf(rawVars.CODER_STOP_HOOK_BLOCK_CAP), box: !!t.box, autoOff: PREFS.autoOff === true || repoSet.autoOff, suggest: !gloopy && PREFS.suggestOff !== true && process.env.CODER_ENABLE_PROMPT_SUGGESTION !== "false", fileEdits: repoSet.defaultMode === "acceptEdits", startMode: repoSet.defaultMode, resumed, lastAt: Number(body.lastAt) || 0, hostLists: hostListsFor(nn.mode), rmChecksOff: { subst: varOn(rawVars.CODER_DISABLE_SUBSTITUTION_RM_PROMPT), inline: varOn(rawVars.CODER_DISABLE_INLINE_SHELL_RM_PROMPT), mounted: varOn(rawVars.CODER_DISABLE_MOUNTED_DRIVE_RM_PROMPT), timeout: varOn(rawVars.CODER_DISABLE_DANGEROUS_RM_TIMEOUT) }, powershell: psOn ? { bypass: !varOn(rawVars.CODER_POWERSHELL_RESPECT_EXECUTION_POLICY), defaultShell: String(rawVars.CODER_DEFAULT_SHELL || "").trim().toLowerCase() === "powershell", parseMs: Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS) > 0 ? Math.min(Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS), 60000) : 0 } : null, planExit: body.prePlanMode === "acceptEdits" ? "acceptEdits" : "auto", respondToBash: !varOff(rawVars.CODER_RESPOND_TO_BASH_COMMANDS), promptNotify: !varOn(rawVars.CODER_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS), readBlock: varOn(rawVars.CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES) || repoSet.blockReads, writeBlock: varOn(rawVars.CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES) || repoSet.blockWrites, connectors: mcpCall ? connectors : [], connectorNotes: mcpCall && Array.isArray(body.connectorNotes) ? body.connectorNotes.slice(0, 10) : [], connectorsWaiting: Array.isArray(body.connectorsWaiting) ? body.connectorsWaiting.map(String).slice(0, 20) : [], connectorsFailed: Array.isArray(body.connectorsFailed) ? body.connectorsFailed.slice(0, 20) : [], connectorsGone: body.connectorsGone && typeof body.connectorsGone === "object" && !Array.isArray(body.connectorsGone) ? body.connectorsGone : null, checker, checkerInPlan: !varOff(rawVars.CODER_USE_AUTO_MODE_DURING_PLAN), checkWhere: { key: project, repo: String(body.repo || ""), branch: String(body.branch || (body.repo ? "coder/" + project : "")) }, emailMark: typeof body.emailMark === "string" && /^\d{1,3}:[0-9a-f]{64}(?:,\d{1,3}:[0-9a-f]{64})?$/.test(body.emailMark) ? body.emailMark : "", editDiff: bashEditDiffOn({ vars: rawVars, prefs: PREFS, repoOff: repoSet.editDiffOff, mode: t.mode }), checkpoints: checkpointsOn(rawVars), searchTools: body.searchTools === true, cleared: !gloopy && body.cleared === true, hookFacts: !gloopy && body.hookFacts && typeof body.hookFacts === "object" ? body.hookFacts : null, schedule: !gloopy && body.schedule && typeof body.schedule === "object" ? { ...body.schedule, keepalive: loopKeepaliveOn(rawVars) } : null, noRepo: !gloopy && !body.repo && body.noRepo === true, goal: !gloopy && body.goal && typeof body.goal.condition === "string" ? { condition: body.goal.condition.slice(0, 4000) } : null, mode: t.mode, rules: withRepoRules(body.rules, repoSet), sessionRules: body.sessionRules && typeof body.sessionRules === "object" ? body.sessionRules : null, language: gloopy ? "" : repoSet.language, cleanupDays: gloopy ? 0 : Number(repoSet.cleanupDays) || 0, customTitle: !gloopy && typeof body.customTitle === "string" ? body.customTitle.slice(0, 200) : "", shell: typeof body.shell === "string" ? body.shell.slice(0, 100_000) : "", messages: msgsIn, text: (envNote && String(body.text || "").trim() ? envNote : "") + String(body.text || ""), ...(body.compact && typeof body.compact === "object" ? { compact: { focus: String(body.compact.focus || "").slice(0, 300) } } : {}), shown: typeof body.shown === "string" ? body.shown : envNote ? String(body.text || "") : undefined, images: Array.isArray(body.images) ? body.images.slice(0, 4) : [], context, github: body.github === true, readOnly: { main: body.readOnly === true, extra: extras.filter((x) => x.readOnly).map((x) => x.repo.toLowerCase()) }, base: String(body.base || ""), setupScript: script, setupFailed, lastJob: lastJobOf(body), replyTo: body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null, ...effortFor(body, repoSet, env, t) , skills: gloopy || body.github === true ? [] : (() => { try { return withPageSkills(withMcpSkills(withOwnerSkills(readSkills(dir), body.ownerSkills), body.connectorSkills)); } catch { return []; } })(), pluginAgents: gloopy || body.github === true ? [] : pluginAgentsFrom(body.pluginAgents), repoTrusted: !!(body.rules && body.rules.trust === true), skillShellOff: repoSet.skillShellOff === true, worktreeSet: repoSet.worktree || null, workflowsOff: workflowsOffFor(rawVars, repoSet), workflowSize: repoSet.workflowSize || "", mainAgent: gloopy || body.github === true ? "" : repoSet.agent || "", pluginWorkflows: gloopy || body.github === true ? [] : pluginWorkflowRoots(body.pluginFiles), pluginFs: { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) }, ...(!gloopy && body.github !== true && Array.isArray(body.attached) ? { attached: body.attached.filter((x) => x && typeof x.id === "string").slice(0, 20), attachedLeft: Math.max(0, Math.min(1000, Number(body.attachedLeft) || 0)) } : {}), ...gloopyOpts }))
         // (Its job is over: a connector's question still waiting closes, coder-elicit.mjs.)
         .finally(() => { t.over = true; })
         // The last steps are sent BEFORE the end is handed out, so the Worker never saves the job while some are on their way.
@@ -6556,7 +6696,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // they go on after the answer, until they end, are stopped, or reach their time limit), and only their logs stay.
           // The end is handed out only after (the Worker saves the job then, and root's /push needs nothing of the AI's running).
           try {
-            try { const go = await quietly(); if (go) go(); } catch (e) { console.log("coder: the turn's end: " + String((e && e.message) || e).slice(0, 200)); killUser(); }
+            // (Helpers still running after the answer: everything of the AI's is only paused, nothing ended, as mid-turn.)
+            try { const go = await quietly(helpersRunning() ? { midTurn: true } : {}); if (go) go(); } catch (e) { console.log("coder: the turn's end: " + String((e && e.message) || e).slice(0, 200)); killUser(); }
             await tidyBg(bgDir, project).catch(() => {});
             // NOTHING TO COMMIT (2026-11-16): one look at the work tree once nothing of the AI's runs, so the Worker skips the
             // commit step (and GitHub's token) for a turn that changed no file. Unsure is "dirty": the save runs as before.
@@ -6568,7 +6709,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             const copy = t.copyWanted ? await copyAtEnd({ data, project, sha: t.copyWanted.sha, image, tools, repo: t.copyWanted.repo }).catch(() => false) : false;
             t.copyWanted = null;
             t.timing.ended = Date.now();
-            t.result = { ...result, ...(dirty === false ? { dirty: false } : {}), background: jobsOf(project), hooksRunning: rewakeHooksOf(project), readQueued: t.queue.filter((q) => q.read).map((q) => q.qid), timing: { ...t.timing }, ...(copy ? { copy: true } : {}) };
+            t.result = { ...result, ...(dirty === false ? { dirty: false } : {}), background: bgRowsOf(project), hooksRunning: rewakeHooksOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, readQueued: t.queue.filter((q) => q.read).map((q) => q.qid), timing: { ...t.timing }, ...(copy ? { copy: true } : {}) };
             // WHAT A GLOOPY TURN LEFT WAITING FOR THE OWNER (a browser step's OK, a sign-in, or a card), for /gloopy/approve,
             // /gloopy/signin or /gloopy/card; and no request of Gloopy's goes on unchecked once its turn is over.
             { const r = t.result; if (gloopy && r && (r.approvalRequest || r.signinRequest || r.cardRequest || r.keyRequest)) pending.set(project, r.approvalRequest ? { kind: "approval", ...r.approvalRequest } : r.signinRequest ? { kind: "signin", ...r.signinRequest } : r.keyRequest ? { kind: "key", ...r.keyRequest } : { kind: "card", ...r.cardRequest }); }
@@ -6814,7 +6955,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         return send(200, { ok: true, applied: true });
       }
       if (url.pathname === "/state") {
-        const background = jobsOf(project);
+        const background = bgRowsOf(project);
         if (!t) return send(200, { status: "idle", events: [], running: false, background });
         const since = Math.max(0, Number(url.searchParams.get("since")) || 0);
         // A LOOK THAT WAITS FOR NEWS (2026-11-17, the live stream like Claude Code's): with `wait` (ms, at most 25 s), a running
@@ -6830,10 +6971,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       }
       // THE CHAT'S BACKGROUND COMMANDS (tool 4): those still running, and how many ended that Coder is not told of yet
       // (Coder's Worker then starts a turn to tell it, as Claude Code "re-invokes you when it exits").
-      if (url.pathname === "/bgstate") { checkJobs(); return send(200, { ok: true, background: jobsOf(project), untold: untoldOf(project).length, hooks: rewakeHooksOf(project), running: !!(t && t.running) }); }
+      if (url.pathname === "/bgstate") { checkJobs(); return send(200, { ok: true, background: bgRowsOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, finished: finishedOf(project), hooks: rewakeHooksOf(project), running: !!(t && t.running) }); }
       // ONE'S OUTPUT, FOR THE OWNER (the page's background list, like Claude Code's tasks list, where a task shows its
       // output): its last lines and its output file's path; once it ended, its exit too.
       if (url.pathname === "/bgout") {
+        // (A helper's: its output file, Claude Code's "/tasks" detail; background-helpers-1130.)
+        { const h = HELPERS.get(String(url.searchParams.get("id") || "")); if (h && h.project === project) { const f = String(h.b.entry.outputFile || ""); return send(200, { ok: true, id: h.key, file: f, lines: f ? await logTail(f).catch(() => []) : [], helper: h.kind, ...helperTranscript(h), ...(h.end ? { ended: { code: h.end.status === "completed" ? 0 : 1, why: h.end.status } } : {}) }); } }
         const j = [...JOBS.values()].find((x) => x.project === project && x.id === String(url.searchParams.get("id") || ""));
         if (!j) return send(200, { ok: false, why: "that background command is not running" });
         return send(200, { ok: true, id: j.id, file: String(j.log || ""), lines: await logTail(j.log), ...(j.end ? { ended: { code: j.end.code, why: j.end.why } } : {}) });
@@ -6878,7 +7021,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (url.pathname === "/answer" && req.method === "POST") {
         const pid = String(body.pid || ""), choice = String(body.choice || "");
         // (And a connector's question, MCP elicitation: Submit or "I'm done, continue" is accept, with a form's values; Decline.)
-        if (!/^p[0-9a-z]{2,24}$/.test(pid) || !(["yes", "always", "claudeDir", "auto", "acceptEdits", "no", "saved", "answers", "skip", "approved", "refused"].includes(choice) || ["accept", "decline"].includes(choice))) return send(400, { ok: false, why: "bad answer" });
+        if (!/^p[0-9a-z]{2,24}$/.test(pid) || !(["yes", "always", "claudeDir", "auto", "acceptEdits", "no", "saved", "answers", "skip", "approved", "refused"].includes(choice) || ["accept", "decline", "forever"].includes(choice))) return send(400, { ok: false, why: "bad answer" });
         const content = choice === "accept" && body.content !== undefined ? contentFrom(body.content) : null;
         if (choice === "accept" && body.content !== undefined && !content) return send(400, { ok: false, why: "bad answer" });
         const picks = choice === "answers" ? questionPicks(body.answers) : null;
@@ -6907,10 +7050,17 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         return send(200, moved ? { ok: true } : { ok: false, why: "no command of Coder's is running now" });
       }
       // THE OWNER STOPS ONE (the page's background list, like Claude Code's tasks panel): Coder is told (Claude Code 2.1.257).
+      // THE OWNER SKIPS A WORKFLOW'S AGENT OR STOPS THE RUN (the chat's workflow block and background list; Claude Code's
+      // /workflows "x: Stop the selected agent, or stop the whole workflow"). 2026-11-30.
+      if (url.pathname === "/wfctl" && req.method === "POST") {
+        const c = t && t.wfLive instanceof Map ? t.wfLive.get(String(body.run || "")) : null;
+        if (!c) return send(200, { ok: false, why: "that workflow is not running" });
+        const done = body.stop === true ? c.stop() : c.skip(Number(body.agent));
+        return send(200, done ? { ok: true } : { ok: false, why: "that agent is not running" });
+      }
       if (url.pathname === "/bgstop" && req.method === "POST") {
+        if (/^h\d{1,6}$/.test(String(body.id || ""))) return send(200, stopHelper(project, body.id) ? { ok: true } : { ok: false, why: "that background agent is not running" });
         const j = [...JOBS.values()].find((x) => x.project === project && x.id === String(body.id || "") && !x.end);
-        // (A HELPER OR WORKFLOW in the background, from the same list: the stop stop_job uses. 2026-11-30.)
-        if (!j && /^(?:agent|wf)-[0-9a-z-]{1,40}$/.test(String(body.id || "")) && t && t.running && t.agentStop && typeof t.agentStop.fn === "function") { const r = t.agentStop.fn(String(body.id)); return send(200, r && r.code === 0 ? { ok: true, agent: true } : { ok: false, why: (r && r.text) || "that helper is not running" }); }
         if (!j) return send(200, { ok: false, why: "that background command is not running" });
         stopJob(j, "owner");
         return send(200, { ok: true });

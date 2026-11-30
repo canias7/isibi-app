@@ -100,7 +100,7 @@ test("GM3 Gloopy's turn on the machine: its own instructions, tools and settings
   assert.match(server, /\.then\(async \(r\) => \{ const memory = memOn \? await readMemory\(memFile\) : undefined; const memoryFiles = gloopy \|\| !memOn \? undefined : await readMemoryFiles\(memDir\); if \(gloopy\) await Promise\.race\(\[backupGloopy\(\)/);
   assert.match(server, /\{ const r = t\.result; if \(gloopy && r && \(r\.approvalRequest \|\| r\.signinRequest \|\| r\.cardRequest \|\| r\.keyRequest\)\) pending\.set\(project, [^\n]*\n\s+if \(t\.writes\) t\.writes\.check = null;\n\s+t\.ended = Date\.now\(\);\n\s+t\.running = false;/);
   // The same start twice is one turn (Gloopy's), and a turn has both sides' fields.
-  assert.match(server, /const t = \{ running: true, stop: false, events: \[\], result: null, fg: new Set\(\), started: Date\.now\(\), resume: null, queue: \[\], mode: normMode\(body\.mode\), answers: new Map\(\), asking: "", writes: \{ check: null \}, agentStop: \{ fn: null \}, start \};/);
+  assert.match(server, /const t = \{ running: true, stop: false, events: \[\], result: null, fg: new Set\(\), started: Date\.now\(\), resume: null, queue: \[\], mode: normMode\(body\.mode\), answers: new Map\(\), asking: "", writes: \{ check: null \}, start \};/);
   // The link from the owner's computer comes as an upgrade on main's server, which still runs the SessionEnd hooks on stop.
   assert.match(server, /const srv = http\.createServer\(app\);\n\s+srv\.on\("upgrade", app\.upgrade\);\n\s+srv\.listen\(8080/);
   assert.match(server, /handle\.sessionEnd = sessionEnd;\n[^\n]*\n\s+handle\.upgrade = upgrade;\n\s+handle\.tunnel = tunnel;\n\s+return handle;/);

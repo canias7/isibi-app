@@ -100,6 +100,8 @@ export async function pageTypeCall(c, h, args, done, t) {
   if (action === "quickstart") {
     const r = await t.ask(deps, { action: "artifact", op: "quickstart", intent: args.intent, ...(args.design_systems === false ? { design_systems: false } : {}) });
     if (!r.ok) return done(1, t.answerText(r));
+    // (A small card in the chat with the suggested type, pages round 2: informational only.)
+    { const a = r.answer || {}; const sf = a.start_from; emit({ type: "quickstart", id: c.id, intent: String(args.intent || ""), ...(sf ? { suggested: String(sf.title || sf.name || sf.id || "").slice(0, 80), ...(sf.description ? { about: String(sf.description).slice(0, 200) } : {}) } : { others: (Array.isArray(a.types) ? a.types : []).map((x) => String(x.title || x.name || x.id || "")).filter(Boolean).slice(0, 6) }) }); }
     return done(0, r.text, { label: "Quickstart: " + args.intent });
   }
   if (action === "list") {
