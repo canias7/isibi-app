@@ -5205,7 +5205,11 @@ export function wakeStarters(jobs, { cont = (pid) => { try { process.kill(pid, "
 /** Why the gate didn't start when the environment's CODER_TEST_NETWORK_GATE_FAIL switch is on (a test of its failing closed). */
 export const GATE_TEST_FAIL = "switched off for a test: the environment sets CODER_TEST_NETWORK_GATE_FAIL";
 
-export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, keepaliveMs = KEEPALIVE_MS, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", holdMs = HOLD_MS, copySetupMaxMs = COPY_SETUP_MAX_MS, parkMs = 0, copyNeedsBox = true, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null } = {}) {
+export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, keepaliveMs = KEEPALIVE_MS, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", holdMs = HOLD_MS, copySetupMaxMs = COPY_SETUP_MAX_MS, parkMs = 0, copyNeedsBox = true, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "" } = {}) {
+  // LOCAL MODE (2026-11-30, docs/local-mode-plan.md, phase 2): the desktop app runner (coder-local.mjs) works in ONE folder
+  // on the person own computer (its real path): every chat of the runner works there, never in root/<chat>; root is its parent.
+  const LOCAL_DIR = typeof localDir === "string" && localDir && isAbsolute(localDir) ? localDir : "";
+  const projectDir = (project) => LOCAL_DIR || join(root, project);
   // The setup script's packages are installed as root (this service's own user), never as `dev`.
   const aptRun = apt || ((dir, command, timeoutS, o) => execIn(dir, command, timeoutS, { ...o, uid: null, gid: null, kill: true, extraEnv: { DEBIAN_FRONTEND: "noninteractive" } }));
   const sendFn = send || coderSend(env);
@@ -5418,7 +5422,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // (Its machine started before the copy was known to be finished: Coder's Worker says "late", 2026-11-18.)
       else if (copyInfo === "late" && fresh && !(copied && copied.at)) t.copyWhy = "late: this chat's machine was already started without it";
     }
-    const dir = join(root, project);
+    const dir = projectDir(project);
     // A COLD START (this machine's first job for the chat, or no project on its disk yet): its start-up steps are shown,
     // live (`phase`) and once ready as one "Initialized session" line (a `startup` step). A warm one shows none.
     t.cold = !gloopy && (firstSeen || !existsSync(join(dir, ".git")));
@@ -7173,7 +7177,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         const project = String(body.project || "");
         const command = typeof body.command === "string" ? body.command.trim() : "";
         if (!PROJECT_ID.test(project) || !command || command.length > 2000) return send(400, { error: "a command of up to 2000 characters" });
-        const dir = join(root, project);
+        const dir = projectDir(project);
         if (!existsSync(dir)) return send(409, { error: "Gloopy's folder isn't on this computer yet: send Gloopy a message first." });
         const r = await execIn(dir, command, TERM_S, { kill: true, home, bgDir: join(bgRoot, project), outMax: 200_000 });
         ownerControl.ran = [...(ownerControl.ran || []), command.slice(0, 300)].slice(-20);
@@ -7249,7 +7253,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         const go = await quietly();
         if (!go) return send(500, { ok: false, why: NOT_STOPPED });
         try {
-        const dir = join(root, project);
+        const dir = projectDir(project);
         const o = { gitDir: gitDirFor(dir, gitRoot), remote, root };
         const noPush = body.noPush === true;
         const prep = await prepareRepo({ dir, repo: String(body.repo || ""), base: String(body.base || "main"), branch: String(body.branch || "coder/" + project), ...gitFrom(body, { via: gitVia, remote }), gitRoot, root, noPush });
@@ -7296,7 +7300,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         const go = await quietly();
         if (!go) return send(500, { ok: false, why: NOT_STOPPED });
         try {
-        const dir = join(root, project);
+        const dir = projectDir(project);
         const o = { gitDir: gitDirFor(dir, gitRoot), remote, root };
         const noPush = body.noPush === true;
         const prep = await prepareRepo({ dir, repo: String(body.repo || ""), base: String(body.base || "main"), branch: String(body.branch || "coder/" + project), ...gitFrom(body, { via: gitVia, remote }), gitRoot, root, noPush });
@@ -7328,11 +7332,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (url.pathname === "/diff" && req.method === "POST") {
         const repo = String(body.repo || "");
         if (!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(repo)) return send(400, { ok: false, why: "bad repository" });
-        const r = await localChanges({ dir: join(root, project), repo, against: String(body.against || ""), ...gitFrom(body, { via: gitVia, remote }), gitRoot, root }).catch((e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 200) }));
+        const r = await localChanges({ dir: projectDir(project), repo, against: String(body.against || ""), ...gitFrom(body, { via: gitVia, remote }), gitRoot, root }).catch((e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 200) }));
         return send(r.ok ? 200 : 409, r);
       }
       if (url.pathname === "/patch" && req.method === "POST") {
-        const r = await localPatch({ dir: join(root, project), base: String(body.base || "main"), gitRoot, root, remote }).catch((e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 200) }));
+        const r = await localPatch({ dir: projectDir(project), base: String(body.base || "main"), gitRoot, root, remote }).catch((e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 200) }));
         return send(r.ok ? 200 : 409, r);
       }
       if (url.pathname === "/push" && req.method === "POST") {
@@ -7342,8 +7346,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         try {
         // (`commitOnly`: the turn's end commits here and pushes nothing; owner, 2026-11-16.)
         const commitOnly = body.commitOnly === true;
-        const attribution = attributionOf(join(root, project), body);
-        const main0 = await pushRepo({ dir: join(root, project), repo: String(body.repo || ""), branch: String(body.branch || "coder/" + project), message: String(body.message || ""), ...commitMarks(body.chatUrl, attribution, body.coAuthor), noPush: body.noPush === true, commitOnly, ...gitFrom(body, { via: gitVia, remote }), gitRoot, root });
+        const attribution = attributionOf(projectDir(project), body);
+        const main0 = await pushRepo({ dir: projectDir(project), repo: String(body.repo || ""), branch: String(body.branch || "coder/" + project), message: String(body.message || ""), ...commitMarks(body.chatUrl, attribution, body.coAuthor), noPush: body.noPush === true, commitOnly, ...gitFrom(body, { via: gitVia, remote }), gitRoot, root });
         const main = attribution ? { ...main0, attribution } : main0;
         // The chat's other repositories are saved the same way, each to the chat's branch in its own repository.
         const extra = [];

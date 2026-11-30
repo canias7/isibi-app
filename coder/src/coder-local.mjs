@@ -1,0 +1,152 @@
+// LOCAL CHATS ON THE WORKER (2026-11-30, local mode phase 2; docs/local-mode-plan.md).
+//
+// 1. THE DESKTOP CREDENTIAL (owner rule, 2026-11-30: "local mode must ONLY work from the desktop app"). The desktop app's
+//    main process asks for one when the person is signed in (POST /api/coder/desktop/register, with their sign-in token and
+//    the Worker's proof, and its own install id). It is refused for any request a web page could send: a browser always puts
+//    an Origin header on a POST made by a page, and this route refuses every request that has one. The credential is an HMAC
+//    of the account and the install, made with CODER_TOKEN_KEY, and its install is recorded for the account, so the owner can
+//    end one. The main process keeps it in memory only and never gives it to the page; the runner gets it on its IPC channel.
+// 2. THE LOCAL MODEL ROUTE (/api/coder/model with X-Coder-Desktop): signed in, in CODER_USERS, the desktop credential, a chat
+//    of this account marked where: "local", Coder's own models only, a daily number of calls, then the Grok key is added here
+//    and only xAI's answer goes back.
+// 3. A LOCAL CHAT'S RECORD: made marked where: "local", with the computer's id and name and the folder; its steps saved by the
+//    page after each turn (local-save), the same events and messages files as a cloud chat's.
+import { CODER_ENDPOINT, CODER_MODELS, coderModel } from "../container/coder-model.mjs";
+import { cacheKeyFor, MODEL_BODY_MAX } from "./coder-model-gate.mjs";
+
+const enc = new TextEncoder();
+const b64url = (buf) => { const b = new Uint8Array(buf); let s = ""; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const same = (a, b) => { a = String(a); b = String(b); if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const err = (message, status) => json({ error: { message } }, status);
+const getJson = async (bucket, k, d) => { try { const o = await bucket.get(k); return o ? JSON.parse(await o.text()) : d; } catch { return d; } };
+const putJson = (bucket, k, v) => bucket.put(k, JSON.stringify(v), { httpMetadata: { contentType: "application/json" } });
+
+export const DESKTOP_PATH = "/api/coder/desktop/register";
+export const DESKTOP_HEADER = "x-coder-desktop";
+export const INSTALL_ID = /^[a-f0-9]{32}$/;
+export const LOCAL_CALLS_DAY = 1500;
+export const MAX_INSTALLS = 10;
+const installsKey = (uid) => "coder/" + uid + "/desktop-installs.json";
+const callsKey = (uid, day) => "coder/" + uid + "/local-calls/" + day + ".json";
+
+/** The credential for one install of the desktop app on one account: `<install>.<mac>`. Only the Worker can make it. */
+export async function desktopCredential(env, uid, install) {
+  const raw = String((env && env.CODER_TOKEN_KEY) || "");
+  if (raw.length < 32 || !INSTALL_ID.test(String(install))) return "";
+  const k = await crypto.subtle.importKey("raw", enc.encode("coder-desktop-v1|" + raw), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return install + "." + b64url(await crypto.subtle.sign("HMAC", k, enc.encode("desktop:" + uid + ":" + install)));
+}
+/** Whether a credential is this account's, for an install still on its list. */
+export async function desktopOk(env, bucket, uid, cred) {
+  const m = /^([a-f0-9]{32})\.[\w-]{20,100}$/.exec(String(cred || ""));
+  if (!m) return false;
+  const want = await desktopCredential(env, uid, m[1]);
+  if (!want || !same(want, cred)) return false;
+  const list = await getJson(bucket, installsKey(uid), []);
+  return Array.isArray(list) && list.some((x) => x && x.id === m[1]);
+}
+
+/** Who is asking, by the usual checks: `{ user }` or `{ res }` (the refusal). */
+async function signedIn(request, env, deps) {
+  const user = await deps.authUser(request, env);
+  if (user && user.down === true) return { res: err("Sign-in could not be checked. Try again in a minute.", 503) };
+  if (!user || typeof user.id !== "string") return { res: err("sign in first", 401) };
+  if (!deps.coderAllowed(env, user)) return { res: err("Coder is not open to this account yet.", 403) };
+  return { user };
+}
+
+/** POST /api/coder/desktop/register from the desktop app's main process: `{ credential }`. Never for a web page. */
+export async function handleDesktopRegister(request, env, deps) {
+  if (request.method !== "POST") return err("method", 405);
+  // A PAGE CAN'T ASK (any site, gofarther.dev's own included): browsers add Origin to every POST a page makes, and a page
+  // can't remove it. The app's main process sends none, and says it is the app.
+  if (request.headers.get("origin") !== null) return err("only the desktop app can ask for this", 403);
+  if (request.headers.get("x-coder-desktop-app") !== "1") return err("only the desktop app can ask for this", 403);
+  const bucket = env && env.CODER_BUCKET;
+  if (!bucket) return err("storage is not available", 503);
+  const who = await signedIn(request, env, deps);
+  if (who.res) return who.res;
+  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  const install = String(body.install || "");
+  if (!INSTALL_ID.test(install)) return err("bad install", 400);
+  const credential = await desktopCredential(env, who.user.id, install);
+  if (!credential) return err("Coder's server is not set up for the desktop app", 503);
+  const list = (await getJson(bucket, installsKey(who.user.id), [])).filter((x) => x && x.id !== install);
+  const computer = String(body.computer || "").slice(0, 80);
+  await putJson(bucket, installsKey(who.user.id), [{ id: install, computer, at: Date.now() }, ...list].slice(0, MAX_INSTALLS));
+  return json({ ok: true, credential });
+}
+
+/** The day's count of a person's local AI calls; false once it is used up. */
+async function takeCall(env, bucket, uid, now) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  const cap = Number(env && env.CODER_LOCAL_CALLS_DAY) > 0 ? Number(env.CODER_LOCAL_CALLS_DAY) : LOCAL_CALLS_DAY;
+  const c = await getJson(bucket, callsKey(uid, day), { n: 0 });
+  if ((Number(c.n) || 0) >= cap) return false;
+  await putJson(bucket, callsKey(uid, day), { n: (Number(c.n) || 0) + 1 });
+  return true;
+}
+
+/** `POST /api/coder/model` from a local chat's runner (X-Coder-Desktop): one AI call, with the server's key added here. */
+export async function handleLocalModel(request, env, deps, { fetchFn = fetch, now = Date.now() } = {}) {
+  if (request.method !== "POST") return err("method", 405);
+  const bucket = env && env.CODER_BUCKET;
+  if (!bucket) return err("storage is not available", 503);
+  const key = String((env && env.XAI_API_KEY) || "");
+  if (!key) return err("no AI key on Coder's server", 503);
+  // (A page's fetch always has an Origin: the runner, a child of the desktop app, sends none.)
+  if (request.headers.get("origin") !== null) return err("local chats run only in the desktop app", 403);
+  const who = await signedIn(request, env, deps);
+  if (who.res) return who.res;
+  const uid = who.user.id;
+  if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return err("local chats run only in the desktop app", 403);
+  const chat = String(request.headers.get("x-coder-local-chat") || "");
+  if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(chat)) return err("not a local chat", 403);
+  const meta = await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null);
+  if (!meta || meta.where !== "local") return err("not a local chat", 403);
+  if (Number(request.headers.get("content-length")) > MODEL_BODY_MAX) return err("that AI call is too large", 413);
+  const text = await request.text();
+  if (text.length > MODEL_BODY_MAX) return err("that AI call is too large", 413);
+  let req;
+  try { req = JSON.parse(text); } catch { return err("that AI call could not be read", 400); }
+  if (!req || typeof req !== "object" || Array.isArray(req)) return err("that AI call could not be read", 400);
+  const models = new Set([...CODER_MODELS.map((m) => m.id), coderModel(env)]);
+  if (!models.has(String(req.model || ""))) return err("not one of Coder's models", 403);
+  if (!(await takeCall(env, bucket, uid, now))) return err("You have used today's local AI calls. Try again tomorrow.", 429);
+  req.prompt_cache_key = await cacheKeyFor(uid + "/" + chat);
+  let r;
+  try { r = await fetchFn(CODER_ENDPOINT, { method: "POST", body: JSON.stringify(req), headers: { authorization: "Bearer " + key, "content-type": "application/json" } }); }
+  catch { return err("xAI could not be reached", 502); }
+  const pass = {};
+  for (const k of ["retry-after", "x-should-retry"]) { const v = r.headers.get(k); if (v) pass[k] = v; }
+  return new Response(r.body, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json", "cache-control": "no-store", ...pass } });
+}
+
+/** A new local chat's record, from the page's `{ computer, computerId, folder }`; null when they are not usable. */
+export function localChatMeta(id, body, now = Date.now()) {
+  const folder = typeof body.folder === "string" ? body.folder.slice(0, 1000) : "";
+  const computer = typeof body.computer === "string" ? body.computer.slice(0, 80) : "";
+  const computerId = typeof body.computerId === "string" && INSTALL_ID.test(body.computerId) ? body.computerId : "";
+  if (!folder || !computer || !computerId) return null;
+  const name = folder.split(/[\\/]/).filter(Boolean).pop() || folder;
+  // Manual first: the commands touch the person's real files (the plan's Permissions).
+  return { id, name, repo: "", title: "", base: "", branch: "", turn: 0, saved: 0, status: "idle", pr: null, at: now, noRepo: true, where: "local", computer, computerId, folder, mode: "default" };
+}
+
+/** Which cloud actions a local chat refuses: all but LOCAL_ALLOWED (nothing may start or steer Coder's machine for it). */
+// (An allow list, 2026-11-30: a local chat answers only these here; anything else would reach for a Coder machine it has not.)
+export const LOCAL_ALLOWED = new Set(["", "local-save", "local-setup", "share", "archive", "title", "rename"]);
+export const LOCAL_REFUSED = { has: (a) => !LOCAL_ALLOWED.has(String(a || "")) };
+export const livesOn = (meta) => "This chat lives on " + (meta.computer || "another computer") + ". Open it in the desktop app there to continue.";
+
+/** POST /projects/<id>/local-save `{ events, messages, title }`: the page saves a local turn's steps, as cloud chats keep theirs. */
+export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000, now = Date.now() } = {}) {
+  const k = (f) => "coder/" + uid + "/" + meta.id + "/" + f;
+  const events = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(0, 2000) : [];
+  const old = await getJson(bucket, k("events.json"), []);
+  await putJson(bucket, k("events.json"), [...(Array.isArray(old) ? old : []), ...events].slice(-maxEvents));
+  if (Array.isArray(body.messages)) await putJson(bucket, k("messages.json"), body.messages.filter((m) => m && typeof m === "object").slice(-2000));
+  const title = typeof body.title === "string" && body.title.trim() && !meta.title ? body.title.trim().slice(0, 80) : meta.title;
+  return { ...meta, title, turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
+}

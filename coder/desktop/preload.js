@@ -5,7 +5,9 @@
 
 const { contextBridge, ipcRenderer } = require("electron");
 
-contextBridge.exposeInMainWorld("gofartherDesktop", {
+// (The main frame only: frames inside the page never get the bridge. Electron runs preload only there unless
+// nodeIntegrationInSubFrames is on, which this app never sets; this says so again. 2026-11-30.)
+if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDesktop", {
   route: {
     start: (o) => ipcRenderer.invoke("route:start", { url: String((o && o.url) || ""), ticket: String((o && o.ticket) || "") }),
     stop: () => ipcRenderer.invoke("route:stop"),
@@ -23,5 +25,11 @@ contextBridge.exposeInMainWorld("gofartherDesktop", {
     choose: () => ipcRenderer.invoke("local:choose"),
     trust: (p) => ipcRenderer.invoke("local:trust", String(p || "")),
     forget: (p) => ipcRenderer.invoke("local:forget", String(p || "")),
+    // PHASE 2 (2026-11-30): sign the app in for Local (the credential stays in the app), start a chat's runner in a trusted
+    // folder, talk to it (a turn, its steps, answers, the mode), and stop it (its whole process tree).
+    signin: (o) => ipcRenderer.invoke("local:signin", { token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
+    start: (o) => ipcRenderer.invoke("local:start", { chat: String((o && o.chat) || ""), folder: String((o && o.folder) || ""), token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
+    call: (o) => ipcRenderer.invoke("local:call", { chat: String((o && o.chat) || ""), method: (o && o.method) === "POST" ? "POST" : "GET", path: String((o && o.path) || ""), body: o && o.body && typeof o.body === "object" ? JSON.parse(JSON.stringify(o.body)) : null, token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
+    stop: (o) => ipcRenderer.invoke("local:stop", { chat: String((o && o.chat) || "") }),
   },
 });

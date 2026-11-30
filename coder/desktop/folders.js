@@ -31,6 +31,8 @@ function makeFolders({ file, home = "", isDir = (p) => { try { return fs.statSyn
       x.trusted = true; write(list); return true;
     },
     forget(p) { write(read().filter((x) => x.path !== p)); return true; },
+    // (Phase 2: a Local chat starts only in a folder on the list, trusted, still there, and never the home folder.)
+    isTrusted(p) { return typeof p === "string" && !(home && p === home) && isDir(p) && read().some((x) => x.path === p && x.trusted === true); },
     show,
   };
 }

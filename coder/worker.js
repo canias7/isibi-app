@@ -11,6 +11,8 @@ import { handleEgress, EGRESS_PATH } from "./src/coder-egress.mjs";
 import { handleLive, LIVE_PATH, handleLivePic, LIVE_PIC_PATH } from "./src/coder-live.mjs";
 import { handleGit, GIT_PATH } from "./src/coder-git.mjs";
 import { handleModel, MODEL_PATH } from "./src/coder-model-gate.mjs";
+import { handleLocalModel, handleDesktopRegister, DESKTOP_PATH, DESKTOP_HEADER } from "./src/coder-local.mjs";
+import { coderAllowed } from "./src/coder-routes.mjs";
 import { handleMcp, MCP_PATH } from "./src/coder-mcp.mjs";
 import { handleEnvApi, ENV_PATH } from "./src/coder-envapi.mjs";
 import { runPageWakes } from "./src/coder-page-wakes.mjs";
@@ -137,7 +139,11 @@ export default {
       res = await handleGit(request, env);
     } else if (url.pathname === MODEL_PATH) {
       // YOUR GROK KEY STAYS HERE (2026-11-07, like Claude Code): the machine's AI calls, with its job's pass.
-      res = await handleModel(request, env);
+      // (A LOCAL CHAT, 2026-11-30: from the desktop app's runner, with the person's sign-in and the app's credential.)
+      res = request.headers.get(DESKTOP_HEADER) !== null ? await handleLocalModel(request, env, { authUser: (r) => authUser(r, env), coderAllowed }) : await handleModel(request, env);
+    } else if (url.pathname === DESKTOP_PATH) {
+      // THE DESKTOP APP'S OWN CREDENTIAL (2026-11-30): only its main process can ask (no Origin), never a page.
+      res = await handleDesktopRegister(request, env, { authUser: (r) => authUser(r, env), coderAllowed });
     } else if (url.pathname === LIVE_PATH) {
       // THE CHAT SAVED AS IT GOES (2026-11-06, like Claude Code): a job's own pass, not a user.
       res = await handleLive(request, env, { waitUntil: (p) => ctx.waitUntil(p) });

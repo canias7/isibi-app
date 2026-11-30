@@ -2,7 +2,7 @@
 
 Started 2026-11-30. The owner chose **Option A**: a Cloud | Local pill switch above "New chat: pick a repository"
 (`docs/screens/local-opt-A.png`). Phase 1 (the screens and the desktop app's folder picking) is built. Phase 2 (running
-Coder in the folder) is below and is not built yet.
+Coder in the folder) is built too, the same day ("Phase 2 as built"), and needs a new desktop build to try.
 
 ## What we copy from Claude Code
 
@@ -31,7 +31,7 @@ Where Coder differs: Claude Code's local sessions run the whole agent on the com
 the user's own sign-in. Coder can't do that, because the Grok key is Coder's and must stay on the server. So in Coder,
 **the loop and the tools run on the computer, and the model calls go through Coder's Worker** (below).
 
-## How a local chat will run (phase 2)
+## How a local chat runs (phase 2; the sketch, see "Phase 2 as built" for what changed)
 
 ```
  gofarther.dev page (in the desktop app)
@@ -48,7 +48,7 @@ the user's own sign-in. Coder can't do that, because the Grok key is Coder's and
 
 1. **The runner.** The desktop app ships the same agent code as `coder/container/` (one copy of the code, bundled at
    build time) and starts it as a child process with Electron's own Node (`ELECTRON_RUN_AS_NODE`), working directory =
-   the folder. One runner per open local chat. It listens only on a local pipe/socket that the main process owns; no TCP
+   the folder. One runner per open local chat. It is reached only over the child process's IPC channel; no socket, no TCP
    port is opened.
 2. **The model.** `coder-model.mjs` gains one switch: instead of calling `api.x.ai` with `XAI_API_KEY`, it posts the same
    request to a new Worker route, `/api/coder/model`, with the user's sign-in token. The Worker checks `CODER_USERS`,
@@ -64,6 +64,97 @@ the user's own sign-in. Coder can't do that, because the Grok key is Coder's and
 5. **What stays cloud-only at first:** Gloopy's browser, the sealed room, the admin sandbox, scheduled tasks and
    background helpers that should keep going after the app closes ("Sessions continue even if you close the app" is the
    cloud's promise, not Local's).
+
+## Phase 2 as built (2026-11-30)
+
+What changed from the sketch above, in the order of the request:
+
+1. **The model route.** `/api/coder/model` now has a second door for local chats (`src/coder-local.mjs`,
+   `handleLocalModel`), chosen when the call carries `X-Coder-Desktop`. It checks, in order: no `Origin` header, the
+   person's sign-in (Supabase token and the Worker's proof, the same `authUser` as every page call), `CODER_USERS`, the
+   desktop credential (below), that `X-Coder-Local-Chat` names a chat of this account marked `where: "local"`, Coder's
+   own models only, and a daily number of local AI calls (`CODER_LOCAL_CALLS_DAY`, default 1,500 per person; 429 after).
+   Then the Worker adds the Grok key and passes on only xAI's answer. The cloud door (the job's pass) is unchanged.
+   There is no money cap in Coder today beyond the model gate and these counts; the daily count is the local limit.
+2. **The runner.** `coder/container/coder-local.mjs`. The same agent (`server.mjs`'s `createApp`), given one folder
+   (`localDir`, the folder's real path; `root` is its parent) and the switches in `LOCAL_OFF`: no sealed room, no admin
+   sandbox, no saved disk copies, no Coder git (clone, commit, push with Coder's GitHub App), no connectors, no checker
+   model, no live saving to the Worker. Each turn is forced to `noRepo`, no secrets, no other repositories. Changed from
+   the sketch: **there is no pipe or socket at all**. The app starts it with `child_process.spawn(..., stdio: [..., "ipc"])`
+   and every request is a message on that channel, handed to the agent's handler inside the process (`callIn`). Only
+   `/turn`, `/state`, `/stop`, `/answer`, `/mode`, `/queue`, `/unqueue`, `/rules` and `/go` are passed on.
+   - Packaged with the app: `electron-builder` `extraResources` copies `coder/container` (less the Dockerfile and the
+     sandbox script) to `resources/coder-agent/`.
+   - Shell: bash on Mac and Linux. On Windows, Git Bash's folder goes first on PATH when `Git\bin\bash.exe` is found under
+     Program Files or `%LOCALAPPDATA%\Programs`; otherwise the turn asks for the PowerShell tool (see "What doesn't yet").
+3. **Chats.** `POST /projects { where: "local", folder, computer, computerId }` makes the record (no GitHub needed), in
+   Manual (`mode: "default"`). Recents list it with its computer. After each turn the page saves the turn's steps and the
+   conversation with `POST /projects/<id>/local-save` (the same `events.json` and `messages.json` as a cloud chat). A local
+   chat answers only `GET`, `local-save`, `local-setup` (the Tools page choices and the permission rules for the turn),
+   share, archive, rename and delete; everything else says "This chat lives on <computer>. Open it in the desktop app
+   there to continue." (409). The page shows that line in place of the message box on any other device or browser.
+4. **Permissions.** Manual first; the Tools page choices and permission rules come from `local-setup` each turn, and the
+   agent applies them as in the cloud. Git and `gh` are whatever the person has on the computer, with their own
+   credentials; Coder's GitHub App tokens are never sent (the runner's turns carry no `github`, no egress pass).
+5. **Stop.** The page asks the turn to stop, then the app ends the runner's whole process tree: the runner is started in
+   its own process group on Mac and Linux (`detached`) and killed with `process.kill(-pid)`; on Windows `taskkill /T /F`.
+   Closing the app ends every runner.
+
+### Local mode works only from the desktop app (owner rule, 2026-11-30)
+
+How each part is enforced:
+
+1. **Nothing listens on the network.** The runner opens no port and no socket; it is reached only over the child
+   process's IPC channel. Tested: `desktop/test/local.test.mjs` LD6 checks `local.js` and `coder-local.mjs` have no
+   `listen(`, `createServer`, `node:net` or WebSocket server; LD3 drives a runner only over IPC.
+2. **The bridge exists only in the desktop app, for gofarther.dev's own top frame.** Every `local:*` IPC handler goes
+   through `allowed()`, which uses `fromAppFrame` (`links.js`): the sender must be the app window's own `webContents`, the
+   sending frame must be that window's main frame, its URL https on gofarther.dev (or its test copies), and not a person's
+   page (`/page/...`). The window keeps `contextIsolation`, `sandbox`, no `nodeIntegration`, never
+   `nodeIntegrationInSubFrames`, and the preload exposes the bridge only when `process.isMainFrame`. Tested: LD5, LD6.
+3. **The server refuses local model calls that don't come from the desktop app.** At sign-in the app's **main process**
+   asks `POST /api/coder/desktop/register` with the person's token and proof, `X-Coder-Desktop-App: 1` and its install id.
+   The route refuses any request with an `Origin` header (browsers add one to every POST a page makes, and a page can't
+   remove it), so no web page, gofarther.dev's own included, can get a credential. The credential is
+   `<install>.<HMAC(CODER_TOKEN_KEY, "desktop:" + account + ":" + install)>`, and the install is recorded on the account
+   (at most 10; taking one off the list ends it). The main process keeps it in memory only, gives the page just
+   `{ ok, computerId }`, and passes it to the runner on its IPC channel. `/api/coder/model` for a local chat needs both
+   the user's token and this credential, and also refuses an `Origin`. Tested: `coder/test/local-mode-1130b.test.mjs`
+   LM1, LM2; `desktop/test/local.test.mjs` LD2.
+   - **What this does not stop:** a program on the person's own computer that holds their token (not a web page) can
+     send the same register request a desktop app sends; there is no app attestation on Mac or Windows we can rely on
+     here. It can only spend that same person's daily local calls, on their own chats, and only for accounts in
+     `CODER_USERS`.
+4. **In a plain browser** Local is greyed out with "Open the desktop app to use Local", and a local chat shows its
+   messages with "This chat lives on <computer>…" in place of the message box. Tested in Chromium:
+   `coder/test/local-mode-1130c.test.mjs`.
+
+### What doesn't yet
+
+- Windows without Git Bash: the PowerShell tool's paths in the agent are Linux paths (`PWSH_PATHS`), so it isn't found
+  there yet; commands will fail with bash missing. Install Git for Windows for now.
+- The header still shows Environment and See changes on a local chat (they answer "lives on…"), and the mode pill shows
+  the account's last pick, though the turn is sent in Manual. To tidy next.
+- The trust dialog doesn't yet list the folder's `.claude/settings.json` rules.
+- No retries when the connection drops mid-reply beyond the model call's own retries.
+- Slash commands typed in a local chat are sent as plain messages.
+
+## How Claude Code does it
+
+Read 2026-11-30 from code.claude.com/docs (desktop, security, VS Code's IDE server).
+
+| | Claude Code | Coder local mode | Why |
+|---|---|---|---|
+| Where it runs | "**Local**: runs on your machine with direct access to your files" (desktop) | The same: the agent and its tools run in the folder | Match |
+| Model calls | The local process calls the model with your own sign-in | Through Coder's Worker, which adds the Grok key | Deliberate: the key is Coder's and must stay on the server |
+| How the UI reaches it | VS Code: "a local MCP server … binds to `127.0.0.1` on a random port", "unencrypted `ws://`", "a fresh random auth token … written to a lock file at `~/.claude/ide/<port>.lock`" with "`0600` permissions in a `0700` directory" | No port, no lock file: the child process's IPC channel only | Safer and simpler for us (owner rule): nothing for another local program to connect to, no token on disk |
+| Web and phone | Remote Control: "the web interface connects to a Claude Code process running on your local machine", with "multiple short-lived, narrowly scoped credentials" | A local chat is read-only away from its computer | Deliberate (owner rule): local mode only from the desktop app. We copied the idea of narrow credentials: the user's short-lived token, plus one credential per install, plus the chat named on each call |
+| Trust | "the workspace trust dialog when you start it in a folder you haven't trusted"; in the home directory "trust acceptance is held for the current session only and is not written to disk" | Trust dialog before first use; the home folder is never trusted | Match (stricter on the home folder) |
+| Default mode | Desktop: "**Manual** … Claude asks before editing files or running commands"; "Manual mode: Claude Code starts with read-only permissions" | Local chats start in Manual | Match |
+| Folder boundary | "In Manual mode, Claude Code asks you before its file tools read or write outside the folder where it was started … a Bash command you approve can still write anywhere your user account can" | The agent's own folder checks, with the folder as the project folder | Match, same caveat for bash |
+| Sandbox | "Sandboxed Bash tool … filesystem and network isolation. Configure with `/sandbox`" | No OS sandbox locally yet (the admin sandbox and sealed room are Fly-only) | Gap: a later phase could use the same OS sandboxes |
+| Credentials | "API keys and tokens are stored in the macOS Keychain"; cloud: "GitHub credentials … never enter the session VM" | Nothing secret on disk; Coder's GitHub tokens never sent to the computer; git uses the person's own setup | Match in spirit; we keep even less |
+| Cloud vs local | "Cloud … Sessions continue even if you close the app" | Same split: closing the app ends local runners | Match |
 
 ## Security
 
@@ -111,6 +202,6 @@ phase 2, a Local chat opened from the web or the phone shows its messages read-o
    "Connected: <computer> · desktop app open"); the trust dialog; the locked ☁ Cloud / 🖥 Local chip in a chat's
    header; detection through the preload bridge; the native folder dialog; recent folders remembered in the app. A
    Local chat can't start yet: the button reads "Local chats are coming next".
-2. **Next:** the `/api/coder/model` route; the runner in the desktop app; the bridge's turn/events/stop; chats marked
+2. **Built (2026-11-30, "Phase 2 as built"):** the `/api/coder/model` route; the runner in the desktop app; the bridge's turn/events/stop; chats marked
    `where: "local"`; Manual as Local's default; the `.claude/settings.json` lines in the trust dialog.
 3. **Later:** Windows shell choices, WSL, continuing a Local chat's work in the cloud.
