@@ -50,7 +50,7 @@ export const ARTIFACT_CSP = [
   "frame-ancestors 'self'",
 ].join("; ");
 
-import { pageOf, queryProblem, runQuery, batchProblem } from "./coder-artifact-db.mjs";
+import { pageOf, queryProblem, runQuery, batchProblem, collectionOk, isPrivatePath } from "./coder-artifact-db.mjs";
 import { LIVE_CAPABILITIES, BRIDGE_SCRIPT, permissionsPolicy } from "./coder-artifact-caps.mjs";
 const enc = new TextEncoder();
 // (`ns`: whose pages. "gloopy", Gloopy's, as always; "artifacts", Coder's artifacts (src/coder-artifacts.mjs, 2026-11-23),
@@ -237,10 +237,10 @@ export async function withCapabilities(env, bucket, uid, id, html) {
   const t = caps.db ? await dbPass(env, uid, id) : "";
   if (t) {
     const at = appOrigin(env) + "/api/coder/artifact-db/" + encodeURIComponent(uid) + "/" + id + "?k=" + t;
-    const script = "<script>(function(){var A=" + JSON.stringify(at) + ";function q(o){var u=A;for(var k in o)if(o[k]!=null)u+='&'+k+'='+encodeURIComponent(o[k]);return u}function j(r){return r.json().then(function(b){if(!r.ok)throw new Error(b&&b.error||'db error');return b})}" +
-      "var db={get:function(c,d){return fetch(q({collection:c,doc:d})).then(j).then(function(b){return b.doc})},list:function(c){return fetch(q({collection:c})).then(j).then(function(b){return b.docs})}," +
-      "set:function(c,d,v){return fetch(q({collection:c,doc:d}),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(v)}).then(j)},update:function(c,d,v){return fetch(q({collection:c,doc:d,merge:1}),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(v)}).then(j)}," +
-      "delete:function(c,d){return fetch(q({collection:c,doc:d}),{method:'DELETE'}).then(j)},query:function(c,o){return fetch(q({}),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'query',collection:c,query:o||{}})}).then(j).then(function(b){return b.docs})},batch:function(w){return fetch(q({}),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'batch',writes:w})}).then(j)}};window.claude=Object.assign(window.claude||{},{db:db})})();</script>";
+    const script = "<script>(function(){var A=" + JSON.stringify(at) + ";function q(o){var u=A;for(var k in o)if(o[k]!=null)u+='&'+k+'='+encodeURIComponent(o[k]);return u}function j(r){return r.json().then(function(b){if(!r.ok)throw new Error(b&&b.error||'db error');return b})}function pv(c){return String(c||'').indexOf('data/users/')===0}function V(op,a){var C=window.claude||{};return C._cap?C._cap('db',op,a):Promise.reject(new Error('data/users/ needs the page opened on gofarther.dev, signed in'))}" +
+      "var db={get:function(c,d){if(pv(c))return V('get',{collection:c,doc:d}).then(function(b){return b.doc});return fetch(q({collection:c,doc:d})).then(j).then(function(b){return b.doc})},list:function(c){if(pv(c))return V('list',{collection:c}).then(function(b){return b.docs});return fetch(q({collection:c})).then(j).then(function(b){return b.docs})}," +
+      "set:function(c,d,v){if(pv(c))return V('set',{collection:c,doc:d,data:v});return fetch(q({collection:c,doc:d}),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(v)}).then(j)},update:function(c,d,v){if(pv(c))return V('update',{collection:c,doc:d,data:v});return fetch(q({collection:c,doc:d,merge:1}),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(v)}).then(j)}," +
+      "delete:function(c,d){if(pv(c))return V('delete',{collection:c,doc:d});return fetch(q({collection:c,doc:d}),{method:'DELETE'}).then(j)},query:function(c,o){if(pv(c))return V('query',{collection:c,query:o||{}}).then(function(b){return b.docs});return fetch(q({}),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'query',collection:c,query:o||{}})}).then(j).then(function(b){return b.docs})},batch:function(w){return fetch(q({}),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'batch',writes:w})}).then(j)}};window.claude=Object.assign(window.claude||{},{db:db})})();</script>";
     out = inject(out, script);
     csp = ARTIFACT_CSP.replace("connect-src 'self'", "connect-src 'self' " + appOrigin(env));
   }
@@ -280,7 +280,7 @@ export async function dbChange(bucket, uid, id, { op, collection, doc, data, que
   }
   const mem = arguments[3].mem;
   if (mem) bucket = { get: async () => ({ text: async () => JSON.stringify(mem.all) }), put: async (_k, v) => { mem.all = JSON.parse(v); } };
-  if (!DB_NAME.test(String(collection || ""))) return { error: "collection: 1 to 64 letters, digits, _, . or -" };
+  if (!collectionOk(collection)) return { error: "collection: 1 to 64 letters, digits, _, . or -, or data/users/<id>[/...] for one person's private rows" };
   const all = await readDb(bucket, uid, id);
   const col = all[collection] && typeof all[collection] === "object" ? all[collection] : {};
   // (Paged only when the caller asks with a query { limit, cursor }: the page's own window.claude.db list keeps every document.)
@@ -307,6 +307,9 @@ export async function dbChange(bucket, uid, id, { op, collection, doc, data, que
     op = "set";
   }
   if (op !== "set" && op !== "update") return { error: "op: get, list, set, update, delete or str_replace" };
+  // (2026-12-02; Claude Code 2.1.319: "Improved the artifact database error when an update targets a document that does not exist".
+  // Coder's page_data only: the page's own window.claude.db update still creates the document.)
+  if (op === "update" && pinned && !Object.prototype.hasOwnProperty.call(col, doc)) return { error: "update targets the document " + collection + "/" + doc + ", which does not exist. update merges into a document that exists; use set to create it. Nothing was written" };
   if (!data || typeof data !== "object" || Array.isArray(data)) return { error: "a document is a JSON object" };
   const isDel = (v) => v && typeof v === "object" && !Array.isArray(v) && v.__delete__ === true && Object.keys(v).length === 1;
   if (op === "set" && Object.values(data).some(isDel)) return { error: "set does not take {\"__delete__\": true}; use update to remove a field" };
@@ -316,9 +319,9 @@ export async function dbChange(bucket, uid, id, { op, collection, doc, data, que
   const before = verOf(all, collection, doc);
   col[doc] = one; all[collection] = col;
   const version = bump(all, collection, doc, before);
-  if (Object.entries(all).filter(([k]) => k !== VER_KEY).map(([, c]) => c).reduce((n, c) => n + Object.keys(c || {}).length, 0) > DB_DOCS_MAX) return { error: "the page's database holds at most " + DB_DOCS_MAX + " documents" };
+  if (Object.entries(all).filter(([k]) => k !== VER_KEY).map(([, c]) => c).reduce((n, c) => n + Object.keys(c || {}).length, 0) > DB_DOCS_MAX) return { error: "the page's database holds at most " + DB_DOCS_MAX + " documents (its size limit). Delete documents no longer needed to free space, then write again. Nothing was written" };
   const text = JSON.stringify(all);
-  if (enc.encode(text).length > DB_BYTES_MAX) return { error: "the page's database holds at most 1 MB" };
+  if (enc.encode(text).length > DB_BYTES_MAX) return { error: "the page's database holds at most 1 MB (its size limit; this write would make it " + Math.ceil(enc.encode(text).length / 1024) + " KB). Delete documents or fields no longer needed to free space, then write again. Nothing was written" };
   await bucket.put(dbKey(uid, id), text, { httpMetadata: { contentType: "application/json" } });
   return { ok: true, version };
 }
@@ -333,6 +336,8 @@ export async function serveArtifactDb(request, env, bucket, uid, id, url) {
   for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ given.charCodeAt(i);
   if (diff || !(await artifactCapabilities(bucket, uid, id)).db) return dbAnswer({ error: "not found" }, 404);
   const collection = url.searchParams.get("collection"), doc = url.searchParams.get("doc");
+  // (Private rows, 2026-12-02: data/users/ only through the signed-in wrapper, src/coder-artifact-live.mjs dbViewerOp.)
+  if (isPrivatePath(collection)) return dbAnswer({ error: "not found" }, 404);
   let r;
   if (request.method === "GET") r = await dbChange(bucket, uid, id, { op: doc ? "get" : "list", collection, doc });
   else if (request.method === "DELETE") r = await dbChange(bucket, uid, id, { op: "delete", collection, doc });
@@ -343,6 +348,7 @@ export async function serveArtifactDb(request, env, bucket, uid, id, url) {
   } else if (request.method === "POST") {
     let b = null; try { b = JSON.parse((await request.text()).slice(0, DB_BYTES_MAX + 1)); } catch { b = null; }
     if (!b || (b.op !== "query" && b.op !== "batch")) return dbAnswer({ error: "POST takes { op: query | batch }" }, 400);
+    if (isPrivatePath(b.collection) || (Array.isArray(b.writes) && b.writes.some((w) => w && isPrivatePath(w.collection)))) return dbAnswer({ error: "not found" }, 404);
     r = await dbChange(bucket, uid, id, b.op === "query" ? { op: "query", collection: b.collection, query: b.query } : { op: "batch", writes: b.writes });
   } else return dbAnswer({ error: "method" }, 405);
   return dbAnswer(r, r.ok ? 200 : 400);

@@ -75,3 +75,47 @@ export function batchProblem(writes) {
   for (const [i, w] of writes.entries()) if (!w || !["set", "update", "delete"].includes(w.op)) return "write " + (i + 1) + ": op is set, update or delete";
   return "";
 }
+
+/**
+ * EACH VIEWER'S PRIVATE ROWS (2026-12-02; Claude Code's ArtifactData: "The exception to sharing is the `data/users/` prefix:
+ * each viewer's subtree under it is private to that viewer, and the segment `me` there ("data/users/me", or deeper) resolves
+ * to the current user's own id when the published version declares the `user` capability alongside `db`"; "Per-user data:
+ * "data/users/<id>" (3 segments) is the collection holding that user's documents"). Coder keeps such a collection under its
+ * whole path. A path under someone else's id reads as empty and a write to it as not found ("At a lowered level a write the
+ * rules refuse reads as not found and a refused read as empty").
+ */
+export const USERS_PREFIX = "data/users/";
+const SEG = /^[A-Za-z0-9_\-.~:@+]{1,80}$/;
+export const isPrivatePath = (c) => String(c || "").startsWith(USERS_PREFIX);
+/** A collection name the store keeps: a plain one, or one under data/users/<id>. */
+export function collectionOk(c) {
+  const s = String(c || "");
+  if (/^[\w.-]{1,64}$/.test(s)) return true;
+  if (!isPrivatePath(s)) return false;
+  const parts = s.split("/");
+  return parts.length >= 3 && parts.length <= 7 && parts.slice(2).every((x) => SEG.test(x) && x !== "." && x !== "..");
+}
+/**
+ * A collection resolved for whoever is asking: -> { collection } | { hidden: true } (someone else's) | { error }.
+ * `me`: the asker's own id ("" when nobody is signed in); `userCap`: the page declares the user capability.
+ */
+export function resolveCollection(collection, me, userCap) {
+  const c = String(collection || "");
+  if (!isPrivatePath(c)) return { collection: c };
+  const parts = c.split("/");
+  if (parts.length < 3 || !parts[2]) return { error: "data/users/<id> names one person's private collection" };
+  if (parts[2] === "me") {
+    if (!userCap) return { error: "data/users/me resolves to the viewer's own id only when the page declares the user capability alongside db: publish it with capabilities { db: {}, user: {} }" };
+    if (!me) return { error: "data/users/me needs a signed-in viewer" };
+    parts[2] = me;
+  }
+  return me && parts[2] === me ? { collection: parts.join("/") } : { hidden: true };
+}
+/** Who sees a write (Claude Code 2.1.284 fixed write results "telling Claude that every viewer sees a write to a viewer's private `data/users/` subtree"). */
+export const seenBy = (collection) => (isPrivatePath(collection) ? "Only that person sees this write: it is in their private data/users/ part of the database." : "Everyone who can open the page sees this write.");
+/** The note on an ordered query that filled its page (Claude Code 2.1.321: "it now says to read the collection page by page and sort the results"). */
+export function orderedPageNote(q, n) {
+  const limit = (q && q.limit) || PAGE_DEFAULT;
+  if (!q || !(q.orderBy || q.order_by) || n < limit) return "";
+  return "This is one page: a query with orderBy returns at most limit (" + limit + ") documents in that order and never a next_cursor. To read the rest, pass a larger limit (up to 1000), or drop orderBy, read the collection page by page with cursor and sort the results.";
+}

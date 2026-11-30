@@ -14,11 +14,13 @@
 export const GROUP_A_INPUTS = Object.freeze(["edits", "files", "root", "asset", "file_paths", "from_url", "asset_ids", "path", "paths", "ver", "pin", "overwrite_unread"]);
 export const ASSET_ID = /^[0-9a-f]{32}$/;
 const TEXT_ALONE = /\.(csv|md|markdown|json|txt)$/i;
-const ASSET_OK = /\.(png|jpe?g|gif|webp|avif|svg|ico|bmp|mp4|webm|mov|mp3|wav|ogg|m4a|pdf|woff2?|ttf|otf|css|js|mjs|csv|md|markdown|json|txt)$/i;
+const ASSET_OK = /\.(png|jpe?g|gif|webp|avif|svg|ico|bmp|mp4|webm|mov|mp3|wav|ogg|m4a|pdf|woff2?|ttf|otf|css|js|mjs|csv|md|markdown|json|txt|docx)$/i;
+// (.docx, 2026-12-02: Claude Code v2.1.323 "Added `.docx` support to Artifact tool asset uploads".)
 
 /** The edits checked: → an error line, or "". */
 export function editsProblem(edits) {
-  if (edits === undefined) return "";
+  // (An empty list is no edits, 2026-12-02: Claude Code 2.1.302 "an artifact publish no longer sometimes fails when Claude sends an empty list of edits".)
+  if (edits === undefined || (Array.isArray(edits) && edits.length === 0)) return "";
   if (!Array.isArray(edits) || !edits.length || edits.length > 64) return "error: edits is a list of 1 to 64 { old_str, new_str } pairs";
   for (const [i, e] of edits.entries()) {
     if (!e || typeof e !== "object" || typeof e.old_str !== "string" || typeof e.new_str !== "string" || Object.keys(e).some((k) => k !== "old_str" && k !== "new_str")) return "error: edit " + (i + 1) + " must be { old_str, new_str }, both strings";
@@ -79,7 +81,7 @@ export function groupAProblem(action, args) {
   if (has("asset") && typeof args.asset !== "boolean") return "error: asset must be true or false";
   if (has("pin") && typeof args.pin !== "boolean") return "error: pin must be true or false";
   if (has("pin") && action !== "publish") return "error: pin is for action publish only (use action pin or unpin for an existing page)";
-  if (has("edits") && (action !== "publish" || asset || has("files") || has("root"))) return "error: edits is for a publish of a page (not with asset, files or root)";
+  if (has("edits") && !(Array.isArray(args.edits) && args.edits.length === 0) && (action !== "publish" || asset || has("files") || has("root"))) return "error: edits is for a publish of a page (not with asset, files or root)";
   const eb = editsProblem(args.edits); if (eb) return eb;
   if (has("files") && action !== "publish") return "error: files is for action publish only";
   if (has("files") && (typeof args.files !== "object" || args.files === null)) return "error: files must be a map { \"published/path\": \"source/path\" | {from, contentType} | {artifact, path} | null } or a list of { path }";
@@ -102,8 +104,8 @@ export function groupAProblem(action, args) {
     if (action !== "publish") return "error: asset is for action publish only";
     if (!has("url")) return "error: an asset upload takes url: the page whose asset store it goes in";
     if (!has("file_path") && !has("file_paths") && !has("from_url")) return "error: asset: true takes file_path, file_paths, or from_url with asset_ids";
-    if (has("file_path") && !ASSET_OK.test(args.file_path)) return "error: an asset is an image, video, PDF, font, stylesheet, script or text file";
-    if ((args.file_paths || []).some((x) => !ASSET_OK.test(x))) return "error: an asset is an image, video, PDF, font, stylesheet, script or text file";
+    if (has("file_path") && !ASSET_OK.test(args.file_path)) return "error: an asset is an image, video, PDF, .docx, font, stylesheet, script or text file";
+    if ((args.file_paths || []).some((x) => !ASSET_OK.test(x))) return "error: an asset is an image, video, PDF, .docx, font, stylesheet, script or text file";
   }
   if (has("path") || has("paths")) {
     if (action !== "read" && action !== "delete") return "error: path is for action read (a published file or asset) or delete (one asset's id)";

@@ -467,6 +467,25 @@
   // THE PAGE WINDOW (the owner's pick, 2026-11-30: "C expanded, D normal"): Open in chat shows the page's own link in a small
   // floating window at the top right of the chat, dragged by its bar; ⤢ makes it a big centred window over a dim backdrop with
   // Copy link. One at a time; Escape, ✕ or the backdrop closes it. Its place is not remembered: it opens at the top right.
+  // THE PAGE OPENS ON ITS FIRST PUBLISH (2026-12-02; artifacts.md "Create an artifact": "After the first publish, Claude prints
+  // the artifact's URL and your browser opens it"): a page Coder has just published for the first time, arriving live in this
+  // chat, opens over the chat once; its card keeps Open in chat. Not for pages from the chat's history.
+  // CTRL+] REOPENS THE CHAT'S MOST RECENT PAGE (2026-12-02; artifacts.md: "Press Ctrl+] at any time to reopen the session's most
+  // recent artifact"): over the chat, as Open in chat does.
+  function latestPageOpen() {
+    const e = (S.events || []).filter((x) => x && x.type === 'page' && x.artifact && pageLinkOk(x.pageLink)).pop();
+    if (e) pageWinOpen(e.pageLink, e.title || 'Page');
+    return !!e;
+  }
+  document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === ']' && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && latestPageOpen()) e.preventDefault(); });
+  function firstPublishOpen(fresh) {
+    const e = (fresh || []).filter((x) => x && x.type === 'page' && x.artifact && Number(x.version) === 1 && pageLinkOk(x.pageLink)).pop();
+    if (!e) return;
+    S.openedFirst = S.openedFirst || {};
+    if (S.openedFirst[e.id]) return;
+    S.openedFirst[e.id] = true;
+    pageWinOpen(e.pageLink, e.title || 'Page');
+  }
   function pageWinOpen(link, title) {
     if (!/^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/.test(String(link || ''))) return;
     pageWinClose();
@@ -2903,6 +2922,7 @@
     if (d.reload) { draw(); return reloadChat(sent.id); }
     const fresh = mergeEvents(S.events, evs);
     S.events = S.events.concat(fresh);
+    firstPublishOpen(fresh);
     draw(true);
     startBgWatch();
   }
@@ -3022,6 +3042,7 @@
       const fresh = mergeEvents(S.events, r.data.events || []);
       if (fresh.length) S.events = S.events.concat(fresh);
       // CODER RENAMED THE CHAT (rename_chat): the new name at once, in the top bar and the sidebar.
+      firstPublishOpen(fresh);
       for (const e of fresh) if (e.type === 'renamed' && e.text && S.project) { S.project.title = String(e.text).slice(0, 80); syncEntry(); drawSide(); }
       // THE DESKTOP APP, its window not in front: Coder's own notify, or a question, in this chat (owner item 8).
       if (DESKTOP_APP && localNotifyOn() && !document.hasFocus() && 'Notification' in window && Notification.permission === 'granted') {

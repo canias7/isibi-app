@@ -51,6 +51,7 @@ export function pageWrapperHtml() {
     'html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}' +
     'body{display:flex;flex-direction:column}' +
     'html.pv-in .pv-bar{display:none!important}' +
+    '.pv-by{color:var(--soft);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}' +
     '.pv-bar{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--bar);border-bottom:1px solid var(--line);min-height:28px}' +
     '.pv-home{color:var(--ink);text-decoration:none;font-weight:700;white-space:nowrap}' +
     '.pv-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}' +
@@ -89,7 +90,7 @@ export function pageWrapperHtml() {
     '.gfs-foot{display:flex;justify-content:flex-end;gap:8px}' +
     '@media (max-width:700px){.pv-body{flex-direction:column}.pv-side{width:auto;border-left:0;border-top:1px solid var(--line);max-height:55vh}}' +
     '</style></head><body>' +
-    '<header class="pv-bar"><a class="pv-home" href="/">Go Farther</a><span class="pv-t" id="pvTitle"></span><span class="pv-tag" id="pvTag" hidden></span>' +
+    '<header class="pv-bar"><a class="pv-home" href="/">Go Farther</a><span class="pv-t" id="pvTitle"></span><span class="pv-tag" id="pvTag" hidden></span><span class="pv-by" id="pvBy" hidden></span>' +
     '<button type="button" class="pv-copy" id="pvComments" hidden>Comments</button><button type="button" class="pv-copy" id="pvShare" hidden>Share</button>' +
     '<button type="button" class="pv-copy" id="pvCopy" hidden>Copy link</button></header>' +
     '<div class="pv-body"><main id="pvMain" style="flex:1;display:flex;flex-direction:column"></main><aside class="pv-side" id="pvSide" hidden aria-label="Comments"></aside></div>' +

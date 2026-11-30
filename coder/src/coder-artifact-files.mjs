@@ -36,6 +36,7 @@ export const TYPES = Object.freeze({
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", ico: "image/x-icon", bmp: "image/bmp",
   mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4",
   pdf: "application/pdf", woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf", wasm: "application/wasm",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", // (2026-12-02: .docx asset uploads, Claude Code v2.1.323)
 });
 export const typeOf = (p) => TYPES[(/\.([a-z0-9]{1,6})$/i.exec(String(p || "")) || [])[1]?.toLowerCase()] || "";
 const isText = (t) => /^text\/|json|xml|svg|javascript/.test(String(t));
@@ -148,7 +149,7 @@ const newAssetId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b)
 export async function uploadAsset(env, bucket, uid, id, { name, type, data, bytes }) {
   const b = bytes || fromB64(data);
   const t = String(type || typeOf(name) || "");
-  if (!t || !/^(image|video|audio|font)\/|^application\/pdf$|^text\/(css|javascript|csv|markdown|plain)|^application\/json$/.test(t)) return { error: "error: " + String(name || "the file").slice(0, 80) + " is not an image, video, PDF, font, stylesheet, script or text file." };
+  if (!t || !/^(image|video|audio|font)\/|^application\/pdf$|^application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document$|^text\/(css|javascript|csv|markdown|plain)|^application\/json$/.test(t)) return { error: "error: " + String(name || "the file").slice(0, 80) + " is not an image, video, PDF, .docx, font, stylesheet, script or text file." };
   if (b.length > FILES_LIMITS.binary) return { error: "error: " + String(name || "the file").slice(0, 80) + " is " + mb(b.length) + "; an asset is at most 15 MB." };
   const list = await readAssets(bucket, uid, id);
   if (list.length >= FILES_LIMITS.assetsPerPage) return { error: "error: a page holds at most " + FILES_LIMITS.assetsPerPage + " assets; delete one first." };

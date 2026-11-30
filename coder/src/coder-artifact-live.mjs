@@ -14,7 +14,8 @@ import { findLink, setGloopyPublic, rawList, putList, pageLinkUrl, artifactNow, 
 import { readFile, servedWithFiles } from "./coder-artifact-files.mjs";
 import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage, watchedBy } from "./coder-artifact-share.mjs";
 import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText, THREAD_ID } from "./coder-artifact-comments.mjs";
-import { publicAddress, pageFileKey } from "./gloopy-pages.mjs";
+import { publicAddress, pageFileKey, dbChange } from "./gloopy-pages.mjs";
+import { resolveCollection, isPrivatePath } from "./coder-artifact-db.mjs";
 import { readConnectors, callTool, permOf } from "./coder-mcp.mjs";
 import { CODER_ENDPOINT, coderModel } from "../container/coder-model.mjs";
 
@@ -166,6 +167,7 @@ async function capRoute(request, env, bucket, a, link, url, deps, now) {
   if (!raw) { try { body = await request.json(); } catch { body = {}; } }
   const cap = raw ? "assets" : String(body.cap || ""), op = raw ? "upload" : String(body.op || ""), args = body.args && typeof body.args === "object" ? body.args : {};
   if (!a.caps[cap]) return err("not_granted", "This page does not use " + cap.slice(0, 20) + ".", 403);
+  if (cap === "db") return dbViewerOp(bucket, a, op, args);
   if (cap === "state") return stateOp(bucket, a, op, args, now);
   if (cap === "artifact") return selfOp(env, bucket, a, link, op, args, now);
   if (cap === "sample") return sampleOp(env, bucket, a, args, deps, now);
@@ -379,4 +381,23 @@ export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now
     return r.ok ? { ok: true, text: (op === "resolve" ? "Resolved" : "Reopened") + " thread " + t.id + "." } : { error: "error: " + r.error };
   }
   return { error: "error: action is list, read, reply, resolve, reopen, watch or unwatch" };
+}
+
+/**
+ * A VIEWER'S PRIVATE ROWS (2026-12-02; Claude Code's ArtifactData: "each viewer's subtree under [data/users/] is private to
+ * that viewer, and the segment `me` there resolves to the current user's own id when the published version declares the `user`
+ * capability alongside `db`"). The page's window.claude.db sends a data/users/ call here, through the wrapper, so the
+ * signed-in viewer is known; the plain signed address (src/gloopy-pages.mjs serveArtifactDb) refuses those paths.
+ */
+export async function dbViewerOp(bucket, a, op, args) {
+  if (!["get", "list", "query", "set", "update", "delete"].includes(op)) return err("bad_input", "db: get, list, query, set, update or delete");
+  if (!isPrivatePath(args.collection)) return err("bad_input", "Only data/users/ paths go through here.");
+  if (!a.user) return err("not_signed_in", "data/users/me needs a signed-in viewer.", 403);
+  const res = resolveCollection(args.collection, a.user.id, !!a.caps.user);
+  if (res.error) return err("bad_input", res.error);
+  if (res.hidden) return ["get", "list", "query"].includes(op) ? json({ ok: true, value: op === "get" ? { doc: null } : { docs: [] } }) : err("not_found", "not found", 404);
+  const r = await dbChange(bucket, a.f.uid, a.f.page.id, { op, collection: res.collection, doc: args.doc, data: args.data, query: args.query });
+  if (!r.ok) return err("db", r.error);
+  delete r.ok;
+  return json({ ok: true, value: r });
 }
