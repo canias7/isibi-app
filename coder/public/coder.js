@@ -662,6 +662,8 @@
   // Details). "+ New task" opens the new-task form. Each chat's scheduled prompts and /loop wake-ups
   // are listed under the tasks, as before. All of it from schedulesRoute (src/coder-schedules.mjs).
   const SC_EVENTS = [['pull_request.opened', 'A pull request is opened'], ['pull_request.labeled', 'A pull request is labeled'], ['pull_request.closed', 'A pull request is closed'], ['push', 'Code is pushed'], ['issues.opened', 'An issue is opened'], ['issue_comment.created', 'Someone comments on an issue'], ['release.published', 'A release is published'], ['workflow_run.completed', 'A workflow run finishes']];
+  // The start of the chat "Create with Coder" opens: the owner describes the task after it, and Coder makes it.
+  const SC_ASK = 'Create a scheduled task for me with remote_trigger. The task: ';
   const SC_PRESETS = [['hourly', 'Hourly'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['custom', 'Custom cron']];
   const scIn = (ms) => { const s = Math.max(0, Math.round((ms - Date.now()) / 1000)); return s < 60 ? 'in 1 min' : s < 3600 ? 'in ' + Math.round(s / 60) + ' min' : s < 86400 ? 'in ' + Math.round(s / 3600) + ' h' : Math.round(s / 86400) === 1 ? 'in 1 day' : 'in ' + Math.round(s / 86400) + ' days'; };
   const scAt = (ms) => {
@@ -677,7 +679,7 @@
   async function showSchedule() {
     const body = listPage('schedule', 'Schedule', 'cd-schedule-box');
     const box = body.closest('.cd-sure-box'), title = box && box.querySelector('.cd-sure-title');
-    if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Schedule</div><p class="cd-sc-sub">Tasks that start a new Coder chat on a time or a GitHub event.</p></div><button type="button" class="cd-sc-new" id="cdScNew">+ New task</button></div>';
+    if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Schedule</div><p class="cd-sc-sub">Tasks that start a new Coder chat on a time or a GitHub event.</p></div><span class="cd-sc-mwrap"><button type="button" class="cd-sc-new" id="cdScNew" aria-haspopup="menu" aria-expanded="false">+ New task</button><span class="cd-pgc-menu cd-sc-menu" id="cdScNewMenu" role="menu" hidden><button type="button" class="cd-pgc-mi" role="menuitem" data-sc-ask>Create with Coder</button><button type="button" class="cd-pgc-mi" role="menuitem" data-sc-manual>Set up manually</button></span></span></div>';
     let tasks = [], envs = [], chatItems = [], max = 10, filter = '', q = '', sel = '', err = '', menu = false, history = null, form = null;
     const chosen = () => tasks.find((x) => x.id === sel) || null;
     const shown = () => tasks.filter((x) => (!filter || (filter === 'on' ? x.enabled : filter === 'off' ? !x.enabled : x.last_run && x.last_run.status === 'FAILED')) && (!q || (x.name + ' ' + x.prompt + ' ' + x.repo).toLowerCase().includes(q.toLowerCase())));
@@ -692,7 +694,10 @@
     const trigRow = (t, i) => {
       if (t.hook || t.type === 'once') return '<div class="cd-sc-trig is-kept" data-sc-ti="' + i + '"><span class="cd-sc-tic">' + (t.type === 'github' ? ICON.gh : SIDE_ICON.clock) + '</span><span class="cd-sc-pick cd-sc-env">' +
         esc(t.type === 'github' ? 'GitHub: ' + (t.events || []).join(', ') + ' in ' + t.repo : t.type === 'webhook' ? 'Webhook: ' + (t.url || '') + (t.hasToken ? ' (token made)' : ' (no token yet)') : t.text) + '</span>' +
-        '<button type="button" class="cd-sc-more" data-sc-tdel aria-label="Remove this trigger">✕</button></div>';
+        // A webhook's token controls (routines.md, API trigger: "Generate token"; "Turn off API access: click Delete token, the
+        // trash icon next to Regenerate"; "Rotate the token: click Regenerate"; both "take effect immediately").
+        (t.type === 'webhook' ? (t.hasToken ? '<button type="button" class="cd-list-btn" data-sc-tok>Regenerate</button><button type="button" class="cd-sc-more" data-sc-tokdel aria-label="Delete token" title="Delete token">🗑</button>' : '<button type="button" class="cd-list-btn" data-sc-tok>Generate token</button>') : '') +
+        (t.type === 'webhook' && t.hasToken ? '' : '<button type="button" class="cd-sc-more" data-sc-tdel aria-label="Remove this trigger">✕</button>') + '</div>';
       const types = [['schedule', 'Schedule'], ['github', 'GitHub event'], ['webhook', 'Webhook']].filter(([k]) => k !== 'schedule' || t.type === 'schedule' || !form.trigs.some((x) => x.type === 'schedule' || x.type === 'once'));
       return '<div class="cd-sc-trig" data-sc-ti="' + i + '"><span class="cd-sc-tic">' + (t.type === 'schedule' ? SIDE_ICON.clock : ICON.gh) + '</span>' + sel1('data-sc-ttype aria-label="Trigger"', types, t.type) +
         (t.type === 'schedule' ? sel1('data-sc-tpre aria-label="How often"', SC_PRESETS, t.preset) + (t.preset === 'custom' ? '<input class="cd-sc-pick cd-sc-cron" data-sc-tcron value="' + esc(t.cron) + '" placeholder="cron, such as 7 9 * * 1-5" aria-label="Cron expression">' : t.preset === 'hourly' ? '' : '<input class="cd-sc-pick" type="time" data-sc-ttime aria-label="Time" value="' + esc(t.time) + '">')
@@ -832,6 +837,17 @@
       on('[data-sc-ttype]', (e) => { keepForm(); form.trigs[ti(e)].type = e.currentTarget.value; paint(); }, 'change');
       on('[data-sc-tpre]', () => { keepForm(); paint(); }, 'change');
       on('[data-sc-tdel]', (e) => { keepForm(); const [t] = form.trigs.splice(ti(e), 1); if (t && t.hook) form.dropped.push(t.hook); paint(); });
+      on('[data-sc-tok]', async (e) => {
+        keepForm(); const t = form.trigs[ti(e)];
+        if (t.hasToken && !(await askSure('Regenerate the token?', 'The previous token stops working.', 'Regenerate'))) return;
+        const d = await post({ trigger: form.id, hook: t.hook, token: true });
+        if (d && d.token) { t.hasToken = true; paint(); await askText('Token generated', 'Copy it now: it is shown once and cannot be read again. Send it as Authorization: Bearer <token>.', 'Done', d.token, { max: 200 }); }
+      });
+      on('[data-sc-tokdel]', async (e) => {
+        keepForm(); const i = ti(e), t = form.trigs[i];
+        if (!(await askSure('Delete the token?', 'This turns off API access: the web address and its token stop working.', 'Delete token'))) return;
+        if (await post({ trigger: form.id, hook: t.hook, remove: true })) { form.trigs.splice(i, 1); paint(); }
+      });
       on('[data-sc-tadd]', () => { keepForm(); form.trigs.push(newTrig(form.trigs.some((t) => t.type === 'schedule' || t.type === 'once') ? 'github' : 'schedule')); paint(); });
       on('[data-sc-fx]', () => { form = null; paint(); });
       on('[data-sc-fgo]', async () => {
@@ -858,7 +874,20 @@
       });
     };
     const nb = box && box.querySelector('#cdScNew');
-    if (nb) nb.addEventListener('click', () => { form = newForm(); paint(); const n = body.querySelector('#cdScfName'); if (n) n.focus(); });
+    // "+ New task" OPENS A MENU (routines.md, step 1: "If a menu opens with Create with [the assistant] and Set up manually, select Set up
+    // manually to open the dialog. Create with [the assistant] lets you describe the task in a chat and have [it] create it instead."):
+    // Set up manually opens the form; Create with Coder opens a new chat to describe the task in, and Coder makes it with
+    // remote_trigger.
+    const nm = box && box.querySelector('#cdScNewMenu');
+    const newMenu = (open) => { if (!nm) return; nm.hidden = !open; nb.setAttribute('aria-expanded', String(open)); };
+    if (nb) nb.addEventListener('click', (e) => { e.stopPropagation(); newMenu(nm.hidden); });
+    if (nm) {
+      nm.querySelector('[data-sc-manual]').addEventListener('click', () => { newMenu(false); form = newForm(); paint(); const n = body.querySelector('#cdScfName'); if (n) n.focus(); });
+      nm.querySelector('[data-sc-ask]').addEventListener('click', async () => {
+        newMenu(false); S.askNext = SC_ASK; PAGE.close(); showPicker('new');
+      });
+      document.addEventListener('click', function shut(e) { if (!nm.isConnected) return document.removeEventListener('click', shut, true); if (!nm.hidden && !(e.target.closest && e.target.closest('#cdScNewMenu, #cdScNew'))) newMenu(false); }, true);
+    }
     const closeMenu = (e) => { if (!body.isConnected) { document.removeEventListener('click', closeMenu, true); return; } if (menu && !(e.target.closest && e.target.closest('.cd-sc-mwrap'))) { menu = false; paint(); } };
     document.addEventListener('click', closeMenu, true);
     const load = async () => {
@@ -2598,6 +2627,8 @@
     if (was) st.drafts[was] = { draft: st.draft, pics: st.pics, comments: st.comments };
     const kept = st.drafts[id]; delete st.drafts[id];
     if (was || kept) { st.draft = kept ? kept.draft : ''; st.pics = kept ? kept.pics : []; st.comments = kept ? kept.comments : []; st.mention = null; }
+    // (Schedule's "Create with Coder": its start waits in the box of the next chat opened.)
+    if (st.askNext && !kept) { st.draft = st.askNext; st.askNext = ''; }
   }
 
   // A MESSAGE THAT COULD NOT GO OUT, in Claude Code's words: "Connection lost" (nothing answered) or "Server error".
@@ -5480,7 +5511,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: Claude Code's, round 6, 2026-11-21. /autocompact: Claude Code's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: Claude Code's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link']];
   // As Claude Code's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (Claude Code's "/skill-name"; the machine names them at each message): after Coder's own commands.
   function skillsSlash() {
@@ -5495,7 +5526,7 @@
     return [...SLASH, ...skillsSlash()].filter(([c, , other]) => hit(c.slice(1)) || (other || []).some(hit));
   }
   // The commands Coder knows by name: its / list and their other names, the repository's skills, and those its server reads.
-  const SLASH_MORE = ['/compact', '/init', '/review', '/code-review', '/security-review', '/team-onboarding', '/loop', '/rename', '/autofix-pr', '/signins', '/signout', '/pause', '/resume', '/schedules'];
+  const SLASH_MORE = ['/compact', '/init', '/review', '/code-review', '/security-review', '/team-onboarding', '/loop', '/proactive', '/rename', '/autofix-pr', '/signins', '/signout', '/pause', '/resume', '/schedules'];
   function unknownSlash(text) {
     const m = /^\/([A-Za-z][\w:-]*)(?:\s|$)/.exec(String(text || ''));
     if (!m) return null;

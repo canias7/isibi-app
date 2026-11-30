@@ -27,6 +27,16 @@ the real components are drawn on the page, with a note that the page follows the
 confirm the name; later runs show what is added, replaced and removed and ask before updating. The link is kept in
 `.design-sync/artifact.json` (to commit), so the next run updates the same page. Components that fail to render are listed.
 Screenshot: docs/screens/design-sync-1201-page.png. Not yet tried live in the browser.
+## 2026-12-01: Schedule gaps from the audit
+
+- **Webhook token: Regenerate and Delete token.** In a task's Edit form, a webhook row now has "Generate token", and once
+  made, "Regenerate" (the old token stops working; the new one is shown once in "Token generated") and a trash icon,
+  "Delete token", which turns off API access by removing the web address. Both act at once, as in Claude Code's docs.
+- **"+ New task" opens a menu:** "Create with Coder" (opens a new chat with "Create a scheduled task for me…" in the box;
+  you describe it and Coder makes it) and "Set up manually" (the form, as before).
+- **/proactive** now works as another name for /loop, as in Claude Code.
+
+Screenshots: docs/screens/schedule-1201d-*.png. Tests: coder/test/schedule-1201d.test.mjs.
 
 ## 2026-12-01: Comparison sheet: Summary tab recounted
 

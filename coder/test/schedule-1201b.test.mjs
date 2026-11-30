@@ -158,7 +158,7 @@ test("SE7 browser: the picker lists the environments, sends environment_id, and 
     assert.match((await side())[2], /Shop · Grok 4.7 · low effort$/);
     if (process.env.SCHEDULE_1201B_SHOTS === "1") await page.screenshot({ path: SHOTS + "schedule-1201b-runs-with.png" });
     // New task: Default, then Shop.
-    await page.click("#cdScNew"); await page.waitForSelector("#cdScfEnv");
+    await page.click("#cdScNew"); await page.click("#cdScNewMenu [data-sc-manual]"); await page.waitForSelector("#cdScfEnv");
     assert.deepEqual(await page.$$eval("#cdScfEnv option", (l) => l.map((o) => o.textContent)), ["Default", "Shop"]);
     assert.equal(await page.inputValue("#cdScfEnv"), "");
     await page.selectOption("#cdScfEnv", "shop-ab12");
