@@ -3162,6 +3162,13 @@ export async function handleCoder(request, env, ctx, deps) {
       const m = await post("/bgmove", { project: id }).then((r) => r.json()).catch(() => null);
       return m && m.ok === true ? json({ ok: true, moved: true }) : json({ error: (m && m.why) || "Coder's machine could not move it" }, 409);
     }
+    // A WORKFLOW'S AGENT SKIPPED, OR THE RUN STOPPED (the chat's workflow block and the background list). 2026-11-30.
+    if (request.method === "POST" && typeof body.workflow === "string") {
+      if (!/^wf-\d{1,6}$/.test(body.workflow)) return json({ error: "no such workflow" }, 400);
+      if (body.stop !== true && !(Number.isInteger(body.agent) && body.agent > 0 && body.agent <= 1000)) return json({ error: "give agent or stop" }, 400);
+      const w = await post("/wfctl", { project: id, run: body.workflow, ...(body.stop === true ? { stop: true } : { agent: body.agent }) }).then((r) => r.json()).catch(() => null);
+      return w && w.ok === true ? json({ ok: true }) : json({ error: (w && w.why) || "Coder's machine could not be reached" }, 409);
+    }
     let stopped = null;
     if (request.method === "POST") {
       const job = String(body.id || "");

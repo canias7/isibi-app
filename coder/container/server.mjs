@@ -6103,6 +6103,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         send: timedSend(t.timing, via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars))),
         // THE ANSWER'S WORDS SO FAR (2026-11-29, streamed), for the page only, as the running command's last lines: never saved.
         draft: (text) => { t.drafting = text ? { at: Date.now(), text: String(text).slice(-200_000) } : null; },
+        // (The turn's running workflows, for the chat block's Skip and the background list's Stop: /wfctl. 2026-11-30.)
+        wfLive: (t.wfLive = t.wfLive instanceof Map ? t.wfLive : new Map()),
         // (And the chat's mcp_tool hooks call its connectors' tools the same way: connectorHookCaller. Fix round 4, CL4.)
         ...(mcpCall ? { mcp: mcpCall, mcpHook: connectorHookCaller(via) } : {}),
         // CLAUDE CODE'S ENVIRONMENT TOOLS (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one"):
@@ -6934,6 +6936,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         return send(200, moved ? { ok: true } : { ok: false, why: "no command of Coder's is running now" });
       }
       // THE OWNER STOPS ONE (the page's background list, like Claude Code's tasks panel): Coder is told (Claude Code 2.1.257).
+      // THE OWNER SKIPS A WORKFLOW'S AGENT OR STOPS THE RUN (the chat's workflow block and background list; Claude Code's
+      // /workflows "x: Stop the selected agent, or stop the whole workflow"). 2026-11-30.
+      if (url.pathname === "/wfctl" && req.method === "POST") {
+        const c = t && t.wfLive instanceof Map ? t.wfLive.get(String(body.run || "")) : null;
+        if (!c) return send(200, { ok: false, why: "that workflow is not running" });
+        const done = body.stop === true ? c.stop() : c.skip(Number(body.agent));
+        return send(200, done ? { ok: true } : { ok: false, why: "that agent is not running" });
+      }
       if (url.pathname === "/bgstop" && req.method === "POST") {
         const j = [...JOBS.values()].find((x) => x.project === project && x.id === String(body.id || "") && !x.end);
         if (!j) return send(200, { ok: false, why: "that background command is not running" });

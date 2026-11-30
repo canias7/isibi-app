@@ -81,11 +81,12 @@ test("agent({ subagent_type }) finds a custom or plugin agent as the agent tool 
 test("agent(prompt, { stallMs }) restarts an agent that goes silent, and fails after six silent attempts", { timeout: 20_000 }, async () => {
   let n = 0;
   const notes = [];
-  const { k, replies } = kOf(async () => { n++; if (n < 3) return new Promise(() => {}); return doneRun("back"); }, { emit: (e) => { if (e.type === "note") notes.push(e.text); } });
+  const { k, replies } = kOf(async () => { n++; if (n < 3) return new Promise(() => {}); return doneRun("back"); }, { emit: (e) => { if (e.type === "note" && e.wfView) for (const a of e.wfView.agents) if (a.retry) notes.push(a.label + " (retry " + a.retry + ")"); } });
   await G.agentToolCall({ id: "w1", name: "workflow", args: { script: META + "return await agent('x', { stallMs: 100 });" } }, k);
   assert.equal(n, 3);
   assert.match(replies.at(-1), /result:\n"back"/);
-  assert.ok(notes.some((t) => /\(retry 1\): attempt 2 \(stalled\)/.test(t)));
+  // (Now the chat's workflow block: the agent's row gains "(retry 1)", 2026-11-30.)
+  assert.ok(notes.some((t) => /\(retry 1\)/.test(t)));
   n = 0;
   const b = kOf(async () => { n++; return new Promise(() => {}); });
   await G.agentToolCall({ id: "w2", name: "workflow", args: { script: META + "return await agent('x', { stallMs: 60 });" } }, b.k);
