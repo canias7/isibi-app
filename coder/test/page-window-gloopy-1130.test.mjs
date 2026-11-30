@@ -144,7 +144,7 @@ test("GL4 in Chromium, Gloopy's tab: Copy link and Open in chat; the window show
     assert.deepEqual(await page.$$eval(C + " button, " + C + " a", (l) => l.map((x) => x.textContent)), ["Copy link", "Open in chat"]);
     if (process.env.PWIN_SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, "page-window-1130-gloopy-card.png") }); }
     await page.click(C + " [data-page-winid]");
-    await page.waitForSelector("#gfGloopyApp #cdPageWin .cd-pwin-frame");
+    await page.waitForSelector("#cdPageWinHost #cdPageWin .cd-pwin-frame");
     assert.deepEqual(asked, [{ link: "pgloopy0001" }], "the link asked from Gloopy's own pages route");
     assert.equal(await page.getAttribute("#cdPageWin .cd-pwin-frame", "src"), LINK);
     assert.ok(await page.isVisible("#cdPageWin"), "seen in Gloopy's tab");

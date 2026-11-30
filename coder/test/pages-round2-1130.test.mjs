@@ -196,7 +196,7 @@ test("R2-9 the page: no new sidebar item; the cards and the Versions tools are i
   assert.doesNotMatch(js.slice(js.indexOf("function pageWinOpen"), js.indexOf("function pageWinClose") + 300), /Claude|Anthropic/);
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   const mine = css.slice(css.indexOf("/* PAGES ROUND 2"));
-  assert.ok(mine.split("\n").filter((l) => /^[.#]/.test(l)).every((l) => l.startsWith("#gfApp ")), "under #gfApp");
+  assert.ok(mine.split("\n").filter((l) => /^[.#]/.test(l)).every((l) => l.startsWith("#gfApp ") || l.startsWith(".cd-pwin-host ")), "under #gfApp (the page window: its own holder, live retest 1130c)");
   assert.ok(readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8").includes("cd-pwin"), "dark CSS made");
   assert.ok(!/cdSidePinned|cd-side-pinned/.test(js), "no pinned pages in the sidebar");
 });

@@ -124,7 +124,7 @@ test("LF2 finished shells and monitors are kept (newest 50) and listed under Fin
   assert.deepEqual(S.finishedOf("p-lf2b").map((x) => [x.id, x.ended]), [["job7", "stopped"]]);
   // The Worker passes them on, checked.
   assert.deepEqual(R.finishedListOf([{ id: "job1", desc: "npm test", ended: "completed", monitor: true }, { id: "evil", ended: "completed" }, { id: "job2", ended: "weird" }]).map((x) => [x.id, x.ended, !!x.monitor]), [["job1", "completed", true]]);
-  assert.match(routes, /finished: finishedListOf\(st\.finished\)/);
+  assert.match(routes, /finishedMerge\(st\.finished, now\.finished\)/);
   assert.match(server, /background: bgRowsOf\(project\), untold: untoldOf\(project\)\.length \+ helperNewsOf\(project\)\.length, finished: finishedOf\(project\),/);
   // The panel: nothing running, but finished ones: "Finished 3" and no "No background tasks".
   const html = bgHTMLWith([{ id: "h2", helper: "agent", desc: "Find the cart", ended: "failed" }], { bgPanel: {}, bgFinished: [{ id: "job1", desc: "sleep 120", ended: "stopped" }, { id: "job2", desc: "tail -f log", monitor: true, ended: "completed" }] });
