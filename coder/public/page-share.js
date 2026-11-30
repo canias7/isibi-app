@@ -53,6 +53,14 @@
       var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!data.public; cb.onchange = function () { change({ public: cb.checked }); };
       pub.appendChild(cb); pub.appendChild(el('span', '', data.public ? 'Anyone with the link can view' : 'Only the people above can open it'));
       box.appendChild(pub);
+      // (Live sharing, 2026-12-01, for a page that calls connectors: off, each viewer's calls use their own connectors; on,
+      // "the calls you share run through your account".)
+      if (data.connectors) {
+        var live = el('label', 'gfs-pub gfs-live');
+        var lc = el('input'); lc.type = 'checkbox'; lc.checked = !!data.liveShare; lc.onchange = function () { change({ liveShare: lc.checked }); };
+        live.appendChild(lc); live.appendChild(el('span', '', data.liveShare ? 'Live sharing: connector calls run through your account' : 'Live sharing off: each viewer uses their own connectors'));
+        box.appendChild(live);
+      }
       // (The shared version, 2026-12-01: "Always share latest version", or "Sharing version N" from a picker.)
       if (data.versions && data.versions.length > 1 && !data.filesBeside) {
         var ver = el('div', 'gfs-ver');

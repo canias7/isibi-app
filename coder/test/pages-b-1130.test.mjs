@@ -99,7 +99,7 @@ test("B2 a shared private page opens for its people only; list scopes shared and
   assert.equal((await info(null)).status, 404);
   const shared = await artifactNow(fx.env, fx.bucket, "u2", {}, { op: "list", scope: "shared" });
   assert.equal(shared.artifacts.length, 1);
-  assert.deepEqual({ ...shared.artifacts[0], updatedAt: "x" }, { title: "Plan", url: "https://gofarther.dev/page/" + fx.link, version: 1, updatedAt: "x", rel: "shared", role: "viewer", owner: "ana" });
+  assert.deepEqual({ ...shared.artifacts[0], updatedAt: "x" }, { title: "Plan", kind: "web page", url: "https://gofarther.dev/page/" + fx.link, version: 1, updatedAt: "x", rel: "shared", role: "viewer", owner: "ana" });
   await artifactNow(fx.env, fx.bucket, "u2", {}, { html: PAGE, title: "Bo's own" }, { chat: "bo-chat" });
   const all = await artifactNow(fx.env, fx.bucket, "u2", {}, { op: "list", scope: "all" });
   assert.deepEqual(all.artifacts.map((a) => [a.title, a.rel]), [["Bo's own", "mine"], ["Plan", "shared"]]);
@@ -370,13 +370,15 @@ test("B13 assets: files people add, kept with the page; editors only (commenters
   assert.equal((await call(fx, BO, "page-cap/" + fx.link, { method: "POST", body: { cap: "assets", op: "delete", args: { id: r.data.value.id } } })).status, 200, "the uploader deletes their own");
 });
 
-test("B14 mcp: only the owner's connected connectors and the listed, read-only tools; the owner allows each tool once for the page", async () => {
+test("B14 mcp (live sharing on): only the owner's connected connectors and the listed, read-only tools; the owner allows each tool once for the page", async () => {
   const fx = await fixture({ mcp: { servers: [{ server: "Linear", tools: ["list_issues", "create_issue"] }] } });
   await fx.bucket.put("connectors/u1.json", JSON.stringify([{ id: "k1", name: "Linear", url: "https://mcp.linear.app/mcp", tools: [{ name: "list_issues", readOnly: true }, { name: "create_issue", readOnly: false }] }]));
   await setPerson(fx.env, fx.bucket, "u1", fx.id, "bo", "viewer");
   const ran = [];
   const callTool = async (env, bucket, uid, cid, tool, input) => { ran.push([uid, cid, tool, input]); return { text: JSON.stringify({ issues: [1, 2] }) }; };
   const mcp = (u, op, args) => call(fx, u, "page-cap/" + fx.link, { method: "POST", body: { cap: "mcp", op, args }, callTool });
+  // (2026-12-01: viewers use their own connectors by default; this is the live-sharing mode, the owner's calls.)
+  assert.equal((await call(fx, ANA, "page-share/" + fx.link, { method: "POST", body: { liveShare: true } })).data.liveShare, true);
   assert.equal((await mcp(ANA, "call", { server: "Linear", tool: "delete_all" })).data.code, "not_declared");
   assert.equal((await mcp(ANA, "call", { server: "Linear", tool: "create_issue" })).data.code, "blocked_by_policy", "not read-only and no write: true");
   assert.equal((await mcp(BO, "call", { server: "Linear", tool: "list_issues" })).data.code, "not_granted", "not allowed by the owner yet");

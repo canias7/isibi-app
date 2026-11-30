@@ -30,6 +30,7 @@ First: when something new is being made (a deck, a document, a design, a sheet, 
 - Read the request: most pages want a polished, utilitarian treatment (real type hierarchy, considered spacing, a proper palette) without a giant hero. A landing page, game or tool to keep gets an editorial treatment.
 - Respect what exists: the repository's design tokens or theme come first; the owner's words win over everything.
 - Ground it in the subject: real content, its real units and terms; never lorem ipsum.
+- Several views (tabs or sections): route each view on the link's #name (read location.hash on load and on hashchange, and set it when the viewer switches view), so the page's link with an anchor on the end, such as #overview, opens that view. Each view's link is the page's link plus its #name.
 - Type: pair a heading face and a body face (Inter and Space Grotesk are good defaults), keep running text near 65 characters wide, keep to one type scale; tabular-nums for numbers in columns.
 - Neutrals chosen on purpose (a grey leaning toward the accent); design both themes with the same care.
 - Layout with flex or grid and gap; repeated elements share edges and padding; cards only where an element needs setting apart.

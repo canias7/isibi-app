@@ -78,6 +78,18 @@ Two items from Claude Code's changelog.
   send_message in a later message, as Claude Code can. When nothing is running, the link reads "N earlier helpers".
 - Not yet tried live on gofarther.dev. Screenshots: `docs/screens/background-1201d-*.png`. Tests:
   `coder/test/background-1201d.test.mjs`.
+## 2026-12-01: Pages: viewers' connectors and last gaps
+
+You approved these. Each one follows Claude Code's docs:
+
+- **Each viewer uses their own connectors.** Claude Code: "By default, when a published page calls a connector, the call uses the account of the person viewing the page, not the account of the person who published it". Each viewer is asked once before the page's first connector call ("claude.ai asks each viewer for permission before the page's first connector call"). If they say no, the page keeps working without its live parts until they reload. A viewer who hasn't connected that connector sees "This page uses the Linear connector, which your account hasn't connected. Connect it in Connectors, then reload the page." People who aren't signed in get no connector calls.
+- **Live sharing (the old way, now a switch).** Claude Code: "If you turn on live sharing for a dashboard, the calls you share run through your account." The share box of a page that uses connectors now has one checkbox: "Live sharing off: each viewer uses their own connectors". Tick it and it says "Live sharing: connector calls run through your account", and works the way it did before (you allow each tool once). Screenshots: `docs/screens/pages-1201c-live-off.png`, `pages-1201c-live-on.png`.
+- **The pages list says what kind each page is** ("web page", or "document" for one made from the Docs type). Claude Code changelog: "Improved Claude's list of your artifacts: it now marks web pages".
+- **Mermaid line breaks.** Claude Code 2.1.330: "Fixed line breaks and class stereotypes missing from Mermaid diagrams in HTML artifacts". A `<br>` in a diagram label and `<<interface>>` in a class diagram now show up.
+- **Page data: `as_level` and `profiles`** (from Claude Code's ArtifactData tool). `as_level` lets Coder check what someone with less access could do ("view" can't write anything). `profiles` gives the names of the page's people (you and whoever it's shared with). Coder's page databases have no extra rules, so "interact" and "admin" do the same as you.
+- **Links to one view of a page.** Claude Code: "Each link is the artifact's link with an anchor on the end, such as #overview". The `#name` on a page link now goes on to the page, and Coder's page instructions tell it to route each view on it.
+- Still missing (bigger, not built): private per-viewer data in a page's database (`data/users/me`) and database access rules.
+- Tests: `coder/test/pages-1201c.test.mjs`. Not tried live yet; nothing was deployed.
 
 ## 2026-12-01: Comparison sheet: Summary tab recounted
 

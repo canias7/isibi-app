@@ -71,6 +71,7 @@
     });
   }
   var DEVICE_WORDS = { camera: 'your camera', microphone: 'your microphone', location: 'your location', screen: 'your screen', motion: 'your device’s motion sensors' };
+  var mcpDenied = false, mcpAsking = null;
   // ── THE PAGE'S CALLS ──
   async function capCall(cap, op, args) {
     if ((info.caps || []).indexOf(cap) < 0) throw { code: 'not_granted', message: 'This page does not use ' + cap };
@@ -90,8 +91,13 @@
     }
     if (cap === 'artifact' && op === 'publish') args = Object.assign({}, args, { base: info.version });
     var r = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: cap, op: op, args: args || {} }) });
+    // (Viewers' connectors, 2026-12-01: each viewer is asked before the page's first connector call; "a denial lasts for the
+    // rest of that page load. Reloading the page brings the permission ask back.")
     if (cap === 'mcp' && r.data && r.data.code === 'needs_approval') {
-      if (!(await askViewer('Allow this page to call ' + args.server + ' · ' + args.tool + ' with your connector? You are asked once for each tool.'))) throw { code: 'not_granted', message: 'Not allowed' };
+      if (mcpDenied) throw { code: 'not_granted', message: 'Not allowed' };
+      if (!mcpAsking) mcpAsking = askViewer(r.data.error || ('Allow this page to call ' + args.server + ' · ' + args.tool + '?'));
+      var yes = await mcpAsking; mcpAsking = null;
+      if (!yes) { mcpDenied = true; throw { code: 'not_granted', message: 'Not allowed' }; }
       var ap = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: 'mcp', op: 'approve', args: args }) });
       if (ap.status !== 200) throw { code: ap.data.code || 'error', message: ap.data.error || 'Could not allow it.' };
       r = await api('page-cap/' + link, { method: 'POST', body: JSON.stringify({ cap: cap, op: op, args: args || {} }) });
@@ -207,7 +213,9 @@
     frame.setAttribute('referrerpolicy', 'no-referrer');
     if (d.device && d.device.length) frame.setAttribute('allow', d.device.map(function (f) { return f + ' *'; }).join('; '));
     frame.title = d.title || 'Page';
-    frame.src = d.content;
+    // (A view's link, 2026-12-01; the docs: "Each link is the artifact's link with an anchor on the end, such as #overview":
+    // the anchor goes on to the page, which routes the view on it.)
+    frame.src = d.content + (/^#[\w.-]{1,80}$/.test(location.hash) ? location.hash : '');
     main.appendChild(frame);
   }
   async function run() {
