@@ -1887,3 +1887,34 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-wt-lost ul { margin: 2px 0 0; padding-left: 18px; max-height: 12em; overflow: auto; }
 #gfApp .cd-wt-lost code { font: 11.5px "Geist Mono", ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
 #gfApp .cd-wt-more { color: #8a8884; list-style: none; margin-left: -18px; }
+/* PAGES ROUND 2 (2026-11-30): the page card's preview, facts and Open beside; the notice and quickstart cards; the
+   capability lines on a publish card; the Versions list's View, Compare and diff; comments on a /pages row. */
+#gfApp .cd-pagecard-thumb { position: relative; width: 64px; height: 44px; flex: none; border: 1px solid #e5e3dd; border-radius: 8px; overflow: hidden; background: #fff; }
+#gfApp .cd-pagecard-thumb iframe { position: absolute; left: 0; top: 0; width: 640px; height: 440px; border: 0; transform: scale(0.1); transform-origin: 0 0; pointer-events: none; }
+#gfApp .cd-pagecard-facts { font-size: 12px; color: #8a8780; }
+#gfApp .cd-qscard { display: flex; align-items: center; gap: 10px; border: 1px solid #ece9e3; border-radius: 12px; background: #faf9f7; padding: 8px 12px; margin: 8px 0; }
+#gfApp .cd-qscard-ic { display: inline-flex; color: #6b7280; flex: none; }
+#gfApp .cd-qscard .cd-pagecard-txt b { font-size: 13.5px; }
+#gfApp .cd-qscard .cd-pagecard-txt span { font-size: 12.5px; white-space: normal; }
+#gfApp .cd-noticecard { border: 1px solid #ece9e3; border-radius: 12px; background: #faf9f7; padding: 6px 10px; margin: 0 0 6px auto; max-width: 560px; }
+#gfApp .cd-noticecard-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; color: #4a4741; }
+#gfApp .cd-noticecard-ic { display: inline-flex; color: #8a8780; flex: none; }
+#gfApp .cd-noticecard-t { flex: 1; min-width: 0; text-align: left; }
+#gfApp .cd-noticecard-a { font-size: 12.5px; color: #2f6feb; text-decoration: none; flex: none; }
+#gfApp .cd-perm-caps { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: #4a4741; }
+#gfApp .cd-perm-caps li { margin: 2px 0; }
+#gfApp .cd-list-cmt { color: #6b7280; }
+#gfApp .cd-list-vlabel { color: #4a4741; }
+#gfApp .cd-list-vview { margin: 4px 0 8px; }
+#gfApp .cd-list-vview small { display: block; font-size: 12px; color: #8a8780; margin-bottom: 4px; }
+#gfApp .cd-list-vframe { width: 100%; height: 260px; border: 1px solid #e5e3dd; border-radius: 8px; background: #fff; }
+#gfApp .cd-list-cmp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 4px; font-size: 13px; color: #4a4741; }
+#gfApp .cd-list-cmp select { font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid #e5e3dd; border-radius: 6px; background: #fff; color: #1f1e1d; }
+#gfApp .cd-list-diff { max-height: 280px; overflow: auto; margin: 6px 0 0; padding: 8px 10px; border: 1px solid #e5e3dd; border-radius: 8px; background: #fbfbfa; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; color: #4a4741; }
+#gfApp .cd-list-diff .is-add { color: #116329; background: #e6ffec; }
+#gfApp .cd-list-diff .is-del { color: #82071e; background: #ffebe9; }
+#gfApp .cd-beside { position: fixed; top: 0; right: 0; bottom: 0; width: min(46vw, 720px); z-index: 40; display: flex; flex-direction: column; background: #fff; border-left: 1px solid #e5e3dd; box-shadow: -8px 0 24px rgba(0, 0, 0, 0.06); }
+#gfApp .cd-beside-bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #ece9e3; }
+#gfApp .cd-beside-t { flex: 1; min-width: 0; font-size: 14px; color: #1f1e1d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-beside-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+@media (max-width: 760px) { #gfApp .cd-beside { width: 100vw; } }

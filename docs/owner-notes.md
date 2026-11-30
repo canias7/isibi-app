@@ -55,6 +55,19 @@ Matched to the Claude in Chrome help pages (its safety page and its permissions 
 - **Screenshots in the chat:** every screenshot and zoom now shows its picture under its step. "Save it to disk" also works (Coder saves the file and says where).
 - Where the brief went past the docs: gambling sites (not in the docs, left out); purchases ask (the docs block them, so they are refused); "send/post/publish" asking (not in the docs, left out).
 - Pictures: `docs/screens/browser-r2-1130-cards.png`, `docs/screens/browser-r2-1130-setting.png`. Tests: `coder/test/browser-round2-1130.test.mjs`. Not yet tried live on gofarther.dev.
+## 2026-11-30: Pages, round 2 (page data, notices that wake the chat, a richer page card, preflight, versions)
+
+Nothing new in the left sidebar: everything is in the chat or on the existing Pages page.
+- **Coder can now read and write a page's database.** Before, the server could do it but Coder had no way to ask. A new tool, `page_data` (Claude Code's ArtifactData): get, list, query, set, update, delete and batch, only for a page published with the db capability. Writing asks you first on a card (a batch asks once).
+- **Notices start a short turn.** When a page a chat watches gets a new version from elsewhere or a new comment, and that chat is not busy, Coder gets one short turn on Low with the notice (within about a minute). At most 10 such turns an hour per chat; past that, the notices wait for your next message. In the chat they show as a small card with a link to the page.
+- **The page card** now shows the version and the number of open comments, a small preview of the page, and **Open beside**, which shows the page in a panel on the right of the chat (Close or Escape shuts it). Open still opens it in a new tab.
+- **preflight.js:** if a publish includes a `preflight.js` file, Coder runs it against the page first (in a closed-off thread: no network, no imports, 2 seconds at most). If it fails or says false, the publish is refused with its message. It must be at most 8 KB with a default function, as in Claude Code.
+- **Versions** on the Pages page: each version's label, **View** (that version, read only) and **Compare** (the lines that changed between two versions).
+- **Quickstart card:** when Coder runs quickstart, a small card says which page type it starts from.
+- **Capability card:** a publish that asks for capabilities lists each one with a line on what it lets the page do.
+- **Pages list:** each row shows its open comment count.
+
+Not tried live on gofarther.dev yet. Tests: `coder/test/pages-round2-1130.test.mjs` (with a real browser). Screenshots: `docs/screens/pages-r2-1130-*.png`.
 
 ## 2026-11-30: Coder's browser can record a GIF
 
