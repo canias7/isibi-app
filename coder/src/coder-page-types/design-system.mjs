@@ -4,6 +4,40 @@
 import { shell, text, num, arr, cssValue, tokenName, TOKEN_NAMES } from "./base.mjs";
 
 export const COMPONENT_KINDS = Object.freeze(["button", "input", "card", "badge", "alert", "tabs"]);
+// A SYNCED COMPONENT'S LOOK (2026-12-01, /design-sync): the repository's real components, rendered on Coder's machine,
+// arrive as element trees ([tag, { attr: value }, ...children], text as strings), never as HTML. Only the tags and
+// attributes below are kept (no on* handlers, no script, no outside links), and the page builds them with createElement.
+export const TREE_TAGS = new Set("div span p a button input label select option textarea h1 h2 h3 h4 h5 h6 ul ol li strong em b i u s small code pre kbd blockquote section header footer nav main article aside form fieldset legend table thead tbody tfoot tr td th caption hr br figure figcaption details summary progress meter svg g path circle ellipse rect line polyline polygon text tspan defs title desc".split(" "));
+const TREE_ATTRS = new Set("class id role title type name value placeholder disabled checked readonly selected multiple required for alt href tabindex style rows cols min max step open hidden lang dir width height viewBox d fill stroke stroke-width stroke-linecap stroke-linejoin fill-rule clip-rule cx cy r rx ry x y x1 y1 x2 y2 points transform opacity xmlns focusable".split(" "));
+const cleanStyle = (v) => String(v).replace(/url\s*\(|expression\s*\(|@import|[\\<>]/gi, "").slice(0, 2000);
+/** One element tree, cleaned, or null (at most 600 nodes, 24 deep). */
+export function cleanTree(t) {
+  let left = 600;
+  const isAttrs = (x) => x && typeof x === "object" && !Array.isArray(x);
+  const walk = (n, depth) => {
+    if (left-- <= 0 || depth > 24) return null;
+    if (typeof n === "string" || typeof n === "number") return String(n).slice(0, 2000);
+    if (!Array.isArray(n) || typeof n[0] !== "string") return null;
+    const tag = n[0].toLowerCase(); if (!TREE_TAGS.has(tag)) return null;
+    const attrs = {};
+    for (const [k, v] of Object.entries(isAttrs(n[1]) ? n[1] : {}).slice(0, 40)) {
+      if (!(TREE_ATTRS.has(k) || /^(aria|data)-[a-z0-9-]{1,40}$/.test(k))) continue;
+      let val = String(v == null ? "" : v).slice(0, 4000);
+      if (k === "href" && !/^#[\w-]*$/.test(val)) val = "#";
+      if (k === "style") val = cleanStyle(val);
+      attrs[k] = val;
+    }
+    const kids = []; for (const c of n.slice(isAttrs(n[1]) ? 2 : 1)) { const w = walk(c, depth + 1); if (w != null) kids.push(w); }
+    return [tag, attrs, ...kids];
+  };
+  const out = walk(t, 0);
+  return out == null || typeof out === "string" ? null : out;
+}
+/** The components' own CSS, kept inside each preview: nothing that loads from elsewhere (no @import, no url()). */
+export function cleanCss(css) {
+  if (typeof css !== "string" || !css.trim()) return "";
+  return css.replace(/@import[^;]*;?/gi, "").replace(/url\s*\([^)]*\)/gi, "none").replace(/expression\s*\(/gi, "").replace(/<\/?\s*style/gi, "").replace(/\\/g, "").slice(0, 200000);
+}
 /** A design system's data, normalized: { name, description, tokens: { light, dark }, font, radius, spacing, scale, components }. */
 export function normalizeDesignSystem(d) {
   if (!d || typeof d !== "object" || Array.isArray(d)) return { error: "the design system's data must be a JSON object" };
@@ -13,8 +47,13 @@ export function normalizeDesignSystem(d) {
   const font = { body: cssValue(d.font && d.font.body, 200), heading: cssValue(d.font && d.font.heading, 200), googleFonts: arr(d.font && d.font.googleFonts, 4).map((f) => text(f, 40)).filter((f) => /^[A-Za-z0-9 ]{1,40}$/.test(f)) };
   const scale = arr(d.scale, 12).filter((s) => s && typeof s === "object").map((s) => ({ name: text(s.name, 40) || "Text", size: Math.max(8, Math.min(120, num(s.size, 16))), weight: Math.max(100, Math.min(900, Math.round(num(s.weight, 400) / 100) * 100)), lineHeight: Math.max(0.8, Math.min(3, num(s.lineHeight, 1.4))) }));
   const spacing = arr(d.spacing, 16).map((v) => Math.max(0, Math.min(400, num(v, 0)))).filter((v) => v > 0);
-  const components = arr(d.components, 20).filter((c) => c && typeof c === "object").map((c) => ({ name: text(c.name, 60) || "Component", kind: COMPONENT_KINDS.includes(c.kind) ? c.kind : "card", description: text(c.description, 400) }));
-  return { data: { name: text(d.name, 120) || "Design system", description: text(d.description, 600), tokens, font, radius: cssValue(d.radius, 20), spacing: spacing.length ? spacing : [4, 8, 12, 16, 24, 32, 48], scale: scale.length ? scale : [{ name: "Display", size: 44, weight: 700, lineHeight: 1.1 }, { name: "Heading", size: 28, weight: 700, lineHeight: 1.2 }, { name: "Body", size: 16, weight: 400, lineHeight: 1.5 }, { name: "Small", size: 13, weight: 400, lineHeight: 1.4 }], components: components.length ? components : COMPONENT_KINDS.slice(0, 5).map((k) => ({ name: k[0].toUpperCase() + k.slice(1), kind: k, description: "" })) } };
+  const components = arr(d.components, 200).filter((c) => c && typeof c === "object").map((c) => {
+    const examples = arr(c.examples, 8).filter((x) => x && typeof x === "object").map((x) => ({ label: text(x.label, 60) || "Default", tree: cleanTree(x.tree) })).filter((x) => x.tree != null);
+    return { name: text(c.name, 60) || "Component", kind: examples.length ? "custom" : COMPONENT_KINDS.includes(c.kind) ? c.kind : "card", description: text(c.description, 400), ...(text(c.file, 300) ? { file: text(c.file, 300) } : {}), ...(examples.length ? { examples } : {}) };
+  });
+  const css = cleanCss(d.css);
+  const source = d.source && typeof d.source === "object" && text(d.source.repo, 200) ? { repo: text(d.source.repo, 200), synced: text(d.source.synced, 40) } : null;
+  return { data: { name: text(d.name, 120) || "Design system", description: text(d.description, 600), tokens, font, radius: cssValue(d.radius, 20), spacing: spacing.length ? spacing : [4, 8, 12, 16, 24, 32, 48], scale: scale.length ? scale : [{ name: "Display", size: 44, weight: 700, lineHeight: 1.1 }, { name: "Heading", size: 28, weight: 700, lineHeight: 1.2 }, { name: "Body", size: 16, weight: 400, lineHeight: 1.5 }, { name: "Small", size: 13, weight: 400, lineHeight: 1.4 }], components: components.length ? components : COMPONENT_KINDS.slice(0, 5).map((k) => ({ name: k[0].toUpperCase() + k.slice(1), kind: k, description: "" })), ...(css ? { css } : {}), ...(source ? { source } : {}) } };
 }
 
 export const designSystem = {
@@ -29,6 +68,7 @@ export const designSystem = {
     "- `font`: CSS font stacks; `googleFonts`: family names loaded from Google Fonts (the one font host pages may use).",
     "- `scale`: the type sizes, each { \"name\": \"Heading\", \"size\": 28, \"weight\": 700, \"lineHeight\": 1.2 }.",
     "- `components`: each { \"name\": \"Primary button\", \"kind\": \"" + COMPONENT_KINDS.join("|") + "\", \"description\": \"when to use it\" }: drawn live from the tokens.",
+    "- A design system synced from a repository with /design-sync is written by the sync itself: its components carry `examples` (the real components, rendered), `css` their styles and `source` the repository. Don't edit such a page by hand: change the code and run /design-sync again.",
     "Take the values from the brand's own sources (its site's CSS, its brand guide, the code's theme file): never invent a real company's colors. Check text on bg and accentText on accent are readable (4.5:1).",
     "To use it, start a Slides or Design page with design_system set to this page's url.",
   ].join("\n"),
@@ -56,8 +96,9 @@ const CSS = "main{max-width:1080px;margin:0 auto;padding:28px 16px 64px}header{d
   ".c-input label{display:block;font-size:13px;font-weight:600;margin-bottom:4px}.c-input input{width:100%;border:1.5px solid var(--border);border-radius:var(--radius);padding:9px 12px;background:var(--bg)}.c-input small{color:var(--muted)}" +
   ".c-card{border:1px solid var(--border);border-radius:var(--radius);padding:14px;background:var(--bg)}.c-badge{display:inline-block;padding:2px 10px;border-radius:999px;background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent);font-size:13px;font-weight:600;margin-right:6px}" +
   ".c-alert{border-left:4px solid var(--danger,#c53030);background:color-mix(in srgb,var(--danger,#c53030) 10%,var(--surface));padding:10px 12px;border-radius:calc(var(--radius) / 2);font-size:14px}" +
+  ".synced{margin:0 0 16px;padding:8px 12px;border:1px solid var(--border);border-radius:calc(var(--radius) / 2);background:var(--surface);font-size:13px;color:var(--muted)}.ex{margin-top:10px}.ex small{display:block;color:var(--muted);font-size:12px;margin-bottom:4px}.ex .stage{border:1px dashed var(--border);border-radius:calc(var(--radius) / 2);padding:12px;background:var(--bg);overflow-x:auto}.comp .file{font-size:12px;color:var(--muted)}" +
   ".c-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border)}.c-tabs span{padding:8px 12px;font-size:14px;color:var(--muted)}.c-tabs span.on{color:var(--text);border-bottom:2px solid var(--accent);font-weight:600}.radius{display:flex;gap:16px;align-items:center}.radius div{width:64px;height:64px;background:var(--surface);border:2px solid var(--accent);border-radius:var(--radius)}";
-const BODY = '<main><header><div><h1 id="ttl"></h1><p id="desc"></p></div><div><button class="tb-btn" id="th" aria-pressed="false">Show dark</button></div></header>' +
+const BODY = '<main><p class="synced" id="synced" hidden></p><header><div><h1 id="ttl"></h1><p id="desc"></p></div><div><button class="tb-btn" id="th" aria-pressed="false">Show dark</button></div></header>' +
   '<section><h2>Colors</h2><div class="sw" id="colors"></div></section><section><h2>Type</h2><div class="ty" id="type"></div></section>' +
   '<section><h2>Spacing</h2><div id="spacing"></div></section><section><h2>Corners</h2><div class="radius"><div></div><span id="rad"></span></div></section><section><h2>Components</h2><div class="comps" id="comps"></div></section></main>';
 const SCRIPT = "document.getElementById('ttl').textContent=DATA.name;document.getElementById('desc').textContent=DATA.description||'';" +
@@ -69,4 +110,9 @@ const SCRIPT = "document.getElementById('ttl').textContent=DATA.name;document.ge
   "function demo(k){var d=document.createElement('div');if(k==='button'){var b=mk('button','c-button','Continue'),g=mk('button','c-button ghost','Cancel');d.appendChild(b);d.appendChild(g)}else if(k==='input'){d.className='c-input';d.appendChild(mk('label','','Email'));var i=document.createElement('input');i.placeholder='you@example.com';d.appendChild(i);d.appendChild(mk('small','','We never share it.'))}" +
   "else if(k==='card'){d.className='c-card';d.appendChild(mk('strong','','Weekly summary'));d.appendChild(mk('div','','12 tasks done, 3 to go.'))}else if(k==='badge'){d.appendChild(mk('span','c-badge','New'));d.appendChild(mk('span','c-badge','Beta'))}else if(k==='alert'){d.className='c-alert';d.textContent='The file could not be saved. Try again in a minute.'}" +
   "else{d.className='c-tabs';['Overview','Activity','Settings'].forEach(function(t,i){d.appendChild(mk('span',i?'':'on',t))})}return d}" +
-  "var cp=document.getElementById('comps');DATA.components.forEach(function(c){var b=mk('div','comp');b.appendChild(mk('h3','',c.name));b.appendChild(mk('p','',c.description||c.kind));b.appendChild(demo(c.kind));cp.appendChild(b)});";
+  // (A synced component: its rendered examples, built from the cleaned trees in a shadow root with the repository's CSS.)
+  "var SVG='http://www.w3.org/2000/svg',SAFE=/^(class|id|role|title|type|name|value|placeholder|disabled|checked|readonly|selected|multiple|required|for|alt|href|tabindex|style|rows|cols|min|max|step|open|hidden|lang|dir|width|height|viewBox|d|fill|stroke|stroke-width|stroke-linecap|stroke-linejoin|fill-rule|clip-rule|cx|cy|r|rx|ry|x|y|x1|y1|x2|y2|points|transform|opacity|xmlns|focusable|aria-[a-z0-9-]+|data-[a-z0-9-]+)$/;" +
+  "function build(n,svg){if(typeof n==='string')return document.createTextNode(n);if(!Array.isArray(n))return document.createTextNode('');var t=String(n[0]),s=svg||t==='svg',e=s?document.createElementNS(SVG,t):document.createElement(t),a=n[1]||{};Object.keys(a).forEach(function(k){if(!SAFE.test(k)||/^on/i.test(k))return;var v=String(a[k]);if(k==='href'&&!/^#/.test(v))v='#';try{e.setAttribute(k,v)}catch(_){}});for(var i=2;i<n.length;i++)e.appendChild(build(n[i],s));return e}" +
+  "var CSS=(DATA.css||'').replace(/:root\\b/g,':host');function stage(c){var w=document.createElement('div');c.examples.forEach(function(x){var ex=mk('div','ex');ex.appendChild(mk('small','',x.label));var st=mk('div','stage'),h=document.createElement('div');st.appendChild(h);var r=h.attachShadow?h.attachShadow({mode:'open'}):h;if(CSS){var y=document.createElement('style');y.textContent=CSS;r.appendChild(y)}r.appendChild(build(x.tree,false));ex.appendChild(st);w.appendChild(ex)});return w}" +
+  "if(DATA.source){var sy=document.getElementById('synced');sy.hidden=false;sy.textContent='Synced from '+DATA.source.repo+(DATA.source.synced?' on '+DATA.source.synced.slice(0,10):'')+'. This page follows the code: change the components there and run /design-sync again.'}" +
+  "var cp=document.getElementById('comps');DATA.components.forEach(function(c){var b=mk('div','comp');b.appendChild(mk('h3','',c.name));if(c.file)b.appendChild(mk('div','file',c.file));b.appendChild(mk('p','',c.description||(c.examples?'':c.kind)));b.appendChild(c.examples?stage(c):demo(c.kind));cp.appendChild(b)});";

@@ -125,7 +125,28 @@ Make a design of: $ARGUMENTS
 5. Answer with one line on what the artboards show. To change it later, edit the .json and publish it with the page's url.
 `;
 
-export const PAGE_SKILL_TEXTS = Object.freeze({ "page-design": PAGE_DESIGN, "page-diagramming": PAGE_DIAGRAMMING, "page-capabilities": PAGE_CAPABILITIES, slides: SLIDES_CMD, design: DESIGN_CMD });
+// /DESIGN-SYNC (2026-12-01): Claude Code's "/design-sync publishes the components in a React design system's repository
+// ... as a Design System artifact", step by step, as a Design System page; the work on the machine is coder-design-sync.mjs.
+const DESIGN_SYNC_CMD = `---
+name: design-sync
+description: Publish this repository's React components as a Design System page, and keep it in step with the code.
+argument-hint: "[the design system's name]"
+disable-model-invocation: true
+---
+Sync this repository's design system to a Design System page. Name hint: $ARGUMENTS
+
+1. In the repository's folder, run: node /app/coder-design-sync.mjs scan --name "<the name hint, or leave --name out>"
+   It finds the components, renders every one (each of its stories, else once), reads the color, font and corner tokens from the CSS, writes .design-sync/design-system.json and prints a report (folder, link, components, problems). It uses only the React, esbuild or TypeScript installed in the project: if the report says something isn't installed, install the project's dependencies the way the repository does (npm ci, pnpm install …) and scan again. Never install anything new just for the sync.
+2. Show the owner the report in short: how many components rendered, and each one that didn't, with its error. Fix nothing in their code unless they ask.
+3. If the report's link is null (no earlier sync): ask the owner to confirm the design system's name (the report's name is the suggestion), then publish a new page: artifact tool, action publish, type_url "coder:type/design-system", title (the name), file_path ".design-sync/design-system.json", icon "palette". Then run: node /app/coder-design-sync.mjs link <the page's url> --name "<the name>"
+4. If the report has a link (an earlier sync): read that page with the artifact tool (action read, url the link) and save what it answers to a file, then run: node /app/coder-design-sync.mjs diff <that file>
+   Show the owner the folder, the page's link, and the components this sync adds, replaces and removes. A sync can't be undone: ask the owner to confirm before publishing. If they decline, stop.
+   On yes, publish: action publish, url (the link), file_path ".design-sync/design-system.json". If the publish is refused because the page isn't theirs, is gone or can't be edited, say so and stop: never start a new page in its place without asking. Then run the link command again to record the sync's time.
+5. Commit .design-sync/artifact.json (not design-system.json, which the next scan writes again), so later syncs, and teammates', update the same page.
+6. Answer with the page's link and one line: the page follows the code, so to change the design system, change the components and run /design-sync again.
+`;
+
+export const PAGE_SKILL_TEXTS = Object.freeze({ "page-design": PAGE_DESIGN, "page-diagramming": PAGE_DIAGRAMMING, "page-capabilities": PAGE_CAPABILITIES, slides: SLIDES_CMD, design: DESIGN_CMD, "design-sync": DESIGN_SYNC_CMD });
 export const PAGE_SKILL_NAMES = Object.freeze(Object.keys(PAGE_SKILL_TEXTS));
 /** The built-in skills, read once. */
 export const PAGE_SKILLS = Object.freeze(PAGE_SKILL_NAMES.map((n) => Object.freeze({ ...skillFrom(PAGE_SKILL_TEXTS[n], n, null), builtin: true })));
