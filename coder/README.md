@@ -1087,6 +1087,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `autoOff`: Auto mode turned off (off);
 - `suggestOff`: prompt suggestions turned off (off, so suggestions are on).
 - `bashEditDiffEnabled`: Claude Code's key of that name, a user setting: the files a command changed show under its step in every mode (off: only in Auto and Bypass permissions; a repository's `false` still turns it off; CODER_BASH_EDIT_DIFF beats it).
+- `browserDefault`: "Use the browser by default", Claude Code's Chrome "Enabled by default": the browser tools are sent from the start, not held back for tool_search, and in Auto mode a new site asks first (2026-11-30).
 
 - `askTimeout`: question auto-continue, Claude Code's askUserQuestionTimeout (`never`, the default, `60s`, `5m` or `10m`): how long an unanswered question card waits, with the window not in front, before it goes on with the picks made.
 Each message takes them to the machine (`machinePrefs`, then `prefsIn` and
