@@ -127,6 +127,65 @@ test("R3-6 the Pages list sends sharedWith (name and role) for a page shared wit
   assert.equal(JSON.stringify(after.pages[0].sharedWith).includes("@"), false, "no email addresses in the list");
 });
 
+// ── Round 3, part 2: from the artifacts docs page and the saved sheet (row "Auto replies: 60 per artifact per hour"). ──
+test("R3-8 page_comments watch with no url lists this chat's watches (own and shared pages), and nothing else's", async () => {
+  const fx = await fixture();
+  const { watchPage } = await import("../src/coder-artifact-share.mjs");
+  const none = await commentsNow(fx.env, fx.bucket, "u1", {}, { op: "watch" }, { chat: "chat-two" });
+  assert.equal(none.text, "This chat watches no pages.");
+  const all = await commentsNow(fx.env, fx.bucket, "u1", {}, { op: "watch" }, { chat: "chat-one" });
+  assert.match(all.text, /^This chat watches 1 page\./);
+  assert.match(all.text, /“Plan” \(url https:\/\/gofarther\.dev\/page\/\w{22}\), watched since /);
+  // A page shared with u2, watched from u2's chat.
+  await setPerson(fx.env, fx.bucket, "u1", fx.id, "bo@test.dev", "viewer");
+  await watchPage(fx.bucket, "u1", fx.id, "u2", "bo-chat");
+  assert.match((await commentsNow(fx.env, fx.bucket, "u2", {}, { op: "watch" }, { chat: "bo-chat" })).text, /“Plan”.*shared with you/);
+  const { commentsInputProblem, ARTIFACT_COMMENTS_TOOL: T } = await import("../container/coder-artifact-comments.mjs");
+  assert.equal(commentsInputProblem({ action: "watch" }), "");
+  assert.match(commentsInputProblem({ action: "list" }), /url/);
+  assert.deepEqual(T.function.parameters.required, ["action"]);
+});
+
+test("R3-9 page_data list and query page with limit (default 100) and next_cursor; orderBy is one page with no cursor", async () => {
+  const fx = await fixture({ db: {} });
+  const writes = Array.from({ length: 120 }, (_, i) => ({ op: "set", collection: "rows", doc: "d" + String(i).padStart(3, "0"), data: { n: i } }));
+  assert.equal((await dbChange(fx.bucket, "u1", fx.id, { op: "batch", writes: writes.slice(0, 100) })).ok, true);
+  assert.equal((await dbChange(fx.bucket, "u1", fx.id, { op: "batch", writes: writes.slice(100) })).ok, true);
+  assert.equal((await dbChange(fx.bucket, "u1", fx.id, { op: "list", collection: "rows" })).docs.length, 120, "the page's own list keeps every document");
+  const q1 = await dbChange(fx.bucket, "u1", fx.id, { op: "query", collection: "rows", query: {} });
+  assert.equal(q1.docs.length, 100);
+  assert.equal(q1.next_cursor, "d099");
+  const q2 = await dbChange(fx.bucket, "u1", fx.id, { op: "query", collection: "rows", query: { cursor: q1.next_cursor } });
+  assert.deepEqual([q2.docs.length, q2.docs[0].id, q2.next_cursor], [20, "d100", undefined]);
+  const l1 = await dbChange(fx.bucket, "u1", fx.id, { op: "list", collection: "rows", query: { limit: 50, cursor: "d059" } });
+  assert.deepEqual([l1.docs[0].id, l1.docs.length, l1.next_cursor], ["d060", 50, "d109"]);
+  const o = await dbChange(fx.bucket, "u1", fx.id, { op: "query", collection: "rows", query: { orderBy: { field: "n", dir: "desc" }, limit: 5 } });
+  assert.deepEqual([o.docs.map((d) => d.data.n), o.next_cursor], [[119, 118, 117, 116, 115], undefined]);
+  assert.match((await dbChange(fx.bucket, "u1", fx.id, { op: "query", collection: "rows", query: { cursor: 5 } })).error, /cursor/);
+  // Through the server's tool answer: next_cursor is in the text Coder reads.
+  const r = await artifactNow(fx.env, fx.bucket, "u1", {}, { op: "db", id: fx.id, dbOp: "list", collection: "rows", query: { limit: 10 } }, { chat: "chat-one" });
+  assert.equal(JSON.parse(r.text).next_cursor, "d009");
+  assert.match(ARTIFACT_DATA_TOOL.function.description, /next_cursor/);
+});
+
+test("R3-10 the 60-an-hour cap is per page, and hitting it leaves one 'Comments are waiting on Page' notice (no wake)", async () => {
+  const fx = await fixture();
+  const r2 = await artifactNow(fx.env, fx.bucket, "u1", {}, { html: "<!doctype html><title>Other</title>", title: "Other" }, { chat: "chat-one" });
+  const { takeAuto, AUTO_MAX, WAITING } = await import("../src/coder-artifact-comments.mjs");
+  const { takeNotices } = await import("../src/coder-artifact-share.mjs");
+  await takeNotices(fx.bucket, "u1", "chat-one");
+  const now = Date.now();
+  for (let i = 0; i < AUTO_MAX; i++) assert.equal(await takeAuto(fx.bucket, "u1", now, fx.id, "Plan"), true);
+  assert.equal(await takeAuto(fx.bucket, "u1", now, fx.id, "Plan"), false);
+  assert.equal(await takeAuto(fx.bucket, "u1", now + 1, fx.id, "Plan"), false);
+  assert.equal(await takeAuto(fx.bucket, "u1", now, r2.id, "Other"), true, "another page has its own hour");
+  const n = await takeNotices(fx.bucket, "u1", "chat-one");
+  assert.equal(n.split(WAITING).length - 1, 1, "said once");
+  assert.match(n, /Comments are waiting on Page: “Plan”/);
+  assert.equal([...fx.bucket.m.keys()].some((k) => k.includes("page-wakes")), false, "no wake was queued");
+  assert.equal(await takeAuto(fx.bucket, "u1", now + 3600e3 + 1, fx.id, "Plan"), true, "picks up again as the hour ages out");
+});
+
 // ── The card in the browser: the server's real list (sharedWith) makes it say Shared. ──
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { try { chromium = createRequire("/opt/node-tools/")("playwright").chromium; } catch { chromium = null; } }

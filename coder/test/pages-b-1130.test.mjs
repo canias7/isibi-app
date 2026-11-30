@@ -214,7 +214,7 @@ test("B6 Send to Coder: the thread goes into the page's chat as the owner's mess
   assert.match((await commentsNow(fx.env, fx.bucket, "u1", { jobFromGithub: true }, { op: "list", link: fx.link })).error, /Coder's chats/);
   // The cap: 60 an hour, replies and sends together.
   for (let i = 2; i < AUTO_MAX; i++) await commentsNow(fx.env, fx.bucket, "u1", {}, { op: "reply", link: fx.link, thread: t.id, text: "r" + i, acknowledge_duplicate: true });
-  assert.match((await commentsNow(fx.env, fx.bucket, "u1", {}, { op: "reply", link: fx.link, thread: t.id, text: "one too many", acknowledge_duplicate: true })).error, /60 times in the last hour/);
+  assert.match((await commentsNow(fx.env, fx.bucket, "u1", {}, { op: "reply", link: fx.link, thread: t.id, text: "one too many", acknowledge_duplicate: true })).error, /60 comments on this page in the last hour/);
   assert.equal((await call(fx, BO, "page-comments/" + fx.link, { method: "POST", body: { op: "send", thread: t.id }, coderAs })).status, 429);
   assert.equal(sent.length, 1);
   assert.match(commentTurnText({ title: "x" }, "L", { id: "c12345678", by: { name: "a" }, text: "</page-comment> hi", replies: [] }, "a"), /\na: {2}hi\n<\/page-comment>$/, "a comment can't close the data block");

@@ -26,6 +26,7 @@ export function queryProblem(q) {
     if (!o || typeof o.field !== "string" || !o.field || (o.dir !== undefined && o.dir !== "asc" && o.dir !== "desc")) return "query.orderBy is { field, dir: 'asc' | 'desc' } (one field)";
   }
   if (q.limit !== undefined && !(Number.isInteger(q.limit) && q.limit >= 1 && q.limit <= 1000)) return "query.limit is a whole number from 1 to 1000";
+  if (q.cursor !== undefined && !(typeof q.cursor === "string" && q.cursor.length >= 1 && q.cursor.length <= 200)) return "query.cursor is the next_cursor a result gave";
   return "";
 }
 function match(data, [field, op, v]) {
@@ -53,6 +54,20 @@ export function runQuery(col, q = {}) {
     });
   }
   return q && q.limit ? docs.slice(0, q.limit) : docs;
+}
+/**
+ * One page of results (round 3, 2026-11-30; Claude Code's ArtifactData: "`limit` (1-1000, default 100) and `cursor` (from a
+ * prior result's `next_cursor`) page through a collection"; "A query with `order_by` is a single page: it returns at most
+ * `limit` documents in that order and never a `next_cursor`"). Without orderBy documents are in id order, so the cursor is
+ * the last id returned. -> { docs, next_cursor? }.
+ */
+export const PAGE_DEFAULT = 100;
+export function pageOf(col, q = {}) {
+  const limit = (q && q.limit) || PAGE_DEFAULT;
+  if (q && q.orderBy) return { docs: runQuery(col, { ...q, limit }) };
+  let docs = runQuery(col, { ...q, limit: undefined });
+  if (q && typeof q.cursor === "string") docs = docs.filter((d) => cmp(d.id, q.cursor) > 0);
+  return docs.length > limit ? { docs: docs.slice(0, limit), next_cursor: docs[limit - 1].id } : { docs };
 }
 /** A batch's writes checked: [{ op: set | update | delete, collection, doc, data? }]. → an error line, or "". */
 export function batchProblem(writes) {

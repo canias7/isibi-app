@@ -246,7 +246,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     if (!found) return { error: "error: no artifact has the url " + id.slice(0, 20) + " (action list gives the owner's artifacts)" };
     if (!(found.capabilities && found.capabilities.db)) return { error: "error: the artifact “" + found.title + "” has no database: publish it with capabilities { db: {} } first" };
     const r = await dbChange(bucket, uid, id, { op: body.dbOp, collection: body.collection, doc: body.doc, data: body.data, query: body.query, writes: body.writes, field: body.field, old_str: body.old_str, new_str: body.new_str, replace_all: body.replace_all });
-    return r.ok ? { ...r, text: JSON.stringify(r.docs ? { docs: r.docs } : r.doc !== undefined ? { doc: r.doc } : r.written ? { ok: true, written: r.written } : { ok: true }) } : { error: "error: " + r.error };
+    return r.ok ? { ...r, text: JSON.stringify(r.docs ? { docs: r.docs, ...(r.next_cursor ? { next_cursor: r.next_cursor } : {}) } : r.doc !== undefined ? { doc: r.doc } : r.written ? { ok: true, written: r.written } : { ok: true }) } : { error: "error: " + r.error };
   }
   if (op === "get" || op === "read" || op === "delete") {
     if (!found) return { error: "error: no artifact has the url " + id.slice(0, 20) + " (action list gives the owner's artifacts)" };

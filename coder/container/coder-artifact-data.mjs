@@ -21,8 +21,9 @@ export const ARTIFACT_DATA_DESCRIPTION = [
   "",
   "**Calls**: `action`, with `url` (the page's id):",
   "- **get** (`collection` + `doc_id`): one document, or null.",
-  "- **list** (`collection`): the collection's documents.",
-  "- **query** (`collection`, optional `query` { where: [[field, op, value]], orderBy: { field, dir }, limit }): the matching documents. Ops: ==, !=, <, <=, >, >=, in, not-in, array-contains.",
+  "- **list** (`collection`, optional `query` { limit, cursor }): a page of the collection's documents.",
+  "- **query** (`collection`, optional `query` { where: [[field, op, value]], orderBy: { field, dir }, limit, cursor }): the matching documents. Ops: ==, !=, <, <=, >, >=, in, not-in, array-contains.",
+  "- Paging: `limit` is 1 to 1000 (100 when left out); a result with more documents gives `next_cursor`: pass it as `query.cursor` for the next page rather than fetching documents one by one. A query with orderBy is a single page and never gives next_cursor.",
   "- **set** (`collection`, `doc_id`, `data`): replaces a document. **update**: merges `data`'s fields into it; a field given as {\"__delete__\": true} is removed (top-level fields; set rejects that value). **delete**: removes it.",
   "- **str_replace** (`collection`, `doc_id`, `field`, `old_str`, `new_str`, optional `replace_all`): changes text inside one string field in place. old_str must occur exactly once, or nothing is written (replace_all: true changes every occurrence). Prefer it to resending a large field for a small edit.",
   "- **batch** (`writes`: [{ op: set | update | delete, collection, doc_id, data }], at most " + BATCH_MAX + "): applies them all or none, under one approval. Prefer a batch whenever you write more than a couple of documents.",
@@ -34,7 +35,7 @@ export const ARTIFACT_DATA_TOOL = fn(ARTIFACT_DATA, ARTIFACT_DATA_DESCRIPTION, {
   collection: { type: "string", description: "The collection (1 to 64 letters, digits, _, . or -)." },
   doc_id: { type: "string", description: "get, set, update, delete: the document's id." },
   data: { type: "object", description: "set, update: the document (a JSON object)." },
-  query: { type: "object", description: "query: { where, orderBy, limit }." },
+  query: { type: "object", description: "list: { limit, cursor }. query: { where, orderBy, limit, cursor }." },
   writes: { type: "array", items: { type: "object" }, description: "batch: the writes." },
   field: { type: "string", description: "str_replace: the top-level string field to edit." },
   old_str: { type: "string", description: "str_replace: the exact text to replace (must occur once unless replace_all)." },
@@ -51,7 +52,7 @@ export function dataInputProblem(a) {
   if (typeof a.collection !== "string" || !a.collection) return "error: " + a.action + " takes collection";
   if (["get", "set", "update", "delete", "str_replace"].includes(a.action) && (typeof a.doc_id !== "string" || !a.doc_id)) return "error: " + a.action + " takes doc_id";
   if ((a.action === "set" || a.action === "update") && (!a.data || typeof a.data !== "object" || Array.isArray(a.data))) return "error: " + a.action + " takes data: a JSON object";
-  if (a.action === "query") { const q = queryProblem(a.query); if (q) return "error: " + q; }
+  if (a.action === "query" || a.action === "list") { const q = queryProblem(a.query); if (q) return "error: " + q; }
   if (a.action === "str_replace" && (typeof a.field !== "string" || !a.field || typeof a.old_str !== "string" || !a.old_str || typeof a.new_str !== "string")) return "error: str_replace takes field, old_str (not empty) and new_str";
   return "";
 }

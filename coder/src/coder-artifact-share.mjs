@@ -127,6 +127,13 @@ export async function watchPage(bucket, owner, id, uid, chat, on = true) {
   await putJson(bucket, watchKey(owner, id), on ? [{ uid, chat, at: Date.now() }, ...list].slice(0, WATCHERS_MAX) : list);
   return on;
 }
+/** The pages this chat watches: its owner's own pages (`ownIds`) and the ones shared with it. -> [{ owner, id, at }]. */
+export async function watchedBy(bucket, uid, chat, ownIds = []) {
+  const cands = [...ownIds.map((id) => ({ owner: uid, id })), ...(await getJson(bucket, mineKey(uid), [])).filter((s) => s && UID.test(String(s.owner || "")))];
+  const out = [];
+  for (const c of cands) { const w = (await getJson(bucket, watchKey(c.owner, c.id), [])).find((x) => x && x.uid === uid && x.chat === chat); if (w) out.push({ owner: c.owner, id: c.id, at: Number(w.at) || 0 }); }
+  return out;
+}
 export async function watchersOf(bucket, owner, id) { return (await getJson(bucket, watchKey(owner, id), [])).filter((w) => w && UID.test(String(w.uid || "")) && CHAT.test(String(w.chat || ""))); }
 /** A notice for each chat watching the page, except `except` ({ uid, chat }). -> how many were told. */
 export async function noticeWatchers(bucket, owner, id, text, except = null, now = Date.now(), wake = true) {

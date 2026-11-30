@@ -17,17 +17,18 @@ export const ARTIFACT_COMMENTS_DESCRIPTION = [
   "- **read**: takes `url` and `thread`; returns that thread with its replies.",
   "- **reply**: takes `url`, `thread` and `text`; replies in the thread as Coder. At most 60 automatic replies an hour. Replies land only on threads sent to Coder (`sentToCoder: true` in list); for any other thread nothing is posted and you get guidance: ask the owner to press Send to Coder, never retry. A second reply after the same send is refused as a likely duplicate unless `acknowledge_duplicate: true` (only for a follow-up that adds something new).",
   "- **resolve** / **reopen**: takes `url` and `thread`. Resolve, like reply, works only on threads sent to Coder, and only on threads you actually addressed; a resolved thread stays resolved.",
+  "- **watch** with no `url`: lists the pages this chat watches and what each one does.",
   "- **watch** / **unwatch**: takes `url`; while this chat watches a page (a chat that published or read it already does), a new version published from elsewhere or a new comment leaves a notice that comes with the owner's next message.",
 ].join("\n");
 const fn = (name, description, properties, required) => Object.freeze({ type: "function", function: { name, description, parameters: { type: "object", properties, required, additionalProperties: false } } });
 export const ARTIFACT_COMMENTS_TOOL = fn(ARTIFACT_COMMENTS, ARTIFACT_COMMENTS_DESCRIPTION, {
   action: { type: "string", enum: [...COMMENTS_ACTIONS], description: "One of 'list', 'read', 'reply', 'resolve', 'reopen', 'watch', 'unwatch'." },
-  url: { type: "string", description: "The page's id or link (as the artifact tool gave it, or as the comment's message names it)." },
+  url: { type: "string", description: "The page's id or link (as the artifact tool gave it, or as the comment's message names it). Needed for every action except a bare watch, which lists this chat's watches." },
   thread: { type: "string", description: "read, reply, resolve, reopen: the thread's id (c followed by 8 letters and digits)." },
   text: { type: "string", maxLength: 4000, description: "reply: the reply's text." },
   resolved: { type: "boolean", description: "list: true also lists resolved threads." },
   acknowledge_duplicate: { type: "boolean", description: "reply only: post even though Coder already replied after the thread was last sent to Coder. Only for a follow-up that adds something new." },
-}, ["action", "url"]);
+}, ["action"]);
 
 /** The page named by a url: { link } for a page's own link (/page/<22 letters>), { id } for an artifact id. */
 export function pageRefOf(url) {
@@ -40,6 +41,7 @@ export function pageRefOf(url) {
 /** Its inputs checked: -> an error line, or "". */
 export function commentsInputProblem(a) {
   if (!COMMENTS_ACTIONS.includes(a.action)) return "error: action must be one of " + COMMENTS_ACTIONS.join(", ");
+  if (a.action === "watch" && (a.url === undefined || a.url === "")) return "";
   if (!pageRefOf(a.url)) return "error: url is not a page's id or link";
   if (["read", "reply", "resolve", "reopen"].includes(a.action) && !/^c[a-z0-9]{8}$/.test(String(a.thread || ""))) return "error: " + a.action + " takes thread: the thread's id (action list gives them)";
   if (a.action === "reply" && (typeof a.text !== "string" || !a.text.trim() || a.text.length > 4000)) return "error: reply takes text (1 to 4000 characters)";
@@ -55,7 +57,7 @@ export async function artifactCommentsCall(c, h) {
   if (bad) return done(1, bad);
   if (typeof deps.envApi !== "function") return done(1, "error: Coder's server could not be reached");
   let r;
-  try { r = (await deps.envApi({ action: "artifact_comments", op: args.action, ...pageRefOf(args.url), ...(args.thread ? { thread: args.thread } : {}), ...(args.text !== undefined ? { text: typeof h.scrub === "function" ? h.scrub(String(args.text)) : String(args.text) } : {}), ...(args.resolved === true ? { resolved: true } : {}), ...(args.acknowledge_duplicate === true ? { acknowledge_duplicate: true } : {}) })) || {}; }
+  try { r = (await deps.envApi({ action: "artifact_comments", op: args.action, ...(pageRefOf(args.url) || {}), ...(args.thread ? { thread: args.thread } : {}), ...(args.text !== undefined ? { text: typeof h.scrub === "function" ? h.scrub(String(args.text)) : String(args.text) } : {}), ...(args.resolved === true ? { resolved: true } : {}), ...(args.acknowledge_duplicate === true ? { acknowledge_duplicate: true } : {}) })) || {}; }
   catch { r = { error: "error: Coder's server could not be reached" }; }
   if (!r.ok) return done(1, String(r.error || "error: the comments could not be reached"));
   return done(0, String(r.text || ""), { label: { reply: "Replied to a comment", resolve: "Resolved a comment", list: "Read comments" }[args.action] || "Page comments" });

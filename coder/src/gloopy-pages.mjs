@@ -50,7 +50,7 @@ export const ARTIFACT_CSP = [
   "frame-ancestors 'self'",
 ].join("; ");
 
-import { queryProblem, runQuery, batchProblem } from "./coder-artifact-db.mjs";
+import { pageOf, queryProblem, runQuery, batchProblem } from "./coder-artifact-db.mjs";
 import { LIVE_CAPABILITIES, BRIDGE_SCRIPT, permissionsPolicy } from "./coder-artifact-caps.mjs";
 const enc = new TextEncoder();
 // (`ns`: whose pages. "gloopy", Gloopy's, as always; "artifacts", Coder's artifacts (src/coder-artifacts.mjs, 2026-11-23),
@@ -265,8 +265,10 @@ export async function dbChange(bucket, uid, id, { op, collection, doc, data, que
   if (!DB_NAME.test(String(collection || ""))) return { error: "collection: 1 to 64 letters, digits, _, . or -" };
   const all = await readDb(bucket, uid, id);
   const col = all[collection] && typeof all[collection] === "object" ? all[collection] : {};
-  if (op === "list") return { ok: true, docs: Object.entries(col).map(([k, v]) => ({ id: k, data: v })) };
-  if (op === "query") { const bad = queryProblem(query); return bad ? { error: bad } : { ok: true, docs: runQuery(col, query || {}) }; }
+  // (Paged only when the caller asks with a query { limit, cursor }: the page's own window.claude.db list keeps every document.)
+  if (op === "list" && !(query && typeof query === "object" && (query.limit !== undefined || query.cursor !== undefined))) return { ok: true, docs: Object.entries(col).map(([k, v]) => ({ id: k, data: v })) };
+  if (op === "list") { const bad = queryProblem({ limit: query.limit, cursor: query.cursor }); return bad ? { error: bad } : { ok: true, ...pageOf(col, { limit: query.limit, cursor: query.cursor }) }; }
+  if (op === "query") { const bad = queryProblem(query); return bad ? { error: bad } : { ok: true, ...pageOf(col, query || {}) }; }
   if (!DB_NAME.test(String(doc || ""))) return { error: "doc: 1 to 64 letters, digits, _, . or -" };
   if (op === "get") return { ok: true, doc: Object.prototype.hasOwnProperty.call(col, doc) ? col[doc] : null };
   if (op === "delete") { delete col[doc]; all[collection] = col; await bucket.put(dbKey(uid, id), JSON.stringify(all), { httpMetadata: { contentType: "application/json" } }); return { ok: true }; }

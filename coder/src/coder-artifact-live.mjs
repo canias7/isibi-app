@@ -11,7 +11,7 @@
  * Every call is checked here against what the page declares (src/coder-artifact-caps.mjs) and the caller's role.
  */
 import { findLink, setGloopyPublic, rawList, putList, pageLinkUrl, artifactNow, LINK_ID } from "./coder-artifacts.mjs";
-import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage } from "./coder-artifact-share.mjs";
+import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage, watchedBy } from "./coder-artifact-share.mjs";
 import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText, THREAD_ID } from "./coder-artifact-comments.mjs";
 import { publicAddress, pageFileKey } from "./gloopy-pages.mjs";
 import { readConnectors, callTool, permOf } from "./coder-mcp.mjs";
@@ -267,6 +267,17 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
 export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now(), chat = "" } = {}) {
   if (meta && (meta.jobFromGithub === true || meta.kind === "gloopy")) return { error: "error: page comments are used from Coder's chats on gofarther.dev" };
   let owner = uid, page = null, link = "";
+  // (Round 3, 2026-11-30; Claude Code's ArtifactComments: "`action: "watch"` with no `url` lists the watches that actually
+  // registered and what wakes each".)
+  if (body.op === "watch" && !body.link && !body.id) {
+    const own = await rawList(bucket, uid);
+    const rows = [];
+    for (const w of await watchedBy(bucket, uid, chat, own.map((p) => p.id))) {
+      const p = (w.owner === uid ? own : await rawList(bucket, w.owner)).find((x) => x.id === w.id);
+      if (p) rows.push("- “" + p.title + "” (url " + (pageLinkUrl(env, p.link) || p.id) + ")" + (w.owner === uid ? "" : ", shared with you") + ", watched since " + new Date(w.at).toISOString());
+    }
+    return { ok: true, text: rows.length ? "This chat watches " + rows.length + " page" + (rows.length === 1 ? "" : "s") + ". A new version published from elsewhere wakes this chat with a short turn; a new comment or reply leaves a notice that comes with the next message (comments reach Coder only when the owner presses Send to Coder).\n" + rows.join("\n") : "This chat watches no pages." };
+  }
   if (body.link) { const f = await findLink(bucket, body.link); if (f) { owner = f.uid; page = f.page; link = body.link; } }
   else if (body.id) { page = (await rawList(bucket, uid)).find((p) => p.id === body.id) || null; link = page && page.link; }
   const role = page ? await roleOf(bucket, owner, page.id, uid) : "";
@@ -286,7 +297,7 @@ export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now
   if (op === "resolve" && t.resolved) return { ok: true, text: "Thread " + t.id + " is already resolved; it stays resolved. Answer new comments there with a reply." };
   if (op === "reply" && body.acknowledge_duplicate !== true && t.replies.some((r) => r.by && r.by.coder && Number(r.at) >= Number(t.sent))) return { error: "error: Coder already replied in thread " + t.id + " after it was last sent to Coder, so this reply was refused as a likely duplicate. Pass acknowledge_duplicate: true only for a follow-up that adds something new." };
   if (op === "reply") {
-    if (!(await takeAuto(bucket, owner, now))) return { error: "error: Coder has replied to page comments 60 times in the last hour; wait before replying again" };
+    if (!(await takeAuto(bucket, owner, now, page.id, page.title))) return { error: "error: Coder has handled 60 comments on this page in the last hour; wait before replying again" };
     const r = await commentChange(bucket, owner, page.id, coderBy(uid), { op: "reply", thread: t.id, text: body.text }, { now, title: page.title });
     return r.ok ? { ok: true, text: "Replied in thread " + t.id + " on the page “" + page.title + "”." } : { error: "error: " + r.error };
   }

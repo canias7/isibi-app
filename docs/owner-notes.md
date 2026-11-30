@@ -12,8 +12,13 @@ Checked against the definitions of Claude Code's own ArtifactComments and Artifa
 - **page_data str_replace:** Coder can change a piece of text inside one field of a page's data without sending the whole field again. The text must appear exactly once, unless Coder asks to change every copy. It asks you first, like any other write.
 - **Removing a field:** an update with `{"__delete__": true}` removes that field (only fields at the top level). A set that uses it is refused.
 - **The "Shared" label on page cards now works.** Before, the Pages list never told the page who a page was shared with, so a page shared with people still said "Private". Screenshot: `docs/screens/pages-round3-1130-shared.png`.
-- Ideas rejected because Claude Code's docs don't describe them: a "comments are waiting" notice (its docs say plain comments never wake a chat), pausing automatic replies, and "share the latest version". Comments on Gloopy's pages stay off, as you decided.
-- Not built (bigger, needs your OK): version pins on page data (`if_version`), paging through results with a cursor, `as_level`, `profiles`, and `watch` with no url to list watches.
+- **Part 2, checked against Claude Code's artifacts docs page and our saved sheet:**
+  - **The 60-an-hour limit is now per page**, not for all your pages together. When a page reaches it, the chats watching it get one note: "Comments are waiting on Page: <name>". It does not start a turn. Coder picks up again as the hour passes. (Docs: "after it handles 60 sent comments or thread activations on that artifact within an hour. You see `Comments are waiting on Artifact: <name>` once". Saved sheet row "Auto replies: 60 per artifact per hour".)
+  - **Coder can list the pages its chat watches** (page_comments watch with no url).
+  - **Page data comes in pages of 100** (or the limit Coder gives), with a next_cursor for the next part. A query with an order is one page only. The page's own list in the browser still gets every row.
+- Earlier I wrote that "Comments are waiting" and pausing replies have no source. That was wrong: both are on Claude Code's artifacts page. The note is built as above. **Pausing replies needs your OK** (Claude Code pauses with Ctrl+C or by stopping the watch in /tasks; Coder would need a control on the page or the Pages card). **"Always share latest version" or sharing one chosen version** is in the docs' Share menu and also needs your OK (a front-end change).
+- Also from the docs, needs your OK: **asking you before Coder replies to a comment on a public page** ("Asks ... before each reply to a comment on it").
+- Not built: version pins on page data (`if_version`, left for you), `as_level`, `profiles`, and `out_dir`/`file_path` (those two are for Claude Code's local files; Coder's machine has no use for them).
 - Tests: `coder/test/pages-round3-1130.test.mjs`. Not deployed or tried live yet.
 
 ## 2026-11-30: Local mode, phase 2 (a chat that runs on your computer)
