@@ -145,7 +145,7 @@ export async function applyCronTurn(env, bucket, uid, email, chat, result, repo 
         if (i < 0) continue;
         // (The machine sends the whole task as checked: what it leaves out, such as a one-shot time after a cron, is gone.)
         if (rearmBlocked(t, t.items[i], o.trigger, L, now)) continue;
-        const it = cleanTrigger({ ...t.items[i], noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, ...(o.trigger || {}), id, at: t.items[i].at, runs: t.items[i].runs, hooks: t.items[i].hooks });
+        const it = cleanTrigger({ ...t.items[i], noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, model: undefined, ...(o.trigger || {}), id, at: t.items[i].at, runs: t.items[i].runs, hooks: t.items[i].hooks });
         if (!it) continue;
         it.next = triggerNext(it, now);
         t.items[i] = it; out.triggers++;
@@ -342,7 +342,7 @@ export async function startTrigger(env, bucket, deps, rec, t, due, L = cronLimit
   if (!chat) { log("failed", { why: String((made.data && made.data.error) || "the chat could not be opened").slice(0, 200) }); await writeTriggers(bucket, rec.uid, rec.email, t); return null; }
   // ITS CONNECTORS (routines.md, "Remove any the task doesn't need"): a new chat it opens has only the task's on.
   if (!due.chat && Array.isArray(due.connectors)) await limitChatConnectors(bucket, rec.uid, chat, due.connectors).catch(() => {});
-  const sent = await call("projects/" + chat + "/message", { text: cronRunText("trigger", due, via === "schedule" ? "" : { via: viaWords, text: (given && given.text) || "" }), effort: due.effort || L.effort }).catch(() => ({ status: 0 }));
+  const sent = await call("projects/" + chat + "/message", { text: cronRunText("trigger", due, via === "schedule" ? "" : { via: viaWords, text: (given && given.text) || "" }), effort: due.effort || L.effort, ...(due.model ? { model: due.model } : {}) }).catch(() => ({ status: 0 }));
   log(sent.status === 200 ? "started" : "failed", { chat });
   await writeTriggers(bucket, rec.uid, rec.email, t);
   return sent.status === 200 ? chat : null;
@@ -532,7 +532,7 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
       if (b.update.environment_id !== undefined) { const ee = await envPickError(bucket, uid, c.env); if (ee) throw new Error(ee); }
       const again = rearmBlocked(t, it, c, L, now);
       if (again) return reply({ error: again }, 429);
-      const n = cleanTrigger({ ...it, noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, env: undefined, ...c, id: it.id, at: it.at, runs: it.runs, hooks: it.hooks });
+      const n = cleanTrigger({ ...it, noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, env: undefined, model: undefined, ...c, id: it.id, at: it.at, runs: it.runs, hooks: it.hooks });
       if (!n) throw new Error("the task could not be kept");
       n.next = triggerNext(n, now); t.items[t.items.indexOf(it)] = n;
     } catch (e) { return reply({ error: String((e && e.message) || e).slice(0, 300) }, 400); }

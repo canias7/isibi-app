@@ -155,7 +155,7 @@ test("SE7 browser: the picker lists the environments, sends environment_id, and 
     await page.goto("https://gofarther.test/schedule", { waitUntil: "domcontentloaded" });
     await page.waitForSelector(".cd-sc-card", { timeout: 15000 });
     const side = () => page.$$eval(".cd-sc-side .cd-sc-sec", (l) => l.map((x) => x.innerText.replace(/\s+/g, " ").trim()));
-    assert.match((await side())[2], /Shop · low effort$/);
+    assert.match((await side())[2], /Shop · Default · low effort$/);
     if (process.env.SCHEDULE_1201B_SHOTS === "1") await page.screenshot({ path: SHOTS + "schedule-1201b-runs-with.png" });
     // New task: Default, then Shop.
     await page.click("#cdScNew"); await page.waitForSelector("#cdScfEnv");
@@ -167,7 +167,7 @@ test("SE7 browser: the picker lists the environments, sends environment_id, and 
     // The archived one: Unavailable environment, on the task and in Edit; picking Default saves environment_id null.
     await page.$$eval(".cd-sc-card", (l) => l.find((x) => /Old check/.test(x.textContent)).click());
     await page.waitForFunction(() => document.querySelector(".cd-sc-right .cd-sc-h2").textContent === "Old check");
-    assert.match((await side())[2], /Unavailable environment · low effort$/);
+    assert.match((await side())[2], /Unavailable environment · Default · low effort$/);
     await page.click("[data-sc-edit]"); await page.waitForSelector("#cdScfEnv");
     assert.equal(await page.inputValue("#cdScfEnv"), "old-zz99");
     assert.equal(await page.$eval("#cdScfEnv", (s) => s.selectedOptions[0].textContent), "Unavailable environment");
@@ -175,7 +175,7 @@ test("SE7 browser: the picker lists the environments, sends environment_id, and 
     await page.click("[data-sc-fgo]");
     await page.waitForFunction(() => !document.querySelector(".cd-sc-form"));
     assert.equal(posts.at(-1).update.environment_id, null);
-    assert.match((await side())[2], /Default · low effort$/);
+    assert.match((await side())[2], /Default · Default · low effort$/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

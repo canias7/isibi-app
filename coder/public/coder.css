@@ -2139,7 +2139,8 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-sc-pick { box-sizing: border-box; font: 13.5px Inter, system-ui, sans-serif; color: #1f1e1d; background: #fff; border: 1px solid #dcd9d1; border-radius: 9px; padding: 6px 10px; display: inline-flex; align-items: center; gap: 6px; }
 #gfApp .cd-sc-ibox { border: 1px solid #dcd9d1; border-radius: 12px; background: #fff; overflow: hidden; }
 #gfApp .cd-sc-ita { box-sizing: border-box; display: block; width: 100%; min-height: 110px; resize: vertical; font: 14px/1.45 Inter, system-ui, sans-serif; color: #1f1e1d; background: #fff; border: 0; padding: 10px 12px; outline: none; }
-#gfApp .cd-sc-ifoot { display: flex; justify-content: flex-end; padding: 6px 8px; background: #f5f3ef; border-top: 1px solid #ece9e3; }
+#gfApp .cd-sc-ifoot { display: flex; justify-content: flex-end; align-items: center; gap: 2px; padding: 6px 8px; background: #f5f3ef; border-top: 1px solid #ece9e3; }
+#gfApp .cd-sc-ifoot .cd-sc-idot { color: #8a8780; }
 #gfApp .cd-sc-ifoot .cd-sc-pick { border-color: transparent; background: transparent; color: #55534f; }
 #gfApp .cd-sc-frow { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin-top: 14px; padding: 0; font: 14px Inter, system-ui, sans-serif; color: #1f1e1d; background: none; border: 0; text-align: left; }
 #gfApp .cd-sc-ftrig { align-items: flex-start; }
