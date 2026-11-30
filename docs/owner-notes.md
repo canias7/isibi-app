@@ -8,7 +8,10 @@ log (81,000 lines) is in git history.
 
 Checked background commands, monitors, stopping, the Background tasks panel, completion notices, CODER_AUTO_BACKGROUND_TASKS and the 3-minute move against Claude Code's docs again. Nearly all of it already matched. One thing was missing and is now built:
 - **A helper's own background commands and monitors now end with it, as in Claude Code.** When a helper Coder waits for ends (finished, failed or stopped), the background commands and monitors it started are stopped. A background helper's commands keep running, but if you stop that helper, its monitors stop with it. (Docs: "A command that a foreground subagent started stops when that subagent's run ends" and "When you stop a subagent that started monitors, for example from /tasks, those monitors stop with it.")
-- The panel was not changed. Not tried live yet. Tests: `coder/test/recheck-background-1201.test.mjs`.
+- **Stop all.** The Background tasks panel's header has a small grey "Stop all" link on the right when 2 or more helpers or workflows are running. It stops all of them; commands and monitors keep running, as Claude Code's Ctrl+X Ctrl+K does ("Stop all running background subagents in this session"). Picture: `docs/screens/recheck-background-1201-stopall.png`.
+- Also checked the changelog, the rest of env-vars, both comparison sheets, claude-code-vs-coder.md, tool-by-tool.md and coder-features.md. The sheet now marks CODER_AUTO_BACKGROUND_TASKS as built (it still said "not in Coder") and the stop-all row as built.
+- Not built (ask first): Claude Code's check-in reminders on still-running helpers (CLAUDE_CODE_WORKER_CHECKIN_SCHEDULE), since each one is an extra Grok call.
+- Not tried live yet. Tests: `coder/test/recheck-background-1201.test.mjs`.
 
 ## 2026-11-30: Local mode, phase 2 (a chat that runs on your computer)
 

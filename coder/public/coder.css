@@ -1989,6 +1989,9 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-bgp-x { position: absolute; left: 14px; top: 12px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid #e3dfd7; background: #fff; color: #1f2937; font-size: 15px; cursor: pointer; display: grid; place-items: center; }
 #gfApp .cd-bgp-x:hover { border-color: #b9b3a8; }
 #gfApp .cd-bgp-title { font-weight: 700; font-size: 16.5px; }
+#gfApp .cd-bgp-all { position: absolute; right: 16px; top: 20px; border: 0; background: none; padding: 0; color: #6b7280; font: 13px Inter, system-ui, sans-serif; cursor: pointer; }
+#gfApp .cd-bgp-all:hover { color: #1f2937; text-decoration: underline; }
+#gfApp .cd-bgp-all:disabled { cursor: default; text-decoration: none; }
 #gfApp .cd-bgp-body { overflow: auto; padding: 6px 16px 16px; }
 #gfApp .cd-bgp-sec { display: block; border: 0; background: none; padding: 12px 4px 6px; color: #6b7280; font: 14px Inter, system-ui, sans-serif; cursor: pointer; }
 #gfApp .cd-bgp-caret { display: inline-block; font-size: 12px; transform: translateY(-2px); }

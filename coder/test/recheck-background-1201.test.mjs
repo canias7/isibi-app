@@ -47,3 +47,24 @@ test("RB1201e the subagent run is wired to them", () => {
   assert.match(src, /runCoder\(subExec\(subStarted, \{ \.\.\.deps/);
   assert.match(src, /await stopSubJobs\(deps\.bg, subJobsToStop\(subStarted, \{ background: subBg === true, stopped: typeof stopReq === "function" && stopReq\(\) === true \}\)\)/);
 });
+
+// STOP ALL in the Background tasks panel (Claude Code's Ctrl+X Ctrl+K: "Stop all running background subagents in this
+// session"): helpers and workflows only, shown from two of them.
+const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+const stopAllSrc = /const bgStopAllOf = (\(running\) => [^\n]+);/.exec(page)[1];
+const bgIsHelper = (b) => b.helper === "agent" || b.helper === "workflow";
+const bgStopAllOf = new Function("bgIsHelper", "return " + stopAllSrc)(bgIsHelper);
+
+test("RB1201f Stop all picks running helpers and workflows, never shells or monitors", () => {
+  const rows = [{ id: "h1", helper: "agent" }, { id: "w1", wfRun: "r1" }, { id: "b1" }, { id: "m1", monitor: true }, { id: "h2", helper: "agent", ended: "stopped" }, { id: "h3", helper: "workflow" }];
+  assert.deepEqual(bgStopAllOf(rows).map((b) => b.id), ["h1", "w1", "h3"]);
+  assert.deepEqual(bgStopAllOf(null), []);
+});
+
+test("RB1201g the link shows only from two, in the panel header, and stops each the way its own Stop does", () => {
+  assert.match(page, /bgStopAllOf\(running\)\.length >= 2 \? '<button type="button" class="cd-bgp-all" data-bg-stopall="1">Stop all<\/button>'/);
+  assert.match(page, /on\('\[data-bg-stopall\]', 'click', \(e\) => \{ stopAllBg\(e\.currentTarget\); \}\);/);
+  assert.match(page, /if \(b\.wfRun\) await wfControl\(b\.wfRun, \{ stop: true \}\); else await stopBg\(b\.id\);/);
+  assert.match(css, /\.cd-bgp-all \{[^}]*color: #6b7280/);
+});
