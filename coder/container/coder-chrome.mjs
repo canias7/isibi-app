@@ -105,6 +105,25 @@ const BATCH_TOOLS = Object.freeze(["tabs_context_mcp", "tabs_create_mcp", "navig
 export const GIF_ACTIONS = Object.freeze(["start_recording", "stop_recording", "export", "clear"]);
 /** The exported GIF itself is shown in the chat up to this many characters of data URL; past it, a still of its first frame. */
 export const GIF_PREVIEW_MAX = 400_000;
+/** Claude Code's chrome docs, "Record a demo GIF": "The recording captures everything visible in the browser, including account details on logged-in pages, so review it before sharing it outside your team." */
+export const GIF_REVIEW_NOTE = "The GIF shows everything that was visible in the browser, including account details on signed-in pages: review it before it is shared outside the team.";
+/** Arguments that must be a JSON array or object, never text. */
+export const STRUCTURED_ARGS = Object.freeze({ coordinate: "[x, y]", start_coordinate: "[x, y]", region: "[x0, y0, x1, y1]", actions: "[{ \"tool\": ..., \"input\": {...} }]", options: "{ ... }", domains: "[\"example.com\"]", paths: "[\"file.png\"]" });
+/**
+ * Escaped or JSON-text inputs are refused, with how to respell them (Claude Code's changelog: "Changed browser tool calls
+ * (Claude in Chrome, the desktop browser pane) to refuse some escaped or JSON-text inputs and tell Claude how to respell
+ * them"). Returns the refusal, or "" when the arguments are fine. Each browser_batch step's input is checked too.
+ */
+export function respellNote(name, args) {
+  const a = args && typeof args === "object" ? args : {};
+  for (const k of Object.keys(STRUCTURED_ARGS)) if (typeof a[k] === "string") return "error: " + k + " was sent as text (" + JSON.stringify(a[k].slice(0, 60)) + "). Send it as JSON itself, not as a string: " + k + ": " + STRUCTURED_ARGS[k] + ". Nothing was done.";
+  if (name === "browser_batch" && Array.isArray(a.actions)) for (const s of a.actions) {
+    if (s && typeof s.input === "string") return "error: a browser_batch step's input was sent as text. Send each step as { \"tool\": ..., \"input\": { ... } } with input a JSON object. Nothing was done.";
+    const r = s && s.input && typeof s.input === "object" ? respellNote(String(s.tool || ""), s.input) : "";
+    if (r) return r;
+  }
+  return "";
+}
 
 /** A batch step's tool name ({ tool } or { name }). */
 const stepName = (s) => String((s && (s.tool || s.name)) || "");
@@ -247,6 +266,8 @@ export async function chromeTool(name, ctx) {
   const args = ctx.args && typeof ctx.args === "object" ? ctx.args : {};
   if (name === "gif_creator") emit({ type: "bash", id, tool: "browser", verb: "Use", command: "Browser: gif_creator" + (GIF_ACTIONS.includes(args.action) ? " (" + String(args.action).replace("_", " ") + ")" : "") });
   else emit({ type: "bash", id, tool: "browser", verb: name === "navigate" ? "Open" : name === "read_page" || name === "get_page_text" || name === "find" || name.startsWith("read_") ? "Look" : name === "javascript_tool" ? "Run" : name === "file_upload" || name === "upload_image" ? "Upload" : name === "update_plan" ? "Plan" : "Use", command: scrub(String(args.url || args.text || args.query || args.action || (Array.isArray(args.domains) ? args.domains.join(", ") : "") || name)).slice(0, 120) });
+  const respell = respellNote(name, args);
+  if (respell) return say(respell, false);
   if (!hub || typeof hub.act !== "function") return say("error: there is no browser on this computer (Coder's small machine has none): use web_fetch and web_search instead", false);
   // PLAN MODE: opening a tab asks first (Claude Code's chrome docs, "Browser tools in plan mode").
   if (ctx.plan && planAsks(name, args)) {
@@ -444,14 +465,14 @@ async function gifStep(args, { hub, st, ctx }, lane) {
   if (coord) {
     const s = await hub.stage({ name: fname, data });
     const d = await cc("drop", { coordinate: coord, staged: s.staged });
-    return "Dropped the GIF (" + fname + ", " + facts + ") on the page at [" + coord.join(", ") + "].\n\n" + await guardPage(String(d.text || ""), { hub, lane, ctx, st });
+    return "Dropped the GIF (" + fname + ", " + facts + ") on the page at [" + coord.join(", ") + "]. " + GIF_REVIEW_NOTE + "\n\n" + await guardPage(String(d.text || ""), { hub, lane, ctx, st });
   }
   const root = resolve(String(ctx.root || "/"));
   const full = resolve(root, fname);
   const rel = relative(root, full);
   if (rel.startsWith("..") || isAbsolute(rel)) throw new Error("filename must be inside the working directory");
   writeFileSync(full, Buffer.from(data, "base64"));
-  return "Saved the GIF to " + full + " (" + facts + "). It is shown in the chat. To give it to the owner, send it with send_user_file, or commit it.";
+  return "Saved the GIF to " + full + " (" + facts + "). It is shown in the chat. To give it to the owner, send it with send_user_file, or commit it. " + GIF_REVIEW_NOTE;
 }
 
 async function stepOne(name, args, { hub, st, ctx }) {

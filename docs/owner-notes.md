@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Coder's browser, checked again against Claude Code
+
+Checked Coder's browser once more against Claude Code's Chrome page and its changelog. Nearly everything was already there from the earlier rounds. Two small things were missing, now built (nothing changes on the page):
+
+- **A warning on saved GIFs.** Claude Code's page says a recording "captures everything visible in the browser, including account details on logged-in pages, so review it before sharing it outside your team". Coder now says the same when it saves a GIF or drops one on a page.
+- **Text where a list belongs is refused.** Claude Code's changelog: browser tools "refuse some escaped or JSON-text inputs and tell Claude how to respell them". If Grok sends a click point, a batch of steps or the like as text instead of a real list, the step is refused before the browser is touched, with the right way to write it.
+
+Still only on your own Chrome (for later): connecting the extension, /chrome, choosing a browser. Tests: `coder/test/recheck-browser-1201.test.mjs`. Not deployed or tried live yet.
+
 ## 2026-11-30: Local mode, phase 2 (a chat that runs on your computer)
 
 - **You need a new desktop build before you can try it.** Press the build-desktop workflow (Mac `.dmg`, Windows `.exe`)
