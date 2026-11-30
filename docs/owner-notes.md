@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Live retest of today's fixes on gofarther.dev (1130c)
+
+Test account, Grok on Low, in the browser. Screenshots: `docs/screens/live-1130c-*.png`.
+
+- **Background helper: pass, with one note.** The reply ended in 14 seconds while the helper ran; the panel listed it with View transcript (its prompt and tool calls); its result came in by itself in a new message after about 90 seconds, no reload. The helper's own steps stayed out of the main chat, except its permission card for Bash ("Its agent ...: Your Tools page says to ask ..."), which shows there so you can answer it. `sleep 45 && echo done` itself is refused inside a helper by the sleep check (it copies Claude Code: sleep 25+ first is blocked), so the retest used two `sleep 20 && echo` commands. Grok then reported only the first output.
+- **Finished section: fail.** With the panel open, `sleep 30 && echo hi` stayed under Running, its timer stuck at 53s, then the panel jumped to "No background tasks." It never appeared under Finished / Completed. Once nothing is running the panel can't be opened again (the "1 running task" link is the only way in).
+- **Always allow: pass.** The site card offered Allow once, Allow for this chat, Always allow, Deny. Always allow went ahead ("saved as Browser(domain:example.org) on the Tools page"). The rule is on the **Permission rules** page, not the Tools page the card names. Removed again; the account is back to its one earlier rule.
+- **Open in chat: fail.** Clicked Open in chat the moment the page card appeared (reply still running, chat still saving): no window opened on that first click.
+
 ## 2026-11-30: Your four scheduling choices, the Claude Code way
 
 - **Scheduled tasks without a repository.** A cloud scheduled task can now have no repository (Claude Code's routines page: "If you skip the repository in that case and add only a schedule trigger, you create a scheduled task for claude.ai chat"). Coder makes one when asked with `repo: ""` (or none, from a chat with no repository), and the Schedules page can create one with no repository. Each run starts a chat with an empty work folder, your connectors and the web tools, no GitHub tools (no pull requests, pushes, PR reading or auto-fix), and nothing saved to a branch. Tasks with a repository work as before. Only scheduled-task runs make these chats; the New chat page still needs a repository (that would be a bigger change to the page).
