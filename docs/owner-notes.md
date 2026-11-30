@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Coder's browser, round 3: the last two GIF options
+
+Checked Coder's browser again against Claude Code's Chrome page and Claude in Chrome's tool list. Almost everything was already there from the first two rounds. Two things were missing, both options when saving a GIF (`gif_creator` export), as in Claude in Chrome's tool list:
+- **Drag paths** (`showDragPaths`): when Coder drags something while recording, that frame shows a red line from where the drag started to where it ended. On unless turned off.
+- **Quality** (`quality`, 1 to 30, lower is better): a higher number keeps fewer colours, so the GIF file is smaller. Left out, the GIF keeps full colour as before. How many colours each number keeps is Coder's own choice (Claude Code doesn't say).
+
+Nothing changes on the page. Not built: the watermark (it is Claude's own branding), saved shortcuts and choosing between connected browsers (they belong to the Chrome extension on your own computer, which is for later). Tests: `coder/test/browser-round3-1130.test.mjs` (with a real browser: a recorded drag saved with quality 20). Not yet tried live on gofarther.dev.
+
 ## 2026-11-30: Coder's browser, safety round 2
 
 Matched to the Claude in Chrome help pages (its safety page and its permissions guide) and Claude Code's Chrome docs. Nothing new in the sidebar; everything is in the chat or in the existing Settings and Tools pages.

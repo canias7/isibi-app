@@ -978,7 +978,8 @@ export async function serve(dir) {
       if (!L.gif || !L.gif.on) return gifSays(L);
       await gifWait(L);
       const c = x.click && Number.isFinite(Number(x.click.x)) && Number.isFinite(Number(x.click.y)) ? { x: Number(x.click.x), y: Number(x.click.y) } : null;
-      await gifTake(L, { action: true, label: String(x.label || "").slice(0, 200), ...(c ? { click: c } : {}) });
+      const dg = x.drag && ["x0", "y0", "x", "y"].every((k) => Number.isFinite(Number(x.drag[k]))) ? { x0: Number(x.drag.x0), y0: Number(x.drag.y0), x: Number(x.drag.x), y: Number(x.drag.y) } : null;
+      await gifTake(L, { action: true, label: String(x.label || "").slice(0, 200), ...(c ? { click: c } : {}), ...(dg ? { drag: dg } : {}) });
       return gifSays(L);
     }
     if (op === "gifStop") {
