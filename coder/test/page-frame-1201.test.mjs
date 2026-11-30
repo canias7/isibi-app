@@ -12,3 +12,9 @@ test("PF1 a page's own link may be framed by gofarther.dev only; the app page by
   assert.match(a.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   assert.equal(a.headers.get("x-frame-options"), "DENY");
 });
+import { readFileSync } from "node:fs";
+test("PF2 inside the app the page's own bar is hidden; in its own tab it stays", () => {
+  const js = readFileSync(new URL("../public/page-view.js", import.meta.url), "utf8");
+  assert.match(js, /window\.self !== window\.top/);
+  assert.match(js, /querySelector\('\.pv-bar'\)[^;]*;\s*if \(bar\) bar\.style\.display = 'none'/);
+});

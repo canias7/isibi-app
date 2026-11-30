@@ -4,6 +4,11 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: One bar, not two, when a page shows inside the app
+
+A page shown in a Pages card's preview or in the Open in chat window no longer draws its own top bar (Go Farther · Private ·
+Comments · Share · Copy link) under the window's bar. In its own tab the full bar stays. Test: coder/test/page-frame-1201.test.mjs (PF2).
+
 ## 2026-12-01: Page previews and Open in chat show private pages (like Claude Code)
 
 The live check after today's deploy found the Pages cards' previews blank, and Open in chat blank too: a page's own link

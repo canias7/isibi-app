@@ -13,6 +13,10 @@
   var link = (location.pathname.match(/^\/page\/([A-Za-z0-9]{22})\/?$/) || [])[1] || '';
   var main = document.getElementById('pvMain');
   var titleEl = document.getElementById('pvTitle');
+  // Inside the app (a Pages card's preview or the Open in chat window, owner 2026-12-01): no second bar; the window has its own.
+  // In its own tab the full bar stays (Comments, Share, Copy link).
+  var framed = false; try { framed = window.self !== window.top; } catch (e) { framed = true; }
+  if (framed) { var bar = document.querySelector('.pv-bar'); if (bar) bar.style.display = 'none'; }
   var tag = document.getElementById('pvTag');
   var copy = document.getElementById('pvCopy');
   var shareBtn = document.getElementById('pvShare');
