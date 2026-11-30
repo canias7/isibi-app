@@ -834,6 +834,40 @@ export const settingsFile = (p) => /(^|\/)\.claude\/settings(\.local)?\.json$/.t
  * run in the background, a monitor, or one that starts with sleep), and only with a timeout past the 3 minutes.
  */
 export const BG_AGENT_MOVE_S = 180;
+/**
+ * A SUBAGENT'S OWN BACKGROUND WORK AT ITS END (recheck 1201). Claude Code: "A command that a foreground subagent started stops
+ * when that subagent's run ends, whether it finished, failed, or was interrupted. A command that the main conversation or a
+ * background subagent started keeps running after a final response" (tools-reference, When a background command stops), and
+ * "When you stop a subagent that started monitors, for example from /tasks, those monitors stop with it" (Monitor tool).
+ * started: [{ pid, monitor }] -> the ones to stop.
+ */
+export function subJobsToStop(started, { background = false, stopped = false } = {}) {
+  const list = (Array.isArray(started) ? started : []).filter((x) => x && x.pid);
+  if (!background) return list;
+  return stopped ? list.filter((x) => x.monitor === true) : [];
+}
+/** The deps for a subagent's run with its exec noting each background command or monitor it starts (into `started`). */
+export function subExec(started, d) {
+  const run = d && d.exec;
+  if (typeof run !== "function") return d;
+  return { ...d, exec: async (o) => {
+    const r = await run(o);
+    try { if (r && r.pid && o && !o.tool && (o.inBg === true || o.monitor === true || typeof r.jobId === "string")) started.push({ pid: r.pid, monitor: o.monitor === true }); } catch { /* not noted */ }
+    return r;
+  } };
+}
+/** Stops them through Coder's service (bg.alive / bg.stop); one already gone is left. Returns how many were stopped. */
+export async function stopSubJobs(bg, list) {
+  if (!bg || typeof bg.stop !== "function" || !Array.isArray(list) || !list.length) return 0;
+  let n = 0;
+  for (const x of list) {
+    try {
+      const alive = typeof bg.alive === "function" ? await bg.alive(x.pid) : true;
+      if (alive && (await bg.stop(x.pid))) n++;
+    } catch { /* gone */ }
+  }
+  return n;
+}
 export const moveEarlyS = (subagent, { inBg = false, monitor = false, sleep = false, timeoutS = 0 } = {}) => !!(subagent && typeof subagent === "object" && subagent.background === true && !subagent.fork) && !inBg && !monitor && !sleep && Number(timeoutS) > BG_AGENT_MOVE_S;
 /** CODER_AUTO_BACKGROUND_TASKS's wait (Claude Code's env-vars docs: "after running for approximately two minutes"). */
 export const AUTO_BG_AGENT_MS = 120_000;
@@ -4871,7 +4905,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         let subModeNow = subMode === "plan" ? "plan" : "";
         const subOwnMode = subModeNow ? { mode: () => subModeNow, setMode: (x) => { subModeNow = String(x || "default"); } } : null;
         const subMcp = inl && inl.call ? (name, args, o) => (inl.has(name) ? inl.call(name, args) : typeof deps.mcp === "function" ? deps.mcp(name, args, o) : Promise.resolve({ text: "error: no such connector tool", isError: true })) : deps.mcp;
-        try { return await runCoder({ ...deps, ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()) } : {}) }, { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, maxRounds: mr || SUBAGENT_ROUNDS, maxMs: Math.min(SUBAGENT_MS, left), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(subBg === true ? { background: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); } },
+        // ITS OWN BACKGROUND COMMANDS AND MONITORS (recheck 1201; tools-reference: "A command that a foreground subagent
+        // started stops when that subagent's run ends, whether it finished, failed, or was interrupted"; Monitor: "When you
+        // stop a subagent that started monitors, for example from /tasks, those monitors stop with it"): the ones it started
+        // are noted as they start (subExec) and stopped at its end by subJobsToStop's rule.
+        const subStarted = [];
+        try { return await runCoder(subExec(subStarted, { ...deps, ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()) } : {}) }), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, maxRounds: mr || SUBAGENT_ROUNDS, maxMs: Math.min(SUBAGENT_MS, left), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(subBg === true ? { background: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
       // (A LASTING APPROVAL IN A SUBAGENT COVERS THE SESSION, Claude Code's "applies your answer to the whole session, including
       // your main conversation": the session rules its run added join this chat's, and the rules it saved join this job's
       // rules at once (the Worker already has them from the agent's own rule steps). 2026-11-28.)

@@ -5710,6 +5710,16 @@
   const bgClock = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); const m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's'; };
   const bgType = (b) => (b.helper === 'agent' ? 'Helper' : b.helper === 'workflow' ? 'Workflow' : b.monitor === true ? 'Monitor' : 'Shell');
   const bgIsHelper = (b) => b.helper === 'agent' || b.helper === 'workflow';
+  // STOP ALL (recheck 1201; Claude Code's Ctrl+X Ctrl+K: "Stop all running background subagents in this session"): the
+  // running helpers and workflows only; shells and monitors are left running. The link shows from two of them.
+  const bgStopAllOf = (running) => (Array.isArray(running) ? running : []).filter((b) => b && !b.ended && (b.wfRun || bgIsHelper(b)));
+  async function stopAllBg(btn) {
+    const fin = bgFinishedList();
+    const live = [...wfRows(), ...bgList()].filter((b) => !fin.some((f) => f.id === b.id));
+    const list = bgStopAllOf(live);
+    if (btn) { btn.disabled = true; btn.textContent = 'Stopping…'; }
+    for (const b of list) { if (b.wfRun) await wfControl(b.wfRun, { stop: true }); else await stopBg(b.id); }
+  }
   const bgWhen = (b) => (b.wfRun && !b.at ? b.agentsRunning + ' running' : b.ended === 'stopped' ? 'Stopped' : b.ended === 'completed' ? 'Completed' : b.ended ? 'Failed' : bgClock(b));
   function bgCardHTML(b) {
     return '<div class="cd-bgp-card"><span class="cd-bgp-icon" aria-hidden="true">' + (bgIsHelper(b) ? '&#9671;' : '&gt;_') + '</span><div class="cd-bgp-main">' +
@@ -5755,7 +5765,7 @@
       : fresh0 ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + fresh0 + ' finished task' + (fresh0 === 1 ? '' : 's') + '</button></div>' : '';
     if (S.bgPanel) {
       const inner = S.bgPanel.tr ? bgTrHTML()
-        : '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-close="1" aria-label="Close">&#10005;</button><div class="cd-bgp-title">Background tasks</div></div><div class="cd-bgp-body">' +
+        : '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-close="1" aria-label="Close">&#10005;</button><div class="cd-bgp-title">Background tasks</div>' + (bgStopAllOf(running).length >= 2 ? '<button type="button" class="cd-bgp-all" data-bg-stopall="1">Stop all</button>' : '') + '</div><div class="cd-bgp-body">' +
           (list.length ? bgSecHTML('run', 'Running', running) + (done.length ? bgSecHTML('fin', 'Finished ' + done.length, done) : '') : '<div class="cd-bgp-note">No background tasks.</div>') + '</div>';
       // (It slides up on a phone only as it opens, not at each redraw.)
       const fresh = S.bgPanelNew === true; S.bgPanelNew = false;
@@ -7229,6 +7239,7 @@
     // command's own "I allowed Coder to run command …"), checked again on the machine.
     on('[data-runask-ok]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.runaskOk)]; if (x && typeof x.allow === 'string' && /^(I allowed Coder to (change .+|run command [0-9a-f]{8})\.\n?)+$/.test(x.allow + '\n')) { e.currentTarget.disabled = true; send(x.allow); } });
     on('[data-bg-stop]', 'click', (e) => { stopBg(e.currentTarget.dataset.bgStop, e.currentTarget); });
+    on('[data-bg-stopall]', 'click', (e) => { stopAllBg(e.currentTarget); });
     on('[data-wf-stop]', 'click', (e) => { wfControl(e.currentTarget.dataset.wfStop, { stop: true }, e.currentTarget); });
     on('[data-wf-restart]', 'click', (e) => { const [run, n] = String(e.currentTarget.dataset.wfRestart).split(':'); wfControl(run, { agent: Number(n), restart: true }, e.currentTarget); });
     on('[data-wf-pause]', 'click', (e) => { const [run, what] = String(e.currentTarget.dataset.wfPause).split(':'); wfControl(run, what === 'resume' ? { resume: true } : { pause: true }, e.currentTarget); });
