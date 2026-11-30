@@ -1867,3 +1867,45 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-agent-dot.is-orange { background: #e07b39; }
 #gfApp .cd-agent-dot.is-pink { background: #d46aa6; }
 #gfApp .cd-agent-dot.is-cyan { background: #2fa8b8; }
+
+/* THE BACKGROUND TASKS (the owner's design, 2026-11-30): the blue link above the message box, and its panel. */
+#gfApp .cd-bgline { margin: 0 0 6px 2px; font: 14px Inter, system-ui, sans-serif; }
+#gfApp .cd-bglink { border: 0; background: none; padding: 0; color: #2457a6; font: inherit; cursor: pointer; }
+#gfApp .cd-bglink:hover { text-decoration: underline; }
+#gfApp .cd-bgp-back { position: fixed; inset: 0; background: rgba(20, 18, 15, .35); z-index: 90; }
+#gfApp .cd-bgp { position: fixed; z-index: 91; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 460px; max-width: calc(100vw - 32px); max-height: min(80vh, 720px); display: flex; flex-direction: column; background: #faf9f5; border-radius: 18px; box-shadow: 0 18px 50px rgba(0, 0, 0, .22); font: 14px Inter, system-ui, sans-serif; color: #1f2937; }
+#gfApp .cd-bgp-top { position: relative; display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 12px 16px 4px; flex: none; }
+#gfApp .cd-bgp-x { position: absolute; left: 14px; top: 12px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid #e3dfd7; background: #fff; color: #1f2937; font-size: 15px; cursor: pointer; display: grid; place-items: center; }
+#gfApp .cd-bgp-x:hover { border-color: #b9b3a8; }
+#gfApp .cd-bgp-title { font-weight: 700; font-size: 16.5px; }
+#gfApp .cd-bgp-body { overflow: auto; padding: 6px 16px 16px; }
+#gfApp .cd-bgp-sec { display: block; border: 0; background: none; padding: 12px 4px 6px; color: #6b7280; font: 14px Inter, system-ui, sans-serif; cursor: pointer; }
+#gfApp .cd-bgp-caret { display: inline-block; font-size: 12px; transform: translateY(-2px); }
+#gfApp .cd-bgp-caret.shut { transform: rotate(-90deg); }
+#gfApp .cd-bgp-card { display: flex; align-items: flex-start; gap: 12px; background: #f0eee8; border-radius: 14px; padding: 12px 14px; margin: 0 0 8px; min-width: 0; }
+#gfApp .cd-bgp-icon { flex: none; width: 24px; color: #4b5563; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; padding-top: 2px; }
+#gfApp .cd-bgp-main { flex: 1; min-width: 0; }
+#gfApp .cd-bgp-name { color: #4b5563; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-bgp-meta { display: flex; gap: 10px; margin-top: 2px; font-size: 13.5px; }
+#gfApp .cd-bgp-type { color: #111827; }
+#gfApp .cd-bgp-when { color: #8a8f98; font-variant-numeric: tabular-nums; }
+#gfApp .cd-bgp-link { border: 0; background: none; padding: 0; margin-top: 4px; color: #2457a6; font: 13.5px Inter, system-ui, sans-serif; cursor: pointer; }
+#gfApp .cd-bgp-link:hover { text-decoration: underline; }
+#gfApp .cd-bgp-stop { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid #1f2937; background: transparent; display: grid; place-items: center; cursor: pointer; padding: 0; }
+#gfApp .cd-bgp-stop span { width: 8px; height: 8px; background: #1f2937; border-radius: 1.5px; }
+#gfApp .cd-bgp-stop:hover { border-color: #b42318; }
+#gfApp .cd-bgp-stop:hover span { background: #b42318; }
+#gfApp .cd-bgp-stop:disabled { opacity: .5; cursor: default; }
+#gfApp .cd-bgp-h { color: #6b7280; padding: 12px 4px 6px; }
+#gfApp .cd-bgp-white { background: #fff; border: 1px solid #ebe7df; border-radius: 14px; padding: 12px 14px; margin-bottom: 6px; min-width: 0; }
+#gfApp .cd-bgp-prompt { white-space: pre-wrap; overflow-wrap: anywhere; color: #1f2937; line-height: 1.5; }
+#gfApp .cd-bgp-prompt.cut { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+#gfApp .cd-bgp-step { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 3px 0; color: #1f2937; }
+#gfApp .cd-bgp-step code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: #4b5563; }
+#gfApp .cd-bgp-note { color: #6b7280; padding: 6px 4px; }
+@media (max-width: 640px) {
+  #gfApp .cd-bgp { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-width: none; max-height: 85vh; border-radius: 18px 18px 0 0; }
+  #gfApp .cd-bgp.cd-bgp-in { animation: cd-bgp-up .22s ease-out; }
+}
+@keyframes cd-bgp-up { from { transform: translateY(100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cd-bgp { animation: none; } }

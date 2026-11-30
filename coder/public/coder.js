@@ -5359,15 +5359,72 @@
   // Stop): they go on after Coder's answer, until they end, are stopped, or reach their time limit; Coder is told when one ends.
   const bgList = () => (Array.isArray(S.background) ? S.background : S.project && Array.isArray(S.project.background) ? S.project.background : []);
   const bgAge = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.round(s / 60) + 'm' : (s / 3600).toFixed(1).replace(/\.0$/, '') + 'h'; };
+  // THE BACKGROUND TASKS (the owner's design, 2026-11-30): above the message box only a blue link, "N running tasks", while
+  // any run (commands, monitors, helpers and workflows in one count); it opens the "Background tasks" panel (a centered box;
+  // a sheet from the bottom on a phone), Running and Finished, each card with its kind and time, a round Stop while it runs,
+  // and "View transcript" for a helper or workflow (its prompt and its tool calls). background-helpers-1130.
+  const bgClock = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); const m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's'; };
+  const bgType = (b) => (b.helper === 'agent' ? 'Helper' : b.helper === 'workflow' ? 'Workflow' : b.monitor === true ? 'Monitor' : 'Shell');
+  const bgIsHelper = (b) => b.helper === 'agent' || b.helper === 'workflow';
+  const bgWhen = (b) => (b.ended === 'stopped' ? 'Stopped' : b.ended === 'completed' ? 'Completed' : b.ended ? 'Failed' : bgClock(b));
+  function bgCardHTML(b) {
+    return '<div class="cd-bgp-card"><span class="cd-bgp-icon" aria-hidden="true">' + (bgIsHelper(b) ? '&#9671;' : '&gt;_') + '</span><div class="cd-bgp-main">' +
+      '<div class="cd-bgp-name" title="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + '</div>' +
+      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + bgType(b) + '</span><span class="cd-bgp-when">' + esc(bgWhen(b)) + '</span></div>' +
+      // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
+      (bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
+      (b.ended ? '' : '<button type="button" class="cd-bgp-stop" data-bg-stop="' + esc(b.id) + '" aria-label="Stop ' + esc(b.desc || b.id) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
+  }
+  function bgSecHTML(key, label, rows) {
+    const shut = !!(S.bgShut && S.bgShut[key]);
+    return '<button type="button" class="cd-bgp-sec" data-bg-sec="' + key + '" aria-expanded="' + (shut ? 'false' : 'true') + '">' + label + ' <span class="cd-bgp-caret' + (shut ? ' shut' : '') + '" aria-hidden="true">&#8964;</span></button>' +
+      (shut ? '' : rows.map(bgCardHTML).join(''));
+  }
+  function bgTrHTML() {
+    const o = S.bgTr;
+    const row = bgList().find((b) => b.id === S.bgPanel.tr);
+    const title = (o && o.helper === 'workflow') || (row && row.helper === 'workflow') ? 'Workflow' : 'Helper';
+    let body;
+    if (!o || !o.loaded) body = '<div class="cd-bgp-note">Loading…</div>';
+    else if (o.error) body = '<div class="cd-bgp-note">' + esc(o.error) + '</div>';
+    else {
+      const long = o.prompt.length > 280 || o.prompt.split('\n').length > 4;
+      body = '<div class="cd-bgp-h">Prompt</div><div class="cd-bgp-white"><div class="cd-bgp-prompt' + (long && !o.more ? ' cut' : '') + '">' + (o.prompt ? esc(o.prompt) : '<span class="cd-bgp-note">No prompt.</span>') + '</div>' +
+        (long ? '<button type="button" class="cd-bgp-link" data-bg-more="1">' + (o.more ? 'Show less' : 'Show more') + '</button>' : '') + '</div>' +
+        '<div class="cd-bgp-h">Tool calls (' + o.count + ')</div><div class="cd-bgp-white">' + (o.steps.length ? o.steps.map((x) => '<div class="cd-bgp-step"><b>' + esc(x.tool) + '</b> <code>' + esc(x.arg) + '</code></div>').join('') : '<div class="cd-bgp-note">No tool calls yet.</div>') + '</div>';
+    }
+    return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-back="1" aria-label="Back to background tasks">&#10005;</button><div class="cd-bgp-title">' + title + '</div></div><div class="cd-bgp-body">' + body + '</div>';
+  }
   function bgHTML() {
     const list = bgList();
-    if (!list.length) return '';
-    // (One count for commands and monitors together, and a monitor's row says "monitor": Claude Code's changelog, "Changed the
-    // /tasks header and the footer's background count to one number covering shells, monitors, …", and "list a Monitor's
-    // script as `monitor`, not `shell`"; its docs call them "background tasks". background-1130.)
-    return '<div class="cd-bg" role="status" aria-label="Background tasks"><div class="cd-bg-head">' + list.length + ' background task' + (list.length === 1 ? '' : 's') + ' running</div>' +
-      list.map((b) => '<div class="cd-bg-row"><span class="cd-bg-dot" aria-hidden="true"></span><span class="cd-bg-name" title="' + esc(b.command || '') + '">' + esc(b.desc || b.command || b.id) + '</span>' + (b.monitor === true ? '<span class="cd-bg-time cd-bg-kind">monitor</span>' : '') + '<span class="cd-bg-time" title="Running for">' + esc(bgAge(b)) + '</span><button type="button" class="cd-bg-stop cd-bg-outbtn" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'Output') + '</button><button type="button" class="cd-bg-stop" data-bg-stop="' + esc(b.id) + '">Stop</button></div>' + bgOutHTML(b.id)).join('') + '</div>';
+    const running = list.filter((b) => !b.ended), done = list.filter((b) => b.ended);
+    let h = running.length ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>' : '';
+    if (S.bgPanel) {
+      const inner = S.bgPanel.tr ? bgTrHTML()
+        : '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-close="1" aria-label="Close">&#10005;</button><div class="cd-bgp-title">Background tasks</div></div><div class="cd-bgp-body">' +
+          (list.length ? bgSecHTML('run', 'Running', running) + (done.length ? bgSecHTML('fin', 'Finished ' + done.length, done) : '') : '<div class="cd-bgp-note">No background tasks.</div>') + '</div>';
+      // (It slides up on a phone only as it opens, not at each redraw.)
+      const fresh = S.bgPanelNew === true; S.bgPanelNew = false;
+      h += '<div class="cd-bgp-back" data-bg-close="1"></div><div class="cd-bgp' + (fresh ? ' cd-bgp-in' : '') + '" role="dialog" aria-modal="true" aria-label="Background tasks">' + inner + '</div>';
+    }
+    return h;
   }
+  function stopBgTr() { if (S.bgTrTimer) clearTimeout(S.bgTrTimer); S.bgTrTimer = 0; }
+  async function bgTrTick() {
+    stopBgTr();
+    const want = S.bgPanel && S.bgPanel.tr, id = S.project && S.project.id;
+    if (!want || !id) return;
+    const r = await call('/projects/' + encodeURIComponent(id) + '/background?output=' + encodeURIComponent(want));
+    if (!S.bgPanel || S.bgPanel.tr !== want || !S.project || S.project.id !== id) return;
+    const o = S.bgTr && S.bgTr.id === want ? S.bgTr : (S.bgTr = { id: want, more: false });
+    if (r.status === 200 && r.data && r.data.ok) { o.prompt = String(r.data.prompt || ''); o.steps = Array.isArray(r.data.steps) ? r.data.steps : []; o.count = Number(r.data.count) || o.steps.length; o.helper = r.data.helper || ''; o.error = ''; }
+    else o.error = (r.data && r.data.error) || 'Its transcript could not be read.';
+    o.loaded = true;
+    draw();
+    if (!o.error && bgList().some((b) => b.id === want && !b.ended)) S.bgTrTimer = setTimeout(bgTrTick, BG_OUT_POLL_MS);
+  }
+  function openBgPanel(tr) { stopBgTr(); if (!S.bgPanel) S.bgPanelNew = true; S.bgPanel = tr ? { tr } : {}; if (tr) { S.bgTr = { id: tr, more: false, loaded: false }; bgTrTick(); } draw(); }
+  function closeBgPanel() { stopBgTr(); S.bgPanel = null; S.bgTr = null; draw(); }
   // ONE'S OUTPUT, OPENED FROM ITS ROW (like Claude Code's tasks list, where a background task shows its output): its last
   // lines, newest at the bottom, looked at again every few seconds while open, and the path of its output file (Coder was
   // told it; ask Coder to read it for the rest).
@@ -5399,6 +5456,8 @@
     S.bgOut = { id: job, lines: [], file: '', loaded: false, error: '' };
     draw(); bgOutTick();
   }
+  // (Escape closes the background panel, or goes back from a transcript to the list.)
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.bgPanel) { if (S.bgPanel.tr) openBgPanel(); else closeBgPanel(); } });
   // While the chat is open and waits for the owner, its list is asked for now and then; a turn started to tell Coder (one
   // ended) is then followed like any.
   function stopBgWatch() { if (S.bgWatch) clearTimeout(S.bgWatch); S.bgWatch = 0; }
@@ -5440,7 +5499,7 @@
   async function stopBg(job, btn) {
     const id = S.project && S.project.id;
     if (!id) return;
-    if (btn) { btn.disabled = true; btn.textContent = 'Stopping…'; }
+    if (btn) { btn.disabled = true; if (!btn.classList.contains('cd-bgp-stop')) btn.textContent = 'Stopping…'; }
     const r = await call('/projects/' + encodeURIComponent(id) + '/background', { method: 'POST', body: JSON.stringify({ id: job }) });
     if (!S.project || S.project.id !== id) return;
     // (Coder is told it was stopped, in a turn of its own: the page goes on looking until then.)
@@ -6625,6 +6684,12 @@
     on('[data-runask-ok]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.runaskOk)]; if (x && typeof x.allow === 'string' && /^(I allowed Coder to (change .+|run command [0-9a-f]{8})\.\n?)+$/.test(x.allow + '\n')) { e.currentTarget.disabled = true; send(x.allow); } });
     on('[data-bg-stop]', 'click', (e) => { stopBg(e.currentTarget.dataset.bgStop, e.currentTarget); });
     on('[data-bg-out]', 'click', (e) => { toggleBgOut(e.currentTarget.dataset.bgOut); });
+    on('[data-bg-panel]', 'click', () => openBgPanel());
+    on('[data-bg-close]', 'click', () => closeBgPanel());
+    on('[data-bg-back]', 'click', () => openBgPanel());
+    on('[data-bg-tr]', 'click', (e) => openBgPanel(e.currentTarget.dataset.bgTr));
+    on('[data-bg-more]', 'click', () => { if (S.bgTr) { S.bgTr.more = !S.bgTr.more; draw(); } });
+    on('[data-bg-sec]', 'click', (e) => { const k = e.currentTarget.dataset.bgSec; S.bgShut = { ...(S.bgShut || {}), [k]: !(S.bgShut && S.bgShut[k]) }; draw(); });
     on('[data-unqueue]', 'click', async (e) => {
       const qid = e.currentTarget.dataset.unqueue, id = S.project && S.project.id;
       if (!id) return;

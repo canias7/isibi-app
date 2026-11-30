@@ -1023,6 +1023,26 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .gfs-av { background: #363431 }
 #gfApp .gfs-main span { color: #a1a19e }
 #gfApp .gfs-pub { border-top: 1px solid #484641 }
+#gfApp .cd-bglink { color: #6e98db }
+#gfApp .cd-bgp-back { background: rgba(232, 230, 227, 0.35) }
+#gfApp .cd-bgp { background: #2b2b28; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22); color: #dbdee1 }
+#gfApp .cd-bgp-x { border: 1px solid #504e49; background: #252525; color: #dbdee1 }
+#gfApp .cd-bgp-x:hover { border-color: #736f68 }
+#gfApp .cd-bgp-sec { color: #8a919d }
+#gfApp .cd-bgp-card { background: #33322f }
+#gfApp .cd-bgp-icon { color: #abb1ba }
+#gfApp .cd-bgp-name { color: #abb1ba }
+#gfApp .cd-bgp-type { color: #ebedef }
+#gfApp .cd-bgp-when { color: #777d88 }
+#gfApp .cd-bgp-link { color: #6e98db }
+#gfApp .cd-bgp-stop { border: 1.5px solid #d0d3d8 }
+#gfApp .cd-bgp-stop span { background: #d6d9de }
+#gfApp .cd-bgp-h { color: #8a919d }
+#gfApp .cd-bgp-white { background: #252525; border: 1px solid #4a4843 }
+#gfApp .cd-bgp-prompt { color: #dbdee1 }
+#gfApp .cd-bgp-step { color: #dbdee1 }
+#gfApp .cd-bgp-step code { color: #abb1ba }
+#gfApp .cd-bgp-note { color: #8a919d }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

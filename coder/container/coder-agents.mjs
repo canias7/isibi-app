@@ -1161,6 +1161,7 @@ export async function startAgent(c, k) {
   // a general-purpose agent, or a custom one whose tools field leaves it in, and not in its disallowedTools. 2026-11-29.)
   if (mode === "plan" && (def ? !(Array.isArray(def.tools) && def.tools.length && !def.tools.map(toolEntry).includes("exit_plan_mode")) && !(def.disallowedTools || []).map(toolEntry).includes("exit_plan_mode") : !Array.isArray((AGENT_TYPES[type] || {}).tools))) toolNames = planWithExit(toolNames, mode);
   const entry = { id, name, type, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: mdl.model, effort: mdl.effort, toolNames, def, depth, mode, isolation: args.isolation === "worktree" || (def && def.isolation === "worktree") ? "worktree" : "", background: backgroundOf(args.run_in_background, def, k.isSub) };
+  entry.prompt = String(prompt || "").slice(0, 20_000);
   k.agents.set(id, entry);
   entry.promise = runAgent(entry, prompt, [], k);
   entry.promise.catch(() => {});
@@ -1216,6 +1217,7 @@ async function startFork(c, k, args, prompt, description) {
   // (The parent's tools, agent too, but no subagent_handback: Claude Code gives SubagentHandback to subagents "other than forks".)
   const tools = snap.tools.filter((t) => t && t.function && t.function.name !== "subagent_handback");
   const entry = { id, name, type: FORK_TYPE, fork: { system: snap.system, tools }, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: chat.model || CODER_MODELS[0].id, effort: chat.effort || "", toolNames: tools.map((t) => t.function.name), def: null, depth: (Number(k.depth) || 0) + 1, mode: k.mode || "auto", isolation: args.isolation === "worktree" ? "worktree" : "", background: backgroundOf(args.run_in_background, null, k.isSub), startup: "" };
+  entry.prompt = String(prompt || "").slice(0, 20_000);
   k.agents.set(id, entry);
   entry.promise = runAgent(entry, FORK_DIRECTIVE + "\n\n" + prompt, forkMessages(snap.messages, c && c.id), k);
   entry.promise.catch(() => {});
@@ -1271,6 +1273,19 @@ export async function agentToolCall(c, k) {
     if (!st || st.error) return no((st && st.error) || "error: the agent could not start");
     const entry = st.entry;
     sayColor = (entry.def && entry.def.color) || "";
+    // AUTOMATIC BACKGROUNDING (2026-11-30; Claude Code's env-vars docs, CLAUDE_AUTO_BACKGROUND_TASKS: "Set to `1` to
+    // force-enable automatic backgrounding of long-running agent tasks. When enabled, a subagent moves to the background
+    // after running for approximately two minutes. If Claude queued a tool call such as a file edit behind the subagent, the
+    // subagent finishes in the foreground before that call starts"): with CODER_AUTO_BACKGROUND_TASKS (k.autoBgMs), a
+    // foreground agent of the chat's still running then, with no call of the round queued behind it (k.later), goes on in
+    // the background, answered as one started there.
+    let movedOut;
+    if (!entry.background && k.bg instanceof Map && !k.isSub && !k.later && Number(k.autoBgMs) > 0) {
+      const moved = {};
+      let tm;
+      const first = await Promise.race([entry.promise, new Promise((r) => { tm = setTimeout(() => r(moved), Number(k.autoBgMs)); })]).finally(() => clearTimeout(tm));
+      if (first === moved) entry.background = true; else movedOut = first;
+    }
     if (entry.background && k.bg instanceof Map) {
       const b = { entry, done: false, out: null, kind: "agent" };
       const canRead = typeof k.writeText === "function";
@@ -1280,7 +1295,7 @@ export async function agentToolCall(c, k) {
       say(0, "Async agent launched successfully.\nagentId: " + entry.id + (entry.name ? " (name: " + entry.name + ")" : "") + " (use send_message with to: '" + (entry.name || entry.id) + "' to continue this agent)\nThe agent is working in the background. You will be notified automatically when it completes." + (entry.outputFile ? "\noutputFile: " + entry.outputFile + " (its report is written there when it finishes)" : "") + "\nDo not duplicate this agent's work: avoid working with the same files or topics it is using. Briefly tell the owner what you launched and end your response, or go on with other work.", "Agent started in the background: " + entry.description, { agentResult: { status: "async_launched", isAsync: true, agentId: entry.id, description: entry.description, resolvedModel: entry.model, prompt: prompt.slice(0, 20_000), outputFile: entry.outputFile || "", canReadOutputFile: !!entry.outputFile } });
       return { usage };
     }
-    const out = await entry.promise;
+    const out = movedOut !== undefined ? movedOut : await entry.promise;
     for (const u of out.usage || []) usage.push(u);
     say(out.code, frameReport(out.text), out.label, out.result ? { agentResult: out.result } : null);
     return { usage, ...(out.stop ? { stop: true } : {}) };
