@@ -4815,7 +4815,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       emit: emitK, reply, budget: agentBudget, agents: agentsStarted, runs: workflowRuns, isSub: isSubHere(), stopped, now,
       // (A workflow's budget global: the owner's "+500k"-style token target in this turn's message, and the output tokens the
       // turn has spent so far; and the running workflows, for the chat's Skip and Stop. 2026-11-30.)
-      ownerText: String(text || ""), turnSpent: () => usage.reduce((n, u) => n + (Number(u && u.out) || 0), 0), ...(deps.wfLive instanceof Map ? { wfLive: deps.wfLive } : {}),
+      workflowSize, ownerText: String(text || ""), turnSpent: () => usage.reduce((n, u) => n + (Number(u && u.out) || 0), 0), ...(deps.wfLive instanceof Map ? { wfLive: deps.wfLive } : {}),
       chat: { model, effort }, bg: agentBg, early: agentEarly, autoBgMs: autoBg === true && noBg !== true ? AUTO_BG_AGENT_MS : 0, later, pluginAgents: Array.isArray(pluginAgents) ? pluginAgents : [],
       // (CLAUDE CODE'S FORK, coder-agents.mjs startFork, 2026-11-29: "a fork sees the same system prompt, tools, model, and
       // message history as its parent conversation"; this loop's own, as its next request to Grok would send them.)

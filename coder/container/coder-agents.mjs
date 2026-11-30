@@ -694,6 +694,19 @@ export const STRUCTURED_TRIES = 5;
 export const structuredTries = (env) => { const n = Number(env && env.MAX_STRUCTURED_OUTPUT_RETRIES); return Number.isInteger(n) && n >= 1 ? Math.min(n, 20) : STRUCTURED_TRIES; };
 /** How long a workflow's agent may go without output before its attempt ends and it starts over (Claude Code's stall window). */
 export const STALL_MS = 600_000, STALL_TRIES = 6;
+/**
+ * THE "LARGE WORKFLOW" WARNING (Claude Code's workflows docs, "Cost": "When a workflow schedules more than 25 agents, or its
+ * projected token total passes 1.5 million, its progress line in the task panel below the input box shows a `Large workflow`
+ * warning"; "If you choose a size guideline yourself, its agent count replaces the 25-agent threshold. The built-in default
+ * guideline leaves the threshold at 25."; "The warning is advisory: it doesn't pause or limit the run"). Coder has no token
+ * projection, so it counts the tokens the run's agents have used so far. recheck-workflows-1201.
+ */
+export const LARGE_AGENTS = 25, LARGE_TOKENS = 1_500_000;
+export function largeAgentsOf(size) {
+  const v = typeof size === "string" ? size.trim().toLowerCase() : "";
+  return v && Object.hasOwn(WORKFLOW_SIZES, v) && WORKFLOW_SIZES[v] ? WORKFLOW_SIZES[v] : LARGE_AGENTS;
+}
+export const isLargeWorkflow = (agents, tokens, size) => Number(agents) > largeAgentsOf(size) || Number(tokens) > LARGE_TOKENS;
 export const stallMsOf = (callMs, env) => { const own = Number(callMs); if (Number.isFinite(own) && own > 0) return Math.min(Math.max(own, 50), 86_400_000); const e = Number(env && env.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS); return Number.isFinite(e) && e > 0 ? Math.min(Math.max(e, 50), 86_400_000) : STALL_MS; };
 
 /** A workflow script's meta block (a literal) and its body: { meta, body } or { error }. */
@@ -1523,7 +1536,7 @@ export async function agentToolCall(c, k) {
     // the session directory and returns the path in the tool result. To iterate on a workflow, edit that file … and re-invoke
     // Workflow with {scriptPath}"): on the chat's machine, RUNS_DIR/<runId>.js. 2026-11-30.)
     if (inline && typeof k.writeText === "function") { const f = RUNS_DIR + "/" + runId + ".js"; try { await k.writeText(f, script); scriptPath = f; } catch { /* not saved: no path */ } }
-    const record = { runId, script, scriptPath, args: input, done, order: [], replay, replayed: 0, status: "running", stopReq: false, children: {}, skip: new Set() };
+    const record = { runId, script, scriptPath, args: input, done, order: [], replay, replayed: 0, status: "running", stopReq: false, children: {}, skip: new Set(), restart: new Set(), paused: false };
     k.runs.set(runId, record);
     await saveRun(k, record, true);
     // CLAUDE CODE'S WORKFLOW RETURNS AT ONCE (2026-11-23): status async_launched with taskId, taskType local_workflow,
@@ -1553,7 +1566,12 @@ export async function agentToolCall(c, k) {
     const addRow = (row) => { if (!row.n) { row.n = view.agents.length + 1; view.agents.push(row); } };
     const phaseIn = (t) => { if (t && !view.phases.some((x) => x.title === t)) view.phases.push({ title: t }); };
     // (The owner's Skip on a running agent's row: Claude Code's "x: Stop the selected agent"; the agent() call gives null.)
-    const control = { runId, record, skip: (n) => { const a = view.agents.find((x) => x.n === Number(n)); if (!a || a.status !== "running") return false; record.skip.add(a.n); return true; }, stop: () => { record.stopReq = true; return true; } };
+    const control = { runId, record, skip: (n) => { const a = view.agents.find((x) => x.n === Number(n)); if (!a || a.status !== "running") return false; record.skip.add(a.n); return true; }, stop: () => { record.stopReq = true; return true; },
+      // (Claude Code's /workflows "p: Pause or resume the run" and "r: Restart the selected running agent"; "An agent restarts
+      // at most five times, counting any restart you ask for with r". Paused, no new agent starts; the running ones go on.
+      // recheck-workflows-1201.)
+      pause: (on) => { if (record.stopReq) return false; record.paused = on !== false; view.paused = record.paused; showView(true); return true; },
+      restart: (n) => { const a = view.agents.find((x) => x.n === Number(n)); if (!a || a.status !== "running") return false; record.restart.add(a.n); return true; } };
     if (k.wfLive instanceof Map) k.wfLive.set(runId, control);
     const runAll = async () => {
       const stoppedHere = async () => record.stopReq || (await stopped());
@@ -1566,15 +1584,18 @@ export async function agentToolCall(c, k) {
         const watch = (e) => { last = Date.now(); if (e && e.type === "bash") open.add(e.id); else if (e && e.type === "result") open.delete(e.id); tagged(e); };
         const tick = setInterval(() => { if (fin) return; if (open.size) { last = Date.now(); return; } if (Date.now() - last >= stallMs) { stalled = true; fin = true; clearInterval(tick); resolve({ status: "stalled", messages: [], usage: [] }); } }, Math.max(10, Math.min(1000, Math.floor(stallMs / 4))));
         if (o.row) { addRow(o.row); o.row.status = "running"; if (!o.row.at) o.row.at = Date.now(); showView(); }
-        Promise.resolve().then(() => k.startSub({ type: o.type, prompt, messages, label: o.label, emit: watch, model: o.model, effort: o.effort, toolNames: o.toolNames, background: true, system: o.system, maxRounds: SUBAGENT_ROUNDS, cwd: o.wt ? o.wt.path : "", agentId: o.tag.replace(/-$/, ""), stopReq: () => record.stopReq || stalled || (o.row && record.skip.has(o.row.n)), ...(o.def ? { def: o.def } : {}) }))
+        Promise.resolve().then(() => k.startSub({ type: o.type, prompt, messages, label: o.label, emit: watch, model: o.model, effort: o.effort, toolNames: o.toolNames, background: true, system: o.system, maxRounds: SUBAGENT_ROUNDS, cwd: o.wt ? o.wt.path : "", agentId: o.tag.replace(/-$/, ""), stopReq: () => record.stopReq || stalled || (o.row && (record.skip.has(o.row.n) || record.restart.has(o.row.n))), ...(o.def ? { def: o.def } : {}) }))
           .catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }))
-          .then((r) => { for (const u of (r && r.usage) || []) { own.push(u); if (o.row) o.row.tokens += (Number(u && u.in) || 0) + (Number(u && u.out) || 0); } if (fin) return; fin = true; clearInterval(tick); resolve(r || { status: "error", messages: [], usage: [] }); });
+          .then((r) => { for (const u of (r && r.usage) || []) { own.push(u); if (o.row) o.row.tokens += (Number(u && u.in) || 0) + (Number(u && u.out) || 0); } if (fin) return; fin = true; clearInterval(tick); if (o.row && record.restart.has(o.row.n)) { record.restart.delete(o.row.n); return resolve({ status: "stalled", restarted: true, messages: [], usage: [] }); } resolve(r || { status: "error", messages: [], usage: [] }); });
       }));
       // (A RUN, restarted after a stall at most five times: "If the sixth attempt stalls as well, the agent() call fails".)
       const runOne = async (o, messages, prompt) => {
+        const ends = [];
         for (let n = 1; ; n++) {
           const r = await attempt(o, messages, prompt, o.stallMs);
           if (r.status !== "stalled") return r;
+          ends.push(r.restarted ? "restarted" : "stalled");
+          if ((n >= STALL_TRIES || record.stopReq) && ends.some((x) => x !== "stalled")) return { status: "error", fail: "agent abandoned after " + n + " attempts (" + ends.join(", ") + ")", messages: [], usage: [] };
           if (n >= STALL_TRIES || record.stopReq) return { status: "error", fail: "agent stalled on all " + n + " attempts (no output for " + Math.round(o.stallMs / 1000) + " s each time; stallMs on the agent() call or CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS gives it longer)", messages: [], usage: [] };
           // (Claude Code: "its name gains a (retry 1) suffix and its detail shows attempt 2 (stalled)".)
           if (o.row) { o.row.retry = n; showView(true); }
@@ -1612,15 +1633,19 @@ export async function agentToolCall(c, k) {
         await Promise.all(fresh.map(async (p, j) => {
           // (The budget is a hard ceiling: "once spent() reaches total, further agent() calls throw".)
           if (bTotal !== null && spent() >= bTotal) { done.set(p.key, { error: "the token budget is spent (" + spent() + " of " + bTotal + " output tokens), so agent() can't start another agent" }); return; }
+          // (Paused from the panel: this agent waits to start until the run is resumed or stopped.)
+          while (record.paused && !record.stopReq) await new Promise((r) => setTimeout(r, 50));
+          if (record.stopReq) { done.set(p.key, { ok: null }); return; }
           if (!wb.take()) { capped++; done.set(p.key, { ok: null }); return; }
           agentsRun++;
+          if (!view.large && isLargeWorkflow(record.replayed + record.order.length, view.agents.reduce((t, a) => t + (Number(a.tokens) || 0), 0), k.workflowSize)) { view.large = true; showView(); }
           const ph = typeof p.phase === "string" && p.phase ? p.phase : "";
           // (The progress view groups the agents under the script's named stages, meta.phases and phase(): a group per stage.)
           phaseIn(ph);
           byPhase.set(ph, (byPhase.get(ph) || 0) + 1);
           // (Its row shows once the agent starts: one waiting for a free slot is not shown yet.)
           const row = { n: 0, label: p.label || "step " + (base + j + 1), phase: ph, status: "running", model: "", tokens: 0, ms: 0, at: 0 };
-          const fin = (st, v) => { addRow(row); row.status = st; row.ms = row.at ? Date.now() - row.at : 0; delete row.at; done.set(p.key, v); showView(); };
+          const fin = (st, v) => { addRow(row); if (!view.large && isLargeWorkflow(record.replayed + record.order.length, view.agents.reduce((t, a) => t + (Number(a.tokens) || 0), 0), k.workflowSize)) view.large = true; row.status = st; row.ms = row.at ? Date.now() - row.at : 0; delete row.at; done.set(p.key, v); showView(); };
           const failRow = (v) => fin("failed", v);
           // (ITS TYPE, found as the agent tool finds it: a custom agent of the repository or a plugin first, then a built-in
           // one; an unknown or denied type fails the call, as the agent tool's does. 2026-11-29.)
