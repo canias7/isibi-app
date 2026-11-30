@@ -1276,7 +1276,17 @@ export function lastJobFor(meta) {
 /** A chat's background commands still running, as its machine lists them (tool 4, part 2), checked: at most 20. */
 /** The machine's finished shells and monitors for the panel's Finished section (live fixes 1130b): at most 50, shown only. */
 export function finishedListOf(x) {
-  return (Array.isArray(x) ? x : []).slice(0, 50).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ["completed", "failed", "stopped"].includes(b.ended)).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, ended: b.ended, ...(b.monitor === true ? { monitor: true } : {}) }));
+  return (Array.isArray(x) ? x : []).slice(0, 50).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || "")) && ["completed", "failed", "stopped"].includes(b.ended)).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, ended: b.ended, ...(Number(b.endedAt) > 0 ? { endedAt: Number(b.endedAt) } : {}), ...(b.monitor === true ? { monitor: true } : {}) }));
+}
+/**
+ * THE FINISHED LIST, KEPT WITH THE CHAT (live retest 1130c): the machine keeps its finished shells and monitors only in
+ * memory, so a machine that slept or started again answered with none, and the panel's Finished section was empty. The
+ * Worker now saves the list with the chat and adds the machine's newest to it: newest first, one row per id, at most 50.
+ */
+export function finishedMerge(fromMachine, saved) {
+  const out = [], seen = new Set();
+  for (const b of [...finishedListOf(fromMachine), ...finishedListOf(saved)]) { if (seen.has(b.id)) continue; seen.add(b.id); out.push(b); }
+  return out.sort((a, b) => (Number(b.endedAt) || Number(b.at) || 0) - (Number(a.endedAt) || Number(a.at) || 0)).slice(0, 50);
 }
 export function bgListOf(x) {
   return (Array.isArray(x) ? x : []).slice(0, 20).filter((b) => b && (/^job\d{1,6}$/.test(String(b.id || "")) || (/^h\d{1,6}$/.test(String(b.id || "")) && (b.helper === "agent" || b.helper === "workflow")))).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, deadline: Number(b.deadline) || 0, ...(b.monitor === true ? { monitor: true } : {}), ...(/^h\d/.test(String(b.id)) ? { helper: b.helper } : {}), ...(/^h\d/.test(String(b.id)) && (b.ended === "failed" || b.ended === "stopped") ? { ended: b.ended } : {}) }));
@@ -3174,7 +3184,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     // (A chat whose paused turn waits on a card, with no background command left running, is not asked about: its machine may
     // have stopped, and what ended is told to Coder in the turn the card's answer takes up again. coder-park.mjs.)
-    if (request.method === "GET" && parkedOf(meta) && !bgListOf(meta.background).length) return json({ ok: true, background: [], untold: 0, hooks: 0, running: false, project: meta });
+    if (request.method === "GET" && parkedOf(meta) && !bgListOf(meta.background).length) return json({ ok: true, background: [], finished: finishedListOf(meta.finished), untold: 0, hooks: 0, running: false, project: meta });
     let body = {};
     if (request.method === "POST") { try { body = await request.json(); } catch { body = {}; } }
     // THE OWNER MOVES THE RUNNING COMMAND TO THE BACKGROUND (the page's "Run in background", Claude Code's Ctrl+B).
@@ -3202,8 +3212,9 @@ export async function handleCoder(request, env, ctx, deps) {
     const background = bgListOf(st.background);
     const now = await getJson(bucket, metaKey, meta);
     let saved = now;
-    if (JSON.stringify(bgListOf(now.background)) !== JSON.stringify(background)) { saved = { ...now, background }; await saveMeta(bucket, uid, saved); }
-    return json({ ok: true, background, finished: finishedListOf(st.finished), untold: Number(st.untold) || 0, hooks: Number(st.hooks) || 0, running: st.running === true, project: saved, ...(stopped ? { stopped: true } : {}) });
+    const finished = finishedMerge(st.finished, now.finished);
+    if (JSON.stringify(bgListOf(now.background)) !== JSON.stringify(background) || JSON.stringify(finishedListOf(now.finished)) !== JSON.stringify(finished)) { saved = { ...now, background, finished }; await saveMeta(bucket, uid, saved); }
+    return json({ ok: true, background, finished, untold: Number(st.untold) || 0, hooks: Number(st.hooks) || 0, running: st.running === true, project: saved, ...(stopped ? { stopped: true } : {}) });
   }
 
   // PUSH (the page's Push button, owner 2026-11-16): the commits Coder made on its machine go to the chat's branch on GitHub.

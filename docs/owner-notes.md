@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Fixes from the second live retest (1130c)
+
+- **Finished section.** Why it was empty: when a reply ended, the page threw away its finished list and never asked for it again. Also, Coder's machine only keeps that list in memory, so it is lost if the machine sleeps. Now the page keeps the list and asks for it again when each reply ends. The list is also saved with the chat (the newest 50), so it survives the machine restarting. A task the machine reports as finished moves straight to Finished; before, it could stay stuck under Running.
+- **Frozen timer.** The panel's clocks only changed when something else redrew the page. They now tick every second while the panel is open.
+- **A way back into the panel (needs your OK on the look).** When nothing is running but tasks have finished since your last message, the same blue link above the message box reads "1 finished task" (or "N finished tasks"). It goes away when you send your next message. Screenshot: `docs/screens/live-1130c-fix-finished-link.png`.
+- **Open in chat on the first click.** The card already had the page's link. The page window was put inside the chat area, and the chat area is redrawn at every step while a reply runs, so the window was wiped out at once. It now sits outside the chat area.
+- **Always allow card wording.** The card now says the rule is saved "on the Permission rules page".
+- **Sleep check (no change).** Claude Code also blocks `sleep 45 && echo done`. Its own message is "Blocked: sleep 45 followed by: echo done …", and Coder uses those same words. Coder matches it.
+- Tests: `coder/test/live-fixes-1130c.test.mjs`. Not deployed or tried live yet.
+
 ## 2026-11-30: Live retest of today's fixes on gofarther.dev (1130c)
 
 Test account, Grok on Low, in the browser. Screenshots: `docs/screens/live-1130c-*.png`.

@@ -127,7 +127,9 @@ test("BH5 the status line: only a blue link, \"N running tasks\", counting comma
   assert.equal(html, '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">3 running tasks</button></div>');
   assert.match(bgHTMLWith([{ id: "h1", helper: "agent", at: 1 }]), />1 running task</);
   assert.equal(bgHTMLWith([]), "");
-  assert.equal(bgHTMLWith([{ id: "h2", helper: "agent", ended: "failed" }]), "", "nothing running: no line");
+  // (Live retest 1130c: nothing running but one finished since the last message: the link reads "1 finished task".)
+  assert.match(bgHTMLWith([{ id: "h2", helper: "agent", ended: "failed" }]), />1 finished task</, "nothing running: the finished link");
+  assert.equal(bgHTMLWith([{ id: "h2", helper: "agent", ended: "failed" }], { bgSentAt: Date.now() + 1000 }), "", "after the next message: no line");
 });
 
 test("BH5b the panel: Running and Finished, cards with icon, name, type and time or status; Stop while running; View transcript for helpers", () => {
@@ -138,9 +140,9 @@ test("BH5b the panel: Running and Finished, cards with icon, name, type and time
   assert.match(html, /data-bg-sec="fin" aria-expanded="true">Finished 1 <span/);
   const cards = html.split('<div class="cd-bgp-card">').slice(1);
   assert.equal(cards.length, 4);
-  assert.match(cards[0], /&gt;_<\/span>[\s\S]*npm run dev<\/div><div class="cd-bgp-meta"><span class="cd-bgp-type">Shell<\/span><span class="cd-bgp-when">6m 36s<\/span>/);
+  assert.match(cards[0], /&gt;_<\/span>[\s\S]*npm run dev<\/div><div class="cd-bgp-meta"><span class="cd-bgp-type">Shell<\/span><span class="cd-bgp-when"[^>]*>6m 36s<\/span>/);
   assert.match(cards[1], /cd-bgp-type">Monitor</);
-  assert.match(cards[2], /&#9671;<\/span>[\s\S]*cd-bgp-type">Helper<\/span><span class="cd-bgp-when">2m 14s<\/span>[\s\S]*data-bg-tr="h1">View transcript/);
+  assert.match(cards[2], /&#9671;<\/span>[\s\S]*cd-bgp-type">Helper<\/span><span class="cd-bgp-when"[^>]*>2m 14s<\/span>[\s\S]*data-bg-tr="h1">View transcript/);
   for (const c of cards.slice(0, 3)) assert.match(c, /class="cd-bgp-stop" data-bg-stop="/);
   assert.match(cards[3], /cd-bgp-type">Workflow<\/span><span class="cd-bgp-when">Failed</);
   assert.ok(!cards[3].includes("data-bg-stop") && cards[3].includes("View transcript"));

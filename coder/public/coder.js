@@ -459,7 +459,10 @@
     if (!/^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/.test(String(link || ''))) return;
     pageWinClose();
     // (In the tab it was opened from: Gloopy's has its own root.)
-    const app = document.getElementById(GLOOPY ? 'gfGloopyApp' : 'gfApp') || document.body;
+    // (Live retest 1130c: it was put inside the chat's root, which every redraw replaces, so while a reply was still running
+    // the window was gone at once. It now lives in its own holder on the page, outside what the chat redraws.)
+    let app = document.getElementById('cdPageWinHost');
+    if (!app) { app = document.createElement('div'); app.id = 'cdPageWinHost'; app.className = 'cd-pwin-host'; document.body.appendChild(app); }
     const back = document.createElement('div');
     back.className = 'cd-pwin-back'; back.id = 'cdPageWinBack';
     const w = document.createElement('div');
@@ -2445,7 +2448,7 @@
     if (r.status !== 200) { S.sendAfterOpen = null; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
     S.running = S.project.status === 'running';
-    S.background = undefined; S.bgFinished = undefined; startBgWatch();
+    S.background = undefined; S.bgFinished = undefined; S.bgSentAt = 0; startBgWatch();
     S.envInfo = null; loadEnvInfo();
     S.branches = null; loadBranches();
     loadAllRepos();
@@ -2569,7 +2572,7 @@
     // knows the second copy for the same message, and never starts it twice.
     const mkey = sendKey(S.project.id, text, pics, comments, att);
     const mid = midFor(mkey);
-    S.sending = true; S.error = ''; boxEmpty(); S.unsent = text; S.sendingFor = S.project.id;
+    S.sending = true; S.error = ''; boxEmpty(); S.unsent = text; S.sendingFor = S.project.id; S.bgSentAt = Date.now();
     stopBgWatch();
     const base = S.events.length;
     // The owner's own command (shell mode) is shown as the machine will show it: "! " and the command.
@@ -2731,7 +2734,7 @@
       if (S.streamAbort === ac) S.streamAbort = null;
     }
     if (S.running && S.project && S.project.id === id && !S.poll) S.poll = setTimeout(tick, threw ? POLL_MS : 150);
-    else if (!S.running) { S.background = undefined; S.bgFinished = undefined; startBgWatch(); }
+    else if (!S.running) { S.background = undefined; startBgWatch(); bgFinishedNow(); }
   }
   async function tickOnce() {
     S.poll = 0;
@@ -2746,7 +2749,7 @@
     if (!S.project || S.project.id !== id) return;
     if (!applyState(r, id)) return;
     if (S.running) S.poll = setTimeout(tick, quickLook(r) ? QUICK_POLL_MS : POLL_MS);
-    else { S.background = undefined; S.bgFinished = undefined; startBgWatch(); }
+    else { S.background = undefined; startBgWatch(); bgFinishedNow(); }
   }
 
   // ONE STATE OF THE CHAT, from a look or from the live stream, drawn. false: nothing more to do now (an error, a reload).
@@ -2827,7 +2830,10 @@
     S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; fbTake(r.data.fbCards);
     if (GLOOPY) S.sched = null;
     S.running = S.project.status === 'running';
-    S.background = undefined; S.bgFinished = undefined;
+    // (The finished list is kept across the reload, and asked for again once the turn is over: live retest 1130c, where a
+    // turn's end wiped it and the panel said "No background tasks".)
+    S.background = undefined;
+    if (!S.running) bgFinishedNow();
     syncEntry(); draw(true);
     if (S.running) { S.next = 0; stopBgWatch(); startPoll(); } else startBgWatch();
   }
@@ -5598,6 +5604,7 @@
   // ITS BACKGROUND COMMANDS STILL RUNNING (tool 4, part 2; like Claude Code's background tasks under the prompt, each with a
   // Stop): they go on after Coder's answer, until they end, are stopped, or reach their time limit; Coder is told when one ends.
   const bgList = () => (Array.isArray(S.background) ? S.background : S.project && Array.isArray(S.project.background) ? S.project.background : []);
+  const bgFinishedList = () => (Array.isArray(S.bgFinished) ? S.bgFinished : S.project && Array.isArray(S.project.finished) ? S.project.finished : []).filter((f) => f && f.ended);
   const bgAge = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.round(s / 60) + 'm' : (s / 3600).toFixed(1).replace(/\.0$/, '') + 'h'; };
   // THE BACKGROUND TASKS (the owner's design, 2026-11-30): above the message box only a blue link, "N running tasks", while
   // any run (commands, monitors, helpers and workflows in one count); it opens the "Background tasks" panel (a centered box;
@@ -5613,7 +5620,7 @@
   function bgCardHTML(b) {
     return '<div class="cd-bgp-card"><span class="cd-bgp-icon" aria-hidden="true">' + (bgIsHelper(b) ? '&#9671;' : '&gt;_') + '</span><div class="cd-bgp-main">' +
       '<div class="cd-bgp-name" title="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + '</div>' +
-      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + bgType(b) + '</span><span class="cd-bgp-when">' + esc(bgWhen(b)) + '</span></div>' +
+      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + bgType(b) + '</span><span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
       (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running</div>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
       (b.ended ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.id)) + '" aria-label="Stop ' + esc(b.desc || b.id) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
@@ -5641,10 +5648,17 @@
   function bgHTML() {
     // (Finished: failed or stopped helpers for 30 seconds, and the chat's finished shells and monitors, the newest 50 the
     // machine keeps, as Claude Code's "Finished N" lists them. Live fixes 1130b.)
-    const live = [...wfRows(), ...bgList()];
-    const list = [...live, ...(Array.isArray(S.bgFinished) ? S.bgFinished : []).filter((f) => f && f.ended && !live.some((b) => b.id === f.id))];
+    // (Live retest 1130c: a finished row wins over a stale running one with the same id, and the list saved with the chat
+    // stands in until the machine is asked.)
+    const fin = bgFinishedList();
+    const live = [...wfRows(), ...bgList()].filter((b) => !fin.some((f) => f.id === b.id));
+    const list = [...live, ...fin];
     const running = list.filter((b) => !b.ended), done = list.filter((b) => b.ended);
-    let h = running.length ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>' : '';
+    // (Nothing running but some finished since the owner's last message: the same blue link, "N finished tasks", opens the
+    // panel, as Claude Code keeps finished tasks viewable. It goes at the next message. Live retest 1130c.)
+    const fresh0 = done.filter((b) => (Number(b.endedAt) || Date.now()) > (Number(S.bgSentAt) || 0)).length;
+    let h = running.length ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>'
+      : fresh0 ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + fresh0 + ' finished task' + (fresh0 === 1 ? '' : 's') + '</button></div>' : '';
     if (S.bgPanel) {
       const inner = S.bgPanel.tr ? bgTrHTML()
         : '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-close="1" aria-label="Close">&#10005;</button><div class="cd-bgp-title">Background tasks</div></div><div class="cd-bgp-body">' +
@@ -5669,10 +5683,12 @@
     draw();
     if (!o.error && bgList().some((b) => b.id === want && !b.ended)) S.bgTrTimer = setTimeout(bgTrTick, BG_OUT_POLL_MS);
   }
-  function openBgPanel(tr) { stopBgTr(); if (!S.bgPanel) S.bgPanelNew = true; S.bgPanel = tr ? { tr } : {}; if (tr) { S.bgTr = { id: tr, more: false, loaded: false }; bgTrTick(); } else bgFinishedNow(); draw(); }
+  // (Its clocks tick every second while it is open: live retest 1130c, where a timer stood at 53s because nothing redrew it.)
+  function bgClockTick() { if (!S.bgPanel) { clearInterval(S.bgClockT); S.bgClockT = 0; return; } document.querySelectorAll('.cd-bgp-when[data-bg-at]').forEach((el) => { el.textContent = bgClock({ at: Number(el.dataset.bgAt) }); }); }
+  function openBgPanel(tr) { if (!S.bgClockT) S.bgClockT = setInterval(bgClockTick, 1000); stopBgTr(); if (!S.bgPanel) S.bgPanelNew = true; S.bgPanel = tr ? { tr } : {}; if (tr) { S.bgTr = { id: tr, more: false, loaded: false }; bgTrTick(); } else bgFinishedNow(); draw(); }
   // (The panel opened: the chat's finished shells and monitors are asked for, for its Finished section. Live fixes 1130b.)
-  async function bgFinishedNow() { const id = S.project && S.project.id; if (!id) return; const r = await call('/projects/' + encodeURIComponent(id) + '/background').catch(() => null); if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; if (Array.isArray(r.data.background)) S.background = r.data.background; if (S.bgPanel) draw(); }
-  function closeBgPanel() { stopBgTr(); S.bgPanel = null; S.bgTr = null; draw(); }
+  async function bgFinishedNow() { const id = S.project && S.project.id; if (!id) return; const r = await call('/projects/' + encodeURIComponent(id) + '/background').catch(() => null); if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; if (Array.isArray(r.data.background)) S.background = r.data.background; if (r.data.project) S.project = r.data.project; if (!S.running) draw(); }
+  function closeBgPanel() { stopBgTr(); clearInterval(S.bgClockT); S.bgClockT = 0; S.bgPanel = null; S.bgTr = null; draw(); }
   // ONE'S OUTPUT, OPENED FROM ITS ROW (like Claude Code's tasks list, where a background task shows its output): its last
   // lines, newest at the bottom, looked at again every few seconds while open, and the path of its output file (Coder was
   // told it; ask Coder to read it for the rest).
@@ -5850,7 +5866,7 @@
     // (One switch, 2026-11-28: approving the plan turns Plan off; then the Tools page decides each tool.)
     if (e.tool === 'plan') return (typeof GLOOPY !== 'undefined' && GLOOPY) ? [['auto', 'Yes, and use auto mode'], ['acceptEdits', 'Yes, auto-accept edits'], ['no', 'No, keep planning']].filter(([c]) => !(S.autoOff && c === 'auto')) : [['acceptEdits', 'Yes, approve the plan'], ['no', 'No, keep planning']];
     // (Coder's browser, a site the first time in a chat and a browser plan: Claude in Chrome's own choices. 2026-11-30.)
-    // ("Always allow" saves Browser(domain:site) to this repository's rules, shown on the Tools page. Round 2, 2026-11-30.)
+    // ("Always allow" saves Browser(domain:site) to this repository's rules, shown on the Permission rules page. Round 2, 2026-11-30; the page named, live retest 1130c.)
     if (e.tool === 'browser_site') return [['yes', 'Allow once'], ['always', 'Allow for this chat'], ...(e.keep ? [['forever', 'Always allow']] : []), ['no', 'Deny']];
     if (e.tool === 'browser_risk') return [['yes', 'Allow once'], ['no', 'Deny']];
     if (e.tool === 'browser_plan') return [['always', 'Approve plan'], ['no', 'Deny']];
@@ -6003,7 +6019,7 @@
     if (e.tool === 'exit_worktree' && e.keepRemove && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-no">Removed</span> · the worktree and its work' : '<span class="cd-perm-ok">Kept</span> · the worktree stays on disk' + said;
     if (c === 'yes') return '<span class="cd-perm-ok">Allowed once</span>' + said;
     if (c === 'always' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Allowed for this chat</span>';
-    if (c === 'forever' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Always allowed</span> · saved as <code>Browser(domain:' + esc(e.site || '') + ')</code> on the Tools page';
+    if (c === 'forever' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Always allowed</span> · saved as <code>Browser(domain:' + esc(e.site || '') + ')</code> on the Permission rules page';
     if (c === 'always' && e.tool === 'browser_plan') return '<span class="cd-perm-ok">Plan approved</span> · its sites are allowed for this chat';
     if (c === 'always') return '<span class="cd-perm-ok">Always allowed</span> for ' + scope;
     if (c === 'acceptEdits') return '<span class="cd-perm-ok">Allowed</span> · Accept edits from now on';
