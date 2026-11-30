@@ -143,7 +143,8 @@ export async function applyCronTurn(env, bucket, uid, email, chat, result, repo 
         const i = t.items.findIndex((x) => x.id === id);
         if (i < 0) continue;
         // (The machine sends the whole task as checked: what it leaves out, such as a one-shot time after a cron, is gone.)
-        const it = cleanTrigger({ ...t.items[i], once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, ...(o.trigger || {}), id, at: t.items[i].at, runs: t.items[i].runs, hooks: t.items[i].hooks });
+        if (rearmBlocked(t, t.items[i], o.trigger, L, now)) continue;
+        const it = cleanTrigger({ ...t.items[i], noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, ...(o.trigger || {}), id, at: t.items[i].at, runs: t.items[i].runs, hooks: t.items[i].hooks });
         if (!it) continue;
         it.next = triggerNext(it, now);
         t.items[i] = it; out.triggers++;
@@ -182,10 +183,41 @@ export const runsLastHour = (items, now, vias) => (items || []).reduce((n, x) =>
  * hour | Your account"; "API fires | 100 per hour | Your account, counted separately from Run now"), or "".
  */
 export function runNowBlocked(t, it, via, L, now) {
-  if (runsLastHour([it], now, ["run", "webhook"]) >= L.runNowPerHour) return "“" + it.name + "” already had " + L.runNowPerHour + " Run now and API fires in the last hour, the most an hour; try again later.";
-  if (via === "run" && runsLastHour(t.items, now, ["run"]) >= L.accountRunNowPerHour) return "Your scheduled tasks already had " + L.accountRunNowPerHour + " Run now runs in the last hour, the most an hour; try again later.";
+  if (runsLastHour([it], now, ["run", "webhook", "rearm"]) >= L.runNowPerHour) return "“" + it.name + "” already had " + L.runNowPerHour + " Run now and API fires in the last hour, the most an hour; try again later.";
+  if ((via === "run" || via === "rearm") && runsLastHour(t.items, now, ["run", "rearm"]) >= L.accountRunNowPerHour) return "Your scheduled tasks already had " + L.accountRunNowPerHour + " Run now runs in the last hour, the most an hour; try again later.";
   if (via === "webhook" && runsLastHour(t.items, now, ["webhook"]) >= L.accountRunNowPerHour) return "Your scheduled tasks already had " + L.accountRunNowPerHour + " API fires in the last hour, the most an hour; try again later.";
   return "";
+}
+/**
+ * SETTING A ONE-OFF TASK TO RUN AGAIN (routines.md, Usage and limits: "Run now, API fires, and setting a one-off task to run
+ * again | 30 per hour | Each scheduled task, one count shared by all three"; "Run now and setting a one-off task to run again |
+ * 100 per hour | Your account"): an ended one-shot given a new time. Past the limit it fails (returns why; "" when allowed);
+ * allowed, it is counted as a run row via "rearm" (left out of History and last_run).
+ */
+export function rearmBlocked(t, old, next, L, now) {
+  if (!old || !old.ended || !next || !Number.isFinite(next.once) || next.ended) return "";
+  const why = runNowBlocked(t, old, "rearm", L, now);
+  if (!why) old.runs = [...(old.runs || []), { at: now, result: "rearmed", via: "rearm" }].slice(-50);
+  return why;
+}
+/**
+ * A RUN'S HISTORY WORD (routines.md: "Cancelled: the run didn't fail, and its session was archived. If you archive the session
+ * of a run that succeeded, the run changes to Cancelled"): a run that started whose chat the owner has since deleted.
+ */
+export async function runStatus(bucket, uid, r) {
+  const row = runRow(r);
+  if (row.status === "SUCCEEDED" && r.chat && !(await getJson(bucket, ["coder", uid, r.chat, "meta.json"].join("/"), null))) row.status = "CANCELLED";
+  return row;
+}
+/**
+ * THE WARNING UNDER HISTORY (routines.md, "Warnings under History": "This didn't run" followed by the run's time ...; "The last
+ * run failed."; "The warning clears once a later run starts"): from the task's last run, or null.
+ */
+export function historyWarning(it) {
+  const r = (it.runs || []).filter((x) => x.via !== "rearm").at(-1);
+  if (!r || r.result === "started") return null;
+  if (r.result === "skipped") return ("This didn't run " + new Date(r.at).toISOString() + ". " + (r.why || "")).trim();
+  return "The last run failed." + (r.why ? " " + r.why : "");
 }
 const listKeys = async (bucket, prefix) => {
   const keys = [];
@@ -361,7 +393,7 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
   const view = async () => {
     const c = CHAT.test(chat) ? await readCrons(bucket, uid, chat) : { items: [], wake: null };
     const t = await readTriggers(bucket, uid);
-    return { ok: true, crons: c.items.map((x) => ({ ...cronJob(x, now), tz: x.tz, next: iso(Math.max(now, x.fire ?? x.next), x.tz) })), wake: c.wake ? { at: c.wake.at, reason: c.wake.reason } : null, triggers: t.items.map((x) => ({ ...triggerView(x, publicBase(env)), runs: x.runs.slice(-5).reverse().map((r) => ({ at: r.at, result: r.result, via: r.via || "", chat: r.chat || "" })), hooks: x.hooks.map((h) => (h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, calls: h.calls || 0 } : { id: h.id, url: publicBase(env) + "/api/coder/trigger-hook/" + h.id, hasToken: !!h.tokenAt, calls: h.calls || 0 })) })) };
+    return { ok: true, crons: c.items.map((x) => ({ ...cronJob(x, now), tz: x.tz, next: iso(Math.max(now, x.fire ?? x.next), x.tz) })), wake: c.wake ? { at: c.wake.at, reason: c.wake.reason } : null, triggers: t.items.map((x) => ({ ...triggerView(x, publicBase(env)), history_warning: historyWarning(x), runs: x.runs.filter((r) => r.via !== "rearm").slice(-5).reverse().map((r) => ({ at: r.at, result: r.result, via: r.via || "", chat: r.chat || "" })), hooks: x.hooks.map((h) => (h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, calls: h.calls || 0 } : { id: h.id, url: publicBase(env) + "/api/coder/trigger-hook/" + h.id, hasToken: !!h.tokenAt, calls: h.calls || 0 })) })) };
   };
   // THE LIST'S FILTERS (list_triggers' enabled, recurring, include_completed): ?enabled=, ?recurring=, ?include_completed=.
   const flag = (n) => { const v = url.searchParams.get(n); return v === "true" ? true : v === "false" ? false : undefined; };
@@ -370,7 +402,9 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     const it = (await readTriggers(bucket, uid)).items.find((x) => x.id === url.searchParams.get("trigger"));
     if (!it) return reply({ error: "no such scheduled task" }, 404);
     const status = String(url.searchParams.get("status") || "");
-    const all = it.runs.slice().reverse().map(runRow).filter((r) => !status || r.status === status.toUpperCase());
+    const rows = [];
+    for (const r of it.runs.filter((x) => x.via !== "rearm").slice().reverse()) rows.push(await runStatus(bucket, uid, r));
+    const all = rows.filter((r) => !status || r.status === status.toUpperCase());
     const from = Math.max(0, parseInt(url.searchParams.get("cursor") || "0", 10) || 0), page = all.slice(from, from + RUNS_PAGE), more = from + RUNS_PAGE < all.length;
     return reply({ ok: true, trigger_id: it.id, data: page, has_more: more, ...(more ? { next_cursor: String(from + RUNS_PAGE) } : {}) });
   }
@@ -409,14 +443,6 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     await runTriggersNow(env, bucket, deps, uid, email, [{ id: b.trigger, text: typeof b.text === "string" ? b.text.slice(0, 4000) : "" }], now);
     return reply(await view());
   }
-  if (typeof b.cancel === "string" || b.stopWake === true) {
-    if (!CHAT.test(chat)) return reply({ error: "no such chat" }, 404);
-    const d = await readCrons(bucket, uid, chat);
-    if (typeof b.cancel === "string") d.items = d.items.filter((x) => x.id !== b.cancel);
-    if (b.stopWake === true) d.wake = null;
-    await writeCrons(bucket, uid, email, chat, d);
-    return reply(await view());
-  }
   // ADD A GITHUB EVENT OR A WEB ADDRESS FROM THE PAGE (routines.md, "To add a trigger, click + in the Trigger row"):
   // { trigger, addGithub: { repo, events, filters? } } or { trigger, addHook: true }. Checked by the chat tool's own
   // create_webhook_trigger, then kept as a turn's ops are (applyCronTurn).
@@ -450,7 +476,9 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     try {
       const c = checkTrigger(b.update, now, L, it, it.tz, chat);
       delete c.noRepo;
-      const n = cleanTrigger({ ...it, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, ...c, id: it.id, at: it.at, runs: it.runs, hooks: it.hooks });
+      const again = rearmBlocked(t, it, c, L, now);
+      if (again) return reply({ error: again }, 429);
+      const n = cleanTrigger({ ...it, noSchedule: undefined, once: undefined, chat: undefined, initiation: undefined, ended: undefined, connectors: undefined, ...c, id: it.id, at: it.at, runs: it.runs, hooks: it.hooks });
       if (!n) throw new Error("the task could not be kept");
       n.next = triggerNext(n, now); t.items[t.items.indexOf(it)] = n;
     } catch (e) { return reply({ error: String((e && e.message) || e).slice(0, 300) }, 400); }

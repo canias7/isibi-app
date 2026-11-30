@@ -4,6 +4,17 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Scheduled tasks, fourth check against Claude Code (ready for the Schedule page)
+
+One more pass over scheduling, behind the scenes only, so the Schedule page can be built next. Four small gaps were found and filled (no extra cost):
+
+- **A task with no schedule:** a cloud task can now run only on its GitHub events, its web address or Run now, with no time of its own (Claude Code lets you remove a task's schedule trigger with its trash icon). The page sends "no schedule"; giving it a time later brings the schedule back.
+- **Running a finished one-off again:** giving a one-off task that already ran a new time turns it back on, and counts in the same 30 an hour as Run now and web-address calls (Claude Code's limit table says the same).
+- **"Cancelled" in a task's history:** a run whose chat you deleted now shows as Cancelled, as Claude Code's History does when you archive a run's session.
+- **A warning under History:** each task now carries "The last run failed." or "This didn't run ..." from its last run, cleared by the next run that starts.
+- Also removed a repeated block of code in the Schedules API that never ran.
+- Tests: `coder/test/recheck-schedule-1201.test.mjs`. Not deployed or tried live yet.
+
 ## 2026-11-30: Local mode, phase 2 (a chat that runs on your computer)
 
 - **You need a new desktop build before you can try it.** Press the build-desktop workflow (Mac `.dmg`, Windows `.exe`)
