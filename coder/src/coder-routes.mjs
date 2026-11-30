@@ -1937,13 +1937,16 @@ export async function handleCoder(request, env, ctx, deps) {
       const had = made && typeof made.id === "string" ? await getJson(bucket, keyOf(uid, made.id, "meta.json"), null) : null;
       if (had) return json({ ok: true, project: had, again: true });
     }
-    const t = await userToken(env, bucket, uid, { fetchFn });
-    if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
+    let tokenFail = "";
+    const t = await userToken(env, bucket, uid, { fetchFn, onFail: (k) => { tokenFail = k; } });
+    // (github_disconnected: a scheduled task's run skips, routines.md "the scheduled task skips runs until you reconnect".)
+    if (!t) return json({ error: "connect GitHub first", connect: true, ...(tokenFail === "auth" ? { github_disconnected: true } : {}) }, 409);
     // ANY REPOSITORY THIS USER CAN READ, LIKE CLAUDE CODE (owner item 5; its docs: "a session can clone any
     // public repository", and push back "only when your GitHub connection has push access"): GitHub itself
     // says, as them. One they cannot push to is READ-ONLY: Coder's work stays on its machine.
     const r = await repoAccess(t.token, repo, { fetchFn });
-    if (!r.ok) return json({ error: "GitHub shows you no repository named " + repo + ". For a private one, add it to Coder in GitHub first.", install: installUrl(env) }, 404);
+    // (401: the login is refused; 404: the App isn't on the repository any more. Both a disconnect; 0 and 5xx are not.)
+    if (!r.ok) return json({ error: "GitHub shows you no repository named " + repo + ". For a private one, add it to Coder in GitHub first.", install: installUrl(env), ...(r.status === 401 || r.status === 404 ? { github_disconnected: true } : {}) }, 404);
     // A job started from GitHub (like Claude Code's GitHub app: "the triggering user must have write access").
     if (r.readOnly && body.needPush === true) return json({ error: "Coder cannot write to " + repo + ": add it to Coder in GitHub first", install: installUrl(env) }, 403);
     const base = typeof body.base === "string" && BRANCH.test(body.base) ? body.base : String(r.data.default_branch || "main");

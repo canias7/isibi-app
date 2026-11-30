@@ -214,11 +214,15 @@ export async function runStatus(bucket, uid, r) {
  * run failed."; "The warning clears once a later run starts"): from the task's last run, or null.
  */
 export function historyWarning(it) {
+  if (it.ended === "github_disconnected") return "GitHub was disconnected for 72 hours, so this task turned off. Reconnect GitHub, then turn it back on.";
+  if (Number.isFinite(it.ghOff)) return "GitHub is disconnected. Reconnect GitHub; this task turns off after 72 hours.";
   const r = (it.runs || []).filter((x) => x.via !== "rearm").at(-1);
   if (!r || r.result === "started") return null;
   if (r.result === "skipped") return ("This didn't run " + new Date(r.at).toISOString() + ". " + (r.why || "")).trim();
   return "The last run failed." + (r.why ? " " + r.why : "");
 }
+/** How long a task's runs skip for a disconnected GitHub before it turns off (routines.md: "for up to 72 hours"). */
+export const GITHUB_OFF_MS = 72 * 3_600_000;
 const listKeys = async (bucket, prefix) => {
   const keys = [];
   let cursor;
@@ -308,6 +312,19 @@ export async function startTrigger(env, bucket, deps, rec, t, due, L = cronLimit
   // (A task with no repository: a chat with none, routines.md's "scheduled task for claude.ai chat".)
   const made = due.chat ? { status: 200, data: { project: { id: due.chat } } } : await call("projects", due.repo ? { repo: due.repo } : { noRepo: true, scheduled: true }).catch(() => ({ status: 0, data: {} }));
   if (due.chat && !(await getJson(bucket, ["coder", rec.uid, due.chat, "meta.json"].join("/"), null))) { log("failed", { why: "its chat " + due.chat + " is gone" }); await writeTriggers(bucket, rec.uid, rec.email, t); return null; }
+  // GITHUB DISCONNECTED (routines.md: "If your GitHub connection is missing or expired when a run is due, the scheduled task
+  // skips runs until you reconnect, for up to 72 hours. Reconnect GitHub within that window and the task resumes on its own.
+  // After 72 hours without a connection, the task turns off"): only a task that opens a chat on a repository needs GitHub.
+  if (!due.chat && due.repo) {
+    if (made.data && made.data.github_disconnected === true) {
+      if (!Number.isFinite(due.ghOff)) due.ghOff = now;
+      if (now - due.ghOff >= GITHUB_OFF_MS) { due.enabled = false; due.ended = "github_disconnected"; due.next = null; log("skipped", { why: "GitHub is disconnected; the task turned off after 72 hours" }); }
+      else log("skipped", { why: "GitHub is disconnected" });
+      await writeTriggers(bucket, rec.uid, rec.email, t);
+      return null;
+    }
+    if (made.status === 200) delete due.ghOff;
+  }
   const chat = made.status === 200 && made.data && made.data.project ? String(made.data.project.id || "") : "";
   if (!chat) { log("failed", { why: String((made.data && made.data.error) || "the chat could not be opened").slice(0, 200) }); await writeTriggers(bucket, rec.uid, rec.email, t); return null; }
   // ITS CONNECTORS (routines.md, "Remove any the task doesn't need"): a new chat it opens has only the task's on.
@@ -486,6 +503,8 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     await dropTriggerHooks(bucket, it);
     t.items = t.items.filter((x) => x !== it);
   } else if (typeof b.enabled === "boolean") {
+    // (routines.md: "you turn it back on after reconnecting GitHub": it starts its 72 hours afresh.)
+    if (b.enabled && it.ended === "github_disconnected") { it.ended = undefined; delete it.ghOff; }
     if (b.enabled && it.ended) return reply({ error: "“" + it.name + "” already ran its one run; give it a new time first." }, 409);
     it.enabled = b.enabled; it.next = triggerNext(it, now);
   }

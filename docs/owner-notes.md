@@ -12,6 +12,11 @@ One more pass over scheduling, behind the scenes only, so the Schedule page can 
 - **Running a finished one-off again:** giving a one-off task that already ran a new time turns it back on, and counts in the same 30 an hour as Run now and web-address calls (Claude Code's limit table says the same).
 - **"Cancelled" in a task's history:** a run whose chat you deleted now shows as Cancelled, as Claude Code's History does when you archive a run's session.
 - **A warning under History:** each task now carries "The last run failed." or "This didn't run ..." from its last run, cleared by the next run that starts.
+- **When GitHub is disconnected** (you asked for this one too). Claude Code: "If your GitHub connection is missing or expired when a run is due, the scheduled task skips runs until you reconnect, for up to 72 hours. Reconnect GitHub within that window and the task resumes on its own. After 72 hours without a connection, the task turns off, and you turn it back on after reconnecting GitHub." Coder now does the same:
+  - A run is skipped ("GitHub is disconnected") when GitHub refuses your sign-in: no saved sign-in, a renewal GitHub refuses or that expired, a 401, or the Coder app no longer on the repository.
+  - The task stays on and keeps trying. The page shows when it started and the warning "GitHub is disconnected. Reconnect GitHub; this task turns off after 72 hours."
+  - The next run that gets GitHub clears it. After 72 hours the task turns off; turning it back on starts it fresh.
+  - GitHub being slow or down is an ordinary failed run, not a disconnect. Tasks with no repository, or whose runs go into an existing chat, are never affected.
 - Also removed a repeated block of code in the Schedules API that never ran.
 - Tests: `coder/test/recheck-schedule-1201.test.mjs`. Not deployed or tried live yet.
 

@@ -8,7 +8,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cronLimits, cronState, cronResult, cronTool, checkTrigger, cleanTrigger, triggerView, triggerNext } from "../container/coder-schedule.mjs";
-import { applyCronTurn, readTriggers, writeTriggers, schedulesRoute, rearmBlocked, historyWarning, runStatus } from "../src/coder-schedules.mjs";
+import { applyCronTurn, readTriggers, writeTriggers, schedulesRoute, rearmBlocked, historyWarning, runStatus, startTrigger, GITHUB_OFF_MS } from "../src/coder-schedules.mjs";
+import { userToken, saveConnection } from "../src/coder-github.mjs";
 
 const T0 = Date.UTC(2026, 11, 1, 10, 0, 0);
 const MIN = 60_000;
@@ -128,4 +129,85 @@ test("History warning: from the last run; none once a later run starts", async (
   await writeTriggers(bucket, "u1", "e", { items: [task({ runs: [{ at: T0, result: "failed", why: "w" }] })] });
   const v = await call(env, get(""));
   assert.equal(v.data.triggers[0].history_warning, "The last run failed. w");
+});
+
+// ── 5. GITHUB DISCONNECTED (routines.md: "If your GitHub connection is missing or expired when a run is due, the scheduled
+// task skips runs until you reconnect, for up to 72 hours. Reconnect GitHub within that window and the task resumes on its
+// own. After 72 hours without a connection, the task turns off, and you turn it back on after reconnecting GitHub.") ─────
+const ghDeps = (mode) => ({ coder: async (req) => {
+  if (req.url.endsWith("/projects")) {
+    if (mode.v === "off") return new Response(JSON.stringify({ error: "connect GitHub first", connect: true, github_disconnected: true }), { status: 409 });
+    if (mode.v === "net") return new Response(JSON.stringify({ error: "GitHub could not be reached" }), { status: 502 });
+    return new Response(JSON.stringify({ project: { id: "newchat1" } }), { status: 200 });
+  }
+  return new Response("{}", { status: 200 });
+} });
+async function fire(bucket, env, mode, now, manual = false) {
+  const t = await readTriggers(bucket, "u1");
+  await startTrigger(env, bucket, ghDeps(mode), { uid: "u1", email: "e" }, t, t.items[0], cronLimits(), now, manual);
+  return (await readTriggers(bucket, "u1")).items[0];
+}
+
+test("GitHub disconnected: the run is skipped, the first time is kept, the task stays on; a reconnect clears it", async () => {
+  const bucket = fakeBucket(), env = { CODER_BUCKET: bucket }, mode = { v: "off" };
+  await writeTriggers(bucket, "u1", "e", { items: [task()] });
+  let it = await fire(bucket, env, mode, T0);
+  assert.equal(it.runs.at(-1).result, "skipped");
+  assert.equal(it.runs.at(-1).why, "GitHub is disconnected");
+  assert.equal(it.ghOff, T0); assert.equal(it.enabled, true);
+  it = await fire(bucket, env, mode, T0 + 3_600_000);
+  assert.equal(it.ghOff, T0, "the first time stays");
+  assert.equal(triggerView(it).github_disconnected_at, new Date(T0).toISOString());
+  assert.equal(historyWarning(it), "GitHub is disconnected. Reconnect GitHub; this task turns off after 72 hours.");
+  const page = await call(env, get(""));
+  assert.equal(page.data.triggers[0].github_disconnected_at, new Date(T0).toISOString());
+  assert.match(page.data.triggers[0].history_warning, /^GitHub is disconnected/);
+  mode.v = "ok";
+  it = await fire(bucket, env, mode, T0 + 2 * 3_600_000);
+  assert.ok(!("ghOff" in it)); assert.equal(it.runs.at(-1).result, "started");
+  assert.equal(triggerView(it).github_disconnected_at, null);
+  assert.equal(historyWarning(it), null);
+});
+
+test("GitHub disconnected for 72 hours: the task turns off (github_disconnected); turning it on starts afresh", async () => {
+  const bucket = fakeBucket(), env = { CODER_BUCKET: bucket }, mode = { v: "off" };
+  await writeTriggers(bucket, "u1", "e", { items: [task({ ghOff: T0 })] });
+  let it = await fire(bucket, env, mode, T0 + GITHUB_OFF_MS - MIN);
+  assert.equal(it.enabled, true);
+  it = await fire(bucket, env, mode, T0 + GITHUB_OFF_MS);
+  assert.equal(it.enabled, false); assert.equal(it.ended, "github_disconnected"); assert.equal(it.next, null);
+  assert.equal(triggerView(it).ended_reason, "github_disconnected");
+  assert.match(historyWarning(it), /turned off/);
+  const r = await call(env, post({ trigger: it.id, enabled: true }), T0 + GITHUB_OFF_MS + MIN);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  it = (await readTriggers(bucket, "u1")).items[0];
+  assert.equal(it.enabled, true); assert.ok(!it.ended); assert.ok(!("ghOff" in it));
+});
+
+test("GitHub disconnected: a network error or 5xx is an ordinary failure; no-repo and in-chat tasks never count", async () => {
+  const bucket = fakeBucket(), env = { CODER_BUCKET: bucket };
+  await writeTriggers(bucket, "u1", "e", { items: [task()] });
+  let it = await fire(bucket, env, { v: "net" }, T0);
+  assert.equal(it.runs.at(-1).result, "failed"); assert.ok(!("ghOff" in it));
+  await writeTriggers(bucket, "u1", "e", { items: [task({ repo: "" })] });
+  it = await fire(bucket, env, { v: "off" }, T0);
+  assert.ok(!("ghOff" in it)); assert.equal(it.enabled, true);
+  await bucket.put("coder/u1/chatA/meta.json", "{}");
+  await writeTriggers(bucket, "u1", "e", { items: [task({ chat: "chatA" })] });
+  it = await fire(bucket, env, { v: "off" }, T0);
+  assert.ok(!("ghOff" in it)); assert.equal(it.runs.at(-1).result, "started");
+});
+
+test("GitHub disconnected: userToken says why (auth: none saved, or a 4xx renewal; network: a thrown fetch or a 5xx)", async () => {
+  const env = { CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), GITHUB_APP_CLIENT_ID: "x", GITHUB_APP_CLIENT_SECRET: "y" };
+  const why = async (bucket, fetchFn) => { let k = ""; const r = await userToken(env, bucket, "u1", { fetchFn, onFail: (x) => { k = x; }, now: T0 }); return r ? "token" : k; };
+  assert.equal(await why(fakeBucket(), null), "auth");
+  const saved = async () => { const b = fakeBucket(); await saveConnection(env, b, "u1", { access: "a", refresh: "r", expires: T0 - MIN, refreshExpires: T0 + 86400000 }); return b; };
+  const answer = (status, body) => async () => new Response(JSON.stringify(body), { status });
+  assert.equal(await why(await saved(), answer(400, { error: "bad_refresh_token" })), "auth");
+  assert.equal(await why(await saved(), answer(503, {})), "network");
+  assert.equal(await why(await saved(), async () => { throw new TypeError("fetch failed"); }), "network");
+  assert.equal(await why(await saved(), answer(200, { access_token: "new" })), "token");
+  const b = fakeBucket(); await saveConnection(env, b, "u1", { access: "a", refresh: "r", expires: T0 - MIN, refreshExpires: T0 - 1 });
+  assert.equal(await why(b, null), "auth");
 });

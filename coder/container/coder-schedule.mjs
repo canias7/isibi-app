@@ -291,7 +291,8 @@ export function checkTrigger(body, now = Date.now(), limits = cronLimits(), old 
   if (ini && !INITIATIONS.includes(ini)) throw new Error("body.initiation: one of " + INITIATIONS.join(", "));
   const effort = String(b.effort ?? o.effort ?? limits.effort).toLowerCase();
   // ENDED (ended_reason "run_once_fired"): a one-shot that ran stays off; a new time or a cron clears it.
-  const ended = askedCron || askedOnce || dropSched ? "" : String(b.ended ?? o.ended ?? "");
+  // (A task GitHub's disconnect turned off goes back on when turned on: routines.md, "you turn it back on after reconnecting".)
+  const ended = askedCron || askedOnce || dropSched || (b.enabled === true && o.ended === "github_disconnected") ? "" : String(b.ended ?? o.ended ?? "");
   // (A one-off that ran, given a new time, is on again: routines.md, "To run it again ... set a new date and time ... and save".)
   const revived = !!o.ended && askedOnce && b.enabled === undefined;
   const enabled = (b.enabled === undefined ? o.enabled !== false || revived : b.enabled !== false) && !ended;
@@ -424,7 +425,7 @@ export function cleanTrigger(x) {
   try { t = checkTrigger({}, Number(x.at) || 0, { ...cronLimits(), triggerMinHours: 1 }, x); } catch { return null; }
   const runs = (Array.isArray(x.runs) ? x.runs : []).filter((r) => r && Number.isFinite(r.at)).map((r) => ({ at: r.at, result: String(r.result || "").slice(0, 20), ...(r.chat ? { chat: String(r.chat).slice(0, 80) } : {}), ...(r.why ? { why: String(r.why).slice(0, 200) } : {}), ...(r.via ? { via: String(r.via).slice(0, 20) } : {}) })).slice(-50);
   const hooks = (Array.isArray(x.hooks) ? x.hooks : []).map(cleanHook).filter(Boolean).slice(0, HOOKS_PER_TRIGGER);
-  return { id: x.id, ...t, at: Number(x.at) || 0, next: Number.isFinite(x.next) ? Number(x.next) : null, runs, hooks };
+  return { id: x.id, ...t, ...(Number.isFinite(x.ghOff) && !(t.enabled === true && x.ended === "github_disconnected") ? { ghOff: Number(x.ghOff) } : {}), at: Number(x.at) || 0, next: Number.isFinite(x.next) ? Number(x.next) : null, runs, hooks };
 }
 export const newTriggerId = () => "trig_" + base36(12);
 export const newHookId = () => "hook_" + base36(16);
@@ -434,7 +435,7 @@ export const hookUrl = (base, id) => String(base || "https://gofarther.dev").rep
 const lastRun = (t) => { const r = (t.runs || []).filter((x) => x.via !== "rearm").at(-1); return r ? { status: r.result === "started" ? "SUCCEEDED" : r.result === "skipped" ? "SKIPPED" : "FAILED", fired_at: new Date(r.at).toISOString(), ...(r.chat ? { session_id: r.chat } : {}), ...(r.why ? { why: r.why } : {}) } : null; };
 /** A task's schedule in words: "once at <time>" for a one-shot, else its cron in words. */
 export const triggerWhen = (t) => (Number.isFinite(t.once) ? "once at " + iso(t.once, t.tz) : !t.cron ? "no schedule (runs on its events, its web address and Run now)" : cronWords(t.cron, t.tz));
-export const triggerView = (t, base = "") => ({ id: t.id, name: t.name, cron_expression: t.cron || null, run_once_at: Number.isFinite(t.once) ? new Date(t.once).toISOString() : null, timezone: t.tz || "UTC", schedule: triggerWhen(t), has_schedule: !!t.cron || Number.isFinite(t.once), prompt: t.prompt, repo: t.repo || "", ...(t.chat ? { persistent_session_id: t.chat, create_new_session_on_fire: false } : { create_new_session_on_fire: true }), ...(t.initiation ? { initiation: t.initiation } : {}), enabled: t.enabled, ended_reason: t.ended || null, effort: t.effort, connectors: Array.isArray(t.connectors) ? t.connectors : "all", created_at: t.at ? new Date(t.at).toISOString() : null, next_run_at: t.enabled && t.next ? new Date(t.next).toISOString() : null, last_run: lastRun(t), webhook_triggers: (t.hooks || []).map((h) => h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, ...(h.filters ? { filters: h.filters } : {}) } : ({ id: h.id, url: hookUrl(base, h.id), token: h.tokenAt ? "made on the page " + new Date(h.tokenAt).toISOString() : "not made yet: the owner makes it on the page (Schedules)" })) });
+export const triggerView = (t, base = "") => ({ id: t.id, name: t.name, cron_expression: t.cron || null, run_once_at: Number.isFinite(t.once) ? new Date(t.once).toISOString() : null, timezone: t.tz || "UTC", schedule: triggerWhen(t), has_schedule: !!t.cron || Number.isFinite(t.once), prompt: t.prompt, repo: t.repo || "", ...(t.chat ? { persistent_session_id: t.chat, create_new_session_on_fire: false } : { create_new_session_on_fire: true }), ...(t.initiation ? { initiation: t.initiation } : {}), enabled: t.enabled, ended_reason: t.ended || null, effort: t.effort, connectors: Array.isArray(t.connectors) ? t.connectors : "all", created_at: t.at ? new Date(t.at).toISOString() : null, next_run_at: t.enabled && t.next ? new Date(t.next).toISOString() : null, last_run: lastRun(t), github_disconnected_at: Number.isFinite(t.ghOff) ? new Date(t.ghOff).toISOString() : null, webhook_triggers: (t.hooks || []).map((h) => h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, ...(h.filters ? { filters: h.filters } : {}) } : ({ id: h.id, url: hookUrl(base, h.id), token: h.tokenAt ? "made on the page " + new Date(h.tokenAt).toISOString() : "not made yet: the owner makes it on the page (Schedules)" })) });
 
 // ── THE TOOLS, ON CODER'S MACHINE ──────────────────────────────────────────────────────────────────────────────────
 // Claude Code's descriptions, word for word where they fit, with Coder's caps and places put in.
