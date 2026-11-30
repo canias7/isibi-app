@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Page comments reach Coder only through Send to Coder
+
+The owner chose Claude Code's way. A new comment or reply on a page no longer starts a turn in the chat by itself; it waits on the page until the owner presses Send to Coder. (A new version of a watched page published from somewhere else still leaves a notice and a short turn, as before.)
+
 ## 2026-11-30: Merge fix: a helper's worktree line
 
 After the merges, a helper's saved prompt (for View transcript) and its worktree link to its Agent row are both kept; their order was put back so the worktree test passes. Nothing changes on the page.

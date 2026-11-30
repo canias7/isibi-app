@@ -129,14 +129,15 @@ export async function watchPage(bucket, owner, id, uid, chat, on = true) {
 }
 export async function watchersOf(bucket, owner, id) { return (await getJson(bucket, watchKey(owner, id), [])).filter((w) => w && UID.test(String(w.uid || "")) && CHAT.test(String(w.chat || ""))); }
 /** A notice for each chat watching the page, except `except` ({ uid, chat }). -> how many were told. */
-export async function noticeWatchers(bucket, owner, id, text, except = null, now = Date.now()) {
+export async function noticeWatchers(bucket, owner, id, text, except = null, now = Date.now(), wake = true) {
   let n = 0;
   for (const w of await watchersOf(bucket, owner, id)) {
     if (except && w.uid === except.uid && w.chat === except.chat) continue;
     const list = await getJson(bucket, noticeKey(w.uid, w.chat), []);
     await putJson(bucket, noticeKey(w.uid, w.chat), [...(Array.isArray(list) ? list : []), { at: now, text: words(text, 600) }].slice(-NOTICES_MAX));
     // (And a turn of its own when the chat is idle, pages round 2: src/coder-page-wakes.mjs.)
-    await queueWake(bucket, w.uid, w.chat, now).catch(() => {});
+    // (Comments never wake a chat: the owner, 2026-11-30, a comment reaches Coder only through Send to Coder.)
+    if (wake) await queueWake(bucket, w.uid, w.chat, now).catch(() => {});
     n++;
   }
   return n;

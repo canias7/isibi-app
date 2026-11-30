@@ -96,6 +96,9 @@ test("R2-3 a notice for a watching chat queues a wake; the every-minute run post
   const fx = await fixture();
   await watchPage(fx.bucket, "u1", fx.id, "u1", "chat-two");
   await commentChange(fx.bucket, "u1", fx.id, { uid: "u9", name: "bo" }, { op: "add", text: "Looks good" }, { title: "Plan" });
+  // (A comment never wakes a chat: the owner, 2026-11-30, only Send to Coder does. A new version from elsewhere still does.)
+  assert.ok(![...fx.bucket.m.keys()].some((k) => k.startsWith(WAKE_PREFIX)), "a comment queues no wake");
+  await noticeWatchers(fx.bucket, "u1", fx.id, "new version");
   assert.ok([...fx.bucket.m.keys()].some((k) => k.startsWith(WAKE_PREFIX)), "queued");
   const posted = [];
   const deps = { coder: async (req, who) => { posted.push({ url: req.url, who, body: await req.json() }); return new Response("{}", { status: 202 }); } };
