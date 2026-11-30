@@ -4,6 +4,17 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Worktrees checked against Claude Code again
+
+Checked Coder's worktrees (enter_worktree, exit_worktree, helpers' own worktrees, the old-worktree sweep, the top-bar chip and the Keep/Remove card) against Claude Code's worktrees page, tools reference, hooks reference, settings reference, status line page and changelog. Most already matched. Fixed now:
+- **Submodules count as work.** Leaving with "remove", and the old-worktree sweep, now see uncommitted work inside a submodule, even when the repository says to ignore submodules. Claude Code checks "uncommitted work inside checked-out submodules".
+- **Commits that can't be counted are not "clean".** If git can't count a worktree's commits, Coder now asks or refuses instead of removing it. Claude Code "prompts you rather than removing".
+- **Another branch checked out in a worktree is kept.** Removing a worktree now deletes only its own branch (worktree-<name>), not a different branch Coder switched to in it. Claude Code: "Either answer keeps that other branch and its commits".
+- **Workflow agents' old worktrees are swept too** (wf-*), not only helpers' (agent-*).
+- **The chip's hover also names the folder Coder came from** (the status line's original_cwd). Nothing else on the page looks different.
+- Not built: Claude Code's lock on a helper's worktree during its first run (Coder would need to know whether an old job's helper is still running).
+- Tests: coder/test/recheck-worktrees-1201.test.mjs. Not tried live yet: it needs a deploy and a try in the browser.
+
 ## 2026-11-30: Local mode, phase 2 (a chat that runs on your computer)
 
 - **You need a new desktop build before you can try it.** Press the build-desktop workflow (Mac `.dmg`, Windows `.exe`)

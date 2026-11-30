@@ -4890,7 +4890,7 @@
   /** The chat's own worktree as its last worktree event says (a helper's, with `of`, is on the helper's row instead), or null. */
   function wtNow() {
     const ev = [...(S.events || [])].reverse().find((x) => x && x.type === 'worktree' && !x.of);
-    return ev && typeof ev.path === 'string' && ev.path ? { name: String(ev.name || ev.path.split('/').pop()), branch: String(ev.branch || ''), path: ev.path } : null;
+    return ev && typeof ev.path === 'string' && ev.path ? { name: String(ev.name || ev.path.split('/').pop()), branch: String(ev.branch || ''), path: ev.path, from: String(ev.originalCwd || '') } : null;
   }
   /** A helper's worktree under its Agent step (isolation "worktree"): its branch and folder. */
   function helperWtLine(id) {
@@ -4917,7 +4917,7 @@
           : '<span class="cd-where-lock" title="Cloud chat: runs on Coder’s machine. A chat can’t switch between Cloud and Local.">☁ Cloud' + LOCK_IC + '</span>') : '') +
       // THE CHAT'S WORKTREE (2026-11-30, the owner: in the chat, like Claude Code's worktree.branch on its status line): while
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
-      (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + ' (the chat\'s branch is ' + p.branch + ')') + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
+      (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')') + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
         : p && p.where !== 'local' ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
       // A READ-ONLY REPOSITORY (owner item 5, like Claude Code: any public repository can be worked on).
       (p && p.readOnly ? '<span class="cd-ro" title="You can read this repository on GitHub but not push to it, so Coder keeps its work on its machine (See changes shows it, and downloads it as a patch file).">Read-only</span>' : '') +

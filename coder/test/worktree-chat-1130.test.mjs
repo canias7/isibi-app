@@ -37,7 +37,7 @@ test("WC1 hereScript and worktreeEvent: the chat's worktree (name, branch, path)
   g("worktree", "add", "-q", "-b", "worktree-fix", join(d, ".claude/worktrees/fix"));
   const inside = W.markOf(sh(join(d, ".claude/worktrees/fix"), W.hereScript()).output);
   assert.equal(inside.kind, "HERE");
-  assert.equal(inside.rest, join(d, ".claude/worktrees/fix") + "|worktree-fix");
+  assert.equal(inside.rest, join(d, ".claude/worktrees/fix") + "|worktree-fix|" + d);
   assert.equal(W.markOf(sh(d, W.hereScript()).output).kind, "NONE");
   assert.deepEqual(W.worktreeEvent(join(d, ".claude/worktrees/fix"), "worktree-fix"), { type: "worktree", name: "fix", branch: "worktree-fix", path: join(d, ".claude/worktrees/fix") });
   assert.deepEqual(W.worktreeEvent(), { type: "worktree", name: "", branch: "", path: "" });
