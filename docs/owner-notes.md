@@ -11,6 +11,12 @@ Not decided yet (owner: "note that for later"). When someone leaves a comment on
 2. wake up by itself for every new comment?
 
 Until the owner decides, Coder only works on a comment when it's sent to Coder.
+## 2026-11-30: Gloopy's browser looks like Coder's
+
+- Gloopy's Browser button in its top bar is gone. In its place is the same round white globe button Coder has, top right of the chat, with "Browser" under it and a green dot while Gloopy's browser is live. You can drag it anywhere; a reload puts it back.
+- Clicking it opens the same floating window as Coder's: globe and Browser, Live or "You are driving", Take over / Hand back, ⤢ to fill the chat (or double-click the title), ✕ to close. Drag it by its title bar. On a phone it opens filling the chat.
+- Inside, Gloopy keeps everything of its own: its tabs and terminal, Mark a part, the typing row, hand-off and teach buttons. Back, forward and reload are now ‹ › ↻ like Coder's.
+- Coder's browser is unchanged. Pictures: docs/screens/gloopy-float-1130-button.png and gloopy-float-1130-window.png.
 
 ## 2026-11-30: Coder's browser can record a GIF
 
