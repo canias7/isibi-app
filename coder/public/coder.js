@@ -375,6 +375,9 @@
   const DESKTOP_ROUTE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.route ? window.gofartherDesktop.route : null;
   // HARDWARE SECURITY KEYS (2026-11-11; Grok Bot's "Use hardware security keys"): only the Go Farther app for Mac or Windows
   // reaches your key (plugged into that computer); it signs a page's request in Gloopy's browser for that page's site only.
+  // LOCAL MODE, PHASE 1 (2026-11-30; docs/local-mode-plan.md): only the Go Farther app for Mac or Windows gives the page
+  // these (its preload): which computer, the folders chosen on it, the system's folder dialog, and trusting a folder.
+  const DESKTOP_LOCAL = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.local ? window.gofartherDesktop.local : null;
   const DESKTOP_KEY = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.securityKey ? window.gofartherDesktop.securityKey : null;
   // What became of the app's try, in words.
   // (`q`, the request: one that names no key, as a passkey's, is one the app can't pick a key for on every computer: live
@@ -4809,6 +4812,7 @@
     const ev = (S.events || []).find((x) => x && x.type === 'worktree' && x.of && x.of === id && x.path);
     return ev ? '<div class="cd-wt-line">Worktree · ' + (ev.branch ? '<code>' + esc(ev.branch) + '</code> · ' : '') + '<code>' + esc(ev.path) + '</code></div>' : '';
   }
+  const LOCK_IC = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-label="locked" role="img"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
   function headHTML() {
     if (GLOOPY) return gloopyHeadHTML();
     const p = S.project;
@@ -4821,7 +4825,10 @@
         (S.renaming ? '<input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '">' : '') +
         (S.renaming ? '' : '<span class="cd-title-wrap"><button type="button" class="cd-title-more" id="cdTitleMore" aria-label="Chat menu" aria-expanded="' + (S.titleMenu ? 'true' : 'false') + '">▾</button>' +
           (S.titleMenu ? '<span class="cd-title-menu" role="menu"><button type="button" role="menuitem" id="cdRename">Rename</button><button type="button" role="menuitem" id="cdShare">Share</button></span>' : '') + '</span>') +
-        '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>' : '') +
+        '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>' +
+        // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
+        (p.where === 'local' ? '<span class="cd-where-lock" title="Local chat: runs on this computer. A chat can’t switch between Cloud and Local.">🖥 Local' + LOCK_IC + '</span>'
+          : '<span class="cd-where-lock" title="Cloud chat: runs on Coder’s machine. A chat can’t switch between Cloud and Local.">☁ Cloud' + LOCK_IC + '</span>') : '') +
       // THE CHAT'S WORKTREE (2026-11-30, the owner: in the chat, like Claude Code's worktree.branch on its status line): while
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
       (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + ' (the chat\'s branch is ' + p.branch + ')') + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
@@ -6642,7 +6649,74 @@
   }
   // THE REPOSITORY LIST: New chat's picker in the main area ('new'), and the Repositories page ('repos', a page like Tools:
   // the owner, 2026-11-29, it showed the old "Your repositories" screen with no Back to chat).
+  // CLOUD | LOCAL (2026-11-30, the owner's Option A, like the desktop app's environment picker in Claude Code: "Local runs
+  // on your machine with direct access to your files"): a pill switch above the picker, on a NEW chat only. Local lists
+  // folders on this computer instead of repositories. Outside the desktop app, Local is shown but can't be picked.
+  // Phase 1: a Local chat can't be started yet (Start says so); phase 2 runs Coder's loop in the folder.
+  const whereNow = () => (S.where === 'local' && DESKTOP_LOCAL ? 'local' : 'cloud');
+  function whereHTML() {
+    const w = whereNow();
+    return '<div class="cd-where" role="radiogroup" aria-label="Where this chat runs">' +
+      '<button type="button" role="radio" class="cd-where-opt' + (w === 'cloud' ? ' on' : '') + '" data-where="cloud" aria-checked="' + (w === 'cloud') + '">☁ Cloud</button>' +
+      '<button type="button" role="radio" class="cd-where-opt' + (w === 'local' ? ' on' : '') + '" data-where="local" aria-checked="' + (w === 'local') + '"' + (DESKTOP_LOCAL ? '' : ' disabled aria-disabled="true" title="Open the desktop app to use Local"') + '>🖥 Local</button>' +
+    '</div>' + (DESKTOP_LOCAL ? '' : '<p class="cd-where-hint">Open the desktop app to use Local</p>');
+  }
+  const FOLDER_IC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
+  function localHTML() {
+    const L = S.local || {};
+    const list = L.folders === undefined ? '<span class="cd-spin cd-spin-lg"></span>'
+      : '<div class="cd-repos cd-folders">' + (L.folders || []).map((f) => '<button type="button" class="cd-folder' + (L.pick === f.path ? ' on' : '') + '" data-folder="' + esc(f.path) + '" title="' + esc(f.path) + '"' + (L.pick === f.path ? ' aria-pressed="true"' : '') + '>' + FOLDER_IC + '<span>' + esc(f.label || f.path) + '</span>' + (f.trusted ? '' : '<em>not trusted yet</em>') + '</button>').join('') +
+        '<button type="button" class="cd-folder cd-folder-add" id="cdChooseFolder"><b aria-hidden="true">+</b><span>Choose a folder to work in…</span></button></div>';
+    return '<b class="cd-title">New chat: pick a folder</b>' +
+      '<p class="cd-sub">Coder will work in a folder on this computer.</p>' + list +
+      '<p class="cd-local-conn">' + (L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
+      (L.pick ? '<button type="button" class="cd-btn" id="cdLocalStart" disabled aria-disabled="true">Local chats are coming next</button>' : '') +
+      (L.error ? '<p class="cd-errline">' + esc(L.error) + '</p>' : '');
+  }
+  // TRUST THIS FOLDER? (like Claude Code's workspace trust dialog, "Trust this folder in Claude Code?" in VS Code): the
+  // first time a folder is used, with its path. Cancel leaves it untrusted.
+  function trustHTML() {
+    const f = S.local && S.local.trustAsk;
+    if (!f) return '';
+    return '<div class="cd-sure cd-trust-wrap" id="cdTrustWrap"><div class="cd-sure-box cd-trust" role="dialog" aria-modal="true" aria-labelledby="cdTrustT">' +
+      '<div class="cd-sure-title" id="cdTrustT">Trust this folder?</div>' +
+      '<code class="cd-trust-path">' + esc(f.path) + '</code>' +
+      '<div class="cd-sure-text">Coder will read, change and run files in this folder on this computer. Only trust a folder whose contents you know.</div>' +
+      '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdTrustNo">Cancel</button><button type="button" class="cd-trust-yes" id="cdTrustYes">Trust folder</button></div>' +
+    '</div></div>';
+  }
+  async function loadLocal() {
+    if (!DESKTOP_LOCAL) return;
+    S.local = S.local || {};
+    try {
+      const [info, folders] = await Promise.all([DESKTOP_LOCAL.info(), DESKTOP_LOCAL.recent()]);
+      S.local.info = info || null; S.local.folders = Array.isArray(folders) ? folders : [];
+    } catch (er) { S.local.folders = S.local.folders || []; S.local.error = 'The desktop app did not answer. Try again.'; }
+    draw();
+  }
+  // A folder picked: a trusted one is chosen at once; one not trusted yet asks first.
+  function pickFolder(f) {
+    if (!f) return;
+    S.local.error = '';
+    if (f.trusted) S.local.pick = f.path; else S.local.trustAsk = f;
+    draw();
+  }
+  async function chooseFolder() {
+    try { const f = await DESKTOP_LOCAL.choose(); if (!f) return; await loadLocal(); pickFolder((S.local.folders || []).find((x) => x.path === f.path) || f); }
+    catch (er) { S.local.error = 'The folder could not be opened.'; draw(); }
+  }
+  async function trustFolder(yes) {
+    const f = S.local && S.local.trustAsk; if (!f) return;
+    S.local.trustAsk = null;
+    if (yes) {
+      let ok = false; try { ok = await DESKTOP_LOCAL.trust(f.path); } catch (er) { ok = false; }
+      if (ok) { S.local.pick = f.path; return loadLocal(); }
+      S.local.error = 'That folder can’t be trusted. Choose a folder inside your home folder instead.';
+    }
+    draw();
+  }
   function pickHTML(mode) {
+    if (mode !== 'repos' && whereNow() === 'local') return centerHTML(playFig() + whereHTML() + localHTML()) + trustHTML();
     {
       const install = S.github && S.github.install;
       const repoBtn = (r) => '<button type="button" class="cd-repo' + (S.adding === r.repo ? ' is-busy' : '') + '" data-repo="' + esc(r.repo) + '"' + (S.adding ? ' disabled aria-disabled="true"' : '') + (S.adding === r.repo ? ' aria-busy="true"' : '') + '>' + ICON.gh + '<span>' + esc(r.repo) + '</span>' + (S.adding === r.repo ? '<span class="cd-spin" aria-hidden="true"></span><i class="cd-repo-busy">Opening…</i>' : '') + (r.readOnly ? '<em title="You can read it but not push to it">read-only</em>' : '') + (r.private ? '<em>private</em>' : '') + '</button>';
@@ -6665,7 +6739,7 @@
       const open = '<form class="cd-open" id="cdOpenForm"><label for="cdOpenRepo">Or open any public repository</label>' +
         '<div class="cd-open-row"><input id="cdOpenRepo" placeholder="owner/name or its GitHub address" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200"><button type="submit" class="cd-btn-2">Open</button></div>' +
         '<p class="cd-open-note">One you can’t push to is read-only: Coder keeps its work on its machine, and you download it as a patch.</p></form>';
-      const inner = (mode === 'repos' ? '' : playFig() + '<b class="cd-title">New chat: pick a repository</b>') +
+      const inner = (mode === 'repos' ? '' : playFig() + whereHTML() + '<b class="cd-title">New chat: pick a repository</b>') +
         '<p class="cd-sub">Signed in as <b>' + esc(S.github && S.github.login) + '</b>. Coder will work on its own branch and never touch your main branch.</p>' +
         (mode === 'repos' ? '<p class="cd-sub cd-gh-off"><button type="button" class="cd-btn-2" id="cdDisconnectGh">Disconnect GitHub</button></p>' : '') +
         (mode === 'repos' ? '<p class="cd-sub cd-review-note">Turn on <b>Code review</b> for a repository and Coder reviews its pull requests, posting what it finds on them. It never approves or blocks one. People who use Coder and have write access can also comment <code>@coder review</code>.</p>' : '') +
@@ -6868,6 +6942,12 @@
     on('#cdReconnectGh', 'click', connect);
     on('#cdDisconnectGh', 'click', disconnectGithub);
     on('.cd-repo', 'click', (e) => addProject(e.currentTarget.dataset.repo));
+    // CLOUD | LOCAL on a new chat (2026-11-30): Local only in the desktop app.
+    on('[data-where]', 'click', (e) => { const w = e.currentTarget.dataset.where; if (w === 'local' && !DESKTOP_LOCAL) return; S.where = w; if (w === 'local' && !(S.local && S.local.folders)) loadLocal(); draw(); });
+    on('[data-folder]', 'click', (e) => pickFolder(((S.local && S.local.folders) || []).find((f) => f.path === e.currentTarget.dataset.folder)));
+    on('#cdChooseFolder', 'click', chooseFolder);
+    on('#cdTrustYes', 'click', () => trustFolder(true));
+    on('#cdTrustNo', 'click', () => trustFolder(false));
     on('#cdOpenForm', 'submit', (e) => {
       e.preventDefault();
       const repo = repoName(root.querySelector('#cdOpenRepo').value);

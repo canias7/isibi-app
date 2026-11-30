@@ -1999,3 +1999,35 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 }
 @keyframes cd-bgp-up { from { transform: translateY(100%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .cd-bgp { animation: none; } }
+
+/* CLOUD | LOCAL (local mode, phase 1, 2026-11-30): the pill switch on a new chat, the folder list, the trust dialog,
+   and the locked chip in a chat's header. */
+#gfApp .cd-where { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: #efece6; margin: 4px 0 2px; }
+#gfApp .cd-where-opt { border: 0; background: none; border-radius: 999px; padding: 6px 16px; font: 14px Inter, system-ui, sans-serif; color: #6b665e; cursor: pointer; }
+#gfApp .cd-where-opt.on { background: #fff; color: #0d1b2a; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+#gfApp .cd-where-opt:disabled { cursor: not-allowed; opacity: .55; }
+#gfApp .cd-where-hint { margin: 0; font: 12.5px Inter, system-ui, sans-serif; color: #8a857c; }
+#gfApp .cd-folder { display: flex; align-items: center; gap: 9px; border: 1px solid #e6e2db; background: #fff; border-radius: 10px; padding: 10px 12px; cursor: pointer; text-align: left; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; }
+#gfApp .cd-folder:hover, #gfApp .cd-folder.on { border-color: #0d1b2a; }
+#gfApp .cd-folder span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-folder em { font-style: normal; font-size: 11px; color: #6b7280; border: 1px solid #e6e2db; border-radius: 999px; padding: 1px 7px; }
+#gfApp .cd-folder-add { color: #6b665e; border-style: dashed; }
+#gfApp .cd-folder-add b { width: 16px; text-align: center; font-weight: 400; }
+#gfApp .cd-local-conn { margin: 0; font: 12.5px Inter, system-ui, sans-serif; color: #8a857c; }
+#gfApp .cd-btn:disabled { opacity: .5; cursor: not-allowed; }
+#gfApp .cd-trust-path { display: block; font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f4f2ee; border-radius: 8px; padding: 8px 10px; margin: 8px 0 4px; word-break: break-all; color: #0d1b2a; }
+#gfApp .cd-sure-row .cd-trust-yes { background: #0d1b2a; border-color: #0d1b2a; color: #fff; }
+#gfApp .cd-where-lock { display: inline-flex; align-items: center; gap: 4px; font: 12px Inter, system-ui, sans-serif; color: #6b665e; white-space: nowrap; }
+@media (prefers-color-scheme: dark) {
+  #gfApp .cd-where { background: #2f2e2b; }
+  #gfApp .cd-where-opt { color: #a8a49c; }
+  #gfApp .cd-where-opt.on { background: #45433f; color: #eeece6; }
+  #gfApp .cd-folder { background: #262624; border-color: #3a3936; color: #eeece6; }
+  #gfApp .cd-folder:hover, #gfApp .cd-folder.on { border-color: #a8a49c; }
+  #gfApp .cd-folder em { border-color: #45433f; color: #a8a49c; }
+  #gfApp .cd-trust { background: #262624; }
+  #gfApp .cd-trust .cd-sure-title { color: #eeece6; }
+  #gfApp .cd-sure-row .cd-trust-yes { background: #eeece6; border-color: #eeece6; color: #1f1e1d; }
+  #gfApp .cd-trust-path { background: #2f2e2b; color: #eeece6; }
+  #gfApp .cd-where-lock, #gfApp .cd-local-conn, #gfApp .cd-where-hint { color: #a8a49c; }
+}

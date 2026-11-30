@@ -32,6 +32,7 @@
       "route.js",
       "preload.js",
       "key.js",
+      "folders.js",
       "offline.html",
       "package.json"
     ],

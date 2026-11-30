@@ -1,0 +1,78 @@
+// LOCAL MODE, PHASE 1 (2026-11-30): the folders a Local chat may use, remembered in the app (folders.js), and the bridge
+// the page reaches them through (preload.js, main.js).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { makeFolders, MAX } = require("../folders.js");
+
+const setup = () => {
+  const home = mkdtempSync(path.join(tmpdir(), "coder-local-"));
+  const a = path.join(home, "projects", "shop"), b = path.join(home, "projects", "notes");
+  mkdirSync(a, { recursive: true }); mkdirSync(b, { recursive: true });
+  return { home, a, b, f: makeFolders({ file: path.join(home, "app", "local-folders.json"), home }) };
+};
+
+test("L1 a chosen folder is remembered, newest first, shown with ~, not trusted yet", () => {
+  const { home, a, b, f } = setup();
+  try {
+    assert.deepEqual(f.add(a), { path: a, label: "~/projects/shop", name: "shop", trusted: false });
+    f.add(b);
+    assert.deepEqual(f.recent().map((x) => x.label), ["~/projects/notes", "~/projects/shop"]);
+    f.add(a);
+    assert.deepEqual(f.recent().map((x) => x.name), ["shop", "notes"]);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("L2 only a real, absolute folder is added; a gone one drops from the list", () => {
+  const { home, a, f } = setup();
+  try {
+    assert.equal(f.add("projects/shop"), null);
+    assert.equal(f.add(path.join(home, "nope")), null);
+    assert.equal(f.add(42), null);
+    f.add(a); rmSync(a, { recursive: true });
+    assert.deepEqual(f.recent(), []);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("L3 trust: only a folder in the list, never the home folder; it stays trusted when chosen again", () => {
+  const { home, a, b, f } = setup();
+  try {
+    assert.equal(f.trust(a), false, "not chosen yet");
+    f.add(a); f.add(b);
+    assert.equal(f.trust(a), true);
+    assert.equal(f.recent().find((x) => x.path === a).trusted, true);
+    assert.equal(f.recent().find((x) => x.path === b).trusted, false);
+    f.add(a);
+    assert.equal(f.recent()[0].trusted, true);
+    f.add(home);
+    assert.equal(f.trust(home), false);
+    assert.doesNotMatch(readFileSync(path.join(home, "app", "local-folders.json"), "utf8"), /token|secret|key/i);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("L4 at most MAX folders are kept; forget takes one out", () => {
+  const { home, f } = setup();
+  try {
+    for (let i = 0; i < MAX + 3; i++) { const p = path.join(home, "d" + i); mkdirSync(p); f.add(p); }
+    assert.equal(f.recent().length, MAX);
+    const top = f.recent()[0].path;
+    f.forget(top);
+    assert.ok(!f.recent().some((x) => x.path === top));
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("L5 the bridge: the page gets info, recent, choose, trust, forget, each answered only for the app's own pages", () => {
+  const preload = readFileSync(new URL("../preload.js", import.meta.url), "utf8");
+  const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  for (const c of ["info", "recent", "choose", "trust", "forget"]) {
+    assert.match(preload, new RegExp("ipcRenderer\\.invoke\\(\"local:" + c + "\""));
+    assert.match(main, new RegExp('ipcMain\\.handle\\("local:' + c + '", allowed\\('));
+  }
+  assert.match(main, /properties: \["openDirectory", "createDirectory"\]/);
+  assert.ok(pkg.build.files.includes("folders.js"));
+});

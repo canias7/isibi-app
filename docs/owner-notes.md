@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Local mode, phase 1 (Cloud | Local switch)
+
+- **The plan** is in `docs/local-mode-plan.md`: a Local chat will run Coder's own loop and tools inside the desktop app, in a folder you pick, while every Grok call still goes through Coder's server so the key never leaves it. It also covers the trust dialog, permissions, what needs the internet (thinking does), Mac and Windows, and what the website shows.
+- **Built now:** New chat has your Option A switch, ☁ Cloud | 🖥 Local, above the picker. Local shows folders instead of repositories: your recent folders, "Choose a folder to work in…" (the computer's own folder window), and "Connected: <your computer> · desktop app open". The first time you pick a folder, "Trust this folder?" shows its path with Cancel / Trust folder. An open chat shows a small locked ☁ Cloud (or 🖥 Local) next to its repository and can't switch.
+- **Outside the desktop app** Local is greyed out, with "Open the desktop app to use Local" under it.
+- **Not yet:** a Local chat can't start. The button says "Local chats are coming next". That is phase 2.
+- The desktop app remembers the folders (up to 8) on your computer only. It never trusts your home folder itself.
+- Screenshots: `docs/screens/local-mode-1130-*.png`. Tests: `coder/test/local-mode-1130.test.mjs`, `coder/desktop/test/folders.test.mjs`. Not deployed or tried live yet. The desktop part needs a new desktop build.
+
 ## 2026-11-30: Fixes from the second live retest (1130c)
 
 - **Finished section.** Why it was empty: when a reply ended, the page threw away its finished list and never asked for it again. Also, Coder's machine only keeps that list in memory, so it is lost if the machine sleeps. Now the page keeps the list and asks for it again when each reply ends. The list is also saved with the chat (the newest 50), so it survives the machine restarting. A task the machine reports as finished moves straight to Finished; before, it could stay stuck under Running.
