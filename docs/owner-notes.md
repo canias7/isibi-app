@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Pages: public pages ask every time, reading other people's pages asks, lost comment delivery
+
+Three more Pages items now work as Claude Code's do:
+- A public page now asks you before every change, and before every file copied into it. Before, it asked only once per job. "Don't ask again" still never skips it.
+- Reading a page someone else made now asks you first in the cases Claude Code lists: another account's public page (always, even in Auto; where Coder can't ask, it doesn't read it), a chat whose network is set to None, when Coder can't confirm who made the page or the chat's network, and in Plan mode. The same asks apply when Coder opens a page's link with web_fetch.
+- If a page comment can't be delivered to the chat, Coder tries a few more times, then stops watching that page and says "Stopped watching Page: <name> (connection lost)". Republishing the page starts the watch again.
+Tests: coder/test/pages-1202c.test.mjs.
+
 ## 2026-12-01: Desktop app downloads, as plain links
 
 The owner asked for normal downloads instead of GitHub build links. The desktop build was run with "publish" ticked, so the Mac and Windows installers are now a public download. Two short addresses were added to the site: gofarther.dev/download/mac and gofarther.dev/download/windows. Each one goes straight to the newest installer. The addresses work after the next deploy. The apps aren't signed yet: on a Mac, open System Settings, then Privacy & Security, then "Open Anyway" the first time; on Windows, "More info" then "Run anyway".

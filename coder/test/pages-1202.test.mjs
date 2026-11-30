@@ -5,7 +5,7 @@
 // - the database's errors: an update to a missing document, no database ("whether republishing helps"), the size limit and
 //   what frees space, an ordered query that fills its page ("read the collection page by page and sort the results").
 // - .docx asset uploads; an empty list of edits; the one-step update refused under an Edit/Write hook; a network share.
-// - a typed prompt's new private page goes out without a card; a public page asks once per job before changing it.
+// - a typed prompt's new private page goes out without a card; a public page asks before changing it (each change: pages-1202c).
 // - the publisher's name, or "Content is user-generated and unverified." for a signed-out viewer.
 // - the sticky-header band rule; the views' links note; the page opening on its first publish; Ctrl+] reopening the latest.
 import { test } from "node:test";
@@ -173,7 +173,7 @@ test("P12-8 a new private page from a typed prompt goes out without a card; capa
   assert.equal(p.cards.length, 1, "plan mode asks before the first publish");
 });
 
-test("P12-9 a public page asks once per job before it is changed", async () => {
+test("P12-9 a public page asks before it is changed (each change since 2026-12-02: pages-1202c)", async () => {
   const t = harness({ "a.html": PAGE });
   const first = await t.call({ file_path: "a.html", public: true });
   assert.equal(t.cards.length, 1);

@@ -260,9 +260,18 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   // was given edit access to it"): read and get need any role, publish the editor role; delete, db and sharing stay the owner's.
   if (typeof body.link === "string" && body.link) {
     const f = await findLink(bucket, body.link);
-    const role = f ? await roleOf(bucket, f.uid, f.page.id, uid) : "";
+    // (ANOTHER ACCOUNT'S PUBLIC PAGE, 2026-12-02; artifacts.md "Read an artifact shared with you": "Another organization's
+    // public artifact: the tool asks you first, even in auto mode". Coder has no organizations: a public page of another account
+    // that is not shared with this one is read (and only read) by its link, role "public"; the chat asks first.)
+    const role = f ? (await roleOf(bucket, f.uid, f.page.id, uid)) || (f.page.public === true && f.uid !== uid && (op === "read" || op === "get") ? "public" : "") : "";
     if (!f || !role) return { error: "error: no artifact has the url " + String(body.link).slice(0, 40) + " that this account can open" };
-    const rest = { ...body, id: f.page.id }; delete rest.link;
+    // (A PEEK, 2026-12-02: who made the page and how this account sees it, before a read asks; nothing watched or read.)
+    if (body.peek === true && (op === "read" || op === "get")) {
+      if (f.uid === uid) return { ok: true, peek: true, shared: false };
+      const p0 = await getJson(bucket, "coder/" + f.uid + "/profile.json");
+      return { ok: true, peek: true, shared: true, role, public: f.page.public === true, owner: p0 && p0.email ? nameOf(p0.email) : "", title: f.page.title };
+    }
+    const rest = { ...body, id: f.page.id }; delete rest.link; delete rest.peek;
     if (f.uid === uid) return artifactNow(env, bucket, uid, meta, rest, { now, chat, actor });
     if (op === "delete" || op === "db") return { error: "error: only the page's owner can " + (op === "delete" ? "delete it" : "change its database") };
     if (op === "publish" && !roleAtLeast(role, "editor")) return { error: "error: the page “" + f.page.title + "” is shared with this account as " + role + ", so it cannot be updated: publish a separate artifact instead" };

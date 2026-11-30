@@ -149,6 +149,13 @@ export async function noticeWatchers(bucket, owner, id, text, except = null, now
   }
   return n;
 }
+/** One notice for one chat (no wake): 2026-12-02, a watch that stopped. */
+export async function noticeChat(bucket, uid, chat, text, now = Date.now()) {
+  if (!UID.test(String(uid || "")) || !CHAT.test(String(chat || ""))) return false;
+  const list = await getJson(bucket, noticeKey(uid, chat), []);
+  await putJson(bucket, noticeKey(uid, chat), [...(Array.isArray(list) ? list : []), { at: now, text: words(text, 600) }].slice(-NOTICES_MAX));
+  return true;
+}
 /** The chat's waiting notices as one block of text for its next message (and cleared), or "". */
 export async function takeNotices(bucket, uid, chat) {
   if (!CHAT.test(String(chat || ""))) return "";

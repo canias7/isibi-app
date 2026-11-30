@@ -183,6 +183,10 @@ export async function groupACall(action, id, args, h, done, card) {
   }
   if (action === "publish" && args.asset === true) {
     if (args.from_url !== undefined) {
+      // (2026-12-02, changelog 2.1.325: "Fixed some subagents changing an artifact that people outside your organization can
+      // see, or uploading files to it, without asking first": a copy into a public page asks each time.)
+      const g = await ask(deps, { action: "artifact", op: "get", id });
+      if (g && g.ok && g.public === true) { const e = await card("Copy " + args.asset_ids.length + " asset" + (args.asset_ids.length === 1 ? "" : "s") + " into the public page " + id, "Coder wants to upload files into a page anyone can open."); if (e !== undefined) return e; }
       const from = (/(p[a-z0-9]{10})/.exec(String(args.from_url)) || [])[1] || "";
       const r = await ask(deps, { action: "artifact", op: "asset_copy", id, from, asset_ids: args.asset_ids });
       return done(r.ok ? 0 : 1, said(r), r.ok ? { label: "Copied " + args.asset_ids.length + " asset" + (args.asset_ids.length === 1 ? "" : "s") } : {});

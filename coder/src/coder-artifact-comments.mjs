@@ -11,7 +11,7 @@
  * 2026-11-30; Claude Code's artifacts page: "after it handles 60 sent comments or thread activations on that artifact within an
  * hour. You see `Comments are waiting on Artifact: <name>` once").
  */
-import { noticeWatchers, nameOf } from "./coder-artifact-share.mjs";
+import { noticeWatchers, nameOf, watchPage, noticeChat } from "./coder-artifact-share.mjs";
 import { repliesPaused } from "./coder-page-pause.mjs";
 
 export const THREADS_MAX = 200, REPLIES_MAX = 100, COMMENT_MAX = 4000, AUTO_MAX = 60, AUTO_WINDOW_MS = 60 * 60 * 1000;
@@ -53,6 +53,14 @@ export async function takeAuto(bucket, owner, now = Date.now(), id = "", title =
   return true;
 }
 export const WAITING = "Comments are waiting on Page: ";
+// (THE DELIVERY DOWN, 2026-12-02; artifacts.md "Let Claude reply to comments on its own": "If the service that delivers comments
+// becomes unavailable, Claude Code keeps trying to reconnect for a while, then stops watching each artifact", and "If you see
+// `Stopped watching Artifact: <name>` followed by ... `(connection lost)` ..., ask Claude to republish the artifact to restart
+// the watch". Coder's delivery is the chat's message route: tried DELIVERY_TRIES times, DELIVERY_WAIT_MS apart (doubling); then
+// the chat stops watching the page and is told so in those words, "Artifact" being "Page" in Coder.)
+export const DELIVERY_TRIES = 4, DELIVERY_WAIT_MS = 1000;
+export const STOPPED = "Stopped watching Page: ";
+const deliveryDown = (r) => !r || !Number.isInteger(r.status) || r.status >= 500;
 
 /** One change: op add { text, anchor } | reply { thread, text } | resolve / reopen { thread }. `by`: { uid, name, coder? }. */
 export async function commentChange(bucket, owner, id, by, body, { now = Date.now(), title = "" } = {}) {
@@ -97,7 +105,7 @@ export function commentTurnText(page, link, t, sender) {
 /**
  * "Send to Coder": the thread into the page's chat (`coderAs(chat, body)` posts to that chat's message route, as whoever's chat it is: "chat" or "uid:chat"). -> { ok } | { error }.
  */
-export async function sendToCoder(bucket, owner, page, link, threadId, sender, coderAs, now = Date.now()) {
+export async function sendToCoder(bucket, owner, page, link, threadId, sender, coderAs, now = Date.now(), { wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), tries = DELIVERY_TRIES, waitMs = DELIVERY_WAIT_MS } = {}) {
   const t = (await readThreads(bucket, owner, page.id)).find((x) => x.id === threadId);
   if (!t) return { error: "That comment is not there any more." };
   if (!page.coderChat && !page.chat) return { error: "This page has no chat to send to: publish it from a chat first." };
@@ -111,7 +119,18 @@ export async function sendToCoder(bucket, owner, page, link, threadId, sender, c
   }
   if (!(await takeAuto(bucket, owner, now, page.id, page.title))) return { error: "Coder has had " + AUTO_MAX + " comments on this page in the last hour. Try again later.", status: 429 };
   const at = String(page.coderChat || page.chat);
-  const r = await coderAs(at, { text: commentTurnText(page, link, t, sender) });
+  let r = null;
+  for (let n = 0; n < tries; n++) {
+    if (n) await wait(waitMs * 2 ** (n - 1));
+    try { r = await coderAs(at, { text: commentTurnText(page, link, t, sender) }); } catch { r = null; }
+    if (!deliveryDown(r)) break;
+  }
+  if (deliveryDown(r)) {
+    const [u, c] = at.includes(":") ? at.split(":") : [owner, at];
+    await watchPage(bucket, owner, page.id, u, c, false);
+    await noticeChat(bucket, u, c, STOPPED + "“" + page.title + "” (connection lost). Ask Coder to republish the page to restart the watch.", now);
+    return { error: "The comment could not be sent to Coder.", status: 502, stopped: true };
+  }
   if (!r || (r.status !== 200 && r.status !== 202)) return { error: (r && r.data && r.data.error) || "The comment could not be sent to Coder.", status: 502 };
   const threads = await readThreads(bucket, owner, page.id);
   const same = threads.find((x) => x.id === threadId);

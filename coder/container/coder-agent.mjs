@@ -95,7 +95,7 @@ import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGEN
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
 import { headersHelperFor, withHeadersHelper } from "./coder-mcphelper.mjs";
-import { RESOURCE_TOOL_NAMES, RESOURCE_CC_NAMES, resourceToolsFor, resourceToolCall, WAIT_SERVERS, ARTIFACT_TOOL, SHARED_READ_LEAD } from "./coder-resources.mjs";
+import { RESOURCE_TOOL_NAMES, RESOURCE_CC_NAMES, resourceToolsFor, resourceToolCall, WAIT_SERVERS, ARTIFACT_TOOL, SHARED_READ_LEAD, pageReadAsks, pageLinkFetched } from "./coder-resources.mjs";
 import { CC_TOOL as RESOURCE_CC_TOOL } from "./coder-hooks.mjs";
 Object.assign(RESOURCE_CC_TOOL, RESOURCE_CC_NAMES);
 // (Claude Code's ArtifactComments, group B 2026-11-30: coder-artifact-comments.mjs.)
@@ -4807,6 +4807,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   let endPushed = false, endTitle = "";
   // (The artifacts the owner said yes to in this job: published again without a card. coder-resources.mjs.)
   const artifactsOk = new Set();
+  // (The reads of someone else's page the owner said yes to in this job: coder-resources.mjs pageReadAsks, 2026-12-02.)
+  const pageReadsOk = new Set();
   // (The version of each artifact this job published or read: a publish built on an older one is refused unless forced.)
   const artifactsSeen = new Map();
   let pushRequest = false, prRequest = null, undoRequest = false, lastSaid = "", reviewPost = null, prExtra = [], autofixRequest = null, notified = 0;
@@ -6179,6 +6181,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (sites.length) { const never = siteFor(sites, (() => { try { return new URL(url).hostname; } catch { return ""; } })()); if (never && never.mode === "deny") return; }
         const d = github ? githubFetch(url) : fetchDecision(url, { mode: mode0, rules: ownRules, input: args });
         if (d && d.verdict === "deny") { early.refused(x.id); return; }
+        // (A page's link may ask first, pageReadAsks: never fetched early. 2026-12-02.)
+        if (pageLinkFetched(url)) return;
         const key = "web_fetch\n" + JSON.stringify(args);
         // (A hook's allow: its turn asks neither the checker nor the mode's question, only a rule's. Round 5.)
         if (hookAllow) { if (!(d && d.verdict === "ask" && d.byRule)) early.start(x.id, key, () => fetchRun(args)); return; }
@@ -8248,6 +8252,16 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // webFetchRun): its page cache, its fetch (the tools script, for as long as its deadline needs), its page reader and
         // notes; its result object for the PostToolUse hooks; the reader's use counted with the job's.
         if (c.name === "web_fetch") {
+          // (A PAGE'S LINK, 2026-12-02; artifacts.md: "When Claude reads the artifact with WebFetch, WebFetch's own prompting
+          // rules still apply", on top of the read's asks; changelog 2.1.286: "WebFetch now asks the same questions as the
+          // Artifact tool's read". After WebFetch's own approval above: pageReadAsks.)
+          const pl = !github && pageLinkFetched(String(args.url || ""));
+          if (pl) {
+            const g = await pageReadAsks({ deps, canAsk, askOwner, noOneHooks, answerOutcome, saidReply, askedWhy, modeNow, scheduled: turnScheduled, netMode: typeof deps.netMode === "function" ? deps.netMode : null, readsOk: pageReadsOk, autoReview: null }, pl, { id: c.id, via: "WebFetch" });
+            if (g && g.end === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return stopNow(reply); }
+            if (g && g.end === "no") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: you said no." }); reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
+            if (g) { emit({ type: "result", id: c.id, code: -1, ran: false, output: g.output }); reply(g.output); continue; }
+          }
           ranAt.set(c.id, now());
           // (fetchRun, above; one started at its group's start, coder-parallel.mjs: its result, for this same input.)
           const wf = (await early.take(c.id, "web_fetch\n" + JSON.stringify(args))) || await fetchRun(args);
@@ -9065,7 +9079,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (o && o.end === "stop") return stopNow(reply);
       } else if (RESOURCE_TOOL_NAMES.includes(c.name)) {
         // CLAUDE CODE'S Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools AND WaitForMcpServers (coder-resources.mjs, 2026-11-23).
-        const o = await resourceToolCall(c, { facts: (o) => toolFacts.set(c.id, o), emit, reply, deps, github, scrub, plain, readFile: readOwnFile, noAlways: () => asHelper || !!subagent || opening === "note" || compactions > 0, autoReview: checker && autoMode !== false ? async (what) => { if (modeNow() !== "auto") return null; const v = await checkAction(deps, { model, convo, skipId: c.id, context, notes: checkerNotes, action: actionShown("artifact", { publish: what }), mode: "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode }); if (v && v.usage) usage.push(v.usage); return v && !v.error ? (v.decision === "block" ? { block: autoDenied("[" + v.rule + "]" + (v.reason ? " " + v.reason : "")) } : { allow: true }) : null; } : null, editHooked: () => { try { return ["Edit", "Write"].some((t) => hooksFor(hookList, "PreToolUse", t).length > 0); } catch { return false; } }, ownRules, wholeRule, canAsk, askOwner, noOneHooks, answerOutcome, saidReply, REJECTED, askedWhy, modeNow, outsideWhy, outsideTold, approved: artifactsOk, seen: artifactsSeen, scheduled: turnScheduled, writeFile: async (path, content) => { await appTool(deps, "read", { path }); const w = await appTool(deps, "write", { path, content }); return w.code === 0 ? {} : { error: w.output.replace(/^error:\s*/, "").slice(0, 200) }; }, saveFile: async (name, data) => { const r = await appTool(deps, "save_upload", { name, data }); return r.code === 0 ? r.output.trim() : ""; }, saveSource: typeof deps.saveText === "function" ? deps.saveText : null, readShared: async (want, html) => { const o = await readPage(deps, { model, effort, prompt: want, content: html, lead: SHARED_READ_LEAD }); if (o && o.usage) usage.push(o.usage); return o; } });
+        const o = await resourceToolCall(c, { facts: (o) => toolFacts.set(c.id, o), emit, reply, deps, github, scrub, plain, readFile: readOwnFile, noAlways: () => asHelper || !!subagent || opening === "note" || compactions > 0, autoReview: checker && autoMode !== false ? async (what) => { if (modeNow() !== "auto") return null; const v = await checkAction(deps, { model, convo, skipId: c.id, context, notes: checkerNotes, action: actionShown("artifact", { publish: what }), mode: "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode }); if (v && v.usage) usage.push(v.usage); return v && !v.error ? (v.decision === "block" ? { block: autoDenied("[" + v.rule + "]" + (v.reason ? " " + v.reason : "")) } : { allow: true }) : null; } : null, editHooked: () => { try { return ["Edit", "Write"].some((t) => hooksFor(hookList, "PreToolUse", t).length > 0); } catch { return false; } }, ownRules, wholeRule, canAsk, askOwner, noOneHooks, answerOutcome, saidReply, REJECTED, askedWhy, modeNow, outsideWhy, outsideTold, approved: artifactsOk, seen: artifactsSeen, readsOk: pageReadsOk, netMode: typeof deps.netMode === "function" ? deps.netMode : null, scheduled: turnScheduled, writeFile: async (path, content) => { await appTool(deps, "read", { path }); const w = await appTool(deps, "write", { path, content }); return w.code === 0 ? {} : { error: w.output.replace(/^error:\s*/, "").slice(0, 200) }; }, saveFile: async (name, data) => { const r = await appTool(deps, "save_upload", { name, data }); return r.code === 0 ? r.output.trim() : ""; }, saveSource: typeof deps.saveText === "function" ? deps.saveText : null, readShared: async (want, html) => { const o = await readPage(deps, { model, effort, prompt: want, content: html, lead: SHARED_READ_LEAD }); if (o && o.usage) usage.push(o.usage); return o; } });
         if (o && o.end === "stop") return stopNow(reply);
         if (o && o.end === "no") return noEnd(i, "stopped: the owner said no");
       } else if (AGENT_TOOL_NAMES.includes(c.name)) {

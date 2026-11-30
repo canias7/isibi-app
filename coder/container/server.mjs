@@ -6352,6 +6352,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         fileWatchMs: 1000,
         // A HOOK'S TEXT PAST 10,000 CHARACTERS, saved in the chat's output folder (Claude Code: "saves the output to a file in
         // the session directory"), which Coder's read may open: the file's path. A new plain file, never through a link.
+        // THE CHAT'S NETWORK LEVEL NOW (2026-12-02, for a read of someone else's page: coder-resources.mjs pageReadAsks): "none",
+        // "trusted", "full" or "custom"; a change while the job runs (/network) counts; "" when the job was given no network
+        // setting, which Coder then can't confirm.
+        netMode: () => { const tt = turns.get(project); if (tt && tt.netMode) return tt.netMode; return body.setup && body.setup.network && typeof body.setup.network === "object" ? nn.mode : ""; },
         saveText: (text) => {
           mkdirSync(outDir, { recursive: true, mode: 0o755 });
           const file = join(outDir, randomUUID().replace(/-/g, "").slice(0, 9) + ".txt");
@@ -7040,6 +7044,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         const list = (Array.isArray(body.secrets) ? body.secrets : []).filter((s) => s && ((Array.isArray(s.hosts) && s.hosts.some(okPattern)) || okHost(s.host))).slice(0, 20);
         const nn = normNetwork(body.setup && body.setup.network);
         const net = { ...nn, limited: netWalled(nn) };
+        if (t) t.netMode = nn.mode;
         try {
           // (The test switch holds for the whole message: a change needing the gate fails as the gate would.)
           if (t.gateTestFail && (list.length || net.limited)) throw new Error(GATE_TEST_FAIL);
