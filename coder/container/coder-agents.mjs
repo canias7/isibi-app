@@ -1239,8 +1239,8 @@ export async function startAgent(c, k) {
   // a general-purpose agent, or a custom one whose tools field leaves it in, and not in its disallowedTools. 2026-11-29.)
   if (mode === "plan" && (def ? !(Array.isArray(def.tools) && def.tools.length && !def.tools.map(toolEntry).includes("exit_plan_mode")) && !(def.disallowedTools || []).map(toolEntry).includes("exit_plan_mode") : !Array.isArray((AGENT_TYPES[type] || {}).tools))) toolNames = planWithExit(toolNames, mode);
   const entry = { id, name, type, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: mdl.model, effort: mdl.effort, toolNames, def, depth, mode, isolation: args.isolation === "worktree" || (def && def.isolation === "worktree") ? "worktree" : "", background: backgroundOf(args.run_in_background, def, k.isSub) };
-  entry.callId = String((c && c.id) || "");
   entry.prompt = String(prompt || "").slice(0, 20_000);
+  entry.callId = String((c && c.id) || "");
   k.agents.set(id, entry);
   entry.promise = runAgent(entry, prompt, [], k);
   entry.promise.catch(() => {});
@@ -1296,8 +1296,8 @@ async function startFork(c, k, args, prompt, description) {
   // (The parent's tools, agent too, but no subagent_handback: Claude Code gives SubagentHandback to subagents "other than forks".)
   const tools = snap.tools.filter((t) => t && t.function && t.function.name !== "subagent_handback");
   const entry = { id, name, type: FORK_TYPE, fork: { system: snap.system, tools }, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: chat.model || CODER_MODELS[0].id, effort: chat.effort || "", toolNames: tools.map((t) => t.function.name), def: null, depth: (Number(k.depth) || 0) + 1, mode: k.mode || "auto", isolation: args.isolation === "worktree" ? "worktree" : "", background: backgroundOf(args.run_in_background, null, k.isSub), startup: "" };
-  entry.callId = String((c && c.id) || "");
   entry.prompt = String(prompt || "").slice(0, 20_000);
+  entry.callId = String((c && c.id) || "");
   k.agents.set(id, entry);
   entry.promise = runAgent(entry, FORK_DIRECTIVE + "\n\n" + prompt, forkMessages(snap.messages, c && c.id), k);
   entry.promise.catch(() => {});

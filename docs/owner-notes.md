@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Merge fix: a helper's worktree line
+
+After the merges, a helper's saved prompt (for View transcript) and its worktree link to its Agent row are both kept; their order was put back so the worktree test passes. Nothing changes on the page.
+
 ## 2026-11-30: Merge: workflows in the new Background tasks panel
 
 The background helpers branch was merged in. Its blue "N running tasks" link and Background tasks panel replace the old background list. The chat's running workflows are in the same count and show in the panel as "Workflow · name" cards with how many agents are running and a round Stop that stops the whole run. Tests: `coder/test/background-1130.test.mjs` (BG1130d) and `coder/test/workflow-mirror-1130.test.mjs`.
