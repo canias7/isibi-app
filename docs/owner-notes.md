@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Mac desktop build no longer hangs
+
+The Mac build sat in its tests for 4 hours. One test compared folder paths, and on a Mac the temp folder has two names (/var and /private/var), so it failed. After failing, it left a small helper program running, which kept the test run open forever. The test now compares the real folder paths, and it always stops its helper. The build button also now gives up after 45 minutes instead of 6 hours.
+
 ## 2026-12-01: Comparison sheet: rows refreshed after today's builds
 
 - `docs/claude-code-vs-coder.xlsx`: 119 rows rechecked against the code and updated (each tab and its copy in Everything),

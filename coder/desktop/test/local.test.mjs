@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdtempSync, mkdirSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, existsSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -56,8 +56,10 @@ test("LD3 spawn and kill: the runner starts in the folder over IPC (no port), an
   folders.add(folder); folders.trust(folder);
   await local.signin({ token: "t", proof: "p" });
   const r = await local.start({ chat: "loc-aaa3", folder });
+  try {
   assert.equal(r.ok, true);
-  assert.equal(r.folder, folder);
+  // Mac's temp folder is a link (/var → /private/var): compare the real paths.
+  assert.equal(realpathSync(r.folder), realpathSync(folder));
   const st = await local.call({ chat: "loc-aaa3", method: "POST", path: "/turn", body: { sleep: true } });
   assert.equal(st.status, 200);
   const kid = st.body.child;
@@ -66,6 +68,7 @@ test("LD3 spawn and kill: the runner starts in the folder over IPC (no port), an
   assert.deepEqual(local.stop({ chat: "loc-aaa3" }), { ok: true, stopped: true });
   if (process.platform !== "win32") assert.ok(await waitFor(() => !alive(kid)), "its command is gone too");
   assert.deepEqual(local.running(), []);
+  } finally { try { local.stop({ chat: "loc-aaa3" }); } catch {} }   // a failed check must not leave the runner holding the test run open
 });
 
 test("LD4 killTree: the process group on Mac and Linux, taskkill /T on Windows", () => {

@@ -41,6 +41,7 @@ jobs:
             script: dist:win
             file: dist/GoFarther-windows.exe
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: coder/desktop
