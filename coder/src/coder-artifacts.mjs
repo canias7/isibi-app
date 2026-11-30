@@ -140,6 +140,16 @@ const latestPass = (env, uid, id, until) => pagePass(env, uid, "link-latest:" + 
  * public page for anyone; a private one only for its owner, signed in and in CODER_USERS (`who`: -> that user, or null). The
  * content's address: /page/<link>/content, with a 10-minute pass for a private page. Anything else: the same plain 404.
  */
+/**
+ * THE VIEWER'S CACHE KEY (2026-12-02; artifacts.md: "Responses are cached in the viewer's browser, so a reopened page renders
+ * from the cached responses immediately, then updates with fresh results"): a page with connectors gets, for a signed-in
+ * viewer, a short one-way name for (that viewer, that page). The wrapper files its cached connector answers under it, so two
+ * people on one browser never read each other's; it says nothing about who the viewer is and never goes in an address.
+ */
+export async function viewerKey(uid, pageId) {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("gf-mcp-cache\u0000" + uid + "\u0000" + pageId)));
+  return [...d.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 export async function pageLinkInfo(env, bucket, link, who, now = Date.now()) {
   const nope = json({ error: NOT_THERE }, 404);
   const f = await findLink(bucket, link, { gloopy: true });
@@ -152,7 +162,7 @@ export async function pageLinkInfo(env, bucket, link, who, now = Date.now()) {
   const user = await who();
   const role = user ? await roleOf(bucket, f.uid, f.page.id, user.id) : "";
   const caps = f.page.capabilities && typeof f.page.capabilities === "object" ? f.page.capabilities : {};
-  const live = { role, ...(f.ns === "gloopy" ? { gloopy: true } : {}), viewer: user ? { signedIn: true, name: nameOf(user.email), initial: nameOf(user.email).slice(0, 1).toUpperCase() } : { signedIn: false, name: "Guest", initial: "?" }, caps: servedCaps(caps), device: deviceFeatures(caps), deviceKinds: (caps.device && caps.device.use) || [], version: Number(f.page.version) || 1, ...(caps.mcp ? { mcp: caps.mcp.servers.map((x) => ({ server: x.server, tools: x.tools })) } : {}) };
+  const live = { role, ...(f.ns === "gloopy" ? { gloopy: true } : {}), viewer: user ? { signedIn: true, name: nameOf(user.email), initial: nameOf(user.email).slice(0, 1).toUpperCase(), ...(caps.mcp ? { key: await viewerKey(user.id, f.page.id) } : {}) } : { signedIn: false, name: "Guest", initial: "?" }, caps: servedCaps(caps), device: deviceFeatures(caps), deviceKinds: (caps.device && caps.device.use) || [], version: Number(f.page.version) || 1, ...(caps.mcp ? { mcp: caps.mcp.servers.map((x) => ({ server: x.server, tools: x.tools })) } : {}) };
   // (The shared version: the owner and editors get a pass for the newest; everyone else gets the version shared.)
   // (WHO PUBLISHED IT, 2026-12-02; artifacts.md: "Viewers in your organization can see who published the page ... A viewer who
   // opens a public link without signing in, or from outside your organization, sees the label `Content is user-generated and

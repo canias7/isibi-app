@@ -73,6 +73,38 @@
   }
   var DEVICE_WORDS = { camera: 'your camera', microphone: 'your microphone', location: 'your location', screen: 'your screen', motion: 'your device’s motion sensors' };
   var mcpDenied = false, mcpAsking = null;
+  // CONNECTOR ANSWERS CACHED IN THIS BROWSER (2026-12-02; artifacts.md: "Responses are cached in the viewer's browser, so a
+  // reopened page renders from the cached responses immediately, then updates with fresh results"). Filed per page and per
+  // viewer (info.viewer.key, a one-way name from the server), never in an address; signed-out viewers make no calls, so
+  // nothing is kept for them. Storage can be missing or refuse (private window, blocked site data): every read and write is
+  // tried and the page works the same without it.
+  var MCP_CACHE_MAX = 200 * 1024;
+  function mcpQ(args) { return JSON.stringify([String(args.server || ''), String(args.tool || ''), args.input || {}]); }
+  function mcpKey(args) {
+    var v = info.viewer && info.viewer.signedIn && info.viewer.key;
+    if (!v || !/^[a-f0-9]{8,64}$/.test(v)) return '';
+    var s = mcpQ(args), h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return 'gfMcp:' + link + ':' + v + ':' + h.toString(36) + ':' + s.length;
+  }
+  function mcpCached(k, args) {
+    if (!k) return undefined;
+    try { var raw = localStorage.getItem(k); if (!raw) return undefined; var c = JSON.parse(raw); if (c && c.q === mcpQ(args)) return c.v; } catch (e) {}
+    return undefined;
+  }
+  function mcpKeep(k, args, v) {
+    if (!k) return;
+    try { var raw = JSON.stringify({ q: mcpQ(args), v: v, at: Date.now() }); if (raw.length <= MCP_CACHE_MAX) localStorage.setItem(k, raw); } catch (e) {}
+  }
+  // (A connector call with a cached answer: that answer goes back at once, and the fresh one follows as an update.)
+  async function capCallCached(cap, op, args, onFresh) {
+    if (cap !== 'mcp' || op !== 'call' || !args || typeof args !== 'object') return capCall(cap, op, args);
+    var k = mcpKey(args), old = mcpCached(k, args);
+    var fresh = capCall(cap, op, args).then(function (v) { mcpKeep(k, args, v); return v; });
+    if (old === undefined) return fresh;
+    fresh.then(function (v) { onFresh(v); }, function () {});
+    return old;
+  }
   // ── THE PAGE'S CALLS ──
   async function capCall(cap, op, args) {
     if ((info.caps || []).indexOf(cap) < 0) throw { code: 'not_granted', message: 'This page does not use ' + cap };
@@ -137,7 +169,7 @@
     if (d.gfPicked) { anchor = { selector: String(d.gfPicked.selector || '').slice(0, 300), text: String(d.gfPicked.text || '').slice(0, 200) }; openSide(true); return; }
     if (d.gfCap && typeof d.gfCap.id === 'number') {
       var id = d.gfCap.id, w = frame.contentWindow;
-      capCall(String(d.gfCap.cap || ''), String(d.gfCap.op || ''), d.gfCap.args).then(function (v) { w.postMessage({ gfCapReply: { id: id, ok: true, value: v } }, '*'); },
+      capCallCached(String(d.gfCap.cap || ''), String(d.gfCap.op || ''), d.gfCap.args, function (v) { w.postMessage({ gfCapFresh: { id: id, value: v } }, '*'); }).then(function (v) { w.postMessage({ gfCapReply: { id: id, ok: true, value: v } }, '*'); },
         function (x) { w.postMessage({ gfCapReply: { id: id, ok: false, code: (x && x.code) || 'error', message: (x && x.message) || String(x) } }, '*'); });
     }
   });
