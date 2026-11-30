@@ -65,6 +65,7 @@ test("RB1201f Stop all picks running helpers and workflows, never shells or moni
 test("RB1201g the link shows only from two, in the panel header, and stops each the way its own Stop does", () => {
   assert.match(page, /bgStopAllOf\(running\)\.length >= 2 \? '<button type="button" class="cd-bgp-all" data-bg-stopall="1">Stop all<\/button>'/);
   assert.match(page, /on\('\[data-bg-stopall\]', 'click', \(e\) => \{ stopAllBg\(e\.currentTarget\); \}\);/);
-  assert.match(page, /if \(b\.wfRun\) await wfControl\(b\.wfRun, \{ stop: true \}\); else await stopBg\(b\.id\);/);
+  // (2026-12-02, live-bugs-1202: a workflow with its own background row is stopped through that row.)
+  assert.match(page, /if \(b\.wfRun && !b\.bgId\) await wfControl\(b\.wfRun, \{ stop: true \}\);\s*else await stopBg\(b\.bgId \|\| b\.id\);/);
   assert.match(css, /\.cd-bgp-all \{[^}]*color: #6b7280/);
 });

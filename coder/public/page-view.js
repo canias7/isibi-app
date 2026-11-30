@@ -113,9 +113,25 @@
     if (cap === 'artifact' && op === 'publishData') info.version = r.data.value.version;
     return r.data.value;
   }
+  // THE DOWNLOADS CAPABILITY HERE TOO (live test 2026-12-02: the page said "Ready to save: Home.png" and nothing came, here
+  // and in the Pages window, which shows this page): a page that declares downloads hands a file up (window.claude.download);
+  // a Save button shows for it, and the viewer's click saves it ("The viewer saves it through a download control on
+  // the page"). Same rules as the chat's page view (coder.js offerSave): 16 MiB at most, a data: address.
+  function offerSave(d) {
+    if ((info.caps || []).indexOf('downloads') < 0 || !d || !(d.data instanceof Blob) || d.data.size > 16 * 1024 * 1024) return;
+    var name = String(d.name || 'download').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 120) || 'download';
+    var b = document.getElementById('pvSave');
+    if (!b) { b = el('button', 'pv-copy pv-go pv-save'); b.type = 'button'; b.id = 'pvSave'; b.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:50'; document.body.appendChild(b); }
+    b.textContent = 'Save ' + name;
+    var href = '', fr = new FileReader();
+    fr.onload = function () { href = String(fr.result || '').replace(/^data:[^;,]*/, 'data:' + String(d.type || 'application/octet-stream').replace(/[^\w.+\/-]/g, '').slice(0, 100)); };
+    fr.readAsDataURL(d.data);
+    b.onclick = function () { if (!href) return; var a = document.createElement('a'); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove(); };
+  }
   window.addEventListener('message', function (e) {
     if (!frame || e.source !== frame.contentWindow) return;
     var d = e.data || {};
+    if (d.claudeDownload) return offerSave(d.claudeDownload);
     if (d.gfBridge === 'hello') return frame.contentWindow.postMessage({ gfBridge: 'ready', caps: info.caps || [], version: info.version || 1 }, '*');
     if (d.gfPicked) { anchor = { selector: String(d.gfPicked.selector || '').slice(0, 300), text: String(d.gfPicked.text || '').slice(0, 200) }; openSide(true); return; }
     if (d.gfCap && typeof d.gfCap.id === 'number') {

@@ -3051,6 +3051,11 @@
       const justEnded = !GLOOPY && S.running && !r.data.running;
       if (GLOOPY && S.running && !r.data.running) S.sched = null;
       S.running = !!r.data.running;
+      // THE SCHEDULED PROMPT SHOWS AT ONCE (live test 2026-12-02: after /proactive or /loop made one, "1 running task" came
+      // only after a reload): a step that makes, deletes or wakes a schedule has the chat's list asked again soon, and every
+      // job's end asks again.
+      if (!GLOOPY && fresh.some(schedStep)) setTimeout(() => { if (S.project && S.project.id === id) loadChatSched(id); }, SCHED_LOOK_MS);
+      if (justEnded) loadChatSched(id);
       // THE ANSWER IS SHOWN, THE TURN IS BEING SAVED (2026-11-15: the box was freed only ~4 s after the answer, once the commit,
       // push and checks were done): the box is free now (S.ending); a message sent meanwhile waits in line and goes out
       // right after the save, by itself (the Worker's queue). "Pushed to the branch" comes when a push is done.
@@ -5971,6 +5976,9 @@
     if (g && typeof g.condition === 'string' && !GLOOPY) out.push({ id: 'goal', sched: 'goal', desc: g.condition.slice(0, 120), at: Number(g.at) || 0 });
     return out;
   };
+  const SCHED_LOOK_MS = 1500;
+  // (Coder's step for cron_create, cron_delete, schedule_wakeup and remote_trigger is a bash step of tool "schedule".)
+  const schedStep = (e) => !!e && e.type === 'bash' && e.tool === 'schedule';
   async function loadChatSched(id) {
     if (GLOOPY || !id) return;
     const r = await call('/schedules?chat=' + encodeURIComponent(id)).catch(() => null);
@@ -5994,12 +6002,36 @@
   // STOP ALL (recheck 1201; Claude Code's Ctrl+X Ctrl+K: "Stop all running background subagents in this session"): the
   // running helpers and workflows only; shells and monitors are left running. The link shows from two of them.
   const bgStopAllOf = (running) => (Array.isArray(running) ? running : []).filter((b) => b && !b.ended && (b.wfRun || bgIsHelper(b)));
+  // (Live test 2026-12-02: Stop all on two helpers took only one off the panel, as each stop's answer put the list back as
+  // the machine had it, the other one still in it. Now every one stopped stays off until the machine says how it ended. And
+  // a workflow left running after the answer is stopped through its own background row, which needs no running turn.)
   async function stopAllBg(btn) {
     const fin = bgFinishedList();
-    const live = [...wfRows(), ...bgList()].filter((b) => !fin.some((f) => f.id === b.id));
+    const live = bgLive().filter((b) => !fin.some((f) => f.id === b.id));
     const list = bgStopAllOf(live);
     if (btn) { btn.disabled = true; btn.textContent = 'Stopping…'; }
-    for (const b of list) { if (b.wfRun) await wfControl(b.wfRun, { stop: true }); else await stopBg(b.id); }
+    const gone = new Set();
+    for (const b of list) {
+      if (b.wfRun && !b.bgId) await wfControl(b.wfRun, { stop: true });
+      else await stopBg(b.bgId || b.id);
+      gone.add(b.bgId || b.id);
+      if (b.wfRun) S.wfGone = { ...(S.wfGone || {}), [b.wfRun]: true };
+      S.background = bgList().filter((x) => !gone.has(x.id));
+    }
+    draw();
+  }
+  // ONE WORKFLOW, ONE ROW (live test 2026-12-02: a workflow left running after the answer showed twice, "Workflow · name"
+  // from the chat's workflow block and 'workflow “name”' from the machine's background list, and counted as 2). The
+  // machine's row of a workflow the chat's block shows is folded into the block's row (its start time and its id for Stop).
+  function bgLive() {
+    const wf = wfRows().filter((w) => !(S.wfGone && S.wfGone[w.wfRun]));
+    const rest = bgList().filter((b) => {
+      const w = b && b.helper === 'workflow' && !b.ended && b.agentId ? wf.find((x) => x.wfRun === b.agentId) : null;
+      if (!w) return true;
+      w.bgId = b.id; if (!w.at) w.at = Number(b.at) || 0;
+      return false;
+    });
+    return [...wf, ...rest];
   }
   const bgWhen = (b) => (b.sched && b.sched !== 'goal' ? b.when : b.wfRun && !b.at ? b.agentsRunning + ' running' : b.ended === 'stopped' ? 'Stopped' : b.ended === 'completed' ? 'Completed' : b.ended ? 'Failed' : bgClock(b));
   function bgCardHTML(b) {
@@ -6016,7 +6048,7 @@
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + bgType(b) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(b.model + (b.effort ? ' · ' + b.effort : '')) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
       (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div><button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
-      (b.ended ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.id)) + '" aria-label="Stop ' + esc(b.desc || b.id) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
+      (b.ended ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.bgId || b.id)) + '" aria-label="Stop ' + esc(b.desc || b.id) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
   }
   // EARLIER IN THIS SESSION (Claude Code's changelog: "an 'Earlier in this session' row to /tasks that lists finished
   // subagents, so you can reopen one and message it even after it leaves the list or you restart"): the chat's finished
@@ -6055,7 +6087,7 @@
     // (Live retest 1130c: a finished row wins over a stale running one with the same id, and the list saved with the chat
     // stands in until the machine is asked.)
     const fin = bgFinishedList();
-    const live = [...wfRows(), ...bgList()].filter((b) => !fin.some((f) => f.id === b.id)).concat(schedRows());
+    const live = bgLive().filter((b) => !fin.some((f) => f.id === b.id)).concat(schedRows());
     const list = [...live, ...fin];
     const running = list.filter((b) => !b.ended), done = list.filter((b) => b.ended);
     // (Nothing running but some finished since the owner's last message: the same blue link, "N finished tasks", opens the

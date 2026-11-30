@@ -4,6 +4,27 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Fixes from the live test (background tasks, PNG export, scheduled prompts)
+
+- **Stop all really stops.** With two helpers each running a 60-second command, Stop all took only one off the panel, and
+  after a reload both were running again; their commands ran to "Completed". Two causes: each stop's answer put the list back
+  as the machine had it (the other helper still in it), and a stopped helper only noticed after its command ended. Now every
+  helper stopped stays off the panel, and a stopped helper's running command is ended on Coder's machine within half a
+  second, and a card it is waiting on is withdrawn (as Claude Code's TaskStop ends the agent's step in flight).
+- **A restarted workflow agent starts over at once.** Restart used to wait for the agent's old run to finish, and that run
+  sat on a card and a 60-second command, so the workflow stayed at "1 agent running". Now the old run is cut (its command
+  ended, its card withdrawn) and the new one starts. Stop all also stops a workflow left running after Coder's answer,
+  through its own background row, which works without a running turn.
+- **One workflow, one row.** A workflow left running showed twice in Background tasks ("Workflow · parallel-sleep" and
+  'workflow "parallel-sleep"') and counted as 2. Now it is one row (with its start time).
+- **PNG export downloads.** On a page's own link (/page/…) and in the Pages window, "Ready to save: Home.png" showed but
+  nothing came. Those now show a "Save Home.png" button at the bottom right, as the chat's page view does; clicking it saves
+  the file (Claude Code: "The viewer saves it through a download control on the page").
+- **A new scheduled prompt shows at once.** After /proactive or /loop made one, the "1 running task" link came only after a
+  reload. Now the chat's schedules are looked up again right after Coder's schedule step and at the end of every reply.
+- **Delete token on a webhook: kept as it is.** It removes the webhook trigger, and that is what Claude Code does (routines
+  docs: "Turn off API access: click Delete token … This removes the API trigger").
+
 ## 2026-12-01: Fixes from the live test
 
 - **Helpers' cards ended "No answer" by themselves (A, and the workflow Pause, B).** When Coder's reply finished, a
