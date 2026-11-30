@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: A page button under the message box
+
+You chose option A for Claude Code's ⧉ page button. When a chat has made at least one page, a small rounded pill now sits under the message box, above the Default and Grok row, with ⧉ and the newest page's name. Clicking it opens that page in the chat, the same as the page card's "Open in chat". It changes as soon as a newer page is made, and chats with no pages don't show it. Gloopy makes pages in its chat too, so Gloopy's tab shows it as well. You also said watched pages should keep counting as running tasks, so that stays as it is. The comparison sheet now says "In both" for this row. Tests: coder/test/page-pill-1202.test.mjs.
+
 ## 2026-12-01: Desktop build: one more timing fix
 
 The desktop build failed on both Mac and Windows on test D8. On the slower build machines, the test checked the computer's name and sent its first request before the test link had finished opening. The test now waits for the link before checking. It passed 3 runs in a row here.
