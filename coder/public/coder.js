@@ -3164,7 +3164,8 @@
     if (want.startsWith('wv:')) {
       const v = wfLatest().view.get(want.slice(3));
       if (!v) return null;
-      const steps = (Array.isArray(v.agents) ? v.agents : []).map((a) => ({ tool: 'agent', arg: String(a.label || '') + (a.status ? ' (' + a.status + ')' : '') }));
+      // (A running agent's step carries its run and number, for its Skip and Restart: Claude Code's /workflows x and r.)
+      const steps = (Array.isArray(v.agents) ? v.agents : []).map((a) => ({ tool: 'agent', arg: String(a.label || '') + (a.retry ? ' (retry ' + a.retry + ')' : '') + (a.status ? ' (' + a.status + ')' : ''), ...(v.status === 'running' && a.status === 'running' ? { wf: String(v.runId || '') + ':' + a.n } : {}) }));
       return { helper: 'workflow', prompt: String(v.description || v.name || ''), steps, count: steps.length };
     }
     const id = want.slice(3), h = helperLines(S.events)[id];
@@ -3204,7 +3205,7 @@
   async function wfControl(run, what, btn) {
     const id = S.project && S.project.id;
     if (!id) return;
-    if (btn) { btn.disabled = true; btn.textContent = what.stop ? 'Stopping…' : 'Skipping…'; }
+    if (btn) { btn.disabled = true; btn.textContent = what.stop ? 'Stopping…' : what.pause ? 'Pausing…' : what.resume ? 'Resuming…' : what.restart ? 'Restarting…' : 'Skipping…'; }
     const r = await call('/projects/' + encodeURIComponent(id) + '/background', { method: 'POST', body: JSON.stringify({ workflow: run, ...what }) });
     if (!(r.status === 200 && r.data && r.data.ok)) { S.error = (r.data && r.data.error) || (what.stop ? 'It could not be stopped.' : 'It could not be skipped.'); draw(); }
   }
@@ -5705,7 +5706,7 @@
   // and "View transcript" for a helper or workflow (its prompt and its tool calls). background-helpers-1130.
   // (And the chat's workflow runs still going: Claude Code's task panel lists a running workflow, in the same one count. 2026-11-30.)
   const wfRunning = () => [...wfLatest().view.values()].filter((v) => v && v.status === 'running');
-  const wfRows = () => wfRunning().map((v) => ({ id: 'wf:' + String(v.runId || ''), wfRun: String(v.runId || ''), helper: 'workflow', desc: 'Workflow · ' + String(v.name || v.runId || ''), at: Number(v.at) || 0, agentsRunning: Array.isArray(v.agents) ? v.agents.filter((a) => a.status === 'running').length : 0 }));
+  const wfRows = () => wfRunning().map((v) => ({ id: 'wf:' + String(v.runId || ''), wfRun: String(v.runId || ''), helper: 'workflow', desc: 'Workflow · ' + String(v.name || v.runId || ''), at: Number(v.at) || 0, agentsRunning: Array.isArray(v.agents) ? v.agents.filter((a) => a.status === 'running').length : 0, paused: v.paused === true, large: v.large === true }));
   const bgClock = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); const m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's'; };
   const bgType = (b) => (b.helper === 'agent' ? 'Helper' : b.helper === 'workflow' ? 'Workflow' : b.monitor === true ? 'Monitor' : 'Shell');
   const bgIsHelper = (b) => b.helper === 'agent' || b.helper === 'workflow';
@@ -5715,7 +5716,7 @@
       '<div class="cd-bgp-name" title="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + '</div>' +
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + bgType(b) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(b.model + (b.effort ? ' · ' + b.effort : '')) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
-      (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running</div>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
+      (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div><button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
       (b.ended ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.id)) + '" aria-label="Stop ' + esc(b.desc || b.id) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
   }
   function bgSecHTML(key, label, rows) {
@@ -5734,7 +5735,7 @@
       const long = o.prompt.length > 280 || o.prompt.split('\n').length > 4;
       body = '<div class="cd-bgp-h">Prompt</div><div class="cd-bgp-white"><div class="cd-bgp-prompt' + (long && !o.more ? ' cut' : '') + '">' + (o.prompt ? esc(o.prompt) : '<span class="cd-bgp-note">No prompt.</span>') + '</div>' +
         (long ? '<button type="button" class="cd-bgp-link" data-bg-more="1">' + (o.more ? 'Show less' : 'Show more') + '</button>' : '') + '</div>' +
-        '<div class="cd-bgp-h">Tool calls (' + o.count + ')</div><div class="cd-bgp-white">' + (o.steps.length ? o.steps.map((x) => '<div class="cd-bgp-step"><b>' + esc(x.tool) + '</b> <code>' + esc(x.arg) + '</code></div>').join('') : '<div class="cd-bgp-note">No tool calls yet.</div>') + '</div>';
+        '<div class="cd-bgp-h">Tool calls (' + o.count + ')</div><div class="cd-bgp-white">' + (o.steps.length ? o.steps.map((x) => '<div class="cd-bgp-step"><b>' + esc(x.tool) + '</b> <code>' + esc(x.arg) + '</code>' + (x.wf ? ' <button type="button" class="cd-bgp-link" data-wf-skip="' + esc(x.wf) + '">Skip</button> <button type="button" class="cd-bgp-link" data-wf-restart="' + esc(x.wf) + '">Restart</button>' : '') + '</div>').join('') : '<div class="cd-bgp-note">No tool calls yet.</div>') + '</div>';
     }
     return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-back="1" aria-label="Back to background tasks">&#10005;</button><div class="cd-bgp-title">' + title + '</div></div><div class="cd-bgp-body">' + body + '</div>';
   }
@@ -7229,6 +7230,8 @@
     on('[data-runask-ok]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.runaskOk)]; if (x && typeof x.allow === 'string' && /^(I allowed Coder to (change .+|run command [0-9a-f]{8})\.\n?)+$/.test(x.allow + '\n')) { e.currentTarget.disabled = true; send(x.allow); } });
     on('[data-bg-stop]', 'click', (e) => { stopBg(e.currentTarget.dataset.bgStop, e.currentTarget); });
     on('[data-wf-stop]', 'click', (e) => { wfControl(e.currentTarget.dataset.wfStop, { stop: true }, e.currentTarget); });
+    on('[data-wf-restart]', 'click', (e) => { const [run, n] = String(e.currentTarget.dataset.wfRestart).split(':'); wfControl(run, { agent: Number(n), restart: true }, e.currentTarget); });
+    on('[data-wf-pause]', 'click', (e) => { const [run, what] = String(e.currentTarget.dataset.wfPause).split(':'); wfControl(run, what === 'resume' ? { resume: true } : { pause: true }, e.currentTarget); });
     on('[data-wf-skip]', 'click', (e) => { const [run, n] = String(e.currentTarget.dataset.wfSkip).split(':'); wfControl(run, { agent: Number(n) }, e.currentTarget); });
     on('[data-wf-toggle]', 'click', (e) => {
       const id = e.currentTarget.dataset.wfToggle, open = e.currentTarget.getAttribute('aria-expanded') === 'true';

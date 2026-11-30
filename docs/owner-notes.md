@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Workflows checked again against Claude Code; pause, restart and the "Large workflow" warning added
+
+Coder's workflows were checked point by point against Claude Code's workflows page, its changelog and its workflow-writing guide. Most of it was already there. What was missing and is now added (no cost, nothing paid):
+
+- **Pause and Resume a run** (Claude Code's `/workflows` key `p`). In the Background tasks panel, the workflow's card now has a blue **Pause** link (then **Resume**). While it is paused, no new agent starts; the ones already running carry on.
+- **Restart one agent** (Claude Code's key `r`). In the workflow's transcript, each running agent has **Skip** and **Restart**. A restart starts that agent over and counts as one of its five retries, as in Claude Code; its row then says "(retry 1)".
+- **Skip is back.** Since the one-line design, Skip for an agent was nowhere on the page. It is now in the transcript next to Restart.
+- **"Large workflow" warning.** When a run starts more than 25 agents (or more than your size setting's count, if you set one), or its agents have used over 1.5 million tokens, the card says **Large workflow**. It is only a warning, as in Claude Code. (Claude Code uses a token *estimate*; Coder counts the tokens used so far.)
+- The workflow's card in the panel now also has **View transcript**.
+
+Not added (your call): saving a run as a command (`s`), filtering agents by status (`f`). Not tried live on gofarther.dev yet. Screenshots: `docs/screens/recheck-workflows-1201-*.png`. Tests: `coder/test/recheck-workflows-1201.test.mjs`.
+
 ## 2026-11-30: Local mode, phase 2 (a chat that runs on your computer)
 
 - **You need a new desktop build before you can try it.** Press the build-desktop workflow (Mac `.dmg`, Windows `.exe`)

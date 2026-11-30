@@ -7059,7 +7059,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (url.pathname === "/wfctl" && req.method === "POST") {
         const c = t && t.wfLive instanceof Map ? t.wfLive.get(String(body.run || "")) : null;
         if (!c) return send(200, { ok: false, why: "that workflow is not running" });
-        const done = body.stop === true ? c.stop() : c.skip(Number(body.agent));
+        // (And "p: Pause or resume the run", "r: Restart the selected running agent". recheck-workflows-1201.)
+        const done = body.stop === true ? c.stop() : body.pause === true || body.resume === true ? typeof c.pause === "function" && c.pause(body.pause === true) : body.restart === true ? typeof c.restart === "function" && c.restart(Number(body.agent)) : c.skip(Number(body.agent));
         return send(200, done ? { ok: true } : { ok: false, why: "that agent is not running" });
       }
       if (url.pathname === "/bgstop" && req.method === "POST") {
