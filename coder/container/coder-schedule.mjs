@@ -665,7 +665,7 @@ function remoteTrigger(st, a, now) {
       const tid = newTriggerId();
       st.triggerOps.push({ op: "create", id: tid, trigger: t });
       const next = triggerNext(t, now);
-      return rt(200, triggerView({ id: tid, ...t, at: now, next, hooks: [] }, st.base), "Created " + tid + ": “" + t.name + "”, " + triggerWhen(t) + ", in " + t.repo + (t.chat ? ", each run a message in chat " + t.chat : ", each run a new chat") + " at effort " + t.effort + (t.enabled ? ". Next run " + iso(next, t.tz) : " (disabled)") + ". Kept when your turn ends.");
+      return rt(200, triggerView({ id: tid, ...t, at: now, next, hooks: [] }, st.base), "Created " + tid + ": “" + t.name + "”, " + triggerWhen(t) + ", in " + t.repo + (t.chat ? ", each run a message in chat " + t.chat : ", each run a new chat") + " at effort " + t.effort + (t.enabled ? ". Next run " + iso(next, t.tz) : " (disabled)") + ". Kept when your turn ends." + (Array.isArray(t.connectors) ? "" : " Note: its runs get ALL of the owner's connectors (none were named); tell the owner, and update it with body.connectors (a list, or [] for none) to remove the ones it doesn't need."));
     }
     if (action === "update") {
       const old = find(); if (!old) return missing();

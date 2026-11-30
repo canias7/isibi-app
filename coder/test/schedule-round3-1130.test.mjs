@@ -94,3 +94,25 @@ test("the page's API: create, update, run now, run history with a status filter,
   assert.equal((await readTriggers(b, "u1")).items.length, 1);
   assert.deepEqual(runRow({ at: T0, result: "skipped", why: "cap" }).status, "SKIPPED");
 });
+
+test("the page adds a GitHub event source and a web address with the chat tool's own checks", async () => {
+  const b = fakeBucket();
+  const id = (await call(b, "POST", "", { create: { name: "PRs", prompt: "Review", cron_expression: "7 3 * * *", repo: "o/r" } })).j.created;
+  const bad = await call(b, "POST", "", { trigger: id, addGithub: { repo: "o/r", events: ["push"], filters: [{ field: "author", operator: "equals", value: "x" }] } });
+  assert.equal(bad.status, 400); assert.match(bad.j.error, /pull request events only/);
+  const gh = await call(b, "POST", "", { trigger: id, addGithub: { repo: "o/r", events: ["pull_request.opened"], filters: [{ field: "is_draft", operator: "equals", value: false }] } });
+  assert.equal(gh.status, 200); assert.equal(gh.j.added.source, "github");
+  assert.equal(JSON.parse(b.m.get("coder/trigger-gh/o__r.json")).length, 1);
+  const hk = await call(b, "POST", "", { trigger: id, addHook: true });
+  assert.equal(hk.status, 200); assert.match(hk.j.added.url, /\/api\/coder\/trigger-hook\/hook_/);
+  assert.equal((await readTriggers(b, "u1")).items[0].hooks.length, 2);
+  assert.equal((await call(b, "POST", "", { trigger: id, addHook: true })).status, 200);
+  assert.equal((await call(b, "POST", "", { trigger: id, addHook: true })).status, 400);
+  assert.equal((await call(b, "POST", "", { trigger: "trig_zzzzzzzzzzzz", addHook: true })).status, 404);
+});
+
+test("create without connectors warns that all of them are included (changelog: /schedule warns about connectors)", () => {
+  const st = cronState({ repo: "o/r" });
+  assert.match(rt(st, { action: "create", body: { name: "n", prompt: "p", cron_expression: "7 3 * * *" } }).summary, /ALL of the owner's connectors/);
+  assert.doesNotMatch(rt(st, { action: "create", body: { name: "n", prompt: "p", cron_expression: "7 3 * * *", connectors: [] } }).summary, /ALL/);
+});

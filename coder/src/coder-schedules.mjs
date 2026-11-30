@@ -13,7 +13,7 @@
 
 import { ghEventMatches, ghFiltersMatch, ghSourceOf } from "../container/coder-schedule.mjs";
 import { readConnectors } from "./coder-mcp.mjs";
-import { checkTrigger, listFilter, newTriggerId, RUNS_PAGE } from "../container/coder-schedule.mjs";
+import { checkTrigger, listFilter, newTriggerId, RUNS_PAGE, cronState, cronTool, cronResult } from "../container/coder-schedule.mjs";
 import { cleanCron, cleanWake, cleanTrigger, nextCron, cronLimits, cronRunText, zoneOf, triggerView, triggerNext, triggerWhen, cronJob, cronWords, iso, CRON_ID, TRIGGER_ID, HOOK_RX, HOOKS_PER_TRIGGER, RECURRING_DAYS } from "../container/coder-schedule.mjs";
 
 export const CRON_DUE = "coder/cron-due/", TRIGGER_DUE = "coder/trigger-due/", TRIGGER_HOOKS = "coder/trigger-hooks/", TRIGGER_GH = "coder/trigger-gh/";
@@ -387,6 +387,19 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     if (b.stopWake === true) d.wake = null;
     await writeCrons(bucket, uid, email, chat, d);
     return reply(await view());
+  }
+  // ADD A GITHUB EVENT OR A WEB ADDRESS FROM THE PAGE (routines.md, "To add a trigger, click + in the Trigger row"):
+  // { trigger, addGithub: { repo, events, filters? } } or { trigger, addHook: true }. Checked by the chat tool's own
+  // create_webhook_trigger, then kept as a turn's ops are (applyCronTurn).
+  if (typeof b.trigger === "string" && (b.addHook === true || (b.addGithub && typeof b.addGithub === "object"))) {
+    const t0 = await readTriggers(bucket, uid);
+    const st = cronState({ triggers: t0.items, limits: L, base: publicBase(env) });
+    const body = b.addHook === true ? { source: "api" } : { source: "github", repo: b.addGithub.repo, events: b.addGithub.events, ...(b.addGithub.filters !== undefined ? { filters: b.addGithub.filters } : {}) };
+    const r = JSON.parse(cronTool(st, "remote_trigger", { action: "create_webhook_trigger", trigger_id: b.trigger, body }, now));
+    const out = JSON.parse(r.json);
+    if (r.status !== 200) return reply({ error: (out.error && out.error.message) || "could not add it" }, r.status);
+    await applyCronTurn(env, bucket, uid, email, "", cronResult(st), "", now);
+    return reply({ ...(await view()), added: out });
   }
   const t = await readTriggers(bucket, uid);
   const it = t.items.find((x) => x.id === b.trigger);
