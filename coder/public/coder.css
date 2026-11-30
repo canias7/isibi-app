@@ -1833,15 +1833,15 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-bb-dot, #gfGloopyApp .cd-bb-dot { position: absolute; right: 3px; bottom: 3px; width: 10px; height: 10px; border-radius: 50%; background: #2f9e44; border: 2px solid #fff; display: none; }
 #gfApp .cd-bb.is-live .cd-bb-dot, #gfGloopyApp .cd-bb.is-live .cd-bb-dot { display: block; }
 /* GLOOPY'S BROWSER IN CODER'S WINDOW (owner, 2026-11-30): a little bigger, for its tabs, typing row and hand-back. */
-#gfGloopyApp .cd-bw-gl { width: 480px; height: 420px; }
-#gfGloopyApp .cd-bw-gl.is-big { width: auto; height: auto; }
-#gfGloopyApp .cd-bw-gl .cd-bw-web > :not(.cd-web-screen):not(.cd-web-term) { flex-shrink: 0; }
-#gfGloopyApp .cd-bw-gl .cd-web-screen { min-height: 80px; overflow: hidden; }
-#gfGloopyApp .cd-bw-gl .cd-web-pic { height: 100%; }
-#gfGloopyApp .cd-bw-gl .cd-web-term { flex: 1; min-height: 0; overflow-y: auto; }
-#gfGloopyApp .cd-bw-gl .cd-web-bar { flex-wrap: nowrap; }
-#gfGloopyApp .cd-bw-gl .cd-web-addr { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#gfGloopyApp .cd-bw-gl .cd-web-ro .cd-web-full { flex: 1; min-width: 0; background: #f5f3ef; border: 1px solid #e6e2db; border-radius: 999px; padding: 4px 12px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-bw-gl , #gfGloopyApp .cd-bw-gl { width: 480px; height: 420px; }
+#gfApp .cd-bw-gl.is-big , #gfGloopyApp .cd-bw-gl.is-big { width: auto; height: auto; }
+#gfApp .cd-bw-gl .cd-bw-web > :not(.cd-web-screen):not(.cd-web-term) , #gfGloopyApp .cd-bw-gl .cd-bw-web > :not(.cd-web-screen):not(.cd-web-term) { flex-shrink: 0; }
+#gfApp .cd-bw-gl .cd-web-screen , #gfGloopyApp .cd-bw-gl .cd-web-screen { min-height: 80px; overflow: hidden; }
+#gfApp .cd-bw-gl .cd-web-pic , #gfGloopyApp .cd-bw-gl .cd-web-pic { height: 100%; }
+#gfApp .cd-bw-gl .cd-web-term , #gfGloopyApp .cd-bw-gl .cd-web-term { flex: 1; min-height: 0; overflow-y: auto; }
+#gfApp .cd-bw-gl .cd-web-bar , #gfGloopyApp .cd-bw-gl .cd-web-bar { flex-wrap: nowrap; }
+#gfApp .cd-bw-gl .cd-web-addr , #gfGloopyApp .cd-bw-gl .cd-web-addr { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-bw-gl .cd-web-ro .cd-web-full , #gfGloopyApp .cd-bw-gl .cd-web-ro .cd-web-full { flex: 1; min-width: 0; background: #f5f3ef; border: 1px solid #e6e2db; border-radius: 999px; padding: 4px 12px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* A PAGE'S SHARE BOX (group B, 2026-11-30; public/page-share.js), opened from the Pages list. */
 #gfApp .cd-list-sub { margin-top: 18px; font-size: 14px; }

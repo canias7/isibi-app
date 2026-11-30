@@ -211,7 +211,7 @@ test("in the browser: one workflow block a run, phases and agents, Skip and Stop
     assert.match(await page.textContent("#gfApp .cd-wf-cached"), /1 agent call reused from cache/);
     assert.match(await page.textContent("#gfApp .cd-wf-logs"), /3 files found/);
     assert.equal(await page.$$eval("#gfApp .cd-wf-skip", (x) => x.length), 1, "Skip only on the running row");
-    assert.match(await page.textContent("#gfApp .cd-bg"), /1 workflow running/);
+    assert.match(await page.textContent("#gfApp .cd-bg"), /1 background task running/);
     const body = await page.textContent("#gfApp .cd-wf");
     assert.doesNotMatch(body, /Claude|Anthropic/);
     mkdirSync(SHOTS, { recursive: true });
