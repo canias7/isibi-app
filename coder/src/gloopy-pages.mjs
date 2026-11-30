@@ -50,7 +50,7 @@ export const ARTIFACT_CSP = [
   "frame-ancestors 'self'",
 ].join("; ");
 
-import { queryProblem, runQuery, batchProblem } from "./coder-artifact-db.mjs";
+import { pageOf, queryProblem, runQuery, batchProblem } from "./coder-artifact-db.mjs";
 import { LIVE_CAPABILITIES, BRIDGE_SCRIPT, permissionsPolicy } from "./coder-artifact-caps.mjs";
 const enc = new TextEncoder();
 // (`ns`: whose pages. "gloopy", Gloopy's, as always; "artifacts", Coder's artifacts (src/coder-artifacts.mjs, 2026-11-23),
@@ -250,7 +250,7 @@ const dbAnswer = (body, status = 200) => new Response(JSON.stringify(body), { st
 export async function readDb(bucket, uid, id) { const v = await getJson(bucket, dbKey(uid, id), {}); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
 export async function dropDb(bucket, uid, id) { if (typeof bucket.delete === "function") await bucket.delete(dbKey(uid, id)); }
 /** One change to a page's database (the page's or Coder's): op get | list | set | update | delete. → { ok, ... } | { error }. */
-export async function dbChange(bucket, uid, id, { op, collection, doc, data, query, writes }) {
+export async function dbChange(bucket, uid, id, { op, collection, doc, data, query, writes, field, old_str, new_str, replace_all }) {
   // (query and batch, 2026-11-30: src/coder-artifact-db.mjs. A batch applies all its writes or none, in one save.)
   if (op === "batch") {
     const bad = batchProblem(writes);
@@ -265,14 +265,33 @@ export async function dbChange(bucket, uid, id, { op, collection, doc, data, que
   if (!DB_NAME.test(String(collection || ""))) return { error: "collection: 1 to 64 letters, digits, _, . or -" };
   const all = await readDb(bucket, uid, id);
   const col = all[collection] && typeof all[collection] === "object" ? all[collection] : {};
-  if (op === "list") return { ok: true, docs: Object.entries(col).map(([k, v]) => ({ id: k, data: v })) };
-  if (op === "query") { const bad = queryProblem(query); return bad ? { error: bad } : { ok: true, docs: runQuery(col, query || {}) }; }
+  // (Paged only when the caller asks with a query { limit, cursor }: the page's own window.claude.db list keeps every document.)
+  if (op === "list" && !(query && typeof query === "object" && (query.limit !== undefined || query.cursor !== undefined))) return { ok: true, docs: Object.entries(col).map(([k, v]) => ({ id: k, data: v })) };
+  if (op === "list") { const bad = queryProblem({ limit: query.limit, cursor: query.cursor }); return bad ? { error: bad } : { ok: true, ...pageOf(col, { limit: query.limit, cursor: query.cursor }) }; }
+  if (op === "query") { const bad = queryProblem(query); return bad ? { error: bad } : { ok: true, ...pageOf(col, query || {}) }; }
   if (!DB_NAME.test(String(doc || ""))) return { error: "doc: 1 to 64 letters, digits, _, . or -" };
   if (op === "get") return { ok: true, doc: Object.prototype.hasOwnProperty.call(col, doc) ? col[doc] : null };
   if (op === "delete") { delete col[doc]; all[collection] = col; await bucket.put(dbKey(uid, id), JSON.stringify(all), { httpMetadata: { contentType: "application/json" } }); return { ok: true }; }
-  if (op !== "set" && op !== "update") return { error: "op: get, list, set, update or delete" };
+  // (Round 3, 2026-11-30; Claude Code's ArtifactData: "str_replace changes text inside one string field in place ... old_str must
+  // occur exactly once in the field, or nothing is written — or pass replace_all: true"; "To remove a field, write it as
+  // {"__delete__": true} in an update ...; set rejects that value". Coder removes top-level fields this way.)
+  if (op === "str_replace") {
+    const cur = col[doc];
+    if (!cur || typeof cur !== "object") return { error: "there is no document " + doc + " in " + collection };
+    if (typeof field !== "string" || !field || typeof cur[field] !== "string") return { error: "field " + String(field || "").slice(0, 60) + " is not a string field of the document" };
+    if (typeof old_str !== "string" || !old_str || typeof new_str !== "string") return { error: "str_replace takes old_str (not empty) and new_str" };
+    const n = cur[field].split(old_str).length - 1;
+    if (n === 0) return { error: "old_str is not in the field (nothing was written)" };
+    if (n > 1 && replace_all !== true) return { error: "old_str occurs " + n + " times in the field, not once (nothing was written); pass replace_all: true to change every one" };
+    data = { ...cur, [field]: replace_all === true ? cur[field].split(old_str).join(new_str) : cur[field].replace(old_str, () => new_str) };
+    op = "set";
+  }
+  if (op !== "set" && op !== "update") return { error: "op: get, list, set, update, delete or str_replace" };
   if (!data || typeof data !== "object" || Array.isArray(data)) return { error: "a document is a JSON object" };
-  const one = op === "update" && col[doc] && typeof col[doc] === "object" ? { ...col[doc], ...data } : data;
+  const isDel = (v) => v && typeof v === "object" && !Array.isArray(v) && v.__delete__ === true && Object.keys(v).length === 1;
+  if (op === "set" && Object.values(data).some(isDel)) return { error: "set does not take {\"__delete__\": true}; use update to remove a field" };
+  let one = op === "update" && col[doc] && typeof col[doc] === "object" ? { ...col[doc], ...data } : { ...data };
+  if (op === "update") one = Object.fromEntries(Object.entries(one).filter(([, v]) => !isDel(v)));
   if (enc.encode(JSON.stringify(one)).length > DB_DOC_MAX) return { error: "a document is at most " + DB_DOC_MAX / 1024 + " KB" };
   col[doc] = one; all[collection] = col;
   if (Object.values(all).reduce((n, c) => n + Object.keys(c || {}).length, 0) > DB_DOCS_MAX) return { error: "the page's database holds at most " + DB_DOCS_MAX + " documents" };

@@ -7,7 +7,9 @@
  * People with the commenter role or more (and the owner) write; anyone who can open the page shares the same threads only
  * when signed in with a role (public-link visitors see none). "Send to Coder" puts the thread into the chat that last
  * published the page, as a message from the page's owner marked as a page comment (data, not instructions). Coder replies
- * with its page_comments tool. Coder's replies and the comments sent to it are capped at AUTO_MAX an hour per page owner.
+ * with its page_comments tool. Coder's replies and the comments sent to it are capped at AUTO_MAX an hour per page (round 3,
+ * 2026-11-30; Claude Code's artifacts page: "after it handles 60 sent comments or thread activations on that artifact within an
+ * hour. You see `Comments are waiting on Artifact: <name>` once").
  */
 import { noticeWatchers, nameOf } from "./coder-artifact-share.mjs";
 
@@ -22,7 +24,7 @@ const putJson = (bucket, key, v) => bucket.put(key, JSON.stringify(v), { httpMet
 const words = (t, max) => String(t == null ? "" : t).replace(/[\p{Cf}]/gu, "").replace(/\r\n?/g, "\n").trim().slice(0, max);
 const newId = () => "c" + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
 const commentsKey = (owner, id) => ["coder", owner, "artifacts", "comments", id + ".json"].join("/");
-const autoKey = (owner) => ["coder", owner, "artifacts", "comment-auto.json"].join("/");
+const autoKey = (owner, id) => ["coder", owner, "artifacts", "comment-auto", (id || "all") + ".json"].join("/");
 
 /** An anchor: the whole page (null), or one element ({ selector ≤300, text ≤200 }). */
 export function cleanAnchor(a) {
@@ -38,12 +40,18 @@ const save = (bucket, owner, id, threads) => putJson(bucket, commentsKey(owner, 
 export async function dropComments(bucket, owner, id) { if (typeof bucket.delete === "function") await bucket.delete(commentsKey(owner, id)); }
 
 /** Room for one more of Coder's automatic steps this hour (a reply, or a comment sent to it): -> true, counted. */
-export async function takeAuto(bucket, owner, now = Date.now()) {
-  const list = (await getJson(bucket, autoKey(owner), [])).filter((t) => Number(t) > now - AUTO_WINDOW_MS);
-  if (list.length >= AUTO_MAX) return false;
-  await putJson(bucket, autoKey(owner), [...list, now]);
+export async function takeAuto(bucket, owner, now = Date.now(), id = "", title = "") {
+  const v = await getJson(bucket, autoKey(owner, id), {});
+  const list = (Array.isArray(v) ? v : Array.isArray(v.times) ? v.times : []).filter((t) => Number(t) > now - AUTO_WINDOW_MS);
+  if (list.length >= AUTO_MAX) {
+    // Once per full hour: a notice (no wake) to the chats watching the page.
+    if (id && !(Number(v.warned) > now - AUTO_WINDOW_MS)) { await putJson(bucket, autoKey(owner, id), { times: list, warned: now }); await noticeWatchers(bucket, owner, id, WAITING + "“" + title + "”: Coder has handled " + AUTO_MAX + " page comments on it in the last hour, and picks up again as they age out.", null, now, false); }
+    return false;
+  }
+  await putJson(bucket, autoKey(owner, id), { times: [...list, now], ...(Number(v.warned) > now - AUTO_WINDOW_MS ? { warned: v.warned } : {}) });
   return true;
 }
+export const WAITING = "Comments are waiting on Page: ";
 
 /** One change: op add { text, anchor } | reply { thread, text } | resolve / reopen { thread }. `by`: { uid, name, coder? }. */
 export async function commentChange(bucket, owner, id, by, body, { now = Date.now(), title = "" } = {}) {
@@ -92,7 +100,7 @@ export async function sendToCoder(bucket, owner, page, link, threadId, sender, c
   const t = (await readThreads(bucket, owner, page.id)).find((x) => x.id === threadId);
   if (!t) return { error: "That comment is not there any more." };
   if (!page.coderChat && !page.chat) return { error: "This page has no chat to send to: publish it from a chat first." };
-  if (!(await takeAuto(bucket, owner, now))) return { error: "Coder has had " + AUTO_MAX + " page comments in the last hour. Try again later.", status: 429 };
+  if (!(await takeAuto(bucket, owner, now, page.id, page.title))) return { error: "Coder has had " + AUTO_MAX + " comments on this page in the last hour. Try again later.", status: 429 };
   const at = String(page.coderChat || page.chat);
   const r = await coderAs(at, { text: commentTurnText(page, link, t, sender) });
   if (!r || (r.status !== 200 && r.status !== 202)) return { error: (r && r.data && r.data.error) || "The comment could not be sent to Coder.", status: 502 };
@@ -103,6 +111,6 @@ export async function sendToCoder(bucket, owner, page, link, threadId, sender, c
 }
 
 /** Threads as Coder is told them. */
-export const threadsText = (threads) => JSON.stringify(threads.map((t) => ({ thread: t.id, anchor: t.anchor, by: t.by.name + (t.by.coder ? " (Coder)" : ""), at: new Date(t.at).toISOString(), text: t.text, resolved: !!t.resolved, replies: t.replies.map((r) => ({ by: r.by.name + (r.by.coder ? " (Coder)" : ""), at: new Date(r.at).toISOString(), text: r.text })) })), null, 2);
+export const threadsText = (threads) => JSON.stringify(threads.map((t) => ({ thread: t.id, anchor: t.anchor, by: t.by.name + (t.by.coder ? " (Coder)" : ""), at: new Date(t.at).toISOString(), text: t.text, resolved: !!t.resolved, sentToCoder: !!t.sent, replies: t.replies.map((r) => ({ by: r.by.name + (r.by.coder ? " (Coder)" : ""), at: new Date(r.at).toISOString(), text: r.text })) })), null, 2);
 export const coderBy = (uid) => ({ uid, name: "Coder", coder: true });
 export { nameOf };
