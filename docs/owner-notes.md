@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Pages, round 3 (checked against Claude Code's page tools)
+
+Checked against the definitions of Claude Code's own ArtifactComments and ArtifactData tools. These were missing and are now built:
+- **Coder replies only in threads you sent to Coder.** On any other thread, Coder gets a short note telling it to ask you to press Send to Coder, and nothing is posted. Resolving works the same way. A thread that is already resolved stays resolved. Coder's list of threads shows which ones were sent. (Claude Code's tool: "Replies land only on threads a writer has activated for Claude".)
+- **No double replies.** Once Coder has replied after a send, a second reply is refused unless Coder marks it as a real follow-up (`acknowledge_duplicate`).
+- **page_data str_replace:** Coder can change a piece of text inside one field of a page's data without sending the whole field again. The text must appear exactly once, unless Coder asks to change every copy. It asks you first, like any other write.
+- **Removing a field:** an update with `{"__delete__": true}` removes that field (only fields at the top level). A set that uses it is refused.
+- **The "Shared" label on page cards now works.** Before, the Pages list never told the page who a page was shared with, so a page shared with people still said "Private". Screenshot: `docs/screens/pages-round3-1130-shared.png`.
+- Ideas rejected because Claude Code's docs don't describe them: a "comments are waiting" notice (its docs say plain comments never wake a chat), pausing automatic replies, and "share the latest version". Comments on Gloopy's pages stay off, as you decided.
+- Not built (bigger, needs your OK): version pins on page data (`if_version`), paging through results with a cursor, `as_level`, `profiles`, and `watch` with no url to list watches.
+- Tests: `coder/test/pages-round3-1130.test.mjs`. Not deployed or tried live yet.
+
 ## 2026-11-30: Local mode, phase 2 (a chat that runs on your computer)
 
 - **You need a new desktop build before you can try it.** Press the build-desktop workflow (Mac `.dmg`, Windows `.exe`)

@@ -15,8 +15,8 @@ export const ARTIFACT_COMMENTS_DESCRIPTION = [
   "**Calls**: `action`:",
   "- **list**: takes `url` (the page's id or link); returns its open threads (`resolved: true` includes resolved ones).",
   "- **read**: takes `url` and `thread`; returns that thread with its replies.",
-  "- **reply**: takes `url`, `thread` and `text`; replies in the thread as Coder. At most 60 automatic replies an hour.",
-  "- **resolve** / **reopen**: takes `url` and `thread`.",
+  "- **reply**: takes `url`, `thread` and `text`; replies in the thread as Coder. At most 60 automatic replies an hour. Replies land only on threads sent to Coder (`sentToCoder: true` in list); for any other thread nothing is posted and you get guidance: ask the owner to press Send to Coder, never retry. A second reply after the same send is refused as a likely duplicate unless `acknowledge_duplicate: true` (only for a follow-up that adds something new).",
+  "- **resolve** / **reopen**: takes `url` and `thread`. Resolve, like reply, works only on threads sent to Coder, and only on threads you actually addressed; a resolved thread stays resolved.",
   "- **watch** / **unwatch**: takes `url`; while this chat watches a page (a chat that published or read it already does), a new version published from elsewhere or a new comment leaves a notice that comes with the owner's next message.",
 ].join("\n");
 const fn = (name, description, properties, required) => Object.freeze({ type: "function", function: { name, description, parameters: { type: "object", properties, required, additionalProperties: false } } });
@@ -26,6 +26,7 @@ export const ARTIFACT_COMMENTS_TOOL = fn(ARTIFACT_COMMENTS, ARTIFACT_COMMENTS_DE
   thread: { type: "string", description: "read, reply, resolve, reopen: the thread's id (c followed by 8 letters and digits)." },
   text: { type: "string", maxLength: 4000, description: "reply: the reply's text." },
   resolved: { type: "boolean", description: "list: true also lists resolved threads." },
+  acknowledge_duplicate: { type: "boolean", description: "reply only: post even though Coder already replied after the thread was last sent to Coder. Only for a follow-up that adds something new." },
 }, ["action", "url"]);
 
 /** The page named by a url: { link } for a page's own link (/page/<22 letters>), { id } for an artifact id. */
@@ -54,7 +55,7 @@ export async function artifactCommentsCall(c, h) {
   if (bad) return done(1, bad);
   if (typeof deps.envApi !== "function") return done(1, "error: Coder's server could not be reached");
   let r;
-  try { r = (await deps.envApi({ action: "artifact_comments", op: args.action, ...pageRefOf(args.url), ...(args.thread ? { thread: args.thread } : {}), ...(args.text !== undefined ? { text: typeof h.scrub === "function" ? h.scrub(String(args.text)) : String(args.text) } : {}), ...(args.resolved === true ? { resolved: true } : {}) })) || {}; }
+  try { r = (await deps.envApi({ action: "artifact_comments", op: args.action, ...pageRefOf(args.url), ...(args.thread ? { thread: args.thread } : {}), ...(args.text !== undefined ? { text: typeof h.scrub === "function" ? h.scrub(String(args.text)) : String(args.text) } : {}), ...(args.resolved === true ? { resolved: true } : {}), ...(args.acknowledge_duplicate === true ? { acknowledge_duplicate: true } : {}) })) || {}; }
   catch { r = { error: "error: Coder's server could not be reached" }; }
   if (!r.ok) return done(1, String(r.error || "error: the comments could not be reached"));
   return done(0, String(r.text || ""), { label: { reply: "Replied to a comment", resolve: "Resolved a comment", list: "Read comments" }[args.action] || "Page comments" });

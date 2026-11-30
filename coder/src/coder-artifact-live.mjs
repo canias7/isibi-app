@@ -279,6 +279,12 @@ export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now
   if (!t) return { error: "error: the page has no thread " + String(body.thread || "").slice(0, 20) + " (action list gives them)" };
   if (op === "read") return { ok: true, text: threadsText([t]) };
   if (!roleAtLeast(role, "commenter")) return { error: "error: the page is shared with this account to view only" };
+  // (Round 3, 2026-11-30; Claude Code's ArtifactComments: "Replies land only on threads a writer has activated for Claude ...
+  // an un-activated thread returns guidance, not an error"; "Resolve, like reply, works only on threads activated for Claude";
+  // "Without it such a reply is refused as a likely duplicate"; "A thread already marked resolved stays resolved".)
+  if ((op === "reply" || op === "resolve") && !t.sent) return { ok: true, text: "Thread " + t.id + " on the page “" + page.title + "” was NOT sent to Coder, so Coder cannot " + op + " it. Nothing was posted. Ask the owner to press Send to Coder on that thread, or to " + (op === "resolve" ? "resolve it" : "answer it") + " on the page." };
+  if (op === "resolve" && t.resolved) return { ok: true, text: "Thread " + t.id + " is already resolved; it stays resolved. Answer new comments there with a reply." };
+  if (op === "reply" && body.acknowledge_duplicate !== true && t.replies.some((r) => r.by && r.by.coder && Number(r.at) >= Number(t.sent))) return { error: "error: Coder already replied in thread " + t.id + " after it was last sent to Coder, so this reply was refused as a likely duplicate. Pass acknowledge_duplicate: true only for a follow-up that adds something new." };
   if (op === "reply") {
     if (!(await takeAuto(bucket, owner, now))) return { error: "error: Coder has replied to page comments 60 times in the last hour; wait before replying again" };
     const r = await commentChange(bucket, owner, page.id, coderBy(uid), { op: "reply", thread: t.id, text: body.text }, { now, title: page.title });

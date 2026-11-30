@@ -46,7 +46,7 @@ const kit = (envApi, extra = {}) => { const ev = [], said = []; return { ev, sai
 test("R2-1 page_data is one of Coder's tools (not from GitHub), with ArtifactData's seven actions, and its size is listed", () => {
   assert.ok(CODER_TOOLS.some((t) => t.function.name === ARTIFACT_DATA));
   assert.ok(!GITHUB_TOOLS.some((t) => t.function.name === ARTIFACT_DATA));
-  assert.deepEqual(DATA_ACTIONS, ["get", "list", "query", "set", "update", "delete", "batch"]);
+  assert.deepEqual(DATA_ACTIONS, ["get", "list", "query", "set", "update", "delete", "str_replace", "batch"]);
   assert.deepEqual(ARTIFACT_DATA_TOOL.function.parameters.properties.action.enum, [...DATA_ACTIONS]);
   assert.ok(TOOL_SIZES.ArtifactData && TOOL_SIZES.ArtifactData.instructions === ARTIFACT_DATA_TOOL.function.description.length);
   assert.doesNotMatch(ARTIFACT_DATA_TOOL.function.description, /Claude|Anthropic/);

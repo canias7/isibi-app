@@ -103,6 +103,6 @@ export async function sendToCoder(bucket, owner, page, link, threadId, sender, c
 }
 
 /** Threads as Coder is told them. */
-export const threadsText = (threads) => JSON.stringify(threads.map((t) => ({ thread: t.id, anchor: t.anchor, by: t.by.name + (t.by.coder ? " (Coder)" : ""), at: new Date(t.at).toISOString(), text: t.text, resolved: !!t.resolved, replies: t.replies.map((r) => ({ by: r.by.name + (r.by.coder ? " (Coder)" : ""), at: new Date(r.at).toISOString(), text: r.text })) })), null, 2);
+export const threadsText = (threads) => JSON.stringify(threads.map((t) => ({ thread: t.id, anchor: t.anchor, by: t.by.name + (t.by.coder ? " (Coder)" : ""), at: new Date(t.at).toISOString(), text: t.text, resolved: !!t.resolved, sentToCoder: !!t.sent, replies: t.replies.map((r) => ({ by: r.by.name + (r.by.coder ? " (Coder)" : ""), at: new Date(r.at).toISOString(), text: r.text })) })), null, 2);
 export const coderBy = (uid) => ({ uid, name: "Coder", coder: true });
 export { nameOf };

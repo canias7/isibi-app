@@ -12,7 +12,7 @@
  * for anyone while it is marked public.
  */
 import { artifactFilesOp, nextManifest, saveVersion, dropFiles, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
-import { roleOf, roleAtLeast, sharedRows, watchPage, noticeWatchers, dropShare, nameOf } from "./coder-artifact-share.mjs";
+import { readShare, roleOf, roleAtLeast, sharedRows, watchPage, noticeWatchers, dropShare, nameOf } from "./coder-artifact-share.mjs";
 import { dropComments, readThreads } from "./coder-artifact-comments.mjs";
 // (Open comment threads, for the page card and the /pages list: pages round 2.)
 const openComments = async (bucket, uid, id) => (await readThreads(bucket, uid, id).catch(() => [])).filter((t) => !t.resolved).length;
@@ -245,7 +245,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (op === "db") {
     if (!found) return { error: "error: no artifact has the url " + id.slice(0, 20) + " (action list gives the owner's artifacts)" };
     if (!(found.capabilities && found.capabilities.db)) return { error: "error: the artifact “" + found.title + "” has no database: publish it with capabilities { db: {} } first" };
-    const r = await dbChange(bucket, uid, id, { op: body.dbOp, collection: body.collection, doc: body.doc, data: body.data, query: body.query, writes: body.writes });
+    const r = await dbChange(bucket, uid, id, { op: body.dbOp, collection: body.collection, doc: body.doc, data: body.data, query: body.query, writes: body.writes, field: body.field, old_str: body.old_str, new_str: body.new_str, replace_all: body.replace_all });
     return r.ok ? { ...r, text: JSON.stringify(r.docs ? { docs: r.docs } : r.doc !== undefined ? { doc: r.doc } : r.written ? { ok: true, written: r.written } : { ok: true }) } : { error: "error: " + r.error };
   }
   if (op === "get" || op === "read" || op === "delete") {
@@ -350,7 +350,9 @@ async function pagesWithLinks(env, bucket, uid) {
   const pinned = new Set(all.filter((p) => p.pinned === true).map((p) => p.id));
   const types = new Map(all.filter((p) => p.type).map((p) => [p.id, p.type]));
   const comments = new Map(await Promise.all(all.map(async (p) => [p.id, await openComments(bucket, uid, p.id)])));
-  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, comments: comments.get(p.id) || 0, ...(pinned.has(p.id) ? { pinned: true } : {}), ...(types.get(p.id) ? { type: types.get(p.id) } : {}), ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
+  // (Round 3, 2026-11-30: who each page is shared with, so the card's "Shared" label shows; it read p.sharedWith, never sent.)
+  const people = new Map(await Promise.all(all.map(async (p) => [p.id, (await readShare(bucket, uid, p.id).catch(() => [])).map((x) => ({ name: x.name || nameOf(x.email), role: x.role }))])));
+  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, comments: comments.get(p.id) || 0, ...((people.get(p.id) || []).length ? { sharedWith: people.get(p.id) } : {}), ...(pinned.has(p.id) ? { pinned: true } : {}), ...(types.get(p.id) ? { type: types.get(p.id) } : {}), ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
 }
 export async function artifactPages(request, env, bucket, uid) {
   // (And the pages other people shared with this account, group B 2026-11-30.)
