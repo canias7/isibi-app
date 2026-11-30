@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Comparison sheets: worktree rows updated
+
+The comparison sheet (docs/claude-code-vs-coder.xlsx) still said "Coder has no worktrees" on rows Coder now does. Each row was checked against the code (coder/container/coder-worktree.mjs, enter_worktree/exit_worktree in coder-agent.mjs, server.mjs) and 19 rows changed, each in its own tab and in "Everything" (38 rows in all):
+- **15 now "In both":** worktree.baseRef, worktree.sparsePaths, worktree.symlinkDirectories (and its paths/default row), .worktreeinclude, asking Coder to work in a worktree, exit with another branch checked out, exit when the state can't be checked, the four isolation checks and the two rows about what they stop and don't, helper worktree locks, the sweep releasing stale locks, old worktrees removed after cleanupPeriodDays, and the write block removing the worktree tools.
+- **4 now "Different":** the "worktree" setting (no bgIsolation or location), how sparsePaths behaves (not checked for every helper), the exit Keep/Remove prompt (no resume command printed), and what the sweep keeps (no filter-driver or --worktree-session cases).
+- Left as they were: desktop, VS Code, SSH, --worktree/--tmux, resume, status line script, background-session and Agent SDK rows, and the exact Claude Code error texts, because Coder doesn't have those. The tools sheet and the .md had no stale worktree rows. The Summary tab's counts were not recounted.
+- Not tried live: this only changes the sheet.
+
 ## 2026-12-01: Browser recheck 2
 
 Checked Coder's browser again against Claude Code's Chrome page and the whole changelog. Three small things fixed (nothing changes on the page):
