@@ -3094,6 +3094,57 @@
   // agent counts", an agent's status and "each agent's token usage", log() "a message above the phases", "x: Stop the selected
   // agent"): one block a run, folded open while it runs; its name and description, the log lines, a group per phase with its
   // agents (label, status, model, tokens, time; Skip on a running one), the agents reused from cache on a resume, and the result.
+  // ── HELPERS AND WORKFLOWS IN THE CHAT, ONE LINE EACH (2026-11-30; the owner's pick, docs/screens/helper-opt-A.png) ──
+  // "◇ Helper  <what it does>  · N tool uses · time", then ✓, failed or running, and "View transcript", which opens the
+  // background tasks' panel on its prompt and tool calls. From each agent call's newest "agent" event.
+  function helperLines(evs) {
+    const out = {};
+    for (const e of evs || []) if (e && e.type === 'agent' && e.id) out[e.id] = { ...(out[e.id] || {}), ...e };
+    return out;
+  }
+  // (A background helper left running when Coder's turn ended is on the machine's list: its row there says how it is now.)
+  const helperRow = (h) => (h && h.agentId ? [...bgList(), ...bgFinishedList()].find((b) => b && b.agentId === h.agentId && b.helper === 'agent') : null);
+  const hlTime = (ms) => { const s = Math.max(0, Math.round((Number(ms) || 0) / 1000)); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; };
+  function helperState(h) {
+    const row = helperRow(h);
+    if (row) return row.ended ? (row.ended === 'stopped' ? 'stopped' : 'failed') : 'running';
+    if (h.status === 'running' && !S.running) return 'ended';
+    return h.status;
+  }
+  function hlLineHTML(kind, desc, counts, st, ms, tr, tip) {
+    const mark = st === 'done' ? '<span class="cd-hl-ok" aria-label="done">✓</span>' : st === 'running' ? '<span class="cd-hl-st">· running' + (Number(ms) > 0 ? ' <span data-hl-at="' + Number(ms) + '">' + hlTime(Date.now() - Number(ms)) + '</span>' : '') + '</span>' : '<span class="cd-hl-st' + (st === 'failed' ? ' is-bad' : '') + '">' + esc(st) + '</span>';
+    return '<div class="cd-hl"' + (tip ? ' title="' + esc(tip) + '"' : '') + '><span class="cd-hl-i" aria-hidden="true">&#9671;</span><span class="cd-hl-k">' + kind + '</span><span class="cd-hl-d">' + esc(desc) + '</span><span class="cd-hl-m">' + (counts ? ' · ' + counts : '') + (st !== 'running' && ms ? ' · ' + hlTime(ms) : '') + '</span>' + mark +
+      '<button type="button" class="cd-bgp-link cd-hl-v" data-bg-tr="' + esc(tr) + '">View transcript</button></div>';
+  }
+  function helperLineHTML(h) {
+    const st = helperState(h), row = helperRow(h);
+    const n = Number(h.toolUses) || 0;
+    return hlLineHTML('Helper', h.description || h.name || 'Helper', n + ' tool use' + (n === 1 ? '' : 's'), st, st === 'running' ? Number(h.startedAt) || 0 : Number(h.ms) || 0, row ? row.id : 'ev:' + h.id, h.model ? h.model + (h.effort ? ' · ' + h.effort : '') : '');
+  }
+  function wfLineHTML(v) {
+    if (!v) return '';
+    const agents = Array.isArray(v.agents) ? v.agents : [];
+    // (A run still going is in the panel's count too, as "running", until its last view says how it ended.)
+    const st = v.status === 'running' ? 'running' : v.status === 'done' ? 'done' : String(v.status || 'failed');
+    const starts = agents.map((a) => Number(a.at) || 0).filter(Boolean);
+    const ms = st === 'running' ? Number(v.at) || (starts.length ? Math.min(...starts) : 0) : agents.reduce((n, a) => Math.max(n, Number(a.ms) || 0), 0);
+    return hlLineHTML('Workflow', v.name || v.description || v.runId || 'Workflow', agents.length + ' agent' + (agents.length === 1 ? '' : 's'), st, ms, 'wv:' + String(v.runId || ''), '');
+  }
+  // (The panel's transcript for a line's helper or workflow, from the chat itself: its prompt and its tool calls.)
+  function localTranscript(want) {
+    if (want.startsWith('wv:')) {
+      const v = wfLatest().view.get(want.slice(3));
+      if (!v) return null;
+      const steps = (Array.isArray(v.agents) ? v.agents : []).map((a) => ({ tool: 'agent', arg: String(a.label || '') + (a.status ? ' (' + a.status + ')' : '') }));
+      return { helper: 'workflow', prompt: String(v.description || v.name || ''), steps, count: steps.length };
+    }
+    const id = want.slice(3), h = helperLines(S.events)[id];
+    if (!h) return null;
+    const live = S.events.filter((x) => x && x.type === 'bash' && x.parent === id).map((x) => ({ tool: String(x.tool || 'bash'), arg: String(x.command || '').replace(/^\u201c[^\u201d]*\u201d \u00b7 /, '').split('\n')[0].slice(0, 300) }));
+    const steps = Array.isArray(h.steps) ? h.steps : live;
+    return { helper: 'agent', prompt: String(h.prompt || ''), steps, count: steps.length };
+  }
+  setInterval(() => { if (!S.root) return; S.root.querySelectorAll('[data-hl-at]').forEach((n) => { const at = Number(n.dataset.hlAt); if (at) n.textContent = hlTime(Date.now() - at); }); }, 1000);
   function wfLatest() {
     const first = new Map(), view = new Map();
     S.events.forEach((x, i) => { if (x && x.type === 'note' && x.wfView && typeof x.wfView === 'object') { const id = String(x.wfView.runId || ''); if (!first.has(id)) first.set(id, i); view.set(id, x.wfView); } });
@@ -3623,10 +3674,15 @@
     // (A step shown again with a changed command, after a PermissionRequest hook changed it: its last showing only.)
     const lastStep = {};
     S.events.forEach((e, i) => { if (e.type === 'bash' && e.id) lastStep[e.id] = i; });
+    // A HELPER'S LINE (2026-11-30, the owner: "can we do it like the background tasks?"): one plain line where its agent call
+    // was, its steps kept off the chat (they are in its transcript).
+    const hlines = helperLines(S.events);
     S.events.forEach((e, i) => {
       if (i < from) return;
       if (e.type === 'bash') {
         if (e.id && lastStep[e.id] !== i) return;
+        if (!GLOOPY && e.parent && hlines[e.parent]) return;
+        if (!GLOOPY && hlines[e.id]) { flush(); out.push(helperLineHTML(hlines[e.id])); return; }
         // THE SETUP SCRIPT IS NOT A STEP IN THE CHAT (owner, 2026-11-16, like Claude Code): the start-up line says it ran; it
         // shows here only if it failed.
         if (e.tool === 'setup' && !GLOOPY && !(results[e.id] && Number(results[e.id].code) !== 0)) return;
@@ -3640,7 +3696,7 @@
         group.push([e, i]);
         return;
       }
-      if (e.type === 'result') return;
+      if (e.type === 'result' || e.type === 'agent') return;
       if (e.type === 'todo' && !GLOOPY) { if (!S.events.slice(i + 1).some((x) => x.type === 'todo')) plan = todoHTML(e); if (!group.length) flush(); return; }
       // A line of Gloopy's said soon after another: the status line only (SAY_EVERY_MS), not the chat.
       if (e.type === 'text' && e.quiet === true) return;
@@ -3648,7 +3704,7 @@
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user') out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '" title="Download">' + ICON.doc + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(sizeWords(Number(f.size) || 0)) + '</small></button>').join('') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
-      else if (e.type === 'permission') out.push(permHTML(e));
+      else if (e.type === 'permission') out.push(permFrom(e, permHTML(e)));
       else if (e.type === 'github') out.push('<div class="cd-gh">' + ICON.gh + '<span>' + prose(e.text).replace(/^<p>|<\/p>$/g, '') + '</span></div>');
       else if (e.type === 'error') out.push('<div class="cd-err">' + esc(noColor(e.text)) + '</div>');
       // (Claude Code's plugin and skill cards, and its role picker: coder-plugins.js, 2026-11-23.)
@@ -3987,7 +4043,7 @@
       else if (e.type === 'note' && e.ctxUsage && typeof e.ctxUsage === 'object') out.push(contextHTML(e.ctxUsage));
       else if (e.type === 'note' && e.cronView && typeof e.cronView === 'object') out.push(cronViewHTML(e.cronView, i));
       // (A workflow run: one block, drawn where its first note is, from its newest one: wfHTML.)
-      else if (e.type === 'note' && e.wfView && typeof e.wfView === 'object') { const w = wfLatest(); const id = String(e.wfView.runId || ''); if (w.first.get(id) === i) out.push(wfHTML(w.view.get(id))); }
+      else if (e.type === 'note' && e.wfView && typeof e.wfView === 'object') { const w = wfLatest(); const id = String(e.wfView.runId || ''); if (w.first.get(id) === i) out.push(wfLineHTML(w.view.get(id))); }
       else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(noColor(e.text)) + '</div>');
       else if (e.type === 'expired') return;
       // CODER'S START-UP, DONE (2026-11-16): one quiet "Initialized session ›" line; › shows its steps and their times.
@@ -5627,7 +5683,7 @@
   function bgCardHTML(b) {
     return '<div class="cd-bgp-card"><span class="cd-bgp-icon" aria-hidden="true">' + (bgIsHelper(b) ? '&#9671;' : '&gt;_') + '</span><div class="cd-bgp-main">' +
       '<div class="cd-bgp-name" title="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + '</div>' +
-      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + bgType(b) + '</span><span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
+      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + bgType(b) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(b.model + (b.effort ? ' · ' + b.effort : '')) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
       (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running</div>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
       (b.ended ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.id)) + '" aria-label="Stop ' + esc(b.desc || b.id) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
@@ -5640,7 +5696,7 @@
   function bgTrHTML() {
     const o = S.bgTr;
     const row = bgList().find((b) => b.id === S.bgPanel.tr);
-    const title = (o && o.helper === 'workflow') || (row && row.helper === 'workflow') ? 'Workflow' : 'Helper';
+    const title = (o && o.helper === 'workflow') || (row && row.helper === 'workflow') || String(S.bgPanel.tr || '').startsWith('wv:') ? 'Workflow' : 'Helper';
     let body;
     if (!o || !o.loaded) body = '<div class="cd-bgp-note">Loading…</div>';
     else if (o.error) body = '<div class="cd-bgp-note">' + esc(o.error) + '</div>';
@@ -5681,6 +5737,7 @@
     stopBgTr();
     const want = S.bgPanel && S.bgPanel.tr, id = S.project && S.project.id;
     if (!want || !id) return;
+    if (/^(ev|wv):/.test(want)) { const loc = localTranscript(want); const o = S.bgTr && S.bgTr.id === want ? S.bgTr : (S.bgTr = { id: want, more: false }); if (loc) { Object.assign(o, loc, { error: '' }); } else o.error = 'Its transcript is not in this chat.'; o.loaded = true; draw(); if (S.running) S.bgTrTimer = setTimeout(bgTrTick, BG_OUT_POLL_MS); return; }
     const r = await call('/projects/' + encodeURIComponent(id) + '/background?output=' + encodeURIComponent(want));
     if (!S.bgPanel || S.bgPanel.tr !== want || !S.project || S.project.id !== id) return;
     const o = S.bgTr && S.bgTr.id === want ? S.bgTr : (S.bgTr = { id: want, more: false });
@@ -6057,6 +6114,12 @@
       '<div class="cd-perm-opts cd-pl-opts">' + opts.map(pill).join('') + '</div>' +
       (S.permErr && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') +
       '<div class="cd-ask-wait cd-pl-wait">Waiting for your approval</div></div></div>';
+  }
+  // (A card a helper raised says so, in small grey words: "From helper <name>". 2026-11-30.)
+  function permFrom(e, h) {
+    if (!e || !e.agent || GLOOPY) return h;
+    const at = h.indexOf('>') + 1;
+    return h.slice(0, at) + '<div class="cd-perm-from">From helper ' + esc(e.agent) + '</div>' + h.slice(at);
   }
   function permHTML(e) {
     const ans = S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid);

@@ -877,7 +877,7 @@ export const helpersRunning = (project = null) => [...HELPERS.values()].filter((
 /** The chat's list rows: those running, and those that failed or were stopped, for HELPER_KEEP_MS after. */
 export function helpersOf(project, now = Date.now()) {
   for (const [k, r] of HELPERS) if (r.end && r.told && (r.end.status === "completed" || now - r.end.at >= HELPER_KEEP_MS)) HELPERS.delete(k);
-  return [...HELPERS.values()].filter((r) => r.project === project && (!r.end || (r.end.status !== "completed" && now - r.end.at < HELPER_KEEP_MS))).map((r) => ({ id: r.key, desc: r.desc, command: "", at: r.at, deadline: 0, helper: r.kind, ...(r.end ? { ended: r.end.status === "killed" ? "stopped" : "failed" } : {}) }));
+  return [...HELPERS.values()].filter((r) => r.project === project && (!r.end || (r.end.status !== "completed" && now - r.end.at < HELPER_KEEP_MS))).map((r) => ({ id: r.key, desc: r.desc, command: "", at: r.at, deadline: 0, helper: r.kind, ...(r.id ? { agentId: r.id } : {}), ...(r.b && r.b.entry && r.b.entry.model ? { model: String(r.b.entry.model).slice(0, 60) } : {}), ...(r.b && r.b.entry && r.b.entry.effort ? { effort: String(r.b.entry.effort).slice(0, 20) } : {}), ...(r.end ? { ended: r.end.status === "killed" ? "stopped" : "failed" } : {}) }));
 }
 /** Those that ended and Coder was not told of yet (rows shaped for wakeIdle's look). */
 export const helperNewsOf = (project) => [...HELPERS.values()].filter((r) => r.project === project && r.end && !r.told).map((r) => ({ id: r.key, end: r.end }));
@@ -892,6 +892,9 @@ export function stopHelper(project, key) {
   const r = HELPERS.get(String(key || ""));
   if (!r || r.project !== project || r.end) return false;
   r.b.entry.stopReq = true;
+  // (Claude Code: "A subagent you stopped yourself ... doesn't auto-resume. If Claude sends it a message, the message is
+  // refused and Claude is told the agent was cancelled." coder-agents.mjs send_message. 2026-11-30.)
+  r.b.entry.ownerStopped = true;
   if (r.b.entry.record) r.b.entry.record.stopReq = true;
   return true;
 }

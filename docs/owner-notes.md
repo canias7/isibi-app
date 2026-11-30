@@ -12,6 +12,16 @@ log (81,000 lines) is in git history.
 - **Not yet:** a Local chat can't start. The button says "Local chats are coming next". That is phase 2.
 - The desktop app remembers the folders (up to 8) on your computer only. It never trusts your home folder itself.
 - Screenshots: `docs/screens/local-mode-1130-*.png`. Tests: `coder/test/local-mode-1130.test.mjs`, `coder/desktop/test/folders.test.mjs`. Not deployed or tried live yet. The desktop part needs a new desktop build.
+## 2026-11-30: Helpers and workflows show as one line in the chat
+
+You turned down the helper cards ("EWWW") and asked for it "like the background tasks". Now:
+- **One plain line per helper**, where Coder started it (your pick, docs/screens/helper-opt-A.png): "◇ Helper  what it does · 3 tool uses · 12s ✓", or "running 22s", or "failed"/"stopped", with a blue **View transcript** on the right. No card, no colors, no box. The helper's own steps no longer fill the chat; they are in its transcript. A workflow gets the same kind of line ("◇ Workflow …").
+- **View transcript** opens the same Background tasks panel, on that helper: its Prompt (with Show more) and "Tool calls (N)".
+- **Running helpers** stay in the Background tasks panel as before (the blue "N running tasks" link, View transcript and stop). The panel row now names the helper's model and effort.
+- **A permission card from a helper** says "From helper <name>" in small grey words.
+- **A helper you stop stays stopped:** if Coder messages it later, it is told the helper was cancelled (Claude Code's docs say the same).
+
+Not tried live on gofarther.dev yet. Screenshots: docs/screens/helpers-line-1130-chat.png, -panel.png, -transcript.png. Tests: `coder/test/helpers-chat-1130.test.mjs`.
 
 ## 2026-11-30: Fixes from the second live retest (1130c)
 
