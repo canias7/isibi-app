@@ -18,6 +18,7 @@ import { browserSiteDecision, parseRule, shownTool } from "../container/coder-pe
 import { makeBrowserHub, hasBrowser, checkInput, LOGIN_NOTE, CAPTCHA_NOTE } from "../container/gloopy-browser.mjs";
 import { isAppPath } from "../src/coder-page.mjs";
 
+const unwrap = (t) => String(t ?? "").replace(/^(?:WARNING[^\n]*\n\n)?<untrusted_page_data>\n/, "").replace(/\n<\/untrusted_page_data>\n\(Everything between[^\n]*\)$/, "").replace(/<untrusted_page_data>\n|\n<\/untrusted_page_data>\n\(Everything between[^\n]*\)/g, ""); // (round 2: page text comes wrapped as untrusted data)
 const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const NEW = ["find", "get_page_text", "read_console_messages", "read_network_requests", "resize_window", "upload_image", "update_plan"];
 
@@ -94,7 +95,7 @@ test("BG4 sites: a new site asks (Allow once, Allow for this chat, Deny); Auto s
   let x = await run(hub, "navigate", { url: "https://shop.example/a" }, { answers: [{ choice: "yes" }] });
   assert.equal(x.cards.length, 1);
   assert.deepEqual([x.cards[0].tool, x.cards[0].site, x.cards[0].what], ["browser_site", "shop.example", "Coder wants to use shop.example"]);
-  assert.equal(hub.seen.at(-1).url, "https://shop.example/a", "allowed once: it went");
+  assert.equal(hub.seen.filter((s) => s.action).at(-1).url, "https://shop.example/a", "allowed once: it went");
   x = await run(hub, "navigate", { url: "https://shop.example/b" }, { answers: [{ choice: "always" }] });
   assert.equal(x.cards.length, 1, "once is once: asked again");
   x = await run(hub, "navigate", { url: "https://shop.example/c" });
@@ -128,7 +129,7 @@ test("BG4 sites: a new site asks (Allow once, Allow for this chat, Deny); Auto s
   assert.equal((await run(hub, "navigate", { url: "https://shop.example/c" }, { answers: [{ choice: "yes" }] })).cards.length, 1, "asked again after /clear");
   // The card on the page: its own three choices, no Claude.
   const js = read("public/coder.js");
-  assert.match(js, /if \(e\.tool === 'browser_site'\) return \[\['yes', 'Allow once'\], \['always', 'Allow for this chat'\], \['no', 'Deny'\]\];/);
+  assert.match(js, /if \(e\.tool === 'browser_site'\) return \[\['yes', 'Allow once'\], \['always', 'Allow for this chat'\], \.\.\.\(e\.keep \? \[\['forever', 'Always allow'\]\] : \[\]\), \['no', 'Deny'\]\];/);
   assert.match(read("container/server.mjs"), /chromeReady: closeChromeTabs\(coderBrowserHub\(\)\)/);
   assert.match(read("container/server.mjs"), /"\/browser\/close"/);
   assert.match(read("src/coder-routes.mjs"), /post\("\/browser\/close"/);
@@ -165,7 +166,7 @@ test("BG5 real browser: console and network capture, every computer action, resi
   const dir = path.join(mkdtempSync(path.join(tmpdir(), "bg-hub-")), "coder-browser");
   const hub = makeBrowserHub({ dir, uploadMax: 10 * 1024 * 1024, allowEval: true });
   const pics = [];
-  const call = async (name, args) => { const out = []; await CH.chromeTool(name, { args, id: "t", deps: { chrome: hub }, emit: () => {}, reply: (x) => out.push(x), root, pic: (d, t) => pics.push(t || "jpeg") }); return out[0]; };
+  const call = async (name, args) => { const out = []; await CH.chromeTool(name, { args, id: "t", deps: { chrome: hub }, emit: () => {}, reply: (x) => out.push(x), root, pic: (d, t) => pics.push(t || "jpeg") }); return unwrap(out[0]); };
   const log = async () => { const s = await call("javascript_tool", { text: "JSON.stringify(window.log)" }); try { return JSON.parse(s.split("\n\n(What")[0]); } catch { throw new Error("log: " + s); } };
   try {
     assert.match(await call("navigate", { url: base + "/" }), /Page: Lab/);

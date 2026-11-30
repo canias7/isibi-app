@@ -109,18 +109,37 @@ export function drawLabel(img, text, scale = 2) {
     }
   }
 }
+/** A drag's path (Claude in Chrome's gif_creator showDragPaths): a red line from where it started, a ring where it ended. */
+export function drawDrag(img, x0, y0, x1, y1) {
+  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+  for (let i = 0; i <= n; i++) {
+    const x = Math.round(x0 + ((x1 - x0) * i) / n), y = Math.round(y0 + ((y1 - y0) * i) / n);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) put(img, x + dx, y + dy, MARK.red);
+  }
+  box(img, Math.round(x0) - 3, Math.round(y0) - 3, 7, 7, MARK.white); box(img, Math.round(x0) - 2, Math.round(y0) - 2, 5, 5, MARK.red);
+  drawClick(img, x1, y1, 8);
+}
+/** quality (Claude in Chrome's gif_creator: 1 to 30, lower is better) -> how many colours each frame keeps; none given: all 256. */
+export function qualityColours(q) {
+  if (q === undefined || q === null || q === "") return 256;
+  const n = Number(q);
+  if (!Number.isFinite(n)) return 256;
+  const v = Math.max(1, Math.min(30, Math.round(n)));
+  return Math.max(16, 256 - Math.round(((v - 1) * 240) / 29));
+}
 /** How far through the recording this frame is: a blue bar along the top. */
 export function drawProgress(img, frac) { box(img, 0, 0, Math.max(1, Math.round(img.width * Math.max(0, Math.min(1, frac)))), 4, MARK.blue); }
 
 // ── COLOURS (the 252 most used, at 5 bits a channel, and the marks' four) ────────────────────────────────────────────────
-export function quantize(img) {
+export function quantize(img, colours = 256) {
+  const keep = Math.max(16, Math.min(256, Math.round(Number(colours) || 256))) - 4;
   const n = img.width * img.height, rgb = img.rgb, hist = new Uint32Array(32768);
   for (let i = 0; i < n; i++) hist[((rgb[i * 3] >> 3) << 10) | ((rgb[i * 3 + 1] >> 3) << 5) | (rgb[i * 3 + 2] >> 3)]++;
   const used = [];
   for (let k = 0; k < 32768; k++) if (hist[k]) used.push(k);
   used.sort((a, b) => hist[b] - hist[a]);
   const pal = [MARK.red, MARK.white, MARK.dark, MARK.blue].map((c) => c.slice());
-  for (const k of used.slice(0, 252)) pal.push([((k >> 10) & 31) * 8 + 4, ((k >> 5) & 31) * 8 + 4, (k & 31) * 8 + 4]);
+  for (const k of used.slice(0, keep)) pal.push([((k >> 10) & 31) * 8 + 4, ((k >> 5) & 31) * 8 + 4, (k & 31) * 8 + 4]);
   while (pal.length < 256) pal.push([0, 0, 0]);
   const map = new Int16Array(32768).fill(-1), idx = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
@@ -174,7 +193,7 @@ export function encodeGif(frames) {
   const lsd = Buffer.alloc(7); lsd.writeUInt16LE(width, 0); lsd.writeUInt16LE(height, 2); lsd[4] = 0; parts.push(lsd);
   parts.push(Buffer.from([0x21, 0xff, 0x0b, ...Buffer.from("NETSCAPE2.0", "latin1"), 0x03, 0x01, 0x00, 0x00, 0x00]));
   for (const f of frames) {
-    const { palette, indices } = quantize(f);
+    const { palette, indices } = quantize(f, f.colours);
     const d = Math.round(Math.max(GIF_DELAY_MIN, Math.min(65535 * 10, Number(f.delayMs) || GIF_DELAY_MIN)) / 10);
     parts.push(Buffer.from([0x21, 0xf9, 0x04, 0x04, d & 255, d >> 8, 0x00, 0x00]));
     const id = Buffer.alloc(10); id[0] = 0x2c; id.writeUInt16LE(f.width, 5); id.writeUInt16LE(f.height, 7); id[9] = 0x87; parts.push(id);
@@ -212,7 +231,8 @@ export function addFrame(rec, f) {
 }
 
 /**
- * The GIF of a recording's frames. opts: { showClickIndicators, showActionLabels, showProgressBar (all on unless false),
+ * The GIF of a recording's frames. opts: { showClickIndicators, showDragPaths, showActionLabels, showProgressBar (all on
+ * unless false), quality (1 to 30, lower is better: fewer colours, a smaller file),
  * maxWidth, maxHeight, maxBytes }. → { gif, frames, width, height, dropped } (dropped: frames left out to fit maxBytes).
  */
 export function buildGif(frames, opts = {}) {
@@ -229,9 +249,11 @@ export function buildGif(frames, opts = {}) {
       if (img === src) img.rgb = Uint8Array.from(src.rgb);
       const k = w / src.width;
       if (opts.showClickIndicators !== false && f.click && Number.isFinite(f.click.x) && Number.isFinite(f.click.y)) drawClick(img, f.click.x * k, f.click.y * (h / src.height));
+      if (opts.showDragPaths !== false && f.drag && [f.drag.x0, f.drag.y0, f.drag.x, f.drag.y].every(Number.isFinite)) drawDrag(img, f.drag.x0 * k, f.drag.y0 * (h / src.height), f.drag.x * k, f.drag.y * (h / src.height));
       if (opts.showActionLabels !== false && f.label) drawLabel(img, f.label, w >= 480 ? 2 : 1);
       if (opts.showProgressBar !== false && list.length > 1) drawProgress(img, (i + 1) / list.length);
       const nx = list[i + 1];
+      img.colours = qualityColours(opts.quality);
       img.delayMs = nx ? Math.max(GIF_DELAY_MIN, Math.min(GIF_DELAY_MAX, nx.at - f.at)) : GIF_DELAY_LAST;
       return img;
     });

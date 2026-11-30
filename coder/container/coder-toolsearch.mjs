@@ -467,7 +467,7 @@ export function mcpParts(name) {
   return i < 0 ? { server: s, tool: "" } : { server: s.slice(0, i), tool: s.slice(i + 2) };
 }
 /** Whether a tool of the chat's is deferred: one of DEFERRED_TOOLS, or a connector's not marked to load upfront. */
-export const isDeferred = (name, upfront = new Set()) => DEFERRED_TOOLS.includes(name) || (isMcpName(name) && !upfront.has(name));
+export const isDeferred = (name, upfront = new Set()) => (DEFERRED_TOOLS.includes(name) && !upfront.has(name)) || (isMcpName(name) && !upfront.has(name));
 /**
  * The tools the request sends: the chat's tools less the deferred ones not loaded (its request builder: "if(!vs.has(
  * _s.name))return!0; … return eo.has(_s.name)"): the upfront ones in the chat's order, then the loaded ones in the order

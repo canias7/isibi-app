@@ -978,7 +978,8 @@ export async function serve(dir) {
       if (!L.gif || !L.gif.on) return gifSays(L);
       await gifWait(L);
       const c = x.click && Number.isFinite(Number(x.click.x)) && Number.isFinite(Number(x.click.y)) ? { x: Number(x.click.x), y: Number(x.click.y) } : null;
-      await gifTake(L, { action: true, label: String(x.label || "").slice(0, 200), ...(c ? { click: c } : {}) });
+      const dg = x.drag && ["x0", "y0", "x", "y"].every((k) => Number.isFinite(Number(x.drag[k]))) ? { x0: Number(x.drag.x0), y0: Number(x.drag.y0), x: Number(x.drag.x), y: Number(x.drag.y) } : null;
+      await gifTake(L, { action: true, label: String(x.label || "").slice(0, 200), ...(c ? { click: c } : {}), ...(dg ? { drag: dg } : {}) });
       return gifSays(L);
     }
     if (op === "gifStop") {
@@ -1012,6 +1013,33 @@ export async function serve(dir) {
       return ccLog(logOf(p).net, x, (r) => !re || re.test(r.url));
     }
     if (op === "text") return pageText(L);
+    // (Coder's browser safety, coder-browser-safety.mjs, 2026-11-30: what an element is, for the high-risk check, and the
+    // page's hidden text, for the prompt-injection check.)
+    if (op === "elInfo") {
+      const info = (n) => { if (!n || n === document.body || n === document.documentElement) return null; const b = n.closest("button, a, input, select, textarea, [role=button], [role=link], label") || n; const lab = b.id ? document.querySelector("label[for=\"" + CSS.escape(b.id) + "\"]") : null; return { name: String(b.getAttribute("aria-label") || b.innerText || b.value || b.getAttribute("title") || b.getAttribute("alt") || "").replace(/\s+/g, " ").trim().slice(0, 160), label: lab ? lab.innerText.trim().slice(0, 120) : "", tag: b.tagName.toLowerCase(), type: String(b.getAttribute("type") || "").toLowerCase(), autocomplete: String(b.getAttribute("autocomplete") || "").toLowerCase(), inputName: String(b.getAttribute("name") || ""), id: String(b.id || ""), placeholder: String(b.getAttribute("placeholder") || ""), href: String(b.href || ""), download: b.hasAttribute("download"), password: b instanceof HTMLInputElement && b.type === "password", form: !!(b.form || b.closest("form")) }; };
+      if (x.ref) return await target(needRef(x), L).evaluate(info, undefined, { timeout: 8000 }).catch(() => null);
+      const where = Array.isArray(x.coordinate) ? (() => { const at = pt(x.coordinate, "coordinate"); return "document.elementFromPoint(" + Number(at.x) + ", " + Number(at.y) + ")"; })() : "document.activeElement";
+      return await p.evaluate("(" + info.toString() + ")(" + where + ")").catch(() => null);
+    }
+    if (op === "hidden") {
+      return { hidden: await p.evaluate(() => {
+        const out = [];
+        const rgb = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) return null; const v = m[1].split(",").map((x) => parseFloat(x)); return v.length > 3 && v[3] === 0 ? null : v.slice(0, 3); };
+        const bgOf = (n) => { for (let e = n; e && e.nodeType === 1; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c) return c; } return [255, 255, 255]; };
+        for (const n of document.querySelectorAll("body *")) {
+          if (out.length >= 20) break;
+          if (["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "PATH"].includes(n.tagName.toUpperCase())) continue;
+          const own = [...n.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join(" ").replace(/\s+/g, " ").trim();
+          if (own.length < 12) continue;
+          const st = getComputedStyle(n), r = n.getBoundingClientRect();
+          const fg = rgb(st.color), bg = bgOf(n);
+          const same = fg && bg && Math.abs(fg[0] - bg[0]) + Math.abs(fg[1] - bg[1]) + Math.abs(fg[2] - bg[2]) < 30;
+          const hid = st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity) === 0 || parseFloat(st.fontSize) < 2 || r.width < 2 || r.height < 2 || r.right < -100 || r.bottom < -100 || n.closest("[aria-hidden=true], [hidden]") || same || /clip: rect\(0/.test(n.getAttribute("style") || "");
+          if (hid) out.push(own.slice(0, 400));
+        }
+        return out;
+      }).catch(() => []) };
+    }
     if (op === "mouse") {
       const button = x.button === "right" ? "right" : "left", clickCount = Math.max(1, Math.min(3, Number(x.clicks) || 1)), modifiers = modsOf(x.modifiers);
       const name = (clickCount === 3 ? "Triple-clicked" : clickCount === 2 ? "Double-clicked" : button === "right" ? "Right-clicked" : "Clicked") + (modifiers.length ? " with " + modifiers.join("+") : "");

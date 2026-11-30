@@ -34,6 +34,27 @@ Like Claude Code, and only in the chat (no sidebar, no list page, no settings):
 - **Helpers:** a helper started with its own worktree shows its branch and folder
   under its row.
 Tests: `coder/test/worktree-chat-1130.test.mjs`. Screens: `docs/screens/worktree-chat-1130-*.png`.
+## 2026-11-30: Coder's browser, round 3: the last two GIF options
+
+Checked Coder's browser again against Claude Code's Chrome page and Claude in Chrome's tool list. Almost everything was already there from the first two rounds. Two things were missing, both options when saving a GIF (`gif_creator` export), as in Claude in Chrome's tool list:
+- **Drag paths** (`showDragPaths`): when Coder drags something while recording, that frame shows a red line from where the drag started to where it ended. On unless turned off.
+- **Quality** (`quality`, 1 to 30, lower is better): a higher number keeps fewer colours, so the GIF file is smaller. Left out, the GIF keeps full colour as before. How many colours each number keeps is Coder's own choice (Claude Code doesn't say).
+
+Nothing changes on the page. Not built: the watermark (it is Claude's own branding), saved shortcuts and choosing between connected browsers (they belong to the Chrome extension on your own computer, which is for later). Tests: `coder/test/browser-round3-1130.test.mjs` (with a real browser: a recorded drag saved with quality 20). Not yet tried live on gofarther.dev.
+
+## 2026-11-30: Coder's browser, safety round 2
+
+Matched to the Claude in Chrome help pages (its safety page and its permissions guide) and Claude Code's Chrome docs. Nothing new in the sidebar; everything is in the chat or in the existing Settings and Tools pages.
+
+- **Web pages can't give Coder orders.** Everything Coder reads from a page (the page outline, its text, find, console, network and JavaScript results) now comes to Coder marked as the page's data, never instructions. A quick check on Coder's machine (no AI call) looks for text aimed at an AI ("ignore previous instructions", "you are now…", "note to AI agents…") and for hidden text (white on white, zero size, invisible). When it finds some, Coder is told to stop and ask you, and a yellow note shows in the chat: "Possible prompt injection on <site>…".
+- **Risky steps ask, even on a site you allowed, even in Auto:** deleting an account or other permanent deletions, granting an authorization, downloading a file, and typing into a password or bank field. The card says "High-risk step in Coder's browser" with Allow once and Deny.
+- **Steps it never takes** (the help pages say Claude in Chrome blocks these in every mode): placing an order or paying, creating an account, and typing card numbers or ID numbers. Coder is told to leave that step to you (Take over), and a yellow note says so.
+- **Blocked sites:** adult sites and known pirated-content sites are refused with a note. Your own `Browser(domain:site)` allow rule on the Tools page lets one through. Banks and other financial sites always ask first, even in Auto.
+- **"Always allow" on the site card:** saves `Browser(domain:site)` to the repository's rules, so later chats don't ask. It shows (and can be removed) on the Tools page with your other rules.
+- **Settings → "Use the browser by default":** the browser tools are ready in every chat without Coder searching for them, and new sites ask first in every mode (as Claude Code's "Enabled by default"). It uses more of the chat's context.
+- **Screenshots in the chat:** every screenshot and zoom now shows its picture under its step. "Save it to disk" also works (Coder saves the file and says where).
+- Where the brief went past the docs: gambling sites (not in the docs, left out); purchases ask (the docs block them, so they are refused); "send/post/publish" asking (not in the docs, left out).
+- Pictures: `docs/screens/browser-r2-1130-cards.png`, `docs/screens/browser-r2-1130-setting.png`. Tests: `coder/test/browser-round2-1130.test.mjs`. Not yet tried live on gofarther.dev.
 
 ## 2026-11-30: Coder's browser can record a GIF
 

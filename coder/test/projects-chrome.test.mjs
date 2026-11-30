@@ -81,7 +81,7 @@ test("browser: javascript_tool results up to 60,000 characters stay in the chat;
   const dir = mkdtempSync(path.join(tmpdir(), "ch-js-"));
   let size = 0;
   const hub = { act: async () => ({ text: "" }), running: async () => true, describe: async () => null, evaluate: async () => ({ result: "a".repeat(size) }) };
-  const run = async () => { const out = []; await CH.chromeTool("javascript_tool", { args: { action: "javascript_exec", text: "x" }, id: "t", deps: { chrome: hub }, emit: () => {}, reply: (t) => out.push(t), dir }); return out[0]; };
+  const run = async () => { const out = []; await CH.chromeTool("javascript_tool", { args: { action: "javascript_exec", text: "x" }, id: "t", deps: { chrome: hub }, emit: () => {}, reply: (t) => out.push(t), dir }); return unwrap(out[0]); };
   size = 60_000;
   assert.ok((await run()).startsWith("a".repeat(60_000)));
   size = 60_001;
@@ -99,6 +99,7 @@ test("Gloopy's browser is as it was: no new action for its AI, 5 MB uploads, no 
   assert.match(srv, /\.\.\.\(!gloopy && hasBrowser \? \{ chrome: coderBrowserHub\(\), chromeTaken: /, "Coder's hub, with the take-over checks (browser-view-1130)");
 });
 
+const unwrap = (t) => String(t ?? "").replace(/^(?:WARNING[^\n]*\n\n)?<untrusted_page_data>\n/, "").replace(/\n<\/untrusted_page_data>\n\(Everything between[^\n]*\)$/, "").replace(/<untrusted_page_data>\n|\n<\/untrusted_page_data>\n\(Everything between[^\n]*\)/g, ""); // (round 2: page text comes wrapped as untrusted data)
 const listen = async (srv) => { await new Promise((r) => srv.listen(0, "127.0.0.1", r)); return "http://127.0.0.1:" + srv.address().port; };
 
 test("browser for real (where Chromium is installed): Coder's hub runs javascript and takes a 6 MB upload; Gloopy's kind of hub refuses both", async (t) => {
@@ -114,7 +115,7 @@ test("browser for real (where Chromium is installed): Coder's hub runs javascrip
   writeFileSync(path.join(root, "six.bin"), Buffer.alloc(6 * 1024 * 1024, 1));
   const dir = path.join(mkdtempSync(path.join(tmpdir(), "ch-hub-")), "coder-browser"), gdir = path.join(mkdtempSync(path.join(tmpdir(), "ch-ghub-")), "browser");
   const hub = makeBrowserHub({ dir, uploadMax: 10 * 1024 * 1024, allowEval: true }), ghub = makeBrowserHub({ dir: gdir });
-  const call = async (name, args) => { const out = []; await CH.chromeTool(name, { args, id: "t", deps: { chrome: hub }, emit: () => {}, reply: (x) => out.push(x), root }); return out[0]; };
+  const call = async (name, args) => { const out = []; await CH.chromeTool(name, { args, id: "t", deps: { chrome: hub }, emit: () => {}, reply: (x) => out.push(x), root }); return unwrap(out[0]); };
   try {
     assert.match(await call("navigate", { url: base + "/" }), /Page: Shop/);
     assert.match(await call("javascript_tool", { text: "document.querySelector('h1').textContent + ' ' + (6 * 7)" }), /^Hello 42/);

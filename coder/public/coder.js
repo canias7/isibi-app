@@ -957,6 +957,7 @@
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetDeny"' + (prefs.denyInstead ? ' checked' : '') + '><span><b>Refuse instead of asking</b><br>Anything that would ask you is refused, and Coder carries on without it.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetSuggest"' + (prefs.suggestOff ? '' : ' checked') + '><span><b>Prompt suggestions</b><br>After Coder answers, a suggested next message shows in grey in the message box. Tab or → takes it; typing hides it.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b> (bashEditDiffEnabled)<br>In every mode, the files a command changed show under its step. Off, only in Auto and Bypass permissions.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
         '<label class="cd-set-row"><span><b>Question auto-continue</b><br>An unanswered question card goes on with what you picked after this long away.</span>' +
           '<select id="cdSetAskTo" aria-label="Question auto-continue timeout">' + [['never', 'Never (default)'], ['60s', '60 seconds'], ['5m', '5 minutes'], ['10m', '10 minutes']].map(([v, l]) => opt(v, l, (prefs.askTimeout || 'never') === v)).join('') + '</select></label>' +
         // ADVANCED, FOLDED (the owner, 2026-11-15, Settings "ewwwww"): hooks are written as code, so they
@@ -982,6 +983,7 @@
       $('cdSetDeny').onchange = (e) => save('denyInstead', e.currentTarget.checked);
       $('cdSetSuggest').onchange = (e) => save('suggestOff', !e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
+      $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
       $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
     };
     paint();
@@ -5596,7 +5598,9 @@
     // (One switch, 2026-11-28: approving the plan turns Plan off; then the Tools page decides each tool.)
     if (e.tool === 'plan') return (typeof GLOOPY !== 'undefined' && GLOOPY) ? [['auto', 'Yes, and use auto mode'], ['acceptEdits', 'Yes, auto-accept edits'], ['no', 'No, keep planning']].filter(([c]) => !(S.autoOff && c === 'auto')) : [['acceptEdits', 'Yes, approve the plan'], ['no', 'No, keep planning']];
     // (Coder's browser, a site the first time in a chat and a browser plan: Claude in Chrome's own choices. 2026-11-30.)
-    if (e.tool === 'browser_site') return [['yes', 'Allow once'], ['always', 'Allow for this chat'], ['no', 'Deny']];
+    // ("Always allow" saves Browser(domain:site) to this repository's rules, shown on the Tools page. Round 2, 2026-11-30.)
+    if (e.tool === 'browser_site') return [['yes', 'Allow once'], ['always', 'Allow for this chat'], ...(e.keep ? [['forever', 'Always allow']] : []), ['no', 'Deny']];
+    if (e.tool === 'browser_risk') return [['yes', 'Allow once'], ['no', 'Deny']];
     if (e.tool === 'browser_plan') return [['always', 'Approve plan'], ['no', 'Deny']];
     if (e.tool === 'exit_worktree' && e.keepRemove) return [['no', 'Keep'], ['yes', 'Remove']];
     const o = [['yes', 'Yes']];
@@ -5715,6 +5719,7 @@
     // (Claude Code's exit prompt, "keep or remove the worktree": what removing would lose, by name. 2026-11-30.)
     if (e.tool === 'exit_worktree' && e.keepRemove) return { icon: PL_ICON.tool, verb: 'Keep or remove the worktree', obj: e.path || '', mono: true, detail: [e.branch ? 'Branch ' + e.branch : '', why].filter(Boolean), list: wtLostHTML(e) };
     if (e.tool === 'browser_site') return { icon: PL_ICON.globe, verb: 'Coder wants to use', obj: e.site || '', detail: [e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', 'In Coder’s own browser'].filter(Boolean) };
+    if (e.tool === 'browser_risk') return { icon: PL_ICON.globe, verb: 'High-risk step in Coder\u2019s browser:', obj: e.what || '', detail: ['Asks even on an allowed site'] };
     if (e.tool === 'browser_plan') return { icon: PL_ICON.globe, verb: 'Coder’s browser plan', obj: (Array.isArray(e.sites) ? e.sites : []).join(', '), detail: (Array.isArray(e.steps) ? e.steps : []).map((s, k) => (k + 1) + '. ' + s) };
     if (/^(read|grep|glob|lsp)$/.test(e.tool || '')) return { icon: PL_ICON.file, verb: (PERM_TITLE[e.tool] || 'Read'), obj: e.path || '', mono: true, detail: [why].filter(Boolean) };
     const gh = plIsGitHub(e);
@@ -5734,7 +5739,7 @@
       (commits.length ? '<div class="cd-wt-lost"><b>Commits not on another branch</b><ul>' + commits.map((f) => '<li><code>' + esc(f) + '</code></li>').join('') + more(e.moreCommits) + '</ul></div>' : '');
   }
   // The pills' short words; the whole of Claude Code's option is each one's title.
-  const BROWSER_CARDS = ['browser_site', 'browser_plan', 'exit_worktree'];
+  const BROWSER_CARDS = ['browser_site', 'browser_plan', 'browser_risk', 'exit_worktree'];
   const PL_WORDS = { yes: 'Allow', claudeDir: 'Allow settings edits', auto: 'Switch to Auto', acceptEdits: 'Allow all edits', no: 'Deny' };
   // The answer, in one quiet line.
   function permAnswered(e, ans) {
@@ -5746,6 +5751,7 @@
     if (e.tool === 'exit_worktree' && e.keepRemove && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-no">Removed</span> · the worktree and its work' : '<span class="cd-perm-ok">Kept</span> · the worktree stays on disk' + said;
     if (c === 'yes') return '<span class="cd-perm-ok">Allowed once</span>' + said;
     if (c === 'always' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Allowed for this chat</span>';
+    if (c === 'forever' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Always allowed</span> · saved as <code>Browser(domain:' + esc(e.site || '') + ')</code> on the Tools page';
     if (c === 'always' && e.tool === 'browser_plan') return '<span class="cd-perm-ok">Plan approved</span> · its sites are allowed for this chat';
     if (c === 'always') return '<span class="cd-perm-ok">Always allowed</span> for ' + scope;
     if (c === 'acceptEdits') return '<span class="cd-perm-ok">Allowed</span> · Accept edits from now on';
