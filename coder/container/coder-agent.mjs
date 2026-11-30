@@ -39,7 +39,7 @@ import { okHost, HEADER_RE, PREFIXES, listProblem } from "./coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, neverKeyWhy } from "./coder-secrets.mjs";
 import { inputCheckFor } from "./coder-inputs.mjs";
 import { worktreeCommandCheck, protectedCheckouts } from "./coder-worktree.mjs";
-import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree, checkEndConversation, checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, exitScript, markOf, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, FEEDBACK_QUEUED, FEEDBACK_MAX, ENDED_RESULT, endConversationDenied, enterResult, exitResult, feedbackQuietText } from "./coder-worktree.mjs";
+import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree, checkEndConversation, checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, FEEDBACK_QUEUED, FEEDBACK_MAX, ENDED_RESULT, endConversationDenied, enterResult, exitResult, feedbackQuietText } from "./coder-worktree.mjs";
 // (A reply's calls side by side, in Claude Code's groups: coder-parallel.mjs. 2026-11-14.)
 import { safeCall, groupEnd, earlyRuns, RoundClosing, closedAs, interruptedNote, SKIPPED_BY_CHECK, INTERRUPTED_TOOL_USE } from "./coder-parallel.mjs";
 import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, splitPattern, checkedAt } from "./coder-search.mjs";
@@ -4776,6 +4776,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // hook replaces that default git behavior" for enter_worktree's new worktree and an agent's isolation "worktree"; the hook
   // gives the path. Each hook's raw run, the event's input on its stdin as for any hook.
   const hasHooksFor = (event) => hookList.some((h) => h && h.event === event);
+  const wtLockReason = lockReason({ chat: deps.chatId || "", job: deps.jobId || "run-" + randomUUID().slice(0, 8), host: deps.host || "", start: Number(deps.jobStart) || Date.now() });
   // THE CHAT'S WORKTREE IN ITS TOP BAR, AND THE STALE HELPER-WORKTREE SWEEP, at the job's start (2026-11-30). Claude Code's
   // status line has worktree.name, worktree.path and worktree.branch "in a worktree session" (statusline docs); its sweep
   // "removes worktrees that Claude created for subagents ... once they are older than your cleanupPeriodDays setting" and
@@ -4786,7 +4787,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     }
     try {
       const h = markOf((await deps.exec({ command: "(\n" + hereScript() + "\n)", timeoutS: 20, tool: true, here: true, desc: "Check the worktree" })).output);
-      if (h && h.kind === "HERE") { const [p0, b0] = h.rest.split("|"); emit(worktreeEvent(p0, b0)); } else emit(worktreeEvent());
+      if (h && h.kind === "HERE") { const [p0, b0, m0] = h.rest.split("|"); emit(worktreeEvent(p0, b0, m0)); } else emit(worktreeEvent());
     } catch { /* no top-bar chip this turn */ }
   }
   const rawHookRuns = async (event, extra) => {
@@ -4838,8 +4839,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       worktree: {
         // (A WorktreeCreate hook makes it instead; "When a subagent or a workflow agent finishes, Claude Code keeps the worktree
         // your WorktreeCreate hook made for it and doesn't run your WorktreeRemove hook".)
-        create: async (name) => { if (hasHooksFor("WorktreeCreate")) return worktreeByHook(name); if (typeof deps.worktree === "function") { const w = await makeWorktreeByService(deps, (cmd) => shRun("(\n" + cmd + "\n)", 120), name); if (w.error) return { error: w.error }; const m = markOf(w.r && w.r.output); if (!m || m.kind !== "OK") return { error: m && m.kind === "ERR" ? m.rest : "could not set up the worktree" }; const [path, branch] = m.rest.split("|"); return { path, branch, main: w.main }; } const r = await shRun(agentWorktreeScript(name, { cfg: worktreeSet, defaultBranch: base }), 120); const m = markOf(r && r.output); if (!m || m.kind !== "OK") return { error: m && m.kind === "ERR" ? m.rest : "git could not create the worktree" }; const [path, branch] = m.rest.split("|"); return { path, branch }; },
-        finish: async (wt) => { if (wt && wt.byHook) return { kept: true }; const m = markOf((await shRun(agentWorktreeFinishScript(wt, { service: typeof deps.worktree === "function" }), 120)).output); if (m && m.kind === "CLEAN" && typeof deps.worktree === "function") { const w = await deps.worktree({ op: "remove", main: m.rest.trim(), path: wt.path, branch: wt.branch }).catch(() => null); return { kept: !(w && w.ok) }; } return { kept: !(m && (m.kind === "REMOVED" || m.kind === "GONE")) }; },
+        // (THE LOCK, 2026-12-01: Claude Code "takes a git worktree lock on the worktree it creates for an agent, so that
+        // concurrent cleanup can't remove it during the agent's first run"; its reason names the chat, the job and the
+        // machine. Released when the helper finishes, before keep or remove.)
+        create: async (name) => { if (hasHooksFor("WorktreeCreate")) return worktreeByHook(name); if (typeof deps.worktree === "function") { const w = await makeWorktreeByService(deps, (cmd) => shRun("(\n" + cmd + "\n)", 120), name); if (w.error) return { error: w.error }; const m = markOf(w.r && w.r.output); if (!m || m.kind !== "OK") return { error: m && m.kind === "ERR" ? m.rest : "could not set up the worktree" }; const [path, branch] = m.rest.split("|"); await Promise.resolve(deps.worktree({ op: "lock", main: w.main, path, reason: wtLockReason })).catch(() => null); return { path, branch, main: w.main }; } const r = await shRun(agentWorktreeScript(name, { cfg: worktreeSet, defaultBranch: base }), 120); const m = markOf(r && r.output); if (!m || m.kind !== "OK") return { error: m && m.kind === "ERR" ? m.rest : "git could not create the worktree" }; const [path, branch] = m.rest.split("|"); await shRun("(\n" + lockScript(path, wtLockReason) + "\n)", 30).catch(() => null); return { path, branch }; },
+        finish: async (wt) => { if (wt && wt.byHook) return { kept: true }; if (wt && wt.path) { if (typeof deps.worktree === "function" && wt.main) await Promise.resolve(deps.worktree({ op: "unlock", main: wt.main, path: wt.path })).catch(() => null); else await shRun("(\n" + unlockScript(wt.path) + "\n)", 30).catch(() => null); } const m = markOf((await shRun(agentWorktreeFinishScript(wt, { service: typeof deps.worktree === "function" }), 120)).output); if (m && m.kind === "CLEAN" && typeof deps.worktree === "function") { const w = await deps.worktree({ op: "remove", main: m.rest.trim(), path: wt.path, branch: wt.branch }).catch(() => null); return { kept: !(w && w.ok) }; } return { kept: !(m && (m.kind === "REMOVED" || m.kind === "GONE")) }; },
       },
       // (SubagentStart: matched on the agent's type; its additionalContext goes to the agent. SubagentStop: a block or
       // additionalContext keeps the agent going with that as its next instruction.)
@@ -8597,11 +8601,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             m = markOf(r && r.output);
           }
           if (!m || m.kind !== "OK") { no("error: " + (m && m.kind === "ERR" ? m.rest : "could not enter the worktree")); continue; }
-          const [wt, br, , copied] = m.rest.split("|");
+          const [wt, br, wtMain, copied] = m.rest.split("|");
           const nCopied = Number(copied) || 0;
           const said = (v.args.path ? "Switched to worktree at " + wt : "Created worktree at " + wt + (br ? " on branch " + br : "") + (nCopied ? "; copied " + nCopied + " file" + (nCopied === 1 ? "" : "s") + " named in .worktreeinclude" : "")) + ". Your commands now start in the worktree. Use exit_worktree to leave it.";
           emit({ type: "result", id: c.id, code: 0, output: said, label: v.args.path ? "Entered the worktree at " + plain(wt).slice(0, 160) : "Created worktree " + plain(name).slice(0, 80) });
-          emit(worktreeEvent(wt, br));
+          emit(worktreeEvent(wt, br, wtMain));
           reply(enterResult(wt, br, said));
         } else {
           let remove = v.args.action === "remove";
@@ -8654,23 +8658,23 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             // card is Claude Code's exit prompt, "Claude prompts you to keep or remove the worktree" (worktrees docs, "Clean up
             // worktrees"): Keep or Remove, with the uncommitted files and the commits that removing would lose, by name.)
             const lost = riskListOf((await run(riskListScript(), "Check the worktree")).output);
-            const a = await askOwner({ tool: "exit_worktree", hookTool: "ExitWorktree", id: c.id, keepRemove: true, what: "Remove the worktree at " + st.top + (st.branch ? " and its branch " + st.branch : ""), why: "It has " + risk + ", which would be lost.", path: st.top, ...(st.branch ? { branch: st.branch } : {}), files: lost.files.map((x) => scrub(x).slice(0, 300)), commits: lost.commits.map((x) => scrub(x).slice(0, 300)), moreFiles: Math.max(0, st.files - lost.files.length), moreCommits: Math.max(0, st.commits - lost.commits.length) });
+            const a = await askOwner({ tool: "exit_worktree", hookTool: "ExitWorktree", id: c.id, keepRemove: true, what: "Remove the worktree at " + st.top + (st.own ? " and its branch " + st.own : ""), why: "It has " + risk + ", which would be lost.", path: st.top, ...(st.own ? { branch: st.own } : {}), files: lost.files.map((x) => scrub(x).slice(0, 300)), commits: lost.commits.map((x) => scrub(x).slice(0, 300)), moreFiles: Math.max(0, st.files - lost.files.length), moreCommits: Math.max(0, st.commits - lost.commits.length) });
             if (a.choice === "stop") return stopNow(reply);
             if (a.choice === "no" && !a.comment && !a.denied && !a.hookDenied) { remove = false; keptByOwner = true; }
             else if (a.choice !== "yes" && a.choice !== "always") { no(refusedBy(a, "removing the worktree") + " Use action \"keep\" to leave it on disk."); continue; }
           }
           const byService = typeof deps.worktree === "function";
-          const m = markOf((await run(exitScript({ top: st.top, main: st.main, branch: st.branch, remove, service: byService }), "Leave the worktree")).output);
+          const m = markOf((await run(exitScript({ top: st.top, main: st.main, branch: st.own, remove, service: byService }), "Leave the worktree")).output);
           if (!m || m.kind !== "OK") { no("error: " + (m && m.kind === "ERR" ? m.rest : "could not leave the worktree")); continue; }
           if (remove && byService) {
             let w;
-            try { w = await deps.worktree({ op: "remove", main: st.main, path: st.top, branch: st.branch }); } catch (e) { w = { ok: false, why: String((e && e.message) || e) }; }
+            try { w = await deps.worktree({ op: "remove", main: st.main, path: st.top, branch: st.own }); } catch (e) { w = { ok: false, why: String((e && e.message) || e) }; }
             if (!w || !w.ok) { no("error: git could not remove the worktree: " + String((w && w.why) || "no answer").slice(0, 200) + ". The chat's commands are back in " + st.main + "; the worktree is still at " + st.top + "."); continue; }
           }
-          const said = (keptByOwner ? "The owner chose to keep the worktree. " : "") + (remove ? "Exited and removed the worktree at " + st.top + (st.branch ? " and its branch " + st.branch : "") + (risk ? " (discarded " + risk + ")" : "") + ". Your commands now start in " + st.main + "." : "Exited the worktree. Your work is preserved at " + st.top + (st.branch ? " on branch " + st.branch : "") + ". Your commands now start in " + st.main + ".");
+          const said = (keptByOwner ? "The owner chose to keep the worktree. " : "") + (remove ? "Exited and removed the worktree at " + st.top + (st.own ? " and its branch " + st.own : "") + (risk ? " (discarded " + risk + ")" : "") + ". Your commands now start in " + st.main + "." : "Exited the worktree. Your work is preserved at " + st.top + (st.branch ? " on branch " + st.branch : "") + ". Your commands now start in " + st.main + ".");
           emit({ type: "result", id: c.id, code: 0, output: said, label: remove ? "Removed the worktree" : "Left the worktree (kept)" });
           emit(worktreeEvent());
-          reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: st.main, worktreePath: st.top, worktreeBranch: st.branch, discardedFiles: remove && risk ? Math.max(0, st.files) : 0, discardedCommits: remove && risk ? st.commits : 0, message: said }));
+          reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: st.main, worktreePath: st.top, worktreeBranch: st.branch, discardedFiles: remove && risk ? Math.max(0, st.files) : 0, discardedCommits: remove && risk ? Math.max(0, st.commits) : 0, message: said }));
         }
       } else if (c.name === "send_user_file") {
         // CLAUDE CODE'S SENDUSERFILE (batch 8, MISS-55): each file read as `dev` from inside the chat's folders (coder-tools.mjs

@@ -30,6 +30,17 @@ Checked Coder's browser once more against Claude Code's Chrome page and its chan
 - **Text where a list belongs is refused.** Claude Code's changelog: browser tools "refuse some escaped or JSON-text inputs and tell Claude how to respell them". If Grok sends a click point, a batch of steps or the like as text instead of a real list, the step is refused before the browser is touched, with the right way to write it.
 
 Still only on your own Chrome (for later): connecting the extension, /chrome, choosing a browser. Tests: `coder/test/recheck-browser-1201.test.mjs`. Not deployed or tried live yet.
+## 2026-12-01: Worktrees checked against Claude Code again
+
+Checked Coder's worktrees (enter_worktree, exit_worktree, helpers' own worktrees, the old-worktree sweep, the top-bar chip and the Keep/Remove card) against Claude Code's worktrees page, tools reference, hooks reference, settings reference, status line page and changelog. Most already matched. Fixed now:
+- **Submodules count as work.** Leaving with "remove", and the old-worktree sweep, now see uncommitted work inside a submodule, even when the repository says to ignore submodules. Claude Code checks "uncommitted work inside checked-out submodules".
+- **Commits that can't be counted are not "clean".** If git can't count a worktree's commits, Coder now asks or refuses instead of removing it. Claude Code "prompts you rather than removing".
+- **Another branch checked out in a worktree is kept.** Removing a worktree now deletes only its own branch (worktree-<name>), not a different branch Coder switched to in it. Claude Code: "Either answer keeps that other branch and its commits".
+- **Workflow agents' old worktrees are swept too** (wf-*), not only helpers' (agent-*).
+- **The chip's hover also names the folder Coder came from** (the status line's original_cwd). Nothing else on the page looks different.
+- **Helpers' worktrees are locked while they work** (you: "match Claude Code on the worktree lock"). Claude Code "takes a git worktree lock on the worktree it creates for an agent, so that concurrent cleanup can't remove it during the agent's first run". Coder now locks each helper's and workflow agent's worktree when it's made. The lock's note names the chat, the job, the machine and when the job started. The lock comes off when the helper finishes, before the worktree is kept or removed.
+- **The sweep clears locks left behind.** Claude Code's sweep "releases a lock Claude Code set for a session whose process has exited" and "never releases a lock you set yourself". Coder clears its own lock only when that job has clearly ended: no job with that id is running on the machine, and the chat is running a different job or none. Then the usual checks decide (old, clean and nothing unpushed is removed). A running job's lock, and any lock you set yourself, stay.
+- Tests: coder/test/recheck-worktrees-1201.test.mjs. Not tried live yet: it needs a deploy and a try in the browser.
 
 ## 2026-11-30: Local mode, phase 2 (a chat that runs on your computer)
 

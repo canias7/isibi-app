@@ -427,10 +427,16 @@ export function exitFactsScript() {
     "__br=$(git -C \"$__top\" symbolic-ref --short -q HEAD 2>/dev/null || true)",
     // (A status git could not give counts as unknown, never as clean: the live test of 2026-11-24 removed a worktree with an
     // uncommitted file because the count came back 0. Unknown refuses as uncommitted work does.)
-    "if __st=$(git --no-optional-locks -c safe.directory='*' -C \"$__top\" status --porcelain --untracked-files=all 2>/dev/null); then __files=$(printf '%s\\n' \"$__st\" | " + dropLinked("$__top") + " | grep -c . || true); else __files='?'; fi",
+    // (RECHECK 2026-12-01, worktrees docs "Clean up worktrees": Claude checks "changed or untracked files, uncommitted work inside
+    // checked-out submodules, and new commits", and "when Claude Code can't count the worktree's changes ... it prompts you
+    // rather than removing". So submodules always count (--ignore-submodules=none), and a commit count git can't give is '?'.)
+    "if __st=$(git --no-optional-locks -c safe.directory='*' -C \"$__top\" status --porcelain --untracked-files=all --ignore-submodules=none 2>/dev/null); then __files=$(printf '%s\\n' \"$__st\" | " + dropLinked("$__top") + " | grep -c . || true); else __files='?'; fi",
     "__base=$(git -C \"$__main\" rev-parse -q --verify HEAD 2>/dev/null || true)",
-    "if git -C \"$__top\" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then __commits=$(git -C \"$__top\" rev-list --count '@{u}..HEAD' 2>/dev/null || echo 0); else __commits=$(git -C \"$__top\" rev-list --count HEAD --not ${__base:+\"$__base\"} --remotes 2>/dev/null || echo 0); fi",
-    "echo \"" + MARK + " STATE $__top|$__br|$__main|$__files|$__commits\"",
+    "if git -C \"$__top\" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then __commits=$(git -C \"$__top\" rev-list --count '@{u}..HEAD' 2>/dev/null || echo '?'); else __commits=$(git -C \"$__top\" rev-list --count HEAD --not ${__base:+\"$__base\"} --remotes 2>/dev/null || echo '?'); fi",
+    // (\"Another branch is checked out ... Either answer keeps that other branch and its commits. Removing deletes the worktree
+    // directory and the worktree's own branch, the one Claude created with it\": the own branch is worktree-<folder name>.)
+    "__own=\"worktree-${__top##*/}\"; git -C \"$__top\" show-ref --verify --quiet \"refs/heads/$__own\" 2>/dev/null || __own=''",
+    "echo \"" + MARK + " STATE $__top|$__br|$__main|$__files|$__commits|$__own\"",
   ].join("\n");
 }
 /**
@@ -469,15 +475,16 @@ export function markOf(output) {
 }
 /** STATE's fields. */
 export function exitState(rest) {
-  const [top, branch, main, files, commits] = String(rest || "").split("|");
-  return { top, branch, main, files: files === "?" ? -1 : Number(files) || 0, commits: Number(commits) || 0 };
+  const [top, branch, main, files, commits, own] = String(rest || "").split("|");
+  return { top, branch, main, files: files === "?" ? -1 : Number(files) || 0, commits: commits === "?" ? -1 : Number(commits) || 0, own: own === undefined ? branch : own };
 }
 /** What a removal would throw away, in words ("" when nothing). */
 export function atRiskWords({ files, commits }) {
   const parts = [];
   if (files < 0) parts.push("uncommitted changes that could not be checked");
   else if (files) parts.push(files + " uncommitted " + (files === 1 ? "file" : "files"));
-  if (commits) parts.push(commits + " " + (commits === 1 ? "commit" : "commits") + " not pushed or not on the original branch");
+  if (commits < 0) parts.push("commits that could not be counted");
+  else if (commits) parts.push(commits + " " + (commits === 1 ? "commit" : "commits") + " not pushed or not on the original branch");
   return parts.join(" and ");
 }
 export const exitRefusedText = (state) => "Worktree has " + atRiskWords(state) + ". Removing will discard this work permanently. Confirm with the user, then re-invoke with discard_changes: true — or use action: \"keep\" to preserve the worktree.";
@@ -499,7 +506,41 @@ export const NO_WORKTREE = "No-op: there is no active worktree session to exit. 
  * change in ms (or null); `remove(path, branch)` removes it (true when gone). Answers the removed worktrees, [{ path, branch }].
  */
 export const SWEEP_DAYS_DEFAULT = 30;
-export async function sweepStaleWorktrees({ main, git, age, remove, days = SWEEP_DAYS_DEFAULT, now = Date.now() }) {
+/**
+ * THE HELPER-WORKTREE LOCK (2026-12-01, the owner: "match Claude Code on the worktree lock"). Claude Code's worktrees docs,
+ * "Worktree locks and manual removal": "Claude Code takes a git worktree lock on the worktree it creates for an agent, so
+ * that concurrent cleanup can't remove it during the agent's first run"; "The sweep also releases a lock Claude Code set for
+ * a session whose process has exited ... The sweep never releases a lock you set yourself with git worktree lock."
+ * Coder's reason names who holds it: "coder-agent chat=<id> job=<id> host=<machine> start=<ms>". Only a lock with that
+ * exact shape is ever Coder's; any other lock is the owner's and stays.
+ */
+const LOCK_FIELD = /^[A-Za-z0-9._:-]{1,120}$/;
+export function lockReason({ chat = "", job = "", host = "", start = 0 } = {}) {
+  const f = (x) => String(x || "-").replace(/[^A-Za-z0-9._:-]/g, "_").slice(0, 120) || "-";
+  return "coder-agent chat=" + f(chat) + " job=" + f(job) + " host=" + f(host) + " start=" + (Number.isFinite(Number(start)) ? Math.floor(Number(start)) : 0);
+}
+export function parseLockReason(r) {
+  const m = /^coder-agent chat=(\S+) job=(\S+) host=(\S+) start=(\d+)$/.exec(String(r || "").trim());
+  if (!m || ![m[1], m[2], m[3]].every((x) => LOCK_FIELD.test(x))) return null;
+  return { chat: m[1], job: m[2], host: m[3], start: Number(m[4]) };
+}
+/**
+ * Is Coder's lock stale? Only when its job is provably finished: no running job with that id on this machine
+ * (`runningJobs`, a Set of ids) and the chat's current job (`currentJobOf(chat)`, "" for none) is a different one.
+ * Anything unsure keeps the lock.
+ */
+export function lockIsStale(info, { runningJobs, currentJobOf } = {}) {
+  if (!info || !info.job || info.job === "-" || !(runningJobs instanceof Set) || typeof currentJobOf !== "function") return false;
+  if (runningJobs.has(info.job)) return false;
+  let cur; try { cur = currentJobOf(info.chat); } catch { return false; }
+  if (typeof cur !== "string") return false;
+  return cur !== info.job;
+}
+/** Shell to take and to release the lock (the worktree's own git). */
+export const lockScript = (path, reason) => "git -C " + shq(path) + " worktree lock --reason " + shq(reason) + " " + shq(path) + " >/dev/null 2>&1 || true";
+export const unlockScript = (path) => "git -C " + shq(path) + " worktree unlock " + shq(path) + " >/dev/null 2>&1 || true";
+export const HELPER_WT = /^(agent|wf)-[A-Za-z0-9._-]+$/;
+export async function sweepStaleWorktrees({ main, git, age, remove, days = SWEEP_DAYS_DEFAULT, now = Date.now(), live = null }) {
   const d = Number.isInteger(days) && days >= 1 ? days : SWEEP_DAYS_DEFAULT;
   const base = String(main).replace(/\/+$/, "") + "/" + WORKTREE_DIR + "/";
   const list = await git(["worktree", "list", "--porcelain"], {});
@@ -509,17 +550,28 @@ export async function sweepStaleWorktrees({ main, git, age, remove, days = SWEEP
   for (const l of String(list.stdout || "").split("\n")) {
     if (l.startsWith("worktree ")) { cur = { path: l.slice(9), branch: "", locked: false }; items.push(cur); }
     else if (cur && l.startsWith("branch refs/heads/")) cur.branch = l.slice(18);
-    else if (cur && (l === "locked" || l.startsWith("locked "))) cur.locked = true;
+    else if (cur && (l === "locked" || l.startsWith("locked "))) { cur.locked = true; cur.reason = l === "locked" ? "" : l.slice(7); }
   }
   const head = await git(["rev-parse", "-q", "--verify", "HEAD"], {});
   const mainHead = head && head.code === 0 ? String(head.stdout || "").trim() : "";
   const out = [];
   for (const w of items) {
     const rel = w.path.startsWith(base) ? w.path.slice(base.length) : "";
-    if (!/^agent-[A-Za-z0-9._-]+$/.test(rel) || w.locked) continue;
+    // (Helpers' worktrees: an agent's (agent-*) and, since the recheck of 2026-12-01, a workflow agent's (wf-*): the hooks
+    // reference lists "A workflow runs an agent in its own worktree" beside subagents.)
+    if (!HELPER_WT.test(rel)) continue;
+    if (w.locked) {
+      // (Coder's own lock whose job has provably ended is released, Claude Code's "releases a lock ... for a session whose
+      // process has exited"; then the usual checks decide. The owner's own lock, or a live job's, keeps it.)
+      const info = parseLockReason(w.reason);
+      if (!info || !live || !lockIsStale(info, live)) continue;
+      const u = await git(["worktree", "unlock", w.path], {});
+      if (!u || u.code !== 0) continue;
+    }
     const t = await age(w.path);
     if (!Number.isFinite(t) || now - t < d * 86400000) continue;
-    const st = await git(["status", "--porcelain", "--untracked-files=all"], { workTree: w.path });
+    // (The sweep keeps one whose "checked-out submodule ... holds changed or untracked files": --ignore-submodules=none.)
+    const st = await git(["status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"], { workTree: w.path });
     if (!st || st.code !== 0 || String(st.stdout || "").trim()) continue;
     const up = await git(["rev-parse", "-q", "--verify", "@{u}"], { workTree: w.path });
     const n = up && up.code === 0
@@ -536,7 +588,7 @@ export const sweptText = (gone) => "Removed " + gone.length + " old helper " + (
 /** What removing the worktree would throw away, by name, for the owner's card: its uncommitted files and its commits (up to 50 each). */
 export function riskListScript() {
   return FACTS + [
-    "git --no-optional-locks -c safe.directory='*' -C \"$__top\" status --porcelain --untracked-files=all 2>/dev/null | " + dropLinked("$__top") + " | head -n 50 | while IFS= read -r __l; do echo \"" + MARK + "F ${__l#???}\"; done",
+    "git --no-optional-locks -c safe.directory='*' -C \"$__top\" status --porcelain --untracked-files=all --ignore-submodules=none 2>/dev/null | " + dropLinked("$__top") + " | head -n 50 | while IFS= read -r __l; do echo \"" + MARK + "F ${__l#???}\"; done",
     "__base=$(git -C \"$__main\" rev-parse -q --verify HEAD 2>/dev/null || true)",
     "if git -C \"$__top\" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then git -C \"$__top\" log --format='%h %s' -n 50 '@{u}..HEAD' 2>/dev/null; else git -C \"$__top\" log --format='%h %s' -n 50 HEAD --not ${__base:+\"$__base\"} --remotes 2>/dev/null; fi | while IFS= read -r __l; do echo \"" + MARK + "C $__l\"; done",
     "echo \"" + MARK + " LISTED\"",
@@ -545,12 +597,13 @@ export function riskListScript() {
 /** Where the chat's commands are, for the chat's top bar: "<MARK> HERE <top>|<branch>" in one of the repository's worktrees under .claude/worktrees/, else "<MARK> NONE". */
 export function hereScript() {
   return FACTS + [
-    "if [ \"$__inwt\" = 1 ]; then case \"$__top/\" in \"$__main/" + WORKTREE_DIR + "/\"*) echo \"" + MARK + " HERE $__top|$(git -C \"$__top\" symbolic-ref --short -q HEAD 2>/dev/null || true)\"; exit 0;; esac; fi",
+    "if [ \"$__inwt\" = 1 ]; then case \"$__top/\" in \"$__main/" + WORKTREE_DIR + "/\"*) echo \"" + MARK + " HERE $__top|$(git -C \"$__top\" symbolic-ref --short -q HEAD 2>/dev/null || true)|$__main\"; exit 0;; esac; fi",
     "echo \"" + MARK + " NONE\"",
   ].join("\n");
 }
 /** The top bar's worktree event: { type: "worktree", name, branch, path } inside one, path "" outside. */
-export const worktreeEvent = (path = "", branch = "") => ({ type: "worktree", name: path ? String(path).split("/").pop() : "", branch: path ? String(branch || "") : "", path: String(path || "") });
+// (originalCwd: the status line's worktree.original_cwd, "The directory Claude was in before entering the worktree". 2026-12-01.)
+export const worktreeEvent = (path = "", branch = "", originalCwd = "") => ({ type: "worktree", name: path ? String(path).split("/").pop() : "", branch: path ? String(branch || "") : "", path: String(path || ""), ...(path && originalCwd ? { originalCwd: String(originalCwd) } : {}) });
 /** riskListScript's lines: { files: [...], commits: [...] }. */
 export function riskListOf(output) {
   const files = [], commits = [];
