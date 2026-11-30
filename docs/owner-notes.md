@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Background tasks re-checked against Claude Code
+
+Checked background commands, monitors, stopping, the Background tasks panel, completion notices, CODER_AUTO_BACKGROUND_TASKS and the 3-minute move against Claude Code's docs again. Nearly all of it already matched. One thing was missing and is now built:
+- **A helper's own background commands and monitors now end with it, as in Claude Code.** When a helper Coder waits for ends (finished, failed or stopped), the background commands and monitors it started are stopped. A background helper's commands keep running, but if you stop that helper, its monitors stop with it. (Docs: "A command that a foreground subagent started stops when that subagent's run ends" and "When you stop a subagent that started monitors, for example from /tasks, those monitors stop with it.")
+- The panel was not changed. Not tried live yet. Tests: `coder/test/recheck-background-1201.test.mjs`.
+
 ## 2026-11-30: Local mode, phase 2 (a chat that runs on your computer)
 
 - **You need a new desktop build before you can try it.** Press the build-desktop workflow (Mac `.dmg`, Windows `.exe`)
