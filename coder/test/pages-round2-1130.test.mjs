@@ -190,11 +190,11 @@ test("R2-8 the capability card lists each declared capability with a one-line me
 test("R2-9 the page: no new sidebar item; the cards and the Versions tools are in the chat and the existing /pages page", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   for (const s of ["cd-pagecard-thumb", "cd-pagecard-facts", "cd-qscard", "cd-noticecard", "cd-perm-caps", "data-pg-view", "data-pg-cmp", "cd-list-diff", "cd-list-cmt", "function lineDiff"]) assert.ok(js.includes(s), s);
-  assert.doesNotMatch(js.slice(js.indexOf("function besideOpen"), js.indexOf("function besideClose") + 400), /Claude|Anthropic/);
+  assert.doesNotMatch(js.slice(js.indexOf("function pageWinOpen"), js.indexOf("function pageWinClose") + 300), /Claude|Anthropic/);
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   const mine = css.slice(css.indexOf("/* PAGES ROUND 2"));
   assert.ok(mine.split("\n").filter((l) => /^[.#]/.test(l)).every((l) => l.startsWith("#gfApp ")), "under #gfApp");
-  assert.ok(readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8").includes("cd-beside"), "dark CSS made");
+  assert.ok(readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8").includes("cd-pwin"), "dark CSS made");
   assert.ok(!/cdSidePinned|cd-side-pinned/.test(js), "no pinned pages in the sidebar");
 });
 
@@ -207,8 +207,8 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
 const LINK = "https://gofarther.test/page/" + "A".repeat(22);
 const shoot = (page, name) => (process.env.R2_SHOTS ? (mkdirSync(SHOTS, { recursive: true }), page.screenshot({ path: path.join(SHOTS, "pages-r2-1130-" + name + ".png") })) : null);
-async function site(browser) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 }, serviceWorkers: "block" });
+async function site(browser, opts) {
+  const ctx = await browser.newContext(opts || { viewport: { width: 1280, height: 820 }, serviceWorkers: "block" });
   const errors = [];
   const V1 = PAGE, V2 = PAGE.replace("Two", "Three");
   await ctx.route("https://gofarther.test/**", async (route) => {
@@ -244,7 +244,7 @@ async function site(browser) {
   ctx.on("page", (p) => p.on("pageerror", (e) => { if (!/sandboxed/.test(String(e))) errors.push(String(e)); }));
   return { ctx, errors };
 }
-test("R2-B1 in Chromium: the page card (version, comments, preview, Open beside), the quickstart and notice cards", { skip: !chromium && "playwright not installed" }, async () => {
+test("R2-B1 in Chromium: the page card (version, comments, preview, Copy link and the Open in chat window), the quickstart and notice cards", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { ctx, errors } = await site(browser);
@@ -261,8 +261,31 @@ test("R2-B1 in Chromium: the page card (version, comments, preview, Open beside)
     assert.equal(await page.textContent(".cd-noticecard-row:nth-child(1) a"), "Pages");
     await page.waitForTimeout(400);
     await shoot(page, "chat-cards");
-    // (No Open beside: the owner wants pages opened by their own link in a new tab.)
+    // THE PAGE WINDOW (owner's pick 2026-11-30: D normal, C expanded): Copy link and Open in chat only.
     assert.equal(await page.$(".cd-pagecard [data-page-beside]"), null);
+    assert.deepEqual(await page.$$eval(".cd-pagecard button, .cd-pagecard a", (l) => l.map((x) => x.textContent)), ["Copy link", "Open in chat"]);
+    await page.click(".cd-pagecard [data-page-win]");
+    await page.waitForSelector("#cdPageWin .cd-pwin-frame");
+    assert.equal(await page.getAttribute("#cdPageWin .cd-pwin-frame", "src"), LINK);
+    assert.equal(await page.textContent("#cdPageWin .cd-pwin-t"), "Weekly numbers");
+    const b0 = await page.$eval("#cdPageWin", (w) => w.getBoundingClientRect().toJSON());
+    await page.mouse.move(b0.x + 60, b0.y + 20); await page.mouse.down(); await page.mouse.move(b0.x - 240, b0.y + 180, { steps: 6 }); await page.mouse.up();
+    const b1 = await page.$eval("#cdPageWin", (w) => w.getBoundingClientRect().toJSON());
+    assert.ok(Math.abs(b1.x - (b0.x - 300)) < 3 && Math.abs(b1.y - (b0.y + 160)) < 3, "dragged");
+    await page.click("#cdPageWin [data-pwin-size]");
+    assert.ok(await page.$eval("#cdPageWin", (w) => w.classList.contains("is-big")));
+    assert.ok(await page.isVisible("#cdPageWinBack.is-on") && await page.isVisible("#cdPageWin [data-pwin-copy]"));
+    await page.click("#cdPageWin [data-pwin-size]");
+    assert.ok(!(await page.$eval("#cdPageWin", (w) => w.classList.contains("is-big"))));
+    await page.keyboard.press("Escape");
+    assert.equal(await page.$("#cdPageWin"), null);
+    // Opened again, it is back at the top right (its place is not remembered); the backdrop closes the big one.
+    await page.click(".cd-pagecard [data-page-win]");
+    const b2 = await page.$eval("#cdPageWin", (w) => w.getBoundingClientRect().toJSON());
+    assert.ok(Math.abs(b2.x - b0.x) < 2 && Math.abs(b2.y - b0.y) < 2, "reset");
+    await page.click("#cdPageWin [data-pwin-size]");
+    await page.mouse.click(10, 10);
+    assert.equal(await page.$("#cdPageWin"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -286,5 +309,22 @@ test("R2-B2 in Chromium: /pages shows each row's comments; Versions has labels, 
     await page.waitForTimeout(300);
     await shoot(page, "versions");
     assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+test("R2-B3 the page window's pictures (only with PWIN_SHOTS=1)", { skip: (!chromium || !process.env.PWIN_SHOTS) && "pictures not asked for" }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { ctx } = await site(browser, { viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2, serviceWorkers: "block" });
+    const page = await ctx.newPage();
+    await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector('.gf-item[data-chat="c1"]', { timeout: 15000 });
+    await page.click('.gf-item[data-chat="c1"]');
+    await page.waitForSelector(".cd-pagecard [data-page-win]", { timeout: 15000 });
+    await page.click(".cd-pagecard [data-page-win]");
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: path.join(SHOTS, "page-window-1130-normal.png") });
+    await page.click("#cdPageWin [data-pwin-size]");
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(SHOTS, "page-window-1130-expanded.png") });
   } finally { await browser.close(); }
 });

@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Pages open in a small window in the chat
+
+The owner chose "C expanded, D normal". A page card now has two buttons: Copy link (says "Copied" for a moment) and Open in chat. Open in chat shows the page's own gofarther.dev/page link in a small window at the top right of the chat. You can drag it by its top bar, and it goes back to the top right each time it opens. The ⤢ button makes it a big centred window over a dimmed chat, with Copy link. Escape, ✕ or a click outside the big window closes it. Only one is open at a time. On a phone both sizes fill nearly the whole screen. It works in Gloopy's tab too. Pictures: docs/screens/page-window-1130-normal.png and page-window-1130-expanded.png.
+
 ## 2026-11-30: Pages open by their link, not beside the chat
 
 The owner: "didn't we say the pages were going to open in a browser with a link?" The "Open beside" button from pages round 2 is gone. A page card's Open opens the page's own gofarther.dev/page link in a new tab, as decided before.
