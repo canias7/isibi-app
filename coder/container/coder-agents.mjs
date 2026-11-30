@@ -1673,13 +1673,16 @@ export async function agentToolCall(c, k) {
       // (ONE ATTEMPT, watched for stalls: Claude Code's "An agent whose output stops arriving for long enough starts over from
       // the same prompt"; time waiting on its own tool calls doesn't count. → the run, or { status: "stalled" }. 2026-11-29.)
       const attempt = (o, messages, prompt, stallMs) => wb.run(() => new Promise((resolve) => {
-        let last = Date.now(), stalled = false, fin = false;
+        let last = Date.now(), stalled = false, fin = false, cut = false;
         const open = new Set();
         const tagged = taggedEmit(emit, o.tag, o.label);
         const watch = (e) => { last = Date.now(); if (e && e.type === "bash") open.add(e.id); else if (e && e.type === "result") open.delete(e.id); tagged(e); };
-        const tick = setInterval(() => { if (fin) return; if (open.size) { last = Date.now(); return; } if (Date.now() - last >= stallMs) { stalled = true; fin = true; clearInterval(tick); resolve({ status: "stalled", messages: [], usage: [] }); } }, Math.max(10, Math.min(1000, Math.floor(stallMs / 4))));
+        // (THE OWNER'S RESTART STARTS IT OVER AT ONCE, live test 2026-12-02: the restarted agent's attempt waited for its old
+        // run to end, and that run sat on a card and a 60-second command, so the workflow stayed at "1 agent running". Now the
+        // old run is cut (`cut`: its stop flag stays on, so its command is ended and its card withdrawn) and the new one starts.)
+        const tick = setInterval(() => { if (fin) return; if (o.row && record.restart.has(o.row.n)) { record.restart.delete(o.row.n); cut = true; fin = true; clearInterval(tick); return resolve({ status: "stalled", restarted: true, messages: [], usage: [] }); } if (open.size) { last = Date.now(); return; } if (Date.now() - last >= stallMs) { stalled = true; fin = true; clearInterval(tick); resolve({ status: "stalled", messages: [], usage: [] }); } }, Math.max(10, Math.min(1000, Math.floor(stallMs / 4))));
         if (o.row) { addRow(o.row); o.row.status = "running"; if (!o.row.at) o.row.at = Date.now(); showView(); }
-        Promise.resolve().then(() => k.startSub({ type: o.type, prompt, messages, label: o.label, emit: watch, model: o.model, effort: o.effort, toolNames: o.toolNames, background: true, system: o.system, maxRounds: SUBAGENT_ROUNDS, cwd: o.wt ? o.wt.path : "", agentId: o.tag.replace(/-$/, ""), stopReq: () => record.stopReq || stalled || (o.row && (record.skip.has(o.row.n) || record.restart.has(o.row.n))), ...(o.def ? { def: o.def } : {}) }))
+        Promise.resolve().then(() => k.startSub({ type: o.type, prompt, messages, label: o.label, emit: watch, model: o.model, effort: o.effort, toolNames: o.toolNames, background: true, system: o.system, maxRounds: SUBAGENT_ROUNDS, cwd: o.wt ? o.wt.path : "", agentId: o.tag.replace(/-$/, ""), stopReq: () => record.stopReq || stalled || cut || (o.row && (record.skip.has(o.row.n) || record.restart.has(o.row.n))), ...(o.def ? { def: o.def } : {}) }))
           .catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }))
           .then((r) => { for (const u of (r && r.usage) || []) { own.push(u); if (o.row) o.row.tokens += (Number(u && u.in) || 0) + (Number(u && u.out) || 0); } if (fin) return; fin = true; clearInterval(tick); if (o.row && record.restart.has(o.row.n)) { record.restart.delete(o.row.n); return resolve({ status: "stalled", restarted: true, messages: [], usage: [] }); } resolve(r || { status: "error", messages: [], usage: [] }); });
       }));

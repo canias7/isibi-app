@@ -5147,6 +5147,31 @@ export function keeperAlive(project) {
   LSP_KEEPERS.delete(project);
   return false;
 }
+/**
+ * A HELPER'S COMMAND, ENDED WHEN THE HELPER IS STOPPED (live test 2026-12-02: Stop all left two helpers' 60-second commands
+ * running to "Completed"; Claude Code's TaskStop aborts a stopped agent's tool call in flight). `cut`: the helper's stop
+ * flag (sync or async); looked at every CUT_POLL_MS; once on, the command's process group and what it started under its
+ * mark are killed. `leaderOf()`: the command's pid once started. → { end() } to stop looking (the command returned).
+ */
+export const CUT_POLL_MS = 500;
+export function cutWatch(cut, leaderOf, mark, { every = CUT_POLL_MS, kill = (pid) => process.kill(-pid, "SIGKILL"), endMark = (m) => endMarked(m, "SIGKILL") } = {}) {
+  if (typeof cut !== "function") return null;
+  let busy = false, done = false, fired = false;
+  const timer = setInterval(async () => {
+    if (busy || done) return;
+    busy = true;
+    let on = false;
+    try { on = (await cut()) === true; } catch { on = false; }
+    busy = false;
+    if (!on || done) return;
+    done = true; fired = true; clearInterval(timer);
+    const pid = Number(leaderOf()) || 0;
+    if (pid) { try { kill(pid); } catch { /* already gone */ } }
+    if (mark) { try { endMark(mark); } catch { /* none left */ } }
+  }, every);
+  if (timer && typeof timer.unref === "function") timer.unref();
+  return { end: () => { done = true; clearInterval(timer); }, get fired() { return fired; } };
+}
 /** THE TURN'S OWN COMMANDS still running (not its background ones), each with everything it started: ended (the owner's Stop). */
 function endForeground(t) {
   for (const pid of t.fg || []) { try { process.kill(-pid, "SIGKILL"); } catch { /* already gone */ } }
@@ -6413,7 +6438,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             return t.lspStarting;
           },
         },
-        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, moveAfterS = 0, toolCwd = "", addRoot = "" }) => {
+        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, moveAfterS = 0, toolCwd = "", addRoot = "", cut = null }) => {
           // (A worktree a WorktreeCreate hook made, entered now: one of the job's working folders from here on.)
           if (typeof addRoot === "string" && addRoot.startsWith("/")) { const rp = await realpath(addRoot).catch(() => addRoot); if (!workRoots.includes(rp)) workRoots.push(rp); }
           // NOT WITHOUT THE ADMIN SANDBOX (fix 7): a command, the AI's or the owner's `!`, is not started; Coder's own helpers
@@ -6473,6 +6498,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           const onMove = (fn) => { t.movable = fn; mover = fn; (t.movers || (t.movers = new Set())).add(fn); };
           // ITS MARK (endMarked): what it starts carries it, so a stop ends that too, and the sweep keeps it while it runs.
           const mark = tool ? "" : newMark();
+          // (A STOPPED HELPER'S COMMAND ENDS NOW, live test 2026-12-02: `cut`, a helper's stop flag, from coder-agent.mjs subExec; looked
+          // at every CUT_POLL_MS while the command runs here, and once it is on, the command and what it started are ended.)
+          const cutW = tool || hook ? null : cutWatch(cut, () => leader, mark);
           if (mark) t.fgMarks.add(mark);
           // A COMMAND'S OWN HOSTS (Bash docs pass 6; Claude Code's allowed_domains, approved: "An approved list opens those hosts
           // for that one command alone, for as long as it runs"): a pass of its own in its proxy address, which the gate knows.
@@ -6512,6 +6540,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // (A file tool is told the owner's additional working folders, CODER_WORK_DIRS, which it treats as the project: Claude
           // Code's additionalDirectories, round 3, 2026-11-14.)
           const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? t.psPrefix : t.prefix, ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: bgDir + ":" + outDir + ":" + AGENT_OUTPUT_DIR, ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(":") } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(typeof toolCwd === "string" && toolCwd.startsWith(dir + "/") ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome) });
+          if (cutW) cutW.end();
           // (Its output file is kept past either size, BASH_MAX_OUTPUT_LENGTH's too: Claude Code 2.1.325 saves such an output
           // whole, never cut, and a long one's preview ends with the file's last lines, read back here: bashResultText.)
           if (!tool && r && !r.background && typeof r.file === "string" && r.file && Number(r.size) > t.outLimits.readBack) Object.assign(r, await outputEnd(r.file, bashEndBytes(t.outLimits.readBack)));
