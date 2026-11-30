@@ -1185,6 +1185,12 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-mention-ag em { color: #85837f }
 #gfApp .cd-mention-ag span { color: #85837f }
 #gfApp .cd-hl-sum { color: #85837f }
+:is(#gfApp,#gfGloopyApp) .cd-pagepill { border: 1px solid var(--line,#4e4c47); background: #252525; color: #eaeaea; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) }
+:is(#gfApp,#gfGloopyApp) .cd-pagepill:hover { background: #2d2c29 }
+:is(#gfApp,#gfGloopyApp) .cd-pagepill-ic { color: #9e9e9e }
+:is(#gfApp,#gfGloopyApp) .cd-pagepill-list { border: 1px solid var(--line,#4e4c47); background: #252525; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) }
+:is(#gfApp,#gfGloopyApp) .cd-pagepill-item { color: #eaeaea }
+:is(#gfApp,#gfGloopyApp) .cd-pagepill-item:hover { background: #302f2c }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
