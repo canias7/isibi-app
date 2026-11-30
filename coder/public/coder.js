@@ -5362,8 +5362,11 @@
   function bgHTML() {
     const list = bgList();
     if (!list.length) return '';
-    return '<div class="cd-bg" role="status" aria-label="Background commands"><div class="cd-bg-head">' + list.length + ' background command' + (list.length === 1 ? '' : 's') + ' running</div>' +
-      list.map((b) => '<div class="cd-bg-row"><span class="cd-bg-dot" aria-hidden="true"></span><span class="cd-bg-name" title="' + esc(b.command || '') + '">' + esc(b.desc || b.command || b.id) + '</span><span class="cd-bg-time" title="Running for">' + esc(bgAge(b)) + '</span><button type="button" class="cd-bg-stop cd-bg-outbtn" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'Output') + '</button><button type="button" class="cd-bg-stop" data-bg-stop="' + esc(b.id) + '">Stop</button></div>' + bgOutHTML(b.id)).join('') + '</div>';
+    // (One count for commands and monitors together, and a monitor's row says "monitor": Claude Code's changelog, "Changed the
+    // /tasks header and the footer's background count to one number covering shells, monitors, …", and "list a Monitor's
+    // script as `monitor`, not `shell`"; its docs call them "background tasks". background-1130.)
+    return '<div class="cd-bg" role="status" aria-label="Background tasks"><div class="cd-bg-head">' + list.length + ' background task' + (list.length === 1 ? '' : 's') + ' running</div>' +
+      list.map((b) => '<div class="cd-bg-row"><span class="cd-bg-dot" aria-hidden="true"></span><span class="cd-bg-name" title="' + esc(b.command || '') + '">' + esc(b.desc || b.command || b.id) + '</span>' + (b.monitor === true ? '<span class="cd-bg-time cd-bg-kind">monitor</span>' : '') + '<span class="cd-bg-time" title="Running for">' + esc(bgAge(b)) + '</span><button type="button" class="cd-bg-stop cd-bg-outbtn" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'Output') + '</button><button type="button" class="cd-bg-stop" data-bg-stop="' + esc(b.id) + '">Stop</button></div>' + bgOutHTML(b.id)).join('') + '</div>';
   }
   // ONE'S OUTPUT, OPENED FROM ITS ROW (like Claude Code's tasks list, where a background task shows its output): its last
   // lines, newest at the bottom, looked at again every few seconds while open, and the path of its output file (Coder was

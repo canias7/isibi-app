@@ -1272,7 +1272,7 @@ export function lastJobFor(meta) {
 /** A chat's title: the first words of its first message. */
 /** A chat's background commands still running, as its machine lists them (tool 4, part 2), checked: at most 20. */
 export function bgListOf(x) {
-  return (Array.isArray(x) ? x : []).slice(0, 20).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || ""))).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, deadline: Number(b.deadline) || 0 }));
+  return (Array.isArray(x) ? x : []).slice(0, 20).filter((b) => b && /^job\d{1,6}$/.test(String(b.id || ""))).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, deadline: Number(b.deadline) || 0, ...(b.monitor === true ? { monitor: true } : {}) }));
 }
 export function chatTitle(text) {
   const t = String(text || "").replace(/\s+/g, " ").trim();

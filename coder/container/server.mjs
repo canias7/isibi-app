@@ -798,7 +798,9 @@ export function hookNews(project) {
 /** The chat's asyncRewake hooks still running (the Worker keeps an idle chat on its list for them). */
 export const rewakeHooksOf = (project) => [...JOBS.values()].filter((j) => j.project === project && j.hook && j.hook.rewake && !j.end).length;
 /** What the page, the Worker and Coder see of the running ones: newest last. */
-export const jobsOf = (project) => [...JOBS.values()].filter((j) => j.project === project && !j.end && !j.stopping && !j.hook).map((j) => ({ id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, deadline: j.deadline }));
+// (A monitor is marked as one, as Claude Code lists a Monitor as `monitor`, not `shell` (changelog: "Changed Stop and SubagentStop
+// hooks to list a Monitor's script as `monitor`"), so the chat's list can name it: background-1130.)
+export const jobsOf = (project) => [...JOBS.values()].filter((j) => j.project === project && !j.end && !j.stopping && !j.hook).map((j) => ({ id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, deadline: j.deadline, ...(j.monitor ? { monitor: true } : {}) }));
 /** The ones that ended and Coder was not told of yet (and those still running that look stuck on a typed question: watchStall). */
 export const untoldOf = (project) => [...JOBS.values()].filter((j) => j.project === project && ((j.end && !j.told) || (j.monitor && j.pending && j.pending.length) || (!j.end && j.stall && !j.stallTold)));
 /**

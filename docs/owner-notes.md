@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Background tasks checked against Claude Code's
+
+Checked Coder's background commands, monitors, stopping, and background helpers against Claude Code's docs (tools reference, interactive mode, subagents, environment variables, changelog). Almost all of it already matched. One small thing in the chat was different, and is now fixed:
+- **The list above the message box** now says "2 background tasks running" and counts monitors with commands in one number, and a monitor's row says "monitor". Claude Code's changelog: "one number covering shells, monitors, …" and a Monitor listed "as `monitor`, not `shell`". It used to say "background commands" for both.
+
+Not done (bigger, ask first): a background helper in Coder still keeps Coder's turn open until it finishes; in Claude Code the turn ends and the helper's result comes in a later turn. Background helpers are not in that list either (Claude Code counts agents and workflows in the same number). Claude Code's `CLAUDE_AUTO_BACKGROUND_TASKS` and its check-in reminders, and moving a helper's long command to the background after 3 minutes, are not in Coder. Not tried live on gofarther.dev yet. Tests: coder/test/background-1130.test.mjs.
+
 ## 2026-11-30: Coder's browser can record a GIF
 
 You asked for browser recording like Claude Code's `gif_creator` ("record a demo GIF"). It is built as a new browser tool, shown in the chat as "Browser: gif_creator":
