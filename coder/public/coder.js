@@ -557,7 +557,7 @@
         (pausedAll ? '<p class="cd-pg-paused">Replies to comments are paused on every page. They start again after you send your next message.</p>' : '') +
         (picking ? '<div class="cd-pg-templates" role="list" aria-label="Templates">' + types.map((t) => '<button type="button" class="cd-pg-tpl" role="listitem" data-pg-new="' + esc(t.id) + '"><b>' + esc(t.name) + '</b><span>' + esc(t.description) + '</span></button>').join('') + '</div>' : '') +
         (pages.length ? '<div class="cd-pgc-grid">' + pages.map((p) => { const ok = pageLinkOk(p.link); return '<div class="cd-pgc' + (p.pinned ? ' is-pinned' : '') + '" data-pg="' + esc(p.id) + '"' + (ok ? ' data-pg-win="' + esc(p.link) + '" data-pg-title="' + esc(p.title) + '"' : ' data-pg-open="' + esc(p.id) + '"') + '>' + prevHtml(p.link) +
-          '<div class="cd-pgc-info"><div class="cd-pgc-text"><b class="cd-pgc-name">' + (p.pinned ? '<em class="cd-list-pin" title="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b><span class="cd-pgc-meta">' + esc((p.type && typeName(p.type)) || 'Page') + ' · ' + (p.public ? 'Public' : (p.shared || (Array.isArray(p.sharedWith) && p.sharedWith.length)) ? 'Shared' : 'Private') + ' · Updated ' + esc(agoOf(p.updated || p.at)) + (p.repliesPaused ? ' · Replies paused' : '') + (Number(p.comments) > 0 ? ' · <span class="cd-list-cmt" data-pg-cmts="' + Number(p.comments) + '">' + Number(p.comments) + ' comment' + (Number(p.comments) === 1 ? '' : 's') + '</span>' : '') + '</span></div>' +
+          '<div class="cd-pgc-info"><div class="cd-pgc-text"><b class="cd-pgc-name">' + (p.pinned ? '<em class="cd-list-pin" title="Pinned">Pinned</em> ' : '') + esc(p.title) + '</b><span class="cd-pgc-meta">' + esc((p.type && typeName(p.type)) || 'Page') + ' · ' + (p.public ? 'Public' : (p.shared || (Array.isArray(p.sharedWith) && p.sharedWith.length)) ? 'Shared' : 'Private') + ' · Updated ' + esc(agoOf(p.updated || p.at)) + (p.repliesPaused || pausedAll ? ' · Replies paused' : '') + (Number(p.comments) > 0 ? ' · <span class="cd-list-cmt" data-pg-cmts="' + Number(p.comments) + '">' + Number(p.comments) + ' comment' + (Number(p.comments) === 1 ? '' : 's') + '</span>' : '') + '</span></div>' +
           menuHtml(p.id, (ok ? '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-share="' + esc(p.link.split('/page/')[1]) + '">Share</button><button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.link) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.link) + '" target="_blank" rel="noopener">Open in new tab</a>' : '') +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pin="' + esc(p.id) + '">' + (p.pinned ? 'Unpin' : 'Pin') + '</button>' +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-vers="' + esc(p.id) + '">Versions</button>' +
@@ -759,7 +759,7 @@
           : '<div class="cd-sc-norun">' + SIDE_ICON.clock + '<b>No runs yet</b>Run it once to check the instructions and connectors work before the first scheduled run.</div>') + '</div>' +
         '<div class="cd-sc-side"><div class="cd-sc-sec"><h4 class="cd-sc-h4">Instructions</h4><p>' + esc(x.prompt) + '</p></div>' +
         '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Repeats</h4>' + repeats(x).map((t) => '<p>' + esc(t) + '</p>').join('') + '</div>' +
-        '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Runs with</h4>' + ri(ICON.gh, x.repo || 'No repository') + (conns ? conns.map((n) => ri(PL_ICON.plug, n)).join('') : ri(PL_ICON.plug, 'All your connectors')) + ri(ICON.cloud, envName(x.environment_id) + ' · ' + modelName(x.model) + ' · ' + (x.effort || 'low') + ' effort') + '</div>' +
+        '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Runs with</h4>' + ri(ICON.gh, x.repo || ((x.hooks || []).find((h) => h.source === 'github' && h.repo) || {}).repo || 'No repository') + (conns ? conns.map((n) => ri(PL_ICON.plug, n)).join('') : ri(PL_ICON.plug, 'All your connectors')) + ri(ICON.cloud, envName(x.environment_id) + ' · ' + modelName(x.model) + ' · ' + (x.effort || 'low') + ' effort') + '</div>' +
         (x.created_at ? '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Details</h4>' + ri(SIDE_ICON.clock, 'Created ' + (who ? 'by ' + who + ' · ' : '') + new Date(Date.parse(x.created_at)).toLocaleDateString([], { month: 'short', day: 'numeric' })) + '</div>' : '') +
         '</div></div></div>';
     };
@@ -798,7 +798,7 @@
         '<input class="cd-sc-in cd-sc-search" id="cdScSearch" type="search" placeholder="Search" aria-label="Search tasks" value="' + esc(q) + '">' +
         '<div class="cd-sc-filters" role="group" aria-label="Show tasks">' + [['', 'All'], ['on', 'On'], ['off', 'Off'], ['failed', 'Failed']].map(([k, n]) => '<button type="button" class="cd-sc-f' + (filter === k ? ' is-on' : '') + '" data-sc-filter="' + k + '" aria-pressed="' + (filter === k) + '">' + n + '</button>').join('') + '</div>' +
         (list.length ? list.map(card).join('') : '<p class="cd-list-none">' + (tasks.length ? 'No tasks match.' : filter ? 'No tasks here.' : 'No tasks yet.') + '</p>') +
-        '<p class="cd-sc-count">' + tasks.length + ' of ' + max + ' tasks</p>' +
+        '<p class="cd-sc-count">' + (list.length !== tasks.length ? list.length + ' shown · ' : '') + tasks.length + ' of ' + max + ' tasks</p>' +
         (chatItems.length ? '<div class="cd-sc-lab">In your chats</div><div class="cd-list">' + chatItems.map(chatRow).join('') + '</div>' : '') + '</div>' +
         panel(chosen()) + '</div>' + (form ? formHtml() : '');
       const on = (s, f, ev = 'click') => body.querySelectorAll(s).forEach((b) => b.addEventListener(ev, f));
@@ -5957,7 +5957,7 @@
     if (S.bgPanel) {
       const inner = S.bgPanel.tr ? bgTrHTML()
         : '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-close="1" aria-label="Close">&#10005;</button><div class="cd-bgp-title">Background tasks</div>' + (bgStopAllOf(running).length >= 2 ? '<button type="button" class="cd-bgp-all" data-bg-stopall="1">Stop all</button>' : '') + '</div><div class="cd-bgp-body">' +
-          (list.length ? bgSecHTML('run', 'Running', running) + (done.length ? bgSecHTML('fin', 'Finished ' + done.length, done) : '') : '<div class="cd-bgp-note">No background tasks.</div>') + '</div>';
+          (list.length ? (running.length ? bgSecHTML('run', 'Running', running) : '') + (done.length ? bgSecHTML('fin', 'Finished ' + done.length, done) : '') : '<div class="cd-bgp-note">No background tasks.</div>') + '</div>';
       // (It slides up on a phone only as it opens, not at each redraw.)
       const fresh = S.bgPanelNew === true; S.bgPanelNew = false;
       h += '<div class="cd-bgp-back" data-bg-close="1"></div><div class="cd-bgp' + (fresh ? ' cd-bgp-in' : '') + '" role="dialog" aria-modal="true" aria-label="Background tasks">' + inner + '</div>';

@@ -1941,11 +1941,11 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-list-diff { max-height: 280px; overflow: auto; margin: 6px 0 0; padding: 8px 10px; border: 1px solid #e5e3dd; border-radius: 8px; background: #fbfbfa; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; color: #4a4741; }
 #gfApp .cd-list-diff .is-add { color: #116329; background: #e6ffec; }
 #gfApp .cd-list-diff .is-del { color: #82071e; background: #ffebe9; }
-#gfApp .cd-pwin, .cd-pwin-host .cd-pwin, #gfGloopyApp .cd-pwin { position: fixed; top: 84px; right: 40px; width: 440px; height: 420px; z-index: 60; display: flex; flex-direction: column; background: #fff; border: 1px solid #e5e3dd; border-radius: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12); overflow: hidden; }
+#gfApp .cd-pwin, .cd-pwin-host .cd-pwin, #gfGloopyApp .cd-pwin { position: fixed; top: 84px; right: 40px; width: 440px; height: 420px; z-index: 62; display: flex; flex-direction: column; background: #fff; border: 1px solid #e5e3dd; border-radius: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12); overflow: hidden; } /* (z 62 over the backdrop, 61, which is over the Pages view and its main area, 60: live test 2026-12-01, bug E.) */
 #gfApp .cd-pwin.is-big, .cd-pwin-host .cd-pwin.is-big, #gfGloopyApp .cd-pwin.is-big { top: 50%; left: 50%; right: auto; width: min(760px, calc(100vw - 32px)); height: min(560px, calc(100vh - 32px)); transform: translate(-50%, -50%); }
 #gfApp .cd-pwin.is-drag, .cd-pwin-host .cd-pwin.is-drag, #gfGloopyApp .cd-pwin.is-drag { user-select: none; }
 #gfApp .cd-pwin.is-drag .cd-pwin-frame, .cd-pwin-host .cd-pwin.is-drag .cd-pwin-frame, #gfGloopyApp .cd-pwin.is-drag .cd-pwin-frame { pointer-events: none; }
-#gfApp .cd-pwin-back, .cd-pwin-host .cd-pwin-back, #gfGloopyApp .cd-pwin-back { display: none; position: fixed; inset: 0; z-index: 59; background: rgba(0, 0, 0, 0.28); }
+#gfApp .cd-pwin-back, .cd-pwin-host .cd-pwin-back, #gfGloopyApp .cd-pwin-back { display: none; position: fixed; inset: 0; z-index: 61; background: rgba(0, 0, 0, 0.28); }
 #gfApp .cd-pwin-back.is-on, .cd-pwin-host .cd-pwin-back.is-on, #gfGloopyApp .cd-pwin-back.is-on { display: block; }
 #gfApp .cd-pwin-bar, .cd-pwin-host .cd-pwin-bar, #gfGloopyApp .cd-pwin-bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 16px; border-bottom: 1px solid #ece9e3; background: #faf9f7; cursor: move; }
 #gfApp .cd-pwin.is-big .cd-pwin-bar, .cd-pwin-host .cd-pwin.is-big .cd-pwin-bar, #gfGloopyApp .cd-pwin.is-big .cd-pwin-bar { cursor: default; }

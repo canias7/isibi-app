@@ -4,6 +4,21 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Fixes from the live test
+
+- **Helpers' cards ended "No answer" by themselves (A, and the workflow Pause, B).** When Coder's reply finished, a
+  background helper's (or workflow agent's) permission card that was still open was closed as "No answer" at once, and its
+  command never ran. Now the chat stays working while any helper's card is waiting, so your Allow or Deny reaches it (Claude
+  Code: background helpers' prompts are surfaced in the main session and you approve them there). The odd "Permission rule
+  Monitor…" line only comes from a Monitor call under an `ask: Monitor` rule; a plain Bash command never gets it, so that
+  part could not be reproduced.
+- **A message lost right after opening a chat (C):** not reproduced from the code; nothing changed for it yet.
+- **Open in chat** no longer flashes a second "Go Farther" bar (D); **⤢ big mode** now dims the whole screen (E); with
+  **Pause all**, each page card says "Replies paused" (F); the schedule list says "N shown · M of 10 tasks" when a filter or
+  search hides some (G); a GitHub-event task's **Runs with** names its repository (H); the background panel no longer shows
+  an empty **Running** header (I). The ExitWorktree card keeps Yes/No: that is Claude Code's own wording for a tool's
+  permission prompt (J).
+
 ## 2026-12-01: Comparison sheet: Summary tab recounted
 
 The Summary tab's totals were typed in by hand and had drifted (some since before today). They are now recounted from each
