@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Comparison sheet: rows refreshed after today's builds
+
+- `docs/claude-code-vs-coder.xlsx`: 119 rows rechecked against the code and updated (each tab and its copy in Everything),
+  each note naming the Coder file and "Updated 2026-12-01": pages/artifacts 40 (plus 3 changelog lines), browser 11,
+  schedules 8, helpers and workflows 33, background panel 2 changelog lines, worktrees 22 (several of these are notes only).
+- Summary recounted: same as Claude Code 2,575 → 2,644, different 3,064 → 3,072, doesn't have 12,044 → 11,967.
+- Left as they were where the code didn't clearly show it: the scheduling-off switch (CLAUDE_CODE_DISABLE_CRON: Coder has
+  none), bundled skills, page refresh/cache, a few database and workflow details.
+
 ## 2026-12-01: Fixes from the live test
 
 - **Helpers' cards ended "No answer" by themselves (A, and the workflow Pause, B).** When Coder's reply finished, a
