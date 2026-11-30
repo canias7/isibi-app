@@ -14,7 +14,7 @@
  * - artifact {}: the page saves a new version of itself (owner and editors); one built on an older version is refused.
  * - sample {}: ask Coder a question from the page (one short, low-effort answer; rate-limited; the owner's account).
  * - assets {} | { upload: "interact" }: files people add, kept with the page (editors; with "interact", commenters too).
- * - mcp { servers: [{ server, tools, write? }] }: the owner's connected connectors' listed tools, read-only ones unless
+ * - mcp { servers: [{ server, tools, write? }] }: the viewer's own connectors' listed tools (the owner's with live sharing on), read-only ones unless
  *   write: true; the owner allows each tool once for the page.
  * - device { use: [camera, microphone, location, screen, motion] }: asked in the wrapper; the frame gets those features only.
  */

@@ -87,7 +87,7 @@ async function shareRoute(request, env, bucket, a, link) {
     for (let n = newest; n >= 1 && versions.length < 50; n--) if (n === newest || !(await readFile(bucket, a.f.uid, p, "index.html", n)).error) versions.push({ version: n, ...(labels.get(n) ? { label: labels.get(n) } : {}) });
     return { version: newest, shareVersion: sharedVersionOf(p), versions };
   };
-  const answer = async () => ({ ok: true, title: a.f.page.title, link: pageLinkUrl(env, link), public: a.f.page.public === true, ...(await versionFacts()), people: (await readShare(bucket, a.f.uid, a.f.page.id)).map((p) => ({ name: p.name, email: p.email, role: p.role })) });
+  const answer = async () => ({ ok: true, title: a.f.page.title, link: pageLinkUrl(env, link), public: a.f.page.public === true, ...(a.f.ns !== "gloopy" && a.caps.mcp ? { connectors: true, liveShare: liveSharing(a.f.page) } : {}), ...(await versionFacts()), people: (await readShare(bucket, a.f.uid, a.f.page.id)).map((p) => ({ name: p.name, email: p.email, role: p.role })) });
   if (request.method === "GET") return json(await answer());
   if (request.method !== "POST") return err("method", "method", 405);
   let body = {}; try { body = await request.json(); } catch { body = {}; }
@@ -107,6 +107,16 @@ async function shareRoute(request, env, bucket, a, link) {
       if ((await readFile(bucket, a.f.uid, p, "index.html", n)).error) return err("share", "Version " + n + " was published before Coder kept each version, so it cannot be shared.");
       p.shareVersion = n;
     }
+    await putList(bucket, a.f.uid, all);
+    a.f.page = p;
+    return json(await answer());
+  }
+  // (Live sharing, 2026-12-01: the owner's switch for a page with connectors; see mcpOp.)
+  if (typeof body.liveShare === "boolean" && a.f.ns !== "gloopy") {
+    if (!a.caps.mcp) return err("share", "This page calls no connectors, so there is nothing to share live.");
+    const all = await rawList(bucket, a.f.uid);
+    const p = all.find((x) => x.id === a.f.page.id);
+    if (body.liveShare) p.liveShare = true; else delete p.liveShare;
     await putList(bucket, a.f.uid, all);
     a.f.page = p;
     return json(await answer());
@@ -258,31 +268,50 @@ async function assetFile(bucket, a, id) {
   return new Response(o.body || (await o.arrayBuffer()), { headers: { "content-type": ASSET_TYPES.test(type) ? type : "application/octet-stream", "x-content-type-options": "nosniff", "content-security-policy": "sandbox; default-src 'none'", "cache-control": "private, no-store", "content-disposition": "attachment" } });
 }
 
+/**
+ * CONNECTOR CALLS (2026-12-01, viewers' connectors; Claude Code's artifacts page, "How connector calls work for viewers": "By
+ * default, when a published page calls a connector, the call uses the account of the person viewing the page, not the account
+ * of the person who published it"; "Each viewer uses their own connectors"; "Viewers approve access first: claude.ai asks each
+ * viewer for permission before the page's first connector call. A viewer who declines, or who hasn't connected a connector the
+ * page uses, still sees the page without its live sections"; "Actions use the viewer's account too"; "Connector calls don't
+ * run for a viewer who opens the public link without signing in"). The other mode is live sharing, the owner's switch in the
+ * share box ("If you turn on live sharing for a dashboard, the calls you share run through your account"): then the calls use
+ * the owner's connectors, and the owner allows each tool once for the page, as before.
+ */
+export const liveSharing = (page) => !!(page && page.liveShare === true);
 async function mcpOp(env, bucket, a, op, args, deps, now) {
   const servers = a.caps.mcp.servers;
+  const asOwner = liveSharing(a.f.page);
   const okKey = base(a, "mcp-ok", a.f.page.id + ".json");
   const approved = await getJson(bucket, okKey, {});
-  if (op === "list") return json({ ok: true, value: servers.map((s) => ({ server: s.server, tools: s.tools.map((t) => ({ name: t, allowed: !!approved[s.server + "/" + t] })) })) });
+  const viewerKey = a.user ? "@" + a.user.id : "";
+  const allowed = (k) => asOwner ? !!approved[k] : !!(viewerKey && approved[viewerKey]);
+  if (op === "list") return json({ ok: true, value: servers.map((s) => ({ server: s.server, tools: s.tools.map((t) => ({ name: t, allowed: allowed(s.server + "/" + t) })) })), runsAs: asOwner ? "owner" : "viewer" });
   const s = servers.find((x) => x.server.toLowerCase() === String(args.server || "").toLowerCase());
   if (!s || !s.tools.includes(args.tool)) return err("not_declared", "The page does not declare that connector tool.", 403);
-  if (!a.user || !a.role) return err("not_granted", "Sign in with an account this page is shared with to use its connectors.", 403);
-  const c = (await readConnectors(bucket, a.f.uid)).find((x) => String(x.name).toLowerCase() === s.server.toLowerCase() && !x.disabled);
-  if (!c) return err("server_not_connected", "The page owner's " + s.server + " connector is not connected.", 404);
+  if (!a.user) return err("not_granted", "Sign in to use this page's connectors.", 403);
+  if (asOwner && !a.role) return err("not_granted", "Sign in with an account this page is shared with to use its connectors.", 403);
+  const whose = asOwner ? a.f.uid : a.user.id;
+  const c = (await readConnectors(bucket, whose)).find((x) => String(x.name).toLowerCase() === s.server.toLowerCase() && !x.disabled);
+  if (!c) return asOwner ? err("server_not_connected", "The page owner's " + s.server + " connector is not connected.", 404) : err("server_not_connected", "This page uses the " + s.server + " connector, which your account hasn't connected. Connect it in Connectors, then reload the page.", 404);
   const t = (c.tools || []).find((x) => x.name === args.tool);
   if (!t) return err("tool_not_found", "That connector has no tool " + String(args.tool).slice(0, 60) + ".", 404);
-  if (permOf(c, t) === "block") return err("blocked_by_policy", "The page owner blocked that tool.", 403);
+  if (permOf(c, t) === "block") return err("blocked_by_policy", asOwner ? "The page owner blocked that tool." : "You blocked that tool in your connector's settings.", 403);
   if (!t.readOnly && s.write !== true) return err("blocked_by_policy", "Pages call read-only connector tools unless the page declares write: true.", 403);
   const k = s.server + "/" + t.name;
   if (op === "approve") {
-    if (a.role !== "owner") return err("not_owner", "Only the page's owner can allow its connector tools.", 403);
-    approved[k] = now; await putJson(bucket, okKey, approved);
+    if (asOwner && a.role !== "owner") return err("not_owner", "Only the page's owner can allow its connector tools.", 403);
+    approved[asOwner ? k : viewerKey] = now; await putJson(bucket, okKey, approved);
     return json({ ok: true, value: { allowed: true } });
   }
   if (op !== "call") return err("bad_op", "mcp: list, call or approve");
-  if (!approved[k]) return a.role === "owner" ? err("needs_approval", "Allow this page to call " + k + "?", 403) : err("not_granted", "The page's owner has not allowed this page to call " + k + " yet.", 403);
+  if (!allowed(k)) {
+    if (!asOwner) return err("needs_approval", "“" + String(a.f.page.title || "This page") + "” wants to use your connectors (" + servers.map((x) => x.server).join(", ") + "). Calls go through your account.", 403);
+    return a.role === "owner" ? err("needs_approval", "Allow this page to call " + k + "? Live sharing is on: the calls run through your account for everyone who opens it.", 403) : err("not_granted", "The page's owner has not allowed this page to call " + k + " yet.", 403);
+  }
   if (!(await room(bucket, base(a, "mcp-calls", a.f.page.id + ".json"), MCP_PER_HOUR, now))) return err("rate_limited", "This page has called its connectors " + MCP_PER_HOUR + " times in the last hour.", 429);
   const input = args.input && typeof args.input === "object" && !Array.isArray(args.input) ? args.input : {};
-  const r = await (deps.callTool || callTool)(env, bucket, a.f.uid, c.id, t.name, input, { fetchFn: deps.fetchFn || fetch, now });
+  const r = await (deps.callTool || callTool)(env, bucket, whose, c.id, t.name, input, { fetchFn: deps.fetchFn || fetch, now });
   if (r && r.isError) return err("tool_error", String(r.text || "the tool failed").slice(0, 2000), 502);
   let payload = r && r.text; try { payload = JSON.parse(payload); } catch { /* text */ }
   return json({ ok: true, value: { payload } });

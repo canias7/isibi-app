@@ -110,7 +110,7 @@ export async function sharedRows(bucket, uid, rowsOf, linkUrl) {
     const p = (await rowsOf(s.owner)).find((x) => x.id === s.id);
     if (!p || !linkUrl(p.link)) continue;
     const who = await getJson(bucket, "coder/" + s.owner + "/profile.json", null);
-    out.push({ title: p.title, url: linkUrl(p.link), version: Number(p.version) || 1, updatedAt: new Date(Number(p.updated) || Number(p.at) || 0).toISOString(), rel: "shared", role, owner: nameOf(who && who.email), ...(p.icon ? { icon: p.icon } : {}), ...(p.description ? { description: p.description } : {}), updated: Number(p.updated) || 0 });
+    out.push({ title: p.title, kind: p.type === "docs" ? "document" : "web page", url: linkUrl(p.link), version: Number(p.version) || 1, updatedAt: new Date(Number(p.updated) || Number(p.at) || 0).toISOString(), rel: "shared", role, owner: nameOf(who && who.email), ...(p.icon ? { icon: p.icon } : {}), ...(p.description ? { description: p.description } : {}), updated: Number(p.updated) || 0 });
   }
   return out.sort((a, b) => b.updated - a.updated).map(({ updated, ...r }) => r);
 }
