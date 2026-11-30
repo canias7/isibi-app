@@ -488,3 +488,75 @@ export const exitResult = ({ action, originalCwd, worktreePath, worktreeBranch, 
 /** exit_worktree "remove" while a background command or agent may still run in the worktree (Claude Code's refusal). */
 export const exitBusyText = (n) => "Worktree may still be in use: " + n + " background " + (n === 1 ? "task" : "tasks") + " (a command or an agent) may still be running in it. Removing it now could break " + (n === 1 ? "that task" : "those tasks") + ". Wait for " + (n === 1 ? "it" : "them") + " to finish or stop " + (n === 1 ? "it" : "them") + " with stop_job, call exit_worktree again with discard_changes: true, or use action: \"keep\".";
 export const NO_WORKTREE = "No-op: there is no active worktree session to exit. Your commands are not in a worktree under " + WORKTREE_DIR + "/, so nothing was changed.";
+
+/**
+ * THE STALE HELPER-WORKTREE SWEEP (2026-11-30; Claude Code's worktrees docs, "Clean up subagent and background-session
+ * worktrees": "a periodic sweep that removes worktrees that Claude created for subagents ... once they are older than your
+ * cleanupPeriodDays setting"; it "leaves a worktree in place" when it "still holds work: changed or untracked files, or
+ * unpushed commits", and one "created with git worktree add outside .claude/worktrees/"). Only the helpers' own worktrees,
+ * `.claude/worktrees/agent-*`; a locked one never; one whose state git can't give is kept.
+ * `git(args, { workTree })` runs git for the repository and answers { code, stdout }; `age(path)` gives the folder's last
+ * change in ms (or null); `remove(path, branch)` removes it (true when gone). Answers the removed worktrees, [{ path, branch }].
+ */
+export const SWEEP_DAYS_DEFAULT = 30;
+export async function sweepStaleWorktrees({ main, git, age, remove, days = SWEEP_DAYS_DEFAULT, now = Date.now() }) {
+  const d = Number.isInteger(days) && days >= 1 ? days : SWEEP_DAYS_DEFAULT;
+  const base = String(main).replace(/\/+$/, "") + "/" + WORKTREE_DIR + "/";
+  const list = await git(["worktree", "list", "--porcelain"], {});
+  if (!list || list.code !== 0) return [];
+  const items = [];
+  let cur = null;
+  for (const l of String(list.stdout || "").split("\n")) {
+    if (l.startsWith("worktree ")) { cur = { path: l.slice(9), branch: "", locked: false }; items.push(cur); }
+    else if (cur && l.startsWith("branch refs/heads/")) cur.branch = l.slice(18);
+    else if (cur && (l === "locked" || l.startsWith("locked "))) cur.locked = true;
+  }
+  const head = await git(["rev-parse", "-q", "--verify", "HEAD"], {});
+  const mainHead = head && head.code === 0 ? String(head.stdout || "").trim() : "";
+  const out = [];
+  for (const w of items) {
+    const rel = w.path.startsWith(base) ? w.path.slice(base.length) : "";
+    if (!/^agent-[A-Za-z0-9._-]+$/.test(rel) || w.locked) continue;
+    const t = await age(w.path);
+    if (!Number.isFinite(t) || now - t < d * 86400000) continue;
+    const st = await git(["status", "--porcelain", "--untracked-files=all"], { workTree: w.path });
+    if (!st || st.code !== 0 || String(st.stdout || "").trim()) continue;
+    const up = await git(["rev-parse", "-q", "--verify", "@{u}"], { workTree: w.path });
+    const n = up && up.code === 0
+      ? await git(["rev-list", "--count", "@{u}..HEAD"], { workTree: w.path })
+      : await git(["rev-list", "--count", "HEAD", "--not", ...(mainHead ? [mainHead] : []), "--remotes"], { workTree: w.path });
+    if (!n || n.code !== 0 || Number(String(n.stdout || "").trim()) !== 0) continue;
+    if (await remove(w.path, w.branch)) out.push({ path: w.path, branch: w.branch });
+  }
+  return out;
+}
+/** The sweep's quiet note in the chat. */
+export const sweptText = (gone) => "Removed " + gone.length + " old helper " + (gone.length === 1 ? "worktree" : "worktrees") + " with no changes (older than cleanupPeriodDays): " + gone.map((g) => g.path.split("/").slice(-1)[0]).join(", ") + ".";
+
+/** What removing the worktree would throw away, by name, for the owner's card: its uncommitted files and its commits (up to 50 each). */
+export function riskListScript() {
+  return FACTS + [
+    "git --no-optional-locks -c safe.directory='*' -C \"$__top\" status --porcelain --untracked-files=all 2>/dev/null | " + dropLinked("$__top") + " | head -n 50 | while IFS= read -r __l; do echo \"" + MARK + "F ${__l#???}\"; done",
+    "__base=$(git -C \"$__main\" rev-parse -q --verify HEAD 2>/dev/null || true)",
+    "if git -C \"$__top\" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then git -C \"$__top\" log --format='%h %s' -n 50 '@{u}..HEAD' 2>/dev/null; else git -C \"$__top\" log --format='%h %s' -n 50 HEAD --not ${__base:+\"$__base\"} --remotes 2>/dev/null; fi | while IFS= read -r __l; do echo \"" + MARK + "C $__l\"; done",
+    "echo \"" + MARK + " LISTED\"",
+  ].join("\n");
+}
+/** Where the chat's commands are, for the chat's top bar: "<MARK> HERE <top>|<branch>" in one of the repository's worktrees under .claude/worktrees/, else "<MARK> NONE". */
+export function hereScript() {
+  return FACTS + [
+    "if [ \"$__inwt\" = 1 ]; then case \"$__top/\" in \"$__main/" + WORKTREE_DIR + "/\"*) echo \"" + MARK + " HERE $__top|$(git -C \"$__top\" symbolic-ref --short -q HEAD 2>/dev/null || true)\"; exit 0;; esac; fi",
+    "echo \"" + MARK + " NONE\"",
+  ].join("\n");
+}
+/** The top bar's worktree event: { type: "worktree", name, branch, path } inside one, path "" outside. */
+export const worktreeEvent = (path = "", branch = "") => ({ type: "worktree", name: path ? String(path).split("/").pop() : "", branch: path ? String(branch || "") : "", path: String(path || "") });
+/** riskListScript's lines: { files: [...], commits: [...] }. */
+export function riskListOf(output) {
+  const files = [], commits = [];
+  for (const l of String(output || "").split("\n")) {
+    if (l.startsWith(MARK + "F ")) files.push(l.slice(MARK.length + 2));
+    else if (l.startsWith(MARK + "C ")) commits.push(l.slice(MARK.length + 2));
+  }
+  return { files, commits };
+}

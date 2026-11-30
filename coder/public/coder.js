@@ -3130,6 +3130,7 @@
       (state === 'run' && !e.tool && S.running ? '<div class="cd-run-info">' + esc(runWords(e)) + '</div>' + (S.progress && Array.isArray(S.progress.lines) && S.progress.lines.length ? '<pre class="cd-progress">' + esc(noColor(S.progress.lines.join('\n'))) + '</pre>' : '') + (e.noBg ? '' : '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends">Run in background</button>') : '') +
       // A STEP AUTO MODE'S CHECKER BLOCKED: why, under the step, without opening it (like Claude Code's).
       stepAutoBlock(r) +
+      (e.tool === 'agent' ? helperWtLine(e.id) : '') +
       // A STEP NOT RUN BECAUSE AUTO MODE'S CHECK HAD NO USABLE ANSWER: Claude Code's dim row ("Not run · auto mode's check had
       // no usable answer"), the full message when the step is opened.
       (r && typeof r.notRun === 'string' && r.notRun ? '<div class="cd-notrun">Not run · ' + esc(r.notRun) + '</div>' : '') +
@@ -4566,6 +4567,16 @@
       '<div class="cd-starts">' + GLOOPY_STARTS.map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>';
   }
 
+  /** The chat's own worktree as its last worktree event says (a helper's, with `of`, is on the helper's row instead), or null. */
+  function wtNow() {
+    const ev = [...(S.events || [])].reverse().find((x) => x && x.type === 'worktree' && !x.of);
+    return ev && typeof ev.path === 'string' && ev.path ? { name: String(ev.name || ev.path.split('/').pop()), branch: String(ev.branch || ''), path: ev.path } : null;
+  }
+  /** A helper's worktree under its Agent step (isolation "worktree"): its branch and folder. */
+  function helperWtLine(id) {
+    const ev = (S.events || []).find((x) => x && x.type === 'worktree' && x.of && x.of === id && x.path);
+    return ev ? '<div class="cd-wt-line">Worktree · ' + (ev.branch ? '<code>' + esc(ev.branch) + '</code> · ' : '') + '<code>' + esc(ev.path) + '</code></div>' : '';
+  }
   function headHTML() {
     if (GLOOPY) return gloopyHeadHTML();
     const p = S.project;
@@ -4579,7 +4590,10 @@
         (S.renaming ? '' : '<span class="cd-title-wrap"><button type="button" class="cd-title-more" id="cdTitleMore" aria-label="Chat menu" aria-expanded="' + (S.titleMenu ? 'true' : 'false') + '">▾</button>' +
           (S.titleMenu ? '<span class="cd-title-menu" role="menu"><button type="button" role="menuitem" id="cdRename">Rename</button><button type="button" role="menuitem" id="cdShare">Share</button></span>' : '') + '</span>') +
         '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>' : '') +
-      (p ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
+      // THE CHAT'S WORKTREE (2026-11-30, the owner: in the chat, like Claude Code's worktree.branch on its status line): while
+      // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
+      (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + ' (the chat\'s branch is ' + p.branch + ')') + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
+        : p ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
       // A READ-ONLY REPOSITORY (owner item 5, like Claude Code: any public repository can be worked on).
       (p && p.readOnly ? '<span class="cd-ro" title="You can read this repository on GitHub but not push to it, so Coder keeps its work on its machine (See changes shows it, and downloads it as a patch file).">Read-only</span>' : '') +
       (p && p.pr && p.pr.url ? '<a class="cd-pr" href="' + esc(p.pr.url) + '" target="_blank" rel="noopener">Pull request #' + esc(p.pr.number) + '</a><button type="button" class="cd-hbtn cd-autofix' + (p.autofix === true ? ' on' : '') + '" id="cdAutofix" title="Auto-fix: when one of its checks fails or you review it, Coder fixes it in this chat (up to 3 tries in a row). Off until you turn it on.">Auto-fix: ' + (p.autofix === true ? 'On' : 'Off') + '</button>' : '') +
@@ -5540,6 +5554,7 @@
     // (Coder's browser, a site the first time in a chat and a browser plan: Claude in Chrome's own choices. 2026-11-30.)
     if (e.tool === 'browser_site') return [['yes', 'Allow once'], ['always', 'Allow for this chat'], ['no', 'Deny']];
     if (e.tool === 'browser_plan') return [['always', 'Approve plan'], ['no', 'Deny']];
+    if (e.tool === 'exit_worktree' && e.keepRemove) return [['no', 'Keep'], ['yes', 'Remove']];
     const o = [['yes', 'Yes']];
     // (Not everything could be shown: only a one-time Yes, as Claude Code withholds "don't ask again" then.)
     // (A command holding a secret-looking value: only a one-time Yes, as Claude Code, and never the secret in an option's
@@ -5653,6 +5668,8 @@
     if (e.tool === 'web_fetch') { let host = ''; try { host = new URL(String(e.url)).host; } catch (er) { host = String(e.url || ''); } return { icon: PL_ICON.globe, verb: 'Fetch', obj: host, detail: [e.url, why].filter(Boolean) }; }
     if (e.tool === 'web_search') return { icon: PL_ICON.search, verb: 'Search the web for', obj: after(e.what), detail: [why].filter(Boolean) };
     if (e.tool === 'monitor') return { icon: PL_ICON.globe, verb: 'Watch', obj: e.url || '', mono: true, detail: [e.desc, why].filter(Boolean) };
+    // (Claude Code's exit prompt, "keep or remove the worktree": what removing would lose, by name. 2026-11-30.)
+    if (e.tool === 'exit_worktree' && e.keepRemove) return { icon: PL_ICON.tool, verb: 'Keep or remove the worktree', obj: e.path || '', mono: true, detail: [e.branch ? 'Branch ' + e.branch : '', why].filter(Boolean), list: wtLostHTML(e) };
     if (e.tool === 'browser_site') return { icon: PL_ICON.globe, verb: 'Coder wants to use', obj: e.site || '', detail: [e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', 'In Coder’s own browser'].filter(Boolean) };
     if (e.tool === 'browser_plan') return { icon: PL_ICON.globe, verb: 'Coder’s browser plan', obj: (Array.isArray(e.sites) ? e.sites : []).join(', '), detail: (Array.isArray(e.steps) ? e.steps : []).map((s, k) => (k + 1) + '. ' + s) };
     if (/^(read|grep|glob|lsp)$/.test(e.tool || '')) return { icon: PL_ICON.file, verb: (PERM_TITLE[e.tool] || 'Read'), obj: e.path || '', mono: true, detail: [why].filter(Boolean) };
@@ -5665,8 +5682,15 @@
     const w = String(e.what || ''), k = w.indexOf(': ');
     return { icon: gh ? PL_ICON.gh : PL_ICON.tool, verb: title, obj: k > 0 ? w.slice(k + 2) : w, detail: [why].filter(Boolean), gh };
   }
+  /** The worktree card's list: the uncommitted files and the commits removing would lose. */
+  function wtLostHTML(e) {
+    const files = Array.isArray(e.files) ? e.files.filter((x) => typeof x === 'string') : [], commits = Array.isArray(e.commits) ? e.commits.filter((x) => typeof x === 'string') : [];
+    const more = (n) => (Number(n) > 0 ? '<li class="cd-wt-more">and ' + Number(n) + ' more</li>' : '');
+    return (files.length ? '<div class="cd-wt-lost"><b>Uncommitted files</b><ul>' + files.map((f) => '<li><code>' + esc(f) + '</code></li>').join('') + more(e.moreFiles) + '</ul></div>' : '') +
+      (commits.length ? '<div class="cd-wt-lost"><b>Commits not on another branch</b><ul>' + commits.map((f) => '<li><code>' + esc(f) + '</code></li>').join('') + more(e.moreCommits) + '</ul></div>' : '');
+  }
   // The pills' short words; the whole of Claude Code's option is each one's title.
-  const BROWSER_CARDS = ['browser_site', 'browser_plan'];
+  const BROWSER_CARDS = ['browser_site', 'browser_plan', 'exit_worktree'];
   const PL_WORDS = { yes: 'Allow', claudeDir: 'Allow settings edits', auto: 'Switch to Auto', acceptEdits: 'Allow all edits', no: 'Deny' };
   // The answer, in one quiet line.
   function permAnswered(e, ans) {
@@ -5675,6 +5699,7 @@
     const scope = (e.rules || []).map((r) => '<code>' + esc(ruleShown(r)) + '</code>').join(' and ');
     if (c === 'closed') return '<span class="cd-perm-no">Closed</span> · you sent a new message before answering';
     if (ans.hook === true) return c === 'yes' ? '<span class="cd-perm-ok">Allowed</span> by your PermissionRequest hook' : c === 'stop' ? '<span class="cd-perm-no">Stopped</span>' : '<span class="cd-perm-no">Denied</span> by your PermissionRequest hook';
+    if (e.tool === 'exit_worktree' && e.keepRemove && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-no">Removed</span> · the worktree and its work' : '<span class="cd-perm-ok">Kept</span> · the worktree stays on disk' + said;
     if (c === 'yes') return '<span class="cd-perm-ok">Allowed once</span>' + said;
     if (c === 'always' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Allowed for this chat</span>';
     if (c === 'always' && e.tool === 'browser_plan') return '<span class="cd-perm-ok">Plan approved</span> · its sites are allowed for this chat';
@@ -5692,16 +5717,18 @@
     const head = '<span class="cd-pl-ic' + (L.gh ? ' is-gh' : '') + '">' + L.icon + '</span><div class="cd-pl-main"><div class="cd-pl-t">' + esc(L.verb) + (L.obj ? ' <b' + (L.mono ? ' class="cd-pl-mono"' : '') + '>' + esc(L.obj) + '</b>' : '') + '</div>';
     const toggle = L.more ? '<button type="button" class="cd-pl-tog" data-perm-open="' + esc(e.pid) + '" aria-expanded="' + open + '">' + (open ? 'Hide ' : 'Show ') + L.more + '</button>' : '';
     const detail = L.detail.length || toggle ? '<div class="cd-pl-d">' + L.detail.map((d) => '<span>' + esc(d) + '</span>').join('<i>·</i>') + toggle + '</div>' : '';
-    const more = L.more && open ? '<div class="cd-pl-more">' + body + '</div>' : '';
+    const more = (L.list || '') + (L.more && open ? '<div class="cd-pl-more">' + body + '</div>' : '');
     if (!live) return '<div class="cd-perm cd-pl is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + (ans ? '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>' : '') + '</div></div>';
     const opts = permOptions(e);
     const pill = ([c, label]) => {
       const words = BROWSER_CARDS.includes(e.tool) ? esc(label) : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
-      const key = c === 'yes' ? '<kbd>↵</kbd>' : c === 'no' ? '<kbd>esc</kbd>' : '';
+      // (The worktree card: Enter keeps, as removing loses work; Esc keeps too.)
+      const wtCard = e.tool === 'exit_worktree' && e.keepRemove;
+      const key = c === 'yes' && !wtCard ? '<kbd>↵</kbd>' : c === 'no' ? '<kbd>' + (wtCard ? '↵' : 'esc') + '</kbd>' : '';
       const tip = String(label).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
       return '<button type="button" class="cd-perm-opt cd-pl-btn is-' + c + (sent === c ? ' is-sent' : '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '" title="' + esc(tip) + '"' + (sent ? ' disabled' : '') + '><span>' + words + '</span>' + key + '</button>';
     };
-    return '<div class="cd-perm cd-pl is-live" data-perm="' + esc(e.pid) + '" tabindex="-1" aria-label="Coder asks: ' + esc(L.verb + (L.obj ? ' ' + L.obj : '')) + '">' + head + detail + more +
+    return '<div class="cd-perm cd-pl is-live' + (e.tool === 'exit_worktree' && e.keepRemove ? ' cd-pl-wt' : '') + '" data-perm="' + esc(e.pid) + '" tabindex="-1" aria-label="Coder asks: ' + esc(L.verb + (L.obj ? ' ' + L.obj : '')) + '">' + head + detail + more +
       '<div class="cd-perm-opts cd-pl-opts">' + opts.map(pill).join('') + '</div>' +
       (S.permErr && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') +
       '<div class="cd-ask-wait cd-pl-wait">Waiting for your approval</div></div></div>';
@@ -7269,7 +7296,7 @@
       // (The approval line's keys, design 16: Enter allows once, Cmd or Ctrl+Enter always, Esc denies.)
       if (!e.currentTarget.classList.contains('cd-pl')) return;
       const pick = (c) => e.currentTarget.querySelector('[data-perm-choice="' + c + '"]:not(:disabled)');
-      const b = e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? pick('always') : e.key === 'Enter' && !e.altKey && !e.shiftKey && !(e.target.matches && e.target.matches('button')) ? pick('yes') : e.key === 'Escape' ? pick('no') : null;
+      const b = e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? pick('always') : e.key === 'Enter' && !e.altKey && !e.shiftKey && !(e.target.matches && e.target.matches('button')) ? pick(e.currentTarget.classList.contains('cd-pl-wt') ? 'no' : 'yes') : e.key === 'Escape' ? pick('no') : null;
       if (b) { e.preventDefault(); e.stopPropagation(); b.click(); }
     });
     // (A file edit's changes, or a long command, opened under its approval line.)

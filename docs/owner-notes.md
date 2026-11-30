@@ -4,6 +4,24 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Worktrees show in the chat
+
+Like Claude Code, and only in the chat (no sidebar, no list page, no settings):
+- **Top bar:** while Coder works in a worktree, the branch chip shows the worktree's
+  branch with a small "worktree" tag (hover: its folder and the chat's own branch).
+  It goes back to the chat's branch when Coder leaves. Claude Code shows the same
+  facts on its status line.
+- **Keep or remove:** when Coder wants to remove a worktree that still has work, the
+  card asks Keep or Remove (Enter keeps) and lists the uncommitted files and the
+  commits that would be lost. Keep leaves it on disk. Claude Code asks the same on exit.
+- **Old helper worktrees:** at the start of each message, helper worktrees
+  (`.claude/worktrees/agent-*`) older than `cleanupPeriodDays` (30 days by default)
+  with no changes and no unpushed commits are removed, with a quiet note. Ones with
+  work, locked ones and Coder's own are never touched. Claude Code does the same sweep.
+- **Helpers:** a helper started with its own worktree shows its branch and folder
+  under its row.
+Tests: `coder/test/worktree-chat-1130.test.mjs`. Screens: `docs/screens/worktree-chat-1130-*.png`.
+
 ## 2026-11-30: Coder's browser can record a GIF
 
 You asked for browser recording like Claude Code's `gif_creator` ("record a demo GIF"). It is built as a new browser tool, shown in the chat as "Browser: gif_creator":

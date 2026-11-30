@@ -1023,6 +1023,11 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .gfs-av { background: #363431 }
 #gfApp .gfs-main span { color: #a1a19e }
 #gfApp .gfs-pub { border-top: 1px solid #484641 }
+#gfApp .cd-wt-tag { background: #343230; color: #a1a19e }
+#gfApp .cd-wt-line { color: #85837f }
+#gfApp .cd-wt-line code { color: #a1a19e }
+#gfApp .cd-wt-lost { color: #c6c4c0 }
+#gfApp .cd-wt-more { color: #85837f }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

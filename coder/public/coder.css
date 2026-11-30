@@ -1867,3 +1867,13 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-agent-dot.is-orange { background: #e07b39; }
 #gfApp .cd-agent-dot.is-pink { background: #d46aa6; }
 #gfApp .cd-agent-dot.is-cyan { background: #2fa8b8; }
+
+/* THE CHAT'S WORKTREE CHIP, A HELPER'S WORKTREE LINE AND THE KEEP-OR-REMOVE CARD'S LIST (2026-11-30). */
+#gfApp .cd-wt-tag { margin-left: 4px; padding: 0 5px; border-radius: 4px; background: #efece6; color: #6b6b68; font: 10.5px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+#gfApp .cd-wt-line { margin: 2px 0 4px 26px; font-size: 12px; color: #8a8884; overflow-wrap: anywhere; }
+#gfApp .cd-wt-line code { font: 11.5px "Geist Mono", ui-monospace, Menlo, monospace; color: #6b6b68; }
+#gfApp .cd-wt-lost { margin-top: 6px; font-size: 12.5px; color: #4a4843; }
+#gfApp .cd-wt-lost b { font-weight: 600; }
+#gfApp .cd-wt-lost ul { margin: 2px 0 0; padding-left: 18px; max-height: 12em; overflow: auto; }
+#gfApp .cd-wt-lost code { font: 11.5px "Geist Mono", ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+#gfApp .cd-wt-more { color: #8a8884; list-style: none; margin-left: -18px; }
