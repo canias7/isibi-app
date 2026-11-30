@@ -103,6 +103,8 @@
       return Object.assign({}, r.data.value, { blob: await f.blob() });
     }
     if (cap === 'artifact' && op === 'publish') { info.version = r.data.value.version; setTimeout(load, 50); }
+    // (A Design page's autosave saves its data and keeps the page open: no reload.)
+    if (cap === 'artifact' && op === 'publishData') info.version = r.data.value.version;
     return r.data.value;
   }
   window.addEventListener('message', function (e) {

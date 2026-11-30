@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Design pages: edit and export
+
+Design pages now do what Claude Code's design canvas does ("Select an element on an artboard and change it, and your edits
+save automatically. You can export each artboard as PNG or PDF."). On a Design page, you and your editors click an element
+and change its text, place, size, colors and corners in a panel on the right; each change saves the page a moment later as a
+new version. If someone else saved a newer version first, nothing is overwritten: the page says so and asks you to reload.
+Viewers can only look. PNG and PDF buttons in the top bar save the chosen artboard (the selected element's, or the one in the
+picker), made inside the page, no outside library. Tests: `coder/test/design-edit-1201.test.mjs`. Screenshots:
+`docs/screens/design-edit-1201-*.png`. Not yet tried live on gofarther.dev.
+
 ## 2026-12-01: Comparison sheet: Summary tab recounted
 
 The Summary tab's totals were typed in by hand and had drifted (some since before today). They are now recounted from each
