@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Fixes from today's live test
+
+- **Background helper.** A background helper's steps now show only in its transcript (View transcript), not in the main chat. It always reports when it ends, even when a step was blocked or it wrote no final answer: then its message says so and gives its last step's result. The likely reason no result came: the helper ended while the chat was still "Saving to the branch…"; Coder's machine gave up waking the chat after 12 tries, and the chat was on no watch list because the helper's row had already left. Now the machine keeps trying while the chat saves (up to 10 minutes), and a chat with untold news stays on the every-minute watch list.
+- **Finished section.** The Background tasks panel now lists finished shells and monitors under "Finished N" (Completed, Failed or Stopped), the newest 50 per chat, as in Claude Code's "Finished" list. Helpers follow Claude Code's rule: a successful one leaves at once, a failed or stopped one stays 30 seconds.
+- **Always allow on a site card.** The button was there in the screenshot, but choosing it was read as no answer, so the site would have been refused. Now it allows the site and saves Browser(domain:…) to the repository's rules.
+- **Open in chat.** The click no longer gets lost while the chat redraws during saving, and the page's link is tried again a few times before an error shows.
+- **Gloopy's "You were away about two weeks".** Not a wrong time: Gloopy's "away" counts from the start of its last run, and the test account's Gloopy had not run for about two weeks. Gloopy is told to open with a one-line recap after a break of 2 hours or more, which reads oddly on a new request. Left as is; say if you want it shown only when something is open.
+- Tests: `coder/test/live-fixes-1130b.test.mjs`. Not deployed or tried live yet.
+
 ## 2026-11-30: Live test of today's new Coder features (test account, Grok on Low)
 
 Tried on gofarther.dev in the browser with the test account. Screenshots: `docs/screens/live-1130b-*.png`.

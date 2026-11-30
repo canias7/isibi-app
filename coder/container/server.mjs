@@ -777,7 +777,24 @@ export function jobEnded(pid, code, why = "") {
   // A BACKGROUND HOOK: what it said waits for Coder's next step or message (hookNews); only an asyncRewake one that exited 2
   // wakes the chat, as a background command that ended does.
   if (j.hook) { j.hookPending = true; j.told = !(j.hook.rewake && j.end.code === 2); }
+  else finishedAdd(j.project, { id: j.id, desc: j.desc, command: String(j.command || "").split("\n")[0].slice(0, 200), at: j.at, monitor: !!j.monitor, ended: j.stopping || /stop|kill/i.test(String(j.end.why)) ? "stopped" : j.end.code === 0 ? "completed" : "failed", endedAt: j.end.at });
 }
+/**
+ * THE CHAT'S FINISHED SHELLS AND MONITORS (live fixes 1130b; the owner's Claude Code screenshot, "Finished 317" with its
+ * completed Shell rows): kept for the Background tasks panel's Finished section after their job rows leave, the newest
+ * FINISHED_MAX per chat (50). Helpers follow Claude Code's own rule instead (helpersOf): a successful one leaves at once, a
+ * failed or stopped one stays 30 seconds.
+ */
+export const FINISHED = new Map();
+export const FINISHED_MAX = 50;
+export function finishedAdd(project, row) {
+  if (!project || !row || !row.id) return;
+  const list = (FINISHED.get(project) || []).filter((x) => x.id !== row.id);
+  list.push(row);
+  FINISHED.set(project, list.slice(-FINISHED_MAX));
+}
+/** Newest first. */
+export const finishedOf = (project) => [...(FINISHED.get(project) || [])].reverse();
 /**
  * THE CHAT'S BACKGROUND HOOKS THAT ENDED (Claude Code's async and asyncRewake hooks): what each said, once, for Coder
  * (`{ event, texts, rewake }`): their additionalContext and systemMessage, or an asyncRewake one's stderr when it exited 2.
@@ -841,7 +858,9 @@ export function helpersAdd(project, list, now = Date.now, events = null) {
 export function helperTranscript(row) {
   const e = row && row.b && row.b.entry ? row.b.entry : {};
   const tag = String(row && row.id || "") + "-";
-  const steps = (Array.isArray(row && row.events) ? row.events : []).filter((x) => x && x.type === "bash" && typeof x.id === "string" && x.id.startsWith(tag))
+  // (A background helper's steps are kept on it, not in the chat's events: coder-agents.mjs taggedEmit, live fixes 1130b.)
+  const src = [...(Array.isArray(e.steps) ? e.steps : []), ...(Array.isArray(row && row.events) ? row.events : [])];
+  const steps = src.filter((x) => x && x.type === "bash" && typeof x.id === "string" && x.id.startsWith(tag))
     .map((x) => ({ tool: String(x.tool || "bash").slice(0, 60), arg: String(x.command || "").replace(/^“[^”]*” · /, "").split("\n")[0].slice(0, 300) }));
   return { prompt: String(e.prompt || "").slice(0, 20_000), steps: steps.slice(-200), count: steps.length };
 }
@@ -932,7 +951,7 @@ export function stallNews(project) {
  * every-minute look. Once for each new piece of news; while the server answers otherwise (its job not saved as ended yet),
  * again every WAKE_GAP_MS, WAKE_TRIES times at most. Per chat: { egress, sig, at, tries, busy }.
  */
-export const WAKE_PATH = "/api/coder/wake", WAKE_GAP_MS = 5000, WAKE_TRIES = 12;
+export const WAKE_PATH = "/api/coder/wake", WAKE_GAP_MS = 5000, WAKE_TRIES = 12, WAKE_SAVING_TRIES = 120;
 export const WAKES = new Map();
 /** The chats this machine has started a job for since it started (a chat not in it, with messages, is resumed). */
 export const SEEN_CHATS = new Set();
@@ -947,7 +966,7 @@ export function checksKeep(file) {
 export function noteWake(project, egress) {
   if (!egress || typeof egress.url !== "string" || !/^https?:\/\//.test(egress.url) || typeof egress.pass !== "string" || !egress.pass) return;
   const was = WAKES.get(project);
-  WAKES.set(project, { egress: { url: egress.url, chat: String(egress.chat || ""), turn: String(egress.turn ?? ""), pass: egress.pass }, sig: was ? was.sig : "", at: 0, tries: 0, busy: false });
+  WAKES.set(project, { egress: { url: egress.url, chat: String(egress.chat || ""), turn: String(egress.turn ?? ""), pass: egress.pass }, sig: was ? was.sig : "", at: 0, tries: 0, saving: 0, busy: false });
 }
 /** The every-few-seconds look's wakes (`turnsOf`: the chats' turns here): the requests sent, as promises. */
 export function wakeIdle(fetchFn, { now = Date.now(), turnsOf = turns } = {}) {
@@ -961,7 +980,10 @@ export function wakeIdle(fetchFn, { now = Date.now(), turnsOf = turns } = {}) {
     if (sig === w.sig) continue;
     w.busy = true;
     w.at = now;
-    const done = (status) => { w.busy = false; if (status === 200 || ++w.tries >= WAKE_TRIES) { w.sig = sig; w.tries = 0; } };
+    // (A 409 is the Worker still saving the chat's last job ("a job is running"): live test 2026-11-30, a helper that ended
+    // while the chat said "Saving to the branch…" was never told, as the 12 tries ran out during the save. Those are tried
+    // again for up to WAKE_SAVING_TRIES, apart from WAKE_TRIES.)
+    const done = (status) => { w.busy = false; if (status === 409 && ++w.saving < WAKE_SAVING_TRIES) return; if (status === 200 || status === 409 || ++w.tries >= WAKE_TRIES) { w.sig = sig; w.tries = 0; w.saving = 0; } };
     sent.push(Promise.resolve()
       .then(() => fetchFn(new URL(WAKE_PATH, w.egress.url).toString(), { method: "POST", headers: { "content-type": "application/json", "x-coder-chat": w.egress.chat, "x-coder-turn": w.egress.turn, "x-coder-egress": w.egress.pass }, body: "{}", signal: AbortSignal.timeout(20_000) }))
       .then((r) => done(r && r.status), () => done(0)));
@@ -4843,7 +4865,8 @@ export function busyState(map, now = Date.now(), jobs = JOBS) {
     else if (!j.told) { untold++; untoldMs = Math.max(untoldMs, now - (Number(j.end.at) || now)); }
   }
   // (Helpers a turn left running, and those Coder is not told of yet: background-helpers-1130.)
-  for (const r of HELPERS.values()) { if (!r.end) background++; else if (!r.told) untold++; }
+  // (Their times count too, so one that ended and was never told stops holding the machine after TELL_WAIT_MS. 1130b.)
+  for (const r of HELPERS.values()) { if (!r.end) { background++; backgroundMs = Math.max(backgroundMs, now - (Number(r.at) || now)); } else if (!r.told) { untold++; untoldMs = Math.max(untoldMs, now - (Number(r.end.at) || now)); } }
   return { busy: working + unsaved + background + untold > 0, working, unsaved, workingMs: Math.max(0, workingMs), unsavedMs: Math.max(0, unsavedMs), background, untold, backgroundMs: Math.max(0, backgroundMs), untoldMs: Math.max(0, untoldMs), bgMaxMs: PREFS.bgMaxMs };
 }
 
@@ -6675,7 +6698,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             const copy = t.copyWanted ? await copyAtEnd({ data, project, sha: t.copyWanted.sha, image, tools, repo: t.copyWanted.repo }).catch(() => false) : false;
             t.copyWanted = null;
             t.timing.ended = Date.now();
-            t.result = { ...result, ...(dirty === false ? { dirty: false } : {}), background: bgRowsOf(project), hooksRunning: rewakeHooksOf(project), readQueued: t.queue.filter((q) => q.read).map((q) => q.qid), timing: { ...t.timing }, ...(copy ? { copy: true } : {}) };
+            t.result = { ...result, ...(dirty === false ? { dirty: false } : {}), background: bgRowsOf(project), hooksRunning: rewakeHooksOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, readQueued: t.queue.filter((q) => q.read).map((q) => q.qid), timing: { ...t.timing }, ...(copy ? { copy: true } : {}) };
             // WHAT A GLOOPY TURN LEFT WAITING FOR THE OWNER (a browser step's OK, a sign-in, or a card), for /gloopy/approve,
             // /gloopy/signin or /gloopy/card; and no request of Gloopy's goes on unchecked once its turn is over.
             { const r = t.result; if (gloopy && r && (r.approvalRequest || r.signinRequest || r.cardRequest || r.keyRequest)) pending.set(project, r.approvalRequest ? { kind: "approval", ...r.approvalRequest } : r.signinRequest ? { kind: "signin", ...r.signinRequest } : r.keyRequest ? { kind: "key", ...r.keyRequest } : { kind: "card", ...r.cardRequest }); }
@@ -6937,7 +6960,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       }
       // THE CHAT'S BACKGROUND COMMANDS (tool 4): those still running, and how many ended that Coder is not told of yet
       // (Coder's Worker then starts a turn to tell it, as Claude Code "re-invokes you when it exits").
-      if (url.pathname === "/bgstate") { checkJobs(); return send(200, { ok: true, background: bgRowsOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, hooks: rewakeHooksOf(project), running: !!(t && t.running) }); }
+      if (url.pathname === "/bgstate") { checkJobs(); return send(200, { ok: true, background: bgRowsOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, finished: finishedOf(project), hooks: rewakeHooksOf(project), running: !!(t && t.running) }); }
       // ONE'S OUTPUT, FOR THE OWNER (the page's background list, like Claude Code's tasks list, where a task shows its
       // output): its last lines and its output file's path; once it ended, its exit too.
       if (url.pathname === "/bgout") {
