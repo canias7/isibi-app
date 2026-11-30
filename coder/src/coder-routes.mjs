@@ -1290,6 +1290,11 @@ export function finishedMerge(fromMachine, saved) {
   for (const b of [...finishedListOf(fromMachine), ...finishedListOf(saved)]) { if (seen.has(b.id)) continue; seen.add(b.id); out.push(b); }
   return out.sort((a, b) => (Number(b.endedAt) || Number(b.at) || 0) - (Number(a.endedAt) || Number(a.at) || 0)).slice(0, 50);
 }
+/** The chat's earlier agents from its machine (background-1201d): earlier-N ids, short plain fields, the newest 20. */
+export function earlierListOf(x) {
+  const s = (v, n) => String(v == null ? "" : v).slice(0, n);
+  return (Array.isArray(x) ? x : []).filter((p) => p && /^earlier-\d{1,6}$/.test(String(p.id))).slice(-20).map((p) => ({ id: String(p.id), name: s(p.name, 40), type: s(p.type, 80), desc: s(p.desc, 200), prompt: s(p.prompt, 2000), status: s(p.status, 20), endedAt: Number(p.endedAt) || 0 }));
+}
 export function bgListOf(x) {
   return (Array.isArray(x) ? x : []).slice(0, 20).filter((b) => b && (/^job\d{1,6}$/.test(String(b.id || "")) || (/^h\d{1,6}$/.test(String(b.id || "")) && (b.helper === "agent" || b.helper === "workflow")))).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, deadline: Number(b.deadline) || 0, ...(b.monitor === true ? { monitor: true } : {}), ...(/^h\d/.test(String(b.id)) ? { helper: b.helper } : {}), ...(/^h\d/.test(String(b.id)) && /^(?:agent|wf)-[0-9a-z-]{1,40}$/.test(String(b.agentId || "")) ? { agentId: String(b.agentId) } : {}), ...(/^h\d/.test(String(b.id)) && b.model ? { model: String(b.model).slice(0, 60) } : {}), ...(/^h\d/.test(String(b.id)) && b.effort ? { effort: String(b.effort).slice(0, 20) } : {}), ...(/^h\d/.test(String(b.id)) && (b.ended === "failed" || b.ended === "stopped") ? { ended: b.ended } : {}) }));
 }
@@ -3249,7 +3254,9 @@ export async function handleCoder(request, env, ctx, deps) {
     let saved = now;
     const finished = finishedMerge(st.finished, now.finished);
     if (JSON.stringify(bgListOf(now.background)) !== JSON.stringify(background) || JSON.stringify(finishedListOf(now.finished)) !== JSON.stringify(finished)) { saved = { ...now, background, finished }; await saveMeta(bucket, uid, saved); }
-    return json({ ok: true, background, finished, untold: Number(st.untold) || 0, hooks: Number(st.hooks) || 0, running: st.running === true, project: saved, ...(stopped ? { stopped: true } : {}) });
+    // (EARLIER IN THIS SESSION, background-1201d: the chat's finished agents the machine keeps, as plain words.)
+    const earlier = earlierListOf(st.earlier);
+    return json({ ok: true, background, finished, earlier, untold: Number(st.untold) || 0, hooks: Number(st.hooks) || 0, running: st.running === true, project: saved, ...(stopped ? { stopped: true } : {}) });
   }
 
   // PUSH (the page's Push button, owner 2026-11-16): the commits Coder made on its machine go to the chat's branch on GitHub.
