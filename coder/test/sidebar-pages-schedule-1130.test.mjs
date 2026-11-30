@@ -201,21 +201,19 @@ test("browser: /schedule lists every chat's tasks; the chat link opens it; Stop 
   try {
     const data = sample();
     const { page, errors, posts } = await openApp(browser, "/schedule", data);
+    // (Layout C+2, 2026-12-01: the cloud tasks are cards, test/schedule-page-1201.test.mjs; each chat's prompts and wake-ups
+    // are rows under them.)
     await page.waitForSelector(".cd-page .cd-schedule-box .cd-list-row", { timeout: 15000 });
     assert.equal((await page.textContent(".cd-page .cd-sure-title")).trim(), "Schedule");
     const rows = await page.$$eval(".cd-schedule-box .cd-list-row", (l) => l.map((x) => x.textContent));
     assert.match(rows[0], /Run the tests.*every day at 09:00 · next .*Fix the cart total/);
     assert.match(rows[1], /Check whether the deploy finished.*Blog posts/);
-    assert.match(rows[2], /Review the open pull requests.*Cloud task on ana\/shop/);
+    assert.equal(rows.length, 2);
     await shot(page, "schedule");
-    // Stop a cloud task: no question, it turns off.
-    await page.click("[data-sc-stop]");
-    await page.waitForSelector("[data-sc-start]");
-    assert.deepEqual(posts.at(-1), { path: "/api/coder/schedules?chat=c1", body: { trigger: "trig_aaaaaaaaaaaa", enabled: false } });
     // Delete a cron: asks first.
     await page.click(".cd-list-row:first-child [data-sc-del]");
     await page.click("body > .cd-sure .cd-sure-yes");
-    await page.waitForFunction(() => document.querySelectorAll(".cd-schedule-box .cd-list-row").length === 2);
+    await page.waitForFunction(() => document.querySelectorAll(".cd-schedule-box .cd-list-row").length === 1);
     assert.deepEqual(posts.at(-1), { path: "/api/coder/schedules?chat=c1", body: { cancel: "abcd1234" } });
     // The chat link opens that chat and leaves the page.
     await page.click("[data-sc-chat='c2']");
@@ -223,8 +221,8 @@ test("browser: /schedule lists every chat's tasks; the chat link opens it; Stop 
     // Empty.
     data.items = [];
     await page.click("#cdSideSchedule");
-    await page.waitForSelector(".cd-schedule-box .cd-list-none:not(.cd-list-wait)");
-    assert.match(await page.textContent(".cd-schedule-box .cd-list-none"), /Nothing is scheduled/);
+    await page.waitForSelector(".cd-schedule-box .cd-sc-left .cd-list-none");
+    assert.match(await page.textContent(".cd-schedule-box .cd-sc-left .cd-list-none"), /No tasks yet/);
     assert.equal(at(page), "/schedule");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

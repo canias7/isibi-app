@@ -645,38 +645,210 @@
     shared = Array.isArray(r.data.shared) ? r.data.shared : [];
     paint();
   }
+  // THE SCHEDULE PAGE, LAYOUT C+2 (owner-approved, 2026-12-01): the cloud scheduled tasks as a list on the left (search;
+  // All, On, Off, Failed; each card its name, when, its last 5 runs as dots and its next run) and the chosen task on the right
+  // (Edit, ⋯, Run now, Active; its next run; the warning; History beside Instructions, Repeats, Runs with and
+  // Details). "+ New task" opens the new-task form. Each chat's scheduled prompts and /loop wake-ups
+  // are listed under the tasks, as before. All of it from schedulesRoute (src/coder-schedules.mjs).
+  const SC_EVENTS = [['pull_request.opened', 'A pull request is opened'], ['pull_request.labeled', 'A pull request is labeled'], ['pull_request.closed', 'A pull request is closed'], ['push', 'Code is pushed'], ['issues.opened', 'An issue is opened'], ['issue_comment.created', 'Someone comments on an issue'], ['release.published', 'A release is published'], ['workflow_run.completed', 'A workflow run finishes']];
+  const SC_PRESETS = [['hourly', 'Hourly'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['custom', 'Custom cron']];
+  const scIn = (ms) => { const s = Math.max(0, Math.round((ms - Date.now()) / 1000)); return s < 60 ? 'in 1 min' : s < 3600 ? 'in ' + Math.round(s / 60) + ' min' : s < 86400 ? 'in ' + Math.round(s / 3600) + ' h' : Math.round(s / 86400) === 1 ? 'in 1 day' : 'in ' + Math.round(s / 86400) + ' days'; };
+  const scAt = (ms) => {
+    const d = new Date(ms), t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const n = Math.round((day(d) - day(new Date())) / 86400000);
+    return n === 0 ? 'Today ' + t : n === 1 ? 'Tomorrow ' + t : n === -1 ? 'Yesterday ' + t : Math.abs(n) < 7 ? d.toLocaleDateString([], { weekday: 'short' }) + ' ' + t : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + t;
+  };
+  const scGh = (x) => (x.hooks || []).find((h) => h.source === 'github');
+  const scWhen = (x) => { const g = scGh(x); if (x.has_schedule || !(x.hooks || []).length) return x.schedule; return g ? 'On GitHub: ' + (g.events || []).join(', ') + ' in ' + g.repo : 'When its web address is called'; };
+  const scNext = (x) => !x.enabled ? 'off' : x.next_run_at ? scIn(Date.parse(x.next_run_at)) : (x.hooks || []).length ? 'on event' : 'no next run';
+  const scMark = (r) => r === 'failed' || r === 'FAILED' ? '<span class="cd-sc-bad" aria-label="Failed">✗</span>' : r === 'skipped' || r === 'SKIPPED' ? '<span class="cd-sc-skip" aria-label="Skipped">–</span>' : '<span class="cd-sc-ok" aria-label="Succeeded">✓</span>';
+  const scVia = { schedule: 'on schedule', run: 'Run now', webhook: 'web address', github: 'GitHub event' };
   async function showSchedule() {
     const body = listPage('schedule', 'Schedule', 'cd-schedule-box');
-    const paint = (items, err) => {
-      if (!body.isConnected) return;
-      const row = (x, i) => '<div class="cd-list-row' + (x.enabled ? '' : ' is-off') + '"><span class="cd-list-ic">' + SIDE_ICON.clock + '</span><span class="cd-list-main"><b>' + esc(String(x.prompt || x.name || '').slice(0, 200)) + '</b>' +
-        '<span>' + esc(x.when) + ' · ' + (x.enabled ? (x.next ? 'next ' + esc(whenOf(x.next)) : 'no next run') : 'off') + '</span>' +
-        '<span>' + (x.chat ? '<a href="#" class="cd-list-chat" data-sc-chat="' + esc(x.chat) + '">' + esc(x.chatTitle || 'Open the chat') + '</a>' : '') + (x.kind === 'trigger' ? (x.chat ? ' · ' : '') + 'Cloud task' + (x.repo ? ' on ' + esc(x.repo) : '') : '') + '</span></span>' +
-        (x.kind === 'trigger' ? (x.enabled ? '<button type="button" class="cd-list-btn" data-sc-stop="' + i + '">Stop</button>' : '<button type="button" class="cd-list-btn" data-sc-start="' + i + '">Turn on</button>') + '<button type="button" class="cd-list-btn is-del" data-sc-del="' + i + '">Delete</button>'
-          : x.kind === 'wake' ? '<button type="button" class="cd-list-btn" data-sc-del="' + i + '">Stop</button>' : '<button type="button" class="cd-list-btn is-del" data-sc-del="' + i + '">Delete</button>') + '</div>';
-      body.innerHTML = '<p class="cd-sure-text">Everything set to run later: each chat’s scheduled prompts and /loop wake-ups, and your cloud scheduled tasks.</p>' + (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') +
-        (items.length ? '<div class="cd-list">' + items.map(row).join('') + '</div>' : '<p class="cd-list-none">Nothing is scheduled. In a chat, ask Coder to do something on a schedule, or use /loop.</p>');
-      body.querySelectorAll('[data-sc-chat]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); PAGE.close(); openProject(a.dataset.scChat); }));
-      const act = async (x, change, sure) => {
-        if (sure && !(await askSure(sure[0], sure[1], sure[2]))) return;
-        const r = await call('/schedules?chat=' + encodeURIComponent(x.chat || ''), { method: 'POST', body: JSON.stringify(change) });
-        if (r.status !== 200) return paint(items, (r.data && r.data.error) || 'That could not be changed.');
-        load();
-      };
-      const at = (b, k) => items[Number(b.dataset[k])];
-      body.querySelectorAll('[data-sc-stop]').forEach((b) => b.addEventListener('click', () => { const x = at(b, 'scStop'); act(x, { trigger: x.id, enabled: false }); }));
-      body.querySelectorAll('[data-sc-start]').forEach((b) => b.addEventListener('click', () => { const x = at(b, 'scStart'); act(x, { trigger: x.id, enabled: true }); }));
-      body.querySelectorAll('[data-sc-del]').forEach((b) => b.addEventListener('click', () => {
-        const x = at(b, 'scDel');
-        if (x.kind === 'trigger') act(x, { trigger: x.id, remove: true }, ['Delete “' + (x.name || 'this task') + '”?', 'The cloud scheduled task is deleted and will not run again.', 'Delete']);
-        else if (x.kind === 'wake') act(x, { stopWake: true }, ['Stop the loop wake-up?', 'The loop in “' + (x.chatTitle || 'its chat') + '” will not wake up again.', 'Stop']);
-        else act(x, { cancel: x.id }, ['Delete this scheduled prompt?', 'It will not run again in “' + (x.chatTitle || 'its chat') + '”.', 'Delete']);
-      }));
+    const box = body.closest('.cd-sure-box'), title = box && box.querySelector('.cd-sure-title');
+    if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Schedule</div><p class="cd-sc-sub">Tasks that start a new Coder chat on a time or a GitHub event.</p></div><button type="button" class="cd-sc-new" id="cdScNew">+ New task</button></div>';
+    let tasks = [], chatItems = [], max = 10, filter = '', q = '', sel = '', err = '', menu = false, history = null, form = null;
+    const chosen = () => tasks.find((x) => x.id === sel) || null;
+    const shown = () => tasks.filter((x) => (!filter || (filter === 'on' ? x.enabled : filter === 'off' ? !x.enabled : x.last_run && x.last_run.status === 'FAILED')) && (!q || (x.name + ' ' + x.prompt + ' ' + x.repo).toLowerCase().includes(q.toLowerCase())));
+    const card = (x) => '<button type="button" class="cd-sc-card' + (x.id === sel ? ' is-sel' : '') + (x.enabled ? '' : ' is-off') + '" data-sc-pick="' + esc(x.id) + '"><b>' + esc(x.name) + '</b><span class="cd-sc-when">' + esc(scWhen(x)) + '</span><span class="cd-sc-meta"><span class="cd-sc-dots">' + (x.runs || []).slice().reverse().map((r) => '<i class="' + (r.result === 'failed' ? 'is-bad' : r.result === 'skipped' ? 'is-skip' : '') + '"></i>').join('') + '</span><span>' + esc(scNext(x)) + '</span></span></button>';
+    const runRowHtml = (at, result, via, why, chat) => '<div class="cd-sc-run">' + scMark(result) + '<span class="cd-sc-run-t">' + esc(scAt(at)) + (via ? ' · ' + esc(scVia[via] || via) : '') + '</span><span class="cd-sc-run-w">' + esc(why || '') + '</span>' + (chat ? '<a href="#" class="cd-sc-link" data-sc-chat="' + esc(chat) + '">Open chat</a>' : '') + '</div>';
+    // THE TASK'S FORM, FOR A NEW TASK AND FOR EDIT (the owner's reference, 2026-12-01): Name; Instructions with the effort
+    // picker in its footer; Trigger (Schedule, GitHub event or Webhook; + adds one: a task has one schedule and several event
+    // sources, its existing ones shown as rows with ✕); Repository (None allowed); Cloud environment (Default: Coder keeps no
+    // other); Advanced settings (connectors). "Edit" opens it filled in from the task, titled "Edit scheduled task", with Save.
+    const repoChoices = (cur) => [...new Set([...(cur ? [cur] : []), ...(S.project && S.project.repo ? [S.project.repo] : []), ...(S.repos || []).map((r) => r.repo), ...tasks.map((t) => t.repo)].filter(Boolean))];
+    const sel1 = (attrs, opts, v) => '<select class="cd-sc-pick" ' + attrs + '>' + opts.map(([k, n]) => '<option value="' + esc(k) + '"' + (k === v ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>';
+    const trigRow = (t, i) => {
+      if (t.hook || t.type === 'once') return '<div class="cd-sc-trig is-kept" data-sc-ti="' + i + '"><span class="cd-sc-tic">' + (t.type === 'github' ? ICON.gh : SIDE_ICON.clock) + '</span><span class="cd-sc-pick cd-sc-env">' +
+        esc(t.type === 'github' ? 'GitHub: ' + (t.events || []).join(', ') + ' in ' + t.repo : t.type === 'webhook' ? 'Webhook: ' + (t.url || '') + (t.hasToken ? ' (token made)' : ' (no token yet)') : t.text) + '</span>' +
+        '<button type="button" class="cd-sc-more" data-sc-tdel aria-label="Remove this trigger">✕</button></div>';
+      const types = [['schedule', 'Schedule'], ['github', 'GitHub event'], ['webhook', 'Webhook']].filter(([k]) => k !== 'schedule' || t.type === 'schedule' || !form.trigs.some((x) => x.type === 'schedule' || x.type === 'once'));
+      return '<div class="cd-sc-trig" data-sc-ti="' + i + '"><span class="cd-sc-tic">' + (t.type === 'schedule' ? SIDE_ICON.clock : ICON.gh) + '</span>' + sel1('data-sc-ttype aria-label="Trigger"', types, t.type) +
+        (t.type === 'schedule' ? sel1('data-sc-tpre aria-label="How often"', SC_PRESETS, t.preset) + (t.preset === 'custom' ? '<input class="cd-sc-pick cd-sc-cron" data-sc-tcron value="' + esc(t.cron) + '" placeholder="cron, such as 7 9 * * 1-5" aria-label="Cron expression">' : t.preset === 'hourly' ? '' : '<input class="cd-sc-pick" type="time" data-sc-ttime aria-label="Time" value="' + esc(t.time) + '">')
+          : t.type === 'github' ? sel1('data-sc-tev aria-label="GitHub event"', SC_EVENTS, t.event) : '<span class="cd-sc-hint">A web address; make its token after saving</span>') +
+        (i || form.trigs.length > 1 || form.id ? '<button type="button" class="cd-sc-more" data-sc-tdel aria-label="Remove this trigger">✕</button>' : '') + '</div>';
     };
+    const formHtml = () => { const f = form, ed = !!f.id; return '<div class="cd-sc-form-wrap"><div class="cd-sc-form" role="dialog" aria-modal="true" aria-label="' + (ed ? 'Edit' : 'New') + ' scheduled task"><div class="cd-sc-top"><b class="cd-sc-name">' + (ed ? 'Edit' : 'New') + ' scheduled task</b><button type="button" class="cd-sc-more" data-sc-fx aria-label="Close">✕</button></div>' +
+      '<label class="cd-sc-lab" for="cdScfName">Name</label><input class="cd-sc-in" id="cdScfName" value="' + esc(f.name) + '" placeholder="Daily briefing" maxlength="80" autocomplete="off">' +
+      '<label class="cd-sc-lab" for="cdScfPrompt">Instructions</label><div class="cd-sc-ibox"><textarea class="cd-sc-ita" id="cdScfPrompt" rows="5" placeholder="Give instructions for how you want this task to go">' + esc(f.prompt) + '</textarea><div class="cd-sc-ifoot">' + sel1('id="cdScfEffort" aria-label="Effort"', [['', 'Default · low effort'], ['low', 'Low effort'], ['medium', 'Medium effort'], ['high', 'High effort']], f.effort) + '</div></div>' +
+      '<div class="cd-sc-frow cd-sc-ftrig"><span class="cd-sc-flab">Trigger</span><div class="cd-sc-trigs">' + (f.trigs.length ? f.trigs.map(trigRow).join('') : '<span class="cd-sc-hint">None: it runs only on Run now</span>') + '</div><button type="button" class="cd-sc-more" data-sc-tadd aria-label="Add a trigger">+</button></div>' +
+      '<div class="cd-sc-frow"><span class="cd-sc-flab">Repository</span>' + sel1('id="cdScfRepo" aria-label="Repository"', [['', 'None'], ...repoChoices(f.repo).map((r) => [r, r])], f.repo) + '</div>' +
+      '<div class="cd-sc-frow"><span class="cd-sc-flab">Cloud environment<small>Permissions and network are set here</small></span><span class="cd-sc-pick cd-sc-env">' + ICON.cloud + ' Default</span></div>' +
+      '<button type="button" class="cd-sc-frow cd-sc-adv" data-sc-adv aria-expanded="' + f.adv + '"><span class="cd-sc-flab">Advanced settings</span><span>' + (f.adv ? '⌄' : '›') + '</span></button>' +
+      (f.adv ? '<label class="cd-sc-lab" for="cdScfConn">Connectors</label><input class="cd-sc-in" id="cdScfConn" value="' + esc(f.conn) + '" autocomplete="off"><span class="cd-sc-hint">All, None, or names with commas</span>' : '') +
+      (f.err ? '<p class="cd-list-err">' + esc(f.err) + '</p>' : '') +
+      '<div class="cd-sc-foot cd-sc-end"><button type="button" class="cd-list-btn" data-sc-fx>Cancel</button><button type="button" class="cd-sc-new" data-sc-fgo' + (f.busy ? ' disabled' : '') + '>' + (ed ? 'Save' : 'Create') + '</button></div></div></div>'; };
+    // A task, as the form's state: its cron read back into a "how often" and a time when it is one of the five, else Custom cron.
+    const schedOf = (cron) => {
+      const t = newTrig('schedule'), m = /^(\d{1,2}) (\*|\d{1,2}) (\*|1) \* (\*|1-5|1)$/.exec(cron || ''), hm = (h, mi) => String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+      if (m && m[2] === '*' && m[3] === '*' && m[4] === '*') return { ...t, preset: 'hourly', time: hm(0, m[1]) };
+      if (m && m[2] !== '*') { const k = m[3] === '1' ? (m[4] === '*' ? 'monthly' : '') : m[4] === '*' ? 'daily' : m[4] === '1-5' ? 'weekdays' : 'weekly'; if (k) return { ...t, preset: k, time: hm(m[2], m[1]) }; }
+      return { ...t, preset: 'custom', cron };
+    };
+    const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
+    const newForm = () => ({ name: '', prompt: '', effort: '', repo: '', trigs: [newTrig('schedule')], conn: 'All', adv: false, tz: zone(), err: '', busy: false, dropped: [] });
+    const editForm = (x) => ({ ...newForm(), id: x.id, cron0: x.cron_expression || '', once0: !!x.run_once_at, name: x.name, prompt: x.prompt, effort: x.effort || '', repo: x.repo || '', tz: x.timezone || zone(), conn: Array.isArray(x.connectors) ? (x.connectors.length ? x.connectors.join(', ') : 'None') : 'All',
+      trigs: [...(x.cron_expression ? [schedOf(x.cron_expression)] : x.run_once_at ? [{ type: 'once', text: x.schedule }] : []), ...(x.hooks || []).map((h) => h.source === 'github' ? { type: 'github', hook: h.id, events: h.events, repo: h.repo } : { type: 'webhook', hook: h.id, url: h.url, hasToken: h.hasToken })] });
+    // THE CHOSEN TASK (the owner's approved design, 2026-12-01): its name, Edit, ⋯ (Duplicate, Delete), Run now and Active;
+    // when it runs next; the warning; then History on the left and Instructions, Repeats, Runs with and Details on the right.
+    const nextWords = (x) => {
+      if (!x.enabled) return 'Off';
+      if (!x.next_run_at) return (x.hooks || []).length ? 'Runs on event' : 'No next run';
+      const d = new Date(Date.parse(x.next_run_at)), t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), a = scAt(d.getTime());
+      return 'Next run ' + (/^Today /.test(a) ? 'today at ' + t : /^Tomorrow /.test(a) ? 'tomorrow at ' + t : a.replace(' ' + t, '') + ' at ' + t);
+    };
+    const repeats = (x) => {
+      const out = [];
+      if (x.has_schedule) out.push('Runs ' + x.schedule + ' (' + x.timezone + ')');
+      for (const h of x.hooks || []) out.push(h.source === 'github' ? 'Runs on GitHub: ' + (h.events || []).join(', ') + ' in ' + h.repo : 'Runs when its web address is called');
+      return out.length ? out : ['Only when you press Run now'];
+    };
+    const ri = (icon, text) => '<div class="cd-sc-ri"><i>' + icon + '</i><span>' + esc(text) + '</span></div>';
+    const panel = (x) => {
+      if (!x) return '<div class="cd-sc-right cd-sc-empty"><p class="cd-list-none">' + (tasks.length ? 'Choose a task.' : 'No tasks yet. Press “+ New task” to start one.') + '</p></div>';
+      const c = x.run_counts || { total: 0 }, last = (x.runs || [])[0], who = S.github && S.github.login;
+      const conns = Array.isArray(x.connectors) ? x.connectors : null;
+      return '<div class="cd-sc-right" data-sc-task="' + esc(x.id) + '"><div class="cd-sc-dh"><h2 class="cd-sc-h2">' + esc(x.name) + '</h2><button type="button" class="cd-list-btn" data-sc-edit>Edit</button>' +
+        '<span class="cd-sc-mwrap"><button type="button" class="cd-sc-more" data-sc-more aria-label="More actions" aria-haspopup="menu" aria-expanded="' + menu + '">⋯</button><span class="cd-pgc-menu cd-sc-menu" role="menu"' + (menu ? '' : ' hidden') + '><button type="button" class="cd-pgc-mi" role="menuitem" data-sc-dup>Duplicate</button><button type="button" class="cd-pgc-mi is-del" role="menuitem" data-sc-remove>Delete</button></span></span>' +
+        '<button type="button" class="cd-sc-new cd-sc-runnow" data-sc-run>▷ Run now</button><span class="cd-sc-active">Active</span>' +
+        '<button type="button" class="cd-sc-tog' + (x.enabled ? ' is-on' : '') + '" role="switch" aria-checked="' + !!x.enabled + '" aria-label="Active" data-sc-tog></button></div>' +
+        '<p class="cd-sc-dsub">' + esc(nextWords(x)) + '</p>' +
+        (x.history_warning ? '<div class="cd-sc-warn" role="note">⚠ ' + esc(x.history_warning) + (last && last.chat && last.result === 'failed' ? ' <a href="#" class="cd-sc-link" data-sc-chat="' + esc(last.chat) + '">Open chat</a>' : '') + '</div>' : '') +
+        '<div class="cd-sc-cols"><div class="cd-sc-hist"><h4 class="cd-sc-h4">History</h4>' +
+        (history ? history.rows.map((r) => runRowHtml(Date.parse(r.started_at), r.status, r.trigger, r.why, r.session_id)).join('') + (history.next ? '<button type="button" class="cd-sc-all" data-sc-more-runs>Show more</button>' : '')
+          : (x.runs || []).length ? (x.runs || []).slice(0, 3).map((r) => runRowHtml(r.at, r.result, r.via, '', r.chat)).join('') + (c.total > 3 ? '<button type="button" class="cd-sc-all" data-sc-all>Show all ' + c.total + ' runs</button>' : '')
+          : '<div class="cd-sc-norun">' + SIDE_ICON.clock + '<b>No runs yet</b>Run it once to check the instructions and connectors work before the first scheduled run.</div>') + '</div>' +
+        '<div class="cd-sc-side"><div class="cd-sc-sec"><h4 class="cd-sc-h4">Instructions</h4><p>' + esc(x.prompt) + '</p></div>' +
+        '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Repeats</h4>' + repeats(x).map((t) => '<p>' + esc(t) + '</p>').join('') + '</div>' +
+        '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Runs with</h4>' + ri(ICON.gh, x.repo || 'No repository') + (conns ? conns.map((n) => ri(PL_ICON.plug, n)).join('') : ri(PL_ICON.plug, 'All your connectors')) + ri(ICON.cloud, 'Default · ' + (x.effort || 'low') + ' effort') + '</div>' +
+        (x.created_at ? '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Details</h4>' + ri(SIDE_ICON.clock, 'Created ' + (who ? 'by ' + who + ' · ' : '') + new Date(Date.parse(x.created_at)).toLocaleDateString([], { month: 'short', day: 'numeric' })) + '</div>' : '') +
+        '</div></div></div>';
+    };
+    const chatRow = (x, i) => '<div class="cd-list-row"><span class="cd-list-ic">' + SIDE_ICON.clock + '</span><span class="cd-list-main"><b>' + esc(String(x.prompt || '').slice(0, 200)) + '</b><span>' + esc(x.when) + ' · ' + (x.next ? 'next ' + esc(whenOf(x.next)) : 'no next run') + '</span><span>' + (x.chat ? '<a href="#" class="cd-list-chat" data-sc-chat="' + esc(x.chat) + '">' + esc(x.chatTitle || 'Open the chat') + '</a>' : '') + '</span></span><button type="button" class="cd-list-btn' + (x.kind === 'wake' ? '' : ' is-del') + '" data-sc-del="' + i + '">' + (x.kind === 'wake' ? 'Stop' : 'Delete') + '</button></div>';
+    const cronOf = (t) => { const [h, m] = String(t.time || '09:00').split(':').map(Number); return { hourly: (m || 0) + ' * * * *', daily: m + ' ' + h + ' * * *', weekdays: m + ' ' + h + ' * * 1-5', weekly: m + ' ' + h + ' * * 1', monthly: m + ' ' + h + ' 1 * *', custom: String(t.cron || '').trim() }[t.preset]; };
+    // What is typed in the form, kept in its state before a redraw.
+    const keepForm = () => {
+      const root = body.querySelector('.cd-sc-form'); if (!root || !form) return;
+      const v = (k) => root.querySelector('#cdScf' + k);
+      if (v('Name')) form.name = v('Name').value; if (v('Prompt')) form.prompt = v('Prompt').value; if (v('Effort')) form.effort = v('Effort').value;
+      if (v('Repo')) form.repo = v('Repo').value; if (v('Conn')) form.conn = v('Conn').value;
+      root.querySelectorAll('[data-sc-ti]').forEach((r) => { const t = form.trigs[Number(r.dataset.scTi)], q = (k) => r.querySelector('[' + k + ']'); if (q('data-sc-tpre')) t.preset = q('data-sc-tpre').value; if (q('data-sc-ttime')) t.time = q('data-sc-ttime').value; if (q('data-sc-tcron')) t.cron = q('data-sc-tcron').value; if (q('data-sc-tev')) t.event = q('data-sc-tev').value; });
+    };
+    const connOf = (cn) => { cn = String(cn || '').trim(); return /^all$/i.test(cn) ? null : /^none$/i.test(cn) || !cn ? [] : cn.split(',').map((x) => x.trim()).filter(Boolean); };
+    const newTrig = (type) => ({ type, preset: 'daily', time: '09:00', cron: '', event: SC_EVENTS[0][0] });
+    const take = (d) => { tasks = d.triggers || []; if (Number(d.trigger_max) > 0) max = Number(d.trigger_max); };
+    const post = async (change) => {
+      const r = await call('/schedules', { method: 'POST', body: JSON.stringify(change) });
+      if (r.status !== 200 || !r.data) { err = (r.data && r.data.error) || 'That could not be changed.'; paint(); return null; }
+      err = ''; take(r.data); paint(); return r.data;
+    };
+    // A task's new GitHub events and webhooks, added after it is made or saved; dropped ones removed.
+    const addTrigs = async (id, f, repo) => {
+      const events = f.trigs.filter((t) => t.type === 'github' && !t.hook), hooks = f.trigs.filter((t) => t.type === 'webhook' && !t.hook);
+      const steps = [...(f.dropped || []).map((h) => ({ hook: h, remove: true })), ...(events.length ? [{ addGithub: { repo, events: [...new Set(events.map((t) => t.event))] } }] : []), ...hooks.map(() => ({ addHook: true }))];
+      for (const s of steps) {
+        const g = await call('/schedules', { method: 'POST', body: JSON.stringify({ trigger: id, ...s }) });
+        if (g.status === 200 && g.data) take(g.data); else err = (g.data && g.data.error) || 'One of its triggers could not be changed.';
+      }
+    };
+    const paint = () => {
+      if (!body.isConnected) return;
+      const list = shown();
+      if (!tasks.some((x) => x.id === sel)) { sel = (list[0] || tasks[0] || {}).id || ''; history = null; }
+      body.innerHTML = (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') + '<div class="cd-sc-split"><div class="cd-sc-left">' +
+        '<input class="cd-sc-in cd-sc-search" id="cdScSearch" type="search" placeholder="Search" aria-label="Search tasks" value="' + esc(q) + '">' +
+        '<div class="cd-sc-filters" role="group" aria-label="Show tasks">' + [['', 'All'], ['on', 'On'], ['off', 'Off'], ['failed', 'Failed']].map(([k, n]) => '<button type="button" class="cd-sc-f' + (filter === k ? ' is-on' : '') + '" data-sc-filter="' + k + '" aria-pressed="' + (filter === k) + '">' + n + '</button>').join('') + '</div>' +
+        (list.length ? list.map(card).join('') : '<p class="cd-list-none">' + (tasks.length ? 'No tasks match.' : filter ? 'No tasks here.' : 'No tasks yet.') + '</p>') +
+        '<p class="cd-sc-count">' + tasks.length + ' of ' + max + ' tasks</p>' +
+        (chatItems.length ? '<div class="cd-sc-lab">In your chats</div><div class="cd-list">' + chatItems.map(chatRow).join('') + '</div>' : '') + '</div>' +
+        panel(chosen()) + '</div>' + (form ? formHtml() : '');
+      const on = (s, f, ev = 'click') => body.querySelectorAll(s).forEach((b) => b.addEventListener(ev, f));
+      const x = chosen();
+      on('#cdScSearch', (e) => { q = e.currentTarget.value; const pos = e.currentTarget.selectionStart; paint(); const n = body.querySelector('#cdScSearch'); n.focus(); n.setSelectionRange(pos, pos); }, 'input');
+      on('[data-sc-filter]', (e) => { filter = e.currentTarget.dataset.scFilter; sel = ''; paint(); });
+      on('[data-sc-pick]', (e) => { sel = e.currentTarget.dataset.scPick; menu = false; history = null; paint(); });
+      on('[data-sc-chat]', (e) => { e.preventDefault(); PAGE.close(); openProject(e.currentTarget.dataset.scChat); });
+      on('[data-sc-more]', (e) => { e.stopPropagation(); menu = !menu; paint(); });
+      on('[data-sc-tog]', () => post({ trigger: x.id, enabled: !x.enabled }));
+      on('[data-sc-run]', async () => { if (await askSure('Run “' + x.name + '” now?', 'It starts a new chat now, as a scheduled run would.', 'Run now')) post({ trigger: x.id, run: true }); });
+      on('[data-sc-dup]', async () => { menu = false; const d = await post({ trigger: x.id, duplicate: true }); if (d && d.created) { sel = d.created; history = null; paint(); } });
+      on('[data-sc-remove]', async () => { menu = false; if (!(await askSure('Delete “' + x.name + '”?', 'The task is deleted and will not run again.', 'Delete'))) return paint(); await post({ trigger: x.id, remove: true }); });
+      on('[data-sc-edit]', () => { form = editForm(x); paint(); const n = body.querySelector('#cdScfName'); if (n) n.focus(); });
+      const loadRuns = async (more) => {
+        const r = await call('/schedules?trigger=' + encodeURIComponent(x.id) + '&runs=1' + (more && history && history.next ? '&cursor=' + encodeURIComponent(history.next) : ''));
+        if (r.status !== 200 || !r.data) { err = (r.data && r.data.error) || 'The runs could not be read.'; return paint(); }
+        history = { rows: (more && history ? history.rows : []).concat(r.data.data || []), next: r.data.has_more ? r.data.next_cursor : '' }; paint();
+      };
+      on('[data-sc-all]', () => loadRuns(false)); on('[data-sc-more-runs]', () => loadRuns(true));
+      on('[data-sc-del]', async (e) => {
+        const c = chatItems[Number(e.currentTarget.dataset.scDel)], wake = c.kind === 'wake';
+        if (!(await askSure(wake ? 'Stop the loop wake-up?' : 'Delete this scheduled prompt?', (wake ? 'The loop in “' : 'It will not run again in “') + (c.chatTitle || 'its chat') + (wake ? '” will not wake up again.' : '”.'), wake ? 'Stop' : 'Delete'))) return;
+        const r = await call('/schedules?chat=' + encodeURIComponent(c.chat || ''), { method: 'POST', body: JSON.stringify(wake ? { stopWake: true } : { cancel: c.id }) });
+        if (r.status !== 200) { err = (r.data && r.data.error) || 'That could not be changed.'; return paint(); }
+        load();
+      });
+      // The form's controls (new and edit alike).
+      const ti = (e) => Number(e.currentTarget.closest('[data-sc-ti]').dataset.scTi);
+      on('[data-sc-adv]', () => { keepForm(); form.adv = !form.adv; paint(); });
+      on('[data-sc-ttype]', (e) => { keepForm(); form.trigs[ti(e)].type = e.currentTarget.value; paint(); }, 'change');
+      on('[data-sc-tpre]', () => { keepForm(); paint(); }, 'change');
+      on('[data-sc-tdel]', (e) => { keepForm(); const [t] = form.trigs.splice(ti(e), 1); if (t && t.hook) form.dropped.push(t.hook); paint(); });
+      on('[data-sc-tadd]', () => { keepForm(); form.trigs.push(newTrig(form.trigs.some((t) => t.type === 'schedule' || t.type === 'once') ? 'github' : 'schedule')); paint(); });
+      on('[data-sc-fx]', () => { form = null; paint(); });
+      on('[data-sc-fgo]', async () => {
+        keepForm(); const f = form;
+        f.err = f.trigs.some((t) => t.type === 'github' && !t.hook) && !f.repo.trim() ? 'A GitHub event needs a repository.' : '';
+        if (f.err) return paint();
+        f.busy = true; paint();
+        const repo = f.repo.trim(), sched = f.trigs.find((t) => t.type === 'schedule'), once = f.trigs.some((t) => t.type === 'once');
+        let id = f.id, r;
+        if (!id) {
+          const create = { name: f.name, prompt: f.prompt, repo: repo || null, timezone: f.tz, cron_expression: sched ? cronOf(sched) : null, ...(f.effort ? { effort: f.effort } : {}) };
+          if (connOf(f.conn) !== null) create.connectors = connOf(f.conn);
+          r = await call('/schedules', { method: 'POST', body: JSON.stringify({ create }) });
+        } else {
+          const u = { name: f.name, prompt: f.prompt, repo: repo || null, ...(f.effort ? { effort: f.effort } : {}), connectors: connOf(f.conn) };
+          if (sched && cronOf(sched) !== f.cron0) u.cron_expression = cronOf(sched);
+          else if (!sched && !once && (f.cron0 || f.once0)) u.cron_expression = null;
+          r = await call('/schedules', { method: 'POST', body: JSON.stringify({ trigger: id, update: u }) });
+        }
+        if (r.status !== 200 || !r.data) { f.busy = false; f.err = (r.data && r.data.error) || (id ? 'The changes could not be saved.' : 'The task could not be made.'); return paint(); }
+        err = ''; take(r.data); if (!id) { id = r.data.created; sel = id || sel; history = null; }
+        await addTrigs(id, f, repo);
+        form = null; paint();
+      });
+    };
+    const nb = box && box.querySelector('#cdScNew');
+    if (nb) nb.addEventListener('click', () => { form = newForm(); paint(); const n = body.querySelector('#cdScfName'); if (n) n.focus(); });
+    const closeMenu = (e) => { if (!body.isConnected) { document.removeEventListener('click', closeMenu, true); return; } if (menu && !(e.target.closest && e.target.closest('.cd-sc-mwrap'))) { menu = false; paint(); } };
+    document.addEventListener('click', closeMenu, true);
     const load = async () => {
-      const r = await call('/schedules/all');
-      if (r.status !== 200 || !r.data) return paint([], (r.data && r.data.error) || 'Your scheduled tasks could not be read.');
-      paint(r.data.items || []);
+      // (All the tasks, so "N of 50" counts them all; All, On, Off and Failed choose among them here, Failed as ?failed=true does.)
+      const [r, a] = await Promise.all([call('/schedules'), call('/schedules/all')]);
+      if (r.status !== 200 || !r.data) err = (r.data && r.data.error) || 'Your scheduled tasks could not be read.';
+      else { err = ''; take(r.data); }
+      chatItems = a.status === 200 && a.data ? (a.data.items || []).filter((x) => x.kind !== 'trigger') : [];
+      paint();
     };
     await load();
   }

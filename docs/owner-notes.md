@@ -10,6 +10,37 @@ The live check after today's deploy found the Pages cards' previews blank, and O
 refused to be shown inside any window. Now it may be shown inside gofarther.dev itself (never on another site), and the
 two windows that hold it can use your sign-in, so private pages show, like Claude Code shows them in the app. The page's
 own code still runs locked in its inner box, as when you open its link in a new tab. Test: coder/test/page-frame-1201.test.mjs.
+## 2026-12-01: Schedule page (layout C+2)
+
+The Schedule page now has the layout you picked. On the left: a search box, All /
+On / Off / Failed, and a card per task (its name, when it runs, its last 5 runs as
+green or red dots, and when it runs next: "in 14 h", "on event" or "off"); tasks
+turned off are dimmed, with "N of M tasks" under them (M is the most tasks your
+account allows, 10 unless changed). Each chat's own scheduled prompts and /loop
+wake-ups are still listed under the tasks. On the right, the chosen task, as in
+the design you approved: its name, Edit, ⋯ (Duplicate, Delete), Run now (asks
+first) and the Active switch; "Next run tomorrow at 9:00 AM" (or "Runs on
+event", "Off"); the yellow warning when the last run failed or GitHub is
+disconnected (with Open chat); then History on the left (each run, how it
+started and why it failed, Open chat, "Show all N runs"; or "No runs yet") and,
+on the right, Instructions, Repeats, Runs with (repository or "No repository",
+each connector, "Default · low effort") and Details ("Created by <you> · <date>").
+
+"+ New task" opens the form from your reference: Name, Instructions (with the
+effort picker in its footer), Trigger (Schedule, GitHub event or Webhook; + adds
+another GitHub event or webhook), Repository (None allowed), Cloud environment,
+Advanced settings (connectors), Cancel and Create. Edit opens the same form
+filled in from the task, titled "Edit scheduled task", with Save: its schedule
+reads back as e.g. Weekdays at 09:00, and its GitHub events and web addresses
+are rows under Trigger, each with ✕ to remove.
+
+Small backend additions, with tests: each task's run counts, the most tasks
+allowed, a Failed filter (last run failed) and Duplicate (a copy named
+"<name> (copy)", counted against the limit). Not shown because nothing stores
+them yet: how long a run took and a one-line summary of what it did; Cloud
+environment always shows Default, the only one Coder has. Screenshots:
+`docs/screens/schedule-page-c2.png`, `docs/screens/schedule-page-empty.png`,
+`docs/screens/schedule-new-task.png`.
 
 ## 2026-11-30: The Windows desktop build's tests pass again
 

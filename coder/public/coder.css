@@ -2067,3 +2067,102 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-hl-st.is-bad { color: #b42318; }
 #gfApp .cd-hl-v { margin-left: auto; flex: none; }
 #gfApp .cd-perm-from { font-size: 12px; color: #6b7280; margin: 0 0 4px; }
+/* THE SCHEDULE PAGE, LAYOUT C+2 (owner-approved, 2026-12-01): a header with "+ New task", the tasks on the left, the chosen
+   task on the right; the new-task form over a dim backdrop. */
+#gfApp .cd-page .cd-in-page > .cd-sure-box.cd-schedule-box { max-width: 1180px !important; }
+#gfApp .cd-sc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+#gfApp .cd-page .cd-in-page > .cd-sure-box > .cd-sc-head .cd-sure-title, #gfApp .cd-sc-head .cd-sure-title { font-size: 26px; font-weight: 600; margin: 0; }
+#gfApp .cd-sc-sub { margin: 4px 0 0; color: #6b6a68; font-size: 14px; }
+#gfApp .cd-sc-new { flex: none; font: 500 14px Inter, system-ui, sans-serif; color: #fff; background: #1f1e1d; border: 0; border-radius: 999px; padding: 9px 16px; cursor: pointer; }
+#gfApp .cd-sc-new:hover { background: #3a3936; }
+#gfApp .cd-sc-new:disabled { opacity: .6; cursor: default; }
+#gfApp .cd-sc-split { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 20px; align-items: start; }
+#gfApp .cd-sc-left { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#gfApp .cd-sc-in { box-sizing: border-box; width: 100%; font: 14px Inter, system-ui, sans-serif; color: #1f1e1d; background: #fff; border: 1px solid #dcd9d1; border-radius: 10px; padding: 8px 12px; }
+#gfApp .cd-sc-in:focus { outline: 2px solid #c9c5bc; outline-offset: 0; }
+#gfApp .cd-sc-in:disabled, #gfApp .cd-sc-ro { color: #6b6a68; background: #faf9f5; }
+#gfApp .cd-sc-ta { resize: vertical; min-height: 64px; line-height: 1.45; }
+#gfApp .cd-sc-filters { display: flex; gap: 4px; }
+#gfApp .cd-sc-f { font: 13px Inter, system-ui, sans-serif; color: #55534f; background: none; border: 0; border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+#gfApp .cd-sc-f.is-on { color: #1f1e1d; background: #e8e6e0; }
+#gfApp .cd-sc-card { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; font: 13px Inter, system-ui, sans-serif; color: #1f1e1d; background: #fff; border: 1px solid #e5e3dd; border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+#gfApp .cd-sc-card:hover { border-color: #d6d1c8; }
+#gfApp .cd-sc-card.is-sel { background: #f1efea; border-color: #d6d1c8; }
+#gfApp .cd-sc-card.is-off { opacity: .55; }
+#gfApp .cd-sc-card b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-sc-when { color: #6b6a68; font-size: 12.5px; }
+#gfApp .cd-sc-meta { display: flex; align-items: center; justify-content: space-between; color: #8a8884; font-size: 12.5px; margin-top: 3px; }
+#gfApp .cd-sc-dots i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 3px; background: #2f9e5b; }
+#gfApp .cd-sc-dots i.is-bad { background: #c0392b; }
+#gfApp .cd-sc-dots i.is-skip { background: #c9c5bc; }
+#gfApp .cd-sc-count { margin: 2px 0 0; color: #8a8884; font-size: 12px; }
+#gfApp .cd-sc-right { position: relative; background: #fff; border: 1px solid #e5e3dd; border-radius: 14px; padding: 18px 20px; min-width: 0; }
+#gfApp .cd-sc-top { display: flex; align-items: center; gap: 8px; }
+#gfApp .cd-sc-name { flex: 1; min-width: 0; font-size: 18px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-sc-mwrap { position: relative; display: inline-flex; }
+#gfApp .cd-sc-more { flex: none; width: 32px; height: 32px; font: 17px Inter, system-ui, sans-serif; color: #8a8884; background: none; border: 0; border-radius: 8px; cursor: pointer; padding: 0; }
+#gfApp .cd-sc-more:hover { background: #f5f3ef; }
+#gfApp .cd-sc-menu { top: calc(100% + 4px); right: 0; }
+#gfApp .cd-sc-tog { position: relative; flex: none; width: 36px; height: 21px; border: 0; border-radius: 999px; background: #d6d3cc; cursor: pointer; padding: 0; }
+#gfApp .cd-sc-tog::after { content: ""; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; transition: left .15s; }
+#gfApp .cd-sc-tog.is-on { background: #2f9e5b; }
+#gfApp .cd-sc-tog.is-on::after { left: 17px; }
+#gfApp .cd-sc-warn { margin-top: 12px; font-size: 13px; color: #6b5b1e; background: #fdf6e3; border: 1px solid #f0e2b0; border-radius: 10px; padding: 9px 12px; }
+#gfApp .cd-sc-ok { color: #2f9e5b; }
+#gfApp .cd-sc-bad { color: #c0392b; }
+#gfApp .cd-sc-skip { color: #8a8884; }
+#gfApp .cd-sc-lab { display: block; margin: 14px 0 6px; color: #8a8884; font-size: 13px; }
+#gfApp .cd-sc-hint { display: block; margin-top: 4px; color: #8a8884; font-size: 12px; }
+#gfApp .cd-sc-run { display: flex; align-items: center; gap: 10px; font-size: 13px; background: #fff; border: 1px solid #e5e3dd; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; }
+#gfApp .cd-sc-run-t { flex: none; color: #1f1e1d; }
+#gfApp .cd-sc-run-w { flex: 1; min-width: 0; color: #55534f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-sc-link { color: #2c5aa0; text-decoration: none; }
+#gfApp .cd-sc-link:hover { text-decoration: underline; }
+#gfApp .cd-sc-all { display: block; margin: 2px auto 0; font: 13px Inter, system-ui, sans-serif; color: #2c5aa0; background: none; border: 0; cursor: pointer; }
+#gfApp .cd-sc-foot { display: flex; gap: 8px; margin-top: 16px; }
+#gfApp .cd-sc-end { justify-content: flex-end; }
+#gfApp .cd-sc-gap { margin-top: 8px; margin-bottom: 8px; }
+#gfApp .cd-sc-row { display: flex; align-items: center; gap: 8px; color: #55534f; }
+#gfApp .cd-sc-time { width: auto; }
+#gfApp .cd-sc-form-wrap { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, 0.25); }
+#gfApp .cd-sc-form { box-sizing: border-box; width: 100%; max-width: 520px; max-height: calc(100vh - 32px); overflow-y: auto; background: #fff; border-radius: 14px; padding: 20px 22px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18); }
+@media (max-width: 760px) { #gfApp .cd-sc-split { grid-template-columns: minmax(0, 1fr); } }
+/* The new-task form (the owner's reference, 2026-12-01): rows with a label on the left and a picker on the right. */
+#gfApp .cd-sc-form { max-width: 600px; }
+#gfApp .cd-sc-pick { box-sizing: border-box; font: 13.5px Inter, system-ui, sans-serif; color: #1f1e1d; background: #fff; border: 1px solid #dcd9d1; border-radius: 9px; padding: 6px 10px; display: inline-flex; align-items: center; gap: 6px; }
+#gfApp .cd-sc-ibox { border: 1px solid #dcd9d1; border-radius: 12px; background: #fff; overflow: hidden; }
+#gfApp .cd-sc-ita { box-sizing: border-box; display: block; width: 100%; min-height: 110px; resize: vertical; font: 14px/1.45 Inter, system-ui, sans-serif; color: #1f1e1d; background: #fff; border: 0; padding: 10px 12px; outline: none; }
+#gfApp .cd-sc-ifoot { display: flex; justify-content: flex-end; padding: 6px 8px; background: #f5f3ef; border-top: 1px solid #ece9e3; }
+#gfApp .cd-sc-ifoot .cd-sc-pick { border-color: transparent; background: transparent; color: #55534f; }
+#gfApp .cd-sc-frow { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin-top: 14px; padding: 0; font: 14px Inter, system-ui, sans-serif; color: #1f1e1d; background: none; border: 0; text-align: left; }
+#gfApp .cd-sc-ftrig { align-items: flex-start; }
+#gfApp .cd-sc-flab { display: flex; flex-direction: column; font-weight: 500; flex: none; }
+#gfApp .cd-sc-flab small { font-weight: 400; color: #8a8884; font-size: 12px; }
+#gfApp .cd-sc-trigs { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+#gfApp .cd-sc-trig { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#gfApp .cd-sc-tic { display: inline-flex; color: #6b6a68; }
+#gfApp .cd-sc-cron { width: 170px; }
+#gfApp .cd-sc-env { color: #55534f; background: #faf9f5; }
+#gfApp .cd-sc-adv { cursor: pointer; padding: 10px 0 0; border-top: 1px solid #ece9e3; }
+#gfApp .cd-sc-ro svg { vertical-align: -2px; }
+/* The chosen task (the owner's approved design, 2026-12-01): a heading row, its next run, then History beside the details. */
+#gfApp .cd-sc-right:not(.cd-sc-empty) { padding: 22px 26px; }
+#gfApp .cd-sc-dh { display: flex; align-items: center; gap: 10px; }
+#gfApp .cd-sc-h2 { flex: 1; min-width: 0; margin: 0; font: 600 21px Georgia, "Times New Roman", serif; color: #1f1e1d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-sc-runnow { padding: 7px 14px; }
+#gfApp .cd-sc-active { color: #8a8884; font-size: 14px; }
+#gfApp .cd-sc-dsub { margin: 14px 0 0; padding-bottom: 20px; border-bottom: 1px solid #eeebe5; color: #8a8884; font-size: 14px; }
+#gfApp .cd-sc-cols { display: flex; gap: 26px; margin-top: 20px; }
+#gfApp .cd-sc-hist { flex: 1.4; min-width: 0; }
+#gfApp .cd-sc-side { flex: 1; min-width: 0; }
+#gfApp .cd-sc-h4 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: #1f1e1d; }
+#gfApp .cd-sc-sec { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid #eeebe5; }
+#gfApp .cd-sc-sec:last-child { border-bottom: 0; }
+#gfApp .cd-sc-sec p { margin: 0 0 4px; color: #55534f; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#gfApp .cd-sc-ri { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 14px; color: #1f1e1d; min-width: 0; }
+#gfApp .cd-sc-ri span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-sc-ri i { flex: none; width: 24px; height: 24px; border-radius: 7px; background: #f0eee8; display: grid; place-items: center; color: #55534f; }
+#gfApp .cd-sc-ri i svg { width: 13px; height: 13px; }
+#gfApp .cd-sc-norun { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 1.5px dashed #dcd9d1; border-radius: 12px; padding: 48px 26px; text-align: center; color: #8a8884; font-size: 13.5px; }
+#gfApp .cd-sc-norun b { color: #1f1e1d; font-weight: 500; margin-top: 6px; }
+@media (max-width: 1000px) { #gfApp .cd-sc-cols { flex-direction: column; } }
