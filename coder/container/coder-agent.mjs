@@ -86,7 +86,7 @@ import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_E
 import { cleanPermissions, permissionLabel } from "./gloopy-permissions.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
-import { seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE } from "./coder-agents.mjs";
+import { seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf } from "./coder-agents.mjs";
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
 export const ownDirsOf = (deps) => [...new Set([...(Array.isArray(deps && deps.ownDirs) ? deps.ownDirs : []), AGENT_OUTPUT_DIR])];
 import { connectAgentServers } from "./coder-agentmcp.mjs";
@@ -4555,6 +4555,21 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const note = mentionsOff ? mentionPathsNote(deps, mentioned, (p) => !!fileRuleHit(ownRules.deny, "Read", typeof deps.where === "function" ? deps.where(p) : p, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) })) : await mentionNote(deps, mentioned, { emit, touch, denied: (p) => !!fileRuleHit(ownRules.deny, "Read", typeof deps.where === "function" ? deps.where(p) : p, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) }) });
     if (note) { convo.push(note); keepPics(convo, offered ? null : { from: jobStart }); }
   }
+  // THE AGENTS THE OWNER @-MENTIONED, AND THE PAGE'S @ LIST OF AGENTS (2026-12-01; coder-agents.mjs agentMentionsOf): the
+  // agent types this chat can start (built-in, the repository's, the plugins'), sent to the page for its typeahead, and a note
+  // with a message that mentions one ("tells Claude to run the subagent for one task"). Not from GitHub; not in a subagent.
+  if (!github && !subagent && chatTools.some((t) => t && t.function && t.function.name === "agent")) {
+    // (The repository's agent files are read only for a message that mentions an agent: the page finds them in its file list.)
+    const said = typeof text === "string" && text.trim() ? agentMentionsOf(typeof shown === "string" && shown.trim() ? shown : text) : [];
+    let defs = [];
+    if (said.length) try { defs = typeof deps.customAgents === "function" ? await deps.customAgents() : typeof deps.exec === "function" ? customAgentsFrom(agentFilesOf((await deps.exec({ command: agentFilesScript(), timeoutS: 20, tool: true }) || {}).output)).defs : []; } catch { defs = []; }
+    defs = [...(Array.isArray(defs) ? defs : []), ...(Array.isArray(pluginAgents) ? pluginAgents : [])].filter((d) => d && d.name);
+    const types = builtinAgentTypesOf(deps.spawnEnv || {});
+    // (Sent only when there is more than the built-in types, which the page knows: a plugin's agents, or the repository's read.)
+    if (defs.some((d) => !types.includes(d.name))) emit({ type: "agents", list: [...types.map((n) => ({ name: n, description: scrub(String((AGENT_TYPES[n] || {}).description || "")).slice(0, 200) })), ...defs.filter((d) => !types.includes(d.name)).map((d) => ({ name: String(d.name).slice(0, 120), description: scrub(String(d.description || "")).slice(0, 200) }))] });
+    const an = said.length ? agentMentionNote(said, { types, defs, running: [] }) : "";
+    if (an) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + an + ")" });
+  }
   /**
    * THE TOOLS A REQUEST CARRIES NOW, for a round in `modeRound` with `planRound` (the loop's request, below; and a summary's,
    * which carries the conversation's own tools, as Claude Code's compact request does: summarizeChat). → { sending (lockTools'
@@ -4866,6 +4881,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // (A workflow's budget global: the owner's "+500k"-style token target in this turn's message, and the output tokens the
       // turn has spent so far; and the running workflows, for the chat's Skip and Stop. 2026-11-30.)
       workflowSize, ownerText: String(text || ""), turnSpent: () => usage.reduce((n, u) => n + (Number(u && u.out) || 0), 0), ...(deps.wfLive instanceof Map ? { wfLive: deps.wfLive } : {}),
+      // (A HELPER'S PROGRESS SUMMARY, Claude Code's "written by the default small fast model from short notes" (coder-agents.mjs
+      // progressSummaries, 2026-12-01): the chat's model at its lowest effort, no tools, its use counted with the job's.)
+      summarize: typeof deps.send === "function" ? async ({ system: sy, prompt: pr }) => {
+        const m = CODER_MODELS.find((x) => x.id === model) || CODER_MODELS[0];
+        const a = await deps.send({ model: m.id, effort: m.efforts[0], webSearch: false, tools: [], emptyOk: true, messages: [{ role: "system", content: sy }, { role: "user", content: pr }] });
+        if (a && a.usage) usage.push(a.usage);
+        return a && a.message && typeof a.message.content === "string" && !(Array.isArray(a.message.tool_calls) && a.message.tool_calls.length) ? a.message.content : "";
+      } : null,
       chat: { model, effort }, bg: agentBg, early: agentEarly, autoBgMs: autoBg === true && noBg !== true ? AUTO_BG_AGENT_MS : 0, later, pluginAgents: Array.isArray(pluginAgents) ? pluginAgents : [],
       // (CLAUDE CODE'S FORK, coder-agents.mjs startFork, 2026-11-29: "a fork sees the same system prompt, tools, model, and
       // message history as its parent conversation"; this loop's own, as its next request to Grok would send them.)
