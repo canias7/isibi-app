@@ -7,6 +7,7 @@ import net from "node:net";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const { makeRoute, isClosedAddress, okHost } = require("../route.js");
 
@@ -89,7 +90,7 @@ test("D9 the page may ask the app only this: start, stop or nudge the link and r
   for (const u of ["https://gofarther.dev/", "https://www.gofarther.dev/gloopy"]) assert.equal(isAppPage(u), true, u);
   for (const u of ["https://github.com/login", "https://evil.example/", "http://gofarther.dev/", "https://gofarther.dev.evil.com/", "https://u:p@gofarther.dev/", "file:///x", null]) assert.equal(isAppPage(u), false, String(u));
   // The test copy: only a gofarther.dev address (anything else is ignored).
-  const homeOf = (v) => spawnSync(process.execPath, ["-e", "process.stdout.write(require('./links.js').HOME + ' ' + require('./links.js').isAppPage('https://test.gofarther.dev/'))"], { cwd: new URL("..", import.meta.url).pathname, env: { ...process.env, GOFARTHER_HOME: v } }).stdout.toString();
+  const homeOf = (v) => spawnSync(process.execPath, ["-e", "process.stdout.write(require('./links.js').HOME + ' ' + require('./links.js').isAppPage('https://test.gofarther.dev/'))"], { cwd: fileURLToPath(new URL("..", import.meta.url)), env: { ...process.env, GOFARTHER_HOME: v } }).stdout.toString();
   assert.equal(homeOf("https://test.gofarther.dev/"), "https://test.gofarther.dev/ true");
   assert.equal(homeOf("https://evil.example/"), "https://gofarther.dev/ false");
   assert.equal(homeOf("http://test.gofarther.dev/"), "https://gofarther.dev/ false");
