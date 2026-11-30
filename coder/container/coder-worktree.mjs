@@ -506,8 +506,41 @@ export const NO_WORKTREE = "No-op: there is no active worktree session to exit. 
  * change in ms (or null); `remove(path, branch)` removes it (true when gone). Answers the removed worktrees, [{ path, branch }].
  */
 export const SWEEP_DAYS_DEFAULT = 30;
+/**
+ * THE HELPER-WORKTREE LOCK (2026-12-01, the owner: "match Claude Code on the worktree lock"). Claude Code's worktrees docs,
+ * "Worktree locks and manual removal": "Claude Code takes a git worktree lock on the worktree it creates for an agent, so
+ * that concurrent cleanup can't remove it during the agent's first run"; "The sweep also releases a lock Claude Code set for
+ * a session whose process has exited ... The sweep never releases a lock you set yourself with git worktree lock."
+ * Coder's reason names who holds it: "coder-agent chat=<id> job=<id> host=<machine> start=<ms>". Only a lock with that
+ * exact shape is ever Coder's; any other lock is the owner's and stays.
+ */
+const LOCK_FIELD = /^[A-Za-z0-9._:-]{1,120}$/;
+export function lockReason({ chat = "", job = "", host = "", start = 0 } = {}) {
+  const f = (x) => String(x || "-").replace(/[^A-Za-z0-9._:-]/g, "_").slice(0, 120) || "-";
+  return "coder-agent chat=" + f(chat) + " job=" + f(job) + " host=" + f(host) + " start=" + (Number.isFinite(Number(start)) ? Math.floor(Number(start)) : 0);
+}
+export function parseLockReason(r) {
+  const m = /^coder-agent chat=(\S+) job=(\S+) host=(\S+) start=(\d+)$/.exec(String(r || "").trim());
+  if (!m || ![m[1], m[2], m[3]].every((x) => LOCK_FIELD.test(x))) return null;
+  return { chat: m[1], job: m[2], host: m[3], start: Number(m[4]) };
+}
+/**
+ * Is Coder's lock stale? Only when its job is provably finished: no running job with that id on this machine
+ * (`runningJobs`, a Set of ids) and the chat's current job (`currentJobOf(chat)`, "" for none) is a different one.
+ * Anything unsure keeps the lock.
+ */
+export function lockIsStale(info, { runningJobs, currentJobOf } = {}) {
+  if (!info || !info.job || info.job === "-" || !(runningJobs instanceof Set) || typeof currentJobOf !== "function") return false;
+  if (runningJobs.has(info.job)) return false;
+  let cur; try { cur = currentJobOf(info.chat); } catch { return false; }
+  if (typeof cur !== "string") return false;
+  return cur !== info.job;
+}
+/** Shell to take and to release the lock (the worktree's own git). */
+export const lockScript = (path, reason) => "git -C " + shq(path) + " worktree lock --reason " + shq(reason) + " " + shq(path) + " >/dev/null 2>&1 || true";
+export const unlockScript = (path) => "git -C " + shq(path) + " worktree unlock " + shq(path) + " >/dev/null 2>&1 || true";
 export const HELPER_WT = /^(agent|wf)-[A-Za-z0-9._-]+$/;
-export async function sweepStaleWorktrees({ main, git, age, remove, days = SWEEP_DAYS_DEFAULT, now = Date.now() }) {
+export async function sweepStaleWorktrees({ main, git, age, remove, days = SWEEP_DAYS_DEFAULT, now = Date.now(), live = null }) {
   const d = Number.isInteger(days) && days >= 1 ? days : SWEEP_DAYS_DEFAULT;
   const base = String(main).replace(/\/+$/, "") + "/" + WORKTREE_DIR + "/";
   const list = await git(["worktree", "list", "--porcelain"], {});
@@ -517,7 +550,7 @@ export async function sweepStaleWorktrees({ main, git, age, remove, days = SWEEP
   for (const l of String(list.stdout || "").split("\n")) {
     if (l.startsWith("worktree ")) { cur = { path: l.slice(9), branch: "", locked: false }; items.push(cur); }
     else if (cur && l.startsWith("branch refs/heads/")) cur.branch = l.slice(18);
-    else if (cur && (l === "locked" || l.startsWith("locked "))) cur.locked = true;
+    else if (cur && (l === "locked" || l.startsWith("locked "))) { cur.locked = true; cur.reason = l === "locked" ? "" : l.slice(7); }
   }
   const head = await git(["rev-parse", "-q", "--verify", "HEAD"], {});
   const mainHead = head && head.code === 0 ? String(head.stdout || "").trim() : "";
@@ -526,7 +559,15 @@ export async function sweepStaleWorktrees({ main, git, age, remove, days = SWEEP
     const rel = w.path.startsWith(base) ? w.path.slice(base.length) : "";
     // (Helpers' worktrees: an agent's (agent-*) and, since the recheck of 2026-12-01, a workflow agent's (wf-*): the hooks
     // reference lists "A workflow runs an agent in its own worktree" beside subagents.)
-    if (!HELPER_WT.test(rel) || w.locked) continue;
+    if (!HELPER_WT.test(rel)) continue;
+    if (w.locked) {
+      // (Coder's own lock whose job has provably ended is released, Claude Code's "releases a lock ... for a session whose
+      // process has exited"; then the usual checks decide. The owner's own lock, or a live job's, keeps it.)
+      const info = parseLockReason(w.reason);
+      if (!info || !live || !lockIsStale(info, live)) continue;
+      const u = await git(["worktree", "unlock", w.path], {});
+      if (!u || u.code !== 0) continue;
+    }
     const t = await age(w.path);
     if (!Number.isFinite(t) || now - t < d * 86400000) continue;
     // (The sweep keeps one whose "checked-out submodule ... holds changed or untracked files": --ignore-submodules=none.)

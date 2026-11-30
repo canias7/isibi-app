@@ -107,3 +107,75 @@ test("RW5 the top bar's worktree event carries the status line's original_cwd, a
   assert.match(js, /from: String\(ev\.originalCwd \|\| ''\)/);
   assert.match(js, /wtNow\(\)\.from \? ', from ' \+ wtNow\(\)\.from/);
 });
+
+// THE HELPER-WORKTREE LOCK (2026-12-01, the owner: "match Claude Code on the worktree lock"; worktrees docs, "Worktree locks
+// and manual removal").
+const isSub = (req) => (req.messages || []).some((m) => m.role === "system" && /You are an agent for Coder|You run as a subagent of Coder/.test(String(m.content)));
+async function helperJob(d, subSteps) {
+  const st = shell(d), events = [], listed = [];
+  let mi = 0, si = 0;
+  const main = [say("", [call("agent", { description: "iso", prompt: "work", run_in_background: false, isolation: "worktree" }, "a1")]), say("ok")];
+  const exec = async (x) => { const r = await st.exec(x); if (/worktree list --porcelain/.test(String(x.command))) listed.push(r.output); return r; };
+  await runCoder({ send: async (req) => { return isSub(req) ? subSteps[Math.min(si++, subSteps.length - 1)] : main[Math.min(mi++, main.length - 1)]; }, exec, emit: (e) => events.push(e), chatId: "chat1", jobId: "job-live-1", jobStart: 1700000000000, host: "box1", sleep: async () => {}, ask: async () => ({ choice: "yes" }) }, { text: "go", mode: "bypassPermissions", rules: { allow: ["Bash"], ask: [], deny: [] } });
+  return { events, listed };
+}
+const lockedIn = (porcelain) => String(porcelain).split("\n").filter((l) => l.startsWith("locked"));
+
+test("RW6 a helper's worktree is locked while it runs, its reason naming the chat, the job and the machine; a clean finish unlocks and removes it", async () => {
+  const { d } = await repo();
+  const t = await helperJob(d, [say("", [call("bash", { command: "git worktree list --porcelain", description: "list" }, "s1")]), say("report")]);
+  const locks = t.listed.flatMap(lockedIn);
+  assert.equal(locks.length, 1, t.listed.join("\n"));
+  assert.equal(locks[0], "locked coder-agent chat=chat1 job=job-live-1 host=box1 start=1700000000000");
+  assert.deepEqual(W.parseLockReason(locks[0].slice(7)), { chat: "chat1", job: "job-live-1", host: "box1", start: 1700000000000 });
+  const after = sh(d, "git worktree list --porcelain").output;
+  assert.ok(!after.includes(".claude/worktrees/agent-"), "removed: " + after);
+});
+
+test("RW7 a helper that leaves work: its worktree is kept, and unlocked once it finishes", async () => {
+  const { d } = await repo();
+  await helperJob(d, [say("", [call("bash", { command: "touch new.txt", description: "write" }, "s1")]), say("report")]);
+  const after = sh(d, "git worktree list --porcelain").output;
+  assert.match(after, /\.claude\/worktrees\/agent-/);
+  assert.equal(lockedIn(after).length, 0, after);
+});
+
+async function oldLocked(d, g, name, reason) {
+  const p = join(d, ".claude/worktrees", name);
+  g("worktree", "add", "-q", "-b", "worktree-" + name, p);
+  g("worktree", "lock", "--reason", reason, p);
+  return p;
+}
+const realGit = (d) => async (args, { workTree = "" } = {}) => { const r = spawnSync("git", ["-C", workTree || d, ...args], { encoding: "utf8" }); return { code: r.status, stdout: r.stdout || "" }; };
+const sweep = (d, live) => W.sweepStaleWorktrees({ main: d, git: realGit(d), age: async () => 0, remove: async (p, br) => { const r = spawnSync("git", ["-C", d, "worktree", "remove", "--force", p]); if (br) spawnSync("git", ["-C", d, "branch", "-D", br]); return r.status === 0; }, days: 30, now: 100 * 86400000, live });
+
+test("RW8 the sweep: a live job's lock is kept; a dead job's lock is released and the clean old worktree swept; the owner's lock stays", async () => {
+  const { d, g } = await repo();
+  const liveP = await oldLocked(d, g, "agent-live", W.lockReason({ chat: "c1", job: "job-run", host: "box1", start: 1 }));
+  const curP = await oldLocked(d, g, "agent-cur", W.lockReason({ chat: "c2", job: "job-c2", host: "box1", start: 2 }));
+  const deadP = await oldLocked(d, g, "wf-dead-1", W.lockReason({ chat: "c1", job: "job-old", host: "box1", start: 3 }));
+  const ownerP = await oldLocked(d, g, "agent-owner", "mine, keep");
+  const live = { runningJobs: new Set(["job-run"]), currentJobOf: (c) => (c === "c2" ? "job-c2" : c === "c1" ? "job-run" : "") };
+  const gone = await sweep(d, live);
+  assert.deepEqual(gone.map((x) => x.path), [deadP]);
+  const after = sh(d, "git worktree list --porcelain").output;
+  for (const p of [liveP, curP, ownerP]) assert.ok(after.includes("worktree " + p), p);
+  assert.ok(!after.includes(deadP));
+  assert.match(after, /locked mine, keep/);
+  // Without the machine's live list nothing is released.
+  const { d: d2, g: g2 } = await repo();
+  await oldLocked(d2, g2, "agent-x", W.lockReason({ chat: "c", job: "j", host: "h", start: 1 }));
+  assert.deepEqual(await sweep(d2, null), []);
+});
+
+test("RW9 a dead job's lock on a worktree with work: released, but the worktree stays", async () => {
+  const { d, g } = await repo();
+  const p = await oldLocked(d, g, "agent-work", W.lockReason({ chat: "c1", job: "job-old", host: "box1", start: 3 }));
+  await writeFile(join(p, "w.txt"), "w\n");
+  assert.deepEqual(await sweep(d, { runningJobs: new Set(), currentJobOf: () => "" }), []);
+  const after = sh(d, "git worktree list --porcelain").output;
+  assert.ok(after.includes("worktree " + p));
+  assert.equal(lockedIn(after).length, 0);
+  assert.equal(W.lockIsStale({ chat: "c", job: "j" }, { runningJobs: new Set(), currentJobOf: () => "j" }), false, "the chat's current job is that one");
+  assert.equal(W.parseLockReason("coder-agent chat=a job=b host=c start=x"), null);
+});

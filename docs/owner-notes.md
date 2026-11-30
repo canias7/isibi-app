@@ -12,7 +12,8 @@ Checked Coder's worktrees (enter_worktree, exit_worktree, helpers' own worktrees
 - **Another branch checked out in a worktree is kept.** Removing a worktree now deletes only its own branch (worktree-<name>), not a different branch Coder switched to in it. Claude Code: "Either answer keeps that other branch and its commits".
 - **Workflow agents' old worktrees are swept too** (wf-*), not only helpers' (agent-*).
 - **The chip's hover also names the folder Coder came from** (the status line's original_cwd). Nothing else on the page looks different.
-- Not built: Claude Code's lock on a helper's worktree during its first run (Coder would need to know whether an old job's helper is still running).
+- **Helpers' worktrees are locked while they work** (you: "match Claude Code on the worktree lock"). Claude Code "takes a git worktree lock on the worktree it creates for an agent, so that concurrent cleanup can't remove it during the agent's first run". Coder now locks each helper's and workflow agent's worktree when it's made. The lock's note names the chat, the job, the machine and when the job started. The lock comes off when the helper finishes, before the worktree is kept or removed.
+- **The sweep clears locks left behind.** Claude Code's sweep "releases a lock Claude Code set for a session whose process has exited" and "never releases a lock you set yourself". Coder clears its own lock only when that job has clearly ended: no job with that id is running on the machine, and the chat is running a different job or none. Then the usual checks decide (old, clean and nothing unpushed is removed). A running job's lock, and any lock you set yourself, stay.
 - Tests: coder/test/recheck-worktrees-1201.test.mjs. Not tried live yet: it needs a deploy and a try in the browser.
 
 ## 2026-11-30: Local mode, phase 2 (a chat that runs on your computer)

@@ -32,7 +32,7 @@ import { runCoder, connectorTools, connectorCaller, connectorHookCaller, MACHINE
 // (Each chat's plan file, kept here beside its memory: Claude Code's plan mode with a disk; the owner, 2026-11-14.)
 import { planStore, plansDirectoryFor, plansDirWarning } from "./coder-plan-file.mjs";
 import { envCaller } from "./coder-envtools.mjs";
-import { ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees } from "./coder-worktree.mjs";
+import { ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees, parseLockReason } from "./coder-worktree.mjs";
 import { memoryLoaded, memorySafe } from "./coder-tools.mjs";
 import { IDLE_PROMPT_MS } from "./coder-fmhooks.mjs";
 import { hooksFrom, hooksFor, hookInput, transcriptLines, hookShell, splitHookOut, asyncHookTexts, sessionEndBudget, sessionEndHookLimit, httpUrlAllowed, runMcpToolHook, stopCapOf } from "./coder-hooks.mjs";
@@ -3089,7 +3089,7 @@ export async function pushRepo({ dir, repo, branch, token, headers = [], message
  * worktree git lists under .claude/worktrees/ of that repository, and its branch. The sandbox is not changed.
  * op "add": { main, name } → { ok, path, branch } | { ok: false, why }. op "remove": { main, path, branch } → { ok } | { ok: false, why }.
  */
-export async function worktreeNow({ op, main, name, path, branch, dirs, days = 30, baseRef = "", cfg = null, defaultBranch = "", gitRoot = GIT_ROOT, root = PROJECT_ROOT, owner = DEV, quiet = quietly }) {
+export async function worktreeNow({ op, main, name, path, branch, reason = "", live = null, dirs, days = 30, baseRef = "", cfg = null, defaultBranch = "", gitRoot = GIT_ROOT, root = PROJECT_ROOT, owner = DEV, quiet = quietly }) {
   const no = (why) => ({ ok: false, why });
   const top = (Array.isArray(dirs) ? dirs : []).find((d) => typeof main === "string" && resolve(main) === d);
   if (!top) return no("that folder is not one of this chat's repositories");
@@ -3175,7 +3175,18 @@ export async function worktreeNow({ op, main, name, path, branch, dirs, days = 3
         if (br && /^[A-Za-z0-9._/-]{1,200}$/.test(br)) await gitIn(top, ["branch", "-D", br], o);
         return true;
       };
-      return { ok: true, removed: await sweepStaleWorktrees({ main: top, git, age, remove, days }) };
+      return { ok: true, removed: await sweepStaleWorktrees({ main: top, git, age, remove, days, live }) };
+    }
+    if (op === "lock" || op === "unlock") {
+      // (THE HELPER-WORKTREE LOCK, 2026-12-01: Claude Code "takes a git worktree lock on the worktree it creates for an agent";
+      // only Coder's own reason shape, only a worktree git lists under .claude/worktrees/ of this repository.)
+      const p = resolve(String(path || ""));
+      if (!p.startsWith(base + "/")) return no("only a worktree under .claude/worktrees/ of this repository");
+      const list = await gitIn(top, ["worktree", "list", "--porcelain"], o);
+      if (!String(list.stdout || "").split("\n").includes("worktree " + p)) return no(p + " is not a worktree of this repository");
+      if (op === "lock" && !parseLockReason(reason)) return no("not Coder's lock reason");
+      const r = await gitIn(top, op === "lock" ? ["worktree", "lock", "--reason", String(reason), p] : ["worktree", "unlock", p], o);
+      return r.code === 0 ? { ok: true } : no("git could not " + op + " the worktree: " + String(r.output || "").trim().slice(0, 200));
     }
     if (op === "remove") {
       const p = resolve(String(path || ""));
@@ -5387,6 +5398,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (A paused turn taken up again starts with the messages that waited for its card: queuedFrom. coder-park.mjs.)
     t.queue = queuedFrom(body.queued);
 
+    t.jobId = "job-" + t.started.toString(36) + "-" + Math.random().toString(36).slice(2, 8);
     turns.set(project, t);
     // THE CHAT SAVED AS IT GOES (like Claude Code): its steps, the setup's included, go to the Worker every few seconds.
     const live = liveFetch ? liveTarget(body.live) : null;
@@ -6227,6 +6239,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // WORKTREES BY ROOT (enter_worktree, exit_worktree, an agent's isolation: worktreeNow), in the chat's own repositories.
         worktree: async (a) => {
           const w = { cfg: (t.repoSet && t.repoSet.worktree) || null, defaultBranch: String(body.base || ""), dirs: [dir, ...extras.map((x) => x.dir)], gitRoot, root };
+          // (Who is live on this machine, for the sweep's lock check: the running jobs' ids, and each chat's running job.)
+          w.live = { runningJobs: new Set([...turns.values()].filter((x) => x && x.running && x.jobId).map((x) => x.jobId)), currentJobOf: (c) => { const x = turns.get(c); return x && x.running ? String(x.jobId || "") : ""; } };
           // (The sweep: each of the chat's repositories in turn.)
           if (a && a.op === "sweep") { const removed = []; for (const d of w.dirs) { const r = await worktreeNow({ ...a, ...w, main: d }); if (r && Array.isArray(r.removed)) removed.push(...r.removed); } return { ok: true, removed }; }
           return worktreeNow({ ...a, ...w });
@@ -6269,6 +6283,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         todos: todoStore(join(memRoot, project + ".todos.json")),
         // (The chat's id: a hook's session_id.)
         chatId: project,
+        // (This job on this machine, for the helper-worktree lock's reason: 2026-12-01.)
+        jobId: t.jobId, jobStart: t.started, host: os.hostname(),
         // CLAUDE CODE'S WEBFETCH SETTINGS (the owner, 2026-11-14: "start fixing and filling in gaps on those tools"): turned off,
         // its page cache's time and its download deadline, from the chat's environment (or the repository's CLAUDE_CODE_ ones).
         webFetch: webFetchSettings(rawVars, (n) => (fromRepo(n) ? REPO_OWN_FROM[n] : n)),
