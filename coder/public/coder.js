@@ -458,7 +458,8 @@
   function pageWinOpen(link, title) {
     if (!/^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/.test(String(link || ''))) return;
     pageWinClose();
-    const app = document.getElementById('gfApp') || document.body;
+    // (In the tab it was opened from: Gloopy's has its own root.)
+    const app = document.getElementById(GLOOPY ? 'gfGloopyApp' : 'gfApp') || document.body;
     const back = document.createElement('div');
     back.className = 'cd-pwin-back'; back.id = 'cdPageWinBack';
     const w = document.createElement('div');
@@ -3937,8 +3938,8 @@
         // from before then has no link with it: its buttons ask for it first.)
         const own = e.artifact ? (pageLinkOk(e.pageLink) ? e.pageLink : '') : '';
         const pubLink = !later && !e.artifact && e.link && /^https:\/\//.test(String(e.link)) ? '<a class="cd-card-no cd-pagecard-open" href="' + esc(e.link) + '" target="_blank" rel="noopener noreferrer">Public link</a>' : '';
-        const btns = !e.artifact ? '<button type="button" class="cd-card-yes cd-pagecard-open" data-page-open="' + esc(e.id) + '">Open</button>'
-          : own ? '<button type="button" class="cd-card-no cd-pagecard-open" data-page-copy="' + esc(own) + '">Copy link</button><button type="button" class="cd-card-yes cd-pagecard-open" data-page-win="' + esc(own) + '" data-page-title="' + esc(e.title || kind) + '">Open in chat</button>'
+        // (Gloopy's pages too, 2026-11-30: the same Copy link and Open in chat; the link is asked for the first time.)
+        const btns = own ? '<button type="button" class="cd-card-no cd-pagecard-open" data-page-copy="' + esc(own) + '">Copy link</button><button type="button" class="cd-card-yes cd-pagecard-open" data-page-win="' + esc(own) + '" data-page-title="' + esc(e.title || kind) + '">Open in chat</button>'
           : '<button type="button" class="cd-card-no cd-pagecard-open" data-page-copyid="' + esc(e.id) + '">Copy link</button><button type="button" class="cd-card-yes cd-pagecard-open" data-page-winid="' + esc(e.id) + '" data-page-title="' + esc(e.title || kind) + '">Open in chat</button>';
         // (Pages round 2, 2026-11-30: the version, the open comments, a small preview of the newest card's page, and Open in
         // chat, which shows the page in a small window over the chat.)
@@ -4309,7 +4310,8 @@
   // EACH PAGE ITS OWN LINK (owner, 2026-11-30): gofarther.dev/page/<link>, opened in a new tab; Copy link copies it.
   const pageLinkOk = (u) => /^https:\/\/[^/\s]+\/page\/[A-Za-z0-9]{22}$/.test(String(u || ''));
   async function pageLinkOf(id) {
-    const r = await call('/pages', { method: 'POST', body: JSON.stringify({ link: id }) });
+    // (Gloopy's pages have their own route: Gloopy's chat's /pages.)
+    const r = await call(GLOOPY && S.project ? '/projects/' + encodeURIComponent(S.project.id) + '/pages' : '/pages', { method: 'POST', body: JSON.stringify({ link: id }) });
     if (r.status !== 200 || !r.data || !pageLinkOk(r.data.link)) { S.error = (r.data && r.data.error) || 'The page’s link could not be made.'; draw(); return ''; }
     return r.data.link;
   }

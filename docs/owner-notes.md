@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-11-30: Gloopy's pages work the same way
+
+The owner: "yes make gloopy pages work the same way". Each Gloopy page now has its own gofarther.dev/page link, made by the same code as Coder's pages. It is private by default, only you can open it while signed in, and it can be shared the same way. Comments stay on Coder's pages only. Gloopy's page card has the same Copy link and Open in chat buttons and opens the same small window, which ⤢ makes big. A page gets its link the first time you press either button, and pages Gloopy made before today get one the same way. A new version of a page keeps its link. No stored data was deleted. Pictures: docs/screens/page-window-1130-gloopy-card.png, page-window-1130-gloopy-normal.png and page-window-1130-gloopy-expanded.png.
+
 ## 2026-11-30: Pages open in a small window in the chat
 
 The owner chose "C expanded, D normal". A page card now has two buttons: Copy link (says "Copied" for a moment) and Open in chat. Open in chat shows the page's own gofarther.dev/page link in a small window at the top right of the chat. You can drag it by its top bar, and it goes back to the top right each time it opens. The ⤢ button makes it a big centred window over a dimmed chat, with Copy link. Escape, ✕ or a click outside the big window closes it. Only one is open at a time. On a phone both sizes fill nearly the whole screen. It works in Gloopy's tab too. Pictures: docs/screens/page-window-1130-normal.png and page-window-1130-expanded.png.
