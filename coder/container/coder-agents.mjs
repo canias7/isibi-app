@@ -1151,6 +1151,9 @@ async function runAgent(entry, prompt, past, k) {
     // names worktreePath and worktreeBranch.)
     emit({ type: "worktree", of: entry.callId || "", agent: entry.id, name: String(made.path).split("/").pop(), branch: String(made.branch || ""), path: String(made.path) });
   }
+  // (ITS OWN WORKTREE'S GIT STATUS, not the chat's: changelog "Fixed subagents in their own linked worktree being shown the parent
+  // session's git branch, status and recent commits". 2026-12-01 parity.)
+  if (wt && !wt.byHook && entry.wtGit === undefined && typeof k.gitSnapshotOf === "function") { try { entry.wtGit = String((await k.gitSnapshotOf(wt.path)) || ""); } catch { entry.wtGit = ""; } }
   // (SubagentStart: on a new agent and on a resumed one; its additionalContext goes into the agent's context.)
   let context = [];
   if (typeof k.hookStart === "function") { try { const got = await k.hookStart(entry.id, entry.type); context = Array.isArray(got) ? got.filter((x) => typeof x === "string" && x.trim()) : []; } catch { context = []; } }
@@ -1175,7 +1178,7 @@ async function runAgent(entry, prompt, past, k) {
   const prog = progressSummaries(entry, card, k);
   const once = (text, messages) => k.budget.run(() => Promise.resolve().then(() => k.startSub({
     type: entry.type, prompt: text, messages, label, emit: taggedEmit(emit, tag, label, { background: () => entry.background === true, steps: entry.steps || (entry.steps = []), ...(card ? { callId: card.callId, on: card.on } : {}) }),
-    model: entry.model, effort: entry.effort, toolNames: entry.toolNames, background: entry.background !== false, mode: entry.mode, depth: entry.depth, contextOf: entry.fork ? (c) => c : (c) => subagentContext(c, entry.type, entry.def), def: entry.def,
+    model: entry.model, effort: entry.effort, toolNames: entry.toolNames, background: entry.background !== false, mode: entry.mode, depth: entry.depth, contextOf: entry.fork ? (c) => c : (c) => withOwnGit(subagentContext(c, entry.type, entry.def), entry.wtGit), def: entry.def,
     // (A fork: the parent's own system prompt and tools, as they are.)
     ...(entry.fork ? { fork: { tools: entry.fork.tools } } : {}),
     system: entry.fork ? entry.fork.system : systemFor(entry.type, entry.def) + entry.startup + (context.length ? "\n\n" + context.join("\n") : "") + (entry.roster ? "\n\n" + entry.roster : ""),
@@ -1266,6 +1269,18 @@ export function subagentContext(context, type, def = null) {
   return Array.isArray(context) ? context.filter(keep) : context;
 }
 
+/** The context with its git snapshot replaced by the subagent's own worktree's (`own`; "" drops the chat's, unset keeps it). */
+export function withOwnGit(context, own) {
+  if (own === undefined || own === null || !Array.isArray(context)) return context;
+  const out = [];
+  for (const p of context) { if (String((p && p.key) || "") === "i:GIT STATUS") { if (own) out.push({ ...p, text: own }); } else out.push(p); }
+  return out;
+}
+/** The script that prints a worktree's git snapshot, in the chat's own GIT STATUS words (server.mjs gitSnapshot). */
+export function worktreeGitSnapshotScript(path) {
+  const q = "'" + String(path).replace(/'/g, "'\\''") + "'";
+  return "cd -- " + q + " 2>/dev/null || exit 0\n__b=$(git rev-parse --abbrev-ref HEAD 2>/dev/null | head -n 1); [ -n \"$__b\" ] || exit 0\n__s=$(git status --short --ignore-submodules=all 2>/dev/null | head -n 40)\n__l=$(git log --oneline -5 -- 2>/dev/null)\nprintf 'GIT STATUS (a snapshot of your worktree, taken when you started; it does not update as you work):\\nCurrent branch: %s\\n\\nStatus:\\n%s\\n\\nRecent commits:\\n%s\\n\\n' \"$__b\" \"${__s:-(clean)}\" \"${__l:-(none)}\"";
+}
 /** A subagent memory scope's folder (Claude Code: user ~/.claude/agent-memory/<name>/, project .claude/agent-memory/<name>/, local .claude/agent-memory-local/<name>/). */
 export function agentMemoryDir(def, { root = "", home = "" } = {}) {
   if (!def || !def.memory) return "";

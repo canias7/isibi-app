@@ -38,7 +38,7 @@ import { wsPrivateHost, PRIVATE_DEST, PICS_MARK, WRITE_MARK, FACTS_MARK, WRITE_S
 import { okHost, HEADER_RE, PREFIXES, listProblem } from "./coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, neverKeyWhy } from "./coder-secrets.mjs";
 import { inputCheckFor } from "./coder-inputs.mjs";
-import { worktreeCommandCheck, protectedCheckouts, sessionIsolationCheck } from "./coder-worktree.mjs";
+import { worktreeCommandCheck, protectedCheckouts, sessionIsolationCheck, reenterCheckScript, notReenteredText, shq as wtShq } from "./coder-worktree.mjs";
 import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree, checkEndConversation, checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, FEEDBACK_QUEUED, FEEDBACK_MAX, ENDED_RESULT, endConversationDenied, enterResult, exitResult, feedbackQuietText } from "./coder-worktree.mjs";
 // (A reply's calls side by side, in Claude Code's groups: coder-parallel.mjs. 2026-11-14.)
 import { safeCall, groupEnd, earlyRuns, RoundClosing, closedAs, interruptedNote, SKIPPED_BY_CHECK, INTERRUPTED_TOOL_USE } from "./coder-parallel.mjs";
@@ -90,7 +90,7 @@ import { seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
 export const ownDirsOf = (deps) => [...new Set([...(Array.isArray(deps && deps.ownDirs) ? deps.ownDirs : []), AGENT_OUTPUT_DIR])];
 import { connectAgentServers } from "./coder-agentmcp.mjs";
-import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor } from "./coder-agents.mjs";
+import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor } from "./coder-agents.mjs";
 /** A contact entry from the owner's Vault in one line (as gloopy-agent.mjs's contactWords, kept here to import nothing of it). */
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
@@ -4869,6 +4869,16 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     {
       try { const sw = await deps.worktree({ op: "sweep", days: Number.isInteger(cleanupDays) && cleanupDays > 0 ? cleanupDays : 30 }); if (sw && Array.isArray(sw.removed) && sw.removed.length) emit({ type: "note", text: sweptText(sw.removed), quiet: true }); } catch { /* the sweep never costs the job */ }
     }
+    // (A worktree the chat comes back to that fails Claude Code's identity check: "Did not re-enter your worktree <path>", the
+    // binding cleared, the commands back in the main checkout. coder-worktree.mjs reenterCheckScript, 2026-12-01 parity.)
+    try {
+      const rc = markOf((await deps.exec({ command: "(\n" + reenterCheckScript() + "\n)", timeoutS: 20, tool: true, here: true, desc: "Check the worktree" })).output);
+      if (rc && rc.kind === "REFUSED") {
+        const [rw, rm, ...why] = rc.rest.split("|");
+        await deps.exec({ command: "cd -- " + wtShq(rm), timeoutS: 20, here: true, follow: true, desc: "Leave the worktree" });
+        emit({ type: "note", text: notReenteredText(rw, why.join("|")) });
+      }
+    } catch { /* checked again next message */ }
     try {
       const h = markOf((await deps.exec({ command: "(\n" + hereScript() + "\n)", timeoutS: 20, tool: true, here: true, desc: "Check the worktree" })).output);
       if (h && h.kind === "HERE") { const [p0, b0, m0] = h.rest.split("|"); emit(wtEvent(p0, b0, m0)); } else emit(wtEvent());
@@ -4928,6 +4938,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         return o === "go" ? { ok: true } : { ok: false, why: o === "said" ? saidReply(a) : REJECTED };
       }, mode: modeNow(), autoOff: autoOff === true, skills: skillList, skillText: (sk) => skillLoaded(sk, "", skillVars(sk)), root: deps.root || "", home: deps.home || "",
       customAgents: () => (customAgentsP = customAgentsP || (typeof deps.customAgents === "function" ? Promise.resolve(deps.customAgents()) : shRun(agentFilesScript(), 20).then((r) => customAgentsFrom(agentFilesOf(r && r.output)).defs)).catch(() => [])),
+      // (A helper's own worktree's git snapshot, for its context: coder-agents.mjs withOwnGit, 2026-12-01 parity.)
+      gitSnapshotOf: async (path) => { const r = await shRun("(\n" + worktreeGitSnapshotScript(path) + "\n)", 20); return r && r.code === 0 ? String(r.output || "").replace(/^[\s\S]*?(?=GIT STATUS \()/, "") : ""; },
       worktree: {
         // (A WorktreeCreate hook makes it instead; "When a subagent or a workflow agent finishes, Claude Code keeps the worktree
         // your WorktreeCreate hook made for it and doesn't run your WorktreeRemove hook".)
@@ -8716,9 +8728,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           } else r = await run(v.args.path ? enterPathScript(v.args.path) : enterNewScript(name, { fresh: freshBase(worktreeSet), cfg: worktreeSet, defaultBranch: base }), "Enter worktree");
           m = markOf(r && r.output);
           if (m && m.kind === "ASK") {
-            // (Claude Code asks before entering a path outside .claude/worktrees/: it moves where the work happens.)
+            // (Claude Code asks before entering a path outside .claude/worktrees/: it moves where the work happens. "An
+            // EnterWorktree permission rule or choosing "don't ask again" doesn't suppress this prompt; only bypassPermissions
+            // mode skips it" (worktrees.md, 2026-12-01 parity).)
             const where = m.rest.trim();
-            const a = await askOwner({ tool: "enter_worktree", hookTool: "EnterWorktree", id: c.id, what: "Move Coder's commands into the worktree at " + where, why: "It is outside .claude/worktrees/, so Coder's commands and file changes would happen there.", path: where });
+            const a = modeNow() === "bypassPermissions" ? { choice: "yes" } : await askOwner({ tool: "enter_worktree", hookTool: "EnterWorktree", id: c.id, what: "Move Coder's commands into the worktree at " + where, why: "It is outside .claude/worktrees/, so Coder's commands and file changes would happen there.", path: where });
             if (a.choice === "stop") return stopNow(reply);
             if (a.choice !== "yes" && a.choice !== "always") { no(refusedBy(a, "entering " + where)); continue; }
             r = await run(enterPathScript(v.args.path, true), "Enter worktree");
