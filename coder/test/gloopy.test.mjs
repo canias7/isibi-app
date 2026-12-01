@@ -4076,7 +4076,7 @@ test("GL84 (2026-11-10) found by the live test on the test copy: Gloopy's browse
   // 2. The page: a job that just ended makes the schedules card ask again (and so does a reloaded chat).
   const { readFileSync } = await import("node:fs");
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(ui, /if \(GLOOPY && S\.running && !r\.data\.running\) \{ S\.sched = null; gloopyQueueNext\(\); \}\n\s+S\.running = !!r\.data\.running;/);
+  assert.match(ui, /if \(GLOOPY && S\.running && !r\.data\.running\) S\.sched = null;\n\s+S\.running = !!r\.data\.running;/);
   assert.match(ui, /S\.project = keepWanted\(r\.data\.project\); S\.events = withPending\(S\.project, uniqEvents\(r\.data\.events \|\| \[\]\)\);[^\n]*\n\s+if \(GLOOPY\) S\.sched = null;/);
   // In Gloopy's tab, a dropped connection names Gloopy (it said "Coder could not be reached").
   assert.match(ui, /error: \(GLOOPY \? 'Gloopy' : 'Coder'\) \+ ' could not be reached\. Check your connection\.'/);

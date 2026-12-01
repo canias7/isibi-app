@@ -172,7 +172,7 @@ test("L10 a message the running job could not take is said under the box, never 
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(routes, /handed = await post\("\/queue"/);
   assert.match(routes, /!\(handed && handed\.ok === true\)\) await saveNow\(\)/);
-  assert.match(routes, /notRead: true, error: "Coder's job is finishing, so it could not read your message/);
+  assert.match(routes, /notRead: true, error: who \+ "'s job is finishing, so it could not read your message/);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(page, /q\.data\.queued\) \{\s*S\.queue = q\.data\.queue \|\| \[\]; boxEmpty\(\); S\.error = q\.data\.error \? String\(q\.data\.error\) : ''/);
 });
