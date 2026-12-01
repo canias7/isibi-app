@@ -314,6 +314,11 @@ export function worktreeCommandCheck(command, { wt = "", mains = [], who = "suba
     [new RegExp(starts + "eval\\b"), "it runs text through eval"],
   ];
   if (/\bgit\b|\$|`|\beval\b/.test(cmd)) for (const [re, why] of shape) if (re.test(cmd)) return head + "this command is too complex to verify that its git stays inside the worktree: " + why + ". Refusing to run it. Split it into plain, separate commands without computed command names, and run them from " + w + ".";
+  // (Changelog: "an isolated worktree session or agent is now refused git bisect run, git maintenance register|start and
+  // scalar's set-up commands, and is told what still works"; "Changed subagents isolated in a worktree to refuse, in any
+  // repository, some git commands in Bash that can rewrite branches shared with your checkout; sessions are not affected".)
+  const blocked = isolationBlockedGit(cmd, who === "session" ? "session" : "subagent");
+  if (blocked) return head + "this command " + blocked.why + ". Refusing to run it — " + blocked.works + " Run it from " + w + ".";
   if (!/\bgit\b/.test(cmd) && !/\bGIT_(?:DIR|WORK_TREE)\b/.test(cmd)) return null;
   // (Git redirects: the folder each part names, read from the command text; relative ones from the folder a cd left it in.)
   let here = w;
@@ -330,6 +335,47 @@ export function worktreeCommandCheck(command, { wt = "", mains = [], who = "suba
       for (const o of opts.matchAll(/(?:^|\s)(-C|--git-dir|--work-tree)(?:=|\s+)("[^"]*"|'[^']*'|\S+)/g)) if (inMain(abs(o[2]))) return head + "this command points git at the main checkout " + mainOf(abs(o[2])) + " with " + o[1] + "." + tail;
     }
     if (inMain(here)) return head + "this command runs git in the main checkout " + mainOf(here) + " (a cd into it before git)." + tail;
+  }
+  return null;
+}
+/**
+ * THE GIT AN ISOLATED WORKTREE MAY NOT RUN (changelog, 2026-12-01 worktree parity): for a session or an agent, `git bisect
+ * run`, `git maintenance register|start` and scalar's set-up commands (register, clone, reconfigure), each told what still
+ * works; for a subagent in its own worktree only ("sessions are not affected"), the commands that can rewrite branches shared
+ * with the checkout: `git branch` deleting, moving, copying or forcing one, `git update-ref`, `git symbolic-ref <name> <ref>`,
+ * `git checkout -B`, `git switch -C`, `git rebase --update-refs`, and `git push` / `git fetch` into this repository (`.`).
+ * → { why, works } or null.
+ */
+const GIT_OPT_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"]);
+const WORKS_MAINT = "a worktree-isolated agent doesn't set up scheduled work for the whole repository. Plain git commands in your worktree still work, and `git maintenance run` does a one-off pass.";
+const WORKS_BRANCH = "a worktree-isolated subagent doesn't rewrite branches shared with the checkout. Commit, reset or rebase your worktree's own branch; leave other branches as they are.";
+export function isolationBlockedGit(command, who = "subagent") {
+  for (const raw of String(command || "").split(/(?:&&|\|\||;|\||\n|\(|\))/)) {
+    const toks = raw.trim().split(/\s+/).filter(Boolean).map((t) => t.replace(/^["']|["']$/g, ""));
+    const i = toks.findIndex((t) => /(?:^|\/)(?:git|scalar)$/.test(t));
+    if (i < 0) continue;
+    if (/scalar$/.test(toks[i])) {
+      const sub = toks.slice(i + 1).find((t) => !t.startsWith("-")) || "";
+      if (["register", "clone", "reconfigure"].includes(sub)) return { why: "runs scalar " + sub + ", which sets up scheduled maintenance for the repository", works: WORKS_MAINT };
+      continue;
+    }
+    let j = i + 1;
+    while (j < toks.length && toks[j].startsWith("-")) { if (GIT_OPT_WITH_VALUE.has(toks[j])) j++; j++; }
+    const sub = toks[j] || "", rest = toks.slice(j + 1);
+    const plain = rest.filter((t) => !t.startsWith("-"));
+    if (sub === "bisect" && plain[0] === "run") return { why: "runs git bisect run, which runs a command at each commit it checks out", works: "a worktree-isolated agent steps through a bisect itself. git bisect start, good, bad, skip and reset still work: check each commit yourself between steps." };
+    if (sub === "maintenance" && (plain[0] === "register" || plain[0] === "start")) return { why: "runs git maintenance " + plain[0] + ", which sets up scheduled maintenance for the repository", works: WORKS_MAINT };
+    if (who === "session") continue;
+    const flag = (re) => rest.find((t) => re.test(t));
+    let f = "";
+    if (sub === "branch") f = flag(/^(?:--delete|--move|--copy|--force|-[a-zA-Z]*[dDmMcCf][a-zA-Z]*)$/) || "";
+    else if (sub === "update-ref") f = "update-ref";
+    else if (sub === "symbolic-ref" && plain.length >= 2) f = "symbolic-ref";
+    else if (sub === "checkout") f = flag(/^-B$/) || "";
+    else if (sub === "switch") f = flag(/^(?:-C|--force-create)$/) || "";
+    else if (sub === "rebase") f = flag(/^--update-refs$/) || "";
+    else if ((sub === "push" || sub === "fetch") && plain[0] === ".") f = ".";
+    if (f) return { why: "can rewrite branches shared with your checkout (git " + sub + (f === sub ? "" : " " + f) + ")", works: WORKS_BRANCH };
   }
   return null;
 }
@@ -451,6 +497,17 @@ export const IDENTITY_CHECK = [
   "__tl=$(git -C \"$__p\" rev-parse --show-toplevel 2>/dev/null || true); if [ -n \"$__tl\" ]; then __tlp=$(cd -- \"$__tl\" 2>/dev/null && pwd -P); [ \"$__tlp\" = \"$__p\" ] || __ref \"git resolves its working tree to $__tlp, so git commands there would act on that checkout. Remove the core.worktree redirect, or create the directory outside any repository, or recreate the worktree.\"; fi",
 ].join("\n");
 
+/**
+ * WHEN THE BASE COMMIT DOESN'T RESOLVE, AND A PARTIAL CLONE (2026-12-01 worktree parity). Changelog: "Improved the error shown
+ * when a worktree cannot be created because its base commit does not resolve: it now says how the lookup ended and the likely
+ * reasons, such as a repository without a commit" (errors.md: `Failed to resolve base branch "HEAD"`); "Changed worktree creation
+ * and reuse so git no longer fetches objects on demand" (GIT_NO_LAZY_FETCH=1); worktrees.md "Worktree creation fails in a
+ * partial clone": "An error containing This repository is a partial clone means Claude Code couldn't fetch every git object the
+ * worktree's starting commit needs. Take the step in the message's sentence ending in try again."
+ */
+export const baseUnresolvedText = (ref = "HEAD") => "Failed to resolve base branch \"" + ref + "\": git found no commit for it. Likely reasons: the repository has no commit yet, or " + ref + " names a branch that doesn't exist. Make a first commit, or check out an existing branch, and try again.";
+export const PARTIAL_CLONE_TEXT = "This repository is a partial clone, and git could not fetch every object the worktree's starting commit needs. Run git fetch origin in the main checkout to fetch them, then try again.";
+export const isPartialCloneFailure = (out) => /promisor|partial clone|lazy fetch|lazy-fetch|missing blob|unable to read [0-9a-f]{7,}/i.test(String(out || ""));
 /** The script that makes a new worktree and moves into it (or, Claude Code's "Reuse a worktree name", reopens one of that name). */
 export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch = "" } = {}) {
   const sparse = (cfg && cfg.sparsePaths) || [], links = (cfg && cfg.symlinkDirectories) || [];
@@ -479,7 +536,8 @@ export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch 
     "  __reo=1",
     "else",
     "if git -C \"$__main\" show-ref --verify --quiet \"refs/heads/$__br\"; then echo \"" + MARK + " ERR the branch $__br already exists\"; exit 3; fi",
-    "mkdir -p \"$(dirname \"$__wt\")\" && GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__main\" worktree add -q " + (sparse.length ? "--no-checkout " : "") + "--no-track -b \"$__br\" \"$__wt\" \"$__from\" >/dev/null 2>&1 || { echo \"" + MARK + " ERR git could not create the worktree\"; exit 3; }",
+    "git -C \"$__main\" rev-parse -q --verify \"$__from^{commit}\" >/dev/null 2>&1 || { echo \"" + MARK + " ERR " + baseUnresolvedText("HEAD").replace(/"/g, "\\\"") + "\"; exit 3; }",
+    "mkdir -p \"$(dirname \"$__wt\")\" && __wo=$(GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 git \"$@\" -C \"$__main\" worktree add -q " + (sparse.length ? "--no-checkout " : "") + "--no-track -b \"$__br\" \"$__wt\" \"$__from\" 2>&1) || { if printf '%s' \"$__wo\" | grep -qiE 'promisor|partial clone|lazy.fetch|missing blob'; then echo \"" + MARK + " ERR " + PARTIAL_CLONE_TEXT + "\"; else echo \"" + MARK + " ERR git could not create the worktree\"; fi; exit 3; }",
     // (worktree.sparsePaths: git sparse-checkout in cone mode, those folders plus the root's files.)
     ...(sparse.length ? ["{ GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__wt\" sparse-checkout set --cone -- " + sparse.map(shq).join(" ") + " && GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__wt\" checkout -q; } >/dev/null 2>&1 || { git -C \"$__main\" worktree remove --force \"$__wt\" >/dev/null 2>&1; git -C \"$__main\" branch -D \"$__br\" >/dev/null 2>&1; echo \"" + MARK + " ERR git could not set up the sparse checkout\"; exit 3; }"] : []),
     "__p=$(cd -- \"$__wt\" && pwd -P)",
@@ -522,10 +580,21 @@ const INCLUDE_COPY = [
   "  __a=$(mktemp); __b=$(mktemp)",
   "  git -C \"$__main\" ls-files -o -i --exclude-from=\"$__main/.worktreeinclude\" 2>/dev/null | grep -v '^\\.claude/worktrees/' | sort > \"$__a\"",
   "  git -C \"$__main\" ls-files -o -i --exclude-standard 2>/dev/null | sort > \"$__b\"",
-  "  while IFS= read -r __f; do [ -n \"$__f\" ] && [ -f \"$__main/$__f\" ] && [ ! -e \"$__wt/$__f\" ] && mkdir -p \"$(dirname \"$__wt/$__f\")\" && cp -p \"$__main/$__f\" \"$__wt/$__f\" && __n=$((__n+1)); done <<EOF2",
+  // ("If you write a pattern that starts with **/ and the files you want are inside a directory that is gitignored as a whole,
+  // Claude Code copies them only when that directory itself matches the pattern, or when the first name after the **/ is one of
+  // the names in the directory's path"; 2026-12-01 parity. $__ig: the wholly ignored folders; $__na: what the other patterns
+  // match; $__sx: "<first name>\t<file>" for each **/ pattern's files.)
+  "  __ig=$(mktemp); __np=$(mktemp); __na=$(mktemp); __sp=$(mktemp); __sx=$(mktemp); __s1=$(mktemp)",
+  "  git -C \"$__main\" ls-files -o -i --exclude-standard --directory 2>/dev/null | grep '/$' > \"$__ig\" || true",
+  "  grep -v '^\\*\\*/' \"$__main/.worktreeinclude\" > \"$__np\" || true; grep '^\\*\\*/' \"$__main/.worktreeinclude\" > \"$__sp\" || true",
+  "  git -C \"$__main\" ls-files -o -i --exclude-from=\"$__np\" 2>/dev/null > \"$__na\" || true",
+  "  while IFS= read -r __pt; do [ -n \"$__pt\" ] || continue; __x=${__pt#'**/'}; __x=${__x%%/*}; printf '%s\\n' \"$__pt\" > \"$__s1\"; git -C \"$__main\" ls-files -o -i --exclude-from=\"$__s1\" 2>/dev/null | while IFS= read -r __g; do printf '%s\\t%s\\n' \"$__x\" \"$__g\"; done >> \"$__sx\"; done < \"$__sp\"",
+  "  __tab=$(printf '\\t')",
+  "  __keep() { __d=''; while IFS= read -r __i; do case \"$1\" in \"$__i\"*) __d=$__i; break;; esac; done < \"$__ig\"; [ -z \"$__d\" ] && return 0; grep -qxF -- \"$1\" \"$__na\" && return 0; __dn=${__d%/}; while IFS= read -r __i; do __r=${__i#'**/'}; __r=${__r%/}; case \"/$__dn\" in */$__r) return 0;; esac; done < \"$__sp\"; while IFS=\"$__tab\" read -r __x __g; do [ \"$__g\" = \"$1\" ] || continue; case \"/$__d\" in *\"/$__x/\"*) return 0;; esac; done < \"$__sx\"; return 1; }",
+  "  while IFS= read -r __f; do [ -n \"$__f\" ] && __keep \"$__f\" && [ -f \"$__main/$__f\" ] && [ ! -e \"$__wt/$__f\" ] && mkdir -p \"$(dirname \"$__wt/$__f\")\" && cp -p \"$__main/$__f\" \"$__wt/$__f\" && __n=$((__n+1)); done <<EOF2",
   "$(comm -12 \"$__a\" \"$__b\" | head -n " + WORKTREE_INCLUDE_MAX + ")",
   "EOF2",
-  "  rm -f \"$__a\" \"$__b\"",
+  "  rm -f \"$__a\" \"$__b\" \"$__ig\" \"$__np\" \"$__na\" \"$__sp\" \"$__sx\" \"$__s1\"",
   "fi",
 ].join("\n");
 /** The script that moves into an existing worktree (`approved`: the owner allowed one outside .claude/worktrees/). */
@@ -734,6 +803,33 @@ export function hereScript() {
 // (originalCwd: the status line's worktree.original_cwd, "The directory Claude was in before entering the worktree". 2026-12-01.)
 export const worktreeEvent = (path = "", branch = "", originalCwd = "") => ({ type: "worktree", name: path ? String(path).split("/").pop() : "", branch: path ? String(branch || "") : "", path: String(path || ""), ...(path && originalCwd ? { originalCwd: String(originalCwd) } : {}) });
 /** riskListScript's lines: { files: [...], commits: [...] }. */
+/**
+ * RESUMING OUTSIDE THE WORKTREE (worktrees.md "The session resumes outside its worktree", 2026-12-01 parity). A chat's next
+ * message is Coder's resume: its commands go back where the last ones left off. When that was inside a worktree under
+ * .claude/worktrees/ that no longer exists, Claude Code's notice "Your worktree <path> no longer exists" ("The session continues
+ * in the current directory without isolation, and Claude Code clears the worktree binding"); when the folder is there but fails
+ * the identity check, "Did not re-enter your worktree <path>" with the refusal, and the binding is cleared.
+ */
+export function worktreeRootOf(p) {
+  const s = String(p || ""), at = s.indexOf("/" + WORKTREE_DIR + "/");
+  if (at <= 0) return null;
+  const name = s.slice(at + WORKTREE_DIR.length + 2).split("/")[0];
+  return name ? { wt: s.slice(0, at + WORKTREE_DIR.length + 2) + name, main: s.slice(0, at) } : null;
+}
+export const worktreeGoneText = (wt, here) => "Your worktree " + wt + " no longer exists. This chat continues in " + here + " without worktree isolation.";
+export const notReenteredText = (wt, why) => "Did not re-enter your worktree " + wt + ": " + why + " This chat continues in the project's folder without worktree isolation.";
+/** At a job's start, in the chat's shell: a folder under .claude/worktrees/ whose git identity resolves into the main checkout: "<MARK> REFUSED <worktree>|<main>|<why>", else "<MARK> FINE". */
+export function reenterCheckScript() {
+  return FACTS + [
+    "if [ \"$__inwt\" = 1 ]; then echo \"" + MARK + " FINE\"; exit 0; fi",
+    "__h=$(pwd -P); case \"$__h/\" in */" + WORKTREE_DIR + "/*) ;; *) echo \"" + MARK + " FINE\"; exit 0;; esac",
+    "__m=${__h%%/" + WORKTREE_DIR + "/*}; __n=${__h#\"$__m/" + WORKTREE_DIR + "/\"}; __w=\"$__m/" + WORKTREE_DIR + "/${__n%%/*}\"",
+    "__p=$__w; __pc=$__m; __mc=$__common",
+    "__why=$( (\n" + IDENTITY_CHECK + "\n) | sed -n 's/^@@CODER-WT ERR //p' | head -n 1)",
+    "if [ -n \"$__why\" ]; then echo \"" + MARK + " REFUSED $__w|$__m|${__why#*isolation worktree: }\"; exit 0; fi",
+    "echo \"" + MARK + " FINE\"",
+  ].join("\n");
+}
 export function riskListOf(output) {
   const files = [], commits = [];
   for (const l of String(output || "").split("\n")) {

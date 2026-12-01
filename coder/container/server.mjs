@@ -32,7 +32,7 @@ import { runCoder, connectorTools, connectorCaller, connectorHookCaller, MACHINE
 // (Each chat's plan file, kept here beside its memory: Claude Code's plan mode with a disk; the owner, 2026-11-14.)
 import { planStore, plansDirectoryFor, plansDirWarning } from "./coder-plan-file.mjs";
 import { envCaller } from "./coder-envtools.mjs";
-import { ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees, parseLockReason, repoConfigGuard, REFUSE_HEAD } from "./coder-worktree.mjs";
+import { ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees, parseLockReason, repoConfigGuard, REFUSE_HEAD, baseUnresolvedText, PARTIAL_CLONE_TEXT, isPartialCloneFailure, worktreeRootOf, worktreeGoneText } from "./coder-worktree.mjs";
 import { memoryLoaded, memorySafe } from "./coder-tools.mjs";
 import { IDLE_PROMPT_MS } from "./coder-fmhooks.mjs";
 import { hooksFrom, hooksFor, hookInput, transcriptLines, hookShell, splitHookOut, asyncHookTexts, sessionEndBudget, sessionEndHookLimit, httpUrlAllowed, runMcpToolHook, stopCapOf } from "./coder-hooks.mjs";
@@ -3187,7 +3187,8 @@ export async function worktreeNow({ op, main, name, path, branch, reason = "", l
       const listedCfg = !readable ? null : await gitIn(top, ["config", "--file", cfgPath, "--null", "--name-only", "--list"], o).then((r) => (r.code === 0 || r.code === 1 ? r.stdout : null));
       const guard = repoConfigGuard(listedCfg);
       if (guard.error) return no(guard.error);
-      const og = { ...o, env: { GIT_NO_REPLACE_OBJECTS: "1" } };
+      // (And git fetches no object on demand while it makes or reuses the worktree: GIT_NO_LAZY_FETCH, 2026-12-01 parity.)
+      const og = { ...o, env: { GIT_NO_REPLACE_OBJECTS: "1", GIT_NO_LAZY_FETCH: "1" } };
       const fresh = baseRef ? baseRef === "fresh" : freshBase(cfg);
       let from = "HEAD";
       if (fresh) for (const r of freshRefs(defaultBranch)) if ((await gitIn(top, ["rev-parse", "-q", "--verify", r + "^{commit}"], o)).code === 0) { from = r; break; }
@@ -3240,8 +3241,10 @@ export async function worktreeNow({ op, main, name, path, branch, reason = "", l
       // (Since 2026-11-30 every new worktree, enter_worktree's too, follows Claude Code's worktree.baseRef: "fresh" (default)
       // tries origin/HEAD, then origin/<the chat's base branch> (each job fetches it), origin/main, origin/master, else HEAD.)
       const sparse = (cfg && Array.isArray(cfg.sparsePaths) ? cfg.sparsePaths : []).filter((x) => typeof x === "string");
+      // (Claude Code's errors when the base commit doesn't resolve, and in a partial clone: coder-worktree.mjs, 2026-12-01.)
+      if ((await gitIn(top, ["rev-parse", "-q", "--verify", from + "^{commit}"], o)).code !== 0) return no(baseUnresolvedText("HEAD"));
       const a = await gitIn(top, [...guard.args, "worktree", "add", "-q", ...(sparse.length ? ["--no-checkout"] : []), "--no-track", "-b", br, target, from], og);
-      if (a.code !== 0) return no("git could not create the worktree: " + String(a.output || "").trim().slice(0, 200));
+      if (a.code !== 0) return no(isPartialCloneFailure(a.output) ? PARTIAL_CLONE_TEXT : "git could not create the worktree: " + String(a.output || "").trim().slice(0, 200));
       if (sparse.length) {
         // (worktree.sparsePaths: git sparse-checkout in cone mode in the new worktree, then its files.)
         const admin = String(await readFile(join(target, ".git"), "utf8").catch(() => "")).replace(/^gitdir:\s*/, "").trim();
@@ -6162,6 +6165,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     if (!keepHome && askedCwd && askedCwd !== home0 && Array.isArray(body.messages) && body.messages.length) {
       const ok = await cwdInside(askedCwd, workRoots, { seen: t.seen });
       if (ok) t.cwd = ok; else t.cwdWas = askedCwd;
+      // (RESUMING A CHAT WHOSE WORKTREE IS GONE, worktrees.md "The session resumes outside its worktree": "Your worktree <path> no
+      // longer exists": "The session continues in the current directory without isolation, and Claude Code clears the worktree
+      // binding". The chat's binding is where its commands were; they start in the project's folder now. 2026-12-01 parity.)
+      const wr = !ok ? worktreeRootOf(askedCwd) : null;
+      if (wr && !(await cwdInside(wr.wt, workRoots, { seen: t.seen })) && (await cwdInside(wr.main, workRoots, { seen: t.seen }))) t.events.push({ at: Date.now(), type: "note", text: worktreeGoneText(wr.wt, home0) });
       // A COMMAND APPROVED AFTER A RESTART RUNS WHERE IT WAS ASKED, OR NOT AT ALL (Claude Code's changelog: "Fixed a shell
       // command approved after a self-hosted runner or cloud session restart running in the session's start folder, not the
       // folder it was asked in; if that folder can't be entered, it is not run"): the paused card's own command is answered

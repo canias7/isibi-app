@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Worktrees: the last gaps against Claude Code's docs
+
+Went through Claude Code's worktrees page, tools reference, errors page and every worktree line of its changelog again, item by item (the full list is in the report). Most was already in Coder. Built now:
+- **Some git commands are refused inside a worktree.** In a worktree, Coder and its helpers can't run `git bisect run`, `git maintenance register` / `start` or scalar's set-up commands; the refusal says what still works. A helper in its own worktree also can't rewrite branches shared with the main copy (deleting, renaming or forcing a branch, `git update-ref`, `checkout -B`, `switch -C`, `rebase --update-refs`, pushing into the same repository). Coder itself still can, as in Claude Code ("sessions are not affected").
+- **Clearer errors when making a worktree:** `Failed to resolve base branch "HEAD"` with the likely reasons (for example a repository with no commit yet), and Claude Code's "This repository is a partial clone ... try again" message. Git no longer fetches missing objects by itself while making one.
+- **A WorktreeCreate hook's folder reached through a link inside the project is refused**, with "have the hook print the real path".
+- **Entering a worktree outside .claude/worktrees/** still asks first, except in the bypass-permissions mode (Claude Code: only that mode skips it).
+- **Coming back to a chat whose worktree is gone:** a note "Your worktree … no longer exists. This chat continues in … without worktree isolation." If the folder is there but no longer a real worktree (its git points at the main copy), Coder leaves it and says "Did not re-enter your worktree …" with the reason.
+- **A helper in its own worktree sees that worktree's git status** (branch, changes, recent commits), not the chat's.
+- **.worktreeinclude:** a `**/` pattern only copies files out of a wholly ignored folder when the folder itself matches, or when the name right after `**/` is in the folder's path (so `**/config.json` doesn't copy `vendor/a/config.json` when all of `vendor/` is ignored; `vendor/**/config.json` does).
+- Not built: after entering a worktree, Coder still reads the project's instructions and settings from the main copy (Claude Code reads them from the worktree for a folder outside .claude/worktrees/). Left for later because the memory code is being changed at the same time.
+- Nothing new on the page except the notes above. Tests: coder/test/worktree-1201.test.mjs. Not tried live yet: it needs a deploy and a try in the browser.
 ## 2026-12-01: Memory: Project instructions setting, /status, /doctor, /memory creates CLAUDE.md
 
 Following Claude Code's memory docs, commands page and skills page:

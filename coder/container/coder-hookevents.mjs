@@ -75,8 +75,13 @@ const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 export function enterHookWorktreeScript(path) {
   // (Claude Code's identity check before it adopts the worktree, IDENTITY_CHECK in coder-worktree.mjs, 2026-12-01: the protected
   // checkout is the repository the chat is in, else the folder it came from.)
+  // (Changelog, 2026-12-01 parity: "Changed EnterWorktree to refuse a WorktreeCreate hook path that goes through a symlink inside
+  // the project; have the hook print the real path": each folder on the hook's path, as it printed it, that is a link and sits
+  // inside the project.)
   return ["__o=$(pwd -P); __p=" + shq(path), "cd -- \"$__p\" 2>/dev/null || { echo \"@@CODER-WT ERR the WorktreeCreate hook's path $__p is not a directory Coder can enter\"; exit 3; }",
-    "__p=$(pwd -P); cd -- \"$__o\"; __pc=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P); __pc=$(cd -- \"$__pc\" && pwd -P); __mc=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)", IDENTITY_CHECK, "cd -- \"$__p\"","mkdir -p \"$HOME/.coder\" && printf '%s|%s\\n' \"$(pwd -P)\" \"$__o\" >> \"" + HOOK_WT_FILE + "\"", "echo \"@@CODER-WT OK $(pwd -P)||$__o\""].join("\n");
+    "__given=$__p; __p=$(pwd -P); cd -- \"$__o\"; __pc=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P); __pc=$(cd -- \"$__pc\" && pwd -P); __mc=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)",
+    "__acc=''; __rest=${__given#/}; while [ -n \"$__rest\" ]; do __seg=${__rest%%/*}; case \"$__rest\" in */*) __rest=${__rest#*/};; *) __rest='';; esac; [ -z \"$__seg\" ] && continue; __acc=\"$__acc/$__seg\"; if [ -L \"$__acc\" ]; then __ap=$(cd -- \"$(dirname -- \"$__acc\")\" 2>/dev/null && pwd -P)/$__seg; case \"$__ap/\" in \"$__pc/\"*) echo \"@@CODER-WT ERR the WorktreeCreate hook's path $__given goes through the symbolic link $__acc inside the project; have the hook print the real path\"; exit 3;; esac; fi; done",
+    IDENTITY_CHECK, "cd -- \"$__p\"","mkdir -p \"$HOME/.coder\" && printf '%s|%s\\n' \"$(pwd -P)\" \"$__o\" >> \"" + HOOK_WT_FILE + "\"", "echo \"@@CODER-WT OK $(pwd -P)||$__o\""].join("\n");
 }
 /** Where the chat's shell is, against the hook-made worktrees: "@@CODER-WT HOOKWT <path>|<origin>" or "@@CODER-WT NOHOOKWT". */
 export function hookWorktreeHereScript() {
