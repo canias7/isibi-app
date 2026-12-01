@@ -53,8 +53,12 @@ export function shell({ title, css = "", body = "", script = "", data, ds = null
   return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
     "<title>" + esc(title) + "</title>" + (type ? '<meta name="page-type" content="' + esc(type) + '">' : "") + fontLinks(ds) + head +
     "<style>" + tokenCss(ds) + RESET + css + "</style></head><body>" + body + dataTag(data) +
-    "<script>(function(){" + READ_DATA + INLINE_MD + DB_HELPERS + script + "})();</script></body></html>";
+    "<script>(function(){" + NAME_SHIM + READ_DATA + INLINE_MD + DB_HELPERS + script + "})();</script></body></html>";
 }
+/** Functions put in the page with fn.toString() (sheets' evalSheet, dashboard's parseCsv) carry the bundler's `__name(fn, "x")`
+ * helper calls when Wrangler builds the Worker (esbuild keepNames); the page has no such helper, so it threw "__name is not
+ * defined" and the Sheets grid stayed empty (live test 6, 2026-12-01). This tiny stand-in makes those calls harmless. */
+export const NAME_SHIM = "var __name=function(f){return f};";
 /** In the page: inline Markdown (bold, italic, code, links to http(s)) as safe DOM, appended to `el`; mk(tag, class, text). */
 export const INLINE_MD = "function inl(el,s){s=String(s==null?'':s);var re=/(\\*\\*([^*]+)\\*\\*|\\*([^*\\s][^*]*)\\*|`([^`]+)`|\\[([^\\]]+)\\]\\((https?:[^)\\s]+)\\))/g,i=0,m;while((m=re.exec(s))){if(m.index>i)el.appendChild(document.createTextNode(s.slice(i,m.index)));var n;" +
   "if(m[2]){n=document.createElement('strong');n.textContent=m[2]}else if(m[3]){n=document.createElement('em');n.textContent=m[3]}else if(m[4]){n=document.createElement('code');n.textContent=m[4]}else{n=document.createElement('a');n.textContent=m[5];n.href=m[6];n.target='_blank';n.rel='noopener'}" +
