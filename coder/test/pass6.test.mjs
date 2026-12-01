@@ -282,7 +282,7 @@ test("CD391 the working folders' own instructions (Claude Code's CLAUDE_CODE_ADD
   assert.deepEqual((await S.repoInstructions(d)).later.map((x) => x.name), [".coder/rules/sql.md", "api/CODER.md"]);
   // The budget: what the project's instructions left.
   const full = await S.extraInstructions([d], [{ name: "CODER.md", text: "x".repeat(S.NOTES_MAX) }]);
-  assert.match(full.notes[0].text, /^\[Not loaded here: the instructions already come to 100,000 characters\. Read .*\/CODER\.md with the read tool\.\]$/);
+  assert.match(full.notes[0].text, /^\[Not loaded here: the instructions already come to 1,000,000 characters\. Read .*\/CODER\.md with the read tool\.\]$/);
   // The machine reads them only with the variable on.
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(server, /if \(addDirs\.length && varOn\(rawVars\.CODER_ADDITIONAL_DIRECTORIES_CODER_MD\)\) \{\n\s+const shared = [^\n]+\n\s+const more = await extraInstructions\(addDirs\.filter\(shared\), notes\);/);

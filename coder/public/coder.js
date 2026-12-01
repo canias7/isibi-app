@@ -1364,6 +1364,73 @@
     paint();
     box.querySelector('#cdSetBg').focus();
   }
+  // /memory, THE MEMORY SCREEN (2026-12-01; the reference app's /memory: the instruction files across user and project scopes, the
+  // auto memory toggle, which "saves `autoMemoryEnabled` to your user settings", and the auto memory folder, whose files are
+  // "plain markdown you can read, edit, or delete"). Personal instructions (all repositories) and the memory folder's files
+  // open here to edit; the repository's own instruction files live in the repository, so they are listed as loaded (from
+  // Coder's last answer, as /context lists them) and changed in the repository itself.
+  async function showMemory() {
+    const p = S.project, repo = p && p.repo ? p.repo : '';
+    const [r, st] = await Promise.all([call('/memory' + (repo ? '?repo=' + encodeURIComponent(repo) : '')), call('/settings')]);
+    if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Memory could not be opened.'; return draw(); }
+    const d = r.data || {};
+    let personal = typeof d.personal === 'string' ? d.personal : '', index = typeof d.memory === 'string' ? d.memory : '', files = d.memoryFiles && typeof d.memoryFiles === 'object' ? d.memoryFiles : {};
+    let autoOn = !(st.status === 200 && st.data && st.data.prefs && st.data.prefs.autoMemoryEnabled === false);
+    const loaded = ((p && p.context && Array.isArray(p.context.memory)) ? p.context.memory : []).map((m) => m.name).filter((n) => n && n !== 'Personal instructions' && n !== 'Your style' && !/\.memory\/[^/]+\.md$/.test(n) && n !== 'Auto memory');
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings cd-memory'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Memory');
+    wrap.append(box); PAGE.mount(wrap, 'memory', () => close());
+    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+    const key = (e) => { if (e.key === 'Escape') { if (open) { open = null; paint(); } else close(); } };
+    document.addEventListener('keydown', key);
+    wrap.onclick = (e) => { if (e.target === wrap) close(); };
+    let open = null, msg = '', err = '';
+    const said = (x, ok) => { if (x.status === 200) { msg = ok; err = ''; } else { err = (x.data && x.data.error) || 'Not saved. Try again.'; msg = ''; } };
+    const row = (id, label, hint) => '<button type="button" class="cd-set-row cd-mem-row" data-mem="' + esc(id) + '"><span><b>' + esc(label) + '</b><br>' + esc(hint) + '</span><span aria-hidden="true">›</span></button>';
+    const textOf = (id) => (id === 'personal' ? personal : id === 'MEMORY.md' ? index : files[id] || '');
+    const paint = () => {
+      const foot = err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : msg ? '<div class="cd-notify-note">' + esc(msg) + '</div>' : '';
+      if (open) {
+        const isTopic = open !== 'personal' && open !== 'MEMORY.md';
+        box.innerHTML = '<div class="cd-sure-title">' + esc(open === 'personal' ? 'Personal instructions' : open) + '</div>' +
+          '<div class="cd-sure-text">' + esc(open === 'personal' ? 'For all your repositories. Loaded before each repository\u2019s own instructions.' : 'In the auto memory folder of ' + repo + '.') + '</div>' +
+          (open === 'new' ? '<input id="cdMemName" class="cd-set-hooks" placeholder="topic_name.md" aria-label="File name" autocomplete="off">' : '') +
+          '<textarea id="cdMemText" class="cd-set-hooks cd-mem-text" spellcheck="false" aria-label="File text">' + esc(open === 'new' ? '' : textOf(open)) + '</textarea>' +
+          '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdMemBack">Back</button>' + (isTopic && open !== 'new' ? '<button type="button" class="cd-sure-no" id="cdMemDel">Delete</button>' : '') + '<button type="button" class="cd-sure-yes" id="cdMemSave">Save</button></div>' + foot;
+        const $ = (id) => box.querySelector('#' + id);
+        $('cdMemBack').onclick = () => { open = null; msg = err = ''; paint(); };
+        $('cdMemSave').onclick = async () => {
+          const text = $('cdMemText').value;
+          if (open === 'personal') { const x = await call('/memory', { method: 'POST', body: JSON.stringify({ personal: text }) }); said(x, 'Saved. New messages use it.'); if (x.status === 200) personal = x.data.personal || ''; }
+          else {
+            const name = open === 'new' ? $('cdMemName').value.trim() : open;
+            const x = await call('/memory', { method: 'POST', body: JSON.stringify({ repo, name, text }) }); said(x, 'Saved. New messages use it.');
+            if (x.status === 200) { if (name === 'MEMORY.md') index = text; else if (x.data.memoryFiles) files = x.data.memoryFiles; if (open === 'new') open = name; }
+          }
+          paint();
+        };
+        if ($('cdMemDel')) $('cdMemDel').onclick = async () => { const x = await call('/memory', { method: 'POST', body: JSON.stringify({ repo, name: open, text: '' }) }); said(x, 'Deleted.'); if (x.status === 200) { files = x.data.memoryFiles || {}; open = null; } paint(); };
+        $('cdMemText').focus();
+        return;
+      }
+      const names = Object.keys(files).sort();
+      box.innerHTML = '<div class="cd-sure-title">Memory</div>' +
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdMemAuto"' + (autoOn ? ' checked' : '') + '><span><b>Auto memory: ' + (autoOn ? 'on' : 'off') + '</b><br>Coder saves and reads what it learns about each repository. For all your chats.</span></label>' +
+        '<div class="cd-set-head">User memory</div>' +
+        row('personal', 'Personal instructions', personal.trim() ? personal.length.toLocaleString('en-US') + ' characters · all your repositories' : 'Not written yet · all your repositories') +
+        '<div class="cd-set-head">Project memory</div>' +
+        (loaded.length ? loaded.map((n) => '<div class="cd-set-row cd-mem-ro"><span><b>' + esc(n) + '</b><br>Loaded · in the repository (read-only here)</span></div>').join('') : '<div class="cd-set-hint">' + esc(repo ? 'No instruction files loaded in this chat yet (they show after Coder\u2019s next answer). CLAUDE.md, CLAUDE.local.md and .claude/rules/ live in the repository.' : 'Open a chat in a repository to see its instruction files.') + '</div>') +
+        (repo ? '<div class="cd-set-head">Auto memory folder · ' + esc(repo) + '</div>' + row('MEMORY.md', 'MEMORY.md', 'The index: its first 200 lines load at the start') + names.map((n) => row(n, n, (files[n] || '').length.toLocaleString('en-US') + ' characters')).join('') + row('new', 'New memory file', 'A topic file in this folder') : '') +
+        foot;
+      box.querySelector('#cdMemAuto').onchange = async (e) => {
+        const want = e.currentTarget.checked;
+        const x = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { autoMemoryEnabled: want } }) });
+        said(x, 'Saved. New messages use it.'); if (x.status === 200) autoOn = want; paint();
+      };
+      for (const b of box.querySelectorAll('[data-mem]')) b.onclick = () => { open = b.getAttribute('data-mem'); msg = err = ''; paint(); };
+    };
+    paint();
+  }
   // CONNECTORS (MCP), ONE LIST PER PERSON FOR THE WHOLE PLATFORM (owner, 2026-11-10): add an MCP server by its address
   // (then its own sign-in, or a key), see its tools, check it again, remove it. Coder (and Gloopy) can use them all.
   // THE LOOK OF CLAUDE'S CONNECTORS PAGE (owner, 2026-11-11, its screenshots: "Like this look"): a page with Yours and
@@ -2253,7 +2320,7 @@
   }
   async function rewind(turn, given, o = {}) {
     if (!S.project) return;
-    // LIKE CLAUDE CODE'S REWIND (its docs, read 2026-11-07; owner item 9): the code choices only when a
+    // LIKE THE REFERENCE APP'S REWIND (its docs, read 2026-11-07; owner item 9): the code choices only when a
     // later job changed files; Summarize from here / up to here; the message back in the box after the chat goes back.
     // (Since 2026-11-13, like its checkpoints: only files Coder's file tools changed count, codeToRestore.)
     const mark = (S.project.marks || []).find((m) => o.qid ? m.qid === o.qid : m.turn === turn && !m.qid);
@@ -2383,7 +2450,7 @@
     else S.envMsg = (r.data && r.data.error) || 'It could not be saved.';
     draw();
   }
-  // THE NETWORK LEVELS, AS CLAUDE CODE NOW NAMES THEM (Bash docs pass 9, part F; its cloud docs: None, Limited — "The default
+  // THE NETWORK LEVELS, AS THE REFERENCE APP NOW NAMES THEM (Bash docs pass 9, part F; its cloud docs: None, Limited — "The default
   // allowlist of package registries, GitHub, and cloud SDKs while Allow package managers is checked, plus any domains you
   // list" — and Full; "Saved as Trusted: opens as Limited with Allow package managers checked"; "Saved as Custom: opens as
   // Limited with its Allowed domains list and Allow package managers as you set them"). The server keeps the saved names
@@ -2391,7 +2458,7 @@
   const NET = { none: ['None', 'Coder\'s commands can\'t reach the internet (sites with a saved secret still work).'], limited: ['Limited', 'Package registries, GitHub and cloud tools while Allow package managers is checked, plus the domains you list.'], full: ['Full', 'Coder\'s commands can reach any public site.'] };
   const netLevel = (mode) => (mode === 'none' || mode === 'full' ? mode : 'limited');
   const netSaved = (f) => (f.mode !== 'limited' ? f.mode : f.defaults && !f.hosts.length ? 'trusted' : 'custom');
-  // CLAUDE CODE'S ENVIRONMENT TOOLS' CARDS (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one"):
+  // THE REFERENCE APP'S ENVIRONMENT TOOLS' CARDS (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one"):
   // update_environment, create_environment and switch_environment (container/coder-envtools.mjs) show exactly what changes,
   // as the reference app's approval prompt does (an edit: the exact change and who it affects; a new environment: its exact name,
   // scope, hosts, variable values and setup script; a move: the target's name and network, and the hosts of both
@@ -2757,50 +2824,54 @@
   function boxEmpty() { S.draft = ''; const box = document.getElementById('cdIn'); if (box) box.value = ''; }
   async function send(text, opts) {
     text = String(text || '').trim();
-    // /voice [hold|tap|off], CLAUDE CODE'S (2026-12-01): turns dictation on (with a microphone check) or off; in both tabs.
+    // /voice [hold|tap|off], THE REFERENCE APP'S (2026-12-01): turns dictation on (with a microphone check) or off; in both tabs.
     if (/^\/voice(?:\s|$)/i.test(text)) { boxEmpty(); voiceCmd(text.replace(/^\/voice\s*/i, '')); return; }
     voiceOnSend();
     // A LOCAL CHAT's message goes to the runner on this computer, through the desktop app (2026-11-30).
     if (!GLOOPY && S.project && S.project.where === 'local') return localSend(text);
     // /permissions OPENS THE MODE MENU, as in the reference app (the owner, 2026-11-15, with its screenshot): nothing is sent.
-    // /rewind, AS IN CLAUDE CODE (the owner, 2026-11-15: "put rewind as a model call or a / please", then its screenshot):
+    // /rewind, AS IN THE REFERENCE APP (the owner, 2026-11-15: "put rewind as a model call or a / please", then its screenshot):
     // no Rewind link above every message; /rewind opens a small Rewind window listing your messages to pick from.
     if (!GLOOPY && /^\/(rewind|checkpoint|undo)$/i.test(text)) { boxEmpty(); draw(); rewindPicker(); return; }
     // (Rewind or Undo still working: the message stays in the box until it is done, audit I65.)
     if (!GLOOPY && S.rewinding && text) { S.error = 'Coder is still rewinding this chat: send it once that is done.'; return draw(); }
     if (!GLOOPY && text) S.rewindAfter = false;
     if (!GLOOPY && /^\/(permissions|allowed-tools)$/i.test(text)) { boxEmpty(); S.modeMenu = true; draw(); return; }
-    // /rename [name], CLAUDE CODE'S ("Rename the current conversation", the person types it; 2026-11-23): with a name, the chat
+    // /rename [name], THE REFERENCE APP'S ("Rename the current conversation", the person types it; 2026-11-23): with a name, the chat
     // is renamed at once (no AI call); alone, the name box opens in the top bar, as Rename in its menu does.
     if (!GLOOPY && /^\/rename(?:\s|$)/i.test(text)) { boxEmpty(); renameCmd(text.replace(/^\/rename\s*/i, '')); return; }
-    // /add-dir <path>, CLAUDE CODE'S ("Add a new working directory to the current session"; 2026-11-27): the folder joins this
+    // /add-dir <path>, THE REFERENCE APP'S ("Add a new working directory to the current session"; 2026-11-27): the folder joins this
     // repository's working folders (the permission rules' Working folders), and the chat's next message runs its DirectoryAdded
     // hooks with source "slash_command". No AI call now.
     if (!GLOOPY && /^\/add-dir(?:\s|$)/i.test(text)) { boxEmpty(); addDirCmd(text.replace(/^\/add-dir\s*/i, '')); return; }
-    // /autofix-pr [off], CLAUDE CODE'S (Auto-fix pull requests, 2026-11-23): Coder watches this chat's pull request and fixes CI
+    // /autofix-pr [off], THE REFERENCE APP'S (Auto-fix pull requests, 2026-11-23): Coder watches this chat's pull request and fixes CI
     // failures and review comments, as the Auto-fix switch does; "off" stops it. No AI call now.
     if (!GLOOPY && /^\/autofix-pr(?:\s|$)/i.test(text)) { boxEmpty(); autofixCmd(text.replace(/^\/autofix-pr\s*/i, '')); return; }
-    // /btw, CLAUDE CODE'S SIDE QUESTION (round 6, 2026-11-21): answered in a panel over the chat, even while Coder works; it
+    // /btw, THE REFERENCE APP'S SIDE QUESTION (round 6, 2026-11-21): answered in a panel over the chat, even while Coder works; it
     // never joins the chat or its history. Alone, it opens the last answer again.
     if (!GLOOPY && /^\/btw(?:\s|$)/i.test(text)) { boxEmpty(); btwAsk(text.replace(/^\/btw\s*/i, '')); return; }
-    // /autocompact [auto|<tokens>], CLAUDE CODE'S (2026-11-21): sets this chat's auto-compact window; alone, says the current one.
+    // /autocompact [auto|<tokens>], THE REFERENCE APP'S (2026-11-21): sets this chat's auto-compact window; alone, says the current one.
     if (!GLOOPY && /^\/autocompact(?:\s|$)/i.test(text)) { boxEmpty(); autoCompactCmd(text.replace(/^\/autocompact\s*/i, '')); return; }
-    // /context [all], CLAUDE CODE'S (batch 7 of "Go the reference app way", MISS-62): what fills the conversation, as of Coder's last
+    // /context [all], THE REFERENCE APP'S (batch 7 of "Go the reference app way", MISS-62): what fills the conversation, as of Coder's last
     // answer (the machine counts it at each job's end; no AI call), shown in the chat as the reference app's grid and list.
     if (!GLOOPY && /^\/context(?:\s+all)?$/i.test(text)) { boxEmpty(); contextCmd(); return; }
+    // /memory (2026-12-01; the memory docs: "The `/memory` command lists your CLAUDE.md, CLAUDE.local.md, and other memory
+    // file locations across user and project scopes … The command also lets you toggle auto memory on or off"): a screen
+    // over the chat, typed by the owner only. No AI call.
+    if (!GLOOPY && /^\/memory$/i.test(text)) { boxEmpty(); showMemory(); return; }
     // /scheduled (2026-11-23): this chat's scheduled prompts (cron_create, schedule_wakeup) and the owner's cloud scheduled
     // tasks (remote_trigger), to see and cancel; a task's web address token is made here. No AI call.
     if (!GLOOPY && /^\/scheduled$/i.test(text)) { boxEmpty(); scheduledCmd(); return; }
-    // /goal [condition|clear], CLAUDE CODE'S (2026-11-23; container/coder-goal.mjs): sets the chat's goal and starts a turn with
+    // /goal [condition|clear], THE REFERENCE APP'S (2026-11-23; container/coder-goal.mjs): sets the chat's goal and starts a turn with
     // the condition as the message; alone, its status; clear (stop, off, reset, none, cancel) clears it. Checked after each turn.
     if (!GLOOPY && /^\/goal(?:\s|$)/i.test(text)) { boxEmpty(); goalCmd(text.replace(/^\/goal\s*/i, '')); return; }
-    // /export [filename], CLAUDE CODE'S ("Export the current conversation as plain text. With a filename, writes directly to that
+    // /export [filename], THE REFERENCE APP'S ("Export the current conversation as plain text. With a filename, writes directly to that
     // file"; batch 8 of "Go the reference app way", MISS-63): the chat as plain text, saved as a file from this page. No AI call.
     if (!GLOOPY && /^\/export(?:\s|$)/i.test(text)) { boxEmpty(); exportCmd(text.replace(/^\/export\s*/i, '')); return; }
-    // /model <name> AND /effort <level>, CLAUDE CODE'S (batch 2 of "Go the reference app way", 2026-11-22): set them at once, as the
+    // /model <name> AND /effort <level>, THE REFERENCE APP'S (batch 2 of "Go the reference app way", 2026-11-22): set them at once, as the
     // two pickers on the box do; alone, they say the current one and the choices. Nothing goes to the AI.
     if (!GLOOPY && /^\/(model|effort)(?:\s|$)/i.test(text)) { boxEmpty(); const r = pickCmd(text, MODELS, S.pick); if (r.pick) { if (r.pick.model !== (S.pick && S.pick.model)) S.modelVia = 'command'; S.pick = r.pick; S.pickTouched = true; savePick(); } note(r.text); return; }
-    // AN UNKNOWN COMMAND, AS IN CLAUDE CODE (its docs: "Enter submits your text as typed and reports Unknown command"): the box
+    // AN UNKNOWN COMMAND, AS IN THE REFERENCE APP (its docs: "Enter submits your text as typed and reports Unknown command"): the box
     // empties and the chat says "Unknown command: /name", with a "Did you mean" when one is close; nothing goes to the AI.
     { const u = !GLOOPY ? unknownSlash(text) : null; if (u) { boxEmpty(); note('Unknown command: /' + u.name + (u.near ? ' · Did you mean ' + u.near + '?' : '')); return; } }
     // A REPLY WHILE AN APPROVAL LINE WAITS ON A PAUSED JOB (design 16): Deny, and the reply tells Coder what to do instead.
@@ -3502,7 +3573,7 @@
   const secsWords = (n) => { n = Math.max(0, Math.round(n)); return n < 60 ? n + 's' : n % 60 ? Math.floor(n / 60) + 'm ' + (n % 60) + 's' : n / 60 + 'm'; };
   const runWords = (e) => 'Running for ' + secsWords((Date.now() - Number(e.at || Date.now())) / 1000) + (Number(e.timeoutS) > 0 ? ' · timeout ' + secsWords(Number(e.timeoutS)) : '');
   /**
-   * A STEP AUTO MODE'S CHECKER BLOCKED, SHOWN AS CLAUDE CODE SHOWS IT (live test, 2026-11-10: a block showed only
+   * A STEP AUTO MODE'S CHECKER BLOCKED, SHOWN AS THE REFERENCE APP SHOWS IT (live test, 2026-11-10: a block showed only
    * "✕ exit -1", its reason hidden in the closed step). the reference app puts "Blocked by auto mode" and, under it, "Auto mode: "
    * with the reason right under the tool call; Coder does the same under the step, and its right side says "✕ blocked".
    * The server sends the block as "Blocked by auto mode · [rule] reason" (blockedShown in coder-checker.mjs).
@@ -3653,7 +3724,7 @@
     '</div>';
   }
   /**
-   * WHAT A WRITE CHANGED, AS CLAUDE CODE SHOWS IT (the owner, 2026-11-09: "Go ahead and do those"; the reference app: "Wrote N
+   * WHAT A WRITE CHANGED, AS THE REFERENCE APP SHOWS IT (the owner, 2026-11-09: "Go ahead and do those"; the reference app: "Wrote N
    * lines to …" with the new file's lines, "N additions and M removals" with the diff of a replaced one, folded with "+N
    * lines" to open): the counts on the step's line, and under it the first CHANGE_FIRST lines, numbered, the rest a tap
    * away. A new file's lines as they are; a change's with what it added and took out. Only text, never markup.
@@ -3691,7 +3762,7 @@
     '</div>';
   }
   /**
-   * THE FILES A COMMAND CHANGED, AS CLAUDE CODE SHOWS THEM AFTER THE COMMAND (tool 4, the owner, 2026-11-09: "Yes do that i
+   * THE FILES A COMMAND CHANGED, AS THE REFERENCE APP SHOWS THEM AFTER THE COMMAND (tool 4, the owner, 2026-11-09: "Yes do that i
    * thought we did that"; its settings: "you see their diff in the terminal after the command"): "Updated src/app.js +3 −1",
    * "Created …", "Deleted …", each with its lines folded as a write's are (stepChange), then the other files it changed, by
    * name, and a note when the list is incomplete. Only text, never markup.
@@ -3837,7 +3908,7 @@
     return String(e.command || '').replace(/ \((?:@-mentioned|again, after the summary)\)$/, '').replace(/ (?:pages \S+|from line \d+)$/, '');
   }
   /**
-   * THE LINE OVER A GROUP OF STEPS, AS CLAUDE CODE WRITES IT (the owner, 2026-11-08: "do it like this … 'Ran 1 command,
+   * THE LINE OVER A GROUP OF STEPS, AS THE REFERENCE APP WRITES IT (the owner, 2026-11-08: "do it like this … 'Ran 1 command,
    * read 4 files'"; the reference app names each kind in a collapsed group, in its docs and changelog: "Ran 3 shell commands",
    * "Read N files", "Searched for", "Listed N directories"): each kind with how many, in the order they first came, and
    * what failed by its kind ("a read failed": the line said "a command failed" for a failed read). `steps`: [{ tool,
@@ -4026,7 +4097,7 @@
       else if (!GLOOPY && window.CoderPluginsUI && (e.type === 'plugins_suggest' || e.type === 'skills_suggest' || e.type === 'skills_propose' || e.type === 'guide_shared')) out.push(window.CoderPluginsUI.cardHTML(e));
       else if (!GLOOPY && window.CoderPluginsUI && e.type === 'question' && e.kind === 'role_picker') { const ans = S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid); out.push(window.CoderPluginsUI.roleHTML(e, (S.running || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans, ans)); }
       else if (e.type === 'question') {
-        // CODER'S QUESTIONS, LIKE CLAUDE CODE'S (owner, 2026-11-06, "2"; up to 4 in one card, owner pick 4,
+        // CODER'S QUESTIONS, LIKE THE REFERENCE APP'S (owner, 2026-11-06, "2"; up to 4 in one card, owner pick 4,
         // 2026-11-08): each with its header chip and its choices with their explanations, the recommended
         // one first and already chosen, Other to type your own answer; one Skip and one Submit. Live only
         // on the last card.
@@ -4051,7 +4122,7 @@
             q.options.map((o, n) => '<label class="cd-ask-row"><input type="' + kind + '" name="' + name + '" value="' + n + '"' + (a.picked.includes(String(n)) ? ' checked' : '') + off + '><span class="cd-ask-t"><b>' + esc(o.label) + '</b>' + (o.description ? '<small>' + esc(o.description) + '</small>' : '') + '</span></label>').join('') +
             '<label class="cd-ask-row cd-ask-other"><input type="' + kind + '" name="' + name + '" value="__other"' + (a.picked.includes('__other') ? ' checked' : '') + off + '><span class="cd-ask-t"><b>Other</b>' + (live ? '<input type="text" class="cd-ask-in" placeholder="Type your own answer" value="' + esc(a.other) + '" maxlength="32768" autocomplete="off"' + (sent ? ' disabled' : '') + '>' : a.other ? '<small>' + esc(a.other) + '</small>' : '') + '</span></label>' +
             '</div>' +
-            // (CLAUDE CODE'S PREVIEWS AND NOTES FIELD, on a single-select question with previews: the chosen option's preview in
+            // (THE REFERENCE APP'S PREVIEWS AND NOTES FIELD, on a single-select question with previews: the chosen option's preview in
             // a monospace box, and "Notes:" to add notes on it, which go with the answer. 2026-11-14.)
             (q.previews ? askPreviewHTML(q, a.picked) + (live ? '<label class="cd-ask-notes"><span>Notes:</span><input type="text" class="cd-ask-note" placeholder="Add notes on this design" value="' + esc(a.notes || '') + '" maxlength="8192" autocomplete="off"' + (sent ? ' disabled' : '') + '></label>' : a.notes ? '<p class="cd-ask-notes-said">Notes: ' + esc(a.notes) + '</p>' : '') : '') +
             '</div>';
@@ -4100,7 +4171,7 @@
         const envName = S.envInfo ? S.envInfo.name : 'this chat\'s environment';
         if (ENV_CARD_KINDS.includes(e.kind)) out.push(envCardHtml(e, i, live, ans));
         else if (made) {
-          // A NEW ENVIRONMENT, LIKE CLAUDE CODE'S "Create new environment?" (owner, 2026-11-06).
+          // A NEW ENVIRONMENT, LIKE THE REFERENCE APP'S "Create new environment?" (owner, 2026-11-06).
           out.push('<div class="cd-secret cd-envchange cd-newenv"><div class="cd-secret-icon">' + ICON.cloud.replace('width="15" height="15"', 'width="26" height="26"') + '</div><b class="cd-secret-t">Create new environment?</b>' +
             (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
             '<div class="cd-ne"><div class="cd-ne-head"><b>' + esc(e.name) + '</b><span>Personal</span></div>' +
@@ -4369,7 +4440,7 @@
       else if (e.type === 'notify') out.push('<div class="cd-localnote">Notified you: ' + esc(e.text) + '</div>');
       // /goal's verdicts after each turn (container/coder-goal.mjs): not yet met, achieved, impossible, or the loop stopped.
       else if (e.type === 'goal') out.push('<div class="cd-goalline is-' + esc(String(e.state || '')) + '">' + (e.state === 'met' ? '◎ Goal achieved: ' + esc(e.condition || '') : e.state === 'impossible' ? '◎ Goal failed: judged impossible' : e.state === 'stalled' ? '◎ Goal loop stopped' : e.state === 'paused' ? '◎ Goal paused' : '◎ Goal not yet met · check ' + (Number(e.turns) || 1)) + (e.reason ? '<small>' + esc(e.reason) + '</small>' : '') + '</div>');
-      // CLAUDE CODE'S ReportFindings, SendFeedback AND EndConversation (2026-11-23, coder-worktree.mjs): findingsHTML, a feedback
+      // THE REFERENCE APP'S ReportFindings, SendFeedback AND EndConversation (2026-11-23, coder-worktree.mjs): findingsHTML, a feedback
       // draft with Copy (nothing is sent), and the line that says the chat ended.
       else if (e.type === 'findings') out.push(findingsHTML(e, i));
       else if (e.type === 'feedback') out.push(feedbackCardHTML(e, i));
@@ -4401,7 +4472,7 @@
     out.push(queueHTML());
     return out.join('');
   }
-  // LIKE CLAUDE CODE ON THE WEB (the owner's recording, 2026-11-15): a grey "Working… 3s" line (or "Starting Coder's
+  // LIKE THE REFERENCE APP ON THE WEB (the owner's recording, 2026-11-15): a grey "Working… 3s" line (or "Starting Coder's
   // machine… 12s" while the chat's start is marked, project.starting) with a live seconds counter until the first step shows;
   // under each of the owner's messages "✓ Just now" with copy and rewind; under Coder's answers copy, thumbs up and down
   // (only pressed here, nothing is sent) and the time.
@@ -4425,7 +4496,7 @@
       (mark ? '<button type="button" class="cd-meta-b" data-rewind-to="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' aria-label="Rewind to here" title="Rewind to before this message">' + META_ICON.rewind + '</button>' : '') + '</div>';
   }
   /**
-   * THE CHANGED-FILES BOX UNDER CODER'S ANSWER, LIKE CLAUDE CODE ON THE WEB (2026-11-16): "Created 2 files" / "Edited 1 file" /
+   * THE CHANGED-FILES BOX UNDER CODER'S ANSWER, LIKE THE REFERENCE APP ON THE WEB (2026-11-16): "Created 2 files" / "Edited 1 file" /
    * "Changed N files" with Undo on the right, then a row per file (icon, name, +N −M); over FILES_BOX_ROWS + 1 files, the first
    * FILES_BOX_ROWS and "See all", which opens See changes. Worked out from the turn's write and edit steps (their `change`)
    * and the files its commands changed (`files`). Undo restores the code only, to before the turn's message (rewind's "Restore
@@ -4481,7 +4552,7 @@
       '<button type="button" class="cd-meta-b" data-rate="down" data-rate-k="' + esc(k) + '" aria-label="Bad answer" aria-pressed="' + (t === 'down') + '" title="Bad answer">' + META_ICON.down + '</button>' +
       '<span class="cd-meta-t" data-rel-at="' + Number(e.at || 0) + '">' + esc(relTime(e.at)) + '</span></div>';
   }
-  // THE START-UP LINE, LIKE CLAUDE CODE ON THE WEB (the owner's recording, 2026-11-16): one grey line where Coder's answer
+  // THE START-UP LINE, LIKE THE REFERENCE APP ON THE WEB (the owner's recording, 2026-11-16): one grey line where Coder's answer
   // will go names the start-up's step now, with its seconds and a ›: "Setting up a cloud container ›", "Cloning repository
   // 2s ›", "Running setup script ›"; then "Initialized session ›" (the `startup` step) with dots and the seconds under it
   // while Coder thinks. A message on a machine already awake: only the dots and the seconds. A step running before Coder's
@@ -5636,11 +5707,11 @@
     const rank = (p) => { const l = p.toLowerCase().replace(/\/$/, ''), name = l.slice(l.lastIndexOf('/') + 1); return name.startsWith(q) ? 0 : name.includes(q) ? 1 : 2; };
     return [...all].filter((p) => p.toLowerCase().includes(q)).sort((a, b) => rank(a) - rank(b) || a.length - b.length || (a < b ? -1 : 1)).slice(0, 8);
   }
-  // THE "/" LIST, LIKE CLAUDE CODE'S (the owner, 2026-11-15: "make sure the list comes up when i press it"): typing / at the
+  // THE "/" LIST, LIKE THE REFERENCE APP'S (the owner, 2026-11-15: "make sure the list comes up when i press it"): typing / at the
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)']];
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
   function skillsSlash() {
@@ -5674,7 +5745,7 @@
   // /model and /effort: the new pick (or none) and the chat's line. Pure, so a test can run it.
   // /export: the conversation as plain text (exportText), saved as a .txt file under the name given, or one made from the date and
   // the chat's title, as the reference app's own default name is made from the date and the first prompt.
-  // CLAUDE CODE'S DRAFT CARD (SendFeedback, 2026-11-23: "press 1 to review, 2 twice to send as written, 0 to dismiss (it stays
+  // THE REFERENCE APP'S DRAFT CARD (SendFeedback, 2026-11-23: "press 1 to review, 2 twice to send as written, 0 to dismiss (it stays
   // queued)"; the review screen's Send transcript starts at yes). Keys 1, 2 and 0 work while the newest draft card waits; after
   // a dismissal Coder asks whether to turn assistant-drafted feedback off, and stops asking after two No's (counted while the page is open).
   function feedbackCardHTML(e, i) {
@@ -6488,7 +6559,7 @@
   }
   // A KEY FOR ONE HOST (owner, 2026-11-06, like the reference app's card): typed here, sealed on the server, added by the proxy;
   // Coder never sees it. In Gloopy's chat (2026-11-09): a key kept for Gloopy alone (its own store, not one of Coder's
-  // environments). CLAUDE CODE'S request_credential FORM (the owner, 2026-11-14: "Do all the talk to you tools execpt for the
+  // environments). THE REFERENCE APP'S request_credential FORM (the owner, 2026-11-14: "Do all the talk to you tools execpt for the
   // notify one"; its inputs: display_name "Optional short label to prefill in the form ... The user can change it", header_name
   // "Prefills the form; the user can change it", prefix "one of Bearer, Token, Key, ApiKey, Api-Key, Bot, SSWS, Splunk or
   // GenieKey", suggested_type "Optional hint for the form's default ... "basic" for username and password"; its form's own
@@ -6654,7 +6725,7 @@
     const plan = e.tool === 'plan';
     let body = '';
     // (A heading line with text right under it is a heading too: a plan is often written "## Context" then its lines.)
-    // CLAUDE CODE'S PLAN CARD (coder-plan.mjs; the owner, 2026-11-14: "Do all the talk to you tools execpt for the notify
+    // THE REFERENCE APP'S PLAN CARD (coder-plan.mjs; the owner, 2026-11-14: "Do all the talk to you tools execpt for the notify
     // one"): one too long to show says approval is withheld; one with no plan says Coder wants to exit plan mode (its
     // "simplified yes/no dialog"); the plan can be edited before it is approved ("edit it directly before the reference app proceeds"),
     // and once approved the card shows the plan as approved.
@@ -6756,7 +6827,7 @@
     if (c === 'gone') return '<span class="cd-perm-no">Closed</span> · the MCP server stopped waiting for an answer';
     return '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
   };
-  // CLAUDE CODE'S "SUGGESTED CONNECTORS" CARD (owner, 2026-11-16): after Coder searches for connector tools, the owner's
+  // THE REFERENCE APP'S "SUGGESTED CONNECTORS" CARD (owner, 2026-11-16): after Coder searches for connector tools, the owner's
   // connectors, each with its logo, its name and one button: Connect (not signed in), Use (working but off in this chat),
   // Reconnect (can't be reached, with a red line), On for one already in use; then "Browse more connectors". States come
   // from this chat's connectors (S.sgConn), loaded once per chat and again after a press.
@@ -6872,7 +6943,7 @@
   function elFieldSay(f, t) { const p = f.querySelector('.cd-el-err'); if (p) { p.textContent = t; p.hidden = !t; } f.classList.toggle('is-bad', !!t); }
   const elCount = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   /**
-   * ONE FIELD'S VALUE, CHECKED AS CLAUDE CODE'S FORM CHECKS IT: `{ set, value, error }`. An empty box, no choice or no box
+   * ONE FIELD'S VALUE, CHECKED AS THE REFERENCE APP'S FORM CHECKS IT: `{ set, value, error }`. An empty box, no choice or no box
    * ticked leaves the field unset; a string's length and format, a number's kind and range and how many choices are its own
    * checks, in its words (a date or date-time comes from the browser's date box, so its examples are dates, not "today").
    */
@@ -7874,7 +7945,7 @@
         if (!followTakenUp(r)) draw();
         return;
       }
-      // CLAUDE CODE'S ENVIRONMENT TOOLS (2026-11-14): Coder's server checks the call again on the environment as it is now and
+      // THE REFERENCE APP'S ENVIRONMENT TOOLS (2026-11-14): Coder's server checks the call again on the environment as it is now and
       // makes the change; its answer is the owner's next message. A refusal goes to Coder as the reference app's tool result does.
       if (ENV_CARD_KINDS.includes(x.kind)) {
         const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/envchange', { method: 'POST', body: JSON.stringify({ tool: x.tool, args: x.args, shown: x }) });

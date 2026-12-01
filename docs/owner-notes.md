@@ -4,6 +4,17 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Memory: personal instructions, /memory, load limits, warnings
+
+Six memory changes, following Claude Code's memory docs:
+- **Personal instructions for all your repositories** (Claude Code's `~/.claude/CLAUDE.md`). One file on your account, loaded before each repository's own instructions. Edit it in /memory. Not used for jobs started from GitHub, the same as memory. (Claude Code also has personal rule files in `~/.claude/rules/`. Not built yet: say if you want them.)
+- **/memory** opens a screen. It lists your personal instructions, the repository's instruction files that loaded in this chat (read-only, because they live in the repository), and the repository's memory folder (MEMORY.md and each memory file, which you can open, edit, delete or add to). It also has the auto memory on/off switch, saved on your account like Claude Code's `autoMemoryEnabled`. A repository's own setting still overrides it.
+- **"Saved N memories" / "Recalled N memories"** lines show in the chat when Coder writes or reads its memory files, as the docs describe.
+- **Each CLAUDE.md (or CODER.md) loads whole up to 4 MiB**, and a file over 4 MiB loads none of it (the chat says so). Grok's window is 500,000 tokens and 4 MiB is about a million, so Coder keeps a safety cap of 1,000,000 characters for all start-up instructions together (it was 100,000). Past that, Coder is told to read the rest with the read tool, as before.
+- **MEMORY.md**: only its first 200 lines load now, as well as the 25KB limit it already had. A line says how many were cut. Writing past 200 lines now gives Coder the same error as going past 25KB.
+- **Long instruction file warning**: at a chat's start, any instruction file over 40,000 characters gets a warning line (Claude Code's limit). Coder has no /status screen, so the warning only shows at the start.
+Tests: coder/test/memory-1201.test.mjs.
+
 ## 2026-12-01: The browser's files no longer name Claude, even in comments
 
 Your rule "Nothing about Claude Code on the site" now covers View Source too. Every comment in the files the browser downloads (coder.js, coder.css, app.js, app.css, coder-voice.js, coder-plugins.js, sw.js) that mentioned Claude, Claude Code or "the Claude app" now says "the reference app" instead. No code or behaviour changed. Names other tools need (CLAUDE.md, .claude/, CLAUDE_CODE_ settings, claude.ai addresses) stay. A new test fails if any file under coder/public names Claude or Anthropic again. Tests: coder/test/no-vendor-name-public.test.mjs.

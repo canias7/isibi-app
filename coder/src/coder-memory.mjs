@@ -1,0 +1,68 @@
+// THE OWNER'S PERSONAL INSTRUCTIONS AND THE /memory SCREEN (2026-12-01; Claude Code's memory docs,
+// https://code.claude.com/docs/en/memory).
+//
+// - Personal instructions for all repositories, Claude Code's `~/.claude/CLAUDE.md` ("User instructions … Personal
+//   preferences for all projects … Only you (all projects)"): one file per account, kept here and sent with each message;
+//   the machine loads it before the repository's own files ("The table below lists them in load order, from broadest scope
+//   to most specific, so a project instruction appears in context after a user instruction").
+// - /memory ("The `/memory` command lists your CLAUDE.md, CLAUDE.local.md, and other memory file locations across user and
+//   project scopes … The command also lets you toggle auto memory on or off and provides an option to open the auto memory
+//   folder. Select any file to open it in your editor"): this route reads and saves the personal file and a repository's
+//   auto memory (its MEMORY.md index and topic files); the toggle is the account's autoMemoryEnabled setting (/settings).
+import { cleanMemoryFiles, memorySlug, memoryTopicName, MEMORY_INDEX, MEMORY_FILE_MAX } from "../container/memory-files.mjs";
+
+/** Where the personal instructions are kept: one file per account. */
+export const personalKey = (uid) => ["coder", uid, "instructions", "CODER.md"].join("/");
+/** At most 4 MiB, the size Claude Code loads a CLAUDE.md whole up to ("as long as the file is 4 MiB or smaller"). */
+export const PERSONAL_MAX = 4 * 1024 * 1024;
+const MEMORY_INDEX_MAX = 25000;
+const memKey = (uid, repo) => ["coder", uid, "memory", memorySlug(repo) + ".md"].join("/");
+const memFilesKey = (uid, repo) => memKey(uid, repo).replace(/\.md$/, ".files.json");
+const getText = async (bucket, key) => { const o = await bucket.get(key); return o ? await o.text() : ""; };
+const getJson = async (bucket, key, d) => { try { const o = await bucket.get(key); return o ? JSON.parse(await o.text()) : d; } catch { return d; } };
+const okRepo = (r) => typeof r === "string" && /^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(r);
+
+/** The personal instructions as sent to the machine: the stored text, or "" (none over PERSONAL_MAX is ever stored). */
+export async function readPersonal(bucket, uid) {
+  try { return await getText(bucket, personalKey(uid)); } catch { return ""; }
+}
+
+/**
+ * GET ?repo=owner/name → { ok, personal, memory?, memoryFiles? }; POST { personal } saves the personal file ("" removes it);
+ * POST { repo, name, text } saves the repository's MEMORY.md (name "MEMORY.md") or one topic file ("" removes a topic file).
+ */
+export async function memoryRoute(request, bucket, uid, url) {
+  const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+  if (request.method === "GET") {
+    const repo = url.searchParams.get("repo") || "";
+    const out = { ok: true, personal: await readPersonal(bucket, uid) };
+    if (okRepo(repo)) { out.memory = (await getText(bucket, memKey(uid, repo))).slice(0, MEMORY_INDEX_MAX); out.memoryFiles = cleanMemoryFiles(await getJson(bucket, memFilesKey(uid, repo), {})); }
+    return json(out);
+  }
+  if (request.method !== "POST") return json({ error: "Memory takes GET or POST" }, 405);
+  const b = await request.json().catch(() => null);
+  if (!b || typeof b !== "object") return json({ error: "Send JSON." }, 400);
+  if ("personal" in b) {
+    if (typeof b.personal !== "string") return json({ error: "The personal instructions are text." }, 400);
+    const size = new TextEncoder().encode(b.personal).length;
+    if (size > PERSONAL_MAX) return json({ error: "Personal instructions can be up to 4 MiB; a larger file is not loaded at all." }, 400);
+    if (b.personal.trim()) await bucket.put(personalKey(uid), b.personal, { httpMetadata: { contentType: "text/markdown" } });
+    else await bucket.delete(personalKey(uid));
+    return json({ ok: true, personal: b.personal.trim() ? b.personal : "" });
+  }
+  if (!okRepo(b.repo)) return json({ error: "Which repository's memory?" }, 400);
+  if (typeof b.name !== "string" || typeof b.text !== "string") return json({ error: "Send the file's name and text." }, 400);
+  if (b.name === MEMORY_INDEX) {
+    if (b.text.length > MEMORY_INDEX_MAX) return json({ error: "MEMORY.md can be up to 25,000 characters." }, 400);
+    await bucket.put(memKey(uid, b.repo), b.text, { httpMetadata: { contentType: "text/markdown" } });
+    return json({ ok: true });
+  }
+  if (!memoryTopicName(b.name)) return json({ error: "A memory file's name is letters, digits, _ - . and ends in .md." }, 400);
+  if (b.text.length > MEMORY_FILE_MAX) return json({ error: "A memory file can be up to " + MEMORY_FILE_MAX.toLocaleString("en-US") + " characters." }, 400);
+  const files = cleanMemoryFiles(await getJson(bucket, memFilesKey(uid, b.repo), {}));
+  if (b.text === "") delete files[b.name]; else files[b.name] = b.text;
+  const kept = cleanMemoryFiles(files);
+  if (b.text !== "" && kept[b.name] !== b.text) return json({ error: "The memory folder is full (at most 50 files, 500,000 characters in all)." }, 400);
+  await bucket.put(memFilesKey(uid, b.repo), JSON.stringify(kept), { httpMetadata: { contentType: "application/json" } });
+  return json({ ok: true, memoryFiles: kept });
+}

@@ -346,7 +346,7 @@
 .cd-todo-i.is-in_progress .cd-todo-box{border-color:#1f1e1d;font-weight:700}
 
 /* Coder's question (ask_user): the options are buttons. */
-/* CODER'S QUESTION, LIKE CLAUDE CODE'S (owner, 2026-11-06, "2"): the question on
+/* CODER'S QUESTION, LIKE THE REFERENCE APP'S (owner, 2026-11-06, "2"): the question on
    top, each choice with its explanation, Other with a box to type, Skip and Submit. */
 .cd-ask{border:1px solid #e5e3dd;border-radius:14px;margin:8px 0;background:#fff;overflow:hidden;max-width:480px}
 .cd-ask-q{font-size:14.5px;font-weight:600;color:#1f1e1d;line-height:1.45;padding:12px 16px;background:#f7f6f2;border-bottom:1px solid #ece9e2;overflow-wrap:anywhere}
@@ -399,7 +399,7 @@
 .cd-secret-eye[aria-pressed="true"]{color:#1f1e1d}
 .cd-sign-saved small{display:block;font-size:12px;font-weight:400;opacity:.75;margin-top:2px}
 .cd-secret-err{color:#b3261e;font-size:13px;text-align:left;margin:8px 4px 0}
-/* THE KEY CARD'S FIELDS, AS CLAUDE CODE'S request_credential FORM (2026-11-14): one under the other; the header and the word before the key side by side. */
+/* THE KEY CARD'S FIELDS, AS THE REFERENCE APP'S request_credential FORM (2026-11-14): one under the other; the header and the word before the key side by side. */
 .cd-secret-field{margin:0 0 10px}
 .cd-secret-row{display:flex;gap:8px}.cd-secret-row>.cd-secret-field{flex:1;min-width:0}.cd-secret-row>.cd-secret-field:first-child{flex:1.6}
 .cd-secret-btns{display:flex;gap:10px;margin-top:16px}
@@ -652,7 +652,7 @@
 .cd-em-yes:disabled{opacity:.5}
 .cd-em-area{min-height:120px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
 
-/* ENVIRONMENTS LIKE CLAUDE CODE'S (owner, 2026-11-06): the picker under the box
+/* ENVIRONMENTS LIKE THE REFERENCE APP'S (owner, 2026-11-06): the picker under the box
    (before the first message), the name box, Archive, and the new-environment card. */
 .cd-picks .cd-pick-env { display: inline-flex; align-items: center; gap: 3px; margin-right: auto; padding-left: 8px; color: #6b7280; }
 .cd-picks .cd-pick-env svg { flex: none; }
@@ -1065,6 +1065,11 @@
 .cd-set-hint code { font-size: 12px; }
 .cd-set-hooks { width: 100%; box-sizing: border-box; min-height: 130px; resize: vertical; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 8px 10px; border: 1px solid #e0dbd2; border-radius: 8px; background: #fff; color: #1f1e1d; }
 .cd-set-hooks-row { margin-top: 6px; justify-content: flex-start; }
+.cd-mem-row { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #eeeae3; padding: 8px 0; cursor: pointer; font: inherit; color: #6b6a68; }
+.cd-mem-row:hover b { text-decoration: underline; }
+.cd-mem-ro { border-bottom: 1px solid #eeeae3; padding-bottom: 8px; }
+.cd-mem-text { min-height: 260px; margin-top: 10px; }
+.cd-memory #cdMemName { min-height: 0; margin-top: 10px; }
 /* GLOOPY'S CHAT (owner, 2026-11-09): its figure beside its name on top, and bigger in its welcome. */
 .cd-gl-av { display: inline-flex; align-items: center; height: 26px; }
 .cd-gl-fig { display: flex; justify-content: center; margin-bottom: 10px; }
@@ -1385,7 +1390,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 .cd-elicit.is-opened .cd-el-open { background: #f5f3ee; }
 .cd-el-btns .cd-secret-save:disabled, .cd-el-btns .cd-secret-no:disabled { opacity: .55; cursor: default; }
 
-/* CODER'S CLEANER LOOK, LIKE CLAUDE CODE (the owner, 2026-11-15: "the frontend looks confusing and weird … compare it to
+/* CODER'S CLEANER LOOK, LIKE THE REFERENCE APP (the owner, 2026-11-15: "the frontend looks confusing and weird … compare it to
    the reference app"; Coder in the browser first, Gloopy later): steps are light rows, not boxes; the top bar is quiet, with
    Create PR the one strong button; the menus under the message box are only as wide as their words. Coder only (#gfApp). */
 #gfApp .cd-group-box { border: 0; background: transparent; margin-top: 2px; }
@@ -1406,7 +1411,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-pick select { field-sizing: content; }
 #gfApp .cd-sic { background: transparent; border: 0; width: 18px; color: #9a958c; }
 
-/* UNDER THE MESSAGE BOX, LIKE CLAUDE CODE (the owner, 2026-11-15: "look under the chatbox"): one quiet row of plain grey
+/* UNDER THE MESSAGE BOX, LIKE THE REFERENCE APP (the owner, 2026-11-15: "look under the chatbox"): one quiet row of plain grey
    words, model, effort, mode, connectors; no arrows, no icons, no colours. Coder only. */
 #gfApp .cd-picks { gap: 0; align-items: center; }
 #gfApp .cd-pick select { background-image: none; padding: 4px 8px; color: #6b7280; font-weight: 400; font-size: 13px; }
@@ -1414,7 +1419,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-mode-btn svg, #gfApp .cd-connchip svg { display: none; }
 #gfApp .cd-pick select:hover, #gfApp .cd-mode-btn:hover, #gfApp .cd-connchip:hover { color: #0d1b2a !important; }
 
-/* THE MODE MENU, LIKE CLAUDE CODE'S (the owner, 2026-11-15, with both side by side): a small "Mode" title, no icons, plain
+/* THE MODE MENU, LIKE THE REFERENCE APP'S (the owner, 2026-11-15, with both side by side): a small "Mode" title, no icons, plain
    grey numbers, tighter rows, a blue tick. Coder only. */
 #gfApp .cd-modes { padding: 10px 6px 6px; width: 380px; }
 #gfApp .cd-modes::before { content: "Mode"; display: block; padding: 0 12px 6px; font: 400 13px Inter, system-ui, sans-serif; color: #8a8884; }
@@ -1475,7 +1480,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-title-menu button:hover { background: #f3f0ea; }
 #gfApp .cd-title-in { font: inherit; font-size: 14.5px; font-weight: 600; max-width: 34ch; padding: 2px 6px; border-radius: 6px; border: 1px solid #e0dbd2; background: #fff; color: #0d1b2a; }
 #gfApp .cd-head:has(> .cd-title-in) > .cd-title-bar { display: none; }
-/* LIKE CLAUDE CODE ON THE WEB (the owner's recording, 2026-11-15), Coder only (#gfApp): the grey "Working… 3s" line; the small
+/* LIKE THE REFERENCE APP ON THE WEB (the owner's recording, 2026-11-15), Coder only (#gfApp): the grey "Working… 3s" line; the small
    grey row under each message (✓ Just now, copy, rewind; under an answer copy, thumbs up and down, the time); the panel on
    the right on a desktop. */
 #gfApp .cd-working { color: #8a8f98; font-size: 13px; padding: 4px 2px; display: flex; gap: 6px; align-items: baseline; }
@@ -1509,7 +1514,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
   #gfApp .cd-rp-bar { height: 4px; border-radius: 4px; background: #ebe7e0; overflow: hidden; }
   #gfApp .cd-rp-bar i { display: block; height: 100%; background: #0f766e; }
 }
-/* THE START-UP LINE, LIKE CLAUDE CODE ON THE WEB (2026-11-16): "Setting up a cloud container ›", "Cloning repository 2s ›",
+/* THE START-UP LINE, LIKE THE REFERENCE APP ON THE WEB (2026-11-16): "Setting up a cloud container ›", "Cloning repository 2s ›",
    "Initialized session ›" folded, dots and seconds while Coder thinks, "Ran a command ›". Coder's chat only (#gfApp). */
 #gfApp .cd-boot { color: #8a8f98; font-size: 13px; padding: 4px 2px; display: flex; gap: 6px; align-items: baseline; }
 #gfApp .cd-boot-w { animation: cd-pulse 1.8s infinite ease-in-out; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 80%; }
@@ -1530,7 +1535,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-init-list b { font-weight: 500; font-variant-numeric: tabular-nums; color: #a3a7ae; }
 @media (prefers-reduced-motion: reduce) { #gfApp .cd-boot-w, #gfApp .cd-wait-dots i { animation: none; } }
 
-/* THE CHANGED-FILES BOX UNDER CODER'S ANSWER, LIKE CLAUDE CODE ON THE WEB (2026-11-16). */
+/* THE CHANGED-FILES BOX UNDER CODER'S ANSWER, LIKE THE REFERENCE APP ON THE WEB (2026-11-16). */
 #gfApp .cd-fbox { margin: 8px 0 4px; border: 1px solid rgba(0,0,0,.12); border-radius: 10px; overflow: hidden; max-width: 520px; font-size: 13.5px; }
 #gfApp .cd-fbox-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; font-weight: 600; }
 #gfApp .cd-fbox-undo { border: 1px solid rgba(0,0,0,.15); background: transparent; border-radius: 7px; padding: 3px 10px; font: inherit; font-weight: 500; font-size: 12.5px; cursor: pointer; color: inherit; }
@@ -1571,7 +1576,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-btw-err{color:#b3261e}
 #gfApp .cd-btw-wait{color:#6b665e}
 #gfApp .cd-btw-copy{margin-top:6px;border:1px solid #e0dbd2;background:#faf8f4;border-radius:8px;padding:3px 10px;font-size:12px;cursor:pointer}
-/* SEND NOW ON A WAITING MESSAGE, LIKE CLAUDE CODE ON THE WEB (audit M-d-12, 2026-11-22), Coder only. */
+/* SEND NOW ON A WAITING MESSAGE, LIKE THE REFERENCE APP ON THE WEB (audit M-d-12, 2026-11-22), Coder only. */
 
 
 /* The sidebar's Plugins and More (owner, 2026-11-23). */

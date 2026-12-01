@@ -65,3 +65,37 @@ export function stampModified(text, at = new Date()) {
   if (i >= 0) lines[i] = "modified: " + iso; else lines.push("modified: " + iso);
   return "---" + nl + lines.join(nl) + m[3] + "---" + String(text).slice(m[0].length);
 }
+/**
+ * "SAVED N MEMORIES" AND "RECALLED N MEMORIES" (2026-12-01; Claude Code's memory docs: "When you see messages like "Saved 2
+ * memories" or "Recalled 2 memories" in the Claude Code interface, Claude is actively updating or reading from
+ * `~/.claude/projects/<project>/memory/`."). Watches a job's steps as they are recorded: a write or edit of one of the memory
+ * folder's topic files that worked counts as saved, a read of one as recalled (the MEMORY.md index itself is not a memory:
+ * it loads at the start). A run of such steps ends with one line, `{ type: "note", memory: "saved" | "recalled", text }`,
+ * given before the next other step (or by `flush()` at the job's end). `see(e)` answers the lines to record before `e`.
+ */
+export function memoryNotices(memFile) {
+  const steps = new Map(), saved = new Set(), recalled = new Set();
+  const line = (kind, n) => ({ type: "note", memory: kind, text: (kind === "saved" ? "Saved " : "Recalled ") + n + (n === 1 ? " memory" : " memories") });
+  const flush = () => {
+    const out = [];
+    if (saved.size) out.push(line("saved", saved.size));
+    if (recalled.size) out.push(line("recalled", recalled.size));
+    saved.clear(); recalled.clear();
+    return out;
+  };
+  const pathOf = (e) => String(e.command || "").replace(/ (?:pages .*|from line \d+)$/, "");
+  const see = (e) => {
+    if (!e || typeof memFile !== "string" || !memFile) return [];
+    if (e.type === "bash" && ["write", "edit", "read"].includes(e.tool)) {
+      const p = pathOf(e);
+      if (isMemoryPath(p, memFile) && normAbs(p) !== normAbs(memFile)) { steps.set(e.id, { kind: e.tool === "read" ? "recalled" : "saved", path: normAbs(p) }); return []; }
+    }
+    if (e.type === "result" && steps.has(e.id)) {
+      const s = steps.get(e.id); steps.delete(e.id);
+      if (e.code === 0) (s.kind === "saved" ? saved : recalled).add(s.path);
+      return [];
+    }
+    return flush();
+  };
+  return { see, flush };
+}

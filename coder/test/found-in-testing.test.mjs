@@ -433,28 +433,28 @@ test("CD210 after a long job is summarized, the files it was working on are read
   assert.equal(await rereadFiles({ exec: machine(dir2) }, [], new Map()), "", "nothing touched, nothing read");
 });
 
-test("CD211 the repository's instructions at the start: up to 100,000 characters in all (Claude Code loads each CLAUDE.md whole; 20,000 before), and past that a file is named with a note to read the rest, never cut without a word", async () => {
+test("CD211 the repository's instructions at the start: up to 1,000,000 characters in all, a guard for Grok's window (Claude Code loads each CLAUDE.md whole up to 4 MiB; 100,000 before 2026-12-01), and past that a file is named with a note to read the rest, never cut without a word", async () => {
   const { repoInstructions, NOTES_MAX, NOTE_ONE_MAX } = await import("../container/server.mjs");
   const { mkdtemp, writeFile, mkdir } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  assert.equal(NOTES_MAX, 100000);
+  assert.equal(NOTES_MAX, 1000000);
   const dir = await mkdtemp(join(tmpdir(), "coder-start-"));
   await mkdir(join(dir, ".coder", "rules"), { recursive: true });
   const lines = (n, w) => Array.from({ length: n }, (_, i) => "Rule " + (i + 1) + ": " + "w".repeat(w)).join("\n");
-  await writeFile(join(dir, "CODER.md"), lines(500, 52)); // about 30,000 characters
-  await writeFile(join(dir, ".coder", "CODER.md"), lines(1300, 52)); // about 78,000
+  await writeFile(join(dir, "CODER.md"), lines(5000, 52)); // about 300,000 characters
+  await writeFile(join(dir, ".coder", "CODER.md"), lines(13000, 52)); // about 780,000
   await writeFile(join(dir, ".coder", "rules", "style.md"), "Use tabs.");
   const ins = await repoInstructions(dir);
   const by = Object.fromEntries(ins.notes.map((n) => [n.name, n.text]));
-  assert.equal(by["CODER.md"], lines(500, 52), "the first whole");
+  assert.equal(by["CODER.md"], lines(5000, 52), "the first whole");
   const second = by[".coder/CODER.md"];
-  const kept = NOTES_MAX - lines(500, 52).length;
-  assert.equal(second.slice(0, kept), lines(1300, 52).slice(0, kept), "the second up to the limit");
+  const kept = NOTES_MAX - lines(5000, 52).length;
+  assert.equal(second.slice(0, kept), lines(13000, 52).slice(0, kept), "the second up to the limit");
   assert.match(second.slice(kept), /^\n\[\.coder\/CODER\.md goes on: read the rest of it with the read tool, from line \d+\]$/);
   const from = Number(/from line (\d+)/.exec(second)[1]);
-  assert.ok(lines(1300, 52).split("\n").slice(0, from - 1).join("\n").length <= kept && lines(1300, 52).split("\n").slice(0, from).join("\n").length > kept, "the line it stopped in");
-  assert.equal(by[".coder/rules/style.md"], "[Not loaded here: the repository's instructions already come to 100,000 characters. Read .coder/rules/style.md with the read tool.]");
+  assert.ok(lines(13000, 52).split("\n").slice(0, from - 1).join("\n").length <= kept && lines(13000, 52).split("\n").slice(0, from).join("\n").length > kept, "the line it stopped in");
+  assert.equal(by[".coder/rules/style.md"], "[Not loaded here: the repository's instructions already come to 1,000,000 characters. Read .coder/rules/style.md with the read tool.]");
   // A rule file over 40,000 characters says so too (it was cut without a word).
   const dir2 = await mkdtemp(join(tmpdir(), "coder-start-"));
   await mkdir(join(dir2, ".coder", "rules"), { recursive: true });
@@ -1804,7 +1804,7 @@ test("CD255 write takes Claude Code's other names for its inputs (its changelog:
   assert.equal(memoryNote(Buffer.from("- runs tests with npm test\n")), "");
   const over = Buffer.from("x".repeat(26000));
   assert.equal(memoryNote(over), "Error: this write left the memory file at 26,000 bytes, over its 25,000-byte read limit. The write succeeded, but everything past the limit is silently dropped each time the memory is loaded — entries at the end are already invisible in later chats. Rewrite it to under 17,500 bytes now: keep one line per entry, and merge or drop stale entries.");
-  assert.match(memoryNote(Buffer.from("- a fact\n".repeat(214))), /^Note: the memory file is now 214 lines, over the 200 it is kept under\. Shorten it now: /);
+  assert.match(memoryNote(Buffer.from("- a fact\n".repeat(214))), /^Error: this write left the memory file at 214 lines, over its 200-line read limit\. The write succeeded, but everything past the limit is silently dropped each time the memory is loaded .* Rewrite it to under 140 lines now: /);
   assert.match(memoryNote(Buffer.from("y".repeat(21000))), /^Note: the memory file is near its 25,000-byte read limit \(21,000 bytes\)\./);
   const said = await write({ path: mem, content: "x".repeat(26000) });
   assert.match(said, /^File created successfully at: .*MEMORY\.md \(file state is current in your context — no need to Read it back\)\nError: this write left the memory file at 26,000 bytes/);

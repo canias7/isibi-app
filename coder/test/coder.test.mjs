@@ -2440,7 +2440,7 @@ test("CD84 (owner '2', '3', '4', like Claude Code) the question card has explana
   assert.deepEqual(lastJobFor({ turn: 5, commits: [{ turn: 3, title: "Add a.txt" }, { turn: 5, title: "Add one.txt" }] }), { title: "Add one.txt", changed: true });
   assert.deepEqual(lastJobFor({ turn: 6, commits: [{ turn: 5, title: "Add one.txt" }] }), { title: "Add one.txt", changed: false }, "the last job was a review: it changed nothing");
   assert.deepEqual(lastJobFor({ turn: 2, commits: [] }), { title: "", changed: false });
-  assert.match(readFileSync(HERE("src/coder-routes.mjs"), "utf8"), /: 0, lastJob: lastJobFor\(meta\), environment, envMoved: meta\.envMoved === true, cache: \{ make: copyOn && !copyWait, \.\.\.\(copyWait \? \{ note: copyWait \} : \{\}\) \}, \.\.\.\(next\.jobReplyTo \? \{ replyTo: next\.jobReplyTo \} : \{\}\) \}, /);
+  assert.match(readFileSync(HERE("src/coder-routes.mjs"), "utf8"), /: 0, (?:personal: personal \|\| undefined, )?lastJob: lastJobFor\(meta\), environment, envMoved: meta\.envMoved === true, cache: \{ make: copyOn && !copyWait, \.\.\.\(copyWait \? \{ note: copyWait \} : \{\}\) \}, \.\.\.\(next\.jobReplyTo \? \{ replyTo: next\.jobReplyTo \} : \{\}\) \}, /);
   assert.deepEqual(lastJobOf({ lastJob: { title: "Add  one.txt\n", changed: true } }), { title: "Add one.txt", changed: true });
   assert.equal(lastJobOf({}), null);
   assert.match(undoNote({ title: "Add one.txt", changed: false }), /UNDO: the last job in this chat that changed files was "Add one\.txt"; your last job changed no files, so if the owner asks to undo, ask first which one they mean\./);
@@ -2535,7 +2535,7 @@ test("CD85 (owner: 'make it like claude code') environments: named, Default made
   assert.match(envNameNote({ environment: { name: "shop", isDefault: false } }), /"shop" \(picked when this chat started; every chat that picks it shares its settings\)/);
   assert.equal(envNameNote({}), "");
   const { CODER_SYSTEM, CODER_TOOLS } = await import("../container/coder-agent.mjs");
-  assert.match(CODER_SYSTEM, /THIS CHAT'S ENVIRONMENT \(like Claude Code's: named, picked before the chat's first message, used by every chat that picks it[\s\S]*changed only with update_environment, create_environment or switch_environment[\s\S]*get_environment looks it up/);
+  assert.match(CODER_SYSTEM, /THIS CHAT'S ENVIRONMENT \(named, picked before the chat's first message, used by every chat that picks it[\s\S]*changed only with update_environment, create_environment or switch_environment[\s\S]*get_environment looks it up/);
   // (Since 2026-11-14 Claude Code's four tools in place of propose_env: the Default rule is get_environment's, test/env-tools.test.mjs.)
   for (const n of ["get_environment", "update_environment", "create_environment", "switch_environment"]) assert.ok(CODER_TOOLS.some((x) => x.function.name === n), n);
   const ran = [{ role: "assistant", content: "", tool_calls: [{ id: "m1", type: "function", function: { name: "bash", arguments: JSON.stringify({ command: "mkdir -p cache" }) } }] }, { role: "tool", tool_call_id: "m1", content: "exit code 0\n" }];

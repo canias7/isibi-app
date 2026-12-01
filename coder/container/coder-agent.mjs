@@ -5322,7 +5322,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
    * own chats only; handed to the Worker with the job's result.
    */
   // (Each file by its full path, as Claude Code's /context lists "Memory files"; the owner, 2026-11-30.)
-  const memoryName = (key) => { const t = String(key).slice(2); return t === "YOUR MEMORY FOR THIS REPO" ? (typeof deps.memFile === "string" && deps.memFile ? deps.memFile : "Auto memory") : t === "THE OWNER'S STYLE" ? "Your style" : /[./]/.test(t) ? (t.startsWith("/") ? t : pathPosix.join(deps.root || "/", t)) : ""; };
+  const memoryName = (key) => { const t = String(key).slice(2); return t === "YOUR MEMORY FOR THIS REPO" ? (typeof deps.memFile === "string" && deps.memFile ? deps.memFile : "Auto memory") : t === "THE OWNER'S STYLE" ? "Your style" : t === "THE OWNER'S PERSONAL INSTRUCTIONS" ? "Personal instructions" : /[./]/.test(t) ? (t.startsWith("/") ? t : pathPosix.join(deps.root || "/", t)) : ""; };
   const usageNow = () => {
     if (offered || github || !cset) return null;
     const sending = roundTools(modeNow(), null).sending.tools;

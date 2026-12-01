@@ -21,7 +21,7 @@ test("NV1: no file under coder/public names Claude or Anthropic, outside the fun
   const hits = [];
   for (const p of text) {
     readFileSync(p, "utf8").split("\n").forEach((line, i) => {
-      if (/Claude|Anthropic/.test(line.replace(ALLOWED, ""))) hits.push(p.slice(ROOT.length) + ":" + (i + 1) + ": " + line.trim().slice(0, 120));
+      if (/Claude|Anthropic|CLAUDE CODE|ANTHROPIC/.test(line.replace(ALLOWED, ""))) hits.push(p.slice(ROOT.length) + ":" + (i + 1) + ": " + line.trim().slice(0, 120));
     });
   }
   assert.deepEqual(hits, []);
