@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: A helper's permission card now shows even after Coder has answered
+
+- Before: if a background helper or workflow agent needed your OK after Coder's reply had ended (for example a workflow agent you restarted from View transcript), there was nowhere to show the card, so that step was simply refused.
+- Now the card appears at the bottom of the chat, saying which helper is asking, with Allow / Always / Deny. It shows up in the open page while you watch, and it is still there if you reload. Your answer goes straight to the helper and it carries on.
+- If you don't answer, the card just waits, as Claude Code's background-agent prompts do ("permission prompts never auto-resolve on idle"; a workflow "pauses on its own only for agent permission prompts").
+- The old "could not be asked" refusal is kept only for jobs started from GitHub, where nobody has a page to answer on. Claude Code refuses in that case too ("be refused where nobody can answer").
+
 ## 2026-12-02: Fixes from the second live test: workflow Restart, public page card, stopped helpers
 
 - Restart on one agent of a workflow, after Coder had answered: the new attempt's permission card had nowhere to show (the chat's turn was over), and Coder read that as your "no", so the whole workflow ended "stopped: the owner said no". Now such a card only refuses that one step and the agent carries on, as Claude Code's Esc refuses one step without stopping the helper. The restart itself starts the agent over from the same prompt, as Claude Code's `r` does.

@@ -4362,6 +4362,10 @@
     else if (S.sending && !S.running && !GLOOPY) out.push(workingHTML(lastUser));
     else if (S.running && !S.ending && !S.events.slice(lastUser + 1).some((e) => e.type === 'bash' && !results[e.id])) out.push(waitHTML(lastUser));
     else if (S.running && !S.ending) out.push(stepLineHTML(lastUser, results));
+    // A HELPER'S CARD AFTER THE CHAT'S TURN ENDED (2026-12-01; Claude Code's sub-agents docs: "When a background subagent
+    // reaches a tool call that needs permission, Claude Code surfaces the prompt in your main session and names the subagent
+    // that is asking"): from the background list's look, kept with the chat (project.lateCards), so a reload shows it too.
+    if (!GLOOPY) for (const e of lateCards()) if (!S.events.some((x) => x.type === 'permission' && x.pid === e.pid)) out.push(permFrom(e, permHTML(e)));
     out.push(queueHTML());
     return out.join('');
   }
@@ -6566,14 +6570,23 @@
       '<div class="cd-ask-wait cd-pl-wait">Waiting for your approval</div></div></div>';
   }
   // (A card a helper raised says so, in small grey words: "From helper <name>". 2026-11-30.)
+  // HELPERS' CARDS SHOWN AFTER THE TURN ENDED: the chat's (project.lateCards), and those answered here, kept as answered until
+  // the next turn (S.lateDone), so the card does not vanish under the owner's click.
+  function lateCards() {
+    const now = (S.project && Array.isArray(S.project.lateCards) ? S.project.lateCards : []).filter((e) => e && e.type === 'permission' && e.pid);
+    const kept = Object.values(S.lateDone || {}).filter((d) => d && d.project === (S.project && S.project.id) && !now.some((e) => e.pid === d.card.pid)).map((d) => d.card);
+    return [...kept, ...now].filter((e, i, all) => all.findIndex((x) => x.pid === e.pid) === i);
+  }
+  const lateCardOf = (pid) => lateCards().find((e) => e.pid === pid) || null;
   function permFrom(e, h) {
     if (!e || !e.agent || GLOOPY) return h;
     const at = h.indexOf('>') + 1;
     return h.slice(0, at) + '<div class="cd-perm-from">From helper ' + esc(e.agent) + '</div>' + h.slice(at);
   }
   function permHTML(e) {
-    const ans = S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid);
-    const live = (S.running || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans;
+    const lateAns = e.late && S.lateDone && S.lateDone[e.pid] && S.lateDone[e.pid].choice ? { type: 'permanswer', pid: e.pid, choice: S.lateDone[e.pid].choice } : null;
+    const ans = lateAns || S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid);
+    const live = (S.running || !!e.late || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans;
     const sent = S.permSent && S.permSent[e.pid];
     const plan = e.tool === 'plan';
     let body = '';
@@ -6855,7 +6868,7 @@
     // (A note goes with Yes and No only, as in Claude Code: "don't ask again" and "switch to auto mode" take none. On a plan's
     // card the words go with every Yes, "Yes, and use auto mode" too, as Claude Code 2.1.325 sends them: "shift+tab to approve
     // with this feedback". 2026-11-14.)
-    const card = S.events.find((x) => x.type === 'permission' && x.pid === pid);
+    const card = S.events.find((x) => x.type === 'permission' && x.pid === pid) || lateCardOf(pid);
     const isPlan = !!(card && card.tool === 'plan');
     const comment = !isPlan && (choice === 'always' || choice === 'auto') ? '' : String((S.permNotes && S.permNotes[pid]) || '').trim().slice(0, 2000);
     const edit = S.planEdits && typeof S.planEdits[pid] === 'string' ? S.planEdits[pid] : null;
@@ -6865,6 +6878,8 @@
     draw();
     const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, comment, ...(plan !== null ? { plan } : {}) }) });
     if (r.status !== 200) { delete S.permSent[pid]; S.permErr = { pid, text: (r.data && r.data.error) || 'Your answer could not be sent. Try again.' }; }
+    // (A helper's card shown after the turn ended: it stays, answered, until the next turn.)
+    else if (card && card.late) S.lateDone = { ...(S.lateDone || {}), [pid]: { project: S.project.id, card, choice } };
     // (A card Coder's paused job left open: its answer started the job that takes the turn up again.)
     if (followTakenUp(r)) return;
     draw();

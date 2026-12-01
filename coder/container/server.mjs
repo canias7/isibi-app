@@ -867,6 +867,24 @@ export const jobsOf = (project) => [...JOBS.values()].filter((j) => j.project ==
 export async function asksSettled(t, tick = 250) {
   while (t && !t.stop && t.askingAll && t.askingAll.size) await new Promise((ok) => setTimeout(ok, tick));
 }
+/**
+ * HELPERS' CARDS SHOWN AFTER THE CHAT'S TURN ENDED (2026-12-01; Claude Code surfaces a background subagent's prompt in the main
+ * session whenever it comes): project -> Map(pid -> { t, card, at }). The page reads them with the background list (/bgstate
+ * `late`), Coder's Worker keeps them with the chat (meta.lateCards) so they show after a reload, and /answer takes an answer
+ * for one though its turn is over. Each leaves when its step stops waiting (answered, Stop, its own time limit).
+ */
+export const LATE_CARDS = new Map();
+export function lateCardAdd(project, pid, t, now = Date.now()) {
+  const m = LATE_CARDS.get(project) || new Map();
+  if (m.has(pid)) return m.get(pid);
+  const e = [...((t && t.events) || [])].reverse().find((x) => x && x.type === "permission" && String(x.pid) === pid);
+  const row = { t, at: now, card: e ? { ...e, late: true } : { type: "permission", pid, late: true, what: "A helper asks to use a tool." } };
+  m.set(pid, row); LATE_CARDS.set(project, m);
+  return row;
+}
+export function lateCardDrop(project, pid) { const m = LATE_CARDS.get(project); if (m) { m.delete(pid); if (!m.size) LATE_CARDS.delete(project); } }
+export const lateCardsOf = (project) => [...(LATE_CARDS.get(project) || new Map()).values()].map((r) => ({ ...r.card, at: r.at }));
+export const lateCardOf = (project, pid) => { const m = LATE_CARDS.get(project); return (m && m.get(pid)) || null; };
 export const HELPERS = new Map();
 export const HELPER_KEEP_MS = 30_000;
 let helperN = 0;
@@ -6754,12 +6772,22 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
               // null here, read as the owner's No, and the run ended "stopped: the owner said no". No page shows a card of an ended
               // turn, so it is answered "unseen": that one call is refused and the helper goes on, as Claude Code's Esc denies
               // "that one tool call without stopping the subagent".)
-              if (t.over) return { choice: "unseen" };
-              if (park && Date.now() >= park) return { choice: "park" };
+              // (A HELPER'S CARD AFTER THE CHAT'S TURN ENDED, 2026-12-01 helper cards: no longer refused. Claude Code's sub-agents
+              // docs: "When a background subagent reaches a tool call that needs permission, Claude Code surfaces the prompt in your
+              // main session and names the subagent that is asking. Approve to let the subagent continue"; workflows docs: "A run
+              // pauses on its own only for agent permission prompts". The card goes on the chat's late list (LATE_CARDS), which the
+              // page reads with the background list, and waits there, never auto-resolved (no park: the turn is over). Refused
+              // "unseen" only where nobody can answer, as Claude Code refuses there (changelog: "it may now ask, or be refused
+              // where nobody can answer"; -p and the SDK): a job started from GitHub, which has no owner's page.)
+              if (t.over) {
+                if (body.github === true) return { choice: "unseen" };
+                lateCardAdd(project, String(pid), t);
+              }
+              if (park && !t.over && Date.now() >= park) return { choice: "park" };
               if (until && Date.now() > until) return null;
               await new Promise((ok) => setTimeout(ok, 250));
             }
-          } finally { t.askingAll.delete(String(pid)); t.asking = t.asking === String(pid) ? [...t.askingAll].pop() || "" : t.asking; }
+          } finally { lateCardDrop(project, String(pid)); t.askingAll.delete(String(pid)); t.asking = t.asking === String(pid) ? [...t.askingAll].pop() || "" : t.asking; }
         },
         ...(parkMs > 0 ? { parkMs } : {}),
         ...(gloopy ? { freshContext: async () => gloopyNow((await readMemory(memFile)) ?? "") } : {}),
@@ -7108,7 +7136,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       }
       // THE CHAT'S BACKGROUND COMMANDS (tool 4): those still running, and how many ended that Coder is not told of yet
       // (Coder's Worker then starts a turn to tell it, as Claude Code "re-invokes you when it exits").
-      if (url.pathname === "/bgstate") { checkJobs(); return send(200, { ok: true, background: bgRowsOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, finished: finishedOf(project), earlier: earlierView(readEarlier(earlierFileOf(memRoot, project), project)), hooks: rewakeHooksOf(project), running: !!(t && t.running) }); }
+      if (url.pathname === "/bgstate") { checkJobs(); return send(200, { ok: true, background: bgRowsOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, finished: finishedOf(project), late: lateCardsOf(project), earlier: earlierView(readEarlier(earlierFileOf(memRoot, project), project)), hooks: rewakeHooksOf(project), running: !!(t && t.running) }); }
       // ONE'S OUTPUT, FOR THE OWNER (the page's background list, like Claude Code's tasks list, where a task shows its
       // output): its last lines and its output file's path; once it ended, its exit too.
       if (url.pathname === "/bgout") {
@@ -7164,6 +7192,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         const picks = choice === "answers" ? questionPicks(body.answers) : null;
         if (choice === "answers" && !picks) return send(400, { ok: false, why: "bad answer" });
         if ((choice === "approved" || choice === "refused") && !(typeof body.result === "string" && body.result)) return send(400, { ok: false, why: "bad answer" });
+        // (A HELPER'S CARD SHOWN AFTER THE TURN ENDED: its answer goes to the step waiting on it, in the ended turn: LATE_CARDS.)
+        const lateRow = lateCardOf(project, pid);
+        if (lateRow && ["yes", "always", "claudeDir", "auto", "acceptEdits", "no"].includes(choice)) { lateRow.t.answers.set(pid, { choice, comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "" }); return send(200, { ok: true, late: true }); }
         if (t && !t.running && t.result && t.result.parked && t.result.parked.pid === pid) return send(200, { ok: false, parked: true, why: "Coder paused while that card waited; your answer takes it up again." });
         if (!t || !t.running || t.result || (t.asking !== pid && !(t.askingAll && t.askingAll.has(pid)))) return send(200, { ok: false, why: "That card is no longer waiting for an answer." });
         // (And the plan as the owner edited it on the plan's card, with a Yes: Claude Code's "edit it directly before Claude

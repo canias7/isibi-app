@@ -1296,6 +1296,15 @@ export function earlierListOf(x) {
   const s = (v, n) => String(v == null ? "" : v).slice(0, n);
   return (Array.isArray(x) ? x : []).filter((p) => p && /^earlier-\d{1,6}$/.test(String(p.id))).slice(-20).map((p) => ({ id: String(p.id), name: s(p.name, 40), type: s(p.type, 80), desc: s(p.desc, 200), prompt: s(p.prompt, 2000), status: s(p.status, 20), endedAt: Number(p.endedAt) || 0 }));
 }
+/**
+ * HELPERS' CARDS SHOWN AFTER THE CHAT'S TURN ENDED (container/server.mjs LATE_CARDS): permission cards only, at most 10, each
+ * field cut to size, as the chat keeps them (meta.lateCards) and the page draws them.
+ */
+export function lateCardsOf(x) {
+  return (Array.isArray(x) ? x : []).filter((c) => c && typeof c === "object" && c.type === "permission" && /^p[0-9a-z]{2,24}$/.test(String(c.pid || "")) && c.tool !== "plan" && JSON.stringify(c).length <= LATE_CARD_MAX).slice(0, 10).map((c) => ({ ...c, pid: String(c.pid), late: true, at: Number(c.at) || 0 }));
+}
+/** The most one late card may weigh, as JSON (a command's card shows at most a screenful). */
+export const LATE_CARD_MAX = 20_000;
 export function bgListOf(x) {
   return (Array.isArray(x) ? x : []).slice(0, 20).filter((b) => b && (/^job\d{1,6}$/.test(String(b.id || "")) || (/^h\d{1,6}$/.test(String(b.id || "")) && (b.helper === "agent" || b.helper === "workflow")))).map((b) => ({ id: String(b.id), desc: String(b.desc || "").slice(0, 200), command: String(b.command || "").split("\n")[0].slice(0, 200), at: Number(b.at) || 0, deadline: Number(b.deadline) || 0, ...(b.monitor === true ? { monitor: true } : {}), ...(/^h\d/.test(String(b.id)) ? { helper: b.helper } : {}), ...(/^h\d/.test(String(b.id)) && /^(?:agent|wf)-[0-9a-z-]{1,40}$/.test(String(b.agentId || "")) ? { agentId: String(b.agentId) } : {}), ...(/^h\d/.test(String(b.id)) && b.model ? { model: String(b.model).slice(0, 60) } : {}), ...(/^h\d/.test(String(b.id)) && b.effort ? { effort: String(b.effort).slice(0, 20) } : {}), ...(/^h\d/.test(String(b.id)) && (b.ended === "failed" || b.ended === "stopped") ? { ended: b.ended } : {}) }));
 }
@@ -2683,6 +2692,13 @@ export async function handleCoder(request, env, ctx, deps) {
     // expiry, and the session continues from your answer"): the answer starts the job that takes the turn up again at the
     // call the card waits on, as a message starts one.
     const takeUp = () => self("/message", { mid: "answer-" + pid, resume: { pid, answer: { choice, comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "", ...(Array.isArray(body.answers) ? { picks: body.answers.slice(0, 4) } : {}), ...(typeof body.plan === "string" ? { plan: body.plan.slice(0, 200_000) } : {}), ...([60_000, 300_000, 600_000].includes(Number(body.afk)) ? { afk: Number(body.afk) } : {}) } } });
+    // (A HELPER'S CARD SHOWN AFTER THE TURN ENDED, 2026-12-01: answered on the machine, where its helper waits; lateCardsOf.)
+    if (meta.status !== "running" && lateCardsOf(meta.lateCards).some((c) => c.pid === pid)) {
+      const m = await post("/answer", { project: id, pid, choice, comment: typeof body.comment === "string" ? body.comment.slice(0, 2000) : "" }).then((r) => r.json()).catch(() => null);
+      if (!m) return json({ ok: false, error: "Coder's machine could not be reached. Try again in a moment." }, 502);
+      if (!m.ok) return json({ ok: false, error: m.why || "That card is no longer waiting for an answer." }, 409);
+      return json({ ok: true, late: true });
+    }
     if (meta.status !== "running") {
       const p = parkedOf(meta);
       if (!p || p.pid !== pid) return json({ ok: false, error: "Coder is not waiting for an answer any more." }, 409);
@@ -3254,7 +3270,9 @@ export async function handleCoder(request, env, ctx, deps) {
     const now = await getJson(bucket, metaKey, meta);
     let saved = now;
     const finished = finishedMerge(st.finished, now.finished);
-    if (JSON.stringify(bgListOf(now.background)) !== JSON.stringify(background) || JSON.stringify(finishedListOf(now.finished)) !== JSON.stringify(finished)) { saved = { ...now, background, finished }; await saveMeta(bucket, uid, saved); }
+    // (HELPERS' CARDS SHOWN AFTER THE TURN ENDED, kept with the chat so a reload shows them: lateCardsOf. 2026-12-01.)
+    const lateCards = lateCardsOf(st.late);
+    if (JSON.stringify(bgListOf(now.background)) !== JSON.stringify(background) || JSON.stringify(finishedListOf(now.finished)) !== JSON.stringify(finished) || JSON.stringify(lateCardsOf(now.lateCards)) !== JSON.stringify(lateCards)) { saved = { ...now, background, finished, lateCards }; await saveMeta(bucket, uid, saved); }
     // (EARLIER IN THIS SESSION, background-1201d: the chat's finished agents the machine keeps, as plain words.)
     const earlier = earlierListOf(st.earlier);
     return json({ ok: true, background, finished, earlier, untold: Number(st.untold) || 0, hooks: Number(st.hooks) || 0, running: st.running === true, project: saved, ...(stopped ? { stopped: true } : {}) });

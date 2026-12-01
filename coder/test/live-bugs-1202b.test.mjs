@@ -14,7 +14,8 @@ const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.u
 const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 
 test("LB12b-1 a card no one can see (the chat's turn ended) is answered 'unseen', not null (the owner's No)", () => {
-  assert.match(server, /if \(t\.over\) return \{ choice: "unseen" \};/);
+  // (Since helper-cards-1202: "unseen" only where nobody can answer, a job started from GitHub; others wait as late cards.)
+  assert.match(server, /if \(body\.github === true\) return \{ choice: "unseen" \};/);
   assert.doesNotMatch(server, /if \(t\.over\) return null;/);
 });
 test("LB12b-2 'unseen' refuses that one call with its own words and lets the helper go on", () => {
