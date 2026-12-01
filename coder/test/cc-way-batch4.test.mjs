@@ -223,7 +223,7 @@ test("M-d-12 Send now on a waiting message, as Claude Code's cloud sessions: wha
 });
 
 test("M-d-12 the page (updated 2026-12-02, the owner's option 3): Ctrl+Enter sends what is queued right away; the grey line says 'Queued'; no Send now", () => {
-  assert.match(ui, /send\(input\.value, \(e\.ctrlKey \|\| e\.metaKey\) && !GLOOPY \? \{ now: true \} : undefined\)/);
+  assert.match(ui, /send\(input\.value, e\.ctrlKey \|\| e\.metaKey \? \{ now: true \} : undefined\)/);
   assert.match(ui, /: 'Queued'\) : 'Not sent yet'/);
   assert.doesNotMatch(ui, /data-sendnow|Waiting for Coder'|Queued for later/);
   assert.match(ui, /JSON\.stringify\(\{ now: qid \}\)/);

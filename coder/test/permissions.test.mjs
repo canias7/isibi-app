@@ -499,7 +499,7 @@ test("CD327 the page: the mode's chip beside the model and effort, its menu like
   assert.match(page, /o\.push\(\['no', e\.tool === 'web_fetch' \? 'No, and tell Coder what to do differently' : 'No'\]\);/);
   assert.match(page, /\[\['acceptEdits', 'Yes, approve the plan'\], \['no', 'No, keep planning'\]\]/);
   assert.match(page, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/answer', \{ method: 'POST', body: JSON\.stringify\(\{ pid, choice, comment, \.\.\.\(plan !== null \? \{ plan \} : \{\}\) \}\) \}\)/);
-  assert.match(page, /else if \(e\.type === 'permission'\) out\.push\(permFrom\(e, permHTML\(e\)\)\);/);
+  assert.match(page, /else if \(e\.type === 'permission'\) \{ out\.push\(permFrom\(e, permHTML\(e\)\)\);/);
   assert.match(page, /state === 'wait' \? '<span class="cd-st cd-st-wait">waiting for you<\/span>'/);
   assert.match(page, /call\('\/permissions\?repo=' \+ encodeURIComponent\(repo\)\)/);
   assert.ok(!/localStorage/.test(page.slice(page.indexOf("THE PERMISSION MODE (the owner"))), "nothing kept in the browser");
