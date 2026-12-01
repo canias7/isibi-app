@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Owner's choice: Auto mode in chats stays as it is (option A)
+
+The owner picked A. In chats, Auto keeps following the Tools page, and the paid AI checker is not used for publishes there (the Nov 28 design). Claude Code sends Auto publishes to its classifier; Coder deliberately does not, in chats, to save Grok calls. Jobs from GitHub still use the checker.
+
 ## 2026-12-01: A card asked during its step now shows above the step
 
 - In a chat, a yes/no card that Coder asked while a step was already running (like reading another account's public page, or reading a file outside the project) showed under its step. Now any such card shows first, then its step, for every kind of step, in live and finished chats. Cards asked before a step were already right and are unchanged. Tests: coder/test/card-order-1202.test.mjs.
