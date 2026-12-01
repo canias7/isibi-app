@@ -7132,7 +7132,7 @@
     stop();
     return true;
   }
-  // ── VOICE DICTATION (owner-approved, 2026-12-01): Claude Code's /voice (code.claude.com/docs/en/voice-dictation) in both tabs.
+  // ── VOICE DICTATION (owner-approved, 2026-12-01): Claude Code's /voice (Claude Code's voice-dictation page) in both tabs.
   // The mic button in the box (as Claude Code's VS Code extension's) and, once /voice is on, Space: held (hold mode) or tapped
   // with the box empty (tap mode). The recording goes to /api/coder/transcribe (Workers AI Whisper) when it stops, and its text
   // is put in at the cursor, not sent (tap mode, and hold mode with autoSubmit, send three words or more, as Claude Code).

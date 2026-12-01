@@ -121,8 +121,8 @@ test("GM4 one page, two views (Coder's and Gloopy's): the mode and connectors ch
   assert.match(ui, /if \(back && !GLOOPY\) \{ history\.replaceState/, "a connector's sign-in comes back to Coder's view");
   // Gloopy's Worker still makes /compact's summary itself (Coder's runs on its machine, as a turn).
   assert.match(ui, /if \(r\.data\.compacted \|\| r\.data\.handled\) \{ S\.project = r\.data\.project;/);
-  // A message sent while Coder works waits in its queue; Gloopy's chat sends once Gloopy is done.
-  assert.match(ui, /if \(S\.running(?: \|\| parkedWait)?(?: \|\| onWay)?\) \{\n\s+if \(GLOOPY\) return;[^\n]*\n\s+if \(pics\.length \|\| comments\.length \|\| att\.length \|\| !text\)/);
+  // A message sent while Coder works waits in its queue; Gloopy's waits on the page (grey, with its ✕) and goes once Gloopy is done (2026-12-01).
+  assert.match(ui, /if \(S\.running(?: \|\| parkedWait)?(?: \|\| onWay)?\) \{\n(?:\s+\/\/[^\n]*\n)*\s+if \(GLOOPY\) \{ if \(!text \|\| pics\.length \|\| att\.length\) return; S\.queue = [^\n]*boxEmpty\(\); return draw\(true\); \}\n\s+if \(pics\.length \|\| comments\.length \|\| att\.length \|\| !text\)/);
   // (Auto mode's 2-minute countdown is gone since batch 7 of "Go Claude Code way": Auto refuses a dangerous removal at once.)
   assert.doesNotMatch(ui, /data-block-at/);
   // No @-file list in Gloopy's chat.

@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: The tests caught up with today's changes
+
+- After today's merges (voice, the new queue, late helper cards), several old tests still checked the old behaviour: Enter with text answering a card while Coder works, Gloopy's chat not queueing, the old shape of the "queued" code. They now check the new behaviour you asked for.
+- One real fix: a comment in the voice code named a docs web address, which broke the rule that the docs page is never linked from inside Coder. The comment no longer names it. Nothing you see changed.
+- The two machine start-up tests that failed only in the full run pass on their own; they are slow and time out when the whole suite runs at once.
+
 ## 2026-12-01: The queue now looks and works like Claude Code's (your option 3)
 
 - A message you send while Coder works stays in the chat in grey, labelled "Queued", with a ✕. Clicking ✕ takes it back: the text goes back into the message box to edit, and it leaves the queue. "Waiting for Coder" and "Send now" are gone.

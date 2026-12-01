@@ -28,7 +28,7 @@ test("LC1 the Worker keeps the finished list with the chat: a machine that forgo
   assert.equal(finishedMerge(Array.from({ length: 60 }, (_, i) => ({ id: "job" + i, ended: "completed", endedAt: T + i })), []).length, 50);
   assert.equal(finishedListOf(saved)[0].endedAt, T + 30_000, "endedAt reaches the page");
   assert.match(routes, /const finished = finishedMerge\(st\.finished, now\.finished\)/);
-  assert.match(routes, /saved = \{ \.\.\.now, background, finished \}/);
+  assert.match(routes, /saved = \{ \.\.\.now, background, finished, lateCards \}/);
   assert.match(routes, /finished: finishedListOf\(meta\.finished\), untold: 0/, "a parked chat answers its saved list too");
 });
 

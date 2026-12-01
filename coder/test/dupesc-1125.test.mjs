@@ -197,16 +197,17 @@ test("DE4 the page: a chat saved with steps twice (before this fix) shows each o
 async function cardPage(browser) {
   const p = { id: "c1", title: "Run", repo: "ana/shop", base: "main", branch: "coder/c1", status: "running", mode: "default", turn: 1, at: Date.now() };
   const card = { type: "permission", pid: "pkey1234", tool: "bash", id: "b1", lines: ["npm install express"], rules: ["Bash(npm install *)"], at: Date.now() };
-  const answers = [];
+  const answers = [], messages = [];
   const o = await openPage(browser, {
     project: p, events: [{ type: "user", text: "Install express", at: Date.now() - 2000 }, { type: "bash", id: "b1", command: "npm install express", at: Date.now() - 1000 }, card],
     api: (m, pth, body) => {
       if (m === "POST" && /\/answer$/.test(pth)) { answers.push(body); return { ok: true }; }
+      if (m === "POST" && /\/message$/.test(pth)) { messages.push(body); return { ok: true, queued: true, queue: [{ qid: "q1", text: body.text }] }; }
       if (pth === "/api/coder/projects/c1/state") return { running: true, events: [], next: 3, project: p };
     },
   });
   await o.page.waitForSelector(".cd-pl.is-live", { timeout: 15000 });
-  return { ...o, answers };
+  return { ...o, answers, messages };
 }
 const answersSoon = async (answers, n = 1) => { for (let i = 0; i < 60 && answers.length < n; i++) await wait(50); return answers.map((a) => a.choice); };
 
@@ -228,7 +229,7 @@ test("DE5 Esc in the empty box denies the waiting card without clicking it; Esc 
   } finally { await browser.close(); }
 });
 
-test("DE6 Enter in the empty box allows the waiting card, Cmd/Ctrl+Enter always; with text in the box Enter sends the reply as before (deny, and tell Coder); Esc with nothing focused denies", { skip }, async () => {
+test("DE6 Enter in the empty box allows the waiting card, Cmd/Ctrl+Enter always; with text in the box while Coder works Enter queues the message and the card stays (2026-12-01); Esc with nothing focused denies", { skip }, async () => {
   const browser = await chromium.launch();
   try {
     {
@@ -244,12 +245,17 @@ test("DE6 Enter in the empty box allows the waiting card, Cmd/Ctrl+Enter always;
       assert.deepEqual(await answersSoon(answers), ["always"]);
     }
     {
-      const { page, answers } = await cardPage(browser);
+      // (Changed 2026-12-01, the owner's live bug: "thanks" + Enter answered the card as "Denied: thanks". While Coder's job
+      // runs, Enter with text queues the message, as Claude Code's, and the card is answered only on the card. Never Allow.)
+      const { page, answers, messages } = await cardPage(browser);
       await page.click("#cdIn");
       await page.keyboard.type("use yarn instead");
       await page.keyboard.press("Enter");
-      assert.deepEqual(await answersSoon(answers), ["no"], "the box's own Enter: a reply denies and tells Coder, never Allow");
-      assert.equal(answers[0].comment, "use yarn instead");
+      for (let i = 0; i < 60 && !messages.length; i++) await wait(50);
+      await wait(300);
+      assert.deepEqual(answers, [], "the box's own Enter with text never answers the card, never Allow");
+      assert.deepEqual(messages.map((x) => x.text), ["use yarn instead"], "it is queued for Coder");
+      assert.equal(await page.locator(".cd-pl.is-live").count(), 1, "the card stays live");
     }
     {
       const { page, answers } = await cardPage(browser);
