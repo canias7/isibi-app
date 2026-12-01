@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: No "Claude Code" in Coder's instructions to the AI
+
+The owner asked that nothing Coder actually works with says Claude or Claude Code. Three places in the instructions Coder sends to the AI still did (the read tool's description twice, and the chat-environment part of Coder's main instructions); they're gone. Comments in the code still compare with Claude Code, as allowed. The files CLAUDE.md and .claude/ keep their names because other people's repositories use them.
+
 ## 2026-12-01: Pages find a connector whichever way its name is written
 
 Live test 13 found that Coder wrote the test connector's name in a page the way its tool names spell it ("lt13_deepwiki"), while the connector is saved as "LT13 DeepWiki". Because the names didn't match, the publish check skipped the page (so the write: true rule didn't apply), and the page told the viewer their account hadn't connected the connector, although it had. Now both the publish check and the page's connector lookup ignore capitals, spaces, dashes and underscores, so "lt13_deepwiki", "lt13-deepwiki" and "LT13 DeepWiki" are the same connector (the retest found Coder also writes the dash form). New tests: pages-mcp-slug-1201.
