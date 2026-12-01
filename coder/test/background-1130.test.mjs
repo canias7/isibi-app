@@ -43,10 +43,12 @@ test("BG1130c one count for commands and monitors", () => {
 // (The chat's running workflows are in the same count and listed in the panel, with a Stop that stops the run. 2026-11-30.)
 test("BG1130d workflows are counted and listed in the panel", () => {
   const wf = { runId: "wf-3", name: "audit-routes", status: "running", agents: [{ status: "running" }, { status: "done" }] };
-  assert.match(bgHTMLWith([{ id: "job1", desc: "dev server", at: Date.now() }], [wf]), />2 running tasks<\/button>/);
-  assert.match(bgHTMLWith([], [wf]), />1 running task<\/button>/);
-  assert.equal(bgHTMLWith([], [{ ...wf, status: "done" }]), "");
-  const open = bgHTMLWith([], [wf], { bgPanel: {} });
+  // (While the chat's turn runs; once it is over, only while the machine still runs it: live-bugs-1202b.)
+  assert.match(bgHTMLWith([{ id: "job1", desc: "dev server", at: Date.now() }], [wf], { running: true }), />2 running tasks<\/button>/);
+  assert.match(bgHTMLWith([], [wf], { running: true }), />1 running task<\/button>/);
+  assert.equal(bgHTMLWith([], [wf]), "", "turn over and the machine has no such run: it ended");
+  assert.equal(bgHTMLWith([], [{ ...wf, status: "done" }], { running: true }), "");
+  const open = bgHTMLWith([], [wf], { bgPanel: {}, running: true });
   assert.match(open, /Workflow · audit-routes/);
   assert.match(open, /data-wf-stop="wf-3"/);
   assert.match(open, /1 agent running/);

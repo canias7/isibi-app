@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Fixes from the second live test: workflow Restart, public page card, stopped helpers
+
+- Restart on one agent of a workflow, after Coder had answered: the new attempt's permission card had nowhere to show (the chat's turn was over), and Coder read that as your "no", so the whole workflow ended "stopped: the owner said no". Now such a card only refuses that one step and the agent carries on, as Claude Code's Esc refuses one step without stopping the helper. The restart itself starts the agent over from the same prompt, as Claude Code's `r` does.
+- A workflow that has ended no longer stays as "Workflow · 2 running" in the panel or as "1 running task" after a reload, and Stop on one that already ended just clears its row instead of showing an error.
+- A change to a public page now says it is public (it said "as a private page"), and its card no longer offers "Always for Artifact", because Claude Code never skips that confirmation for public pages.
+- Helpers you stopped are now announced as "Background agent agent-1 was stopped." (they said "failed"), and a helper is counted once, so the "N finished tasks" link and the panel's "Finished N" agree.
+Tests: coder/test/live-bugs-1202b.test.mjs.
+
 ## 2026-12-02: Pages: public pages ask every time, reading other people's pages asks, lost comment delivery
 
 Three more Pages items now work as Claude Code's do:

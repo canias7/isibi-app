@@ -6750,7 +6750,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
               if (a) { t.answers.delete(String(pid)); return a; }
               if (chat) { const q = t.queue.find((x) => !x.read && x.at >= shownAt); if (q) { q.read = true; return { choice: "chat", text: q.text, qid: q.qid }; } }
               if (gone && gone()) return { choice: "gone" };
-              if (t.over) return null;
+              // (A HELPER'S CARD AFTER THE CHAT'S TURN ENDED, live test 2026-12-02 b: a restarted workflow agent's Bash card got
+              // null here, read as the owner's No, and the run ended "stopped: the owner said no". No page shows a card of an ended
+              // turn, so it is answered "unseen": that one call is refused and the helper goes on, as Claude Code's Esc denies
+              // "that one tool call without stopping the subagent".)
+              if (t.over) return { choice: "unseen" };
               if (park && Date.now() >= park) return { choice: "park" };
               if (until && Date.now() > until) return null;
               await new Promise((ok) => setTimeout(ok, 250));

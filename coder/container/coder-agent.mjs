@@ -299,6 +299,8 @@ export function keepPics(convo, owner = null) {
 // the third recheck, fix round 4, 2026-11-14.)
 export const HOOK_DENIED = "Permission denied by hook";
 export const HOOK_DENIED_CARD = "Permission denied by PermissionRequest hook";
+/** A helper's call refused because its card could not be shown (the chat's turn had ended): askOwner. */
+export const UNSEEN_DENIED = "Permission to use this tool was denied: the owner could not be asked, as the chat's turn had ended. Don't retry it; go on without it, or say in your answer what you could not do.";
 export const AUTO_OFF_GITHUB = "Not run: auto mode is off in your settings, and no one can approve a command that changes things in a job started from GitHub.";
 /** The most paths one job's `edited` keeps (past it, `editedCut`: Rewind then reverts the later jobs whole), each at most EDITED_PATH_MAX long. */
 export const EDITED_MAX = 200, EDITED_PATH_MAX = 300;
@@ -3087,6 +3089,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     if (first.hook) { if (first.hook.take) first.hook.take(); hookEnding(pid, first.hook.answer); return first.hook.answer; }
     const a = first.owner;
     if (a && a.choice === "park") parkNow(pid, "permission", siteOfCard(card), shownMode);
+    // (No one could see the card, the chat's turn having ended (server.mjs ask, "unseen"): that call alone is refused and
+    // Coder is told why; not the owner's No, which ends the run. Live test 2026-12-02 b.)
+    if (a && a.choice === "unseen") { emit({ type: "permanswer", pid, choice: "none" }); return { choice: "no", comment: UNSEEN_DENIED, unseen: true }; }
     // ("forever": a site card's Always allow (coder-chrome.mjs siteGate saves Browser(domain:<site>) with addRule). Live test
     // 2026-11-30: it was not on this list, so choosing it was read as no answer and the site was refused. Only that card offers it.)
     const choice = a && (["yes", "always", "claudeDir", "auto", "acceptEdits", "no", "stop"].includes(a.choice) || (a.choice === "forever" && card && card.keep === true)) ? a.choice : "none";
@@ -3163,8 +3168,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   };
   // WHAT AN ANSWER MEANS for the step that asked (Claude Code: No without a note stops the turn; No with a note goes on
   // with it; Stop stops; no answer before the job's time limit ends the job; an answer that never came counts as No).
-  const saidReply = (a) => (a && (a.denied || a.hookDenied) ? a.comment : REJECTED_SAID + a.comment);
-  const saidShown = (a) => (a && a.hookDenied ? "Not run: your PermissionRequest hook said no" + (a.hookWhy ? ": " + a.hookWhy : ".") : a && a.denied ? "Not run: refused without asking you (Settings: refuse instead of asking)." : "Not run: you said no.");
+  const saidReply = (a) => (a && (a.denied || a.hookDenied || a.unseen) ? a.comment : REJECTED_SAID + a.comment);
+  const saidShown = (a) => (a && a.unseen ? "Not run: the chat's turn had ended, so you could not be asked." : a && a.hookDenied ? "Not run: your PermissionRequest hook said no" + (a.hookWhy ? ": " + a.hookWhy : ".") : a && a.denied ? "Not run: refused without asking you (Settings: refuse instead of asking)." : "Not run: you said no.");
   // (What the step carries: refused without asking, or a hook's no, for the page's mark on it.)
   const saidMarks = (a) => (a && a.hookDenied ? { hookDenied: true } : a && a.denied ? { denied: true } : {});
   const answerOutcome = (a) => (a.choice === "stop" ? "stop" : a.choice === "none" ? (now() - started > maxMs ? "time" : "no") : a.choice === "no" ? (a.comment ? "said" : "no") : "go");
@@ -4526,7 +4531,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   {
     const hn = (Array.isArray(helperNotes) ? helperNotes : []).filter((x) => x && typeof x === "object" && typeof x.text === "string").slice(0, 20);
     if (hn.length) {
-      for (const n of hn) { for (const u of Array.isArray(n.usage) ? n.usage : []) usage.push(u); emit({ type: "note", text: (n.kind === "workflow" ? "Background workflow " : "Background agent ") + String(n.id || "") + (n.ok ? " finished." : " failed.") }); }
+      for (const n of hn) { for (const u of Array.isArray(n.usage) ? n.usage : []) usage.push(u); emit({ type: "note", text: (n.kind === "workflow" ? "Background workflow " : "Background agent ") + String(n.id || "") + (/<status>killed<\/status>/.test(String(n.text || "")) ? " was stopped." : n.ok ? " finished." : " failed.") }); }
       const alone = !((typeof text === "string" && text.trim()) || (typeof shell === "string" && shell.trim()));
       convo.push({ role: "user", appNote: true, content: (alone ? BG_EVENT_HEADER + "\n\n" : "") + "(Note from Coder's app, not the owner: " + (hn.length === 1 ? "a background agent finished." : hn.length + " background agents finished.") + "\n" + hn.map((n) => n.text).join("\n\n") + ")" });
     }

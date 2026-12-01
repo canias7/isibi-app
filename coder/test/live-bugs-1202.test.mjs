@@ -77,7 +77,9 @@ test("LB12-7 a workflow's machine row folds into its block's row", () => {
   assert.equal(out[0].bgId, "h3");
   assert.equal(out[0].at, 77);
   // One that ended stays its own row; one the page stopped gives way to the machine's.
-  assert.equal(fn(() => [{ id: "wf:wf-1", wfRun: "wf-1" }], () => [{ id: "h3", helper: "workflow", agentId: "wf-1", ended: "stopped" }], {}).length, 2);
+  // (While the turn runs; once it is over, the machine's ended row is the only one: live-bugs-1202b.)
+  assert.equal(fn(() => [{ id: "wf:wf-1", wfRun: "wf-1" }], () => [{ id: "h3", helper: "workflow", agentId: "wf-1", ended: "stopped" }], { running: true }).length, 2);
+  assert.deepEqual(fn(() => [{ id: "wf:wf-1", wfRun: "wf-1" }], () => [{ id: "h3", helper: "workflow", agentId: "wf-1", ended: "stopped" }], {}).map((b) => b.id), ["h3"]);
   assert.deepEqual(fn(() => [{ id: "wf:wf-1", wfRun: "wf-1" }], () => [{ id: "h3", helper: "workflow", agentId: "wf-1" }], { wfGone: { "wf-1": true } }).map((b) => b.id), ["h3"]);
   assert.equal((page.match(/\[\.\.\.wfRows\(\), \.\.\.bgList\(\)\]/g) || []).length, 0, "the panel and Stop all both use bgLive");
 });

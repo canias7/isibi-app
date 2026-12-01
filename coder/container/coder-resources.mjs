@@ -603,7 +603,10 @@ async function artifactCall(c, h, args, done) {
   // subagents and after a background task result, someone else's message or a compaction". Choosing it saves an Artifact allow
   // rule; as before, it never skips the cases artifacts.md always asks for: capabilities, plan mode's and a scheduled turn's
   // first publish, and public pages (2.1.326: not skipped for pages people outside can see).)
-  const publishExtra = (x) => ({ ...(x || {}), review: true, ...(typeof h.noAlways === "function" && h.noAlways() ? {} : { rules: ["Artifact"] }) });
+  // (A PUBLIC PAGE'S CARD, live test 2026-12-02 b: a change to a public page offered "Always for Artifact", though its
+  // confirmation is never skipped (changelog 2.1.325/2.1.326 above): no "don't ask again" on it.)
+  const publicNow = pub === true || (pub === undefined && wasPublic);
+  const publishExtra = (x) => ({ ...(x || {}), review: true, ...((typeof h.noAlways === "function" && h.noAlways()) || publicNow ? {} : { rules: ["Artifact"] }) });
   // (EDITS IN MANUAL MODE, 2026-12-02; artifacts.md: "In Manual or acceptEdits mode, Claude makes a small change to an artifact's
   // file it can't edit without your approval, such as a project file in Manual mode | Asks before publishing the change. You're
   // asked even if an allow rule covers the Artifact tool". Coder's Manual mode is "default"; a file outside the working folders
@@ -611,7 +614,7 @@ async function artifactCall(c, h, args, done) {
   const editsNeedOk = Array.isArray(args.edits) && args.edits.length > 0 && typeof h.modeNow === "function" && h.modeNow() === "default";
   if (declares || editsNeedOk || pub === true || wasPublic || (!again && firstEach)) {
     // (Each declared capability listed on the card with a one-line meaning, pages round 2: CAPABILITY_MEANINGS.)
-    const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : " as a private page") + (args.force === true ? ", discarding any newer version" : "") + (Array.isArray(args.edits) && args.edits.length ? ". Also makes " + args.edits.length + " edit" + (args.edits.length === 1 ? "" : "s") + " to that file on disk." : ""), "Coder wants to publish a page from this chat.", publishExtra(declares ? { caps: capabilityLines(args.capabilities) } : {}));
+    const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : publicNow ? " on its public link: anyone with the link can open it" : " as a private page") + (args.force === true ? ", discarding any newer version" : "") + (Array.isArray(args.edits) && args.edits.length ? ". Also makes " + args.edits.length + " edit" + (args.edits.length === 1 ? "" : "s") + " to that file on disk." : ""), "Coder wants to publish a page from this chat.", publishExtra(declares ? { caps: capabilityLines(args.capabilities) } : {}));
     if (e !== undefined) return e;
   }
   const seen = key && h.seen ? h.seen.get(key) : undefined;

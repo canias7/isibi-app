@@ -3458,6 +3458,9 @@
     if (!id) return;
     if (btn) { btn.disabled = true; btn.textContent = what.stop ? 'Stopping…' : what.pause ? 'Pausing…' : what.resume ? 'Resuming…' : what.restart ? 'Restarting…' : 'Skipping…'; }
     const r = await call('/projects/' + encodeURIComponent(id) + '/background', { method: 'POST', body: JSON.stringify({ workflow: run, ...what }) });
+    // (A STOP ON A WORKFLOW THAT HAS ENDED, live test 2026-12-02 b: "that workflow is not running" showed as an error and the
+    // row stayed. Its row is cleared instead: it is already over.)
+    if (what.stop && r.data && r.data.ok !== true && /that workflow is not running/.test(String(r.data.error || r.data.why || ''))) { S.wfGone = { ...(S.wfGone || {}), [run]: true }; draw(); return; }
     if (!(r.status === 200 && r.data && r.data.ok)) { S.error = (r.data && r.data.error) || (what.stop ? 'It could not be stopped.' : 'It could not be skipped.'); draw(); }
   }
   function monitorHTML(m) {
@@ -6088,8 +6091,13 @@
   // ONE WORKFLOW, ONE ROW (live test 2026-12-02: a workflow left running after the answer showed twice, "Workflow · name"
   // from the chat's workflow block and 'workflow “name”' from the machine's background list, and counted as 2). The
   // machine's row of a workflow the chat's block shows is folded into the block's row (its start time and its id for Stop).
+  // (AN ENDED WORKFLOW LEAVES THE LIST, live test 2026-12-02 b: the chat's last view of a workflow left running after the
+  // answer said "running", so "Workflow · 2 running" stayed after it ended, and after a reload. Once the turn is over, its
+  // row stays only while the machine's background list still has it running.)
+  const bgOnce = (rows) => { const seen = new Set(); return rows.filter((b) => { const k = b && bgIsHelper(b) && b.agentId ? b.helper + ':' + b.agentId : ''; if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }); };
   function bgLive() {
-    const wf = wfRows().filter((w) => !(S.wfGone && S.wfGone[w.wfRun]));
+    const wfStillLive = (w) => S.running || bgList().some((b) => b && b.helper === 'workflow' && !b.ended && b.agentId === w.wfRun);
+    const wf = wfRows().filter((w) => !(S.wfGone && S.wfGone[w.wfRun]) && wfStillLive(w));
     const rest = bgList().filter((b) => {
       const w = b && b.helper === 'workflow' && !b.ended && b.agentId ? wf.find((x) => x.wfRun === b.agentId) : null;
       if (!w) return true;
@@ -6153,7 +6161,9 @@
     // stands in until the machine is asked.)
     const fin = bgFinishedList();
     const live = bgLive().filter((b) => !fin.some((f) => f.id === b.id)).concat(schedRows());
-    const list = [...live, ...fin];
+    // (One helper, one row: the machine's ended row and the chat's finished one of the same helper counted once, so the link's
+    // "N finished tasks" and the panel's "Finished N" agree. Live test 2026-12-02 b.)
+    const list = bgOnce([...live, ...fin]);
     const running = list.filter((b) => !b.ended), done = list.filter((b) => b.ended);
     // (Nothing running but some finished since the owner's last message: the same blue link, "N finished tasks", opens the
     // panel, as Claude Code keeps finished tasks viewable. It goes at the next message. Live retest 1130c.)
