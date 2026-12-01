@@ -39,5 +39,5 @@ test("CTX4 the owner sees Artifact as Pages: Tools page row, cards and the page 
   const P = await import("../container/coder-perms.mjs");
   assert.match(P.toolChoiceAskWhy("Artifact"), /uses Pages\./);
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(js, /const kind = 'Page';/);
+  assert.match(js, /const kind = PAGE_TYPE_NAMES\[e\.pageType\] \|\| 'Page';/);
 });
