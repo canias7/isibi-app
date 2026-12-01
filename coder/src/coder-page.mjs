@@ -58,6 +58,9 @@ export function pageWrapperHtml() {
     '.pv-tag{font-size:12px;color:var(--soft);border:1px solid var(--line);border-radius:999px;padding:1px 8px}' +
     '.pv-copy{font:inherit;color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:8px;padding:5px 12px;cursor:pointer}' +
     '.pv-copy:hover{border-color:var(--soft)}' +
+    // (Live test 6, 2026-12-01: at 390px the bar cut off Copy link. On a phone the buttons go to a second line, whole.)
+    '.pv-copy{white-space:nowrap;flex:0 0 auto}' +
+    '@media (max-width:560px){.pv-bar{flex-wrap:wrap;row-gap:8px;padding:8px 12px}.pv-t{flex:1 1 55%}.pv-by{display:none}.pv-copy{padding:5px 10px}}' +
     '.pv-frame{flex:1;width:100%;border:0;background:#fff}' +
     '.pv-none{margin:18vh auto 0;max-width:420px;padding:0 16px;text-align:center;color:var(--soft);font-size:16px}' +
     // (Group B, 2026-11-30: the Comments side panel, the Share box, and the page's ask-first prompts.)

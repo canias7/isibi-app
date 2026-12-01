@@ -361,7 +361,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     const link = found.public === true ? await publicAddress(env, uid, id) : "";
     if (op !== "delete" && (await ensureLink(bucket, uid, found))) await putList(bucket, uid, list);
     const pageLink = op === "delete" ? "" : pageLinkUrl(env, found.link);
-    const facts = { ok: true, id, title: found.title, version: Number(found.version) || 1, ...(op === "delete" ? {} : { comments: await openComments(bucket, uid, id) }), ...(found.public === true ? { public: true } : {}), ...(link ? { link } : {}), ...(pageLink ? { pageLink, url: pageLink } : {}), ...(op !== "delete" && (await readShare(bucket, uid, id).catch(() => [])).length ? { sharedWithOthers: true } : {}) };
+    const facts = { ok: true, id, title: found.title, version: Number(found.version) || 1, ...(found.type ? { pageType: found.type } : {}), ...(op === "delete" ? {} : { comments: await openComments(bucket, uid, id) }), ...(found.public === true ? { public: true } : {}), ...(link ? { link } : {}), ...(pageLink ? { pageLink, url: pageLink } : {}), ...(op !== "delete" && (await readShare(bucket, uid, id).catch(() => [])).length ? { sharedWithOthers: true } : {}) };
     // (A chat that read a page watches it: group B.)
     const watched = op === "delete" ? false : await watchPage(bucket, uid, id, me.uid, me.chat);
     if (op === "get") return { ...facts, watched };
@@ -451,7 +451,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   const typedText = typed ? " It is made from the " + typed.type + " type (" + typeUrl(typed.type) + ")" + (typed.designSystem ? ", with the design system " + typed.designSystem : "") + ": change it by publishing its data file (.json) with this url." : "";
   // (Claude Code changelog: publish results "name the tab icon sent".)
   const iconText = typeof body.icon === "string" && words(body.icon, 40) ? " Tab icon: " + words(body.icon, 40) + "." : "";
-  return { ok: true, text: text + iconText + typedText + (fileList.length > 1 ? " Its files (" + fileList.length + "): " + fileList.slice(0, 40).join(", ") + (fileList.length > 40 ? ", …" : "") + "." : "") + (body.pin === true ? " Pinned." : ""), files: fileList.length, ...(p.pinned ? { pinned: true } : {}), id: newId, url: pageLink || newId, path: newId, title, ...(sharedCount ? { sharedWithOthers: true } : {}), version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: watched, watched, comments: await openComments(bucket, uid, newId), public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
+  return { ok: true, text: text + iconText + typedText + (fileList.length > 1 ? " Its files (" + fileList.length + "): " + fileList.slice(0, 40).join(", ") + (fileList.length > 40 ? ", …" : "") + "." : "") + (body.pin === true ? " Pinned." : ""), files: fileList.length, ...(p.pinned ? { pinned: true } : {}), ...(p.type ? { pageType: p.type } : {}), id: newId, url: pageLink || newId, path: newId, title, ...(sharedCount ? { sharedWithOthers: true } : {}), version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: watched, watched, comments: await openComments(bucket, uid, newId), public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
 }
 
 /**
