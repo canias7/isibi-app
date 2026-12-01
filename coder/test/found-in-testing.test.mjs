@@ -1516,7 +1516,7 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   const server = readFileSync(HERE("container/server.mjs"), "utf8");
   // (Since "Go Claude Code way", 2026-11-22, audit M-f-06: a folder's CODER.md, else Claude Code's CLAUDE.md files, else its AGENTS.md.)
   assert.match(server, /const mine = has\("CODER\.md"\) \? \["CODER\.md"\] : CLAUDE_FILES\.filter\(/);
-  assert.match(server, /if \(!mine\.length && !found && has\("AGENTS\.md"\)\) await one\(rel, "AGENTS\.md", true\);/);
+  assert.match(server, /if \(\(mode === "claude-md-or-agents-md" \? !mine\.length && !found : agentsLoad\(mode, true\)\) && has\("AGENTS\.md"\)\) await one\(rel, "AGENTS\.md", true\);/);
   assert.ok(page.includes("a folder with its own <code>CODER.md</code> (or <code>CLAUDE.md</code>, or <code>AGENTS.md</code>)"));
   // Bash's, from the code too (2026-11-13): its time limits, output limits, background limits, the sleep refusal, a monitor's.
   const CK = await import("../container/coder-checks.mjs");

@@ -19,7 +19,7 @@
 // the repository's settings.
 import { applyToolChoices } from "./coder-toolchoices.mjs";
 import http from "node:http";
-import { cleanMemoryFiles, memoryTopicName, MEMORY_FILE_MAX, MEMORY_FILES_MAX, memoryFolderName, memoryNotices } from "./memory-files.mjs";
+import { cleanMemoryFiles, memoryTopicName, MEMORY_FILE_MAX, MEMORY_FILES_MAX, memoryFolderName, memoryNotices, utf8Cut } from "./memory-files.mjs";
 import os from "node:os";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID, randomBytes, randomInt } from "node:crypto";
@@ -3548,7 +3548,8 @@ export async function readMemoryFiles(dir, uid = RUN_UID) {
   return cleanMemoryFiles(out);
 }
 export async function writeMemory(file, text, owner = null) {
-  await writeNew(file, String(text || "").slice(0, MEMORY_MAX), owner);
+  // (25KB in bytes of UTF-8, as the docs measure it: utf8Cut, 2026-12-01.)
+  await writeNew(file, utf8Cut(text || "", MEMORY_MAX), owner);
 }
 /** A new plain file holding `text`: whatever had the name is removed first, and a link there is never followed. */
 async function writeNew(file, text, owner = null) {
@@ -3580,6 +3581,29 @@ export const INSTRUCTION_WARN_CHARS = 40_000;
 export function largeInstructionNotes(notes, sizes = {}) {
   const len = (n) => Number((sizes && sizes[n.name]) ?? String(n.text || "").length);
   return (Array.isArray(notes) ? notes : []).filter((n) => n && len(n) > INSTRUCTION_WARN_CHARS).map((n) => "Large instruction file: " + n.name + " is " + len(n).toLocaleString("en-US") + " characters (over " + INSTRUCTION_WARN_CHARS.toLocaleString("en-US") + "). A file this long takes more of the conversation and may be followed less closely: trim what isn't needed in every chat, or move parts into path-scoped rules.");
+}
+/**
+ * THE PROJECT FILES /memory LISTS BEFORE THEY EXIST (2026-12-01; memory.md: "The list includes user and project CLAUDE.md
+ * entries for files that don't exist yet"; the user one is the account's personal instructions): the project's CLAUDE.md.
+ */
+export const MEMORY_NEW_FILES = Object.freeze(["CLAUDE.md"]);
+/**
+ * Makes `name` (MEMORY_NEW_FILES) empty at the project's top, handed to the folder's owner: `{ ok, made }`, or `{ ok: false,
+ * why }` when the folder fails its check, or the project already has a CLAUDE.md, .claude/CLAUDE.md or anything by that name
+ * (a link included: the file is made new, never through one).
+ */
+export async function newMemoryFile(dir, name, { root = PROJECT_ROOT } = {}) {
+  if (!MEMORY_NEW_FILES.includes(name)) return { ok: false, why: "not a file /memory can create" };
+  const bad = await projectDirProblem(dir, root);
+  if (bad) return { ok: false, why: bad };
+  for (const f of [name, ".claude/" + name]) if (await lstat(join(dir, f)).then(() => true, () => false)) return { ok: false, why: f + " is already in the repository" };
+  let fh;
+  try {
+    fh = await open(join(dir, name), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644);
+    const st = await stat(dir);
+    await fh.chown(st.uid, st.gid).catch(() => {});
+  } catch (e) { return { ok: false, why: e && e.code === "EEXIST" ? name + " is already in the repository" : "could not create " + name }; } finally { if (fh) await fh.close().catch(() => {}); }
+  return { ok: true, made: name };
 }
 /** The chat's line for an instruction file over 4 MiB, which loads none of it. */
 export const tooBigNote = (name) => "Not loaded: " + name + " is over 4 MiB, so none of it loads. Trim it, or split it into path-scoped rules.";
@@ -3998,7 +4022,9 @@ export function importTarget(dir, from, token) {
 export function importTokens(line) {
   const bare = String(line).replace(/(`+)[\s\S]*?\1/g, " ");
   const out = [];
-  for (const m of bare.matchAll(/(?:^|\s)@((?:\.{1,2}\/|\/|~\/)?[A-Za-z0-9_.\-][^\s`]*)/g)) out.push(m[1]);
+  // (A backslash before a space keeps the path going: memory.md, "To import a file whose path contains spaces, put a backslash
+  // before each space … A path wrapped in quotes isn't imported at all, with or without the backslashes". 2026-12-01.)
+  for (const m of bare.matchAll(/(?:^|\s)@((?:\.{1,2}\/|\/|~\/)?[A-Za-z0-9_.\-](?:\\ |[^\s`])*)/g)) out.push(m[1].replace(/\\ /g, " "));
   return out;
 }
 /** How deep imports may go (memory.md: "Imported files can recursively import other files, with a maximum depth of four hops"). */
@@ -4092,7 +4118,23 @@ async function rulesDirOf(list, rel) {
   const at = (r) => (rel ? rel + "/" : "") + r;
   return (await list(at(RULE_DIRS[0]))).length ? at(RULE_DIRS[0]) : at(RULE_DIRS[1]);
 }
-export async function repoInstructions(dir, { excludes = [], extra = false, withhold = null } = {}) {
+/**
+ * THE "PROJECT INSTRUCTIONS" SETTING (2026-12-01; Claude Code's memory docs, "Choose which instruction files load": "set
+ * **Project instructions** to one of these values"; a user setting, "ignores it in project and local settings files"), so here
+ * the account's own setting (coder-routes.mjs, prefs.instructionFiles): `claude-md-or-agents-md` (the default: "Your
+ * `CLAUDE.md` files, or your `AGENTS.md` files when you have no `CLAUDE.md` or `CLAUDE.local.md`"), `claude-md-and-agents-md`
+ * ("each directory's `CLAUDE.md` files first and its `AGENTS.md` after them. Claude Code skips an `AGENTS.md` it has already
+ * loaded") or `claude-md`. (`managed-only` has no place here: Coder has no managed layer.) CODER.md stays Coder's own first
+ * choice, counted as a CLAUDE.md.
+ */
+export const INSTRUCTION_FILE_MODES = Object.freeze(["claude-md-or-agents-md", "claude-md-and-agents-md", "claude-md"]);
+export const instructionMode = (v) => (INSTRUCTION_FILE_MODES.includes(v) ? v : INSTRUCTION_FILE_MODES[0]);
+/** Whether a folder's AGENTS.md loads: `mine`, the folder (or the project's top) has a CODER.md or CLAUDE.md of its own. */
+export const agentsLoad = (mode, mine) => (mode === "claude-md-and-agents-md" ? true : mode === "claude-md" ? false : !mine);
+/** The chat's line when the project's top has no CLAUDE.md and its AGENTS.md loaded (memory.md's own words). */
+export const agentsLoadedNote = (names) => "no CLAUDE.md found; AGENTS.md loaded: " + names.join(", ");
+export async function repoInstructions(dir, { excludes = [], extra = false, withhold = null, mode = INSTRUCTION_FILE_MODES[0] } = {}) {
+  mode = instructionMode(mode);
   const notes = [], later = [];
   let left = NOTES_MAX;
   const { load, withheld, tooBig } = instructionLoader(dir, { excludes, withhold });
@@ -4113,7 +4155,10 @@ export async function repoInstructions(dir, { excludes = [], extra = false, with
   // (No CODER.md: Claude Code's CLAUDE.md, .claude/CLAUDE.md and CLAUDE.local.md, as it reads them. M-f-06.)
   if (!found) for (const f of CLAUDE_FILES) found = now(f, await load(f, topMax, whole)) || found;
   // (An added folder never loads its AGENTS.md: memory.md, "Their `AGENTS.md` doesn't load". M-f-16.)
-  if (!found && !extra) for (const f of AGENTS_FILES) now(f, await load(f, topMax, whole));
+  // (Which of them: the Project instructions setting, agentsLoad; one already loaded through an import or a link is not read
+  // twice, as `load` reads each file once.)
+  const agentsTop = [];
+  if (agentsLoad(mode, found) && !extra) for (const f of AGENTS_FILES) if (now(f, await load(f, topMax, whole))) agentsTop.push(f);
   // .coder/rules/ (else .claude/rules/), every .md file in it and its folders, at any depth.
   const list = (rel) => linkedEntries(dir, rel, (r) => entriesOf(r ? join(dir, r) : dir));
   const top = await ruleFiles(list, await rulesDirOf(list, ""), realFolder(dir));
@@ -4148,7 +4193,7 @@ export async function repoInstructions(dir, { excludes = [], extra = false, with
         const inClaude = list0.some((e) => e.dir && e.name === ".claude") ? await list(rel + "/.claude") : [];
         const mine = has("CODER.md") ? ["CODER.md"] : CLAUDE_FILES.filter((f) => (f.includes("/") ? inClaude.some((e) => e.file && e.name === basename(f)) : has(f)));
         for (const f of mine) await one(rel, f);
-        if (!mine.length && !found && has("AGENTS.md")) await one(rel, "AGENTS.md", true);
+        if ((mode === "claude-md-or-agents-md" ? !mine.length && !found : agentsLoad(mode, true)) && has("AGENTS.md")) await one(rel, "AGENTS.md", true);
       }
       // A SUBFOLDER'S OWN .coder/rules (audit M-f-11; Claude Code's memory.md: "Rules files in a subdirectory's
       // `.claude/rules/`" load on demand, like its CLAUDE.md), else its .claude/rules: each .md file loads once a file under
@@ -4174,7 +4219,7 @@ export async function repoInstructions(dir, { excludes = [], extra = false, with
   };
   // (An added folder: only its own top files, as memory.md lists them.)
   if (!extra) await walk("", 0);
-  return { notes, later, ...(Object.keys(sizes).length ? { sizes } : {}), ...(tooBig.length ? { tooBig } : {}), ...(withheld.length ? { withheld } : {}), ...(found ? { found: true } : {}), ...(rulesCut ? { rulesCut: true } : {}), ...(linkedOut.length ? { linkedOut } : {}) };
+  return { notes, later, ...(agentsTop.length && !found ? { agentsLoaded: agentsTop } : {}), ...(Object.keys(sizes).length ? { sizes } : {}), ...(tooBig.length ? { tooBig } : {}), ...(withheld.length ? { withheld } : {}), ...(found ? { found: true } : {}), ...(rulesCut ? { rulesCut: true } : {}), ...(linkedOut.length ? { linkedOut } : {}) };
 }
 /**
  * A SUBFOLDER'S OWN INSTRUCTIONS, LOOKED UP WHEN A FILE IN IT IS TOUCHED (audit M-f-12, "Go Claude Code way", 2026-11-22;
@@ -4189,7 +4234,8 @@ export async function repoInstructions(dir, { excludes = [], extra = false, with
  * once (`shown`; `known`: the names the start's search already has); read through folders held open (heldText), as the
  * AI's commands may run. Answers the entries for laterNotes ("— <name>:" and the text), in that order.
  */
-export async function folderNotes(dir, path, shown, { tool = "read", found = false, excludes = [], withhold = null, known = null } = {}) {
+export async function folderNotes(dir, path, shown, { tool = "read", found = false, excludes = [], withhold = null, known = null, mode = INSTRUCTION_FILE_MODES[0] } = {}) {
+  mode = instructionMode(mode);
   const rel = projectRel(dir, path);
   if (!rel || !(shown instanceof Set)) return [];
   const parts = rel.split("/");
@@ -4217,7 +4263,7 @@ export async function folderNotes(dir, path, shown, { tool = "read", found = fal
     const inClaude = here.some((e) => e.dir && e.name === ".claude") ? await list(folder + "/.claude") : [];
     const mine = has("CODER.md") ? ["CODER.md"] : CLAUDE_FILES.filter((f) => (f.includes("/") ? inClaude.some((e) => e.file && e.name === basename(f)) : has(f)));
     for (const f of mine) await take(folder + "/" + f);
-    if (!mine.length && !found && tool === "read" && has("AGENTS.md")) await take(folder + "/AGENTS.md");
+    if ((mode === "claude-md-or-agents-md" ? !mine.length && !found : agentsLoad(mode, true)) && tool === "read" && has("AGENTS.md")) await take(folder + "/AGENTS.md");
     if (here.some((e) => e.dir && (e.name === ".coder" || e.name === ".claude"))) {
       const rules = await ruleFiles(list, await rulesDirOf(list, folder));
       for (const r of rules.files) await take(r, folder);
@@ -5790,7 +5836,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (/memory's toggle, the account's autoMemoryEnabled (Settings): a user setting, so the repository's settings and the
     // variables still decide over it, as Claude Code's project settings and CLAUDE_CODE_DISABLE_AUTO_MEMORY do. 2026-12-01.)
     const memOn = gloopy || memoryOn(body.prefs && body.prefs.autoMemoryOff === true ? { CODER_AUTO_MEMORY_ENABLED: "false", ...insVars } : insVars);
-    const ins = mdsOn ? await repoInstructions(dir, { excludes: mdExcludes, withhold: insWithhold }) : { notes: [], later: [], withheld: [], found: false };
+    // (Which of CLAUDE.md and AGENTS.md load: the account's Project instructions setting, instructionMode. 2026-12-01.)
+    const insMode = instructionMode(body.prefs && body.prefs.instructionFiles);
+    const ins = mdsOn ? await repoInstructions(dir, { excludes: mdExcludes, withhold: insWithhold, mode: gloopy ? undefined : insMode }) : { notes: [], later: [], withheld: [], found: false };
+    // (memory.md: "In an interactive session you see a line such as `no CLAUDE.md found; AGENTS.md loaded: …` in the
+    // conversation": at the chat's start, as the session's.)
+    if (!gloopy && ins.agentsLoaded && (!Array.isArray(body.messages) || body.messages.length <= 1)) t.events.push({ at: Date.now(), type: "note", text: agentsLoadedNote(ins.agentsLoaded) });
     // THE OWNER'S PERSONAL INSTRUCTIONS, before the repository's (personalNote; Coder's chat only, and only with the instruction
     // files on: CLAUDE_CODE_DISABLE_CLAUDE_MDS also stops "user" files).
     // (Then the personal rules, before the repository's, and the personal files' @ imports: personalInstructions. 2026-12-01.)
@@ -6980,7 +7031,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         afterFile: async ({ tool, args }) => {
           const rel = projectRel(dir, args && args.path), text = editedText(tool, args);
           // (A subfolder's own instructions the start's search did not reach, looked up now: folderNotes, audit M-f-12.)
-          const found = gloopy || !mdsOn ? [] : await folderNotes(dir, args && args.path, shownNotes, { tool, found: !!ins.found, excludes: mdExcludes, withhold: insWithhold, known: new Set(later.map((x) => x && x.name)) }).catch(() => []);
+          const found = gloopy || !mdsOn ? [] : await folderNotes(dir, args && args.path, shownNotes, { tool, found: !!ins.found, excludes: mdExcludes, withhold: insWithhold, known: new Set(later.map((x) => x && x.name)), mode: insMode }).catch(() => []);
           return [laterNotes(later, dir, args && args.path, shownNotes, tool, found), rel && text !== null ? checkEdit(rel, text, secRules, shownSec, () => saveShownSec(shownSecFile, shownSec)) : ""].filter(Boolean).join("\n\n");
         },
         // THE ANSWER SHOWN ENDS THE WAIT (the owner, 2026-11-18: "do it claude code way"; a one-line answer kept the chat busy
@@ -7683,6 +7734,17 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         } finally { go(); }
       }
       // A READ-ONLY CHAT'S CHANGES AND ITS PATCH FILE (owner item 5): from this machine's own git, the only place they are.
+      // /memory's NEW CLAUDE.md (2026-12-01; memory.md: "The list includes user and project CLAUDE.md entries for files that
+      // don't exist yet … selecting one that doesn't exist yet creates it first"): an empty file at the project's top, made
+      // only when nothing is there under that name (not even a link), while no job runs; the Worker then saves it to the branch.
+      if (url.pathname === "/memfile" && req.method === "POST") {
+        const name = String(body.name || "");
+        if (!MEMORY_NEW_FILES.includes(name)) return send(400, { ok: false, why: "not a file /memory can create" });
+        if (t && t.running) return send(409, { ok: false, why: "busy" });
+        const go = await quietly();
+        if (!go) return send(200, { ok: false, why: NOT_STOPPED });
+        try { return send(200, await newMemoryFile(projectDir(project), name, { root })); } finally { go(); }
+      }
       if (url.pathname === "/diff" && req.method === "POST") {
         const repo = String(body.repo || "");
         if (!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(repo)) return send(400, { ok: false, why: "bad repository" });

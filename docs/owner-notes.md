@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Memory: Project instructions setting, /status, /doctor, /memory creates CLAUDE.md
+
+Following Claude Code's memory docs, commands page and skills page:
+
+- **Project instructions** (Settings): which of a repository's CLAUDE.md and AGENTS.md Coder reads — "CLAUDE.md, or AGENTS.md when there is none" (default), "CLAUDE.md and AGENTS.md" (CLAUDE.md first, an AGENTS.md already imported is not read twice) or "CLAUDE.md only". It is your own setting, like Claude Code's (which ignores it in a repository's settings). Claude Code's fourth value, managed-only, is left out: Coder has no company-managed layer. CODER.md still comes first and counts as a CLAUDE.md.
+- When a repository has no CLAUDE.md and its AGENTS.md loads, the chat starts with the docs' line: "no CLAUDE.md found; AGENTS.md loaded: AGENTS.md".
+- **/memory** now lists the repository's CLAUDE.md when it doesn't exist yet ("Not created yet"); selecting it creates an empty CLAUDE.md in the chat's repository and pushes it to the chat's branch. (The docs list only CLAUDE.md entries that don't exist yet, so CLAUDE.local.md and rules are not offered.)
+- **/status** (typed by you, no AI): model and effort, account, repository and branch, session kind, connectivity, the instruction files loaded (from Coder's last answer) and the long-file warning. Claude Code's version row is left out (the page has no version).
+- **/doctor** (alias /checkup) runs a turn with Grok (free while testing) that checks the instruction files: duplicate CLAUDE.local.md, CLAUDE.md content Grok could work out from the code (it proposes trims), and guidance that could move into skills or nested files. **/doctor prompt-audit [path]** audits them for stale paths and commands and contradictions. Both report first and change nothing until you confirm. The checkup's other areas (installation, extensions, permissions, plan usage) are about Claude Code's own install and plan, so they are left out.
+- MEMORY.md's 25KB limit is now measured in bytes, as the docs say, not characters; and Coder is reminded to shorten MEMORY.md when it nears 200 lines too (not only near 25KB).
+- `@Design\ Docs/file.md` (a backslash before each space) now imports a path with spaces; a quoted path is still not imported, as the docs say.
+- Not built: the warning when several files add up past a combined limit — the docs give no number and the changelog doesn't either, so it waits for your call. /import is skipped: it copies settings from other tools installed on your own computer (Codex, Gemini CLI, Cursor), which a cloud chat doesn't have; a repository's AGENTS.md is already read directly.
+
 ## 2026-12-01: Memory tested live; one small /memory fix
 
 Personal rules and @imports were tried live on gofarther.dev: a rule for every chat made Coder start its answer with MANGO, and a rule that only loads for matching files made it end with KIWI only because the personal instructions imported it. Editing a memory note, the long-file warning and the 200-line index cut also worked live. One bug: after a personal rule was deleted, /memory still listed it under the repository's files with a folder path in front. Those entries are now always left out. Test MR10.

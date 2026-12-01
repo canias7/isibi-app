@@ -9,7 +9,7 @@
 //   project scopes … The command also lets you toggle auto memory on or off and provides an option to open the auto memory
 //   folder. Select any file to open it in your editor"): this route reads and saves the personal file and a repository's
 //   auto memory (its MEMORY.md index and topic files); the toggle is the account's autoMemoryEnabled setting (/settings).
-import { cleanMemoryFiles, memorySlug, memoryTopicName, MEMORY_INDEX, MEMORY_FILE_MAX } from "../container/memory-files.mjs";
+import { cleanMemoryFiles, memorySlug, memoryTopicName, MEMORY_INDEX, MEMORY_FILE_MAX, utf8Cut, utf8Size } from "../container/memory-files.mjs";
 
 // - Personal rules for all repositories (2026-12-01), Claude Code's `~/.claude/rules/` ("Personal rules in `~/.claude/rules/`
 //   apply to every project on your machine"): kept per account as one set of named .md files (the same names and caps as auto
@@ -22,6 +22,7 @@ export const personalKey = (uid) => ["coder", uid, "instructions", "CODER.md"].j
 export const PERSONAL_MAX = 4 * 1024 * 1024;
 /** Where the personal rules are kept: `{ "name.md": text }`, one set per account. */
 export const personalRulesKey = (uid) => ["coder", uid, "instructions", "rules.json"].join("/");
+// (MEMORY.md's 25KB, in bytes of UTF-8 as the docs measure it: utf8Size and utf8Cut. 2026-12-01.)
 const MEMORY_INDEX_MAX = 25000;
 const memKey = (uid, repo) => ["coder", uid, "memory", memorySlug(repo) + ".md"].join("/");
 const memFilesKey = (uid, repo) => memKey(uid, repo).replace(/\.md$/, ".files.json");
@@ -49,7 +50,7 @@ export async function memoryRoute(request, bucket, uid, url) {
   if (request.method === "GET") {
     const repo = url.searchParams.get("repo") || "";
     const out = { ok: true, personal: await readPersonal(bucket, uid), personalRules: await readPersonalRules(bucket, uid) };
-    if (okRepo(repo)) { out.memory = (await getText(bucket, memKey(uid, repo))).slice(0, MEMORY_INDEX_MAX); out.memoryFiles = cleanMemoryFiles(await getJson(bucket, memFilesKey(uid, repo), {})); }
+    if (okRepo(repo)) { out.memory = utf8Cut(await getText(bucket, memKey(uid, repo)), MEMORY_INDEX_MAX); out.memoryFiles = cleanMemoryFiles(await getJson(bucket, memFilesKey(uid, repo), {})); }
     return json(out);
   }
   if (request.method !== "POST") return json({ error: "Memory takes GET or POST" }, 405);
@@ -78,7 +79,7 @@ export async function memoryRoute(request, bucket, uid, url) {
   if (!okRepo(b.repo)) return json({ error: "Which repository's memory?" }, 400);
   if (typeof b.name !== "string" || typeof b.text !== "string") return json({ error: "Send the file's name and text." }, 400);
   if (b.name === MEMORY_INDEX) {
-    if (b.text.length > MEMORY_INDEX_MAX) return json({ error: "MEMORY.md can be up to 25,000 characters." }, 400);
+    if (utf8Size(b.text) > MEMORY_INDEX_MAX) return json({ error: "MEMORY.md can be up to 25,000 bytes (25KB)." }, 400);
     await bucket.put(memKey(uid, b.repo), b.text, { httpMetadata: { contentType: "text/markdown" } });
     return json({ ok: true });
   }

@@ -14,6 +14,22 @@ export const MEMORY_FILES_MAX = 50, MEMORY_FILE_MAX = 40_000, MEMORY_FILES_TOTAL
 export const MEMORY_NAME = /^[A-Za-z0-9_][\w.-]{0,99}\.md$/;
 export const MEMORY_INDEX = "MEMORY.md";
 /**
+ * MEMORY.md's 25KB, IN BYTES (2026-12-01; Claude Code's memory docs: "the first 200 lines or 25KB of `MEMORY.md`, whichever
+ * comes first"): the index is kept and loaded up to MEMORY_INDEX_BYTES bytes of UTF-8, not characters.
+ */
+export const MEMORY_INDEX_BYTES = 25_000;
+/** `text` cut to at most `max` bytes of UTF-8, never inside a character. */
+export function utf8Cut(text, max = MEMORY_INDEX_BYTES) {
+  const s = String(text ?? "");
+  const b = new TextEncoder().encode(s);
+  if (b.length <= max) return s;
+  let end = max;
+  while (end > 0 && (b[end] & 0xc0) === 0x80) end--;
+  return new TextDecoder().decode(b.subarray(0, end));
+}
+/** The length of `text` in bytes of UTF-8. */
+export const utf8Size = (text) => new TextEncoder().encode(String(text ?? "")).length;
+/**
  * ONE MEMORY PER REPOSITORY (Claude Code keeps a project's memory by its project, not by its session; live test, 2026-11-21:
  * the folder was named after the chat while what it held was the repository's). The repository's name as both the Worker's
  * storage key (coder/<uid>/memory/<this>.md, unchanged, so memory saved before still loads) and the machine's memory folder

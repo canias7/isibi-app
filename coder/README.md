@@ -1091,6 +1091,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 
 - `askTimeout`: question auto-continue, Claude Code's askUserQuestionTimeout (`never`, the default, `60s`, `5m` or `10m`): how long an unanswered question card waits, with the window not in front, before it goes on with the picks made.
 - `autoMemoryEnabled`: the auto memory switch on the /memory screen, Claude Code's autoMemoryEnabled user setting (on unless turned off); a repository's own setting and the auto memory variable still decide over it (2026-12-01).
+- `instructionFiles`: the Project instructions setting (Settings): `claude-md-or-agents-md` (default), `claude-md-and-agents-md` or `claude-md`, which of a repository's CLAUDE.md and AGENTS.md load; an account setting only, as the memory docs make it a user setting (2026-12-01).
 Each message takes them to the machine (`machinePrefs`, then `prefsIn` and
 `usePrefs` in `container/server.mjs`), and the Worker keeps a chat's machine awake
 as long as its background limit allows (`watchBackground`'s `maxMs`). Tests: `test/settings.test.mjs`.

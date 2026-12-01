@@ -113,7 +113,7 @@ test("M-f-12 a subfolder's own instructions are looked up when a file there is t
 test("M-f-12 the machine looks them up after each file tool (afterFile awaits folderNotes, with the job's excludes and deny rules)", () => {
   const src = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(src, /afterFile: async \(\{ tool, args \}\) => \{/);
-  assert.match(src, /await folderNotes\(dir, args && args\.path, shownNotes, \{ tool, found: !!ins\.found, excludes: mdExcludes, withhold: insWithhold, known: new Set\(later\.map\(\(x\) => x && x\.name\)\) \}\)/);
+  assert.match(src, /await folderNotes\(dir, args && args\.path, shownNotes, \{ tool, found: !!ins\.found, excludes: mdExcludes, withhold: insWithhold, known: new Set\(later\.map\(\(x\) => x && x\.name\)\), mode: insMode \}\)/);
   assert.match(src, /return \[laterNotes\(later, dir, args && args\.path, shownNotes, tool, found\),/);
 });
 

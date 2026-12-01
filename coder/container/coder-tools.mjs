@@ -1246,6 +1246,10 @@ export function memoryNote(buf) {
   if (size > MEMORY_READ_MAX) return "Error: this write left the memory file at " + size.toLocaleString("en-US") + " bytes, over its " + MEMORY_READ_MAX.toLocaleString("en-US") + "-byte read limit. The write succeeded, but everything past the limit is silently dropped each time the memory is loaded — entries at the end are already invisible in later chats. Rewrite it to under " + Math.floor(MEMORY_READ_MAX * 0.7).toLocaleString("en-US") + " bytes now: " + keep;
   if (lines > MEMORY_LINES_MAX) return "Error: this write left the memory file at " + lines + " lines, over its " + MEMORY_LINES_MAX + "-line read limit. The write succeeded, but everything past the limit is silently dropped each time the memory is loaded — entries at the end are already invisible in later chats. Rewrite it to under " + Math.floor(MEMORY_LINES_MAX * 0.7) + " lines now: " + keep;
   if (size > MEMORY_READ_MAX * 0.8) return "Note: the memory file is near its " + MEMORY_READ_MAX.toLocaleString("en-US") + "-byte read limit (" + size.toLocaleString("en-US") + " bytes). Shorten it: " + keep;
+  // (Near the 200 lines too: memory.md, "Claude Code measures the file against the 200-line and 25KB read limits. If the file
+  // is near a limit, Claude Code reminds Claude to shorten it: keep one line per entry, move detail into topic files, and merge
+  // or drop stale entries." 2026-12-01.)
+  if (lines > MEMORY_LINES_MAX * 0.8) return "Note: the memory file is near its " + MEMORY_LINES_MAX + "-line read limit (" + lines + " lines). Shorten it: keep one line per entry, move detail into topic files, and merge or drop stale entries.";
   return "";
 }
 /**

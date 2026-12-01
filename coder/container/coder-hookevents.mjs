@@ -172,7 +172,7 @@ export function backgroundTasks(jobs, bg) {
 }
 
 /** UserPromptExpansion's input for an owner's command that became a prompt (Claude Code's expansion_type "slash_command"). */
-export const BUILTIN_PROMPT_COMMANDS = Object.freeze(["init", "review", "code-review", "security-review", "team-onboarding", "loop"]);
+export const BUILTIN_PROMPT_COMMANDS = Object.freeze(["init", "review", "code-review", "security-review", "team-onboarding", "loop", "doctor"]);
 export function expansionOf(typed, skill = null) {
   const m = /^\/([A-Za-z0-9][\w-]{0,63}(?::[A-Za-z0-9][\w-]{0,63})?)(?:\s+([\s\S]*))?$/.exec(String(typed || "").trim());
   if (!m) return null;

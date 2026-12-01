@@ -117,7 +117,7 @@ test("MISS-62 /context as Claude Code's: the machine counts what fills the conve
   assert.equal(u.used, u.parts.reduce((n, p) => n + p.tokens, 0));
   assert.equal(u.buffer, 500_000 - L.threshold, "the room auto-compact keeps");
   assert.equal(u.free, 500_000 - u.buffer - u.used);
-  assert.deepEqual(u.memory, [{ name: "Project (CLAUDE.md)", tokens: 500, bytes: 2000 }], "an empty file is not listed");
+  assert.deepEqual(u.memory, [{ name: "Project (CLAUDE.md)", tokens: 500, bytes: 2000, chars: 2000 }], "an empty file is not listed");
   assert.equal(u.connectors[0].name, "mcp__docs__search");
   assert.equal(u.level, "ok");
   // Near the limit: Claude Code's warning.

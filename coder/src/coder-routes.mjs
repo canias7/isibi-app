@@ -40,7 +40,7 @@ import { parseGoalCmd, goalAfter } from "../container/coder-goal.mjs";
 import { loopTurn } from "../container/coder-loop.mjs";
 import { pickModel, CODER_MODELS } from "../container/coder-model.mjs";
 import { recordedSystem } from "../container/coder-compact.mjs";
-import { cleanMemoryFiles, sameMemoryFiles, memorySlug } from "../container/memory-files.mjs";
+import { cleanMemoryFiles, sameMemoryFiles, memorySlug, utf8Cut } from "../container/memory-files.mjs";
 import { memoryRoute, readPersonal, readPersonalRules } from "./coder-memory.mjs";
 /**
  * THE EFFORT SAVED ON AN ACCOUNT, AS IT COUNTS NOW (owner, 2026-11-10: "can you do the effort level on low and make sure
@@ -121,8 +121,14 @@ export function prefsOf(saved) {
     askTimeout: ASK_TIMEOUT_VALUES.includes(s.askTimeout) ? s.askTimeout : "never",
     // (Claude Code's autoMemoryEnabled, which /memory's toggle "saves … to your user settings": on unless turned off. 2026-12-01.)
     autoMemoryEnabled: s.autoMemoryEnabled !== false,
+    // (Claude Code's Project instructions setting, a user setting set in /config: "ignores it in project and local settings
+    // files". Which of CLAUDE.md and AGENTS.md load; container/server.mjs, instructionMode. 2026-12-01.)
+    instructionFiles: INSTRUCTION_FILE_VALUES.includes(s.instructionFiles) ? s.instructionFiles : INSTRUCTION_FILE_VALUES[0],
   };
 }
+/** The Project instructions values (memory docs: the default first; `managed-only` left out, as Coder has no managed layer). */
+export const INSTRUCTION_FILE_VALUES = Object.freeze(["claude-md-or-agents-md", "claude-md-and-agents-md", "claude-md"]);
+export const INSTRUCTION_FILE_SHORT = Object.freeze({ or: INSTRUCTION_FILE_VALUES[0], and: INSTRUCTION_FILE_VALUES[1], only: INSTRUCTION_FILE_VALUES[2] });
 /** Claude Code's askUserQuestionTimeout values ("never", the default, waits for an answer). */
 export const ASK_TIMEOUT_VALUES = Object.freeze(["never", "60s", "5m", "10m"]);
 /** A mode under the owner's Settings: Auto, with Auto mode turned off, is Accept edits. */
@@ -133,7 +139,9 @@ export const CHAT_MODES = Object.freeze(["default", "plan"]);
 export const noAuto = (m) => (m === "plan" ? "plan" : "default");
 /** A change to the settings, checked: `{ prefs }` (only what was sent, with the rest kept) or `{ error }`. */
 export function prefsChange(saved, body) {
-  const now = prefsOf(saved), b = body && typeof body === "object" ? body : {};
+  const now = prefsOf(saved), b0 = body && typeof body === "object" ? body : {};
+  // (The page sends the Project instructions value by its short name: or, and, only.)
+  const b = typeof b0.instructionFiles === "string" && INSTRUCTION_FILE_SHORT[b0.instructionFiles] ? { ...b0, instructionFiles: INSTRUCTION_FILE_SHORT[b0.instructionFiles] } : b0;
   if ("bgHours" in b && !BG_HOURS.includes(Number(b.bgHours))) return { error: "The longest time for a background command is one of " + BG_HOURS.join(", ") + " hours." };
   if ("endDetached" in b && typeof b.endDetached !== "boolean") return { error: "Stop's choice is on or off." };
   if ("diskWarnGib" in b && !DISK_GIB.includes(Number(b.diskWarnGib))) return { error: "The low-disk warning is one of " + DISK_GIB.join(", ") + " GB (0 is off)." };
@@ -148,10 +156,11 @@ export function prefsChange(saved, body) {
   if ("browserDefault" in b && typeof b.browserDefault !== "boolean") return { error: "Using the browser by default is on or off." };
   if ("askTimeout" in b && !ASK_TIMEOUT_VALUES.includes(b.askTimeout)) return { error: "Question auto-continue is one of " + ASK_TIMEOUT_VALUES.join(", ") + "." };
   if ("autoMemoryEnabled" in b && typeof b.autoMemoryEnabled !== "boolean") return { error: "Auto memory is on or off." };
-  return { prefs: { bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, denyInstead: "denyInstead" in b ? b.denyInstead : now.denyInstead, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled }, ...(warnings.length ? { warnings } : {}) };
+  if ("instructionFiles" in b && !INSTRUCTION_FILE_VALUES.includes(b.instructionFiles)) return { error: "Project instructions is one of " + INSTRUCTION_FILE_VALUES.join(", ") + "." };
+  return { prefs: { instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, denyInstead: "denyInstead" in b ? b.denyInstead : now.denyInstead, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled }, ...(warnings.length ? { warnings } : {}) };
 }
 /** What Coder's machine is given of them with each message. */
-export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, ...(p.denyInstead ? { denyInstead: true } : {}), ...(p.autoOff ? { autoOff: true } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}), ...(p.browserDefault ? { browserDefault: true } : {}), ...(p.autoMemoryEnabled ? {} : { autoMemoryOff: true }) }; };
+export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, ...(p.denyInstead ? { denyInstead: true } : {}), ...(p.autoOff ? { autoOff: true } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}), ...(p.browserDefault ? { browserDefault: true } : {}), ...(p.autoMemoryEnabled ? {} : { autoMemoryOff: true }), ...(p.instructionFiles !== INSTRUCTION_FILE_VALUES[0] ? { instructionFiles: p.instructionFiles } : {}) }; };
 /** The owner's auto mode rules as Coder's machine takes them (Claude Code's autoMode block), or null. */
 export const machineAutoMode = (saved) => { const a = autoModeSetting(prefsOf(saved).autoMode); return a.ok && a.value ? a.value : null; };
 /** The owner's hooks as Coder's machine takes them (`{ hooks, disableAllHooks }`), or null. */
@@ -172,7 +181,7 @@ export function usageSummary(list, turn) {
 export function contextKept(c) {
   if (!c || typeof c !== "object" || Array.isArray(c)) return null;
   const n = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.min(Math.round(Number(v)), 100_000_000) : 0);
-  const named = (arr, max) => (Array.isArray(arr) ? arr : []).filter((x) => x && typeof x.name === "string").slice(0, max).map((x) => ({ name: scrub(x.name).slice(0, 200), tokens: n(x.tokens), ...(n(x.bytes) ? { bytes: n(x.bytes) } : {}) }));
+  const named = (arr, max) => (Array.isArray(arr) ? arr : []).filter((x) => x && typeof x.name === "string").slice(0, max).map((x) => ({ name: scrub(x.name).slice(0, 200), tokens: n(x.tokens), ...(n(x.bytes) ? { bytes: n(x.bytes) } : {}), ...(n(x.chars) ? { chars: n(x.chars) } : {}) }));
   const window = n(c.window);
   if (!window) return null;
   return { model: typeof c.model === "string" ? c.model.slice(0, 60) : "", window, used: n(c.used), parts: named(c.parts, 10), free: n(c.free), buffer: n(c.buffer), autoPct: Math.min(100, n(c.autoPct)), memory: named(c.memory, 50), systemSections: named(c.systemSections, 40), systemTools: named(c.systemTools, 120), deferredTools: named(c.deferredTools, 120), deferredTokens: n(c.deferredTokens), connectors: named(c.connectors, 50), level: ["ok", "warn", "compact", "blocked"].includes(c.level) ? c.level : "ok", warning: typeof c.warning === "string" ? c.warning.slice(0, 200) : "", at: Date.now() };
@@ -398,9 +407,27 @@ export const REPORT_WITH_FINDINGS = " When you have checked each finding, call r
 export const REVIEW_COMMENT_TEXT = " Then post the findings that survived as inline comments on the pull request with pr_comments (one call, every finding with its path, line and body; the pull request the owner named, else this chat's). If there is no pull request, say so and post nothing.";
 /** /team-onboarding (Claude Code's: writes ONBOARDING.md for teammates, then shares it with ShareOnboardingGuide). */
 export const ONBOARDING_TEXT = "Write an onboarding guide for a teammate new to this repository, as ONBOARDING.md at its root: what the project is, how to set it up and run it, how to run the tests, the layout of the code and the big picture that takes reading several files to understand, the team's conventions (from CLAUDE.md, README and the rule files) and where to start. If there is already an ONBOARDING.md, improve it instead of starting over. When it is written and saved, call share_onboarding_guide to upload it and give the owner the share link.";
+/**
+ * /doctor [prompt-audit [path]] (alias /checkup), AS THE DOCS HAVE IT (2026-12-01; skills docs, "Check your setup with
+ * `/doctor`": "Claude reports its findings first and asks for confirmation before changing anything"; of its areas only
+ * "`CLAUDE.md` files" applies to a cloud chat: installation, extensions, permissions and usage are the reference app's own
+ * install and plan. The memory docs: the checkup "proposes trims for a checked-in CLAUDE.md: it cuts content Claude can derive
+ * from the codebase, such as directory layouts, dependency lists, and architecture overviews, and keeps pitfalls, rationale,
+ * and conventions that differ from tool defaults"; prompt-audit "looks for problems such as instructions written for older
+ * models, references to files or commands that don't exist, and files that contradict each other … nothing in your files
+ * changes until you ask Claude to apply them", over "your CLAUDE.md, CLAUDE.local.md, and AGENTS.md files, plus the rules,
+ * skills, commands, subagents, and output styles under `.claude/`", or one path). A turn with the model (free while testing).
+ */
+export const DOCTOR_TEXT = "Run a setup checkup of this repository's instruction files (CODER.md, CLAUDE.md, .claude/CLAUDE.md, CLAUDE.local.md, AGENTS.md, and the rules under .coder/rules and .claude/rules) and report what you find, each with a proposed fix: 1. CLAUDE.local.md files that duplicate checked-in ones; 2. checked-in CLAUDE.md content you could derive from the codebase, such as directory layouts, dependency lists and architecture overviews: propose trims that cut it and keep pitfalls, rationale and conventions that differ from tool defaults; 3. the always-loaded guidance that remains, which you may offer to move into skills or nested CLAUDE.md files that load only when their folder is worked on. Report your findings first and do NOT change any files: ask the owner to confirm, and apply only the fixes they confirm.";
+export const PROMPT_AUDIT_TEXT = "Audit this repository's instruction files for outdated or conflicting content: instructions written for older models, references to files or commands that don't exist, and files that contradict each other. Cover CODER.md, CLAUDE.md, CLAUDE.local.md and AGENTS.md files, plus the rules, skills, commands, subagents and output styles under .coder/ and .claude/. Answer with a report of findings, most important first (stale paths, stale commands and contradicting files lead), each with the file and a proposed edit. Do NOT change any files until the owner asks you to apply the edits.";
+export function doctorTurn(more, label) {
+  const a = /^prompt-audit(?:\s+([\s\S]*))?$/i.exec(String(more || "").trim());
+  if (a) { const path = String(a[1] || "").trim().slice(0, 500); return { label, text: PROMPT_AUDIT_TEXT + (path ? "\n\nAudit only this file or folder instead: " + path : "") }; }
+  return { label, text: DOCTOR_TEXT + (more ? "\n\nThe owner added: " + more : "") };
+}
 export function slashTurn(text) {
   const t = String(text || "").trim();
-  const m = /^\/(init|review|code-review|security-review|team-onboarding|loop|proactive)(?:\s+([\s\S]*))?$/i.exec(t);
+  const m = /^\/(init|review|code-review|security-review|team-onboarding|loop|proactive|doctor|checkup)(?:\s+([\s\S]*))?$/i.exec(t);
   if (!m) return null;
   // /loop (Claude Code's bundled skill, 2026-11-29; container/coder-loop.mjs): a fixed interval through cron_create, else self-paced.
   // /proactive: "Alias: `/proactive`" (code.claude.com/docs/en/commands, /loop row).
@@ -409,6 +436,7 @@ export function slashTurn(text) {
   const label = t.slice(0, 300);
   const cmd = m[1].toLowerCase();
   if (cmd === "init") return { label, text: INIT_TEXT + (more ? "\n\nThe owner added: " + more : "") };
+  if (cmd === "doctor" || cmd === "checkup") return doctorTurn(more, label);
   if (cmd === "team-onboarding") return { label, text: ONBOARDING_TEXT + (more ? "\n\nThe owner added: " + more : "") };
   if (cmd === "security-review") return { label, text: REVIEWS.security.text + (more ? "\n\nThe owner added: " + more : "") };
   const comment = /(?:^|\s)--comment(?=\s|$)/.test(more);
@@ -2239,7 +2267,7 @@ export async function handleCoder(request, env, ctx, deps) {
         return { copyOn, setupKey, copyNow, st };
       });
       // A job started from GitHub neither sees nor changes the repository's memory (Claude Code: memory stays on the machine that wrote it).
-      const memoryP = soon(async () => { if (body.fromGithub === true) return ""; const mo = await bucket.get(memoryKey(uid, meta.repo)); return mo ? (await mo.text()).slice(0, MEMORY_MAX) : ""; });
+      const memoryP = soon(async () => { if (body.fromGithub === true) return ""; const mo = await bucket.get(memoryKey(uid, meta.repo)); return mo ? utf8Cut(await mo.text(), MEMORY_MAX) : ""; });
       // (And its topic files, none for a job from GitHub either: audit M-f-17.)
       const memoryFilesP = soon(async () => (body.fromGithub === true ? {} : cleanMemoryFiles(await getJson(bucket, memoryFilesKey(uid, meta.repo), {}))));
       // (The owner's personal instructions for all repositories, Claude Code's ~/.claude/CLAUDE.md: not for a job from GitHub,
@@ -3115,7 +3143,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const capped = capHistoryInfo(s.result.messages, historyMaxFor(meta)), kept = capped.messages;
       const allEvents = [...old, ...fresh], keptEvents = allEvents.slice(-MAX_EVENTS);
       // THE SAVE'S WRITES, TOGETHER; the memory only when it changed (2026-11-16).
-      const memNew = typeof s.result.memory === "string" ? s.result.memory.slice(0, MEMORY_MAX) : null;
+      const memNew = typeof s.result.memory === "string" ? utf8Cut(s.result.memory, MEMORY_MAX) : null;
       // (Its topic files, kept the same way: only when they changed, never from a job started on GitHub. Audit M-f-17.)
       const memFilesNew = s.result.memoryFiles && typeof s.result.memoryFiles === "object" && !Array.isArray(s.result.memoryFiles) ? cleanMemoryFiles(s.result.memoryFiles) : null;
       await Promise.all([
@@ -3340,6 +3368,20 @@ export async function handleCoder(request, env, ctx, deps) {
     const pu = await pushChat(env, bucket, uid, id, meta, post, { mark: markUnpushed });
     if (!pu.ok) return json({ error: "Not pushed: " + pu.why }, 502);
     return json({ ok: true, pushed: pu.pushed, text: pu.text, project: pu.project });
+  }
+  // /memory's NEW CLAUDE.md (2026-12-01; the memory docs: "selecting one that doesn't exist yet creates it first"): the machine
+  // makes it, empty, in the chat's repository, and it is pushed to the chat's branch like the Push button's save. No AI.
+  if (action === "memfile" && request.method === "POST") {
+    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    const name = String(body.name || "");
+    if (name !== "CLAUDE.md") return json({ error: "/memory can create the repository's CLAUDE.md." }, 400);
+    if (meta.status === "running") return json({ error: "Coder is still working. Try again when it is done." }, 409);
+    const made = await post("/memfile", { project: id, name }).then((r) => r.json()).catch(() => ({ ok: false, why: "Coder's machine could not be reached" }));
+    if (!made || !made.ok) return json({ error: "Not created: " + String((made && (made.why || made.error)) || "the machine said no").slice(0, 200) }, 409);
+    if (meta.readOnly) return json({ ok: true, made: name, text: "Created " + name + " in this chat's copy of " + meta.repo + " (read-only: it stays on Coder's machine)." });
+    const pu = await pushChat(env, bucket, uid, id, meta, post, { mark: markUnpushed });
+    if (!pu.ok) return json({ ok: true, made: name, text: "Created " + name + "; not pushed yet: " + pu.why });
+    return json({ ok: true, made: name, text: "Created " + name + " · " + pu.text, project: pu.project });
   }
 
   // WHAT CODER CHANGED (the "See changes" button): its branch against the main

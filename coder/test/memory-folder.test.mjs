@@ -101,7 +101,7 @@ test("MF6 the Worker keeps the topic files per repository beside the index: sent
   assert.match(routes, /memory, memoryFiles, setup, github: body\.fromGithub === true/);
   assert.match(routes, /memFilesNew !== null && !sameMemoryFiles\(memFilesNew, cleanMemoryFiles\(oldMemoryFiles\)\) && meta\.jobFromGithub !== true \? putJson\(bucket, memoryFilesKey\(uid, meta\.repo\), memFilesNew\) : null/);
   // The old single text still loads, unchanged, as the index.
-  assert.match(routes, /const mo = await bucket\.get\(memoryKey\(uid, meta\.repo\)\); return mo \? \(await mo\.text\(\)\)\.slice\(0, MEMORY_MAX\) : "";/);
+  assert.match(routes, /const mo = await bucket\.get\(memoryKey\(uid, meta\.repo\)\); return mo \? utf8Cut\(await mo\.text\(\), MEMORY_MAX\) : "";/);
   const server = readFileSync(HERE("container/server.mjs"), "utf8");
   assert.match(server, /if \(memOn && !gloopy && body\.memoryFiles && typeof body\.memoryFiles === "object"\) await writeMemoryFiles\(memDir, body\.memoryFiles/);
   assert.match(server, /const memoryFiles = gloopy \|\| !memOn \? undefined : await readMemoryFiles\(memDir\);/);

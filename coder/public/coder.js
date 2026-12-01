@@ -1290,6 +1290,8 @@
    * the reference app's own way of it, is said under it.
    */
   const BG_HOURS = [2, 4, 8, 12, 24], DISK_GIB = [0, 1, 2, 5, 10, 20], MEM_GIB = [0, 1, 2, 4, 8];
+  // (The Project instructions values by their short names, as the Worker takes them: or, and, only.)
+  const insShort = (v) => (/-and-/.test(v || '') ? 'and' : !v || /-or-/.test(v) ? 'or' : 'only');
   async function showSettings() {
     const r = await call('/settings');
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
@@ -1334,6 +1336,9 @@
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
         '<label class="cd-set-row"><span><b>Question auto-continue</b><br>An unanswered question card goes on with what you picked after this long away.</span>' +
           '<select id="cdSetAskTo" aria-label="Question auto-continue timeout">' + [['never', 'Never (default)'], ['60s', '60 seconds'], ['5m', '5 minutes'], ['10m', '10 minutes']].map(([v, l]) => opt(v, l, (prefs.askTimeout || 'never') === v)).join('') + '</select></label>' +
+        // PROJECT INSTRUCTIONS (2026-12-01; the memory docs' setting of that name): which of a repository's CLAUDE.md and AGENTS.md load.
+        '<label class="cd-set-row"><span><b>Project instructions</b><br>Which of a repository’s CLAUDE.md and AGENTS.md files Coder reads. CODER.md counts as a CLAUDE.md.</span>' +
+          '<select id="cdSetInsFiles" aria-label="Project instructions">' + [['or', 'CLAUDE.md, or AGENTS.md when there is none (default)'], ['and', 'CLAUDE.md and AGENTS.md'], ['only', 'CLAUDE.md only']].map(([v, l]) => opt(v, l, insShort(prefs.instructionFiles) === v)).join('') + '</select></label>' +
         // ADVANCED, FOLDED (the owner, 2026-11-15, Settings "ewwwww"): hooks are written as code, so they
         // sit closed under Advanced; the rest is plain.
         voiceSetHTML() +
@@ -1360,6 +1365,7 @@
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
       $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
+      $('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
     };
     paint();
     box.querySelector('#cdSetBg').focus();
@@ -1427,13 +1433,17 @@
         return;
       }
       const names = Object.keys(files).sort();
-      box.innerHTML = '<div class="cd-sure-title">Memory</div>' +
+      // (The project CLAUDE.md before it exists, as the docs' /memory lists it: "selecting one that doesn't exist yet creates it
+      // first", here in the chat's repository, saved to the chat's branch. 2026-12-01.)
+      const noProjectMd = !!(p && p.id && repo && p.context && !loaded.some((n) => /(^|\/)(\.claude\/)?CLAUDE\.md$/.test(n)));
+      box.innerHTML ='<div class="cd-sure-title">Memory</div>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdMemAuto"' + (autoOn ? ' checked' : '') + '><span><b>Auto memory: ' + (autoOn ? 'on' : 'off') + '</b><br>Coder saves and reads what it learns about each repository. For all your chats.</span></label>' +
         '<div class="cd-set-head">User memory</div>' +
         row('personal', 'Personal instructions', personal.trim() ? personal.length.toLocaleString('en-US') + ' characters · all your repositories' : 'Not written yet · all your repositories') +
         Object.keys(rules).sort().map((n) => row('rule:' + n, n, 'Personal rule · ' + rulePaths(rules[n]))).join('') +
         row('rule:new', 'New personal rule', 'A rule for all your repositories') +
         '<div class="cd-set-head">Project memory</div>' +
+        (noProjectMd ? row('new:CLAUDE.md', 'CLAUDE.md', 'Not created yet · select to create it in ' + repo + ' on this chat’s branch') : '') +
         (loaded.length ? loaded.map((n) => '<div class="cd-set-row cd-mem-ro"><span><b>' + esc(n) + '</b><br>Loaded · in the repository (read-only here)</span></div>').join('') : '<div class="cd-set-hint">' + esc(repo ? 'No instruction files loaded in this chat yet (they show after Coder\u2019s next answer). CLAUDE.md, CLAUDE.local.md and .claude/rules/ live in the repository.' : 'Open a chat in a repository to see its instruction files.') + '</div>') +
         (repo ? '<div class="cd-set-head">Auto memory folder · ' + esc(repo) + '</div>' + row('MEMORY.md', 'MEMORY.md', 'The index: its first 200 lines load at the start') + names.map((n) => row(n, n, (files[n] || '').length.toLocaleString('en-US') + ' characters')).join('') + row('new', 'New memory file', 'A topic file in this folder') : '') +
         foot;
@@ -1442,7 +1452,17 @@
         const x = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { autoMemoryEnabled: want } }) });
         said(x, 'Saved. New messages use it.'); if (x.status === 200) autoOn = want; paint();
       };
-      for (const b of box.querySelectorAll('[data-mem]')) b.onclick = () => { open = b.getAttribute('data-mem'); msg = err = ''; paint(); };
+      for (const b of box.querySelectorAll('[data-mem]')) b.onclick = async () => {
+        const id = b.getAttribute('data-mem');
+        if (id.startsWith('new:')) {
+          b.disabled = true;
+          const x = await call('/projects/' + encodeURIComponent(p.id) + '/memfile', { method: 'POST', body: JSON.stringify({ name: id.slice(4) }) });
+          said(x, (x.data && x.data.text) || 'Created.');
+          if (x.status === 200) { loaded.unshift(id.slice(4)); if (x.data.project && S.project && S.project.id === p.id) S.project = { ...S.project, ...x.data.project }; }
+          return paint();
+        }
+        open = id; msg = err = ''; paint();
+      };
     };
     paint();
   }
@@ -2874,6 +2894,9 @@
     // file locations across user and project scopes … The command also lets you toggle auto memory on or off"): a screen
     // over the chat, typed by the owner only. No AI call.
     if (!GLOOPY && /^\/memory$/i.test(text)) { boxEmpty(); showMemory(); return; }
+    // /status (2026-12-01): model, account, repository, session kind, and the instruction files with their size warnings, as
+    // a line in the chat; typed by the owner only. No AI call.
+    if (!GLOOPY && /^\/status$/i.test(text)) { boxEmpty(); statusCmd(); return; }
     // /scheduled (2026-11-23): this chat's scheduled prompts (cron_create, schedule_wakeup) and the owner's cloud scheduled
     // tasks (remote_trigger), to see and cancel; a task's web address token is made here. No AI call.
     if (!GLOOPY && /^\/scheduled$/i.test(text)) { boxEmpty(); scheduledCmd(); return; }
@@ -5726,7 +5749,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)']];
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
   function skillsSlash() {
@@ -5741,7 +5764,7 @@
     return [...SLASH, ...skillsSlash()].filter(([c, , other]) => hit(c.slice(1)) || (other || []).some(hit));
   }
   // The commands Coder knows by name: its / list and their other names, the repository's skills, and those its server reads.
-  const SLASH_MORE = ['/compact', '/init', '/review', '/code-review', '/security-review', '/team-onboarding', '/loop', '/proactive', '/rename', '/autofix-pr', '/signins', '/signout', '/pause', '/resume', '/schedules'];
+  const SLASH_MORE = ['/compact', '/init', '/doctor', '/checkup', '/review', '/code-review', '/security-review', '/team-onboarding', '/loop', '/proactive', '/rename', '/autofix-pr', '/signins', '/signout', '/pause', '/resume', '/schedules'];
   function unknownSlash(text) {
     const m = /^\/([A-Za-z][\w:-]*)(?:\s|$)/.exec(String(text || ''));
     if (!m) return null;
@@ -5982,6 +6005,28 @@
     S.events.push({ type: 'note', text: contextText(c), ctxUsage: c, at: Date.now(), local: true });
     draw(true);
   }
+  // /status (2026-12-01; the commands reference: "showing version, model, account, and connectivity. A `Session kind` row reads
+  // … `interactive` in any other session"; the memory docs: "If one of your instruction files is over the recommended length,
+  // you see a warning at startup and when you run `/status`"). What applies to a web chat: model, account, the chat's
+  // repository and branch, the session kind, and the instruction files loaded as of Coder's last answer with the long-file
+  // warning (40,000 characters, the machine's INSTRUCTION_WARN_CHARS). No version (the page has none to show). No AI call.
+  const STATUS_WARN_CHARS = 40000;
+  function statusText() {
+    const p = S.project, pick = S.pick || {};
+    const m = MODELS.find((x) => x.id === pick.model) || MODELS[0] || {};
+    const mail = window.Auth && window.Auth.email ? window.Auth.email() : '';
+    const lines = ['Status', 'Model: ' + (m.name || 'Default') + (pick.effort ? ' · ' + pick.effort + ' effort' : '')];
+    if (mail) lines.push('Account: ' + mail);
+    if (p && p.repo) lines.push('Repository: ' + p.repo + (p.branch ? ' · branch ' + p.branch : ''));
+    lines.push('Session kind: interactive');
+    lines.push('Connectivity: ' + (navigator.onLine === false ? 'offline' : 'online'));
+    const mem = (p && p.context && Array.isArray(p.context.memory)) ? p.context.memory : [];
+    if (mem.length) { lines.push('', 'Memory files'); for (const x of mem) lines.push('└ ' + x.name + (Number(x.chars) ? ': ' + Number(x.chars).toLocaleString('en-US') + ' characters' : '')); }
+    else lines.push('', 'Memory files: none loaded yet (they show after Coder’s next answer)');
+    for (const x of mem) if (Number(x.chars) > STATUS_WARN_CHARS) lines.push('', 'Large instruction file: ' + x.name + ' is ' + Number(x.chars).toLocaleString('en-US') + ' characters (over ' + STATUS_WARN_CHARS.toLocaleString('en-US') + '). A file this long takes more of the conversation and may be followed less closely: trim what isn’t needed in every chat, or move parts into path-scoped rules.');
+    return lines.join('\n');
+  }
+  function statusCmd() { note(statusText()); }
   // /goal: the condition is at most 4,000 characters, as the reference app's.
   const GOAL_MAX = 4000, GOAL_CLEAR = ['clear', 'stop', 'off', 'reset', 'none', 'cancel'];
   const goalAge = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm'; };

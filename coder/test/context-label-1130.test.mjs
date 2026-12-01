@@ -15,7 +15,7 @@ test("CTX2 Memory files and MCP tools open to their items; the machine sends eac
   assert.match(js, /data-ctx-part/);
   const { contextUsage } = await import("../container/coder-compact.mjs");
   const u = contextUsage({ memory: [{ name: "/data/work/x/CLAUDE.md", text: "a".repeat(1536) }], window: 100000 });
-  assert.deepEqual(u.memory[0], { name: "/data/work/x/CLAUDE.md", tokens: Math.ceil(1536 / 4), bytes: 1536 });
+  assert.deepEqual(u.memory[0], { name: "/data/work/x/CLAUDE.md", tokens: Math.ceil(1536 / 4), bytes: 1536, chars: 1536 });
   const { contextKept } = await import("../src/coder-routes.mjs");
   assert.equal(contextKept({ ...u }).memory[0].bytes, 1536);
 });

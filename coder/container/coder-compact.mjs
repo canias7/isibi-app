@@ -553,7 +553,7 @@ export function contextUsage({ deferred = [], system = "", tools = [], connector
   }
   const sysSections = sysParts.map((x) => ({ name: x.name.slice(0, 80), tokens: est(x.text) }));
   const defList = (Array.isArray(deferred) ? deferred : []).map((t) => ({ name: toolName(t), tokens: est(JSON.stringify(t)) })).filter((t) => t.name);
-  const mem = (Array.isArray(memory) ? memory : []).filter((m) => m && m.text).map((m) => ({ name: String(m.name).slice(0, 200), tokens: est(m.text), bytes: Buffer.byteLength(String(m.text)) }));
+  const mem = (Array.isArray(memory) ? memory : []).filter((m) => m && m.text).map((m) => ({ name: String(m.name).slice(0, 200), tokens: est(m.text), bytes: Buffer.byteLength(String(m.text)), chars: String(m.text).length }));
   const memAll = mem.reduce((n, m) => n + m.tokens, 0);
   const skills = list.filter((m) => m && typeof m.skillsList === "string").reduce((n, m) => n + messageTokens(m), 0);
   // (Messages: the conversation's own estimate less what loaded in it as memory and skills; or, when the last answer's real
