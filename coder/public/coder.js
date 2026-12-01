@@ -636,13 +636,19 @@
         verDiff = { a, b: bb, lines: lineDiff(ha, hb) }; paint();
       }); }
       body.querySelectorAll('[data-pg-restore]').forEach((b) => b.addEventListener('click', async () => {
-        const p = pages.find((x) => x.id === openVers), n = Number(b.dataset.pgRestore);
+        const p = all.find((x) => x.id === openVers), n = Number(b.dataset.pgRestore);
         if (!p || !(await askSure('Restore version ' + n + ' of “' + p.title + '”?', 'It is published again as the newest version. The versions after it are kept.', 'Restore'))) return;
         const r = await call('/pages', { method: 'POST', body: JSON.stringify({ restore: p.id, version: n }) });
         if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'That version could not be restored.');
+        // (Live test 6, 2026-12-01: the new version shows everywhere at once: Versions (marked Current), the card's Updated
+        // time, and an open share box's version picker. A row keeps its "Replies paused" mark.)
         const v = await call('/pages', { method: 'POST', body: JSON.stringify({ versions: p.id }) });
         if (v.status === 200 && v.data) vers = v.data;
-        { all = sortPages(r.data.pages || []); paint(); }
+        verView = null; verDiff = null;
+        const paused = new Set(all.filter((x) => x.repliesPaused).map((x) => x.id));
+        all = sortPages((r.data.pages || []).map((x) => (paused.has(x.id) ? { ...x, repliesPaused: true } : x)));
+        if (window.GFShare && window.GFShare.refresh) window.GFShare.refresh();
+        paint();
       }));
       body.querySelectorAll('[data-pg-copy]').forEach((b) => b.addEventListener('click', () => copyPageLink(b, b.dataset.pgCopy)));
       body.querySelectorAll('[data-pg-del]').forEach((b) => b.addEventListener('click', async () => {

@@ -238,6 +238,14 @@ export async function rawList(bucket, uid) {
   if (!o) return [];
   try { const l = JSON.parse(await o.text()); return (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string"); } catch { return []; }
 }
+/** One page's row saved into a fresh read of the list (a restore: nothing written meanwhile is lost, live test 6). */
+export async function saveOnePage(bucket, uid, p) {
+  const cur = await rawList(bucket, uid);
+  const i = cur.findIndex((x) => x.id === p.id);
+  if (i < 0) return;
+  cur[i] = { ...cur[i], ...p };
+  await putList(bucket, uid, cur);
+}
 export const putList = (bucket, uid, list) => bucket.put(pageListKey(uid, ARTIFACTS_NS), JSON.stringify(list), { httpMetadata: { contentType: "application/json" } });
 /** One artifact as a list row (Claude Code's title, url, updatedAt; Coder's id, version, icon, description, public). */
 // (kind, 2026-12-01; Claude Code's changelog: "Improved Claude's list of your artifacts: it now marks web pages, so Claude is
@@ -529,7 +537,8 @@ export async function artifactPages(request, env, bucket, uid) {
   // (Versions and Restore on the Pages page, pin and unpin: 2026-11-30.)
   for (const [k, op] of [["versions", "versions"], ["restore", "restore"], ["pin", "pin"], ["unpin", "unpin"]]) {
     if (typeof body[k] !== "string") continue;
-    const r = await artifactFilesOp(env, bucket, uid, { op, id: body[k], version: body.version }, { list: all, save: () => putList(bucket, uid, all) });
+    const r = await artifactFilesOp(env, bucket, uid, { op, id: body[k], version: body.version }, { list: all, save: () => putList(bucket, uid, all), saveOne: (p) => saveOnePage(bucket, uid, p),
+      restored: (p, n, now) => noticeWatchers(bucket, uid, p.id, "The page “" + p.title + "” (" + (pageLinkUrl(env, p.link) || p.id) + ") has a new version, " + p.version + ": the owner restored version " + n + " from the Pages page. Read it before publishing it again.", null, now) });
     if (!r || r.error) return json({ error: String((r && r.error) || "That could not be done.").replace(/^error: /, "") }, 400);
     return json(op === "versions" ? r : { ...r, pages: await pagesWithLinks(env, bucket, uid) });
   }

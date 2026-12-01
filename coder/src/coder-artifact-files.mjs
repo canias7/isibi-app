@@ -312,7 +312,12 @@ export async function artifactFilesOp(env, bucket, uid, body, ctx) {
     p.versions = [...(Array.isArray(p.versions) ? p.versions : []), { version: p.version, at: new Date(now).toISOString(), size: page.length, label }].slice(-50);
     await putJson(bucket, manifestKey(uid, id, p.version), { files: m.files, at: new Date(now).toISOString(), label });
     await bucket.put(pageFileKey(uid, id, "artifacts"), new TextDecoder().decode(page), { httpMetadata: { contentType: "text/html; charset=utf-8" } });
-    await ctx.save();
+    // (Live test 6, 2026-12-01: a restore's page went out but the list kept the old newest version, so Versions still marked
+    // it Current, with no new version, and the card's Updated time stayed. The list is now saved by merging this one page into
+    // a fresh read of it (ctx.saveOne), so a write made meanwhile can't put the old row back; watchers hear of the new version,
+    // as on a publish.)
+    if (typeof ctx.saveOne === "function") await ctx.saveOne(p); else await ctx.save();
+    if (typeof ctx.restored === "function") await ctx.restored(p, n, now);
     return { ok: true, id, version: p.version, text: "Restored version " + n + " of “" + p.title + "” as its newest version (" + p.version + ")." };
   }
   return null;

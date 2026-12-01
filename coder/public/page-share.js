@@ -94,8 +94,14 @@
     }
     function change(body) { api('page-share/' + link, { method: 'POST', body: JSON.stringify(body) }).then(load, function () { error = 'Coder could not be reached.'; paint(); }); }
     paint();
-    api('page-share/' + link).then(load, function () { error = 'Coder could not be reached.'; paint(); });
-    return { close: close };
+    function reload() { if (wrap.isConnected) api('page-share/' + link).then(load, function () {}); }
+    reload();
+    // (Live test 6, 2026-12-01: after a Restore the open box reads the page again, so its version picker shows the new one.)
+    current = { link: link, reload: reload };
+    return { close: close, reload: reload };
   }
-  window.GFShare = { open: open };
+  var current = null;
+  /** Reads the open share box's page again (after a new version); `link` limits it to that page's box. */
+  function refresh(link) { if (current && (!link || current.link === link)) current.reload(); }
+  window.GFShare = { open: open, refresh: refresh };
 })();
