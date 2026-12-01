@@ -250,7 +250,7 @@
     info = d;
     document.title = (d.title || 'Page') + ' · Go Farther';
     titleEl.textContent = d.title || 'Page';
-    tag.textContent = d.public ? 'Public' : d.role && d.role !== 'owner' ? 'Shared with you' : 'Private';
+    tag.textContent = d.public ? 'Public' : d.role && d.role !== 'owner' ? 'Shared with you' : d.shared ? 'Shared' : 'Private';
     tag.title = d.public ? 'Anyone with the link can open it' : d.role && d.role !== 'owner' ? 'Shared with you as ' + d.role : 'Only you and the people you share it with can open it';
     tag.hidden = false;
     // (Who published it, or the label for a viewer who isn't signed in: src/coder-artifacts.mjs pageLinkInfo.)
@@ -282,7 +282,7 @@
       copyText(info.link || location.href).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = 'Could not copy'; });
       setTimeout(function () { copy.textContent = 'Copy link'; }, 1800);
     });
-    shareBtn.addEventListener('click', function () { window.GFShare.open({ link: link, api: api, into: document.body, onChange: function (s) { if (!!s.public !== !!info.public) { info.public = s.public; tag.textContent = s.public ? 'Public' : 'Private'; } } }); });
+    shareBtn.addEventListener('click', function () { window.GFShare.open({ link: link, api: api, into: document.body, onChange: function (s) { if (!!s.public !== !!info.public) { info.public = s.public; } info.shared = Array.isArray(s.people) ? s.people.length > 0 : info.shared; tag.textContent = info.public ? 'Public' : info.role && info.role !== 'owner' ? 'Shared with you' : info.shared ? 'Shared' : 'Private'; } }); });
     commentsBtn.addEventListener('click', function () { if (side.hidden) openSide(false); else side.hidden = true; });
     await load();
   }

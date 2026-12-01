@@ -3975,10 +3975,15 @@
     // A HELPER'S LINE (2026-11-30, the owner: "can we do it like the background tasks?"): one plain line where its agent call
     // was, its steps kept off the chat (they are in its transcript).
     const hlines = helperLines(S.events);
+    // (A PAGE STEP AFTER ITS CARD, two-account test 2026-12-02: a read or publish of a page that asked first showed its step
+    // above its card; drawn like other steps now: the card, then the step.)
+    const cardAfter = {}, heldStep = {};
+    S.events.forEach((x, k) => { if (x.type === 'permission' && x.tool === 'artifact' && x.id && cardAfter[x.id] === undefined) cardAfter[x.id] = k; });
     S.events.forEach((e, i) => {
       if (i < from) return;
       if (e.type === 'bash') {
         if (e.id && lastStep[e.id] !== i) return;
+        if (e.id && cardAfter[e.id] > i && !heldStep[e.id]) { heldStep[e.id] = [e, i]; return; }
         if (!GLOOPY && e.parent && hlines[e.parent]) return;
         if (!GLOOPY && hlines[e.id]) { flush(); out.push(helperLineHTML(hlines[e.id])); return; }
         // THE SETUP SCRIPT IS NOT A STEP IN THE CHAT (owner, 2026-11-16, like Claude Code): the start-up line says it ran; it
@@ -4002,7 +4007,7 @@
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user') out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '" title="Download">' + ICON.doc + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(sizeWords(Number(f.size) || 0)) + '</small></button>').join('') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
-      else if (e.type === 'permission') out.push(permFrom(e, permHTML(e)));
+      else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs) { group.push(hs); flush(); } }
       else if (e.type === 'github') out.push('<div class="cd-gh">' + ICON.gh + '<span>' + prose(e.text).replace(/^<p>|<\/p>$/g, '') + '</span></div>');
       else if (e.type === 'error') out.push('<div class="cd-err">' + esc(noColor(e.text)) + '</div>');
       // (Claude Code's plugin and skill cards, and its role picker: coder-plugins.js, 2026-11-23.)
@@ -4296,7 +4301,7 @@
         // (Coder's artifacts too, 2026-11-23: "Artifact", "· Public" and its public link when it has one.)
         const kind = 'Page';
         const later = S.events.slice(i + 1).some((x) => x.type === 'page' && x.id === e.id);
-        const sub = later ? 'Updated below' : (Number(e.version) > 1 ? 'Updated' + (e.note ? ': ' + e.note : '') : kind) + (e.public ? ' · Public' : e.artifact ? ' · Private' : '');
+        const sub = later ? 'Updated below' : (Number(e.version) > 1 ? 'Updated' + (e.note ? ': ' + e.note : '') : kind) + (e.public ? ' · Public' : e.shared ? ' · Shared' : e.artifact ? ' · Private' : '');
         // (Each page's own link, 2026-11-30: a Coder page opens in a new tab, full screen, and Copy link copies its link. A card
         // from before then has no link with it: its buttons ask for it first.)
         const own = e.artifact ? (pageLinkOk(e.pageLink) ? e.pageLink : '') : '';

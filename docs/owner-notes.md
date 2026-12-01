@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Fixes from the two-account test of Pages
+
+- After publishing, Coder is now told the page's real link (gofarther.dev/page/...) in plain words, and told that the short id is not a web address, so it can't hand you a link that goes nowhere.
+- When Coder reads someone else's public page, it now sees the page's link and is told it's "a public page by <owner>, not shared with you", so it no longer says the page was shared with you.
+- A page you've shared with someone now says "Shared" on its card in the chat and in the bar on the page, the same as the Pages list (Private / Shared / Public).
+- In a finished chat, a page step that asked you first now shows under its approval card, like other steps.
+
 ## 2026-12-01: Fixes from the live test of Pages
 
 - A page's database now saves from the page itself. Its calls were being turned away before they reached the database; now the database answers them itself. The rest of Coder still only answers gofarther.dev.

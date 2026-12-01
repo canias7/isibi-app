@@ -161,6 +161,8 @@ export async function pageLinkInfo(env, bucket, link, who, now = Date.now()) {
   // the page's live capabilities goes with it.)
   const user = await who();
   const role = user ? await roleOf(bucket, f.uid, f.page.id, user.id) : "";
+  // (The owner's bar says Shared when the page is shared with someone, as the Pages list does: two-account test 2026-12-02.)
+  if (role === "owner") facts.shared = (await readShare(bucket, f.uid, f.page.id).catch(() => [])).length > 0;
   const caps = f.page.capabilities && typeof f.page.capabilities === "object" ? f.page.capabilities : {};
   const live = { role, ...(f.ns === "gloopy" ? { gloopy: true } : {}), viewer: user ? { signedIn: true, name: nameOf(user.email), initial: nameOf(user.email).slice(0, 1).toUpperCase(), ...(caps.mcp ? { key: await viewerKey(user.id, f.page.id) } : {}) } : { signedIn: false, name: "Guest", initial: "?" }, caps: servedCaps(caps), device: deviceFeatures(caps), deviceKinds: (caps.device && caps.device.use) || [], version: Number(f.page.version) || 1, ...(caps.mcp ? { mcp: caps.mcp.servers.map((x) => ({ server: x.server, tools: x.tools })) } : {}) };
   // (The shared version: the owner and editors get a pass for the newest; everyone else gets the version shared.)
@@ -351,7 +353,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     const link = found.public === true ? await publicAddress(env, uid, id) : "";
     if (op !== "delete" && (await ensureLink(bucket, uid, found))) await putList(bucket, uid, list);
     const pageLink = op === "delete" ? "" : pageLinkUrl(env, found.link);
-    const facts = { ok: true, id, title: found.title, version: Number(found.version) || 1, ...(op === "delete" ? {} : { comments: await openComments(bucket, uid, id) }), ...(found.public === true ? { public: true } : {}), ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
+    const facts = { ok: true, id, title: found.title, version: Number(found.version) || 1, ...(op === "delete" ? {} : { comments: await openComments(bucket, uid, id) }), ...(found.public === true ? { public: true } : {}), ...(link ? { link } : {}), ...(pageLink ? { pageLink, url: pageLink } : {}), ...(op !== "delete" && (await readShare(bucket, uid, id).catch(() => [])).length ? { sharedWithOthers: true } : {}) };
     // (A chat that read a page watches it: group B.)
     const watched = op === "delete" ? false : await watchPage(bucket, uid, id, me.uid, me.chat);
     if (op === "get") return { ...facts, watched };
@@ -435,12 +437,13 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (found) await noticeWatchers(bucket, uid, newId, "The page “" + title + "” (" + (pageLinkUrl(env, p.link) || newId) + ") has a new version, " + p.version + ", published from " + (body.fromPage ? "the page itself" : "another chat") + ". Read it before publishing it again.", me, now);
   const link = p.public ? await publicAddress(env, uid, newId) : "";
   const pageLink = pageLinkUrl(env, p.link);
-  const text = (found ? "Updated" : "Published") + " the artifact “" + title + "” (url " + newId + ", version " + p.version + (label ? ", “" + label + "”" : "") + "). It is private to the owner, who opens it from its card in the chat." + (link ? " Public link (anyone with it can open the page): " + link : p.public ? " It is marked public, but its link could not be made: Coder's key is not set." : "");
+  const sharedCount = (await readShare(bucket, uid, newId).catch(() => [])).length;
+  const text = (found ? "Updated" : "Published") + " the artifact “" + title + "” (url " + newId + ", version " + p.version + (label ? ", “" + label + "”" : "") + "; that url is its id for this tool, not a web address). It is private to the owner, who opens it from its card in the chat." + (pageLink ? " Its link (give the owner exactly this; no other address opens it): " + pageLink + "." : "") + (link ? " Public link (anyone with it can open the page): " + link : p.public ? " It is marked public, but its link could not be made: Coder's key is not set." : "");
   const fileList = Object.keys(made.manifest.files);
   const typedText = typed ? " It is made from the " + typed.type + " type (" + typeUrl(typed.type) + ")" + (typed.designSystem ? ", with the design system " + typed.designSystem : "") + ": change it by publishing its data file (.json) with this url." : "";
   // (Claude Code changelog: publish results "name the tab icon sent".)
   const iconText = typeof body.icon === "string" && words(body.icon, 40) ? " Tab icon: " + words(body.icon, 40) + "." : "";
-  return { ok: true, text: text + iconText + typedText + (fileList.length > 1 ? " Its files (" + fileList.length + "): " + fileList.slice(0, 40).join(", ") + (fileList.length > 40 ? ", …" : "") + "." : "") + (body.pin === true ? " Pinned." : ""), files: fileList.length, ...(p.pinned ? { pinned: true } : {}), id: newId, url: newId, path: newId, title, version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: watched, watched, comments: await openComments(bucket, uid, newId), public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
+  return { ok: true, text: text + iconText + typedText + (fileList.length > 1 ? " Its files (" + fileList.length + "): " + fileList.slice(0, 40).join(", ") + (fileList.length > 40 ? ", …" : "") + "." : "") + (body.pin === true ? " Pinned." : ""), files: fileList.length, ...(p.pinned ? { pinned: true } : {}), id: newId, url: pageLink || newId, path: newId, title, ...(sharedCount ? { sharedWithOthers: true } : {}), version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: watched, watched, comments: await openComments(bucket, uid, newId), public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
 }
 
 /**
