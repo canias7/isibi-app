@@ -3392,6 +3392,27 @@ export async function handleCoder(request, env, ctx, deps) {
   // makes it, empty, in the chat's repository, and it is pushed to the chat's branch like the Push button's save. No AI.
   if (action === "memfile" && request.method === "POST") {
     let body = {}; try { body = await request.json(); } catch { body = {}; }
+    // EDIT, DELETE AND LIST OF THE REPOSITORY'S INSTRUCTION FILES (owner, 2026-12-01): CLAUDE.md, .claude/CLAUDE.md and
+    // .claude/rules/<name>.md, changed by the chat's machine (repoMemoryFile: never through a link, only those paths) and
+    // saved to the chat's branch the same way a new one is. The next job reads them from that same checkout.
+    if (body.op === "list") {
+      const l = await post("/memfile", { project: id, op: "list" }).then((r) => r.json()).catch(() => null);
+      if (!l || !l.ok) return json({ ok: false, error: "Open a chat on this repository to edit these." }, 409);
+      return json({ ok: true, files: l.files || {} });
+    }
+    if (body.op === "write" || body.op === "delete") {
+      const name = String(body.name || "");
+      if (!(name === "CLAUDE.md" || name === ".claude/CLAUDE.md" || /^\.claude\/rules\/[a-z0-9][a-z0-9._-]{0,59}\.md$/.test(name)) || name.includes("..")) return json({ error: "/memory can change the repository's CLAUDE.md, .claude/CLAUDE.md or a rules file." }, 400);
+      if (body.op === "write" && typeof body.text !== "string") return json({ error: "Send the file's text." }, 400);
+      if (meta.status === "running") return json({ error: "Coder is still working. Try again when it is done." }, 409);
+      const r = await post("/memfile", { project: id, op: body.op, name, ...(body.op === "write" ? { text: body.text } : {}) }).then((x) => x.json()).catch(() => ({ ok: false, why: "Coder's machine could not be reached" }));
+      const verb = body.op === "write" ? "Saved" : "Deleted";
+      if (!r || !r.ok) return json({ error: "Not " + verb.toLowerCase() + ": " + String((r && (r.why || r.error)) || "the machine said no").slice(0, 200) }, 409);
+      if (meta.readOnly) return json({ ok: true, name, text: verb + " " + name + " in this chat's copy of " + meta.repo + " (read-only: it stays on Coder's machine)." });
+      const pu = await pushChat(env, bucket, uid, id, meta, post, { mark: markUnpushed });
+      if (!pu.ok) return json({ ok: true, name, text: verb + " " + name + " on Coder's machine; not pushed yet: " + pu.why });
+      return json({ ok: true, name, text: (body.op === "write" ? "Saved to the chat's branch" : "Deleted on the chat's branch") + " · " + name + " · Coder uses it from your next message.", project: pu.project });
+    }
     // (Or a rules file, .claude/rules/<name>.md, from the name box: owner, 2026-12-01. Never CLAUDE.local.md: it would be
     // committed with the branch; personal instructions cover it.)
     let name = String(body.name || "");
@@ -3401,7 +3422,7 @@ export async function handleCoder(request, env, ctx, deps) {
       name = ".claude/rules/" + rn + ".md";
     }
     if (meta.status === "running") return json({ error: "Coder is still working. Try again when it is done." }, 409);
-    const made = await post("/memfile", { project: id, name }).then((r) => r.json()).catch(() => ({ ok: false, why: "Coder's machine could not be reached" }));
+    const made = await post("/memfile", { project: id, name, ...(typeof body.text === "string" && body.text.length <= 4 * 1024 * 1024 ? { text: body.text } : {}) }).then((r) => r.json()).catch(() => ({ ok: false, why: "Coder's machine could not be reached" }));
     if (!made || !made.ok) return json({ error: "Not created: " + String((made && (made.why || made.error)) || "the machine said no").slice(0, 200) }, 409);
     if (meta.readOnly) return json({ ok: true, made: name, text: "Created " + name + " in this chat's copy of " + meta.repo + " (read-only: it stays on Coder's machine)." });
     const pu = await pushChat(env, bucket, uid, id, meta, post, { mark: markUnpushed });

@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Memory: rules by a form, and the repository's CLAUDE.md and rules files edited from /memory
+
+Rules (your personal ones and the repository's .claude/rules files) now open as a form: Name, "Applies to" (Every chat, or Only these files with a box for file patterns like src/**/*.ts) and the rule itself. Opening one fills the form in; "Edit as raw text" is still there. The repository's CLAUDE.md, .claude/CLAUDE.md and rules files can now be edited and deleted from /memory, not only created: the chat's machine changes the file (only those files, never through a link) and it is saved to the chat's branch ("Saved to the chat's branch" / "Deleted on the chat's branch"). Coder reads them from that same copy at the start of your next message. With no chat machine to answer, they are listed read-only with "Open a chat on this repository to edit these."
+
 ## 2026-12-01: Memory: add and edit a memory with a name, a description and a type
 
 On /memory, "+ New memory" opens a form: Name, Description (one line), Type (Feedback, About you, Project, Reference) and the memory itself. The file name is made for you (like feedback_commit_messages.md, with -2 if taken) and the file starts with the same name/description/type lines Coder writes itself. Opening a memory shows the same form filled in, with Save, Discard, Delete and a small "Edit as raw text" link. MEMORY.md is kept up to date by the server: a new memory adds its line, a new name or description changes its line, a deleted memory loses its line, and nothing else in the file is touched. If MEMORY.md is full (200 lines or 25KB) it says so and saves nothing.

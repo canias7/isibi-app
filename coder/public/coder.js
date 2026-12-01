@@ -1394,6 +1394,35 @@
     document.addEventListener('keydown', key);
     wrap.onclick = (e) => { if (e.target === wrap) close(); };
     let open = null, msg = '', err = '', raw = false;
+    // (The repository's instruction files as the chat's machine has them, { path: text }; null when no machine answers, and
+    // then they are listed read-only. 2026-12-01.)
+    let repoFiles = null, repoNote = '';
+    // (A rule's `paths:` read as the machine's rule loader reads it: one pattern, a [list], comma-separated, or "- " lines.)
+    const ruleFieldsOf = (t) => {
+      const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(t || '');
+      if (!m) return { paths: [], text: t || '' };
+      const paths = [], lines = m[1].split(/\r?\n/);
+      const add = (x) => { const v = String(x).trim().replace(/^["']|["']$/g, '').trim(); if (v) paths.push(v); };
+      for (let i = 0; i < lines.length; i++) {
+        const kv = /^paths\s*:\s*(.*)$/.exec(lines[i]);
+        if (!kv) continue;
+        const rest = kv[1].trim();
+        if (rest) rest.replace(/^\[|\]$/g, '').split(/,(?![^{]*\})/).forEach(add);
+        else for (let j = i + 1; j < lines.length && /^\s*-\s+/.test(lines[j]); j++) add(lines[j].replace(/^\s*-\s+/, ''));
+      }
+      return { paths, text: t.slice(m[0].length).replace(/^\r?\n/, '') };
+    };
+    const ruleTextOf = (pats, text) => (pats.length ? '---\npaths:\n' + pats.map((g) => '  - "' + g.replace(/"/g, '') + '"').join('\n') + '\n---\n\n' : '') + text;
+    const safeRuleName = (v) => String(v || '').trim().replace(/\.md$/i, '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/\.{2,}/g, '.').replace(/^[^a-z0-9]+/, '').slice(0, 60);
+    // (Delete what is open: a personal rule on the account, a repository file on the chat's branch.)
+    const removeOpen = async () => {
+      if (isRule(open)) { const x = await call('/memory', { method: 'POST', body: JSON.stringify({ rule: ruleOf(open), text: '' }) }); said(x, 'Deleted.'); if (x.status === 200) { rules = x.data.personalRules || {}; open = null; raw = false; } return paint(); }
+      const file = open.slice(5);
+      const x = await call('/projects/' + encodeURIComponent(p.id) + '/memfile', { method: 'POST', body: JSON.stringify({ op: 'delete', name: file }) });
+      said(x, (x.data && x.data.text) || 'Deleted on the chat’s branch.');
+      if (x.status === 200) { if (repoFiles) delete repoFiles[file]; const i = loaded.findIndex((n) => n === file || n.endsWith('/' + file)); if (i >= 0) loaded.splice(i, 1); if (x.data.project && S.project && S.project.id === p.id) S.project = { ...S.project, ...x.data.project }; open = null; raw = false; }
+      paint();
+    };
     // (A memory's fields from its front matter, as Coder writes it: name, description, type; none → the file's name.)
     const fieldsOf = (t, file) => {
       const m = /^---\r?\n([\s\S]*?)\r?\n?---[ \t]*(?:\r?\n|$)/.exec(t);
@@ -1409,27 +1438,76 @@
     const rulePaths = (t) => { const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(t || ''); return m && /^paths\s*:/m.test(m[1]) ? 'Loads for matching files (paths:)' : 'Loads in every chat'; };
     const paint = () => {
       const foot = err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : msg ? '<div class="cd-notify-note">' + esc(msg) + '</div>' : '';
-      if (open === 'reporule:new') {
-        // (A rules file in the repository, owner 2026-12-01: made empty at .claude/rules/<name>.md and saved to the chat's branch.)
-        box.innerHTML = '<div class="cd-sure-title">New rules file</div><div class="cd-sure-text">Made empty in .claude/rules/ of ' + esc(repo) + ' and saved to this chat’s branch. Edit it in the chat or on GitHub. Start it with ---, paths: "src/**/*.ts", --- to load it only for matching files.</div>' +
-          '<input id="cdMemName" class="cd-set-hooks" placeholder="testing.md" aria-label="Rule name" autocomplete="off">' +
-          '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdMemBack">Back</button><button type="button" class="cd-sure-yes" id="cdMemMake">Create</button></div>' + foot;
+      // A RULE AS A FORM (owner, 2026-12-01): a personal rule or the repository's .claude/rules/<name>.md: its name, where it
+      // applies (every chat, or only files matching its patterns: the `paths:` front matter the rule loader reads) and its text.
+      // The repository's CLAUDE.md files open as text; changes there are saved to the chat's branch.
+      const repoRule = open === 'reporule:new' || (typeof open === 'string' && open.startsWith('repo:.claude/rules/'));
+      if (open && !raw && (isRule(open) || repoRule)) {
+        const fresh = open === 'rule:new' || open === 'reporule:new';
+        const file = isRule(open) ? (fresh ? '' : ruleOf(open)) : (fresh ? '' : open.slice(5));
+        const t = fresh ? '' : isRule(open) ? rules[file] || '' : (repoFiles && repoFiles[file]) || '';
+        const f = ruleFieldsOf(t);
+        const base = file.replace(/^\.claude\/rules\//, '').replace(/\.md$/, '');
+        box.innerHTML = '<div class="cd-sure-title">' + esc(fresh ? (repoRule ? 'New rules file' : 'New personal rule') : repoRule ? file : base + '.md') + '</div>' +
+          '<div class="cd-sure-text">' + esc(repoRule ? 'In .claude/rules/ of ' + repo + '. Saved to this chat’s branch.' : 'A personal rule for all your repositories, loaded before each repository’s rules.') + '</div>' +
+          '<div class="cd-mem-form">' +
+          '<label for="cdMemName">Name</label><input id="cdMemName" autocomplete="off" maxlength="60" placeholder="testing" value="' + esc(base) + '"' + (fresh ? '' : ' disabled') + '>' +
+          '<label for="cdRuleScope">Applies to</label><select id="cdRuleScope"><option value="all"' + (f.paths.length ? '' : ' selected') + '>Every chat</option><option value="paths"' + (f.paths.length ? ' selected' : '') + '>Only these files</option></select>' +
+          '<textarea id="cdRulePaths" class="cd-set-hooks cd-rule-paths" spellcheck="false" placeholder="src/**/*.ts, one per line or comma-separated" aria-label="File patterns"' + (f.paths.length ? '' : ' hidden') + '>' + esc(f.paths.join('\n')) + '</textarea>' +
+          '<label for="cdMemText">Rule</label><textarea id="cdMemText" class="cd-set-hooks cd-mem-text cd-mem-body" spellcheck="true" placeholder="What Coder should follow">' + esc(f.text) + '</textarea>' +
+          '</div>' +
+          (fresh ? '' : '<button type="button" class="cd-mem-raw" id="cdMemRaw">Edit as raw text</button>') +
+          '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdMemBack">Discard</button>' + (fresh ? '' : '<button type="button" class="cd-sure-no" id="cdMemDel">Delete</button>') + '<button type="button" class="cd-sure-yes" id="cdMemSave">Save</button></div>' + foot;
         const $ = (id) => box.querySelector('#' + id);
+        $('cdRuleScope').onchange = () => { $('cdRulePaths').hidden = $('cdRuleScope').value !== 'paths'; };
         $('cdMemBack').onclick = () => { open = null; msg = err = ''; paint(); };
-        $('cdMemMake').onclick = async () => {
-          $('cdMemMake').disabled = true;
-          const x = await call('/projects/' + encodeURIComponent(p.id) + '/memfile', { method: 'POST', body: JSON.stringify({ rule: $('cdMemName').value.trim() }) });
-          said(x, (x.data && x.data.text) || 'Created.');
-          if (x.status === 200) { if (x.data.made) loaded.push(x.data.made); if (x.data.project && S.project && S.project.id === p.id) S.project = { ...S.project, ...x.data.project }; open = null; }
+        if ($('cdMemRaw')) $('cdMemRaw').onclick = () => { raw = true; msg = err = ''; paint(); };
+        $('cdMemSave').onclick = async () => {
+          const name = safeRuleName($('cdMemName').value);
+          if (!name) { err = 'Give the rule a name: letters, digits, dots, dashes and underscores.'; msg = ''; return paint(); }
+          const pats = $('cdRuleScope').value === 'paths' ? $('cdRulePaths').value.split(/[\n,]/).map((s) => s.trim()).filter(Boolean) : [];
+          if ($('cdRuleScope').value === 'paths' && !pats.length) { err = 'Write at least one file pattern, such as src/**/*.ts.'; msg = ''; return paint(); }
+          const text = ruleTextOf(pats, $('cdMemText').value);
+          $('cdMemSave').disabled = true;
+          if (!repoRule) {
+            const x = await call('/memory', { method: 'POST', body: JSON.stringify({ rule: name + '.md', text }) }); said(x, 'Saved. New messages use it.');
+            if (x.status === 200) { rules = x.data.personalRules || {}; open = 'rule:' + name + '.md'; }
+          } else {
+            const path = '.claude/rules/' + name + '.md';
+            const x = await call('/projects/' + encodeURIComponent(p.id) + '/memfile', { method: 'POST', body: JSON.stringify(fresh ? { rule: name, text } : { op: 'write', name: path, text }) });
+            said(x, (x.data && x.data.text) || 'Saved to the chat’s branch.');
+            if (x.status === 200) { if (repoFiles) repoFiles[path] = text; if (!loaded.includes(path)) loaded.push(path); if (x.data.project && S.project && S.project.id === p.id) S.project = { ...S.project, ...x.data.project }; open = 'repo:' + path; }
+          }
           paint();
         };
-        $('cdMemName').focus();
+        if ($('cdMemDel')) $('cdMemDel').onclick = () => removeOpen();
+        (fresh ? $('cdMemName') : $('cdMemText')).focus();
+        return;
+      }
+      // (The repository's CLAUDE.md, .claude/CLAUDE.md, or a rules file as raw text: saved or deleted on the chat's branch.)
+      if (open && open.startsWith('repo:')) {
+        const file = open.slice(5);
+        box.innerHTML = '<div class="cd-sure-title">' + esc(file) + '</div><div class="cd-sure-text">' + esc('In ' + repo + '. Saved to this chat’s branch.') + '</div>' +
+          '<textarea id="cdMemText" class="cd-set-hooks cd-mem-text" spellcheck="false" aria-label="File text">' + esc((repoFiles && repoFiles[file]) || '') + '</textarea>' +
+          '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdMemBack">Back</button><button type="button" class="cd-sure-no" id="cdMemDel">Delete</button><button type="button" class="cd-sure-yes" id="cdMemSave">Save</button></div>' + foot;
+        const $ = (id) => box.querySelector('#' + id);
+        $('cdMemBack').onclick = () => { open = null; raw = false; msg = err = ''; paint(); };
+        $('cdMemSave').onclick = async () => {
+          const text = $('cdMemText').value;
+          $('cdMemSave').disabled = true;
+          const x = await call('/projects/' + encodeURIComponent(p.id) + '/memfile', { method: 'POST', body: JSON.stringify({ op: 'write', name: file, text }) });
+          said(x, (x.data && x.data.text) || 'Saved to the chat’s branch.');
+          if (x.status === 200) { repoFiles[file] = text; if (x.data.project && S.project && S.project.id === p.id) S.project = { ...S.project, ...x.data.project }; }
+          paint();
+        };
+        $('cdMemDel').onclick = () => removeOpen();
+        $('cdMemText').focus();
         return;
       }
       // A MEMORY AS A FORM (owner, 2026-12-01): name, description, type and the memory itself, read from and saved as the
       // front matter Coder writes; the Worker picks a new one's file name and keeps MEMORY.md's line in step. "Edit as raw
       // text" opens the file as it is.
-      if (open && !raw && open !== 'personal' && open !== 'MEMORY.md' && !isRule(open)) {
+      if (open && !raw && open !== 'personal' && open !== 'MEMORY.md' && !isRule(open) && !open.startsWith('repo')) {
         const fresh = open === 'new';
         const f = fresh ? { name: '', description: '', type: 'feedback', text: '' } : fieldsOf(files[open] || '', open);
         const types = [['feedback', 'Feedback'], ['user', 'About you'], ['project', 'Project'], ['reference', 'Reference']];
@@ -1491,7 +1569,8 @@
       const names = Object.keys(files).sort();
       // (The project CLAUDE.md before it exists, as the docs' /memory lists it: "selecting one that doesn't exist yet creates it
       // first", here in the chat's repository, saved to the chat's branch. 2026-12-01.)
-      const noProjectMd = !!(p && p.id && repo && p.context && !loaded.some((n) => /(^|\/)(\.claude\/)?CLAUDE\.md$/.test(n)));
+      const noProjectMd = !!(p && p.id && repo && p.context && (repoFiles ? !('CLAUDE.md' in repoFiles) && !('.claude/CLAUDE.md' in repoFiles) : !loaded.some((n) => /(^|\/)(\.claude\/)?CLAUDE\.md$/.test(n))));
+      const repoRow = (f) => row('repo:' + f, f, f.startsWith('.claude/rules/') ? 'Rules file · ' + rulePaths(repoFiles[f]) + ' · edit or delete on this chat\u2019s branch' : 'In ' + repo + ' · edit or delete on this chat\u2019s branch');
       box.innerHTML ='<div class="cd-sure-title">Memory</div>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdMemAuto"' + (autoOn ? ' checked' : '') + '><span><b>Auto memory: ' + (autoOn ? 'on' : 'off') + '</b><br>Coder saves and reads what it learns about each repository. For all your chats.</span></label>' +
         '<div class="cd-set-head">User memory</div>' +
@@ -1501,7 +1580,7 @@
         '<div class="cd-set-head">Project memory</div>' +
         (p && p.id && repo && p.context ? row('reporule:new', 'New rules file', 'In .claude/rules/ of ' + repo + ' · select to name it; saved to this chat’s branch') : '') +
         (noProjectMd ? row('new:CLAUDE.md', 'CLAUDE.md', 'Not created yet · select to create it in ' + repo + ' on this chat’s branch') : '') +
-        (loaded.length ? loaded.map((n) => '<div class="cd-set-row cd-mem-ro"><span><b>' + esc(n) + '</b><br>Loaded · in the repository (read-only here)</span></div>').join('') : '<div class="cd-set-hint">' + esc(repo ? 'No instruction files loaded in this chat yet (they show after Coder\u2019s next answer). CLAUDE.md, CLAUDE.local.md and .claude/rules/ live in the repository.' : 'Open a chat in a repository to see its instruction files.') + '</div>') +
+        (repoFiles ? Object.keys(repoFiles).sort().map(repoRow).join('') : (p && p.id && repo && repoNote ? '<div class="cd-set-hint">' + esc(repoNote) + '</div>' : '') + (loaded.length ? loaded.map((n) => '<div class="cd-set-row cd-mem-ro"><span><b>' + esc(n) + '</b><br>Loaded · in the repository (read-only here)</span></div>').join('') : '<div class="cd-set-hint">' + esc(repo ? 'No instruction files loaded in this chat yet (they show after Coder\u2019s next answer). CLAUDE.md, CLAUDE.local.md and .claude/rules/ live in the repository.' : 'Open a chat in a repository to see its instruction files.') + '</div>')) +
         (repo ? '<div class="cd-set-head">Auto memory folder · ' + esc(repo) + '</div>' + row('MEMORY.md', 'MEMORY.md', 'The index: its first 200 lines load at the start') + names.map((n) => row(n, n, (files[n] || '').length.toLocaleString('en-US') + ' characters')).join('') + row('new', '+ New memory', 'Name, description and type; its MEMORY.md line is added for you') : '') +
         foot;
       box.querySelector('#cdMemAuto').onchange = async (e) => {
@@ -1515,13 +1594,19 @@
           b.disabled = true;
           const x = await call('/projects/' + encodeURIComponent(p.id) + '/memfile', { method: 'POST', body: JSON.stringify({ name: id.slice(4) }) });
           said(x, (x.data && x.data.text) || 'Created.');
-          if (x.status === 200) { loaded.unshift(id.slice(4)); if (x.data.project && S.project && S.project.id === p.id) S.project = { ...S.project, ...x.data.project }; }
+          if (x.status === 200) { loaded.unshift(id.slice(4)); if (repoFiles) repoFiles[id.slice(4)] = ''; if (x.data.project && S.project && S.project.id === p.id) S.project = { ...S.project, ...x.data.project }; }
           return paint();
         }
         open = id; raw = false; msg = err = ''; paint();
       };
     };
     paint();
+    // (The repository's instruction files from the chat's machine, editable once it answers; else read-only, with a note.)
+    if (p && p.id && repo && p.context) call('/projects/' + encodeURIComponent(p.id) + '/memfile', { method: 'POST', body: JSON.stringify({ op: 'list' }) }).then((x) => {
+      if (x.status === 200 && x.data && x.data.ok === true && x.data.files && typeof x.data.files === 'object') repoFiles = x.data.files;
+      else repoNote = 'Open a chat on this repository to edit these.';
+      if (!open && wrap.isConnected) paint();
+    }).catch(() => {});
   }
   // CONNECTORS (MCP), ONE LIST PER PERSON FOR THE WHOLE PLATFORM (owner, 2026-11-10): add an MCP server by its address
   // (then its own sign-in, or a key), see its tools, check it again, remove it. Coder (and Gloopy) can use them all.

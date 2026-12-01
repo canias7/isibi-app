@@ -9,7 +9,8 @@ import path, { join } from "node:path";
 import { createRequire } from "node:module";
 import { memoryFields, memoryText, memoryFileName, memoryIndexLine, indexWithLine, indexFits, mergeMemoryFiles, mergeMemoryIndex, memoryFilesBase, memoryTopicName, MEMORY_TYPES } from "../container/memory-files.mjs";
 import { memoryRoute } from "../src/coder-memory.mjs";
-import { writeMemoryFiles, readMemoryFiles, writeMemory, readMemory } from "../container/server.mjs";
+import { writeMemoryFiles, readMemoryFiles, writeMemory, readMemory, repoMemoryFile, isRepoInstructionFile, ruleParts } from "../container/server.mjs";
+import { symlinkSync, lstatSync } from "node:fs";
 
 const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
@@ -257,4 +258,167 @@ test("M1205-9 the page: add a memory with the form, edit one, switch to raw text
     assert.ok(!b.m.get(IDX).includes("feedback_commit_messages.md"));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+// ── RULES AS A FORM, AND THE REPOSITORY'S INSTRUCTION FILES EDITED AND DELETED FROM /memory (owner, 2026-12-01) ──
+test("M1205-10 repoMemoryFile: lists, writes and deletes only CLAUDE.md, .claude/CLAUDE.md and .claude/rules/*.md; never through a link", async () => {
+  const root = mkdtempSync(join(tmpdir(), "m1205r-")), dir = join(root, "c1");
+  mkdirSync(dir);
+  try {
+    for (const ok of ["CLAUDE.md", ".claude/CLAUDE.md", ".claude/rules/testing.md"]) assert.equal(isRepoInstructionFile(ok), true, ok);
+    for (const bad of ["CLAUDE.local.md", "../CLAUDE.md", ".claude/rules/../x.md", ".claude/rules/a/b.md", "src/CLAUDE.md", ".claude/settings.json"]) {
+      assert.equal(isRepoInstructionFile(bad), false, bad);
+      assert.equal((await repoMemoryFile(dir, "write", bad, "x", { root })).ok, false, bad);
+    }
+    assert.deepEqual(await repoMemoryFile(dir, "list", "", "", { root }), { ok: true, files: {} });
+    assert.equal((await repoMemoryFile(dir, "write", ".claude/rules/testing.md", "---\npaths:\n  - \"**/*.test.mjs\"\n---\n\nUse node:test.", { root })).ok, true);
+    assert.equal((await repoMemoryFile(dir, "write", "CLAUDE.md", "Run npm test.", { root })).ok, true);
+    assert.equal((await repoMemoryFile(dir, "write", "CLAUDE.md", "Run npm test first.", { root })).ok, true, "replaced");
+    assert.deepEqual((await repoMemoryFile(dir, "list", "", "", { root })).files, { "CLAUDE.md": "Run npm test first.", ".claude/rules/testing.md": "---\npaths:\n  - \"**/*.test.mjs\"\n---\n\nUse node:test." });
+    assert.deepEqual(readdirSync(join(dir, ".claude/rules")), ["testing.md"], "no temporary file left");
+    assert.equal((await repoMemoryFile(dir, "delete", "CLAUDE.md", "", { root })).ok, true);
+    assert.equal(existsSync(join(dir, "CLAUDE.md")), false);
+    assert.match((await repoMemoryFile(dir, "delete", "CLAUDE.md", "", { root })).why, /not in the repository/);
+    // A link is never followed or replaced: not as the file, not as its folder.
+    writeFileSync(join(root, "secret"), "s");
+    symlinkSync(join(root, "secret"), join(dir, "CLAUDE.md"));
+    assert.match((await repoMemoryFile(dir, "write", "CLAUDE.md", "x", { root })).why, /not a plain file/);
+    assert.match((await repoMemoryFile(dir, "delete", "CLAUDE.md", "", { root })).why, /not a plain file/);
+    assert.ok(lstatSync(join(dir, "CLAUDE.md")).isSymbolicLink());
+    assert.equal(readFileSync(join(root, "secret"), "utf8"), "s");
+    assert.ok(!("CLAUDE.md" in (await repoMemoryFile(dir, "list", "", "", { root })).files), "a link is not listed");
+    const d2 = join(root, "c2"); mkdirSync(d2); mkdirSync(join(root, "elsewhere")); symlinkSync(join(root, "elsewhere"), join(d2, ".claude"));
+    assert.match((await repoMemoryFile(d2, "write", ".claude/CLAUDE.md", "x", { root })).why, /not a plain folder/);
+    assert.deepEqual(readdirSync(join(root, "elsewhere")), []);
+    // Outside the project folder: refused.
+    assert.equal((await repoMemoryFile(tmpdir(), "list", "", "", { root })).ok, false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("M1205-11 the Worker's memfile route: list, write and delete go to the machine, then to the chat's branch; the next job reads the same checkout", () => {
+  assert.match(routes, /if \(body\.op === "list"\) \{\n\s+const l = await post\("\/memfile", \{ project: id, op: "list" \}\)/);
+  assert.match(routes, /Open a chat on this repository to edit these\./);
+  assert.match(routes, /if \(body\.op === "write" \|\| body\.op === "delete"\) \{/);
+  assert.match(routes, /"Saved to the chat's branch" : "Deleted on the chat's branch"/);
+  assert.match(routes, /if \(meta\.status === "running"\) return json\(\{ error: "Coder is still working\. Try again when it is done\." \}, 409\);\n\s+const r = await post\("\/memfile", \{ project: id, op: body\.op/);
+  assert.match(routes, /const pu = await pushChat\(env, bucket, uid, id, meta, post, \{ mark: markUnpushed \}\);\n\s+if \(!pu\.ok\) return json\(\{ ok: true, name, text: verb/);
+  // The machine: the same project folder the job reads its instructions from at its start.
+  assert.match(server, /try \{ return send\(200, await repoMemoryFile\(projectDir\(project\), op, name/);
+  assert.match(server, /const dir = projectDir\(project\);/);
+  assert.match(server, /const ins = mdsOn \? await repoInstructions\(cfgDir,/);
+});
+
+test("M1205-12 a rule's form writes paths: as the rule loader reads it", () => {
+  const fn = page.slice(page.indexOf("async function showMemory()"), page.indexOf("// CONNECTORS (MCP), ONE LIST PER PERSON"));
+  const ruleTextOf = new Function("return " + /const ruleTextOf = (\(pats, text\) => [^\n]+);/.exec(fn)[1])();
+  const t = ruleTextOf(["src/**/*.ts", "lib/{a,b}.js"], "Validate input.");
+  assert.deepEqual(ruleParts(t).globs, ["src/**/*.ts", "lib/{a,b}.js"]);
+  assert.match(ruleParts(t).body, /^\s*Validate input\.$/);
+  assert.equal(ruleTextOf([], "Always."), "Always.");
+  for (const w of [">Every chat<", ">Only these files<", "Edit as raw text", "Open a chat on this repository to edit these."]) assert.ok(fn.includes(w), w);
+});
+
+const harness = async (api, fn) => {
+  const ORIGIN = "https://gofarther.test";
+  const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
+  const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
+  const browser = await chromium.launch();
+  try {
+    const pg = await (await browser.newContext({ viewport: { width: 1200, height: 900 }, serviceWorkers: "block" })).newPage();
+    const errors = [];
+    pg.on("pageerror", (e) => errors.push(String(e)));
+    await pg.route(ORIGIN + "/**", async (route) => {
+      const u = new URL(route.request().url()), m = route.request().method();
+      if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
+      if (u.pathname.startsWith("/api/")) { const r = api(m, u.pathname, route.request().postData() || ""); return route.fulfill({ status: r.status || 200, contentType: "application/json", body: JSON.stringify(r.body || r) }); }
+      const file = path.join(PUB, u.pathname === "/" ? "index.html" : u.pathname);
+      if (!file.startsWith(PUB) || !existsSync(file) || statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "" });
+      return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
+    });
+    await pg.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
+    await pg.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
+    mkdirSync(SHOTS, { recursive: true });
+    await pg.waitForFunction(() => /Hi\./.test(document.body.textContent), null, { timeout: 15000 });
+    await pg.fill("#cdIn", "/memory");
+    await pg.press("#cdIn", "Enter");
+    await pg.waitForSelector(".cd-memory");
+    await fn(pg, (n) => pg.screenshot({ path: path.join(SHOTS, "memform-" + n + ".png") }));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+};
+const project1205 = () => ({ id: "c1", title: "Shop", repo: "ana/shop", base: "main", branch: "coder/c1", status: "idle", mode: "auto", turn: 1, at: Date.now(), context: { window: 500000, used: 20000, model: "Grok 4.7", parts: [], memory: [{ name: "/work/shop/CLAUDE.md", tokens: 90 }] } });
+const baseApi = (project, extra = {}) => ({ "GET /api/coder/github": { connected: true, login: "ana" }, "GET /api/coder/projects": { projects: [project] }, "GET /api/coder/projects/c1": { project, events: [{ type: "text", text: "Hi.", at: Date.now() }], queue: [] }, "GET /api/coder/settings": { prefs: { autoMemoryEnabled: true } }, ...extra });
+
+test("M1205-13 the page: a rules file and CLAUDE.md edited and deleted on the chat's branch; a personal rule by its form", { skip: !chromium && "playwright not installed" }, async () => {
+  const project = project1205();
+  const repoFiles = { "CLAUDE.md": "Run npm test.", ".claude/rules/api.md": "---\npaths:\n  - \"src/api/**/*.ts\"\n---\n\nValidate input." };
+  const rules = { "preferences.md": "Short answers." };
+  const api = (m, p, body) => {
+    if (m === "POST" && p === "/api/coder/projects/c1/memfile") {
+      const b = JSON.parse(body);
+      if (b.op === "list") return { ok: true, files: repoFiles };
+      if (b.op === "write") { repoFiles[b.name] = b.text; return { ok: true, name: b.name, text: "Saved to the chat's branch · " + b.name + " · Coder uses it from your next message." }; }
+      if (b.op === "delete") { delete repoFiles[b.name]; return { ok: true, name: b.name, text: "Deleted on the chat's branch · " + b.name + " · Coder uses it from your next message." }; }
+      if (b.rule) { repoFiles[".claude/rules/" + b.rule + ".md"] = b.text || ""; return { ok: true, made: ".claude/rules/" + b.rule + ".md", text: "Created .claude/rules/" + b.rule + ".md · Pushed to the branch coder/c1" }; }
+    }
+    if (m === "POST" && p === "/api/coder/memory") { const b = JSON.parse(body); if (b.text) rules[b.rule] = b.text; else delete rules[b.rule]; return { ok: true, personalRules: rules }; }
+    return baseApi(project, { "GET /api/coder/memory": { ok: true, personal: "", personalRules: rules, memory: "", memoryFiles: {} } })[m + " " + p] || {};
+  };
+  await harness(api, async (pg, shot) => {
+    await pg.waitForSelector('[data-mem="repo:.claude/rules/api.md"]');
+    await shot("rules-list");
+    // A repository rule, filled in from its paths:.
+    await pg.click('[data-mem="repo:.claude/rules/api.md"]');
+    assert.equal(await pg.inputValue("#cdMemName"), "api");
+    assert.equal(await pg.inputValue("#cdRuleScope"), "paths");
+    assert.equal(await pg.inputValue("#cdRulePaths"), "src/api/**/*.ts");
+    assert.equal(await pg.inputValue("#cdMemText"), "Validate input.");
+    await pg.fill("#cdRulePaths", "src/api/**/*.ts, lib/**/*.js");
+    await shot("rule-edit");
+    await pg.click("#cdMemSave");
+    await pg.waitForFunction(() => /Saved to the chat's branch/.test(document.querySelector(".cd-memory").textContent));
+    assert.equal(repoFiles[".claude/rules/api.md"], "---\npaths:\n  - \"src/api/**/*.ts\"\n  - \"lib/**/*.js\"\n---\n\nValidate input.");
+    await pg.click("#cdMemRaw");
+    assert.match(await pg.inputValue("#cdMemText"), /^---\npaths:/);
+    await pg.click("#cdMemBack");
+    // A new repository rule for every chat.
+    await pg.click('[data-mem="reporule:new"]');
+    await pg.fill("#cdMemName", "Style Guide");
+    await pg.fill("#cdMemText", "Two spaces.");
+    await pg.click("#cdMemSave");
+    await pg.waitForFunction(() => /Created \.claude\/rules\/style-guide\.md/.test(document.querySelector(".cd-memory").textContent));
+    assert.equal(repoFiles[".claude/rules/style-guide.md"], "Two spaces.");
+    await pg.click("#cdMemBack");
+    // CLAUDE.md as text: edit, then delete.
+    await pg.click('[data-mem="repo:CLAUDE.md"]');
+    assert.equal(await pg.inputValue("#cdMemText"), "Run npm test.");
+    await pg.fill("#cdMemText", "Run npm test first.");
+    await pg.click("#cdMemSave");
+    await pg.waitForFunction(() => /Saved to the chat's branch/.test(document.querySelector(".cd-memory").textContent));
+    assert.equal(repoFiles["CLAUDE.md"], "Run npm test first.");
+    await shot("claude-md");
+    await pg.click("#cdMemDel");
+    await pg.waitForFunction(() => /Deleted on the chat's branch/.test(document.querySelector(".cd-memory").textContent));
+    assert.ok(!("CLAUDE.md" in repoFiles));
+    // A personal rule by its form: every chat.
+    await pg.click('[data-mem="rule:preferences.md"]');
+    assert.equal(await pg.inputValue("#cdRuleScope"), "all");
+    assert.ok(await pg.isHidden("#cdRulePaths"));
+    await pg.fill("#cdMemText", "Short answers, plain words.");
+    await shot("personal-rule");
+    await pg.click("#cdMemSave");
+    await pg.waitForFunction(() => /Saved\. New messages use it\./.test(document.querySelector(".cd-memory").textContent));
+    assert.equal(rules["preferences.md"], "Short answers, plain words.");
+  });
+});
+
+test("M1205-14 the page: with no machine answering, the repository's files are read-only with a note", { skip: !chromium && "playwright not installed" }, async () => {
+  const project = project1205();
+  const api = (m, p) => (p === "/api/coder/projects/c1/memfile" ? { status: 409, body: { ok: false, error: "Open a chat on this repository to edit these." } } : baseApi(project, { "GET /api/coder/memory": { ok: true, personal: "", memory: "", memoryFiles: {} } })[m + " " + p] || {});
+  await harness(api, async (pg, shot) => {
+    await pg.waitForFunction(() => /Open a chat on this repository to edit these\./.test(document.querySelector(".cd-memory").textContent));
+    assert.match(await pg.textContent(".cd-memory"), /\/work\/shop\/CLAUDE\.md\s*Loaded · in the repository \(read-only here\)/);
+    assert.equal(await pg.$('[data-mem="repo:CLAUDE.md"]'), null);
+    await shot("readonly");
+  });
 });

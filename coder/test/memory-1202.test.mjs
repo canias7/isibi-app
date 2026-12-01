@@ -202,11 +202,14 @@ test("MR9 the page: /memory adds, opens, edits and deletes a personal rule", { s
     await pg.click("#cdMemBack");
     await pg.click('[data-mem="rule:new"]');
     await pg.fill("#cdMemName", "testing.md");
-    await pg.fill("#cdMemText", "---\npaths: \"**/*.test.mjs\"\n---\nUse node:test.");
+    // (The rule form since 2026-12-01: "Only these files" writes the paths: front matter.)
+    await pg.selectOption("#cdRuleScope", "paths");
+    await pg.fill("#cdRulePaths", "**/*.test.mjs");
+    await pg.fill("#cdMemText", "Use node:test.");
     await shot("new-rule");
     await pg.click("#cdMemSave");
     await pg.waitForFunction(() => /Saved\. New messages use it\./.test(document.querySelector(".cd-memory").textContent));
-    assert.equal(rules["testing.md"], "---\npaths: \"**/*.test.mjs\"\n---\nUse node:test.");
+    assert.equal(rules["testing.md"], "---\npaths:\n  - \"**/*.test.mjs\"\n---\n\nUse node:test.");
     await pg.click("#cdMemBack");
     await pg.click('[data-mem="rule:preferences.md"]');
     assert.equal(await pg.inputValue("#cdMemText"), "Short answers.");

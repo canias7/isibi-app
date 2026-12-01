@@ -129,7 +129,8 @@ test("M4-5 the page: /status with the combined warning; /memory makes a rules fi
     await pg.waitForSelector("#cdMemName");
     await pg.fill("#cdMemName", "testing");
     await shot("memory-rules-name");
-    await pg.click("#cdMemMake");
+    await pg.fill("#cdMemText", "Use node:test.");
+    await pg.click("#cdMemSave");
     await pg.waitForFunction(() => /Created \.claude\/rules\/testing\.md/.test(document.querySelector(".cd-memory").textContent));
     assert.ok(posts.some((x) => x.startsWith("POST /api/coder/projects/c1/memfile") && x.includes('"rule":"testing"')));
     await shot("memory-rules-created");

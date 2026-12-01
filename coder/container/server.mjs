@@ -3638,6 +3638,68 @@ export async function newMemoryFile(dir, name, { root = PROJECT_ROOT } = {}) {
   } catch (e) { return { ok: false, why: e && e.code === "EEXIST" ? name + " is already in the repository" : "could not create " + name }; } finally { if (fh) await fh.close().catch(() => {}); }
   return { ok: true, made: name };
 }
+/**
+ * THE REPOSITORY'S INSTRUCTION FILES, EDITED AND DELETED FROM /memory (owner, 2026-12-01): only CLAUDE.md, .claude/CLAUDE.md
+ * and .claude/rules/<name>.md at the project's top. `op`: "list" (each one there, with its text), "write" (made or replaced,
+ * as a new plain file renamed into place) or "delete". Never through a link: .claude and .claude/rules must be plain folders,
+ * the file a plain file with one name; anything else is refused. The Worker then saves the change to the chat's branch.
+ */
+export const isRepoInstructionFile = (name) => name === "CLAUDE.md" || name === ".claude/CLAUDE.md" || isMemoryNewFile(name);
+export async function repoMemoryFile(dir, op, name = "", text = "", { root = PROJECT_ROOT } = {}) {
+  const bad = await projectDirProblem(dir, root);
+  if (bad) return { ok: false, why: bad };
+  const plainDir = async (d, make) => {
+    const st = await lstat(join(dir, d)).catch(() => null);
+    if (st) return st.isDirectory() ? "" : d + " is not a plain folder";
+    if (!make) return "none";
+    try { await mkdir(join(dir, d), { mode: 0o755 }); const o = await stat(dir); await chown(join(dir, d), o.uid, o.gid).catch(() => {}); return ""; } catch { return "could not create " + d; }
+  };
+  const readPlain = async (f) => {
+    let fh;
+    try {
+      fh = await open(join(dir, f), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      const st = await fh.stat();
+      if (!st.isFile() || st.nlink !== 1 || st.size > CLAUDE_MD_MAX_BYTES) return null;
+      return await fh.readFile("utf8");
+    } catch { return null; } finally { if (fh) await fh.close().catch(() => {}); }
+  };
+  if (op === "list") {
+    const files = {};
+    const names = ["CLAUDE.md"];
+    if ((await plainDir(".claude", false)) === "") {
+      names.push(".claude/CLAUDE.md");
+      if ((await plainDir(".claude/rules", false)) === "") for (const n of (await readdir(join(dir, ".claude/rules")).catch(() => [])).sort()) if (isMemoryNewFile(".claude/rules/" + n)) names.push(".claude/rules/" + n);
+    }
+    for (const f of names) { const t = await readPlain(f); if (typeof t === "string") files[f] = t; }
+    return { ok: true, files };
+  }
+  if (!isRepoInstructionFile(name)) return { ok: false, why: "not a file /memory can change" };
+  if (typeof text !== "string" || Buffer.byteLength(text) > CLAUDE_MD_MAX_BYTES) return { ok: false, why: "the text is over 4 MiB" };
+  for (const d of name.startsWith(".claude/rules/") ? [".claude", ".claude/rules"] : name.startsWith(".claude/") ? [".claude"] : []) {
+    const why = await plainDir(d, op === "write");
+    if (why === "none") return { ok: false, why: name + " is not in the repository" };
+    if (why) return { ok: false, why };
+  }
+  const st = await lstat(join(dir, name)).catch(() => null);
+  if (st && (!st.isFile() || st.nlink !== 1)) return { ok: false, why: name + " is not a plain file" };
+  if (op === "delete") {
+    if (!st) return { ok: false, why: name + " is not in the repository" };
+    try { await unlink(join(dir, name)); } catch { return { ok: false, why: "could not delete " + name }; }
+    return { ok: true, deleted: name };
+  }
+  if (op !== "write") return { ok: false, why: "unknown change" };
+  const tmp = join(dir, dirname(name), "." + basename(name) + ".coder-" + process.pid + "-" + Date.now());
+  let fh;
+  try {
+    fh = await open(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644);
+    await fh.writeFile(text);
+    const o = await stat(dir);
+    await fh.chown(o.uid, o.gid).catch(() => {});
+    await fh.close(); fh = null;
+    await rename(tmp, join(dir, name));
+  } catch { if (fh) await fh.close().catch(() => {}); await unlink(tmp).catch(() => {}); return { ok: false, why: "could not save " + name }; }
+  return { ok: true, saved: name };
+}
 /** The chat's line for an instruction file over 4 MiB, which loads none of it. */
 export const tooBigNote = (name) => "Not loaded: " + name + " is over 4 MiB, so none of it loads. Trim it, or split it into path-scoped rules.";
 /**
@@ -7834,11 +7896,21 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // only when nothing is there under that name (not even a link), while no job runs; the Worker then saves it to the branch.
       if (url.pathname === "/memfile" && req.method === "POST") {
         const name = String(body.name || "");
+        // (And list, write and delete of the repository's instruction files: repoMemoryFile, owner 2026-12-01.)
+        const op = ["list", "write", "delete"].includes(body.op) ? body.op : "create";
+        if (op === "list") return send(200, await repoMemoryFile(projectDir(project), "list", "", "", { root }));
+        if (op !== "create") {
+          if (!isRepoInstructionFile(name)) return send(400, { ok: false, why: "not a file /memory can change" });
+          if (t && t.running) return send(409, { ok: false, why: "busy" });
+          const go = await quietly();
+          if (!go) return send(200, { ok: false, why: NOT_STOPPED });
+          try { return send(200, await repoMemoryFile(projectDir(project), op, name, typeof body.text === "string" ? body.text : "", { root })); } finally { go(); }
+        }
         if (!isMemoryNewFile(name)) return send(400, { ok: false, why: "not a file /memory can create" });
         if (t && t.running) return send(409, { ok: false, why: "busy" });
         const go = await quietly();
         if (!go) return send(200, { ok: false, why: NOT_STOPPED });
-        try { return send(200, await newMemoryFile(projectDir(project), name, { root })); } finally { go(); }
+        try { const made = await newMemoryFile(projectDir(project), name, { root }); if (made.ok && typeof body.text === "string" && body.text !== "") { const w = await repoMemoryFile(projectDir(project), "write", name, body.text, { root }); if (!w.ok) return send(200, w); } return send(200, made); } finally { go(); }
       }
       if (url.pathname === "/diff" && req.method === "POST") {
         const repo = String(body.repo || "");
