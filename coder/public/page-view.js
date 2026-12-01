@@ -23,7 +23,7 @@
   var shareBtn = document.getElementById('pvShare');
   var commentsBtn = document.getElementById('pvComments');
   var side = document.getElementById('pvSide');
-  var info = {}, frame = null, headers = {}, threads = [], anchor = null, deviceOk = {}, sideError = '';
+  var info = {}, frame = null, shownContent = "", headers = {}, threads = [], anchor = null, deviceOk = {}, sideError = '';
   function el(t, c, text) { var e = document.createElement(t); if (c) e.className = c; if (text != null) e.textContent = text; return e; }
   function none(text) {
     main.innerHTML = '';
@@ -266,9 +266,15 @@
     frame.title = d.title || 'Page';
     // (A view's link, 2026-12-01; the docs: "Each link is the artifact's link with an anchor on the end, such as #overview":
     // the anchor goes on to the page, which routes the view on it.)
+    shownContent = d.content;
     frame.src = d.content + (/^#[\w.-]{1,80}$/.test(location.hash) ? location.hash : '');
     main.appendChild(frame);
   }
+  // (A changed #anchor in an open page tab switches its view too, live test 2026-12-02: the frame gets the new anchor.)
+  window.addEventListener('hashchange', function () {
+    if (!frame || !shownContent || !/^#[\w.-]{1,80}$/.test(location.hash)) return;
+    frame.src = shownContent + location.hash;
+  });
   async function run() {
     if (!link) return none();
     await signIn();

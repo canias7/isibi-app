@@ -4,7 +4,7 @@ import { DOWNLOADS } from "./src/coder-downloads.mjs";
 import { Container, getContainer } from "@cloudflare/containers";
 import { handleCoder } from "./src/coder-routes.mjs";
 import { authUser } from "./src/coder-auth.mjs";
-import { corsHeaders } from "./src/coder-cors.mjs";
+import { corsHeaders, PAGE_RUNTIME_PATH } from "./src/coder-cors.mjs";
 import { servePage, servePageWrapper, pageNotThere, PAGE_LINK_PATH, PAGE_CONTENT_PATH } from "./src/coder-page.mjs";
 import { servePageContent } from "./src/coder-artifacts.mjs";
 import { handleSignin } from "./src/coder-signin.mjs";
@@ -115,8 +115,12 @@ export default {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const cors = corsHeaders(request, env);
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    // (A PAGE'S OWN CALLS, live test 2026-12-02: a page at /page/<link> runs in an origin-null sandbox and calls its database at
+    // /api/coder/artifact-db/...; that route answers its own preflight and CORS (src/gloopy-pages.mjs dbAnswer). The rest of the
+    // API keeps gofarther.dev's rules.)
+    const ownCors = PAGE_RUNTIME_PATH.test(url.pathname);
+    const cors = ownCors ? {} : corsHeaders(request, env);
+    if (request.method === "OPTIONS" && !ownCors) return new Response(null, { status: 204, headers: cors });
     let res;
     if (url.pathname.startsWith("/api/auth/")) {
       res = await handleSignin(request, env);

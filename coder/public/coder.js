@@ -6571,13 +6571,17 @@
     if (c === 'none' && Number(e.blockAt) > 0) return '<span class="cd-perm-no">Blocked</span> · no answer within 2 minutes';
     return '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
   }
+  // (A publish that declares capabilities: each with what it lets the page do, always shown on the card. Live test 2026-12-02.)
+  function permCapsHTML(e) {
+    return Array.isArray(e.caps) && e.caps.length ? '<ul class="cd-perm-caps" aria-label="What the page may do">' + e.caps.slice(0, 12).map((c) => '<li><b>' + esc(c && c.name) + '</b> ' + esc(c && c.meaning) + '</li>').join('') + '</ul>' : '';
+  }
   function permLineHTML(e, ans, live, sent, body) {
     const L = permLine(e);
     const open = !!(S.permOpen && S.permOpen[e.pid]);
     const head = '<span class="cd-pl-ic' + (L.gh ? ' is-gh' : '') + '">' + L.icon + '</span><div class="cd-pl-main"><div class="cd-pl-t">' + esc(L.verb) + (L.obj ? ' <b' + (L.mono ? ' class="cd-pl-mono"' : '') + '>' + esc(L.obj) + '</b>' : '') + '</div>';
     const toggle = L.more ? '<button type="button" class="cd-pl-tog" data-perm-open="' + esc(e.pid) + '" aria-expanded="' + open + '">' + (open ? 'Hide ' : 'Show ') + L.more + '</button>' : '';
     const detail = L.detail.length || toggle ? '<div class="cd-pl-d">' + L.detail.map((d) => '<span>' + esc(d) + '</span>').join('<i>·</i>') + toggle + '</div>' : '';
-    const more = (L.list || '') + (L.more && open ? '<div class="cd-pl-more">' + body + '</div>' : '');
+    const more = permCapsHTML(e) + (L.list || '') + (L.more && open ? '<div class="cd-pl-more">' + body + '</div>' : '');
     if (!live) return '<div class="cd-perm cd-pl is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + (ans ? '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>' : '') + '</div></div>';
     const opts = permOptions(e);
     const pill = ([c, label]) => {
@@ -6645,7 +6649,7 @@
     else if (/^(read|grep|glob|lsp)$/.test(e.tool || '')) body = '<pre class="cd-perm-pre">' + esc(e.path || '') + '</pre>';
     else body = '<p class="cd-perm-desc">' + esc(e.what || '') + '</p>' +
       // (A publish that declares capabilities lists each with what it lets the page do: pages round 2.)
-      (Array.isArray(e.caps) && e.caps.length ? '<ul class="cd-perm-caps" aria-label="What the page may do">' + e.caps.slice(0, 12).map((c) => '<li><b>' + esc(c && c.name) + '</b> ' + esc(c && c.meaning) + '</li>').join('') + '</ul>' : '');
+      (plan || GLOOPY ? permCapsHTML(e) : '');
     if (!plan && !GLOOPY) return permLineHTML(e, ans, live, sent, body);
     const opts = permOptions(e);
     const note = (S.permNotes && S.permNotes[e.pid]) || '';

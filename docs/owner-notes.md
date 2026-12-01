@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Fixes from the live test of Pages
+
+- A page's database now saves from the page itself. Its calls were being turned away before they reached the database; now the database answers them itself. The rest of Coder still only answers gofarther.dev.
+- A page with just a database can now keep each viewer's private rows (data/users/) when you open it signed in on gofarther.dev.
+- The publish card for a page that asks for extra powers now lists each one and what it lets the page do, and no longer offers "Always for Artifact" there (that choice never skipped those cards). Same for edits asked about in Manual mode.
+- Changing the #part of an open page's address now switches the page's view, not only on first open.
+- Checked, not changed: Coder's Auto mode does have its own AI checker, and it reviews a publish that would otherwise show a card.
+
 ## 2026-12-01: Gloopy's queued messages are kept on the server, like Coder's
 
 - A message you send while Gloopy works is now saved with Gloopy's chat on the server, not only in the open page. Reload or close the tab and it is still there.

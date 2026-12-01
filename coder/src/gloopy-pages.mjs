@@ -233,7 +233,8 @@ export async function withCapabilities(env, bucket, uid, id, html) {
   const inject = (h, script) => (/<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, (m) => m + script) : script + h);
   let out = html, csp = ARTIFACT_CSP;
   if (caps.downloads) out = inject(out, DOWNLOAD_SCRIPT);
-  if (Object.keys(caps).some((k) => LIVE_CAPABILITIES[k])) out = inject(out, BRIDGE_SCRIPT);
+  // (db too, live test 2026-12-02: its data/users/ rows go through the signed-in wrapper's bridge, window.claude._cap.)
+  if (caps.db || Object.keys(caps).some((k) => LIVE_CAPABILITIES[k])) out = inject(out, BRIDGE_SCRIPT);
   const t = caps.db ? await dbPass(env, uid, id) : "";
   if (t) {
     const at = appOrigin(env) + "/api/coder/artifact-db/" + encodeURIComponent(uid) + "/" + id + "?k=" + t;
