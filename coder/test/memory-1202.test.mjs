@@ -219,3 +219,12 @@ test("MR9 the page: /memory adds, opens, edits and deletes a personal rule", { s
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test("MR10 /memory's read-only project list leaves out personal entries even when /context names them with a folder in front (live test, 2026-12-01)", () => {
+  const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const m = /filter\(\(n\) => n && !\/\(\^\|\\\/\)Personal \(rule \.\+\|instructions\)\$\/\.test\(n\)/.exec(src);
+  assert.ok(m, "the filter is there");
+  const re = /(^|\/)Personal (rule .+|instructions)$/;
+  for (const n of ["Personal instructions", "Personal rule a.md", "/data/work/x/Personal rule greeting.md", "/data/work/x/Personal instructions"]) assert.ok(re.test(n), n);
+  assert.ok(!re.test("/data/work/x/CLAUDE.md"));
+});

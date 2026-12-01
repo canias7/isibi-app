@@ -1379,7 +1379,7 @@
     // matter only once Coder reads or changes a matching file. 2026-12-01.)
     let rules = d.personalRules && typeof d.personalRules === 'object' ? d.personalRules : {};
     let autoOn = !(st.status === 200 && st.data && st.data.prefs && st.data.prefs.autoMemoryEnabled === false);
-    const loaded = ((p && p.context && Array.isArray(p.context.memory)) ? p.context.memory : []).map((m) => m.name).filter((n) => n && n !== 'Personal instructions' && !/^Personal rule /.test(n) && n !== 'Your style' && !/\.memory\/[^/]+\.md$/.test(n) && n !== 'Auto memory');
+    const loaded = ((p && p.context && Array.isArray(p.context.memory)) ? p.context.memory : []).map((m) => m.name).filter((n) => n && !/(^|\/)Personal (rule .+|instructions)$/.test(n) && n !== 'Your style' && !/\.memory\/[^/]+\.md$/.test(n) && n !== 'Auto memory');
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings cd-memory'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Memory');
     wrap.append(box); PAGE.mount(wrap, 'memory', () => close());

@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Memory tested live; one small /memory fix
+
+Personal rules and @imports were tried live on gofarther.dev: a rule for every chat made Coder start its answer with MANGO, and a rule that only loads for matching files made it end with KIWI only because the personal instructions imported it. Editing a memory note, the long-file warning and the 200-line index cut also worked live. One bug: after a personal rule was deleted, /memory still listed it under the repository's files with a folder path in front. Those entries are now always left out. Test MR10.
+
 ## 2026-12-01: Memory: personal rules and @imports
 
 Two more memory features, following Claude Code's memory docs:
