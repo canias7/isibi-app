@@ -131,7 +131,7 @@ test("CD114 wiring: every minute the Worker runs the watch list beside @coder's 
   // Marked running and watched BEFORE the machine is asked (it sets up first, and the tab may close meanwhile).
   assert.match(routes, /saveMeta\(bucket, uid, next\),[\s\S]{0,600}watchJob\(bucket, \{ uid, email: user\.email, id, turn: next\.turn \}\)\.catch\(\(\) => \{\}\),\n\s+\]\);[\s\S]{0,600}let r;\n(?:\s*\/\/[^\n]*\n|\s*next\.timing\.asked = Date\.now\(\);\n|\s*mark\("saved"\);\n|\s*next\.timing\.w = wt;\n){0,5}\s+try \{\n\s+r = await post\("\/turn", \{/);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /'Gloopy is working… you can close this tab' : 'Enter to send, Ctrl\+Enter to queue for later'/);
+  assert.match(page, /'Gloopy is working… you can close this tab' : 'Queue another message…'/);
   assert.match(page, /if \(r\.data\.reload\) \{ if \(r\.data\.project\) S\.project = r\.data\.project; S\.running = false; syncEntry\(\); draw\(\); reloadChat\(id\); return false; \}/, "shown as done at once, then the saved chat");
   assert.match(page, /async function reloadChat\(id, \{ ended = false, tries = 0 \} = \{\}\) \{\n\s+const r = await call\('\/projects\/' \+ encodeURIComponent\(id\)\);/);
 });
@@ -368,8 +368,8 @@ test("CD281 (tool 4, part 3) shell mode on the Worker and the page: a message st
   assert.equal((await go({ text: "fix it! now" })).status, 200);
   assert.equal(turns[3].shell, undefined);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /'<form class="cd-compose' \+ \(\/\^!\/\.test\(S\.draft \|\| ''\) \? ' is-shell' : ''\) \+ '" id="cdForm">'/);
-  assert.match(page, /if \(form\) form\.classList\.toggle\('is-shell', \/\^!\/\.test\(input\.value\)\);/);
+  assert.match(page, /'<form class="cd-compose' \+ \(\/\^!\/\.test\(S\.draft \|\| ''\) \? ' is-shell' : ''\) \+ \(String\(S\.draft \|\| ''\)\.trim\(\) \? ' has-text' : ''\) \+ '" id="cdForm">'/);
+  assert.match(page, /if \(form\) \{ form\.classList\.toggle\('is-shell', \/\^!\/\.test\(input\.value\)\);/);
   assert.match(page, /Shell mode: runs this command on Coder\\'s machine, then Coder answers what it printed/);
   assert.match(page, /const shellText = \/\^!\/\.test\(text\) && !pics\.length && !comments\.length && text\.replace\(\/\^!\\s\*\/, ''\) \? '! ' \+ text\.replace\(\/\^!\\s\*\/, ''\) : '';/);
   assert.match(page, /'<div class="cd-bubble' \+ \(e\.shell \? ' cd-bubble-shell' : ''\) \+ '">'/);

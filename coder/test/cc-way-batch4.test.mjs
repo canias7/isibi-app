@@ -222,15 +222,12 @@ test("M-d-12 Send now on a waiting message, as Claude Code's cloud sessions: wha
   void a;
 });
 
-test("M-d-12 the page: Ctrl+Enter (or ⌘+Enter) sends `later` while Coder works; the grey line says 'Queued for later'; each waiting message has Send now while Coder works", () => {
-  assert.match(ui, /send\(input\.value, \(e\.ctrlKey \|\| e\.metaKey\) && !GLOOPY \? \{ later: true \} : undefined\)/);
-  assert.match(ui, /body: opts && opts\.later \? JSON\.stringify\(\{ text, mid: qmid, later: true \}\) : JSON\.stringify\(\{ text, mid: qmid \}\)/);
-  assert.match(ui, /q\.later \? 'Queued for later' : 'Waiting for Coder'/);
-  assert.match(ui, /data-sendnow="' \+ esc\(q\.qid\) \+ '" title="Send what waits right away">Send now<\/button>/);
+test("M-d-12 the page (updated 2026-12-02, the owner's option 3): Ctrl+Enter sends what is queued right away; the grey line says 'Queued'; no Send now", () => {
+  assert.match(ui, /send\(input\.value, \(e\.ctrlKey \|\| e\.metaKey\) && !GLOOPY \? \{ now: true \} : undefined\)/);
+  assert.match(ui, /: 'Queued'\) : 'Not sent yet'/);
+  assert.doesNotMatch(ui, /data-sendnow|Waiting for Coder'|Queued for later/);
   assert.match(ui, /JSON\.stringify\(\{ now: qid \}\)/);
-  assert.match(ui, /'Enter to send, Ctrl\+Enter to queue for later'/, "the hint is now true");
-  const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(css, /#gfApp \.cd-queued-now \{/);
+  assert.match(ui, /'Queue another message…'/);
 });
 
 // ── M-d-14: files of any kind attached in Coder's chat ───────────────────────

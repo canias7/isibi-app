@@ -65,7 +65,7 @@ const shot = async (page, name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recu
 test("the code: the working line, the rows under messages, the queue's words and the panel are Coder's only", () => {
   const js = read("public/coder.js"), css = read("public/coder.css");
   assert.match(js, /function workingHTML\(lastUser\)/);
-  assert.match(js, /'Enter to send, Ctrl\+Enter to queue for later'/);
+  assert.match(js, /'Queue another message…'/);
   assert.match(js, /\(GLOOPY \? '' : userMetaHTML\(e, i, mark\)\)/);
   assert.match(js, /\(GLOOPY \? '' : aiMetaHTML\(e, i\)\)/);
   assert.match(js, /localStorage\.getItem\('cd\.rpanel'\)/);
@@ -122,7 +122,7 @@ test("in Chromium: rows under messages, copy, thumbs, rewind, Working… counter
     await page.waitForTimeout(2600);
     const b = await page.textContent("#gfApp .cd-wait .cd-boot-s");
     assert.match(a, /^\d+s$/); assert.ok(parseInt(b) >= parseInt(a) + 2 || (parseInt(b) >= 2 && parseInt(b) > parseInt(a)), a + " → " + b);
-    assert.equal(await page.getAttribute("#cdIn", "placeholder"), "Enter to send, Ctrl+Enter to queue for later");
+    assert.equal(await page.getAttribute("#cdIn", "placeholder"), "Queue another message…");
     assert.equal(await page.locator("#gfApp #cdStop").count(), 1);
     assert.equal(await page.locator("#gfApp .cd-meta-u .cd-meta-t").last().textContent(), "✓ Just now");
     await shot(page, "p-working.png");
