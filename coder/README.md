@@ -3087,6 +3087,25 @@ answers a person's reply once; a push that changes no lines keeps the earlier
 result ("skipped — no new changes", or "not repeated — earlier findings still
 open"). Its permissions and events are in the steps under "The GitHub App".
 
+## Voice dictation (Workers AI)
+
+Claude Code's `/voice`, on the page, in Coder's tab and Gloopy's (2026-12-01; the owner approved the cost). The mic button in
+the message box records; with `/voice` on, holding Space (hold mode) or tapping it with the box empty (tap mode) does too. The
+finished recording goes to `POST /api/coder/transcribe` (`src/coder-voice.mjs`), which only signed-in accounts in
+`CODER_USERS` may use, and the text comes back into the box at the cursor, not sent. Page side: `public/coder-voice.js`
+(settings, kept in the browser) and the voice part of `public/coder.js`.
+
+- **Model:** `@cf/openai/whisper-large-v3-turbo` through the Worker's **AI binding** (`"ai": { "binding": "AI" }` in
+  `wrangler.jsonc`). About $0.0005 per audio minute, after Workers AI's free 10,000 neurons a day.
+- **Caps:** 10 minutes and 4 MB per recording; 60 minutes per account per day (`coder/<uid>/voice/<day>.json` keeps only the
+  seconds used). Past the cap the page says so and no call is made.
+- **Never kept:** the audio lives only in the request; nothing logs it.
+- **Set-up:** none in the Cloudflare dashboard. The binding is created by the deploy. If the deploy ever fails on the AI
+  binding, the `CLOUDFLARE_API_TOKEN` needs the "Workers AI" permission added. Without the binding, the route answers
+  "Voice dictation is not set up on this server yet."
+- **Apps:** the desktop app allows the microphone only for gofarther.dev's own page (`desktop/links.js` `mayAllow`), and the
+  Mac build says why it uses it; the phone app asks for it (Android `RECORD_AUDIO`, iPhone `NSMicrophoneUsageDescription`).
+
 ## Deploy
 
 The **deploy coder** button (`.github/workflows/deploy-coder.yml`), pressed by

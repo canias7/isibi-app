@@ -60,5 +60,7 @@
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["CoderContainer"] }
   ],
+  // VOICE DICTATION (2026-12-01; src/coder-voice.mjs): Workers AI, for Whisper. No dashboard step: the binding is made on deploy.
+  "ai": { "binding": "AI" },
   "observability": { "enabled": true }
 }

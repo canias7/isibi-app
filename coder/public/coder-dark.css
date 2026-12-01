@@ -1191,6 +1191,14 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 :is(#gfApp,#gfGloopyApp) .cd-pagepill-list { border: 1px solid var(--line,#4e4c47); background: #252525; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) }
 :is(#gfApp,#gfGloopyApp) .cd-pagepill-item { color: #eaeaea }
 :is(#gfApp,#gfGloopyApp) .cd-pagepill-item:hover { background: #302f2c }
+#gfApp .cd-mic { color: #a1a09e }
+#gfApp .cd-mic:hover { background: #302f2d; color: #ecebeb }
+#gfApp .cd-mic:focus-visible { outline: 2px solid #e1e3e6 }
+#gfApp .cd-mic.is-rec { background: #2e2b2a; color: #da746c }
+#gfApp .cd-voiceline { color: #a1a09e }
+#gfApp .cd-voiceline.is-rec { color: #da746c }
+#gfApp .cd-voiceline.is-err { color: #da746c }
+#gfApp .cd-voiceline.is-hint { color: #88827a }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

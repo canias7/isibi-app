@@ -20,7 +20,9 @@ test("D2 the app is locked down: no Node in the page, sandboxed, single window, 
   const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
   assert.match(main, /contextIsolation: true, sandbox: true, nodeIntegration: false/);
   assert.match(main, /requestSingleInstanceLock\(\)/);
-  assert.match(main, /done\(\["notifications", "clipboard-sanitized-write"\]\.includes\(permission\)\)/);
+  // (Notifications, copying, and the microphone for voice dictation on gofarther.dev's own page only: links.js mayAllow, test/mic.test.mjs.)
+  assert.match(main, /done\(mayAllow\(permission, details, wc/);
+  assert.match(readFileSync(new URL("../links.js", import.meta.url), "utf8"), /\["notifications", "clipboard-sanitized-write"\]\.includes\(permission\)/);
   assert.match(main, /\{ role: "editMenu" \}/, "copy and paste work on a Mac");
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.match(pkg.devDependencies.electron, /^\d+\.\d+\.\d+$/, "exact versions");
