@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Fixes from live test 6 of Pages
+
+- Sheets pages showed an empty grid: the page broke with "__name is not defined", a leftover from how the server code is built. Every page type now carries a tiny fix for it, so the grid fills in (Dashboards had the same risk).
+- Restore in Versions now saves the new version safely (it can't be undone by something else saving the list at the same moment), tells chats watching the page, and at once updates the Versions list (the restored copy is Current), the card's "Updated" time and an open Share box's version picker.
+- A comment sent with "Send to Coder" now always gets its own turn. Before, if the chat was busy, it was slipped into the running turn, which could end without answering it. Now it waits and goes as its own message when the turn ends (or at once if the chat is idle).
+- With "Pause replies" on, the chat now shows "Comments are waiting on Page: <name>" (once per pause), and the page stays in "running tasks", marked "replies paused". Pausing no longer looks like the chat stopped watching the page.
+- On a phone (390px), the page viewer's top bar puts Comments, Share and Copy link on a second line so none are cut off.
+- The page card in the chat now names the type ("Sheets · Private", "Slides · Private") like the Pages screen, instead of always "Page".
+- Checked Claude Code's artifacts docs: its artifact list (/artifacts) has no search and no rename (only open, copy link, delete; you ask Claude for a new title). So nothing was added to the Pages screen for that.
+
 ## 2026-12-01: Fixes from the two-account test of Pages
 
 - After publishing, Coder is now told the page's real link (gofarther.dev/page/...) in plain words, and told that the short id is not a web address, so it can't hand you a link that goes nowhere.
