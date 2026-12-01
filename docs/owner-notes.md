@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Memory: personal rules and @imports
+
+Two more memory features, following Claude Code's memory docs:
+- **Personal rules for all your repositories** (Claude Code's `~/.claude/rules/`). In /memory, under your personal instructions, you can add a rule with "New personal rule", open one to edit it, or delete it. A rule loads in every chat, after your personal instructions and before the repository's own rules. If a rule starts with `paths:` (for example `---`, `paths: "src/api/**/*.ts"`, `---`), it loads only when Coder reads or changes a matching file in the repository. The limits are the same as memory files: up to 50 rules, 40,000 characters each, 500,000 characters in all. Not used for jobs started from GitHub.
+- **@imports in your personal instructions and personal rules.** Writing `@something` pulls that file in, up to four steps deep. `@rules/name.md` (or `@~/.claude/rules/name.md`) brings in one of your personal rules. From inside a rule, `@other.md` brings in another rule. Any other `@path` brings in the repository's file. An `@` inside backticks stays as plain text. Your computer's home folder isn't on Coder's cloud machine, so an `@~/...` that isn't one of your personal files is skipped, and so is a path outside the repository. The chat says which imports were skipped and why.
+
 ## 2026-12-01: Memory: personal instructions, /memory, load limits, warnings
 
 Six memory changes, following Claude Code's memory docs:

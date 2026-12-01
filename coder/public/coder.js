@@ -1375,8 +1375,11 @@
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Memory could not be opened.'; return draw(); }
     const d = r.data || {};
     let personal = typeof d.personal === 'string' ? d.personal : '', index = typeof d.memory === 'string' ? d.memory : '', files = d.memoryFiles && typeof d.memoryFiles === 'object' ? d.memoryFiles : {};
+    // (Personal rules, for all repositories: each .md file loads before the repository's rules; one with paths: in its front
+    // matter only once Coder reads or changes a matching file. 2026-12-01.)
+    let rules = d.personalRules && typeof d.personalRules === 'object' ? d.personalRules : {};
     let autoOn = !(st.status === 200 && st.data && st.data.prefs && st.data.prefs.autoMemoryEnabled === false);
-    const loaded = ((p && p.context && Array.isArray(p.context.memory)) ? p.context.memory : []).map((m) => m.name).filter((n) => n && n !== 'Personal instructions' && n !== 'Your style' && !/\.memory\/[^/]+\.md$/.test(n) && n !== 'Auto memory');
+    const loaded = ((p && p.context && Array.isArray(p.context.memory)) ? p.context.memory : []).map((m) => m.name).filter((n) => n && n !== 'Personal instructions' && !/^Personal rule /.test(n) && n !== 'Your style' && !/\.memory\/[^/]+\.md$/.test(n) && n !== 'Auto memory');
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings cd-memory'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Memory');
     wrap.append(box); PAGE.mount(wrap, 'memory', () => close());
@@ -1387,21 +1390,30 @@
     let open = null, msg = '', err = '';
     const said = (x, ok) => { if (x.status === 200) { msg = ok; err = ''; } else { err = (x.data && x.data.error) || 'Not saved. Try again.'; msg = ''; } };
     const row = (id, label, hint) => '<button type="button" class="cd-set-row cd-mem-row" data-mem="' + esc(id) + '"><span><b>' + esc(label) + '</b><br>' + esc(hint) + '</span><span aria-hidden="true">›</span></button>';
-    const textOf = (id) => (id === 'personal' ? personal : id === 'MEMORY.md' ? index : files[id] || '');
+    const isRule = (id) => typeof id === 'string' && id.startsWith('rule:');
+    const ruleOf = (id) => id.slice(5);
+    const textOf = (id) => (id === 'personal' ? personal : id === 'MEMORY.md' ? index : isRule(id) ? rules[ruleOf(id)] || '' : files[id] || '');
+    const rulePaths = (t) => { const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(t || ''); return m && /^paths\s*:/m.test(m[1]) ? 'Loads for matching files (paths:)' : 'Loads in every chat'; };
     const paint = () => {
       const foot = err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : msg ? '<div class="cd-notify-note">' + esc(msg) + '</div>' : '';
       if (open) {
         const isTopic = open !== 'personal' && open !== 'MEMORY.md';
-        box.innerHTML = '<div class="cd-sure-title">' + esc(open === 'personal' ? 'Personal instructions' : open) + '</div>' +
-          '<div class="cd-sure-text">' + esc(open === 'personal' ? 'For all your repositories. Loaded before each repository\u2019s own instructions.' : 'In the auto memory folder of ' + repo + '.') + '</div>' +
-          (open === 'new' ? '<input id="cdMemName" class="cd-set-hooks" placeholder="topic_name.md" aria-label="File name" autocomplete="off">' : '') +
-          '<textarea id="cdMemText" class="cd-set-hooks cd-mem-text" spellcheck="false" aria-label="File text">' + esc(open === 'new' ? '' : textOf(open)) + '</textarea>' +
-          '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdMemBack">Back</button>' + (isTopic && open !== 'new' ? '<button type="button" class="cd-sure-no" id="cdMemDel">Delete</button>' : '') + '<button type="button" class="cd-sure-yes" id="cdMemSave">Save</button></div>' + foot;
+        const fresh = open === 'new' || open === 'rule:new';
+        box.innerHTML = '<div class="cd-sure-title">' + esc(open === 'personal' ? 'Personal instructions' : open === 'rule:new' ? 'New personal rule' : isRule(open) ? ruleOf(open) : open) + '</div>' +
+          '<div class="cd-sure-text">' + esc(open === 'personal' ? 'For all your repositories. Loaded before each repository\u2019s own instructions. @path imports another file: @rules/name.md one of your personal rules, @README.md the repository\u2019s file.' : isRule(open) ? 'A personal rule for all your repositories, loaded before each repository\u2019s rules. Start it with ---, paths: "src/**/*.ts", --- to load it only for matching files.' : 'In the auto memory folder of ' + repo + '.') + '</div>' +
+          (fresh ? '<input id="cdMemName" class="cd-set-hooks" placeholder="' + (open === 'new' ? 'topic_name.md' : 'preferences.md') + '" aria-label="File name" autocomplete="off">' : '') +
+          '<textarea id="cdMemText" class="cd-set-hooks cd-mem-text" spellcheck="false" aria-label="File text">' + esc(fresh ? '' : textOf(open)) + '</textarea>' +
+          '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdMemBack">Back</button>' + (isTopic && !fresh ? '<button type="button" class="cd-sure-no" id="cdMemDel">Delete</button>' : '') + '<button type="button" class="cd-sure-yes" id="cdMemSave">Save</button></div>' + foot;
         const $ = (id) => box.querySelector('#' + id);
         $('cdMemBack').onclick = () => { open = null; msg = err = ''; paint(); };
         $('cdMemSave').onclick = async () => {
           const text = $('cdMemText').value;
           if (open === 'personal') { const x = await call('/memory', { method: 'POST', body: JSON.stringify({ personal: text }) }); said(x, 'Saved. New messages use it.'); if (x.status === 200) personal = x.data.personal || ''; }
+          else if (isRule(open)) {
+            const name = open === 'rule:new' ? $('cdMemName').value.trim() : ruleOf(open);
+            const x = await call('/memory', { method: 'POST', body: JSON.stringify({ rule: name, text }) }); said(x, 'Saved. New messages use it.');
+            if (x.status === 200) { rules = x.data.personalRules || {}; if (open === 'rule:new') open = 'rule:' + name; }
+          }
           else {
             const name = open === 'new' ? $('cdMemName').value.trim() : open;
             const x = await call('/memory', { method: 'POST', body: JSON.stringify({ repo, name, text }) }); said(x, 'Saved. New messages use it.');
@@ -1409,7 +1421,8 @@
           }
           paint();
         };
-        if ($('cdMemDel')) $('cdMemDel').onclick = async () => { const x = await call('/memory', { method: 'POST', body: JSON.stringify({ repo, name: open, text: '' }) }); said(x, 'Deleted.'); if (x.status === 200) { files = x.data.memoryFiles || {}; open = null; } paint(); };
+        if ($('cdMemDel') && isRule(open)) $('cdMemDel').onclick = async () => { const x = await call('/memory', { method: 'POST', body: JSON.stringify({ rule: ruleOf(open), text: '' }) }); said(x, 'Deleted.'); if (x.status === 200) { rules = x.data.personalRules || {}; open = null; } paint(); };
+        else if ($('cdMemDel')) $('cdMemDel').onclick = async () => { const x = await call('/memory', { method: 'POST', body: JSON.stringify({ repo, name: open, text: '' }) }); said(x, 'Deleted.'); if (x.status === 200) { files = x.data.memoryFiles || {}; open = null; } paint(); };
         $('cdMemText').focus();
         return;
       }
@@ -1418,6 +1431,8 @@
         '<label class="cd-notify-sw"><input type="checkbox" id="cdMemAuto"' + (autoOn ? ' checked' : '') + '><span><b>Auto memory: ' + (autoOn ? 'on' : 'off') + '</b><br>Coder saves and reads what it learns about each repository. For all your chats.</span></label>' +
         '<div class="cd-set-head">User memory</div>' +
         row('personal', 'Personal instructions', personal.trim() ? personal.length.toLocaleString('en-US') + ' characters · all your repositories' : 'Not written yet · all your repositories') +
+        Object.keys(rules).sort().map((n) => row('rule:' + n, n, 'Personal rule · ' + rulePaths(rules[n]))).join('') +
+        row('rule:new', 'New personal rule', 'A rule for all your repositories') +
         '<div class="cd-set-head">Project memory</div>' +
         (loaded.length ? loaded.map((n) => '<div class="cd-set-row cd-mem-ro"><span><b>' + esc(n) + '</b><br>Loaded · in the repository (read-only here)</span></div>').join('') : '<div class="cd-set-hint">' + esc(repo ? 'No instruction files loaded in this chat yet (they show after Coder\u2019s next answer). CLAUDE.md, CLAUDE.local.md and .claude/rules/ live in the repository.' : 'Open a chat in a repository to see its instruction files.') + '</div>') +
         (repo ? '<div class="cd-set-head">Auto memory folder · ' + esc(repo) + '</div>' + row('MEMORY.md', 'MEMORY.md', 'The index: its first 200 lines load at the start') + names.map((n) => row(n, n, (files[n] || '').length.toLocaleString('en-US') + ' characters')).join('') + row('new', 'New memory file', 'A topic file in this folder') : '') +

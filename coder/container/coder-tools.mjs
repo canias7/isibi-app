@@ -1230,7 +1230,7 @@ export function invisibleChar(ch) {
   if (KEEP_INVISIBLE.has(c) || c === 9 || c === 10 || c === 13) return false;
   return INVISIBLE_RE.test(ch) || c < 32 || (c >= 127 && c <= 159);
 }
-export const CODER_HEADINGS = Object.freeze(["THE OWNER'S PERSONAL INSTRUCTIONS", "THE REPO'S OWN INSTRUCTIONS", "MORE OF THE REPO'S INSTRUCTIONS", "THE REPO'S INSTRUCTIONS FOR THIS FILE", "YOUR MEMORY FOR THIS REPO", "THE OWNER'S STYLE", "GIT STATUS", "CONNECTOR INSTRUCTIONS", "CONNECTORS NOT SIGNED IN YET"]);
+export const CODER_HEADINGS = Object.freeze(["THE OWNER'S PERSONAL INSTRUCTIONS", "THE OWNER'S PERSONAL RULE", "THE REPO'S OWN INSTRUCTIONS", "MORE OF THE REPO'S INSTRUCTIONS", "THE REPO'S INSTRUCTIONS FOR THIS FILE", "YOUR MEMORY FOR THIS REPO", "THE OWNER'S STYLE", "GIT STATUS", "CONNECTOR INSTRUCTIONS", "CONNECTORS NOT SIGNED IN YET"]);
 const HEADINGS_RE = new RegExp("(?:" + CODER_HEADINGS.map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, "['\u2019]")).join("|") + ")", "g");
 export function memorySafe(text) {
   let out = "";

@@ -55,8 +55,8 @@ test("MEM2 personal instructions load before the repository's, under their own h
   assert.ok(CODER_HEADINGS.includes("THE OWNER'S PERSONAL INSTRUCTIONS"), "memory text can't imitate its heading");
   // The Worker sends it with each message (not for a job from GitHub); the machine puts it first.
   assert.match(routes, /const personalP = soon\(async \(\) => \(body\.fromGithub === true \? "" : readPersonal\(bucket, uid\)\)\);/);
-  assert.match(routes, /: 0, personal: personal \|\| undefined, lastJob: /);
-  assert.match(server, /if \(personal\.note\) ins\.notes\.unshift\(personal\.note\);/);
+  assert.match(routes, /: 0, personal: personal \|\| undefined, personalRules: /);
+  assert.match(server, /if \(personal\.notes\.length\) ins\.notes\.unshift\(\.\.\.personal\.notes\);/);
 });
 
 // ── 2. /memory AND THE AUTO MEMORY TOGGLE ──

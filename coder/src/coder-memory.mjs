@@ -11,10 +11,17 @@
 //   auto memory (its MEMORY.md index and topic files); the toggle is the account's autoMemoryEnabled setting (/settings).
 import { cleanMemoryFiles, memorySlug, memoryTopicName, MEMORY_INDEX, MEMORY_FILE_MAX } from "../container/memory-files.mjs";
 
+// - Personal rules for all repositories (2026-12-01), Claude Code's `~/.claude/rules/` ("Personal rules in `~/.claude/rules/`
+//   apply to every project on your machine"): kept per account as one set of named .md files (the same names and caps as auto
+//   memory's topic files: at most 50, 40,000 characters each, 500,000 in all), sent with the personal file; the machine loads
+//   them before the repository's rules ("Claude Code loads user-level rules before project rules").
+
 /** Where the personal instructions are kept: one file per account. */
 export const personalKey = (uid) => ["coder", uid, "instructions", "CODER.md"].join("/");
 /** At most 4 MiB, the size Claude Code loads a CLAUDE.md whole up to ("as long as the file is 4 MiB or smaller"). */
 export const PERSONAL_MAX = 4 * 1024 * 1024;
+/** Where the personal rules are kept: `{ "name.md": text }`, one set per account. */
+export const personalRulesKey = (uid) => ["coder", uid, "instructions", "rules.json"].join("/");
 const MEMORY_INDEX_MAX = 25000;
 const memKey = (uid, repo) => ["coder", uid, "memory", memorySlug(repo) + ".md"].join("/");
 const memFilesKey = (uid, repo) => memKey(uid, repo).replace(/\.md$/, ".files.json");
@@ -27,15 +34,21 @@ export async function readPersonal(bucket, uid) {
   try { return await getText(bucket, personalKey(uid)); } catch { return ""; }
 }
 
+/** The personal rules as sent to the machine: `{ name: text }` (cleanMemoryFiles: good names, within the caps). */
+export async function readPersonalRules(bucket, uid) {
+  try { return cleanMemoryFiles(await getJson(bucket, personalRulesKey(uid), {})); } catch { return {}; }
+}
+
 /**
- * GET ?repo=owner/name → { ok, personal, memory?, memoryFiles? }; POST { personal } saves the personal file ("" removes it);
+ * GET ?repo=owner/name → { ok, personal, personalRules, memory?, memoryFiles? }; POST { personal } saves the personal file ("" removes it);
+ * POST { rule, text } saves one personal rule ("" removes it);
  * POST { repo, name, text } saves the repository's MEMORY.md (name "MEMORY.md") or one topic file ("" removes a topic file).
  */
 export async function memoryRoute(request, bucket, uid, url) {
   const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
   if (request.method === "GET") {
     const repo = url.searchParams.get("repo") || "";
-    const out = { ok: true, personal: await readPersonal(bucket, uid) };
+    const out = { ok: true, personal: await readPersonal(bucket, uid), personalRules: await readPersonalRules(bucket, uid) };
     if (okRepo(repo)) { out.memory = (await getText(bucket, memKey(uid, repo))).slice(0, MEMORY_INDEX_MAX); out.memoryFiles = cleanMemoryFiles(await getJson(bucket, memFilesKey(uid, repo), {})); }
     return json(out);
   }
@@ -49,6 +62,18 @@ export async function memoryRoute(request, bucket, uid, url) {
     if (b.personal.trim()) await bucket.put(personalKey(uid), b.personal, { httpMetadata: { contentType: "text/markdown" } });
     else await bucket.delete(personalKey(uid));
     return json({ ok: true, personal: b.personal.trim() ? b.personal : "" });
+  }
+  if ("rule" in b) {
+    if (!memoryTopicName(b.rule)) return json({ error: "A rule's name is letters, digits, _ - . and ends in .md." }, 400);
+    if (typeof b.text !== "string") return json({ error: "A rule is text." }, 400);
+    if (b.text.length > MEMORY_FILE_MAX) return json({ error: "A personal rule can be up to " + MEMORY_FILE_MAX.toLocaleString("en-US") + " characters." }, 400);
+    const rules = await readPersonalRules(bucket, uid);
+    if (b.text.trim() === "") delete rules[b.rule]; else rules[b.rule] = b.text;
+    const kept = cleanMemoryFiles(rules);
+    if (b.text.trim() !== "" && kept[b.rule] !== b.text) return json({ error: "Your personal rules are full (at most 50 files, 500,000 characters in all)." }, 400);
+    if (Object.keys(kept).length) await bucket.put(personalRulesKey(uid), JSON.stringify(kept), { httpMetadata: { contentType: "application/json" } });
+    else await bucket.delete(personalRulesKey(uid));
+    return json({ ok: true, personalRules: kept });
   }
   if (!okRepo(b.repo)) return json({ error: "Which repository's memory?" }, 400);
   if (typeof b.name !== "string" || typeof b.text !== "string") return json({ error: "Send the file's name and text." }, 400);
