@@ -60,7 +60,7 @@ export function pageWrapperHtml() {
     '.pv-copy:hover{border-color:var(--soft)}' +
     // (Live test 6, 2026-12-01: at 390px the bar cut off Copy link. On a phone the buttons go to a second line, whole.)
     '.pv-copy{white-space:nowrap;flex:0 0 auto}' +
-    '@media (max-width:560px){.pv-bar{flex-wrap:wrap;row-gap:8px;padding:8px 12px}.pv-t{flex:1 1 55%}.pv-by{display:none}.pv-copy{padding:5px 10px}}' +
+    '@media (max-width:560px){.pv-bar{flex-wrap:wrap;row-gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) 8px calc(12px + env(safe-area-inset-left,0px))}.pv-t{flex:1 1 55%}.pv-by{display:none}.pv-copy{padding:5px 10px}}' +
     '.pv-frame{flex:1;width:100%;border:0;background:#fff}' +
     '.pv-none{margin:18vh auto 0;max-width:420px;padding:0 16px;text-align:center;color:var(--soft);font-size:16px}' +
     // (Group B, 2026-11-30: the Comments side panel, the Share box, and the page's ask-first prompts.)

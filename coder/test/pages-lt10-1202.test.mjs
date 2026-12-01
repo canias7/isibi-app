@@ -68,5 +68,6 @@ test("LT10-4 the safe-area band on /docs and the /page viewer bar", async () => 
   assert.match(css, /body::before \{[^}]*position: fixed; top: 0;[^}]*height: env\(safe-area-inset-top, 0px\); background: #fff/);
   const page = read("../src/coder-page.mjs");
   assert.match(page, /\.pv-bar\{[^}]*padding:calc\(8px \+ env\(safe-area-inset-top,0px\)\)/);
+  assert.match(page, /max-width:560px\)\{\.pv-bar\{[^}]*padding:calc\(8px \+ env\(safe-area-inset-top,0px\)\)/, "the phone rule keeps it");
   assert.match(page, /viewport-fit=cover"><meta name="referrer"/);
 });
