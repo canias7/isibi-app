@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: A card asked during its step now shows above the step
+
+- In a chat, a yes/no card that Coder asked while a step was already running (like reading another account's public page, or reading a file outside the project) showed under its step. Now any such card shows first, then its step, for every kind of step, in live and finished chats. Cards asked before a step were already right and are unchanged. Tests: coder/test/card-order-1202.test.mjs.
+
 ## 2026-12-01: Fixes from live test 10 (Pages)
 
 - **Auto and the publish card:** the card you saw in Auto is how your 28 November design works, not a broken checker. Since then a chat's "Auto" means "each tool does what the Tools page says", and the old AI checker is not used in chats (you OK'd that). So a public page's change, or a page asking for extra powers, shows the card. My 1 December note saying the checker reviews a publish in chats was wrong; it only does in jobs started from GitHub. There, if the checker can't decide, the chat now says so before the card, and says when it allowed a publish. (Claude Code itself lets its checker review both cases in auto mode. Say if you want the checker back for publishes; it is one small Grok call each.)

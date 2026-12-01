@@ -3986,10 +3986,11 @@
     // A HELPER'S LINE (2026-11-30, the owner: "can we do it like the background tasks?"): one plain line where its agent call
     // was, its steps kept off the chat (they are in its transcript).
     const hlines = helperLines(S.events);
-    // (A PAGE STEP AFTER ITS CARD, two-account test 2026-12-02: a read or publish of a page that asked first showed its step
-    // above its card; drawn like other steps now: the card, then the step.)
+    // (A STEP AFTER ITS CARD, two-account test 2026-12-02, made general 2026-12-01: a card asked while its step was already
+    // shown, for any tool (a page read, Read file), is saved after the step and was drawn under it; the step is held until
+    // the first such card of the same call, so it reads: the card, then the step. Cards asked before the step need nothing.)
     const cardAfter = {}, heldStep = {};
-    S.events.forEach((x, k) => { if (x.type === 'permission' && x.tool === 'artifact' && x.id && cardAfter[x.id] === undefined) cardAfter[x.id] = k; });
+    S.events.forEach((x, k) => { if (x.type === 'permission' && x.id && cardAfter[x.id] === undefined && lastStep[x.id] !== undefined && lastStep[x.id] < k) cardAfter[x.id] = k; });
     S.events.forEach((e, i) => {
       if (i < from) return;
       if (e.type === 'bash') {

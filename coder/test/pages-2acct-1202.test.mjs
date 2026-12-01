@@ -72,7 +72,7 @@ test("2A-3 a shared page says Shared on its card and in the owner's bar", async 
 
 test("2A-4 a page step that asked first is drawn after its card", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(js, /x\.type === 'permission' && x\.tool === 'artifact'/);
+  assert.match(js, /x\.type === 'permission' && x\.id && cardAfter\[x\.id\] === undefined && lastStep\[x\.id\] !== undefined && lastStep\[x\.id\] < k/);
   assert.match(js, /cardAfter\[e\.id\] > i && !heldStep\[e\.id\]\) \{ heldStep\[e\.id\] = \[e, i\]; return; \}/);
   assert.match(js, /out\.push\(permFrom\(e, permHTML\(e\)\)\); const hs = /);
 });
