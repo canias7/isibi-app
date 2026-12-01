@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Memory: a warning for long instruction files together, a guided /init, rules files in /memory
+
+Three things you picked:
+- **A warning when all instruction files together are too long.** If every instruction file loaded in a chat (CLAUDE.md, rules, AGENTS.md, your personal instructions and so on) adds up to more than 100,000 characters, the chat says so at its start and /status shows it too, next to the existing warning for a single file over 40,000. The reference docs give no number for the total; 100,000 is the one you chose.
+- **/init is now the guided version.** It first asks (with the question card) what to set up: a CLAUDE.md, skills, and hooks. Then it explores the repository with a helper agent, asks a few follow-up questions about what the code can't tell it, and shows you a proposal with the full text of each file before writing anything. It writes only what you approve. In the reference app this flow is switched on with a setting; here it is simply how /init works, as you said. The "personal file" option (CLAUDE.local.md) is left out, because a chat's files get committed to its branch; your personal instructions cover that.
+- **/memory can make rules files.** Under Project memory there is a "New rules file" row: type a name (like testing) and Create makes an empty .claude/rules/testing.md in the repository and saves it to the chat's branch. It refuses a name that's already there, a link, or odd names.
+
+Tests: coder/test/memory-1204.test.mjs.
 ## 2026-12-01: Workflows: the last pieces from Claude Code's workflows page
 
 Coder's workflows were checked again, line by line, against Claude Code's workflows page. Most of it was already there. Added now (no cost, nothing paid):

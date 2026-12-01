@@ -400,7 +400,15 @@ export const REVIEWS = {
  * project with a CLAUDE.md guide"; "/review: Alias of /code-review: reviews the current diff"): the owner's command, shown as
  * typed, runs as a turn with Claude Code's own ask; what follows the command goes with it. Anything else: null.
  */
-export const INIT_TEXT = "Please analyze this codebase and create a CLAUDE.md file in the repository's root, which will be given to future sessions working in this repository. Add: 1. the commands used most (how to build, lint, run the tests, and run a single test); 2. the high-level architecture and structure, the big picture that takes reading several files to understand. If there is already a CLAUDE.md, read it and improve it instead of starting over, keeping what is still right. If there are README.md, .cursorrules, .github/copilot-instructions.md or similar rule files, include their important parts. Do not repeat yourself, do not list every file, and do not add generic advice or made-up sections. Begin the file with:\n\n# CLAUDE.md\n\nThis file provides guidance to Coder and other coding agents when working with code in this repository.";
+/**
+ * /init AS THE DOCS' NEWER FLOW (owner, 2026-12-01; memory docs: "With it set, `/init` asks which artifacts to set up:
+ * CLAUDE.md files, skills, and hooks. It then explores your codebase with a subagent, fills in gaps via follow-up questions,
+ * and presents a reviewable proposal before writing any files." There it waits behind CLAUDE_CODE_NEW_INIT=1; the owner chose
+ * it as Coder's only /init, so no setting. "If a CLAUDE.md already exists, `/init` suggests improvements rather than
+ * overwriting it"; with the new flow it also reads "AGENTS.md, .devin/rules/, .windsurf/rules/ or .windsurfrules, and
+ * .clinerules". The personal option (CLAUDE.local.md) is left out: a chat's files are committed to its branch.)
+ */
+export const INIT_TEXT = "Set up this repository's instructions for future sessions, in four steps, and do NOT write any file before step 4.\n\n1. Ask which to set up, with ask_user (one multi-select question): create a CLAUDE.md file in the repository's root (project instructions), skills (.claude/skills/<name>/SKILL.md, step-by-step guides loaded when they fit a task), and hooks (commands in .claude/settings.json that run on events, such as a formatter after each edit). If the owner chooses none, stop.\n\n2. Explore the codebase with the agent tool (subagent_type Explore): the commands used most (build, lint, run the tests, run a single test), the high-level architecture that takes reading several files to understand, conventions, and the existing instruction files: CLAUDE.md, .claude/CLAUDE.md, .claude/rules/, README.md, AGENTS.md, .cursorrules or .cursor/rules/, .github/copilot-instructions.md, .devin/rules/, .windsurf/rules/ or .windsurfrules, and .clinerules. Bring their important parts in.\n\n3. Fill the gaps with ask_user: a few short follow-up questions about what the code can't tell you (workflow, conventions, what to avoid, which hooks or skills would help). Skip this step if nothing is unclear.\n\n4. Present the proposal before writing: each file you would create or change, with its full text (for an existing CLAUDE.md, the improvements, keeping what is still right instead of starting over), then ask with ask_user whether to write it as shown, change something, or cancel. Write only what the owner approves.\n\nFor CLAUDE.md: do not repeat yourself, do not list every file, and do not add generic advice or made-up sections. Begin a new one with:\n\n# CLAUDE.md\n\nThis file provides guidance to Coder and other coding agents when working with code in this repository.";
 /** /code-review's findings as Claude Code's ReportFindings gives them: a list card (report_findings, 2026-11-23). */
 export const REPORT_WITH_FINDINGS = " When you have checked each finding, call report_findings once with them (an empty list when none survived), then answer in a sentence or two instead of repeating the list.";
 /** /code-review --comment (Claude Code's: "Pass --comment to post findings as inline PR comments"). */
@@ -3380,8 +3388,14 @@ export async function handleCoder(request, env, ctx, deps) {
   // makes it, empty, in the chat's repository, and it is pushed to the chat's branch like the Push button's save. No AI.
   if (action === "memfile" && request.method === "POST") {
     let body = {}; try { body = await request.json(); } catch { body = {}; }
-    const name = String(body.name || "");
-    if (name !== "CLAUDE.md") return json({ error: "/memory can create the repository's CLAUDE.md." }, 400);
+    // (Or a rules file, .claude/rules/<name>.md, from the name box: owner, 2026-12-01. Never CLAUDE.local.md: it would be
+    // committed with the branch; personal instructions cover it.)
+    let name = String(body.name || "");
+    if (name !== "CLAUDE.md") {
+      const rn = typeof body.rule === "string" ? body.rule.trim().replace(/\.md$/i, "") : "";
+      if (!rn || !/^[a-z0-9][a-z0-9._-]{0,59}$/.test(rn) || rn.includes("..")) return json({ error: rn || typeof body.rule === "string" ? "A rule's name is lower-case letters, digits, dots, dashes and underscores (up to 60), such as testing or api-style." : "/memory can create the repository's CLAUDE.md or a rules file." }, 400);
+      name = ".claude/rules/" + rn + ".md";
+    }
     if (meta.status === "running") return json({ error: "Coder is still working. Try again when it is done." }, 409);
     const made = await post("/memfile", { project: id, name }).then((r) => r.json()).catch(() => ({ ok: false, why: "Coder's machine could not be reached" }));
     if (!made || !made.ok) return json({ error: "Not created: " + String((made && (made.why || made.error)) || "the machine said no").slice(0, 200) }, 409);

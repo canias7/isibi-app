@@ -1402,6 +1402,23 @@
     const rulePaths = (t) => { const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(t || ''); return m && /^paths\s*:/m.test(m[1]) ? 'Loads for matching files (paths:)' : 'Loads in every chat'; };
     const paint = () => {
       const foot = err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : msg ? '<div class="cd-notify-note">' + esc(msg) + '</div>' : '';
+      if (open === 'reporule:new') {
+        // (A rules file in the repository, owner 2026-12-01: made empty at .claude/rules/<name>.md and saved to the chat's branch.)
+        box.innerHTML = '<div class="cd-sure-title">New rules file</div><div class="cd-sure-text">Made empty in .claude/rules/ of ' + esc(repo) + ' and saved to this chat’s branch. Edit it in the chat or on GitHub. Start it with ---, paths: "src/**/*.ts", --- to load it only for matching files.</div>' +
+          '<input id="cdMemName" class="cd-set-hooks" placeholder="testing.md" aria-label="Rule name" autocomplete="off">' +
+          '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdMemBack">Back</button><button type="button" class="cd-sure-yes" id="cdMemMake">Create</button></div>' + foot;
+        const $ = (id) => box.querySelector('#' + id);
+        $('cdMemBack').onclick = () => { open = null; msg = err = ''; paint(); };
+        $('cdMemMake').onclick = async () => {
+          $('cdMemMake').disabled = true;
+          const x = await call('/projects/' + encodeURIComponent(p.id) + '/memfile', { method: 'POST', body: JSON.stringify({ rule: $('cdMemName').value.trim() }) });
+          said(x, (x.data && x.data.text) || 'Created.');
+          if (x.status === 200) { if (x.data.made) loaded.push(x.data.made); if (x.data.project && S.project && S.project.id === p.id) S.project = { ...S.project, ...x.data.project }; open = null; }
+          paint();
+        };
+        $('cdMemName').focus();
+        return;
+      }
       if (open) {
         const isTopic = open !== 'personal' && open !== 'MEMORY.md';
         const fresh = open === 'new' || open === 'rule:new';
@@ -1443,6 +1460,7 @@
         Object.keys(rules).sort().map((n) => row('rule:' + n, n, 'Personal rule · ' + rulePaths(rules[n]))).join('') +
         row('rule:new', 'New personal rule', 'A rule for all your repositories') +
         '<div class="cd-set-head">Project memory</div>' +
+        (p && p.id && repo && p.context ? row('reporule:new', 'New rules file', 'In .claude/rules/ of ' + repo + ' · select to name it; saved to this chat’s branch') : '') +
         (noProjectMd ? row('new:CLAUDE.md', 'CLAUDE.md', 'Not created yet · select to create it in ' + repo + ' on this chat’s branch') : '') +
         (loaded.length ? loaded.map((n) => '<div class="cd-set-row cd-mem-ro"><span><b>' + esc(n) + '</b><br>Loaded · in the repository (read-only here)</span></div>').join('') : '<div class="cd-set-hint">' + esc(repo ? 'No instruction files loaded in this chat yet (they show after Coder\u2019s next answer). CLAUDE.md, CLAUDE.local.md and .claude/rules/ live in the repository.' : 'Open a chat in a repository to see its instruction files.') + '</div>') +
         (repo ? '<div class="cd-set-head">Auto memory folder · ' + esc(repo) + '</div>' + row('MEMORY.md', 'MEMORY.md', 'The index: its first 200 lines load at the start') + names.map((n) => row(n, n, (files[n] || '').length.toLocaleString('en-US') + ' characters')).join('') + row('new', 'New memory file', 'A topic file in this folder') : '') +
@@ -5756,7 +5774,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
   function skillsSlash() {
@@ -6024,7 +6042,7 @@
   // you see a warning at startup and when you run `/status`"). What applies to a web chat: model, account, the chat's
   // repository and branch, the session kind, and the instruction files loaded as of Coder's last answer with the long-file
   // warning (40,000 characters, the machine's INSTRUCTION_WARN_CHARS). No version (the page has none to show). No AI call.
-  const STATUS_WARN_CHARS = 40000;
+  const STATUS_WARN_CHARS = 40000, STATUS_TOTAL_WARN_CHARS = 100000;
   function statusText() {
     const p = S.project, pick = S.pick || {};
     const m = MODELS.find((x) => x.id === pick.model) || MODELS[0] || {};
@@ -6037,6 +6055,9 @@
     const mem = (p && p.context && Array.isArray(p.context.memory)) ? p.context.memory : [];
     if (mem.length) { lines.push('', 'Memory files'); for (const x of mem) lines.push('└ ' + x.name + (Number(x.chars) ? ': ' + Number(x.chars).toLocaleString('en-US') + ' characters' : '')); }
     else lines.push('', 'Memory files: none loaded yet (they show after Coder’s next answer)');
+    // (And all of them together, over 100,000 characters: the owner's limit, 2026-12-01; the machine's INSTRUCTION_TOTAL_WARN_CHARS.)
+    const total = mem.reduce((a, x) => a + (Number(x.chars) > 0 ? Number(x.chars) : 0), 0);
+    if (total > STATUS_TOTAL_WARN_CHARS) lines.push('', 'Instruction files are long together: the ' + mem.length + ' files loaded come to ' + total.toLocaleString('en-US') + ' characters (over ' + STATUS_TOTAL_WARN_CHARS.toLocaleString('en-US') + ' in all). That much takes a big share of the conversation and may be followed less closely: trim what isn’t needed in every chat, or move parts into path-scoped rules that load only for matching files.');
     for (const x of mem) if (Number(x.chars) > STATUS_WARN_CHARS) lines.push('', 'Large instruction file: ' + x.name + ' is ' + Number(x.chars).toLocaleString('en-US') + ' characters (over ' + STATUS_WARN_CHARS.toLocaleString('en-US') + '). A file this long takes more of the conversation and may be followed less closely: trim what isn’t needed in every chat, or move parts into path-scoped rules.');
     return lines.join('\n');
   }
