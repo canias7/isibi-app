@@ -149,6 +149,28 @@ export async function noticeWatchers(bucket, owner, id, text, except = null, now
   }
   return n;
 }
+/**
+ * A LINE SHOWN IN EACH WATCHING CHAT, NO TURN (live test 6, 2026-12-01): "Comments are waiting on Page: <name>" while replies
+ * are paused was only kept for the chat's next message, so the chat never showed it (artifacts.md: "You see `Comments are
+ * waiting on Artifact: <name>` once"). An idle chat gets it as a line in its history now (a note event, which the page draws
+ * as a quiet line and no turn reads); a chat that is working keeps it as a notice for its next message, as before, since the
+ * running job writes the history when it ends. -> how many chats were told.
+ */
+export async function lineInWatchers(bucket, owner, id, text, now = Date.now()) {
+  let n = 0;
+  for (const w of await watchersOf(bucket, owner, id)) {
+    const meta = await getJson(bucket, ["coder", w.uid, w.chat, "meta.json"].join("/"), null);
+    if (meta && meta.status !== "running") {
+      const key = ["coder", w.uid, w.chat, "events.json"].join("/");
+      const ev = await getJson(bucket, key, []);
+      await putJson(bucket, key, [...(Array.isArray(ev) ? ev : []), { at: now, type: "note", text: words(text, 600), pageWaiting: true }].slice(-4000));
+      // (noteAt: an open chat's idle look sees the change and draws the line: public/coder.js turnMark.)
+      await putJson(bucket, ["coder", w.uid, w.chat, "meta.json"].join("/"), { ...meta, noteAt: now });
+    } else await noticeChat(bucket, w.uid, w.chat, text, now);
+    n++;
+  }
+  return n;
+}
 /** One notice for one chat (no wake): 2026-12-02, a watch that stopped. */
 export async function noticeChat(bucket, uid, chat, text, now = Date.now()) {
   if (!UID.test(String(uid || "")) || !CHAT.test(String(chat || ""))) return false;

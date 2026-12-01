@@ -11,8 +11,8 @@
  * 2026-11-30; Claude Code's artifacts page: "after it handles 60 sent comments or thread activations on that artifact within an
  * hour. You see `Comments are waiting on Artifact: <name>` once").
  */
-import { noticeWatchers, nameOf, watchPage, noticeChat } from "./coder-artifact-share.mjs";
-import { repliesPaused } from "./coder-page-pause.mjs";
+import { noticeWatchers, nameOf, watchPage, noticeChat, lineInWatchers } from "./coder-artifact-share.mjs";
+import { repliesPaused, readPause } from "./coder-page-pause.mjs";
 
 export const THREADS_MAX = 200, REPLIES_MAX = 100, COMMENT_MAX = 4000, AUTO_MAX = 60, AUTO_WINDOW_MS = 60 * 60 * 1000;
 export const THREAD_ID = /^c[a-z0-9]{8}$/;
@@ -25,6 +25,7 @@ const putJson = (bucket, key, v) => bucket.put(key, JSON.stringify(v), { httpMet
 const words = (t, max) => String(t == null ? "" : t).replace(/[\p{Cf}]/gu, "").replace(/\r\n?/g, "\n").trim().slice(0, max);
 const newId = () => "c" + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
 const commentsKey = (owner, id) => ["coder", owner, "artifacts", "comments", id + ".json"].join("/");
+const waitingKey = (owner, id) => ["coder", owner, "artifacts", "comment-waiting", id + ".json"].join("/");
 const autoKey = (owner, id) => ["coder", owner, "artifacts", "comment-auto", (id || "all") + ".json"].join("/");
 
 /** An anchor: the whole page (null), or one element ({ selector ≤300, text ≤200 }). */
@@ -114,15 +115,28 @@ export async function sendToCoder(bucket, owner, page, link, threadId, sender, c
     const threads = await readThreads(bucket, owner, page.id);
     const same = threads.find((x) => x.id === threadId);
     if (same) { same.sent = now; await save(bucket, owner, page.id, threads); }
-    await noticeWatchers(bucket, owner, page.id, WAITING + "“" + page.title + "”: Coder's replies on it are paused. Resume them from the page's ⋯ menu in Pages.", null, now, false);
+    // (Live test 6, 2026-12-01: the notice was only kept for the chat's next message, so the chat never showed it. Now it is a
+    // line in each watching chat, once per pause, as Claude Code shows it once; the watch itself stays.)
+    const p = await readPause(bucket, owner), since = Math.max(Number(p.pages[page.id]) || 0, Number(p.all) || 0);
+    const shown = await getJson(bucket, waitingKey(owner, page.id), {});
+    if (!(Number(shown.at) >= since)) {
+      await putJson(bucket, waitingKey(owner, page.id), { at: now });
+      await lineInWatchers(bucket, owner, page.id, WAITING + "“" + page.title + "”: Coder's replies on it are paused. Resume them from the page's ⋯ menu in Pages.", now);
+    }
     return { ok: true, waiting: true };
   }
   if (!(await takeAuto(bucket, owner, now, page.id, page.title))) return { error: "Coder has had " + AUTO_MAX + " comments on this page in the last hour. Try again later.", status: 429 };
   const at = String(page.coderChat || page.chat);
   let r = null;
+  // (Live test 6, 2026-12-01: the first comment sent to a watched page reached the chat while it was still busy, was handed to
+  // that running turn as a mid-turn note, and the turn ended without answering it: no turn of its own, no reply. A comment now
+  // goes as "Queue for later" (`later`): with the chat idle it starts its own turn at once; with the chat busy it waits and
+  // starts its own turn when the running one ends, never read in the middle of another. Each try carries the same message id
+  // (`mid`), so a retry after a lost answer is the same message, never a second one.)
+  const mid = "pc" + threadId + Number(now).toString(36);
   for (let n = 0; n < tries; n++) {
     if (n) await wait(waitMs * 2 ** (n - 1));
-    try { r = await coderAs(at, { text: commentTurnText(page, link, t, sender) }); } catch { r = null; }
+    try { r = await coderAs(at, { text: commentTurnText(page, link, t, sender), later: true, mid }); } catch { r = null; }
     if (!deliveryDown(r)) break;
   }
   if (deliveryDown(r)) {

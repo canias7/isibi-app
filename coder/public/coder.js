@@ -6070,8 +6070,11 @@
       for (const e of (S.events || []).slice().reverse()) {
         if (!e || e.type !== 'page' || !e.artifact || !e.id || seen.has(e.id)) continue;
         seen.add(e.id);
-        if (paused[e.id] || (c && c.pausedAll)) continue;
-        out.push({ id: 'watch:' + e.id, sched: 'watch', pageId: String(e.id), desc: String(e.title || 'Page').slice(0, 120), when: 'replies to comments' });
+        // (Live test 6, 2026-12-01: a paused page left this list, as if the chat no longer watched it. Pausing stops the
+        // replies only; the chat still watches the page, so its row stays, marked "replies paused", with no Stop: Resume
+        // replies is on the page's ⋯ menu in Pages.)
+        const off = !!(paused[e.id] || (c && c.pausedAll));
+        out.push({ id: 'watch:' + e.id, sched: 'watch', pageId: String(e.id), desc: String(e.title || 'Page').slice(0, 120), when: off ? 'replies paused' : 'replies to comments', ...(off ? { paused: true } : {}) });
       }
     }
     const g = S.project && S.project.goal;
@@ -6160,7 +6163,7 @@
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + bgType(b) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(b.model + (b.effort ? ' · ' + b.effort : '')) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
       (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div><button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
-      (b.ended ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.bgId || b.id)) + '" aria-label="Stop ' + esc(b.desc || b.id) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
+      (b.ended || b.paused ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.bgId || b.id)) + '" aria-label="Stop ' + esc(b.desc || b.id) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
   }
   // EARLIER IN THIS SESSION (Claude Code's changelog: "an 'Earlier in this session' row to /tasks that lists finished
   // subagents, so you can reopen one and message it even after it leaves the list or you restart"): the chat's finished
@@ -6287,7 +6290,8 @@
   const idleLook = () => !GLOOPY && document.visibilityState === 'visible';
   function startBgWatch() { stopBgWatch(); if (S.project && !S.running && (bgBusy() || idleLook())) S.bgWatch = setTimeout(bgTick, BG_POLL_MS); }
   document.addEventListener('visibilitychange', () => { if (idleLook() && S.project && !S.running && !bgBusy() && S.bgWatch) { stopBgWatch(); bgTick(); } });
-  const turnMark = (p) => (p ? Number(p.turn) || 0 : 0) + ':' + (p ? Number(p.saved) || 0 : 0) + ':' + (p ? p.status || '' : '');
+  // (noteAt: a line added to an idle chat's history with no turn, such as "Comments are waiting on Page", live test 6.)
+  const turnMark = (p) => (p ? Number(p.turn) || 0 : 0) + ':' + (p ? Number(p.saved) || 0 : 0) + ':' + (p ? p.status || '' : '') + ':' + (p ? Number(p.noteAt) || 0 : 0);
   async function bgTick() {
     S.bgWatch = 0;
     // (Not while a message of this chat is on its way: its own answer starts the look at the job. Live, 2026-11-25: the idle
