@@ -83,9 +83,9 @@ test("LB12b-6 a change to a public page says it is public and offers no 'don't a
   assert.doesNotMatch(c.what, /as a private page/);
   assert.match(c.what, /public link/);
   assert.equal(c.rules, undefined, "no Always for Artifact on a public page");
-  // A private page's card still offers it.
+  // A private page with capabilities: the card always asks, so no "Always for Artifact" either (2026-12-01).
   const p = harness();
   await p.call({ file_path: "a.html", capabilities: { downloads: {} } });
-  assert.deepEqual(p.cards[0].rules, ["Artifact"]);
+  assert.equal(p.cards[0].rules, undefined);
   assert.match(p.cards[0].what, /as a private page/);
 });
