@@ -9,7 +9,7 @@
 //   project scopes … The command also lets you toggle auto memory on or off and provides an option to open the auto memory
 //   folder. Select any file to open it in your editor"): this route reads and saves the personal file and a repository's
 //   auto memory (its MEMORY.md index and topic files); the toggle is the account's autoMemoryEnabled setting (/settings).
-import { cleanMemoryFiles, memorySlug, memoryTopicName, MEMORY_INDEX, MEMORY_FILE_MAX, utf8Cut, utf8Size } from "../container/memory-files.mjs";
+import { cleanMemoryFiles, memorySlug, memoryTopicName, MEMORY_INDEX, MEMORY_FILE_MAX, utf8Cut, utf8Size, MEMORY_TYPES, memoryFields, memoryText, memoryFileName, memoryIndexLine, indexWithLine, indexFits, stampModified } from "../container/memory-files.mjs";
 
 // - Personal rules for all repositories (2026-12-01), Claude Code's `~/.claude/rules/` ("Personal rules in `~/.claude/rules/`
 //   apply to every project on your machine"): kept per account as one set of named .md files (the same names and caps as auto
@@ -77,18 +77,46 @@ export async function memoryRoute(request, bucket, uid, url) {
     return json({ ok: true, personalRules: kept });
   }
   if (!okRepo(b.repo)) return json({ error: "Which repository's memory?" }, 400);
+  const files = cleanMemoryFiles(await getJson(bucket, memFilesKey(uid, b.repo), {}));
+  // A MEMORY FROM THE FORM (owner, 2026-12-01): { memory: { file?, name, description, type, text } }. A new one gets its file
+  // name from its type and name (memoryFileName); its text is the front matter Coder writes itself, then the memory.
+  if (b.memory && typeof b.memory === "object") {
+    const f = b.memory;
+    if (typeof f.name !== "string" || !f.name.trim()) return json({ error: "Give the memory a name." }, 400);
+    if (f.name.length > 200 || (typeof f.description === "string" && f.description.length > 1000)) return json({ error: "Keep the name and description short (one line each)." }, 400);
+    if (!MEMORY_TYPES.includes(f.type)) return json({ error: "Pick the memory's type: feedback, user, project or reference." }, 400);
+    if (typeof f.text !== "string" || !f.text.trim()) return json({ error: "Write the memory itself." }, 400);
+    if (f.file !== undefined && f.file !== "" && !(memoryTopicName(f.file) && f.file in files)) return json({ error: "That memory is no longer there. Open the list again." }, 400);
+    const file = f.file || memoryFileName(f.type, f.name, files);
+    b.name = file; b.text = memoryText({ name: f.name, description: typeof f.description === "string" ? f.description : "", type: f.type, text: f.text });
+  }
   if (typeof b.name !== "string" || typeof b.text !== "string") return json({ error: "Send the file's name and text." }, 400);
   if (b.name === MEMORY_INDEX) {
     if (utf8Size(b.text) > MEMORY_INDEX_MAX) return json({ error: "MEMORY.md can be up to 25,000 bytes (25KB)." }, 400);
     await bucket.put(memKey(uid, b.repo), b.text, { httpMetadata: { contentType: "text/markdown" } });
-    return json({ ok: true });
+    return json({ ok: true, memory: b.text, memoryFiles: files });
   }
   if (!memoryTopicName(b.name)) return json({ error: "A memory file's name is letters, digits, _ - . and ends in .md." }, 400);
   if (b.text.length > MEMORY_FILE_MAX) return json({ error: "A memory file can be up to " + MEMORY_FILE_MAX.toLocaleString("en-US") + " characters." }, 400);
-  const files = cleanMemoryFiles(await getJson(bucket, memFilesKey(uid, b.repo), {}));
+  // (A raw save of a file with front matter is stamped too, as Coder's own writes are.)
+  if (b.text !== "" && !(b.memory && typeof b.memory === "object")) b.text = stampModified(b.text);
+  const had = files[b.name];
   if (b.text === "") delete files[b.name]; else files[b.name] = b.text;
   const kept = cleanMemoryFiles(files);
   if (b.text !== "" && kept[b.name] !== b.text) return json({ error: "The memory folder is full (at most 50 files, 500,000 characters in all)." }, 400);
+  // THE INDEX KEPT IN STEP, HERE ON THE WORKER (2026-12-01): a new memory adds its line, a changed name or description
+  // changes its line (found by its "(file.md)" link), a deleted one loses its line. Lines of other files stay as they are.
+  const index0 = await getText(bucket, memKey(uid, b.repo));
+  let index = index0;
+  if (b.text === "") index = indexWithLine(index0, b.name, null);
+  else {
+    const now = memoryFields(b.text), old = had === undefined ? null : memoryFields(had);
+    const name = now.name || b.name.replace(/\.md$/, "");
+    const listed = index0.includes("](" + b.name + ")");
+    if (old === null ? !(listed && !now.front) : now.name !== old.name || now.description !== old.description) index = indexWithLine(index0, b.name, memoryIndexLine(b.name, name, now.description));
+  }
+  if (index !== index0 && b.text !== "" && !indexFits(index)) return json({ error: "MEMORY.md is full (it loads its first 200 lines or 25KB). Remove a line or a memory first, then save again." }, 400);
   await bucket.put(memFilesKey(uid, b.repo), JSON.stringify(kept), { httpMetadata: { contentType: "application/json" } });
-  return json({ ok: true, memoryFiles: kept });
+  if (index !== index0) await bucket.put(memKey(uid, b.repo), index, { httpMetadata: { contentType: "text/markdown" } });
+  return json({ ok: true, file: b.name, memory: index, memoryFiles: kept });
 }

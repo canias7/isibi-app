@@ -1390,10 +1390,17 @@
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings cd-memory'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Memory');
     wrap.append(box); PAGE.mount(wrap, 'memory', () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
-    const key = (e) => { if (e.key === 'Escape') { if (open) { open = null; paint(); } else close(); } };
+    const key = (e) => { if (e.key === 'Escape') { if (open) { open = null; raw = false; paint(); } else close(); } };
     document.addEventListener('keydown', key);
     wrap.onclick = (e) => { if (e.target === wrap) close(); };
-    let open = null, msg = '', err = '';
+    let open = null, msg = '', err = '', raw = false;
+    // (A memory's fields from its front matter, as Coder writes it: name, description, type; none → the file's name.)
+    const fieldsOf = (t, file) => {
+      const m = /^---\r?\n([\s\S]*?)\r?\n?---[ \t]*(?:\r?\n|$)/.exec(t);
+      if (!m) return { name: file.replace(/\.md$/, ''), description: '', type: '', text: t };
+      const get = (k) => { const x = new RegExp('^' + k + '[ \\t]*:[ \\t]*(.*)$', 'm').exec(m[1]); return x ? x[1].trim().replace(/^(["'])(.*)\1$/, '$2') : ''; };
+      return { name: get('name'), description: get('description'), type: get('type'), text: t.slice(m[0].length).replace(/^\r?\n/, '') };
+    };
     const said = (x, ok) => { if (x.status === 200) { msg = ok; err = ''; } else { err = (x.data && x.data.error) || 'Not saved. Try again.'; msg = ''; } };
     const row = (id, label, hint) => '<button type="button" class="cd-set-row cd-mem-row" data-mem="' + esc(id) + '"><span><b>' + esc(label) + '</b><br>' + esc(hint) + '</span><span aria-hidden="true">›</span></button>';
     const isRule = (id) => typeof id === 'string' && id.startsWith('rule:');
@@ -1419,6 +1426,38 @@
         $('cdMemName').focus();
         return;
       }
+      // A MEMORY AS A FORM (owner, 2026-12-01): name, description, type and the memory itself, read from and saved as the
+      // front matter Coder writes; the Worker picks a new one's file name and keeps MEMORY.md's line in step. "Edit as raw
+      // text" opens the file as it is.
+      if (open && !raw && open !== 'personal' && open !== 'MEMORY.md' && !isRule(open)) {
+        const fresh = open === 'new';
+        const f = fresh ? { name: '', description: '', type: 'feedback', text: '' } : fieldsOf(files[open] || '', open);
+        const types = [['feedback', 'Feedback'], ['user', 'About you'], ['project', 'Project'], ['reference', 'Reference']];
+        box.innerHTML = '<div class="cd-sure-title">' + esc(fresh ? 'New memory' : f.name || open) + '</div>' +
+          '<div class="cd-sure-text">' + esc((fresh ? 'Saved' : open + ' ·') + ' in the auto memory folder of ' + repo + '. Its line in MEMORY.md is kept up to date.') + '</div>' +
+          '<div class="cd-mem-form">' +
+          '<label for="cdMemTitle">Name</label><input id="cdMemTitle" autocomplete="off" maxlength="200" placeholder="Commit messages" value="' + esc(f.name) + '">' +
+          '<label for="cdMemDesc">Description</label><input id="cdMemDesc" autocomplete="off" maxlength="1000" placeholder="One line: when this memory matters" value="' + esc(f.description) + '">' +
+          '<label for="cdMemType">Type</label><select id="cdMemType">' + types.map(([v, l]) => '<option value="' + v + '"' + (f.type === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
+          '<label for="cdMemText">Memory</label><textarea id="cdMemText" class="cd-set-hooks cd-mem-text cd-mem-body" spellcheck="true" placeholder="What Coder should remember">' + esc(f.text) + '</textarea>' +
+          '</div>' +
+          (fresh ? '' : '<button type="button" class="cd-mem-raw" id="cdMemRaw">Edit as raw text</button>') +
+          '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdMemBack">Discard</button>' + (fresh ? '' : '<button type="button" class="cd-sure-no" id="cdMemDel">Delete</button>') + '<button type="button" class="cd-sure-yes" id="cdMemSave">Save</button></div>' + foot;
+        const $ = (id) => box.querySelector('#' + id);
+        $('cdMemBack').onclick = () => { open = null; msg = err = ''; paint(); };
+        if ($('cdMemRaw')) $('cdMemRaw').onclick = () => { raw = true; msg = err = ''; paint(); };
+        $('cdMemSave').onclick = async () => {
+          $('cdMemSave').disabled = true;
+          const memory = { name: $('cdMemTitle').value.trim(), description: $('cdMemDesc').value.trim(), type: $('cdMemType').value, text: $('cdMemText').value, ...(fresh ? {} : { file: open }) };
+          const x = await call('/memory', { method: 'POST', body: JSON.stringify({ repo, memory }) });
+          said(x, 'Saved. Coder uses it from your next message.');
+          if (x.status === 200) { files = x.data.memoryFiles || files; if (typeof x.data.memory === 'string') index = x.data.memory; if (x.data.file) open = x.data.file; }
+          paint();
+        };
+        if ($('cdMemDel')) $('cdMemDel').onclick = async () => { const x = await call('/memory', { method: 'POST', body: JSON.stringify({ repo, name: open, text: '' }) }); said(x, 'Deleted. Coder stops using it from your next message.'); if (x.status === 200) { files = x.data.memoryFiles || {}; if (typeof x.data.memory === 'string') index = x.data.memory; open = null; } paint(); };
+        (fresh ? $('cdMemTitle') : $('cdMemText')).focus();
+        return;
+      }
       if (open) {
         const isTopic = open !== 'personal' && open !== 'MEMORY.md';
         const fresh = open === 'new' || open === 'rule:new';
@@ -1428,7 +1467,7 @@
           '<textarea id="cdMemText" class="cd-set-hooks cd-mem-text" spellcheck="false" aria-label="File text">' + esc(fresh ? '' : textOf(open)) + '</textarea>' +
           '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdMemBack">Back</button>' + (isTopic && !fresh ? '<button type="button" class="cd-sure-no" id="cdMemDel">Delete</button>' : '') + '<button type="button" class="cd-sure-yes" id="cdMemSave">Save</button></div>' + foot;
         const $ = (id) => box.querySelector('#' + id);
-        $('cdMemBack').onclick = () => { open = null; msg = err = ''; paint(); };
+        $('cdMemBack').onclick = () => { open = null; raw = false; msg = err = ''; paint(); };
         $('cdMemSave').onclick = async () => {
           const text = $('cdMemText').value;
           if (open === 'personal') { const x = await call('/memory', { method: 'POST', body: JSON.stringify({ personal: text }) }); said(x, 'Saved. New messages use it.'); if (x.status === 200) personal = x.data.personal || ''; }
@@ -1439,13 +1478,13 @@
           }
           else {
             const name = open === 'new' ? $('cdMemName').value.trim() : open;
-            const x = await call('/memory', { method: 'POST', body: JSON.stringify({ repo, name, text }) }); said(x, 'Saved. New messages use it.');
-            if (x.status === 200) { if (name === 'MEMORY.md') index = text; else if (x.data.memoryFiles) files = x.data.memoryFiles; if (open === 'new') open = name; }
+            const x = await call('/memory', { method: 'POST', body: JSON.stringify({ repo, name, text }) }); said(x, 'Saved. Coder uses it from your next message.');
+            if (x.status === 200) { if (name === 'MEMORY.md') index = text; else if (x.data.memoryFiles) files = x.data.memoryFiles; if (typeof x.data.memory === 'string') index = x.data.memory; if (open === 'new') open = name; }
           }
           paint();
         };
         if ($('cdMemDel') && isRule(open)) $('cdMemDel').onclick = async () => { const x = await call('/memory', { method: 'POST', body: JSON.stringify({ rule: ruleOf(open), text: '' }) }); said(x, 'Deleted.'); if (x.status === 200) { rules = x.data.personalRules || {}; open = null; } paint(); };
-        else if ($('cdMemDel')) $('cdMemDel').onclick = async () => { const x = await call('/memory', { method: 'POST', body: JSON.stringify({ repo, name: open, text: '' }) }); said(x, 'Deleted.'); if (x.status === 200) { files = x.data.memoryFiles || {}; open = null; } paint(); };
+        else if ($('cdMemDel')) $('cdMemDel').onclick = async () => { const x = await call('/memory', { method: 'POST', body: JSON.stringify({ repo, name: open, text: '' }) }); said(x, 'Deleted.'); if (x.status === 200) { files = x.data.memoryFiles || {}; if (typeof x.data.memory === 'string') index = x.data.memory; open = null; } paint(); };
         $('cdMemText').focus();
         return;
       }
@@ -1463,7 +1502,7 @@
         (p && p.id && repo && p.context ? row('reporule:new', 'New rules file', 'In .claude/rules/ of ' + repo + ' · select to name it; saved to this chat’s branch') : '') +
         (noProjectMd ? row('new:CLAUDE.md', 'CLAUDE.md', 'Not created yet · select to create it in ' + repo + ' on this chat’s branch') : '') +
         (loaded.length ? loaded.map((n) => '<div class="cd-set-row cd-mem-ro"><span><b>' + esc(n) + '</b><br>Loaded · in the repository (read-only here)</span></div>').join('') : '<div class="cd-set-hint">' + esc(repo ? 'No instruction files loaded in this chat yet (they show after Coder\u2019s next answer). CLAUDE.md, CLAUDE.local.md and .claude/rules/ live in the repository.' : 'Open a chat in a repository to see its instruction files.') + '</div>') +
-        (repo ? '<div class="cd-set-head">Auto memory folder · ' + esc(repo) + '</div>' + row('MEMORY.md', 'MEMORY.md', 'The index: its first 200 lines load at the start') + names.map((n) => row(n, n, (files[n] || '').length.toLocaleString('en-US') + ' characters')).join('') + row('new', 'New memory file', 'A topic file in this folder') : '') +
+        (repo ? '<div class="cd-set-head">Auto memory folder · ' + esc(repo) + '</div>' + row('MEMORY.md', 'MEMORY.md', 'The index: its first 200 lines load at the start') + names.map((n) => row(n, n, (files[n] || '').length.toLocaleString('en-US') + ' characters')).join('') + row('new', '+ New memory', 'Name, description and type; its MEMORY.md line is added for you') : '') +
         foot;
       box.querySelector('#cdMemAuto').onchange = async (e) => {
         const want = e.currentTarget.checked;
@@ -1479,7 +1518,7 @@
           if (x.status === 200) { loaded.unshift(id.slice(4)); if (x.data.project && S.project && S.project.id === p.id) S.project = { ...S.project, ...x.data.project }; }
           return paint();
         }
-        open = id; msg = err = ''; paint();
+        open = id; raw = false; msg = err = ''; paint();
       };
     };
     paint();

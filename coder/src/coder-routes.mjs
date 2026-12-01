@@ -40,7 +40,7 @@ import { parseGoalCmd, goalAfter } from "../container/coder-goal.mjs";
 import { loopTurn } from "../container/coder-loop.mjs";
 import { pickModel, CODER_MODELS } from "../container/coder-model.mjs";
 import { recordedSystem } from "../container/coder-compact.mjs";
-import { cleanMemoryFiles, sameMemoryFiles, memorySlug, utf8Cut } from "../container/memory-files.mjs";
+import { cleanMemoryFiles, sameMemoryFiles, memorySlug, utf8Cut, mergeMemoryFiles, mergeMemoryIndex } from "../container/memory-files.mjs";
 import { memoryRoute, readPersonal, readPersonalRules } from "./coder-memory.mjs";
 /**
  * THE EFFORT SAVED ON AN ACCOUNT, AS IT COUNTS NOW (owner, 2026-11-10: "can you do the effort level on low and make sure
@@ -3153,9 +3153,13 @@ export async function handleCoder(request, env, ctx, deps) {
       const capped = capHistoryInfo(s.result.messages, historyMaxFor(meta)), kept = capped.messages;
       const allEvents = [...old, ...fresh], keptEvents = allEvents.slice(-MAX_EVENTS);
       // THE SAVE'S WRITES, TOGETHER; the memory only when it changed (2026-11-16).
-      const memNew = typeof s.result.memory === "string" ? utf8Cut(s.result.memory, MEMORY_MAX) : null;
+      let memNew = typeof s.result.memory === "string" ? utf8Cut(s.result.memory, MEMORY_MAX) : null;
       // (Its topic files, kept the same way: only when they changed, never from a job started on GitHub. Audit M-f-17.)
-      const memFilesNew = s.result.memoryFiles && typeof s.result.memoryFiles === "object" && !Array.isArray(s.result.memoryFiles) ? cleanMemoryFiles(s.result.memoryFiles) : null;
+      let memFilesNew = s.result.memoryFiles && typeof s.result.memoryFiles === "object" && !Array.isArray(s.result.memoryFiles) ? cleanMemoryFiles(s.result.memoryFiles) : null;
+      // (THE NEWER ONE WINS, 2026-12-01: with what the job started with, only what the job changed is saved over the copy kept
+      // here, so an edit the owner saved on /memory while the job ran stays. A machine that sends no start replaces it all.)
+      if (memFilesNew !== null && s.result.memoryFilesBase && typeof s.result.memoryFilesBase === "object") memFilesNew = mergeMemoryFiles(cleanMemoryFiles(oldMemoryFiles), s.result.memoryFilesBase, memFilesNew);
+      if (memNew !== null && typeof s.result.memoryBase === "string") memNew = mergeMemoryIndex(oldMemory ?? "", utf8Cut(s.result.memoryBase, MEMORY_MAX), memNew);
       await Promise.all([
         bucket.put(keyOf(uid, id, "messages.json"), capped.text, { httpMetadata: { contentType: "application/json" } }),
         memNew !== null && memNew !== oldMemory && meta.jobFromGithub !== true ? bucket.put(memoryKey(uid, meta.repo), memNew, { httpMetadata: { contentType: "text/markdown" } }) : null,

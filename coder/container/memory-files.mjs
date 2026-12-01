@@ -115,3 +115,84 @@ export function memoryNotices(memFile) {
   };
   return { see, flush };
 }
+
+// ── A MEMORY'S FIELDS, AND THE INDEX KEPT IN STEP (owner, 2026-12-01: add and edit auto memories on /memory with a name, a
+// description and a type, and Coder always knows). The front matter is the one Coder writes itself (server.mjs's memory
+// instructions): `name:`, `description:` (one line), `type:` (user, feedback, project or reference), then `modified:`.
+/** The four kinds of memory, as Coder's own instructions name them. */
+export const MEMORY_TYPES = ["feedback", "user", "project", "reference"];
+/** MEMORY.md loads up to its first 200 lines. */
+export const MEMORY_INDEX_LINES = 200;
+const oneLine = (s) => String(s ?? "").replace(/[\r\n]+/g, " ").trim();
+/** A memory's fields from its text: { name, description, type, modified, text (the body), front (had front matter) }. */
+export function memoryFields(raw) {
+  const s = String(raw ?? "");
+  const m = /^---\r?\n([\s\S]*?)\r?\n?---[ \t]*(?:\r?\n|$)/.exec(s);
+  if (!m) return { name: "", description: "", type: "", modified: "", text: s, front: false };
+  const get = (k) => { const x = new RegExp("^" + k + "[ \\t]*:[ \\t]*(.*)$", "m").exec(m[1]); return x ? x[1].trim().replace(/^(["'])(.*)\1$/, "$2") : ""; };
+  return { name: get("name"), description: get("description"), type: get("type"), modified: get("modified"), text: s.slice(m[0].length).replace(/^\r?\n/, ""), front: true };
+}
+/** A memory's text from its fields, front matter first, stamped with its `modified` time. */
+export function memoryText({ name, description, type, text }, at = new Date()) {
+  return stampModified("---\nname: " + oneLine(name) + "\ndescription: " + oneLine(description) + "\ntype: " + oneLine(type) + "\n---\n\n" + String(text ?? "").replace(/^\s*\n/, ""), at);
+}
+/** A new topic file's name from its type and name (`feedback_commit_messages.md`), -2, -3 … when taken. */
+export function memoryFileName(type, name, taken = {}) {
+  const t = MEMORY_TYPES.includes(type) ? type : "memory";
+  const slug = oneLine(name).toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60).replace(/_+$/, "") || "memory";
+  const base = t + "_" + slug;
+  for (let i = 1; ; i++) {
+    const n = base + (i === 1 ? "" : "-" + i) + ".md";
+    if (memoryTopicName(n) && !(n in taken)) return n;
+  }
+}
+/** The index's one line for a memory: `- [Name](file.md) — description`. */
+export const memoryIndexLine = (file, name, description) => "- [" + (oneLine(name).replace(/[[\]]/g, "") || file.replace(/\.md$/, "")) + "](" + file + ")" + (oneLine(description) ? " — " + oneLine(description) : "");
+const linksTo = (line, file) => line.includes("](" + file + ")");
+/** The index with `file`'s line set to `line` (replaced where it is, else added at the end), or removed when `line` is null. Other lines stay. */
+export function indexWithLine(index, file, line) {
+  const s = String(index ?? "");
+  const lines = s === "" ? [] : s.split("\n");
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  const at = lines.findIndex((l) => linksTo(l, file));
+  if (line === null) { if (at < 0) return s; lines.splice(at, 1); }
+  else if (at >= 0) lines[at] = line;
+  else lines.push(line);
+  return lines.length ? lines.join("\n") + "\n" : "";
+}
+/** Does the index still fit what loads (200 lines, 25KB)? */
+export const indexFits = (index) => { const s = String(index ?? "").replace(/\n$/, ""); return (s === "" ? 0 : s.split("\n").length) <= MEMORY_INDEX_LINES && utf8Size(index) <= MEMORY_INDEX_BYTES; };
+
+// ── THE NEWER ONE WINS (2026-12-01): a job's memory, saved at its end, changes only what the job itself changed, so an edit
+// the owner saved on /memory while it ran is not lost. `base` is what the job started with (the files it changed only:
+// `{ name: text | null }`, null when it had none); a file both changed keeps the later `modified:` time (the job's on a tie
+// or when neither has one); a file one side removed and the other changed keeps the change.
+const timeOf = (t) => { const v = Date.parse(memoryFields(t).modified); return Number.isFinite(v) ? v : 0; };
+export function mergeMemoryFiles(stored, base, after) {
+  const out = { ...(stored || {}) };
+  for (const name of Object.keys(base || {})) {
+    const was = base[name] ?? undefined, job = (after || {})[name], now = out[name];
+    if (job === was) continue;
+    if (now === was) { if (job === undefined) delete out[name]; else out[name] = job; continue; }
+    if (job === undefined) continue;
+    if (now === undefined || timeOf(job) >= timeOf(now)) out[name] = job;
+  }
+  return cleanMemoryFiles(out);
+}
+/** What a job changed in the topic files, as mergeMemoryFiles takes it: `{ name: text it started with | null }`. */
+export function memoryFilesBase(start, after) {
+  const out = {};
+  for (const n of new Set([...Object.keys(start || {}), ...Object.keys(after || {})])) if ((start || {})[n] !== (after || {})[n]) out[n] = n in (start || {}) ? start[n] : null;
+  return out;
+}
+/** MEMORY.md the same way, by its lines: the job's index, with the lines the owner added kept and those they removed left out. */
+export function mergeMemoryIndex(stored, base, after) {
+  const st = String(stored ?? ""), bs = String(base ?? ""), af = String(after ?? "");
+  if (af === bs) return st;
+  if (st === bs) return af;
+  const L = (s) => s.split("\n").filter((l) => l !== "");
+  const b = new Set(L(bs)), s = new Set(L(st));
+  const lines = L(af).filter((l) => !(b.has(l) && !s.has(l)));
+  for (const l of L(st)) if (!b.has(l) && !lines.includes(l)) lines.push(l);
+  return utf8Cut(lines.length ? lines.join("\n") + "\n" : "", MEMORY_INDEX_BYTES);
+}

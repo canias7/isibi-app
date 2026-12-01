@@ -19,7 +19,7 @@
 // the repository's settings.
 import { applyToolChoices } from "./coder-toolchoices.mjs";
 import http from "node:http";
-import { cleanMemoryFiles, memoryTopicName, MEMORY_FILE_MAX, MEMORY_FILES_MAX, memoryFolderName, memoryNotices, utf8Cut } from "./memory-files.mjs";
+import { cleanMemoryFiles, memoryTopicName, MEMORY_FILE_MAX, MEMORY_FILES_MAX, memoryFolderName, memoryNotices, utf8Cut, memoryFilesBase } from "./memory-files.mjs";
 import os from "node:os";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID, randomBytes, randomInt } from "node:crypto";
@@ -5955,6 +5955,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const outDir = join(memRoot, project + ".out");
     // (What of the conversation this job wrote to the chat's transcript so far: writeTranscript. Batch 8.)
     const transcriptState = { n: 0, last: null };
+    let memStart = null;
     try {
       await mkdir(memRoot, { recursive: true, mode: 0o755 });
       await mkdir(memDir, { recursive: true });
@@ -5963,6 +5964,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (memOn) await writeMemory(memFile, typeof body.memory === "string" ? body.memory : "", Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
       // (Its topic files too, Coder's only: Gloopy keeps its one notes file. Sent by a Worker that keeps them: audit M-f-17.)
       if (memOn && !gloopy && body.memoryFiles && typeof body.memoryFiles === "object") await writeMemoryFiles(memDir, body.memoryFiles, Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
+      // (WHAT THE JOB STARTS WITH, read back as written: at its end only what the job itself changed goes back, so an edit the
+      // owner saves on /memory while it runs is kept, the newer one winning. mergeMemoryFiles in the Worker. 2026-12-01.)
+      if (memOn && !gloopy) memStart = { index: await readMemory(memFile), files: await readMemoryFiles(memDir) };
       // The background logs of before go, but not those of its background commands Coder may still read.
       await tidyBg(bgDir, project, { make: true });
       // The folder is root's own new folder inside root's /srv/coder-memory: the AI cannot swap it.
@@ -7156,7 +7160,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         .finally(() => asksSettled(t).then(() => { t.over = true; }))
         // The last steps are sent BEFORE the end is handed out, so the Worker never saves the job while some are on their way.
         // Gloopy's copy is brought up to date first too, while this job's pass still holds (at most 30 seconds).
-        .then(async (r) => { const memory = memOn ? await readMemory(memFile) : undefined; const memoryFiles = gloopy || !memOn ? undefined : await readMemoryFiles(memDir); if (gloopy) await Promise.race([backupGloopy().catch(() => {}), new Promise((ok) => setTimeout(ok, 30_000))]); await lastSend(); t.answerDone = true; const messages = gloopy || !Array.isArray(r && r.messages) ? r && r.messages : await picsOut(r.messages, picsTo).catch(() => r.messages); return { ...r, messages, memory, ...(memoryFiles ? { memoryFiles } : {}), cwd: t.cwd }; }, async (e) => crashed(e, true))
+        .then(async (r) => { const memory = memOn ? await readMemory(memFile) : undefined; const memoryFiles = gloopy || !memOn ? undefined : await readMemoryFiles(memDir); if (gloopy) await Promise.race([backupGloopy().catch(() => {}), new Promise((ok) => setTimeout(ok, 30_000))]); await lastSend(); t.answerDone = true; const messages = gloopy || !Array.isArray(r && r.messages) ? r && r.messages : await picsOut(r.messages, picsTo).catch(() => r.messages); return { ...r, messages, memory, ...(memoryFiles ? { memoryFiles } : {}), ...(memStart && typeof memStart.index === "string" ? { memoryBase: memStart.index } : {}), ...(memStart && memoryFiles ? { memoryFilesBase: memoryFilesBase(memStart.files, memoryFiles) } : {}), cwd: t.cwd }; }, async (e) => crashed(e, true))
         .catch((e) => crashed(e, false))
         .then(async (result) => {
           let dirty = true;

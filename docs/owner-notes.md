@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Memory: add and edit a memory with a name, a description and a type
+
+On /memory, "+ New memory" opens a form: Name, Description (one line), Type (Feedback, About you, Project, Reference) and the memory itself. The file name is made for you (like feedback_commit_messages.md, with -2 if taken) and the file starts with the same name/description/type lines Coder writes itself. Opening a memory shows the same form filled in, with Save, Discard, Delete and a small "Edit as raw text" link. MEMORY.md is kept up to date by the server: a new memory adds its line, a new name or description changes its line, a deleted memory loses its line, and nothing else in the file is touched. If MEMORY.md is full (200 lines or 25KB) it says so and saves nothing.
+
+Coder always gets the newest copy: at the start of every message the machine is given the saved memory again, even if it is still awake from an earlier message. And when a job ends, only the memories that job changed are saved back, so an edit you made while it was working is not lost (if both changed the same memory, the newer one wins). An edit made while Coder is working is used from your next message.
+
 ## 2026-12-01: Deploy fix: the workflows list is sent only when there are saved workflows
 
 The first deploy of today's worktree/workflow/memory work stopped on 3 tests (CD4, CD209, GL60): the machine now sent a "workflows" list at the start of every message, which moved other events. It is now sent only when the repository has saved workflows; the page always offers /deep-research on its own.
