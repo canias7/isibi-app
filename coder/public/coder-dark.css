@@ -890,8 +890,6 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-btw-err { color: #d96e68 }
 #gfApp .cd-btw-wait { color: #aba69f }
 #gfApp .cd-btw-copy { border: 1px solid #53514c; background: #2c2a28 }
-#gfApp .cd-queued-now { color: #8a919d }
-#gfApp .cd-queued-now:hover { background: #363532; color: #ebedef }
 #gfApp .gf-chev { color: #8d887f }
 #gfApp .gf-nav.gf-subnav { color: #d6d4d0 }
 #gfApp .cd-findings, #gfApp .cd-fbcard { border: 1px solid #494642; background: #252525 }

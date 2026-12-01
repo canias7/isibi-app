@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: The queue now looks and works like Claude Code's (your option 3)
+
+- A message you send while Coder works stays in the chat in grey, labelled "Queued", with a ✕. Clicking ✕ takes it back: the text goes back into the message box to edit, and it leaves the queue. "Waiting for Coder" and "Send now" are gone.
+- It still goes to Coder as soon as the current step finishes (that already worked; unchanged).
+- One button at the right of the box: Stop (■) while Coder works and the box is empty; it turns into Send (↑) as soon as you type. Enter queues while Coder works.
+- Ctrl+Enter (⌘+Enter on a Mac) sends what is queued right away, as Claude Code's docs say. The box now just says "Queue another message…" while Coder works.
+- Gloopy's tab works the same way: its queued messages show in grey with ✕ and go out as soon as Gloopy is done.
+- Yesterday's fix is kept: Enter while a card waits queues your message and the card stays.
+
 ## 2026-12-01: A helper's permission card now shows even after Coder has answered
 
 - Before: if a background helper or workflow agent needed your OK after Coder's reply had ended (for example a workflow agent you restarted from View transcript), there was nowhere to show the card, so that step was simply refused.
