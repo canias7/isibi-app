@@ -1695,4 +1695,6 @@ export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(
 /** A connector's name as Coder's tool names spell it (container/coder-agentmcp.mjs slug): "LT13 DeepWiki" -> "lt13_deepwiki".
  * Pages name connectors either way, so names are compared in this form (live test 13, 2026-12-01). */
 export const connectorSlug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 20) || "x";
-export const sameConnector = (a, b) => connectorSlug(a) === connectorSlug(b);
+// Spaces, dashes and underscores are ignored: Coder has written "lt13_deepwiki" and "lt13-deepwiki" for "LT13 DeepWiki".
+const loose = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+export const sameConnector = (a, b) => loose(a) !== "" && loose(a) === loose(b);

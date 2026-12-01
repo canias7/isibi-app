@@ -12,6 +12,8 @@ test("MS1 the slug is the one Coder's tool names use", () => {
   assert.equal(connectorSlug("LT13 DeepWiki"), "lt13_deepwiki");
   assert.ok(sameConnector("lt13_deepwiki", "LT13 DeepWiki"));
   assert.ok(sameConnector("DeepWiki", "deepwiki"));
+  assert.ok(sameConnector("lt13-deepwiki", "LT13 DeepWiki"));
+  assert.ok(!sameConnector("", ""));
   assert.ok(!sameConnector("Notion", "DeepWiki"));
   const agent = readFileSync(new URL("../container/coder-agentmcp.mjs", import.meta.url), "utf8");
   assert.match(agent, /const slug = \(s\) => String\(s \|\| ""\)\.toLowerCase\(\)\.replace\(\/\[\^a-z0-9_-\]\+\/g, "_"\)\.replace\(\/\^_\+\|_\+\$\/g, ""\)\.slice\(0, 20\)/);

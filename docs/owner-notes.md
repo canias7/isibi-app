@@ -6,7 +6,7 @@ log (81,000 lines) is in git history.
 
 ## 2026-12-01: Pages find a connector whichever way its name is written
 
-Live test 13 found that Coder wrote the test connector's name in a page the way its tool names spell it ("lt13_deepwiki"), while the connector is saved as "LT13 DeepWiki". Because the names didn't match, the publish check skipped the page (so the write: true rule didn't apply), and the page told the viewer their account hadn't connected the connector, although it had. Now both the publish check and the page's connector lookup treat the two spellings as the same connector. New tests: pages-mcp-slug-1201.
+Live test 13 found that Coder wrote the test connector's name in a page the way its tool names spell it ("lt13_deepwiki"), while the connector is saved as "LT13 DeepWiki". Because the names didn't match, the publish check skipped the page (so the write: true rule didn't apply), and the page told the viewer their account hadn't connected the connector, although it had. Now both the publish check and the page's connector lookup ignore capitals, spaces, dashes and underscores, so "lt13_deepwiki", "lt13-deepwiki" and "LT13 DeepWiki" are the same connector (the retest found Coder also writes the dash form). New tests: pages-mcp-slug-1201.
 
 ## 2026-12-01: A page that needs write: true can't be published without it
 
