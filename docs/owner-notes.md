@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Pages find a connector whichever way its name is written
+
+Live test 13 found that Coder wrote the test connector's name in a page the way its tool names spell it ("lt13_deepwiki"), while the connector is saved as "LT13 DeepWiki". Because the names didn't match, the publish check skipped the page (so the write: true rule didn't apply), and the page told the viewer their account hadn't connected the connector, although it had. Now both the publish check and the page's connector lookup treat the two spellings as the same connector. New tests: pages-mcp-slug-1201.
+
 ## 2026-12-01: A page that needs write: true can't be published without it
 
 In live test 12, Coder published a page that called DeepWiki's read_wiki_structure (DeepWiki doesn't mark it read-only) without write: true, so every call on the page failed, and Coder told you viewers would be asked to allow it (they aren't). Now the publish is refused with a message naming the tool and the fix (add write: true to that connector's entry), so Coder fixes it and publishes again. Both the tools the page lists and the ones its code calls are checked. The instructions Coder reads now say no one is asked about such a tool. Claude Code's docs have no write setting: each viewer is asked once before a page's first connector call, and Claude Code checks the page's tool names when it publishes. The write rule is Coder's own extra safety.

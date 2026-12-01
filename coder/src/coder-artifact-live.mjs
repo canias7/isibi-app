@@ -16,7 +16,7 @@ import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage, watchedBy
 import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText, THREAD_ID } from "./coder-artifact-comments.mjs";
 import { publicAddress, pageFileKey, dbChange } from "./gloopy-pages.mjs";
 import { resolveCollection, isPrivatePath } from "./coder-artifact-db.mjs";
-import { readConnectors, callTool, permOf } from "./coder-mcp.mjs";
+import { readConnectors, callTool, permOf, sameConnector } from "./coder-mcp.mjs";
 import { CODER_ENDPOINT, coderModel } from "../container/coder-model.mjs";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -303,12 +303,12 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   const viewerKey = a.user ? "@" + a.user.id : "";
   const allowed = (k) => asOwner ? !!approved[k] : !!(viewerKey && approved[viewerKey]);
   if (op === "list") return json({ ok: true, value: servers.map((s) => ({ server: s.server, tools: s.tools.map((t) => ({ name: t, allowed: allowed(s.server + "/" + t) })) })), runsAs: asOwner ? "owner" : "viewer" });
-  const s = servers.find((x) => x.server.toLowerCase() === String(args.server || "").toLowerCase());
+  const s = servers.find((x) => sameConnector(x.server, args.server));
   if (!s || !s.tools.includes(args.tool)) return err("not_declared", "The page does not declare that connector tool.", 403);
   if (!a.user) return err("not_granted", "Sign in to use this page's connectors.", 403);
   if (asOwner && !a.role) return err("not_granted", "Sign in with an account this page is shared with to use its connectors.", 403);
   const whose = asOwner ? a.f.uid : a.user.id;
-  const c = (await readConnectors(bucket, whose)).find((x) => String(x.name).toLowerCase() === s.server.toLowerCase() && !x.disabled);
+  const c = (await readConnectors(bucket, whose)).find((x) => sameConnector(x.name, s.server) && !x.disabled);
   if (!c) return asOwner ? err("server_not_connected", "The page owner's " + s.server + " connector is not connected.", 404) : err("server_not_connected", "This page uses the " + s.server + " connector, which your account hasn't connected. Connect it in Connectors, then reload the page.", 404);
   const t = (c.tools || []).find((x) => x.name === args.tool);
   if (!t) return err("tool_not_found", "That connector has no tool " + String(args.tool).slice(0, 60) + ".", 404);

@@ -1691,3 +1691,8 @@ export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(
   if (body.ask === true) return streamedCall((send) => callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, ...(extraHeaders ? { extraHeaders } : {}), ask: { send, wait: (eid, signal) => pollAnswer(bucket, elicitKey(uid, id, eid), signal, pollMs ? { every: pollMs } : {}) } }).then(withBlocks));
   return answer(withBlocks(await callTool(env, bucket, uid, which.id, which.tool, body.args, { fetchFn, now, roots, ...(extraHeaders ? { extraHeaders } : {}) })));
 }
+
+/** A connector's name as Coder's tool names spell it (container/coder-agentmcp.mjs slug): "LT13 DeepWiki" -> "lt13_deepwiki".
+ * Pages name connectors either way, so names are compared in this form (live test 13, 2026-12-01). */
+export const connectorSlug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 20) || "x";
+export const sameConnector = (a, b) => connectorSlug(a) === connectorSlug(b);

@@ -18,7 +18,7 @@ import { dropComments, readThreads } from "./coder-artifact-comments.mjs";
 // (Open comment threads, for the page card and the /pages list: pages round 2.)
 const openComments = async (bucket, uid, id) => (await readThreads(bucket, uid, id).catch(() => [])).filter((t) => !t.resolved).length;
 import { servedCaps, deviceFeatures, PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
-import { readConnectors } from "./coder-mcp.mjs";
+import { readConnectors, sameConnector } from "./coder-mcp.mjs";
 import { PAGE_CSP, readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, PAGES_MAX, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, dbChange, dropDb } from "./gloopy-pages.mjs";
 import { resolveCollection, isPrivatePath, seenBy, orderedPageNote } from "./coder-artifact-db.mjs";
 
@@ -557,7 +557,7 @@ export async function mcpToolsProblem(bucket, uid, caps, html = "") {
   const missing = [];
   let declared = 0, checked = 0;
   for (const s of servers) {
-    const c = (conns || []).find((x) => x && String(x.name || "").toLowerCase() === String(s.server).toLowerCase() && !x.disabled);
+    const c = (conns || []).find((x) => x && sameConnector(x.name, s.server) && !x.disabled);
     declared += s.tools.length;
     if (!c || !Array.isArray(c.tools) || !c.tools.length) continue;
     checked += s.tools.length;
@@ -570,11 +570,11 @@ export async function mcpToolsProblem(bucket, uid, caps, html = "") {
   const needWrite = [];
   for (const s of servers) {
     if (s.write === true) continue;
-    const c = (conns || []).find((x) => x && String(x.name || "").toLowerCase() === String(s.server).toLowerCase() && !x.disabled);
+    const c = (conns || []).find((x) => x && sameConnector(x.name, s.server) && !x.disabled);
     if (!c || !Array.isArray(c.tools) || !c.tools.length) continue;
     const called = new Set(s.tools);
     const re = /callTool\(\s*(["'`])([^"'`]{1,100})\1\s*,\s*(["'`])([^"'`]{1,100})\3/g;
-    for (const m of String(html || "").matchAll(re)) if (m[2].toLowerCase() === String(s.server).toLowerCase()) called.add(m[4]);
+    for (const m of String(html || "").matchAll(re)) if (sameConnector(m[2], s.server)) called.add(m[4]);
     const bad = [...called].filter((n) => { const t = c.tools.find((x) => x && x.name === n); return t && !t.readOnly; });
     if (bad.length) needWrite.push({ server: s.server, bad });
   }
