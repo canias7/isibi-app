@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: A message typed while an approval card waits is queued, not a "Denied"
+
+Typing "thanks" in the box and pressing Enter while Coder was working and an approval card was waiting answered the
+card as "Denied: thanks". Now, as in Claude Code ("press Enter while Claude is working. Claude Code queues the message
+instead of interrupting the turn"), the message is queued and the card stays; you answer the card on the card (Enter on
+an empty box still allows it, Esc denies). The box no longer says "Tell Coder what to do instead" while Coder works.
+A card left on a paused job (Coder not running) still takes a reply as "deny and do this instead", as before.
+Tests: `coder/test/queue-card-1202.test.mjs`, `coder/test/askcard.test.mjs`. Not deployed yet.
+
 ## 2026-12-02: Fixes from the second live test: workflow Restart, public page card, stopped helpers
 
 - Restart on one agent of a workflow, after Coder had answered: the new attempt's permission card had nowhere to show (the chat's turn was over), and Coder read that as your "no", so the whole workflow ended "stopped: the owner said no". Now such a card only refuses that one step and the agent carries on, as Claude Code's Esc refuses one step without stopping the helper. The restart itself starts the agent over from the same prompt, as Claude Code's `r` does.
