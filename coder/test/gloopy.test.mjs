@@ -4076,7 +4076,7 @@ test("GL84 (2026-11-10) found by the live test on the test copy: Gloopy's browse
   // 2. The page: a job that just ended makes the schedules card ask again (and so does a reloaded chat).
   const { readFileSync } = await import("node:fs");
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(ui, /if \(GLOOPY && S\.running && !r\.data\.running\) S\.sched = null;\n\s+S\.running = !!r\.data\.running;/);
+  assert.match(ui, /if \(GLOOPY && S\.running && !r\.data\.running\) \{ S\.sched = null; gloopyQueueNext\(\); \}\n\s+S\.running = !!r\.data\.running;/);
   assert.match(ui, /S\.project = keepWanted\(r\.data\.project\); S\.events = withPending\(S\.project, uniqEvents\(r\.data\.events \|\| \[\]\)\);[^\n]*\n\s+if \(GLOOPY\) S\.sched = null;/);
   // In Gloopy's tab, a dropped connection names Gloopy (it said "Coder could not be reached").
   assert.match(ui, /error: \(GLOOPY \? 'Gloopy' : 'Coder'\) \+ ' could not be reached\. Check your connection\.'/);
@@ -6924,7 +6924,7 @@ test("GL133 (2026-11-12) Gloopy's Settings laid out as Grok Bot's (owner: \"yes 
       };
       const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
       window.S = { project: { id: "p1" } };
-      window.open1 = new Function("S", "call", "note", "esc", "ICON", "PM_OFF", "MASKS", "secretField", "DESKTOP_ROUTE", "reloadChat", "loginsFromCsv", code)(window.S, call, () => {}, esc, { chev: ">", key: "k", doc: "d" }, "", false, (id) => '<input id="' + id + '">', null, () => {}, () => ({ rows: [] }));
+      window.open1 = new Function("S", "call", "note", "esc", "ICON", "PM_OFF", "MASKS", "secretField", "DESKTOP_ROUTE", "reloadChat", "loginsFromCsv", "wireVoiceSet", "voiceSetHTML", code)(window.S, call, () => {}, esc, { chev: ">", key: "k", doc: "d" }, "", false, (id) => '<input id="' + id + '">', null, () => {}, () => ({ rows: [] }), () => {}, () => "");
     }, code);
     const look = () => page.evaluate(() => {
       const box = document.querySelector(".cd-gset"), r = (el) => { const b = el.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; };
@@ -7674,7 +7674,7 @@ test("GL141 (2026-11-13) on the page (owner: \"yes if dots and bot have it do it
       const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
       window.S = { project: { id: "p1" }, gsetPage: "vault" };
       const shrink = async () => ({ type: "image/jpeg", data: "AAAA", url: "data:image/jpeg;base64,AAAA" });
-      window.open1 = new Function("S", "call", "note", "esc", "ICON", "PM_OFF", "MASKS", "secretField", "DESKTOP_ROUTE", "reloadChat", "loginsFromCsv", "shrink", code)(window.S, call, () => {}, esc, { chev: ">", key: "k", doc: "d", cardsm: "c", person: "p", check: "✓" }, "", false, (id) => '<input id="' + id + '">', null, () => {}, () => ({ rows: [] }), shrink);
+      window.open1 = new Function("S", "call", "note", "esc", "ICON", "PM_OFF", "MASKS", "secretField", "DESKTOP_ROUTE", "reloadChat", "loginsFromCsv", "shrink", "wireVoiceSet", "voiceSetHTML", code)(window.S, call, () => {}, esc, { chev: ">", key: "k", doc: "d", cardsm: "c", person: "p", check: "✓" }, "", false, (id) => '<input id="' + id + '">', null, () => {}, () => ({ rows: [] }), shrink, () => {}, () => "");
     }, code);
     const texts = (sel) => page.$$eval(sel, (xs) => xs.map((x) => x.textContent.replace(/\s+/g, " ").trim()));
     await page.evaluate(() => window.open1());

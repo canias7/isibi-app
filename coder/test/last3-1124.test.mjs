@@ -174,7 +174,7 @@ test("L10 a message the running job could not take is said under the box, never 
   assert.match(routes, /!\(handed && handed\.ok === true\)\) await saveNow\(\)/);
   assert.match(routes, /notRead: true, error: "Coder's job is finishing, so it could not read your message/);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /q\.data\.queued\) \{ S\.queue = q\.data\.queue \|\| \[\]; boxEmpty\(\); S\.error = q\.data\.error \? String\(q\.data\.error\) : ''/);
+  assert.match(page, /q\.data\.queued\) \{\s*S\.queue = q\.data\.queue \|\| \[\]; boxEmpty\(\); S\.error = q\.data\.error \? String\(q\.data\.error\) : ''/);
 });
 
 test("L11 a push with a file over GitHub's 100 MB limit is not sent, and names the file and the limit", async () => {
