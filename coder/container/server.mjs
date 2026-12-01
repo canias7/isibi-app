@@ -3583,23 +3583,53 @@ export const NOTES_MAX = 1_000_000;
 export const INSTRUCTION_WARN_CHARS = 40_000;
 export function largeInstructionNotes(notes, sizes = {}) {
   const len = (n) => Number((sizes && sizes[n.name]) ?? String(n.text || "").length);
-  return (Array.isArray(notes) ? notes : []).filter((n) => n && len(n) > INSTRUCTION_WARN_CHARS).map((n) => "Large instruction file: " + n.name + " is " + len(n).toLocaleString("en-US") + " characters (over " + INSTRUCTION_WARN_CHARS.toLocaleString("en-US") + "). A file this long takes more of the conversation and may be followed less closely: trim what isn't needed in every chat, or move parts into path-scoped rules.");
+  const list = (Array.isArray(notes) ? notes : []).filter((n) => n);
+  const out = list.filter((n) => len(n) > INSTRUCTION_WARN_CHARS).map((n) => "Large instruction file: " + n.name + " is " + len(n).toLocaleString("en-US") + " characters (over " + INSTRUCTION_WARN_CHARS.toLocaleString("en-US") + "). A file this long takes more of the conversation and may be followed less closely: trim what isn't needed in every chat, or move parts into path-scoped rules.");
+  const all = combinedInstructionChars(list.map((n) => ({ chars: len(n) })));
+  if (all > INSTRUCTION_TOTAL_WARN_CHARS) out.push(combinedInstructionNote(all, list.length));
+  return out;
 }
+/**
+ * THE WARNING FOR ALL INSTRUCTION FILES TOGETHER (owner, 2026-12-01: 100,000 characters; the reference docs name no total):
+ * when every instruction file loaded at the start adds up to more, one note at a chat's start and in /status.
+ */
+export const INSTRUCTION_TOTAL_WARN_CHARS = 100_000;
+export const combinedInstructionChars = (list) => (Array.isArray(list) ? list : []).reduce((a, x) => a + (Number(x && x.chars) > 0 ? Number(x.chars) : 0), 0);
+export const combinedInstructionNote = (total, count) => "Instruction files are long together: the " + count + " files loaded come to " + Number(total).toLocaleString("en-US") + " characters (over " + INSTRUCTION_TOTAL_WARN_CHARS.toLocaleString("en-US") + " in all). That much takes a big share of the conversation and may be followed less closely: trim what isn't needed in every chat, or move parts into path-scoped rules that load only for matching files.";
 /**
  * THE PROJECT FILES /memory LISTS BEFORE THEY EXIST (2026-12-01; memory.md: "The list includes user and project CLAUDE.md
  * entries for files that don't exist yet"; the user one is the account's personal instructions): the project's CLAUDE.md.
  */
 export const MEMORY_NEW_FILES = Object.freeze(["CLAUDE.md"]);
 /**
+ * A NEW RULES FILE FROM /memory (owner, 2026-12-01): .claude/rules/<name>.md, its name lower-case letters, digits, dots,
+ * dashes and underscores (".md" added when missing). The rule file's path, or "" when the name can't be one.
+ */
+export function ruleFileName(name) {
+  let n = String(name || "").trim();
+  if (n.toLowerCase().endsWith(".md")) n = n.slice(0, -3);
+  if (!/^[a-z0-9][a-z0-9._-]{0,59}$/.test(n) || n.includes("..")) return "";
+  return ".claude/rules/" + n + ".md";
+}
+export const isMemoryNewFile = (name) => MEMORY_NEW_FILES.includes(name) || (typeof name === "string" && name.startsWith(".claude/rules/") && ruleFileName(name.slice(14)) === name);
+/**
  * Makes `name` (MEMORY_NEW_FILES) empty at the project's top, handed to the folder's owner: `{ ok, made }`, or `{ ok: false,
  * why }` when the folder fails its check, or the project already has a CLAUDE.md, .claude/CLAUDE.md or anything by that name
  * (a link included: the file is made new, never through one).
  */
 export async function newMemoryFile(dir, name, { root = PROJECT_ROOT } = {}) {
-  if (!MEMORY_NEW_FILES.includes(name)) return { ok: false, why: "not a file /memory can create" };
+  if (!isMemoryNewFile(name)) return { ok: false, why: "not a file /memory can create" };
   const bad = await projectDirProblem(dir, root);
   if (bad) return { ok: false, why: bad };
-  for (const f of [name, ".claude/" + name]) if (await lstat(join(dir, f)).then(() => true, () => false)) return { ok: false, why: f + " is already in the repository" };
+  if (name.startsWith(".claude/rules/")) {
+    // (Its folders made as real folders: a link at .claude or .claude/rules, or a file there, is refused.)
+    for (const d of [".claude", ".claude/rules"]) {
+      const st = await lstat(join(dir, d)).catch(() => null);
+      if (st && !st.isDirectory()) return { ok: false, why: d + " is not a plain folder" };
+      if (!st) { try { await mkdir(join(dir, d), { mode: 0o755 }); const o = await stat(dir); await chown(join(dir, d), o.uid, o.gid).catch(() => {}); } catch { return { ok: false, why: "could not create " + d }; } }
+    }
+  }
+  for (const f of name.startsWith(".claude/") ? [name] : [name, ".claude/" + name]) if (await lstat(join(dir, f)).then(() => true, () => false)) return { ok: false, why: f + " is already in the repository" };
   let fh;
   try {
     fh = await open(join(dir, name), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644);
@@ -7779,7 +7809,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // only when nothing is there under that name (not even a link), while no job runs; the Worker then saves it to the branch.
       if (url.pathname === "/memfile" && req.method === "POST") {
         const name = String(body.name || "");
-        if (!MEMORY_NEW_FILES.includes(name)) return send(400, { ok: false, why: "not a file /memory can create" });
+        if (!isMemoryNewFile(name)) return send(400, { ok: false, why: "not a file /memory can create" });
         if (t && t.running) return send(409, { ok: false, why: "busy" });
         const go = await quietly();
         if (!go) return send(200, { ok: false, why: NOT_STOPPED });
