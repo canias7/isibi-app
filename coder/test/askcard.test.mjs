@@ -66,7 +66,8 @@ test("AC1 design 16: the line, its pills and the always scope; a click on Allow 
       assert.match(await l.locator(".cd-pl-d").innerText(), /Install express/);
       assert.deepEqual(await l.locator(".cd-pl-btn").evaluateAll((bs) => bs.map((b) => [b.dataset.permChoice, b.querySelector("span").textContent, b.querySelector("kbd") ? b.querySelector("kbd").textContent : ""])), [["yes", "Allow", "↵"], ["always", "Always for npm install *", ""], ["no", "Deny", "esc"]]);
       assert.equal(await l.locator('[data-perm-choice="always"]').innerText(), "Always for npm install *");
-      assert.equal(await page.locator(".cd-permhint").innerText(), "Reply to deny and tell Coder what to do instead");
+      // (While Coder works, the box queues a message and the card stays: queue-card-1202.test.mjs. No "reply to deny" hint.)
+      assert.equal(await page.locator(".cd-permhint").count(), 0);
       assert.equal(await page.locator(".cd-pl .cd-perm-q, .cd-pl .cd-perm-note").count(), 0, "no old question line or note box");
       await shot(page, "bash-" + (dark ? "dark" : "light"));
       await l.locator('[data-perm-choice="yes"]').click();
@@ -99,7 +100,7 @@ test("AC2 keys: Enter allows, Cmd/Ctrl+Enter always (its scope in the answered l
   } finally { await browser.close(); }
 });
 
-test("AC3 the GitHub line has GitHub's mark; a reply typed in the box denies it and tells Coder; the answered line says why", { skip: !chromium && "playwright not installed" }, async () => {
+test("AC3 the GitHub line has GitHub's mark; a reply typed in the box while Coder works leaves it waiting", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     for (const dark of SHOTS ? [false, true] : [false]) {
@@ -110,13 +111,13 @@ test("AC3 the GitHub line has GitHub's mark; a reply typed in the box denies it 
       assert.equal(await l.locator('[data-perm-choice="always"]').count(), 0, "no rule from the server: no Always");
       await shot(page, "github-pr-" + (dark ? "dark" : "light"));
       if (dark) { await ctx.close(); continue; }
+      // (A reply typed in the box while Coder works no longer answers the card: queue-card-1202.test.mjs.)
       await page.click("#cdIn");
       await page.keyboard.type("Make it a draft first");
       await page.keyboard.press("Enter");
-      await answered(page, "ppr");
-      assert.deepEqual(st.answers, [{ pid: "ppr", choice: "no", comment: "Make it a draft first" }]);
-      assert.equal(await page.locator('.cd-pl[data-perm="ppr"] .cd-pl-ans').innerText(), "Denied: Make it a draft first");
-      assert.equal(await page.inputValue("#cdIn"), "");
+      await page.waitForTimeout(400);
+      assert.deepEqual(st.answers, []);
+      assert.equal(await page.locator('.cd-pl.is-live[data-perm="ppr"]').count(), 1);
       assert.deepEqual(errors, []);
       await ctx.close();
     }

@@ -10,6 +10,14 @@ log (81,000 lines) is in git history.
 - Now the card appears at the bottom of the chat, saying which helper is asking, with Allow / Always / Deny. It shows up in the open page while you watch, and it is still there if you reload. Your answer goes straight to the helper and it carries on.
 - If you don't answer, the card just waits, as Claude Code's background-agent prompts do ("permission prompts never auto-resolve on idle"; a workflow "pauses on its own only for agent permission prompts").
 - The old "could not be asked" refusal is kept only for jobs started from GitHub, where nobody has a page to answer on. Claude Code refuses in that case too ("be refused where nobody can answer").
+## 2026-12-02: A message typed while an approval card waits is queued, not a "Denied"
+
+Typing "thanks" in the box and pressing Enter while Coder was working and an approval card was waiting answered the
+card as "Denied: thanks". Now, as in Claude Code ("press Enter while Claude is working. Claude Code queues the message
+instead of interrupting the turn"), the message is queued and the card stays; you answer the card on the card (Enter on
+an empty box still allows it, Esc denies). The box no longer says "Tell Coder what to do instead" while Coder works.
+A card left on a paused job (Coder not running) still takes a reply as "deny and do this instead", as before.
+Tests: `coder/test/queue-card-1202.test.mjs`, `coder/test/askcard.test.mjs`. Not deployed yet.
 
 ## 2026-12-02: Fixes from the second live test: workflow Restart, public page card, stopped helpers
 
