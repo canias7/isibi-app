@@ -4,6 +4,20 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Workflows: the last pieces from Claude Code's workflows page
+
+Coder's workflows were checked again, line by line, against Claude Code's workflows page. Most of it was already there. Added now (no cost, nothing paid):
+
+- **`/workflows`** in the chat box opens the Background tasks panel; if the chat has only one workflow, it opens that run straight away (as Claude Code does).
+- **Filter** on a workflow's transcript: click it to show All, Running, Done or Failed agents (Claude Code's `f` key).
+- **Save as command** on a workflow's transcript saves the run's script into the repository as `.claude/workflows/<name>.js` (Claude Code's `s` key). It refuses to write through a symlink, as Claude Code does.
+- **Saved workflows are commands.** Typing `/` lists `/deep-research`, the repository's saved workflows and plugins' workflows. Typing `/audit-routes some input` runs that workflow with the input.
+- **The word "ultracode"** in your message asks Coder to use a workflow for that task. Put it in backticks to just mean the word.
+- **`/effort ultracode`** turns on "plan a workflow for every real task" for this chat; `/effort ultracode off` turns it off. While it's on, the "Large workflow" warning doesn't show (as in Claude Code).
+- **Permission rules** `Workflow` (all workflows) and `Workflow(<name>)` (one saved workflow) now work in allow, ask and deny lists.
+
+Not copied because they don't fit a cloud web app: the personal `~/.claude/workflows` folder (a chat's machine has no lasting home folder), keyboard keys like Ctrl+G and j/k, the usage-limit pause (no subscription limits here), and the prompt-cache timing settings (Grok, not Claude Code's model service). Not tried live on gofarther.dev yet. Screenshots: `docs/screens/workflow-1201-*.png`. Tests: `coder/test/workflow-1201.test.mjs`.
+
 ## 2026-12-01: Worktrees: the last gaps against Claude Code's docs
 
 Went through Claude Code's worktrees page, tools reference, errors page and every worktree line of its changelog again, item by item (the full list is in the report). Most was already in Coder. Built now:

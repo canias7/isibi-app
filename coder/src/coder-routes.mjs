@@ -2617,6 +2617,8 @@ export async function handleCoder(request, env, ctx, deps) {
       // (The first job after a /clear: its clear hooks run on the machine. Batch 6, MISS-61.)
       const clearOn = meta.sessionClear ? { cleared: true } : {};
       // (/goal: the chat's active goal, checked at the end of the job's turns: container/coder-goal.mjs.)
+      // (/effort ultracode: on for this chat until /effort ultracode off; the reference docs: "lasts for the current session". 2026-12-01.)
+      if (meta.ultracode === true && !review && body.fromGithub !== true) clearOn.ultracode = true;
       if (meta.goal && typeof meta.goal.condition === "string" && !review && body.fromGithub !== true) clearOn.goal = { condition: meta.goal.condition };
       // (A turn taken up again: the paused job's record and the owner's answer, and the messages that waited for its card.)
       // (Not one queued for later: it waits for the turn's end, M-d-12.)
@@ -3333,6 +3335,11 @@ export async function handleCoder(request, env, ctx, deps) {
     // A WORKFLOW'S AGENT SKIPPED, OR THE RUN STOPPED (the chat's workflow block and the background list). 2026-11-30.
     if (request.method === "POST" && typeof body.workflow === "string") {
       if (!/^wf-\d{1,6}$/.test(body.workflow)) return json({ error: "no such workflow" }, 400);
+      // (Save the run's script as a command: the reference /workflows "s". 2026-12-01.)
+      if (body.save === true) {
+        const sv = await post("/wfsave", { project: id, run: body.workflow }).then((r) => r.json()).catch(() => null);
+        return sv && sv.ok === true ? json({ ok: true, name: sv.name, path: sv.path }) : json({ error: (sv && sv.why) || "Coder's machine could not be reached" }, 409);
+      }
       // (Pause, resume and an agent's restart too: Claude Code's /workflows p and r. recheck-workflows-1201.)
       const whole = body.stop === true || body.pause === true || body.resume === true;
       if (!whole && !(Number.isInteger(body.agent) && body.agent > 0 && body.agent <= 1000)) return json({ error: "give agent or stop" }, 400);
@@ -3694,6 +3701,16 @@ export async function handleCoder(request, env, ctx, deps) {
     const next = { ...now, visibility: body.visibility };
     await saveMeta(bucket, uid, next);
     return json({ ok: true, visibility: body.visibility, project: next });
+  }
+  // /effort ultracode (the reference workflows docs: "turns on automatic workflow orchestration for the session"; "Turn it off
+  // with /effort ultracode off"): the chat's flag, sent with each of its jobs. 2026-12-01.
+  if (action === "ultracode" && request.method === "POST") {
+    let body = {}; try { body = await request.json(); } catch { body = {}; }
+    if (typeof body.on !== "boolean") return json({ error: "give on: true or false" }, 400);
+    const now = await getJson(bucket, metaKey, meta);
+    const next = { ...now, ultracode: body.on === true ? true : undefined };
+    await saveMeta(bucket, uid, next);
+    return json({ ok: true, project: next });
   }
   // /goal (Claude Code's, 2026-11-23; container/coder-goal.mjs): sets the chat's goal (the page then sends the condition as
   // its message, which starts the turn), or clears it. Each job is sent the active goal; its end updates it (goalAfter).

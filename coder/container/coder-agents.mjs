@@ -706,7 +706,9 @@ export function largeAgentsOf(size) {
   const v = typeof size === "string" ? size.trim().toLowerCase() : "";
   return v && Object.hasOwn(WORKFLOW_SIZES, v) && WORKFLOW_SIZES[v] ? WORKFLOW_SIZES[v] : LARGE_AGENTS;
 }
-export const isLargeWorkflow = (agents, tokens, size) => Number(agents) > largeAgentsOf(size) || Number(tokens) > LARGE_TOKENS;
+// (Docs: "Sessions with ultracode on don't show the warning, because turning ultracode on already opts you in to large runs":
+// the size "ultracode" stands for that. 2026-12-01.)
+export const isLargeWorkflow = (agents, tokens, size) => size !== "ultracode" && (Number(agents) > largeAgentsOf(size) || Number(tokens) > LARGE_TOKENS);
 export const stallMsOf = (callMs, env) => { const own = Number(callMs); if (Number.isFinite(own) && own > 0) return Math.min(Math.max(own, 50), 86_400_000); const e = Number(env && env.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS); return Number.isFinite(e) && e > 0 ? Math.min(Math.max(e, 50), 86_400_000) : STALL_MS; };
 
 /** A workflow script's meta block (a literal) and its body: { meta, body } or { error }. */
@@ -1990,3 +1992,102 @@ export function seedEarlier(agents, list) {
 }
 /** What the page shows for them: no messages, no definitions. */
 export const earlierView = (list) => (Array.isArray(list) ? list : []).map((p) => ({ id: p.id, name: p.name || "", type: p.type || "", desc: p.description || "", prompt: String(p.prompt || "").slice(0, 2000), status: p.status || "", endedAt: Number(p.endedAt) || 0 }));
+
+// ── WORKFLOWS: FULL PARITY PASS (2026-12-01; the reference workflows docs) ──────────────────────────────────────────────
+/**
+ * THE ULTRACODE KEYWORD (docs: "include the keyword `ultracode` in your prompt ... Claude writes a workflow script for the
+ * task"; "put the word in backticks" to use it without asking for a workflow). True when the owner's own message has the
+ * word outside backticks. Only for a message the owner typed (the caller leaves out scheduled runs, GitHub's news and
+ * webhook payloads, as the docs' "Where the keyword works" does).
+ */
+export function ultracodeAsked(text) {
+  const t = String(text || "").replace(/```[\s\S]*?```/g, " ").replace(/`[^`\n]*`/g, " ");
+  return /(^|[^\w-])ultracode(?![\w-])/i.test(t);
+}
+/** The note that goes with such a message, or with every message while ultracode is on in the chat (/effort ultracode). */
+export const ULTRACODE_NOTE = "(Note from Coder's app: the owner's message includes the keyword ultracode: write a workflow script for this task and run it with the workflow tool, instead of working through it turn by turn. The agents' tool calls get the same permission checks as any other.)";
+export const ULTRACODE_ON_NOTE = "(Note from Coder's app: ultracode is on in this chat: for each substantive task, plan a workflow and run it with the workflow tool instead of waiting to be asked. A single request may become several workflows in a row: one to understand the code, one to make the change, one to verify it. Answer simple questions directly.)";
+/** The saved workflows of a repository: the names of .claude/workflows/*.js (`list(dir)` → file names). */
+export function savedWorkflowNames(list, dir = ".claude/workflows") {
+  let files = [];
+  try { files = typeof list === "function" ? list(dir) || [] : []; } catch { files = []; }
+  return files.filter((f) => typeof f === "string" && /^[\w-]{1,80}\.js$/.test(f)).map((f) => f.slice(0, -3)).sort().slice(0, 100);
+}
+/**
+ * THE OWNER'S /<workflow> (docs: "Workflows you save yourself become commands ... and appear in / autocomplete alongside the
+ * bundled ones"; "/deep-research <question>"; "Run /triage-issues on issues 1024, 1025, and 1030": the input is passed as
+ * args). `names`: the saved and plugin workflows' names; the built-in ones always count. → { name, args, lead } or null.
+ * At the start of the message, the rest is its input; elsewhere as a separate word, the whole message says what to pass.
+ */
+export function workflowSlash(text, names = []) {
+  const t = String(text || "").trim();
+  const known = new Set([...Object.keys(BUILTIN_WORKFLOWS), ...(Array.isArray(names) ? names : [])].map((x) => String(x).toLowerCase()));
+  const m = /^\/([A-Za-z0-9][\w-]{0,79}(?::[A-Za-z0-9][\w-]{0,79})?)(?:\s+([\s\S]*))?$/.exec(t);
+  if (m && known.has(m[1].toLowerCase())) return { name: m[1], args: String(m[2] || "").trim(), lead: true };
+  const re = /(^|\s)\/([A-Za-z0-9][\w-]{0,79}(?::[A-Za-z0-9][\w-]{0,79})?)(?=\s|$|[,.;!?])/g;
+  let x;
+  while ((x = re.exec(t))) if (known.has(x[2].toLowerCase())) return { name: x[2], args: t, lead: false };
+  return null;
+}
+/** The note for an owner's /<workflow>: run that workflow by name with its input as args. */
+export function workflowSlashNote(w) {
+  if (!w) return "";
+  return "<command-name>/" + w.name + "</command-name>\n(Note from Coder's app: the owner ran the workflow /" + w.name + ". Start it now with the workflow tool, name \"" + w.name + "\"" +
+    (w.lead ? (w.args ? ", passing this input as args (as structured data, an array or an object, when it is a list or has fields): " + JSON.stringify(w.args.slice(0, 2000)) : ", with no args") : ", taking its args from the owner's message") + ".)";
+}
+/**
+ * SAVE A RUN'S SCRIPT AS A COMMAND (docs, "Save the workflow for reuse": "select the run you want to keep, and press s"; the
+ * project location ".claude/workflows/ in your project: shared with everyone who clones the repo"; "The workflow runs as
+ * /<name>"; "Project location: Claude Code refuses if .claude, .claude/workflows, or the target file is a symlink"). The
+ * file's name is the script's meta.name. `fsx`: { lstat(p) → { symlink } | null, mkdir(p), write(p, text) }.
+ * → { name, path } or { error }.
+ */
+export function saveWorkflowScript(repoDir, script, fsx) {
+  const parts = splitScript(script);
+  if (parts.error) return { error: "the run's script can't be saved: " + parts.error };
+  const name = String(parts.meta.name || "").trim();
+  if (!/^[A-Za-z0-9][\w-]{0,79}$/.test(name)) return { error: "the script's meta.name (" + name.slice(0, 80) + ") can't be a command name: use letters, digits, - and _" };
+  if (Object.hasOwn(BUILTIN_WORKFLOWS, name)) return { error: "/" + name + " is a built-in workflow's name: rename the script's meta.name first" };
+  const root = String(repoDir || "").replace(/\/+$/, "");
+  if (!root.startsWith("/")) return { error: "this chat has no repository folder to save into" };
+  const rel = ".claude/workflows/" + name + ".js";
+  for (const p of [root + "/.claude", root + "/.claude/workflows", root + "/" + rel]) {
+    const s = fsx.lstat(p);
+    if (s && s.symlink) return { error: p.slice(root.length + 1) + " is a symlink, so the workflow was not saved through it" };
+  }
+  fsx.mkdir(root + "/.claude/workflows");
+  fsx.write(root + "/" + rel, String(script).endsWith("\n") ? String(script) : String(script) + "\n");
+  return { name, path: rel };
+}
+/**
+ * THE /workflows FILTER (docs: "f: Filter the agent list in the selected phase by status. Press again to cycle"): the order
+ * the filter cycles through, and whether an agent's status passes.
+ */
+export const WORKFLOW_FILTERS = Object.freeze(["all", "running", "done", "failed"]);
+export const workflowFilterNext = (f) => WORKFLOW_FILTERS[(WORKFLOW_FILTERS.indexOf(f) + 1) % WORKFLOW_FILTERS.length];
+export const workflowFilterPass = (f, status) => !f || f === "all" || (f === "failed" ? ["failed", "skipped", "stopped"].includes(status) : f === "done" ? ["done", "cached"].includes(status) : status === f);
+/** The plugins' workflows as "<plugin>:<meta.name>" (docs: "Plugin workflows are namespaced by the plugin name"), for the / list. */
+export function pluginWorkflowNames(roots, { read, list } = {}) {
+  const out = [];
+  for (const p of Array.isArray(roots) ? roots : []) {
+    if (!p || typeof p.plugin !== "string" || typeof p.root !== "string" || !p.root.startsWith("/opt/coder-plugins/") || p.root.includes("/../")) continue;
+    const dir = p.root.replace(/\/$/, "") + "/workflows";
+    let files = []; try { files = (list(dir) || []).filter((f) => /^[\w.-]{1,120}\.js$/.test(f)).sort(); } catch { files = []; }
+    for (const f of files.slice(0, 50)) {
+      let text = ""; try { text = String(read(dir + "/" + f) || ""); } catch { continue; }
+      const parts = splitScript(text);
+      const nm = parts.meta ? parts.meta.name : f.slice(0, -3);
+      if (/^[\w-]{1,80}$/.test(nm)) out.push(p.plugin + ":" + nm);
+    }
+  }
+  return out.slice(0, 100);
+}
+/**
+ * WORKFLOW PERMISSION RULES (docs: "add Workflow to your allow rules to approve every workflow, or Workflow(<name>) to approve
+ * one saved workflow by name"; deny and ask rules apply to the call the same way). → the matching rule's text, or "".
+ */
+export function workflowRuleFor(rules, kind, args) {
+  const list = Array.isArray(rules && rules[kind]) ? rules[kind] : [];
+  const nm = args && typeof args.name === "string" ? args.name.trim().replace(/^\//, "") : "";
+  return list.find((r) => { const t = String(r || "").replace(/\s+/g, ""); if (t === "Workflow" || t === "Workflow(*)") return true; const m = /^Workflow\(([^()]+)\)$/.exec(t); return !!(m && nm && m[1].replace(/^\//, "") === nm); }) || "";
+}

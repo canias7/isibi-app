@@ -2908,6 +2908,13 @@
     if (!GLOOPY && /^\/export(?:\s|$)/i.test(text)) { boxEmpty(); exportCmd(text.replace(/^\/export\s*/i, '')); return; }
     // /model <name> AND /effort <level>, THE REFERENCE APP'S (batch 2 of "Go the reference app way", 2026-11-22): set them at once, as the
     // two pickers on the box do; alone, they say the current one and the choices. Nothing goes to the AI.
+    // /workflows (the reference app's: "list running and completed workflows, then select one to open its progress view. When the
+    // session has only one run, /workflows skips the list and opens that run"): the Background tasks panel, or the one run's
+    // progress. No AI call. 2026-12-01.
+    if (!GLOOPY && /^\/workflows\s*$/i.test(text)) { boxEmpty(); const runs = [...wfLatest().view.keys()].filter(Boolean); if (!runs.length) note('No workflows in this chat yet.'); else openBgPanel(runs.length === 1 ? 'wv:' + runs[0] : undefined); return; }
+    // /effort ultracode [off] (the reference app's: "turns on automatic workflow orchestration for the session, at whichever effort
+    // level the session runs at"; "Turn it off with /effort ultracode off"): the chat's flag, kept by the Worker. 2026-12-01.
+    if (!GLOOPY && /^\/effort\s+ultracode(?:\s+(on|off))?\s*$/i.test(text)) { boxEmpty(); ultracodeCmd(!/\soff\s*$/i.test(text)); return; }
     if (!GLOOPY && /^\/(model|effort)(?:\s|$)/i.test(text)) { boxEmpty(); const r = pickCmd(text, MODELS, S.pick); if (r.pick) { if (r.pick.model !== (S.pick && S.pick.model)) S.modelVia = 'command'; S.pick = r.pick; S.pickTouched = true; savePick(); } note(r.text); return; }
     // AN UNKNOWN COMMAND, AS IN THE REFERENCE APP (its docs: "Enter submits your text as typed and reports Unknown command"): the box
     // empties and the chat says "Unknown command: /name", with a "Did you mean" when one is close; nothing goes to the AI.
@@ -3548,8 +3555,8 @@
       const v = wfLatest().view.get(want.slice(3));
       if (!v) return null;
       // (A running agent's step carries its run and number, for its Skip and Restart: the reference app's /workflows x and r.)
-      const steps = (Array.isArray(v.agents) ? v.agents : []).map((a) => ({ tool: 'agent', arg: String(a.label || '') + (a.retry ? ' (retry ' + a.retry + ')' : '') + (a.status ? ' (' + a.status + ')' : ''), ...(v.status === 'running' && a.status === 'running' ? { wf: String(v.runId || '') + ':' + a.n } : {}) }));
-      return { helper: 'workflow', prompt: String(v.description || v.name || ''), steps, count: steps.length };
+      const steps = (Array.isArray(v.agents) ? v.agents : []).map((a) => ({ tool: 'agent', arg: String(a.label || '') + (a.retry ? ' (retry ' + a.retry + ')' : '') + (a.status ? ' (' + a.status + ')' : ''), st: String(a.status || ''), ...(v.status === 'running' && a.status === 'running' ? { wf: String(v.runId || '') + ':' + a.n } : {}) }));
+      return { helper: 'workflow', run: String(v.runId || ''), prompt: String(v.description || v.name || ''), steps, count: steps.length };
     }
     const id = want.slice(3), h = helperLines(S.events)[id];
     if (!h) return null;
@@ -5749,19 +5756,26 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
   function skillsSlash() {
     const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'skills' && Array.isArray(e.list));
     return ev ? ev.list.filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && !SLASH.some(([c]) => c === '/' + x.name)).slice(0, 80).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]) : [];
   }
+  // THE WORKFLOWS THE OWNER MAY RUN AS /<name> (the reference app: saved workflows "appear in / autocomplete alongside the
+  // bundled ones"): the built-in /deep-research and the repository's .claude/workflows, as the machine names them. 2026-12-01.
+  function workflowsSlash() {
+    const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'workflows' && Array.isArray(e.list));
+    const names = [...new Set([...(ev ? ev.list : ['deep-research']), ...(S.wfNames || [])])].filter((x) => /^[A-Za-z0-9][\w-]{0,79}(?::[A-Za-z0-9][\w-]{0,79})?$/.test(String(x || '')));
+    return names.filter((n) => !SLASH.some(([c]) => c === '/' + n) && !skillsSlash().some(([c]) => c === '/' + n)).slice(0, 100).map((n) => ['/' + n, n === 'deep-research' ? 'Workflow · Research a question across many sources and return a cited report' : (n.includes(':') ? 'Workflow · plugin ' + n.split(':')[0] : 'Workflow · .claude/workflows/' + n + '.js')]);
+  }
   function slashMatches() {
     if (GLOOPY || S.slashOff || !/^\/[\w:./-]*$/.test(S.draft || '')) return [];
     const flat = (t) => t.toLowerCase().replace(/[-_:]/g, '');
     const q = flat(S.draft.slice(1));
     const hit = (name) => flat(name).startsWith(q) || name.toLowerCase().split(/[-_:]/).slice(1).some((w) => w.startsWith(q));
-    return [...SLASH, ...skillsSlash()].filter(([c, , other]) => hit(c.slice(1)) || (other || []).some(hit));
+    return [...SLASH, ...skillsSlash(), ...workflowsSlash()].filter(([c, , other]) => hit(c.slice(1)) || (other || []).some(hit));
   }
   // The commands Coder knows by name: its / list and their other names, the repository's skills, and those its server reads.
   const SLASH_MORE = ['/compact', '/init', '/doctor', '/checkup', '/review', '/code-review', '/security-review', '/team-onboarding', '/loop', '/proactive', '/rename', '/autofix-pr', '/signins', '/signout', '/pause', '/resume', '/schedules'];
@@ -5773,7 +5787,7 @@
     // (The machine names them before each message only when the repository has some: once the chat has had an answer with
     // no skills step, it has none. Live round 9, 2026-11-21: `/nosuchthing` went to Grok in a chat with no skills.)
     if (!(S.events || []).some((e) => e && (e.type === 'skills' || e.type === 'done'))) return null;
-    const known = [...SLASH.flatMap(([c, , other]) => [c, ...(other || []).map((o) => '/' + o)]), ...SLASH_MORE, ...skillsSlash().map(([c]) => c)].map((c) => c.toLowerCase());
+    const known = [...SLASH.flatMap(([c, , other]) => [c, ...(other || []).map((o) => '/' + o)]), ...SLASH_MORE, ...skillsSlash().map(([c]) => c), ...workflowsSlash().map(([c]) => c)].map((c) => c.toLowerCase());
     if (known.includes('/' + name)) return null;
     S.draft = '/' + name;
     const near = slashMatches()[0];
@@ -6035,6 +6049,14 @@
     if (g && typeof g.condition === 'string') return ['◎ /goal active · ' + goalAge(Date.now() - Number(g.at || Date.now())), 'Condition: ' + g.condition].concat(Number(g.turns) > 0 ? ['Turns evaluated: ' + g.turns, 'Tokens: ' + (Number(g.tokens) || 0).toLocaleString('en-US')] : []).concat(g.reason ? ['Last check: ' + g.reason] : []).join('\n');
     if (d && d.state === 'met') return 'No goal set. Achieved earlier: ' + d.condition + '\n' + goalAge(Number(d.ms) || 0) + ' · ' + (Number(d.turns) || 0) + ' turns · ' + (Number(d.tokens) || 0).toLocaleString('en-US') + ' tokens';
     return 'No goal set';
+  }
+  async function ultracodeCmd(on) {
+    if (!S.project) return;
+    const id = S.project.id;
+    const r = await call('/projects/' + encodeURIComponent(id) + '/ultracode', { method: 'POST', body: JSON.stringify({ on }) });
+    if (r.status !== 200) return note((r.data && r.data.error) || 'Ultracode could not be changed.');
+    if (S.project && S.project.id === id && r.data.project) S.project = r.data.project;
+    note(on ? 'Ultracode on: Coder plans a workflow for each substantive task in this chat, which uses more of your usage. Turn it off with /effort ultracode off.' : 'Ultracode off.');
   }
   async function goalCmd(arg) {
     if (!S.project) return;
@@ -6321,6 +6343,19 @@
     return '<button type="button" class="cd-bgp-sec" data-bg-sec="' + key + '" aria-expanded="' + (shut ? 'false' : 'true') + '">' + label + ' <span class="cd-bgp-caret' + (shut ? ' shut' : '') + '" aria-hidden="true">&#8964;</span></button>' +
       (shut ? '' : rows.map(key === 'earlier' ? bgEarlierCardHTML : bgCardHTML).join(''));
   }
+  // (The workflow filter's order and names, as the machine's WORKFLOW_FILTERS: all, running, done, failed.)
+  const WF_FILTERS = ['all', 'running', 'done', 'failed'], WF_FILTER_NAMES = { all: 'All', running: 'Running', done: 'Done', failed: 'Failed' };
+  const wfFilterPass = (f, st) => !f || f === 'all' || (f === 'failed' ? ['failed', 'skipped', 'stopped'].includes(st) : f === 'done' ? ['done', 'cached'].includes(st) : st === f);
+  const wfSteps = (o) => (o.helper === 'workflow' ? o.steps.filter((x) => !x.st || wfFilterPass(S.wfFilter || 'all', x.st)) : o.steps);
+  async function wfSave(run, btn) {
+    const id = S.project && S.project.id;
+    if (!id) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+    const r = await call('/projects/' + encodeURIComponent(id) + '/background', { method: 'POST', body: JSON.stringify({ workflow: run, save: true }) });
+    S.wfSaved = { ...(S.wfSaved || {}), [run]: r.status === 200 && r.data && r.data.ok ? 'Saved to ' + r.data.path + '. It runs as /' + r.data.name + ' in this repository.' : 'Not saved: ' + ((r.data && r.data.error) || 'Coder\'s machine could not be reached.') };
+    if (r.status === 200 && r.data && r.data.ok) S.wfNames = [...new Set([...(S.wfNames || []), r.data.name])];
+    draw();
+  }
   function bgTrHTML() {
     const o = S.bgTr;
     const row = bgList().find((b) => b.id === S.bgPanel.tr);
@@ -6332,7 +6367,10 @@
       const long = o.prompt.length > 280 || o.prompt.split('\n').length > 4;
       body = '<div class="cd-bgp-h">Prompt</div><div class="cd-bgp-white"><div class="cd-bgp-prompt' + (long && !o.more ? ' cut' : '') + '">' + (o.prompt ? esc(o.prompt) : '<span class="cd-bgp-note">No prompt.</span>') + '</div>' +
         (long ? '<button type="button" class="cd-bgp-link" data-bg-more="1">' + (o.more ? 'Show less' : 'Show more') + '</button>' : '') + '</div>' +
-        '<div class="cd-bgp-h">Tool calls (' + o.count + ')</div><div class="cd-bgp-white">' + (o.steps.length ? o.steps.map((x) => '<div class="cd-bgp-step"><b>' + esc(x.tool) + '</b> <code>' + esc(x.arg) + '</code>' + (x.refused ? '<div class="cd-bgp-note cd-bgp-refused">Not run: ' + esc(String(x.refused).replace(/^Not run:\s*/i, '')) + '</div>' : '') + (x.wf ? ' <button type="button" class="cd-bgp-link" data-wf-skip="' + esc(x.wf) + '">Skip</button> <button type="button" class="cd-bgp-link" data-wf-restart="' + esc(x.wf) + '">Restart</button>' : '') + '</div>').join('') : '<div class="cd-bgp-note">No tool calls yet.</div>') + '</div>';
+        // (A WORKFLOW'S AGENTS, FILTERED BY STATUS, AND ITS SCRIPT SAVED AS A COMMAND: the reference /workflows keys f, "Filter
+        // the agent list ... by status. Press again to cycle", and s, "Save the run's script as a command". 2026-12-01.)
+        (o.helper === 'workflow' && o.run ? '<div class="cd-bgp-wfbar"><button type="button" class="cd-bgp-link" data-wf-filter="1">Filter: ' + esc(WF_FILTER_NAMES[S.wfFilter || 'all']) + '</button> <button type="button" class="cd-bgp-link" data-wf-save="' + esc(o.run) + '">Save as command</button>' + (S.wfSaved && S.wfSaved[o.run] ? '<div class="cd-bgp-note">' + esc(S.wfSaved[o.run]) + '</div>' : '') + '</div>' : '') +
+        '<div class="cd-bgp-h">Tool calls (' + o.count + ')</div><div class="cd-bgp-white">' + (wfSteps(o).length ? wfSteps(o).map((x) => '<div class="cd-bgp-step"><b>' + esc(x.tool) + '</b> <code>' + esc(x.arg) + '</code>' + (x.refused ? '<div class="cd-bgp-note cd-bgp-refused">Not run: ' + esc(String(x.refused).replace(/^Not run:\s*/i, '')) + '</div>' : '') + (x.wf ? ' <button type="button" class="cd-bgp-link" data-wf-skip="' + esc(x.wf) + '">Skip</button> <button type="button" class="cd-bgp-link" data-wf-restart="' + esc(x.wf) + '">Restart</button>' : '') + '</div>').join('') : '<div class="cd-bgp-note">No tool calls yet.</div>') + '</div>';
     }
     return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-back="1" aria-label="Back to background tasks">&#10005;</button><div class="cd-bgp-title">' + title + '</div></div><div class="cd-bgp-body">' + body + '</div>';
   }
@@ -8042,6 +8080,8 @@
     on('[data-wf-stop]', 'click', (e) => { wfControl(e.currentTarget.dataset.wfStop, { stop: true }, e.currentTarget); });
     on('[data-wf-restart]', 'click', (e) => { const [run, n] = String(e.currentTarget.dataset.wfRestart).split(':'); wfControl(run, { agent: Number(n), restart: true }, e.currentTarget); });
     on('[data-wf-pause]', 'click', (e) => { const [run, what] = String(e.currentTarget.dataset.wfPause).split(':'); wfControl(run, what === 'resume' ? { resume: true } : { pause: true }, e.currentTarget); });
+    on('[data-wf-filter]', 'click', () => { S.wfFilter = WF_FILTERS[(WF_FILTERS.indexOf(S.wfFilter || 'all') + 1) % WF_FILTERS.length]; draw(); });
+    on('[data-wf-save]', 'click', (e) => { wfSave(e.currentTarget.dataset.wfSave, e.currentTarget); });
     on('[data-wf-skip]', 'click', (e) => { const [run, n] = String(e.currentTarget.dataset.wfSkip).split(':'); wfControl(run, { agent: Number(n) }, e.currentTarget); });
     on('[data-wf-toggle]', 'click', (e) => {
       const id = e.currentTarget.dataset.wfToggle, open = e.currentTarget.getAttribute('aria-expanded') === 'true';
