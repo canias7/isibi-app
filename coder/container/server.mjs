@@ -4332,6 +4332,34 @@ export const saidDir = (p) => String(p).replace(/[\u0000-\u001f\u007f]/g, "?").s
  * additional working directory"): the project's folder, one of the chat's other repositories' (`roots`, as they really
  * are), or a folder inside one, as it really is (links followed); "" for anything else, or a folder that is gone.
  */
+/**
+ * WHERE A JOB READS THE PROJECT'S CONFIGURATION (instructions, rules, settings): the repository's folder `dir`, or, when the
+ * chat's commands are in a linked worktree of that repository outside its .claude/worktrees/ (one enter_worktree entered by
+ * path), that worktree's folder. worktrees.md: "When Claude enters a path outside the repository's .claude/worktrees/
+ * directory ... The move takes the session's working directory, write access, and project configuration such as CLAUDE.md and
+ * settings to that location." Read by root: the worktree's `.git` file must name one of this repository's worktree records.
+ */
+export async function configDirFor(dir, cwd, { gitRoot = GIT_ROOT } = {}) {
+  if (typeof cwd !== "string" || !isAbsolute(cwd) || cwd.includes("\0")) return dir;
+  const recs = [join(gitDirFor(dir, gitRoot), "worktrees") + "/", join(dir, ".git", "worktrees") + "/"];
+  let at = await realpath(cwd).catch(() => "");
+  for (let i = 0; at && i < 64; i++) {
+    const g = await readFile(join(at, ".git"), "utf8").catch(() => null);
+    if (g !== null) {
+      const m = /^gitdir:\s*(.+)$/m.exec(g);
+      const rec = m ? resolve(at, m[1].trim()) + "/" : "";
+      if (!rec || !recs.some((r) => rec.startsWith(r))) return dir;
+      if (at === dir || at.startsWith(join(dir, ".claude", "worktrees") + "/")) return dir;
+      const st = await lstat(at).catch(() => null);
+      return st && st.isDirectory() && !st.isSymbolicLink() ? at : dir;
+    }
+    if (await lstat(join(at, ".git")).then(() => true, () => false)) return dir;
+    const up = dirname(at);
+    if (up === at) break;
+    at = up;
+  }
+  return dir;
+}
 export async function cwdInside(p, roots, { seen = null } = {}) {
   if (typeof p !== "string" || !isAbsolute(p) || p.includes("\0")) return "";
   // (Where the commands run: in the admin sandbox, its own view, `seen` (boxRealDirs); a folder in its /tmp is no folder of the
@@ -5826,11 +5854,15 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // THIS REPO (kept between chats by the Worker), told to the AI each turn.
     // The memory folder sits in a root-owned place, so it cannot be swapped.
     // (Which instruction files the settings leave out: the repository's .claude/settings.json and the owner's, merged. M-f-14.)
-    const rsIns = repoSettings(dir, { trust: !!(body.rules && body.rules.trust === true), github: body.github === true, several: extraRepos(body).length > 0 });
+    // (THE PROJECT CONFIGURATION FOLLOWS A MOVE OUTSIDE .claude/worktrees/, worktrees.md: "The move takes the session's working
+    // directory, write access, and project configuration such as CLAUDE.md and settings to that location." `cfgDir`: that
+    // worktree's folder when the chat's commands are in one, else the repository's. 2026-12-01 worktree parity.)
+    const cfgDir = await configDirFor(dir, typeof body.cwd === "string" ? body.cwd : "");
+    const rsIns = repoSettings(cfgDir, { trust: !!(body.rules && body.rules.trust === true), github: body.github === true, several: extraRepos(body).length > 0 });
     const mdExcludes = [...rsIns.mdExcludes, ...(body.rules && Array.isArray(body.rules.mdExcludes) ? body.rules.mdExcludes.filter((x) => typeof x === "string" && x.trim()).slice(0, 100) : [])];
     // (A file the job's Read deny rules cover is held back, as Claude Code does. M-r2-18.)
     const insRules = withRepoRules(body.rules, rsIns);
-    const insWithhold = instructionWithhold(dir, insRules);
+    const insWithhold = instructionWithhold(cfgDir, insRules);
     // THE INSTRUCTION FILES AND MEMORY SWITCHES (batch 6, MISS-69; Claude Code's CLAUDE_CODE_DISABLE_CLAUDE_MDS,
     // CLAUDE_CODE_DISABLE_AUTO_MEMORY and autoMemoryEnabled): from the owner's variables, then the repository's settings.
     // Coder's chat only: Gloopy keeps its own notes.
@@ -5841,7 +5873,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const memOn = gloopy || memoryOn(body.prefs && body.prefs.autoMemoryOff === true ? { CODER_AUTO_MEMORY_ENABLED: "false", ...insVars } : insVars);
     // (Which of CLAUDE.md and AGENTS.md load: the account's Project instructions setting, instructionMode. 2026-12-01.)
     const insMode = instructionMode(body.prefs && body.prefs.instructionFiles);
-    const ins = mdsOn ? await repoInstructions(dir, { excludes: mdExcludes, withhold: insWithhold, mode: gloopy ? undefined : insMode }) : { notes: [], later: [], withheld: [], found: false };
+    const ins = mdsOn ? await repoInstructions(cfgDir, { excludes: mdExcludes, withhold: insWithhold, mode: gloopy ? undefined : insMode }) : { notes: [], later: [], withheld: [], found: false };
     // (memory.md: "In an interactive session you see a line such as `no CLAUDE.md found; AGENTS.md loaded: …` in the
     // conversation": at the chat's start, as the session's.)
     if (!gloopy && ins.agentsLoaded && (!Array.isArray(body.messages) || body.messages.length <= 1)) t.events.push({ at: Date.now(), type: "note", text: agentsLoadedNote(ins.agentsLoaded) });
@@ -5931,7 +5963,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const ownerVars = safeVars(body.setup && body.setup.vars);
     // THE REPOSITORY'S OWN SETTINGS (repoSettings): its env under the owner's variables; its rules, working folders and
     // blocks below. What waits for the owner's trust is said in the chat, in Claude Code's words.
-    const repoSet = repoSettings(dir, { trust: !!(body.rules && body.rules.trust === true), github: body.github === true, several: extraRepos(body).length > 0 });
+    const repoSet = repoSettings(cfgDir, { trust: !!(body.rules && body.rules.trust === true), github: body.github === true, several: extraRepos(body).length > 0 });
     // (Kept for rules the owner changes while the job runs, /rules, and read again when its files change mid-job: repoNow.)
     t.repoSet = repoSet;
     t.repoStamp = repoFilesStamp(dir);
@@ -6526,14 +6558,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const repoOpts = { trust: !!(body.rules && body.rules.trust === true), github: body.github === true, several: extraRepos(body).length > 0 };
     const ownWriteBlock = varOn(rawVars.CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES), ownReadBlock = varOn(rawVars.CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES);
     const repoNow = () => {
-      const stamp = repoFilesStamp(dir);
+      const stamp = repoFilesStamp(cfgDir);
       if (stamp === t.repoStamp) return;
       t.repoStamp = stamp;
       const was = t.repoSet || {};
-      const rs = repoSettings(dir, repoOpts);
+      const rs = repoSettings(cfgDir, repoOpts);
       t.repoSet = rs;
       t.rulesNext = withRepoRules(t.ownerRules || { allow: [], ask: [], deny: [] }, rs) || { allow: [], ask: [], deny: [] };
-      t.hooksNext = hooksForTurn(dir, body.hooks, { github: repoOpts.github, several: repoOpts.several, trust: repoOpts.trust, plugins: body.pluginHooks });
+      t.hooksNext = hooksForTurn(cfgDir, body.hooks, { github: repoOpts.github, several: repoOpts.several, trust: repoOpts.trust, plugins: body.pluginHooks });
       t.readBlockOn = !!(t.readBlockOn || was.blockReads || rs.blockReads);
       t.blocksNext = { read: ownReadBlock || t.readBlockOn, write: ownWriteBlock || rs.blockWrites };
       for (const h of rs.held) t.events.push({ at: Date.now(), type: "note", text: heldNote(h) });
@@ -6579,7 +6611,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // A job has worked on this disk: no copy is made of it from now on.
       if (data) { try { writeFileSync(join(data, USED_NOTE), String(Date.now())); } catch { /* read-only */ } }
       const { notices, lost, stalls } = backgroundNews();
-      const turnHooks = hooksForTurn(dir, body.hooks, { github: body.github === true, several: extraRepos(body).length > 0, trust: !!(body.rules && body.rules.trust === true), plugins: body.pluginHooks });
+      const turnHooks = hooksForTurn(cfgDir, body.hooks, { github: body.github === true, several: extraRepos(body).length > 0, trust: !!(body.rules && body.rules.trust === true), plugins: body.pluginHooks });
       // (The job's first look at the hooks is these, so a settings file Coder edits mid-job is a change: its ConfigChange hooks run
       // and the new hooks apply. 2026-11-27, the live test: the first edit was taken as the first look, and nothing fired.)
       t.hooksNext = turnHooks;

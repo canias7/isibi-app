@@ -164,3 +164,23 @@ test("WT1201-9 .worktreeinclude: a **/ pattern reaches a wholly ignored folder o
   assert.equal(existsSync(join(w2, "vendor/a/config.json")), true, "naming the folder reaches it");
   await rm(d, { recursive: true, force: true });
 });
+
+test("WT1201-10 after a move outside .claude/worktrees/, project instructions and settings are read from that worktree", async () => {
+  const { configDirFor } = await import("../container/server.mjs");
+  const { d, g } = await repo();
+  const out = realpathSync(await mkdtemp(join(tmpdir(), "coder-wt1201-out-")));
+  const w = join(out, "wt");
+  g("worktree", "add", "-q", "-b", "outside", w);
+  await mkdir(join(w, "src"));
+  assert.equal(await configDirFor(d, join(w, "src")), w, "a linked worktree outside .claude/worktrees/");
+  g("worktree", "add", "-q", "-b", "inside", join(d, ".claude/worktrees/in"));
+  assert.equal(await configDirFor(d, join(d, ".claude/worktrees/in")), d, "under .claude/worktrees/: the repository's");
+  assert.equal(await configDirFor(d, d), d);
+  assert.equal(await configDirFor(d, out), d, "not a worktree");
+  assert.equal(await configDirFor(d, ""), d);
+  const other = await repo();
+  assert.equal(await configDirFor(d, other.d), d, "another repository");
+  const s = await src("container/server.mjs");
+  for (const re of [/const cfgDir = await configDirFor\(dir, /, /repoInstructions\(cfgDir, /, /const rsIns = repoSettings\(cfgDir, /, /const repoSet = repoSettings\(cfgDir, /, /instructionWithhold\(cfgDir, /, /hooksForTurn\(cfgDir, body\.hooks/]) assert.match(s, re);
+  for (const x of [d, out, other.d]) await rm(x, { recursive: true, force: true });
+});
