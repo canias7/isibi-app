@@ -1,4 +1,4 @@
-// CODER'S SCREEN (2026-11-05, the owner: "just make it like Claude Code … more
+// CODER'S SCREEN (2026-11-05, the owner: "just make it like the reference app … more
 // like a chat, more like a cursor"). Its own file, apart from the website
 // the page (index.html), which hands it the space to draw in
 // (`window.CoderView.mount`). Served by Coder's own Worker, same address.
@@ -89,17 +89,17 @@
     if (r.status === 200 && r.data) {
       if (Array.isArray(r.data.models) && r.data.models.length) MODELS = r.data.models;
       if (r.data.pick && !S.pickTouched) S.pick = r.data.pick;
-      // (Auto mode turned off in Settings, Claude Code's disableAutoMode: Auto is not offered.)
+      // (Auto mode turned off in Settings, the reference app's disableAutoMode: Auto is not offered.)
       S.autoOff = !!(r.data.prefs && r.data.prefs.autoOff === true);
-      // (Prompt suggestions turned off in Settings, Claude Code's promptSuggestionEnabled: false.)
+      // (Prompt suggestions turned off in Settings, the reference app's promptSuggestionEnabled: false.)
       S.suggestOff = !!(r.data.prefs && r.data.prefs.suggestOff === true);
-      // (Question auto-continue, Claude Code's askUserQuestionTimeout: "never" waits for an answer.)
+      // (Question auto-continue, the reference app's askUserQuestionTimeout: "never" waits for an answer.)
       S.askTimeout = ASK_TIMEOUT_MS[r.data.prefs && r.data.prefs.askTimeout] || 0;
     }
   }
-  // QUESTION AUTO-CONTINUE (Claude Code's askUserQuestionTimeout, 2026-11-23): an unanswered question card that Coder waits on
+  // QUESTION AUTO-CONTINUE (the reference app's askUserQuestionTimeout, 2026-11-23): an unanswered question card that Coder waits on
   // closes on its own after this much idle time, sending the options already picked, and Coder is told the owner may be away.
-  // As in Claude Code: a countdown for the last 20 seconds, any key (or click) restarts the timer, and it does not count down
+  // As in the reference app: a countdown for the last 20 seconds, any key (or click) restarts the timer, and it does not count down
   // while this window has focus. Only question cards time out: permission and plan cards never do.
   const ASK_TIMEOUT_MS = { never: 0, '60s': 60000, '5m': 300000, '10m': 600000 };
   const ASK_COUNTDOWN_MS = 20000;
@@ -178,7 +178,7 @@
   };
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  // THE SETUP SCRIPT'S BASH EDITOR (Claude Code: "a Bash editor with colors, line numbers and a Copy button to the setup script
+  // THE SETUP SCRIPT'S BASH EDITOR (the reference app: "a Bash editor with colors, line numbers and a Copy button to the setup script
   // box"): line numbers beside the box, and a coloured copy of the text behind it. All text is escaped before it is coloured.
   const SH_WORDS = new Set(['if', 'then', 'else', 'elif', 'fi', 'for', 'do', 'done', 'while', 'until', 'case', 'esac', 'function', 'in', 'select']);
   function shHighlight(text) {
@@ -213,7 +213,7 @@
   // TERMINAL COLOR CODES (live test of PowerShell hooks, 2026-11-13; the owner: "yea fix both"). A program or a hook that
   // prints in color writes codes such as ESC "[31;1m", which a terminal turns into colors and this page showed as text
   // ("[31;1mGet-Item:"). The page leaves them out wherever it shows output, or Coder's or Grok's words. What Grok is given
-  // keeps them, as Claude Code gives its model a hook's output as it is; a card that asks for an approval shows its text
+  // keeps them, as the reference app gives its model a hook's output as it is; a card that asks for an approval shows its text
   // exactly as it is. (The usual pattern for them, the ansi-regex package's; then any ESC left over.)
   function noColor(s) {
     return String(s == null ? '' : s).replace(/[\u001B\u009B][[\]()#;?]*(?:(?:(?:(?:;[-a-zA-Z\d\/#&.:=?%@~_]+)*|[a-zA-Z\d]+(?:;[-a-zA-Z\d\/#&.:=?%@~_]*)*)?\u0007)|(?:(?:\d{1,4}(?:;\d{0,4})*)?[\dA-PR-TZcf-ntqry=><~]))/g, '').replace(/[\u001B\u009B]/g, '');
@@ -221,7 +221,7 @@
   // THE OWNER'S TIME ZONE, from this device (the docs, 2026-11-10; Grok Bot's Timezone "Auto-detect follows this computer").
   const deviceZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } };
   // CODER'S QUESTIONS (owner pick 4, 2026-11-08): 1 to 4 in a card; a card from before has one (text, options, multi).
-  // A card Coder waits on (its pid) keeps every option in its place, one with an empty label too, as Claude Code's schema
+  // A card Coder waits on (its pid) keeps every option in its place, one with an empty label too, as the reference app's schema
   // allows one, and its previews (2026-11-14); the owner's picks are the options' places.
   const askQuestions = (e) => (Array.isArray(e.questions) && e.questions.length ? e.questions : [e]).slice(0, 4).map((q) => ({
     text: String((q && q.text) || ''), header: String((q && q.header) || ''), multi: !!(q && q.multi === true), previews: !!(e.pid && q && q.previews === true && q.multi !== true),
@@ -236,13 +236,13 @@
     if (a.answers.length === 1) return said[0];
     return a.qs.map((q, k) => (q.header || q.text) + ': ' + (said[k] || '(no answer)')).join('\n');
   };
-  // A CARD CODER WAITS ON (it has its pid; Claude Code's AskUserQuestion, the owner, 2026-11-14): the owner's picks as its
-  // step takes them, each question's options by their place, what they typed under Other, and their notes (Claude Code's
+  // A CARD CODER WAITS ON (it has its pid; the reference app's AskUserQuestion, the owner, 2026-11-14): the owner's picks as its
+  // step takes them, each question's options by their place, what they typed under Other, and their notes (the reference app's
   // notes field, on a question with previews); and back, to show them once it is answered.
   const askPicks = (a) => a.qs.map((q, k) => { const x = a.answers[k] || { picked: [], other: '', notes: '' }; const notes = q.previews ? String(x.notes || '').trim() : ''; return { options: x.picked.filter((v) => v !== '__other').map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < q.options.length), other: x.picked.includes('__other') ? String(x.other || '').trim() : '', ...(notes ? { notes } : {}) }; });
   const askShown = (q, p) => ({ picked: [...((p && Array.isArray(p.options) ? p.options : []).filter((n) => q.options[n]).map(String)), ...(p && p.other ? ['__other'] : [])], other: (p && p.other) || '', notes: (p && typeof p.notes === 'string' && p.notes) || '' });
-  /** The preview of the option chosen, as Claude Code's dialog shows it beside the options ("No preview available" for one with none). */
-  // (One past Claude Code's 2,000 characters is withheld: its line instead, as dim as "No preview available". Round 5.)
+  /** The preview of the option chosen, as the reference app's dialog shows it beside the options ("No preview available" for one with none). */
+  // (One past the reference app's 2,000 characters is withheld: its line instead, as dim as "No preview available". Round 5.)
   const askPreview = (q, picked) => { const n = (picked || []).find((v) => v !== '__other'); const o = n === undefined ? null : q.options[Number(n)]; return o ? (typeof o.preview === 'string' && o.preview ? (o.withheld ? { line: o.preview } : o.preview) : null) : undefined; };
   const askPreviewHTML = (q, picked) => { const pv = askPreview(q, picked); return '<pre class="cd-ask-pv"' + (pv === undefined ? ' hidden' : '') + '>' + (pv === null ? '<span class="cd-ask-pv-none">No preview available</span>' : pv && pv.line ? '<span class="cd-ask-pv-none">' + esc(pv.line) + '</span>' : esc(pv || '')) + '</pre>'; };
   /** How a waiting card ended, under it: answered (on the card, or by a message in the chat), skipped, stopped, or no answer. */
@@ -300,8 +300,8 @@
     return { status: r.status, data };
   }
 
-  // DISCONNECT GITHUB (like Claude Code's, under its connectors): Coder forgets its copy of the sign-in; it is not cancelled
-  // on GitHub (Claude Code: "the token remains valid on GitHub. To invalidate the token itself, revoke it on GitHub").
+  // DISCONNECT GITHUB (like the reference app's, under its connectors): Coder forgets its copy of the sign-in; it is not cancelled
+  // on GitHub (the reference app: "the token remains valid on GitHub. To invalidate the token itself, revoke it on GitHub").
   const GH_OFF_TEXT = 'Coder forgets its copy of your GitHub sign-in, so chats lose GitHub access until you connect again. The sign-in itself stays valid on GitHub: to cancel it there, remove Coder under GitHub\'s Settings > Applications > Authorized GitHub Apps.';
   async function disconnectGithub() {
     if (!(await askSure('Disconnect GitHub?', GH_OFF_TEXT, 'Disconnect'))) return;
@@ -338,7 +338,7 @@
   // ── LOADING: who am I on GitHub, which projects ───────────────────────────
   async function load() {
     if (GLOOPY) return loadGloopy();
-    // A SHARED CHAT'S LINK (batch 7 of "Go Claude Code way", MISS-54; Claude Code: "Recipients see the latest state when they
+    // A SHARED CHAT'S LINK (batch 7 of "Go the reference app way", MISS-54; the reference app: "Recipients see the latest state when they
     // open the link, but their view doesn't update in real time"): /?share=<id> shows it, read only, to anyone signed in to Coder.
     { const share = new URLSearchParams(location.search).get('share'); if (share) return openShared(share); }
     loadSettings().then(() => draw());
@@ -419,7 +419,7 @@
       S.repos = (r.data && r.data.repos) || [];
       S.reposPartial = !!(r.data && r.data.partial); S.reposSso = !!(r.data && r.data.ssoHidden);
       if (r.data && r.data.install && S.github) S.github.install = r.data.install;
-      // CODE REVIEW, PER REPOSITORY (owner item 11, like Claude Code's "Review runs"): on the Repositories page.
+      // CODE REVIEW, PER REPOSITORY (owner item 11, like the reference app's "Review runs"): on the Repositories page.
       const rs = await call('/review/settings'); S.reviews = (rs.data && rs.data.repos) || {};
       return drawRepos();
     }
@@ -441,7 +441,7 @@
   }
 
   // PAGES AND SCHEDULE, PAGES OF THEIR OWN (owner, 2026-11-30: right under Repositories in the sidebar; "Pages" is Coder's
-  // name for Claude Code's Artifacts). /pages lists the owner's published pages (Open, Delete); /schedule lists every chat's
+  // name for the reference app's Artifacts). /pages lists the owner's published pages (Open, Delete); /schedule lists every chat's
   // crons and loop wake-ups and the cloud scheduled tasks (Stop, Delete), each with its chat.
   const agoOf = (ms) => { const s = Math.max(0, Math.round((Date.now() - ms) / 1000)); return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : s < 86400 * 30 ? (Math.floor(s / 86400) === 1 ? '1 day ago' : Math.floor(s / 86400) + ' days ago') : new Date(ms).toLocaleDateString(); };
   function listPage(hash, title, cls) {
@@ -469,7 +469,7 @@
   // THE PAGE WINDOW (the owner's pick, 2026-11-30: "C expanded, D normal"): Open in chat shows the page's own link in a small
   // floating window at the top right of the chat, dragged by its bar; ⤢ makes it a big centred window over a dim backdrop with
   // Copy link. One at a time; Escape, ✕ or the backdrop closes it. Its place is not remembered: it opens at the top right.
-  // THE PAGE OPENS ON ITS FIRST PUBLISH (2026-12-02; artifacts.md "Create an artifact": "After the first publish, Claude prints
+  // THE PAGE OPENS ON ITS FIRST PUBLISH (2026-12-02; artifacts.md "Create an artifact": "After the first publish, the reference app prints
   // the artifact's URL and your browser opens it"): a page Coder has just published for the first time, arriving live in this
   // chat, opens over the chat once; its card keeps Open in chat. Not for pages from the chat's history.
   // CTRL+] REOPENS THE CHAT'S MOST RECENT PAGE (2026-12-02; artifacts.md: "Press Ctrl+] at any time to reopen the session's most
@@ -1191,7 +1191,7 @@
 
   // THE CHAT LIST (each chat its own session): what the sidebar shows.
   const entryOf = (m) => ({ id: m.id, repo: m.repo, title: m.title || '', status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), empty: emptyOf(m) });
-  // AN EMPTY CHAT (owner, 2026-11-29, Claude Code's way): no message sent yet, so it stays out of Recents. A list entry says so
+  // AN EMPTY CHAT (owner, 2026-11-29, the reference app's way): no message sent yet, so it stays out of Recents. A list entry says so
   // (`empty`); a whole chat is empty while its turn is 0, it has no title and no job runs.
   const emptyOf = (m) => (m && 'turn' in m ? !(Number(m.turn) > 0) && !String(m.title || '').trim() && m.status !== 'running' : !!(m && m.empty === true));
   function syncEntry() {
@@ -1201,8 +1201,8 @@
     if (i >= 0) S.projects[i] = { ...S.projects[i], ...e, title: e.title || S.projects[i].title };
   }
   // CODER'S OWN "ARE YOU SURE?" (not the browser's popup).
-  // ── SHARING A CHAT (MISS-54), like Claude Code's on a personal plan: Private or Public (here: anyone signed in to Coder), its
-  // warning in Claude Code's words, and the link as it is. ──
+  // ── SHARING A CHAT (MISS-54), like the reference app's on a personal plan: Private or Public (here: anyone signed in to Coder), its
+  // warning in the reference app's words, and the link as it is. ──
   const SHARE_WARN = 'Check your chat before sharing. Chats may contain code and credentials from private GitHub repositories.';
   const shareLink = (id) => location.origin + '/?share=' + encodeURIComponent(id);
   function shareDialog() {
@@ -1276,7 +1276,7 @@
       document.addEventListener('keydown', key); ok.focus();
     });
   }
-  // NOTIFICATIONS ON THIS DEVICE (owner item 8, like Claude Code's: "Push when Claude decides" and "Push when
+  // NOTIFICATIONS ON THIS DEVICE (owner item 8, like the reference app's: "Push when the reference app decides" and "Push when
   // actions required", none while you are looking at the chat). Web Push: the browser's own push service.
   const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const keyBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
@@ -1287,7 +1287,7 @@
   /**
    * SETTINGS (owner, 2026-11-10: "do the 2 u left out optional, the setting put it in settings"), from the gear's menu: Coder's
    * own, for all the owner's chats, each saved as soon as it changes (as Notifications' switches are). What each does, and
-   * Claude Code's own way of it, is said under it.
+   * the reference app's own way of it, is said under it.
    */
   const BG_HOURS = [2, 4, 8, 12, 24], DISK_GIB = [0, 1, 2, 5, 10, 20], MEM_GIB = [0, 1, 2, 4, 8];
   async function showSettings() {
@@ -1326,7 +1326,7 @@
           '<select id="cdSetDisk" aria-label="Low-disk warning">' + DISK_GIB.map((g) => opt(g, g ? g + ' GB free' : 'Off (default)', prefs.diskWarnGib === g)).join('') + '</select></label>' +
         '<label class="cd-set-row"><span><b>Warn Coder when memory has less than</b><br>Coder is told once how much is left.</span>' +
           '<select id="cdSetMem" aria-label="Low-memory warning">' + MEM_GIB.map((g) => opt(g, g ? g + ' GB available' : 'Off (default)', prefs.memWarnGib === g)).join('') + '</select></label>' +
-        // PERMISSIONS (the owner, 2026-11-10: "yea do all of them"): Claude Code's denyInsteadOfPrompting.
+        // PERMISSIONS (the owner, 2026-11-10: "yea do all of them"): the reference app's denyInsteadOfPrompting.
         '<div class="cd-set-head">Permissions</div>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetDeny"' + (prefs.denyInstead ? ' checked' : '') + '><span><b>Refuse instead of asking</b><br>Anything that would ask you is refused, and Coder carries on without it.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetSuggest"' + (prefs.suggestOff ? '' : ' checked') + '><span><b>Prompt suggestions</b><br>After Coder answers, a suggested next message shows in grey in the message box. Tab or → takes it; typing hides it.</span></label>' +
@@ -1338,7 +1338,7 @@
         // sit closed under Advanced; the rest is plain.
         voiceSetHTML() +
         '<details class="cd-set-adv" id="cdSetAdv"' + (advOpen ? ' open' : '') + '><summary>Advanced</summary>' +
-        // HOOKS (the owner, 2026-11-10: "yea do all 4"): their own, as in Claude Code's settings.
+        // HOOKS (the owner, 2026-11-10: "yea do all 4"): their own, as in the reference app's settings.
         '<div class="cd-set-head">Hooks</div>' +
         '<div class="cd-set-hint">Your own checks that run at points in Coder’s work, written in settings format: <code>PreToolUse</code>, <code>PostToolUse</code>, <code>UserPromptSubmit</code>, <code>Stop</code>, <code>SessionStart</code>, <code>FileChanged</code> and more. A <code>command</code> hook runs on Coder’s machine like its commands, with the details on stdin; an <code>http</code> hook posts them to a web address; a <code>prompt</code> or <code>agent</code> hook asks Coder’s model (Grok, low effort). <code>"async": true</code> runs one in the background. The repository’s own hooks in <code>.claude/settings.json</code> run too (not in a chat with several repositories); <code>"disableAllHooks": true</code> turns them all off.</div>' +
         '<textarea id="cdSetHooks" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Your hooks (JSON)" placeholder="' + esc('{ "hooks": { "PostToolUse": [ { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "npx prettier --write \"$(jq -r .tool_input.file_path)\"" } ] } ] } }') + '">' + esc(hooksDraft) + '</textarea>' +
@@ -1388,7 +1388,7 @@
   const cxLogo = (name) => { const w = String(name || '').trim().toLowerCase().split(/\s+/)[0]; return CX_LOGOS.includes(w) ? w : ''; };
   const cxBadge = (name) => { const lg = cxLogo(name); if (lg) return '<span class="cx-badge cx-logo"><img src="/logos/' + lg + '.svg" alt="" width="18" height="18"></span>'; const n = String(name || '?'); let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 360; return '<span class="cx-badge" style="background:hsl(' + h + ',55%,92%);color:hsl(' + h + ',45%,32%)">' + esc(n.trim().charAt(0).toUpperCase() || '?') + '</span>'; };
   // THE BUILT-IN GITHUB CONNECTOR (the owner, 2026-11-24, approved mockup): Coder's GitHub tools as a connector, "github",
-  // the way Claude Code gets GitHub through its GitHub MCP server. Its row is there once GitHub is signed in; its tools'
+  // the way the reference app gets GitHub through its GitHub MCP server. Its row is there once GitHub is signed in; its tools'
   // choices are kept with the Tools page's (/tool-choices, ids "github:<tool>"; container/coder-toolchoices.mjs GITHUB_ROWS).
   const GH_MARK = (n) => '<svg width="SZ" height="SZ" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>'.split('SZ').join(String(n));
   // (Its tools' names in steps and cards: "GitHub · Create pull request".)
@@ -1428,7 +1428,7 @@
       const empty = st.tab === 'yours' ? (list.length || ghOn() ? 'No connector matches.' : 'No connectors yet. Pick one in Discover, or press + Add for any MCP server.') : 'Nothing more to add here. + Add takes any MCP server’s address.';
       return '<div class="cx-top"><div class="cx-h">Connectors</div><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
         '<div class="cx-sub">Connect apps and services through MCP. They work in every chat, for Coder and Gloopy. Your sign-ins stay on our server, never on Coder’s machine.</div>' +
-        // EVERY CONNECTOR OFF AT ONCE (Claude Code's deny rule "mcp__*").
+        // EVERY CONNECTOR OFF AT ONCE (the reference app's deny rule "mcp__*").
         (list.length ? '<label class="cx-alloff"><input type="checkbox" id="cxAllOff"' + (st.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b> · Coder uses none of them in any chat until you turn this off.</span></label>' : '') +
         '<div class="cx-bar"><div class="cx-seg"><button type="button" data-tab="yours"' + (st.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" data-tab="discover"' + (st.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
         '<label class="cx-search">' + CX_ICON.search + '<input id="cxQ" placeholder="Search" value="' + esc(st.q) + '" autocomplete="off"></label>' +
@@ -1452,9 +1452,9 @@
       (c.disabled ? '' : '<button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">' + (c.status === 'ok' ? 'Check again' : c.status === 'auth' ? 'Sign in' : 'Reconnect') + '</button>') +
       '<button type="button" class="cx-btn" data-act="remove" data-id="' + esc(c.id) + '">Disconnect</button></div></div>' +
       (c.disabled ? '<div class="cx-note">Turned off: Coder doesn’t use it in any chat. Your sign-in and tool settings are kept.</div>' : '') +
-      // NOT VERIFIED (Claude's warning for custom connectors).
+      // NOT VERIFIED (the reference app's warning for custom connectors).
       (c.custom ? '<div class="cx-warnbox"><b>Custom connector.</b> It isn’t one of the connectors Go Farther checked. Only connect servers you trust: a bad server can hide instructions in its answers to make Coder do things you didn’t ask for, and its tools can change at any time.</div>' : '') +
-      // ITS TOOLS CHANGED (Claude: "Monitor changes in tool behavior").
+      // ITS TOOLS CHANGED (the reference app: "Monitor changes in tool behavior").
       (c.changes ? '<div class="cx-warnbox"><b>Its tools changed since you last looked.</b>' +
         (c.changes.added.length ? '<br>New: ' + c.changes.added.map((n) => '<code>' + esc(n) + '</code>').join(', ') : '') +
         (c.changes.changed.length ? '<br>Changed: ' + c.changes.changed.map((n) => '<code>' + esc(n) + '</code>').join(', ') : '') +
@@ -1466,7 +1466,7 @@
       (c.tools.length ? '<div class="cx-ph cx-ph-row"><span>Tool permissions</span><select class="cx-gsel" data-group="all" aria-label="Every tool of this connector at once"><option value="" selected>All tools…</option><option value="allow">All: Always allow</option><option value="ask">All: Needs approval</option><option value="block">All: Blocked</option></select></div><p class="cx-desc">Choose when Coder may use these tools. Always allow: it uses them freely. Needs approval: it asks you first. In Plan mode nothing changes until you approve the plan. Blocked: never offered.</p>' +
         group(c, 'read', 'Read-only tools', c.tools.filter((t) => t.readOnly)) + group(c, 'write', 'Write/delete tools', c.tools.filter((t) => !t.readOnly))
         : '<p class="cx-desc">No tools yet: ' + (c.status === 'ok' ? 'this server offers none.' : 'reconnect it to see them.') + '</p>') +
-      // ITS PROMPTS AND RESOURCES (Claude Code: prompts typed as /connector:prompt, resources with @): what to type in a message.
+      // ITS PROMPTS AND RESOURCES (the reference app: prompts typed as /connector:prompt, resources with @): what to type in a message.
       ((c.prompts || []).length ? '<div class="cx-ph">Prompts</div><p class="cx-desc">Type one as a message, with what it asks for after it.</p><ul class="cx-plist">' + c.prompts.map((x) => '<li><code>' + esc(x.command) + '</code>' + (x.description ? ' <span>' + esc(x.description) + '</span>' : '') + '</li>').join('') + '</ul>' : '') +
       ((c.resources || []).length ? '<div class="cx-ph">Resources</div><p class="cx-desc">Put one in a message and it is attached for Coder.</p><ul class="cx-plist">' + c.resources.map((x) => '<li><code>' + esc(x.mention) + '</code>' + (x.name ? ' <span>' + esc(x.name) + '</span>' : '') + '</li>').join('') + '</ul>' : '');
     const ghToolRow = (t) => {
@@ -1549,9 +1549,9 @@
         '<div class="cx-warnbox">Go Farther hasn’t checked custom connectors. Only add servers you trust: a bad server can hide instructions in its answers, and its tools can change at any time.</div>' +
         '<input class="cd-sure-in" id="cxName" placeholder="Name (e.g. Linear)" maxlength="40" autocomplete="off">' +
         '<input class="cd-sure-in" id="cxUrl" placeholder="MCP server address (https://…)" required autocomplete="off" inputmode="url">' +
-        // (Sign-in only, no API keys: owner, 2026-11-11.) WHEN TO SIGN IN (Claude's "Sign in now" or "Sign in when needed").
+        // (Sign-in only, no API keys: owner, 2026-11-11.) WHEN TO SIGN IN (the reference app's "Sign in now" or "Sign in when needed").
         '<div class="cx-when"><label><input type="radio" name="cxWhen" value="now" checked> Sign in now</label><label><input type="radio" name="cxWhen" value="later"> Sign in when needed</label></div>' +
-        // YOUR OWN OAUTH CLIENT (Claude's "Use your own OAuth client"), for apps that don't let Go Farther register itself.
+        // YOUR OWN OAUTH CLIENT (the reference app's "Use your own OAuth client"), for apps that don't let Go Farther register itself.
         '<details class="cx-adv"><summary>Use your own OAuth client</summary><p>For apps that only let approved apps sign in (Google, Microsoft, Slack, Zoom): register an app there with this redirect URL, then paste its Client ID and secret.</p><code class="cx-cb">' + esc(cb) + '</code>' +
         '<input class="cd-sure-in" id="cxCid" placeholder="Client ID" autocomplete="off"><input class="cd-sure-in" id="cxCsec" type="password" placeholder="Client secret (if it has one)" autocomplete="off"></details>' +
         '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Add</button></div>';
@@ -1617,7 +1617,7 @@
     };
     paint();
   }
-  // THIS CHAT'S CONNECTORS (Claude: "enable connectors for individual conversations", and "disable any tools that aren't
+  // THIS CHAT'S CONNECTORS (the reference app: "enable connectors for individual conversations", and "disable any tools that aren't
   // relevant to the current conversation"): each connector on or off here, each of its tools too; from the next message on.
   async function showChatConnectors() {
     if (!S.project) return;
@@ -2176,7 +2176,7 @@
     }, 30000);
   }
 
-  // CODER'S OWN BOX WITH SEVERAL CHOICES (Rewind's three, like Claude Code's).
+  // CODER'S OWN BOX WITH SEVERAL CHOICES (Rewind's three, like the reference app's).
   function askPick(title, text, choices) {
     return new Promise((done) => {
       const wrap = document.createElement('div'); wrap.className = 'cd-sure';
@@ -2186,7 +2186,7 @@
       const col = document.createElement('div'); col.className = 'cd-pick-col';
       const end = (v) => { document.removeEventListener('keydown', key); wrap.remove(); done(v); };
       const key = (e) => { if (e.key === 'Escape') end(null); };
-      // (An optional third item: a small grey line under the choice, like the change count under each message in Claude Code's rewind menu.)
+      // (An optional third item: a small grey line under the choice, like the change count under each message in the reference app's rewind menu.)
       choices.forEach(([v, label, sub]) => {
         const b = document.createElement('button'); b.type = 'button'; b.onclick = () => end(v);
         if (sub) { const t = document.createElement('span'); t.className = 'cd-pick-main'; t.textContent = label; const u = document.createElement('span'); u.className = 'cd-pick-sub'; u.textContent = sub; b.append(t, u); } else b.textContent = label;
@@ -2199,7 +2199,7 @@
     });
   }
   /**
-   * WHETHER REWINDING TO BEFORE MESSAGE `turn` HAS CODE TO RESTORE (the owner, 2026-11-13; Claude Code: "The two code restore
+   * WHETHER REWINDING TO BEFORE MESSAGE `turn` HAS CODE TO RESTORE (the owner, 2026-11-13; the reference app: "The two code restore
    * options appear only when the selected checkpoint has tracked file changes to revert"): a later job changed a file Coder's
    * file tools had changed (its `tracked`). A chat with jobs from before then: any later job. The Worker's codeToRestore.
    */
@@ -2224,8 +2224,8 @@
     return later.some((c) => c.tracked !== false);
   }
   /**
-   * THE LINE UNDER EACH MESSAGE IN THE REWIND LIST (Claude Code: "Under each prompt, the rewind menu counts changes to files
-   * Claude had already edited"; a turn with none reads "No code changes", one not tracked "Code changes unknown"): from the
+   * THE LINE UNDER EACH MESSAGE IN THE REWIND LIST (the reference app: "Under each prompt, the rewind menu counts changes to files
+   * the reference app had already edited"; a turn with none reads "No code changes", one not tracked "Code changes unknown"): from the
    * jobs of that message's turn. A job from before Coder kept its `edited` list: unknown.
    */
   function rewindChanges(commits, turn) {
@@ -2236,13 +2236,13 @@
     for (const c of jobs) if (c.tracked !== false) for (const f of c.edited) files.add(f);
     return !files.size ? 'No code changes' : files.size + (files.size === 1 ? ' file changed' : ' files changed');
   }
-  // REWIND (like Claude Code's /rewind, 2026-11-06): back to before one of your messages.
+  // REWIND (like the reference app's /rewind, 2026-11-06): back to before one of your messages.
   async function rewindPicker() {
-    // (WHILE CODER WORKS, /rewind WAITS FOR ITS END, as Claude Code queues a command sent while it answers and runs it after
+    // (WHILE CODER WORKS, /rewind WAITS FOR ITS END, as the reference app queues a command sent while it answers and runs it after
     // the turn: audit M-b-24. A new message or Stop forgets it.)
     if (S.project && S.running) { S.rewindAfter = true; return draw(); }
     if (!S.project) return note('Open a chat first.');
-    // (A message Coder read part-way through a turn is listed too, "No code restore" under it, as in Claude Code: audit M-a-16.)
+    // (A message Coder read part-way through a turn is listed too, "No code restore" under it, as in the reference app: audit M-a-16.)
     const marks = (S.project.marks || []).filter((m) => markEv(m) >= 0).map((m) => ({ ...m, ev: markEv(m) })).sort((a, b) => a.ev - b.ev);
     const list = marks.map((m) => [m.qid ? 'q:' + m.qid : String(m.turn), String(S.events[m.ev].text || '(a picture)').replace(/\s+/g, ' ').slice(0, 90), m.noCode ? 'No code restore' : rewindChanges(S.project.commits, m.turn)]);
     if (!list.length) return note('Nothing to rewind to yet.');
@@ -2268,7 +2268,7 @@
       ...(S.project.compactOff ? [] : [['sumfrom', 'Summarize from here'], ...(first ? [] : [['sumupto', 'Summarize up to here']])])];
     // (A read-only repository's undo stays on Coder's machine: nothing goes to GitHub there. Live test, 2026-11-13.)
     const kept = S.project.readOnly ? 'kept on Coder\'s machine (you can\'t push to this repository, so nothing goes to GitHub)' : 'on the branch, never deleted from GitHub';
-    // (Claude Code's checkpoints, batch 6, M-a-08: "Rewinding puts the files back on the disk and makes no commit".)
+    // (the reference app's checkpoints, batch 6, M-a-08: "Rewinding puts the files back on the disk and makes no commit".)
     const keptFiles = S.project.readOnly ? 'They are put back on Coder\'s machine with no new commit (you can\'t push to this repository, so nothing goes to GitHub). ' : 'They are put back on Coder\'s machine with no new commit, as checkpoints do; your next message\'s save takes them to the branch. ';
     const pick = given || await askPick('Rewind to this message?', (noCode ? 'You sent this message while Coder was working, so it has no code checkpoint of its own (No code restore): only the chat can go back. To restore the code from that turn, rewind to the message that started it. ' : changed ? (exact ? 'Restoring the code puts back the files Coder\'s file tools changed, as they were before you sent it; files only commands changed stay as they are. ' + keptFiles : 'Restoring goes back to how things were before you sent it. Code changes are undone with new commits ' + kept + '. ') : exact && commits.some((c) => Number(c.turn) >= turn) ? 'Only commands changed files after this message, and those stay as they are, so only the chat can go back. ' : 'No job changed files after this message, so only the chat can go back. ') + 'Summarizing turns that part of the conversation into a summary for Coder, to free room; files stay as they are and the chat still shows everything.', choices);
     if (!pick || !S.project) return;
@@ -2285,7 +2285,7 @@
     if (r.data && r.data.project) S.project = r.data.project;
     if (r.status === 200 && r.data) {
       S.events = r.data.events || S.events; S.error = '';
-      // The message comes back to the box, to send again or change (like Claude Code).
+      // The message comes back to the box, to send again or change (like the reference app).
       if ((pick === 'both' || pick === 'chat' || pick === 'sumfrom') && said && !S.draft) S.draft = said;
     } else S.error = (r.data && r.data.error) || 'Could not rewind.';
     syncEntry(); draw();
@@ -2314,9 +2314,9 @@
   // REVIEW (owner, 2026-11-05): the server writes the review request; Coder only reads and reports.
 
   // THE REPO'S ENVIRONMENT (owner, 2026-11-05, "14"): setup script + variables, kept on the server.
-  // THE REPO'S ENVIRONMENT (owner, 2026-11-06: "make similar" to Claude Code's
+  // THE REPO'S ENVIRONMENT (owner, 2026-11-06: "make similar" to the reference app's
   // "Edit cloud environment"): four rows, each with its own page.
-  // THE CHAT'S ENVIRONMENT (owner, 2026-11-06: environments like Claude Code's):
+  // THE CHAT'S ENVIRONMENT (owner, 2026-11-06: environments like the reference app's):
   // its name, and the list for the picker under the box before the first message.
   async function loadEnvInfo() {
     if (GLOOPY) return; // Gloopy has no environment, branches or repositories
@@ -2327,8 +2327,8 @@
     S.envInfo = { envId: r.data.envId, name: r.data.name || 'Default', isDefault: !!r.data.isDefault, locked: !!r.data.locked, environments: r.data.environments || [] };
     draw();
   }
-  // SEVERAL REPOSITORIES IN ONE CHAT (2026-11-06, like Claude Code): up to 3 more,
-  // taken away only before the first message; added between messages too (batch 6, M-d-48: Claude Code adds a repository
+  // SEVERAL REPOSITORIES IN ONE CHAT (2026-11-06, like the reference app): up to 3 more,
+  // taken away only before the first message; added between messages too (batch 6, M-d-48: the reference app adds a repository
   // to a session that is already going).
   async function loadAllRepos() {
     if (GLOOPY) return;
@@ -2345,7 +2345,7 @@
     else S.error = (r.data && r.data.error) || 'That repository could not be ' + (add ? 'added.' : 'taken away.');
     draw();
   }
-  // THE STARTING BRANCH (like Claude Code): picked before the first message.
+  // THE STARTING BRANCH (like the reference app): picked before the first message.
   async function loadBranches() {
     if (GLOOPY) return;
     if (!S.project || S.project.turn) return;
@@ -2393,7 +2393,7 @@
   const netSaved = (f) => (f.mode !== 'limited' ? f.mode : f.defaults && !f.hosts.length ? 'trusted' : 'custom');
   // CLAUDE CODE'S ENVIRONMENT TOOLS' CARDS (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one"):
   // update_environment, create_environment and switch_environment (container/coder-envtools.mjs) show exactly what changes,
-  // as Claude Code's approval prompt does (an edit: the exact change and who it affects; a new environment: its exact name,
+  // as the reference app's approval prompt does (an edit: the exact change and who it affects; a new environment: its exact name,
   // scope, hosts, variable values and setup script; a move: the target's name and network, and the hosts of both
   // environments' network secrets), never Coder's reason ("The approval prompt does not show your `reason`").
   const ENV_CARD_KINDS = ['update', 'create', 'switch'];
@@ -2418,7 +2418,7 @@
       title = 'Change the environment ' + esc(envQuote(e.name)) + '?';
       body += sec('Applies to', line(esc(e.appliesTo || '')));
       if (c.rename) body += sec('Name', plus(esc(c.rename)));
-      // (A new description, Claude Code's new_description; "" clears it.)
+      // (A new description, the reference app's new_description; "" clears it.)
       if (typeof c.description === 'string') body += sec('Description', c.description ? plus(esc(c.description)) : line('Cleared'));
       if (c.network) body += sec('Network access', (c.level ? line(esc(c.network.from) + ' → ' + esc(c.network.to)) : '') + (c.add || []).map((h) => plus(esc(h))).join('') + (c.remove || []).map((h) => minus(esc(h))).join('') + (!c.level && c.packageManagers !== null && c.packageManagers !== undefined ? (c.packageManagers ? plus('package managers') : minus('package managers')) : ''));
       body += sec('Environment variables', vars(c.set) + (c.unset || []).map((k) => minus('<code>' + esc(k) + '</code>')).join(''));
@@ -2475,19 +2475,19 @@
         ['vars', 'Environment variables', (e.vars || []).length ? e.vars.length + ' variable' + (e.vars.length > 1 ? 's' : '') + ((e.varsDropped || []).length ? ' · ' + e.varsDropped.length + ' not given to commands' : '') : 'None'],
       ];
       if (!e.isDefault && e.envId) rows.unshift(['name', 'Name', e.name || '']);
-      // ITS DESCRIPTION, the owner's to change (round 5, 2026-11-14; Claude Code's environments can be re-described): after
+      // ITS DESCRIPTION, the owner's to change (round 5, 2026-11-14; the reference app's environments can be re-described): after
       // its name, the Default's too.
       if (e.envId) rows.splice(e.isDefault ? 0 : 1, 0, ['description', 'Description', e.description || 'None']);
-      // ITS REPOSITORIES (E8 of recheck 2, 2026-11-14; Claude Code's environment "Repositories list in Settings where offered
+      // ITS REPOSITORIES (E8 of recheck 2, 2026-11-14; the reference app's environment "Repositories list in Settings where offered
       // (the Default environment has none)"): the repositories it is for, which the owner adds and takes away.
       if (!e.isDefault && e.envId) rows.push(['repos', 'Repositories', (e.repos || []).length ? e.repos.slice(0, 2).join(', ') + (e.repos.length > 2 ? ' +' + (e.repos.length - 2) + ' more' : '') : 'None']);
-      // (Its description once, in its Description row: round 6, 2026-11-14. It had shown twice, here at the top too; Claude
+      // (Its description once, in its Description row: round 6, 2026-11-14. It had shown twice, here at the top too; the reference app
       // Code's own page, claude.ai/code, is in neither its docs nor its program.)
       body = head('Environment: ' + (e.name || 'Default')) +
         '<p class="cd-em-help cd-em-top">' + (e.isDefault ? 'The Default environment: chats in all your repos can use it. ' : 'Used by every chat that picks it. ') + (e.locked ? 'This chat picked it before its first message.' : 'This chat can still pick another one under the message box, until its first message.') + '</p>' +
         '<div class="cd-em-rows">' + rows.map((r) => '<button type="button" class="cd-em-row" data-envgo="' + r[0] + '"><span><b>' + r[1] + '</b><small>' + esc(r[2]) + '</small></span><span aria-hidden="true">›</span></button>').join('') + '</div>' +
         (!e.isDefault && e.envId ? '<button type="button" class="cd-em-archive" id="envArchive">Archive this environment</button>' : '') +
-        // A REFUSED ARCHIVE SAYS WHY, inside the dialog (Claude Code: "Fixed failed saves and archives in the cloud environment
+        // A REFUSED ARCHIVE SAYS WHY, inside the dialog (the reference app: "Fixed failed saves and archives in the cloud environment
         // edit dialog showing no error inside the dialog"); this page has no footer to show it in.
         (S.envMsg ? '<p class="cd-em-err cd-em-archive-err" role="alert">' + esc(S.envMsg) + '</p>' : '');
     } else if (page === 'name') {
@@ -2506,13 +2506,13 @@
       body = head('Network access', 'main') + '<div class="cd-em-opts">' + Object.keys(NET).map((k) => '<button type="button" class="cd-em-opt' + (f.mode === k ? ' on' : '') + '" data-netmode="' + k + '"><b>' + NET[k][0] + '</b><small>' + NET[k][1] + '</small>' + (f.mode === k ? '<span aria-hidden="true">✓</span>' : '') + '</button>').join('') + '</div>' +
         (f.mode === 'limited' ? '<label class="cd-envnet"><input type="checkbox" id="envDefaults"' + (f.defaults ? ' checked' : '') + '> <span><b>Allow package managers</b><br>The default list: npm, PyPI, RubyGems, crates.io, Go, Maven, NuGet and other registries, GitHub, GitLab and Bitbucket, Docker and other container registries, and Google Cloud, Azure and AWS.</span></label><label class="cd-em-l">Allowed domains</label><div class="cd-em-list">' + (f.hosts.length ? f.hosts.map((h) => '<div class="cd-em-li"><code>' + esc(h) + '</code><button type="button" data-nethostdel="' + esc(h) + '" aria-label="Remove ' + esc(h) + '">×</button></div>').join('') : '<p class="cd-muted">No domains yet. Coder asks before adding one.</p>') + '</div>' +
           '<div class="cd-em-addrow"><input id="envHostIn" placeholder="api.example.com or *.example.com" autocomplete="off" spellcheck="false"><button type="button" class="cd-em-cancel" id="envHostAdd">Add</button></div>' : '') +
-        // BLOCKED SITES (Claude Code's sandbox.network.deniedDomains): in every setting.
+        // BLOCKED SITES (the reference app's sandbox.network.deniedDomains): in every setting.
         '<label class="cd-em-l">Blocked sites</label><p class="cd-em-help">Never reached, whatever the setting above allows, and even with a saved secret.</p><div class="cd-em-list">' + ((f.denied || []).length ? f.denied.map((h) => '<div class="cd-em-li"><code>' + esc(h) + '</code><button type="button" data-netdenydel="' + esc(h) + '" aria-label="Remove ' + esc(h) + '">×</button></div>').join('') : '<p class="cd-muted">None.</p>') + '</div>' +
         '<div class="cd-em-addrow"><input id="envDenyIn" placeholder="tracker.example.com or *.example.com" autocomplete="off" spellcheck="false"><button type="button" class="cd-em-cancel" id="envDenyAdd">Block</button></div>' +
         foot('Save changes');
     } else if (page === 'secrets') {
       body = head('Network secrets', 'main') + '<div class="cd-em-list">' + ((e.secrets || []).length ? e.secrets.map((x) => '<div class="cd-em-li' + (x.notSent ? ' is-notsent' : '') + '"><span><b>' + esc(x.name || x.hosts.join(', ')) + (x.notSent ? ' <em class="cd-em-notsent">Not sent</em>' : '') + '</b><small>' + esc(x.hosts.join(', ') + (x.paths && x.paths.length ? ' · ' + x.paths.join(', ') : '') + ' · ' + x.headers.map((h) => h.name).join(', ')) + '</small>' +
-          // A KEY THAT IS NEVER SENT (Claude Code: "If the list marks a secret Not sent instead, the note under it says why and
+          // A KEY THAT IS NEVER SENT (the reference app: "If the list marks a secret Not sent instead, the note under it says why and
           // what to do"; Bash docs pass 9, part F): the server's note, under the key.
           (x.notSent ? '<small class="cd-em-why">' + esc(x.notSent) + '</small>' : '') + '</span><button type="button" data-secid="' + esc(x.id) + '" data-secname="' + esc(x.name || x.hosts.join(', ')) + '" aria-label="Remove">×</button></div>').join('') : '<p class="cd-muted">No secrets yet.</p>') + '</div>' +
         '<button type="button" class="cd-em-cancel cd-em-plus" data-envgo="add">+ Add secret</button>' +
@@ -2541,9 +2541,9 @@
         '<div class="cd-sh-ed"><pre class="cd-sh-gut" id="envScriptGut" aria-hidden="true">' + shGutter(f.text) + '</pre><div class="cd-sh-body"><pre class="cd-sh-hl" id="envScriptHl" aria-hidden="true">' + shHighlight(f.text) + '\n</pre>' +
         '<textarea id="envScriptIn" spellcheck="false" wrap="off" placeholder="#!/bin/bash&#10;npm install">' + esc(f.text) + '</textarea></div></div><div class="cd-em-codefoot">Files up to 64 KB</div></div>' +
         '<p class="cd-em-help">Runs when a new chat starts, before Coder starts. A change reaches a chat that has already started only when its machine is made fresh: to apply it right away, run the commands in the chat or start a new chat. It can\'t read your variables or secrets.</p>' +
-        // (Claude Code's docs: "keep the script's total runtime under roughly five minutes so the environment cache can build".)
+        // (the reference app's docs: "keep the script's total runtime under roughly five minutes so the environment cache can build".)
         '<p class="cd-em-help">Keep it under about 5 minutes. Then Coder saves a copy of what it set up, and new chats start from that copy without running it again. A script still running at 5 minutes is stopped, and no copy is saved.</p>' +
-        // (Where it starts, Claude Code's: "The script normally starts in the directory that holds the repository checkouts, not
+        // (Where it starts, the reference app's: "The script normally starts in the directory that holds the repository checkouts, not
         // inside one"; a script saved before 2026-11-14 still starts inside the chat's repository until it is changed. E7.)
         '<p class="cd-em-help">It starts in the folder that holds the chat\'s repositories, not inside one: reach each one by its name, like <code>if [ -d myapp ]; then (cd myapp &amp;&amp; npm install); fi</code>.</p>' +
         (e.scriptInRepo ? '<p class="cd-em-help cd-em-warnnote">This script was saved before 14 November, when setup scripts started inside the chat\'s repository, so it still starts there. Once you change it, it starts in the folder above.</p>' : '') +
@@ -2624,8 +2624,8 @@
     // (A refusal, a server error or no answer at all is shown in a box of its own, wherever the page is, and before the page
     // is redrawn, so a redraw can never hide it: live test, 2026-11-21, it was not seen.)
     // THE PUSH BEFORE A DELETE FAILED (409 with unpushed commits): asked once more, as the message's "Delete it anyway" says;
-    // yes deletes with ?force=1 and the commits are lost. (Claude Code deletes a session once you confirm; Coder's push first
-    // is the owner's, 2026-11-16. Batch 2 of "Go Claude Code way", 2026-11-22: there was no way to do "anyway" on the page.)
+    // yes deletes with ?force=1 and the commits are lost. (the reference app deletes a session once you confirm; Coder's push first
+    // is the owner's, 2026-11-16. Batch 2 of "Go the reference app way", 2026-11-22: there was no way to do "anyway" on the page.)
     if (r && r.status === 409 && r.data && Number(r.data.unpushed) > 0) {
       const n = Number(r.data.unpushed);
       if (!(await askSure('Remove anyway and lose ' + n + ' commit' + (n === 1 ? '' : 's') + '?', r.data.error || 'The push to GitHub failed.', 'Remove anyway'))) return mark(false);
@@ -2647,7 +2647,7 @@
   // in the box in the next one, with its pictures and line comments, and went there). What was typed,
   // attached or commented stays with its chat; a new chat starts empty. The landing page's ask goes to the first.
   // (Filed under the chat whose draft is in the box, st.draftOf, not the open chat, which is empty while one loads or after
-  // a failed open: so a draft never moves into another chat. Claude Code never carries unsent text to another session.)
+  // a failed open: so a draft never moves into another chat. the reference app never carries unsent text to another session.)
   function keepDraft(st, id) {
     const was = st.draftOf || null;
     if (was === id) return;
@@ -2659,7 +2659,7 @@
     if (st.askNext && !kept) { st.draft = st.askNext; st.askNext = ''; }
   }
 
-  // A MESSAGE THAT COULD NOT GO OUT, in Claude Code's words: "Connection lost" (nothing answered) or "Server error".
+  // A MESSAGE THAT COULD NOT GO OUT, in the reference app's words: "Connection lost" (nothing answered) or "Server error".
   function sendFailText(r, back) {
     const own = (r && r.data && r.data.error) || '';
     const tail = back ? ' Your message is back in the box.' : ' Your message is still in the box.';
@@ -2742,7 +2742,7 @@
   const PR_ASK = 'Create a pull request for this branch. Write its title and description from the changes.';
   const PR_ASK_DRAFT = 'Create a draft pull request for this branch. Write its title and description from the changes.';
   // `opts.card`: the message only answers one of Gloopy's cards (a step the owner said no to stays refused until their own next message).
-  // A RESEND OF AN UNCHANGED MESSAGE AFTER A FAILED SEND KEEPS ITS ID (Claude Code's changelog: "Fixed resending an unchanged
+  // A RESEND OF AN UNCHANGED MESSAGE AFTER A FAILED SEND KEEPS ITS ID (the reference app's changelog: "Fixed resending an unchanged
   // message after a failed send in a cloud session sometimes running it twice"): the Worker knows the second copy by its id
   // (sameMessage) and never starts it twice. 2026-11-20.
   const newMid = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
@@ -2762,7 +2762,7 @@
     voiceOnSend();
     // A LOCAL CHAT's message goes to the runner on this computer, through the desktop app (2026-11-30).
     if (!GLOOPY && S.project && S.project.where === 'local') return localSend(text);
-    // /permissions OPENS THE MODE MENU, as in Claude Code (the owner, 2026-11-15, with its screenshot): nothing is sent.
+    // /permissions OPENS THE MODE MENU, as in the reference app (the owner, 2026-11-15, with its screenshot): nothing is sent.
     // /rewind, AS IN CLAUDE CODE (the owner, 2026-11-15: "put rewind as a model call or a / please", then its screenshot):
     // no Rewind link above every message; /rewind opens a small Rewind window listing your messages to pick from.
     if (!GLOOPY && /^\/(rewind|checkpoint|undo)$/i.test(text)) { boxEmpty(); draw(); rewindPicker(); return; }
@@ -2785,8 +2785,8 @@
     if (!GLOOPY && /^\/btw(?:\s|$)/i.test(text)) { boxEmpty(); btwAsk(text.replace(/^\/btw\s*/i, '')); return; }
     // /autocompact [auto|<tokens>], CLAUDE CODE'S (2026-11-21): sets this chat's auto-compact window; alone, says the current one.
     if (!GLOOPY && /^\/autocompact(?:\s|$)/i.test(text)) { boxEmpty(); autoCompactCmd(text.replace(/^\/autocompact\s*/i, '')); return; }
-    // /context [all], CLAUDE CODE'S (batch 7 of "Go Claude Code way", MISS-62): what fills the conversation, as of Coder's last
-    // answer (the machine counts it at each job's end; no AI call), shown in the chat as Claude Code's grid and list.
+    // /context [all], CLAUDE CODE'S (batch 7 of "Go the reference app way", MISS-62): what fills the conversation, as of Coder's last
+    // answer (the machine counts it at each job's end; no AI call), shown in the chat as the reference app's grid and list.
     if (!GLOOPY && /^\/context(?:\s+all)?$/i.test(text)) { boxEmpty(); contextCmd(); return; }
     // /scheduled (2026-11-23): this chat's scheduled prompts (cron_create, schedule_wakeup) and the owner's cloud scheduled
     // tasks (remote_trigger), to see and cancel; a task's web address token is made here. No AI call.
@@ -2795,9 +2795,9 @@
     // the condition as the message; alone, its status; clear (stop, off, reset, none, cancel) clears it. Checked after each turn.
     if (!GLOOPY && /^\/goal(?:\s|$)/i.test(text)) { boxEmpty(); goalCmd(text.replace(/^\/goal\s*/i, '')); return; }
     // /export [filename], CLAUDE CODE'S ("Export the current conversation as plain text. With a filename, writes directly to that
-    // file"; batch 8 of "Go Claude Code way", MISS-63): the chat as plain text, saved as a file from this page. No AI call.
+    // file"; batch 8 of "Go the reference app way", MISS-63): the chat as plain text, saved as a file from this page. No AI call.
     if (!GLOOPY && /^\/export(?:\s|$)/i.test(text)) { boxEmpty(); exportCmd(text.replace(/^\/export\s*/i, '')); return; }
-    // /model <name> AND /effort <level>, CLAUDE CODE'S (batch 2 of "Go Claude Code way", 2026-11-22): set them at once, as the
+    // /model <name> AND /effort <level>, CLAUDE CODE'S (batch 2 of "Go the reference app way", 2026-11-22): set them at once, as the
     // two pickers on the box do; alone, they say the current one and the choices. Nothing goes to the AI.
     if (!GLOOPY && /^\/(model|effort)(?:\s|$)/i.test(text)) { boxEmpty(); const r = pickCmd(text, MODELS, S.pick); if (r.pick) { if (r.pick.model !== (S.pick && S.pick.model)) S.modelVia = 'command'; S.pick = r.pick; S.pickTouched = true; savePick(); } note(r.text); return; }
     // AN UNKNOWN COMMAND, AS IN CLAUDE CODE (its docs: "Enter submits your text as typed and reports Unknown command"): the box
@@ -2805,7 +2805,7 @@
     { const u = !GLOOPY ? unknownSlash(text) : null; if (u) { boxEmpty(); note('Unknown command: /' + u.name + (u.near ? ' · Did you mean ' + u.near + '?' : '')); return; } }
     // A REPLY WHILE AN APPROVAL LINE WAITS ON A PAUSED JOB (design 16): Deny, and the reply tells Coder what to do instead.
     // WHILE CODER'S JOB RUNS, A MESSAGE TYPED IN THE BOX IS QUEUED AND THE CARD STAYS (live bug, 2026-12-01: "thanks" + Enter
-    // answered the card as "Denied: thanks"). Claude Code: "Type a message and press Enter while Claude is working. Claude Code
+    // answered the card as "Denied: thanks"). the reference app: "Type a message and press Enter while the reference app is working. the reference app
     // queues the message instead of interrupting the turn" (interactive mode); the card is answered only on the card.
     { const w = !GLOOPY && !S.running && text && !(S.pics || []).length && !(S.attach || []).length ? permWaiting() : null; if (w) { S.permNotes = { ...(S.permNotes || {}), [w.pid]: text }; boxEmpty(); answerPerm(w.pid, 'no'); return; } }
     if (/^!\s*\S/.test(text)) rememberShell(text);
@@ -2817,20 +2817,20 @@
     // ENTER IN A CHAT STILL LOADING (live test, 2026-11-16: a new chat's first message, typed while the chat was being opened
     // just after its repository was picked, was dropped and stayed in the box): it goes out once the chat has loaded.
     if (!S.project && S.opening && text && !GLOOPY) { S.sendAfterOpen = { id: S.opening, text, opts }; S.draft = text; return; }
-    // CTRL+ENTER WITH AN EMPTY BOX WHILE CODER WORKS sends what is queued right away (Claude Code, 2026-12-02).
+    // CTRL+ENTER WITH AN EMPTY BOX WHILE CODER WORKS sends what is queued right away (the reference app, 2026-12-02).
     // (And while the job paused on a permission card: the message closes it and goes out, live test 1202c B1.)
     if (!text && opts && opts.now && S.project && (S.running || (S.project.parked && S.project.parked.kind === 'permission')) && queuedNow().length) return sendQueuedNow(queuedNow()[0].qid);
     if ((!text && !comments.length && !pics.length && !att.length) || !S.project || S.queueSending) return;
     // A MESSAGE SENT WHILE THE FIRST IS STILL ON ITS WAY (the frontend audit of 2026-11-24: Send stayed greyed out, with no
     // Stop, for the 5-40 s a message's start takes, the machine's setup too): it waits for Coder as one sent while it works
-    // does (Claude Code: Enter queues while Claude works). The Worker has already marked the chat as starting.
+    // does (the reference app: Enter queues while the reference app works). The Worker has already marked the chat as starting.
     const onWay = !GLOOPY && S.sending && S.sendingFor === S.project.id;
     if (S.sending && !onWay) return;
-    // WHILE CODER WORKS, A MESSAGE WAITS FOR IT (Claude Code's queue): shown in grey at the end of the chat, with ✕ to take it
+    // WHILE CODER WORKS, A MESSAGE WAITS FOR IT (the reference app's queue): shown in grey at the end of the chat, with ✕ to take it
     // back, until Coder reads it, which it does once its running tool calls finish; what is left goes out when it is done.
     // (And while the key card or an environment card Coder's paused job left open waits: it waits for Coder in the turn the
     // card's answer takes up again. A question card's reply is the message; a permission card or the plan's is closed by it,
-    // and the message goes out now, as Claude Code's. container/coder-park.mjs.)
+    // and the message goes out now, as the reference app's. container/coder-park.mjs.)
     const parkedWait = !S.running && !GLOOPY && S.project && S.project.parked && !['question', 'permission'].includes(S.project.parked.kind);
     if (S.running || parkedWait || onWay) {
       // (GLOOPY'S QUEUE is Coder's: kept with its chat on the Worker, read by its running job, the rest sent when it ends. 2026-12-01.)
@@ -2849,7 +2849,7 @@
       // (Waiting but not taken by the job, or not started: said under the box, never a silent "sent". 2026-11-24.)
       if (q.status === 200 && q.data && q.data.queued) {
         S.queue = q.data.queue || []; boxEmpty(); S.error = q.data.error ? String(q.data.error) : '';
-        // (Ctrl+Enter: queued, then everything queued goes to Coder right away, as Claude Code's Ctrl+Enter.)
+        // (Ctrl+Enter: queued, then everything queued goes to Coder right away, as the reference app's Ctrl+Enter.)
         if (opts && opts.now && S.running && queuedNow().length) { draw(true); return sendQueuedNow(queuedNow()[0].qid); }
         return draw(true);
       }
@@ -2887,7 +2887,7 @@
     if (sent.gone) return;
     if (S.sendingFor === sent.id) { S.sendingFor = null; S.sending = false; S.unsent = ''; }
     if (r.status !== 200) keepMid(mkey, mid, r); else { S.unsentMid = null; S.modelVia = ''; }
-    // THE ANSWER BELONGS TO THE CHAT IT WAS SENT FROM (Claude Code: typed text never goes to another conversation; an unsent
+    // THE ANSWER BELONGS TO THE CHAT IT WAS SENT FROM (the reference app: typed text never goes to another conversation; an unsent
     // message and its attachments stay with their own session). If another chat is open now, nothing on its screen or in its
     // box changes: a failed message goes back into its own chat's kept draft, with the error shown when that chat is opened.
     if (!S.project || S.project.id !== sent.id) {
@@ -2912,11 +2912,11 @@
       return draw();
     }
     // (It went out with the messages that waited in line for that card: the chat is loaded, as after a job's end.)
-    // (Sent: the chat joins Recents now, Claude Code's way.)
+    // (Sent: the chat joins Recents now, the reference app's way.)
     if (S.project) { const sid = S.project.id; S.projects = S.projects.map((p) => (p.id === sid ? { ...p, empty: false } : p)); }
     if (r.data.reload && r.data.project) { S.events = S.events.slice(0, base); S.project = r.data.project; syncEntry(); return reloadChat(r.data.project.id); }
     if (closed.length) S.events.splice(base, 0, ...closed);
-    // /compact in Gloopy's chat (like Claude Code's): the summary is made by the Worker; no job runs. (Coder's own /compact runs
+    // /compact in Gloopy's chat (like the reference app's): the summary is made by the Worker; no job runs. (Coder's own /compact runs
     // on its machine, with its hooks, as a turn.)
     // /pause, /resume and /schedules in Gloopy's chat (the audit, 2026-11-10): done by the Worker; no job runs either.
     if (r.data.compacted || r.data.handled) { S.project = r.data.project; S.events = S.events.slice(0, base).concat(r.data.events || []); if (r.data.handled) { S.sched = null; S.schedMsg = ''; S.signins = null; S.signinsMsg = ''; } syncEntry(); return draw(true); }
@@ -2949,7 +2949,7 @@
     draw(true);
     startBgWatch();
   }
-  // A CARD LEFT OPEN WHILE CODER'S JOB PAUSED (container/coder-park.mjs; Claude Code: "Questions stay open until you answer
+  // A CARD LEFT OPEN WHILE CODER'S JOB PAUSED (container/coder-park.mjs; the reference app: "Questions stay open until you answer
   // them"): the chat's paused turn waits on it (`project.parked`), so it stays live, and its answer takes the turn up again in a
   // job of its own, which the page then follows as after a message.
   const parkedPid = () => (S.project && S.project.parked && typeof S.project.parked.pid === 'string' ? S.project.parked.pid : '');
@@ -2982,7 +2982,7 @@
     catch (e) { try { console.log('coder: look failed: ' + String((e && e.message) || e).slice(0, 200)); } catch (x) {} }
     finally { if (S.running && S.project && !S.poll) S.poll = setTimeout(tick, POLL_MS); }
   }
-  // THE LIVE STREAM (2026-11-17, the owner: "can we do it this way", like Claude Code's page): one open connection, and each new
+  // THE LIVE STREAM (2026-11-17, the owner: "can we do it this way", like the reference app's page): one open connection, and each new
   // state of the chat comes down it as it happens. When it ends (the job is over, or after a few minutes) the next look opens a
   // new one at once; a stream silent for STREAM_SILENT_MS is dropped and opened again; after 3 failures in a row, the page
   // goes back to its looks (tickOnce).
@@ -3037,7 +3037,7 @@
     S.poll = 0;
     if (!S.project || !S.running) return;
     const id = S.project.id;
-    // Looking at this chat (visible and focused): no notification about it (owner item 8, like Claude Code).
+    // Looking at this chat (visible and focused): no notification about it (owner item 8, like the reference app).
     const seen = document.visibilityState === 'visible' && document.hasFocus() ? '&seen=1' : '';
     // (`early`: the job's answer is shown as soon as its machine has it, before the turn is saved: 2026-11-15.)
     // (2026-11-16: `early` only until the answer is shown; then `turn`, so a save finished in the background is told: its lines,
@@ -3147,7 +3147,7 @@
     S.changes = null;
     // (Only the latest pick's answer is shown: a slow answer for an earlier branch is dropped.)
     const want = S.compareAgainst || '', ask = S.changesAsk = (S.changesAsk || 0) + 1;
-    // COMPARE AGAINST (like Claude Code's diff view, owner item 4): the base branch unless another is picked.
+    // COMPARE AGAINST (like the reference app's diff view, owner item 4): the base branch unless another is picked.
     if (!S.compareBranches && !S.compareBranchesLoading) loadCompareBranches();
     const r = await call('/projects/' + encodeURIComponent(id) + '/changes' + (S.compareAgainst ? '?against=' + encodeURIComponent(S.compareAgainst) : ''));
     if (!S.project || S.project.id !== id || S.changesAsk !== ask || (S.compareAgainst || '') !== want) return;
@@ -3227,7 +3227,7 @@
     cardsm: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/></svg>',
     person: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-3.6 4.4-5.5 8-5.5s6.5 1.9 8 5.5"/></svg>',
     chev: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
-    // THE PERMISSION MODES (the owner, 2026-11-09, the Claude app's menu): Auto, Accept edits, Plan; and a plan's card.
+    // THE PERMISSION MODES (the owner, 2026-11-09, the reference app's menu): Auto, Accept edits, Plan; and a plan's card.
     auto: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.4-3 8.2-7 9.5C8 19.2 5 15.4 5 11V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>',
     manual: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 00-4 0v5"/><path d="M14 10V4a2 2 0 00-4 0v6"/><path d="M10 10.5V6a2 2 0 00-4 0v8"/><path d="M18 8a2 2 0 014 0v6a8 8 0 01-8 8h-2c-2.8 0-4.5-.9-6-2.4l-3.6-3.6a2 2 0 012.8-2.8L7 15"/></svg>',
     edits: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>',
@@ -3278,7 +3278,7 @@
     const bullet = /^\s*[-*•]\s+/, num = /^\s*(\d{1,3})[.)]\s+/;
     // A TABLE (Gloopy's, 2026-11-10), with or without a line of words before it and after it in the same block: the block
     // is cut into words, table, words in one pass, with no call into itself (many tiny tables once overflowed the stack),
-    // and a table shows at most 200 rows, then "… N more rows", as in Claude Code.
+    // and a table shows at most 200 rows, then "… N more rows", as in the reference app.
     const pieces = [];
     for (const block of String(text).trim().split(/\n{2,}/)) {
       const lines = block.split('\n');
@@ -3370,7 +3370,7 @@
     } catch (e) { return '<p>' + esc(t).replace(/\n/g, '<br>') + '</p>'; }
   }
 
-  // ONE COMMAND as a quiet line, "Ran <command> ▸", like the Claude app
+  // ONE COMMAND as a quiet line, "Ran <command> ▸", like the reference app
   // (owner, 2026-11-05: "look at the frontend of this"). Tap it for the output.
   // OWNER, 2026-11-05 ("option a without the colors"): every step has its own
   // grey icon, a dark verb, the target in code type, and ✓ / ✕ error / running on the right.
@@ -3385,13 +3385,13 @@
     setup: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1',
   };
   /**
-   * A MONITOR'S EVENT IN THE CHAT (Claude Code's Monitor, 2026-11-10): what it watches, the lines its command printed (the
+   * A MONITOR'S EVENT IN THE CHAT (the reference app's Monitor, 2026-11-10): what it watches, the lines its command printed (the
    * newest 40), and how it ended, when it did. Only text, never markup.
    */
   // (A WebSocket watch's end: how its socket closed, CD385.)
   const wsEnd = (w) => (w.error ? 'could not connect' : w.tooBig ? 'ended: a message over 1 MiB' : 'closed (code ' + esc(String(w.close)) + ')');
   const MONITOR_END = { exit: (e) => (e.ws && typeof e.ws === 'object' ? wsEnd(e.ws) : 'ended (exit ' + esc(String(e.code)) + ')'), limit: () => 'reached its deadline', flood: () => 'stopped: too many lines', stopped: () => 'stopped', coder: () => 'stopped' };
-  // A WORKFLOW RUN IN THE CHAT (2026-11-30, the owner: "mirror Claude Code"; its /workflows progress view: "each phase with its
+  // A WORKFLOW RUN IN THE CHAT (2026-11-30, the owner: "mirror the reference app"; its /workflows progress view: "each phase with its
   // agent counts", an agent's status and "each agent's token usage", log() "a message above the phases", "x: Stop the selected
   // agent"): one block a run, folded open while it runs; its name and description, the log lines, a group per phase with its
   // agents (label, status, model, tokens, time; Skip on a running one), the agents reused from cache on a resume, and the result.
@@ -3420,7 +3420,7 @@
   function helperLineHTML(h) {
     const st = helperState(h), row = helperRow(h);
     const n = Number(h.toolUses) || 0;
-    // (ITS PROGRESS SUMMARY while it runs, Claude Code's subagent progress summaries: one short line, coder-agents.mjs. 2026-12-01.)
+    // (ITS PROGRESS SUMMARY while it runs, the reference app's subagent progress summaries: one short line, coder-agents.mjs. 2026-12-01.)
     return hlLineHTML('Helper', h.description || h.name || 'Helper', n + ' tool use' + (n === 1 ? '' : 's'), st, st === 'running' ? Number(h.startedAt) || 0 : Number(h.ms) || 0, row ? row.id : 'ev:' + h.id, h.model ? h.model + (h.effort ? ' · ' + h.effort : '') : '') +
       (st === 'running' && h.summary ? '<div class="cd-hl-sum">' + esc(h.summary) + '</div>' : '');
   }
@@ -3438,7 +3438,7 @@
     if (want.startsWith('wv:')) {
       const v = wfLatest().view.get(want.slice(3));
       if (!v) return null;
-      // (A running agent's step carries its run and number, for its Skip and Restart: Claude Code's /workflows x and r.)
+      // (A running agent's step carries its run and number, for its Skip and Restart: the reference app's /workflows x and r.)
       const steps = (Array.isArray(v.agents) ? v.agents : []).map((a) => ({ tool: 'agent', arg: String(a.label || '') + (a.retry ? ' (retry ' + a.retry + ')' : '') + (a.status ? ' (' + a.status + ')' : ''), ...(v.status === 'running' && a.status === 'running' ? { wf: String(v.runId || '') + ':' + a.n } : {}) }));
       return { helper: 'workflow', prompt: String(v.description || v.name || ''), steps, count: steps.length };
     }
@@ -3503,7 +3503,7 @@
   const runWords = (e) => 'Running for ' + secsWords((Date.now() - Number(e.at || Date.now())) / 1000) + (Number(e.timeoutS) > 0 ? ' · timeout ' + secsWords(Number(e.timeoutS)) : '');
   /**
    * A STEP AUTO MODE'S CHECKER BLOCKED, SHOWN AS CLAUDE CODE SHOWS IT (live test, 2026-11-10: a block showed only
-   * "✕ exit -1", its reason hidden in the closed step). Claude Code puts "Blocked by auto mode" and, under it, "Auto mode: "
+   * "✕ exit -1", its reason hidden in the closed step). the reference app puts "Blocked by auto mode" and, under it, "Auto mode: "
    * with the reason right under the tool call; Coder does the same under the step, and its right side says "✕ blocked".
    * The server sends the block as "Blocked by auto mode · [rule] reason" (blockedShown in coder-checker.mjs).
    */
@@ -3511,16 +3511,16 @@
     const m = r && r.code === -1 ? /^Blocked by auto mode · (\[[^\]\n]{1,80}\][\s\S]*)$/.exec(String(r.output || '')) : null;
     return m ? m[1].replace(/\s+/g, ' ').trim().slice(0, 600) : '';
   }
-  // A CALL ONE OF THE OWNER'S HOOKS BLOCKED (hooks, 2026-11-10; Claude Code shows the hook's error under the call): the hook's
+  // A CALL ONE OF THE OWNER'S HOOKS BLOCKED (hooks, 2026-11-10; the reference app shows the hook's error under the call): the hook's
   // words, shown without opening the step.
   function hookBlockOf(r) {
-    // ("PreToolUse:Bash hook error: <its reason>", or "… [command hook]: <its stderr>" for one that exited 2: Claude Code's
+    // ("PreToolUse:Bash hook error: <its reason>", or "… [command hook]: <its stderr>" for one that exited 2: the reference app's
     // words, 2026-11-11.)
     const m = r && r.hookBlocked === true ? /^(PreToolUse:[A-Za-z_]+) hook error: (\S[\s\S]*)$/.exec(String(r.output || '')) : null;
     return m ? { event: m[1], why: hookWords(m[2]) } : null;
   }
   // THE HOOK'S WORDS KEEP THEIR LINES (live test of PowerShell hooks, 2026-11-13: a hook's message with a table in it showed
-  // as one run-on paragraph; Claude Code's terminal shows it line by line), without color codes: at most 20 lines and 2,000
+  // as one run-on paragraph; the reference app's terminal shows it line by line), without color codes: at most 20 lines and 2,000
   // characters under the step (all of it is in the step when it is opened).
   function hookWords(s) {
     let t = noColor(s).replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim(), cut = false;
@@ -3540,7 +3540,7 @@
     if (hb) return '<div class="cd-autoblock"><div class="cd-autoblock-head">Blocked by your hook</div><div class="cd-autoblock-why cd-hookblock-why">' + esc(hb.event) + ' hook error: ' + esc(hb.why) + '</div></div>';
     return why ? '<div class="cd-autoblock"><div class="cd-autoblock-head">Blocked by auto mode</div><div class="cd-autoblock-why">Auto mode: ' + esc(why) + '</div></div>' : '';
   }
-  // AN ENVIRONMENT LOOKUP'S ANSWER AS A TABLE (CL3 of recheck 3, 2026-11-14, the owner said yes to a table; Claude Code 2.1.314:
+  // AN ENVIRONMENT LOOKUP'S ANSWER AS A TABLE (CL3 of recheck 3, 2026-11-14, the owner said yes to a table; the reference app 2.1.314:
   // "[Cloud sessions] Improved cloud session transcripts: … repository and environment lists show as a table instead of one
   // line of JSON"), in the opened step: list_environments' list one row for each environment, get_environment one row for each
   // field, a list of rows in it (network_secrets, saved_for_session_repositories) as a table of its own under its name; the
@@ -3584,7 +3584,7 @@
     const f = Object.keys(d), k = key + ':envt';
     return '<div class="cd-envt">' + (f.length === 1 && envtIsRows(d[f[0]]) ? envtRows(d[f[0]], k) : envtPairs(d, k)) + '</div>';
   }
-  // A STEP NOT (YET) RUN SAYS SO IN ITS VERB (Claude Code's changelog: "Fixed collapsed tool lines reading "Ran" or "Called"
+  // A STEP NOT (YET) RUN SAYS SO IN ITS VERB (the reference app's changelog: "Fixed collapsed tool lines reading "Ran" or "Called"
   // while still asking permission"): one waiting for your yes, or one that never ran, reads "Run …", "Write …", "Edit …",
   // never the past "Ran", "Wrote", "Edited". 2026-11-20.
   const PRESENT_VERB = { 'Ran': 'Run', 'Wrote': 'Write', 'Edited': 'Edit', 'Fetched': 'Fetch', 'Searched': 'Search', 'Found': 'Find', 'Opened': 'Open', 'Changed': 'Change', 'Used': 'Use', 'Listed': 'List', 'Looked up': 'Look up', 'Looked at': 'Look at', 'Clicked': 'Click', 'Typed': 'Type', 'Typed into': 'Type into', 'Pressed': 'Press', 'Chose': 'Choose', 'Chose in': 'Choose in', 'Scrolled': 'Scroll', 'Went back': 'Go back', 'Hovered': 'Hover', 'Called': 'Call', 'Ran setup': 'Run setup' };
@@ -3609,7 +3609,7 @@
     const who = !said && /^h\d+-/.test(String(e.id || '')) && typeof e.command === 'string' ? /^“[^”\n]{1,100}” · /.exec(e.command) : null;
     const what = who ? e.command.slice(who[0].length) : e.command;
     const tail = state === 'run' ? '<span class="cd-st"><span class="cd-spin" aria-label="working"></span></span>'
-      // (Not run because auto mode's check had no usable answer: dim, not an error, as Claude Code shows it; Bash docs pass 8.)
+      // (Not run because auto mode's check had no usable answer: dim, not an error, as the reference app shows it; Bash docs pass 8.)
       // (A step not run says why, on hover and in a short line beside it: the frontend audit of 2026-11-24.)
       : state === 'bad' && r && typeof r.notRun === 'string' && r.notRun ? '<span class="cd-st cd-st-notrun" title="' + esc(notRunWhy(r)) + '">not run</span>' + notRunLine(r)
       : state === 'bad' ? '<span class="cd-st cd-st-bad"' + (r.ran === false && notRunWhy(r) ? ' title="' + esc(notRunWhy(r)) + '"' : '') + '>✕ ' + (r.timedOut ? 'timed out' : autoBlockOf(r) ? 'blocked' : hookBlockOf(r) ? 'blocked by hook' : r.hookDenied === true ? 'denied by hook' : r.denied === true ? 'refused' : r.ran === false ? 'not run' : e.tool ? 'error' : 'exit ' + esc(r.code)) + '</span>' + (r.ran === false && !r.timedOut && !autoBlockOf(r) && !hookBlockOf(r) && r.hookDenied !== true && r.denied !== true ? notRunLine(r) : '')
@@ -3617,10 +3617,10 @@
       : state === 'bgend' ? (/^(exit|ended)/.test(String((S.bgEnded[r.job] || {}).label || '')) ? '<span class="cd-st cd-st-bad">✕ ' + esc(S.bgEnded[r.job].label) + '</span>' : '<span class="cd-st cd-st-stopped">' + esc((S.bgEnded[r.job] || {}).label || 'stopped') + '</span>')
       : state === 'ok' ? '<span class="cd-st cd-st-ok" aria-label="done">✓</span>'
       : state === 'wait' ? '<span class="cd-st cd-st-wait">waiting for you</span>'
-      // (Cut off when the chat's machine stopped: no result, said so, and its input shown when opened; as Claude Code.)
+      // (Cut off when the chat's machine stopped: no result, said so, and its input shown when opened; as the reference app.)
       : state === 'gone' && !GLOOPY ? '<span class="cd-st cd-st-gone">no result was recorded</span>' : '';
     const lost = state === 'gone' && !r && !GLOOPY;
-    // A COMMAND'S DESCRIPTION (tool 4, like Claude Code's app: "Run the test suite" in place of the command); the command
+    // A COMMAND'S DESCRIPTION (tool 4, like the reference app's app: "Run the test suite" in place of the command); the command
     // itself when the step is opened. A step with none (from before, or Grok gave none) shows its command as before.
     const desc = !e.tool && typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : '';
     const table = open && r ? envTableOf(e, r) : null;
@@ -3631,29 +3631,29 @@
       '</button>' +
       // (WATCH, on a step of Coder's own browser: opens its floating window. The owner, 2026-11-30.)
       (!GLOOPY && e.tool === 'browser' ? '<button type="button" class="cd-bgmove cd-bw-watch" data-bw-watch="1">Watch</button>' : '') +
-      // A COMMAND STILL RUNNING: how long it has run and its timeout (Claude Code 2.1.23), its last lines (1.0.48), and a way to
-      // move it to the background (Claude Code's Ctrl+B): Coder goes on, and is told when it ends.
+      // A COMMAND STILL RUNNING: how long it has run and its timeout (the reference app 2.1.23), its last lines (1.0.48), and a way to
+      // move it to the background (the reference app's Ctrl+B): Coder goes on, and is told when it ends.
       (state === 'run' && !e.tool && S.running ? '<div class="cd-run-info">' + esc(runWords(e)) + '</div>' + (S.progress && Array.isArray(S.progress.lines) && S.progress.lines.length ? '<pre class="cd-progress">' + esc(noColor(S.progress.lines.join('\n'))) + '</pre>' : '') + (e.noBg ? '' : '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends">Run in background</button>') : '') +
-      // A STEP AUTO MODE'S CHECKER BLOCKED: why, under the step, without opening it (like Claude Code's).
+      // A STEP AUTO MODE'S CHECKER BLOCKED: why, under the step, without opening it (like the reference app's).
       stepAutoBlock(r) +
       (e.tool === 'agent' ? helperWtLine(e.id) : '') +
-      // A STEP NOT RUN BECAUSE AUTO MODE'S CHECK HAD NO USABLE ANSWER: Claude Code's dim row ("Not run · auto mode's check had
+      // A STEP NOT RUN BECAUSE AUTO MODE'S CHECK HAD NO USABLE ANSWER: the reference app's dim row ("Not run · auto mode's check had
       // no usable answer"), the full message when the step is opened.
       (r && typeof r.notRun === 'string' && r.notRun ? '<div class="cd-notrun">Not run · ' + esc(r.notRun) + '</div>' : '') +
-      // THE PICTURE A READ OPENED, small, under its step (the owner, 2026-11-08: "Fix those 3"; like Claude Code's).
+      // THE PICTURE A READ OPENED, small, under its step (the owner, 2026-11-08: "Fix those 3"; like the reference app's).
       stepPics(r) +
-      // WHAT A WRITE CHANGED, under its step (the owner, 2026-11-09: "Go ahead and do those"; like Claude Code's).
+      // WHAT A WRITE CHANGED, under its step (the owner, 2026-11-09: "Go ahead and do those"; like the reference app's).
       stepChange(r, key) +
-      // THE FILES A COMMAND CHANGED, under its step (Claude Code's bashEditDiff, with CODER_BASH_EDIT_DIFF on).
+      // THE FILES A COMMAND CHANGED, under its step (the reference app's bashEditDiff, with CODER_BASH_EDIT_DIFF on).
       stepFiles(r, key) +
-      // THE NEW PROBLEMS IT MADE, by the language server (Claude Code: "Found N new diagnostic issues in M files").
+      // THE NEW PROBLEMS IT MADE, by the language server (the reference app: "Found N new diagnostic issues in M files").
       stepProblems(r, key) +
       (open && lost ? '<pre class="cd-cmd-in">' + esc(String(e.command || '')) + '</pre>' : '') +
       (open && r ? (desc ? '<pre class="cd-cmd-in">$ ' + esc(e.command) + '</pre>' : '') + (table ? envTableHtml(table, key) : '<pre class="cd-out">' + esc(noColor(r.output) || '(no output)') + '</pre>') : '') +
     '</div>';
   }
   /**
-   * WHAT A WRITE CHANGED, AS CLAUDE CODE SHOWS IT (the owner, 2026-11-09: "Go ahead and do those"; Claude Code: "Wrote N
+   * WHAT A WRITE CHANGED, AS CLAUDE CODE SHOWS IT (the owner, 2026-11-09: "Go ahead and do those"; the reference app: "Wrote N
    * lines to …" with the new file's lines, "N additions and M removals" with the diff of a replaced one, folded with "+N
    * lines" to open): the counts on the step's line, and under it the first CHANGE_FIRST lines, numbered, the rest a tap
    * away. A new file's lines as they are; a change's with what it added and took out. Only text, never markup.
@@ -3718,9 +3718,9 @@
     return '<div class="cd-files">' + rows + rest + note + '</div>';
   }
   /**
-   * WHAT THE LANGUAGE SERVERS REPORTED, ONE ROW FOR EACH NOTE CODER WAS GIVEN (Claude Code's: "Found N new diagnostic issues in
-   * M files (ctrl+o to expand)", every problem of every file counted; "Fix base on Claude Code docs, please", 2026-11-14), and
-   * the issues a tap away as its expanded view shows them: each file by its path, each problem with Claude Code's mark for its
+   * WHAT THE LANGUAGE SERVERS REPORTED, ONE ROW FOR EACH NOTE CODER WAS GIVEN (the reference app's: "Found N new diagnostic issues in
+   * M files (ctrl+o to expand)", every problem of every file counted; "Fix base on the reference app docs, please", 2026-11-14), and
+   * the issues a tap away as its expanded view shows them: each file by its path, each problem with the reference app's mark for its
    * severity (✘ ⚠ ℹ ★, ● for any other), its line and column, its code and its source. Only text, never markup.
    */
   function diagnosticsHTML(e, i) {
@@ -3734,8 +3734,8 @@
     '</div>';
   }
   /**
-   * "Found N new diagnostic issues in 1 file", and the issues themselves a tap away (as Claude Code's Ctrl+O shows them), each
-   * with Claude Code's mark for its severity (✘ ⚠ ℹ ★: the owner, 2026-11-14, "start fixing and filling in gaps on those tools").
+   * "Found N new diagnostic issues in 1 file", and the issues themselves a tap away (as the reference app's Ctrl+O shows them), each
+   * with the reference app's mark for its severity (✘ ⚠ ℹ ★: the owner, 2026-11-14, "start fixing and filling in gaps on those tools").
    * (A write's or an edit's own, in a chat from before 2026-11-14's per-step reports: diagnosticsHTML since.)
    */
   function stepProblems(r, key) {
@@ -3838,11 +3838,11 @@
   }
   /**
    * THE LINE OVER A GROUP OF STEPS, AS CLAUDE CODE WRITES IT (the owner, 2026-11-08: "do it like this … 'Ran 1 command,
-   * read 4 files'"; Claude Code names each kind in a collapsed group, in its docs and changelog: "Ran 3 shell commands",
+   * read 4 files'"; the reference app names each kind in a collapsed group, in its docs and changelog: "Ran 3 shell commands",
    * "Read N files", "Searched for", "Listed N directories"): each kind with how many, in the order they first came, and
    * what failed by its kind ("a read failed": the line said "a command failed" for a failed read). `steps`: [{ tool,
    * failed, file }], a step with no tool being a command. A FILE IS COUNTED ONCE (live test, 2026-11-09: "Wrote 6 files"
-   * for five, calc.py written twice; the owner: "Yes fix that"): Claude Code's group line counts the different files
+   * for five, calc.py written twice; the owner: "Yes fix that"): the reference app's group line counts the different files
    * (its `readFilePaths`, a set), not the steps; a step with no `file` counts as one.
    */
   function groupWords(steps) {
@@ -3866,7 +3866,7 @@
   /**
    * HOW EACH BACKGROUND COMMAND ENDED, by its id: from the notes Coder was given (an end, or the machine's restart), and from
    * Coder's own stop (live test after deploy 123: a job Coder stopped gets no end notice, so its step kept saying "running").
-   * A chat from before the stop's mark is read by Claude Code's words for it ("Successfully stopped task: <id> …").
+   * A chat from before the stop's mark is read by the reference app's words for it ("Successfully stopped task: <id> …").
    */
   function bgEndsOf(events) {
     const ends = {};
@@ -3904,7 +3904,7 @@
     for (const e of S.events) if (e.type === 'result' && e.id) results[e.id] = e;
     let lastUser = -1;
     S.events.forEach((e, i) => { if (e.type === 'user') lastUser = i; });
-    // A LONG CHAT DRAWS ONLY ITS NEWEST STEPS, "Show earlier" for the rest (Claude Code's fullscreen view only draws what is on
+    // A LONG CHAT DRAWS ONLY ITS NEWEST STEPS, "Show earlier" for the rest (the reference app's fullscreen view only draws what is on
     // screen, and does "less re-render work per turn in long conversations"): each redraw's work no longer grows with the
     // whole chat. 2026-11-20.
     const from = drawFrom(S.events);
@@ -3937,7 +3937,7 @@
     // Redrawn when the soonest open card's time is up.
     const soon = S.events.map((e, i) => (['approval', 'signin', 'pay', 'handoff', 'key'].includes(e.type) && cardOpen(i, e) && Number(e.expires) > 0 ? Number(e.expires) : 0)).filter(Boolean).sort((a, b) => a - b)[0];
     clearTimeout(S.expiryTimer); if (soon) S.expiryTimer = setTimeout(draw, Math.max(1000, soon - Date.now() + 500));
-    // `ok`: an exit code Claude Code counts as no failure (grep's 1, "No matches found"), so neither a red mark nor a failure.
+    // `ok`: an exit code the reference app counts as no failure (grep's 1, "No matches found"), so neither a red mark nor a failure.
     // A BACKGROUND COMMAND THAT ENDED (Coder was told: its line names its id) shows how: ✓, a failure, or stopped.
     S.bgEnded = bgEndsOf(S.events);
     // A STEP WAITING ON THE OWNER'S YES (a permission card): "waiting for you", not running.
@@ -3947,18 +3947,18 @@
     const stateOf = (e, i) => { const r = results[e.id]; const end = r && r.background && r.job ? S.bgEnded[r.job] : null; return !r ? (S.running && i > lastUser ? (waitingIds.has(e.id) ? 'wait' : 'run') : waitingIds.has(e.id) && S.project && S.project.parked && S.project.parked.call === e.id ? 'wait' : 'gone') : end ? (end.ok ? 'ok' : 'bgend') : r.background ? 'bg' : r.code === 0 || r.ok === true ? 'ok' : 'bad'; };
     // Commands in a row (with nothing said between them) are one group.
     let group = [];
-    // CODER'S CHECKLIST DOESN'T SPLIT A RUN OF COMMANDS (Claude Code's task list, the owner, 2026-11-14: "Do all the talk to
-    // you tools execpt for the notify one"; Claude Code's changelog: "Fixed consecutive shell commands splitting into multiple
+    // CODER'S CHECKLIST DOESN'T SPLIT A RUN OF COMMANDS (the reference app's task list, the owner, 2026-11-14: "Do all the talk to
+    // you tools execpt for the notify one"; the reference app's changelog: "Fixed consecutive shell commands splitting into multiple
     // "Ran 1 shell command" rows when todo/task updates were interleaved between them"): its latest showing is drawn after the
     // group it came in.
     let plan = '';
-    // (Coder's task list titled as Claude Code titles its own: "Tasks · 2/5 done". Gloopy's checklist keeps "Plan". 2026-11-14.)
+    // (Coder's task list titled as the reference app titles its own: "Tasks · 2/5 done". Gloopy's checklist keeps "Plan". 2026-11-14.)
     const todoHTML = (e) => '<div class="cd-todo">' + (GLOOPY ? '<b>Plan</b>' : '<b>Tasks<span class="cd-todo-n"> · ' + (e.items || []).filter((x) => x && x.status === 'done').length + '/' + (e.items || []).length + ' done</span></b>') + (e.items || []).map((x) => '<div class="cd-todo-i is-' + esc(x.status) + '"><span class="cd-todo-box">' + (x.status === 'done' ? '✓' : x.status === 'in_progress' ? '•' : '') + '</span>' + esc(x.text) + '</div>').join('') + '</div>';
     const flush = () => {
       if (!group.length) { if (plan) { out.push(plan); plan = ''; } return; }
       if (group.length === 1) {
         const [e, i] = group[0], st = stateOf(e, i), key = String(e.id || i);
-        // ONE FINISHED COMMAND, FOLDED (2026-11-16, Claude Code on the web's "Ran a command ›"): opened with a click.
+        // ONE FINISHED COMMAND, FOLDED (2026-11-16, the reference app on the web's "Ran a command ›"): opened with a click.
         if (!GLOOPY && !e.tool && e.monitor !== true && (st === 'ok' || st === 'bad') && !neverRan(results[e.id])) {
           const fk = 'f' + key, open = !!S.open[fk];
           out.push('<div class="cd-group cd-fold1' + (open ? ' is-open' : ' is-shut') + '"><button type="button" class="cd-group-head" data-group="' + esc(fk) + '" aria-expanded="' + open + '">Ran a command <span class="cd-chev">›</span>' + (st === 'bad' ? '<span class="cd-bad">' + esc(groupWords([{ tool: '', failed: true }]).failed) + '</span>' : '') + '</button>' + (open ? '<div class="cd-group-box">' + cmdHTML(e, results[e.id], st, key) + '</div>' : '') + '</div>');
@@ -3967,7 +3967,7 @@
       else {
         const gk = 'g' + String(group[0][0].id || group[0][1]);
         const shut = !!S.open[gk];
-        // The line names each kind of step and what failed, as Claude Code's does (groupWords).
+        // The line names each kind of step and what failed, as the reference app's does (groupWords).
         // A sign-in Gloopy did with a saved login, with no card (2026-11-09), is said so, not "asked you to sign in"; a saved card
         // that filled itself in, or Gloopy saying how an order went, is not "asked you for a card" (live test, 2026-11-13).
         const kindOf = (e) => { const r = results[e.id]; if (e.tool === 'sign_in' && r && r.saved === true) return 'sign_in_saved'; if (e.tool === 'pay' && r && (r.saved === true || /^Filled your saved /.test(String(r.label || '')))) return 'pay_saved'; if (e.tool === 'pay' && ((r && r.receipt === true) || /^(Paid|Not paid)$/.test(String(e.verb || '')))) return 'pay_result'; return e.tool || ''; };
@@ -3998,11 +3998,11 @@
         if (e.id && cardAfter[e.id] > i && !heldStep[e.id]) { heldStep[e.id] = [e, i]; return; }
         if (!GLOOPY && e.parent && hlines[e.parent]) return;
         if (!GLOOPY && hlines[e.id]) { flush(); out.push(helperLineHTML(hlines[e.id])); return; }
-        // THE SETUP SCRIPT IS NOT A STEP IN THE CHAT (owner, 2026-11-16, like Claude Code): the start-up line says it ran; it
+        // THE SETUP SCRIPT IS NOT A STEP IN THE CHAT (owner, 2026-11-16, like the reference app): the start-up line says it ran; it
         // shows here only if it failed.
         if (e.tool === 'setup' && !GLOOPY && !(results[e.id] && Number(results[e.id].code) !== 0)) return;
         // A STEP THAT NEVER RAN (refused by a rule, auto mode's checker, a hook, Coder's own checks or your answer) stands
-        // on its own row, out of the group and out of its count, so "Ran 2 commands" counts only commands that ran: Claude
+        // on its own row, out of the group and out of its count, so "Ran 2 commands" counts only commands that ran: the reference app
         // Code takes a step that needs its own row out of its group the same way (Bash docs pass 9, part F).
         // (And a step still waiting for your yes: it has not run, so it stands on its own and is not counted in "Ran 2
         // commands" either. 2026-11-20.)
@@ -4022,7 +4022,7 @@
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs) { group.push(hs); flush(); } }
       else if (e.type === 'github') out.push('<div class="cd-gh">' + ICON.gh + '<span>' + prose(e.text).replace(/^<p>|<\/p>$/g, '') + '</span></div>');
       else if (e.type === 'error') out.push('<div class="cd-err">' + esc(noColor(e.text)) + '</div>');
-      // (Claude Code's plugin and skill cards, and its role picker: coder-plugins.js, 2026-11-23.)
+      // (the reference app's plugin and skill cards, and its role picker: coder-plugins.js, 2026-11-23.)
       else if (!GLOOPY && window.CoderPluginsUI && (e.type === 'plugins_suggest' || e.type === 'skills_suggest' || e.type === 'skills_propose' || e.type === 'guide_shared')) out.push(window.CoderPluginsUI.cardHTML(e));
       else if (!GLOOPY && window.CoderPluginsUI && e.type === 'question' && e.kind === 'role_picker') { const ans = S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid); out.push(window.CoderPluginsUI.roleHTML(e, (S.running || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans, ans)); }
       else if (e.type === 'question') {
@@ -4030,7 +4030,7 @@
         // 2026-11-08): each with its header chip and its choices with their explanations, the recommended
         // one first and already chosen, Other to type your own answer; one Skip and one Submit. Live only
         // on the last card.
-        // A CARD CODER WAITS ON WHILE IT WORKS (it has its pid; Claude Code's AskUserQuestion, the owner, 2026-11-14: "Do all
+        // A CARD CODER WAITS ON WHILE IT WORKS (it has its pid; the reference app's AskUserQuestion, the owner, 2026-11-14: "Do all
         // the talk to you tools execpt for the notify one"): live while the job runs and it is unanswered; Submit and Skip go
         // to the waiting step (/answer), not as a message, and a message sent meanwhile is the reply. Once answered, it shows
         // what was chosen, and how it ended under it.
@@ -4046,7 +4046,7 @@
         out.push('<div class="cd-ask' + (live ? ' is-live' : '') + (many ? ' is-many' : '') + '" data-ask="' + i + '">' + qs.map((q, k) => {
           const a = live ? S.ask.answers[k] : ans && ans.choice === 'answers' && Array.isArray(ans.picks) ? askShown(q, ans.picks[k]) : { picked: [], other: '', notes: '' };
           const kind = q.multi ? 'checkbox' : 'radio', name = 'cdq' + i + '-' + k;
-          // (An answer as long as Claude Code takes one, 32,768 characters; notes 8,192. 2026-11-14.)
+          // (An answer as long as the reference app takes one, 32,768 characters; notes 8,192. 2026-11-14.)
           return '<div class="cd-ask-one" data-q="' + k + '"><div class="cd-ask-q">' + (q.header ? '<span class="cd-ask-h">' + esc(q.header) + '</span>' : '') + '<span class="cd-ask-qt">' + esc(q.text) + '</span>' + (q.multi ? '<span class="cd-ask-multi">Choose any</span>' : '') + '</div><div class="cd-ask-list" role="' + (q.multi ? 'group' : 'radiogroup') + '">' +
             q.options.map((o, n) => '<label class="cd-ask-row"><input type="' + kind + '" name="' + name + '" value="' + n + '"' + (a.picked.includes(String(n)) ? ' checked' : '') + off + '><span class="cd-ask-t"><b>' + esc(o.label) + '</b>' + (o.description ? '<small>' + esc(o.description) + '</small>' : '') + '</span></label>').join('') +
             '<label class="cd-ask-row cd-ask-other"><input type="' + kind + '" name="' + name + '" value="__other"' + (a.picked.includes('__other') ? ' checked' : '') + off + '><span class="cd-ask-t"><b>Other</b>' + (live ? '<input type="text" class="cd-ask-in" placeholder="Type your own answer" value="' + esc(a.other) + '" maxlength="32768" autocomplete="off"' + (sent ? ' disabled' : '') + '>' : a.other ? '<small>' + esc(a.other) + '</small>' : '') + '</span></label>' +
@@ -4059,7 +4059,7 @@
           (live ? (typeof askWaitHTML === 'function' ? askWaitHTML(e.pid) : '<div class="cd-ask-wait">Needs your input</div>') : ans ? '<div class="cd-perm-done">' + askDone(ans) + '</div>' : ''));
       }
       else if (e.type === 'writeask') {
-        // A PROTECTED FILE CODER WANTS TO WRITE (the owner, 2026-11-09: "do that"; like Claude Code's prompt for them): the
+        // A PROTECTED FILE CODER WANTS TO WRITE (the owner, 2026-11-09: "do that"; like the reference app's prompt for them): the
         // lines it would write, then Allow or Don't allow, which become the owner's next message.
         const live = !S.running && !S.events.slice(i + 1).some((x) => x.type === 'user');
         const allW = e.change && Array.isArray(e.change.lines) ? e.change.lines.filter((l) => typeof l === 'string') : [];
@@ -4075,7 +4075,7 @@
         '</div>');
       }
       else if (e.type === 'runask') {
-        // A COMMAND CODER ASKS TO RUN (tool 4, like Claude Code's prompt for it): one whose > or tee writes a protected file,
+        // A COMMAND CODER ASKS TO RUN (tool 4, like the reference app's prompt for it): one whose > or tee writes a protected file,
         // one that writes through a link out of the project (Bash docs pass 3), or one over 10,000 characters. The command,
         // then Allow or Don't allow, which become the owner's next message.
         const live = !S.running && !S.events.slice(i + 1).some((x) => x.type === 'user');
@@ -4091,7 +4091,7 @@
         '</div>');
       }
       else if (e.type === 'envchange') {
-        // AN ENVIRONMENT CHANGE CODER PROPOSES (owner, 2026-11-06, like Claude Code): shown exactly, approved here.
+        // AN ENVIRONMENT CHANGE CODER PROPOSES (owner, 2026-11-06, like the reference app): shown exactly, approved here.
         // (One a step of Coder's waits on, its pid (A5 of the recheck, 2026-11-14): live while that step waits, in the job
         // running now or one paused on it; once answered, how it ended. Older cards as before, until the owner's next message.)
         const ans = e.pid ? S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid) : null;
@@ -4349,7 +4349,7 @@
       else if (e.type === 'secret') out.push(keyCardHTML(e, i));
       // (A connector's question for you, MCP elicitation: elicitHTML.)
       else if (e.type === 'elicit') out.push(elicitHTML(e, i));
-      // (Claude Code's "Suggested connectors" card, after a connector search: suggestHTML.)
+      // (the reference app's "Suggested connectors" card, after a connector search: suggestHTML.)
       else if (e.type === 'connectors_suggest') { if (!GLOOPY) out.push(suggestHTML(e)); }
       else if (e.type === 'todo') { if (S.events.slice(i + 1).some((x) => x.type === 'todo')) return; out.push(todoHTML(e)); }
       // STOPPED, AND GOING ON FROM THERE (the docs, 2026-11-10; dots' Pause stops the current task, Resume continues it):
@@ -4364,7 +4364,7 @@
       else if (e.type === 'expired') return;
       // CODER'S START-UP, DONE (2026-11-16): one quiet "Initialized session ›" line; › shows its steps and their times.
       else if (e.type === 'startup') { if (!GLOOPY) out.push(startupHTML(e, i, results)); }
-      // WHAT THE LANGUAGE SERVERS REPORTED, as Claude Code's row (diagnosticsHTML).
+      // WHAT THE LANGUAGE SERVERS REPORTED, as the reference app's row (diagnosticsHTML).
       else if (e.type === 'diagnostics') out.push(diagnosticsHTML(e, i));
       else if (e.type === 'notify') out.push('<div class="cd-localnote">Notified you: ' + esc(e.text) + '</div>');
       // /goal's verdicts after each turn (container/coder-goal.mjs): not yet met, achieved, impossible, or the loop stopped.
@@ -4373,10 +4373,10 @@
       // draft with Copy (nothing is sent), and the line that says the chat ended.
       else if (e.type === 'findings') out.push(findingsHTML(e, i));
       else if (e.type === 'feedback') out.push(feedbackCardHTML(e, i));
-      // (Past three draft cards in a chat, Claude Code shows only a count of queued drafts.)
+      // (Past three draft cards in a chat, the reference app shows only a count of queued drafts.)
       else if (e.type === 'feedback_count') out.push('<div class="cd-localnote cpx-fbcount">Feedback drafts queued: ' + esc(String(Number(e.queued) || 0)) + ' · nothing sent</div>');
       else if (e.type === 'ended') out.push('<div class="cd-localnote cd-ended"><b>Coder ended this conversation.</b> Start a new chat (or /clear) to continue.</div>');
-      // RENAMED CHAT, Claude Code's "Renamed session" step.
+      // RENAMED CHAT, the reference app's "Renamed session" step.
       else if (e.type === 'renamed') out.push('<div class="cd-localnote cd-renamed"><b>Renamed chat</b> · This chat is now named “' + esc(e.text) + '”' + (e.by === 'plan' ? ', after its approved plan' : '') + '.</div>');
       // ITS MONITOR PAUSED THE RUN (2026-11-10; dots' "a pause can surface a warning for the owner to review").
       else if (e.type === 'paused') out.push('<div class="cd-paused" role="status"><b>Gloopy paused this task</b><p>' + esc(e.why || 'Something in it looked wrong.') + '</p><p class="cd-paused-how">Its monitor watches over each run and stops when something looks off. Tell Gloopy how to carry on, or leave it.</p></div>');
@@ -4387,15 +4387,15 @@
     if (S.running && S.drafting && S.drafting.text) out.push(draftHTML());
     if (S.running && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results));
     // A QUESTION CODER WAITS ON (the frontend audit of 2026-11-24: its card showed the "working" dots and Stop): only its own
-    // "Needs your input" line says it waits for you, as Claude Code's question does.
+    // "Needs your input" line says it waits for you, as the reference app's question does.
     else if (waitsOnYou()) { /* nothing more */ }
     else if (S.running && !S.ending && !S.events.slice(lastUser + 1).some((e) => e.type !== 'user')) out.push(workingHTML(lastUser));
     // (While the message is still being sent: the same line, from what the chat's looks say meanwhile, watchSend.)
     else if (S.sending && !S.running && !GLOOPY) out.push(workingHTML(lastUser));
     else if (S.running && !S.ending && !S.events.slice(lastUser + 1).some((e) => e.type === 'bash' && !results[e.id])) out.push(waitHTML(lastUser));
     else if (S.running && !S.ending) out.push(stepLineHTML(lastUser, results));
-    // A HELPER'S CARD AFTER THE CHAT'S TURN ENDED (2026-12-01; Claude Code's sub-agents docs: "When a background subagent
-    // reaches a tool call that needs permission, Claude Code surfaces the prompt in your main session and names the subagent
+    // A HELPER'S CARD AFTER THE CHAT'S TURN ENDED (2026-12-01; the reference app's sub-agents docs: "When a background subagent
+    // reaches a tool call that needs permission, the reference app surfaces the prompt in your main session and names the subagent
     // that is asking"): from the background list's look, kept with the chat (project.lateCards), so a reload shows it too.
     if (!GLOOPY) for (const e of lateCards()) if (!S.events.some((x) => x.type === 'permission' && x.pid === e.pid)) out.push(permFrom(e, permHTML(e)));
     out.push(queueHTML());
@@ -4486,10 +4486,10 @@
   // 2s ›", "Running setup script ›"; then "Initialized session ›" (the `startup` step) with dots and the seconds under it
   // while Coder thinks. A message on a machine already awake: only the dots and the seconds. A step running before Coder's
   // first words: that step, live, with its seconds. (Gloopy's chat keeps its own status line.)
-  // ('fetch': the repository came with the environment's saved setup, and is fetched, not cloned: Claude Code's
+  // ('fetch': the repository came with the environment's saved setup, and is fetched, not cloned: the reference app's
   // "Fetching repository", 2026-11-18.)
   const BOOT_WORDS = { container: 'Setting up a cloud container', clone: 'Cloning repository', fetch: 'Fetching repository', setup: 'Running setup script' };
-  // (With the environment's saved copy, Claude Code's own steps for it, in its words: its start-up log says "Restored saved
+  // (With the environment's saved copy, the reference app's own steps for it, in its words: its start-up log says "Restored saved
   // setup" when a session starts from it and "Saving setup for next time" when a session makes it. 2026-11-18.)
   const BOOT_DONE = { container: 'Set up a cloud container', restored: 'Restored saved setup', saving: 'Saving setup for next time', clone: 'Cloned repository', fetch: 'Fetched repository', setup: 'Ran setup script' };
   // The start-up's step, as a look at the chat (/state) said it: kept per message, with when this page first saw it.
@@ -4549,7 +4549,7 @@
     const k = 'init' + i, open = !!S.open[k];
     let u = null, ui = -1;
     for (let j = i - 1; j >= 0; j--) if (S.events[j].type === 'user') { u = S.events[j]; ui = j; break; }
-    // WHAT THE SETUP SCRIPT PRINTED, in a scrolling box under "Ran setup script" (Claude Code's start checklist).
+    // WHAT THE SETUP SCRIPT PRINTED, in a scrolling box under "Ran setup script" (the reference app's start checklist).
     let setupOut = '';
     if (open && results) {
       for (let j = ui + 1; j < S.events.length && (j <= i || S.events[j].type !== 'user'); j++) {
@@ -4569,7 +4569,7 @@
     S.root.querySelectorAll('[data-work-from]').forEach((n) => { n.textContent = Math.max(0, Math.floor((Date.now() - Number(n.dataset.workFrom)) / 1000)) + 's'; });
     S.root.querySelectorAll('[data-rel-at]').forEach((n) => { const t = (n.closest('.cd-meta-u') ? '✓ ' : '') + relTime(Number(n.dataset.relAt)); if (n.textContent !== t) n.textContent = t; });
   }
-  // THE RIGHT-HAND PANEL (desktop, 1100px and wider, like Claude Code on the web): Environment, Context and Connectors; open
+  // THE RIGHT-HAND PANEL (desktop, 1100px and wider, like the reference app on the web): Environment, Context and Connectors; open
   // unless the owner closed it (remembered on this browser).
   // THE RIGHT PANEL IS OFF (owner, 2026-11-16: "dont put this pls, i dont like it"): its code stays, switched off here.
   const RPANEL = false;
@@ -4599,7 +4599,7 @@
       '<button type="button" class="cd-rp-sec" id="cdRpConn"><span class="cd-rp-h">Connectors</span><span class="cd-rp-row">' + (n === null ? 'Loading…' : n + ' connected') + '</span></button>' +
     '</aside>';
   }
-  // MESSAGES WAITING FOR CODER (Claude Code: "Sent and queued messages show in gray until Claude starts responding to them";
+  // MESSAGES WAITING FOR CODER (the reference app: "Sent and queued messages show in gray until the reference app starts responding to them";
   // on the web, "To take a queued message back, click the ✕ on it"): at the end of the chat until Coder reads them.
   // What still waits (one Coder read shows once, as the owner's message).
   function queuedNow() {
@@ -4611,7 +4611,7 @@
     // (While a card Coder's paused job left open waits, as while Coder works: they go to Coder in the turn its answer takes up.)
     // (REWIND WORKING, OR WAITING FOR CODER'S END: a short grey line, audit I65 and M-b-24.)
     const busy = S.rewinding ? '<div class="cd-rewind-line" role="status">' + (S.rewinding === 'summarize' ? 'Summarizing…' : 'Rewinding…') + '</div>' : S.rewindAfter && S.running ? '<div class="cd-rewind-line" role="status">Rewind opens when Coder finishes</div>' : '';
-    // (QUEUED, as Claude Code's: grey, labelled "Queued", with ✕ to take it back into the box. The owner's option 3, 2026-12-02.)
+    // (QUEUED, as the reference app's: grey, labelled "Queued", with ✕ to take it back into the box. The owner's option 3, 2026-12-02.)
     return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? 'Gloopy' : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" title="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('');
   }
   // EVERYTHING QUEUED GOES TO CODER NOW (Ctrl+Enter): its running command moves to the background, or the job stops and what
@@ -4645,7 +4645,7 @@
       (S.project ? '<button type="button" class="cd-hbtn cd-web-btn" id="cdGset">' + ICON.sliders + 'Settings</button>' : '') +
     '</div>' + (S.view ? viewHTML() : '');
   }
-  // A PICTURE SHOWN INLINE UNDER ITS FILE CARD (SendUserFile's display "render", 2026-11-24; Claude Code's render opens the file
+  // A PICTURE SHOWN INLINE UNDER ITS FILE CARD (SendUserFile's display "render", 2026-11-24; the reference app's render opens the file
   // inline: in a Coder chat a picture sent with render, or with no display, the page deciding by its type): its bytes fetched once, as a
   // data: address (the page's rules block blob: ones), kept for the page's life; a click opens the preview.
   const fileInline = (e, preview, ext) => (!GLOOPY && preview && !/^pdf$/i.test(ext) && (e.display === 'render' || e.display === undefined) ? fileInlineHTML(e.id, e.name || 'file', ext) : '');
@@ -4679,7 +4679,7 @@
   // frame sealed off from the app (its own sandbox: no sign-in, nothing stored for the site, nothing sent anywhere). It
   // lives outside the redrawn chat, so it does not reload while Gloopy works. Close or Escape returns to the chat.
   const pageEsc = (e) => { if (e.key === 'Escape') closePage(); };
-  // THE DOWNLOADS CAPABILITY (2026-11-29, Claude Code: "The viewer saves it through a download control on the page"): an
+  // THE DOWNLOADS CAPABILITY (2026-11-29, the reference app: "The viewer saves it through a download control on the page"): an
   // artifact that declares downloads hands a file here (window.claude.download); the bar shows a Save button for it, and the
   // viewer's click saves it. Only from that artifact's own frame, and only when it declares downloads.
   let pageOffer = null;
@@ -4704,10 +4704,10 @@
       };
     };
   }
-  // THE PAGE PILL (owner's pick A, 2026-12-02; Claude Code's ⧉ button): when the open chat has published a page, one small
+  // THE PAGE PILL (owner's pick A, 2026-12-02; the reference app's ⧉ button): when the open chat has published a page, one small
   // pill under the box reads "⧉ <newest page's title>" and opens it as the card's Open in chat does (the same data-page-win
   // or data-page-winid, so pageBtnAct handles it). Gloopy publishes pages in its chat too, so it shows there as well.
-  // ONE OR SEVERAL (2026-12-02, Claude Code: "a ⧉ pill below the prompt shows the artifact's name, or a count when the session
+  // ONE OR SEVERAL (2026-12-02, the reference app: "a ⧉ pill below the prompt shows the artifact's name, or a count when the session
   // has several ... click it to open the /artifacts list"): with one page the pill is its name and opens it; with several it
   // reads "⧉ N pages" and opens a list of the chat's pages, newest first, each opening as Open in chat does.
   function pagePillHTML() {
@@ -5236,7 +5236,7 @@
       '<button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button>' +
       '<span class="cd-cl-av" aria-hidden="true">' + coderFig(26) + '</span>' +
       (p ? '<b class="cd-title-bar" title="' + esc(title) + '">' + esc(title) + '</b>' +
-        // THE TITLE'S ▾ MENU, like Claude Code's (2026-11-15): Rename, an inline edit (Enter saves, Esc cancels) in the title's place.
+        // THE TITLE'S ▾ MENU, like the reference app's (2026-11-15): Rename, an inline edit (Enter saves, Esc cancels) in the title's place.
         (S.renaming ? '<input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '">' : '') +
         (S.renaming ? '' : '<span class="cd-title-wrap"><button type="button" class="cd-title-more" id="cdTitleMore" aria-label="Chat menu" aria-expanded="' + (S.titleMenu ? 'true' : 'false') + '">▾</button>' +
           (S.titleMenu ? '<span class="cd-title-menu" role="menu"><button type="button" role="menuitem" id="cdRename">Rename</button><button type="button" role="menuitem" id="cdShare">Share</button></span>' : '') + '</span>') +
@@ -5245,20 +5245,20 @@
         // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
         (p.where === 'local' ? '<span class="cd-where-lock" title="Local chat: runs on this computer. A chat can’t switch between Cloud and Local.">🖥 Local' + LOCK_IC + '</span>'
           : '<span class="cd-where-lock" title="Cloud chat: runs on Coder’s machine. A chat can’t switch between Cloud and Local.">☁ Cloud' + LOCK_IC + '</span>') : '') +
-      // THE CHAT'S WORKTREE (2026-11-30, the owner: in the chat, like Claude Code's worktree.branch on its status line): while
+      // THE CHAT'S WORKTREE (2026-11-30, the owner: in the chat, like the reference app's worktree.branch on its status line): while
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
       (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')') + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
         : p && p.where !== 'local' ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
-      // A READ-ONLY REPOSITORY (owner item 5, like Claude Code: any public repository can be worked on).
+      // A READ-ONLY REPOSITORY (owner item 5, like the reference app: any public repository can be worked on).
       (p && p.readOnly ? '<span class="cd-ro" title="You can read this repository on GitHub but not push to it, so Coder keeps its work on its machine (See changes shows it, and downloads it as a patch file).">Read-only</span>' : '') +
       (p && p.pr && p.pr.url ? '<a class="cd-pr" href="' + esc(p.pr.url) + '" target="_blank" rel="noopener">Pull request #' + esc(p.pr.number) + '</a><button type="button" class="cd-hbtn cd-autofix' + (p.autofix === true ? ' on' : '') + '" id="cdAutofix" title="Auto-fix: when one of its checks fails or you review it, Coder fixes it in this chat (up to 3 tries in a row). Off until you turn it on.">Auto-fix: ' + (p.autofix === true ? 'On' : 'Off') + '</button>' : '') +
-      // CREATE PR / CREATE DRAFT PR, like Claude Code's buttons (owner, 2026-11-06:
+      // CREATE PR / CREATE DRAFT PR, like the reference app's buttons (owner, 2026-11-06:
       // "Finish all this"): once the branch has work and no pull request yet.
       // Coder writes the title and description from the changes.
       (p && !p.readOnly && !(p.pr && p.pr.url) && Array.isArray(p.commits) && p.commits.length ? '<button type="button" class="cd-hbtn" id="cdMakePr"' + (S.running || S.sending ? ' disabled' : '') + '>Create PR</button><button type="button" class="cd-hbtn" id="cdMakeDraft"' + (S.running || S.sending ? ' disabled' : '') + '>Create draft PR</button>' : '') +
       (p ? '<button type="button" class="cd-hbtn" id="cdEnv"' + (S.showEnv ? ' aria-pressed="true"' : '') + '>Environment</button>' : '') +
       (p ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') +
-      // PUSH (owner, 2026-11-16, like Claude Code's cloud sessions): each message's work is committed on Coder's machine; this
+      // PUSH (owner, 2026-11-16, like the reference app's cloud sessions): each message's work is committed on Coder's machine; this
       // sends what GitHub does not have yet to the chat's branch.
       (p && !p.readOnly && Number(p.unpushed) > 0 ? '<button type="button" class="cd-hbtn" id="cdPush" title="Coder pushes after each turn that changes files, but this push did not go through, so the work is only on Coder\'s machine. Push sends it to the branch ' + esc(p.branch) + ' on GitHub."' + (S.running || S.sending || S.pushing ? ' disabled' : '') + '>' + (S.pushing ? 'Pushing…' : 'Push · ' + Number(p.unpushed) + ' unpushed') + '</button>' : '') +
       (p && RPANEL ? '<button type="button" class="cd-rp-tog" id="cdRpToggle" aria-label="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" title="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" aria-pressed="' + rpOpen() + '">' + META_ICON.panel + '</button>' : '') +
@@ -5318,7 +5318,7 @@
     sd.tools.innerHTML =
       '<button type="button" class="gf-nav" id="cdSideNew"' + (ready || sharedView ? '' : ' disabled') + '>' + SIDE_ICON.plus + 'New chat</button>' +
       '<button type="button" class="gf-nav" id="cdSideRepos"' + (ready ? '' : ' disabled') + '>' + ICON.gh.replace('width="16" height="16"', 'width="18" height="18"') + 'Repositories</button>' +
-      // THE SIDEBAR'S OTHER ITEMS (the owner, 2026-11-23, with a picture of the Claude app's sidebar: "under repo ... put plugins
+      // THE SIDEBAR'S OTHER ITEMS (the owner, 2026-11-23, with a picture of the reference app's sidebar: "under repo ... put plugins
       // with a drop down and it has connectors, skills, etc"): Plugins (folds open) and More (owner: no Search or Artifacts).
       (sharedView ? '' :
         // (PAGES AND SCHEDULE, right under Repositories: the owner, 2026-11-30.)
@@ -5335,7 +5335,7 @@
         '');
     if (sharedView) sd.tools.querySelectorAll('#cdSideRepos').forEach((b) => { b.disabled = false; });
     const cur = S.project && S.phase === 'chat' ? S.project.id : '';
-    // ARCHIVED CHATS (round 6, 2026-11-21; Claude Code on the web: an archived session leaves the list and can be shown and
+    // ARCHIVED CHATS (round 6, 2026-11-21; the reference app on the web: an archived session leaves the list and can be shown and
     // restored): the row's ⋯ menu archives; "Archived (N)" at the end of Recents shows them, each with Unarchive.
     const row = (x) =>
       '<div class="gf-item' + (x.id === cur ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' title="' + esc((x.title || 'New chat') + ' · ' + x.repo) + '">' +
@@ -5346,7 +5346,7 @@
         '<button type="button" class="gf-x" data-remove="' + esc(x.id) + '" aria-label="Remove this chat">×</button>' +
         (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-archive="' + esc(x.id) + '">Archive</button></div>' : '') +
       '</div>';
-    // EMPTY CHATS STAY OUT OF RECENTS (owner, 2026-11-29, Claude Code's way): a chat joins the list once its first message
+    // EMPTY CHATS STAY OUT OF RECENTS (owner, 2026-11-29, the reference app's way): a chat joins the list once its first message
     // is sent; this tab still holds it while it is open. (The server marks them `empty`; a sent one is no longer.)
     const live = S.projects.filter((x) => !x.archived && !x.empty), kept = S.projects.filter((x) => x.archived);
     sd.recents.innerHTML = (live.length ? live.map(row).join('') : '<p class="gf-none">' + (sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'connect' && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'Connect GitHub to start.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
@@ -5451,7 +5451,7 @@
     const base = p.base || 'main';
     const list = [...new Set([base, ...(S.compareBranches || [])])];
     const pick = S.compareAgainst || base;
-    // COMPARE AGAINST (like Claude Code's diff view): the base branch, or any other of the repo's.
+    // COMPARE AGAINST (like the reference app's diff view): the base branch, or any other of the repo's.
     const bar = '<div class="cd-compare"><label for="cdCompare">Compare against</label><select id="cdCompare">' +
       list.map((b) => '<option value="' + esc(b) + '"' + (b === pick ? ' selected' : '') + '>' + esc(b) + (b === base ? ' (base)' : '') + '</option>').join('') + '</select></div>';
     // (A line that says it is loading, not a bare strip: the frontend audit of 2026-11-24.)
@@ -5473,7 +5473,7 @@
     return String(f.patch || '').split('\n').map((l, i) => {
       const h = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(l);
       if (h) { n = Number(h[1]); return '<span class="cd-dl-hunk">' + esc(l) + '</span>'; }
-      // ("\ No newline at end of file" is not a line of code: it is not numbered, as in Claude Code.)
+      // ("\ No newline at end of file" is not a line of code: it is not numbered, as in the reference app.)
       if (l[0] === '\\') return '<span class="cd-dl cd-dl-nonl">' + esc(l) + '</span>';
       const line = l[0] === '-' ? 0 : n++;
       const cls = l[0] === '+' ? 'cd-dl-add' : l[0] === '-' ? 'cd-dl-del' : '';
@@ -5485,7 +5485,7 @@
   }
 
   function note(text) { S.events.push({ type: 'note', text, at: Date.now(), local: true }); draw(true); }
-  // THE CONVERSATION AS PLAIN TEXT, Claude Code's /export way: "> " before each of the owner's messages, "⏺ " before each of
+  // THE CONVERSATION AS PLAIN TEXT, the reference app's /export way: "> " before each of the owner's messages, "⏺ " before each of
   // Coder's answers and steps (the step as Tool(what)), and "  ⎿  " before a step's result, its next lines indented to match.
   function exportText(events, title) {
     const out = [];
@@ -5557,14 +5557,14 @@
     if (!S.attach || !S.attach.length) return '';
     return '<div class="cd-attach-list">' + S.attach.map((f, i) => '<span class="cd-file-chip' + (f.up ? ' is-up' : '') + '">' + ICON.doc + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + (f.up ? 'attaching…' : sizeWords(f.size)) + '</small>' + (f.up ? '' : '<button type="button" data-unattach="' + i + '" aria-label="Remove ' + esc(f.name) + '">×</button>') + '</span>').join('') + '</div>';
   }
-  // Why a picture could not be added, in Claude Code's words.
+  // Why a picture could not be added, in the reference app's words.
   function picFailText(p) {
     if (p && p.error === 'decode') return 'Unable to resize image — its pixels could not be decoded (the file may be damaged, or use an encoding Coder cannot read). Re-save it as a PNG or JPEG and try again.';
     return 'Unable to resize image. The image exceeds the size limit and compression failed. Please resize the image manually or use a smaller image.';
   }
   async function addPics(files) {
     S.pics = S.pics || [];
-    // (ANY FILE IN CODER'S CHAT TOO, as Claude Code's cloud sessions take them, its less common pictures "as regular files":
+    // (ANY FILE IN CODER'S CHAT TOO, as the reference app's cloud sessions take them, its less common pictures "as regular files":
     // audit M-d-14. Only PNG, JPEG, WebP and GIF are shown to Coder as pictures.)
     if (S.project) { const docs = [...files].filter((f) => !/^image\/(png|jpeg|webp|gif)$/.test(f.type)); if (docs.length) addFiles(docs); }
     for (const f of [...files].filter((f) => (GLOOPY ? /^image\//.test(f.type) : /^image\/(png|jpeg|webp|gif)$/.test(f.type)))) {
@@ -5575,7 +5575,7 @@
     draw();
   }
   // @ A FILE: the repo's file names, suggested as you type.
-  // THE @ LIST IS KEPT FOR THE CHAT AND REFRESHED IN THE BACKGROUND (Claude Code: "session-based caching with background
+  // THE @ LIST IS KEPT FOR THE CHAT AND REFRESHED IN THE BACKGROUND (the reference app: "session-based caching with background
   // refresh"; files made mid-session show up): a failed load is not kept, so the next @ asks again; the list is asked for again
   // when a job ends, or when it is older than a minute while @ is used, the old list staying on screen meanwhile. 2026-11-20.
   const FILES_FRESH_MS = 60000;
@@ -5601,7 +5601,7 @@
     if (S.mention.shell) return S.files ? shellPathMatches(S.files.list, S.mention.q) : [];
     return [...(S.files ? rankMentions(S.files.list, S.mention.q) : []), ...agentMentions(S.mention.q)];
   }
-  // HELPERS IN THE @ LIST (2026-12-01; Claude Code's sub-agents docs: "Type @ and pick the subagent from the typeahead, the same
+  // HELPERS IN THE @ LIST (2026-12-01; the reference app's sub-agents docs: "Type @ and pick the subagent from the typeahead, the same
   // way you @-mention files: @"code-reviewer (agent)""; "Named background subagents currently running in the session also
   // appear in the typeahead, showing their status next to the name"; "While you type this form [@agent-] the typeahead shows
   // file matches rather than agents"). The agent types from the machine's last "agents" event, then this chat's named helpers
@@ -5623,11 +5623,11 @@
     return out.filter((a) => a.agent.toLowerCase().includes(q)).slice(0, 5);
   }
   /**
-   * THE @ LIST'S ORDER (the owner, 2026-11-08: "Fix those 3"; Claude Code 2.1.280: "a file whose name contains the
+   * THE @ LIST'S ORDER (the owner, 2026-11-08: "Fix those 3"; the reference app 2.1.280: "a file whose name contains the
    * query now ranks above one that only matches across its folder names"): a file whose name starts with what was
    * typed, then one whose name has it, then one that matches only through its folders; shorter paths first.
    */
-  // FOLDERS TOO (round 6, 2026-11-21, the owner: "do how Claude Code does it"): Claude Code's @ suggestions offer folders,
+  // FOLDERS TOO (round 6, 2026-11-21, the owner: "do how the reference app does it"): the reference app's @ suggestions offer folders,
   // written with a trailing "/" ("@docs2/"); each file's folders are offered beside it, ranked by the folder's own name.
   function rankMentions(list, q) {
     q = String(q || '').toLowerCase();
@@ -5638,11 +5638,11 @@
   }
   // THE "/" LIST, LIKE CLAUDE CODE'S (the owner, 2026-11-15: "make sure the list comes up when i press it"): typing / at the
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
-  // (/btw, /init and /review: Claude Code's, round 6, 2026-11-21. /autocompact: Claude Code's, 2026-11-21, per chat here.
-  // /clear with its other names /reset and /new: Claude Code's, batch 6, MISS-61; the Worker empties what Coder reads.)
+  // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
+  // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
   const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)']];
-  // As Claude Code's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
-  // THE REPOSITORY'S SKILLS (Claude Code's "/skill-name"; the machine names them at each message): after Coder's own commands.
+  // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
+  // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
   function skillsSlash() {
     const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'skills' && Array.isArray(e.list));
     return ev ? ev.list.filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && !SLASH.some(([c]) => c === '/' + x.name)).slice(0, 80).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]) : [];
@@ -5673,10 +5673,10 @@
   }
   // /model and /effort: the new pick (or none) and the chat's line. Pure, so a test can run it.
   // /export: the conversation as plain text (exportText), saved as a .txt file under the name given, or one made from the date and
-  // the chat's title, as Claude Code's own default name is made from the date and the first prompt.
+  // the chat's title, as the reference app's own default name is made from the date and the first prompt.
   // CLAUDE CODE'S DRAFT CARD (SendFeedback, 2026-11-23: "press 1 to review, 2 twice to send as written, 0 to dismiss (it stays
   // queued)"; the review screen's Send transcript starts at yes). Keys 1, 2 and 0 work while the newest draft card waits; after
-  // a dismissal Coder asks whether to turn Claude-drafted feedback off, and stops asking after two No's (counted while the page is open).
+  // a dismissal Coder asks whether to turn assistant-drafted feedback off, and stops asking after two No's (counted while the page is open).
   function feedbackCardHTML(e, i) {
     const st = (S.fb && S.fb[e.draftId || i]) || {};
     const head = '<div class="cd-fbcard-h"><b>Feedback draft</b><span>' + (st.sent ? '✓ Sent' + (st.receipt ? ' · receipt ' + esc(st.receipt) : '') : st.dismissed ? 'Dismissed · still queued' : 'Not sent yet') + '</span><button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" title="Copy">' + META_ICON.copy + '</button></div>';
@@ -5686,7 +5686,7 @@
     const ask = st.askOff ? '<div class="cd-fbcard-ask">Turn off drafted feedback? <button type="button" class="cd-btn-2" data-fb-off="' + i + '">Turn off</button><button type="button" class="cd-btn-2" data-fb-keep="' + i + '">No</button></div>' : '';
     return '<div class="cd-fbcard" data-fb-card="' + i + '">' + head + title + body + keys + ask + '</div>';
   }
-  // (The keys act on the newest draft card still waiting, while the box is empty, as Claude Code's card above the prompt.)
+  // (The keys act on the newest draft card still waiting, while the box is empty, as the reference app's card above the prompt.)
   if (!GLOOPY && typeof document !== 'undefined' && typeof window !== 'undefined' && !window.__cdFbKeys) {
     window.__cdFbKeys = true;
     document.addEventListener('keydown', (ev) => {
@@ -5788,7 +5788,7 @@
     if (!cur.efforts.includes(arg)) return { text: 'Unknown effort: ' + m[2].trim() + '. Choose one of: ' + list + '.' };
     return { pick: { model: cur.id, effort: arg }, text: 'Set effort level to ' + arg };
   }
-  // WHAT FILLS THE CONVERSATION (Claude Code's /context: "Context Usage", a grid of 100 squares and its parts by name, then
+  // WHAT FILLS THE CONVERSATION (the reference app's /context: "Context Usage", a grid of 100 squares and its parts by name, then
   // the memory files and connector tools it loaded): the chat's breakdown from Coder's last answer (S.project.context).
   const CTX_FMT = (n) => (n < 1000 ? String(n) : n < 100000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : Math.round(n / 1000) + 'k');
   const CTX_PCT = (n, w) => { const p = (n / Math.max(1, w)) * 100; return (p >= 10 ? p.toFixed(0) : p.toFixed(1)).replace(/\.0$/, '') + '%'; };
@@ -5838,9 +5838,9 @@
     const segs = rows.filter((x) => x.n > 0).map((x) => '<i class="cd-ctxc-s cd-ctxc-g' + x.i + '" style="width:' + ((x.n / w) * 100).toFixed(3) + '%"></i>').join('');
     const bar = '<div class="cd-ctxc-bar" aria-hidden="true">' + segs + '<i class="cd-ctxc-free"></i>' + (c.buffer > 0 ? '<i class="cd-ctxc-buf" style="width:' + ((c.buffer / w) * 100).toFixed(3) + '%"></i>' : '') + '</div>';
     const row = (cls, label, n) => '<li><i class="cd-ctxc-sq ' + cls + '"></i><span>' + esc(label) + '</span><b>' + esc(CTX_FMT(n)) + '</b><em>' + pc(n) + '</em></li>';
-    // (Memory files opens to the files themselves, each by its path and size, as Claude Code's /context shows them: the owner,
+    // (Memory files opens to the files themselves, each by its path and size, as the reference app's /context shows them: the owner,
     // 2026-11-30.)
-    // (Every part with items opens to them, as Claude Code's /context does: System prompt to its sections, System tools to each
+    // (Every part with items opens to them, as the reference app's /context does: System prompt to its sections, System tools to each
     // built-in tool, MCP tools to each connector tool, Memory files to each file by path and size; and a "System tools
     // (deferred)" row for the tools tool search holds back, not counted in the window. The owner, 2026-11-30.)
     const kb = (b) => (b >= 1024 ? (b / 1024).toFixed(1).replace(/\.0$/, '') + 'K' : b + 'B');
@@ -5896,7 +5896,7 @@
     S.events.push({ type: 'note', text: contextText(c), ctxUsage: c, at: Date.now(), local: true });
     draw(true);
   }
-  // /goal: the condition is at most 4,000 characters, as Claude Code's.
+  // /goal: the condition is at most 4,000 characters, as the reference app's.
   const GOAL_MAX = 4000, GOAL_CLEAR = ['clear', 'stop', 'off', 'reset', 'none', 'cancel'];
   const goalAge = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm'; };
   function goalStatusText(p) {
@@ -5938,7 +5938,7 @@
     const sel = Math.min(S.slashSel || 0, list.length - 1);
     return '<div class="cd-mention cd-slash" role="listbox">' + list.map(([c, d], i) => '<button type="button" class="cd-mention-i' + (i === sel ? ' on' : '') + '" data-slash="' + esc(c) + '" role="option"><b>' + esc(c) + '</b><span>' + esc(d) + '</span></button>').join('') + '</div>';
   }
-  // "!" ALONE: a line saying what it does (the owner, 2026-11-15: "same for @ and !"), like Claude Code's bash-mode hint.
+  // "!" ALONE: a line saying what it does (the owner, 2026-11-15: "same for @ and !"), like the reference app's bash-mode hint.
   function bangHTML() {
     if (GLOOPY || !/^!\s*$/.test(S.draft || '')) return '';
     return '<div class="cd-mention cd-slash cd-bang" role="note"><div class="cd-mention-i"><b>! command</b><span>Runs a command on Coder’s machine yourself, without the AI. For example: ! npm test</span></div></div>';
@@ -5986,7 +5986,7 @@
     if (at < 0) return;
     const v = S.draft;
     const end = at + 1 + S.mention.q.length;
-    // (A helper goes in as Claude Code's picker writes it: @"name (agent)".)
+    // (A helper goes in as the reference app's picker writes it: @"name (agent)".)
     if (path && typeof path === 'object') path = '"' + path.agent + ' (agent)"';
     S.draft = v.slice(0, at) + '@' + path + ' ' + v.slice(end);
     S.mention = null; draw();
@@ -5994,7 +5994,7 @@
     void input;
   }
 
-  // THE ! BOX'S COMPLETION (Claude Code's shell mode: "history-based autocomplete: type a partial command and press Tab to
+  // THE ! BOX'S COMPLETION (the reference app's shell mode: "history-based autocomplete: type a partial command and press Tab to
   // complete from previous ! commands in the current project"; "live file path autocomplete": a word with a / in it, such
   // as ./src/ or ~/, lists the files and folders that fit, and Tab takes the one picked).
   // The earlier commands, newest first: those waiting, this chat's, then the owner's others in the chat's repository (kept on
@@ -6049,7 +6049,7 @@
     const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); }
   }
 
-  // ITS BACKGROUND COMMANDS STILL RUNNING (tool 4, part 2; like Claude Code's background tasks under the prompt, each with a
+  // ITS BACKGROUND COMMANDS STILL RUNNING (tool 4, part 2; like the reference app's background tasks under the prompt, each with a
   // Stop): they go on after Coder's answer, until they end, are stopped, or reach their time limit; Coder is told when one ends.
   const bgList = () => (Array.isArray(S.background) ? S.background : S.project && Array.isArray(S.project.background) ? S.project.background : []);
   const bgFinishedList = () => (Array.isArray(S.bgFinished) ? S.bgFinished : S.project && Array.isArray(S.project.finished) ? S.project.finished : []).filter((f) => f && f.ended);
@@ -6058,10 +6058,10 @@
   // any run (commands, monitors, helpers and workflows in one count); it opens the "Background tasks" panel (a centered box;
   // a sheet from the bottom on a phone), Running and Finished, each card with its kind and time, a round Stop while it runs,
   // and "View transcript" for a helper or workflow (its prompt and its tool calls). background-helpers-1130.
-  // (And the chat's workflow runs still going: Claude Code's task panel lists a running workflow, in the same one count. 2026-11-30.)
+  // (And the chat's workflow runs still going: the reference app's task panel lists a running workflow, in the same one count. 2026-11-30.)
   const wfRunning = () => [...wfLatest().view.values()].filter((v) => v && v.status === 'running');
   const wfRows = () => wfRunning().map((v) => ({ id: 'wf:' + String(v.runId || ''), wfRun: String(v.runId || ''), helper: 'workflow', desc: 'Workflow · ' + String(v.name || v.runId || ''), at: Number(v.at) || 0, agentsRunning: Array.isArray(v.agents) ? v.agents.filter((a) => a.status === 'running').length : 0, paused: v.paused === true, large: v.large === true }));
-  // THIS CHAT'S SCHEDULED TASKS, LOOP WAKE-UP AND GOAL IN THE PANEL (Claude Code's changelog: "Added this session's
+  // THIS CHAT'S SCHEDULED TASKS, LOOP WAKE-UP AND GOAL IN THE PANEL (the reference app's changelog: "Added this session's
   // scheduled tasks, /loop wakeups, the goal and this conversation's forks to /tasks; x stops one after asking", and "the
   // /tasks header and the footer's background count [are] one number covering ... scheduled tasks"). Coder has no forks of a
   // chat. The crons and wake-up come from GET /schedules?chat=<id>; Stop asks first. background-1201d.
@@ -6072,7 +6072,7 @@
       if (c.wake && c.wake.at) out.push({ id: 'wake', sched: 'wake', desc: String(c.wake.reason || 'Loop wake-up').slice(0, 120), when: 'wakes ' + new Date(Number(c.wake.at)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });
     }
     // (THE PAGES THIS CHAT WATCHES, 2026-12-02; artifacts.md: "Run /tasks to see the artifacts your session is watching" and
-    // "Stop the task in /tasks: Claude stops replying on that artifact until you ask it to resume replies there. Publishing
+    // "Stop the task in /tasks: the reference app stops replying on that artifact until you ask it to resume replies there. Publishing
     // the artifact again doesn't start replies again". Stop pauses that page's replies, kept by the server: src/coder-page-pause.mjs.)
     if (!(typeof GLOOPY !== 'undefined' && GLOOPY)) {
       const seen = new Set(), paused = (c && c.pausedPages) || {};
@@ -6118,7 +6118,7 @@
   const bgClock = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); const m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's'; };
   const bgType = (b) => (b.sched === 'watch' ? 'Watching page' : b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? 'Helper' : b.helper === 'workflow' ? 'Workflow' : b.monitor === true ? 'Monitor' : 'Shell');
   const bgIsHelper = (b) => b.helper === 'agent' || b.helper === 'workflow';
-  // STOP ALL (recheck 1201; Claude Code's Ctrl+X Ctrl+K: "Stop all running background subagents in this session"): the
+  // STOP ALL (recheck 1201; the reference app's Ctrl+X Ctrl+K: "Stop all running background subagents in this session"): the
   // running helpers and workflows only; shells and monitors are left running. The link shows from two of them.
   const bgStopAllOf = (running) => (Array.isArray(running) ? running : []).filter((b) => b && !b.ended && (b.wfRun || bgIsHelper(b)));
   // (Live test 2026-12-02: Stop all on two helpers took only one off the panel, as each stop's answer put the list back as
@@ -6174,7 +6174,7 @@
       (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div><button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
       (b.ended || b.paused ? '' : '<button type="button" class="cd-bgp-stop" ' + (b.wfRun && !b.bgId ? 'data-wf-stop="' + esc(b.wfRun) : 'data-bg-stop="' + esc(b.bgId || b.id)) + '" aria-label="Stop ' + esc(b.desc || b.id) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
   }
-  // EARLIER IN THIS SESSION (Claude Code's changelog: "an 'Earlier in this session' row to /tasks that lists finished
+  // EARLIER IN THIS SESSION (the reference app's changelog: "an 'Earlier in this session' row to /tasks that lists finished
   // subagents, so you can reopen one and message it even after it leaves the list or you restart"): the chat's finished
   // helpers its machine keeps (earlier-N), each with View transcript (its prompt) and Message, which starts a message to it
   // in the box; Coder's send_message resumes it. background-1201d.
@@ -6207,7 +6207,7 @@
   }
   function bgHTML() {
     // (Finished: failed or stopped helpers for 30 seconds, and the chat's finished shells and monitors, the newest 50 the
-    // machine keeps, as Claude Code's "Finished N" lists them. Live fixes 1130b.)
+    // machine keeps, as the reference app's "Finished N" lists them. Live fixes 1130b.)
     // (Live retest 1130c: a finished row wins over a stale running one with the same id, and the list saved with the chat
     // stands in until the machine is asked.)
     const fin = bgFinishedList();
@@ -6217,7 +6217,7 @@
     const list = bgOnce([...live, ...fin]);
     const running = list.filter((b) => !b.ended), done = list.filter((b) => b.ended);
     // (Nothing running but some finished since the owner's last message: the same blue link, "N finished tasks", opens the
-    // panel, as Claude Code keeps finished tasks viewable. It goes at the next message. Live retest 1130c.)
+    // panel, as the reference app keeps finished tasks viewable. It goes at the next message. Live retest 1130c.)
     const fresh0 = done.filter((b) => (Number(b.endedAt) || Date.now()) > (Number(S.bgSentAt) || 0)).length;
     let h = running.length ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>'
       : fresh0 ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + fresh0 + ' finished task' + (fresh0 === 1 ? '' : 's') + '</button></div>' : bgEarlierList().length ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + bgEarlierList().length + ' earlier helper' + (bgEarlierList().length === 1 ? '' : 's') + '</button></div>' : '';
@@ -6265,7 +6265,7 @@
   // (The panel opened: the chat's finished shells and monitors are asked for, for its Finished section. Live fixes 1130b.)
   async function bgFinishedNow() { const id = S.project && S.project.id; if (!id) return; const r = await call('/projects/' + encodeURIComponent(id) + '/background').catch(() => null); if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; if (Array.isArray(r.data.earlier)) { S.bgEarlier = r.data.earlier; S.bgEarlierFor = id; } if (Array.isArray(r.data.background)) S.background = r.data.background; if (r.data.project) S.project = r.data.project; if (!S.running) draw(); }
   function closeBgPanel() { stopBgTr(); clearInterval(S.bgClockT); S.bgClockT = 0; S.bgPanel = null; S.bgTr = null; draw(); }
-  // ONE'S OUTPUT, OPENED FROM ITS ROW (like Claude Code's tasks list, where a background task shows its output): its last
+  // ONE'S OUTPUT, OPENED FROM ITS ROW (like the reference app's tasks list, where a background task shows its output): its last
   // lines, newest at the bottom, looked at again every few seconds while open, and the path of its output file (Coder was
   // told it; ask Coder to read it for the rest).
   function bgOutHTML(job) {
@@ -6303,7 +6303,7 @@
   function stopBgWatch() { if (S.bgWatch) clearTimeout(S.bgWatch); S.bgWatch = 0; }
   // (Also while one ended and Coder is not told yet: the turn that tells it starts by itself, within a minute, and the
   // page follows it. Found while preparing the live test after deploy 75: with the list empty, the page stopped looking.)
-  // AN IDLE OPEN CHAT IS LOOKED AT TOO (Claude Code: an open cloud session shows messages sent from another device without a
+  // AN IDLE OPEN CHAT IS LOOKED AT TOO (the reference app: an open cloud session shows messages sent from another device without a
   // reload): while the tab is visible, a light look at the saved chat every 20 seconds, so a job started elsewhere (an @coder
   // job from GitHub, auto-fix, a message from a phone) shows without a click. (Not in Gloopy's tab.)
   const bgBusy = () => bgList().length || S.bgUntold > 0;
@@ -6351,30 +6351,30 @@
     draw(); startBgWatch();
   }
 
-  // ── THE PERMISSION MODE (the owner, 2026-11-09: "lets build the permission things", with the Claude app's mode menu) ──
-  // Claude Code's cloud sessions offer Auto, Accept edits and Plan, picked in a menu under the message box, "both when you
+  // ── THE PERMISSION MODE (the owner, 2026-11-09: "lets build the permission things", with the reference app's mode menu) ──
+  // the reference app's cloud sessions offer Auto, Accept edits and Plan, picked in a menu under the message box, "both when you
   // create the task and while the session runs"; its desktop app opens that menu with Cmd+Shift+M and picks with 1–9.
   const IS_MAC = /Mac|iPhone|iPad/.test(String(navigator.platform || navigator.userAgent || ''));
   const MODE_LIST = [
     { id: 'auto', name: 'Auto', info: 'Coder handles permission decisions', icon: 'auto' },
     { id: 'acceptEdits', name: 'Accept edits', info: 'Automatically accept all file edits', icon: 'edits' },
     { id: 'plan', name: 'Plan', info: 'Create a plan before making changes', icon: 'plan' },
-    // (Manual, Claude Code's "default" mode, 2026-11-24: every edit, command, page fetch and web search asks first.)
+    // (Manual, the reference app's "default" mode, 2026-11-24: every edit, command, page fetch and web search asks first.)
     { id: 'default', name: 'Manual', info: 'Ask before edits and commands', icon: 'manual' },
   ];
-  /** The modes offered: all three, or without Auto when Settings turn it off (Claude Code's disableAutoMode). */
+  /** The modes offered: all three, or without Auto when Settings turn it off (the reference app's disableAutoMode). */
   const modeList = () => MODE_LIST.filter((x) => !(S.autoOff && x.id === 'auto'));
   /** The chat's mode as it is now: a card's switch in the running job (Auto, an approved plan) counts until the job saves it. */
   function chatMode() {
     const m0 = chatMode0();
-    // (ONE SWITCH, PLAN ON OR OFF, the owner, 2026-11-28, a deliberate difference from Claude Code: a Coder chat in Auto,
+    // (ONE SWITCH, PLAN ON OR OFF, the owner, 2026-11-28, a deliberate difference from the reference app: a Coder chat in Auto,
     // Accept edits or Manual works with Plan off.)
     return GLOOPY ? m0 : m0 === 'plan' ? 'plan' : 'default';
   }
   function chatMode0() {
     const p = S.project || {};
     let m = MODE_LIST.some((x) => x.id === p.mode) ? p.mode : 'auto';
-    // (And Plan when Coder entered it, its enter_plan_mode: Claude Code's EnterPlanMode puts the session in Plan as the mode
+    // (And Plan when Coder entered it, its enter_plan_mode: the reference app's EnterPlanMode puts the session in Plan as the mode
     // menu would. 2026-11-14.)
     const sw = S.running ? S.events.filter((e) => e.type === 'mode' && (e.by === 'card' || e.by === 'plan' || e.by === 'autoOff' || e.by === 'enterPlan')).at(-1) : null;
     if (sw && MODE_LIST.some((x) => x.id === sw.mode) && Number(sw.at || 0) > Number(p.modeAt || 0)) m = sw.mode;
@@ -6418,15 +6418,15 @@
     draw();
   }
 
-  // ── A STEP WAITING ON THE OWNER (Claude Code's permission prompt: "Yes", "Yes, and don't ask again for …", "Yes, and
+  // ── A STEP WAITING ON THE OWNER (the reference app's permission prompt: "Yes", "Yes, and don't ask again for …", "Yes, and
   // switch to auto mode", "No"; and its plan approval: "Yes, and use auto mode", the other mode, "No, keep planning").
   // The step waits in Coder's job until the answer comes (this page sends it: /answer); a note can go with it.
   // (A folder's Read rule, saved for a cd out of the project, as the folder: "reading /tmp/data/".)
   const ruleShown = (r) => String(r).replace(/^Bash\(([\s\S]*)\)$/, '$1').replace(/^WebFetch\(domain:(.*)\)$/, '$1').replace(/^Read\(\/(\/[\s\S]*)\/\*\*\)$/, (m, d) => 'reading ' + d.replace(/\\(.)/g, '$1') + '/');
-  // (web_search's card since it became Coder's own tool, 2026-11-14: its title here; its text is the card's `what`, Claude Code's
+  // (web_search's card since it became Coder's own tool, 2026-11-14: its title here; its text is the card's `what`, the reference app's
   // "Coder wants to search the web for: …", shown as any other tool's.)
   const PERM_TITLE = { bash: 'Bash command', powershell: 'PowerShell command', monitor: 'WebSocket watch', write: 'Write file', edit: 'Edit file', read: 'Read file', grep: 'Search files', glob: 'Find files', lsp: 'Code lookup', web_fetch: 'Fetch', web_search: 'Web search', pull_request: 'GitHub · Create pull request', pr_comments: 'GitHub · Post review comments', auto_fix: 'GitHub · Auto-fix', push_branch: 'GitHub · Push branch', pr_update: 'GitHub · Update pull request', pr_read: 'GitHub · Read pull request', reply_review: 'GitHub · Reply to a review comment', review: 'GitHub · Review', undo_last_job: 'Undo', connector: 'Connector' };
-  // A CARD'S LINES, ALL OF THEM (audit I31; Claude Code's prompts scroll to show everything): the first 40, then "Show all N
+  // A CARD'S LINES, ALL OF THEM (audit I31; the reference app's prompts scroll to show everything): the first 40, then "Show all N
   // lines" opens the rest in the same scrolling box. `left` lines the machine could not send (past its cap) are said.
   const CARD_FIRST = 40;
   function cardShown(lines, key) { return S.cardAll && S.cardAll[key] ? lines : lines.slice(0, CARD_FIRST); }
@@ -6436,28 +6436,28 @@
       (left > 0 ? '<p class="cd-card-left">' + left + ' more line' + (left === 1 ? ' is' : 's are') + ' too long to show here, so this can only be allowed once.</p>' : '');
   }
   function permOptions(e) {
-    // (A plan too long to show withholds approval: only "No, keep planning", as Claude Code's prompt. The owner, 2026-11-14.)
+    // (A plan too long to show withholds approval: only "No, keep planning", as the reference app's prompt. The owner, 2026-11-14.)
     if (e.tool === 'plan' && e.withheld) return [['no', 'No, keep planning']];
-    // (The Accept edits choice in Claude Code's own words, "Yes, auto-accept edits": its program's label for that mode on the plan
-    // card, and its docs' when auto mode isn't available. Audit M-b-38, "Go Claude Code way", 2026-11-22.)
+    // (The Accept edits choice in the reference app's own words, "Yes, auto-accept edits": its program's label for that mode on the plan
+    // card, and its docs' when auto mode isn't available. Audit M-b-38, "Go the reference app way", 2026-11-22.)
     // (One switch, 2026-11-28: approving the plan turns Plan off; then the Tools page decides each tool.)
     if (e.tool === 'plan') return (typeof GLOOPY !== 'undefined' && GLOOPY) ? [['auto', 'Yes, and use auto mode'], ['acceptEdits', 'Yes, auto-accept edits'], ['no', 'No, keep planning']].filter(([c]) => !(S.autoOff && c === 'auto')) : [['acceptEdits', 'Yes, approve the plan'], ['no', 'No, keep planning']];
-    // (Coder's browser, a site the first time in a chat and a browser plan: Claude in Chrome's own choices. 2026-11-30.)
+    // (Coder's browser, a site the first time in a chat and a browser plan: the reference app in Chrome's own choices. 2026-11-30.)
     // ("Always allow" saves Browser(domain:site) to this repository's rules, shown on the Permission rules page. Round 2, 2026-11-30; the page named, live retest 1130c.)
     if (e.tool === 'browser_site') return [['yes', 'Allow once'], ['always', 'Allow for this chat'], ...(e.keep ? [['forever', 'Always allow']] : []), ['no', 'Deny']];
     if (e.tool === 'browser_risk') return [['yes', 'Allow once'], ['no', 'Deny']];
     if (e.tool === 'browser_plan') return [['always', 'Approve plan'], ['no', 'Deny']];
     if (e.tool === 'exit_worktree' && e.keepRemove) return [['no', 'Keep'], ['yes', 'Remove']];
     const o = [['yes', 'Yes']];
-    // (Not everything could be shown: only a one-time Yes, as Claude Code withholds "don't ask again" then.)
-    // (A command holding a secret-looking value: only a one-time Yes, as Claude Code, and never the secret in an option's
+    // (Not everything could be shown: only a one-time Yes, as the reference app withholds "don't ask again" then.)
+    // (A command holding a secret-looking value: only a one-time Yes, as the reference app, and never the secret in an option's
     // text. Round 6, 2026-11-21: the "don't ask again" line showed the whole token. Also when the machine hid part of it.)
     const partial = Number(e.more) > 0 || !!(e.change && (Number(e.change.more) > 0 || e.change.cut === true)) || e.secret === true || (Array.isArray(e.lines) && e.lines.some((l) => String(l).includes('[hidden]')));
     if (partial) { o.push(['no', e.tool === 'web_fetch' ? 'No, and tell Coder what to do differently' : 'No']); return o; }
-    // (A connector's skill, Skills over MCP: Claude Code's "Allow this version", until its server changes the skill's files.)
+    // (A connector's skill, Skills over MCP: the reference app's "Allow this version", until its server changes the skill's files.)
     if (Array.isArray(e.rules) && e.rules.length && e.alwaysLabel === 'Allow this version') o.push(['always', 'Allow this version']);
     else if (Array.isArray(e.rules) && e.rules.length) o.push(['always', 'Yes, and don\'t ask again for ' + e.rules.map((r) => '<code>' + esc(ruleShown(r)) + '</code>').join(' and ')]);
-    // (Claude Code's option on a card for its .claude folder: "Yes, and allow Claude to edit its own settings for this session".)
+    // (the reference app's option on a card for its .claude folder: "Yes, and allow the reference app to edit its own settings for this session".)
     if (e.claudeDir === true) o.push(['claudeDir', 'Yes, and allow Coder to edit its own settings for this session']);
     // (Gloopy keeps its own modes; Coder's chats have one Plan switch, 2026-11-28.)
     if (typeof GLOOPY !== 'undefined' && GLOOPY && e.toAuto && !S.autoOff) o.push(['auto', 'Yes, and switch to auto mode']);
@@ -6468,10 +6468,10 @@
   function permDone(e, ans) {
     const c = ans.choice;
     const note = ans.comment ? ': “' + esc(ans.comment) + '”' : '';
-    // (Closed by the owner's next message while Coder's job was paused on it, as Claude Code closes such a card: no longer
+    // (Closed by the owner's next message while Coder's job was paused on it, as the reference app closes such a card: no longer
     // answerable, and what it asked for did not run.)
     if (c === 'closed') return '<span class="cd-perm-no">Closed</span> · you sent a new message before answering';
-    // (Answered by one of your PermissionRequest hooks before you did: Claude Code runs them beside the card, and the first
+    // (Answered by one of your PermissionRequest hooks before you did: the reference app runs them beside the card, and the first
     // answer counts. Fix round 4, 2026-11-14.)
     if (ans.hook === true) return (c === 'yes' ? '<span class="cd-perm-ok">✓ ' + (e.tool === 'plan' ? 'Approved' : 'Allowed') + '</span>' : '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : '✕ ' + (e.tool === 'plan' ? 'Not approved' : 'Not allowed')) + '</span>') + ' · by your PermissionRequest hook';
     if (e.tool === 'plan') return c === 'auto' || c === 'acceptEdits' ? '<span class="cd-perm-ok">✓ Approved · ' + (c === 'auto' || !GLOOPY ? 'Auto' : 'Accept edits') + '</span>' + note : c === 'no' ? '<span class="cd-perm-no">Kept planning</span>' + note : '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
@@ -6481,19 +6481,19 @@
     if (c === 'claudeDir') return '<span class="cd-perm-ok">✓ Allowed</span> · Coder may edit its own settings for this session';
     if (c === 'auto') return '<span class="cd-perm-ok">✓ Allowed</span> · switched to Auto';
     if (c === 'no') return '<span class="cd-perm-no">✕ Not allowed</span>' + note;
-    // (A card from before batch 7 of "Go Claude Code way", 2026-11-22, when Auto asked about a dangerous removal for 2 minutes:
-    // Auto now refuses one at once, as Claude Code does away from a terminal. Old chats keep their line.)
+    // (A card from before batch 7 of "Go the reference app way", 2026-11-22, when Auto asked about a dangerous removal for 2 minutes:
+    // Auto now refuses one at once, as the reference app does away from a terminal. Old chats keep their line.)
     if (c === 'none' && Number(e.blockAt) > 0) return '<span class="cd-perm-no">✕ Blocked</span> · no answer within 2 minutes';
     return '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
   }
-  // A KEY FOR ONE HOST (owner, 2026-11-06, like Claude Code's card): typed here, sealed on the server, added by the proxy;
+  // A KEY FOR ONE HOST (owner, 2026-11-06, like the reference app's card): typed here, sealed on the server, added by the proxy;
   // Coder never sees it. In Gloopy's chat (2026-11-09): a key kept for Gloopy alone (its own store, not one of Coder's
   // environments). CLAUDE CODE'S request_credential FORM (the owner, 2026-11-14: "Do all the talk to you tools execpt for the
   // notify one"; its inputs: display_name "Optional short label to prefill in the form ... The user can change it", header_name
   // "Prefills the form; the user can change it", prefix "one of Bearer, Token, Key, ApiKey, Api-Key, Bot, SSWS, Splunk or
   // GenieKey", suggested_type "Optional hint for the form's default ... "basic" for username and password"; its form's own
   // field is "Token"): the name, the secret type (Token, or Username and password), the header and the word before the key can
-  // be changed here. Coder's card waits in its own turn (`pid`), as Claude Code's form does: Save or Decline answers it there,
+  // be changed here. Coder's card waits in its own turn (`pid`), as the reference app's form does: Save or Decline answers it there,
   // and Coder goes on; Gloopy's card (no `pid`) is answered with a message, as before.
   const KEY_WORDS = ['', 'Bearer', 'Token', 'Key', 'ApiKey', 'Api-Key', 'Bot', 'SSWS', 'Splunk', 'GenieKey'];
   // (Its fields' ids, one set for each of the page's two views.)
@@ -6561,7 +6561,7 @@
     if (e.tool === 'web_fetch') { let host = ''; try { host = new URL(String(e.url)).host; } catch (er) { host = String(e.url || ''); } return { icon: PL_ICON.globe, verb: 'Fetch', obj: host, detail: [e.url, why].filter(Boolean) }; }
     if (e.tool === 'web_search') return { icon: PL_ICON.search, verb: 'Search the web for', obj: after(e.what), detail: [why].filter(Boolean) };
     if (e.tool === 'monitor') return { icon: PL_ICON.globe, verb: 'Watch', obj: e.url || '', mono: true, detail: [e.desc, why].filter(Boolean) };
-    // (Claude Code's exit prompt, "keep or remove the worktree": what removing would lose, by name. 2026-11-30.)
+    // (the reference app's exit prompt, "keep or remove the worktree": what removing would lose, by name. 2026-11-30.)
     if (e.tool === 'exit_worktree' && e.keepRemove) return { icon: PL_ICON.tool, verb: 'Keep or remove the worktree', obj: e.path || '', mono: true, detail: [e.branch ? 'Branch ' + e.branch : '', why].filter(Boolean), list: wtLostHTML(e) };
     if (e.tool === 'browser_site') return { icon: PL_ICON.globe, verb: 'Coder wants to use', obj: e.site || '', detail: [e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', 'In Coder’s own browser'].filter(Boolean) };
     if (e.tool === 'browser_risk') return { icon: PL_ICON.globe, verb: 'High-risk step in Coder\u2019s browser:', obj: e.what || '', detail: ['Asks even on an allowed site'] };
@@ -6583,7 +6583,7 @@
     return (files.length ? '<div class="cd-wt-lost"><b>Uncommitted files</b><ul>' + files.map((f) => '<li><code>' + esc(f) + '</code></li>').join('') + more(e.moreFiles) + '</ul></div>' : '') +
       (commits.length ? '<div class="cd-wt-lost"><b>Commits not on another branch</b><ul>' + commits.map((f) => '<li><code>' + esc(f) + '</code></li>').join('') + more(e.moreCommits) + '</ul></div>' : '');
   }
-  // The pills' short words; the whole of Claude Code's option is each one's title.
+  // The pills' short words; the whole of the reference app's option is each one's title.
   const BROWSER_CARDS = ['browser_site', 'browser_plan', 'browser_risk', 'exit_worktree'];
   const PL_WORDS = { yes: 'Allow', claudeDir: 'Allow settings edits', auto: 'Switch to Auto', acceptEdits: 'Allow all edits', no: 'Deny' };
   // The answer, in one quiet line.
@@ -6656,7 +6656,7 @@
     // (A heading line with text right under it is a heading too: a plan is often written "## Context" then its lines.)
     // CLAUDE CODE'S PLAN CARD (coder-plan.mjs; the owner, 2026-11-14: "Do all the talk to you tools execpt for the notify
     // one"): one too long to show says approval is withheld; one with no plan says Coder wants to exit plan mode (its
-    // "simplified yes/no dialog"); the plan can be edited before it is approved ("edit it directly before Claude proceeds"),
+    // "simplified yes/no dialog"); the plan can be edited before it is approved ("edit it directly before the reference app proceeds"),
     // and once approved the card shows the plan as approved.
     const planEditing = plan && live && !sent && S.planEdits && typeof S.planEdits[e.pid] === 'string';
     const planText = !plan ? '' : ans && typeof ans.plan === 'string' ? ans.plan : (sent === 'auto' || sent === 'acceptEdits') && S.planEdits && typeof S.planEdits[e.pid] === 'string' ? S.planEdits[e.pid] : String(e.plan || '');
@@ -6668,7 +6668,7 @@
       const lines = Array.isArray(e.lines) ? e.lines.filter((l) => typeof l === 'string') : [];
       const key = 'p:' + e.pid;
       body = (e.desc ? '<p class="cd-perm-desc">' + esc(e.desc) + '</p>' : '') + '<pre class="cd-perm-pre">' + esc(cardShown(lines, key).join('\n')) + '</pre>' + cardMore(lines, key, Number(e.more) > 0 ? Number(e.more) : 0) +
-        // (Its own hosts, Claude Code's allowed_domains: approving covers them too.)
+        // (Its own hosts, the reference app's allowed_domains: approving covers them too.)
         (Array.isArray(e.hosts) && e.hosts.length ? '<p class="cd-perm-desc cd-perm-hosts" style="max-height:9em;overflow:auto">Also opens, for this command only: ' + e.hosts.map((h) => '<code>' + esc(h) + '</code>').join(', ') + '</p>' : '');
     } else if (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') {
       // What the write or edit would do, as under each write's and edit's step.
@@ -6678,7 +6678,7 @@
       const key = 'p:' + e.pid, lines = cardShown(all, key);
       body = '<p class="cd-perm-desc">' + esc(e.path || '') + '</p><pre class="cd-perm-pre">' + (!lines.length ? (upd ? '(nothing)' : '(an empty file)') : upd ? lines.map((l) => '<span class="cd-wl' + (l[0] === '+' ? ' cd-dl-add' : l[0] === '-' ? ' cd-dl-del' : '') + '">' + esc(l) + '</span>').join('') : lines.map((l, k) => '<span class="cd-ne-n">' + (k + 1) + '</span>' + esc(l.slice(1))).join('\n')) + '</pre>' + cardMore(all, key, more);
     } else if (e.tool === 'web_fetch') body = '<pre class="cd-perm-pre">' + esc(e.url || '') + '</pre>';
-    // A WebSocket a monitor would open (Claude Code's Monitor `ws`): what it watches, and its address.
+    // A WebSocket a monitor would open (the reference app's Monitor `ws`): what it watches, and its address.
     else if (e.tool === 'monitor') body = (e.desc ? '<p class="cd-perm-desc">' + esc(e.desc) + '</p>' : '') + '<pre class="cd-perm-pre">' + esc(e.url || '') + '</pre>';
     // A file a rule of the owner's asks about (Read(…) on a read or a search): its path.
     else if (/^(read|grep|glob|lsp)$/.test(e.tool || '')) body = '<pre class="cd-perm-pre">' + esc(e.path || '') + '</pre>';
@@ -6688,7 +6688,7 @@
     if (!plan && !GLOOPY) return permLineHTML(e, ans, live, sent, body);
     const opts = permOptions(e);
     const note = (S.permNotes && S.permNotes[e.pid]) || '';
-    // (A DISPLAY NAME at the heading's end, round 6, the owner: "do what claude code does": Claude Code sends its cloud page
+    // (A DISPLAY NAME at the heading's end, round 6, the owner: "do what the reference app does": the reference app sends its cloud page
     // each permission request's `display_name`, for a connector tool made from the tool's own name; how its page draws it is
     // in neither its docs nor its program, so a small label here, as on a connector question's card.)
     // (Plan card design A, the owner, 2026-11-29: "Approve plan" and "Keep planning" on Coder's two buttons; Gloopy's three keep their words.)
@@ -6701,16 +6701,16 @@
       (live
         ? '<p class="cd-perm-q">' + (plan ? 'Would you like to proceed?' : 'Do you want to proceed?') + '</p>' +
           '<div class="cd-perm-opts">' + opts.map(([c, label], k) => '<button type="button" class="cd-perm-opt' + (c === 'no' ? ' is-no' : '') + (sent === c ? ' is-sent' : '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '"' + (planShort[c] ? ' aria-label="' + esc(label) + '"' : '') + (sent ? ' disabled' : '') + '><kbd>' + (k + 1) + '</kbd><span>' + (planShort[c] || label) + '</span></button>').join('') + '</div>' +
-          // (No note on a page fetch's card, as Claude Code's: "WebFetch and browser prompts don't offer the field"; 2026-11-14.)
+          // (No note on a page fetch's card, as the reference app's: "WebFetch and browser prompts don't offer the field"; 2026-11-14.)
           (e.tool === 'web_fetch' ? '' : '<input type="text" class="cd-perm-note" data-perm-note="' + esc(e.pid) + '" value="' + esc(note) + '" maxlength="2000" autocomplete="off" placeholder="' + (plan ? 'Tell Coder what to change' : 'Add a note for Coder (optional)') + '"' + (sent ? ' disabled' : '') + '>') +
           (S.permErr && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '')
         : ans ? '<div class="cd-perm-done">' + permDone(e, ans) + '</div>' : '') +
     '</div>' + (live ? '<div class="cd-ask-wait">' + (plan ? 'Waiting for your approval of the plan' : 'Waiting for your approval') + '</div>' : '');
   }
   // A CONNECTOR'S QUESTION FOR YOU (MCP elicitation, container/coder-elicit.mjs; X1 of the recheck of 2026-11-14, the owner:
-  // "yes pls all of that"): Claude Code's cloud card, "Form mode: fill in the fields, then click Submit", "URL mode: click Open
+  // "yes pls all of that"): the reference app's cloud card, "Form mode: fill in the fields, then click Submit", "URL mode: click Open
   // link, finish the flow it opens, then click I'm done, continue", "To refuse the request, click Decline". Its header names
-  // the connector that asks (Claude Code's own words: "MCP server “…” requests your input", "… wants to open a URL"), unless
+  // the connector that asks (the reference app's own words: "MCP server “…” requests your input", "… wants to open a URL"), unless
   // the question gives its own title (its server's _meta["anthropic/permissionDisplay"]: then that, its description under). The
   // fields are the server's: nothing is filled in for you but a default the server gave, and the browser fills nothing in
   // either. While Coder's step waits, the card keeps its own fields through the page's redraws (as the key card does), so
@@ -6747,7 +6747,7 @@
     }
     return '<div class="cd-el-f" data-el-field="' + esc(name) + '">' + label + desc + ctl + '<p class="cd-el-err" hidden></p></div>';
   }
-  // (An address that opens from the card: http or https only; any other is shown, with Claude Code's words, and only Decline.)
+  // (An address that opens from the card: http or https only; any other is shown, with the reference app's words, and only Decline.)
   const elLink = (u) => { try { const x = new URL(String(u)); return x.protocol === 'https:' || x.protocol === 'http:' ? x : null; } catch (er) { return null; } };
   const elDone = (e, ans) => {
     const c = ans.choice;
@@ -6763,7 +6763,7 @@
   function sgLoad(force, q) {
     const id = S.project && S.project.id;
     q = String(q || '');
-    // (Each card's query has its own suggestions: Claude Code suggests the connectors that match it. Live 2026-11-27.)
+    // (Each card's query has its own suggestions: the reference app suggests the connectors that match it. Live 2026-11-27.)
     if (id && q && !(S.sgConn && S.sgConn.id === id && S.sgConn.q && (q in S.sgConn.q))) {
       if (!S.sgConn || S.sgConn.id !== id) S.sgConn = { id, list: null, note: '' };
       S.sgConn.q = S.sgConn.q || {}; S.sgConn.q[q] = null;
@@ -6843,7 +6843,7 @@
     // (Live while its step waits: the job runs, the card is unanswered and the job that showed it has not ended.)
     const live = !!e.pid && S.running && !ans && !S.events.slice(i + 1).some((x) => x.type === 'done' || x.type === 'stopped');
     const url = e.mode === 'url', who = String(e.connector || 'the connector');
-    // (The question's own title when its server gives one, and its description under it: Claude Code passes its cloud page
+    // (The question's own title when its server gives one, and its description under it: the reference app passes its cloud page
     // the title and description of the request's _meta["anthropic/permissionDisplay"]. Round 5.)
     const own = typeof e.title === 'string' && e.title.trim() ? e.title : '';
     const head = own ? esc(own) : 'MCP server “' + esc(who) + '” ' + (url ? 'wants to open a URL' : 'requests your input');
@@ -6854,7 +6854,7 @@
     let body = '<p class="cd-el-msg">' + esc(String(e.message || '')) + '</p>';
     const link = url ? elLink(e.url) : null;
     if (url) {
-      // (The address with its host in bold, as Claude Code shows it.)
+      // (The address with its host in bold, as the reference app shows it.)
       const raw = String(e.url || ''), host = link ? link.hostname : '', at = host ? raw.indexOf(host) : -1;
       body += '<div class="cd-el-url">' + (at >= 0 ? esc(raw.slice(0, at)) + '<b>' + esc(host) + '</b>' + esc(raw.slice(at + host.length)) : esc(raw)) + '</div>' +
         (link ? '' : '<p class="cd-el-warn">This isn’t a valid http or https link, so it won’t open from here.</p>');
@@ -6868,7 +6868,7 @@
       (live ? '<p class="cd-secret-err cd-el-said" hidden></p>' + btns : ans ? '<div class="cd-perm-done">' + elDone(e, ans) + '</div>' : '') +
     '</div>' + (live ? '<div class="cd-ask-wait">Needs your input</div>' : '');
   }
-  // (A field's message under it: Claude Code's words for what is wrong, or none.)
+  // (A field's message under it: the reference app's words for what is wrong, or none.)
   function elFieldSay(f, t) { const p = f.querySelector('.cd-el-err'); if (p) { p.textContent = t; p.hidden = !t; } f.classList.toggle('is-bad', !!t); }
   const elCount = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   /**
@@ -6928,8 +6928,8 @@
   }
   async function answerPerm(pid, choice) {
     if (!S.project || (S.permSent && S.permSent[pid])) return;
-    // (A note goes with Yes and No only, as in Claude Code: "don't ask again" and "switch to auto mode" take none. On a plan's
-    // card the words go with every Yes, "Yes, and use auto mode" too, as Claude Code 2.1.325 sends them: "shift+tab to approve
+    // (A note goes with Yes and No only, as in the reference app: "don't ask again" and "switch to auto mode" take none. On a plan's
+    // card the words go with every Yes, "Yes, and use auto mode" too, as the reference app 2.1.325 sends them: "shift+tab to approve
     // with this feedback". 2026-11-14.)
     const card = S.events.find((x) => x.type === 'permission' && x.pid === pid) || lateCardOf(pid);
     const isPlan = !!(card && card.tool === 'plan');
@@ -6947,7 +6947,7 @@
     if (followTakenUp(r)) return;
     draw();
   }
-  // A QUESTION CARD CODER WAITS ON (Claude Code's AskUserQuestion; the owner, 2026-11-14: "Do all the talk to you tools
+  // A QUESTION CARD CODER WAITS ON (the reference app's AskUserQuestion; the owner, 2026-11-14: "Do all the talk to you tools
   // execpt for the notify one"): Submit sends the owner's picks (nothing when nothing is chosen), Skip sends none; the step
   // that waits takes them (/answer), as a permission card's answer.
   async function askAnswer(pid, choice, afk = 0) {
@@ -7023,7 +7023,7 @@
     };
     paint();
   }
-  // THE OWNER'S RULES FOR THIS REPOSITORY (Claude Code's /permissions: its allow, ask and deny rules, added and removed there).
+  // THE OWNER'S RULES FOR THIS REPOSITORY (the reference app's /permissions: its allow, ask and deny rules, added and removed there).
   /** /add-dir <path>: the folder added to this repository's working folders (as the permission rules' Working folders). */
   async function addDirCmd(arg) {
     const dir = String(arg || '').trim().replace(/^(["'])(.*)\1$/, '$2');
@@ -7037,7 +7037,7 @@
     S.modeMenu = false; draw();
     if (!S.project) return note('Open a chat first: permission rules are kept for each repository.');
     const repo = S.project.repo;
-    // (`notices`: Claude Code's short warning row for a rule it keeps but warns about, "⚠ … allows any option at its * · use
+    // (`notices`: the reference app's short warning row for a rule it keeps but warns about, "⚠ … allows any option at its * · use
     // an exact value"; `warn`: its full warning, shown when such a rule is added. Bash docs pass 5.)
     let rules = { allow: [], ask: [], deny: [], dirs: [] }, err = '', notices = {}, warn = '';
     const r = await call('/permissions?repo=' + encodeURIComponent(repo));
@@ -7049,7 +7049,7 @@
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
     wrap.onclick = (e) => { if (e.target === wrap) close(); };
-    // (And its working folders, Claude Code's additionalDirectories: Coder works there as in the project.)
+    // (And its working folders, the reference app's additionalDirectories: Coder works there as in the project.)
     const KINDS = [['allow', 'Allow', 'runs without asking'], ['ask', 'Ask', 'always asks first, even in Auto'], ['deny', 'Deny', 'never runs'], ['dirs', 'Working folders', 'Coder works there as in the project: a full path, or ~/ for Coder’s home']];
     const change = async (body) => {
       const x = await call('/permissions', { method: 'POST', body: JSON.stringify({ repo, ...body }) });
@@ -7065,7 +7065,7 @@
         '<form class="cd-rules-add"><select aria-label="Kind">' + KINDS.map(([k, n]) => '<option value="' + k + '">' + n + '</option>').join('') + '</select><input type="text" placeholder="Bash(npm test *)" aria-label="Rule" maxlength="300" autocomplete="off" spellcheck="false"><button type="submit">Add</button></form>' +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
         (warn ? '<p class="cd-rules-warn">⚠ ' + esc(warn) + '</p>' : '') +
-        // TRUSTING THE REPOSITORY'S OWN SETTINGS (Claude Code's workspace trust): its allow rules and working folders.
+        // TRUSTING THE REPOSITORY'S OWN SETTINGS (the reference app's workspace trust): its allow rules and working folders.
         '<label class="cd-rules-trust"><input type="checkbox" data-rules-trust' + (rules.trust ? ' checked' : '') + '><span><b>Trust this repository’s settings</b>Use the allow rules and working folders in its own <code>.claude/settings.json</code>, once you trust it. Its deny and ask rules always apply.</span></label>' +
         '';
       
@@ -7081,7 +7081,7 @@
   }
 
   /**
-   * PROMPT SUGGESTIONS (Claude Code's: "After Claude responds, Claude Code can suggest your next prompt"; "Press Tab or Right
+   * PROMPT SUGGESTIONS (the reference app's: "After the reference app responds, the reference app can suggest your next prompt"; "Press Tab or Right
    * arrow to place the suggestion in the prompt input"; "Start typing to dismiss it"): the `suggest` of Coder's last answer,
    * grey in the empty message box. None while Coder works, while a card waits, in Gloopy's tab, or when turned off.
    */
@@ -7136,7 +7136,7 @@
     b.click();
   }
   /**
-   * ESC STOPS THE JOB THAT IS RUNNING NOW, AND ONLY IT (Claude Code: Esc interrupts Claude while it works; the bug of
+   * ESC STOPS THE JOB THAT IS RUNNING NOW, AND ONLY IT (the reference app: Esc interrupts the reference app while it works; the bug of
    * 2026-11-27: an Escape pressed after a settings or environment window had closed saved a stop, and the next message ended
    * at once with "Stopped."). The key acts only on a job running at the moment it is pressed: it never waits for one, never
    * queues a stop for a later job, and does nothing with no job running. Nor while a window, a menu or a card is open (each
@@ -7164,10 +7164,10 @@
     stop();
     return true;
   }
-  // ── VOICE DICTATION (owner-approved, 2026-12-01): Claude Code's /voice (Claude Code's voice-dictation page) in both tabs.
-  // The mic button in the box (as Claude Code's VS Code extension's) and, once /voice is on, Space: held (hold mode) or tapped
+  // ── VOICE DICTATION (owner-approved, 2026-12-01): the reference app's /voice (the reference app's voice-dictation page) in both tabs.
+  // The mic button in the box (as the reference app's VS Code extension's) and, once /voice is on, Space: held (hold mode) or tapped
   // with the box empty (tap mode). The recording goes to /api/coder/transcribe (Workers AI Whisper) when it stops, and its text
-  // is put in at the cursor, not sent (tap mode, and hold mode with autoSubmit, send three words or more, as Claude Code).
+  // is put in at the cursor, not sent (tap mode, and hold mode with autoSubmit, send three words or more, as the reference app).
   // Esc or Ctrl+C cancels and puts the box back. Helpers: public/coder-voice.js. ──
   const VOICE = window.CoderVoice || null;
   // (One state for the tab: idle, warm (Space held, "keep holding…"), rec, busy (transcribing); the line under the box.)
@@ -7257,7 +7257,7 @@
     voicePaint();
     return true;
   }
-  /** Sending stops a recording (Claude Code: "recording also stops when you send … the prompt"). */
+  /** Sending stops a recording (the reference app: "recording also stops when you send … the prompt"). */
   function voiceOnSend() { if (S.voice.phase === 'rec' || S.voice.phase === 'warm') { clearTimeout(voiceTimer); if (voiceRec) voiceRec.cancel(); voiceRec = null; } if (S.voice.phase !== 'busy') S.voice = { phase: 'idle', via: '', line: '', err: '', kept: null }; }
   /** Space in the box: hold mode's push-to-talk and tap mode's tap. True when the key was dictation's. */
   function voiceKey(e, input) {
@@ -7300,7 +7300,7 @@
     if (S.voice.phase === 'rec' && S.voice.via === 'tap') { S.voice.before = String(S.draft || ''); S.voice.at = [S.voice.before.length, S.voice.before.length]; voiceStop({ why: 'dictation stopped: the prompt changed' }); return; }
     if (S.voice.err || (S.voice.line && S.voice.phase === 'idle')) { S.voice.err = ''; S.voice.line = ''; S.voice.kept = S.voice.kept && S.voice.kept.value === String(S.draft || '') ? S.voice.kept : null; }
   }
-  /** /voice [hold|tap|off], Claude Code's: on with a microphone check, or off. Nothing goes to the AI. */
+  /** /voice [hold|tap|off], the reference app's: on with a microphone check, or off. Nothing goes to the AI. */
   async function voiceCmd(arg) {
     if (!VOICE) return note('Voice mode isn’t available in this browser.');
     const r = VOICE.command(arg, voiceSet());
@@ -7312,7 +7312,7 @@
     if (!window['__gfVoiceSess']) window['__gfVoiceSess'] = VOICE.countSession();
     note(VOICE.onText(st));
   }
-  // THE SETTINGS' VOICE ROWS (Coder's Settings, and Gloopy's Computer page): Claude Code's `voice` settings and its `language`.
+  // THE SETTINGS' VOICE ROWS (Coder's Settings, and Gloopy's Computer page): the reference app's `voice` settings and its `language`.
   function voiceSetHTML() {
     if (!VOICE) return '';
     const st = voiceSet();
@@ -7345,7 +7345,7 @@
       '<form class="cd-compose' + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdForm">' +
         '<textarea id="cdIn" rows="1"' + (suggestNow() ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.clip + '</button>' +
-        // (THE 📎 MENU, as the Claude app's "+": Attach a file, and this chat's Connectors, which left the bar under the box.
+        // (THE 📎 MENU, as the reference app's "+": Attach a file, and this chat's Connectors, which left the bar under the box.
         // The owner, 2026-11-29. Gloopy, and a box with no chat yet, keep the plain file picker.)
         (S.attachMenu && S.project && !GLOOPY ? '<div class="cd-attach-menu" id="cdAttachMenu" role="menu"><button type="button" role="menuitem" id="cdAttachFile">' + ICON.clip + 'Attach a file</button>' +
           '<button type="button" role="menuitem" id="cdAttachConn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>Connectors</button></div>' : '') +
@@ -7355,13 +7355,13 @@
         (waitsOnYou()
           ? '<button type="submit" class="cd-send" aria-label="Reply" title="Your message is the answer to Coder\'s question"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button>'
           : (S.running && !S.ending) || (!GLOOPY && S.project && S.project.parked) || (!GLOOPY && S.sending && S.project && S.sendingFor === S.project.id)
-          ? // (ONE BUTTON, as Claude Code's: Stop while the box is empty, Send ↑ once there is text, which queues it. The form's
+          ? // (ONE BUTTON, as the reference app's: Stop while the box is empty, Send ↑ once there is text, which queues it. The form's
           // has-text class picks which shows, as you type.)
           '<button type="submit" class="cd-send cd-queue-send" aria-label="Send" title="Queue it: it goes to ' + (GLOOPY ? 'Gloopy' : 'Coder') + ' as soon as the current step finishes"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
           : '<button type="submit" class="cd-send" aria-label="Send"' + (S.sending || S.queueSending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>') +
       '</form>' + voiceLine() +
       (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
-      // SHELL MODE (tool 4, part 3, like Claude Code's "! npm test"): the box says so while the message starts with "!".
+      // SHELL MODE (tool 4, part 3, like the reference app's "! npm test"): the box says so while the message starts with "!".
       '<div class="cd-shellhint" role="note">Shell mode: runs this command on Coder\'s machine, then Coder answers what it printed · Tab completes</div>' +
       pagePillHTML() +
       '<div class="cd-picks">' +
@@ -7387,9 +7387,9 @@
           : '') +
         '<label class="cd-pick" title="Model"><select id="cdModel" aria-label="Model">' + MODELS.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === m.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' +
         '<label class="cd-pick" title="Effort"><select id="cdEffort" aria-label="Effort">' + m.efforts.map((e) => '<option value="' + e + '"' + (e === S.pick.effort ? ' selected' : '') + '>' + (EFFORT_NAME[e] || e) + '</option>').join('') + '</select></label>' +
-        // THE PERMISSION MODE (the Claude app's: the mode's chip beside the model and effort, its menu above it).
+        // THE PERMISSION MODE (the reference app's: the mode's chip beside the model and effort, its menu above it).
         (S.project && !GLOOPY ? modeHTML() : '') +
-        // THIS CHAT'S CONNECTORS (Claude: "+", then "Connectors", for each conversation).
+        // THIS CHAT'S CONNECTORS (the reference app: "+", then "Connectors", for each conversation).
         // THE CONTEXT WINDOW CHIP, last in the row (design 3).
         (S.project && !GLOOPY ? ctxChipHTML() : '') +
       '</div>' +
@@ -7418,7 +7418,7 @@
   }
   // THE REPOSITORY LIST: New chat's picker in the main area ('new'), and the Repositories page ('repos', a page like Tools:
   // the owner, 2026-11-29, it showed the old "Your repositories" screen with no Back to chat).
-  // CLOUD | LOCAL (2026-11-30, the owner's Option A, like the desktop app's environment picker in Claude Code: "Local runs
+  // CLOUD | LOCAL (2026-11-30, the owner's Option A, like the desktop app's environment picker in the reference app: "Local runs
   // on your machine with direct access to your files"): a pill switch above the picker, on a NEW chat only. Local lists
   // folders on this computer instead of repositories. Outside the desktop app, Local is shown but can't be picked.
   // Phase 1: a Local chat can't be started yet (Start says so); phase 2 runs Coder's loop in the folder.
@@ -7442,7 +7442,7 @@
       (L.pick ? '<button type="button" class="cd-btn" id="cdLocalStart"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + (S.localStarting ? 'Starting…' : 'Start') + '</button>' : '') +
       (L.error ? '<p class="cd-errline">' + esc(L.error) + '</p>' : '');
   }
-  // TRUST THIS FOLDER? (like Claude Code's workspace trust dialog, "Trust this folder in Claude Code?" in VS Code): the
+  // TRUST THIS FOLDER? (like the reference app's workspace trust dialog, "Trust this folder in the reference app?" in VS Code): the
   // first time a folder is used, with its path. Cancel leaves it untrusted.
   function trustHTML() {
     const f = S.local && S.local.trustAsk;
@@ -7583,10 +7583,10 @@
       const list = S.repos === null ? '<span class="cd-spin cd-spin-lg"></span>'
         : S.repos.length ? '<div class="cd-repos">' + S.repos.map((r) => (mode === 'repos' ? reviewRow(r) : repoBtn(r))).join('') + '</div>'
         : '<p class="cd-sub">Coder can’t see any repositories yet.</p>';
-      // SOME HIDDEN (like Claude Code's picker: single sign-on said even with others listed; a list GitHub cut short).
+      // SOME HIDDEN (like the reference app's picker: single sign-on said even with others listed; a list GitHub cut short).
       const hidden = S.repos === null ? '' : (S.reposSso ? '<p class="cd-sub cd-repos-sso" id="cdReposSso">Your GitHub organization requires single sign-on, so some of its repositories are hidden. Connect GitHub again and click Authorize next to your organization. <button type="button" class="cd-btn-2" id="cdReconnectGh">Connect GitHub again</button></p>' : '') +
         (S.reposPartial ? '<p class="cd-sub cd-repos-partial" id="cdReposPartial">Some repositories could not be listed. Type owner/name to open one.</p>' : '');
-      // ANY PUBLIC REPOSITORY (owner item 5, like Claude Code: "a session can clone any public repository").
+      // ANY PUBLIC REPOSITORY (owner item 5, like the reference app: "a session can clone any public repository").
       const open = '<form class="cd-open" id="cdOpenForm"><label for="cdOpenRepo">Or open any public repository</label>' +
         '<div class="cd-open-row"><input id="cdOpenRepo" placeholder="owner/name or its GitHub address" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200"><button type="submit" class="cd-btn-2">Open</button></div>' +
         '<p class="cd-open-note">One you can’t push to is read-only: Coder keeps its work on its machine, and you download it as a patch.</p></form>';
@@ -7688,7 +7688,7 @@
     if (S.rewindAfter && !S.running && S.project && !GLOOPY) { S.rewindAfter = false; setTimeout(rewindPicker, 0); }
     const log = root.querySelector('#cdLog');
     const atBottom = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-    // THE CHAT STAYS WHERE YOU SCROLLED (Claude Code's changelog: "Fixed scroll position jumping to the bottom while reading
+    // THE CHAT STAYS WHERE YOU SCROLLED (the reference app's changelog: "Fixed scroll position jumping to the bottom while reading
     // earlier output during a streaming response"; "snapping back to the bottom every time a tool finishes"): the redraw puts
     // the chat, and the See changes panel, back where they were; only a chat already at the bottom follows new steps. 2026-11-20.
     const logTop = log ? log.scrollTop : 0;
@@ -7696,7 +7696,7 @@
     const chgTop = chg ? chg.scrollTop : 0;
     const focus = document.activeElement && document.activeElement.id === 'cdIn';
     // SOMETHING ELSE BEING TYPED IN (the Rename box, a line comment, the Environment window…): a permission card that comes
-    // now does not take the keyboard from it, and it keeps its cursor through the redraw (Claude Code: "Fixed permission
+    // now does not take the keyboard from it, and it keeps its cursor through the redraw (the reference app: "Fixed permission
     // dialogs stealing focus while actively typing"; "a permission prompt that arrived behind an open dialog taking keyboard
     // focus, so a key pressed in the dialog could answer it").
     S.typingAt = typingNow();
@@ -7850,7 +7850,7 @@
     on('[data-envchange-no]', 'click', async (e) => {
       const x = S.events[Number(e.currentTarget.dataset.envchangeNo)];
       S.envChangeMsg = '';
-      // (A card a step waits on, its pid: Decline answers that step, Claude Code's denial of the call. A5 of the recheck.)
+      // (A card a step waits on, its pid: Decline answers that step, the reference app's denial of the call. A5 of the recheck.)
       if (x && x.pid && ENV_CARD_KINDS.includes(x.kind) && S.project) {
         e.currentTarget.disabled = true;
         const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid: x.pid, choice: 'no' }) });
@@ -7875,7 +7875,7 @@
         return;
       }
       // CLAUDE CODE'S ENVIRONMENT TOOLS (2026-11-14): Coder's server checks the call again on the environment as it is now and
-      // makes the change; its answer is the owner's next message. A refusal goes to Coder as Claude Code's tool result does.
+      // makes the change; its answer is the owner's next message. A refusal goes to Coder as the reference app's tool result does.
       if (ENV_CARD_KINDS.includes(x.kind)) {
         const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/envchange', { method: 'POST', body: JSON.stringify({ tool: x.tool, args: x.args, shown: x }) });
         if (r.status === 409 && r.data && r.data.error) { S.envChangeMsg = ''; return send('I approved it, but Coder\'s server refused it: ' + r.data.error); }
@@ -7929,8 +7929,8 @@
     on('[data-unqueue]', 'click', async (e) => {
       const qid = e.currentTarget.dataset.unqueue, id = S.project && S.project.id;
       if (!id) return;
-      // A WAITING ! COMMAND COMES BACK ONLY INTO AN EMPTY BOX, WITH NOTHING ELSE WAITING (Claude Code's "Take back what you
-      // queued": "Claude Code takes back queued shell commands only when the input box is empty and you have nothing else
+      // A WAITING ! COMMAND COMES BACK ONLY INTO AN EMPTY BOX, WITH NOTHING ELSE WAITING (the reference app's "Take back what you
+      // queued": "the reference app takes back queued shell commands only when the input box is empty and you have nothing else
       // queued … Otherwise it leaves them in the queue … and runs them after the turn ends"). Back in the box, its "!" puts
       // the box in shell mode again.
       const waiting = queuedNow(), it = waiting.find((q) => q.qid === qid);
@@ -8325,7 +8325,7 @@
       rd.onload = () => { const data = String(rd.result || '').replace(/^data:[^,]*,/, ''); webInput({ kind: 'file', name: f.name.slice(0, 120), data }); };
       rd.readAsDataURL(f);
     });
-    // THE KEY CARD (keyCardHTML; Claude Code's request_credential form, the owner, 2026-11-14: "Do all the talk to you tools
+    // THE KEY CARD (keyCardHTML; the reference app's request_credential form, the owner, 2026-11-14: "Do all the talk to you tools
     // execpt for the notify one"): what it sends follows its fields; Save keeps the key on the chat's environment (sealed: Coder
     // never sees it), then answers Coder's waiting step "saved", or in Gloopy's chat says so in a message; Decline answers
     // "no", or says so. What was typed leaves the card as it is sent; the card's own fields are read, never another view's.
@@ -8371,7 +8371,7 @@
       keySay(card, '');
       followTakenUp(a);
     });
-    // A CONNECTOR'S QUESTION CARD (elicitHTML): Submit checks the fields as Claude Code's form does (its words for each field
+    // A CONNECTOR'S QUESTION CARD (elicitHTML): Submit checks the fields as the reference app's form does (its words for each field
     // that is not right), then sends them to the step that waits, with "accept"; "I'm done, continue" sends "accept"; Decline
     // "decline". What was typed goes only with Submit, from the card's own fields.
     const elCard = (el) => el.closest('.cd-elicit[data-elicit-pid]');
@@ -8567,7 +8567,7 @@
     on('[data-perm-choice]', 'click', (e) => answerPerm(e.currentTarget.dataset.permPid, e.currentTarget.dataset.permChoice));
     on('[data-perm-note]', 'input', (e) => { S.permNotes = { ...(S.permNotes || {}), [e.currentTarget.dataset.permNote]: e.currentTarget.value }; });
     on('[data-perm-note]', 'keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
-    // THE PLAN, EDITED ON ITS CARD BEFORE IT IS APPROVED (Claude Code's "edit it directly before Claude proceeds"; the owner,
+    // THE PLAN, EDITED ON ITS CARD BEFORE IT IS APPROVED (the reference app's "edit it directly before the reference app proceeds"; the owner,
     // 2026-11-14): Edit plan opens it as text; what is typed is kept for the answer.
     // (A card's "Show all N lines": the rest of its lines in the same scrolling box.)
     on('[data-card-all]', 'click', (e) => { S.cardAll = { ...(S.cardAll || {}), [e.currentTarget.dataset.cardAll]: true }; draw(); });
@@ -8609,7 +8609,7 @@
         if (form) { form.classList.toggle('is-shell', /^!/.test(input.value)); form.classList.toggle('has-text', !!input.value.trim()); }
         const before = input.value.slice(0, input.selectionStart);
         const m = GLOOPY ? null : /(^|\s)@([\w./-]*)$/.exec(before);
-        // In the ! box, a word with a / in it lists the paths that fit (Claude Code's "live file path autocomplete").
+        // In the ! box, a word with a / in it lists the paths that fit (the reference app's "live file path autocomplete").
         const sp = !m && /^!/.test(input.value) ? /(^!\s*|\s)([\w.~@+-]*\/[\w./~@+-]*)$/.exec(before) : null;
         const had = mentionMatches().length + (slashHTML() ? 1 : 0) + (bangHTML() ? 1 : 0);
         S.slashOff = false; S.slashSel = 0;
@@ -8621,13 +8621,13 @@
       input.addEventListener('keyup', (e) => voiceKeyUp(e));
       input.addEventListener('keydown', (e) => {
         if (voiceKey(e, input)) return;
-        // (A suggestion is taken with Tab, or → in the empty box; Enter then sends it, as in Claude Code.)
+        // (A suggestion is taken with Tab, or → in the empty box; Enter then sends it, as in the reference app.)
         if (input.dataset.suggest && !input.value && !e.isComposing && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Tab' || e.key === 'ArrowRight')) {
           e.preventDefault(); const t = input.dataset.suggest; S.suggestGone = S.project.id + '|' + t; input.value = t; S.draft = t; delete input.dataset.suggest; input.classList.remove('has-suggest'); grow(input); input.setSelectionRange(t.length, t.length); return;
         }
         const sl = slashMatches();
         if (sl.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); S.slashSel = ((S.slashSel || 0) + (e.key === 'ArrowDown' ? 1 : sl.length - 1)) % sl.length; return draw(); }
-        // (ENTER ON A COMMAND'S WHOLE NAME RUNS IT, as Claude Code's: live round 9, 2026-11-21, `/autocompact` + Enter had picked
+        // (ENTER ON A COMMAND'S WHOLE NAME RUNS IT, as the reference app's: live round 9, 2026-11-21, `/autocompact` + Enter had picked
         // the list's entry and left `/autocompact ` in the box. Tab still picks; Enter on part of a name picks the entry.)
         const whole = e.key === 'Enter' && sl.some(([c]) => c.toLowerCase() === String(input.value || '').trim().toLowerCase());
         if (sl.length && !whole && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.isComposing) { e.preventDefault(); return pickSlash(sl[Math.min(S.slashSel || 0, sl.length - 1)][0]); }
@@ -8637,7 +8637,7 @@
         if (list.length && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) { e.preventDefault(); const pick = list[Math.min(S.mentionSel || 0, list.length - 1)]; return S.mention && S.mention.shell ? pickShellPath(pick) : pickMention(pick); }
         if (!list.length && e.key === 'Tab' && !e.shiftKey && /^!/.test(input.value) && input.selectionStart === input.value.length && shellTab(input)) { e.preventDefault(); if (form) form.classList.add('is-shell'); return; }
         if (list.length && e.key === 'Escape') { S.mention = null; return draw(); }
-        // (Enter while Coder works queues the message; Ctrl+Enter, or ⌘+Enter, sends what is queued right away, as Claude
+        // (Enter while Coder works queues the message; Ctrl+Enter, or ⌘+Enter, sends what is queued right away, as the reference app
         // Code's docs; with nothing running both send.)
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(input.value, e.ctrlKey || e.metaKey ? { now: true } : undefined); }
       });
@@ -8670,7 +8670,7 @@
       if (!S.menuCloser) { S.menuCloser = true; document.addEventListener('click', () => { if (S.reviewMenu || S.modeMenu || S.ctxOpen) { S.reviewMenu = false; S.modeMenu = false; S.ctxOpen = false; draw(); } }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.ctxOpen) { S.ctxOpen = false; draw(); } }); }
       // Escape closes a file's preview (the audit, 2026-11-10).
       if (GLOOPY && !S.viewCloser) { S.viewCloser = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.view) { S.view = null; draw(); } }); }
-      // THE MODE MENU FROM THE KEYBOARD (Claude Code's desktop app: Cmd+Shift+M "Open permission mode menu", 1–9 "Select item in an open menu").
+      // THE MODE MENU FROM THE KEYBOARD (the reference app's desktop app: Cmd+Shift+M "Open permission mode menu", 1–9 "Select item in an open menu").
       if (!S.modeKeys && !GLOOPY) {
         S.modeKeys = true;
         document.addEventListener('keydown', (e) => {
@@ -8680,7 +8680,7 @@
         });
       }
       // THE WAITING APPROVAL CARD'S KEYS FROM ANYWHERE ON THE PAGE (live, 2026-11-25: after sending, focus stayed in the box and
-      // Esc did nothing until the card was clicked). As Claude Code's terminal while a prompt waits: Esc denies the newest
+      // Esc did nothing until the card was clicked). As the reference app's terminal while a prompt waits: Esc denies the newest
       // waiting card, Enter allows it once, Cmd or Ctrl+Enter always; unless something else is being typed in (the box with
       // text in it keeps its own Esc and Enter), a window or menu is open, or the key is on the card itself (its own handler).
       if (!S.cardKeys) { S.cardKeys = true; document.addEventListener('keydown', (e) => cardKey(e), true); }

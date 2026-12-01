@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: The browser's files no longer name Claude, even in comments
+
+Your rule "Nothing about Claude Code on the site" now covers View Source too. Every comment in the files the browser downloads (coder.js, coder.css, app.js, app.css, coder-voice.js, coder-plugins.js, sw.js) that mentioned Claude, Claude Code or "the Claude app" now says "the reference app" instead. No code or behaviour changed. Names other tools need (CLAUDE.md, .claude/, CLAUDE_CODE_ settings, claude.ai addresses) stay. A new test fails if any file under coder/public names Claude or Anthropic again. Tests: coder/test/no-vendor-name-public.test.mjs.
+
 ## 2026-12-01: Pages find a connector whichever way its name is written
 
 Live test 13 found that Coder wrote the test connector's name in a page the way its tool names spell it ("lt13_deepwiki"), while the connector is saved as "LT13 DeepWiki". Because the names didn't match, the publish check skipped the page (so the write: true rule didn't apply), and the page told the viewer their account hadn't connected the connector, although it had. Now both the publish check and the page's connector lookup ignore capitals, spaces, dashes and underscores, so "lt13_deepwiki", "lt13-deepwiki" and "LT13 DeepWiki" are the same connector (the retest found Coder also writes the dash form). New tests: pages-mcp-slug-1201.

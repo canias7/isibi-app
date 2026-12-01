@@ -1,5 +1,5 @@
 /*
- * PLUGINS AND SKILLS ON CODER'S PAGE (the owner, 2026-11-23: Claude Code's plugin, skill and onboarding tools in Coder;
+ * PLUGINS AND SKILLS ON CODER'S PAGE (the owner, 2026-11-23: the reference app's plugin, skill and onboarding tools in Coder;
  * container/coder-plugins.mjs has the tools, src/coder-plugins.mjs the storage). What this file draws:
  *   - the cards in the chat: Suggested plugins (Install, Not now), Suggested skills (Add, Not now), Proposed skills (Save
  *     each, Not now), the shared guide's link, and the role picker (chips, Other, Skip; Coder waits for it);
@@ -68,7 +68,7 @@
     }
     return '';
   }
-  /** THE ROLE PICKER (Claude Code's ShowOnboardingRolePicker): chips, a box for another role, Skip. Coder waits for it. */
+  /** THE ROLE PICKER (the reference app's ShowOnboardingRolePicker): chips, a box for another role, Skip. Coder waits for it. */
   function roleHTML(e, live, ans) {
     const q = (e.questions && e.questions[0]) || { question: 'What kind of work do you do?', options: [] };
     const pid = String(e.pid || '');
@@ -161,7 +161,7 @@
       else v.err = (r && r.data && r.data.error) || 'Plugins could not be loaded.';
     };
     const match = (p) => !v.q || (p.name + ' ' + p.description + ' ' + shownContents(p) + ' ' + (p.category || '')).toLowerCase().includes(v.q.toLowerCase());
-    // (Installed, 2026-11-28, as Claude Code's Installed tab: each plugin's id and version, its on/off switch, Update for a
+    // (Installed, 2026-11-28, as the reference app's Installed tab: each plugin's id and version, its on/off switch, Update for a
     // marketplace plugin, and its userConfig options under Settings. A sensitive option shows only whether it is set.)
     const cfgForm = (p) => '<form class="cpx-cfg" data-pp-cfg="' + esc(p.id) + '">' + Object.entries(p.userConfig).map(([k, o]) => '<label class="cpx-cfgrow"><span>' + esc(o.title || k) + (o.required ? ' *' : '') + (o.description ? '<small>' + esc(o.description) + '</small>' : '') + '</span>' +
       (o.type === 'boolean' ? '<input type="checkbox" name="' + esc(k) + '"' + (o.value === true ? ' checked' : '') + '>'
@@ -175,13 +175,13 @@
             (v.tab === 'installed' && p.localServers ? '<small>Connectors that run a local command (not on Coder yet): ' + esc(p.localServers.join(', ')) + '</small>' : '') +
       (v.tab === 'installed' && p.userConfig ? '<button type="button" class="cpx-link" data-pp="cfg" data-pp-name="' + esc(p.id) + '">' + (v.cfg === p.id ? 'Hide settings' : 'Settings') + '</button>' + (v.cfg === p.id ? cfgForm(p) : '') : '') + '</div>' +
       (v.busy === (p.id || p.name) ? '<span class="cpx-on">…</span>' : p.installed ? (v.tab === 'installed' ? '<span class="cpx-acts">' + (p.marketplace ? '<button type="button" class="cpx-btn" data-pp="update" data-pp-name="' + esc(p.id) + '">Update</button>' : '') + '<label class="cx-switch" title="' + (p.enabled === false ? 'Off: turn on' : 'On: turn off') + '"><input type="checkbox" data-pp-on="' + esc(p.id || p.name) + '" aria-label="' + esc((p.id || p.name) + ' on') + '"' + (p.enabled === false ? '' : ' checked') + '><span></span></label><button type="button" class="cpx-btn cpx-rm" data-pp="remove" data-pp-name="' + esc(p.id || p.name) + '">Remove</button></span>' : '<span class="cpx-on">Installed</span>') : '<button type="button" class="cpx-btn" data-pp="install" data-pp-name="' + esc(p.name) + '">Install</button>') + '</li>';
-    // (THE TRUST WARNING, Claude Code's word for word, with the plugin's details, before a marketplace install: plugins/security.md.)
+    // (THE TRUST WARNING, the reference app's word for word, with the plugin's details, before a marketplace install: plugins/security.md.)
     const confirmHTML = (c) => '<div class="cpx-trust"><div class="cpx-trust-h"><b>' + esc(c.name) + '@' + esc(c.mk.name) + '</b>' + (c.p.version ? '<span>Version ' + esc(c.p.version) + '</span>' : '') + '</div>' +
       (c.p.description ? '<p>' + esc(c.p.description) + '</p>' : '') +
       '<dl><dt>Marketplace</dt><dd>' + esc(c.mk.name) + (c.mk.tier && c.mk.tier !== 'third-party' ? ' (' + esc(c.mk.tier) + ')' : ' (third-party)') + '</dd><dt>Source</dt><dd>' + esc(c.mk.source && c.mk.source.repo ? 'github.com/' + c.mk.source.repo + (c.mk.source.ref ? '#' + c.mk.source.ref : '') : c.mk.source && c.mk.source.url || '') + '</dd>' + (c.p.homepage ? '<dt>Homepage</dt><dd>' + esc(c.p.homepage) + '</dd>' : '') + '<dt>Will install</dt><dd>Components will be discovered at installation</dd></dl>' +
       '<p class="cpx-warn">' + esc(v.trust) + '</p><div class="cpx-trust-row"><button type="button" class="cpx-btn" data-pp="trust-no">Cancel</button><button type="button" class="cpx-btn cpx-go" data-pp="trust-yes">Install</button></div></div>';
-    // MARKETPLACES (Claude Code's, 2026-11-23): added by Git URL (owner/repo or a GitHub address, #ref for a branch) or a
-    // marketplace.json URL; each lists its plugins with Install. Downloads keep Claude Code's limits (src/coder-marketplace.mjs).
+    // MARKETPLACES (the reference app's, 2026-11-23): added by Git URL (owner/repo or a GitHub address, #ref for a branch) or a
+    // marketplace.json URL; each lists its plugins with Install. Downloads keep the reference app's limits (src/coder-marketplace.mjs).
     const marketsHTML = () => '<form class="cpx-mkadd" data-pp-mkform><input class="cpx-in" name="src" placeholder="Git URL: owner/repo, https://github.com/owner/repo or a marketplace.json URL" aria-label="Marketplace Git URL" value="' + esc(v.src) + '"><button type="submit" class="cpx-btn"' + (v.busy === ':add' ? ' disabled' : '') + '>' + (v.busy === ':add' ? 'Adding…' : 'Add marketplace') + '</button></form>' +
       (v.markets.length ? v.markets.map((mk) => '<div class="cpx-mk"><div class="cpx-mk-h"><b>' + esc(mk.name) + '</b><span>' + esc(mk.source && mk.source.repo ? mk.source.repo + (mk.source.ref ? '#' + mk.source.ref : '') : mk.source && mk.source.url || '') + (mk.owner ? ' · ' + esc(mk.owner) : '') + '</span><label class="cpx-auto" title="Auto-update: refresh this marketplace and update its plugins in the background"><input type="checkbox" data-pp-auto="' + esc(mk.name) + '"' + (mk.autoUpdate ? ' checked' : '') + '> Auto-update</label><button type="button" class="cpx-btn" data-pp="mk-refresh" data-pp-name="' + esc(mk.name) + '">Update</button><button type="button" class="cpx-btn cpx-rm" data-pp="mk-remove" data-pp-name="' + esc(mk.name) + '">Remove</button></div><ul class="cpx-list">' +
         mk.plugins.filter(match).map((p) => '<li class="cpx-prow"><span class="cpx-ic">' + ICON.plug + '</span><div class="cpx-name"><b>' + esc(p.name) + '@' + esc(mk.name) + '</b>' + (p.category ? '<i class="cpx-cat">' + esc(p.category) + '</i>' : '') + '<span>' + esc(p.description) + '</span></div>' + (v.busy === p.name + '@' + mk.name ? '<span class="cpx-on">…</span>' : p.installed ? '<span class="cpx-on">Installed</span>' : '<button type="button" class="cpx-btn" data-pp="mk-install" data-pp-name="' + esc(p.name) + '" data-pp-mk="' + esc(mk.name) + '">Install</button>') + '</li>').join('') + '</ul></div>').join('') : '<p class="gf-none cpx-empty">No marketplaces yet. Add one by its Git URL: Coder reads its .claude-plugin/marketplace.json.</p>');
