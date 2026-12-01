@@ -2039,6 +2039,54 @@ export async function handleCoder(request, env, ctx, deps) {
   // (A job that ended on the machine and is not saved yet is saved now, as the page's next look saves it: the chat as it is then.)
   const saveNow = async () => { await self("/state?since=1000000000").catch(() => null); return getJson(bucket, metaKey, null); };
   /**
+   * A MESSAGE QUEUED WHILE THE CHAT'S JOB WORKS (Claude Code's queue), Coder's and Gloopy's alike (Gloopy's since 2026-12-01):
+   * kept with the chat (queue.json) and handed to the running job, which reads it once its running tool calls finish; what is
+   * left when the job ends goes out next, by itself (the state routes). `shell`: a `!` command (Coder's), or null.
+   */
+  const queueWhileWorking = async ({ meta, said, shell = null, mid = "", later = false }) => {
+    const who = isGloopy(meta) ? "Gloopy" : "Coder";
+    const queue = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
+    // (The same message again, already waiting: answered as its first copy was.)
+    const twin = mid ? queue.find((q) => q && q.mid === mid) : null;
+    if (twin) return json({ ok: true, queued: true, qid: twin.qid, queue, project: meta });
+    if (queue.length >= QUEUE_MAX) return json({ error: QUEUE_MAX + " messages are already waiting for " + who + ". Wait for it to read them." }, 429);
+    const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(isCompactCmd(said) ? { cmd: "compact" } : isClearCmd(said) ? { cmd: "clear" } : {}), ...(later ? { later: true } : {}), ...(mid ? { mid } : {}) };
+    const waiting = [...queue, entry];
+    await putJson(bucket, keyOf(uid, id, "queue.json"), waiting);
+    // (Queued for later: kept from the running job, as a command is, and sent when it ends.)
+    // (The live test of 2026-11-24: a message sent while the chat still read "running", but the machine's job had already
+    // ended, was answered "not running" and waited for ever, shown as sent with no reply. Now the ended job is saved at
+    // once, and the check below sends the message as the save would have; Claude Code never drops a sent message.)
+    let handed = null;
+    if (!entry.shell && !entry.cmd && !entry.later) handed = await post("/queue", { project: id, qid: entry.qid, text: entry.text }).then((r) => r.json()).catch(() => null);
+    if (!entry.shell && !entry.cmd && !entry.later && !(handed && handed.ok === true)) await saveNow().catch(() => null);
+    // SENT WHILE THE TURN WAS BEING SAVED (2026-11-15: the page frees the box as soon as the answer is shown): if the save
+    // ended meanwhile and its look at what waits came before this message was put in line, it would wait for ever. So:
+    // the turn saved and the message still in line, it goes out now, as the save would have sent it (its own id, `mid`,
+    // so it is never started twice: the save sends a lone waiting message with its id too).
+    const after = await getJson(bucket, metaKey, null);
+    if (after && after.status !== "running") {
+      const still = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
+      if (Array.isArray(still) && still.some((q) => q && q.qid === entry.qid)) {
+        const left = still.filter((q) => q && q.qid !== entry.qid);
+        await putJson(bucket, keyOf(uid, id, "queue.json"), left);
+        const r2 = await self("/message", { text: said, fromQueue: true, ...(mid ? { mid } : {}) }).catch(() => null);
+        if (r2 && r2.status === 200) { const got = await r2.json().catch(() => ({})); return json({ ...got, queue: left, reload: true }); }
+        // (Not started: back in line, as it was, and the owner told why, never shown as sent with no reply.)
+        await putJson(bucket, keyOf(uid, id, "queue.json"), [...left, entry]);
+        const why = r2 ? await r2.clone().json().then((x) => String((x && x.error) || ""), () => "") : "";
+        return json({ ok: true, queued: true, qid: entry.qid, queue: [...left, entry], project: after, notStarted: true, error: "Your message is waiting: " + who + " could not start it yet" + (why ? " (" + why.slice(0, 200) + ")" : "") + ". It goes out when " + who + " can take it, or send it again." });
+      }
+    } else if (!entry.shell && !entry.cmd && !entry.later && !(handed && handed.ok === true)) {
+      // (The save just made sent it as the next message: the page follows the chat.)
+      const still = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
+      if (Array.isArray(still) && !still.some((q) => q && q.qid === entry.qid)) return json({ ok: true, project: after || meta, queue: still, reload: true });
+      // (Still "running" on record, but the machine's job did not take it: said, not left silent.)
+      return json({ ok: true, queued: true, qid: entry.qid, queue: waiting, project: meta, notRead: true, error: who + "'s job is finishing, so it could not read your message in this turn: it waits and goes out next, by itself." });
+    }
+    return json({ ok: true, queued: true, qid: entry.qid, queue: waiting, project: meta });
+  };
+  /**
    * SEND NOW ON A WAITING MESSAGE (audit M-d-12, "Go Claude Code way", 2026-11-22; Claude Code's cloud sessions have "Send now
    * on a waiting message", its 2.1.319; its docs: "Your queued messages go out right away"; "Running shell commands … or other
    * work that can move to the background: that work moves to the background and keeps running, and Claude reads your messages
@@ -2105,7 +2153,7 @@ export async function handleCoder(request, env, ctx, deps) {
   if (isGloopy(meta)) {
     // Whether Gloopy's computer is awake, from Coder's own record of it (never by asking it, which would wake it).
     const awake = typeof deps.awake === "function" ? () => deps.awake(uid + "-" + id) : flyOn(env) ? () => flyAwake(env, uid + "-" + id) : null;
-    const g = { request, env, ctx, bucket, uid, user, id, meta, metaKey, url, call, post, summarizeFn, awake, fetchFn, scanFn: typeof deps.scanCard === "function" ? deps.scanCard : (img) => scanCard(env, img, { fetchFn }) };
+    const g = { request, env, ctx, bucket, uid, user, id, meta, metaKey, url, call, post, summarizeFn, awake, fetchFn, queueWhileWorking, sendQueuedNext, scanFn: typeof deps.scanCard === "function" ? deps.scanCard : (img) => scanCard(env, img, { fetchFn }) };
     // A START, OR A CARD'S ANSWER, GOES ON WHEN THE PAGE GOES (live test, 2026-11-13: the test browser closed while the
     // message after a card's answer was being started, and the start was cut off half-way with it): Cloudflare lets it
     // finish, up to 30 seconds after the page has gone.
@@ -2130,7 +2178,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (action === "signout" && request.method === "POST") { let b = {}; try { b = await request.json(); } catch { b = {}; } const r = await signGloopyOut(g, b.site); return r.ok ? json({ ok: true, said: r.said, sites: await readSignins(bucket, uid), project: await getJson(bucket, keyOf(uid, id, "meta.json"), meta) }) : json({ error: r.error }, r.status || 400); }
     if (action === "signins" && request.method === "GET") return json({ ok: true, sites: await readSignins(bucket, uid), saved: loginList(await readLogins(env, bucket, uid)) });
     // A key from Gloopy's card (2026-11-09) goes through Coder's own key route, into Gloopy's own store (GLOOPY_ENV).
-    if (action !== "stop" && action !== "secret") return json({ error: "Gloopy has no " + action.slice(0, 40) }, 400);
+    if (action !== "stop" && action !== "secret" && action !== "queue") return json({ error: "Gloopy has no " + action.slice(0, 40) }, 400);
   }
 
   if (action === "message" && request.method === "POST") {
@@ -2267,46 +2315,7 @@ export async function handleCoder(request, env, ctx, deps) {
         // (A /compact waits too, as a command, for the job's end, and goes out alone then: audit M-b-24.)
         const queueable = !review && !wake && body.fromGithub !== true && body.autofix !== true && !notes && !pics.images.length && !att.files.length && !!said;
         if (!queueable) return json({ error: att.files.length ? "Coder is still working: send files once it is done" : pics.images.length || notes ? "Coder is still working: send pictures or line comments once it is done" : "Coder is still working on the last message" }, 409);
-        const queue = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
-        // (The same message again, already waiting: answered as its first copy was.)
-        const twin = mid ? queue.find((q) => q && q.mid === mid) : null;
-        if (twin) return json({ ok: true, queued: true, qid: twin.qid, queue, project: meta });
-        if (queue.length >= QUEUE_MAX) return json({ error: QUEUE_MAX + " messages are already waiting for Coder. Wait for it to read them." }, 429);
-        const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(isCompactCmd(said) ? { cmd: "compact" } : isClearCmd(said) ? { cmd: "clear" } : {}), ...(laterOf(body, shell, said) ? { later: true } : {}), ...(mid ? { mid } : {}) };
-        const waiting = [...queue, entry];
-        await putJson(bucket, keyOf(uid, id, "queue.json"), waiting);
-        // (Queued for later: kept from the running job, as a command is, and sent when it ends.)
-        // (The live test of 2026-11-24: a message sent while the chat still read "running", but the machine's job had already
-        // ended, was answered "not running" and waited for ever, shown as sent with no reply. Now the ended job is saved at
-        // once, and the check below sends the message as the save would have; Claude Code never drops a sent message.)
-        let handed = null;
-        if (!entry.shell && !entry.cmd && !entry.later) handed = await post("/queue", { project: id, qid: entry.qid, text: entry.text }).then((r) => r.json()).catch(() => null);
-        if (!entry.shell && !entry.cmd && !entry.later && !(handed && handed.ok === true)) await saveNow().catch(() => null);
-        // SENT WHILE THE TURN WAS BEING SAVED (2026-11-15: the page frees the box as soon as the answer is shown): if the save
-        // ended meanwhile and its look at what waits came before this message was put in line, it would wait for ever. So:
-        // the turn saved and the message still in line, it goes out now, as the save would have sent it (its own id, `mid`,
-        // so it is never started twice: the save sends a lone waiting message with its id too).
-        const after = await getJson(bucket, metaKey, null);
-        if (after && after.status !== "running") {
-          const still = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
-          if (Array.isArray(still) && still.some((q) => q && q.qid === entry.qid)) {
-            const left = still.filter((q) => q && q.qid !== entry.qid);
-            await putJson(bucket, keyOf(uid, id, "queue.json"), left);
-            const r2 = await self("/message", { text: said, fromQueue: true, ...(mid ? { mid } : {}) }).catch(() => null);
-            if (r2 && r2.status === 200) { const got = await r2.json().catch(() => ({})); return json({ ...got, queue: left, reload: true }); }
-            // (Not started: back in line, as it was, and the owner told why, never shown as sent with no reply.)
-            await putJson(bucket, keyOf(uid, id, "queue.json"), [...left, entry]);
-            const why = r2 ? await r2.clone().json().then((x) => String((x && x.error) || ""), () => "") : "";
-            return json({ ok: true, queued: true, qid: entry.qid, queue: [...left, entry], project: after, notStarted: true, error: "Your message is waiting: Coder could not start it yet" + (why ? " (" + why.slice(0, 200) + ")" : "") + ". It goes out when Coder can take it, or send it again." });
-          }
-        } else if (!entry.shell && !entry.cmd && !entry.later && !(handed && handed.ok === true)) {
-          // (The save just made sent it as the next message: the page follows the chat.)
-          const still = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
-          if (Array.isArray(still) && !still.some((q) => q && q.qid === entry.qid)) return json({ ok: true, project: after || meta, queue: still, reload: true });
-          // (Still "running" on record, but the machine's job did not take it: said, not left silent.)
-          return json({ ok: true, queued: true, qid: entry.qid, queue: waiting, project: meta, notRead: true, error: "Coder's job is finishing, so it could not read your message in this turn: it waits and goes out next, by itself." });
-        }
-        return json({ ok: true, queued: true, qid: entry.qid, queue: waiting, project: meta });
+        return queueWhileWorking({ meta, said, shell, mid, later: laterOf(body, shell, said) });
       }
       // A MESSAGE WHILE A PAUSED TURN'S CARD WAITS (coder-park.mjs): to a question card, the owner's reply to it (Claude Code's
       // "replied_in_chat", "The user responded: …"), which takes the turn up again at that call; to a permission card or the
@@ -4039,7 +4048,14 @@ async function startGloopy(g) {
   // THE SAME MESSAGE AGAIN (live test, 2026-11-12): answered as its first copy was, never started twice.
   const mid = cleanMid(body.mid);
   if (mid) { const same = await sameMessage(bucket, metaKey, meta, mid); if (same.done) return same.done; meta = same.meta; }
-  if (meta.status === "running") return json({ error: "Gloopy is still working on the last message" }, 409);
+  if (meta.status === "running") {
+    // QUEUED WHILE GLOOPY WORKS (2026-12-01, as Coder's queue): a typed message, no pictures or files, nor a scheduled run, is
+    // kept with Gloopy's chat and handed to its running job, which reads it once its running tool calls finish; what is left
+    // goes out when the job ends (gloopyState), with the tab open or not.
+    const queueable = !body.scheduled && !pics.images.length && !attached.length && !marked && !taught && !!text && typeof g.queueWhileWorking === "function";
+    if (!queueable) return json({ error: attached.length ? "Gloopy is still working: send files once it is done" : pics.images.length ? "Gloopy is still working: send pictures once it is done" : "Gloopy is still working on the last message" }, 409);
+    return g.queueWhileWorking({ meta, said: text, mid, later: body.later === true && !isCompactCmd(text) });
+  }
   const compact = /^\/compact(?:\s+([\s\S]*))?$/i.exec(text);
   if (compact && !pics.images.length) {
     const msgs = await getJson(bucket, keyOf(uid, id, "messages.json"), []);
@@ -4234,8 +4250,10 @@ async function gloopyState(g) {
   try { const r = await call("/state?project=" + id + "&since=" + since, { method: "GET" }); s = r.ok ? await r.json() : null; } catch { s = null; }
   const unwatch = () => (typeof bucket.delete === "function" ? bucket.delete(watchKey(uid, id, meta.turn)).catch(() => {}) : null);
   const free = async (why) => {
-    const { steps, ev, idle } = await endLostJob(env, bucket, uid, meta, { type: "error", text: why });
+    const { steps, ev, idle, readQids } = await endLostJob(env, bucket, uid, meta, { type: "error", text: why });
     if (meta.run && typeof meta.run.id === "string") await endRun(bucket, uid, meta.run.id, "failed", "Gloopy's computer stopped during it.");
+    // (What the owner queued goes out next, as Coder's: the ones the lost job read are in the chat, never sent again.)
+    if (typeof g.sendQueuedNext === "function" && (await g.sendQueuedNext(readQids || []))) return json({ ok: true, events: [ev], next: since, running: false, project: (await getJson(bucket, g.metaKey, idle)) || idle, reload: true });
     return json({ ok: true, events: [ev], next: since, running: false, project: idle, ...(steps.length ? { reload: true } : {}) });
   };
   if (!s) {
@@ -4323,7 +4341,14 @@ async function gloopyState(g) {
     await saveMeta(bucket, uid, ended);
     await unwatch();
     await dropLive(bucket, uid, id).catch(() => {});
-    return json({ ok: true, events: s.events || [], next: s.next || since, running: false, project: ended });
+    // WHAT THE OWNER QUEUED AND GLOOPY DID NOT READ goes out now, as Coder's (2026-12-01): here, so it goes with the tab closed
+    // too (the every-minute look asks for this state). Not while a card waits: its answer's run ends the same way.
+    const read = new Set(Array.isArray(s.result.readQueued) ? s.result.readQueued : []);
+    const queued = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
+    const waiting = (Array.isArray(queued) ? queued : []).filter((q) => q && !read.has(q.qid));
+    if (waiting.length !== (Array.isArray(queued) ? queued.length : 0)) await putJson(bucket, keyOf(uid, id, "queue.json"), waiting);
+    if (waiting.length && !want && !asked && typeof g.sendQueuedNext === "function" && (await g.sendQueuedNext())) return json({ ok: true, events: s.events || [], next: s.next || since, running: false, project: (await getJson(bucket, g.metaKey, ended)) || ended, queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), reload: true });
+    return json({ ok: true, events: s.events || [], next: s.next || since, running: false, project: ended, queue: waiting });
   }
   const elsewhere = !!s.result && !s.running && meta.status !== "running";
   return json({ ok: true, events: s.events || [], next: s.next || since, running: !!s.running, project: meta, ...(elsewhere ? { reload: true } : {}) });

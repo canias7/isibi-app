@@ -2810,7 +2810,7 @@
     // just after its repository was picked, was dropped and stayed in the box): it goes out once the chat has loaded.
     if (!S.project && S.opening && text && !GLOOPY) { S.sendAfterOpen = { id: S.opening, text, opts }; S.draft = text; return; }
     // CTRL+ENTER WITH AN EMPTY BOX WHILE CODER WORKS sends what is queued right away (Claude Code, 2026-12-02).
-    if (!text && opts && opts.now && S.running && !GLOOPY && S.project && queuedNow().length) return sendQueuedNow(queuedNow()[0].qid);
+    if (!text && opts && opts.now && S.running && S.project && queuedNow().length) return sendQueuedNow(queuedNow()[0].qid);
     if ((!text && !comments.length && !pics.length && !att.length) || !S.project || S.queueSending) return;
     // A MESSAGE SENT WHILE THE FIRST IS STILL ON ITS WAY (the frontend audit of 2026-11-24: Send stayed greyed out, with no
     // Stop, for the 5-40 s a message's start takes, the machine's setup too): it waits for Coder as one sent while it works
@@ -2824,8 +2824,8 @@
     // and the message goes out now, as Claude Code's. container/coder-park.mjs.)
     const parkedWait = !S.running && !GLOOPY && S.project && S.project.parked && !['question', 'permission'].includes(S.project.parked.kind);
     if (S.running || parkedWait || onWay) {
-      // (GLOOPY'S QUEUE, the same in its tab: kept on this page, shown grey with ✕, and sent as soon as Gloopy is done.)
-      if (GLOOPY) { if (!text || pics.length || att.length) return; S.queue = [...(Array.isArray(S.queue) ? S.queue : []), { qid: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text }]; boxEmpty(); return draw(true); }
+      // (GLOOPY'S QUEUE is Coder's: kept with its chat on the Worker, read by its running job, the rest sent when it ends. 2026-12-01.)
+      if (GLOOPY && (pics.length || att.length || !text)) { S.error = att.length ? 'Gloopy is still working: send files once it is done.' : 'Gloopy is still working: send pictures once it is done.'; return draw(); }
       if (pics.length || comments.length || att.length || !text) { S.error = parkedWait ? 'Coder is waiting for your answer on its card: send pictures or line comments once it is done.' : S.ending ? 'Coder is saving to the branch: send pictures or line comments in a second, once it is saved.' : att.length ? 'Coder is still working: send files once it is done.' : 'Coder is still working: send pictures or line comments once it is done.'; return draw(); }
       // (Its own flag: the first message's S.sending is left as it is while it is still on its way.)
       S.queueSending = true; S.error = '';
@@ -3084,7 +3084,7 @@
       // jobs in one open chat: the saved chat holds the save's own lines, so its places no longer matched the page's, and
       // the button looks its message up by place). The page takes the saved chat, as a job saved elsewhere does.
       const justEnded = !GLOOPY && S.running && !r.data.running;
-      if (GLOOPY && S.running && !r.data.running) { S.sched = null; gloopyQueueNext(); }
+      if (GLOOPY && S.running && !r.data.running) S.sched = null;
       S.running = !!r.data.running;
       // THE SCHEDULED PROMPT SHOWS AT ONCE (live test 2026-12-02: after /proactive or /loop made one, "1 running task" came
       // only after a reload): a step that makes, deletes or wakes a schedule has the chat's list asked again soon, and every
@@ -4594,25 +4594,18 @@
     // (REWIND WORKING, OR WAITING FOR CODER'S END: a short grey line, audit I65 and M-b-24.)
     const busy = S.rewinding ? '<div class="cd-rewind-line" role="status">' + (S.rewinding === 'summarize' ? 'Summarizing…' : 'Rewinding…') + '</div>' : S.rewindAfter && S.running ? '<div class="cd-rewind-line" role="status">Rewind opens when Coder finishes</div>' : '';
     // (QUEUED, as Claude Code's: grey, labelled "Queued", with ✕ to take it back into the box. The owner's option 3, 2026-12-02.)
-    return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when Coder is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" title="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('');
+    return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? 'Gloopy' : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" title="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('');
   }
   // EVERYTHING QUEUED GOES TO CODER NOW (Ctrl+Enter): its running command moves to the background, or the job stops and what
   // waits goes out next (the Worker's /queue {now}).
   async function sendQueuedNow(qid) {
     const id = S.project && S.project.id;
-    if (!id || GLOOPY) return;
+    if (!id) return;
     const r = await call('/projects/' + encodeURIComponent(id) + '/queue', { method: 'POST', body: JSON.stringify({ now: qid }) });
     if (!S.project || S.project.id !== id) return;
     if (r.status === 200 && r.data && r.data.ok) { S.queue = r.data.queue || []; S.error = ''; }
     else { S.error = (r.data && r.data.error) || 'It could not be sent now.'; if (r.data && Array.isArray(r.data.queue)) S.queue = r.data.queue; }
     draw();
-  }
-  // GLOOPY'S QUEUE GOES OUT when Gloopy is done: the first waiting message, the rest after it, one turn each.
-  function gloopyQueueNext() {
-    const q = Array.isArray(S.queue) ? S.queue : [];
-    if (!GLOOPY || !q.length) return;
-    S.queue = q.slice(1);
-    setTimeout(() => { const keep = S.draft; Promise.resolve(send(q[0].text)).then(() => { if (keep && !S.draft) { S.draft = keep; const b = document.getElementById('cdIn'); if (b) b.value = keep; } }); }, 0);
   }
 
   // THE CHAT'S OWN BAR: its title, repository and branch, the pull request,
@@ -7896,8 +7889,6 @@
     on('[data-bg-sec]', 'click', (e) => { const k = e.currentTarget.dataset.bgSec; S.bgShut = { ...(S.bgShut || {}), [k]: !(S.bgShut && S.bgShut[k]) }; draw(); });
     on('[data-unqueue]', 'click', async (e) => {
       const qid = e.currentTarget.dataset.unqueue, id = S.project && S.project.id;
-      // (Gloopy's queue is kept on this page: ✕ takes it straight back into the box.)
-      if (GLOOPY) { const it = (S.queue || []).find((q) => q.qid === qid); if (!it) return; S.queue = S.queue.filter((q) => q.qid !== qid); S.draft = it.text + (S.draft ? '\n' + S.draft : ''); draw(); const g = S.root.querySelector('#cdIn'); if (g) { g.focus(); g.setSelectionRange(g.value.length, g.value.length); } return; }
       if (!id) return;
       // A WAITING ! COMMAND COMES BACK ONLY INTO AN EMPTY BOX, WITH NOTHING ELSE WAITING (Claude Code's "Take back what you
       // queued": "Claude Code takes back queued shell commands only when the input box is empty and you have nothing else
@@ -8609,7 +8600,7 @@
         if (list.length && e.key === 'Escape') { S.mention = null; return draw(); }
         // (Enter while Coder works queues the message; Ctrl+Enter, or ⌘+Enter, sends what is queued right away, as Claude
         // Code's docs; with nothing running both send.)
-        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(input.value, (e.ctrlKey || e.metaKey) && !GLOOPY ? { now: true } : undefined); }
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(input.value, e.ctrlKey || e.metaKey ? { now: true } : undefined); }
       });
     }
     if (form) form.addEventListener('submit', (e) => { e.preventDefault(); send(input && input.value); });

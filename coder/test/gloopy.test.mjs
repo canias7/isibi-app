@@ -7236,10 +7236,11 @@ test("GL137 (2026-11-13) found in the live pay test (owner: \"U do it\"): after 
   assert.deepEqual([look.running, look.events], [true, []]);
   assert.ok(!asked.includes("/state"), "its computer was not asked");
   const again = send({ mid: "mCARD0001", text: "Gave my card (Visa ending 4242) to pay €25.96 on shop.example", card: true });
-  // Another message meanwhile: Gloopy is busy, at once (no summary, nothing handed to its computer).
+  // Another message meanwhile waits in Gloopy's queue (since 2026-12-01, as Coder's: test/gloopy-queue-1202.test.mjs), never
+  // started over the first.
   const other = await send({ mid: "mOTHER001", text: "And what time is it?" });
-  assert.equal(other.status, 409);
-  assert.equal((await other.json()).error, "Gloopy is still working on the last message");
+  assert.equal(other.status, 200);
+  assert.equal((await other.json()).queued, true);
   gate.ok();
   const [a, b] = await Promise.all([first, again]);
   assert.deepEqual([a.status, b.status], [200, 200]);

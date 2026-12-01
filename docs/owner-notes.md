@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Gloopy's queued messages are kept on the server, like Coder's
+
+- A message you send while Gloopy works is now saved with Gloopy's chat on the server, not only in the open page. Reload or close the tab and it is still there.
+- Gloopy reads it as soon as the step it is running finishes, in the same run. If it did not get to it, it goes out by itself when the run ends, even with the tab closed.
+- ✕ still puts the text back in the box. Ctrl+Enter sends what is queued right away. The look is unchanged: grey "Queued ✕", one Stop/Send button.
+- Pictures and files sent while Gloopy works still wait until it is done.
+
 ## 2026-12-01: The queue now looks and works like Claude Code's (your option 3)
 
 - A message you send while Coder works stays in the chat in grey, labelled "Queued", with a ✕. Clicking ✕ takes it back: the text goes back into the message box to edit, and it leaves the queue. "Waiting for Coder" and "Send now" are gone.

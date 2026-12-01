@@ -19,8 +19,9 @@ test("QU1 the code: 'Queued' with ✕ only, one button picked by has-text, a sho
   assert.doesNotMatch(UI, /data-sendnow|'Waiting for Coder'|'Queued for later'|Ctrl\+Enter to queue for later/);
   assert.match(UI, /'Queue another message…'/);
   assert.match(UI, /form\.classList\.toggle\('has-text', !!input\.value\.trim\(\)\)/);
-  assert.match(UI, /if \(GLOOPY\) \{ if \(!text \|\| pics\.length \|\| att\.length\) return; S\.queue = /);
-  assert.match(UI, /if \(GLOOPY && S\.running && !r\.data\.running\) \{ S\.sched = null; gloopyQueueNext\(\); \}/);
+  // (Gloopy's queue is kept on the Worker, as Coder's, since 2026-12-01: test/gloopy-queue-1202.test.mjs.)
+  assert.doesNotMatch(UI, /gloopyQueueNext/);
+  assert.match(UI, /if \(GLOOPY && S\.running && !r\.data\.running\) S\.sched = null;/);
   const css = readFileSync(PUB + "coder.css", "utf8");
   assert.match(css, /\.cd-compose:not\(\.has-text\) \.cd-queue-send, \.cd-compose\.has-text \.cd-stop \{ display: none; \}/);
 });
