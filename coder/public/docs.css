@@ -7,7 +7,10 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 a { color: #0f766e; }
 code { font: 13px/1.5 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; background: #f1eee8; border: 1px solid #e6e1d8; border-radius: 6px; padding: 1px 5px; word-break: break-word; }
 
-.dc-top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; border-bottom: 1px solid #ece8e1; background: #fff; }
+/* (Safe area, live test 10, 2026-12-01: the header sticks below the notch, and a fixed band in its colour fills the inset,
+   so the band stays when the page scrolls.) */
+body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: #fff; z-index: 3; pointer-events: none; }
+.dc-top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; border-bottom: 1px solid #ece8e1; background: #fff; }
 .dc-brand { display: inline-flex; align-items: center; gap: 9px; color: inherit; text-decoration: none; }
 .dc-brand b { font-size: 16px; letter-spacing: -.01em; }
 .dc-logo { width: 28px; height: 28px; border-radius: 8px; background: #0d1b2a; color: #fff; display: grid; place-items: center; font: 700 11px Inter, system-ui, sans-serif; }
@@ -16,7 +19,7 @@ code { font: 13px/1.5 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospa
 .dc-open:hover { background: #f4f2ee; }
 
 .dc-wrap { display: flex; max-width: 1080px; margin: 0 auto; padding: 0 20px; gap: 40px; }
-.dc-nav { position: sticky; top: 57px; align-self: flex-start; width: 210px; flex: none; padding: 28px 0; max-height: calc(100vh - 57px); overflow: auto; }
+.dc-nav { position: sticky; top: calc(57px + env(safe-area-inset-top, 0px)); align-self: flex-start; width: 210px; flex: none; padding: 28px 0; max-height: calc(100vh - 57px); overflow: auto; }
 .dc-navhead { margin: 18px 0 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; }
 .dc-navhead:first-child { margin-top: 0; }
 .dc-nav a { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 8px; color: #0d1b2a; text-decoration: none; font-size: 14px; }

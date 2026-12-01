@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Fixes from live test 10 (Pages)
+
+- **Auto and the publish card:** the card you saw in Auto is how your 28 November design works, not a broken checker. Since then a chat's "Auto" means "each tool does what the Tools page says", and the old AI checker is not used in chats (you OK'd that). So a public page's change, or a page asking for extra powers, shows the card. My 1 December note saying the checker reviews a publish in chats was wrong; it only does in jobs started from GitHub. There, if the checker can't decide, the chat now says so before the card, and says when it allowed a publish. (Claude Code itself lets its checker review both cases in auto mode. Say if you want the checker back for publishes; it is one small Grok call each.)
+- **Connector pages that change things:** a page calling a connector tool that isn't marked read-only is refused unless it declares `write: true`. Coder's publish instructions now say that plainly, and the page shows a small notice ("A connector call was refused: ...") and logs it, instead of a blank section.
+- **The 60-comments-an-hour cap:** the watching chat now shows "Comments are waiting on Page: ..." once, right away. Before, it was saved for the chat's next message, so nothing showed.
+- **Notch band:** on /docs the top bar stays below the notch when you scroll, with a white band painted above it. The page viewer's top bar (/page/...) now leaves room for the notch too.
+Tests: coder/test/pages-lt10-1202.test.mjs. Screenshots: the safe-area renders from this fix.
+
 ## 2026-12-02: Fixes from live test 8 (queued messages and helpers)
 
 - A message sent in a chat with background tasks could vanish: when a background task woke Coder, the message waited behind that wake; if Coder's machine then had nothing to tell (so the wake never started), the chat went back to idle and the message was never sent. Now, whenever a start doesn't happen, whatever is waiting goes out straight away, like Claude Code, which never drops a sent message.

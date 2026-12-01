@@ -44,7 +44,7 @@ export const PAGE_LINK_PATH = /^\/page\/([A-Za-z0-9]{22})\/?$/;
 export const PAGE_CONTENT_PATH = /^\/page\/([A-Za-z0-9]{22})\/content$/;
 export const PAGE_FRAME_SANDBOX = "allow-scripts allow-forms allow-popups allow-modals allow-downloads";
 export function pageWrapperHtml() {
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">' +
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="referrer" content="no-referrer">' +
     '<title>Page · Go Farther</title><link rel="icon" href="/icons/icon-192.png"><script src="/page-frame.js"></script>' +
     '<style>:root{--bg:#fff;--bar:#f7f7f5;--line:#e6e6e3;--ink:#1f1f1e;--soft:#6b6b68;--btn:#fff}' +
     '@media (prefers-color-scheme:dark){:root{--bg:#1f1f1e;--bar:#262624;--line:#3a3a37;--ink:#f1f0ec;--soft:#a5a49f;--btn:#30302e}}' +
@@ -52,7 +52,7 @@ export function pageWrapperHtml() {
     'body{display:flex;flex-direction:column}' +
     'html.pv-in .pv-bar{display:none!important}' +
     '.pv-by{color:var(--soft);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}' +
-    '.pv-bar{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--bar);border-bottom:1px solid var(--line);min-height:28px}' +
+    '.pv-bar{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) calc(14px + env(safe-area-inset-right,0px)) 8px calc(14px + env(safe-area-inset-left,0px));background:var(--bar);border-bottom:1px solid var(--line);min-height:28px}' +
     '.pv-home{color:var(--ink);text-decoration:none;font-weight:700;white-space:nowrap}' +
     '.pv-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}' +
     '.pv-tag{font-size:12px;color:var(--soft);border:1px solid var(--line);border-radius:999px;padding:1px 8px}' +

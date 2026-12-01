@@ -46,8 +46,9 @@ export async function takeAuto(bucket, owner, now = Date.now(), id = "", title =
   const v = await getJson(bucket, autoKey(owner, id), {});
   const list = (Array.isArray(v) ? v : Array.isArray(v.times) ? v.times : []).filter((t) => Number(t) > now - AUTO_WINDOW_MS);
   if (list.length >= AUTO_MAX) {
-    // Once per full hour: a notice (no wake) to the chats watching the page.
-    if (id && !(Number(v.warned) > now - AUTO_WINDOW_MS)) { await putJson(bucket, autoKey(owner, id), { times: list, warned: now }); await noticeWatchers(bucket, owner, id, WAITING + "“" + title + "”: Coder has handled " + AUTO_MAX + " page comments on it in the last hour, and picks up again as they age out.", null, now, false); }
+    // Once per full hour: a line (no wake) in each chat watching the page; an idle chat shows it at once (live test 10, 2026-12-01:
+    // a notice was only kept for the chat's next message, so nothing showed).
+    if (id && !(Number(v.warned) > now - AUTO_WINDOW_MS)) { await putJson(bucket, autoKey(owner, id), { times: list, warned: now }); await lineInWatchers(bucket, owner, id, WAITING + "“" + title + "”: Coder has handled " + AUTO_MAX + " page comments on it in the last hour, and picks up again as they age out.", now); }
     return false;
   }
   await putJson(bucket, autoKey(owner, id), { times: [...list, now], ...(Number(v.warned) > now - AUTO_WINDOW_MS ? { warned: v.warned } : {}) });
