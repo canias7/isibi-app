@@ -4421,7 +4421,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // THE SKILLS CODER MAY LOAD (Claude Code lists each skill's name and description; told again only when the list changed).
       // (And the page's / menu: the skills the owner may run, Claude Code's "/skill-name".)
       // (And the workflows the owner may run as /<name>, for the page's / menu: the built-in ones and the repository's saved ones.)
-      if (!subagent && !workflowsOff && !github) emit({ type: "workflows", list: ["deep-research", ...(Array.isArray(savedWorkflows) ? savedWorkflows : [])].filter((x, i, a) => a.indexOf(x) === i).slice(0, 100) });
+      if (!subagent && !workflowsOff && !github && Array.isArray(savedWorkflows) && savedWorkflows.length) emit({ type: "workflows", list: ["deep-research", ...(Array.isArray(savedWorkflows) ? savedWorkflows : [])].filter((x, i, a) => a.indexOf(x) === i).slice(0, 100) });
       if (!subagent && skillList.some((x) => x.user)) emit({ type: "skills", list: skillList.filter((x) => x.user).map((x) => ({ name: x.name, description: scrub(x.description).slice(0, 200), ...(x.argHint ? { hint: scrub(x.argHint).slice(0, 100) } : {}) })) });
       { const ls = skillList.length && !toolDenied("skill") ? skillsListing(skillList, { budget: listBudget() }) : ""; const told = [...convo].reverse().find((m) => m && typeof m.skillsList === "string"); if (ls && (!told || told.skillsList !== ls)) convo.push({ role: "user", appNote: true, skillsList: ls, content: "(Note from Coder's app, not the owner:\n" + ls + ")" }); }
       convo.push({ role: "user", content: text.trim() + picNote, ...(fitted.send.length ? { images: fitted.send.map((x) => "data:" + x.type + ";base64," + x.data) } : {}) });

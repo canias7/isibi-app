@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Deploy fix: the workflows list is sent only when there are saved workflows
+
+The first deploy of today's worktree/workflow/memory work stopped on 3 tests (CD4, CD209, GL60): the machine now sent a "workflows" list at the start of every message, which moved other events. It is now sent only when the repository has saved workflows; the page always offers /deep-research on its own.
+
 ## 2026-12-01: Memory in the sidebar's More menu
 
 The sidebar's More dropdown now has Memory (under Tools), with a book icon. It opens the same screen as typing /memory. Test SM1.
