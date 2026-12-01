@@ -641,6 +641,8 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-sure-text code { background: #33322f }
 .cd-set-hint { color: #a1a09e }
 .cd-set-hooks { border: 1px solid #53514c; background: #252525; color: #ecebeb }
+.cd-mem-row { border-bottom: 1px solid #474540; color: #a1a09e }
+.cd-mem-ro { border-bottom: 1px solid #474540 }
 .cd-card-until { color: #e7d7a1 }
 .cd-card-expired { color: #a3a29e; background: #32312e }
 .cd-sign-or { color: #85847f }

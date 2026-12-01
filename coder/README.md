@@ -1090,6 +1090,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `browserDefault`: "Use the browser by default", Claude Code's Chrome "Enabled by default": the browser tools are sent from the start, not held back for tool_search, and in Auto mode a new site asks first (2026-11-30).
 
 - `askTimeout`: question auto-continue, Claude Code's askUserQuestionTimeout (`never`, the default, `60s`, `5m` or `10m`): how long an unanswered question card waits, with the window not in front, before it goes on with the picks made.
+- `autoMemoryEnabled`: the auto memory switch on the /memory screen, Claude Code's autoMemoryEnabled user setting (on unless turned off); a repository's own setting and the auto memory variable still decide over it (2026-12-01).
 Each message takes them to the machine (`machinePrefs`, then `prefsIn` and
 `usePrefs` in `container/server.mjs`), and the Worker keeps a chat's machine awake
 as long as its background limit allows (`watchBackground`'s `maxMs`). Tests: `test/settings.test.mjs`.

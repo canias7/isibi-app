@@ -1176,8 +1176,8 @@ async function writeChange(oldText, newText, got = null) {
  * against the 200-line and 25KB read limits"; its error: "Error: this write left the memory index at MEMORY.md at 214
  * lines, over its 200-line read limit. The write succeeded, but everything past the limit is silently dropped each time the
  * index is loaded — entries at the end are already invisible to readers. Rewrite it to under 140 lines now: …"). Coder
- * loads the first MEMORY_READ_MAX bytes of it (server.mjs, MEMORY_MAX), so that is the error; its 200 lines are only what
- * Grok is asked to keep under, so a note (Claude Code also drops the lines past 200: outside write, the owner's call).
+ * loads the first MEMORY_READ_MAX bytes of it (server.mjs, MEMORY_MAX) and, since 2026-12-01, only its first 200 lines
+ * (memoryLoaded), so both are the error.
  */
 export const MEMORY_READ_MAX = 25_000, MEMORY_LINES_MAX = 200;
 /**
@@ -1186,7 +1186,19 @@ export const MEMORY_READ_MAX = 25_000, MEMORY_LINES_MAX = 200;
  * fences, taken out before the memory reaches Grok. (The stored file is still capped at its raw size, which the Worker
  * also keeps; changing that cap is left for the owner.)
  */
+/**
+ * AND ONLY ITS FIRST 200 LINES (2026-12-01; Claude Code's memory docs: "the first 200 lines or 25KB of `MEMORY.md`, whichever
+ * comes first, load at session start"; the 25KB is MEMORY_READ_MAX, read by readMemory): lines past MEMORY_LINES_MAX are left
+ * out, with a line saying how many and from where (Claude Code 2.1's changelog: "Improved the MEMORY.md truncation warning to
+ * say how many lines were cut and where the cut starts").
+ */
 export function memoryLoaded(text) {
+  const all = memoryLoadedAll(text), lines = all.split("\n");
+  if (lines.length <= MEMORY_LINES_MAX) return all;
+  const cut = lines.length - MEMORY_LINES_MAX;
+  return lines.slice(0, MEMORY_LINES_MAX).join("\n") + "\n[MEMORY.md is over its " + MEMORY_LINES_MAX + "-line load limit: " + cut + " more line" + (cut === 1 ? "" : "s") + ", from line " + (MEMORY_LINES_MAX + 1) + " of what loads, were not loaded. Shorten the index: one line per entry, details in topic files.]";
+}
+function memoryLoadedAll(text) {
   const src = String(text).replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").split("\n"), out = [];
   let fence = "", open = false;
   for (const l of src) {
@@ -1218,7 +1230,7 @@ export function invisibleChar(ch) {
   if (KEEP_INVISIBLE.has(c) || c === 9 || c === 10 || c === 13) return false;
   return INVISIBLE_RE.test(ch) || c < 32 || (c >= 127 && c <= 159);
 }
-export const CODER_HEADINGS = Object.freeze(["THE REPO'S OWN INSTRUCTIONS", "MORE OF THE REPO'S INSTRUCTIONS", "THE REPO'S INSTRUCTIONS FOR THIS FILE", "YOUR MEMORY FOR THIS REPO", "THE OWNER'S STYLE", "GIT STATUS", "CONNECTOR INSTRUCTIONS", "CONNECTORS NOT SIGNED IN YET"]);
+export const CODER_HEADINGS = Object.freeze(["THE OWNER'S PERSONAL INSTRUCTIONS", "THE REPO'S OWN INSTRUCTIONS", "MORE OF THE REPO'S INSTRUCTIONS", "THE REPO'S INSTRUCTIONS FOR THIS FILE", "YOUR MEMORY FOR THIS REPO", "THE OWNER'S STYLE", "GIT STATUS", "CONNECTOR INSTRUCTIONS", "CONNECTORS NOT SIGNED IN YET"]);
 const HEADINGS_RE = new RegExp("(?:" + CODER_HEADINGS.map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, "['\u2019]")).join("|") + ")", "g");
 export function memorySafe(text) {
   let out = "";
@@ -1232,7 +1244,7 @@ export function memoryNote(buf) {
   const size = buf.length, lines = textLines(buf.toString("utf8")).length;
   const keep = "keep one line per entry, and merge or drop stale entries.";
   if (size > MEMORY_READ_MAX) return "Error: this write left the memory file at " + size.toLocaleString("en-US") + " bytes, over its " + MEMORY_READ_MAX.toLocaleString("en-US") + "-byte read limit. The write succeeded, but everything past the limit is silently dropped each time the memory is loaded — entries at the end are already invisible in later chats. Rewrite it to under " + Math.floor(MEMORY_READ_MAX * 0.7).toLocaleString("en-US") + " bytes now: " + keep;
-  if (lines > MEMORY_LINES_MAX) return "Note: the memory file is now " + lines + " lines, over the " + MEMORY_LINES_MAX + " it is kept under. Shorten it now: " + keep;
+  if (lines > MEMORY_LINES_MAX) return "Error: this write left the memory file at " + lines + " lines, over its " + MEMORY_LINES_MAX + "-line read limit. The write succeeded, but everything past the limit is silently dropped each time the memory is loaded — entries at the end are already invisible in later chats. Rewrite it to under " + Math.floor(MEMORY_LINES_MAX * 0.7) + " lines now: " + keep;
   if (size > MEMORY_READ_MAX * 0.8) return "Note: the memory file is near its " + MEMORY_READ_MAX.toLocaleString("en-US") + "-byte read limit (" + size.toLocaleString("en-US") + " bytes). Shorten it: " + keep;
   return "";
 }

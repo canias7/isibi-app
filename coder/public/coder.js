@@ -1364,6 +1364,73 @@
     paint();
     box.querySelector('#cdSetBg').focus();
   }
+  // /memory, THE MEMORY SCREEN (2026-12-01; Claude Code's /memory: the instruction files across user and project scopes, the
+  // auto memory toggle, which "saves `autoMemoryEnabled` to your user settings", and the auto memory folder, whose files are
+  // "plain markdown you can read, edit, or delete"). Personal instructions (all repositories) and the memory folder's files
+  // open here to edit; the repository's own instruction files live in the repository, so they are listed as loaded (from
+  // Coder's last answer, as /context lists them) and changed in the repository itself.
+  async function showMemory() {
+    const p = S.project, repo = p && p.repo ? p.repo : '';
+    const [r, st] = await Promise.all([call('/memory' + (repo ? '?repo=' + encodeURIComponent(repo) : '')), call('/settings')]);
+    if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Memory could not be opened.'; return draw(); }
+    const d = r.data || {};
+    let personal = typeof d.personal === 'string' ? d.personal : '', index = typeof d.memory === 'string' ? d.memory : '', files = d.memoryFiles && typeof d.memoryFiles === 'object' ? d.memoryFiles : {};
+    let autoOn = !(st.status === 200 && st.data && st.data.prefs && st.data.prefs.autoMemoryEnabled === false);
+    const loaded = ((p && p.context && Array.isArray(p.context.memory)) ? p.context.memory : []).map((m) => m.name).filter((n) => n && n !== 'Personal instructions' && n !== 'Your style' && !/\.memory\/[^/]+\.md$/.test(n) && n !== 'Auto memory');
+    const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+    const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings cd-memory'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Memory');
+    wrap.append(box); PAGE.mount(wrap, 'memory', () => close());
+    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+    const key = (e) => { if (e.key === 'Escape') { if (open) { open = null; paint(); } else close(); } };
+    document.addEventListener('keydown', key);
+    wrap.onclick = (e) => { if (e.target === wrap) close(); };
+    let open = null, msg = '', err = '';
+    const said = (x, ok) => { if (x.status === 200) { msg = ok; err = ''; } else { err = (x.data && x.data.error) || 'Not saved. Try again.'; msg = ''; } };
+    const row = (id, label, hint) => '<button type="button" class="cd-set-row cd-mem-row" data-mem="' + esc(id) + '"><span><b>' + esc(label) + '</b><br>' + esc(hint) + '</span><span aria-hidden="true">›</span></button>';
+    const textOf = (id) => (id === 'personal' ? personal : id === 'MEMORY.md' ? index : files[id] || '');
+    const paint = () => {
+      const foot = err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : msg ? '<div class="cd-notify-note">' + esc(msg) + '</div>' : '';
+      if (open) {
+        const isTopic = open !== 'personal' && open !== 'MEMORY.md';
+        box.innerHTML = '<div class="cd-sure-title">' + esc(open === 'personal' ? 'Personal instructions' : open) + '</div>' +
+          '<div class="cd-sure-text">' + esc(open === 'personal' ? 'For all your repositories. Loaded before each repository\u2019s own instructions.' : 'In the auto memory folder of ' + repo + '.') + '</div>' +
+          (open === 'new' ? '<input id="cdMemName" class="cd-set-hooks" placeholder="topic_name.md" aria-label="File name" autocomplete="off">' : '') +
+          '<textarea id="cdMemText" class="cd-set-hooks cd-mem-text" spellcheck="false" aria-label="File text">' + esc(open === 'new' ? '' : textOf(open)) + '</textarea>' +
+          '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdMemBack">Back</button>' + (isTopic && open !== 'new' ? '<button type="button" class="cd-sure-no" id="cdMemDel">Delete</button>' : '') + '<button type="button" class="cd-sure-yes" id="cdMemSave">Save</button></div>' + foot;
+        const $ = (id) => box.querySelector('#' + id);
+        $('cdMemBack').onclick = () => { open = null; msg = err = ''; paint(); };
+        $('cdMemSave').onclick = async () => {
+          const text = $('cdMemText').value;
+          if (open === 'personal') { const x = await call('/memory', { method: 'POST', body: JSON.stringify({ personal: text }) }); said(x, 'Saved. New messages use it.'); if (x.status === 200) personal = x.data.personal || ''; }
+          else {
+            const name = open === 'new' ? $('cdMemName').value.trim() : open;
+            const x = await call('/memory', { method: 'POST', body: JSON.stringify({ repo, name, text }) }); said(x, 'Saved. New messages use it.');
+            if (x.status === 200) { if (name === 'MEMORY.md') index = text; else if (x.data.memoryFiles) files = x.data.memoryFiles; if (open === 'new') open = name; }
+          }
+          paint();
+        };
+        if ($('cdMemDel')) $('cdMemDel').onclick = async () => { const x = await call('/memory', { method: 'POST', body: JSON.stringify({ repo, name: open, text: '' }) }); said(x, 'Deleted.'); if (x.status === 200) { files = x.data.memoryFiles || {}; open = null; } paint(); };
+        $('cdMemText').focus();
+        return;
+      }
+      const names = Object.keys(files).sort();
+      box.innerHTML = '<div class="cd-sure-title">Memory</div>' +
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdMemAuto"' + (autoOn ? ' checked' : '') + '><span><b>Auto memory: ' + (autoOn ? 'on' : 'off') + '</b><br>Coder saves and reads what it learns about each repository. For all your chats.</span></label>' +
+        '<div class="cd-set-head">User memory</div>' +
+        row('personal', 'Personal instructions', personal.trim() ? personal.length.toLocaleString('en-US') + ' characters · all your repositories' : 'Not written yet · all your repositories') +
+        '<div class="cd-set-head">Project memory</div>' +
+        (loaded.length ? loaded.map((n) => '<div class="cd-set-row cd-mem-ro"><span><b>' + esc(n) + '</b><br>Loaded · in the repository (read-only here)</span></div>').join('') : '<div class="cd-set-hint">' + esc(repo ? 'No instruction files loaded in this chat yet (they show after Coder\u2019s next answer). CLAUDE.md, CLAUDE.local.md and .claude/rules/ live in the repository.' : 'Open a chat in a repository to see its instruction files.') + '</div>') +
+        (repo ? '<div class="cd-set-head">Auto memory folder · ' + esc(repo) + '</div>' + row('MEMORY.md', 'MEMORY.md', 'The index: its first 200 lines load at the start') + names.map((n) => row(n, n, (files[n] || '').length.toLocaleString('en-US') + ' characters')).join('') + row('new', 'New memory file', 'A topic file in this folder') : '') +
+        foot;
+      box.querySelector('#cdMemAuto').onchange = async (e) => {
+        const want = e.currentTarget.checked;
+        const x = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { autoMemoryEnabled: want } }) });
+        said(x, 'Saved. New messages use it.'); if (x.status === 200) autoOn = want; paint();
+      };
+      for (const b of box.querySelectorAll('[data-mem]')) b.onclick = () => { open = b.getAttribute('data-mem'); msg = err = ''; paint(); };
+    };
+    paint();
+  }
   // CONNECTORS (MCP), ONE LIST PER PERSON FOR THE WHOLE PLATFORM (owner, 2026-11-10): add an MCP server by its address
   // (then its own sign-in, or a key), see its tools, check it again, remove it. Coder (and Gloopy) can use them all.
   // THE LOOK OF CLAUDE'S CONNECTORS PAGE (owner, 2026-11-11, its screenshots: "Like this look"): a page with Yours and
@@ -2788,6 +2855,10 @@
     // /context [all], CLAUDE CODE'S (batch 7 of "Go Claude Code way", MISS-62): what fills the conversation, as of Coder's last
     // answer (the machine counts it at each job's end; no AI call), shown in the chat as Claude Code's grid and list.
     if (!GLOOPY && /^\/context(?:\s+all)?$/i.test(text)) { boxEmpty(); contextCmd(); return; }
+    // /memory (2026-12-01; the memory docs: "The `/memory` command lists your CLAUDE.md, CLAUDE.local.md, and other memory
+    // file locations across user and project scopes … The command also lets you toggle auto memory on or off"): a screen
+    // over the chat, typed by the owner only. No AI call.
+    if (!GLOOPY && /^\/memory$/i.test(text)) { boxEmpty(); showMemory(); return; }
     // /scheduled (2026-11-23): this chat's scheduled prompts (cron_create, schedule_wakeup) and the owner's cloud scheduled
     // tasks (remote_trigger), to see and cancel; a task's web address token is made here. No AI call.
     if (!GLOOPY && /^\/scheduled$/i.test(text)) { boxEmpty(); scheduledCmd(); return; }
@@ -5640,7 +5711,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: Claude Code's, round 6, 2026-11-21. /autocompact: Claude Code's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: Claude Code's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)']];
   // As Claude Code's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (Claude Code's "/skill-name"; the machine names them at each message): after Coder's own commands.
   function skillsSlash() {

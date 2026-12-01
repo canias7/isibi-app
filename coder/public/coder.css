@@ -1065,6 +1065,11 @@
 .cd-set-hint code { font-size: 12px; }
 .cd-set-hooks { width: 100%; box-sizing: border-box; min-height: 130px; resize: vertical; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 8px 10px; border: 1px solid #e0dbd2; border-radius: 8px; background: #fff; color: #1f1e1d; }
 .cd-set-hooks-row { margin-top: 6px; justify-content: flex-start; }
+.cd-mem-row { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #eeeae3; padding: 8px 0; cursor: pointer; font: inherit; color: #6b6a68; }
+.cd-mem-row:hover b { text-decoration: underline; }
+.cd-mem-ro { border-bottom: 1px solid #eeeae3; padding-bottom: 8px; }
+.cd-mem-text { min-height: 260px; margin-top: 10px; }
+.cd-memory #cdMemName { min-height: 0; margin-top: 10px; }
 /* GLOOPY'S CHAT (owner, 2026-11-09): its figure beside its name on top, and bigger in its welcome. */
 .cd-gl-av { display: inline-flex; align-items: center; height: 26px; }
 .cd-gl-fig { display: flex; justify-content: center; margin-bottom: 10px; }
