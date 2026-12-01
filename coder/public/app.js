@@ -142,12 +142,12 @@
     $('gfBack').addEventListener('click', () => { if (busy) return; step = 1; $('gfCode').value = ''; say(''); draw(); $('gfMail').focus(); });
     $('gfOut').addEventListener('click', async () => {
       const done = await window.Auth.signOut();
-      // (Not confirmed by the server: signed out here, and told so, as Claude Code's /logout says where to revoke it.)
+      // (Not confirmed by the server: signed out here, and told so, as the reference app's /logout says where to revoke it.)
       if (done === false) { try { sessionStorage.setItem('gf_out_note', '1'); } catch (e) {} }
       location.href = '/';
     });
     // NOTIFICATIONS (owner item 8): Coder's screen opens its panel.
-    // PERMISSION RULES in the gear menu (2026-11-15: out of the mode menu, which /permissions opens, as in Claude Code).
+    // PERMISSION RULES in the gear menu (2026-11-15: out of the mode menu, which /permissions opens, as in the reference app).
     $('gfRules').addEventListener('click', () => { $('gfMenu').hidden = true; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.dispatchEvent(new CustomEvent('gf:rules')); });
     $('gfConnectors').addEventListener('click', () => { $('gfMenu').hidden = true; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.dispatchEvent(new CustomEvent('gf:connectors')); });
     $('gfNotify').addEventListener('click', () => { $('gfMenu').hidden = true; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.dispatchEvent(new CustomEvent('gf:notify')); });

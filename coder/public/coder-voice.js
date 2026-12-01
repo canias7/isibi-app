@@ -1,19 +1,19 @@
-// VOICE DICTATION ON THE PAGE (owner-approved, 2026-12-01): Claude Code's /voice (code.claude.com/docs/en/voice-dictation).
+// VOICE DICTATION ON THE PAGE (owner-approved, 2026-12-01): the reference app's /voice .
 // This file is the part with no screen of its own: the settings (kept in this browser), the microphone and its recording,
 // the word count and putting text at the cursor. coder.js draws the mic button and the line under the box, in Coder's tab
 // and in Gloopy's, and sends the finished recording to /api/coder/transcribe (Workers AI Whisper). The audio is never kept:
 // it lives in this page until it is sent, and in that one request.
 (function (root) {
   'use strict';
-  /** Claude Code's supported dictation languages, with its names ("Supported dictation languages"). */
+  /** the reference app's supported dictation languages, with its names ("Supported dictation languages"). */
   const LANGS = [['cs', 'Czech'], ['da', 'Danish'], ['nl', 'Dutch'], ['en', 'English'], ['fr', 'French'], ['de', 'German'], ['el', 'Greek'], ['hi', 'Hindi'], ['id', 'Indonesian'], ['it', 'Italian'], ['ja', 'Japanese'], ['ko', 'Korean'], ['no', 'Norwegian'], ['pl', 'Polish'], ['pt', 'Portuguese'], ['ru', 'Russian'], ['es', 'Spanish'], ['sv', 'Swedish'], ['tr', 'Turkish'], ['uk', 'Ukrainian']];
   const KEY = 'gf_voice', SESSIONS = 'gf_voice_sessions';
-  /** Claude Code's limits: a recording stops by itself at 10 minutes ("dictation stopped at its 10m limit"). */
+  /** the reference app's limits: a recording stops by itself at 10 minutes ("dictation stopped at its 10m limit"). */
   const MAX_MS = 10 * 60 * 1000;
   /** Hold mode's warmup: recording starts at this many key-repeat events of a held Space ("keep holding…" until then). */
   const WARM_REPEATS = 3;
 
-  /** The `voice` settings ({ enabled, mode, autoSubmit }) and the dictation `language`, as Claude Code's settings file has them. */
+  /** The `voice` settings ({ enabled, mode, autoSubmit }) and the dictation `language`, as the reference app's settings file has them. */
   function clean(s) {
     const o = s && typeof s === 'object' ? s : {};
     const lang = langCode(o.language);
@@ -65,7 +65,7 @@
     return { value: value2, pos: (before + lead + t).length };
   }
 
-  /** What /voice says when it turns dictation on (Claude Code: "Turned on voice mode (hold). Hold space to record. Dictation
+  /** What /voice says when it turns dictation on (the reference app: "Turned on voice mode (hold). Hold space to record. Dictation
    *  language: en (/config to change)."); Settings is this page's /config. */
   function onText(st) {
     return 'Turned on voice mode (' + st.mode + '). ' + (st.mode === 'tap' ? 'Tap space to record.' : 'Hold space to record.') + ' Dictation language: ' + st.language + ' (Settings to change).';
@@ -89,7 +89,7 @@
     };
   }
 
-  /** The browser's own words for a microphone that could not open, as Claude Code's troubleshooting messages. */
+  /** The browser's own words for a microphone that could not open, as the reference app's troubleshooting messages. */
   function micError(e) {
     const n = e && e.name;
     if (n === 'NotAllowedError' || n === 'SecurityError') return 'Microphone access is denied. Allow the microphone for this site in your browser (or the app) and try again.';
@@ -114,7 +114,7 @@
   }
 
   /**
-   * One recording: `start()` opens the microphone (rejecting with Claude Code's words when it cannot), `level` is 0–1 for the
+   * One recording: `start()` opens the microphone (rejecting with the reference app's words when it cannot), `level` is 0–1 for the
    * button's meter, `stop()` gives { blob, seconds, heard } and closes the microphone, `cancel()` throws it all away.
    */
   function recorder(onLevel) {
@@ -133,7 +133,7 @@
         chunks = []; peak = 0;
         rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
         rec.onstop = () => { const blob = new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] }); chunks = []; const r = { blob, seconds: Math.max(1, Math.ceil((Date.now() - t0) / 1000)), heard: peak > 0.02 }; close(); if (done) done(r); };
-        // THE LEVEL (Claude Code: the cursor "rises and falls with your microphone level"): also how silence is told apart.
+        // THE LEVEL (the reference app: the cursor "rises and falls with your microphone level"): also how silence is told apart.
         try {
           const AC = root.AudioContext || root.webkitAudioContext;
           ctx = new AC(); const an = ctx.createAnalyser(); an.fftSize = 512; ctx.createMediaStreamSource(stream).connect(an);

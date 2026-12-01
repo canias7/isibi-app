@@ -128,8 +128,8 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-tab { position: relative; }
 .gf-tab.needs-you::after { content: ''; position: absolute; top: 5px; right: 5px; width: 10px; height: 10px; border-radius: 50%; background: #d93025; box-shadow: 0 0 0 2px #f4f2ee; }
 
-/* ONE SIDEBAR, LIKE THE CLAUDE APP (the owner, 2026-11-15, screen 1, with a screenshot of Claude Code): the Coder and
-   Gloopy switch is two small icons at the top of the one column (as the Claude app's chat and code icons), not a second
+/* ONE SIDEBAR, LIKE THE CLAUDE APP (the owner, 2026-11-15, screen 1, with a screenshot of the reference app): the Coder and
+   Gloopy switch is two small icons at the top of the one column (as the reference app's chat and code icons), not a second
    strip; no brand row. Browser view only (wide screens). */
 @media (min-width: 801px) {
   .gf-sidewrap { flex-direction: column; width: 272px; }

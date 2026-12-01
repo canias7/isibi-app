@@ -4,6 +4,9 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: The browser's files no longer name Claude, even in comments
+
+Your rule "Nothing about Claude Code on the site" now covers View Source too. Every comment in the files the browser downloads (coder.js, coder.css, app.js, app.css, coder-voice.js, coder-plugins.js, sw.js) that mentioned Claude, Claude Code or "the Claude app" now says "the reference app" instead. No code or behaviour changed. Names other tools need (CLAUDE.md, .claude/, CLAUDE_CODE_ settings, claude.ai addresses) stay. A new test fails if any file under coder/public names Claude or Anthropic again. Tests: coder/test/no-vendor-name-public.test.mjs.
 ## 2026-12-01: No "Claude Code" in Coder's instructions to the AI
 
 The owner asked that nothing Coder actually works with says Claude or Claude Code. Three places in the instructions Coder sends to the AI still did (the read tool's description twice, and the chat-environment part of Coder's main instructions); they're gone. Comments in the code still compare with Claude Code, as allowed. The files CLAUDE.md and .claude/ keep their names because other people's repositories use them.

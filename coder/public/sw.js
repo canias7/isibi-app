@@ -1,4 +1,4 @@
-// CODER'S NOTIFICATIONS (owner, 2026-11-07, item 8, like Claude Code's pushes): this service worker only
+// CODER'S NOTIFICATIONS (owner, 2026-11-07, item 8, like the reference app's pushes): this service worker only
 // shows what Coder's server sends (Web Push) and opens the chat when one is tapped. It caches nothing and
 // handles no requests: the page always comes from the network.
 self.addEventListener("install", () => self.skipWaiting());

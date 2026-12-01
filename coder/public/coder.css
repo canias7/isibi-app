@@ -120,21 +120,21 @@
 .cd-cmd-verb { flex: none; max-width: calc(100% - 80px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-cmd-text { font: 14px Inter, system-ui, sans-serif; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .cd-caret { flex: none; font-size: 10px; }
-/* The picture a Read step opened, small, under the step (the owner, 2026-11-08: "Fix those 3"; like Claude Code's). */
+/* The picture a Read step opened, small, under the step (the owner, 2026-11-08: "Fix those 3"; like the reference app's). */
 .cd-cmd-pics { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 8px 21px; }
 .cd-cmd-pics img { display: block; max-width: min(260px, 100%); max-height: 180px; border: 1px solid #ebe7e0; border-radius: 8px; background: #fff; }
 /* WHAT A WRITE CHANGED, under its step (the owner, 2026-11-09): numbered lines, folded after the first few. */
 .cd-wcount { display: inline-flex; align-items: center; margin-left: 2px; }
 .cd-wcount .cd-add, .cd-wcount .cd-del { margin-left: 6px; font-size: 12.5px; }
 .cd-wchg { margin: 0 0 8px 21px; border: 1px solid #ebe7e0; border-radius: 8px; background: #fbfaf8; overflow: hidden; }
-.cd-wchg pre { margin: 0; padding: 6px 0; font: 12px/1.55 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; tab-size: 4; } /* tab-indented code at its usual width (Claude Code 2.1.181 fixed its Write preview's tabs) */
+.cd-wchg pre { margin: 0; padding: 6px 0; font: 12px/1.55 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; tab-size: 4; } /* tab-indented code at its usual width (the reference app 2.1.181 fixed its Write preview's tabs) */
 .cd-wchg pre span { display: block; padding: 0 12px 0 0; white-space: pre; }
 .cd-wchg .cd-dl-hunk { padding-left: 12px; }
 .cd-wl i { display: inline-block; min-width: 3.4em; padding-right: 12px; text-align: right; color: #a19c94; font-style: normal; user-select: none; }
 .cd-wchg-more { display: block; width: 100%; border: 0; border-top: 1px solid #efece7; background: #fff; padding: 6px 12px; font: 500 12.5px Inter, system-ui, sans-serif; color: #0f766e; cursor: pointer; text-align: left; }
 .cd-wchg-more:hover { background: #f7f5f1; }
 .cd-wchg-note { margin: 0; padding: 6px 12px; border-top: 1px solid #efece7; font-size: 12.5px; color: #6b7280; }
-/* THE FILES A COMMAND CHANGED (Claude Code's "Updated path (+N -M)" after the command), each with its lines below. */
+/* THE FILES A COMMAND CHANGED (the reference app's "Updated path (+N -M)" after the command), each with its lines below. */
 .cd-files { margin: 0 0 8px 21px; }
 .cd-fchg-head { margin: 2px 0 4px; font-size: 13px; color: #374151; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .cd-fchg-head b { font-weight: 600; color: #1f2937; }
@@ -152,7 +152,7 @@
 .cd-result-pics { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 12px; }
 .cd-result-pics img { display: block; width: min(320px, 100%); height: auto; border: 1px solid #ebe7e0; border-radius: 10px; background: #fff; }
 .cd-cmd .cd-out { margin: 4px 0 8px; border: 1px solid #ebe7e0; border-radius: 10px; background: #fff; color: #4b5563; max-height: 260px; }
-/* AN ENVIRONMENT LOOKUP'S ANSWER AS A TABLE (CL3 of recheck 3, 2026-11-14; Claude Code 2.1.314: "repository and environment
+/* AN ENVIRONMENT LOOKUP'S ANSWER AS A TABLE (CL3 of recheck 3, 2026-11-14; the reference app 2.1.314: "repository and environment
    lists show as a table instead of one line of JSON"), where its output was: the fields' own names, an empty one as "—", a list
    of rows inside as a table of its own under its name, a long text in its own box. Words are never cut in two (the chat's own
    rule cuts anywhere) but a long host or id; what is still too wide scrolls sideways inside its box. */
@@ -283,9 +283,9 @@
 /* Slash commands: the menu above the box. */
 .cd-composewrap { position: relative; }
 .cd-localnote { color: #6b7280; font-size: 13px; background: #f3f1ed; border-radius: 10px; padding: 8px 12px; white-space: pre-wrap; }
-/* A hook that ended the turn (Claude Code: "the reason appears in the chat as a warning line"), and a hook's statusMessage. */
+/* A hook that ended the turn (the reference app: "the reason appears in the chat as a warning line"), and a hook's statusMessage. */
 .cd-localnote.cd-note-warn { color: #92400e; background: #fef3c7; }
-/* /context, Claude Code's "Context Usage" grid and list (batch 7 of "Go Claude Code way", MISS-62). */
+/* /context, the reference app's "Context Usage" grid and list (batch 7 of "Go the reference app way", MISS-62). */
 .cd-ctx { color: #374151; font-size: 13px; background: #f3f1ed; border-radius: 10px; padding: 10px 12px; }
 .cd-ctx-h { margin: 0 0 6px; font-weight: 600; }
 .cd-ctx-top { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
@@ -302,7 +302,7 @@
 .cd-ctx-warn { margin: 6px 0 0; color: #92400e; }
 .cd-localnote.cd-note-status { background: transparent; padding: 2px 12px; font-style: italic; }
 .cd-localnote.cd-note-status::before { content: "⋯ "; font-style: normal; }
-/* A monitor's event (Claude Code's Monitor, 2026-11-10): its watch's name, then the lines it printed. */
+/* A monitor's event (the reference app's Monitor, 2026-11-10): its watch's name, then the lines it printed. */
 .cd-monev { border: 1px solid #ebe7e0; border-radius: 10px; background: #fbfaf8; padding: 8px 12px; font-size: 13px; color: #4b5563; }
 .cd-monev-head { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 .cd-monev-head b { color: #1f1e1d; font-weight: 600; }
@@ -317,7 +317,7 @@
 .cd-sure-row button{font:inherit;font-size:14px;border-radius:10px;padding:8px 14px;cursor:pointer;border:1px solid #e5e3dd;background:#fff;color:#1f1e1d}
 .cd-sure-row .cd-sure-yes{background:#b3261e;border-color:#b3261e;color:#fff}
 .cd-sure-row button:hover{filter:brightness(.96)}
-/* Sharing a chat (batch 7 of "Go Claude Code way", MISS-54): the Share window and the read-only view of a shared chat. */
+/* Sharing a chat (batch 7 of "Go the reference app way", MISS-54): the Share window and the read-only view of a shared chat. */
 .cd-share-opts { display: grid; gap: 8px; margin: 10px 0 8px; }
 .cd-share-opt { display: grid; text-align: left; gap: 2px; font: inherit; font-size: 14px; border: 1px solid #e5e3dd; border-radius: 10px; padding: 9px 12px; background: #fff; color: #1f1e1d; cursor: pointer; }
 .cd-share-opt span { color: #6b6a68; font-size: 13px; }
@@ -363,7 +363,7 @@
 .cd-ask-t small{font-size:13px;color:#6b6a66;line-height:1.45}
 .cd-ask-in{font:inherit;font-size:14px;color:#1f1e1d;border:1px solid #d9d6cf;border-radius:8px;padding:7px 10px;margin-top:6px;width:100%;box-sizing:border-box;background:#fff}
 .cd-ask-in:focus{outline:none;border-color:#1f1e1d}
-/* Claude Code's previews and notes field on a single-select question with previews (2026-11-14). */
+/* the reference app's previews and notes field on a single-select question with previews (2026-11-14). */
 .cd-ask-pv{margin:0 16px 10px;padding:10px 12px;border:1px solid #e5e3dd;border-radius:8px;background:#faf9f6;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;color:#1f1e1d}
 .cd-ask-pv-none{color:#8a8884;font-style:italic}
 .cd-ask-notes{display:flex;gap:8px;align-items:center;margin:0 16px 12px;font-size:13px;color:#6b6a68}
@@ -380,7 +380,7 @@
 .cd-ask-wait::before{content:"";width:8px;height:8px;border-radius:50%;background:#e8a10c}
 .cd-ask-wait.is-counting{color:#a3271c;background:#fde4e1}
 .cd-ask-wait.is-counting::before{background:#d93a2b}
-/* THE SECRET CARD (owner, 2026-11-06): Claude Code's network-secret card, in Coder's colours. */
+/* THE SECRET CARD (owner, 2026-11-06): the reference app's network-secret card, in Coder's colours. */
 .cd-secret{border:1px solid #e5e3dd;border-radius:18px;padding:22px 20px 18px;margin:10px 0;background:#faf9f5;text-align:center}
 .cd-secret-icon{width:52px;height:52px;margin:0 auto 12px;border-radius:12px;background:#1f1e1d;color:#fff;display:flex;align-items:center;justify-content:center}
 .cd-secret-t{display:block;font-size:16px;color:#1f1e1d;margin-bottom:8px;overflow-wrap:anywhere}
@@ -564,7 +564,7 @@
 .cd .cd-cmd-row{gap:8px;color:#1f1e1d}
 .cd .cd-cmd-verb{font-weight:600;color:#1f1e1d}
 .cd .cd-cmd-text{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#44403c}
-/* A COMMAND'S DESCRIPTION as its step's title (tool 4, like Claude Code's app), and the command itself, as typed at a
+/* A COMMAND'S DESCRIPTION as its step's title (tool 4, like the reference app's app), and the command itself, as typed at a
    terminal, above its output when the step is opened. */
 .cd .cd-cmd-desc{font:14px/1.4 Inter,system-ui,sans-serif;color:#1f1e1d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .cd-cmd .cd-cmd-in{margin:4px 0 0;padding:8px 12px;border:1px solid #ebe7e0;border-radius:10px;background:#faf9f7;color:#1f1e1d;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto}
@@ -587,7 +587,7 @@
 .cd-ai h4 { font-size: 15px; margin: 12px 0 6px; }
 .cd-ai .cd-cite { display: inline-block; font-size: 11px; line-height: 16px; min-width: 16px; padding: 0 4px; margin: 0 1px; text-align: center; border-radius: 8px; background: #f0ede7; color: #4a4945; text-decoration: none; vertical-align: 1px; }
 .cd-ai .cd-cite:hover { background: #e5e1d8; }
-/* THE ENVIRONMENT WINDOW (owner, 2026-11-06: like Claude Code's "Edit cloud environment"). */
+/* THE ENVIRONMENT WINDOW (owner, 2026-11-06: like the reference app's "Edit cloud environment"). */
 .cd-em{position:fixed;inset:0;z-index:90;background:rgba(20,20,19,.35);display:flex;align-items:center;justify-content:center;padding:16px}
 .cd-em-box{background:#fff;border-radius:18px;box-shadow:0 12px 40px rgba(0,0,0,.18);width:100%;max-width:640px;max-height:calc(100vh - 32px);overflow:auto;padding:20px 22px 18px;text-align:left}
 .cd-em-head{display:flex;align-items:center;gap:8px;margin-bottom:16px}
@@ -657,7 +657,7 @@
 .cd-picks .cd-pick-env { display: inline-flex; align-items: center; gap: 3px; margin-right: auto; padding-left: 8px; color: #6b7280; }
 .cd-picks .cd-pick-env svg { flex: none; }
 .cd-pick-env select { max-width: 200px; text-overflow: ellipsis; }
-/* The starting branch (2026-11-06, like Claude Code), before the environment. */
+/* The starting branch (2026-11-06, like the reference app), before the environment. */
 .cd-picks .cd-pick-branch { display: inline-flex; align-items: center; gap: 3px; padding-left: 8px; color: #6b7280; }
 .cd-picks .cd-pick-branch svg { flex: none; }
 .cd-pick-branch select { max-width: 160px; text-overflow: ellipsis; }
@@ -676,10 +676,10 @@
 .cd-ne-sec small { display: block; font-size: 12.5px; color: #6b6a66; margin-bottom: 4px; }
 .cd-ne-sec > div { font-size: 13.5px; color: #1f1e1d; }
 .cd-ne-plus { color: #1a7f37; font-weight: 700; margin-right: 8px; }
-.cd-ne-minus { color: #cf222e; font-weight: 700; margin-right: 8px; } /* a host, variable or key that stops (Claude Code's environment tools' cards, 2026-11-14) */
+.cd-ne-minus { color: #cf222e; font-weight: 700; margin-right: 8px; } /* a host, variable or key that stops (the reference app's environment tools' cards, 2026-11-14) */
 .cd-ne-n { display: inline-block; width: 1.8em; color: #a9a7a1; user-select: none; }
 
-/* REWIND (2026-11-06, like Claude Code): a small button on your messages, and its three choices. */
+/* REWIND (2026-11-06, like the reference app): a small button on your messages, and its three choices. */
 .cd-user{position:relative}
 .cd-rewind{display:block;margin:0 0 4px auto;font:inherit;font-size:12px;color:#6b7280;background:none;border:0;padding:2px 4px;cursor:pointer;opacity:.75}
 .cd-rewind:hover,.cd-rewind:focus{opacity:1;text-decoration:underline}
@@ -690,7 +690,7 @@
 .cd-pick-col .cd-pick-sub{display:block;font-size:12px;color:#6b7280;margin-top:2px}
 .cd-pick-col .cd-sure-no{text-align:center;color:#6b7280}
 
-/* SEVERAL REPOSITORIES IN ONE CHAT (2026-11-06, like Claude Code): the menu to add one, and a tag for each. */
+/* SEVERAL REPOSITORIES IN ONE CHAT (2026-11-06, like the reference app): the menu to add one, and a tag for each. */
 .cd-picks .cd-pick-repo { display: inline-flex; align-items: center; gap: 3px; padding-left: 8px; color: #6b7280; }
 .cd-picks .cd-pick-repo svg { flex: none; }
 .cd-pick-repo select { max-width: 150px; text-overflow: ellipsis; }
@@ -731,7 +731,7 @@
 .cd-sure-row .cd-notify-done { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
 .cd-notify-hint { flex-basis: 100%; font-size: 12px; color: #6b7280; }
 
-/* CONNECTORS (MCP, 2026-11-10; the look of Claude's connectors page, 2026-11-11): a page over the app. */
+/* CONNECTORS (MCP, 2026-11-10; the look of the reference app's connectors page, 2026-11-11): a page over the app. */
 .cx { position: fixed; inset: 0; z-index: 90; background: #faf9f7; overflow-y: auto; font-family: Inter, system-ui, sans-serif; color: #1f1e1d; }
 .cx-in { max-width: 860px; margin: 0 auto; padding: 28px 24px 60px; }
 .cx-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -881,7 +881,7 @@
 .cd-bg-file { color: #6b7280; font-size: 12px; padding-top: 4px; overflow-wrap: anywhere; }
 .cd-bg-file code { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: #374151; }
 
-/* SHELL MODE (tool 4, part 3, like Claude Code's "!"): the box, the hint under it, and the owner's command in the chat. */
+/* SHELL MODE (tool 4, part 3, like the reference app's "!"): the box, the hint under it, and the owner's command in the chat. */
 .cd-compose.is-shell { border-color: #b45309; box-shadow: 0 0 0 1px #b45309 inset; }
 .cd-compose.is-shell textarea { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; }
 .cd-shellhint { display: none; margin: 6px 6px 0; font: 12px Inter, system-ui, sans-serif; color: #b45309; }
@@ -891,26 +891,26 @@
 .cd-bgmove:hover { border-color: #0d1b2a; }
 .cd-bgmove:disabled { opacity: .6; cursor: default; }
 .cd-run-info { margin: -4px 0 6px 30px; font: 12px Inter, system-ui, sans-serif; color: #6b7280; font-variant-numeric: tabular-nums; }
-/* A step auto mode's checker blocked (like Claude Code's "Blocked by auto mode" and "Auto mode: <reason>" under the call). */
+/* A step auto mode's checker blocked (like the reference app's "Blocked by auto mode" and "Auto mode: <reason>" under the call). */
 .cd-autoblock { margin: -2px 0 8px 30px; font: 13px/1.45 Inter, system-ui, sans-serif; }
 .cd-autoblock-head { color: #b3261e; font-weight: 600; }
 .cd-autoblock-why { color: #6b7280; overflow-wrap: anywhere; }
 /* A hook's own words keep their lines, in a fixed-width font, so a table in them stays a table (2026-11-13). */
 .cd-hookblock-why { white-space: pre-wrap; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-/* A step auto mode's check gave no usable answer for: a dim row, not an error (Claude Code's "Not run"). */
+/* A step auto mode's check gave no usable answer for: a dim row, not an error (the reference app's "Not run"). */
 .cd-notrun { margin: -2px 0 8px 30px; font: 13px/1.45 Inter, system-ui, sans-serif; color: #9ca3af; }
 .cd-st-notrun { color: #9ca3af; font-weight: 500; }
 .cd-st-gone { color: #9ca3af; font-weight: 500; }
 .cd-progress { margin: 0 0 8px 30px; padding: 6px 10px; background: #f7f5f1; border: 1px solid #eee9e1; border-radius: 8px; font: 12px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #374151; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8.5em; overflow: hidden; }
 
-/* MESSAGES WAITING FOR CODER (Claude Code's queue): grey, at the end of the chat, each with ✕ to take it back. */
+/* MESSAGES WAITING FOR CODER (the reference app's queue): grey, at the end of the chat, each with ✕ to take it back. */
 .cd-queued .cd-bubble { background: #f1efeb; color: #6b7280; border: 1px dashed #d8d3ca; }
 .cd-queued-label { display: flex; justify-content: flex-end; align-items: center; gap: 6px; font: 12px Inter, system-ui, sans-serif; color: #6b7280; margin-bottom: 4px; }
 .cd-queued-x { border: 0; background: transparent; color: #6b7280; font-size: 13px; line-height: 1; padding: 2px 4px; border-radius: 6px; cursor: pointer; }
 .cd-queued-x:hover { background: #ece8e1; color: #0d1b2a; }
 .cd-compose:not(.has-text) .cd-queue-send, .cd-compose.has-text .cd-stop { display: none; }
 
-/* THE PERMISSION MODE (the owner, 2026-11-09, the Claude app's menu): the mode's chip beside the model and effort, and its
+/* THE PERMISSION MODE (the owner, 2026-11-09, the reference app's menu): the mode's chip beside the model and effort, and its
    menu above it: each mode with its line, a check on the one in use, its number key. */
 .cd-mode-wrap { position: relative; display: inline-flex; }
 .cd-mode-btn { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; border-radius: 8px; padding: 4px 8px; font: 500 12.5px Inter, system-ui, sans-serif; color: #6b7280; cursor: pointer; white-space: nowrap; }
@@ -932,13 +932,13 @@
 .cd-mode-rules { display: block; width: 100%; border: 0; background: transparent; border-radius: 10px; padding: 8px 10px 8px 38px; text-align: left; font: 500 13px Inter, system-ui, sans-serif; color: #57534e; cursor: pointer; }
 .cd-mode-rules:hover { background: #f5f3ee; color: #1f1e1d; }
 
-/* A STEP WAITING ON THE OWNER (Claude Code's permission prompt): what Coder wants to do, why it asks, the numbered choices, a
+/* A STEP WAITING ON THE OWNER (the reference app's permission prompt): what Coder wants to do, why it asks, the numbered choices, a
    note; once answered, the answer in one line. A plan's card shows the plan itself. */
 .cd-perm { border: 1px solid #e5e3dd; border-radius: 14px; background: #fff; margin: 8px 0; padding: 14px 16px; max-width: 560px; outline: none; }
 .cd-perm.is-live { border-color: #d6c9a8; box-shadow: 0 1px 0 rgba(0,0,0,.02), 0 0 0 3px #fbf3e2; }
 .cd-perm-head { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #1f1e1d; margin-bottom: 8px; }
 .cd-perm-ic { display: inline-flex; width: 26px; height: 26px; border-radius: 7px; background: #1f1e1d; color: #fff; align-items: center; justify-content: center; flex: none; }
-/* A display name at the heading's end: a connector tool's (Claude Code's display_name), a question's (its permissionDisplay). */
+/* A display name at the heading's end: a connector tool's (the reference app's display_name), a question's (its permissionDisplay). */
 .cd-perm-dn { margin-left: auto; flex: none; max-width: 45%; font-size: 12px; font-weight: 500; color: #57534e; background: #f5f3ee; border: 1px solid #ece9e2; border-radius: 999px; padding: 2px 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cd-perm-desc { font-size: 13.5px; color: #1f1e1d; margin: 0 0 6px; overflow-wrap: anywhere; }
 .cd-perm-pre { background: #faf9f6; border: 1px solid #ece9e2; border-radius: 10px; padding: 9px 12px; font: 12.5px/1.5 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; margin: 0 0 8px; color: #1f1e1d; }
@@ -994,7 +994,7 @@
   .cd-plan-body h4:first-child { font-size: 18px; }
   .cd-plan .cd-perm-opt { flex: 1 1 0; padding: 9px 10px; }
 }
-/* The plan edited on its card before it is approved (Claude Code's "edit it directly before Claude proceeds", 2026-11-14). */
+/* The plan edited on its card before it is approved (the reference app's "edit it directly before the reference app proceeds", 2026-11-14). */
 .cd-plan-edit { border: 0; background: none; padding: 6px 0 0; font: 500 12.5px Inter, system-ui, sans-serif; color: #2f5d8a; cursor: pointer; }
 /* THE APPROVAL LINE (design 16, the owner, 2026-11-24): one quiet indented line in Coder's chat, black and white. */
 .cd-perm.cd-pl { display: flex; align-items: flex-start; gap: 12px; border: 0; border-left: 2px solid #e5e3dd; border-radius: 0; background: transparent; box-shadow: none; margin: 10px 0 12px; padding: 2px 0 2px 16px; max-width: 640px; }
@@ -1036,7 +1036,7 @@
 .cd-plan-text { margin-top: 0; font: 12.5px/1.5 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; min-height: 160px; max-height: 420px; }
 .cd-st-wait { color: #9a5b00; font-weight: 600; }
 
-/* THE OWNER'S RULES FOR A REPOSITORY (Claude Code's /permissions). */
+/* THE OWNER'S RULES FOR A REPOSITORY (the reference app's /permissions). */
 .cd-rules { max-width: 520px; }
 .cd-rules-k { margin-top: 14px; }
 .cd-rules-h { font-size: 13.5px; color: #1f1e1d; }
@@ -1049,7 +1049,7 @@
 .cd-rules-k li button { border: 0; background: transparent; color: #6b6a66; font-size: 16px; line-height: 1; cursor: pointer; border-radius: 6px; padding: 2px 6px; }
 .cd-rules-k li button:hover { background: #f3f1ed; color: #b3261e; }
 .cd-rules-none { font-size: 12.5px; color: #a19c94; margin: 4px 0 0; }
-/* A rule Claude Code keeps but warns about: its short row under the rule, and its full warning once it is added (Bash docs pass 5). */
+/* A rule the reference app keeps but warns about: its short row under the rule, and its full warning once it is added (Bash docs pass 5). */
 .cd-rules-r { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .cd-rules-note { font-size: 12px; color: #9a5b00; }
 .cd-rules-warn { font-size: 12.5px; line-height: 1.45; color: #7a4800; background: #fff6e5; border: 1px solid #f1d9a8; border-radius: 8px; padding: 8px 10px; margin: 10px 0 0; overflow-wrap: anywhere; }
@@ -1060,7 +1060,7 @@
 .cd-rules .cd-sure-row .cd-sure-yes { background: #1f1e1d; border-color: #1f1e1d; }
 .cd-sure-text code { background: #f0ede7; border-radius: 5px; padding: 1px 5px; font-size: 12.5px; }
 
-/* Settings: the owner's hooks (JSON, as in Claude Code's settings). */
+/* Settings: the owner's hooks (JSON, as in the reference app's settings). */
 .cd-set-hint { font-size: 12.5px; line-height: 1.45; color: #6b6a68; margin: 4px 0 8px; }
 .cd-set-hint code { font-size: 12px; }
 .cd-set-hooks { width: 100%; box-sizing: border-box; min-height: 130px; resize: vertical; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 8px 10px; border: 1px solid #e0dbd2; border-radius: 8px; background: #fff; color: #1f1e1d; }
@@ -1357,7 +1357,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 .cd-gset .cd-vault-scan .cd-vault-file{background:#efefef;color:#1f1f1f;font-weight:500}
 .cd-gset .cd-vault-scan .cd-vault-file:hover{background:#e6e6e6}
 
-/* A CONNECTOR'S QUESTION FOR YOU (MCP elicitation, coder.js elicitHTML): Claude Code's cloud card, in the permission card's look. */
+/* A CONNECTOR'S QUESTION FOR YOU (MCP elicitation, coder.js elicitHTML): the reference app's cloud card, in the permission card's look. */
 .cd-elicit .cd-perm-head b { overflow-wrap: anywhere; }
 .cd-el-from { font-size: 12.5px; color: #6b6a66; margin: -2px 0 8px; overflow-wrap: anywhere; }
 /* (Its server's own subtitle, under its own title: the question's _meta["anthropic/permissionDisplay"]. Round 5.) */
@@ -1386,7 +1386,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 .cd-el-btns .cd-secret-save:disabled, .cd-el-btns .cd-secret-no:disabled { opacity: .55; cursor: default; }
 
 /* CODER'S CLEANER LOOK, LIKE CLAUDE CODE (the owner, 2026-11-15: "the frontend looks confusing and weird … compare it to
-   claude code"; Coder in the browser first, Gloopy later): steps are light rows, not boxes; the top bar is quiet, with
+   the reference app"; Coder in the browser first, Gloopy later): steps are light rows, not boxes; the top bar is quiet, with
    Create PR the one strong button; the menus under the message box are only as wide as their words. Coder only (#gfApp). */
 #gfApp .cd-group-box { border: 0; background: transparent; margin-top: 2px; }
 #gfApp .cd-group-box .cd-cmd { padding: 0 0 0 4px; }
@@ -1466,7 +1466,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 @keyframes cl-ball { 0%, 79% { opacity: 0; transform: none; } 80% { opacity: 1; transform: none; } 86% { opacity: 1; transform: translate(-40px, -46px) rotate(-200deg); } 93% { opacity: 1; transform: translate(-72px, 70px) rotate(-420deg); } 96%, 100% { opacity: 0; transform: translate(-76px, 70px); } }
 @keyframes cl-jump { 0% { transform: none; } 20% { transform: scale(1.1, .85); } 50% { transform: translateY(-30px) rotate(8deg); } 80% { transform: scale(1.08, .9); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .cd-cl-play * { animation: none !important; } }
-/* THE CHAT TITLE'S ▾ MENU (2026-11-15, like Claude Code's): Rename, as an inline edit. Coder only (#gfApp). */
+/* THE CHAT TITLE'S ▾ MENU (2026-11-15, like the reference app's): Rename, as an inline edit. Coder only (#gfApp). */
 #gfApp .cd-title-wrap { position: relative; display: inline-flex; margin-left: -6px; }
 #gfApp .cd-title-more { border: 0; background: transparent; color: inherit; opacity: .6; cursor: pointer; padding: 2px 4px; font-size: 12px; border-radius: 4px; }
 #gfApp .cd-title-more:hover, #gfApp .cd-title-more[aria-expanded="true"] { opacity: 1; background: rgba(127,127,127,.15); }
@@ -1540,7 +1540,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-fbox-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-fbox-all { display: block; width: 100%; text-align: left; padding: 7px 12px; border: 0; border-top: 1px solid rgba(0,0,0,.08); background: transparent; font: inherit; color: inherit; opacity: .75; cursor: pointer; }
 #gfApp .cd-fbox-all:hover { opacity: 1; background: rgba(0,0,0,.03); }
-/* Claude Code's "Suggested connectors" card (2026-11-16) */
+/* the reference app's "Suggested connectors" card (2026-11-16) */
 #gfApp .cd-sg { border: 1px solid #e5e3dd; border-radius: 14px; background: #fff; margin: 8px 0; padding: 6px 0; max-width: 560px; }
 #gfApp .cd-sg-head { display: flex; align-items: center; gap: 8px; padding: 8px 16px 6px; font-size: 14px; }
 #gfApp .cd-sg-beta { font-size: 11px; color: #6b6760; border: 1px solid #e0ddd6; border-radius: 6px; padding: 0 6px; line-height: 18px; }
@@ -2189,7 +2189,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 :is(#gfApp,#gfGloopyApp) .cd-pagepill-item:hover{background:#f3f2ee}
 
 /* VOICE DICTATION (2026-12-01): the mic button left of Send, its level while it records, and the line under the box
-   (Claude Code's footer: "keep holding…", "listening…", "● REC · tap to send", the hint and its errors). */
+   (the reference app's footer: "keep holding…", "listening…", "● REC · tap to send", the hint and its errors). */
 #gfApp .cd-mic { width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: #6b6a68; display: grid; place-items: center; cursor: pointer; flex: none; margin-right: 4px; padding: 0; }
 #gfApp .cd-mic:hover { background: #f3f1ec; color: #1f1e1d; }
 #gfApp .cd-mic:focus-visible { outline: 2px solid #0d1b2a; outline-offset: 1px; }
