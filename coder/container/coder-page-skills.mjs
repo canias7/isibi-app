@@ -88,7 +88,7 @@ A page declares a capability in the artifact tool's publish call: capabilities: 
 - artifact ({}): the page saves a new version of itself with publish(html), a whole document (doctype first), regenerated from the page's state, only after a viewer acts. Owner and editors only (others get code 'not_writer'); 'conflict' means a newer version won.
 - sample ({}): ask Coder one short question from the page: await sample(input) -> { text } (sample.json(input) parses JSON). Memoryless, at most 20 an hour; call it on a click.
 - assets ({} or { upload: 'interact' }): files people add, kept with the page: upload(blob) -> { id, name, size, contentType }, list(), get(id), delete(id). Editors only unless upload 'interact' (commenters too); 10 MiB each.
-- mcp ({ servers: [{ server, tools, write? }] }): the owner's connected connectors by name, only the listed tools, read-only ones unless write: true: callTool(server, tool, input) -> { payload }, listTools(). The owner allows each tool once for the page.
+- mcp ({ servers: [{ server, tools, write? }] }): connectors by name, only the listed tools: callTool(server, tool, input) -> { payload }, listTools(). A tool its connector doesn't mark read-only needs write: true on that server's entry; without it every call fails (no one is asked) and the publish is refused. Calls use the viewer's own connectors, and each viewer is asked once before the first call; with live sharing on they use the owner's, and the owner allows each tool once.
 - device ({ use: [camera, microphone, location, screen, motion] }): request(kind) -> { granted } asks the viewer first; then use the browser's own API (getUserMedia, geolocation, getDisplayMedia, devicemotion).
 - Values from these are never markup: set them with textContent.
 

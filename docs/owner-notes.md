@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: A page that needs write: true can't be published without it
+
+In live test 12, Coder published a page that called DeepWiki's read_wiki_structure (DeepWiki doesn't mark it read-only) without write: true, so every call on the page failed, and Coder told you viewers would be asked to allow it (they aren't). Now the publish is refused with a message naming the tool and the fix (add write: true to that connector's entry), so Coder fixes it and publishes again. Both the tools the page lists and the ones its code calls are checked. The instructions Coder reads now say no one is asked about such a tool. Claude Code's docs have no write setting: each viewer is asked once before a page's first connector call, and Claude Code checks the page's tool names when it publishes. The write rule is Coder's own extra safety.
+
 ## 2026-12-01: Owner's choice: Auto mode in chats stays as it is (option A)
 
 The owner picked A. In chats, Auto keeps following the Tools page, and the paid AI checker is not used for publishes there (the Nov 28 design). Claude Code sends Auto publishes to its classifier; Coder deliberately does not, in chats, to save Grok calls. Jobs from GitHub still use the checker.

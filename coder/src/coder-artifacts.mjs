@@ -393,7 +393,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (capsBad) return { error: capsBad };
   // (Pages recheck 2, 2026-12-01; Claude Code changelog: "Fixed artifact publish accepting connector tool names the connector
   // doesn't expose; the publish is now refused when none of the declared tools exist, and warned when only some don't".)
-  const toolWarn = await mcpToolsProblem(bucket, uid, body.capabilities);
+  const toolWarn = await mcpToolsProblem(bucket, uid, body.capabilities, html);
   if (toolWarn.error) return { error: toolWarn.error };
   if (body.contract !== undefined && body.contract !== "latest" && body.contract !== ARTIFACT_RUNTIME) return { error: "error: contract " + String(body.contract).slice(0, 20) + " is not a runtime version Coder has (it has " + ARTIFACT_RUNTIME + "; 'latest' is that one). Nothing was published." };
   if (id && !found) return { error: "error: no artifact has the url " + id.slice(0, 20) + "; leave url out to publish a new one" };
@@ -550,7 +550,7 @@ export async function artifactPages(request, env, bucket, uid) {
  * refused when none of the declared tools exist, and warned when only some don't"). A connector not connected, or with no
  * tool list yet, is not checked here (the page says so when it calls it). → { error } | { warnings: [...] }.
  */
-export async function mcpToolsProblem(bucket, uid, caps) {
+export async function mcpToolsProblem(bucket, uid, caps, html = "") {
   const servers = caps && caps.mcp && Array.isArray(caps.mcp.servers) ? caps.mcp.servers : [];
   if (!servers.length) return { warnings: [] };
   const conns = await readConnectors(bucket, uid).catch(() => []);
@@ -564,6 +564,21 @@ export async function mcpToolsProblem(bucket, uid, caps) {
     const names = new Set(c.tools.map((t) => t && t.name));
     for (const t of s.tools) if (!names.has(t)) missing.push(s.server + "/" + t);
   }
+  // (Live test 12, 2026-12-01: a page called DeepWiki's read_wiki_structure, which DeepWiki doesn't mark read-only, without
+  // write: true, and every call was refused on the page. Refused here instead, naming the fix, so Coder republishes with it.
+  // The tools checked are the ones the entry declares and the ones the page's code names in callTool("Server", "tool").)
+  const needWrite = [];
+  for (const s of servers) {
+    if (s.write === true) continue;
+    const c = (conns || []).find((x) => x && String(x.name || "").toLowerCase() === String(s.server).toLowerCase() && !x.disabled);
+    if (!c || !Array.isArray(c.tools) || !c.tools.length) continue;
+    const called = new Set(s.tools);
+    const re = /callTool\(\s*(["'`])([^"'`]{1,100})\1\s*,\s*(["'`])([^"'`]{1,100})\3/g;
+    for (const m of String(html || "").matchAll(re)) if (m[2].toLowerCase() === String(s.server).toLowerCase()) called.add(m[4]);
+    const bad = [...called].filter((n) => { const t = c.tools.find((x) => x && x.name === n); return t && !t.readOnly; });
+    if (bad.length) needWrite.push({ server: s.server, bad });
+  }
+  if (needWrite.length) return { error: "error: this page calls connector tools that their connector doesn't mark read-only (" + needWrite.map((x) => x.bad.slice(0, 10).map((t) => x.server + "/" + t).join(", ")).join(", ") + "), and a page's calls to those are refused unless its mcp entry for that connector has write: true. Add " + needWrite.map((x) => "write: true to the { server: \"" + x.server + "\" } entry (capabilities.mcp.servers[].write = true)").join(" and ") + " and publish again, or call only read-only tools. Viewers are not asked about this: without write: true every such call fails. Nothing was published." };
   if (!missing.length) return { warnings: [] };
   if (checked === declared && missing.length === declared) return { error: "error: none of the connector tools this page declares exist (" + missing.slice(0, 10).join(", ") + "): check the names against the connector's tool list. Nothing was published." };
   return { warnings: ["Some connector tools this page declares don't exist, and calls to them will fail: " + missing.slice(0, 10).join(", ") + (missing.length > 10 ? ", …" : "") + "."] };
