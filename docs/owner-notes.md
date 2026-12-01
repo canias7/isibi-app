@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Fixes from live test 8 (queued messages and helpers)
+
+- A message sent in a chat with background tasks could vanish: when a background task woke Coder, the message waited behind that wake; if Coder's machine then had nothing to tell (so the wake never started), the chat went back to idle and the message was never sent. Now, whenever a start doesn't happen, whatever is waiting goes out straight away, like Claude Code, which never drops a sent message.
+- Ctrl+Enter ("send now") while a permission card was waiting stopped the job but left the queued message stuck on "Not sent yet". Now the job stops (the card says Stopped) and the message goes out at once; if the job had already paused on the card, the message closes the card (as Claude Code does when you send a message instead of answering) and goes out, only once. The page then follows the chat.
+- A helper's `sleep 45` was refused by the rule that blocks long waits in the foreground (correct, Claude Code does the same), but the refusal showed nowhere. The helper's transcript now shows "Not run: Blocked: sleep 45 …" under that step.
+- View transcript on a helper that finished after Coder's answer showed "No prompt" and "Tool calls (0)". It now fetches the helper's prompt and steps from Coder's machine, which keeps them after the helper finishes.
+- Tests: `coder/test/live-bugs-1202c.test.mjs` (Coder's Worker with its real machine and a stand-in Grok).
+
 ## 2026-12-01: Fixes from live test 6 of Pages
 
 - Sheets pages showed an empty grid: the page broke with "__name is not defined", a leftover from how the server code is built. Every page type now carries a tiny fix for it, so the grid fills in (Dashboards had the same risk).

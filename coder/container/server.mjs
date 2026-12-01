@@ -916,15 +916,38 @@ export function helperTranscript(row) {
   const tag = String(row && row.id || "") + "-";
   // (A background helper's steps are kept on it, not in the chat's events: coder-agents.mjs taggedEmit, live fixes 1130b.)
   const src = [...(Array.isArray(e.steps) ? e.steps : []), ...(Array.isArray(row && row.events) ? row.events : [])];
+  // (A call refused before it ran, such as Bash's "Blocked: sleep 45 …", carries its refusal: live test 1202c, B3, where the
+  // helper's refused sleep showed nowhere, neither as a card nor as a step.)
+  const refusals = new Map(src.filter((x) => x && x.type === "result" && x.ran === false && typeof x.id === "string" && x.id.startsWith(tag)).map((x) => [x.id, String(x.output || "").split("\n")[0].slice(0, 300)]));
   const steps = src.filter((x) => x && x.type === "bash" && typeof x.id === "string" && x.id.startsWith(tag))
-    .map((x) => ({ tool: String(x.tool || "bash").slice(0, 60), arg: String(x.command || "").replace(/^“[^”]*” · /, "").split("\n")[0].slice(0, 300) }));
+    .map((x) => ({ tool: String(x.tool || "bash").slice(0, 60), arg: String(x.command || "").replace(/^“[^”]*” · /, "").split("\n")[0].slice(0, 300), ...(refusals.get(x.id) ? { refused: refusals.get(x.id) } : {}) }));
   return { prompt: String(e.prompt || "").slice(0, 20_000), steps: steps.slice(-200), count: steps.length };
+}
+/**
+ * A FINISHED HELPER'S TRANSCRIPT, KEPT BY ITS AGENT ID (live test 1202c, B4: a helper that finished after Coder's turn ended
+ * showed "No prompt" and "Tool calls (0)" in View transcript, its steps never being in the chat): when its row leaves the list,
+ * its prompt and steps stay here, the newest HELPER_DONE_MAX, for /bgout?id=<agent id>.
+ */
+export const HELPER_DONE = new Map(), HELPER_DONE_MAX = 50;
+export function keepHelperTranscript(row) {
+  const agentId = String((row && row.b && row.b.entry && row.b.entry.id) || "");
+  if (!/^agent-[0-9a-z-]{1,40}$/.test(agentId)) return;
+  HELPER_DONE.delete(agentId);
+  HELPER_DONE.set(agentId, { project: row.project, kind: row.kind, ...helperTranscript(row), ...(row.end ? { ended: { code: row.end.status === "completed" ? 0 : 1, why: row.end.status } } : {}) });
+  while (HELPER_DONE.size > HELPER_DONE_MAX) HELPER_DONE.delete(HELPER_DONE.keys().next().value);
+}
+/** A helper's transcript by its agent id: its row while it is listed, else what was kept when it left. */
+export function helperByAgent(project, agentId) {
+  const row = [...HELPERS.values()].find((r) => r.project === project && r.b && r.b.entry && r.b.entry.id === agentId);
+  if (row) return { kind: row.kind, ...helperTranscript(row), ...(row.end ? { ended: { code: row.end.status === "completed" ? 0 : 1, why: row.end.status } } : {}) };
+  const kept = HELPER_DONE.get(agentId);
+  return kept && kept.project === project ? kept : null;
 }
 /** How many helpers are still running on this machine (any chat), or in one chat. */
 export const helpersRunning = (project = null) => [...HELPERS.values()].filter((r) => !r.end && (project === null || r.project === project)).length;
 /** The chat's list rows: those running, and those that failed or were stopped, for HELPER_KEEP_MS after. */
 export function helpersOf(project, now = Date.now()) {
-  for (const [k, r] of HELPERS) if (r.end && r.told && (r.end.status === "completed" || now - r.end.at >= HELPER_KEEP_MS)) HELPERS.delete(k);
+  for (const [k, r] of HELPERS) if (r.end && r.told && (r.end.status === "completed" || now - r.end.at >= HELPER_KEEP_MS)) { keepHelperTranscript(r); HELPERS.delete(k); }
   return [...HELPERS.values()].filter((r) => r.project === project && (!r.end || (r.end.status !== "completed" && now - r.end.at < HELPER_KEEP_MS))).map((r) => ({ id: r.key, desc: r.desc, command: "", at: r.at, deadline: 0, helper: r.kind, ...(r.id ? { agentId: r.id } : {}), ...(r.b && r.b.entry && r.b.entry.model ? { model: String(r.b.entry.model).slice(0, 60) } : {}), ...(r.b && r.b.entry && r.b.entry.effort ? { effort: String(r.b.entry.effort).slice(0, 20) } : {}), ...(r.end ? { ended: r.end.status === "killed" ? "stopped" : "failed" } : {}) }));
 }
 /** Those that ended and Coder was not told of yet (rows shaped for wakeIdle's look). */
@@ -7141,6 +7164,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // output): its last lines and its output file's path; once it ended, its exit too.
       if (url.pathname === "/bgout") {
         // (A helper's: its output file, Claude Code's "/tasks" detail; background-helpers-1130.)
+        // (By its agent id too, after it finished and left the list: helperByAgent, live test 1202c B4.)
+        { const aid = String(url.searchParams.get("id") || ""); if (/^agent-[0-9a-z-]{1,40}$/.test(aid)) { const k = helperByAgent(project, aid); return send(200, k ? { ok: true, id: aid, file: "", lines: [], helper: k.kind, prompt: k.prompt, steps: k.steps, count: k.count, ...(k.ended ? { ended: k.ended } : {}) } : { ok: false, why: "that helper's transcript is no longer kept" }); } }
         { const h = HELPERS.get(String(url.searchParams.get("id") || "")); if (h && h.project === project) { const f = String(h.b.entry.outputFile || ""); return send(200, { ok: true, id: h.key, file: f, lines: f ? await logTail(f).catch(() => []) : [], helper: h.kind, ...helperTranscript(h), ...(h.end ? { ended: { code: h.end.status === "completed" ? 0 : 1, why: h.end.status } } : {}) }); } }
         const j = [...JOBS.values()].find((x) => x.project === project && x.id === String(url.searchParams.get("id") || ""));
         if (!j) return send(200, { ok: false, why: "that background command is not running" });

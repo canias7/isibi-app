@@ -2098,12 +2098,30 @@ export async function handleCoder(request, env, ctx, deps) {
    */
   const sendNow = async (qid, queue) => {
     if (!queue.some((x) => x && x.qid === qid)) return json({ ok: false, error: "That message is no longer waiting: Coder has it.", queue }, 409);
-    if (meta.status !== "running") return json({ ok: false, error: parkedOf(meta) ? "Coder is waiting for your answer on its card." : "Coder is not working now: it goes out by itself.", queue }, 409);
+    // WHAT WAITS GOES OUT NOW, NEVER STRANDED (live test 1202c, B1: Ctrl+Enter while a permission card waited stopped the job,
+    // but the job had paused on the card, so its save kept the card and held the message for it, "Not sent yet" for ever).
+    // The job's end is saved first; then what still waits is sent as the owner's next message, which closes a permission or
+    // plan card and answers a question card, as Claude Code does with a message sent while its prompt waits.
+    const queueOut = async () => {
+      for (let i = 0; i < 20; i++) { const m = await saveNow().catch(() => null); if (!m || m.status !== "running") break; await new Promise((ok) => setTimeout(ok, 250)); }
+      let cur = await getJson(bucket, metaKey, null);
+      if (!cur || cur.status === "running" || !nextQueued(await getJson(bucket, keyOf(uid, id, "queue.json"), [])).length) return;
+      // (The job paused on a permission card: the message closes it, "new_input", as one typed now would.)
+      if (cardTakesIt(parkedOf(cur))) cur = (await closeParkedWith(bucket, uid, cur, "new_input")).meta;
+      if (!parkedOf(cur)) await sendQueuedNext([]).catch(() => false);
+    };
+    const cardTakesIt = (p) => !!p && CLOSED_BY_MESSAGE.includes(p.kind);
+    if (meta.status !== "running") {
+      if (cardTakesIt(parkedOf(meta))) { await queueOut(); return json({ ok: true, sent: true, reload: true, queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []) }); }
+      return json({ ok: false, error: parkedOf(meta) ? "Coder is waiting for your answer on its card." : "Coder is not working now: it goes out by itself.", queue }, 409);
+    }
     const interrupt = async (why) => {
       const r = await self("/stop", {}).catch(() => null);
       if (!r || r.status !== 200) return json({ ok: false, error: "Coder's machine could not be reached. Try again in a moment.", queue }, 502);
       const got = await r.json().catch(() => ({}));
-      return json({ ...got, ok: true, stopped: true, why, queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []) });
+      // (A queued `!` command or /compact waits for the job's end and goes out then, as before; plain messages go out now.)
+      if (why === "busy") await queueOut();
+      return json({ ...got, ok: true, stopped: true, why, reload: true, queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []) });
     };
     if (queue[0] && (queue[0].shell || queue[0].cmd)) return interrupt("command");
     // The ones queued for later go to the running job now, as a plain message does when it is sent.
@@ -2427,7 +2445,17 @@ export async function handleCoder(request, env, ctx, deps) {
         return json({ ok: true, queued: true, qid: entry.qid, queue: waiting, project: now });
       }
       mark("claim");
-      const unclaimed = async (res) => { await claim.release(); return res; };
+      // A START THAT DID NOT HAPPEN NEVER STRANDS WHAT WAITS BEHIND IT (live test 1202c, B2: a background command's wake turn
+      // was marked as starting, a message sent meanwhile was queued behind it, then the machine refused the wake, "nothing to
+      // tell", and the chat went back to idle with the message waiting for ever; Claude Code never drops a sent message). The
+      // chat idle again, what waits goes out now, as after any job's end. (Not from a start that was itself the queue's.)
+      const drainAfter = async () => {
+        if (body.fromQueue === true) return;
+        const cur = await getJson(bucket, metaKey, null);
+        if (!cur || cur.status === "running" || parkedOf(cur)) return;
+        await sendQueuedNext([]).catch(() => false);
+      };
+      const unclaimed = async (res) => { if (await claim.release()) await drainAfter(); return res; };
       // NOT THIS START'S ANY MORE: Coder was stopped meanwhile (from another page), or another start took the chat at the same
       // moment. That one's answer when it is this same message (its other copy); otherwise this one didn't start.
       const lostStart = async () => {
@@ -2584,6 +2612,7 @@ export async function handleCoder(request, env, ctx, deps) {
         if (!(await claim.release())) return;
         if (typeof bucket.delete === "function") { if (jobValues.length) await bucket.delete(keyOf(uid, id, "hide.json")).catch(() => {}); await bucket.delete(watchKey(uid, id, next.turn)).catch(() => {}); }
         await dropLive(bucket, uid, id).catch(() => {});
+        await drainAfter();
       };
       // `model` is the Grok pass alone: a second `model` (the name) once replaced it (live test, CD145).
       let r;
@@ -3240,14 +3269,14 @@ export async function handleCoder(request, env, ctx, deps) {
     // lines from the machine, with no secrets, and its output file's path, as Coder was told it.
     const want = request.method === "GET" ? new URL(request.url).searchParams.get("output") : null;
     if (want !== null) {
-      if (!/^(job|h)\d{1,6}$/.test(want)) return json({ error: "no such background command" }, 400);
+      if (!/^(job|h)\d{1,6}$/.test(want) && !/^agent-[0-9a-z-]{1,40}$/.test(want)) return json({ error: "no such background command" }, 400);
       let o = null;
       try { const r = await call("/bgout?project=" + id + "&id=" + want, { method: "GET" }); o = r.ok ? await r.json() : null; } catch { o = null; }
       if (!o) return json({ error: "Coder's machine could not be reached" }, 502);
       if (o.ok !== true) return json({ error: String(o.why || "that background command is not running") }, 404);
       const ended = o.ended && typeof o.ended === "object" ? { code: Number.isInteger(o.ended.code) ? o.ended.code : null, why: String(o.ended.why || "") } : null;
       // (A helper's: its prompt and steps, for the page's transcript; background-helpers-1130.)
-      const tr = /^h\d/.test(want) ? { prompt: String(o.prompt || "").slice(0, 20_000), steps: (Array.isArray(o.steps) ? o.steps : []).slice(-200).map((x) => ({ tool: String((x && x.tool) || "").slice(0, 60), arg: String((x && x.arg) || "").slice(0, 300) })), count: Number(o.count) || 0 } : {};
+      const tr = /^(h\d|agent-)/.test(want) ? { ...(o.helper ? { helper: String(o.helper).slice(0, 20) } : {}), prompt: String(o.prompt || "").slice(0, 20_000), steps: (Array.isArray(o.steps) ? o.steps : []).slice(-200).map((x) => ({ tool: String((x && x.tool) || "").slice(0, 60), arg: String((x && x.arg) || "").slice(0, 300), ...(x && x.refused ? { refused: String(x.refused).slice(0, 300) } : {}) })), count: Number(o.count) || 0 } : {};
       return json({ ok: true, id: want, file: String(o.file || "").slice(0, 300), lines: (Array.isArray(o.lines) ? o.lines : []).slice(-40).map((l) => String(l).slice(0, 300)), ...(ended ? { ended } : {}), ...tr });
     }
     // (A chat whose paused turn waits on a card, with no background command left running, is not asked about: its machine may

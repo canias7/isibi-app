@@ -2818,7 +2818,8 @@
     // just after its repository was picked, was dropped and stayed in the box): it goes out once the chat has loaded.
     if (!S.project && S.opening && text && !GLOOPY) { S.sendAfterOpen = { id: S.opening, text, opts }; S.draft = text; return; }
     // CTRL+ENTER WITH AN EMPTY BOX WHILE CODER WORKS sends what is queued right away (Claude Code, 2026-12-02).
-    if (!text && opts && opts.now && S.running && S.project && queuedNow().length) return sendQueuedNow(queuedNow()[0].qid);
+    // (And while the job paused on a permission card: the message closes it and goes out, live test 1202c B1.)
+    if (!text && opts && opts.now && S.project && (S.running || (S.project.parked && S.project.parked.kind === 'permission')) && queuedNow().length) return sendQueuedNow(queuedNow()[0].qid);
     if ((!text && !comments.length && !pics.length && !att.length) || !S.project || S.queueSending) return;
     // A MESSAGE SENT WHILE THE FIRST IS STILL ON ITS WAY (the frontend audit of 2026-11-24: Send stayed greyed out, with no
     // Stop, for the 5-40 s a message's start takes, the machine's setup too): it waits for Coder as one sent while it works
@@ -3443,9 +3444,11 @@
     }
     const id = want.slice(3), h = helperLines(S.events)[id];
     if (!h) return null;
-    const live = S.events.filter((x) => x && x.type === 'bash' && x.parent === id).map((x) => ({ tool: String(x.tool || 'bash'), arg: String(x.command || '').replace(/^\u201c[^\u201d]*\u201d \u00b7 /, '').split('\n')[0].slice(0, 300) }));
+    // (A call refused before it ran says why, as the machine's transcript does: live test 1202c B3.)
+    const refused = new Map(S.events.filter((x) => x && x.type === 'result' && x.ran === false && x.id).map((x) => [x.id, String(x.output || '').split('\n')[0].slice(0, 300)]));
+    const live = S.events.filter((x) => x && x.type === 'bash' && x.parent === id).map((x) => ({ tool: String(x.tool || 'bash'), arg: String(x.command || '').replace(/^\u201c[^\u201d]*\u201d \u00b7 /, '').split('\n')[0].slice(0, 300), ...(refused.get(x.id) ? { refused: refused.get(x.id) } : {}) }));
     const steps = Array.isArray(h.steps) ? h.steps : live;
-    return { helper: 'agent', prompt: String(h.prompt || ''), steps, count: steps.length };
+    return { helper: 'agent', prompt: String(h.prompt || ''), steps, count: steps.length, agentId: String(h.agentId || ''), toolUses: Number(h.toolUses) || 0 };
   }
   setInterval(() => { if (!S.root) return; S.root.querySelectorAll('[data-hl-at]').forEach((n) => { const at = Number(n.dataset.hlAt); if (at) n.textContent = hlTime(Date.now() - at); }); }, 1000);
   function wfLatest() {
@@ -4619,6 +4622,8 @@
     if (!S.project || S.project.id !== id) return;
     if (r.status === 200 && r.data && r.data.ok) { S.queue = r.data.queue || []; S.error = ''; }
     else { S.error = (r.data && r.data.error) || 'It could not be sent now.'; if (r.data && Array.isArray(r.data.queue)) S.queue = r.data.queue; }
+    // (The job was stopped and what waited went out as the next message: the page follows the chat, live test 1202c B1.)
+    if (r.status === 200 && r.data && r.data.ok && r.data.reload && typeof reloadChat === 'function') return reloadChat(id);
     draw();
   }
 
@@ -6195,7 +6200,7 @@
       const long = o.prompt.length > 280 || o.prompt.split('\n').length > 4;
       body = '<div class="cd-bgp-h">Prompt</div><div class="cd-bgp-white"><div class="cd-bgp-prompt' + (long && !o.more ? ' cut' : '') + '">' + (o.prompt ? esc(o.prompt) : '<span class="cd-bgp-note">No prompt.</span>') + '</div>' +
         (long ? '<button type="button" class="cd-bgp-link" data-bg-more="1">' + (o.more ? 'Show less' : 'Show more') + '</button>' : '') + '</div>' +
-        '<div class="cd-bgp-h">Tool calls (' + o.count + ')</div><div class="cd-bgp-white">' + (o.steps.length ? o.steps.map((x) => '<div class="cd-bgp-step"><b>' + esc(x.tool) + '</b> <code>' + esc(x.arg) + '</code>' + (x.wf ? ' <button type="button" class="cd-bgp-link" data-wf-skip="' + esc(x.wf) + '">Skip</button> <button type="button" class="cd-bgp-link" data-wf-restart="' + esc(x.wf) + '">Restart</button>' : '') + '</div>').join('') : '<div class="cd-bgp-note">No tool calls yet.</div>') + '</div>';
+        '<div class="cd-bgp-h">Tool calls (' + o.count + ')</div><div class="cd-bgp-white">' + (o.steps.length ? o.steps.map((x) => '<div class="cd-bgp-step"><b>' + esc(x.tool) + '</b> <code>' + esc(x.arg) + '</code>' + (x.refused ? '<div class="cd-bgp-note cd-bgp-refused">Not run: ' + esc(String(x.refused).replace(/^Not run:\s*/i, '')) + '</div>' : '') + (x.wf ? ' <button type="button" class="cd-bgp-link" data-wf-skip="' + esc(x.wf) + '">Skip</button> <button type="button" class="cd-bgp-link" data-wf-restart="' + esc(x.wf) + '">Restart</button>' : '') + '</div>').join('') : '<div class="cd-bgp-note">No tool calls yet.</div>') + '</div>';
     }
     return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-back="1" aria-label="Back to background tasks">&#10005;</button><div class="cd-bgp-title">' + title + '</div></div><div class="cd-bgp-body">' + body + '</div>';
   }
@@ -6232,7 +6237,18 @@
     const want = S.bgPanel && S.bgPanel.tr, id = S.project && S.project.id;
     if (!want || !id) return;
     if (/^earlier-\d+$/.test(want)) { const p = bgEarlierList().find((x) => x.id === want); S.bgTr = { id: want, more: false, loaded: true, prompt: p ? String(p.prompt || '') : '', steps: [], count: 0, helper: 'agent', error: p ? '' : 'It is no longer kept.' }; draw(); return; }
-    if (/^(ev|wv):/.test(want)) { const loc = localTranscript(want); const o = S.bgTr && S.bgTr.id === want ? S.bgTr : (S.bgTr = { id: want, more: false }); if (loc) { Object.assign(o, loc, { error: '' }); } else o.error = 'Its transcript is not in this chat.'; o.loaded = true; draw(); if (S.running) S.bgTrTimer = setTimeout(bgTrTick, BG_OUT_POLL_MS); return; }
+    if (/^(ev|wv):/.test(want)) {
+      const loc = localTranscript(want); const o = S.bgTr && S.bgTr.id === want ? S.bgTr : (S.bgTr = { id: want, more: false });
+      if (loc) { Object.assign(o, loc, { error: '' }); } else o.error = 'Its transcript is not in this chat.';
+      // A HELPER THAT FINISHED AFTER CODER'S TURN ENDED (live test 1202c, B4: "No prompt", "Tool calls (0)" beside "3 tool uses"):
+      // its prompt and steps are on Coder's machine, asked for by its agent id.
+      if (loc && loc.helper === 'agent' && /^agent-[0-9a-z-]{1,40}$/.test(loc.agentId) && (!loc.prompt || loc.count < loc.toolUses)) {
+        const r = await call('/projects/' + encodeURIComponent(id) + '/background?output=' + encodeURIComponent(loc.agentId)).catch(() => null);
+        if (!S.bgPanel || S.bgPanel.tr !== want || !S.project || S.project.id !== id) return;
+        if (r && r.status === 200 && r.data && r.data.ok) { const st = Array.isArray(r.data.steps) ? r.data.steps : []; if (r.data.prompt) o.prompt = String(r.data.prompt); if (st.length >= o.steps.length) { o.steps = st; o.count = Number(r.data.count) || st.length; } }
+      }
+      o.loaded = true; draw(); if (S.running) S.bgTrTimer = setTimeout(bgTrTick, BG_OUT_POLL_MS); return;
+    }
     const r = await call('/projects/' + encodeURIComponent(id) + '/background?output=' + encodeURIComponent(want));
     if (!S.bgPanel || S.bgPanel.tr !== want || !S.project || S.project.id !== id) return;
     const o = S.bgTr && S.bgTr.id === want ? S.bgTr : (S.bgTr = { id: want, more: false });

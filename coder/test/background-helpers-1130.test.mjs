@@ -175,7 +175,8 @@ test("BH5d the machine gives a helper's prompt and steps; the Worker passes them
   const [row] = S.helpersAdd("p-bh5d", [{ id: "agent-1", b, note: () => null }], Date.now, events);
   assert.deepEqual(S.helperTranscript(row), { prompt: "Find the config", steps: [{ tool: "bash", arg: "ls src" }], count: 1 });
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.match(routes, /const tr = \/\^h\\d\/\.test\(want\) \? \{ prompt:/);
+  // (And by agent id, with the helper's kind and its refused calls: live-bugs-1202c B4.)
+  assert.match(routes, /const tr = \/\^\(h\\d\|agent-\)\/\.test\(want\) \? \{ \.\.\.\(o\.helper \? \{ helper: String\(o\.helper\)\.slice\(0, 20\) \} : \{\}\), prompt:/);
   const agents = readFileSync(new URL("../container/coder-agents.mjs", import.meta.url), "utf8");
   assert.equal((agents.match(/entry\.prompt = String\(prompt \|\| ""\)\.slice\(0, 20_000\);/g) || []).length, 2);
 });
