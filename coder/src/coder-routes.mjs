@@ -33,6 +33,7 @@
 //   GET  /api/coder/projects/:id/state?since=n   new chat lines; when the turn ends,
 //                                                the branch is pushed and the pull request opened
 //   POST /api/coder/projects/:id/stop
+import { transcribeRoute } from "./coder-voice.mjs";
 import { resumeAllOnMessage } from "./coder-page-pause.mjs";
 import { hookFactsFor } from "./coder-hookfacts.mjs";
 import { parseGoalCmd, goalAfter } from "../container/coder-goal.mjs";
@@ -1609,6 +1610,9 @@ export async function handleCoder(request, env, ctx, deps) {
   const uid = user.id;
   // (Remembered so the owner can share a page with this account by email or username: group B, 2026-11-30.)
   await rememberPerson(bucket, user).catch(() => {});
+
+  // VOICE DICTATION (2026-12-01; src/coder-voice.mjs): a recording in, its text out (Workers AI Whisper); never kept.
+  if (parts[0] === "transcribe" && parts.length === 1) return transcribeRoute(request, env, bucket, uid, url);
 
   // CODER'S SCHEDULES ON THE PAGE (2026-11-23; src/coder-schedules.mjs): a chat's crons and wake-up and the owner's cloud
   // scheduled tasks, to see and cancel; a task's web address token is made here and shown once.

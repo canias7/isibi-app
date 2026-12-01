@@ -1287,7 +1287,7 @@
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
     const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, ...((r.data && r.data.prefs) || {}) };
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-    const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Settings');
+    const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Settings'); wireVoiceSet(box);
     wrap.append(box); PAGE.mount(wrap, 'settings', () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape') close(); };
@@ -1328,6 +1328,7 @@
           '<select id="cdSetAskTo" aria-label="Question auto-continue timeout">' + [['never', 'Never (default)'], ['60s', '60 seconds'], ['5m', '5 minutes'], ['10m', '10 minutes']].map(([v, l]) => opt(v, l, (prefs.askTimeout || 'never') === v)).join('') + '</select></label>' +
         // ADVANCED, FOLDED (the owner, 2026-11-15, Settings "ewwwww"): hooks are written as code, so they
         // sit closed under Advanced; the rest is plain.
+        voiceSetHTML() +
         '<details class="cd-set-adv" id="cdSetAdv"' + (advOpen ? ' open' : '') + '><summary>Advanced</summary>' +
         // HOOKS (the owner, 2026-11-10: "yea do all 4"): their own, as in Claude Code's settings.
         '<div class="cd-set-head">Hooks</div>' +
@@ -1772,7 +1773,7 @@
         tab: 'logins', card: { nick: '', hint: '', name: '', postal: '', def: false, forget: false }, ct: {} },
     };
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-gset-wrap';
-    const box = document.createElement('div'); box.className = 'cd-sure-box cd-gset'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Gloopy’s settings');
+    const box = document.createElement('div'); box.className = 'cd-sure-box cd-gset'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Gloopy’s settings'); wireVoiceSet(box);
     wrap.append(box); if (window.CoderPage) window.CoderPage.mount(wrap, 'settings', () => close()); else document.body.append(wrap);
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape' && !st.edit) close(); };
@@ -1923,7 +1924,7 @@
       };
       const pageHTML = st.page === 'sites' ? '<h2 class="cd-gset-pt">Sites</h2>' + sec.sites()
         : st.page === 'vault' ? vaultHTML()
-        : st.page === 'computer' ? '<h2 class="cd-gset-pt">Computer</h2>' + sec.browser()
+        : st.page === 'computer' ? '<h2 class="cd-gset-pt">Computer</h2>' + sec.browser() + voiceSetHTML()
         : '<h2 class="cd-gset-pt">Permissions</h2>' + sec.watch() + sec.perms() + sec.rules();
       box.innerHTML = '<nav class="cd-gset-nav" aria-label="Gloopy’s settings">' + GSET_PAGES.map(([k, label, icon]) => '<button type="button" class="cd-gset-navb' + (st.page === k ? ' is-on' : '') + '" data-gs-page="' + k + '"' + (st.page === k ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>').join('') + '</nav>' +
         '<div class="cd-gset-main"><div class="cd-gset-body">' + pageHTML + '</div>' + (st.note ? '<div class="cd-gset-note" role="status">' + esc(st.note) + '</div>' : '') + '</div>' +
@@ -2748,6 +2749,9 @@
   function boxEmpty() { S.draft = ''; const box = document.getElementById('cdIn'); if (box) box.value = ''; }
   async function send(text, opts) {
     text = String(text || '').trim();
+    // /voice [hold|tap|off], CLAUDE CODE'S (2026-12-01): turns dictation on (with a microphone check) or off; in both tabs.
+    if (/^\/voice(?:\s|$)/i.test(text)) { boxEmpty(); voiceCmd(text.replace(/^\/voice\s*/i, '')); return; }
+    voiceOnSend();
     // A LOCAL CHAT's message goes to the runner on this computer, through the desktop app (2026-11-30).
     if (!GLOOPY && S.project && S.project.where === 'local') return localSend(text);
     // /permissions OPENS THE MODE MENU, as in Claude Code (the owner, 2026-11-15, with its screenshot): nothing is sent.
@@ -5592,7 +5596,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: Claude Code's, round 6, 2026-11-21. /autocompact: Claude Code's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: Claude Code's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Create or update CLAUDE.md for this repository'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)']];
   // As Claude Code's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (Claude Code's "/skill-name"; the machine names them at each message): after Coder's own commands.
   function skillsSlash() {
@@ -7086,6 +7090,178 @@
     stop();
     return true;
   }
+  // ── VOICE DICTATION (owner-approved, 2026-12-01): Claude Code's /voice (code.claude.com/docs/en/voice-dictation) in both tabs.
+  // The mic button in the box (as Claude Code's VS Code extension's) and, once /voice is on, Space: held (hold mode) or tapped
+  // with the box empty (tap mode). The recording goes to /api/coder/transcribe (Workers AI Whisper) when it stops, and its text
+  // is put in at the cursor, not sent (tap mode, and hold mode with autoSubmit, send three words or more, as Claude Code).
+  // Esc or Ctrl+C cancels and puts the box back. Helpers: public/coder-voice.js. ──
+  const VOICE = window.CoderVoice || null;
+  // (One state for the tab: idle, warm (Space held, "keep holding…"), rec, busy (transcribing); the line under the box.)
+  S.voice = S.voice || { phase: 'idle', via: '', line: '', err: '', kept: null };
+  const VF = VOICE ? VOICE.failures() : null;
+  let voiceRec = null, voiceTimer = 0, voiceAbort = null, voiceHold = null, voiceLevel = 0;
+  const voiceSet = () => (VOICE ? VOICE.settings() : { enabled: false, mode: 'hold', autoSubmit: false, language: 'en' });
+  if (VOICE && voiceSet().enabled && !window['__gfVoiceSess']) { window['__gfVoiceSess'] = VOICE.countSession(); }
+  const voiceActive = () => S.voice.phase !== 'idle';
+  function voiceLine() {
+    const v = S.voice, st = voiceSet();
+    if (v.err) return '<div class="cd-voiceline is-err" role="alert">' + esc(v.err) + '</div>';
+    if (v.line) return '<div class="cd-voiceline' + (v.phase === 'rec' ? ' is-rec' : '') + '" role="status" aria-live="polite">' + esc(v.line) + '</div>';
+    // ("For the first three sessions with voice dictation enabled, the input footer shows a `hold space to speak` hint when the
+    // prompt is empty"; the same words in both modes.)
+    if (st.enabled && !String(S.draft || '') && (VOICE ? VOICE.sessionsSeen() : 9) <= 3) return '<div class="cd-voiceline is-hint">hold space to speak</div>';
+    return '';
+  }
+  function micHTML() {
+    if (!VOICE) return '';
+    const v = S.voice, rec = v.phase === 'rec', busy = v.phase === 'busy';
+    const label = rec ? 'Stop dictating' : busy ? 'Transcribing' : 'Dictate';
+    const tip = rec ? 'Stop dictating (Esc cancels)' : busy ? 'Transcribing…' : voiceSet().enabled ? 'Dictate (or ' + (voiceSet().mode === 'tap' ? 'tap' : 'hold') + ' Space)' : 'Dictate';
+    return '<button type="button" class="cd-mic' + (rec ? ' is-rec' : '') + (busy ? ' is-busy' : '') + '" id="cdMic" aria-label="' + label + '" aria-pressed="' + (rec ? 'true' : 'false') + '" title="' + tip + '"' + (busy ? ' disabled' : '') + '>' +
+      (rec ? '<span class="cd-mic-lvl" aria-hidden="true"><i style="--lvl:' + voiceLevel.toFixed(2) + '"></i></span>' : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>') + '</button>';
+  }
+  function voiceBox() { return S.root && S.root.querySelector('#cdIn'); }
+  function voicePaint() { const i = voiceBox(), sel = i && document.activeElement === i ? [i.selectionStart, i.selectionEnd] : null; draw(); const n = voiceBox(); if (n && sel) { n.focus(); try { n.setSelectionRange(sel[0], sel[1]); } catch (e) { /* no cursor */ } } }
+  function voiceFail(msg) {
+    VF.add(Date.now());
+    S.voice = { ...S.voice, phase: 'idle', via: '', line: '', err: msg };
+    voiceRec = null; clearTimeout(voiceTimer); voicePaint();
+  }
+  /** Starts a recording: `via` is hold, tap or button. */
+  async function voiceStart(via) {
+    if (!VOICE || voiceActive()) return;
+    if (VF.paused(Date.now())) { S.voice.err = 'Voice input is failing repeatedly and has been paused'; return voicePaint(); }
+    const i = voiceBox();
+    const at = i ? [i.selectionStart, i.selectionEnd] : [String(S.draft || '').length, String(S.draft || '').length];
+    S.voice = { phase: 'rec', via, err: '', kept: S.voice.kept, before: String(S.draft || ''), at, line: via === 'tap' ? '● REC · tap to send' : 'listening…' };
+    voiceLevel = 0;
+    const rec = VOICE.recorder((lvl) => { voiceLevel = lvl; const m = S.root && S.root.querySelector('.cd-mic-lvl i'); if (m) m.style.setProperty('--lvl', lvl.toFixed(2)); });
+    voiceRec = rec; voicePaint();
+    try { await rec.start(); } catch (e) { if (voiceRec === rec) voiceFail(String(e.message || e)); return; }
+    if (voiceRec !== rec) { rec.cancel(); return; }
+    // ("It stops by itself … after 10 minutes total"; the words stay in the box, unsent.)
+    voiceTimer = setTimeout(() => { if (voiceRec === rec) voiceStop({ why: 'dictation stopped at its 10m limit · text kept, Enter to send' }); }, VOICE.MAX_MS);
+  }
+  /** Stops and transcribes. `submit`: send when three words or more; `why`: the line to leave (a recording that stopped by itself). */
+  async function voiceStop(o) {
+    const rec = voiceRec; if (!rec || S.voice.phase !== 'rec') return;
+    clearTimeout(voiceTimer); voiceRec = null;
+    S.voice = { ...S.voice, phase: 'busy', line: 'transcribing…' }; voicePaint();
+    const got = await rec.stop();
+    if (S.voice.phase !== 'busy') return;
+    if (!got || !got.heard) return voiceFail('No audio detected from microphone');
+    const ac = typeof AbortController !== 'undefined' ? new AbortController() : null; voiceAbort = ac;
+    const draftAtStop = String(S.draft || '');
+    const r = await call('/transcribe?s=' + got.seconds + '&lang=' + encodeURIComponent(voiceSet().language), { method: 'POST', raw: got.blob, ...(ac ? { signal: ac.signal } : {}) });
+    if (voiceAbort !== ac || S.voice.phase !== 'busy') return;
+    voiceAbort = null;
+    if (r.status === 0) return voiceFail('Voice connection failed');
+    if (r.status !== 200) return voiceFail((r.data && r.data.error) || 'Voice connection failed');
+    const text = String((r.data && r.data.text) || '').trim();
+    if (!text) return voiceFail('No speech detected');
+    VF.clear();
+    // AT THE CURSOR: where it was when the recording started, unless the box changed since (then at its end).
+    const now = String(S.draft || ''), same = now === draftAtStop && now === S.voice.before;
+    const put = VOICE.insertAt(now, same ? S.voice.at[0] : now.length, same ? S.voice.at[1] : now.length, text);
+    const added = VOICE.wordCount(text) + (o && o.resumed ? o.resumed : 0);
+    S.draft = put.value;
+    S.voice = { phase: 'idle', via: '', err: '', line: (o && o.why) || '', kept: o && o.why ? { value: put.value, words: added } : null };
+    draw();
+    const i = voiceBox(); if (i) { i.value = put.value; i.focus(); i.setSelectionRange(put.pos, put.pos); }
+    if (o && o.submit && added >= 3) { S.voice.line = ''; S.voice.kept = null; send(put.value); }
+  }
+  /** Esc or Ctrl+C: "stops the microphone, discards the transcript, and restores the prompt to what it held before". */
+  function voiceCancel() {
+    if (!voiceActive()) return false;
+    const was = S.voice;
+    clearTimeout(voiceTimer);
+    if (voiceRec) { voiceRec.cancel(); voiceRec = null; }
+    if (voiceAbort) { try { voiceAbort.abort(); } catch (e) { /* done */ } voiceAbort = null; }
+    // (A prompt edited during processing stays as it was left.)
+    if (was.phase !== 'busy' || String(S.draft || '') === was.before) S.draft = was.before;
+    S.voice = { phase: 'idle', via: '', line: '', err: '', kept: null };
+    voicePaint();
+    return true;
+  }
+  /** Sending stops a recording (Claude Code: "recording also stops when you send … the prompt"). */
+  function voiceOnSend() { if (S.voice.phase === 'rec' || S.voice.phase === 'warm') { clearTimeout(voiceTimer); if (voiceRec) voiceRec.cancel(); voiceRec = null; } if (S.voice.phase !== 'busy') S.voice = { phase: 'idle', via: '', line: '', err: '', kept: null }; }
+  /** Space in the box: hold mode's push-to-talk and tap mode's tap. True when the key was dictation's. */
+  function voiceKey(e, input) {
+    if (!VOICE || e.key !== ' ' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+    const st = voiceSet();
+    if (!st.enabled) return false;
+    // (Only where the keypress would otherwise type into the prompt: not while a / or @ list is open.)
+    if (!voiceActive() && (slashMatches().length || mentionMatches().length)) return false;
+    if (st.mode === 'tap') {
+      if (e.repeat) { if (S.voice.phase === 'rec') e.preventDefault(); return S.voice.phase === 'rec'; }
+      if (S.voice.phase === 'rec' && S.voice.via === 'tap') { e.preventDefault(); voiceStop({ submit: true, resumed: S.voice.resumed || 0 }); return true; }
+      if (S.voice.phase !== 'idle') return false;
+      // "the first tap starts recording when the prompt input is empty"; or adds to words a recording left (cursor at their end).
+      const k = S.voice.kept, resume = k && input.value === k.value && input.selectionStart === input.value.length;
+      if (input.value !== '' && !resume) return false;
+      e.preventDefault(); S.voice.line = ''; voiceStart('tap').then(() => { if (resume) S.voice.resumed = k.words; });
+      return true;
+    }
+    // HOLD: the first press types its space; repeats are the warmup ("keep holding…"), then the space goes and recording starts.
+    if (!e.repeat) { if (!voiceActive()) voiceHold = { n: 0, value: input.value, a: input.selectionStart, b: input.selectionEnd }; return false; }
+    if (!voiceHold) return false;
+    e.preventDefault();
+    voiceHold.n++;
+    if (S.voice.phase === 'idle' && voiceHold.n < VOICE.WARM_REPEATS) { S.voice = { ...S.voice, phase: 'warm', err: '', line: 'keep holding…' }; voicePaint(); return true; }
+    if ((S.voice.phase === 'warm' || S.voice.phase === 'idle') && voiceHold.n >= VOICE.WARM_REPEATS) {
+      const h = voiceHold; S.draft = h.value; S.voice.phase = 'idle';
+      const i = voiceBox(); if (i) { i.value = h.value; i.setSelectionRange(h.a, h.b); }
+      voiceStart('hold');
+    }
+    return true;
+  }
+  function voiceKeyUp(e) {
+    if (e.key !== ' ') return;
+    const h = voiceHold; voiceHold = null;
+    if (S.voice.phase === 'warm') { S.voice = { ...S.voice, phase: 'idle', line: '' }; voicePaint(); return; }
+    if (h && S.voice.phase === 'rec' && S.voice.via === 'hold') { e.preventDefault(); voiceStop({ submit: voiceSet().autoSubmit }); }
+  }
+  /** Typing in the box while tap mode records: "dictation stopped: the prompt changed" (the words so far are kept, unsent). */
+  function voiceOnInput() {
+    if (S.voice.phase === 'rec' && S.voice.via === 'tap') { S.voice.before = String(S.draft || ''); S.voice.at = [S.voice.before.length, S.voice.before.length]; voiceStop({ why: 'dictation stopped: the prompt changed' }); return; }
+    if (S.voice.err || (S.voice.line && S.voice.phase === 'idle')) { S.voice.err = ''; S.voice.line = ''; S.voice.kept = S.voice.kept && S.voice.kept.value === String(S.draft || '') ? S.voice.kept : null; }
+  }
+  /** /voice [hold|tap|off], Claude Code's: on with a microphone check, or off. Nothing goes to the AI. */
+  async function voiceCmd(arg) {
+    if (!VOICE) return note('Voice mode isn’t available in this browser.');
+    const r = VOICE.command(arg, voiceSet());
+    if (r.error) return note(r.error);
+    if (!r.on) { voiceCancel(); VOICE.save(r.patch); return note(r.text); }
+    const bad = await VOICE.micCheck();
+    if (bad) return note(bad);
+    const st = VOICE.save(r.patch);
+    if (!window['__gfVoiceSess']) window['__gfVoiceSess'] = VOICE.countSession();
+    note(VOICE.onText(st));
+  }
+  // THE SETTINGS' VOICE ROWS (Coder's Settings, and Gloopy's Computer page): Claude Code's `voice` settings and its `language`.
+  function voiceSetHTML() {
+    if (!VOICE) return '';
+    const st = voiceSet();
+    return '<div class="cd-set-head">Voice dictation</div>' +
+      '<label class="cd-notify-sw"><input type="checkbox" data-voice-set="enabled"' + (st.enabled ? ' checked' : '') + '><span><b>Dictate with Space</b> (/voice)<br>Hold Space while you speak, or tap it with the box empty. The mic button in the box works either way. Kept in this browser.</span></label>' +
+      '<label class="cd-set-row"><span><b>Mode</b><br>Hold: records while Space is held. Tap: tap to start, tap again to send.</span><select data-voice-set="mode" aria-label="Voice mode"><option value="hold"' + (st.mode === 'hold' ? ' selected' : '') + '>Hold (default)</option><option value="tap"' + (st.mode === 'tap' ? ' selected' : '') + '>Tap</option></select></label>' +
+      '<label class="cd-notify-sw"><input type="checkbox" data-voice-set="autoSubmit"' + (st.autoSubmit ? ' checked' : '') + '><span><b>Send when I let go</b> (autoSubmit)<br>Hold mode: sends the message when you release Space, if it is three words or more.</span></label>' +
+      '<label class="cd-set-row"><span><b>Dictation language</b><br>The language you speak in.</span><select data-voice-set="language" aria-label="Dictation language">' + VOICE.LANGS.map(([c, n]) => '<option value="' + c + '"' + (st.language === c ? ' selected' : '') + '>' + esc(n) + (c === 'en' ? ' (default)' : '') + '</option>').join('') + '</select></label>';
+  }
+  function wireVoiceSet(box) {
+    if (!VOICE || box.dataset.voiceWired) return;
+    box.dataset.voiceWired = '1';
+    box.addEventListener('change', async (e) => {
+      const f = e.target && e.target.getAttribute && e.target.getAttribute('data-voice-set'); if (!f) return;
+      const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+      if (f === 'enabled' && v) { const bad = await VOICE.micCheck(); if (bad) { e.target.checked = false; S.voice.err = bad; return voicePaint(); } if (!window['__gfVoiceSess']) window['__gfVoiceSess'] = VOICE.countSession(); }
+      if (f === 'enabled' && !v) voiceCancel();
+      VOICE.save({ [f]: v });
+    });
+  }
+  // (Esc and Ctrl+C anywhere on the page while dictating, first: nothing else happens in the press that cancels.)
+  if (VOICE && !S.voiceKeys) { S.voiceKeys = true; document.addEventListener('keydown', (e) => { if (!voiceActive() || !S.root || !S.root.isConnected || !S.root.getClientRects().length) return; if (e.key === 'Escape' || (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'c' || e.key === 'C') && !(window.getSelection && String(window.getSelection())))) { if (voiceCancel()) { e.preventDefault(); e.stopImmediatePropagation(); } } }, true); }
+
   function composerHTML() {
     // A LOCAL CHAT OPENED ELSEWHERE (another device, a plain browser): read-only, saying where it lives (2026-11-30).
     if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) return '<div class="cd-composewrap"><p class="cd-local-away" id="cdLocalAway">🖥 ' + esc(livesOnText(S.project)) + '</p></div>';
@@ -7100,13 +7276,14 @@
         (S.attachMenu && S.project && !GLOOPY ? '<div class="cd-attach-menu" id="cdAttachMenu" role="menu"><button type="button" role="menuitem" id="cdAttachFile">' + ICON.clip + 'Attach a file</button>' +
           '<button type="button" role="menuitem" id="cdAttachConn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></svg>Connectors</button></div>' : '') +
         '<input type="file" id="cdFile" accept="' + (GLOOPY ? 'image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.html,.htm,.ics,.vcf,.eml,.ipynb,.log,.zip,.mp3,.m4a,.wav,.mp4,.mov,.webm,.heic,.svg' : '') + '" multiple hidden>' +
+        micHTML() +
         // (And while a card Coder's paused job left open waits, as while its job ran: Stop closes the card. coder-park.mjs.)
         (waitsOnYou()
           ? '<button type="submit" class="cd-send" aria-label="Reply" title="Your message is the answer to Coder\'s question"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button>'
           : (S.running && !S.ending) || (!GLOOPY && S.project && S.project.parked) || (!GLOOPY && S.sending && S.project && S.sendingFor === S.project.id)
           ? '<button type="submit" class="cd-send cd-queue-send" aria-label="Send (it waits for Coder)" title="Send: Coder reads it once its running steps finish"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
           : '<button type="submit" class="cd-send" aria-label="Send"' + (S.sending || S.queueSending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>') +
-      '</form>' +
+      '</form>' + voiceLine() +
       (permWaiting() ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
       // SHELL MODE (tool 4, part 3, like Claude Code's "! npm test"): the box says so while the message starts with "!".
       '<div class="cd-shellhint" role="note">Shell mode: runs this command on Coder\'s machine, then Coder answers what it printed · Tab completes</div>' +
@@ -8273,6 +8450,9 @@
       if (S.attachMenu) { const off = (ev) => { if (ev.target.closest && ev.target.closest('#cdAttachMenu, #cdAttach')) return; document.removeEventListener('click', off, true); if (S.attachMenu) { S.attachMenu = false; draw(); } }; document.addEventListener('click', off, true); }
     });
     on('#cdAttachFile', 'click', () => { S.attachMenu = false; draw(); pickFile(); });
+    // (The mic button: click to start, click again to stop; the words go in at the cursor, unsent.)
+    on('#cdMic', 'mousedown', (e) => e.preventDefault());
+    on('#cdMic', 'click', () => { if (S.voice.phase === 'rec') voiceStop({}); else if (S.voice.phase === 'idle') voiceStart('button'); });
     on('#cdAttachConn', 'click', () => { S.attachMenu = false; draw(); showChatConnectors(); });
     on('#cdFile', 'change', (e) => { addPics(e.target.files); e.target.value = ''; });
     on('[data-unpic]', 'click', (e) => { S.pics.splice(Number(e.currentTarget.dataset.unpic), 1); draw(); });
@@ -8360,7 +8540,7 @@
     if (input) {
       grow(input);
       input.addEventListener('input', async () => {
-        S.draft = input.value; grow(input);
+        S.draft = input.value; grow(input); voiceOnInput();
         if (input.dataset.suggest && input.value) { S.suggestGone = S.project.id + '|' + input.dataset.suggest; delete input.dataset.suggest; input.classList.remove('has-suggest'); input.placeholder = 'Ask Coder to build, fix or explain something · @ for a file'; }
         if (form) form.classList.toggle('is-shell', /^!/.test(input.value));
         const before = input.value.slice(0, input.selectionStart);
@@ -8374,7 +8554,9 @@
         if (had || mentionMatches().length || slashHTML() || bangHTML()) { const pos = input.selectionStart; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
       });
       input.addEventListener('paste', (e) => { const files = [...(e.clipboardData && e.clipboardData.files || [])]; if (files.length) { e.preventDefault(); addPics(files); } });
+      input.addEventListener('keyup', (e) => voiceKeyUp(e));
       input.addEventListener('keydown', (e) => {
+        if (voiceKey(e, input)) return;
         // (A suggestion is taken with Tab, or → in the empty box; Enter then sends it, as in Claude Code.)
         if (input.dataset.suggest && !input.value && !e.isComposing && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Tab' || e.key === 'ArrowRight')) {
           e.preventDefault(); const t = input.dataset.suggest; S.suggestGone = S.project.id + '|' + t; input.value = t; S.draft = t; delete input.dataset.suggest; input.classList.remove('has-suggest'); grow(input); input.setSelectionRange(t.length, t.length); return;

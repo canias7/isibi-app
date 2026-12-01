@@ -44,4 +44,19 @@ function fromAppFrame(e, win) {
   try { return !!e && !!e.senderFrame && !!e.sender && e.senderFrame === e.sender.mainFrame && !!win && e.sender === win.webContents && isAppPage(e.senderFrame.url) && !/^\/page\//.test(new URL(e.senderFrame.url).pathname); } catch { return false; }
 }
 
-module.exports = { HOME, isInsideApp, isSafeOutside, isAppPage, isPageLink, fromAppFrame };
+/** THE MICROPHONE, FOR VOICE DICTATION ONLY (2026-12-01): a "media" request is allowed only for the microphone (never the
+ *  camera or the screen), only from gofarther.dev's own top page (never a page's own link /page/..., a frame inside it, or GitHub).
+ *  Everything else the site may ask: notifications and copying, as before. */
+function mayAllow(permission, details, wc, frameUrl) {
+  if (["notifications", "clipboard-sanitized-write"].includes(permission)) return true;
+  if (permission !== "media") return false;
+  const d = details || {};
+  const types = Array.isArray(d.mediaTypes) ? d.mediaTypes : [];
+  if (!types.length || types.some((t) => t !== "audio")) return false;
+  if (d.isMainFrame === false) return false;
+  const url = String(frameUrl || d.requestingUrl || "");
+  try { if (/^\/page\//.test(new URL(url).pathname)) return false; } catch { return false; }
+  return isAppPage(url) && (!wc || typeof wc.getURL !== "function" || isAppPage(wc.getURL()));
+}
+
+module.exports = { HOME, isInsideApp, isSafeOutside, isAppPage, isPageLink, fromAppFrame, mayAllow };

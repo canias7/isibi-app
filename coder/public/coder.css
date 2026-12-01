@@ -2190,3 +2190,18 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 :is(#gfApp,#gfGloopyApp) .cd-pagepill-list{position:absolute;left:0;bottom:36px;z-index:30;display:flex;flex-direction:column;min-width:220px;max-width:min(360px,100%);max-height:260px;overflow:auto;padding:5px;border:1px solid var(--line,#e3e1dc);border-radius:12px;background:#fff;box-shadow:0 8px 24px rgba(0,0,0,.12)}
 :is(#gfApp,#gfGloopyApp) .cd-pagepill-item{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 10px;border:0;border-radius:8px;background:none;font-family:inherit;font-size:13.5px;font-weight:500;color:#1f1f1f;text-align:left;cursor:pointer}
 :is(#gfApp,#gfGloopyApp) .cd-pagepill-item:hover{background:#f3f2ee}
+
+/* VOICE DICTATION (2026-12-01): the mic button left of Send, its level while it records, and the line under the box
+   (Claude Code's footer: "keep holding…", "listening…", "● REC · tap to send", the hint and its errors). */
+#gfApp .cd-mic { width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: #6b6a68; display: grid; place-items: center; cursor: pointer; flex: none; margin-right: 4px; padding: 0; }
+#gfApp .cd-mic:hover { background: #f3f1ec; color: #1f1e1d; }
+#gfApp .cd-mic:focus-visible { outline: 2px solid #0d1b2a; outline-offset: 1px; }
+#gfApp .cd-mic.is-rec { background: #fdecea; color: #b42318; }
+#gfApp .cd-mic.is-busy { opacity: .55; cursor: default; }
+#gfApp .cd-mic-lvl { width: 14px; height: 16px; display: flex; align-items: flex-end; justify-content: center; }
+#gfApp .cd-mic-lvl i { display: block; width: 4px; height: calc(4px + 12px * var(--lvl, 0)); min-height: 4px; border-radius: 2px; background: #b42318; transition: height 80ms linear; }
+@media (prefers-reduced-motion: reduce) { #gfApp .cd-mic-lvl i { height: 12px; transition: none; } }
+#gfApp .cd-voiceline { margin: 6px 8px 0; font: 12px Inter, system-ui, sans-serif; color: #6b6a68; }
+#gfApp .cd-voiceline.is-rec { color: #b42318; font-weight: 600; }
+#gfApp .cd-voiceline.is-err { color: #b42318; }
+#gfApp .cd-voiceline.is-hint { color: #8f8a82; }

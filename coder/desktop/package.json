@@ -30,7 +30,11 @@
       {
         "from": "../container",
         "to": "coder-agent",
-        "filter": ["**/*", "!Dockerfile", "!coder-sandbox-init.sh"]
+        "filter": [
+          "**/*",
+          "!Dockerfile",
+          "!coder-sandbox-init.sh"
+        ]
       }
     ],
     "files": [
@@ -56,7 +60,10 @@
       ],
       "artifactName": "GoFarther-mac.${ext}",
       "identity": "-",
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Go Farther uses the microphone only while you dictate a message."
+      }
     },
     "dmg": {
       "title": "Go Farther"

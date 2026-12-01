@@ -9,7 +9,7 @@ const { app, BrowserWindow, Menu, shell, session, ipcMain, dialog } = require("e
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
-const { HOME, isInsideApp, isSafeOutside, isPageLink, fromAppFrame } = require("./links");
+const { HOME, isInsideApp, isSafeOutside, isPageLink, fromAppFrame, mayAllow } = require("./links");
 const { makeRoute } = require("./route");
 const { makeKeys } = require("./key");
 const { makeFolders } = require("./folders");
@@ -109,8 +109,10 @@ ipcMain.handle("local:stop", allowed((o) => loc().stop(o || {})));
 app.on("before-quit", () => { if (localRun) localRun.stopAll(); });
 
 app.whenReady().then(() => {
-  // ONLY WHAT THE SITE NEEDS: notifications and copying; nothing else (camera, location…).
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, done) => done(["notifications", "clipboard-sanitized-write"].includes(permission)));
+  // ONLY WHAT THE SITE NEEDS: notifications, copying, and the microphone for voice dictation on gofarther.dev's own page
+  // (links.js mayAllow, 2026-12-01); nothing else (camera, screen, location…).
+  session.defaultSession.setPermissionRequestHandler((wc, permission, done, details) => done(mayAllow(permission, details, wc, details && details.requestingUrl)));
+  session.defaultSession.setPermissionCheckHandler((wc, permission, origin, details) => permission !== "media" || mayAllow("media", { mediaTypes: [details && details.mediaType === "audio" ? "audio" : "other"], isMainFrame: details ? details.isMainFrame : true }, wc, (details && details.requestingUrl) || String(origin || "") + "/"));
   buildMenu();
   createWindow();
   app.on("activate", () => { if (!win) createWindow(); });

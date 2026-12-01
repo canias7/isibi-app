@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Voice dictation (speak your message)
+
+There is now a microphone button in the message box, in Coder's tab and in Gloopy's. Click it, speak, click it again: your
+words appear in the box where the cursor was, and nothing is sent until you press Enter. Typing `/voice` turns on Claude
+Code's keyboard way too: hold Space while you speak (it says "keep holding…", then "listening…"), or, with `/voice tap`, tap
+Space with the box empty to start and again to send. Esc cancels and puts the box back. The language and the on/off switch
+are in Settings (Coder's Settings, and Gloopy's Computer page). It uses Cloudflare's Whisper (about $0.0005 a minute, with a
+free daily allowance), only for the accounts allowed to use Coder, at most 60 minutes per person per day; the recording is
+never kept. The desktop app and the phone app may now use the microphone (the desktop app only for gofarther.dev itself).
+Nothing to set up in Cloudflare: the deploy adds it. Not deployed yet.
+Tests: coder/test/voice-1202.test.mjs, coder/desktop/test/mic.test.mjs.
+
 ## 2026-12-02: Fixes from the second live test: workflow Restart, public page card, stopped helpers
 
 - Restart on one agent of a workflow, after Coder had answered: the new attempt's permission card had nowhere to show (the chat's turn was over), and Coder read that as your "no", so the whole workflow ended "stopped: the owner said no". Now such a card only refuses that one step and the agent carries on, as Claude Code's Esc refuses one step without stopping the helper. The restart itself starts the agent over from the same prompt, as Claude Code's `r` does.
