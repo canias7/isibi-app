@@ -2025,6 +2025,8 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-bgp-prompt.cut { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 #gfApp .cd-bgp-step { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 3px 0; color: #1f2937; }
 #gfApp .cd-bgp-step code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: #4b5563; }
+#gfApp .cd-bgp-wfbar { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin: 10px 0 2px; }
+#gfApp .cd-bgp-wfbar .cd-bgp-note { flex-basis: 100%; }
 #gfApp .cd-bgp-note { color: #6b7280; padding: 6px 4px; }
 @media (max-width: 640px) {
   #gfApp .cd-bgp { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-width: none; max-height: 85vh; border-radius: 18px 18px 0 0; }

@@ -90,6 +90,7 @@ import { seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
 export const ownDirsOf = (deps) => [...new Set([...(Array.isArray(deps && deps.ownDirs) ? deps.ownDirs : []), AGENT_OUTPUT_DIR])];
 import { connectAgentServers } from "./coder-agentmcp.mjs";
+import { workflowRuleFor, ultracodeAsked, ULTRACODE_NOTE, ULTRACODE_ON_NOTE, workflowSlash, workflowSlashNote } from "./coder-agents.mjs";
 import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor } from "./coder-agents.mjs";
 /** A contact entry from the owner's Vault in one line (as gloopy-agent.mjs's contactWords, kept here to import nothing of it). */
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
@@ -2449,7 +2450,7 @@ export function ruleHoldsSecret(rule) {
 export const DRAFT_EVERY_MS = 40;
 /** A publish auto mode's checker could not judge: said in the chat, then the card (live test 10, 2026-12-01). */
 export const PUBLISH_NO_VERDICT = "Auto mode's checker gave no verdict on this publish, so Coder asks you instead";
-export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", pluginWorkflows = [], pluginFs = null, mainAgent = "", worktreeSet = null, browserDefault = false, noRepo = false, earlier = null } = {}) {
+export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", ultracode = false, savedWorkflows = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", worktreeSet = null, browserDefault = false, noRepo = false, earlier = null } = {}) {
   // (A chat with no repository, a scheduled task's run: told so, and its GitHub tools are left out below.)
   if (noRepo === true) system = String(system || "") + NO_REPO_NOTE;
   // (A connector's headersHelper, the environment's CODER_MCP_HEADERS_HELPER: its headers go with each connector call, and a
@@ -4419,6 +4420,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       const picNote = fitted.notes.length ? "\n\n(Note from Coder's app: " + fitted.notes.join(" ") + ")" : "";
       // THE SKILLS CODER MAY LOAD (Claude Code lists each skill's name and description; told again only when the list changed).
       // (And the page's / menu: the skills the owner may run, Claude Code's "/skill-name".)
+      // (And the workflows the owner may run as /<name>, for the page's / menu: the built-in ones and the repository's saved ones.)
+      if (!subagent && !workflowsOff && !github) emit({ type: "workflows", list: ["deep-research", ...(Array.isArray(savedWorkflows) ? savedWorkflows : [])].filter((x, i, a) => a.indexOf(x) === i).slice(0, 100) });
       if (!subagent && skillList.some((x) => x.user)) emit({ type: "skills", list: skillList.filter((x) => x.user).map((x) => ({ name: x.name, description: scrub(x.description).slice(0, 200), ...(x.argHint ? { hint: scrub(x.argHint).slice(0, 100) } : {}) })) });
       { const ls = skillList.length && !toolDenied("skill") ? skillsListing(skillList, { budget: listBudget() }) : ""; const told = [...convo].reverse().find((m) => m && typeof m.skillsList === "string"); if (ls && (!told || told.skillsList !== ls)) convo.push({ role: "user", appNote: true, skillsList: ls, content: "(Note from Coder's app, not the owner:\n" + ls + ")" }); }
       convo.push({ role: "user", content: text.trim() + picNote, ...(fitted.send.length ? { images: fitted.send.map((x) => "data:" + x.type + ";base64," + x.data) } : {}) });
@@ -4427,6 +4430,16 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       emit({ type: opening === "note" ? "note" : "user", text: typed, ...(pics.length ? { images: pics.length } : {}), ...(Array.isArray(attached) && attached.length ? { files: attached.slice(0, who === "Gloopy" ? 10 : 20).map((f) => ({ id: String(f.id || ""), name: plain(String(f.name || "")).slice(0, 120), size: Number(f.size) || 0 })) } : {}) });
       if (up && up.context.length) convo.push({ role: "user", appNote: true, content: hookNote("UserPromptSubmit", up.context) });
       if (ex && ex.context.length) convo.push({ role: "user", appNote: true, content: hookNote("UserPromptExpansion", ex.context) });
+      // WORKFLOWS FROM THE OWNER'S MESSAGE (2026-12-01, the reference workflows docs): their /<workflow> (a built-in, saved or
+      // plugin workflow by name, "Workflows you save yourself become commands"), the ultracode keyword ("include the keyword
+      // ultracode in your prompt"), and ultracode on in the chat (/effort ultracode: "Claude plans a workflow for each
+      // substantive task"). Only the owner's own typed message, never a subagent's, GitHub's news or a scheduled run's.
+      if (!subagent && !workflowsOff && opening !== "note" && !github && !toolDenied("workflow")) {
+        const wsl = workflowSlash(text, Array.isArray(savedWorkflows) ? savedWorkflows : []);
+        if (wsl) convo.push({ role: "user", appNote: true, content: workflowSlashNote(wsl) });
+        else if (ultracode === true) convo.push({ role: "user", appNote: true, content: ULTRACODE_ON_NOTE });
+        else if (ultracodeAsked(text)) convo.push({ role: "user", appNote: true, content: ULTRACODE_NOTE });
+      }
       // THE OWNER'S /skill-name (Claude Code: "invoke it directly with /skill-name"): the skill's whole text goes to Coder with
       // the message, as Claude Code loads it, unless a rule denies that skill.
       const sl = skillList.length ? slashSkill(text, skillList) : null;
@@ -4899,7 +4912,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       emit: emitK, reply, budget: agentBudget, agents: agentsStarted, runs: workflowRuns, isSub: isSubHere(), stopped, now,
       // (A workflow's budget global: the owner's "+500k"-style token target in this turn's message, and the output tokens the
       // turn has spent so far; and the running workflows, for the chat's Skip and Stop. 2026-11-30.)
-      workflowSize, ownerText: String(text || ""), turnSpent: () => usage.reduce((n, u) => n + (Number(u && u.out) || 0), 0), ...(deps.wfLive instanceof Map ? { wfLive: deps.wfLive } : {}),
+      workflowSize: ultracode === true ? "ultracode" : workflowSize, ownerText: String(text || ""), turnSpent: () => usage.reduce((n, u) => n + (Number(u && u.out) || 0), 0), ...(deps.wfLive instanceof Map ? { wfLive: deps.wfLive } : {}),
       // (A HELPER'S PROGRESS SUMMARY, Claude Code's "written by the default small fast model from short notes" (coder-agents.mjs
       // progressSummaries, 2026-12-01): the chat's model at its lowest effort, no tools, its use counted with the job's.)
       summarize: typeof deps.send === "function" ? async ({ system: sy, prompt: pr }) => {
@@ -6478,6 +6491,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // Code's "Match by input parameter … on any built-in tool". 2026-11-29.)
         const tpRule = (kind) => toolParamRule(ownRules, kind, c.name, c.literal || c.args);
         if (tpRule("deny")) { const m = toolParamDenied(tpRule("deny")); emit({ type: "note", text: m, warn: true }); reply(m); continue; }
+        // (WORKFLOW RULES, Workflow and Workflow(<name>): a deny refuses the call; the allow is read by Manual's card below. 2026-12-01.)
+        const wfRule = (kind) => (c.name === "workflow" ? workflowRuleFor(ownRules, kind, c.args) : "");
+        if (wfRule("deny")) { const m = "Permission to use Workflow has been denied by the rule " + wfRule("deny") + "."; emit({ type: "note", text: m, warn: true }); reply(m); continue; }
         // (A connector call that holds the account's email as a client's identity: refused, as Claude Code's privacy check refuses
         // such an MCP call, after the deny rules and before any card; coder-privacy.mjs.)
         if (emailMark && mcpByName.has(c.name) && refusedNow(c.name, c.args, emailMark)) { const m = accountEmailRefused(c.name); emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(mcpByName.get(c.name).label).slice(0, 200) }); emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
@@ -6490,7 +6506,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // that asks unless allowed. Always allow on its row or an allow rule lets it through; turning it off
         // never asks.)
         const ghDefaultAsk = c.name === "auto_fix" && !(c.args && c.args.on === false) && !(readOnly && readOnly.main === true) && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", cc) && !wholeRule(ownRules, "allow", "auto_fix");
-        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || (pickedFor(picked.ask, c.name) || ghDefaultAsk ? cc : "");
+        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || (pickedFor(picked.ask, c.name) || ghDefaultAsk ? cc : "");
         if (askRule) {
           // (In Claude Code's words since round 6: its dialog's line for a rule, "Permission rule … requires confirmation for this
           // tool." (in Auto "Ask rule … overrides auto mode …"); where no one can answer, Coder is told its ask, "Coder requested
@@ -6523,7 +6539,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // while in plan mode.")
       // (In Manual, a tool the owner set to Always allow, on the Tools page or the GitHub connector's, or by an allow rule on the
       // whole tool, runs with no card: the page's Always allow. 2026-11-28. Plan mode still asks.)
-      const manualAllowed = modeNow() === "default" && (pickedFor(picked.allow, c.name) || !!wholeRule(ownRules, "allow", ccTool(c.name), mcpServerOf(c.name)));
+      const manualAllowed = modeNow() === "default" && (pickedFor(picked.allow, c.name) || !!wholeRule(ownRules, "allow", ccTool(c.name), mcpServerOf(c.name)) || (c.name === "workflow" && !!workflowRuleFor(ownRules, "allow", c.args)));
       if (((PLAN_ASKS[c.name] && modeNow() === "plan") || (MANUAL_ASKS[c.name] && modeNow() === "default" && !subagent && !manualAllowed)) && canAsk() && !askedByRule) {
         const inPlan = modeNow() === "plan";
         const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;

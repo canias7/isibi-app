@@ -91,7 +91,7 @@ test("SK5 the machine passes the repository's skills, the page lists them in its
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(server, /skills: gloopy \|\| body\.github === true \? \[\] : \(\(\) => \{ try \{ return (?:withPageSkills\()?(?:withMcpSkills\()?(?:withOwnerSkills\()?readSkills\(dir\)/); // (and the owner's saved and plugins' skills: plugins-tools.test.mjs)
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /\[\.\.\.SLASH, \.\.\.skillsSlash\(\)\]/);
+  assert.match(page, /\[\.\.\.SLASH, \.\.\.skillsSlash\(\), \.\.\.workflowsSlash\(\)\]/);
   assert.doesNotMatch(readFileSync(new URL("../container/coder-tools.mjs", import.meta.url), "utf8"), /as Coder has no skills/);
   assert.match(readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8"), /coder-skills\.mjs/);
 });
