@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: Memory in the sidebar's More menu
+
+The sidebar's More dropdown now has Memory (under Tools), with a book icon. It opens the same screen as typing /memory. Test SM1.
+
 ## 2026-12-01: Memory: a warning for long instruction files together, a guided /init, rules files in /memory
 
 Three things you picked:
