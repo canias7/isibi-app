@@ -73,11 +73,11 @@ Switching with \`path\` also works when the chat is already in a worktree (the p
 
 ## Parameters
 
-- \`name\` (optional): A name for a new worktree. If neither \`name\` nor \`path\` is provided, a random name is generated.
+- \`name\` (optional): A name for a new worktree. To branch from a pull request or merge request, pass its number prefixed with # (such as "#1234"), a GitHub pull request URL, or a GitLab merge request URL: Coder fetches that change's head commit from origin and creates the worktree at \`${WORKTREE_DIR}/pr-<number>\` on the branch pr-<number>. If neither \`name\` nor \`path\` is provided, a random name is generated.
 - \`path\` (optional): Path to an existing worktree to enter instead of creating one, of the current repository or of a repository nested inside it. Mutually exclusive with \`name\`.
 `;
 export const ENTER_WORKTREE_PARAMS = Object.freeze({ type: "object", properties: {
-  name: { type: "string", description: "Optional name for a new worktree. Each \"/\"-separated segment may contain only letters, digits, dots, underscores, and dashes; max 64 chars total. A random name is generated if not provided. Mutually exclusive with `path`." },
+  name: { type: "string", description: "Optional name for a new worktree. Each \"/\"-separated segment may contain only letters, digits, dots, underscores, and dashes; max 64 chars total. A random name is generated if not provided. Or \"#<number>\", a GitHub pull request URL or a GitLab merge request URL, for a worktree pr-<number> at that change's head. Mutually exclusive with `path`." },
   path: { type: "string", description: "Path to an existing worktree to switch into instead of creating a new one. Must appear in `git worktree list` for the current repo. Mutually exclusive with `name`." },
 }, additionalProperties: false });
 
@@ -154,6 +154,52 @@ export function worktreeNameOk(name) {
   if (!n || n.length > 64) return false;
   return n.split("/").every((s) => /^[A-Za-z0-9._-]+$/.test(s) && s !== "." && s !== "..");
 }
+/**
+ * A WORKTREE FROM A PULL REQUEST OR MERGE REQUEST (worktrees.md, "Branch from a pull request": "pass --worktree the number
+ * prefixed with #, a GitHub pull request URL, or a GitLab merge request URL such as
+ * https://gitlab.com/group/repo/-/merge_requests/123. Claude Code fetches that change's head commit from origin and creates the
+ * worktree at .claude/worktrees/pr-<number>"; "ignores the host and repository in a URL you pass"). → { number, kind } with
+ * kind "pr" (a pull request URL), "mr" (a merge request URL) or "any" (#<n>), or null. 2026-12-02.
+ */
+export function prRefOf(text) {
+  const t = String(text || "").trim();
+  let m = /^#(\d{1,9})$/.exec(t);
+  if (m) return { number: Number(m[1]), kind: "any" };
+  m = /^https?:\/\/[^\s/]+\/[^\s]+?\/pull\/(\d{1,9})(?:[/?#][^\s]*)?$/.exec(t);
+  if (m) return { number: Number(m[1]), kind: "pr" };
+  m = /^https?:\/\/[^\s/]+\/[^\s]+?\/-\/merge_requests\/(\d{1,9})(?:[/?#][^\s]*)?$/.exec(t);
+  if (m) return { number: Number(m[1]), kind: "mr" };
+  return null;
+}
+/** The worktree's (and its branch's) name for a PR/MR: pr-<number>. */
+export const prWorktreeName = (pr) => "pr-" + pr.number;
+/**
+ * Which refs to fetch for a PR/MR, by origin's host (worktrees.md): github.com → pull/<n>/head; gitlab.com →
+ * merge-requests/<n>/head; any other host: pull/ for a pull request URL, merge-requests/ for a merge request URL, and
+ * whichever exists for a # number.
+ */
+export function prFetchRefs(pr, originUrl = "") {
+  const host = (/^(?:[a-z+]+:\/\/)?(?:[^@/\s]+@)?([^:/\s]+)/i.exec(String(originUrl || "").trim()) || [])[1] || "";
+  const h = host.toLowerCase(), n = pr.number;
+  const gh = "pull/" + n + "/head", gl = "merge-requests/" + n + "/head";
+  if (h === "github.com") return [gh];
+  if (h === "gitlab.com") return [gl];
+  return pr.kind === "pr" ? [gh] : pr.kind === "mr" ? [gl] : [gh, gl];
+}
+export const prFetchFailedText = (n) => "Error creating worktree: Failed to fetch PR/MR #" + n + " from origin. The fetch never waits for input: if git would ask for a password or a key, it fails instead.";
+export const prAmbiguousText = (n) => "Cannot use PR/MR #" + n + ": origin has both pull/" + n + "/head and merge-requests/" + n + "/head at different commits. Pass the pull request URL or the merge request URL instead of the number.";
+/** Shell (in enterNewScript) that fetches a PR/MR's head from origin with no prompt and sets $__from to its commit. */
+export function prFetchShell(pr) {
+  const n = pr.number;
+  return [
+    "__ou=$(git -C \"$__main\" remote get-url origin 2>/dev/null || true); __shas=''",
+    "case \"$__ou\" in *github.com[:/]*) __refs=" + shq(prFetchRefs(pr, "https://github.com/").join(" ")) + ";; *gitlab.com[:/]*) __refs=" + shq(prFetchRefs(pr, "https://gitlab.com/").join(" ")) + ";; *) __refs=" + shq(prFetchRefs(pr, "").join(" ")) + ";; esac",
+    "for __r in $__refs; do if __s=$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -oBatchMode=yes' git -C \"$__main\" fetch -q origin \"$__r\" 2>/dev/null && git -C \"$__main\" rev-parse -q --verify 'FETCH_HEAD^{commit}' 2>/dev/null); then __shas=\"$__shas $__s\"; fi; done",
+    "__pf=''; for __s in $__shas; do if [ -z \"$__pf\" ]; then __pf=$__s; elif [ \"$__s\" != \"$__pf\" ]; then echo \"" + MARK + " ERR " + prAmbiguousText(n) + "\"; exit 3; fi; done",
+    "if [ -z \"$__pf\" ]; then echo \"" + MARK + " ERR " + prFetchFailedText(n) + "\"; exit 3; fi",
+    "__from=$__pf",
+  ].join("\n");
+}
 /** A random name for a new worktree. */
 export const randomWorktreeName = (rand = Math.random) => "wt-" + Math.floor(rand() * 0xffffff).toString(16).padStart(6, "0");
 
@@ -193,6 +239,9 @@ export function checkEnterWorktree(args) {
   if (a.name !== undefined && typeof a.name !== "string") return { error: "error: name must be a string" };
   if (a.path !== undefined && typeof a.path !== "string") return { error: "error: path must be a string" };
   if (str(a.name).trim() && str(a.path).trim()) return { error: "error: name and path are mutually exclusive" };
+  // (#1234, a pull request URL or a merge request URL: the worktree pr-<number>, from that change's head. 2026-12-02.)
+  const pr = str(a.name).trim() ? prRefOf(a.name) : null;
+  if (pr) return { args: { name: prWorktreeName(pr), pr } };
   if (str(a.name).trim() && !worktreeNameOk(a.name.trim())) return { error: "error: Invalid worktree name: use letters, digits, dots, underscores and dashes, with / between parts, at most 64 characters" };
   return { args: { ...(str(a.name).trim() ? { name: a.name.trim() } : {}), ...(str(a.path).trim() ? { path: a.path.trim() } : {}) } };
 }
@@ -509,11 +558,14 @@ export const baseUnresolvedText = (ref = "HEAD") => "Failed to resolve base bran
 export const PARTIAL_CLONE_TEXT = "This repository is a partial clone, and git could not fetch every object the worktree's starting commit needs. Run git fetch origin in the main checkout to fetch them, then try again.";
 export const isPartialCloneFailure = (out) => /promisor|partial clone|lazy fetch|lazy-fetch|missing blob|unable to read [0-9a-f]{7,}/i.test(String(out || ""));
 /** The script that makes a new worktree and moves into it (or, Claude Code's "Reuse a worktree name", reopens one of that name). */
-export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch = "" } = {}) {
+export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch = "", pr = null } = {}) {
   const sparse = (cfg && cfg.sparsePaths) || [], links = (cfg && cfg.symlinkDirectories) || [];
+  // (A PR/MR worktree: branch pr-<n>, never reset when reopened ("The name is a pull request or merge request reference"),
+  // its start the change's head commit, fetched from origin with no prompt.)
+  if (pr) { name = prWorktreeName(pr); fresh = false; }
   return FACTS + [
     "if [ \"$__inwt\" = 1 ]; then echo \"" + MARK + " ERR Already in a worktree session: from inside a worktree only path works, under " + WORKTREE_DIR + "/\"; exit 3; fi",
-    "__wt=\"$__main/" + WORKTREE_DIR + "/\"" + shq(name) + "; __br=" + shq("worktree-" + name),
+    "__wt=\"$__main/" + WORKTREE_DIR + "/\"" + shq(name) + "; __br=" + shq(pr ? name : "worktree-" + name),
     // (`fresh`: a subagent's, from the default branch, as Claude Code's isolation "worktree": origin/HEAD when cached, else HEAD.)
     // (worktree.baseRef: "fresh", Claude Code's default, unless the settings say "head".)
     fresh ? "__from=HEAD; for __r in " + freshRefs(defaultBranch).map(shq).join(" ") + "; do if git -C \"$__main\" rev-parse -q --verify \"$__r^{commit}\" >/dev/null 2>&1; then __from=$__r; break; fi; done" : "__from=HEAD",
@@ -536,6 +588,7 @@ export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch 
     "  __reo=1",
     "else",
     "if git -C \"$__main\" show-ref --verify --quiet \"refs/heads/$__br\"; then echo \"" + MARK + " ERR the branch $__br already exists\"; exit 3; fi",
+    ...(pr ? [prFetchShell(pr)] : []),
     "git -C \"$__main\" rev-parse -q --verify \"$__from^{commit}\" >/dev/null 2>&1 || { echo \"" + MARK + " ERR " + baseUnresolvedText("HEAD").replace(/"/g, "\\\"") + "\"; exit 3; }",
     "mkdir -p \"$(dirname \"$__wt\")\" && __wo=$(GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 git \"$@\" -C \"$__main\" worktree add -q " + (sparse.length ? "--no-checkout " : "") + "--no-track -b \"$__br\" \"$__wt\" \"$__from\" 2>&1) || { if printf '%s' \"$__wo\" | grep -qiE 'promisor|partial clone|lazy.fetch|missing blob'; then echo \"" + MARK + " ERR " + PARTIAL_CLONE_TEXT + "\"; else echo \"" + MARK + " ERR git could not create the worktree\"; fi; exit 3; }",
     // (worktree.sparsePaths: git sparse-checkout in cone mode, those folders plus the root's files.)
@@ -737,6 +790,8 @@ export function lockIsStale(info, { runningJobs, currentJobOf } = {}) {
 /** Shell to take and to release the lock (the worktree's own git). */
 export const lockScript = (path, reason) => "git -C " + shq(path) + " worktree lock --reason " + shq(reason) + " " + shq(path) + " >/dev/null 2>&1 || true";
 export const unlockScript = (path) => "git -C " + shq(path) + " worktree unlock " + shq(path) + " >/dev/null 2>&1 || true";
+/** Per submodule (git submodule foreach): prints a line when it has changed or untracked files, or commits on no remote. */
+export const SUBMODULE_WORK = "s=$(git status --porcelain --untracked-files=all 2>/dev/null) || s=unreadable; [ -z \"$s\" ] || echo \"$name: changed\"; n=$(git rev-list --count HEAD --not --remotes 2>/dev/null) || n=x; [ \"$n\" = 0 ] || echo \"$name: unpushed\"";
 export const HELPER_WT = /^(agent|wf)-[A-Za-z0-9._-]+$/;
 export async function sweepStaleWorktrees({ main, git, age, remove, days = SWEEP_DAYS_DEFAULT, now = Date.now(), live = null }) {
   const d = Number.isInteger(days) && days >= 1 ? days : SWEEP_DAYS_DEFAULT;
@@ -776,6 +831,15 @@ export async function sweepStaleWorktrees({ main, git, age, remove, days = SWEEP
       ? await git(["rev-list", "--count", "@{u}..HEAD"], { workTree: w.path })
       : await git(["rev-list", "--count", "HEAD", "--not", ...(mainHead ? [mainHead] : []), "--remotes"], { workTree: w.path });
     if (!n || n.code !== 0 || Number(String(n.stdout || "").trim()) !== 0) continue;
+    // (And each checked-out submodule's own work: its changed or untracked files and its commits on no remote. When git
+    // can't inspect the submodules, the worktree stays (worktrees.md: "or Claude Code can't inspect the worktree's
+    // submodules"). 2026-12-02.)
+    // (Only a worktree that has submodules: one listing .gitmodules.)
+    const gm = await git(["ls-files", "--", ".gitmodules"], { workTree: w.path });
+    if (gm && gm.code === 0 && String(gm.stdout || "").trim()) {
+      const sub = await git(["-c", "submodule.recurse=false", "submodule", "foreach", "--quiet", "--recursive", SUBMODULE_WORK], { workTree: w.path });
+      if (!sub || sub.code !== 0 || String(sub.stdout || "").trim()) continue;
+    }
     if (await remove(w.path, w.branch)) out.push({ path: w.path, branch: w.branch });
   }
   return out;

@@ -42,6 +42,7 @@ import { pickModel, CODER_MODELS } from "../container/coder-model.mjs";
 import { recordedSystem } from "../container/coder-compact.mjs";
 import { cleanMemoryFiles, sameMemoryFiles, memorySlug, utf8Cut, mergeMemoryFiles, mergeMemoryIndex } from "../container/memory-files.mjs";
 import { memoryRoute, readPersonal, readPersonalRules, savePersonalFromJob, memoryCards } from "./coder-memory.mjs";
+import { personalWorkflowsRoute, readPersonalWorkflows, savePersonalWorkflow, wfRunsFrom } from "./coder-workflows-personal.mjs";
 /**
  * THE EFFORT SAVED ON AN ACCOUNT, AS IT COUNTS NOW (owner, 2026-11-10: "can you do the effort level on low and make sure
  * it's actually on low"). Coder's default became Low. A "high" saved before then was the old default (a save of the
@@ -1822,6 +1823,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // /memory (2026-12-01, src/coder-memory.mjs): the personal instructions and a repository's auto memory, read only (view only,
   // owner 2026-12-02: Coder changes them in a chat).
   if (parts[0] === "memory" && parts.length === 1) return memoryRoute(request, bucket, uid, url);
+  // /personal-workflows (2026-12-02, src/coder-workflows-personal.mjs): the owner's personal workflows, read and saved.
+  if (parts[0] === "personal-workflows" && parts.length === 1) return personalWorkflowsRoute(request, bucket, uid);
   // THE TOOLS PAGE (the sidebar's More, Tools): GET its rows and the owner's choices; POST { id, value: allow | ask | deny |
   // default }. A row never changed is not stored and changes nothing; the choices reach each chat from its next message.
   if (parts[0] === "tool-choices") {
@@ -2055,7 +2058,7 @@ export async function handleCoder(request, env, ctx, deps) {
   const call = (path, init) => box().fetch(new Request("http://coder" + path, init));
   const postPlain = (path, body, more = {}) => call(path, { method: "POST", headers: { "content-type": "application/json", ...more }, body: JSON.stringify(body) });
   // (A Coder turn carries the owner's saved skills and their plugins' skills: coder-plugins.mjs, 2026-11-23.)
-  const post = async (path, body, more = {}) => postPlain(path, path === "/turn" && body && typeof body === "object" && !body.agent ? { ...body, ownerSkills: await ownerSkills(bucket, uid).catch(() => []), ...(await ownerPluginParts(bucket, uid, env).then(async (x) => ({ pluginHooks: x.hooks, pluginAgents: x.agents, pluginFiles: x.files, pluginSkillsOff: await ownerSkills(bucket, uid, { off: true }).catch(() => []) })).catch(() => ({}))) } : body, more);
+  const post = async (path, body, more = {}) => postPlain(path, path === "/turn" && body && typeof body === "object" && !body.agent ? { ...body, ownerSkills: await ownerSkills(bucket, uid).catch(() => []), personalWorkflows: await readPersonalWorkflows(bucket, uid).catch(() => ({})), wfRuns: wfRunsFrom(await getJson(bucket, keyOf(uid, id, "events.json"), []).catch(() => [])), ...(await ownerPluginParts(bucket, uid, env).then(async (x) => ({ pluginHooks: x.hooks, pluginAgents: x.agents, pluginFiles: x.files, pluginSkillsOff: await ownerSkills(bucket, uid, { off: true }).catch(() => []) })).catch(() => ({}))) } : body, more);
   // (How many commits its disk holds that GitHub does not: on the machine's record, so its disk is never reclaimed with them.)
   const markUnpushed = (n) => Promise.resolve(typeof deps.markUnpushed === "function" ? deps.markUnpushed(uid + "-" + id, n) : markFlyUnpushed(env, uid + "-" + id, n)).catch(() => {});
   // A SUMMARY BY CODER'S OWN MODEL (owner items 3 and 9), on this Worker (deps.summarize in tests).
@@ -3360,6 +3363,13 @@ export async function handleCoder(request, env, ctx, deps) {
       if (!/^wf-\d{1,6}$/.test(body.workflow)) return json({ error: "no such workflow" }, 400);
       // (Save the run's script as a command: the reference /workflows "s". 2026-12-01.)
       if (body.save === true) {
+        // (The personal location: the machine checks the script and gives it back; the owner's account keeps it. 2026-12-02.)
+        if (body.where === "personal") {
+          const pv = await post("/wfsave", { project: id, run: body.workflow, personal: true }).then((r) => r.json()).catch(() => null);
+          if (!pv || pv.ok !== true || typeof pv.script !== "string") return json({ error: (pv && pv.why) || "Coder's machine could not be reached" }, 409);
+          const kept = await savePersonalWorkflow(bucket, uid, pv.name, pv.script);
+          return kept.error ? json({ error: kept.error }, 409) : json({ ok: true, name: pv.name, path: "your personal workflows", personal: true });
+        }
         const sv = await post("/wfsave", { project: id, run: body.workflow }).then((r) => r.json()).catch(() => null);
         return sv && sv.ok === true ? json({ ok: true, name: sv.name, path: sv.path }) : json({ error: (sv && sv.why) || "Coder's machine could not be reached" }, 409);
       }
