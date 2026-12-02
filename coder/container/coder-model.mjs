@@ -138,7 +138,20 @@ export const retryLine = ({ attempt, maxRetries, waitMs, error }) =>
  * before its final event throws (the loop's retry for an answer cut off while it came); response.failed or an error event
  * throws with its message.
  */
-export async function readStream(r, onDelta) {
+// THE STREAM IDLE WATCHDOG (docs, workflows: "a streaming idle watchdog ended the response first and
+// CLAUDE_STREAM_IDLE_TIMEOUT_MS sets that watchdog's timeout"; env-vars: "When you set this variable explicitly, the minimum
+// is 300000 (5 minutes) ... the byte-level watchdog caps the value at 30 minutes"; changelog: "(default 90s)"). Coder's name:
+// CODER_STREAM_IDLE_TIMEOUT_MS. Used on the workflow agents' requests. 2026-12-03.
+export const STREAM_IDLE_MS = 90_000, STREAM_IDLE_MIN_MS = 300_000, STREAM_IDLE_MAX_MS = 1_800_000;
+export const STREAM_IDLE_ERROR = "API Error: Stream idle timeout - no chunks received";
+export function streamIdleMsOf(env) {
+  const raw = env && env.CODER_STREAM_IDLE_TIMEOUT_MS;
+  const n = Number(raw);
+  if (raw === undefined || raw === null || String(raw).trim() === "" || !Number.isFinite(n) || n <= 0) return STREAM_IDLE_MS;
+  return Math.min(Math.max(Math.round(n), STREAM_IDLE_MIN_MS), STREAM_IDLE_MAX_MS);
+}
+
+export async function readStream(r, onDelta, idleMs = 0) {
   const tell = (x) => { try { onDelta(x); } catch { /* the answer goes on */ } };
   tell("");
   const reader = r.body.getReader(), dec = new TextDecoder();
@@ -158,8 +171,15 @@ export async function readStream(r, onDelta) {
       throw Object.assign(new Error("AI call failed: " + String((er && er.message) || "the answer failed").slice(0, 200)), { status: 500 });
     }
   };
+  // (The watchdog: no chunk for idleMs, and the response is given up: STREAM_IDLE_ERROR, `streamIdle`.)
+  const next = () => {
+    if (!(idleMs > 0)) return reader.read();
+    let t = null;
+    const idle = new Promise((_, no) => { t = setTimeout(() => { try { reader.cancel(); } catch { /* given up */ } no(Object.assign(new Error(STREAM_IDLE_ERROR), { streamIdle: true })); }, idleMs); });
+    return Promise.race([reader.read(), idle]).finally(() => clearTimeout(t));
+  };
   for (;;) {
-    const { value, done } = await reader.read();
+    const { value, done } = await next();
     if (value) buf += dec.decode(value, { stream: true });
     buf = buf.replace(/\r\n/g, "\n");
     let k;
@@ -191,7 +211,10 @@ export function coderSend(env, { fetchFn = fetch, wait = (ms) => new Promise((r)
     // THE ANSWER AS IT IS WRITTEN (the owner, 2026-11-29: "make it arrive little by little", like Claude Code): a request with
     // `onDelta` asks xAI to stream (stream: true, at the body's end, so its start, and Grok's prompt cache, stay the same), and
     // is told the answer's words so far as each piece comes. The answer returned is the same as without it.
-    const streamed = typeof req.onDelta === "function";
+    // (A request with `idleMs`, a workflow agent's: streamed too, watched by the stream idle watchdog. 2026-12-03.)
+    const idleMs = Number(req.idleMs) > 0 ? Number(req.idleMs) : 0;
+    const streamed = typeof req.onDelta === "function" || idleMs > 0;
+    const onDelta = typeof req.onDelta === "function" ? req.onDelta : () => {};
     const { instructions, input } = toResponsesInput(req.messages);
     // (A web search's own request, coder-websearch.mjs: xAI's search with its filters, its turns limited, max_turns, one
     // tool call a turn, parallel_tool_calls, and its sources asked for, include. 2026-11-14.)
@@ -246,9 +269,11 @@ export function coderSend(env, { fetchFn = fetch, wait = (ms) => new Promise((r)
       // connection dropped after Grok had begun to answer. Tried again like a connection that failed (Claude Code retries its
       // connection errors); the owner's Stop or the call's own time limit still end it.
       let j;
-      try { j = streamed && /event-stream/i.test(String((r.headers && typeof r.headers.get === "function" && r.headers.get("content-type")) || "")) ? await readStream(r, req.onDelta) : await r.json(); }
+      try { j = streamed && /event-stream/i.test(String((r.headers && typeof r.headers.get === "function" && r.headers.get("content-type")) || "")) ? await readStream(r, onDelta, idleMs) : await r.json(); }
       catch (e) {
         stopIfAborted();
+        // (The stream went silent: not tried again here; the workflow restarts the agent's attempt.)
+        if (e && e.streamIdle) throw e;
         const stopped = e && (e.name === "TimeoutError" || e.name === "AbortError");
         if (stopped && attempt < maxRetries) { await again(retryWaitMs(attempt + 1, null, rand), "Request timed out"); continue; }
         if (!stopped && attempt < maxRetries) { await again(retryWaitMs(attempt + 1, null, rand), "Connection error: the answer was cut off (" + String((e && e.message) || e).slice(0, 120) + ")"); continue; }

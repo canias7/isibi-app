@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: Workflow fan-outs share Grok's prompt cache, and a silent reply is given up
+
+- **When a workflow starts several matching helpers at once** (same type, model, effort, instructions and tools), Coder starts the first one and holds the others until its reply begins, then lets them all go together, so they reuse the cached start of the prompt instead of each paying for it. The hold is at most 5 seconds; `CODER_WORKFLOW_PREFIX_STAGGER_MS` changes that, and 0 turns it off.
+- **A workflow helper whose reply stops arriving is given up and started again.** If Grok's streamed reply sends nothing for 90 seconds (`CODER_STREAM_IDLE_TIMEOUT_MS` changes it; set by hand it is at least 5 minutes and at most 30), the attempt ends. If that happens on all 6 attempts, the helper fails with "agent lost its reply on all 6 attempts".
+- Tests: coder/test/workflow-stagger-1203.test.mjs. Not yet tried in the browser.
+
 ## 2026-12-03: Five fixes from today's live test (Save buttons on the workflow line, /subtask, Fork label, finished helper tree, /run in a new chat)
 
 - **Save as command / Save as personal command are on a finished workflow's line in the chat.** The chat draws a workflow as one line, and only the bigger block (no longer used in the chat) had the buttons, so they never showed. A running workflow has none.

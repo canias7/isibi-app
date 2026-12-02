@@ -25,7 +25,7 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import os from "node:os";
 import { Worker } from "node:worker_threads";
-import { CODER_MODELS } from "./coder-model.mjs";
+import { CODER_MODELS, streamIdleMsOf } from "./coder-model.mjs";
 import { enterNewScript, shq, MARK, freshBase, dropLinked } from "./coder-worktree.mjs";
 import { frontmatterHooks, frontmatterOf } from "./coder-yaml.mjs";
 import { agentRuleDenied } from "./coder-perms.mjs";
@@ -749,6 +749,30 @@ export const STRUCTURED_TRIES = 5;
 export const structuredTries = (env) => { const n = Number(env && env.MAX_STRUCTURED_OUTPUT_RETRIES); return Number.isInteger(n) && n >= 1 ? Math.min(n, 20) : STRUCTURED_TRIES; };
 /** How long a workflow's agent may go without output before its attempt ends and it starts over (Claude Code's stall window). */
 export const STALL_MS = 600_000, STALL_TRIES = 6;
+// THE FAN-OUT'S PROMPT-CACHE HOLD (docs, workflows: "When a fan-out starts several matching agents at once, Claude Code holds
+// all but the first until the first agent's response begins, then releases the held agents together so their first requests
+// read the shared prefix instead of each processing it uncached. Claude Code caps the hold at
+// CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS milliseconds, 5000 by default. Set it to 0 to disable the hold."; env-vars: agents
+// "that share a prompt-cache prefix"). Coder's name: CODER_WORKFLOW_PREFIX_STAGGER_MS. Matching here: the same agent type,
+// model, effort, system prompt and tools, which is what starts each request. 2026-12-03.
+export const PREFIX_STAGGER_MS = 5000;
+// (docs: "agent lost its reply on all 6 attempts: every attempt's response stream went silent ... CLAUDE_STREAM_IDLE_TIMEOUT_MS
+// sets that watchdog's timeout".)
+export const lostReplyText = (n, idleMs) => "agent lost its reply on all " + n + " attempts (every attempt's response stream went silent for " + Math.round(idleMs / 1000) + " s; a longer stall window doesn't help, CODER_STREAM_IDLE_TIMEOUT_MS sets the stream watchdog's timeout)";
+export const prefixStaggerMsOf = (env) => { const raw = env && env.CODER_WORKFLOW_PREFIX_STAGGER_MS; if (raw === undefined || raw === null || String(raw).trim() === "") return PREFIX_STAGGER_MS; const n = Number(raw); return Number.isFinite(n) && n >= 0 ? Math.min(Math.round(n), 600_000) : PREFIX_STAGGER_MS; };
+export const prefixKeyOf = (o) => JSON.stringify([o.type || "", o.model || "", o.effort || "", o.system || "", Array.isArray(o.toolNames) ? o.toolNames : null]);
+/** One run's holds: hold(key) → { begun() } for the first agent of a prefix (call begun() when its response begins), or waits
+ *  (at most capMs) for that agent and gives { begun() {} }. capMs 0: no hold. */
+export function prefixHolds(capMs, sleep = (ms) => new Promise((r) => setTimeout(r, ms))) {
+  const firsts = new Map();
+  return async (key) => {
+    if (!(capMs > 0)) return { begun() {} };
+    const h = firsts.get(key);
+    if (!h) { let begun = () => {}; const p = new Promise((r) => { begun = r; }); firsts.set(key, { p }); return { begun }; }
+    await Promise.race([h.p, sleep(capMs)]);
+    return { begun() {} };
+  };
+}
 /**
  * THE "LARGE WORKFLOW" WARNING (Claude Code's workflows docs, "Cost": "When a workflow schedules more than 25 agents, or its
  * projected token total passes 1.5 million, its progress line in the task panel below the input box shows a `Large workflow`
@@ -1777,31 +1801,34 @@ export async function agentToolCall(c, k) {
       pause: (on) => { if (record.stopReq) return false; record.paused = on !== false; view.paused = record.paused; showView(true); return true; },
       restart: (n) => { const a = view.agents.find((x) => x.n === Number(n)); if (!a || a.status !== "running") return false; record.restart.add(a.n); return true; } };
     if (k.wfLive instanceof Map) k.wfLive.set(runId, control);
+    const holdFor = prefixHolds(prefixStaggerMsOf(k.env));
+    const idleMs = streamIdleMsOf(k.env);
     const runAll = async () => {
       const stoppedHere = async () => record.stopReq || (await stopped());
       // (ONE ATTEMPT, watched for stalls: Claude Code's "An agent whose output stops arriving for long enough starts over from
       // the same prompt"; time waiting on its own tool calls doesn't count. → the run, or { status: "stalled" }. 2026-11-29.)
-      const attempt = (o, messages, prompt, stallMs) => wb.run(() => new Promise((resolve) => {
-        let last = Date.now(), stalled = false, fin = false, cut = false;
+      const attempt = (o, messages, prompt, stallMs) => wb.run(async () => { const held = await holdFor(prefixKeyOf(o)); return new Promise((resolve) => {
+        let last = Date.now(), stalled = false, fin = false, cut = false, lost = false;
         const open = new Set();
         const tagged = taggedEmit(emit, o.tag, o.label);
-        const watch = (e) => { last = Date.now(); if (e && e.type === "bash") open.add(e.id); else if (e && e.type === "result") open.delete(e.id); tagged(e); };
+        const watch = (e) => { held.begun(); last = Date.now(); if (e && e.type === "bash") open.add(e.id); else if (e && e.type === "result") open.delete(e.id); tagged(e); };
         // (THE OWNER'S RESTART STARTS IT OVER AT ONCE, live test 2026-12-02: the restarted agent's attempt waited for its old
         // run to end, and that run sat on a card and a 60-second command, so the workflow stayed at "1 agent running". Now the
         // old run is cut (`cut`: its stop flag stays on, so its command is ended and its card withdrawn) and the new one starts.)
         const tick = setInterval(() => { if (fin) return; if (o.row && record.restart.has(o.row.n)) { record.restart.delete(o.row.n); cut = true; fin = true; clearInterval(tick); return resolve({ status: "stalled", restarted: true, messages: [], usage: [] }); } if (open.size) { last = Date.now(); return; } if (Date.now() - last >= stallMs) { stalled = true; fin = true; clearInterval(tick); resolve({ status: "stalled", messages: [], usage: [] }); } }, Math.max(10, Math.min(1000, Math.floor(stallMs / 4))));
         if (o.row) { addRow(o.row); o.row.status = "running"; if (!o.row.at) o.row.at = Date.now(); showView(); }
-        Promise.resolve().then(() => k.startSub({ type: o.type, prompt, messages, label: o.label, emit: watch, model: o.model, effort: o.effort, toolNames: o.toolNames, background: true, system: o.system, maxRounds: SUBAGENT_ROUNDS, cwd: o.wt ? o.wt.path : "", agentId: o.tag.replace(/-$/, ""), stopReq: () => record.stopReq || stalled || cut || (o.row && (record.skip.has(o.row.n) || record.restart.has(o.row.n))), ...(o.def ? { def: o.def } : {}) }))
+        Promise.resolve().then(() => k.startSub({ type: o.type, prompt, messages, label: o.label, emit: watch, model: o.model, effort: o.effort, toolNames: o.toolNames, background: true, system: o.system, maxRounds: SUBAGENT_ROUNDS, cwd: o.wt ? o.wt.path : "", agentId: o.tag.replace(/-$/, ""), streamIdleMs: idleMs, onStreamIdle: () => { lost = true; }, stopReq: () => record.stopReq || stalled || cut || (o.row && (record.skip.has(o.row.n) || record.restart.has(o.row.n))), ...(o.def ? { def: o.def } : {}) }))
           .catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }))
-          .then((r) => { for (const u of (r && r.usage) || []) { own.push(u); if (o.row) o.row.tokens += (Number(u && u.in) || 0) + (Number(u && u.out) || 0); } if (fin) return; fin = true; clearInterval(tick); if (o.row && record.restart.has(o.row.n)) { record.restart.delete(o.row.n); return resolve({ status: "stalled", restarted: true, messages: [], usage: [] }); } resolve(r || { status: "error", messages: [], usage: [] }); });
-      }));
+          .then((r) => { held.begun(); for (const u of (r && r.usage) || []) { own.push(u); if (o.row) o.row.tokens += (Number(u && u.in) || 0) + (Number(u && u.out) || 0); } if (fin) return; fin = true; clearInterval(tick); if (o.row && record.restart.has(o.row.n)) { record.restart.delete(o.row.n); return resolve({ status: "stalled", restarted: true, messages: [], usage: [] }); } if (lost) return resolve({ status: "stalled", lost: true, messages: [], usage: [] }); resolve(r || { status: "error", messages: [], usage: [] }); });
+      }); });
       // (A RUN, restarted after a stall at most five times: "If the sixth attempt stalls as well, the agent() call fails".)
       const runOne = async (o, messages, prompt) => {
         const ends = [];
         for (let n = 1; ; n++) {
           const r = await attempt(o, messages, prompt, o.stallMs);
           if (r.status !== "stalled") return r;
-          ends.push(r.restarted ? "restarted" : "stalled");
+          ends.push(r.restarted ? "restarted" : r.lost ? "lost its reply" : "stalled");
+          if ((n >= STALL_TRIES || record.stopReq) && ends.every((x) => x === "lost its reply")) return { status: "error", fail: lostReplyText(n, idleMs), messages: [], usage: [] };
           if ((n >= STALL_TRIES || record.stopReq) && ends.some((x) => x !== "stalled")) return { status: "error", fail: "agent abandoned after " + n + " attempts (" + ends.join(", ") + ")", messages: [], usage: [] };
           if (n >= STALL_TRIES || record.stopReq) return { status: "error", fail: "agent stalled on all " + n + " attempts (no output for " + Math.round(o.stallMs / 1000) + " s each time; stallMs on the agent() call or CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS gives it longer)", messages: [], usage: [] };
           // (Claude Code: "its name gains a (retry 1) suffix and its detail shows attempt 2 (stalled)".)
