@@ -60,7 +60,7 @@ jobs:
               coder/desktop/dist/GoFarther-windows.exe.blockmap
               coder/desktop/dist/latest.yml
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 180
     defaults:
       run:
         working-directory: coder/desktop

@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: the Mac app is signed; Apple's check needs more time
+
+The test build signed the Mac app with the owner's Developer ID certificate. Apple's notarization (its approval check) was still waiting when the build hit its 45-minute limit, so the limit is now 3 hours. Apple's first check for a new certificate can be slow.
+
 ## 2026-12-03: deploy fix, an old test still expected the cloud machine
 
 The deploy stopped on test CD12, which still checked for the cloud machine that was removed today. It now checks that the machine is gone, and it ignores the helpers' scratch folder (.claude).
