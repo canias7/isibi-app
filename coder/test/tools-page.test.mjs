@@ -63,7 +63,7 @@ test("tools page: More holds Tools alone; Settings and Notifications stay in the
     const { page, errors } = await open(browser, { choices: {}, posts: [] });
     await page.click("#cdSideMore");
     const sub = await page.$$eval('.gf-sub[aria-label="More"] .gf-sname', (b) => b.map((x) => x.textContent.trim()));
-    assert.deepEqual(sub, ["Tools", "Permission rules"]);
+    assert.deepEqual(sub, ["Tools", "Memory", "Permission rules"]);
     for (const id of ["cdSideTools", "cdSideRules"]) assert.ok(await page.$("#" + id + " > svg"), id + ": a line icon");
     assert.doesNotMatch(await page.textContent(".gf-sub"), /\p{Extended_Pictographic}/u);
     for (const id of ["cdSideSettings", "cdSideNotify"]) assert.equal(await page.$("#" + id), null);

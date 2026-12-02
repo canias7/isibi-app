@@ -4,6 +4,48 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Memory is view only; Coder changes your instructions and rules from a chat
+
+- The Memory page now only shows things. Same layout (title, the two tabs, search, the list, the open item on the right, and the Repository menu with "N memories" on Auto memory). Gone: every text box, Save / Cancel / Delete / Edit, "Not saved", the character counters, "+ New rule" / "+ New memory", the file picker, and the "This repository's instructions: CODER.md" line. No hint text was added.
+- Opening an item shows its title, one info line (type or "Applies to", "Edited … ago", where it is saved) and the text with its line breaks.
+- The server no longer accepts changes from the page, and the two routes the page used for the file picker and the CODER.md line were removed.
+- New: in any chat you can say "add a personal rule…", "change my instructions…", "delete my rule…". At the start of each job your personal instructions and rules are put on Coder's machine as real files (~/.coder/CODER.md and ~/.coder/rules/<name>.md). Coder is told what they are and to set "Applies to" from the files you mention. When the job ends, whatever it changed is saved to your account (the job's change wins over an older copy).
+- Limits are checked on the server: each file 40,000 characters, rule names 60, "Applies to" 500 in all, at most 50 rules. If something is refused, the chat says why and Coder is told on your next message.
+- The chat shows a small card for each change, like "✓ Saved personal rule · api-errors · Applies to src/api/**" or "✓ Deleted memory · Package manager". Auto memory changes made in the chat get the same cards.
+
+Tests: test/memory-page-1201.test.mjs (rewritten for the view-only page) and test/memory-chat-1202.test.mjs (new). The older memory tests were updated.
+
+## 2026-12-01: The Memory page rebuilt to match your approved mockups
+
+Memory is now a page with a list on the left and the open item on the right.
+
+- Two tabs: "Instructions / Rules" and "Auto memory". There is no on/off switch any more.
+- Instructions / Rules shows only your own: Personal instructions (saved in CODER.md on your account) and your rules (saved in rules.json). Each rule shows "Always" or the files it applies to (like test/**). The repository's own CLAUDE.md and rules files are no longer listed here.
+- Opening an item shows its text right away in a box you can type in. When you change something, "● Not saved" appears with Save and Cancel; Delete is always on the right. A rule's name and "Applies to" can be changed in the same view.
+- "＋ New rule": Name, Applies to (type a pattern, or press "Choose files…" to tick folders and files in one of your repositories; a folder becomes folder/**), and the text. Leave Applies to empty and the rule is used for every file. The patterns are saved the way Coder's machine already reads them.
+- Auto memory: a "Repository ▾" menu at the top (each repository with its number of memories, or "No memories yet"), starting on the chat's repository; then its memories with Name, Description, Type and text.
+- Limits, on the page and on the server: text boxes 40,000 characters (your personal instructions too, down from 4 MB), names 60, Applies to 500, description 200, at most 50 rules. At the limit the box goes red and says "Limit reached".
+- New server route lists a repository's files for the picker (paths only, at most 5,000).
+- Auto memory also shows one read-only line under the repository menu: "This repository's instructions: CODER.md · View on GitHub · To change it, ask Coder in a chat." (AGENTS.md when the repository has no CODER.md; if it has neither, it says so.) Editing a repository's own files from this page was left out, as you decided.
+
+Tests: test/memory-page-1201.test.mjs (MP1 to MP7). Old tests of the previous Memory screen were removed or updated.
+
+## 2026-12-02: Worktrees and workflows: 13 more gaps closed
+
+- **Worktree from a pull request:** ask Coder to work in a worktree named `#1234` (or paste a pull request link) and it fetches that pull request and makes the worktree and branch `pr-1234` from it.
+- **/batch <change>:** Coder studies the code, splits a big change into 5 to 30 separate pieces, shows you the plan, and once you say yes starts one background helper per piece, each in its own worktree; each runs the tests and opens a pull request (or says what happened).
+- **Worktrees see your untracked skills:** a worktree with no `.claude/skills`, `.claude/commands` or `.claude/agents` of its own uses the main checkout's.
+- **Helpers in a worktree** don't pick up the worktree's own CODER.md (checked; it already worked that way, now tested).
+- **Old helper worktrees** are no longer cleaned away when a submodule inside them has unsaved or unpushed work.
+- **"Don't ask again" in a worktree** is saved for the whole repository (checked; it already was).
+- **Personal workflows:** "Save as personal command" (next to "Save as command") keeps a workflow on your account; it runs as /name in every repository. A project workflow with the same name wins.
+- **Big repositories with several `.claude/workflows` folders:** the one nearest the folder Coder works in wins.
+- **A workflow's answer format that contradicts itself** is refused before the helper starts (checked; already there).
+- **Saving a workflow through a symlink** is refused (checked; already there).
+- **Plugins** can point their workflows to another folder with a `workflows` entry in their plugin file.
+- **Workflow results are kept with the chat**, so "relaunch the workflow" still reuses finished helpers' answers after Coder's machine was replaced.
+- **workflow-authoring** (Coder's guide to writing workflow scripts) and **/reload-skills** (reads the skill folders again and says how many were added or removed).
+
 ## 2026-12-01: Memory: rules by a form, and the repository's CLAUDE.md and rules files edited from /memory
 
 Rules (your personal ones and the repository's .claude/rules files) now open as a form: Name, "Applies to" (Every chat, or Only these files with a box for file patterns like src/**/*.ts) and the rule itself. Opening one fills the form in; "Edit as raw text" is still there. The repository's CLAUDE.md, .claude/CLAUDE.md and rules files can now be edited and deleted from /memory, not only created: the chat's machine changes the file (only those files, never through a link) and it is saved to the chat's branch ("Saved to the chat's branch" / "Deleted on the chat's branch"). Coder reads them from that same copy at the start of your next message. With no chat machine to answer, they are listed read-only with "Open a chat on this repository to edit these."

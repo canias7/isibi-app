@@ -222,15 +222,36 @@ export function pluginWorkflow(roots, ref, { read, list } = {}) {
   const want = m[1].toLowerCase(), nm = m[2];
   const p = (Array.isArray(roots) ? roots : []).find((x) => x && typeof x.plugin === "string" && x.plugin.toLowerCase() === want && typeof x.root === "string" && x.root.startsWith("/opt/coder-plugins/") && !x.root.includes("/../"));
   if (!p) return { error: "no plugin " + m[1] + " is installed and on in this chat" };
-  const dir = p.root.replace(/\/$/, "") + "/workflows";
-  let files = [];
-  try { files = (list(dir) || []).filter((f) => /^[\w.-]{1,120}\.js$/.test(f)).sort(); } catch { files = []; }
-  for (const f of files) {
-    let text = ""; try { text = String(read(dir + "/" + f) || ""); } catch { continue; }
+  for (const full of pluginWorkflowFiles(p.root, { read, list })) {
+    let text = ""; try { text = String(read(full) || ""); } catch { continue; }
     const parts = splitScript(text);
-    if ((parts.meta && parts.meta.name === nm) || (!parts.meta && f === nm + ".js")) return { script: text, scriptPath: dir + "/" + f };
+    if ((parts.meta && parts.meta.name === nm) || (!parts.meta && full.endsWith("/" + nm + ".js"))) return { script: text, scriptPath: full };
   }
-  return { error: "plugin " + m[1] + " has no workflow " + nm + " (in its workflows/ folder)" };
+  return { error: "plugin " + m[1] + " has no workflow " + nm + " (in its workflows/ folder, or where its manifest's workflows field points)" };
+}
+/**
+ * A PLUGIN'S WORKFLOW FILES (docs: "Place the script in a workflows/ directory at the plugin root, or point to a different
+ * location with the workflows manifest field"): the manifest's (.claude-plugin/plugin.json, or Coder's .coder-plugin/plugin.json)
+ * `workflows`, a path or a list of paths relative to the plugin's root (./…), each a folder of .js files or one .js file; else
+ * workflows/. Never outside the plugin's folder. → full paths, at most 50. 2026-12-02.
+ */
+export function pluginWorkflowPaths(manifest) {
+  const w = manifest && typeof manifest === "object" ? manifest.workflows : undefined;
+  const raw = typeof w === "string" ? [w] : Array.isArray(w) ? w.filter((x) => typeof x === "string") : [];
+  const ok = raw.map((x) => x.trim().replace(/^\.\//, "").replace(/\/+$/, "")).filter((x) => x && !x.startsWith("/") && !x.split("/").includes("..") && !/[\u0000-\u001f]/.test(x));
+  return ok.length ? [...new Set(ok)].slice(0, 20) : ["workflows"];
+}
+export function pluginWorkflowFiles(root, { read, list } = {}) {
+  const base = String(root || "").replace(/\/$/, "");
+  let manifest = null;
+  for (const mf of [".claude-plugin/plugin.json", ".coder-plugin/plugin.json"]) { try { manifest = JSON.parse(String(read(base + "/" + mf) || "")); break; } catch { manifest = null; } }
+  const out = [];
+  for (const rel of pluginWorkflowPaths(manifest)) {
+    if (/\.js$/.test(rel)) { out.push(base + "/" + rel); continue; }
+    let files = []; try { files = (list(base + "/" + rel) || []).filter((f) => /^[\w.-]{1,120}\.js$/.test(f)).sort(); } catch { files = []; }
+    for (const f of files) out.push(base + "/" + rel + "/" + f);
+  }
+  return [...new Set(out)].slice(0, 50);
 }
 
 /** Claude Code's tool names, in Coder's (for a custom agent's tools and disallowedTools lists). */
@@ -778,13 +799,17 @@ export async function saveRun(k, record, first = false) {
     if (first) await k.writeText(RUNS_DIR + "/last", String(record.runId).slice(3));
     if (text.length > RUN_SAVE_MAX) return false;
     await k.writeText(RUNS_DIR + "/" + record.runId + ".json", text);
+    // (And with the chat's saved history, so a fresh machine can still relaunch it: wfRunStep.)
+    if (typeof k.keepRun === "function" && record.status !== "running") { const st = wfRunStep(record.runId, text); if (st) { try { k.keepRun(st); } catch { /* kept on this machine only */ } } }
     return true;
   } catch { return false; }
 }
 export async function loadRun(k, runId) {
   const id = String(runId || "").trim();
   if (!/^wf-\d{1,6}$/.test(id) || typeof k.readText !== "function") return null;
-  let got; try { got = await k.readText(RUNS_DIR + "/" + id + ".json"); } catch { return null; }
+  let got; try { got = await k.readText(RUNS_DIR + "/" + id + ".json"); } catch { got = null; }
+  // (Not on this machine (a fresh one): the copy kept with the chat's saved history, wfRuns. 2026-12-02.)
+  if (!got || got.error || typeof got.text !== "string") { const kept = cleanWfRuns(k.wfRuns).find((r) => r.run === id); got = kept ? { text: kept.data } : null; }
   if (!got || got.error || typeof got.text !== "string") return null;
   try {
     const j = JSON.parse(got.text);
@@ -795,7 +820,13 @@ export async function loadRun(k, runId) {
 export async function lastRunNo(k) {
   // (Only where runs are saved: a job that can't write them has none from before.)
   if (typeof k.readText !== "function" || typeof k.writeText !== "function") return 0;
-  try { const got = await k.readText(RUNS_DIR + "/last"); const n = got && !got.error ? Number(String(got.text || "").trim()) : 0; return Number.isInteger(n) && n > 0 && n < 1e6 ? n : 0; } catch { return 0; }
+  // (And the runs kept with the chat's history, so a fresh machine never reuses an id.)
+  const kept = Math.max(0, ...cleanWfRuns(k.wfRuns).map((r) => Number(r.run.slice(3))));
+  try { const got = await k.readText(RUNS_DIR + "/last"); const n = got && !got.error ? Number(String(got.text || "").trim()) : 0; return Math.max(kept, Number.isInteger(n) && n > 0 && n < 1e6 ? n : 0); } catch { return kept; }
+}
+/** The saved runs a job was given back (body.wfRuns), checked: [{ run, data }], at most 20. */
+export function cleanWfRuns(list) {
+  return (Array.isArray(list) ? list : []).filter((r) => r && /^wf-\d{1,6}$/.test(String(r.run)) && typeof r.data === "string" && r.data.length <= RUN_SAVE_MAX).slice(-20).map((r) => ({ run: String(r.run), data: r.data }));
 }
 /**
  * CLAUDE CODE'S BUILT-IN WORKFLOW, /deep-research (its workflows docs, "Bundled workflows": "Fans out web searches on a question
@@ -1635,8 +1666,15 @@ export async function agentToolCall(c, k) {
       if (fromPlugin && fromPlugin.error) return { error: fromPlugin.error };
       if (fromPlugin) return { script: fromPlugin.script, scriptPath: fromPlugin.scriptPath };
       if (!/^[\w-]{1,80}$/.test(nm)) return { error: "name is a built-in workflow's name (" + Object.keys(BUILTIN_WORKFLOWS).join(", ") + ") or one in .claude/workflows/" };
-      const got = await k.readText(".claude/workflows/" + nm + ".js");
-      if (!got.error) return { script: got.text, scriptPath: ".claude/workflows/" + nm + ".js" };
+      // (MONOREPO LOOKUP, 2026-12-02: "Project workflows also load from every .claude/workflows/ along that path, and when more
+      // than one defines the same name Claude Code runs the one closest to the working directory"; Coder's .coder/workflows
+      // too. Then the owner's personal workflows: "If a project workflow and a personal workflow share a name, the project one
+      // runs.")
+      const near = typeof k.findWorkflow === "function" ? await k.findWorkflow(nm).catch(() => "") : "";
+      const got = await k.readText(near || ".claude/workflows/" + nm + ".js");
+      if (!got.error) return { script: got.text, scriptPath: near || ".claude/workflows/" + nm + ".js" };
+      const mine = personalWorkflow(k.personalWorkflows, nm);
+      if (mine) return { script: mine, scriptPath: "" };
       if (Object.hasOwn(BUILTIN_WORKFLOWS, nm)) return { script: BUILTIN_WORKFLOWS[nm], scriptPath: "" };
       return { error: got.error + " (no saved workflow " + nm + "; the built-in ones: " + Object.keys(BUILTIN_WORKFLOWS).join(", ") + ")" };
     };
@@ -1837,11 +1875,13 @@ export async function agentToolCall(c, k) {
       if (k.wfLive instanceof Map) k.wfLive.delete(runId);
       if (!pass || pass.status !== "done") {
         record.status = "failed";
+        await saveRun(k, record);
         view.status = record.stopReq ? "stopped" : "failed"; view.error = pass && pass.status === "pending" ? "still waiting after " + WORKFLOW_PASSES + " passes" : String((pass && pass.error) || "it failed").slice(0, 500); showView(true);
         const why = pass && pass.status === "pending" ? "it was still waiting after " + WORKFLOW_PASSES + " passes" : String((pass && pass.error) || "it failed");
         return { code: 1, text: "error: the " + head + "\nstopped: " + why + logText + "\n(resumeFromRunId " + runId + " reruns it and reuses the agents already done)", usage: own };
       }
       record.status = "done";
+      await saveRun(k, record);
       let out; try { out = JSON.stringify(pass.result, null, 2); } catch { out = String(pass.result); }
       if (out === undefined) out = "null";
       if (out.length > WORKFLOW_RESULT_MAX) out = out.slice(0, WORKFLOW_RESULT_MAX) + "\n…(cut: " + out.length + " characters)";
@@ -1945,6 +1985,9 @@ export function agentFilesScript() {
   // which keeps the first of one name, keeps the nearest. A file's name is said from the top. 2026-11-28.)
   return "__top=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P); __d=$(pwd -P); __dirs=''\n"
     + "while :; do [ -d \"$__d/" + AGENTS_DIR + "\" ] && __dirs=\"$__dirs$__d\n\"; { [ \"$__d\" = \"$__top\" ] || [ \"$__d\" = / ] || [ -z \"$__d\" ]; } && break; __d=$(dirname -- \"$__d\"); done\n"
+    // (A worktree under .claude/worktrees/ with no .claude/agents of its own reads its main checkout's (worktrees.md: "The same
+    // read-through covers .claude/agents and .claude/commands"). 2026-12-02.)
+    + "case \"$__top\" in */.claude/worktrees/*) __mn=${__top%%/.claude/worktrees/*}; if [ ! -d \"$__top/" + AGENTS_DIR + "\" ] && [ -d \"$__mn/" + AGENTS_DIR + "\" ]; then __dirs=\"$__dirs$__mn\n\"; __top=$__mn; fi;; esac\n"
     + "printf '%s' \"$__dirs\" | while IFS= read -r __r; do [ -n \"$__r\" ] || continue; ( cd -- \"$__r\" && find " + AGENTS_DIR + " -type f -name '*.md' 2>/dev/null | LC_ALL=C sort | while IFS= read -r f; do printf '%s/%s\\n' \"$__r\" \"$f\"; done ); done"
     + " | head -n 100 | while IFS= read -r f; do __s=${f#\"$__top\"/}; printf '%s%s\\n' '" + AGENT_FILES_MARK + "' \"$__s\"; head -c 40000 -- \"$f\"; printf '\\n'; done 2>/dev/null; true";
 }
@@ -2080,6 +2123,69 @@ export function saveWorkflowScript(repoDir, script, fsx) {
   return { name, path: rel };
 }
 /**
+ * PERSONAL WORKFLOWS (docs, "Save the workflow for reuse": "~/.claude/workflows/ in your home directory: available in every
+ * project, visible only to you"). In the cloud the owner's account keeps them (the Worker, coder-workflows-personal.mjs) and
+ * each job gets them as { name: script }. → the script for `name`, or "".
+ */
+export const PERSONAL_WORKFLOW_NAME = /^[A-Za-z0-9][\w-]{0,79}$/;
+export function personalWorkflow(map, name) {
+  if (!map || typeof map !== "object" || Array.isArray(map) || !PERSONAL_WORKFLOW_NAME.test(String(name || ""))) return "";
+  const v = Object.hasOwn(map, name) ? map[name] : "";
+  return typeof v === "string" ? v : "";
+}
+/** The names of the owner's personal workflows, for the / list (a project one of the same name runs instead). */
+export function personalWorkflowNames(map) {
+  if (!map || typeof map !== "object" || Array.isArray(map)) return [];
+  return Object.keys(map).filter((n) => PERSONAL_WORKFLOW_NAME.test(n) && typeof map[n] === "string" && !Object.hasOwn(BUILTIN_WORKFLOWS, n)).sort().slice(0, 100);
+}
+/** A run's script checked for the personal location: → { name, script } or { error } (the same name rules as the project's). */
+export function personalWorkflowFrom(script) {
+  const parts = splitScript(script);
+  if (parts.error) return { error: "the run's script can't be saved: " + parts.error };
+  const name = String(parts.meta.name || "").trim();
+  if (!PERSONAL_WORKFLOW_NAME.test(name)) return { error: "the script's meta.name (" + name.slice(0, 80) + ") can't be a command name: use letters, digits, - and _" };
+  if (Object.hasOwn(BUILTIN_WORKFLOWS, name)) return { error: "/" + name + " is a built-in workflow's name: rename the script's meta.name first" };
+  return { name, script: String(script).endsWith("\n") ? String(script) : String(script) + "\n" };
+}
+/**
+ * THE FOLDERS A WORKFLOW NAME IS LOOKED UP IN (monorepo lookup): from `cwd` up to the repository's top `top`, nearest first,
+ * each folder's .claude/workflows then .coder/workflows. → absolute folder paths.
+ */
+export function workflowSearchDirs(cwd, top) {
+  const t = String(top || "").replace(/\/+$/, ""), out = [];
+  let d = String(cwd || t).replace(/\/+$/, "");
+  if (!t || !(d === t || d.startsWith(t + "/"))) d = t;
+  for (let i = 0; i < 64; i++) {
+    out.push(d + "/.claude/workflows", d + "/.coder/workflows");
+    if (d === t || !d.includes("/")) break;
+    d = d.slice(0, d.lastIndexOf("/")) || "/";
+  }
+  return out;
+}
+/** Shell that prints the nearest saved workflow file named `name` (a plain file, never a symlink) between the commands' folder and the top. */
+export function workflowFindScript(name) {
+  if (!PERSONAL_WORKFLOW_NAME.test(String(name || ""))) return "exit 1";
+  return "__top=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P); __d=$(pwd -P)\n"
+    + "while :; do for __s in .claude/workflows .coder/workflows; do __f=\"$__d/$__s/" + name + ".js\"; if [ -f \"$__f\" ] && [ ! -L \"$__f\" ]; then printf '%s\\n' \"$__f\"; exit 0; fi; done; { [ \"$__d\" = \"$__top\" ] || [ \"$__d\" = / ] || [ -z \"$__d\" ]; } && break; __d=$(dirname -- \"$__d\"); done; exit 1";
+}
+/**
+ * WORKFLOW RUN RESULTS KEPT WITH THE CHAT (docs, "Resume after you leave the session": "In a cloud session, Claude Code also
+ * saves the run's results with the session's conversation history, which survives when the session's VM is reclaimed. When
+ * you reopen such a session and ask Claude to relaunch the workflow, completed agents still return their saved results").
+ * Each saved run goes out as a "wfrun" step (kept with the chat's saved steps); the next job gets them back as `wfRuns` and
+ * puts back each one its machine no longer has. → the step, or null when it is too big to keep.
+ */
+export function wfRunStep(runId, text) {
+  if (!/^wf-\d{1,6}$/.test(String(runId)) || typeof text !== "string" || text.length > RUN_SAVE_MAX) return null;
+  return { type: "wfrun", run: String(runId), data: text };
+}
+/** The saved runs from a chat's steps, the newest of each id: [{ run, data }], at most 20. */
+export function wfRunsFrom(events) {
+  const by = new Map();
+  for (const e of Array.isArray(events) ? events : []) if (e && e.type === "wfrun" && /^wf-\d{1,6}$/.test(String(e.run)) && typeof e.data === "string" && e.data.length <= RUN_SAVE_MAX) { by.delete(e.run); by.set(e.run, e.data); }
+  return [...by].slice(-20).map(([run, data]) => ({ run, data }));
+}
+/**
  * THE /workflows FILTER (docs: "f: Filter the agent list in the selected phase by status. Press again to cycle"): the order
  * the filter cycles through, and whether an agent's status passes.
  */
@@ -2091,12 +2197,10 @@ export function pluginWorkflowNames(roots, { read, list } = {}) {
   const out = [];
   for (const p of Array.isArray(roots) ? roots : []) {
     if (!p || typeof p.plugin !== "string" || typeof p.root !== "string" || !p.root.startsWith("/opt/coder-plugins/") || p.root.includes("/../")) continue;
-    const dir = p.root.replace(/\/$/, "") + "/workflows";
-    let files = []; try { files = (list(dir) || []).filter((f) => /^[\w.-]{1,120}\.js$/.test(f)).sort(); } catch { files = []; }
-    for (const f of files.slice(0, 50)) {
-      let text = ""; try { text = String(read(dir + "/" + f) || ""); } catch { continue; }
+    for (const full of pluginWorkflowFiles(p.root, { read, list })) {
+      let text = ""; try { text = String(read(full) || ""); } catch { continue; }
       const parts = splitScript(text);
-      const nm = parts.meta ? parts.meta.name : f.slice(0, -3);
+      const nm = parts.meta ? parts.meta.name : full.split("/").pop().slice(0, -3);
       if (/^[\w-]{1,80}$/.test(nm)) out.push(p.plugin + ":" + nm);
     }
   }

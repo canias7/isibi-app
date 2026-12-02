@@ -114,10 +114,10 @@ const textOf = (f) => { try { const st = statSync(f); return st.isFile() && st.s
 const isDir = (f) => { try { return statSync(f).isDirectory(); } catch { return false; } };
 
 /** The skills in one `.claude` folder's skills/ (and commands/, unless `commands` is false). */
-function skillsIn(claudeDir, { commands = true } = {}) {
+function skillsIn(claudeDir, { commands = true, skills = true } = {}) {
   const out = [];
   const sk = join(claudeDir, "skills");
-  for (const d of list(sk)) { if (/^synced$/i.test(d) || reservedName(d)) continue; const t = textOf(join(sk, d, "SKILL.md")); if (t !== null) { const s = skillFrom(t, d, join(sk, d)); if (s) out.push(s); } }
+  for (const d of skills ? list(sk) : []) { if (/^synced$/i.test(d) || reservedName(d)) continue; const t = textOf(join(sk, d, "SKILL.md")); if (t !== null) { const s = skillFrom(t, d, join(sk, d)); if (s) out.push(s); } }
   if (!commands) return out;
   // (Claude Code: "File in a subdirectory of .claude/commands/: Subdirectory path relative to commands/ with each / replaced by
   // :, then the file name without extension".)
@@ -140,15 +140,37 @@ function skillsIn(claudeDir, { commands = true } = {}) {
 }
 
 /** The skills of the project at `root`: .claude/skills/<name>/SKILL.md, then .claude/commands (a skill's name wins). */
-export function readSkills(root) {
+export function readSkills(root, { main = "" } = {}) {
   const out = [], seen = new Set();
-  for (const s of skillsIn(join(String(root || "/"), ".claude"))) {
+  // (UNTRACKED SKILLS AND COMMANDS IN A WORKTREE, worktrees.md "What worktrees share with the main checkout": "when the
+  // worktree checkout has no .claude/skills directory at its root ... Claude Code loads the main checkout's project skills in
+  // the worktree session. In a worktree with its own .claude/skills directory, only that copy loads. The same read-through
+  // covers .claude/agents and .claude/commands." `main`: the main checkout, when `root` is a worktree. 2026-12-02.)
+  const r = String(root || "/");
+  const m = String(main || "") || mainCheckoutOf(r);
+  const from = (sub) => (m && m !== r && !isDir(join(r, ".claude", sub)) ? m : r);
+  const found = from("skills") === from("commands") ? skillsIn(join(from("skills"), ".claude")) : [...skillsIn(join(from("skills"), ".claude"), { commands: false }), ...skillsIn(join(from("commands"), ".claude"), { skills: false })];
+  for (const s of found) {
     if (seen.has(s.name.toLowerCase()) || out.length >= SKILLS_MAX) continue;
     seen.add(s.name.toLowerCase()); out.push(s);
   }
   return out;
 }
 
+/** The main checkout of a worktree under .claude/worktrees/ (or .coder/worktrees/), else "". */
+export function mainCheckoutOf(top) {
+  const t = String(top || "");
+  const m = /^(\/.*?)\/\.(?:claude|coder)\/worktrees\/[^/]/.exec(t);
+  return m ? m[1] : "";
+}
+/** The folders a worktree reads through to the main checkout when it has none of its own (Coder's .coder ones too). */
+export const READ_THROUGH_DIRS = Object.freeze([".claude/skills", ".claude/agents", ".claude/commands", ".coder/skills", ".coder/agents", ".coder/commands"]);
+/** Where `sub` (one of READ_THROUGH_DIRS) is read from for the checkout at `top`: its own, else its main checkout's. */
+export function readThroughRoot(top, sub, isDirFn = isDir) {
+  const t = String(top || ""), m = mainCheckoutOf(t);
+  if (!m || !READ_THROUGH_DIRS.includes(sub)) return t;
+  return isDirFn(join(t, sub)) ? t : m;
+}
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", "vendor", "target", "__pycache__", ".venv", "venv"]);
 /**
  * THE FOLDERS BELOW `root` THAT HOLD A .claude/skills (Claude Code's nested skills: "Skills in a .claude/skills/ directory below
