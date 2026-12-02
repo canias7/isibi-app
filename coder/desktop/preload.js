@@ -39,5 +39,8 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     start: (o) => ipcRenderer.invoke("local:start", { chat: String((o && o.chat) || ""), folder: String((o && o.folder) || ""), token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
     call: (o) => ipcRenderer.invoke("local:call", { chat: String((o && o.chat) || ""), method: (o && o.method) === "POST" ? "POST" : "GET", path: String((o && o.path) || ""), body: o && o.body && typeof o.body === "object" ? JSON.parse(JSON.stringify(o.body)) : null, token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
     stop: (o) => ipcRenderer.invoke("local:stop", { chat: String((o && o.chat) || "") }),
+    // (A chat's runner has news for an idle chat, a background command or helper that ended: the page starts the turn that
+    // tells Coder. 2026-12-03.)
+    onWake: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ chat: String((m && m.chat) || "") }); ipcRenderer.on("local:wake", h); return () => ipcRenderer.removeListener("local:wake", h); },
   },
 });

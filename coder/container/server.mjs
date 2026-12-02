@@ -75,7 +75,7 @@ import { withPageSkills } from "./coder-page-skills.mjs";
 import { skillOverridesFrom, budgetFractionFrom, charBudgetOf, applySkillSettings, usageStore } from "./coder-skill-settings.mjs";
 import { withRunSkills } from "./coder-run-skills.mjs";
 import { withWorkflowSkills } from "./coder-workflow-skills.mjs";
-import { pluginAgentsFrom, OUTPUT_DIR as AGENT_OUTPUT_DIR, earlierOf, earlierView, savedWorkflowNames, pluginWorkflowNames, saveWorkflowScript, personalWorkflowFrom, cleanWfRuns, RUNS_DIR as WF_RUNS_DIR } from "./coder-agents.mjs";
+import { pluginAgentsFrom, OUTPUT_DIR as AGENT_OUTPUT_DIR, earlierOf, earlierView, savedWorkflowNames, pluginWorkflowNames, saveWorkflowScript, personalWorkflowFrom, cleanWfRuns, RUNS_DIR as WF_RUNS_DIR, setAgentDirs } from "./coder-agents.mjs";
 import { applyPluginSwitches, repoEnabledPlugins, ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { BUILTIN_RULES, parseRulesFile, checkEdit, editedText } from "./coder-security.mjs";
 export { globMatch, globAny, expandBraces };
@@ -5971,11 +5971,18 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     try {
       await mkdir(memRoot, { recursive: true, mode: 0o755 });
       await mkdir(memDir, { recursive: true });
+      // (A LOCAL CHAT'S HELPERS' OUTPUT AND WORKFLOW RUNS in its lasting folder, ~/.coder/projects/<project>/<chat>.agents, not in
+      // a /tmp/coder-agents shared by the computer's chats and users: setAgentDirs. Live test, 2026-12-03.)
+      if (LOCAL && !gloopy) { const ad = join(memRoot, project + ".agents"); await mkdir(join(ad, "workflow-runs"), { recursive: true, mode: 0o700 }); setAgentDirs(ad); }
       // Nothing of the AI's user runs (paused above, the audit, 2026-11-06).
       // (Memory off: not written for this job, as Claude Code "does not create or load auto memory files". MISS-69.)
-      if (memOn) await writeMemory(memFile, typeof body.memory === "string" ? body.memory : "", Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
+      // (A LOCAL CHAT'S MEMORY IS THE DISK'S, live test 2026-12-03: its folder is shared by every chat in the project, as
+      // Claude Code's ~/.claude/projects/<project>/memory/, so the page's copy never overwrites it, nor removes a topic file;
+      // a new chat sent nothing and wiped the index. Only a missing MEMORY.md is made, empty.)
+      if (memOn && !LOCAL) await writeMemory(memFile, typeof body.memory === "string" ? body.memory : "", Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
+      if (memOn && LOCAL && !existsSync(memFile)) await writeMemory(memFile, "", null);
       // (Its topic files too, Coder's only: Gloopy keeps its one notes file. Sent by a Worker that keeps them: audit M-f-17.)
-      if (memOn && !gloopy && body.memoryFiles && typeof body.memoryFiles === "object") await writeMemoryFiles(memDir, body.memoryFiles, Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
+      if (memOn && !gloopy && !LOCAL && body.memoryFiles && typeof body.memoryFiles === "object") await writeMemoryFiles(memDir, body.memoryFiles, Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
       // (WHAT THE JOB STARTS WITH, read back as written: at its end only what the job itself changed goes back, so an edit the
       // owner saves on /memory while it runs is kept, the newer one winning. mergeMemoryFiles in the Worker. 2026-12-01.)
       if (memOn && !gloopy) memStart = { index: await readMemory(memFile), files: await readMemoryFiles(memDir) };
@@ -6446,7 +6453,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         piece("s:NETWORK SECRETS", (secretHosts.length ? "\n\nNETWORK SECRETS the owner saved (a proxy adds each key to your HTTPS requests to its host; you never see it, and you need no key in the command, e.g. curl https://" + secretHosts[0] + "/...): " + secretHosts.join(", ") : "")),
       ];
     };
-    const context = contextFor(notes, typeof body.memory === "string" ? body.memory : "", later);
+    // (A local chat's memory as it is on its disk, not the page's copy: memStart.)
+    const context = contextFor(notes, LOCAL ? (memOn && memStart && typeof memStart.index === "string" ? memStart.index : "") : typeof body.memory === "string" ? body.memory : "", later);
     // Gloopy's own context instead (given to runCoder below): its notes about the owner, today's date, its work folder,
     // its machine and its network.
     // Its browser only where the machine has one (Chrome and Playwright are in the full image).

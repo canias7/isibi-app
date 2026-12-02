@@ -264,6 +264,16 @@
       const r = await localCall('POST', '/' + lm[2], b).catch(() => null);
       return r ? { status: r.status, data: r.body || {} } : { status: 503, data: { error: 'The desktop app did not answer.' } };
     }
+    // A LOCAL CHAT'S BACKGROUND LIST, A HELPER'S OR COMMAND'S OUTPUT, STOP ON ONE AND A WORKFLOW'S CONTROLS go to its runner
+    // (live test, 2026-12-03: the page refused them, so the panel said "No background tasks" while a workflow ran, and a card
+    // a helper showed after the turn ended was never seen). localBackground.
+    {
+      const lb = /^\/projects\/([^/?]+)\/background(?:\?(.*))?$/.exec(String(path || ''));
+      if (lb && S.project && S.project.where === 'local' && S.project.id === decodeURIComponent(lb[1])) {
+        if (!localHere(S.project)) return { status: 409, data: { error: livesOnText(S.project), local: true } };
+        return localBackground(init, new URLSearchParams(lb[2] || ''));
+      }
+    }
     // A LOCAL CHAT ASKS CODER'S SERVER ONLY FOR WHAT IT HAS (2026-12-03): its record, local-save, local-setup, share, archive,
     // rename and delete (src/coder-local.mjs LOCAL_ALLOWED). Changes, branches, environment, background, browser and the rest
     // are a Coder machine's, which a local chat has not: they are not sent at all (each was answered 409 before).
@@ -4628,9 +4638,11 @@
       const e = events[i], r = e && e.type === 'bash' ? results[e.id] : null;
       if (!r) continue;
       const c = r.change;
-      if ((e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') && c && (c.kind === 'create' || c.kind === 'update')) add(String(e.path || e.command || '').replace(/ \(.*\)$/, ''), c.kind, c.add, c.del);
+      // (Only the project folder's and its working folders' files: a result marked `outside`, such as the chat's plan file under
+      // ~/.coder, is not one of the project's changes. Live test of local mode, 2026-12-03.)
+      if ((e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') && c && !r.outside && (c.kind === 'create' || c.kind === 'update')) add(String(e.path || e.command || '').replace(/ \(.*\)$/, ''), c.kind, c.add, c.del);
       const fl = r.files && Array.isArray(r.files.files) ? r.files.files : [];
-      for (const f of fl) if (f && typeof f.path === 'string') add(f.path, f.kind === 'create' ? 'create' : f.kind === 'delete' ? 'delete' : 'update', f.add, f.del);
+      for (const f of fl) if (f && typeof f.path === 'string' && !f.outside) add(f.path, f.kind === 'create' ? 'create' : f.kind === 'delete' ? 'delete' : 'update', f.add, f.del);
     }
     return [...map.values()];
   }
@@ -6693,6 +6705,11 @@
     }
     const r = await call('/projects/' + encodeURIComponent(id) + '/background');
     if (!S.project || S.project.id !== id || S.running) return;
+    // (A LOCAL CHAT: news Coder was not told of starts the turn that tells it, here; its runner holds no saved chat to reload.)
+    if (S.project.where === 'local') {
+      if (r.status === 200 && r.data && r.data.ok) { S.background = r.data.background || []; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; S.bgUntold = Number(r.data.untold) || 0; if (r.data.project) S.project = r.data.project; draw(); if (S.bgUntold > 0 && !r.data.running) return localWake(id); }
+      return startBgWatch();
+    }
     if (r.status === 200 && r.data && r.data.ok) {
       S.background = r.data.background || [];
       // (Finished shells and monitors, for the panel's Finished section: live fixes 1130b.)
@@ -8103,10 +8120,64 @@
     const p = S.project;
     S.running = false; draw(true);
     if (result && Array.isArray(result.messages)) S.localMsgs = result.messages;
+    // (What it left running, and what ended that Coder was not told of: the page looks at the list until then. 2026-12-03.)
+    if (result && Array.isArray(result.background)) S.background = result.background;
+    if (result) S.bgUntold = Number(result.untold) || 0;
     const evs = S.events.slice(S.localTurnFrom || 0);
     const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: S.localMsgs || [], title: text }) }).catch(() => null);
-    if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = r.data.project; syncEntry(); draw(); }
+    if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = { ...r.data.project, ...(Array.isArray(S.project.lateCards) ? { lateCards: S.project.lateCards } : {}) }; syncEntry(); draw(); }
+    startBgWatch();
   }
+  // THE BACKGROUND LIST OF A LOCAL CHAT, from its runner, in the shape Coder's server gives a cloud chat's (src/coder-routes.mjs
+  // "background"): its rows, finished ones, how many ended that Coder was not told of, and its helpers' cards shown after the
+  // turn ended (project.lateCards). Saving a run's script is a Coder machine's (not here yet). 2026-12-03.
+  async function localBackground(init, q) {
+    const p = S.project, post = !!(init && init.method === 'POST');
+    let b = {}; try { b = init && init.body ? JSON.parse(init.body) : {}; } catch (er) { b = {}; }
+    const gone = { status: 503, data: { error: 'The desktop app did not answer.' } };
+    if (!post && q.get('output')) {
+      const r = await localCall('GET', '/bgout?project=' + encodeURIComponent(p.id) + '&id=' + encodeURIComponent(q.get('output'))).catch(() => null);
+      if (!r || !r.body) return gone;
+      return r.body.ok === true ? { status: 200, data: r.body } : { status: 404, data: { error: String(r.body.why || 'that background command is not running') } };
+    }
+    if (post && (b.save === true || b.move === true)) return { status: 409, data: { error: 'Not available in a local chat yet.', local: true } };
+    if (post && typeof b.workflow === 'string') {
+      const what = b.stop === true ? { stop: true } : b.pause === true ? { pause: true } : b.resume === true ? { resume: true } : { agent: b.agent, ...(b.restart === true ? { restart: true } : {}) };
+      const r = await localCall('POST', '/wfctl', { run: b.workflow, ...what }).catch(() => null);
+      return r && r.body && r.body.ok === true ? { status: 200, data: { ok: true } } : { status: 409, data: { error: (r && r.body && r.body.why) || 'It could not be done.' } };
+    }
+    let stopped = false;
+    if (post) {
+      const r = await localCall('POST', '/bgstop', { id: String(b.id || '') }).catch(() => null);
+      if (!r || !r.body || r.body.ok !== true) return { status: 409, data: { error: (r && r.body && r.body.why) || 'It could not be stopped.' } };
+      stopped = true;
+    }
+    const r = await localCall('GET', '/bgstate?project=' + encodeURIComponent(p.id)).catch(() => null);
+    const st = r && r.status === 200 && r.body && r.body.ok ? r.body : null;
+    if (!st) return gone;
+    const project = { ...p, lateCards: Array.isArray(st.late) ? st.late : [] };
+    return { status: 200, data: { ok: true, background: Array.isArray(st.background) ? st.background : [], finished: Array.isArray(st.finished) ? st.finished : [], earlier: Array.isArray(st.earlier) ? st.earlier : [], untold: Number(st.untold) || 0, hooks: Number(st.hooks) || 0, running: st.running === true, project, ...(stopped ? { stopped: true } : {}) } };
+  }
+  // THE TURN THAT TELLS CODER A BACKGROUND COMMAND OR HELPER ENDED, IN A LOCAL CHAT (2026-12-03; the reference: it "interjects
+  // when an event arrives"): the cloud's Worker starts it with `wake`; here the runner tells the desktop app (onWake), or the
+  // page's own look at the background list finds news (bgTick), and the page starts it, as it holds the conversation. No
+  // message of the owner's: the runner refuses it when there is nothing to tell (another turn told it).
+  async function localWake(id) {
+    const p = S.project;
+    if (!p || p.where !== 'local' || (id && p.id !== id) || S.running || S.localWaking || !localHere(p)) return;
+    S.localWaking = true;
+    try {
+      await localRunner(p);
+      const setup = await call('/projects/' + encodeURIComponent(p.id) + '/local-setup');
+      const st = setup.status === 200 && setup.data ? setup.data : {};
+      if (S.running || !S.project || S.project.id !== p.id) return;
+      S.running = true; S.error = ''; S.localTurnFrom = S.events.length; stopBgWatch(); draw(true);
+      const r = await localCall('POST', '/turn', { wake: true, text: '', messages: S.localMsgs || [], mode: chatMode(), allowBypass: localBypassOn(), rules: st.rules || { allow: [] }, toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort });
+      if (!r || r.status !== 200) { S.running = false; draw(); return startBgWatch(); }
+      S.localNext = 0; localPoll('');
+    } catch (er) { S.running = false; draw(); } finally { S.localWaking = false; }
+  }
+  if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.onWake === 'function') DESKTOP_LOCAL.onWake((m) => { localWake(m && m.chat).catch(() => {}); });
   // Stop: the turn is told to stop, then the runner and every command it started are ended.
   async function localStop() {
     const p = S.project; if (!p) return;

@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: Local chats, fixes from the live test (memory, background work, wake-ups, changed files)
+
+- **Memory was wiped by a new chat.** Every message replaced the folder's memory index (`~/.coder/projects/<folder>/memory/MEMORY.md`, shared by all chats in that folder) with the copy the page sent; a new chat sends none, so it emptied it. A local chat now keeps what is on the disk and never overwrites (or deletes) memory files from the page. A new chat in the same folder sees what an earlier chat remembered.
+- **A background workflow stopped after step 1.** Step 2 needed your OK, and its card came after Coder's answer. The page couldn't read a local chat's background list from the desktop app, so the card was never shown (and the panel said "No background tasks"); the workflow waited for ever. The page now gets the list, the late cards, a task's output, Stop and the workflow buttons from the chat's runner. The workflow and helper files are kept in `~/.coder/projects/<folder>/<chat>.agents/` instead of a shared `/tmp/coder-agents/`.
+- **Coder now comes back when background work ends.** When a background command, helper or workflow finishes while the chat is idle, the runner tells the desktop app, and the open chat starts the turn that tells Coder (the same "wake" the cloud uses). The page's own look at the background list does it too.
+- **"Changed N files" counted the plan file.** Files outside the project folder and its working folders (like the plan under `~/.coder`) are no longer counted.
+
+Tests: `coder/test/local-live-fixes-1203.test.mjs`. Not yet tried in the desktop app: it needs a new desktop build.
+
 ## 2026-12-03: Local chats now work like the reference app's local sessions, not like the cloud
 
 A chat on your computer was still being run as if it were on one of Coder's cloud machines. Now:

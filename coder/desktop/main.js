@@ -106,7 +106,7 @@ ipcMain.handle("local:inspect", allowed((p) => { const f = String(p || ""); cons
 // its child process's IPC channel (no port). The desktop credential stays in this process; the page gets only "ok".
 let localRun = null;
 const runnerScript = () => (app.isPackaged ? path.join(process.resourcesPath, "coder-agent", "coder-local.mjs") : path.join(__dirname, "..", "container", "coder-local.mjs"));
-const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript(), folders: fold(), installFile: path.join(app.getPath("userData"), "desktop-install.json"), computer: os.hostname().replace(/\.local$/, "") }));
+const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript(), folders: fold(), installFile: path.join(app.getPath("userData"), "desktop-install.json"), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
 ipcMain.handle("local:signin", allowed((o) => loc().signin({ token: String((o && o.token) || ""), proof: String((o && o.proof) || "") })));
 ipcMain.handle("local:start", allowed((o) => loc().start(o || {})));
 ipcMain.handle("local:call", allowed((o) => loc().call(o || {})));

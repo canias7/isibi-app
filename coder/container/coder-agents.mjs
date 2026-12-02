@@ -820,7 +820,7 @@ export function splitScript(script) {
  * agents finish, so resumeFromRunId works from a later message of the chat; RUNS_DIR/last holds the newest run's number, so a
  * new run's id is new. A run whose saved form is over RUN_SAVE_MAX characters is kept for its own job only. 2026-11-24.
  */
-export const RUNS_DIR = "/tmp/coder-agents/workflow-runs";
+export let RUNS_DIR = "/tmp/coder-agents/workflow-runs";
 export const RUN_SAVE_MAX = 90_000;
 /** A run's settled agents in the order they started: its replayed prefix, then the ones it ran (a saved run: as saved). */
 export function settledInOrder(record) {
@@ -1076,7 +1076,19 @@ export function workflowStep(args = {}, { timeoutMs = WORKFLOW_STEP_MS } = {}) {
 }
 
 /** Where a background agent's report is written when it finishes (Claude Code's outputFile), in the chat's sandbox. */
-export const OUTPUT_DIR = "/tmp/coder-agents";
+export let OUTPUT_DIR = "/tmp/coder-agents";
+/**
+ * A LOCAL CHAT'S OWN FOLDER FOR THEM (live test of local mode, 2026-12-03): on the person's computer the helpers' output files
+ * and the workflows' run files go in the chat's lasting folder, ~/.coder/projects/<project>/<chat>.agents (and its
+ * workflow-runs), not in a /tmp/coder-agents shared by every chat and every user of the computer. The runner is one process
+ * per chat, so the folder is the process's.
+ */
+export function setAgentDirs(base) {
+  if (typeof base !== "string" || !/^(\/|[A-Za-z]:[\\/])/.test(base) || base.includes("\0")) return false;
+  OUTPUT_DIR = base.replace(/\/+$/, "") || "/";
+  RUNS_DIR = OUTPUT_DIR + "/workflow-runs";
+  return true;
+}
 
 /**
  * A WORKFLOW SCRIPT'S SYNTAX CHECK before it runs (Claude Code's Workflow result: "error when the script fails its syntax

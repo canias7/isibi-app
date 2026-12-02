@@ -14,7 +14,8 @@ const path = require("node:path");
 
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
 const CALL_MS = 60_000;
-const PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go"]);
+// (With the chat's background list, an output, Stop on one and a workflow's controls: coder-local.mjs LOCAL_PATHS, 2026-12-03.)
+const PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl"]);
 
 /** This install's id: random, kept in the app's data folder. Not a secret (the credential made from it is never kept). */
 function installId(file) {
@@ -34,7 +35,9 @@ function killTree(child, platform = process.platform, run = spawnSync) {
   return true;
 }
 
-function makeLocal({ server, script, execPath = process.execPath, folders, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env }) {
+// `onWake({ chat })`: a runner says an idle chat has news (a background command or helper ended), so the page starts the turn
+// that tells Coder, as Coder's Worker does for a cloud chat (coder-local.mjs localWakeFetch, 2026-12-03).
+function makeLocal({ server, script, execPath = process.execPath, folders, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null }) {
   const runners = new Map();
   let credential = "";
   const install = installId(installFile);
@@ -71,6 +74,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, insta
       if (!m || typeof m !== "object") return;
       if (m.type === "ready") r.ok(m);
       else if (m.type === "error") r.no(new Error(m.error));
+      else if (m.type === "wake" && m.chat === chat && typeof onWake === "function") { try { onWake({ chat }); } catch { /* the page looks again itself */ } }
       else if (m.type === "reply" && r.waiting.has(m.id)) { const w = r.waiting.get(m.id); r.waiting.delete(m.id); w({ status: m.status, body: m.body }); }
     });
     child.on("exit", () => { runners.delete(chat); r.no(new Error("the runner stopped")); for (const w of r.waiting.values()) w({ status: 503, body: { error: "the runner stopped" } }); r.waiting.clear(); });

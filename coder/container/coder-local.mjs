@@ -23,7 +23,14 @@ import { coderSend } from "./coder-model.mjs";
 /** What a local chat does not have, said once and checked by the tests. */
 export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null, gitVia: false, modelVia: false, checker: false, liveFetch: null });
 /** The only agent paths the app may call (the rest are the Worker's own controls: /claim, /push, /gloopy/*, …). */
-export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go"]);
+// (And the chat's background list, a helper's or command's output, Stop on one and a workflow's controls: live test,
+// 2026-12-03, where a workflow's step waited on a card after the turn ended and the page, which could not read the list, said
+// "No background tasks".)
+export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl"]);
+/** How often the runner looks for news of an idle chat (a background command or helper that ended): the cloud's own look. */
+export const LOCAL_WAKE_MS = 5000;
+/** The address the cloud's wake carries, for the runner's own (it never leaves this process: localWakeFetch). */
+export const LOCAL_WAKE_URL = "http://local/";
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
 
 /** Where the model calls go and with what: never a key, only the person's own sign-in and the app's credential. */
@@ -166,8 +173,25 @@ export function computerInfo(platform = process.platform, shell = "") {
   return { platform, os, shell };
 }
 
+/**
+ * THE WAKE, ON THIS COMPUTER (live test, 2026-12-03: `sleep 3; echo done` finished in the background and Coder noticed only at
+ * the next message; Claude Code's tools reference: "You keep working in the same session and Claude interjects when an event
+ * arrives"). The cloud's machine asks Coder's Worker to start the turn that tells Coder (server.mjs wakeIdle, WAKE_PATH); here
+ * the same look, with the same once-per-news rule, asks the desktop app instead, which asks the chat's page, which holds the
+ * conversation and starts that turn (`wake: true`). `tell(chat)`: true when it was handed on. -> wakeIdle's fetch.
+ */
+export function localWakeFetch(tell) {
+  return async (url, init) => {
+    const h = (init && init.headers) || {};
+    const chat = String(h["x-coder-chat"] || "");
+    let ok = false;
+    try { ok = CHAT_ID.test(chat) && (await tell(chat)) !== false; } catch { ok = false; }
+    return { status: 200, json: async () => ({ woken: ok ? 1 : 0 }) };
+  };
+}
+
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
-export async function makeLocalRunner({ folder, model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform } = {}) {
+export async function makeLocalRunner({ folder, model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
   const real = realpathSync(folder);
   if (!statSync(real).isDirectory()) throw new Error("not a folder");
@@ -185,10 +209,19 @@ export async function makeLocalRunner({ folder, model = null, send = null, env =
   delete runEnv.CODER_CONTROL_KEY; delete runEnv.XAI_API_KEY;
   const roots = memRoot && gitRoot && bgRoot ? { memRoot, gitRoot, bgRoot } : localDataRoots(realHome, real);
   const info = { ...computerInfo(platform, cmdEnv.SHELL || ""), bypass: false };
-  const { createApp } = await import("./server.mjs");
+  const S = await import("./server.mjs");
+  const { createApp } = S;
+  // (The wake's look, every wakeMs, for the chats this runner started a turn for: noteWake below.)
+  let wakeTimer = null;
+  if (typeof wake === "function") {
+    const fetchWake = localWakeFetch(wake);
+    wakeTimer = setInterval(() => { try { S.checkJobs(); S.wakeIdle(fetchWake); } catch { /* next time */ } }, Math.max(50, Number(wakeMs) || LOCAL_WAKE_MS));
+    if (typeof wakeTimer.unref === "function") wakeTimer.unref();
+  }
   const app = createApp({ ...LOCAL_OFF, root: dirname(real), localDir: real, home: realHome, env: runEnv, localEnv: cmdEnv, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }) });
   return {
     folder: real, shell: sh.shell, home: realHome, roots, env: cmdEnv,
+    close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; },
     // A fresh sign-in token from the page (they last an hour): the same address, new headers, in memory.
     renew(m) { const v = localVia(m); if (!v || !via || v.url !== via.url) return false; Object.assign(via.headers, v.headers); return true; },
     async call(method, path, body) {
@@ -203,6 +236,8 @@ export async function makeLocalRunner({ folder, model = null, send = null, env =
         info.bypass = bypassAllowed(body.allowBypass, now);
         b = { ...body, repo: "", extra: [], noRepo: false, github: false, connectors: [], secrets: [], agent: "", rules: withUserRules(body.rules, now), hooks: { ...(now.hooks && typeof now.hooks === "object" ? { hooks: now.hooks } : {}), ...(typeof now.disableAllHooks === "boolean" ? { disableAllHooks: now.disableAllHooks } : {}) }, personal: mine.personal, personalRules: mine.rules, ...(sh.shell === "powershell" ? { setup: { script: "", vars: { CODER_USE_POWERSHELL_TOOL: "1", CODER_DEFAULT_SHELL: "powershell" } } } : { setup: { script: "", vars: {} } }) };
         delete b.allowBypass;
+        // (The chat's wake from now on: its news is handed to the page through the desktop app, localWakeFetch.)
+        if (typeof wake === "function" && CHAT_ID.test(String(body.project || ""))) S.noteWake(String(body.project), { url: LOCAL_WAKE_URL, chat: String(body.project), turn: "", pass: "local" });
       }
       if (p === "/mode" && body && typeof body === "object" && body.mode === "bypassPermissions" && !info.bypass) return { status: 400, body: { ok: false, why: "Bypass permissions is not allowed" } };
       return callIn(app, { method, path, body: b });
@@ -218,7 +253,8 @@ if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_R
     if (!m || typeof m !== "object") return;
     if (m.type === "init" && !runner) {
       // (The project's memory, plans and background output in its lasting folder, ~/.coder/projects/<project>: localDataRoots.)
-      try { runner = await makeLocalRunner({ folder: m.folder, model: m.model }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell }); }
+      // (A background command or helper that ended, of an idle chat: the app is told, to wake the chat. localWakeFetch.)
+      try { runner = await makeLocalRunner({ folder: m.folder, model: m.model, wake: (chat) => { process.send({ type: "wake", chat }); return true; } }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell }); }
       catch (e) { process.send({ type: "error", error: String((e && e.message) || e).slice(0, 200) }); }
       return;
     }

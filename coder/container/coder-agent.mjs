@@ -172,13 +172,23 @@ export function changedShown(d, deps = {}) {
   const changed = (Array.isArray(d.changedFiles) ? d.changedFiles : []).filter((x) => typeof x === "string" && x).slice(0, 200);
   if (!changed.length) return null;
   const files = (Array.isArray(d.files) ? d.files : []).filter((f) => f && typeof f.path === "string").slice(0, 5).map((f) => ({
-    path: say(f.path), kind: ["create", "update", "delete"].includes(f.kind) ? f.kind : "update", add: int(f.add), del: int(f.del),
+    path: say(f.path), ...(outsideWork(deps, String(f.path).startsWith("/") ? String(f.path) : root + "/" + String(f.path)) ? { outside: true } : {}), kind: ["create", "update", "delete"].includes(f.kind) ? f.kind : "update", add: int(f.add), del: int(f.del),
     lines: (Array.isArray(f.lines) ? f.lines : []).filter((l) => typeof l === "string").slice(0, 400).map((l) => scrub(l).slice(0, 2000)),
     ...(int(f.more) ? { more: int(f.more) } : {}), ...(f.binary === true ? { binary: true } : {}),
   }));
   const shown = new Set(files.map((f) => f.path));
   const others = changed.map(say).filter((x) => !shown.has(x));
   return { files, others: others.slice(0, 50), moreFiles: Math.max(int(d.moreFiles), others.length), ...(d.unavailable === true ? { unavailable: true } : {}) };
+}
+/**
+ * A FILE OUTSIDE THE PROJECT'S FOLDER AND ITS WORKING FOLDERS (live test of local mode, 2026-12-03: the chat's plan file, under
+ * ~/.coder/projects/..., was counted in "Changed N files"): marked `outside`, so the page's changed-files box counts only the
+ * project's own changes, the project folder's and its working folders'. False when the roots are not known.
+ */
+export function outsideWork(deps, full) {
+  const roots = [deps && deps.root, ...(deps && Array.isArray(deps.otherRoots) ? deps.otherRoots : [])].filter((x) => typeof x === "string" && x);
+  if (!roots.length || typeof full !== "string" || !full.startsWith("/")) return false;
+  return !roots.some((r) => full === r || full.startsWith((r.endsWith("/") ? r.slice(0, -1) : r) + "/"));
 }
 /** The chat's repository a command starts in (the project's, or another of the chat's), or "". */
 export function workRootOf(deps) {
@@ -8546,7 +8556,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (pics.length) roundPics.push({ path: scrub(String(args.path || "")).slice(0, 200), urls: pics.map((x) => "data:" + x.type + ";base64," + x.data), id: c.id });
         // The chat keeps a step's output to MAX_OUTPUT_CHARS (the review, 2026-11-08: whole reads made its record heavy).
         // A picture read opened is shown in the chat, small, under the step (like Claude Code's).
-        emit({ type: "result", id: c.id, code, output: capOutput(out), ...(thumbs.length ? { thumbs } : {}), ...(change ? { change } : {}), ...(problems.length ? { problems, problemsAll } : {}) });
+        emit({ type: "result", id: c.id, code, output: capOutput(out), ...(thumbs.length ? { thumbs } : {}), ...(change ? { change } : {}), ...(change && outsideWork(deps, toolFullPath(deps, args.path)) ? { outside: true } : {}), ...(problems.length ? { problems, problemsAll } : {}) });
         // A FILE READ OR CHANGED: what the service adds for it (the repo's instructions for that file), for Coder only.
         let more = "";
         if (code === 0 && FILE_HOOK_TOOLS.has(c.name) && typeof deps.afterFile === "function") { try { more = String((await deps.afterFile({ tool: c.name, args: typeof deps.where === "function" && typeof args.path === "string" ? { ...args, path: toolFullPath(deps, args.path) } : args })) || ""); } catch { more = ""; } await markShownStart(deps, more); }
