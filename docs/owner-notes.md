@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Local chats get Open in, a Terminal, Preview and "finished" notifications (desktop app)
+
+- **Open in ▾** at the top of a local chat opens its folder in Terminal, in Finder (Explorer on Windows), or in an editor the app finds on your computer (VS Code, Cursor, Zed, Windsurf, Sublime Text). Only editors that are installed are listed.
+- **Terminal** (or Ctrl+`) opens a terminal pane at the bottom, in the chat's folder. Type a command, press Enter, see what it prints. Restart starts the shell again. It is a simple line terminal: full-screen programs (vim, top) don't work in it yet.
+- **Preview ▾** lists the dev servers in the folder's `.claude/launch.json` (same file and fields as the reference app: name, runtimeExecutable, runtimeArgs, port, cwd, env, autoPort, program, args, url). Start runs one (on the next free port if its port is busy, unless autoPort is false), and opens it in its own preview window; Open, Stop and Stop all are there too. A non-localhost address asks you first.
+- **Notifications:** when a local chat finishes its turn and you aren't looking at it, the app shows a system notification. On by default; turn it off in Notifications ("Turn off here").
+- Not done yet: Coder creating launch.json itself, Coder checking its own changes in the preview (screenshots, auto-verify), and the preview as a pane inside the window (it is a separate window for now).
+
 ## 2026-12-02: Local chats get the Changes card, line comments and Create PR (your mockups)
 
 - **Changes card under the answer.** When a local chat's folder is a git repository with changes, a card shows "+N −M" and each changed file, new (untracked) files too. It comes from your own git on your computer.

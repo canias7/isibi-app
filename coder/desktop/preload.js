@@ -43,4 +43,19 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     // tells Coder. 2026-12-03.)
     onWake: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ chat: String((m && m.chat) || "") }); ipcRenderer.on("local:wake", h); return () => ipcRenderer.removeListener("local:wake", h); },
   },
+  // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02; desk.js): Open in, the terminal pane, Preview.
+  desk: {
+    apps: () => ipcRenderer.invoke("desk:apps"),
+    open: (o) => ipcRenderer.invoke("desk:open", { folder: String((o && o.folder) || ""), app: String((o && o.app) || "") }),
+    termStart: (o) => ipcRenderer.invoke("desk:termStart", { id: String((o && o.id) || ""), folder: String((o && o.folder) || "") }),
+    termInput: (o) => ipcRenderer.invoke("desk:termInput", { id: String((o && o.id) || ""), data: String((o && o.data) || "") }),
+    termStop: (o) => ipcRenderer.invoke("desk:termStop", { id: String((o && o.id) || "") }),
+    onTerm: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ id: String((m && m.id) || ""), data: m && typeof m.data === "string" ? m.data : "", exit: m && typeof m.exit === "number" ? m.exit : null }); ipcRenderer.on("desk:term", h); return () => ipcRenderer.removeListener("desk:term", h); },
+    previewList: (o) => ipcRenderer.invoke("desk:previewList", { folder: String((o && o.folder) || "") }),
+    previewStart: (o) => ipcRenderer.invoke("desk:previewStart", { folder: String((o && o.folder) || ""), name: String((o && o.name) || "") }),
+    previewStop: (o) => ipcRenderer.invoke("desk:previewStop", { folder: String((o && o.folder) || ""), name: String((o && o.name) || "") }),
+    previewLog: (o) => ipcRenderer.invoke("desk:previewLog", { folder: String((o && o.folder) || ""), name: String((o && o.name) || "") }),
+    onPreview: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ name: String((m && m.name) || ""), running: !!(m && m.running) }); ipcRenderer.on("desk:preview", h); return () => ipcRenderer.removeListener("desk:preview", h); },
+    focus: () => ipcRenderer.invoke("desk:focus"),
+  },
 });

@@ -1,0 +1,229 @@
+// THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02; the reference app's desktop docs): for the chat's folder only,
+// and only a folder you trusted (folders.js):
+//  - OPEN IN: the folder in Terminal, in Finder / Explorer, or in an editor found on this computer (VS Code, Cursor, Zed…).
+//  - THE TERMINAL PANE: a shell in the folder, with this app's environment, typed into from the page.
+//  - PREVIEW: the dev servers in the folder's .claude/launch.json, started and stopped from the page, each opened in a
+//    preview window. The file's fields are the reference app's (version, autoVerify, configurations: name,
+//    runtimeExecutable, runtimeArgs, port, cwd, env, autoPort, program, args, url).
+// Nothing here listens on a port: a port is checked by connecting to it (owner rule, 2026-11-30).
+"use strict";
+
+const { spawn: nodeSpawn } = require("node:child_process");
+const fs = require("node:fs");
+const net = require("node:net");
+const path = require("node:path");
+
+// THE EDITORS LOOKED FOR (the docs name VS Code, Cursor and Zed): the Mac app's name, the command on PATH, and on Windows the
+// program next to (or above) that command.
+const EDITORS = [
+  { id: "vscode", label: "VS Code", mac: "Visual Studio Code", cli: "code", exe: "Code.exe" },
+  { id: "cursor", label: "Cursor", mac: "Cursor", cli: "cursor", exe: "Cursor.exe" },
+  { id: "zed", label: "Zed", mac: "Zed", cli: "zed", exe: "Zed.exe" },
+  { id: "windsurf", label: "Windsurf", mac: "Windsurf", cli: "windsurf", exe: "Windsurf.exe" },
+  { id: "sublime", label: "Sublime Text", mac: "Sublime Text", cli: "subl", exe: "sublime_text.exe" },
+];
+const LINUX_TERMS = ["x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "kitty", "alacritty", "xterm"];
+const NAME = /^[A-Za-z0-9 ._-]{1,60}$/;
+const TERM_ID = /^[a-z0-9-]{3,60}$/;
+
+/** JSON with comments (launch.json "supports JSON with comments"): // and block comments and trailing commas, outside strings. */
+function parseJsonc(text) {
+  let out = "", i = 0, s = String(text || "");
+  while (i < s.length) {
+    const c = s[i];
+    if (c === '"') { let j = i + 1; while (j < s.length && s[j] !== '"') j += s[j] === "\\" ? 2 : 1; out += s.slice(i, j + 1); i = j + 1; }
+    else if (c === "/" && s[i + 1] === "/") { while (i < s.length && s[i] !== "\n") i++; }
+    else if (c === "/" && s[i + 1] === "*") { const e = s.indexOf("*/", i + 2); i = e < 0 ? s.length : e + 2; }
+    else { out += c; i++; }
+  }
+  return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
+}
+
+const LOCALHOST = (h) => h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1" || h === "[::1]" || h === "::1";
+
+/** One configuration checked as the docs say; { error } names what is wrong and the fix. */
+function checkConfig(c) {
+  if (!c || typeof c !== "object") return { error: "A configuration must be an object." };
+  const name = String(c.name || "");
+  if (!NAME.test(name)) return { error: "Each configuration needs a name (letters, numbers, spaces, . _ -)." };
+  const strs = (a) => Array.isArray(a) && a.every((x) => typeof x === "string");
+  if (c.runtimeArgs !== undefined && !strs(c.runtimeArgs)) return { error: name + ": runtimeArgs must be a list of strings." };
+  if (c.args !== undefined && !strs(c.args)) return { error: name + ": args must be a list of strings." };
+  if (c.env !== undefined && (typeof c.env !== "object" || Array.isArray(c.env) || !Object.values(c.env || {}).every((v) => typeof v === "string"))) return { error: name + ": env must map names to strings." };
+  const port = c.port === undefined ? 3000 : Number(c.port);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return { error: name + ": port must be a number from 1 to 65535." };
+  let url = null;
+  if (c.url !== undefined) {
+    try { url = new URL(String(c.url)); } catch { return { error: name + ": url " + JSON.stringify(String(c.url)) + " is not an address." }; }
+    if (url.protocol !== "http:" && url.protocol !== "https:") return { error: name + ": url must be http or https." };
+    if (url.username || url.password) return { error: name + ": url must not contain a username or password." };
+    if (LOCALHOST(url.hostname)) {
+      const up = Number(url.port || (url.protocol === "https:" ? 443 : 80));
+      if ((url.pathname !== "/" || url.search || url.hash) || up !== port) return { error: name + ": url " + String(c.url) + " must be the server's origin alone, with port " + port + ". Use " + url.protocol + "//" + url.hostname + ":" + port + " and ask Coder to go to the page once the preview opens." };
+    }
+  }
+  const command = !!(c.runtimeExecutable || c.program);
+  if (!command && !url) return { error: name + ": give runtimeExecutable or program, or a url to attach to a server you run yourself." };
+  return { ok: true, config: { name, runtimeExecutable: c.runtimeExecutable ? String(c.runtimeExecutable) : "", runtimeArgs: c.runtimeArgs || [], program: c.program ? String(c.program) : "", args: c.args || [], port, cwd: c.cwd ? String(c.cwd) : "", env: c.env || {}, autoPort: c.autoPort === undefined ? null : !!c.autoPort, url: url ? url.href.replace(/\/$/, "") : "" } };
+}
+
+/** The folder's .claude/launch.json: { found, autoVerify, configurations, errors }. */
+function readLaunch(folder, read = fs.readFileSync) {
+  let text;
+  try { text = read(path.join(folder, ".claude", "launch.json"), "utf8"); } catch { return { found: false, autoVerify: true, configurations: [], errors: [] }; }
+  let j;
+  try { j = parseJsonc(text); } catch (e) { return { found: true, autoVerify: true, configurations: [], errors: [".claude/launch.json is not valid JSON: " + String(e.message).slice(0, 160)] }; }
+  const list = Array.isArray(j && j.configurations) ? j.configurations : [];
+  const configurations = [], errors = [], seen = new Set();
+  for (const c of list) { const r = checkConfig(c); if (r.error) errors.push(r.error); else if (seen.has(r.config.name)) errors.push(r.config.name + ": two configurations have this name."); else { seen.add(r.config.name); configurations.push(r.config); } }
+  return { found: true, autoVerify: !(j && j.autoVerify === false), configurations, errors };
+}
+
+/** Moves a --port / -p value in runtimeArgs to the port the server was given (as the docs say). */
+function rewritePort(args, port) {
+  const a = args.slice();
+  for (let i = 0; i < a.length; i++) {
+    if ((a[i] === "--port" || a[i] === "-p") && i + 1 < a.length) a[i + 1] = String(port);
+    else if (/^--port=/.test(a[i])) a[i] = "--port=" + port;
+  }
+  return a;
+}
+
+/** Whether something answers on the port (a connection, never a listen). */
+function portBusy(port, host = "127.0.0.1", ms = 400) {
+  return new Promise((ok) => {
+    const s = net.connect({ port, host });
+    const done = (v) => { s.destroy(); ok(v); };
+    s.setTimeout(ms, () => done(false)); s.once("connect", () => done(true)); s.once("error", () => done(false));
+  });
+}
+
+function makeDesk({ folders, platform = process.platform, env = process.env, spawn = nodeSpawn, exists = fs.existsSync, read = fs.readFileSync, openPath = async () => "", openWindow = () => null, confirmSite = async () => false, send = () => {}, busy = portBusy, home = env.HOME || env.USERPROFILE || "" }) {
+  const P = platform === "win32" ? path.win32 : path.posix;
+  const trusted = (folder) => { folder = String(folder || ""); if (!folders.isTrusted(folder)) throw new Error("Only a trusted folder can be used."); return folder; };
+  const onPath = (cmd) => {
+    const exts = platform === "win32" ? [".exe", ".cmd", ".bat", ""] : [""];
+    for (const d of String(env.PATH || env.Path || "").split(platform === "win32" ? ";" : ":")) { if (!d) continue; for (const x of exts) { const f = P.join(d, cmd + x); if (exists(f)) return f; } }
+    return "";
+  };
+  const macApp = (name) => ["/Applications", "/System/Applications/Utilities", "/System/Applications", path.join(home, "Applications")].map((d) => path.join(d, name + ".app")).find((f) => exists(f)) || "";
+  /** The editor's program on Windows: Code.exe sits above its bin\code.cmd. */
+  const winExe = (e) => { const c = onPath(e.cli); if (!c) return ""; if (/\.exe$/i.test(c)) return c; for (const d of [P.dirname(c), P.dirname(P.dirname(c))]) { const f = P.join(d, e.exe); if (exists(f)) return f; } return ""; };
+  const linuxTerm = () => LINUX_TERMS.find((t) => onPath(t)) || "";
+
+  /** What the "Open in" menu lists on this computer. */
+  function apps() {
+    const list = [];
+    if (platform === "darwin" || platform === "win32" || linuxTerm()) list.push({ id: "terminal", label: "Terminal" });
+    list.push({ id: "files", label: platform === "darwin" ? "Finder" : platform === "win32" ? "Explorer" : "Files" });
+    for (const e of EDITORS) if (platform === "darwin" ? macApp(e.mac) || onPath(e.cli) : platform === "win32" ? winExe(e) : onPath(e.cli)) list.push({ id: e.id, label: e.label });
+    return list;
+  }
+  const detached = (cmd, args, o = {}) => { const c = spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: false, ...o }); c.on && c.on("error", () => {}); c.unref && c.unref(); return c; };
+
+  /** Opens the folder in one of apps(). */
+  async function openIn({ folder, app }) {
+    folder = trusted(folder); app = String(app || "");
+    if (!apps().some((a) => a.id === app)) throw new Error("That app is not on this computer.");
+    if (app === "files") { const err = await openPath(folder); if (err) throw new Error(err); return { ok: true }; }
+    if (app === "terminal") {
+      if (platform === "darwin") detached("open", ["-a", "Terminal", folder]);
+      // (A new console window, started in the folder: cwd, never the path on a command line.)
+      else if (platform === "win32") detached(env.ComSpec || "cmd.exe", ["/K"], { cwd: folder });
+      else detached(linuxTerm(), [], { cwd: folder });
+      return { ok: true };
+    }
+    const e = EDITORS.find((x) => x.id === app);
+    if (platform === "darwin") { const a = macApp(e.mac); if (a) detached("open", ["-a", a, folder]); else detached(onPath(e.cli), [folder]); }
+    else if (platform === "win32") detached(winExe(e), [folder]);
+    else detached(onPath(e.cli), [folder]);
+    return { ok: true };
+  }
+
+  // THE TERMINAL PANE: one shell per pane, in the folder, its output sent to the page as it comes.
+  const terms = new Map();
+  function termStart({ id, folder }) {
+    folder = trusted(folder); id = String(id || "");
+    if (!TERM_ID.test(id)) throw new Error("bad terminal");
+    if (terms.has(id)) return { ok: true, again: true };
+    const win = platform === "win32";
+    const sh = win ? env.ComSpec || "cmd.exe" : env.SHELL || "/bin/bash";
+    const child = spawn(sh, win ? ["/Q"] : [], { cwd: folder, env: { ...env, TERM: "dumb" }, detached: !win, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    const t = { child, folder };
+    terms.set(id, t);
+    const out = (d) => send("desk:term", { id, data: String(d) });
+    child.stdout && child.stdout.on("data", out); child.stderr && child.stderr.on("data", out);
+    child.on("exit", (code) => { if (terms.get(id) === t) terms.delete(id); send("desk:term", { id, exit: code == null ? -1 : code }); });
+    child.on("error", (e) => { if (terms.get(id) === t) terms.delete(id); send("desk:term", { id, data: "The terminal could not start: " + String(e.message || e) + "\n", exit: -1 }); });
+    return { ok: true, shell: path.basename(sh) };
+  }
+  function termInput({ id, data }) {
+    const t = terms.get(String(id || ""));
+    if (!t) return { ok: false, error: "The terminal is closed." };
+    t.child.stdin.write(String(data || "").slice(0, 10000));
+    return { ok: true };
+  }
+  function kill(child) { try { if (platform === "win32") spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }); else process.kill(-child.pid, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch { /* gone */ } } }
+  function termStop({ id }) { const t = terms.get(String(id || "")); if (!t) return { ok: true, stopped: false }; terms.delete(String(id)); kill(t.child); return { ok: true, stopped: true }; }
+
+  // PREVIEW: the dev servers of .claude/launch.json, one per folder and name.
+  const servers = new Map();
+  const key = (folder, name) => folder + "\0" + name;
+  function previewList({ folder }) {
+    folder = trusted(folder);
+    const l = readLaunch(folder, read);
+    return { ...l, configurations: l.configurations.map((c) => { const s = servers.get(key(folder, c.name)); return { name: c.name, port: s ? s.port : c.port, url: s ? s.url : c.url || "http://localhost:" + c.port, running: !!s, attach: !c.runtimeExecutable && !c.program }; }) };
+  }
+  async function waitFor(port, ms = 30000) { const end = Date.now() + ms; while (Date.now() < end) { if (await busy(port)) return true; await new Promise((r) => setTimeout(r, 300)); } return false; }
+
+  async function previewStart({ folder, name }) {
+    folder = trusted(folder); name = String(name || "");
+    const c = readLaunch(folder, read).configurations.find((x) => x.name === name);
+    if (!c) throw new Error("No configuration named " + JSON.stringify(name) + " in .claude/launch.json.");
+    const k = key(folder, name);
+    if (servers.has(k)) { const s = servers.get(k); return show(s.url); }
+    // ATTACH: a url and no command is a server you already run.
+    if (!c.runtimeExecutable && !c.program) return show(c.url);
+    let port = c.port;
+    if (await busy(port)) {
+      if (c.autoPort === false) throw new Error("Port " + port + " is in use, and " + name + " needs that exact port (autoPort is false). Free the port and start it again.");
+      do { port++; } while (port < 65536 && (await busy(port)));
+    }
+    const cwd = c.cwd ? path.resolve(folder, c.cwd.replace(/\$\{workspaceFolder\}/g, folder)) : folder;
+    if (path.relative(folder, cwd).startsWith("..")) throw new Error(name + ": cwd must be inside the folder.");
+    const win = platform === "win32";
+    let cmd, args;
+    if (c.program) { cmd = env.CODER_NODE || "node"; args = [c.program, ...c.args]; }
+    else { cmd = c.runtimeExecutable; args = rewritePort(c.runtimeArgs, port); }
+    // (npm, yarn and the rest are .cmd scripts on Windows: run through the shell there.)
+    const child = spawn(cmd, args, { cwd, env: { ...env, ...c.env, PORT: String(port) }, detached: !win, windowsHide: true, shell: win, stdio: ["ignore", "pipe", "pipe"] });
+    const url = c.url ? c.url.replace(":" + c.port, ":" + port) : "http://localhost:" + port;
+    const s = { child, port, url, log: "" };
+    servers.set(k, s);
+    const log = (d) => { s.log = (s.log + d).slice(-8000); };
+    child.stdout && child.stdout.on("data", log); child.stderr && child.stderr.on("data", log);
+    child.on("exit", () => { if (servers.get(k) === s) servers.delete(k); send("desk:preview", { folder, name, running: false }); });
+    child.on("error", (e) => { s.log += String(e.message || e); if (servers.get(k) === s) servers.delete(k); });
+    send("desk:preview", { folder, name, running: true, port });
+    if (!(await waitFor(port))) { const why = s.log.trim().split(/\r?\n/).pop() || ""; if (servers.get(k) === s) { servers.delete(k); kill(child); } throw new Error(name + " did not start on port " + port + (why ? ": " + why.slice(0, 200) : ".")); }
+    return { ...(await show(url)), port };
+  }
+  /** Opens the preview window: a localhost address at once, any other after you allow that site. */
+  async function show(url) {
+    const u = new URL(url);
+    if (!LOCALHOST(u.hostname) && !(await confirmSite(u.host))) return { ok: false, error: "Not opened." };
+    openWindow(u.href);
+    return { ok: true, url: u.href };
+  }
+  function previewStop({ folder, name }) {
+    folder = String(folder || "");
+    const ks = [...servers.keys()].filter((k) => k.startsWith(folder + "\0") && (!name || k === key(folder, String(name))));
+    for (const k of ks) { const s = servers.get(k); servers.delete(k); kill(s.child); }
+    return { ok: true, stopped: ks.length };
+  }
+  function previewLog({ folder, name }) { const s = servers.get(key(String(folder || ""), String(name || ""))); return { log: s ? s.log : "" }; }
+  function stopAll() { for (const id of [...terms.keys()]) termStop({ id }); for (const s of servers.values()) kill(s.child); servers.clear(); }
+  return { apps, openIn, termStart, termInput, termStop, previewList, previewStart, previewStop, previewLog, stopAll, running: () => ({ terms: [...terms.keys()], servers: [...servers.keys()].map((k) => k.split("\0")[1]) }) };
+}
+
+module.exports = { makeDesk, readLaunch, parseJsonc, checkConfig, rewritePort, portBusy, EDITORS };

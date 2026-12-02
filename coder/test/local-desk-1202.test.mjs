@@ -1,0 +1,146 @@
+// THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02; the reference app's desktop docs): "Open in" (Terminal, Finder or
+// Explorer, the editors found on the computer), the terminal pane (Ctrl+`), Preview (.claude/launch.json's dev servers) and the
+// notification when a local chat finishes its turn while you aren't looking. The app's side: coder/desktop/test/desk.test.mjs.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync, statSync } from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { isAppPath } from "../src/coder-page.mjs";
+
+const require = createRequire(import.meta.url);
+const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+
+test("LD1 the page: the bridge, the head's buttons only in a local chat on this computer, notifications on by default", () => {
+  assert.match(ui, /const DESKTOP_DESK = typeof window !== 'undefined' && window\.gofartherDesktop && window\.gofartherDesktop\.desk \?/);
+  assert.match(ui, /const deskOk = \(p\) => !!\(DESKTOP_DESK && !GLOOPY && p && p\.where === 'local' && localHere\(p\) && p\.folder\);/);
+  assert.match(ui, /localStorage\.getItem\('gf_local_notify'\) !== '0'/, "on unless turned off");
+  assert.match(ui, /if \(justEnded && S\.project && S\.project\.where === 'local' && DESKTOP_APP && localNotifyOn\(\) && !\(document\.visibilityState === 'visible' && document\.hasFocus\(\)\)/);
+  for (const c of ["body:has(#gfApp) .cd-term {", "#gfApp .cd-desk-menu {", "#gfApp .cd-desk-srv {"]) assert.ok(css.includes(c), c);
+  const words = (ui.match(/function deskHeadHTML[\s\S]*?\n  function lprWire/) || [""])[0];
+  assert.ok(words.length > 1000);
+  assert.doesNotMatch(words, /Claude|Anthropic/);
+});
+
+// ── In Chromium, the desktop bridge stubbed (the runner's answers as local-git.mjs gives them) ────────────────────────────
+let chromium = null;
+try { chromium = require("playwright").chromium; } catch { chromium = null; }
+const skip = { skip: !chromium && "playwright not installed" };
+const PUB = new URL("../public/", import.meta.url).pathname;
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
+const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
+const CID = "0123456789abcdef0123456789abcdef";
+const NEW = "/Users/ana/code/my-app";
+const PATCH = "diff --git a/src/auth/login.js b/src/auth/login.js\\n--- a/src/auth/login.js\\n+++ b/src/auth/login.js\\n@@ -38,7 +38,15 @@ export async function signIn(form) {\\n   const user = await checkPassword(form);\\n   setSession(user);\\n-  location.href = '/';\\n+  const next = new URL(location.href).searchParams.get('next');\\n+  location.href = safeNext(next) || '/';\\n+}\\n+\\n+function safeNext(p) {\\n+  if (!p || !p.startsWith('/') || p.startsWith('//')) return null;\\n+  return p;\\n+}\\n+\\n }\\n";
+const BRIDGE = `(() => { const F = [];
+  window.__calls = []; window.__pr = null; window.__prResult = { ok: false, need: 'install' }; let ev = [];
+  window.gofartherDesktop = {
+    desk: { apps: async () => [{ id: 'terminal', label: 'Terminal' }, { id: 'files', label: 'Finder' }, { id: 'vscode', label: 'VS Code' }, { id: 'cursor', label: 'Cursor' }],
+      open: async (o) => { window.__calls.push(['open', o]); return { ok: true }; }, focus: async () => true,
+      termStart: async (o) => { window.__calls.push(['termStart', o]); window.__term = o.id; return { ok: true }; },
+      termInput: async (o) => { window.__calls.push(['termInput', o]); setTimeout(() => window.__termFn && window.__termFn({ id: o.id, data: o.data.trim() === 'git status' ? 'On branch main\\nnothing to commit, working tree clean\\n' : '', exit: null }), 20); return { ok: true }; },
+      termStop: async () => ({ ok: true }), onTerm: (fn) => { window.__termFn = fn; return () => {}; },
+      previewList: async () => ({ found: true, autoVerify: true, errors: [], configurations: [{ name: 'web', port: 3000, url: 'http://localhost:' + (window.__pv ? 3001 : 3000), running: !!window.__pv, attach: false }, { name: 'api', port: 8080, url: 'http://localhost:8080', running: false, attach: false }] }),
+      previewStart: async (o) => { window.__calls.push(['previewStart', o]); window.__pv = true; return { ok: true, url: 'http://localhost:3001/', port: 3001 }; },
+      previewStop: async (o) => { window.__calls.push(['previewStop', o]); window.__pv = false; return { ok: true, stopped: 1 }; },
+      onPreview: () => () => {} },
+    local: { info: async () => ({ computer: 'Ana’s MacBook', computerId: '${CID}', platform: 'darwin', signedIn: true }), recent: async () => F.map((x) => ({ ...x })),
+    choose: async () => { const f = { path: '${NEW}', label: '${NEW}', name: 'my-app', trusted: false }; F.unshift(f); return { ...f }; },
+    trust: async (p) => { const f = F.find((x) => x.path === p); if (f) f.trusted = true; return true; }, forget: async () => true,
+    inspect: async () => ({ problem: '', grants: { allow: [], dirs: [], mode: '', hooks: [], files: [], bad: [] } }),
+    signin: async () => ({ ok: true, computerId: '${CID}' }), start: async () => ({ ok: true }), stop: async () => ({ ok: true }),
+    call: async (o) => { const p = o.path.split('?')[0]; window.__calls.push([p, o.body]);
+      if (p === '/turn') { ev = [{ type: 'user', text: o.body.text }]; return { status: 200, body: { ok: true } }; }
+      if (p === '/state') { ev.push({ type: 'text', text: 'Fixed. After signing in, the page now returns to the address in ?next=, and only when it is on your own site. I added a test for it.' }); return { status: 200, body: { running: false, events: ev.slice(0), next: ev.length, result: { status: 'done', messages: [] } } }; }
+      if (p === '/bgstate') return { status: 200, body: { ok: true, background: [], finished: [], untold: 0, late: [], running: false } };
+      if (p === '/git/changes') return { status: 200, body: { ok: true, repo: true, branch: 'main', add: 12, del: 1, files: [{ path: 'src/auth/login.js', add: 9, del: 1 }, { path: 'test/login.test.js', add: 3, del: 0, untracked: true }] } };
+      if (p === '/git/diff') return { status: 200, body: { ok: true, repo: true, files: [{ path: 'src/auth/login.js', add: 9, del: 1, patch: "${PATCH}" }, { path: 'test/login.test.js', add: 3, del: 0, untracked: true, patch: "@@ -0,0 +1,3 @@\\n+test('next', () => {\\n+  expect(safeNext('/a')).toBe('/a');\\n+});\\n" }] } };
+      if (p === '/git/prstatus') return { status: 200, body: { ok: true, pr: window.__pr } };
+      if (p === '/git/pr') { const r = window.__prResult; if (r.ok) window.__pr = { url: 'https://github.com/ana/my-app/pull/42', state: 'OPEN', number: 42, title: 'Fix login redirect', autoMerge: false, checks: { total: 3, passed: 2, failed: 1, pending: 0, failing: ['lint'] } }; return { status: 200, body: r }; }
+      if (p === '/git/merge') { window.__pr = { ...window.__pr, autoMerge: true }; return { status: 200, body: { ok: true } }; }
+      return { status: 200, body: { ok: true } }; } } }; })();`;
+const LOCAL = { id: "local-new1", name: "my-app", repo: "", title: "", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: NEW, mode: "default", turn: 0, at: Date.now(), status: "idle" };
+
+async function site(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, serviceWorkers: "block" });
+  await ctx.addInitScript(BRIDGE);
+  const errors = [];
+  const st = { made: false, title: "Fix login redirect", turn: 0, events: [] };
+  await ctx.route("https://gofarther.test/**", async (route) => {
+    const req = route.request(), u = new URL(req.url()), m = req.method();
+    if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
+    if (u.pathname.startsWith("/api/")) {
+      const j = (b) => route.fulfill({ contentType: "application/json", body: JSON.stringify(b) });
+      if (m === "POST" && u.pathname === "/api/coder/projects") { st.made = true; return j({ ok: true, project: LOCAL }); }
+      if (m === "POST" && u.pathname.endsWith("/local-save")) { const b = JSON.parse(req.postData() || "{}"); st.turn++; st.events.push(...(b.events || [])); return j({ ok: true, project: { ...LOCAL, title: st.title, turn: st.turn } }); }
+      if (u.pathname === "/api/coder/projects/local-new1/local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" });
+      if (/^\/api\/coder\/projects\/local-new1\/./.test(u.pathname)) return route.fulfill({ status: 409, contentType: "application/json", body: "{}" });
+      const API = {
+        "GET /api/coder/github": { connected: true, login: "ana" }, "GET /api/coder/github/repos": { repos: [] },
+        "GET /api/coder/projects": { projects: st.made ? [{ id: "local-new1", title: st.title, repo: "", where: "local", computer: "Ana’s MacBook", computerId: CID, at: Date.now() }] : [] },
+        "GET /api/coder/projects/local-new1": { project: { ...LOCAL, title: st.title, turn: st.turn }, events: st.events, messages: [], queue: [] },
+        "GET /api/coder/settings": { prefs: {} }, "GET /api/coder/connectors": { connectors: [] },
+      };
+      return j(API[m + " " + u.pathname] || {});
+    }
+    const file = path.join(PUB, u.pathname === "/" || isAppPath(u.pathname) ? "index.html" : u.pathname);
+    if (!file.startsWith(PUB) || !existsSync(file) || statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "" });
+    return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
+  });
+  await ctx.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
+  ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(String(e))));
+  const p = await ctx.newPage();
+  await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
+  await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
+  await p.click("#cdSideNew");
+  await p.waitForSelector("#cdNlForm");
+  await p.click("#cdNlFolder"); await p.click("#cdNlOpenFolder");
+  await p.waitForSelector("#cdTrustWrap"); await p.click("#cdTrustYes");
+  await p.waitForFunction(() => document.querySelector("#cdNlFolder span").textContent === "my-app");
+  await p.fill("#cdNlIn", "The login page sends people back to / instead of where they were. Fix it.");
+  await p.press("#cdNlIn", "Enter");
+  return { p, errors };
+}
+const SHOTS = process.env.DESK_SHOTS || "";
+const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, name) }); };
+
+test("LD2 in the browser: Open in lists the apps and opens the folder; the terminal pane runs a command; Preview starts and stops a dev server", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await site(browser);
+    await p.waitForSelector("#cdOpenIn", { timeout: 10000 });
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/state"));
+    await p.click("#cdOpenIn");
+    await p.waitForSelector("[data-desk=open][data-desk-app=vscode]");
+    assert.deepEqual(await p.$$eval("[data-desk=open]", (b) => b.map((x) => x.textContent)), ["1Terminal", "2Finder", "3VS Code", "4Cursor"]);
+    await shot(p, "1-open-in-menu.png");
+    await p.click("[data-desk-app=vscode]");
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "open"));
+    assert.deepEqual(await p.evaluate(() => window.__calls.find((c) => c[0] === "open")[1]), { folder: "/Users/ana/code/my-app", app: "vscode" });
+    assert.equal(await p.$(".cd-desk-menu"), null, "the menu closed");
+    // The terminal pane: Ctrl+` opens it in the chat's folder.
+    await p.click("body");
+    await p.keyboard.press("Control+Backquote");
+    await p.waitForSelector("#cdTerm:not([hidden])");
+    await p.fill("#cdTermIn", "git status");
+    await p.press("#cdTermIn", "Enter");
+    await p.waitForFunction(() => /working tree clean/.test(document.querySelector("#cdTermOut").textContent));
+    assert.deepEqual(await p.evaluate(() => window.__calls.find((c) => c[0] === "termStart")[1].folder), "/Users/ana/code/my-app");
+    assert.equal(await p.getAttribute("#cdTermBtn", "aria-pressed"), "true");
+    await shot(p, "2-terminal-pane.png");
+    await p.keyboard.press("Control+Backquote");
+    assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), true);
+    // Preview: the dev servers of launch.json, Start, then Open and Stop.
+    await p.click("#cdPreviewBtn");
+    await p.waitForSelector("[data-desk=pv-start][data-desk-name=web]");
+    await shot(p, "3-preview-menu.png");
+    await p.click("[data-desk=pv-start][data-desk-name=web]");
+    await p.waitForSelector("[data-desk=pv-stop][data-desk-name=web]");
+    assert.match(await p.textContent(".cd-desk-prev"), /web · localhost:3001/);
+    await shot(p, "4-preview-running.png");
+    await p.click("[data-desk=pv-stop][data-desk-name=web]");
+    await p.waitForSelector("[data-desk=pv-start][data-desk-name=web]");
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

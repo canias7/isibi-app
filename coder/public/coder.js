@@ -411,6 +411,8 @@
   // LOCAL MODE, PHASE 1 (2026-11-30; docs/local-mode-plan.md): only the Go Farther app for Mac or Windows gives the page
   // these (its preload): which computer, the folders chosen on it, the system's folder dialog, and trusting a folder.
   const DESKTOP_LOCAL = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.local ? window.gofartherDesktop.local : null;
+  // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02; coder/desktop/desk.js): Open in, the terminal pane, Preview.
+  const DESKTOP_DESK = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.desk ? window.gofartherDesktop.desk : null;
   const DESKTOP_KEY = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.securityKey ? window.gofartherDesktop.securityKey : null;
   // What became of the app's try, in words.
   // (`q`, the request: one that names no key, as a passkey's, is one the app can't pick a key for on every computer: live
@@ -2288,8 +2290,8 @@
   // minimized window too) it watches the chats itself and shows the same notifications, with the same two
   // switches: a long job finished, a job waiting for the owner, Coder's own notify in the open chat.
   const DESKTOP_APP = /GoFartherDesktop\//.test(navigator.userAgent);
-  const localNotifyOn = () => { try { return localStorage.getItem('gf_local_notify') === '1'; } catch (e) { return false; } };
-  const setLocalNotify = (on) => { try { if (on) localStorage.setItem('gf_local_notify', '1'); else localStorage.removeItem('gf_local_notify'); } catch (e) {} };
+  const localNotifyOn = () => { try { return localStorage.getItem('gf_local_notify') !== '0'; } catch (e) { return true; } };
+  const setLocalNotify = (on) => { try { localStorage.setItem('gf_local_notify', on ? '1' : '0'); } catch (e) {} };
   /** What changed between two looks at the chat list that is worth a notification. */
   function desktopNews(before, now, o) {
     const out = [];
@@ -2307,7 +2309,7 @@
   function showLocal(n) {
     try {
       const x = new Notification(n.title, { body: n.body || '', tag: n.id, icon: '/icons/icon-192.png' });
-      x.onclick = () => { try { window.focus(); } catch (e) {} x.close(); if (n.id && (!S.project || S.project.id !== n.id)) openProject(n.id); };
+      x.onclick = () => { try { window.focus(); if (DESKTOP_DESK) DESKTOP_DESK.focus(); } catch (e) {} x.close(); if (n.id && (!S.project || S.project.id !== n.id)) openProject(n.id); };
     } catch (e) {}
   }
   function stopDesktopWatch() { if (S.deskWatch) clearInterval(S.deskWatch); S.deskWatch = 0; }
@@ -2881,7 +2883,7 @@
     if (r.status !== 200) { S.sendAfterOpen = null; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
     // A LOCAL CHAT (2026-11-30): its messages for the next turn; nothing of Coder's machine is asked for (it has none).
-    if (S.project.where === 'local') { S.envInfo = null; S.branches = null; S.showEnv = false; S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } draw(true); lprWire(); lprRefresh(); return; }
+    if (S.project.where === 'local') { S.envInfo = null; S.branches = null; S.showEnv = false; S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } deskWire(); { const tp = document.getElementById('cdTerm'); if (tp && S.desk && S.desk.term && S.desk.term.folder !== S.project.folder) { tp.hidden = true; S.desk.term.open = false; } } draw(true); lprWire(); lprRefresh(); return; }
     S.running = S.project.status === 'running';
     S.background = undefined; S.bgFinished = undefined; S.bgSentAt = 0; startBgWatch();
     S.envInfo = null; loadEnvInfo();
@@ -3286,6 +3288,9 @@
       draw();
       if (justEnded && S.project && S.project.id === id && marksOff()) reloadChat(id, { ended: true });
       // (The sidebar's "working" dot goes as the job ends, and the list's titles are asked for again: the frontend audit.)
+      // A LOCAL CHAT FINISHED ITS TURN while you aren't looking at it (2026-12-02, the reference app's desktop docs: "an OS
+      // notification when a Code session finishes a task and you aren't currently viewing that session").
+      if (justEnded && S.project && S.project.where === 'local' && DESKTOP_APP && localNotifyOn() && !(document.visibilityState === 'visible' && document.hasFocus()) && 'Notification' in window && Notification.permission === 'granted') showLocal({ id, title: 'Coder finished · ' + (S.project.title || S.project.name || 'Local chat'), body: 'Open the chat to see what it did.' });
       if (justEnded) { S.projects = S.projects.map((x) => (x.id === id && x.status === 'running' ? { ...x, status: 'idle' } : x)); drawSide(); refreshProjects(); }
       // (A job that ended may have made files: the @ list is refreshed in the background.)
       if (justEnded && S.files && S.files.id === id) loadFiles(true);
@@ -5448,6 +5453,7 @@
       // "Finish all this"): once the branch has work and no pull request yet.
       // Coder writes the title and description from the changes.
       (p && !p.readOnly && !(p.pr && p.pr.url) && Array.isArray(p.commits) && p.commits.length ? '<button type="button" class="cd-hbtn" id="cdMakePr"' + (S.running || S.sending ? ' disabled' : '') + '>Create PR</button><button type="button" class="cd-hbtn" id="cdMakeDraft"' + (S.running || S.sending ? ' disabled' : '') + '>Create draft PR</button>' : '') +
+      deskHeadHTML(p) +
       (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdEnv"' + (S.showEnv ? ' aria-pressed="true"' : '') + '>Environment</button>' : '') +
       (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') +
       // PUSH (owner, 2026-11-16, like the reference app's cloud sessions): each message's work is committed on Coder's machine; this
@@ -8357,6 +8363,104 @@
     const L = S.lpr, pr = L && L.pr; if (!pr || S.running) return;
     L.menu = false; L.autofix = true;
     localSend(lprAutofixText(pr));
+  }
+  // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02; the reference app's desktop docs): "Open in" an app found on
+  // this computer (Terminal, Finder or Explorer, VS Code and the other editors), the terminal pane (Ctrl+`) and Preview, the
+  // dev servers in the folder's .claude/launch.json, each opened in a preview window.
+  const deskOk = (p) => !!(DESKTOP_DESK && !GLOOPY && p && p.where === 'local' && localHere(p) && p.folder);
+  function deskHeadHTML(p) {
+    if (!deskOk(p)) return '';
+    const D = S.desk || {};
+    const apps = D.apps || [];
+    const prev = D.preview && D.preview.folder === p.folder ? D.preview : null;
+    return '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-open" id="cdOpenIn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'open') + '">Open in ▾</button>' +
+      (D.menu === 'open' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + (apps.length ? apps.map((a, i) => '<button type="button" role="menuitem" data-desk="open" data-desk-app="' + esc(a.id) + '">' + (i + 1 <= 9 ? '<i>' + (i + 1) + '</i>' : '') + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>' +
+      '<button type="button" class="cd-hbtn" data-desk="term" id="cdTermBtn" title="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">Terminal</button>' +
+      '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-preview" id="cdPreviewBtn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'preview') + '">Preview ▾</button>' +
+      (D.menu === 'preview' ? '<span class="cd-title-menu cd-desk-menu cd-desk-prev" role="menu"><b class="cd-desk-h">Dev servers</b>' +
+        (!prev ? '<span class="cd-desk-none">Looking…</span>'
+          : (prev.errors || []).map((e) => '<span class="cd-desk-err">' + esc(e) + '</span>').join('') +
+            (prev.configurations.length ? prev.configurations.map((c) => '<span class="cd-desk-srv"><span class="cd-desk-dot' + (c.running ? ' on' : '') + '"></span><span class="cd-ell">' + esc(c.name) + ' · ' + esc(c.url.replace(/^https?:\/\//, '')) + '</span>' +
+              (c.running ? '<button type="button" data-desk="pv-open" data-desk-name="' + esc(c.name) + '">Open</button><button type="button" data-desk="pv-stop" data-desk-name="' + esc(c.name) + '">Stop</button>'
+                : '<button type="button" data-desk="pv-start" data-desk-name="' + esc(c.name) + '">' + (c.attach ? 'Open' : 'Start') + '</button>') + '</span>').join('') +
+              (prev.configurations.some((c) => c.running) ? '<button type="button" role="menuitem" data-desk="pv-stopall">Stop all</button>' : '')
+              : '<span class="cd-desk-none">' + (prev.found ? 'No dev servers in .claude/launch.json.' : 'No .claude/launch.json in this folder yet. Ask Coder to preview your app, or add one.') + '</span>') +
+            (D.pvNote ? '<span class="cd-desk-err" role="status">' + esc(D.pvNote) + '</span>' : '')) + '</span>' : '') + '</span>';
+  }
+  async function deskPreviewLoad() {
+    const p = S.project; if (!deskOk(p)) return;
+    try { S.desk.preview = { ...(await DESKTOP_DESK.previewList({ folder: p.folder })), folder: p.folder }; } catch (e) { S.desk.preview = { folder: p.folder, found: true, configurations: [], errors: [String((e && e.message) || e)] }; }
+    draw();
+  }
+  async function deskPreview(how, name) {
+    const p = S.project; if (!deskOk(p)) return;
+    S.desk.pvNote = how === 'pv-start' ? 'Starting ' + name + '…' : ''; draw();
+    try {
+      const r = how === 'pv-stop' ? await DESKTOP_DESK.previewStop({ folder: p.folder, name }) : how === 'pv-stopall' ? await DESKTOP_DESK.previewStop({ folder: p.folder, name: '' }) : await DESKTOP_DESK.previewStart({ folder: p.folder, name });
+      S.desk.pvNote = r && r.ok === false && r.error ? r.error : '';
+    } catch (e) { S.desk.pvNote = String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '').slice(0, 300); }
+    deskPreviewLoad();
+  }
+  // THE TERMINAL PANE: outside the redrawn chat (as Notifications is), so what you type isn't lost while Coder works.
+  function deskTerm(open) {
+    const p = S.project; if (!deskOk(p)) return;
+    S.desk.term = S.desk.term || { open: false, id: '', folder: '' };
+    const T = S.desk.term;
+    T.open = open === undefined ? !T.open : !!open;
+    let pane = document.getElementById('cdTerm');
+    if (!T.open) { if (pane) pane.hidden = true; return draw(); }
+    if (T.folder !== p.folder) {
+      if (T.id) DESKTOP_DESK.termStop({ id: T.id }).catch(() => null);
+      T.id = 'term-' + Math.random().toString(36).slice(2, 10); T.folder = p.folder; T.started = false;
+      if (pane) pane.remove(); pane = null;
+    }
+    if (!pane) {
+      pane = document.createElement('div'); pane.id = 'cdTerm'; pane.className = 'cd-term'; pane.setAttribute('role', 'region'); pane.setAttribute('aria-label', 'Terminal');
+      pane.innerHTML = '<div class="cd-term-head"><b>Terminal</b><span class="cd-ell">' + esc(p.folder) + '</span><button type="button" id="cdTermNew" title="Start the shell again">Restart</button><button type="button" id="cdTermClose" aria-label="Close the terminal">✕</button></div><pre class="cd-term-out" id="cdTermOut"></pre><form class="cd-term-in" id="cdTermForm"><span>$</span><input id="cdTermIn" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Command"></form>';
+      document.body.append(pane);
+      const out = pane.querySelector('#cdTermOut'), inp = pane.querySelector('#cdTermIn');
+      const put = (t) => { out.textContent = (out.textContent + t).slice(-60000); out.scrollTop = out.scrollHeight; };
+      T.put = put;
+      if (!S.deskTermHook) S.deskTermHook = DESKTOP_DESK.onTerm((m) => { const t = S.desk && S.desk.term; if (!t || m.id !== t.id || !t.put) return; if (m.data) t.put(m.data); if (m.exit !== null) { t.started = false; t.put('\n[The shell ended. Press Restart to start it again.]\n'); } });
+      const hist = []; let hi = 0;
+      pane.querySelector('#cdTermForm').onsubmit = async (e) => { e.preventDefault(); const v = inp.value; inp.value = ''; if (v.trim()) { hist.push(v); hi = hist.length; } put('$ ' + v + '\n'); await deskTermStart(); const r = await DESKTOP_DESK.termInput({ id: T.id, data: v + '\n' }).catch(() => null); if (!r || !r.ok) put('[The terminal is closed.]\n'); };
+      inp.onkeydown = (e) => { if (e.key === 'ArrowUp' && hi > 0) { inp.value = hist[--hi]; e.preventDefault(); } else if (e.key === 'ArrowDown' && hi < hist.length) { hi++; inp.value = hist[hi] || ''; e.preventDefault(); } };
+      pane.querySelector('#cdTermClose').onclick = () => deskTerm(false);
+      pane.querySelector('#cdTermNew').onclick = async () => { await DESKTOP_DESK.termStop({ id: T.id }).catch(() => null); T.started = false; out.textContent = ''; deskTermStart(); };
+    }
+    pane.hidden = false;
+    deskTermStart();
+    const i = pane.querySelector('#cdTermIn'); if (i) i.focus();
+    draw();
+  }
+  async function deskTermStart() {
+    const T = S.desk && S.desk.term; if (!T || T.started) return;
+    T.started = true;
+    try { await DESKTOP_DESK.termStart({ id: T.id, folder: T.folder }); } catch (e) { T.started = false; if (T.put) T.put(String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') + '\n'); }
+  }
+  function deskWire() {
+    if (S.deskWired || !DESKTOP_DESK) return; S.deskWired = true;
+    S.desk = S.desk || {};
+    document.addEventListener('click', async (e) => {
+      const t = e.target && e.target.closest ? e.target.closest('[data-desk]') : null;
+      const D = S.desk;
+      if (D.menu && !(e.target.closest && e.target.closest('.cd-desk-wrap'))) { D.menu = ''; if (!t) draw(); }
+      if (!t || !S.root || !S.root.contains(t)) return;
+      e.preventDefault();
+      const a = t.dataset.desk, p = S.project;
+      if (a === 'menu-open') { D.menu = D.menu === 'open' ? '' : 'open'; draw(); if (D.menu && !D.apps) { try { D.apps = await DESKTOP_DESK.apps(); } catch (x) { D.apps = []; } draw(); } return; }
+      if (a === 'menu-preview') { D.menu = D.menu === 'preview' ? '' : 'preview'; D.pvNote = ''; draw(); if (D.menu) deskPreviewLoad(); return; }
+      if (a === 'open') { D.menu = ''; draw(); try { await DESKTOP_DESK.open({ folder: p.folder, app: t.dataset.deskApp }); } catch (x) { S.error = String((x && x.message) || x).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); draw(); } return; }
+      if (a === 'term') return deskTerm();
+      if (/^pv-/.test(a)) return deskPreview(a, t.dataset.deskName || '');
+    }, true);
+    document.addEventListener('keydown', (e) => {
+      // Ctrl+` toggles the terminal pane (the reference app's shortcut, on Mac and Windows); 1–9 picks an item in an open menu.
+      if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '`' || e.code === 'Backquote') && deskOk(S.project)) { e.preventDefault(); return deskTerm(); }
+      if (S.desk.menu === 'open' && /^[1-9]$/.test(e.key) && !(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) { const b = S.root && S.root.querySelectorAll('[data-desk="open"]')[Number(e.key) - 1]; if (b) { e.preventDefault(); b.click(); } }
+      if (e.key === 'Escape' && S.desk.menu) { S.desk.menu = ''; draw(); }
+    }, true);
+    DESKTOP_DESK.onPreview(() => { if (S.desk.menu === 'preview') deskPreviewLoad(); });
   }
   function lprWire() {
     if (S.lprWired) return; S.lprWired = true;

@@ -15,6 +15,7 @@ const { makeKeys } = require("./key");
 const { makeFolders } = require("./folders");
 const { makeLocal } = require("./local");
 const { makeUpdater } = require("./updater");
+const { makeDesk } = require("./desk");
 
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -111,7 +112,31 @@ ipcMain.handle("local:signin", allowed((o) => loc().signin({ token: String((o &&
 ipcMain.handle("local:start", allowed((o) => loc().start(o || {})));
 ipcMain.handle("local:call", allowed((o) => loc().call(o || {})));
 ipcMain.handle("local:stop", allowed((o) => loc().stop(o || {})));
-app.on("before-quit", () => { if (localRun) localRun.stopAll(); });
+// THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02; desk.js): "Open in" (Terminal, Finder / Explorer, an editor
+// found here), the terminal pane (a shell in the folder) and Preview (.claude/launch.json's dev servers, each shown in a
+// preview window with no bridge to this app). Only for a trusted folder, only from gofarther.dev's own page.
+let deskTools = null;
+const sendPage = (ch, m) => { if (win && !win.isDestroyed() && isAppPage(win.webContents.getURL())) win.webContents.send(ch, m); };
+function previewWindow(url) {
+  const w = new BrowserWindow({ width: 1100, height: 780, title: "Preview", backgroundColor: "#ffffff", webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, partition: "persist:preview" } });
+  w.webContents.setWindowOpenHandler(({ url: u }) => { openOutside(u); return { action: "deny" }; });
+  w.loadURL(url);
+  return w;
+}
+const desk = () => deskTools || (deskTools = makeDesk({ folders: fold(), openPath: (f) => shell.openPath(f), openWindow: previewWindow, send: sendPage,
+  confirmSite: async (host) => (await dialog.showMessageBox(win, { type: "question", message: "Open " + host + " in the preview?", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1 })).response === 0 }));
+ipcMain.handle("desk:apps", allowed(() => desk().apps()));
+ipcMain.handle("desk:open", allowed((o) => desk().openIn(o || {})));
+ipcMain.handle("desk:termStart", allowed((o) => desk().termStart(o || {})));
+ipcMain.handle("desk:termInput", allowed((o) => desk().termInput(o || {})));
+ipcMain.handle("desk:termStop", allowed((o) => desk().termStop(o || {})));
+ipcMain.handle("desk:previewList", allowed((o) => desk().previewList(o || {})));
+ipcMain.handle("desk:previewStart", allowed((o) => desk().previewStart(o || {})));
+ipcMain.handle("desk:previewStop", allowed((o) => desk().previewStop(o || {})));
+ipcMain.handle("desk:previewLog", allowed((o) => desk().previewLog(o || {})));
+// A NOTIFICATION CLICKED: the window comes to the front (the page opens the chat).
+ipcMain.handle("desk:focus", allowed(() => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } return true; }));
+app.on("before-quit", () => { if (localRun) localRun.stopAll(); if (deskTools) deskTools.stopAll(); });
 // AUTOMATIC UPDATES (2026-12-03; updater.js): checked on launch, every four hours and from "Check for Updates…". The page
 // reads the state and starts the download; on an unsigned Mac the item opens the download page instead (Squirrel.Mac
 // needs a signed app). Only in the packaged app. Changes go only to gofarther.dev's own page.
