@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: Four fixes from today's re-test (Save buttons in the chat, saved names, personal commands in /, the guide helper)
+
+- **Save as command / Save as personal command now show on a finished workflow's block in the chat.** A finished block is drawn folded, and the buttons were inside the folded part, so you only saw them in "View transcript". They now sit under the block's title, folded or not.
+- **Saving asks no name, on purpose.** The reference app's save dialog only lets you pick where to save (this repository, or your personal workflows); the command takes the workflow's own name. So Coder does the same.
+- **Your personal workflow commands are in the / menu at once in a brand-new chat.** The page asks the Worker for them when it loads, instead of waiting for the machine's first reply.
+- **The coder-guide helper no longer needs the internet to read Coder's guide.** A copy of the /docs page is kept on Coder's machine (`coder/container/coder-docs.txt`, made by `node make-docs-text.mjs` from `coder/` after a docs change), and the helper's read of gofarther.dev/docs opens that copy.
+- **A helper that failed no longer says "send_message continues it".** Its note now just says it failed, with the error and its last output, as the reference app's does, so Coder answers instead of poking the failed helper and starting another.
+
 ## 2026-12-02: Four more fixes from the re-test (saving a workflow, a helper that failed, removing a worktree, a stuck chat)
 
 - **Save as command / Save as personal command** said "that run's script is no longer on Coder's machine". The real cause: the run's script is written by Coder's own commands, inside the chat's sandbox, which has its own temporary folder, and the save looked in the machine's. Now the save uses the copy kept with the chat's history, which is kept from the moment the run starts.
