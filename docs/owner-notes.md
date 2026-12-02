@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: the delete-fly button is removed
+
+The owner deleted the Fly token from GitHub and is deleting the Fly apps and account by hand on fly.io, so the button that would have done it (and needed that token) is gone.
+
 ## 2026-12-03: Fly.io removed; Coder runs on Cloudflare only
 
 Coder's chats now always run on Cloudflare's containers. Everything for Fly.io is gone from the code, the deploy and the docs.

@@ -26,7 +26,6 @@ repository on 2026-11-05. The full old tree is in git history (the commit before
 | `.github/workflows/build-mobile.yml` | The phone build button: Android `.apk`; iPhone built for the simulator (TestFlight needs the owner's Apple certificates) |
 | `.github/workflows/build-desktop.yml` | The desktop build button: Mac `.dmg` and Windows `.exe`; tick "publish" for a public release |
 | `.github/workflows/deploy-coder.yml` | The deploy button (Claude may press it when the owner says deploy): "live" (gofarther.dev, from `main` only), "test" (the copy at test.gofarther.dev) or "jessica" (the copy at jessica.gofarther.dev) |
-| `.github/workflows/delete-fly.yml` | Destroys Coder's old Fly.io apps (Coder runs on Cloudflare's containers only since 2026-12-03); runs only when the box says DELETE |
 | `.github/workflows/list-old-stuff.yml` | Lists what is left of the old app (read-only) |
 | `.github/workflows/delete-old-stuff.yml` | Deletes the old app's named Workers, sites, storage and branches (lists in `.github/old-stuff/`); runs only when the box says DELETE |
 
