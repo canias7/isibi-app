@@ -21,7 +21,7 @@ const CID = "0123456789abcdef0123456789abcdef";
 const BRIDGE = `(() => { const F = [{ path: '/Users/ana/projects/shop', label: '~/projects/shop', name: 'shop', trusted: true }];
   window.__calls = []; let ev = [], done = false, polls = 0;
   window.gofartherDesktop = { local: { info: async () => ({ computer: 'Ana’s MacBook', computerId: '${CID}', platform: 'darwin' }), recent: async () => F.map((x) => ({ ...x })),
-    choose: async () => null, trust: async () => true, forget: async () => true,
+    choose: async () => (window.__choose ? { ...(F.find((x) => x.path === window.__choose) || {}) } : null), trust: async () => true, forget: async () => true,
     signin: async (o) => { window.__calls.push(['signin', !!o.token]); return { ok: true, computerId: '${CID}' }; },
     start: async (o) => { window.__calls.push(['start', o.chat, o.folder]); return { ok: true, folder: o.folder, shell: 'bash' }; },
     stop: async (o) => { window.__calls.push(['stop', o.chat]); return { ok: true, stopped: true }; },
@@ -76,17 +76,18 @@ test("browser: a local chat in the desktop app: Start, a message through the bri
   try {
     const { p, errors, api } = await site(browser, { desktop: true });
     await p.click("#cdSideNew");
-    await p.waitForSelector(".cd-where");
-    await p.click('[data-where="local"]');
-    await p.click('[data-folder="/Users/ana/projects/shop"]');
-    await p.click("#cdLocalStart");
+    await p.waitForSelector("#cdNlForm");
+    await p.evaluate(() => { window.__choose = "/Users/ana/projects/shop"; });
+    await p.click("#cdNlFolder"); await p.click("#cdNlOpenFolder");
+    await p.waitForFunction(() => document.querySelector("#cdNlFolder").textContent.includes("shop"));
+    // (2026-12-03: the first message, typed on the new-chat screen, starts the chat.)
+    await p.fill("#cdNlIn", "run the tests");
+    await p.press("#cdNlIn", "Enter");
     await p.waitForSelector(".cd-where-lock");
     assert.match(await p.textContent(".cd-where-lock"), /Local/);
     assert.match(await p.textContent(".cd-repo-bar"), /shop/);
     const made = api.find((x) => x[0] === "POST" && x[1] === "/api/coder/projects");
     assert.deepEqual(JSON.parse(made[2]), { where: "local", folder: "/Users/ana/projects/shop", computer: "Ana’s MacBook", computerId: CID });
-    await p.fill("#cdIn", "run the tests");
-    await p.press("#cdIn", "Enter");
     await p.waitForFunction(() => document.body.textContent.includes("All 12 tests pass in ~/projects/shop."), null, { timeout: 15000 });
     // (The command is shown as a step, its words in the step row.)
     assert.ok(/npm test|Ran|command/i.test(await p.textContent(".cd-log, .cd-chat, main, body")));

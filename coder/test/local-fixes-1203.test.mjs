@@ -97,7 +97,7 @@ const SHOP = "/Users/ana/projects/shop", TMPF = "/tmp/localtest";
 const BRIDGE = `(() => { const F = [{ path: '${SHOP}', label: '~/projects/shop', name: 'shop', trusted: true }, { path: '${TMPF}', label: '${TMPF}', name: 'localtest', trusted: false }, { path: '/Users/ana/link', label: '~/link', name: 'link', trusted: false }];
   window.__calls = []; let ev = [], polls = 0;
   window.gofartherDesktop = { local: { info: async () => ({ computer: 'Ana’s MacBook', computerId: '${CID}', platform: 'darwin' }), recent: async () => F.map((x) => ({ ...x })),
-    choose: async () => null, trust: async (p) => { window.__calls.push(['trust', p]); return true; }, forget: async () => true,
+    choose: async () => (window.__choose ? { ...(F.find((x) => x.path === window.__choose) || {}) } : null), trust: async (p) => { window.__calls.push(['trust', p]); return true; }, forget: async () => true,
     inspect: async (p) => { window.__calls.push(['inspect', p]); return p === '/Users/ana/link' ? { problem: 'This is a link to another folder. Choose the folder it leads to.', grants: { allow: [], dirs: [], mode: '', hooks: [], files: [], bad: [] } } : { problem: '', grants: p === '${TMPF}' ? { allow: ['Bash(npm test)'], dirs: ['../shared'], mode: '', hooks: ['PostToolUse'], files: ['.claude/settings.json'], bad: [] } : { allow: [], dirs: [], mode: '', hooks: [], files: [], bad: [] } }; },
     signin: async () => ({ ok: true, computerId: '${CID}' }),
     start: async (o) => { window.__calls.push(['start', o.chat, o.folder]); if (window.__failStart) throw new Error('refused: the folder is missing, so nothing was done'); return { ok: true }; },
@@ -145,6 +145,12 @@ async function site(browser, { openLocal = false } = {}) {
   await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
   return { ctx, p, errors, api, st };
 }
+
+// THE NEW-CHAT SCREEN (2026-12-03): a folder comes from Open folder… in the folder chip's menu (the stub's dialog gives __choose).
+async function openFolder(p, dir) {
+  await p.evaluate((d) => { window.__choose = d; }, dir);
+  await p.click("#cdNlFolder"); await p.click("#cdNlOpenFolder");
+}
 const CLOUD_ONLY = /\/(changes|branches|env|background|environment|browser|message|state)(\?|$)/;
 const calls = (p) => p.evaluate(() => window.__calls);
 const skip = { skip: !chromium && "playwright not installed" };
@@ -153,16 +159,15 @@ test("LF8 + LF1 in the page: the trust dialog lists the folder's grants; a folde
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
-    await p.click("#cdSideNew"); await p.waitForSelector(".cd-where");
-    await p.click('[data-where="local"]');
-    await p.click(`[data-folder="${TMPF}"]`);
+    await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm");
+    await openFolder(p, TMPF);
     await p.waitForSelector(".cd-trust-grants");
     const t = await p.textContent("#cdTrustWrap");
     for (const s of ["Trust this folder?", TMPF, ".claude/settings.json", "Bash(npm test)", "../shared", "PostToolUse"]) assert.ok(t.includes(s), s);
     assert.equal(await p.$eval("#cdTrustYes", (b) => b.disabled), false);
     await shot(p, "1-trust-grants");
     await p.click("#cdTrustNo");
-    await p.click('[data-folder="/Users/ana/link"]');
+    await openFolder(p, "/Users/ana/link");
     await p.waitForSelector(".cd-trust-problem");
     assert.match(await p.textContent(".cd-trust-problem"), /link to another folder/);
     assert.equal(await p.$eval("#cdTrustYes", (b) => b.disabled), true);
@@ -176,22 +181,18 @@ test("LF5 LF6 LF7 LF4 a new local chat: local wording, no cloud-only parts, the 
   const browser = await chromium.launch();
   try {
     const { p, errors, api } = await site(browser);
-    await p.click("#cdSideNew"); await p.waitForSelector(".cd-where");
-    await p.click('[data-where="local"]');
-    await p.click(`[data-folder="${SHOP}"]`);
-    await p.click("#cdLocalStart");
+    await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm");
+    await openFolder(p, SHOP);
+    await p.waitForFunction(() => document.querySelector("#cdNlFolder").textContent.includes("shop"));
+    assert.equal(await p.$(`.gf-item[data-chat="local-shop1"]`), null, "not listed before its first message");
+    // (The first message starts the chat now, 2026-12-03: the empty chat after Start is no longer shown.)
+    await p.fill("#cdNlIn", "list the files");
+    await p.press("#cdNlIn", "Enter");
     await p.waitForSelector(".cd-where-lock");
-    await p.waitForSelector(".cd-empty");
-    const empty = await p.textContent(".cd-empty");
-    assert.match(empty, /on this computer with direct access to the files in \/Users\/ana\/projects\/shop/);
-    for (const bad of ["Linux machine", "branch", "pull request"]) assert.equal(empty.includes(bad), false, bad);
     for (const sel of ["#cdEnv", "#cdChanges", "#cdAddRepo", "#cdEnvSel", ".cd-pick-env", ".cd-bb", ".cd-branch"]) assert.equal(await p.$(sel), null, sel);
     assert.equal(await p.$(".cd-head .cd-repo-bar svg[class*=gh]"), null);
     assert.match(await p.textContent("#cdPlanSw .is-cur"), /^Manual$/);
     await shot(p, "3-new-local-chat");
-    assert.equal(await p.$(`.gf-item[data-chat="local-shop1"]`), null, "not listed before its first message");
-    await p.fill("#cdIn", "list the files");
-    await p.press("#cdIn", "Enter");
     await p.waitForFunction(() => document.body.textContent.includes("Done here."));
     await p.waitForSelector('.gf-item[data-chat="local-shop1"]', { timeout: 5000 });
     assert.match(await p.textContent('.gf-item[data-chat="local-shop1"]'), /list the files/);
@@ -208,13 +209,11 @@ test("LF2 a first message that can't start stays in the chat with its error, and
   try {
     const { p, errors, api } = await site(browser);
     await p.evaluate(() => { window.__failStart = true; });
-    await p.click("#cdSideNew"); await p.waitForSelector(".cd-where");
-    await p.click('[data-where="local"]');
-    await p.click(`[data-folder="${SHOP}"]`);
-    await p.click("#cdLocalStart");
-    await p.waitForSelector("#cdIn");
-    await p.fill("#cdIn", "make a readme");
-    await p.press("#cdIn", "Enter");
+    await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm");
+    await openFolder(p, SHOP);
+    await p.waitForFunction(() => document.querySelector("#cdNlFolder").textContent.includes("shop"));
+    await p.fill("#cdNlIn", "make a readme");
+    await p.press("#cdNlIn", "Enter");
     await p.waitForSelector(".cd-errbar");
     assert.match(await p.textContent(".cd-errbar"), /folder is missing/);
     assert.ok((await p.textContent(".cd-thread")).includes("make a readme"), "the message stays visible");

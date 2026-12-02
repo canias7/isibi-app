@@ -7821,6 +7821,75 @@
       (L.pick ? '<button type="button" class="cd-btn" id="cdLocalStart"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + (S.localStarting ? 'Starting…' : 'Start') + '</button>' : '') +
       (L.error ? '<p class="cd-errline">' + esc(L.error) + '</p>' : '');
   }
+  // ── THE DESKTOP'S NEW CHAT (2026-12-03, the owner's approved mockups; the desktop docs' "Start a session"): the message box
+  // first, then the row under it: the environment selector, the first control ("This computer"), the project folder control
+  // next to it, then model, effort and mode on the right. Cloud chats are paused, so the Cloud entries and New environment are
+  // shown greyed. The folder menu holds only "No folder" and "Open folder…" (the owner: no Recent). The runner works only in a
+  // trusted folder, so a local chat can't start with no folder: sending then says so. The first message starts the chat.
+  const MONITOR_IC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>';
+  const NL_CARET = '<i class="cd-nl-caret" aria-hidden="true">▾</i>';
+  const NO_FOLDER_TEXT = 'Coder can only work in a folder on this computer. Choose a folder with Open folder… to start this chat.';
+  const nlFolderName = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
+  function nlEnvMenuHTML() {
+    const q = String(S.nlEnvQ || '').trim().toLowerCase();
+    const fit = (n) => !q || String(n).toLowerCase().includes(q);
+    const envs = (S.envInfo && Array.isArray(S.envInfo.environments) && S.envInfo.environments.length ? S.envInfo.environments : [{ name: 'Default' }]).filter((x) => fit(x.name));
+    return '<div class="cd-nl-menu cd-nl-envmenu" id="cdNlEnvMenu" role="menu" aria-label="Environment">' +
+      '<input type="search" class="cd-nl-search" id="cdNlEnvQ" placeholder="Search environments" aria-label="Search environments" autocomplete="off" value="' + esc(S.nlEnvQ || '') + '">' +
+      (fit('This computer') ? '<div class="cd-nl-group">Local</div><button type="button" role="menuitemradio" aria-checked="true" class="cd-nl-item is-on" id="cdNlLocal">' + MONITOR_IC + '<span>This computer</span><b class="cd-nl-ck" aria-hidden="true">✓</b></button>' : '') +
+      (envs.length ? '<div class="cd-nl-group">Cloud<em class="cd-nl-paused">Paused</em></div>' + envs.map((x) => '<button type="button" role="menuitemradio" aria-checked="false" class="cd-nl-item" disabled aria-disabled="true" title="Cloud chats are paused" data-nl-cloud>' + ICON.cloud + '<span>' + esc(x.name) + '</span></button>').join('') : '') +
+      '<div class="cd-nl-sep"></div><button type="button" class="cd-nl-item" disabled aria-disabled="true" title="Cloud chats are paused" id="cdNlNewEnv"><b aria-hidden="true">+</b><span>New environment</span></button>' +
+    '</div>';
+  }
+  function nlFolderMenuHTML() {
+    const L = S.local || {};
+    return '<div class="cd-nl-menu cd-nl-foldmenu" id="cdNlFoldMenu" role="menu" aria-label="Project folder">' +
+      '<button type="button" role="menuitemradio" aria-checked="' + !L.pick + '" class="cd-nl-item' + (L.pick ? '' : ' is-on') + '" id="cdNlNoFolder"><span>No folder</span>' + (L.pick ? '' : '<b class="cd-nl-ck" aria-hidden="true">✓</b>') + '</button>' +
+      '<div class="cd-nl-sep"></div><button type="button" role="menuitem" class="cd-nl-item" id="cdNlOpenFolder"><span>Open folder…</span></button>' +
+    '</div>';
+  }
+  function newLocalHTML() {
+    const L = S.local || {};
+    const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
+    const plan = !!S.nlPlan;
+    const fold = L.pick ? nlFolderName(L.pick) : L.noFolder ? 'No folder' : 'Choose folder';
+    return '<div class="cd-center cd-nl">' +
+      (!L.pick && !L.noFolder ? '<button type="button" class="cd-nl-card" id="cdNlCard"><span class="cd-nl-card-ic">' + FOLDER_IC + '</span><span class="cd-nl-card-t"><b>Choose a folder to work in</b><small>Coder works in a folder on this computer</small></span>' + ICON.chev + '</button>' : '') +
+      '<form class="cd-compose cd-nl-form' + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' +
+        '<textarea id="cdNlIn" rows="2" placeholder="Describe a task or ask a question" aria-label="Describe a task or ask a question">' + esc(S.draft || '') + '</textarea>' +
+        '<button type="submit" class="cd-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>' +
+      '</form>' +
+      '<div class="cd-nl-row">' +
+        '<div class="cd-nl-left">' +
+          '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" title="Where Coder runs">' + MONITOR_IC + '<span>This computer</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
+          '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'folder') + '"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + FOLDER_IC + '<span>' + esc(fold) + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'folder' ? nlFolderMenuHTML() : '') + '</div>' +
+        '</div>' +
+        '<div class="cd-nl-right">' +
+          '<label class="cd-pick" title="Model"><select id="cdModel" aria-label="Model">' + MODELS.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === m.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' +
+          '<label class="cd-pick" title="Effort"><select id="cdEffort" aria-label="Effort">' + m.efforts.map((e) => '<option value="' + e + '"' + (e === S.pick.effort ? ' selected' : '') + '>' + (EFFORT_NAME[e] || e) + '</option>').join('') + '</select></label>' +
+          '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (plan ? ' is-on' : '') + '" id="cdNlPlan" role="switch" aria-checked="' + plan + '" aria-label="Mode: Manual or Plan" title="' + esc(LOCAL_PLAN_TIP) + '"><span class="cd-seg' + (plan ? '' : ' is-cur') + '">Manual</span><span class="cd-seg' + (plan ? ' is-cur' : '') + '">' + ICON.plan + 'Plan</span></button></div>' +
+        '</div>' +
+      '</div>' +
+      '<p class="cd-local-conn">' + (L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
+      (L.error ? '<p class="cd-errline" role="alert" id="cdNlErr">' + esc(L.error) + '</p>' : '') +
+    '</div>';
+  }
+  // The first message: no folder says so (the draft stays); a folder starts the chat as Start did, then the message goes.
+  async function nlSend() {
+    const box = S.root && S.root.querySelector('#cdNlIn');
+    const text = String((box && box.value) || S.draft || '').trim();
+    S.local = S.local || {};
+    if (!text || S.localStarting) return;
+    S.draft = text;
+    if (!S.local.pick) { S.local.error = NO_FOLDER_TEXT; S.nlMenu = ''; return draw(); }
+    const plan = !!S.nlPlan;
+    await startLocalChat();
+    if (!S.project || S.project.where !== 'local') return;
+    S.nlPlan = false;
+    if (plan) await setChatMode('plan');
+    S.draft = '';
+    return send(text);
+  }
   // TRUST THIS FOLDER? (like the reference app's workspace trust dialog, "Trust this folder in the reference app?" in VS Code): the
   // first time a folder is used, with its path. Cancel leaves it untrusted.
   function trustHTML() {
@@ -8015,6 +8084,8 @@
     await localEnd(null, '');
   }
   function pickHTML(mode) {
+    // (THE DESKTOP: the new-chat screen above replaces the Cloud | Local switch and the folder list, 2026-12-03.)
+    if (mode !== 'repos' && DESKTOP_LOCAL && !GLOOPY) { if (!S.local) setTimeout(loadLocal, 0); return newLocalHTML() + trustHTML(); }
     if (mode !== 'repos' && whereNow() === 'local') return centerHTML(playFig() + whereHTML() + localHTML()) + trustHTML();
     if (S.cloudPaused) return centerHTML(playFig() + whereHTML() + '<p class="cd-cloud-paused" id="cdCloudPaused" role="status">⏸ Cloud chats are paused. Use Local mode in the desktop app to keep working.</p>');
     {
@@ -8246,6 +8317,19 @@
     on('[data-where]', 'click', (e) => { const w = e.currentTarget.dataset.where; if (w === 'local' && !DESKTOP_LOCAL) return; S.where = w; if (w === 'local' && !(S.local && S.local.folders)) loadLocal(); draw(); });
     on('[data-folder]', 'click', (e) => pickFolder(((S.local && S.local.folders) || []).find((f) => f.path === e.currentTarget.dataset.folder)));
     on('#cdChooseFolder', 'click', chooseFolder);
+    // THE DESKTOP'S NEW CHAT (2026-12-03): its two menus, the folder card, the plan switch and the first message.
+    on('#cdNlEnv', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'env' ? '' : 'env'; S.nlEnvQ = ''; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) q.focus(); });
+    on('#cdNlFolder', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'folder' ? '' : 'folder'; draw(); });
+    on('#cdNlCard', 'click', (e) => { e.stopPropagation(); S.nlMenu = 'folder'; draw(); });
+    on('.cd-nl-menu', 'click', (e) => e.stopPropagation());
+    on('#cdNlEnvQ', 'input', (e) => { S.nlEnvQ = e.target.value; const pos = e.target.selectionStart; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } });
+    on('#cdNlLocal', 'click', () => { S.nlMenu = ''; draw(); });
+    on('#cdNlNoFolder', 'click', () => { S.local = S.local || {}; S.local.pick = ''; S.local.noFolder = true; S.local.error = ''; S.nlMenu = ''; draw(); });
+    on('#cdNlOpenFolder', 'click', () => { S.nlMenu = ''; S.local = S.local || {}; S.local.noFolder = false; draw(); chooseFolder(); });
+    on('#cdNlPlan', 'click', () => { S.nlPlan = !S.nlPlan; draw(); });
+    on('#cdNlIn', 'input', (e) => { S.draft = e.target.value; const f = S.root.querySelector('#cdNlForm'); if (f) f.classList.toggle('has-text', !!e.target.value.trim()); });
+    on('#cdNlIn', 'keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); nlSend(); } });
+    on('#cdNlForm', 'submit', (e) => { e.preventDefault(); nlSend(); });
     on('#cdTrustYes', 'click', () => trustFolder(true));
     on('#cdLocalStart', 'click', () => startLocalChat());
     on('#cdTrustNo', 'click', () => trustFolder(false));
@@ -9122,7 +9206,7 @@
       if (side) S.side = side;
       pressRepair();
       if (!S.pick) S.pick = { model: MODELS[0].id, effort: MODELS[0].effort };
-      if (!S.menuCloser) { S.menuCloser = true; document.addEventListener('click', () => { if (S.reviewMenu || S.modeMenu || S.ctxOpen) { S.reviewMenu = false; S.modeMenu = false; S.ctxOpen = false; draw(); } }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.ctxOpen) { S.ctxOpen = false; draw(); } }); }
+      if (!S.menuCloser) { S.menuCloser = true; document.addEventListener('click', () => { if (S.reviewMenu || S.modeMenu || S.ctxOpen || S.nlMenu) { S.reviewMenu = false; S.modeMenu = false; S.ctxOpen = false; S.nlMenu = ''; draw(); } }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.ctxOpen) { S.ctxOpen = false; draw(); } }); }
       // Escape closes a file's preview (the audit, 2026-11-10).
       if (GLOOPY && !S.viewCloser) { S.viewCloser = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.view) { S.view = null; draw(); } }); }
       // THE MODE MENU FROM THE KEYBOARD (the reference app's desktop app: Cmd+Shift+M "Open permission mode menu", 1–9 "Select item in an open menu").

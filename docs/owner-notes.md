@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: The desktop app's new chat, as in your approved mockups
+
+In the desktop app, New chat now shows the message box first ("Describe a task or ask a question"), with a row of chips under it:
+
+- **This computer** (the environment): its menu has a search box, "This computer ✓" under Local, the Cloud entries greyed and marked "Paused", and "New environment" greyed. There's no SSH.
+- **Choose folder**: its menu has only "No folder" and "Open folder…" (no Recent, as you asked). Open folder… opens your computer's folder window, then the usual "Trust this folder?" box. After that the chip shows the folder's name.
+- On the right are the model, the effort, and Manual / Plan.
+- A "Choose a folder to work in" card sits above the box until you choose a folder. Clicking it opens the folder menu.
+- **No folder** can be chosen, but Coder on your computer only works inside a folder you trusted. Sending with no folder says: "Coder can only work in a folder on this computer. Choose a folder with Open folder… to start this chat." Your message stays in the box.
+- Sending your first message starts the chat, so there's no Start button any more. Trust, Recents and the rest work as before. The old Cloud / Local switch and the folder list are gone from the desktop app. In a normal browser, New chat hasn't changed.
+- There's no branch chip, because the guide we copy doesn't describe one for this row.
+
 ## 2026-12-03: no more cloud machines; cloud chats and Gloopy paused
 
 You asked to stop paying for cloud machines ("just dont use cloudfare for the vm … live the worker there"). Coder's Worker stays; its container is gone.
