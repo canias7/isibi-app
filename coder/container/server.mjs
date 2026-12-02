@@ -2155,8 +2155,25 @@ const DEV = Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID 
 // folder (not a link), really where its name says, directly inside the projects
 // folder, which no other user may change.
 const outsideRoot = (dir, top) => typeof dir !== "string" || resolve(dir) !== dir || dirname(dir) !== top || dir === top;
+// A LOCAL CHAT'S FOLDER (2026-12-03, docs/local-mode-plan.md): on the person's own computer the trusted folder itself is
+// the project folder, and there is no root and no `dev` to keep apart (the runner and its commands are the same user), so
+// the cloud's check of the folder's parent (/work, root's own, 755) does not apply: /tmp/shop, whose /tmp anyone can write
+// to, was refused on its first message. What stays: a real folder, not a link, really where its name says. The desktop app
+// runs the same check when the folder is chosen (desktop/folders.js `problem`), so a refusal shows in the trust dialog.
+const LOCAL_TOPS = new Set();
+/** Marks `dir` (a real path) as a local chat's trusted folder in this process (createApp's `localDir`). */
+export function markLocalDir(dir) { if (typeof dir === "string" && isAbsolute(dir)) LOCAL_TOPS.add(dir); }
+/** Why a local chat may not work in its folder ("" when it may). It only looks. */
+export async function localDirProblem(dir) {
+  let st;
+  try { st = await lstat(dir); } catch { return "refused: the folder " + dir + " is missing, so nothing was done"; }
+  if (!st.isDirectory()) return "refused: the folder " + dir + (st.isSymbolicLink() ? " is a link" : " is not a folder") + ", so nothing was done in it";
+  if ((await realpath(dir).catch(() => "")) !== dir) return "refused: the folder " + dir + " leads somewhere else, so nothing was done in it";
+  return "";
+}
 /** Why root may not work in this project folder ("" when it may). It only looks. */
 export async function projectDirProblem(dir, root = PROJECT_ROOT) {
+  if (typeof dir === "string" && LOCAL_TOPS.has(dir)) return localDirProblem(dir);
   const top = resolve(String(root));
   if (outsideRoot(dir, top)) return "refused: " + String(dir).slice(0, 200) + " is not a project folder in " + top + ", so nothing was done";
   let st;
@@ -2186,6 +2203,8 @@ export async function insideProblem(dir, top, root = PROJECT_ROOT) {
  * `{ why, made }` (`why` is "" when it is ready).
  */
 export async function makeProjectDir(dir, { root = PROJECT_ROOT, owner = null } = {}) {
+  // (A local chat's folder is the person's own: never made, never handed over, only checked.)
+  if (typeof dir === "string" && LOCAL_TOPS.has(dir)) return { why: await localDirProblem(dir), made: false };
   const top = resolve(String(root));
   if (outsideRoot(dir, top)) return { why: "refused: " + String(dir).slice(0, 200) + " is not a project folder in " + top, made: false };
   let made = false;
@@ -5797,6 +5816,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   // LOCAL MODE (2026-11-30, docs/local-mode-plan.md, phase 2): the desktop app runner (coder-local.mjs) works in ONE folder
   // on the person own computer (its real path): every chat of the runner works there, never in root/<chat>; root is its parent.
   const LOCAL_DIR = typeof localDir === "string" && localDir && isAbsolute(localDir) ? localDir : "";
+  if (LOCAL_DIR) markLocalDir(LOCAL_DIR);
   const projectDir = (project) => LOCAL_DIR || join(root, project);
   // The setup script's packages are installed as root (this service's own user), never as `dev`.
   const aptRun = apt || ((dir, command, timeoutS, o) => execIn(dir, command, timeoutS, { ...o, uid: null, gid: null, kill: true, extraEnv: { DEBIAN_FRONTEND: "noninteractive" } }));

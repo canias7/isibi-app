@@ -129,15 +129,29 @@ How each part is enforced:
    messages with "This chat lives on <computer>…" in place of the message box. Tested in Chromium:
    `coder/test/local-mode-1130c.test.mjs`.
 
+### Fixes of 2026-12-03 (the first try in the desktop app)
+
+1. The trusted folder itself is the project folder (`server.mjs` `markLocalDir`, `localDirProblem`): the cloud's check of
+   the parent (`/work`) no longer applies, so `/tmp/x` works. What stays (real folder, not a link) is also checked by the
+   desktop app when the folder is picked (`folders.js` `problem`, `local:inspect`), shown in the trust dialog.
+2. A failed first message stays in the chat with its error and is saved with `local-save` (title, turn 1), so it is listed.
+3. Removing a local chat calls the bridge's `stop`.
+4. `call()` sends nothing about a local chat except its record, `local-save`, `local-setup`, share, archive and rename.
+5. Environment, See changes, + Repository, the environment chips and the Browser button are hidden; local wording in the
+   empty chat, the Remove box and shell mode.
+6. The pill says Manual on a local chat; each turn is sent in `chatMode()` (Manual, or Plan).
+7. A new local chat is in the page's list at once and in Recents from its first message.
+8. The trust dialog lists the folder's `.claude/settings.json` and `settings.local.json` allow rules, extra directories,
+   starting mode and hooks.
+9. Slash commands: page ones run on the page; /init, /review, /security-review, /doctor, /team-onboarding are made into their
+   turn by the Worker (`local-setup?slash=`) and run locally; cloud-only ones say so; unknown ones say "Unknown command".
+
 ### What doesn't yet
 
 - Windows without Git Bash: the PowerShell tool's paths in the agent are Linux paths (`PWSH_PATHS`), so it isn't found
   there yet; commands will fail with bash missing. Install Git for Windows for now.
-- The header still shows Environment and See changes on a local chat (they answer "lives on…"), and the mode pill shows
-  the account's last pick, though the turn is sent in Manual. To tidy next.
-- The trust dialog doesn't yet list the folder's `.claude/settings.json` rules.
 - No retries when the connection drops mid-reply beyond the model call's own retries.
-- Slash commands typed in a local chat are sent as plain messages.
+- See changes, /compact, /clear, /context, /memory, /rewind, /loop and the other cloud-machine commands aren't in local chats yet.
 
 ## How Claude Code does it
 

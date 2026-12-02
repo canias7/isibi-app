@@ -1152,6 +1152,7 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-local-away { border: 1px dashed #595751; color: #a8a39b }
 #gfApp .cd-trust-path { background: #2f2e2c; color: #ebedef }
 #gfApp .cd-sure-row .cd-trust-yes { background: #dee1e4; border-color: #e1e3e6; color: #212121 }
+#gfApp .cd-trust-note { color: #aba69f }
 #gfApp .cd-where-lock { color: #aba69f }
 #gfApp .cd-hl { color: #dbdee1 }
 #gfApp .cd-hl-i { color: #8a919d }
@@ -1328,6 +1329,7 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-trust .cd-sure-title { color: #eeece6; }
 #gfApp .cd-sure-row .cd-trust-yes { background: #eeece6; border-color: #eeece6; color: #1f1e1d; }
 #gfApp .cd-trust-path { background: #2f2e2b; color: #eeece6; }
+#gfApp .cd-trust-note, #gfApp .cd-trust-g { color: #a8a49c; }
 #gfApp .cd-where-lock, #gfApp .cd-local-conn, #gfApp .cd-where-hint { color: #a8a49c; }
 /* coder-plugins.css */
 #gfApp .cpx-card { background: #262624; border-color: #3a3936; }

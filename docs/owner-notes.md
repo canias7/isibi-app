@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: local chats in the desktop app, nine fixes from the first try
+
+- A folder like /tmp/localtest was refused ("/tmp can be changed by another user"): that check was the cloud machine's, for its /work folder. On your computer the folder itself is the project now; only "is it a real folder, not a link" is checked, and the desktop app checks it when you pick the folder, so a problem shows in the trust dialog.
+- The trust dialog now lists what the folder's .claude/settings.json (and settings.local.json) would allow: allowed commands, extra folders, starting mode and hooks.
+- A first message that can't start stays in the chat with its error, and the chat is saved and listed (it used to vanish and leave an empty chat).
+- Removing a local chat stops its runner on the computer. The Remove box says your files stay as they are.
+- A local chat no longer asks the server for changes, branches, environment or background (each was refused), and hides Environment, See changes, + Repository, the environment chip and the Browser button. The empty chat says Coder runs on this computer with direct access to the folder's files and asks first in Manual.
+- The mode pill says Manual on a local chat, which is the mode its turns are sent in.
+- A new local chat shows in Recents after its first message, without a reload.
+- Slash commands: /model, /effort, /rename, /export, /agents work on the page; /init, /review, /security-review, /doctor, /team-onboarding run as their turn on the computer; the cloud-only ones say "isn't available in a local chat yet".
+- Tests: coder/test/local-fixes-1203.test.mjs.
+
 ## 2026-12-03: workflow retries no longer wait on the staggered start
 
 A workflow helper that went silent and was restarted waited up to 5 seconds before each new try, because the staggered start was still waiting for that same silent helper to begin. Now a stalled or restarted try lets the others go at once. The existing stall test (six silent tries) covers it.
