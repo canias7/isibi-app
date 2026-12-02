@@ -60,7 +60,7 @@ test("LB12-4 Stop all keeps every stopped helper off the panel", () => {
 
 // 2. A restarted workflow agent left the workflow at "1 agent running"; Stop all did not end it.
 test("LB12-5 a restart starts the agent over at once and cuts the old run", () => {
-  assert.match(agents, /if \(o\.row && record\.restart\.has\(o\.row\.n\)\) \{ record\.restart\.delete\(o\.row\.n\); cut = true; fin = true; clearInterval\(tick\); return resolve\(\{ status: "stalled", restarted: true/);
+  assert.match(agents, /if \(o\.row && record\.restart\.has\(o\.row\.n\)\) \{ record\.restart\.delete\(o\.row\.n\); cut = true; fin = true; held\.begun\(\); clearInterval\(tick\); return resolve\(\{ status: "stalled", restarted: true/);
   assert.match(agents, /stopReq: \(\) => record\.stopReq \|\| stalled \|\| cut \|\|/);
 });
 test("LB12-6 Stop all stops a workflow through its own background row when it has one", () => {
