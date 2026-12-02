@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const { makeFolders, MAX } = require("../folders.js");
 
 const setup = () => {
-  const home = realpathSync(mkdtempSync(path.join(tmpdir(), "coder-local-")));
+  const home = realpathSync.native(mkdtempSync(path.join(tmpdir(), "coder-local-")));
   const a = path.join(home, "projects", "shop"), b = path.join(home, "projects", "notes");
   mkdirSync(a, { recursive: true }); mkdirSync(b, { recursive: true });
   return { home, a, b, f: makeFolders({ file: path.join(home, "app", "local-folders.json"), home }) };
@@ -28,7 +28,7 @@ test("L1 a chosen folder is remembered, newest first, shown with ~, not trusted 
 });
 
 test("L1b on Windows the home folder shows as ~ in its own separators, whatever the drive letter's case", () => {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "coder-local-")));
+  const dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), "coder-local-")));
   try {
     const f = makeFolders({ file: path.join(dir, "f.json"), home: "C:\\Users\\me", paths: path.win32, isDir: () => true });
     assert.equal(f.add("C:\\Users\\me\\projects\\shop").label, "~\\projects\\shop");
