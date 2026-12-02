@@ -10,6 +10,32 @@ log (81,000 lines) is in git history.
 - Two new built-in helper types: "coder" (a catch-all with every helper tool, for jobs that don't fit a more specialized one) and "coder-guide" (answers questions about how Coder works by reading gofarther.dev/docs; changes nothing).
 - Helper colors: a helper file can say color: red, blue, green, yellow, purple, orange, pink or cyan. The color shows as a dot on its row in /agents and on its step in the chat.
 - How many helpers run at once: now 20 by default, as the reference docs say, and CODER_MAX_CONCURRENT_SUBAGENTS changes it to any positive whole number (the old CODER_MAX_SUBAGENTS_AT_ONCE still works). The cap of 10 helpers in all per job is unchanged, so spending stays bounded.
+## 2026-12-02: Two tests brought up to date after the Memory and workflow merges
+
+- The live deploy stopped on two tests. Neither was a bug in Coder; both checked older code.
+- The "several repositories" test looked for the exact text of the message Coder's server sends the machine, and the Memory change added one item to that message. The test now allows it.
+- The "saved setup copy" test counted every request to the model as "Coder starting", but since 2026-11-17 Coder also sends one short request after its answer for the suggested next message. The test now leaves that one out (and still checks nothing else is asked). It also now expects the new chat's own empty personal-instructions folder (~/.coder) in its home, and checks nothing from the other chat is in it.
+
+## 2026-12-02: A new chat's second message no longer lands on an empty disk (audit T1)
+
+When a new chat was opened, the early start and the first messages could all ask for the chat's machine at the same
+moment. Each one checked "is someone already making it?", saw nobody, and made its own machine with its own disk. The chat
+then remembered one machine while its first job had run on another, so the next message found a disk without the
+repository or the work. Now only one request can put up the "being made" sign (the storage only accepts it when no sign is
+there), and the others wait for that machine. A test sends the early start and two messages together and checks there is
+one machine and one disk.
+
+## 2026-12-02: Pages: the last gaps against the reference tool
+
+- Lists of pages now come a page at a time: when there are more, the answer gives a "next page" token, and Coder passes it back to get the rest. This works for your pages, shared pages, all, the page types and pages of one type. A page's uploaded files list 100 at a time the same way.
+- Coder can narrow the list of page types by a few words (for example "slide deck" gives just Slides).
+- Reading a page made from a type (a deck, a sheet…) now gives Coder its data, not the whole built page; it can ask for the built page when it needs it. It can also ask for the full page of someone else's shared page instead of the summary.
+- Coder can save a page's files into a folder you name; it asks you first.
+- When Coder starts a typed page it is about to fill straight away, it can hold the chat card until the real content is in, so you don't first see the sample content.
+- Coder can update a row in a page's database from a JSON file on its machine.
+- Coder's page-writing rules now say plainly that a page's browser storage may not be there in our page viewer (each page is sealed in its own box), so pages must work without it and keep anything important in the page's database.
+- The descriptions of a page's runtime version and its preflight check now say what Coder really does.
+- Not done: running preflight.js inside pages people have open (Coder's page viewer has no live link to open pages; it still runs on Coder's machine before each publish).
 
 ## 2026-12-02: Memory is view only; Coder changes your instructions and rules from a chat
 

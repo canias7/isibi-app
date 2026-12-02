@@ -2602,6 +2602,14 @@ export async function toolSaveUpload({ name, data }) {
   }
   fail("too many files named " + name);
 }
+/** A page's file saved at a path the owner allowed on a card (the artifact tool's read with out_dir, 2026-12-02): → its path. */
+export async function toolSaveAt({ path, data }) {
+  if (typeof data !== "string" || !/^[A-Za-z0-9+/]*=*$/.test(data)) fail("give the file's data");
+  const { abs, rel } = await inside(path, { tool: "write" });
+  await mkdir(dirname(abs), { recursive: true });
+  await writeFile(abs, Buffer.from(data, "base64"));
+  return relative(ROOT, abs) || rel;
+}
 /** The most a file read this way can be (an artifact's page, as Claude Code's: 16 MiB). */
 export const FILE_READ_MAX = 16 * 1024 * 1024;
 export async function toolSendFile({ path, max }) {
@@ -2677,7 +2685,7 @@ const WEBFETCH_UA_FOR_TITLES = "Coder-User (gofarther.dev; +https://gofarther.de
 
 // A WORKFLOW SCRIPT, ONE PASS (Claude Code's Workflow, 2026-11-23; coder-agents.mjs): run here, as `dev`, never in Coder's service.
 async function toolWorkflowStep(args) { return JSON.stringify(await workflowStep(args)); }
-export const TOOLS = { page_file: toolPageFile, save_file: toolSaveFile, save_upload: toolSaveUpload, send_file: toolSendFile, ps_parse: toolPsParse, save_picture: toolSavePicture, fit_picture: toolFitPicture, lsp: toolLsp, lsp_file: toolLspFile, lsp_take: toolLspTake, read: toolRead, write: toolWrite, edit: toolEdit, notebook_edit: toolNotebookEdit, file_check: toolFileCheck, grep: toolGrep, glob: toolGlob, web_fetch: toolWebFetch, mtimes: toolMtimes, listing: toolListing, changed: toolChanged, seen: toolSeen, snap: toolSnap, snapdiff: toolSnapDiff, http_hook: toolHttpHook, stamps: toolStamps, ws_watch: toolWsWatch, workflow_step: toolWorkflowStep, page_titles: toolPageTitles };
+export const TOOLS = { page_file: toolPageFile, save_file: toolSaveFile, save_upload: toolSaveUpload, save_at: toolSaveAt, send_file: toolSendFile, ps_parse: toolPsParse, save_picture: toolSavePicture, fit_picture: toolFitPicture, lsp: toolLsp, lsp_file: toolLspFile, lsp_take: toolLspTake, read: toolRead, write: toolWrite, edit: toolEdit, notebook_edit: toolNotebookEdit, file_check: toolFileCheck, grep: toolGrep, glob: toolGlob, web_fetch: toolWebFetch, mtimes: toolMtimes, listing: toolListing, changed: toolChanged, seen: toolSeen, snap: toolSnap, snapdiff: toolSnapDiff, http_hook: toolHttpHook, stamps: toolStamps, ws_watch: toolWsWatch, workflow_step: toolWorkflowStep, page_titles: toolPageTitles };
 
 // Run as a command: node coder-tools.mjs <base64 of {"tool": ..., "args": {...}}>
 if (process.argv[1] && import.meta.url === "file://" + process.argv[1]) {

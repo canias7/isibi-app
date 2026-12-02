@@ -25,6 +25,8 @@ export const PAGE_TYPE_PROPS = Object.freeze({
   design_systems: { type: "boolean", description: "quickstart only: false when a design system's url is already in hand or the owner declined one. Omitted or true, the answer lists the owner's design systems (for slides and design)." },
   type_url: { type: "string", description: "publish: the page type to start a new page from (" + PAGE_TYPE_IDS.map((t) => TYPE_PREFIX + t).join(", ") + "). Omit url. With no file_path the page starts with the type's sample content; file_path is then its data file (.json). list: the type whose pages to list (or use type)." },
   type: { type: "string", description: "list only: a page type's name or type_url; the listing then shows the pages made from that type." },
+  type_query: { type: "string", maxLength: 200, description: "list with scope 'types' only: limits the listing to the types whose name or description match this text best, ignoring case; a type that matches less well is left out, so a narrowed listing is not the whole catalog." },
+  auto_open: { type: "string", enum: ["at_create", "after_first_write"], description: "Only with type_url and no file_path: when the new page opens for the owner (its card in the chat). Pass \"after_first_write\" when you will fill it right after creating it with a publish of its data file to its url, so the owner does not first see it with the sample content: it then opens on that first write. Otherwise omit it, and it opens when created." },
   design_system: { type: "string", description: "publish, for a Slides or Design page: the url of a Design System page whose colors, type and corners the page uses; \"\" takes it off. Left out on an update, the page keeps the one it has." },
 });
 
@@ -50,9 +52,15 @@ export function pageTypeInputProblem(args) {
     return "";
   }
   if (has("intent") || has("design_systems")) return "error: intent and design_systems are for action quickstart only";
+  if (has("type_query") && !(action === "list" && args.scope === "types")) return "error: type_query is for list with scope 'types' only";
+  if (has("type_query") && (typeof args.type_query !== "string" || args.type_query.length > 200)) return "error: type_query must be a string of at most 200 characters";
+  if (has("auto_open")) {
+    if (action !== "publish" || !has("type_url") || has("file_path")) return "error: auto_open is only for a publish with type_url and no file_path";
+    if (!["at_create", "after_first_write"].includes(args.auto_open)) return "error: auto_open is 'at_create' or 'after_first_write'";
+  }
   if (action === "list" && (args.scope === "types" || has("type") || has("type_url"))) {
-    const extra = Object.keys(args).filter((k) => !["action", "limit", "scope", "type", "type_url"].includes(k) && args[k] !== undefined);
-    if (extra.length) return "error: with action list, only limit, scope and type may be passed (not " + extra.join(", ") + ")";
+    const extra = Object.keys(args).filter((k) => !["action", "limit", "scope", "type", "type_url", "page_token", "type_query"].includes(k) && args[k] !== undefined);
+    if (extra.length) return "error: with action list, only limit, scope, type, type_query and page_token may be passed (not " + extra.join(", ") + ")";
     const t = has("type") ? args.type : args.type_url;
     if (args.scope === "types" && t !== undefined) return "error: scope \"types\" lists the page types; leave type out (or pass type without scope to list the pages made from it)";
     if (t !== undefined && !pageTypeIdOf(t)) return "error: type must be one of Coder's page types: " + PAGE_TYPE_IDS.map((x) => TYPE_PREFIX + x).join(", ");
@@ -106,14 +114,14 @@ export async function pageTypeCall(c, h, args, done, t) {
   }
   if (action === "list") {
     if (args.scope === "types") {
-      const r = await t.ask(deps, { action: "artifact", op: "types" });
+      const r = await t.ask(deps, { action: "artifact", op: "types", ...(args.limit !== undefined ? { limit: args.limit } : {}), ...(args.page_token !== undefined ? { page_token: args.page_token } : {}), ...(args.type_query !== undefined ? { type_query: args.type_query } : {}) });
       if (!r.ok) return done(1, t.answerText(r));
       return done(0, r.text, { label: "Listed " + (r.types || []).length + " page types" });
     }
     const type = args.type !== undefined ? args.type : args.type_url;
-    const r = await t.ask(deps, { action: "artifact", op: "list", type: pageTypeIdOf(type), limit: args.limit === undefined ? 25 : args.limit });
+    const r = await t.ask(deps, { action: "artifact", op: "list", type: pageTypeIdOf(type), limit: args.limit === undefined ? 25 : args.limit, ...(args.page_token !== undefined ? { page_token: args.page_token } : {}) });
     if (!r.ok) return done(1, t.answerText(r));
-    const out = { artifacts: r.artifacts || [], truncated: r.truncated === true, total: r.total || 0, type: r.type };
+    const out = { artifacts: r.artifacts || [], truncated: !!r.next_page_token, total: r.total || 0, type: r.type, ...(r.next_page_token ? { next_page_token: r.next_page_token } : {}) };
     if (typeof h.facts === "function") h.facts(out);
     return done(0, JSON.stringify(out, null, 2), { label: "Listed " + out.artifacts.length + " " + pageTypeIdOf(type) + " page" + (out.artifacts.length === 1 ? "" : "s") });
   }
@@ -152,8 +160,10 @@ export async function pageTypeCall(c, h, args, done, t) {
   if (!r.ok) return done(1, t.answerText(r));
   if (h.approved) h.approved.add(r.id);
   if (h.seen) h.seen.set(r.id, r.version);
-  emit({ type: "page", id: r.id, title: r.title, version: r.version, artifact: true, ...(r.pageType ? { pageType: String(r.pageType).slice(0, 40) } : {}), ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}), ...(r.pageLink ? { pageLink: r.pageLink } : {}) });
-  const facts = { url: r.url || r.id, path: r.path || r.id, title: r.title, version: r.version, contract: r.contract, capabilities: r.capabilities || {}, warnings: Array.isArray(r.warnings) ? r.warnings : [], updated: r.updated === true, liveSubscription: false };
+  // (auto_open "after_first_write", 2026-12-02: the reference tool's "The Artifact then opens on that first write": no card now;
+  // the publish of its data file to its url shows it.)
+  if (args.auto_open !== "after_first_write") emit({ type: "page", id: r.id, title: r.title, version: r.version, artifact: true, ...(r.pageType ? { pageType: String(r.pageType).slice(0, 40) } : {}), ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}), ...(r.pageLink ? { pageLink: r.pageLink } : {}) });
+  const facts = { url: r.url || r.id, path: r.path || r.id, title: r.title, version: r.version, contract: r.contract, capabilities: r.capabilities || {}, warnings: Array.isArray(r.warnings) ? r.warnings : [], updated: r.updated === true, liveSubscription: false, ...(args.auto_open === "after_first_write" ? { opens: "after_first_write" } : {}) };
   if (typeof h.facts === "function") h.facts(facts);
   return done(0, t.answerText(r) + "\n" + JSON.stringify(facts), { label: (r.version > 1 ? "Updated “" : "Started “") + String(r.title || "").slice(0, 60) + "”" });
 }

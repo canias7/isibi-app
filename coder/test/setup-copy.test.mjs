@@ -228,7 +228,11 @@ test("CD153 the machine: after a setup that ran on a fresh disk and worked, the 
     assert.deepEqual(r, { ok: true }, "never held");
     const s = await m.done("shop-aaa1");
     assert.equal(s.result.status, "done");
-    assert.equal(m.seen.length, 1, "Coder started without waiting");
+    // (Not counted: the next-message suggestion's own short request after the answer, Claude Code's way since 2026-11-17.)
+    const { SUGGEST_ASK } = await import("../container/coder-agent.mjs");
+    const work = m.seen.filter((q) => !q.messages.some((x) => x.content === SUGGEST_ASK));
+    assert.equal(work.length, 1, "Coder started without waiting");
+    assert.ok(m.seen.length <= 2, "nothing else asked of the model");
     assert.equal(s.result.copy, true, "the turn's end says the disk is ready to be saved");
     // (Its start-up says so, in Claude Code's words: "Saving setup for next time", after the machine, before the clone.)
     const up = s.events.find((e) => e.type === "startup");
@@ -323,7 +327,10 @@ test("CD153 the machine: after a setup that ran on a fresh disk and worked, the 
       assert.match(up.copyWhy, /^not usable: (it was made for another setup script or network setting|it was made by an older version of Coder|it is over seven days old)$/);
       assert.ok(up.steps.some((x) => x.k === "saving"), "this chat makes the new copy: \"Saving setup for next time\"");
       // (Only this job's snapshot of the shell's startup file is there: tool 4, docs pass 2.)
-      assert.deepEqual(await readdir(c.dirs.home), [".cache"], "the other setup's home is gone");
+      // (And this job's own personal instructions folder, written at every job's start since 2026-12-02: empty here.)
+      assert.deepEqual((await readdir(c.dirs.home)).sort(), [".cache", ".coder"], "the other setup's home is gone");
+      assert.deepEqual(await readdir(join(c.dirs.home, ".coder")), ["rules"], "only this job's own personal folder");
+      assert.deepEqual(await readdir(join(c.dirs.home, ".coder", "rules")), [], "with nothing from the other chat");
       assert.deepEqual(await readdir(join(c.dirs.home, ".cache")), ["coder"]);
       // (zsh's where zsh is installed: Bash docs pass 9, the shell Claude Code's cloud machine runs commands in.)
       assert.deepEqual(await readdir(join(c.dirs.home, ".cache", "coder")), [["/usr/bin/zsh", "/bin/zsh", "/usr/local/bin/zsh"].some((z) => existsSync(z)) ? "shell-snapshot.zsh" : "shell-snapshot.sh"]);
