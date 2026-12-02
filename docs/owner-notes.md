@@ -4,6 +4,9 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: The desktop app's update item in the sidebar
+
+In the desktop app, the sidebar now shows the update item you approved, just above your account row: "Download update" with the version when one is out, "Downloading update… 45%" with a bar while it downloads, and "Restart to update" when it is ready. Clicking it installs (on an unsigned Mac it opens the release page instead). In a normal browser, or when there is no update, nothing shows. Light and dark mode both work. Code: `coder/public/update-item.js`; tests: `coder/test/update-item-1203.test.mjs`.
 ## 2026-12-03: The desktop app updates itself, and can be signed
 
 - **Automatic updates.** The desktop app checks for a new version when it opens, every four hours, and from a new **Check for Updates…** menu item (the Go Farther menu on a Mac, Help on Windows). The new versions come from the releases the "build desktop apps" button publishes; each build is now numbered 0.1.<run number>, and the release also carries the files the updater reads.

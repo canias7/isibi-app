@@ -32,6 +32,14 @@ body { background: #2b2a27; color: #ebedef }
 .gf-prn { color: #a5e8e3 }
 .gf-x { color: #8c877f }
 .gf-none { color: #8c877f }
+.gf-upd { color: #ebedef }
+.gf-upd:hover { background: #363431 }
+.gf-upd svg { color: #a5e8e3 }
+.gf-upd-v { color: #8c877f }
+.gf-upd-bar { background: #3b3a37 }
+.gf-upd-bar i { background: #b3ece7 }
+.gf-upd.ready { background: #2a2d2c; border: 1px solid #555e5d }
+.gf-upd.ready .gf-upd-t { color: #a5e8e3 }
 .gf-me { border-top: 1px solid #514e49 }
 .gf-meav { background: #3b3a37 }
 .gf-gear { color: #8a919d }

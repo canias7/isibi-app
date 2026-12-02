@@ -71,6 +71,19 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-item:hover .gf-dot, .gf-item:hover .gf-prn { display: none; }
 .gf-none { color: #8a857d; font-size: 13px; padding: 4px 10px; margin: 0; }
 .gf-none a { color: inherit; text-decoration: underline; }
+/* The desktop app's update item (2026-12-03), just above the account row; update-item.js draws it. */
+.gf-updbox { margin-top: 8px; }
+.gf-upd { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 8px 10px; border-radius: 10px; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; cursor: pointer; text-align: left; }
+.gf-upd:hover { background: #ece9e3; }
+.gf-upd svg { flex: none; color: #0f766e; }
+.gf-upd-t { flex: 1; min-width: 0; }
+.gf-upd-v { font-size: 12px; color: #8a857d; }
+.gf-upd-bar { position: relative; height: 4px; border-radius: 999px; background: #e4e0d9; margin: 4px 0 0; overflow: hidden; }
+.gf-upd-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #0f766e; border-radius: 999px; }
+.gf-upd.ready { background: #effaf7; border: 1px solid #b7e0d9; padding: 7px 9px; }
+.gf-upd.ready .gf-upd-t { font-weight: 600; color: #0f766e; }
+.gf-upd.busy { cursor: default; }
+.gf-upd.busy:hover { background: none; }
 .gf-me { position: relative; display: flex; align-items: center; gap: 10px; border-top: 1px solid #e3ded6; padding: 12px 10px 2px; margin-top: 8px; }
 .gf-meav { width: 28px; height: 28px; border-radius: 50%; background: #e4e0d9; display: grid; place-items: center; font: 600 12px Inter, system-ui, sans-serif; flex: none; }
 .gf-mename { flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
