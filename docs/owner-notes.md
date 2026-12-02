@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: /agents, two new helper types, helper colors, and how many helpers run at once
+
+- New /agents command: it opens a list of every helper type this chat can start, grouped as built-in, this repository's (.claude/agents/) and plugins', each with its description, tools and model. Creating, editing or deleting one goes through Coder in the chat (the buttons fill the message box with the request).
+- Two new built-in helper types: "coder" (a catch-all with every helper tool, for jobs that don't fit a more specialized one) and "coder-guide" (answers questions about how Coder works by reading gofarther.dev/docs; changes nothing).
+- Helper colors: a helper file can say color: red, blue, green, yellow, purple, orange, pink or cyan. The color shows as a dot on its row in /agents and on its step in the chat.
+- How many helpers run at once: now 20 by default, as the reference docs say, and CODER_MAX_CONCURRENT_SUBAGENTS changes it to any positive whole number (the old CODER_MAX_SUBAGENTS_AT_ONCE still works). The cap of 10 helpers in all per job is unchanged, so spending stays bounded.
+
 ## 2026-12-02: Memory is view only; Coder changes your instructions and rules from a chat
 
 - The Memory page now only shows things. Same layout (title, the two tabs, search, the list, the open item on the right, and the Repository menu with "N memories" on Auto memory). Gone: every text box, Save / Cancel / Delete / Edit, "Not saved", the character counters, "+ New rule" / "+ New memory", the file picker, and the "This repository's instructions: CODER.md" line. No hint text was added.

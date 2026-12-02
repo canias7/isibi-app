@@ -90,11 +90,11 @@ test("a custom agent runs with its own instructions, tools, effort and step limi
   assert.deepEqual(subs[0].tools.sort(), ["grep", "read", "subagent_handback"]);
   assert.equal(subs[0].effort, "high");
   assert.match(toolAnswer(r, "a1"), /^Looks fine\./);
-  assert.match(toolAnswer(r, "a2"), /Agent type 'ghost' not found\. Available agents: general-purpose, Explore, Plan, web-fetch, reviewer/);
+  assert.match(toolAnswer(r, "a2"), /Agent type 'ghost' not found\. Available agents: general-purpose, Explore, Plan, coder, coder-guide, web-fetch, reviewer/);
 });
 
 test("a message's agent calls run side by side, at most 3 at once; with CODER_MAX_SUBAGENTS_AT_ONCE 1, one at a time", async () => {
-  for (const [env, want] of [[{}, 3], [{ CODER_MAX_SUBAGENTS_AT_ONCE: "1" }, 1]]) {
+  for (const [env, want] of [[{ CODER_MAX_CONCURRENT_SUBAGENTS: "3" }, 3], [{ CODER_MAX_SUBAGENTS_AT_ONCE: "1" }, 1]]) {
     let live = 0, peak = 0;
     const next = mainLoop([say("", [1, 2, 3, 4].map((n) => call("agent", { run_in_background: false, description: "job " + n, prompt: "do job " + n }, "a" + n))), say("ok")]);
     const send = async (req) => {

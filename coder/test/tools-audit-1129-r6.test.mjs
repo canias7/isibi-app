@@ -134,7 +134,7 @@ test("R6-8 CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1: Explore and Plan are gone 
   assert.ok(G.builtinTypesOf({}).includes("Plan"));
   const { k } = agentK({ env: { CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS: "1" }, customAgents: async () => [] });
   const r = await G.startAgent({ id: "a1", args: { description: "d", prompt: "x", subagent_type: "Explore" } }, k);
-  assert.match(r.error, /Agent type 'Explore' not found\. Available agents: general-purpose, web-fetch/);
+  assert.match(r.error, /Agent type 'Explore' not found\. Available agents: general-purpose, coder, coder-guide, web-fetch/);
   const tool = G.agentToolForEnv(G.AGENT_TOOL, { CODER_DISABLE_EXPLORE_PLAN_AGENTS: "1" });
   assert.doesNotMatch(tool.function.description, /\n- Explore: /); assert.doesNotMatch(tool.function.description, /\n- Plan: /);
   assert.equal(G.agentToolForEnv(G.AGENT_TOOL, {}), G.AGENT_TOOL);

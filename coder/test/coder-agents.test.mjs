@@ -29,7 +29,7 @@ test("the tools: agent, list_agents, workflow and subagent_handback upfront; sen
   assert.ok(TS.DEFERRED_TOOLS.includes("send_message"));
   for (const n of ["agent", "subagent_handback", "list_agents", "workflow"]) assert.ok(!TS.DEFERRED_TOOLS.includes(n), n + " is upfront");
   assert.deepEqual(["agent", "subagent_handback", "list_agents", "send_message", "workflow"].map((n) => H.ccTool(n)), ["Agent", "SubagentHandback", "ListAgents", "SendMessage", "Workflow"]);
-  for (const t of [G.AGENT_TOOL, G.SEND_MESSAGE_TOOL]) assert.match(t.function.description, /at most 3 subagents run at the same time and at most 10 in all/);
+  for (const t of [G.AGENT_TOOL, G.SEND_MESSAGE_TOOL]) assert.match(t.function.description, /at most 20 subagents run at the same time and at most 10 in all/);
   // (A workflow has its own caps, as Claude Code's: 2026-11-30.)
   assert.match(G.WORKFLOW_TOOL.function.description, /capped at min\(16, available CPUs - 2\) per workflow.*capped at 1000.*at most 4096 items/);
   assert.deepEqual(G.AGENT_TOOL.function.parameters.required, ["description", "prompt"]);
@@ -39,9 +39,9 @@ test("the tools: agent, list_agents, workflow and subagent_handback upfront; sen
 });
 
 test("the caps: 3 at once and 10 in all by default; CODER_MAX_SUBAGENTS_AT_ONCE and CODER_MAX_SUBAGENTS_TOTAL change them, within bounds", async () => {
-  assert.deepEqual(G.subagentCaps({}), { atOnce: 3, total: 10 });
+  assert.deepEqual(G.subagentCaps({}), { atOnce: 20, total: 10 });
   assert.deepEqual(G.subagentCaps({ CODER_MAX_SUBAGENTS_AT_ONCE: "2", CODER_MAX_SUBAGENTS_TOTAL: "4" }), { atOnce: 2, total: 4 });
-  assert.deepEqual(G.subagentCaps({ CODER_MAX_SUBAGENTS_AT_ONCE: "99", CODER_MAX_SUBAGENTS_TOTAL: "x" }), { atOnce: 10, total: 10 });
+  assert.deepEqual(G.subagentCaps({ CODER_MAX_SUBAGENTS_AT_ONCE: "99", CODER_MAX_SUBAGENTS_TOTAL: "x" }), { atOnce: 99, total: 10 });
   const b = G.subagentBudget({ atOnce: 3, total: 10 });
   let running = 0, peak = 0;
   await Promise.all(Array.from({ length: 8 }, () => b.run(async () => { running++; peak = Math.max(peak, running); await new Promise((r) => setTimeout(r, 5)); running--; })));

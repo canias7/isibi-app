@@ -14,7 +14,7 @@
 // effort and phase in workflows; send_message's summary. What can't exist in Coder (agent teams, remote agents, other
 // sessions) is said in the descriptions and refused.
 //
-// COST CAPS (the owner: Grok spend): a job runs at most CODER_MAX_SUBAGENTS_AT_ONCE (3) subagents at the same time and
+// COST CAPS (the owner: Grok spend): a job runs at most CODER_MAX_CONCURRENT_SUBAGENTS (20) subagents at the same time and
 // CODER_MAX_SUBAGENTS_TOTAL (10) runs in all, a workflow's agents and resumed agents included.
 //
 // A WORKFLOW'S SCRIPT never runs in Coder's service: it runs as `dev` in the chat's sandbox (coder-tools.mjs workflow_step),
@@ -30,7 +30,7 @@ import { frontmatterHooks, frontmatterOf } from "./coder-yaml.mjs";
 import { agentRuleDenied } from "./coder-perms.mjs";
 
 /** The caps' defaults, and the environment variables that change them. */
-export const SUBAGENTS_AT_ONCE = 3, SUBAGENTS_TOTAL = 10;
+export const SUBAGENTS_AT_ONCE = 20, SUBAGENTS_TOTAL = 10;
 export const AT_ONCE_VAR = "CODER_MAX_SUBAGENTS_AT_ONCE", TOTAL_VAR = "CODER_MAX_SUBAGENTS_TOTAL";
 /** A subagent's step limit and time limit; its report's length in the parent's answer. */
 export const SUBAGENT_ROUNDS = 40, SUBAGENT_MS = 10 * 60 * 1000, SUBAGENT_REPORT_MAX = 20_000;
@@ -39,10 +39,11 @@ export const WORKFLOW_PASSES = 40, WORKFLOW_PASS_S = 30, WORKFLOW_RESULT_MAX = 3
 
 const capOf = (v, dflt, lo, hi) => { const n = Number.parseInt(String(v ?? ""), 10); return Number.isFinite(n) && String(v).trim() !== "" ? Math.min(hi, Math.max(lo, n)) : dflt; };
 /** The caps from the machine's environment: at once 1 to 10, in all 0 (none) to 50. */
-// (CONCURRENCY, the sub-agents docs, 2026-12-02: a variable "set to any positive whole number" raises how many run at once.
-// Coder's name is CODER_MAX_CONCURRENT_SUBAGENTS (CODER_MAX_SUBAGENTS_AT_ONCE still works); the default stays 3, and the
-// most is SUBAGENTS_AT_ONCE_MAX, to keep Grok spend and the machine sane.)
-export const CONCURRENT_VAR = "CODER_MAX_CONCURRENT_SUBAGENTS", SUBAGENTS_AT_ONCE_MAX = 20;
+// (CONCURRENCY, the sub-agents docs, 2026-12-02: "By default, at least 20 subagents can run at once"; to change it, set the
+// variable "to any positive whole number". Coder's name is CODER_MAX_CONCURRENT_SUBAGENTS (CODER_MAX_SUBAGENTS_AT_ONCE still
+// works). The docs give a fixed default of 20, not a configurable one, so Coder's old default of 3 is gone; the 10-in-all cap
+// for one job (CODER_MAX_SUBAGENTS_TOTAL) still bounds Grok spend.)
+export const CONCURRENT_VAR = "CODER_MAX_CONCURRENT_SUBAGENTS", SUBAGENTS_AT_ONCE_MAX = Number.MAX_SAFE_INTEGER;
 export function subagentCaps(env = {}) {
   const e = env && typeof env === "object" ? env : {};
   const conc = String(e[CONCURRENT_VAR] ?? "").trim() !== "" ? e[CONCURRENT_VAR] : e[AT_ONCE_VAR];
@@ -137,7 +138,7 @@ export const AGENT_EFFORTS = Object.freeze(["low", "medium", "high", "xhigh", "m
 /** A custom agent's folder in the repository (Claude Code's project subagents). */
 export const AGENTS_DIR = ".claude/agents";
 
-const capsWords = "at most 3 subagents run at the same time and at most 10 in all for one job (the machine's CODER_MAX_CONCURRENT_SUBAGENTS, up to 20, and CODER_MAX_SUBAGENTS_TOTAL can change these); a resumed agent counts too, and a call past the cap is refused";
+const capsWords = "at most 20 subagents run at the same time and at most 10 in all for one job (the machine's CODER_MAX_CONCURRENT_SUBAGENTS, any positive whole number, and CODER_MAX_SUBAGENTS_TOTAL can change these); a resumed agent counts too, and a call past the cap is refused";
 const wfCapsWords = "concurrent agent() calls are capped at min(16, available CPUs - 2) per workflow (CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS, 1 to 256, changes it), and excess calls queue and run as slots free up; total agent count across a workflow's lifetime is capped at 1000, and an agent() call past it gives null; a single parallel()/pipeline() call accepts at most 4096 items, and passing more is an explicit error";
 
 /** Claude Code's Agent tool, its inputs (AgentInput) and its description, in Coder's words. */

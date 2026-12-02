@@ -5760,7 +5760,7 @@
   ];
   const AGENT_COLOR_RE = /^(red|blue|green|yellow|purple|orange|pink|cyan)$/;
   // /agents (2026-12-02; the sub-agents docs: "/agents … a Library tab for creating, editing, and deleting them", and now "a
-  // reminder to ask Claude or edit .claude/agents/ directly"): a read-only view of the helper types this chat can start (built-in,
+  // reminder to ask the assistant or edit .claude/agents/ directly"): a read-only view of the helper types this chat can start (built-in,
   // the repository's agent files, the plugins'), with each one's description, tools, model and color, and buttons that ask
   // Coder to create, edit or delete one of the repository's agent files. No AI call to open it.
   function agentsViewList() {
