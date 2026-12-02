@@ -238,6 +238,31 @@ async function readMaking(bucket, key) {
   if (!o) return null;
   try { const r = JSON.parse(await o.text()); return r && Number(r.at) > 0 ? r : null; } catch { return null; }
 }
+/**
+ * THE "MACHINE BEING MADE" MARK, HELD BY ONE REQUEST ONLY (audit T1, 2026-12-02). The early start (/warm) and a new chat's
+ * messages can come at the same moment. Before, each looked for the mark and then wrote it, so two could both find none and
+ * each make a machine with a disk of its own: the chat's record kept one, its first job ran on the other, and its next
+ * message found a disk without the chat's repository or work. Now the mark is written only when there is none (R2's
+ * If-None-Match: *) or over one left behind (If-Match its version), and read back with this request's own token. Answers
+ * true when this request holds it.
+ */
+async function claimMaking(bucket, key, now, stale) {
+  const token = Math.random().toString(36).slice(2) + now.toString(36);
+  const o = await bucket.get(key);
+  let old = null;
+  if (o) { try { old = JSON.parse(await o.text()); } catch { old = null; } }
+  if (old && Number(old.at) > 0 && now - Number(old.at) < stale) return false;
+  const body = JSON.stringify({ at: now, token });
+  const etag = o ? o.httpEtag || (o.etag ? '"' + o.etag + '"' : "") : "";
+  const type = { httpMetadata: { contentType: "application/json" } };
+  let wrote;
+  try { wrote = await bucket.put(key, body, { ...type, onlyIf: new Headers(o ? (etag ? { "if-match": etag } : {}) : { "if-none-match": "*" }) }); }
+  catch { wrote = await bucket.put(key, body, type).catch(() => null); }
+  if (wrote === null) return false;
+  // (Read back: a store that took the write without its condition still ends with one holder, the last writer.)
+  const back = await readMaking(bucket, key).catch(() => null);
+  return !!back && back.token === token;
+}
 const writeRec = (bucket, key, rec) => bucket.put(key, JSON.stringify(rec), { httpMetadata: { contentType: "application/json" } });
 const json = (obj, status) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json" } });
 
@@ -523,8 +548,15 @@ export function flyBox(env, name, deps0 = {}, { gloopy = false } = {}) {
         // ONE MAKER AT A TIME (2026-11-15): the early start (/warm) and the first message can come together; the second waits
         // for the first's machine instead of making another.
         const makingKey = names.key + ".making";
-        const other = await readMaking(bucket, makingKey);
-        if (other && deps.now() - Number(other.at) < FLY_PULL_MS) {
+        // (Claimed by one request only, audit T1, 2026-12-02: claimMaking. One that does not get it waits for the one that did.)
+        const mine = await claimMaking(bucket, makingKey, deps.now(), FLY_PULL_MS);
+        // (The request that held the mark before may have made the machine meanwhile: that one is used, never a second.)
+        const meanwhile = mine ? await readRec(bucket, names.key) : null;
+        if (meanwhile) {
+          await bucket.delete(makingKey).catch(() => {});
+          rec = meanwhile.stopped ? await wakeMachine(env, bucket, names, meanwhile, deps, gloopy) : meanwhile;
+          if (!rec) return json({ error: "Coder's machine for this chat is still being made. Try again in a minute." }, 503);
+        } else if (!mine) {
           for (const until = deps.now() + FLY_PULL_MS; !rec && deps.now() < until; ) {
             await deps.sleep(2000);
             const r0 = await readRec(bucket, names.key);
@@ -533,7 +565,6 @@ export function flyBox(env, name, deps0 = {}, { gloopy = false } = {}) {
           }
           if (!rec) return json({ error: "Coder's machine for this chat is still being made. Try again in a minute." }, 503);
         } else {
-          await writeRec(bucket, makingKey, { at: deps.now() });
           try {
             // A new chat in an environment with a saved copy: its disk from the copy (the message route's hint).
             const from = (u.pathname === "/turn" || u.pathname === "/warm") && SNAP_ID.test(String(req.headers.get(FROM_COPY) || "")) ? { snapshot: req.headers.get(FROM_COPY), size: Number(req.headers.get(FROM_COPY_GB)) || 0 } : null;
