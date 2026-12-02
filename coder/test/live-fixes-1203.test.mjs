@@ -55,7 +55,7 @@ test("LF3-4 coder-guide: a web_fetch of Coder's guide is answered from the copy 
   assert.equal(coderDocsFor("https://gofarther.dev/other"), "");
   assert.equal(coderDocsFor("https://evil.example/docs"), "");
   assert.equal(readFileSync(new URL("../container/coder-docs.txt", import.meta.url), "utf8"), docsTextNow(), "run node make-docs-text.mjs");
-  assert.match(docker, / coder-docs\.txt \.\//);
+  assert.match(docker, / coder-docs\.txt memory-files\.mjs \.\//);
   let execs = 0, seen = "";
   const deps = {
     exec: async () => { execs++; return { code: 1, output: "error: getaddrinfo ENOTFOUND gofarther.dev" }; },

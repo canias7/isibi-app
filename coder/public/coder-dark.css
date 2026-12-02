@@ -1124,6 +1124,9 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-bgp-all:hover { color: #dbdee1 }
 #gfApp .cd-bgp-sec { color: #8a919d }
 #gfApp .cd-bgp-card { background: #33322f }
+#gfApp .cd-bgp-branch { color: #868279 }
+#gfApp .cd-bgp-more { color: #a6a49f }
+#gfApp .cd-bgp-path { color: #a6a49f }
 #gfApp .cd-bgp-icon { color: #abb1ba }
 #gfApp .cd-bgp-name { color: #abb1ba }
 #gfApp .cd-bgp-type { color: #ebedef }
