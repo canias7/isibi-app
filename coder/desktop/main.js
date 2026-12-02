@@ -9,11 +9,12 @@ const { app, BrowserWindow, Menu, shell, session, ipcMain, dialog } = require("e
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
-const { HOME, isInsideApp, isSafeOutside, isPageLink, fromAppFrame, mayAllow } = require("./links");
+const { HOME, isInsideApp, isSafeOutside, isPageLink, fromAppFrame, mayAllow, isAppPage } = require("./links");
 const { makeRoute } = require("./route");
 const { makeKeys } = require("./key");
 const { makeFolders } = require("./folders");
 const { makeLocal } = require("./local");
+const { makeUpdater } = require("./updater");
 
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -53,15 +54,17 @@ function createWindow() {
 
 function buildMenu() {
   const mac = process.platform === "darwin";
+  const checkItem = { label: "Check for Updates…", click: () => checkFromMenu() };
   const template = [
-    ...(mac ? [{ role: "appMenu" }] : []),
+    // "Check for Updates…": in the app menu on a Mac, under Help on Windows (like Claude's desktop app).
+    ...(mac ? [{ label: app.name, submenu: [{ role: "about" }, checkItem, { type: "separator" }, { role: "services" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit" }] }] : []),
     { label: "File", submenu: [{ label: "New chat", accelerator: "CmdOrCtrl+N", click: () => win && win.loadURL(HOME) }, { type: "separator" }, mac ? { role: "close" } : { role: "quit" }] },
     // Copy, paste and the rest only work on a Mac when the menu has them.
     { role: "editMenu" },
     { label: "View", submenu: [{ role: "reload" }, { type: "separator" }, { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "togglefullscreen" }] },
     { label: "History", submenu: [{ label: "Back", accelerator: mac ? "Cmd+[" : "Alt+Left", click: () => win && win.webContents.navigationHistory.canGoBack() && win.webContents.navigationHistory.goBack() }, { label: "Forward", accelerator: mac ? "Cmd+]" : "Alt+Right", click: () => win && win.webContents.navigationHistory.canGoForward() && win.webContents.navigationHistory.goForward() }] },
     { role: "windowMenu" },
-    { role: "help", submenu: [{ label: "Go Farther on the web", click: () => shell.openExternal(HOME) }] },
+    { role: "help", submenu: [{ label: "Go Farther on the web", click: () => shell.openExternal(HOME) }, ...(mac ? [] : [checkItem])] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -109,6 +112,24 @@ ipcMain.handle("local:start", allowed((o) => loc().start(o || {})));
 ipcMain.handle("local:call", allowed((o) => loc().call(o || {})));
 ipcMain.handle("local:stop", allowed((o) => loc().stop(o || {})));
 app.on("before-quit", () => { if (localRun) localRun.stopAll(); });
+// AUTOMATIC UPDATES (2026-12-03; updater.js): checked on launch, every four hours and from "Check for Updates…". The page
+// reads the state and starts the download; on an unsigned Mac the item opens the download page instead (Squirrel.Mac
+// needs a signed app). Only in the packaged app. Changes go only to gofarther.dev's own page.
+let updater = null;
+const sendStatus = (s) => { if (win && !win.isDestroyed() && isAppPage(win.webContents.getURL())) win.webContents.send("update:status", s); };
+function upd() {
+  if (updater || !app.isPackaged) return updater;
+  const { autoUpdater } = require("electron-updater");
+  return (updater = makeUpdater({ autoUpdater, platform: process.platform, signed: require("./package.json").gofartherSigned === true, openExternal: (u) => shell.openExternal(u), onChange: sendStatus, log: (m) => console.log(m) }));
+}
+async function checkFromMenu() {
+  const u = upd();
+  const s = u ? await u.check() : { state: "none" };
+  const msg = s.state === "none" ? "Go Farther is up to date (" + app.getVersion() + ")." : "Go Farther " + (s.version || "") + " is available.";
+  if (win) dialog.showMessageBox(win, { type: "info", message: msg, buttons: s.state === "available" ? ["Download update", "Later"] : ["OK"] }).then((r) => { if (s.state === "available" && r.response === 0) u.install(); });
+}
+ipcMain.handle("update:status", allowed(() => (upd() ? upd().status() : { state: "none" })));
+ipcMain.handle("update:install", allowed(() => (upd() ? upd().install() : { state: "none" })));
 
 app.whenReady().then(() => {
   // ONLY WHAT THE SITE NEEDS: notifications, copying, and the microphone for voice dictation on gofarther.dev's own page
@@ -117,6 +138,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler((wc, permission, origin, details) => permission !== "media" || mayAllow("media", { mediaTypes: [details && details.mediaType === "audio" ? "audio" : "other"], isMainFrame: details ? details.isMainFrame : true }, wc, (details && details.requestingUrl) || String(origin || "") + "/"));
   buildMenu();
   createWindow();
+  if (upd()) upd().start();
   app.on("activate", () => { if (!win) createWindow(); });
 });
 app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });

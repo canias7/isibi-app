@@ -18,6 +18,13 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
   securityKey: {
     get: (o) => ipcRenderer.invoke("key:get", { origin: String((o && o.origin) || ""), request: o && typeof o.request === "object" ? o.request : {} }),
   },
+  // UPDATES (2026-12-03; updater.js): { state: none | available | downloading (percent) | ready, version, manual };
+  // install() downloads and restarts (on an unsigned Mac it opens the download page); onStatus(fn) hears each change.
+  update: {
+    status: () => ipcRenderer.invoke("update:status"),
+    install: () => ipcRenderer.invoke("update:install"),
+    onStatus: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, s) => fn(JSON.parse(JSON.stringify(s))); ipcRenderer.on("update:status", h); return () => ipcRenderer.removeListener("update:status", h); },
+  },
   // LOCAL MODE, PHASE 1 (2026-11-30): which computer, the folders chosen on it, the system folder dialog, trusting one.
   local: {
     info: () => ipcRenderer.invoke("local:info"),
