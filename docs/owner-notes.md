@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: workflow retries no longer wait on the staggered start
+
+A workflow helper that went silent and was restarted waited up to 5 seconds before each new try, because the staggered start was still waiting for that same silent helper to begin. Now a stalled or restarted try lets the others go at once. The existing stall test (six silent tries) covers it.
+
 ## 2026-12-03: Workflow fan-outs share Grok's prompt cache, and a silent reply is given up
 
 - **When a workflow starts several matching helpers at once** (same type, model, effort, instructions and tools), Coder starts the first one and holds the others until its reply begins, then lets them all go together, so they reuse the cached start of the prompt instead of each paying for it. The hold is at most 5 seconds; `CODER_WORKFLOW_PREFIX_STAGGER_MS` changes that, and 0 turns it off.
