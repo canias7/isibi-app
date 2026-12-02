@@ -286,7 +286,7 @@ test("CD391 the working folders' own instructions (Claude Code's CLAUDE_CODE_ADD
   // The machine reads them only with the variable on.
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(server, /if \(addDirs\.length && varOn\(rawVars\.CODER_ADDITIONAL_DIRECTORIES_CODER_MD\)\) \{\n\s+const shared = [^\n]+\n\s+const more = await extraInstructions\(addDirs\.filter\(shared\), notes\);/);
-  assert.match(server, /const context = contextFor\(notes, typeof body\.memory === "string" \? body\.memory : "", later\);/);
+  assert.match(server, /const context = contextFor\(notes, LOCAL \? \(memOn && memStart && typeof memStart\.index === "string" \? memStart\.index : ""\) : typeof body\.memory === "string" \? body\.memory : "", later\);/);
 });
 
 test("CD392 the repository's own .claude/settings.json and .claude/settings.local.json (Claude Code's project settings and workspace trust): deny and ask rules always; allow rules and working folders only once the owner trusts the repository, with Claude Code's warning until then; its env for the commands, minus what a repository shouldn't set; its read and write blocks; never through a link, never from GitHub", async () => {
