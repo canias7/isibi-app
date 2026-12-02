@@ -90,7 +90,8 @@ import { seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
 export const ownDirsOf = (deps) => [...new Set([...(Array.isArray(deps && deps.ownDirs) ? deps.ownDirs : []), AGENT_OUTPUT_DIR])];
 import { connectAgentServers } from "./coder-agentmcp.mjs";
-import { workflowRuleFor, ultracodeAsked, ULTRACODE_NOTE, ULTRACODE_ON_NOTE, workflowSlash, workflowSlashNote } from "./coder-agents.mjs";
+import { isReloadSkills, reloadSkillsReport } from "./coder-workflow-skills.mjs";
+import { workflowRuleFor, ultracodeAsked, ULTRACODE_NOTE, ULTRACODE_ON_NOTE, workflowSlash, workflowSlashNote, workflowFindScript, personalWorkflowNames } from "./coder-agents.mjs";
 import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor } from "./coder-agents.mjs";
 /** A contact entry from the owner's Vault in one line (as gloopy-agent.mjs's contactWords, kept here to import nothing of it). */
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
@@ -1915,13 +1916,13 @@ export function modeChangeNote(from, to, { planExited = PLAN_EXITED, autoExit = 
  * makes the branch and the worktree as root (server.mjs worktreeNow), then the shell copies the .worktreeinclude files and
  * moves in (enterMadeScript). → { r, main } (r: that last script's answer) or { error }.
  */
-export async function makeWorktreeByService(deps, run, name, { base = "" } = {}) {
+export async function makeWorktreeByService(deps, run, name, { base = "", pr = null } = {}) {
   const f = markOf((await run(whereScript(), "Find the repository")).output);
   if (!f || f.kind !== "WHERE") return { error: f && f.kind === "ERR" ? f.rest : "could not find the repository" };
   const w = whereOf(f.rest);
   if (w.inwt) return { error: "Already in a worktree session: from inside a worktree only path works, under .claude/worktrees/" };
   let made;
-  try { made = await deps.worktree({ op: "add", main: w.main, name, ...(base ? { baseRef: base } : {}) }); } catch (e) { made = { ok: false, why: String((e && e.message) || e) }; }
+  try { made = await deps.worktree({ op: "add", main: w.main, name, ...(base ? { baseRef: base } : {}), ...(pr ? { pr } : {}) }); } catch (e) { made = { ok: false, why: String((e && e.message) || e) }; }
   if (!made || !made.ok) return { error: String((made && made.why) || "git could not create the worktree").slice(0, 300) };
   return { r: await run(enterMadeScript({ path: made.path, branch: made.branch, main: w.main, reopened: !!made.reopened }), "Enter worktree"), main: w.main };
 }
@@ -2450,7 +2451,7 @@ export function ruleHoldsSecret(rule) {
 export const DRAFT_EVERY_MS = 40;
 /** A publish auto mode's checker could not judge: said in the chat, then the card (live test 10, 2026-12-01). */
 export const PUBLISH_NO_VERDICT = "Auto mode's checker gave no verdict on this publish, so Coder asks you instead";
-export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", ultracode = false, savedWorkflows = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", worktreeSet = null, browserDefault = false, noRepo = false, earlier = null } = {}) {
+export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", ultracode = false, savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", worktreeSet = null, browserDefault = false, noRepo = false, earlier = null } = {}) {
   // (A chat with no repository, a scheduled task's run: told so, and its GitHub tools are left out below.)
   if (noRepo === true) system = String(system || "") + NO_REPO_NOTE;
   // (A connector's headersHelper, the environment's CODER_MCP_HEADERS_HELPER: its headers go with each connector call, and a
@@ -4421,7 +4422,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // THE SKILLS CODER MAY LOAD (Claude Code lists each skill's name and description; told again only when the list changed).
       // (And the page's / menu: the skills the owner may run, Claude Code's "/skill-name".)
       // (And the workflows the owner may run as /<name>, for the page's / menu: the built-in ones and the repository's saved ones.)
-      if (!subagent && !workflowsOff && !github && Array.isArray(savedWorkflows) && savedWorkflows.length) emit({ type: "workflows", list: ["deep-research", ...(Array.isArray(savedWorkflows) ? savedWorkflows : [])].filter((x, i, a) => a.indexOf(x) === i).slice(0, 100) });
+      if (!subagent && !workflowsOff && !github && Array.isArray(savedWorkflows) && (savedWorkflows.length || personalWorkflowNames(personalWorkflows).length)) emit({ type: "workflows", list: ["deep-research", ...(Array.isArray(savedWorkflows) ? savedWorkflows : []), ...personalWorkflowNames(personalWorkflows)].filter((x, i, a) => a.indexOf(x) === i).slice(0, 100) });
       if (!subagent && skillList.some((x) => x.user)) emit({ type: "skills", list: skillList.filter((x) => x.user).map((x) => ({ name: x.name, description: scrub(x.description).slice(0, 200), ...(x.argHint ? { hint: scrub(x.argHint).slice(0, 100) } : {}) })) });
       { const ls = skillList.length && !toolDenied("skill") ? skillsListing(skillList, { budget: listBudget() }) : ""; const told = [...convo].reverse().find((m) => m && typeof m.skillsList === "string"); if (ls && (!told || told.skillsList !== ls)) convo.push({ role: "user", appNote: true, skillsList: ls, content: "(Note from Coder's app, not the owner:\n" + ls + ")" }); }
       convo.push({ role: "user", content: text.trim() + picNote, ...(fitted.send.length ? { images: fitted.send.map((x) => "data:" + x.type + ";base64," + x.data) } : {}) });
@@ -4435,13 +4436,22 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // ultracode in your prompt"), and ultracode on in the chat (/effort ultracode: "Claude plans a workflow for each
       // substantive task"). Only the owner's own typed message, never a subagent's, GitHub's news or a scheduled run's.
       if (!subagent && !workflowsOff && opening !== "note" && !github && !toolDenied("workflow")) {
-        const wsl = workflowSlash(text, Array.isArray(savedWorkflows) ? savedWorkflows : []);
+        const wsl = workflowSlash(text, [...(Array.isArray(savedWorkflows) ? savedWorkflows : []), ...personalWorkflowNames(personalWorkflows)]);
         if (wsl) convo.push({ role: "user", appNote: true, content: workflowSlashNote(wsl) });
         else if (ultracode === true) convo.push({ role: "user", appNote: true, content: ULTRACODE_ON_NOTE });
         else if (ultracodeAsked(text)) convo.push({ role: "user", appNote: true, content: ULTRACODE_NOTE });
       }
       // THE OWNER'S /skill-name (Claude Code: "invoke it directly with /skill-name"): the skill's whole text goes to Coder with
       // the message, as Claude Code loads it, unless a rule denies that skill.
+      // /reload-skills (2026-12-02; coder-workflow-skills.mjs): the skill and command folders read again now, and the count said;
+      // saved workflows are read from their files at each run, so an edited one runs as edited.
+      if (!subagent && opening !== "note" && !github && isReloadSkills(text) && typeof deps.reloadSkills === "function") {
+        let rep;
+        try { const again = await deps.reloadSkills(); if (Array.isArray(again)) { rep = reloadSkillsReport(skillList, again); skillList = again.filter((x) => x && typeof x.name === "string" && typeof x.body === "string").slice(0, 100 + again.filter((x) => x && x.mcp).length); } } catch { rep = null; }
+        const said = rep ? rep.text + " Saved workflows are read again from their files each time they run." : "The skills could not be read again; the earlier list stays.";
+        emit({ type: "note", text: said });
+        convo.push({ role: "user", appNote: true, content: "(Note from Coder's app: the owner ran /reload-skills. " + said + " Tell the owner this in one line; do nothing else.)" });
+      }
       const sl = skillList.length ? slashSkill(text, skillList) : null;
       // (Stacked, Claude Code's "/write-tests /fix-issue 123": the first skill and up to five more, each with the trailing text
       // as its arguments, in the order typed. 2026-11-29.)
@@ -5007,6 +5017,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       },
       step: typeof deps.workflowStep === "function" ? deps.workflowStep : async (a) => { const r = await appTool(deps, "workflow_step", a, { timeoutS: WORKFLOW_PASS_S }); try { return JSON.parse(r.output); } catch { return { status: "error", error: r.output.trim().slice(0, 400) || "the script's pass failed" }; } },
       writeText: async (p, text) => { const b64 = Buffer.from(String(text), "utf8").toString("base64"); const q = "'" + String(p).replace(/'/g, "'\\''") + "'"; const r = await shRun("mkdir -p -- \"$(dirname -- " + q + ")\" && printf %s '" + b64 + "' | base64 -d > " + q, 20); if (!r || r.code !== 0) throw new Error("could not write " + p); },
+      // (The nearest saved workflow of a name, the owner's personal workflows, and a saved run kept with the chat's history:
+      // coder-agents.mjs, 2026-12-02.)
+      findWorkflow: async (nm) => { try { const r = await deps.exec({ command: workflowFindScript(nm), timeoutS: 15, tool: true }); const f = r && r.code === 0 ? String(r.output || "").trim().split("\n")[0] : ""; return f.startsWith("/") ? f : ""; } catch { return ""; } },
+      personalWorkflows: personalWorkflows && typeof personalWorkflows === "object" ? personalWorkflows : {}, wfRuns: Array.isArray(wfRuns) ? wfRuns : [],
+      keepRun: (st) => { if (!github) emit(st); },
       readText: async (p) => { try { const r = await deps.exec({ command: "cat -- '" + String(p).replace(/'/g, "'\\''") + "'", timeoutS: 15, tool: true }); return r && r.code === 0 ? { text: String(r.output || "") } : { error: "could not read " + p }; } catch { return { error: "could not read " + p }; } },
     };
   };
@@ -8738,10 +8753,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           }
           if (!v.args.path && typeof deps.worktree === "function") {
             // (Coder's machines: the git folder is root's, so Coder's service makes the branch and the worktree: worktreeNow.)
-            const w = await makeWorktreeByService(deps, run, name);
+            const w = await makeWorktreeByService(deps, run, name, { pr: v.args.pr || null });
             if (w.error) { no("error: " + w.error); continue; }
             r = w.r;
-          } else r = await run(v.args.path ? enterPathScript(v.args.path) : enterNewScript(name, { fresh: freshBase(worktreeSet), cfg: worktreeSet, defaultBranch: base }), "Enter worktree");
+          } else r = await run(v.args.path ? enterPathScript(v.args.path) : enterNewScript(name, { fresh: freshBase(worktreeSet), cfg: worktreeSet, defaultBranch: base, pr: v.args.pr || null }), "Enter worktree");
           m = markOf(r && r.output);
           if (m && m.kind === "ASK") {
             // (Claude Code asks before entering a path outside .claude/worktrees/: it moves where the work happens. "An

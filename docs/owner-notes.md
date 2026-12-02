@@ -4,6 +4,22 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Worktrees and workflows: 13 more gaps closed
+
+- **Worktree from a pull request:** ask Coder to work in a worktree named `#1234` (or paste a pull request link) and it fetches that pull request and makes the worktree and branch `pr-1234` from it.
+- **/batch <change>:** Coder studies the code, splits a big change into 5 to 30 separate pieces, shows you the plan, and once you say yes starts one background helper per piece, each in its own worktree; each runs the tests and opens a pull request (or says what happened).
+- **Worktrees see your untracked skills:** a worktree with no `.claude/skills`, `.claude/commands` or `.claude/agents` of its own uses the main checkout's.
+- **Helpers in a worktree** don't pick up the worktree's own CODER.md (checked; it already worked that way, now tested).
+- **Old helper worktrees** are no longer cleaned away when a submodule inside them has unsaved or unpushed work.
+- **"Don't ask again" in a worktree** is saved for the whole repository (checked; it already was).
+- **Personal workflows:** "Save as personal command" (next to "Save as command") keeps a workflow on your account; it runs as /name in every repository. A project workflow with the same name wins.
+- **Big repositories with several `.claude/workflows` folders:** the one nearest the folder Coder works in wins.
+- **A workflow's answer format that contradicts itself** is refused before the helper starts (checked; already there).
+- **Saving a workflow through a symlink** is refused (checked; already there).
+- **Plugins** can point their workflows to another folder with a `workflows` entry in their plugin file.
+- **Workflow results are kept with the chat**, so "relaunch the workflow" still reuses finished helpers' answers after Coder's machine was replaced.
+- **workflow-authoring** (Coder's guide to writing workflow scripts) and **/reload-skills** (reads the skill folders again and says how many were added or removed).
+
 ## 2026-12-01: Memory: rules by a form, and the repository's CLAUDE.md and rules files edited from /memory
 
 Rules (your personal ones and the repository's .claude/rules files) now open as a form: Name, "Applies to" (Every chat, or Only these files with a box for file patterns like src/**/*.ts) and the rule itself. Opening one fills the form in; "Edit as raw text" is still there. The repository's CLAUDE.md, .claude/CLAUDE.md and rules files can now be edited and deleted from /memory, not only created: the chat's machine changes the file (only those files, never through a link) and it is saved to the chat's branch ("Saved to the chat's branch" / "Deleted on the chat's branch"). Coder reads them from that same copy at the start of your next message. With no chat machine to answer, they are listed read-only with "Open a chat on this repository to edit these."
