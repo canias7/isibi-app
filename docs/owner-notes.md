@@ -4,6 +4,17 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: no more cloud machines; cloud chats and Gloopy paused
+
+You asked to stop paying for cloud machines ("just dont use cloudfare for the vm … live the worker there"). Coder's Worker stays; its container is gone.
+
+- **Cloud chats are paused.** Starting or continuing one says: "Cloud chats are paused. Use Local mode in the desktop app to keep working." Old cloud chats can still be opened and read, archived or renamed.
+- **Gloopy is paused too** (it ran on a cloud computer); its tab says so.
+- **Still working:** sign-in, local chats in the desktop app (and their Recents), the model route they use, settings pages, and code review on GitHub.
+- **The container is removed** from the Worker's settings, with Cloudflare's documented way to retire its class (a "deleted_classes" migration). The deploy no longer builds or sends a machine image. The agent's code in `coder/container` stays, because Local mode uses it.
+- **New button: "delete cloud chats"** (`.github/workflows/delete-cloud-chats.yml`). "list" (the default) shows how many cloud chats and files would go, with examples, and deletes nothing. "delete" deletes them, only when you type DELETE: every cloud chat's files, their share links and job records, and the leftover Fly.io records. It never touches local chats, or your instructions, rules, memory, workflows, environments, connectors or GitHub link. Not pressed yet.
+- Tests added for the paused messages and the delete list; the older tests that checked the every-minute cloud jobs and the container now check that they are paused. Not yet tried in the browser or deployed.
+
 ## 2026-12-03: Fly.io removed; Coder runs on Cloudflare only
 
 Coder's chats now always run on Cloudflare's containers. Everything for Fly.io is gone from the code, the deploy and the docs.

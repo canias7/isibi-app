@@ -75,7 +75,8 @@ test("CD134 the image: Ubuntu 24.04 like Claude Code's machine; the small one by
   assert.match(D, /^FROM core AS full$/m);
   assert.match(D, /^FROM \$\{CODER_IMAGE\} AS app$/m);
   assert.equal(D.match(/^FROM /gm).length, 7, "core, ruby-build, three Rubies, full, app");
-  assert.match(read("wrangler.jsonc"), /"image": "\.\/container\/Dockerfile"/, "Cloudflare's build passes no image name: it gets the small one");
+  // (No cloud machines since 2026-12-03: the Worker builds no image; the desktop app's Local mode uses this code.)
+  assert.doesNotMatch(read("wrangler.jsonc"), /"image":/, "the Worker has no container image");
   assert.match(D, /^ENV CODER_IMAGE=full$/m, "the full image says so, so Coder is told its tools");
   // Every tool on Claude Code's list (its docs' "Installed tools", and its machine itself).
   const full = D.slice(D.indexOf("FROM core AS full"));

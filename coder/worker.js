@@ -1,7 +1,6 @@
-// CODER'S WORKER: gofarther.dev (the page and /api/coder/*), its own
-// container and its own storage.
+// CODER'S WORKER: gofarther.dev (the page and /api/coder/*) and its own storage. No cloud machines since 2026-12-03
+// (owner: "just dont use cloudfare for the vm … live the worker there"): chats run in the desktop app's Local mode.
 import { DOWNLOADS } from "./src/coder-downloads.mjs";
-import { Container, getContainer } from "@cloudflare/containers";
 import { handleCoder } from "./src/coder-routes.mjs";
 import { authUser } from "./src/coder-auth.mjs";
 import { corsHeaders, PAGE_RUNTIME_PATH } from "./src/coder-cors.mjs";
@@ -13,62 +12,25 @@ import { handleLive, LIVE_PATH, handleLivePic, LIVE_PIC_PATH } from "./src/coder
 import { handleGit, GIT_PATH } from "./src/coder-git.mjs";
 import { handleModel, MODEL_PATH } from "./src/coder-model-gate.mjs";
 import { handleLocalModel, handleDesktopRegister, DESKTOP_PATH, DESKTOP_HEADER } from "./src/coder-local.mjs";
-import { coderAllowed } from "./src/coder-routes.mjs";
+import { coderAllowed, CLOUD_PAUSED } from "./src/coder-routes.mjs";
 import { handleMcp, MCP_PATH } from "./src/coder-mcp.mjs";
 import { handleEnvApi, ENV_PATH } from "./src/coder-envapi.mjs";
-import { runPageWakes } from "./src/coder-page-wakes.mjs";
-import { runMentionJobs, installationToken, pollAutofix } from "./src/coder-mentions.mjs";
+import { installationToken } from "./src/coder-mentions.mjs";
 import { runReviewJobs } from "./src/coder-review.mjs";
-import { runWatchedJobs, runBackgroundJobs, holdDecision, BUSY_PROBE_MS, handleWake, WAKE_PATH } from "./src/coder-watch.mjs";
+import { handleWake, WAKE_PATH } from "./src/coder-watch.mjs";
 import { controlKeySync } from "./src/coder-control.mjs";
-import { runGloopySchedules } from "./src/gloopy-schedules.mjs";
-import { runCoderCrons } from "./src/coder-schedules.mjs";
 
-/**
- * CODER'S CONTAINER: a developer machine (Node, Python, git, build tools), one
- * per project. It gets the AI key it calls Grok with and nothing else; the
- * commands it runs never see even that (`container/coder-checks.mjs`).
- */
-/** The key that locks Coder's machine's control panel (src/coder-control.mjs). */
+/** The key that locked Coder's cloud machine's control panel (src/coder-control.mjs); kept for the code that still imports it. */
 export { controlKeySync };
 
-export class CoderContainer extends Container {
-  defaultPort = 8080;
-  sleepAfter = "10m";
-  constructor(ctx, env, options) {
-    super(ctx, env, options);
-    this.controlKey = env.CODER_TOKEN_KEY ? controlKeySync(env.CODER_TOKEN_KEY) : "";
-    // No Grok key here (2026-11-07): the machine's AI calls go through the Worker (MODEL_PATH).
-    this.envVars = { ...(env.CODER_MODEL ? { CODER_MODEL: env.CODER_MODEL } : {}), ...(this.controlKey ? { CODER_CONTROL_KEY: this.controlKey } : {}) };
-  }
-  // NEVER ASLEEP WITH WORK ON IT (2026-11-06, the old builder's way; like Claude
-  // Code's cloud sessions): after 10 quiet minutes the library would stop the
-  // machine; first it is asked whether a job is working or waiting to be saved
-  // (its /busy), and then it stays awake. Silent, idle, or busy past its time:
-  // it sleeps as before (coder-watch.mjs, holdDecision).
-  async onActivityExpired() {
-    if (!this.container.running) return;
-    let state = null;
-    try {
-      const ask = this.containerFetch(new Request("http://coder/busy", { headers: this.controlKey ? { "x-coder-key": this.controlKey } : {} }), this.defaultPort);
-      const r = await Promise.race([ask, new Promise((ok) => setTimeout(() => ok(null), BUSY_PROBE_MS))]);
-      state = r && r.ok ? await r.json() : null;
-    } catch { state = null; }
-    const d = holdDecision(state);
-    console.log("coder machine: " + (d.hold ? "kept awake" : "may sleep") + " (" + d.why + ")");
-    if (d.hold) return;
-    await this.stop();
-  }
-}
-
 /**
- * CODER'S MACHINES, ONE PER CHAT: Cloudflare's containers (2026-12-03: Cloudflare
- * only). Every call to a machine carries the control key (the audit, 2026-11-05).
+ * NO CLOUD MACHINES (owner, 2026-12-03): the CoderContainer class and its container are gone (wrangler.jsonc, migration
+ * "v2" deletes the class). Anything that would still reach for a machine gets the paused answer, and every route that
+ * would start or continue a cloud chat or Gloopy says so first (src/coder-routes.mjs, CLOUD_PAUSED).
  */
-export function machinesFor(env, ctx = null) {
-  const key = env.CODER_TOKEN_KEY ? controlKeySync(env.CODER_TOKEN_KEY) : "";
-  const sign = (req) => { const r = new Request(req); if (key) r.headers.set("x-coder-key", key); return r; };
-  return { kind: "cloudflare", sign, container: (name) => { const box = getContainer(env.CODER_CONTAINER, name); return { fetch: (req) => box.fetch(sign(req)) }; }, drop: async () => {} };
+export function machinesFor() {
+  const paused = () => Response.json({ error: CLOUD_PAUSED, paused: true }, { status: 503 });
+  return { kind: "none", paused: true, sign: (req) => req, container: () => ({ fetch: async () => paused() }), drop: async () => {} };
 }
 
 export default {
@@ -78,24 +40,10 @@ export default {
   // Claude Code (coder-watch.mjs).
   async scheduled(event, env, ctx) {
     if (env.CODER_ON !== "on") return;
-    const m = machinesFor(env, ctx);
-    const coder = (req, who) => handleCoder(req, env, ctx, { authUser: async () => who, container: m.container, dropMachine: m.drop });
+    // (CLOUD CHATS PAUSED, 2026-12-03: the @coder jobs, watched and background jobs, Gloopy's schedules, page wakes, scheduled
+    // prompts and auto-fix all ran on a cloud machine, so they no longer run here. Code review needs no machine.)
     const work = [];
     const job = (p) => { work.push(p); ctx.waitUntil(p); };
-    job(runMentionJobs(env, { coder }).catch((e) => console.log("coder jobs: " + String((e && e.message) || e).slice(0, 200))));
-    job(runWatchedJobs(env, { coder }).catch((e) => console.log("coder watch: " + String((e && e.message) || e).slice(0, 200))));
-    // BACKGROUND COMMANDS AFTER THE ANSWER (tool 4, like Claude Code's): Coder is told when one ends, in a turn of its own.
-    job(runBackgroundJobs(env, { coder }).catch((e) => console.log("coder background: " + String((e && e.message) || e).slice(0, 200))));
-    // GLOOPY'S SCHEDULES (2026-11-09): the runs that are due start now, each as a message for that person's Gloopy.
-    job(runGloopySchedules(env, { coder }).catch((e) => console.log("gloopy schedules: " + String((e && e.message) || e).slice(0, 200))));
-    // A WATCHED PAGE'S NOTICES (pages round 2, 2026-11-30): one short turn in each idle watching chat (src/coder-page-wakes.mjs).
-    job(runPageWakes(env, { coder }).catch((e) => console.log("coder page wakes: " + String((e && e.message) || e).slice(0, 200))));
-    // CODER'S SCHEDULED PROMPTS (2026-11-23; Claude Code's CronCreate, ScheduleWakeup, RemoteTrigger): the runs due now, within
-    // the caps (src/coder-schedules.mjs).
-    job(runCoderCrons(env, { coder }).catch((e) => console.log("coder crons: " + String((e && e.message) || e).slice(0, 200))));
-    // AUTO-FIX (2026-11-24): each watched pull request's new review comments, reviews and failed checks, as Claude Code's
-    // auto-fix watches its pull request (the webhook may never bring review news; see pollAutofix).
-    job(pollAutofix(env, { coder }).catch((e) => console.log("coder autofix watch: " + String((e && e.message) || e).slice(0, 200))));
     // CODE REVIEW (owner item 11, like Claude Code's): the reviews GitHub's news asked for, as Coder's app.
     job(runReviewJobs(env, { token: (i) => installationToken(env, i) }).catch((e) => console.log("coder review: " + String((e && e.message) || e).slice(0, 200))));
     // ALL OF IT AWAITED (live test, 2026-11-07): Cloudflare waits for what this returns, up to 15
@@ -116,7 +64,7 @@ export default {
     } else if (url.pathname === WAKE_PATH && env.CODER_ON === "on") {
       // A CHAT WOKEN AT ONCE (Bash docs pass 8): its machine says a background command ended or a monitor printed.
       const m = machinesFor(env, ctx);
-      const coder = (req, who) => handleCoder(req, env, ctx, { authUser: async () => who, container: m.container, dropMachine: m.drop });
+      const coder = (req, who) => handleCoder(req, env, ctx, { authUser: async () => who, container: m.container, dropMachine: m.drop, cloudPaused: true });
       res = await handleWake(request, env, { coder });
     } else if (url.pathname === MCP_PATH) {
       // YOUR CONNECTORS' SIGN-INS STAY HERE (2026-11-10): the machine's connector tool calls, with its job's pass.
@@ -146,7 +94,7 @@ export default {
       res = await handleLivePic(request, env);
     } else if (url.pathname.startsWith("/api/coder/")) {
       const m = machinesFor(env, ctx);
-      res = await handleCoder(request, env, ctx, { authUser: (r) => authUser(r, env), container: m.container, dropMachine: m.drop });
+      res = await handleCoder(request, env, ctx, { authUser: (r) => authUser(r, env), container: m.container, dropMachine: m.drop, cloudPaused: true });
       // A WEBSOCKET'S ANSWER (the desktop app's link, 2026-11-11) goes back as it is: a copy would lose its socket.
       if (res && res.status === 101) return res;
     } else if (DOWNLOADS[url.pathname]) {

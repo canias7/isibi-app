@@ -16,12 +16,14 @@ name: deploy coder
 # deploy and nobody has to make one by hand. It is masked and never printed.
 # A new client secret means a new key: everyone connects GitHub again.
 #
-# CODER'S MACHINES (2026-12-03: Cloudflare only): each chat's machine is
-# one of Cloudflare's containers, built by wrangler from coder/container.
+# NO CLOUD MACHINES (owner, 2026-12-03: "just dont use cloudfare for the vm"):
+# wrangler.jsonc has no container any more, so a deploy builds and pushes no
+# image; it deploys the Worker alone. Chats run in the desktop app's Local mode.
+# (coder/container is still tested here: the desktop app's runner uses it.)
 #
 # THE TEST COPY (owner, 2026-11-10: "test what we have live without touching the
 # other branches or merging"): "test" deploys the branch picked to its own
-# Worker at test.gofarther.dev ("test") or jessica.gofarther.dev ("jessica"), each with its own storage, its own machines
+# Worker at test.gofarther.dev ("test") or jessica.gofarther.dev ("jessica"), each with its own storage
 # and its own queue (coder/test-copy.mjs makes its settings from wrangler.jsonc). Two copies since the
 # Gloopy and connectors work were merged (2026-11-13); each choice deploys only to its own copy.
 # It never touches gofarther.dev, its Worker, its keys or its data, and it never

@@ -1,5 +1,5 @@
 {
-  // CODER'S WORKER: gofarther.dev, its own container and its own storage.
+  // CODER'S WORKER: gofarther.dev and its own storage (no cloud machines since 2026-12-03).
   // Deployed by the "deploy coder" button (.github/workflows/deploy-coder.yml).
   "name": "gofarther-coder",
   "main": "worker.js",
@@ -41,21 +41,14 @@
   "r2_buckets": [
     { "binding": "CODER_BUCKET", "bucket_name": "gofarther-coder" }
   ],
-  "containers": [
-    {
-      "class_name": "CoderContainer",
-      "image": "./container/Dockerfile",
-      "max_instances": 100,
-      "instance_type": "standard-1"
-    }
-  ],
-  "durable_objects": {
-    "bindings": [
-      { "class_name": "CoderContainer", "name": "CODER_CONTAINER" }
-    ]
-  },
+  // NO CLOUD MACHINES (owner, 2026-12-03: "just dont use cloudfare for the vm … live the worker there"): the container
+  // and its Durable Object class are gone. Cloudflare's documented way to remove a Durable Object class (Durable Objects,
+  // "class migrations (legacy)", Delete migration): take out its binding and its code, then add a migration with a new tag
+  // that lists it in "deleted_classes". This Worker already uses the "migrations" list, so it stays on it (a Worker may not
+  // mix "migrations" with Durable Object "exports"). The deleted class held only each machine's own state, no chats.
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["CoderContainer"] }
+    { "tag": "v1", "new_sqlite_classes": ["CoderContainer"] },
+    { "tag": "v2", "deleted_classes": ["CoderContainer"] }
   ],
   // VOICE DICTATION (2026-12-01; src/coder-voice.mjs): Workers AI, for Whisper. No dashboard step: the binding is made on deploy.
   "ai": { "binding": "AI" },

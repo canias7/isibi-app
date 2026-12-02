@@ -1328,7 +1328,9 @@ test("GL34 (2026-11-09) wiring: the every-minute run starts Gloopy's schedules; 
   const { readFileSync } = await import("node:fs");
   const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8"), ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), docker = readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8");
   // (Coder's background-commands run comes between them since the merge with main, 2026-11-13.)
-  assert.match(worker, /job\(runWatchedJobs\(env, \{ coder \}\)[^\n]*\n(?:\s+\/\/[^\n]*\n\s+job\(runBackgroundJobs[^\n]*\n)?\s+\/\/ GLOOPY'S SCHEDULES[^\n]*\n\s+job\(runGloopySchedules\(env, \{ coder \}\)\.catch/);
+  // CLOUD CHATS PAUSED (2026-12-03): this every-minute job ran on a cloud machine, so the Worker no longer starts it.
+  assert.doesNotMatch(worker, /job\(runGloopySchedules\(/);
+  assert.match(worker, /CLOUD CHATS PAUSED, 2026-12-03: [^\n]*Gloopy's schedules/);
   assert.match(docker, / gloopy-check\.mjs gloopy-schedule\.mjs /);
   assert.match(ui, /: e\.detail \? '<p class="cd-secret-p">' \+ esc\(e\.detail\) \+ '<\/p>' : ''\)/);
   assert.match(ui, /const ruleOffered = !\(e\.kind === 'schedule' \|\| e\.kind === 'webhook' \|\| \(e\.kind === 'connector' && e\.every === true\)\);/);
@@ -5756,7 +5758,7 @@ test("GL114 (2026-11-11) Gloopy's browser through the owner's own computer, in t
   assert.equal(st, 200);
   // The Worker answers the link's 101 as it is (a copy would lose its socket).
   const worker = await readFile(new URL("../worker.js", import.meta.url), "utf8");
-  assert.match(worker, /dropMachine: m\.drop \}\);\n\s+\/\/ A WEBSOCKET'S ANSWER[^\n]*\n\s+if \(res && res\.status === 101\) return res;/);
+  assert.match(worker, /dropMachine: m\.drop, cloudPaused: true \}\);\n\s+\/\/ A WEBSOCKET'S ANSWER[^\n]*\n\s+if \(res && res\.status === 101\) return res;/);
 });
 
 test("GL115 (2026-11-11) Gloopy's browser through the owner's own computer, on the page: the switch is in Settings → Browser in the Go Farther app (elsewhere, what it does and how to turn it off); turning it on gives the app its link's ticket, off stops the link; a fresh ticket at load and every 50 minutes; sending a message or taking over nudges the link; how the link is doing, in words; the live view says when the browser goes through your computer", async () => {

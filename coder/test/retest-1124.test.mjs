@@ -115,7 +115,8 @@ test("RT3 a failed check is heard the same way; at most 3 tries in a row; turned
   await w.poll();
   assert.equal(w.bucket.m.has(M.watchKey("u1", "shop-ab12")), false);
   // Wired: the every-minute run looks, and turning auto-fix on or off (button, /autofix-pr, or asked in the chat) records it.
-  assert.match(readFileSync(HERE("worker.js"), "utf8"), /job\(pollAutofix\(env, \{ coder \}\)/);
+  // CLOUD CHATS PAUSED (2026-12-03): this every-minute job ran on a cloud machine, so the Worker no longer starts it.
+  assert.doesNotMatch(readFileSync(HERE("worker.js"), "utf8"), /job\(pollAutofix\(/);
   const routes = readFileSync(HERE("src/coder-routes.mjs"), "utf8");
   assert.match(routes, /const next = \{ \.\.\.meta, autofix: body\.on !== false, autofixTries: 0 \};\s*await saveMeta\(bucket, uid, next\);[\s\S]{0,200}await watchAutofix\(bucket, uid, next\)/);
   assert.match(routes, /if \(Object\.prototype\.hasOwnProperty\.call\(afMeta, "autofix"\)\) await watchAutofix\(bucket, uid, ended\)/);

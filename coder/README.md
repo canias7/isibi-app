@@ -6,7 +6,7 @@ code in **each user's own GitHub**.
 | Path | What it is |
 |---|---|
 | `worker.js` | The Cloudflare Worker (`gofarther-coder`): the page and `/api/coder/*` |
-| `wrangler.jsonc` | Its config: addresses, container, bucket, settings |
+| `wrangler.jsonc` | Its config: addresses, bucket, settings (no container since 2026-12-03; migration `v2` deletes the old `CoderContainer` class) |
 | `public/` | The page: sign-in (`auth.js`, `app.js`), the tabs (Coder, Gloopy agent), Coder's chat (`coder.js`, `coder.css`) |
 | `src/coder-routes.mjs` | `/api/coder/...`: GitHub, projects, message, follow, stop |
 | `src/coder-git.mjs` | Coder's git address: the machine's git goes through it with its chat's pass, and the Worker adds the GitHub login (the login never enters the machine) |
@@ -24,6 +24,7 @@ code in **each user's own GitHub**.
 | `src/coder-cors.mjs` | Only gofarther.dev may call it from another address |
 | `container/` | The machine's image (Ubuntu 24.04 with Claude Code's tools; its helpers in `container/tools/`): the agent loop, the AI call (Grok 4.7 with an effort level), the safety checks, and the service that clones, runs commands, commits and pushes |
 | `container/gloopy-*.mjs` | Gloopy on its machine: its instructions and tools (`gloopy-agent.mjs`), its own browser (`gloopy-browser.mjs`, Playwright's Chromium), the check before a step that could change something (`gloopy-check.mjs`), what it may do on its own (`gloopy-permissions.mjs`), its browser through the owner's computer (`gloopy-route.mjs`) and its schedules' times (`gloopy-schedule.mjs`) |
+| `delete-cloud-chats.mjs` | The "delete cloud chats" button's work (`.github/workflows/delete-cloud-chats.yml`): lists, or deletes on DELETE, the cloud chats' records and the Fly-only records in the bucket |
 | `test/` | `npm test` from this folder |
 
 ## How it works
@@ -823,7 +824,18 @@ Coder is told the job was cut off and its unsaved changes are gone, and the
 page loads the saved chat. Only the real service sends (`createApp`'s
 `liveFetch`, given by its entry point); a machine made in a test never does.
 
-**Coder's machines: Cloudflare's containers only** (2026-12-03: the owner had
+**No cloud machines: cloud chats are paused** (2026-12-03, the owner: "just dont
+use cloudfare for the vm … live the worker there"). The Worker has no container
+any more, and starting or continuing a cloud chat, or opening Gloopy, answers
+"Cloud chats are paused. Use Local mode in the desktop app" (`CLOUD_PAUSED` in
+`src/coder-routes.mjs`; the Worker passes `cloudPaused`). Sign-in, the model
+route, local chats and their Recents, and the settings pages work as before;
+the every-minute run does only code review. `container/` stays: the desktop
+app's local runner uses it. `.github/workflows/delete-cloud-chats.yml` lists, or
+deletes on DELETE, the cloud chats' stored records. What follows describes the
+cloud machines as they were.
+
+**Coder's machines (until 2026-12-03): Cloudflare's containers only** (2026-12-03: the owner had
 Fly.io removed from Coder completely). Each chat's machine is one of
 Cloudflare's containers (`CoderContainer` in `worker.js`), built by wrangler
 from `container/Dockerfile` (the `core` image) at each deploy. It sleeps after

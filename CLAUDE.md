@@ -19,7 +19,7 @@ repository on 2026-11-05. The full old tree is in git history (the commit before
 | `coder/worker.js` | Coder's Cloudflare Worker (`gofarther-coder`): the page and `/api/coder/*` |
 | `coder/public/` | The page: sign-in (`auth.js`, `app.js`), then two tabs, Coder's chat and Gloopy's, drawn by the same code (`coder.js`, `coder.css`) |
 | `coder/src/` | Routes, GitHub (App sign-in, encrypted tokens, pull requests), Supabase sign-in, connectors (MCP), Gloopy's Worker side (`gloopy-*.mjs`), the page's headers |
-| `coder/container/` | Coder's own machine (one of Cloudflare's containers per chat; Fly.io was removed on 2026-12-03): the agent loop (Grok, with its tools; it finishes by answering in words), safety checks, git, the sealed room and the admin sandbox; Gloopy runs on the same loop with its own instructions, tools, browser and checks (`gloopy-*.mjs`) |
+| `coder/container/` | The agent's code, run by the desktop app's Local mode (no cloud machines since 2026-12-03: cloud chats and Gloopy are paused, the Worker has no container): the agent loop (Grok, with its tools; it finishes by answering in words), safety checks, git, the sealed room and the admin sandbox; Gloopy runs on the same loop with its own instructions, tools, browser and checks (`gloopy-*.mjs`) |
 | `coder/test/` | `npm test` from `coder/` |
 | `coder/desktop/` | The desktop app for Mac and Windows (Electron): gofarther.dev in its own window; `npm test` from `coder/desktop/` |
 | `coder/mobile/` | The phone app for iPhone and Android (Capacitor): gofarther.dev in its own app; `npm test` from `coder/mobile/` |
@@ -28,6 +28,7 @@ repository on 2026-11-05. The full old tree is in git history (the commit before
 | `.github/workflows/deploy-coder.yml` | The deploy button (Claude may press it when the owner says deploy): "live" (gofarther.dev, from `main` only), "test" (the copy at test.gofarther.dev) or "jessica" (the copy at jessica.gofarther.dev) |
 | `.github/workflows/delete-fly.yml` | Destroys Coder's old Fly.io apps (Coder runs on Cloudflare's containers only since 2026-12-03); runs only when the box says DELETE |
 | `.github/workflows/list-old-stuff.yml` | Lists what is left of the old app (read-only) |
+| `.github/workflows/delete-cloud-chats.yml` | Lists (default) or, when the box says DELETE, deletes the cloud chats' records and Fly-only records in the bucket `gofarther-coder` (`coder/delete-cloud-chats.mjs`); never local chats or account settings |
 | `.github/workflows/delete-old-stuff.yml` | Deletes the old app's named Workers, sites, storage and branches (lists in `.github/old-stuff/`); runs only when the box says DELETE |
 
 How Coder works and how GitHub is set up: `coder/README.md`.

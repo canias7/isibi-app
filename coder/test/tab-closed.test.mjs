@@ -122,93 +122,20 @@ test("CD113 the watch list never keeps a machine awake for nothing: an ended, re
 
 test("CD114 wiring: every minute the Worker runs the watch list beside @coder's jobs; the page says the tab can be closed, and loads the saved chat when it was saved elsewhere", () => {
   const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
-  assert.match(worker, /import \{ runWatchedJobs[ ,][^}]*\} from "\.\/src\/coder-watch\.mjs";/);
-  assert.match(worker, /const coder = \(req, who\) => handleCoder\(req, env, ctx, \{ authUser: async \(\) => who, container: m\.container, dropMachine: m\.drop \}\);\n\s+const work = \[\];\n\s+const job = \(p\) => \{ work\.push\(p\); ctx\.waitUntil\(p\); \};\n\s+job\(runMentionJobs\(env, \{ coder \}\)[^\n]*\n\s+job\(runWatchedJobs\(env, \{ coder \}\)/);
-  // ALL OF IT AWAITED: Cloudflare waits for what scheduled() returns (up to 15 minutes), and a GitHub job's start can take minutes.
-  assert.match(worker, /job\(runReviewJobs\(env[^\n]*\n(\s+\/\/[^\n]*\n)*\s+await Promise\.all\(work\);\n\s+\},/);
-  assert.doesNotMatch(worker, /fly/i, "Cloudflare's containers only (2026-12-03)");
-  assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"crons": \["\* \* \* \* \*"\]/, "every minute");
-  const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  // Marked running and watched BEFORE the machine is asked (it sets up first, and the tab may close meanwhile).
-  assert.match(routes, /saveMeta\(bucket, uid, next\),[\s\S]{0,600}watchJob\(bucket, \{ uid, email: user\.email, id, turn: next\.turn \}\)\.catch\(\(\) => \{\}\),\n\s+\]\);[\s\S]{0,900}let r;\n(?:\s*\/\/[^\n]*\n|\s*next\.timing\.asked = Date\.now\(\);\n|\s*mark\("saved"\);\n|\s*next\.timing\.w = wt;\n){0,5}\s+try \{\n\s+r = await post\("\/turn", \{/);
-  const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /'Gloopy is working… you can close this tab' : 'Queue another message…'/);
-  assert.match(page, /if \(r\.data\.reload\) \{ if \(r\.data\.project\) S\.project = r\.data\.project; S\.running = false; syncEntry\(\); draw\(\); reloadChat\(id\); return false; \}/, "shown as done at once, then the saved chat");
-  assert.match(page, /async function reloadChat\(id, \{ ended = false, tries = 0 \} = \{\}\) \{\n\s+const r = await call\('\/projects\/' \+ encodeURIComponent\(id\)\);/);
-});
-
-test("CD115 never asleep with work on it, the old builder's way (owner: \"we had something like that on the previous builder\"): the machine says whether a job is working or waiting to be saved, and only that keeps it awake, for a limited time", async () => {
-  const { busyState } = await import("../container/server.mjs");
-  const W = await import("../src/coder-watch.mjs");
-  const now = 10_000_000;
-  // What the machine says.
-  const none = new Map();
-  // (bgMaxMs: the longest a background command may run, as the owner set it in Settings, 2026-11-10; 2 hours unless raised.)
-  const zero = { background: 0, untold: 0, backgroundMs: 0, untoldMs: 0, bgMaxMs: 7_200_000 };
-  assert.deepEqual(busyState(new Map(), now, none), { busy: false, working: 0, unsaved: 0, workingMs: 0, unsavedMs: 0, ...zero });
-  const map = new Map([["a-1", { running: true, started: now - 60_000, events: [] }]]);
-  assert.deepEqual(busyState(map, now, none), { busy: true, working: 1, unsaved: 0, workingMs: 60_000, unsavedMs: 0, ...zero });
-  map.set("a-1", { running: false, result: { status: "done" }, started: now - 600_000, ended: now - 90_000, events: [] });
-  assert.deepEqual(busyState(map, now, none), { busy: true, working: 0, unsaved: 1, workingMs: 0, unsavedMs: 90_000, ...zero }, "ended, not saved yet");
-  map.get("a-1").claimed = true;
-  assert.equal(busyState(map, now, none).busy, false, "saved: nothing keeps it awake");
-  map.set("b-2", { running: false, result: null, events: [] });
-  assert.equal(busyState(map, now, none).busy, false, "a job that never started");
-  // A BACKGROUND COMMAND still running after the answer (tool 4, part 2), and one that ended that Coder is not told of yet.
-  const jobs = new Map([[11, { at: now - 600_000, end: null }], [12, { at: now - 900_000, end: { at: now - 30_000 }, told: false }], [13, { at: now - 900_000, end: { at: now - 30_000 }, told: true }]]);
-  assert.deepEqual(busyState(map, now, jobs), { busy: true, working: 0, unsaved: 0, workingMs: 0, unsavedMs: 0, background: 1, untold: 1, backgroundMs: 600_000, untoldMs: 30_000, bgMaxMs: 7_200_000 });
-  assert.deepEqual(W.holdDecision({ background: 1, backgroundMs: 90 * 60_000 }), { hold: true, why: "background" });
-  assert.deepEqual(W.holdDecision({ background: 1, backgroundMs: W.BG_HOLD_MS + 1 }), { hold: false, why: "stuck" }, "past its longest time limit");
-  assert.deepEqual(W.holdDecision({ untold: 1, untoldMs: 60_000 }), { hold: true, why: "untold" });
-  assert.deepEqual(W.holdDecision({ untold: 1, untoldMs: W.TELL_WAIT_MS + 1 }), { hold: false, why: "stuck" });
-  assert.deepEqual(W.holdDecision({ background: 1 }), { hold: false, why: "unreadable" });
-  // What Coder's Worker decides from it.
-  assert.deepEqual(W.holdDecision(null), { hold: false, why: "no-answer" }, "a machine that does not answer sleeps");
-  assert.deepEqual(W.holdDecision({ busy: false, working: 0, unsaved: 0, workingMs: 0, unsavedMs: 0 }), { hold: false, why: "idle" });
-  assert.deepEqual(W.holdDecision({ working: 1, workingMs: 44 * 60_000 }), { hold: true, why: "working" });
-  assert.deepEqual(W.holdDecision({ working: 1, workingMs: W.HOLD_MAX_MS + 1 }), { hold: false, why: "stuck" }, "past 2 hours");
-  assert.deepEqual(W.holdDecision({ working: 0, unsaved: 1, unsavedMs: 60_000 }), { hold: true, why: "unsaved" });
-  assert.deepEqual(W.holdDecision({ unsaved: 1, unsavedMs: W.SAVE_WAIT_MS + 1 }), { hold: false, why: "stuck" }, "nobody saved it in 30 minutes");
-  assert.deepEqual(W.holdDecision({ working: 1, workingMs: W.HOLD_MAX_MS + 1, unsaved: 1, unsavedMs: 1000 }), { hold: true, why: "unsaved" });
-  // Strict, like the old builder's: nothing merely "truthy" keeps a machine (and its bill) going.
-  assert.deepEqual(W.holdDecision({ busy: "true", working: "1", workingMs: 5 }), { hold: false, why: "idle" });
-  assert.deepEqual(W.holdDecision({ working: 1, workingMs: "5" }), { hold: false, why: "unreadable" });
-  assert.deepEqual(W.holdDecision({ working: 1 }), { hold: false, why: "unreadable" });
-  assert.equal(W.HOLD_MAX_MS, 2 * 60 * 60 * 1000);
-  assert.equal(W.SAVE_WAIT_MS, 30 * 60 * 1000);
-});
-
-test("CD116 the machine's /busy is behind its control key like the rest of its panel, and answers while a job works", async () => {
-  const http = await import("node:http");
-  const { createApp } = await import("../container/server.mjs");
-  const srv = http.createServer(createApp({ env: { CODER_CONTROL_KEY: "k".repeat(32) } }));
-  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
-  const base = "http://127.0.0.1:" + srv.address().port;
-  try {
-    assert.equal((await fetch(base + "/busy")).status, 403, "not without the key");
-    const r = await fetch(base + "/busy", { headers: { "x-coder-key": "k".repeat(32) } });
-    assert.equal(r.status, 200);
-    const b = await r.json();
-    assert.equal(typeof b.busy, "boolean");
-    assert.deepEqual(Object.keys(b).sort(), ["background", "backgroundMs", "bgMaxMs", "busy", "idleMs", "unsaved", "unsavedMs", "untold", "untoldMs", "working", "workingMs"]);
-  } finally { await new Promise((r) => srv.close(r)); }
+  // CLOUD CHATS PAUSED (2026-12-03): the watch list kept cloud machines awake; the Worker no longer runs it.
+  assert.doesNotMatch(worker, /job\(runWatchedJobs\(/);
+  assert.match(worker, /cloudPaused: true \}\);/);
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(server, /const t = \{ running: true, stop: false, events: \[\], result: null, fg: new Set\(\), started: Date\.now\(\), resume: null, queue: \[\], mode: normMode\(body\.mode\), answers: new Map\(\), asking: "", writes: \{ check: null \}, start \};/);
   assert.match(server, /t\.ended = Date\.now\(\);\n\s+t\.running = false;/);
   assert.match(server, /if \(want && req\.headers\["x-coder-key"\] !== want\) return send\(403, \{ error: "not allowed" \}\);[\s\S]{0,300}if \(url\.pathname === "\/busy" && req\.method === "GET"\) return send\(200, \{ \.\.\.busyState\(turns\), idleMs: Math\.max\(0, Date\.now\(\) - lastAsked\) \}\);/, "after the key check");
 });
 
-test("CD117 wiring: before the machine sleeps, Coder's container asks it (with its key, for 5 seconds at most) and stops it only when the decision says so", () => {
+test("CD117 (paused 2026-12-03) no machine to keep awake: the Worker has no container class and no every-minute watch or background jobs", () => {
   const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
-  assert.match(worker, /import \{ runWatchedJobs, runBackgroundJobs, holdDecision, BUSY_PROBE_MS, handleWake, WAKE_PATH \} from "\.\/src\/coder-watch\.mjs";/);
-  // Every minute too: background commands that ended get Coder told, in a turn of its own (tool 4, part 2).
-  assert.match(worker, /job\(runBackgroundJobs\(env, \{ coder \}\)\.catch\(/);
-  assert.match(worker, /async onActivityExpired\(\) \{\n\s+if \(!this\.container\.running\) return;/);
-  assert.match(worker, /this\.containerFetch\(new Request\("http:\/\/coder\/busy", \{ headers: this\.controlKey \? \{ "x-coder-key": this\.controlKey \} : \{\} \}\), this\.defaultPort\)/);
-  assert.match(worker, /Promise\.race\(\[ask, new Promise\(\(ok\) => setTimeout\(\(\) => ok\(null\), BUSY_PROBE_MS\)\)\]\)/);
-  assert.match(worker, /const d = holdDecision\(state\);[\s\S]{0,200}if \(d\.hold\) return;\n\s+await this\.stop\(\);/);
-  assert.match(worker, /this\.controlKey = env\.CODER_TOKEN_KEY \? controlKeySync\(env\.CODER_TOKEN_KEY\) : "";/);
-  assert.match(worker, /sleepAfter = "10m";/, "an idle machine still sleeps after 10 minutes");
+  assert.doesNotMatch(worker, /onActivityExpired|class CoderContainer|sleepAfter/);
+  assert.doesNotMatch(worker, /job\(runWatchedJobs\(|job\(runBackgroundJobs\(/);
+  assert.match(worker, /import \{ handleWake, WAKE_PATH \} from "\.\/src\/coder-watch\.mjs";/);
 });
 
 test("CD123 closing the tab while the machine sets up (clone, setup script) loses nothing: the chat says \"running\" and the job is watched before the machine is asked; a start that fails leaves the chat as it was; a machine still waking up is not taken for lost; Stop pressed meanwhile stops the machine too", async () => {
