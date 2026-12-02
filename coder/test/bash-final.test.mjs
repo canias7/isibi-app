@@ -131,7 +131,7 @@ test("CD340 the effort level is in each command's environment (Claude Code's CLA
   assert.deepEqual(S.coderMarks("shop-ab12", "", "high"), { GOFARTHER_CODER: "1", GOFARTHER_CODER_CHAT_ID: "shop-ab12", GOFARTHER_CODER_EFFORT: "high", CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "shop-ab12", CLAUDE_CODE_REMOTE_SESSION_ID: "shop-ab12", CLAUDE_EFFORT: "high" });
   assert.equal(S.coderMarks("shop-ab12", "", "turbo").GOFARTHER_CODER_EFFORT, undefined);
   assert.equal(S.coderMarks("shop-ab12", "").GOFARTHER_CODER_EFFORT, undefined, "no model chosen: not set");
-  assert.match(serverSrc(), /coderMarks\(project, body\.chatUrl, body\.model \? pickModel\(body\.model, body\.effort\)\.effort : ""\)/);
+  assert.match(serverSrc(), /coderMarks\(project, body\.chatUrl, body\.model \? pickModel\(body\.model, body\.effort\)\.effort : ""(?:, \{ local: !!LOCAL \})?\)/);
 });
 
 test("CD341 in every mode (Auto too), a file command that changes a protected file is asked about from the folder it really runs in (found preparing the live test, 2026-11-10: in Auto, `cd .husky && rm pre-commit` ran without asking; Claude Code: writes to protected paths \"are never auto-approved\"), and after a cd into a protected folder at any level", async () => {

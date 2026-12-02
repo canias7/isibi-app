@@ -2049,6 +2049,10 @@ export function agentFilesScript() {
     // (A worktree under .claude/worktrees/ with no .claude/agents of its own reads its main checkout's (worktrees.md: "The same
     // read-through covers .claude/agents and .claude/commands"). 2026-12-02.)
     + "case \"$__top\" in */.claude/worktrees/*) __mn=${__top%%/.claude/worktrees/*}; if [ ! -d \"$__top/" + AGENTS_DIR + "\" ] && [ -d \"$__mn/" + AGENTS_DIR + "\" ]; then __dirs=\"$__dirs$__mn\n\"; __top=$__mn; fi;; esac\n"
+    // (A LOCAL CHAT, on the person's own computer: their user subagents, ~/.claude/agents/, after the project's, as Claude Code
+    // ranks them ("Project subagents ... take precedence" over user ones), so a project agent of the same name wins. CODER_LOCAL
+    // is set only in a local chat's commands. 2026-12-03.)
+    + "if [ \"${CODER_LOCAL:-}\" = 1 ] && [ -n \"${HOME:-}\" ] && [ -d \"$HOME/" + AGENTS_DIR + "\" ]; then __dirs=\"$__dirs$HOME\n\"; fi\n"
     + "printf '%s' \"$__dirs\" | while IFS= read -r __r; do [ -n \"$__r\" ] || continue; ( cd -- \"$__r\" && find " + AGENTS_DIR + " -type f -name '*.md' 2>/dev/null | LC_ALL=C sort | while IFS= read -r f; do printf '%s/%s\\n' \"$__r\" \"$f\"; done ); done"
     + " | head -n 100 | while IFS= read -r f; do __s=${f#\"$__top\"/}; printf '%s%s\\n' '" + AGENT_FILES_MARK + "' \"$__s\"; head -c 40000 -- \"$f\"; printf '\\n'; done 2>/dev/null; true";
 }

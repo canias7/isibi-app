@@ -4,6 +4,20 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: Local chats now work like the reference app's local sessions, not like the cloud
+
+A chat on your computer was still being run as if it were on one of Coder's cloud machines. Now:
+
+- **Your own environment.** Coder's commands get your real home folder, your PATH from your shell's startup files (so `npm`, `node`, `brew` tools are found), your SSH agent and your shell. The cloud's settings are gone from them (no fake logins, no "use https instead of ssh" for git, no sandbox marks). Coder's own keys are never in them. Your aliases and functions from `~/.zshrc` or `~/.bashrc` work in commands again.
+- **No network limit.** Local chats have no network gate (as in the reference app without its sandbox), and Coder is no longer told "NETWORK: OFF". Nothing listens on a port.
+- **What Coder is told.** It's on your own Mac or PC, in your folder, with your system and shell named. Git is yours: it commits only when you ask and never pushes unless you ask. The GitHub and pull-request lines are gone, and so is the "scheduled task with no repository" note.
+- **Your personal files are read.** `~/.claude/settings.json` (permission rules, hooks, env), `~/.claude/CLAUDE.md` and its rules, your skills and agents in `~/.claude`, and `@~/…` imports. They're only read, never changed.
+- **Memory that lasts.** A folder's memory, plans and background output are kept in `~/.coder/projects/<folder>/` (it was a temporary folder that was lost on restart).
+- **Worktrees work** in your own git folder; only the cloud-only GitHub tools are off.
+- **All the modes.** A local chat's pill opens the mode menu: Manual, Accept edits, Plan and Auto, and it shows the mode that's really used. "Bypass permissions" appears after you turn on Settings → "Allow bypass permissions mode" (desktop app only), and asks you to confirm each time you pick it.
+- **Not done yet:** MCP servers from `.mcp.json` and `~/.claude.json`. It needs its own careful change (starting programs on your computer, with an approval the first time).
+
+Tests added (`coder/test/local-like-local-1203.test.mjs`). Not yet tried in the desktop app or the browser: it needs a new desktop build.
 ## 2026-12-03: the Mac app is signed; Apple's check needs more time
 
 The test build signed the Mac app with the owner's Developer ID certificate. Apple's notarization (its approval check) was still waiting when the build hit its 45-minute limit, so the limit is now 3 hours. Apple's first check for a new certificate can be slow.

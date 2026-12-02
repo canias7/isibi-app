@@ -213,7 +213,7 @@ test("CD385e CODER_SHELL (Claude Code's CLAUDE_CODE_SHELL): bash or zsh by name 
   assert.deepEqual(SB.sandboxArgs(42, "/w", "ls", { shell: "/usr/bin/zsh" }).slice(-3, -1), ["/usr/bin/zsh", "-c"]);
   assert.match(read("container/Dockerfile"), /rbenv git-lfs tmux vim nano file tree wget rsync sqlite3 sudo zsh \\/);
   const server = read("container/server.mjs");
-  assert.match(server, /t\.shell = shellOf\(rawVars\.CODER_SHELL\);/);
+  assert.match(server, /t\.shell = shellOf\(rawVars\.CODER_SHELL(?: \|\| \(LOCAL && LOCAL_ENV \? LOCAL_ENV\.SHELL \|\| "" : ""\))?\);/);
   assert.match(server, /shellPrefix: ps \|\| noPrefix \? "" : t\.shellPrefix \|\| "", shell: t\.shell \|\| "bash", merge: true \}\)/, "the AI's commands (and the owner's !), never Coder's tools or hooks, nor PowerShell's (pass 8, CD425)");
   if (!ZSH) return;
   // FOR REAL: in zsh, with the prelude, its folder followed.

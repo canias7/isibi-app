@@ -149,8 +149,8 @@ test("CD293 (docs check: Claude Code's CLAUDECODE=1 and, in its cloud sessions, 
     assert.equal(res.output, "mark=1 id=shop-mk2 url=https://gofarther.dev/?chat=shop-mk2");
   } finally { await close(); }
   const src = serverSrc();
-  assert.match(src, /Object\.assign\(extraEnv, coderMarks\(project, body\.chatUrl, body\.model \? pickModel\(body\.model, body\.effort\)\.effort : ""\), AGENT_MARK, REMOTE_MARK\);/);
-  assert.match(src, /extraEnv: \{ GOFARTHER_CODER: "1", \.\.\.REMOTE_MARK, \.\.\.\(net\.limited \? proxyEnv : \{\}\) \}/, "the setup script (and CLAUDE_CODE_REMOTE: pass 8, CD427)");
+  assert.match(src, /Object\.assign\(extraEnv, coderMarks\(project, body\.chatUrl, body\.model \? pickModel\(body\.model, body\.effort\)\.effort : "", \{ local: !!LOCAL \}\), AGENT_MARK, LOCAL \? \{\} : REMOTE_MARK\);/);
+  assert.match(src, /extraEnv: \{ GOFARTHER_CODER: "1", \.\.\.\(LOCAL \? \{\} : REMOTE_MARK\), \.\.\.\(net\.limited \? proxyEnv : \{\}\) \}/, "the setup script (and CLAUDE_CODE_REMOTE: pass 8, CD427)");
   const A = await import("../container/coder-agent.mjs");
   assert.match(A.CODER_TOOLS.find((t) => t.function.name === "bash").function.description, /every one has GOFARTHER_CODER=1, and this chat's id and link in GOFARTHER_CODER_CHAT_ID and GOFARTHER_CODER_CHAT_URL/);
 });
@@ -292,7 +292,7 @@ test("CD297 (docs check: Claude Code's shell mode, \"history-based autocomplete:
   assert.equal((await go("projects/shop-hist1/message", { method: "POST", body: JSON.stringify({ text: "! git status" }) })).status, 200);
   assert.equal(turns.at(-1).shell, "git status");
   assert.deepEqual((await (await go("projects/shop-hist1")).json()).shellHistory, ["git status"]);
-  assert.doesNotMatch(ui.replace(/  const localNotifyOn = [^\n]*\n  const setLocalNotify = [^\n]*\n/, "").replace(/  function rpOpen\(\) [^\n]*\n  function rpSet\(on\) [^\n]*\n/, ""), /localStorage/, "nothing in the browser's storage");
+  assert.doesNotMatch(ui.replace(/  const localNotifyOn = [^\n]*\n  const setLocalNotify = [^\n]*\n/, "").replace(/  function rpOpen\(\) [^\n]*\n  function rpSet\(on\) [^\n]*\n/, "").replace(/  function devGet\(k\) [^\n]*\n  function devSet\(k, v\) [^\n]*\n/, ""), /localStorage/, "nothing in the browser's storage");
   assert.match(ui, /const found = shellHistory\(\)\.filter\(\(c\) => c\.startsWith\(tab\.typed\) && c !== tab\.typed\);/);
   assert.match(ui, /then Coder answers what it printed · Tab completes<\/div>/);
 });

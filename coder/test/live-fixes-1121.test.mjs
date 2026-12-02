@@ -146,7 +146,7 @@ test("LF-E1 one memory folder per repository, named as the Worker's storage key 
   assert.equal(M.memoryFolderName(".."), "", "never a folder of dots");
   assert.equal(R.memoryKey("u1", "canias7/testingforclaude"), "coder/u1/memory/canias7__testingforclaude.md", "the key saved memory was kept under");
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(server, /const memDir = join\(memRoot, \(!gloopy && memoryFolderName\(body\.repo\)\) \|\| project\);/);
+  assert.match(server, /const memDir = LOCAL \? join\(memRoot, "memory"\) : join\(memRoot, \(!gloopy && memoryFolderName\(body\.repo\)\) \|\| project\);/);
 });
 
 // ── F ─────────────────────────────────────────────────────────────────────────

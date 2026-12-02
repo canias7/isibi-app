@@ -323,7 +323,7 @@ test("CP8 bash's description names the shell Coder's commands run in on the chat
   // Coder's machine gives runCoder the shell its commands run in (shellOf: CODER_SHELL, else the machine's zsh).
   const { readFileSync } = await import("node:fs");
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(server, /t\.shell = shellOf\(rawVars\.CODER_SHELL\);/);
+  assert.match(server, /t\.shell = shellOf\(rawVars\.CODER_SHELL(?: \|\| \(LOCAL && LOCAL_ENV \? LOCAL_ENV\.SHELL \|\| "" : ""\))?\);/);
   assert.match(server, /runCoder\(turnDeps, \{[^\n]*\bcmdShell: t\.shell,/);
   assert.match(server, /runCoder\(turnDeps, \{[^\n]*shell: typeof body\.shell === "string"/, "and the owner's own command apart, as before");
 });

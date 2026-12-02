@@ -72,7 +72,7 @@ test("CD356 bash's extended patterns are off in every command, after the shell s
     assert.ok(S.commandPrefix("").startsWith(S.EXTGLOB_OFF), "with no home of its own too");
     assert.ok(S.commandPrefix(home, "if [ -r /x ]; then . /x; fi\n").endsWith("if [ -r /x ]; then . /x; fi\n"), "the owner's CODER_ENV_FILE last");
     const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-    assert.match(server, /t\.prefix = commandPrefix\(home, pythonEnvLine\(rawVars\.CODER_PYTHON_ENV, home0\) \+ envFileLine\(rawVars\.CODER_ENV_FILE, home0\) \+ \(home \? hookEnvLine\(project\) : ""\), t\.shell, !!shellPrefixOf\(rawVars\.CODER_SHELL_PREFIX\)\);/, "and the chat's hook env file after it (CD384), for the owner's CODER_SHELL (CD385e) and CODER_SHELL_PREFIX (round 4)");
+    assert.match(server, /t\.prefix = commandPrefix\(home, pythonEnvLine\(rawVars\.CODER_PYTHON_ENV, home0\) \+ envFileLine\(envFileVar, home0\) \+ \(home \? hookEnvLine\(project\) : ""\), t\.shell, !!shellPrefixOf\(rawVars\.CODER_SHELL_PREFIX\)\);/, "and the chat's hook env file after it (CD384), for the owner's CODER_SHELL (CD385e) and CODER_SHELL_PREFIX (round 4)");
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
@@ -211,5 +211,5 @@ test("CD360 Coder's name for AI-agent traffic in every command (Claude Code 2.1.
   const S = await import("../container/server.mjs");
   assert.deepEqual(S.AGENT_MARK, { AI_AGENT: "gofarther-coder" });
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(server, /Object\.assign\(extraEnv, coderMarks\(project, body\.chatUrl, [^\n]*\), AGENT_MARK, REMOTE_MARK\);/);
+  assert.match(server, /Object\.assign\(extraEnv, coderMarks\(project, body\.chatUrl, [^\n]*\), AGENT_MARK, LOCAL \? \{\} : REMOTE_MARK\);/);
 });
