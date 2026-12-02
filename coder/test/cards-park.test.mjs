@@ -516,7 +516,7 @@ test("CP11 the page: a card a paused job waits on stays live (permission, questi
   assert.doesNotMatch(keyCard({ ...S, project: { id: "shop", parked: null } })(ev, 1), /is-live/);
   assert.doesNotMatch(keyCard({ ...S, project: { id: "shop", parked: { pid: "p2other1", kind: "secret" } } })(ev, 1), /is-live/);
   // The permission card and the question card: the same.
-  assert.match(ui, /function permHTML\(e\) \{\n    const lateAns = [^\n]*\n    const ans = lateAns \|\| S\.events\.find\(\(x\) => x\.type === 'permanswer' && x\.pid === e\.pid\);\n    const live = \(S\.running \|\| !!e\.late \|\| !!\(S\.project && S\.project\.parked && S\.project\.parked\.pid === e\.pid\)\) && !ans;/);
+  assert.match(ui, /function permHTML\(e\) \{\n    const lateAns = [^\n]*\n    const ans = lateAns \|\| S\.events\.find\(\(x\) => x\.type === 'permanswer' && x\.pid === e\.pid\)[^\n]*;\n    const live = \(S\.running \|\| !!e\.late \|\| !!\(S\.project && S\.project\.parked && S\.project\.parked\.pid === e\.pid\)\) && !ans;/);
   assert.match(ui, /const live = e\.pid \? \(S\.running \|\| !!\(S\.project && S\.project\.parked && S\.project\.parked\.pid === e\.pid\)\) && !ans : !S\.running/);
   // Its answer: the job that takes the turn up again is followed, as after a message.
   assert.match(ui, /function followTakenUp\(r\) \{\n    const p = r && r\.status === 200 && r\.data \? r\.data\.project : null;\n    if \(!p \|\| p\.status !== 'running' \|\| !S\.project \|\| p\.id !== S\.project\.id \|\| S\.running\) return false;\n    S\.project = p; S\.running = true; syncEntry\(\); S\.next = 0; stopBgWatch\(\); startPoll\(\); draw\(true\);/);

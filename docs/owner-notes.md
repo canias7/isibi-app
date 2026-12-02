@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Four fixes from today's live test (save a workflow, leave a worktree, helper cards, / menu)
+
+- **Save a workflow as a command:** once a workflow run finishes, its block in the chat now has "Save as command" and "Save as personal command" (before, they were only in the background panel, and a finished run leaves that panel, so they were nowhere to be found). Coder's instructions now say saving goes through those buttons, never a file written by hand on its machine (that file is not kept and never reached the / menu of other chats).
+- **Leaving a worktree:** "Exit and remove" now works even when Coder's commands had already gone back to the main folder: it acts on the chat's worktree, as the reference does. When the worktree's folder was already deleted, Coder's machine clears what git still remembers of it (its registration and its branch). The git folder stays read-only to Coder's own commands, as before. Files inside a worktree (under .claude/worktrees/) are no longer asked about as "sensitive files"; that worktree's own .git, .claude and similar folders still are.
+- **Helper permission cards:** a card that is no longer waiting now shows "No longer waiting" with its buttons gone, instead of buttons that did nothing. A helper whose card got no answer in time is told that one step was refused and carries on to give its report, instead of stopping with nothing.
+- **Small:** the /agents view closes when you send the next message or command; in a brand-new chat the / menu shows the built-in /batch and /workflow-authoring before Coder's machine has started.
+- Not yet tried in the browser (that's next, with Grok on Low).
+
 ## 2026-12-02: /agents, two new helper types, helper colors, and how many helpers run at once
 
 - New /agents command: it opens a list of every helper type this chat can start, grouped as built-in, this repository's (.claude/agents/) and plugins', each with its description, tools and model. Creating, editing or deleting one goes through Coder in the chat (the buttons fill the message box with the request).

@@ -2879,6 +2879,8 @@
   function boxEmpty() { S.draft = ''; const box = document.getElementById('cdIn'); if (box) box.value = ''; }
   async function send(text, opts) {
     text = String(text || '').trim();
+    // (THE /agents VIEW CLOSES when the next message or command is sent: live test 2026-12-02, it stayed open over the chat.)
+    if (text && S.agentsView) S.agentsView = false;
     // /voice [hold|tap|off], THE REFERENCE APP'S (2026-12-01): turns dictation on (with a microphone check) or off; in both tabs.
     if (/^\/voice(?:\s|$)/i.test(text)) { boxEmpty(); voiceCmd(text.replace(/^\/voice\s*/i, '')); return; }
     voiceOnSend();
@@ -3597,6 +3599,9 @@
   const wfTok = (n) => { n = Number(n) || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n); };
   const wfTime = (a) => { const ms = a.status === 'running' && a.at ? Date.now() - Number(a.at) : Number(a.ms) || 0; const s = Math.round(ms / 1000); return !ms ? '' : s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; };
   const WF_STATUS = { running: 'Running', done: 'Done', failed: 'Failed', skipped: 'Skipped', cached: 'Cached', stopped: 'Stopped' };
+  // (The two save buttons of a workflow run and what its last save said: the panel's transcript and the run's own block.)
+  const wfSaveButtons = (run) => '<button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="project" title="Save to .claude/workflows/ in this repository: shared with everyone who clones it">Save as command</button> <button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="personal" title="Save to your personal workflows: in every repository, visible only to you">Save as personal command</button>' + (S.wfSaved && S.wfSaved[run] ? '<div class="cd-bgp-note">' + esc(S.wfSaved[run]) + '</div>' : '');
+  const wfSaveBarHTML = (run) => '<div class="cd-wf-save cd-bgp-wfbar">' + wfSaveButtons(run) + '</div>';
   function wfHTML(v) {
     if (!v) return '';
     const id = String(v.runId || ''), agents = Array.isArray(v.agents) ? v.agents : [], live = v.status === 'running';
@@ -3611,7 +3616,11 @@
       groups.map((g) => '<div class="cd-wf-phase"><div class="cd-wf-phead"><b>' + esc(g.title || 'Agents') + '</b>' + (g.detail ? '<span class="cd-wf-pdetail">' + esc(g.detail) + '</span>' : '') + '<span class="cd-wf-pcount">' + count(g.list) + '</span></div>' + g.list.map(row).join('') + '</div>').join('') +
       (v.cached ? '<div class="cd-wf-cached">' + esc(v.cached) + ' agent call' + (v.cached === 1 ? '' : 's') + ' reused from cache</div>' : '') +
       (v.error ? '<div class="cd-wf-error">' + esc(v.error) + '</div>' : '') +
-      (v.result ? '<div class="cd-wf-result"><div class="cd-wf-rhead">Result</div><pre>' + esc(v.result) + '</pre></div>' : '');
+      (v.result ? '<div class="cd-wf-result"><div class="cd-wf-rhead">Result</div><pre>' + esc(v.result) + '</pre></div>' : '') +
+      // (SAVE A FINISHED RUN AS A COMMAND, on the run's own block too (live test 2026-12-02: after a run finished its row left
+      // the background panel, so its Save buttons were nowhere to be found). The reference /workflows: "select the run you want
+      // to keep, and press s".)
+      (!live && id ? wfSaveBarHTML(id) : '');
     const st = WF_STATUS[v.status] || v.status || '';
     return '<div class="cd-wf" data-wf="' + esc(id) + '" data-st="' + esc(v.status || '') + '"><button type="button" class="cd-wf-head" data-wf-toggle="' + esc(id) + '" aria-expanded="' + (open ? 'true' : 'false') + '"><span class="cd-wf-chev" aria-hidden="true">' + (open ? '▾' : '▸') + '</span><span class="cd-wf-name">Workflow · ' + esc(v.name || id) + '</span><span class="cd-wf-state">' + esc(st) + ' · ' + agents.length + ' agent' + (agents.length === 1 ? '' : 's') + '</span></button>' +
       (v.description ? '<div class="cd-wf-desc">' + esc(v.description) + '</div>' : '') + (open ? '<div class="cd-wf-body">' + body + '</div>' : '') + '</div>';
@@ -5826,9 +5835,15 @@
   const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
+  // (THE BUILT-IN SKILLS BEFORE THE MACHINE HAS NAMED ANY (live test 2026-12-02: in a brand-new chat "/ba" said "No commands
+  // match" until the machine had started): the ones every chat has, as container/coder-workflow-skills.mjs names them.)
+  const BUILTIN_SKILLS = [
+    { name: 'batch', hint: '<instruction>', description: 'Make a large change across the codebase in parallel. Researches the codebase, splits the work into 5 to 30 independent units, and presents a plan; once approved, starts one background agent per unit in its own worktree. Each agent implements its unit, runs the tests, and opens a pull request or reports what happened.' },
+    { name: 'workflow-authoring', description: 'The reference for writing workflow scripts for the workflow tool: the script API, resume behavior, quality patterns and worked examples. Load it before writing a workflow script, and before editing a saved one.' },
+  ];
   function skillsSlash() {
     const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'skills' && Array.isArray(e.list));
-    return ev ? ev.list.filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && !SLASH.some(([c]) => c === '/' + x.name)).slice(0, 80).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]) : [];
+    return (ev ? ev.list : BUILTIN_SKILLS).filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && !SLASH.some(([c]) => c === '/' + x.name)).slice(0, 80).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
   }
   // THE WORKFLOWS THE OWNER MAY RUN AS /<name> (the reference app: saved workflows "appear in / autocomplete alongside the
   // bundled ones"): the built-in /deep-research and the repository's .claude/workflows, as the machine names them. 2026-12-01.
@@ -6442,7 +6457,7 @@
         (long ? '<button type="button" class="cd-bgp-link" data-bg-more="1">' + (o.more ? 'Show less' : 'Show more') + '</button>' : '') + '</div>' +
         // (A WORKFLOW'S AGENTS, FILTERED BY STATUS, AND ITS SCRIPT SAVED AS A COMMAND: the reference /workflows keys f, "Filter
         // the agent list ... by status. Press again to cycle", and s, "Save the run's script as a command". 2026-12-01.)
-        (o.helper === 'workflow' && o.run ? '<div class="cd-bgp-wfbar"><button type="button" class="cd-bgp-link" data-wf-filter="1">Filter: ' + esc(WF_FILTER_NAMES[S.wfFilter || 'all']) + '</button> <button type="button" class="cd-bgp-link" data-wf-save="' + esc(o.run) + '" data-wf-where="project" title="Save to .claude/workflows/ in this repository: shared with everyone who clones it">Save as command</button> <button type="button" class="cd-bgp-link" data-wf-save="' + esc(o.run) + '" data-wf-where="personal" title="Save to your personal workflows: in every repository, visible only to you">Save as personal command</button>' + (S.wfSaved && S.wfSaved[o.run] ? '<div class="cd-bgp-note">' + esc(S.wfSaved[o.run]) + '</div>' : '') + '</div>' : '') +
+        (o.helper === 'workflow' && o.run ? '<div class="cd-bgp-wfbar"><button type="button" class="cd-bgp-link" data-wf-filter="1">Filter: ' + esc(WF_FILTER_NAMES[S.wfFilter || 'all']) + '</button> ' + wfSaveButtons(o.run) + '</div>' : '') +
         '<div class="cd-bgp-h">Tool calls (' + o.count + ')</div><div class="cd-bgp-white">' + (wfSteps(o).length ? wfSteps(o).map((x) => '<div class="cd-bgp-step"><b>' + esc(x.tool) + '</b> <code>' + esc(x.arg) + '</code>' + (x.refused ? '<div class="cd-bgp-note cd-bgp-refused">Not run: ' + esc(String(x.refused).replace(/^Not run:\s*/i, '')) + '</div>' : '') + (x.wf ? ' <button type="button" class="cd-bgp-link" data-wf-skip="' + esc(x.wf) + '">Skip</button> <button type="button" class="cd-bgp-link" data-wf-restart="' + esc(x.wf) + '">Restart</button>' : '') + '</div>').join('') : '<div class="cd-bgp-note">No tool calls yet.</div>') + '</div>';
     }
     return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-back="1" aria-label="Back to background tasks">&#10005;</button><div class="cd-bgp-title">' + title + '</div></div><div class="cd-bgp-body">' + body + '</div>';
@@ -6713,6 +6728,7 @@
     // (Closed by the owner's next message while Coder's job was paused on it, as the reference app closes such a card: no longer
     // answerable, and what it asked for did not run.)
     if (c === 'closed') return '<span class="cd-perm-no">Closed</span> · you sent a new message before answering';
+    if (c === 'gone') return '<span class="cd-perm-no">No longer waiting</span> · this card was not answered in time';
     // (Answered by one of your PermissionRequest hooks before you did: the reference app runs them beside the card, and the first
     // answer counts. Fix round 4, 2026-11-14.)
     if (ans.hook === true) return (c === 'yes' ? '<span class="cd-perm-ok">✓ ' + (e.tool === 'plan' ? 'Approved' : 'Allowed') + '</span>' : '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : '✕ ' + (e.tool === 'plan' ? 'Not approved' : 'Not allowed')) + '</span>') + ' · by your PermissionRequest hook';
@@ -6834,6 +6850,7 @@
     const said = ans.comment ? ': ' + esc(ans.comment) : '';
     const scope = (e.rules || []).map((r) => '<code>' + esc(ruleShown(r)) + '</code>').join(' and ');
     if (c === 'closed') return '<span class="cd-perm-no">Closed</span> · you sent a new message before answering';
+    if (c === 'gone') return '<span class="cd-perm-no">No longer waiting</span> · this card was not answered in time';
     if (ans.hook === true) return c === 'yes' ? '<span class="cd-perm-ok">Allowed</span> by your PermissionRequest hook' : c === 'stop' ? '<span class="cd-perm-no">Stopped</span>' : '<span class="cd-perm-no">Denied</span> by your PermissionRequest hook';
     if (e.tool === 'exit_worktree' && e.keepRemove && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-no">Removed</span> · the worktree and its work' : '<span class="cd-perm-ok">Kept</span> · the worktree stays on disk' + said;
     if (c === 'yes') return '<span class="cd-perm-ok">Allowed once</span>' + said;
@@ -6890,9 +6907,11 @@
   }
   function permHTML(e) {
     const lateAns = e.late && S.lateDone && S.lateDone[e.pid] && S.lateDone[e.pid].choice ? { type: 'permanswer', pid: e.pid, choice: S.lateDone[e.pid].choice } : null;
-    const ans = lateAns || S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid);
+    const ans = lateAns || S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid) || (S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null);
     const live = (S.running || !!e.late || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans;
     const sent = S.permSent && S.permSent[e.pid];
+    // (A CARD THAT IS NO LONGER WAITING, S.permGone above (live test 2026-12-02: a helper's card said so, and its Allow, Always
+    // and Deny stayed clickable): drawn as done, "No longer waiting", its buttons gone.)
     const plan = e.tool === 'plan';
     let body = '';
     // (A heading line with text right under it is a heading too: a plan is often written "## Context" then its lines.)
@@ -7168,6 +7187,8 @@
     }
     return bad ? { bad: true } : { content };
   }
+  // (The machine's word that a card no longer waits: it can't be answered again, so its buttons go.)
+  const permGoneSaid = (r) => !!(r && r.data && /no longer waiting for an answer/i.test(String(r.data.error || r.data.why || '')));
   async function answerPerm(pid, choice) {
     if (!S.project || (S.permSent && S.permSent[pid])) return;
     // (A note goes with Yes and No only, as in the reference app: "don't ask again" and "switch to auto mode" take none. On a plan's
@@ -7182,7 +7203,7 @@
     S.permErr = null;
     draw();
     const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, comment, ...(plan !== null ? { plan } : {}) }) });
-    if (r.status !== 200) { delete S.permSent[pid]; S.permErr = { pid, text: (r.data && r.data.error) || 'Your answer could not be sent. Try again.' }; }
+    if (r.status !== 200) { delete S.permSent[pid]; if (permGoneSaid(r)) S.permGone = { ...(S.permGone || {}), [pid]: true }; else S.permErr = { pid, text: (r.data && r.data.error) || 'Your answer could not be sent. Try again.' }; }
     // (A helper's card shown after the turn ended: it stays, answered, until the next turn.)
     else if (card && card.late) S.lateDone = { ...(S.lateDone || {}), [pid]: { project: S.project.id, card, choice } };
     // (A card Coder's paused job left open: its answer started the job that takes the turn up again.)

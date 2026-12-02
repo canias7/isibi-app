@@ -3305,7 +3305,8 @@ export async function worktreeNow({ op, main, name, path, branch, reason = "", p
       };
       const remove = async (w, br) => {
         if (!resolve(w).startsWith(base + "/")) return false;
-        if ((await gitIn(top, ["worktree", "remove", "--force", w], o)).code !== 0) return false;
+        const gone = !(await lstat(w).then(() => true, () => false));
+        if ((await gitIn(top, gone ? ["worktree", "prune"] : ["worktree", "remove", "--force", w], o)).code !== 0) return false;
         if (br && /^[A-Za-z0-9._/-]{1,200}$/.test(br)) await gitIn(top, ["branch", "-D", br], o);
         return true;
       };
@@ -3328,7 +3329,11 @@ export async function worktreeNow({ op, main, name, path, branch, reason = "", p
       const list = await gitIn(top, ["worktree", "list", "--porcelain"], o);
       const listed = String(list.stdout || "").split("\n").filter((l) => l.startsWith("worktree ")).map((l) => l.slice(9));
       if (!listed.includes(p)) return no(p + " is not a worktree of this repository");
-      const r = await gitIn(top, ["worktree", "remove", "--force", "--force", p], o);
+      // (A WORKTREE WHOSE FOLDER IS ALREADY GONE (live test 2026-12-02: the AI's `git worktree remove` failed on the read-only git
+      // folder, so it deleted the folder with rm -rf and the registration and branch stayed): git's own prune clears it, as
+      // `git worktree remove` can't on a missing folder.)
+      const gone = !(await lstat(p).then(() => true, () => false));
+      const r = gone ? await gitIn(top, ["worktree", "prune"], o) : await gitIn(top, ["worktree", "remove", "--force", "--force", p], o);
       if (r.code !== 0) return no("git could not remove the worktree: " + String(r.output || "").trim().slice(0, 200));
       if (branch && /^[A-Za-z0-9._/-]{1,200}$/.test(branch)) await gitIn(top, ["branch", "-D", branch], o);
       return { ok: true };

@@ -39,7 +39,7 @@ import { okHost, HEADER_RE, PREFIXES, listProblem } from "./coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, neverKeyWhy } from "./coder-secrets.mjs";
 import { inputCheckFor } from "./coder-inputs.mjs";
 import { worktreeCommandCheck, protectedCheckouts, sessionIsolationCheck, reenterCheckScript, notReenteredText, shq as wtShq } from "./coder-worktree.mjs";
-import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree, checkEndConversation, checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, FEEDBACK_QUEUED, FEEDBACK_MAX, ENDED_RESULT, endConversationDenied, enterResult, exitResult, feedbackQuietText } from "./coder-worktree.mjs";
+import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree, checkEndConversation, checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, worktreeAgainScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, FEEDBACK_QUEUED, FEEDBACK_MAX, ENDED_RESULT, endConversationDenied, enterResult, exitResult, feedbackQuietText } from "./coder-worktree.mjs";
 // (A reply's calls side by side, in Claude Code's groups: coder-parallel.mjs. 2026-11-14.)
 import { safeCall, groupEnd, earlyRuns, RoundClosing, closedAs, interruptedNote, SKIPPED_BY_CHECK, INTERRUPTED_TOOL_USE } from "./coder-parallel.mjs";
 import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, splitPattern, checkedAt } from "./coder-search.mjs";
@@ -302,7 +302,8 @@ export function keepPics(convo, owner = null) {
 export const HOOK_DENIED = "Permission denied by hook";
 export const HOOK_DENIED_CARD = "Permission denied by PermissionRequest hook";
 /** A helper's call refused because its card could not be shown (the chat's turn had ended): askOwner. */
-export const UNSEEN_DENIED = "Permission to use this tool was denied: the owner could not be asked, as the chat's turn had ended. Don't retry it; go on without it, or say in your answer what you could not do.";
+export const HELPER_CARD_EXPIRED = "Permission to use this tool was denied: the owner did not answer its permission prompt in time. Don't retry it; go on without it, and say in your report what you could not do.";
+export const UNSEEN_DENIED ="Permission to use this tool was denied: the owner could not be asked, as the chat's turn had ended. Don't retry it; go on without it, or say in your answer what you could not do.";
 export const AUTO_OFF_GITHUB = "Not run: auto mode is off in your settings, and no one can approve a command that changes things in a job started from GitHub.";
 /** The most paths one job's `edited` keeps (past it, `editedCut`: Rewind then reverts the later jobs whole), each at most EDITED_PATH_MAX long. */
 export const EDITED_MAX = 200, EDITED_PATH_MAX = 300;
@@ -418,7 +419,11 @@ export function gitFolderPath(p, roots = []) {
   return roots.some((r) => typeof r === "string" && r.startsWith("/") && (p === r.replace(/\/+$/, "") + "/.git" || p.startsWith(r.replace(/\/+$/, "") + "/.git/")));
 }
 export function protectedFile(path) {
-  const parts = String(path || "").replace(/\\/g, "/").split("/").filter((x) => x && x !== ".").map((x) => x.toLowerCase());
+  let parts = String(path || "").replace(/\\/g, "/").split("/").filter((x) => x && x !== ".").map((x) => x.toLowerCase());
+  // (A WORKTREE'S OWN FILES are not .claude's: the reference's protected paths except ".claude, with a few exceptions, such as:
+  // Claude's own git worktrees under .claude/worktrees/". Inside one, its path from its own top is checked as any checkout's:
+  // its own .git, .claude or .husky stay protected. Live test 2026-12-02.)
+  for (let i = 0; i + 3 < parts.length; i++) if (parts[i] === ".claude" && parts[i + 1] === "worktrees") { parts = parts.slice(i + 3); i = -1; }
   if (!parts.length) return "";
   for (const d of PROTECTED_DIRS) {
     const dp = d.split("/");
@@ -3096,6 +3101,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (No one could see the card, the chat's turn having ended (server.mjs ask, "unseen"): that call alone is refused and
     // Coder is told why; not the owner's No, which ends the run. Live test 2026-12-02 b.)
     if (a && a.choice === "unseen") { emit({ type: "permanswer", pid, choice: "none" }); return { choice: "no", comment: UNSEEN_DENIED, unseen: true }; }
+    // (A HELPER'S CARD THAT STOPPED WAITING WITH NO ANSWER (live test 2026-12-02: the card said "no longer waiting", and the
+    // helper ended with nothing to report): that one call is denied and the helper goes on, as Claude Code's denial of a
+    // background subagent's prompt denies "that one tool call without stopping the subagent"; its card closes on the page.)
+    if (!a && subagent && typeof subagent === "object" && card && card.tool !== "plan") { emit({ type: "permanswer", pid, choice: "none" }); return { choice: "no", comment: HELPER_CARD_EXPIRED, unseen: true }; }
     // ("forever": a site card's Always allow (coder-chrome.mjs siteGate saves Browser(domain:<site>) with addRule). Live test
     // 2026-11-30: it was not on this list, so choosing it was read as no answer and the site was refused. Only that card offers it.)
     const choice = a && (["yes", "always", "claudeDir", "auto", "acceptEdits", "no", "stop"].includes(a.choice) || (a.choice === "forever" && card && card.keep === true)) ? a.choice : "none";
@@ -8808,7 +8817,25 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             reply(exitResult({ action: v.args.action, originalCwd: back, worktreePath: hp, message: saidW }));
             continue;
           }
-          const f = markOf((await run(exitFactsScript(), "Check the worktree")).output);
+          let f = markOf((await run(exitFactsScript(), "Check the worktree")).output);
+          // (THE CHAT'S WORKTREE, THOUGH ITS COMMANDS LEFT IT (live test 2026-12-02: the commands had gone back to the main
+          // checkout, so exit_worktree found "no worktree", and the worktree, its registration and its branch were left behind).
+          // Claude Code's ExitWorktree acts on the worktree the session entered, wherever its commands are: so does Coder's.)
+          if (f && f.kind === "NONE" && chatIso && chatIso.wt) {
+            const g = markOf((await run(worktreeAgainScript(chatIso.wt), "Check the worktree")).output);
+            if (g && g.kind === "GONE" && typeof deps.worktree === "function" && chatIso.mains[0]) {
+              // (Its folder is already gone: only its registration and its own branch are left. Coder's service clears them.)
+              const wt0 = chatIso.wt, main0 = chatIso.mains[0], own0 = "worktree-" + wt0.split("/").pop();
+              if (remove) { let w; try { w = await deps.worktree({ op: "remove", main: main0, path: wt0, branch: own0 }); } catch (e) { w = { ok: false, why: String((e && e.message) || e) }; } if (!w || !w.ok) { no("error: git could not remove the worktree: " + String((w && w.why) || "no answer").slice(0, 200) + "."); continue; } }
+              await run("cd -- " + wtShq(main0), "Leave the worktree");
+              const saidG = remove ? "Exited the worktree; its folder " + wt0 + " was already gone, so its git registration and branch " + own0 + " were removed. Your commands now start in " + main0 + "." : "Exited the worktree; its folder " + wt0 + " is already gone. Your commands now start in " + main0 + ".";
+              emit({ type: "result", id: c.id, code: 0, output: saidG, label: remove ? "Removed the worktree" : "Left the worktree" });
+              emit(wtEvent());
+              reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: main0, worktreePath: wt0, message: saidG }));
+              continue;
+            }
+            if (g && g.kind !== "GONE") f = g;
+          }
           if (f && f.kind === "NONE") { emit({ type: "result", id: c.id, code: 0, output: NO_WORKTREE }); reply(NO_WORKTREE); continue; }
           if (!f || f.kind !== "STATE") { no("error: " + (f && f.kind === "ERR" ? f.rest : "could not check the worktree")); continue; }
           const st = exitState(f.rest);

@@ -706,6 +706,13 @@ export function busyScript(top) {
 }
 /** A job of the chat's that may run in the worktree: started there, or its command names the worktree's folder. */
 export const jobInWorktree = (j, top) => !!(j && !j.done && top && ((j.cwd && (j.cwd === top || j.cwd.startsWith(top + "/"))) || String(j.command || "").includes(top)));
+/**
+ * The exit facts for the chat's own worktree `top` when its commands are no longer in it: in it again, then exitFactsScript;
+ * "<MARK> GONE" when its folder no longer exists. (In a subshell: the chat's shell stays where it is.)
+ */
+export function worktreeAgainScript(top) {
+  return "( if [ ! -d " + shq(top) + " ]; then echo \"" + MARK + " GONE\"; exit 0; fi\ncd -- " + shq(top) + " || { echo \"" + MARK + " GONE\"; exit 0; }\n" + exitFactsScript() + "\n)";
+}
 /** The script that leaves: back to the main checkout, removing the worktree and its branch for "remove". */
 export function exitScript({ top, main, branch, remove, service = false }) {
   // (`service`: Coder's service removes the worktree afterwards, as root; the shell only goes back.)
