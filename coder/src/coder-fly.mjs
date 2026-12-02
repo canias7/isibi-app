@@ -260,7 +260,10 @@ async function claimMaking(bucket, key, now, stale) {
   catch { wrote = await bucket.put(key, body, type).catch(() => null); }
   if (wrote === null) return false;
   // (Read back: a store that took the write without its condition still ends with one holder, the last writer.)
-  const back = await readMaking(bucket, key).catch(() => null);
+  // (Read raw, not by readMaking: a test clock at 0 is still this request's mark.)
+  const o2 = await bucket.get(key).catch(() => null);
+  let back = null;
+  if (o2) { try { back = JSON.parse(await o2.text()); } catch { back = null; } }
   return !!back && back.token === token;
 }
 const writeRec = (bucket, key, rec) => bucket.put(key, JSON.stringify(rec), { httpMetadata: { contentType: "application/json" } });

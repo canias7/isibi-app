@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: A new chat's second message no longer lands on an empty disk (audit T1)
+
+When a new chat was opened, the early start and the first messages could all ask for the chat's machine at the same
+moment. Each one checked "is someone already making it?", saw nobody, and made its own machine with its own disk. The chat
+then remembered one machine while its first job had run on another, so the next message found a disk without the
+repository or the work. Now only one request can put up the "being made" sign (the storage only accepts it when no sign is
+there), and the others wait for that machine. A test sends the early start and two messages together and checks there is
+one machine and one disk.
+
 ## 2026-12-02: Memory is view only; Coder changes your instructions and rules from a chat
 
 - The Memory page now only shows things. Same layout (title, the two tabs, search, the list, the open item on the right, and the Repository menu with "N memories" on Auto memory). Gone: every text box, Save / Cancel / Delete / Edit, "Not saved", the character counters, "+ New rule" / "+ New memory", the file picker, and the "This repository's instructions: CODER.md" line. No hint text was added.
