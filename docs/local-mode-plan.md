@@ -146,6 +146,53 @@ How each part is enforced:
 9. Slash commands: page ones run on the page; /init, /review, /security-review, /doctor, /team-onboarding are made into their
    turn by the Worker (`local-setup?slash=`) and run locally; cloud-only ones say so; unknown ones say "Unknown command".
 
+### Local like local (2026-12-03)
+
+A local chat had been run like a cloud chat on the person's computer. It now follows Claude Code's local sessions (desktop,
+settings, permissions, hooks, sandboxing docs). Tested in `coder/test/local-like-local-1203.test.mjs`.
+
+1. **Commands start from the person's own environment.** The runner reads the person's login shell's variables once at its
+   start (`$SHELL -l -i -c 'env -0'`, 5 s at most; none on Windows, where "Desktop doesn't read PowerShell profiles") over
+   the app's own, adds `env` from `~/.claude/settings.json` only for names not already set ("ignores the value if that
+   variable is already in the environment"), and sets the real `HOME` and `SHELL` (`coder-local.mjs` `localUserEnv`). Every
+   command starts from that (`server.mjs` `setLocalEnv`, `commandBase`), not from the cloud presets (`cleanEnv`: no `/opt`
+   PATH, no "proxy-injected" AWS and gcloud logins, no ssh-to-https git rewrite, no `GIT_TERMINAL_PROMPT=0`, no
+   `IS_SANDBOX`, no `TERM=linux`). `CLAUDE_CODE_REMOTE` and `CLAUDE_CODE_REMOTE_SESSION_ID` are left out, in hooks too.
+   Never in it: `CODER_CONTROL_KEY`, `XAI_API_KEY`, `ELECTRON_RUN_AS_NODE`, `CODER_LOCAL_RUNNER`. `CODER_LOCAL=1` is set (Coder's
+   own mark). With the real home, the startup-file snapshot (aliases, functions, options of `~/.zshrc` or `~/.bashrc`) and
+   the env files are back on: the chat's hook env file (`CLAUDE_ENV_FILE` for SessionStart and the rest), and
+   `CODER_ENV_FILE` (else `CLAUDE_ENV_FILE`) from the person's environment. The default shell is their `$SHELL` when it is
+   bash or zsh.
+2. **No network gate.** A local chat has "no network limit unless sandboxing is on": no gate, no firewall, no proxy started
+   early, and no NETWORK line for Coder. Nothing listens.
+3. **Coder's instructions.** "You are working on the owner's own Mac / Windows computer / Linux computer", a THIS COMPUTER
+   line, an `<env>` block as Claude Code's (working directory, git repo or not, platform, shell, OS version), and git as the
+   person's ("Only create a commit when the owner asks you to; never push unless they ask"). Out: the Linux machine, the
+   GitHub connector, "your changes are committed and pushed for you", pull requests, API keys and the cloud environment
+   lines, and the scheduled task's NO REPOSITORY note (`coder-agent.mjs` `localSystem`).
+4. **The real home.** `~/.claude/settings.json` (permission rules, `additionalDirectories`, hooks, `disableAllHooks`, `env`),
+   `~/.claude/CLAUDE.md` and `~/.claude/rules/*.md` (as the personal instructions and rules, read again each turn, never
+   written), personal skills in `~/.claude/skills` and `~/.claude/commands` (ahead of the project's, "personal > project"),
+   user agents in `~/.claude/agents` (after the project's, which "take precedence"), and `@~/` imports in any instruction
+   file. The chat's memory, plans, scratch records and background output live in `~/.coder/projects/<project>/` (Coder's
+   name for `~/.claude/projects/<project>/`, `<project>` the folder's path with every other character a `-`), memory in
+   its `memory/` folder shared by every chat in that folder; no longer a temporary folder lost on restart.
+5. **No forced "no repository".** A local turn is sent `noRepo: false`; the runner's `local` flag turns off only the
+   cloud-only tools (pull requests, push to the chat's branch, auto-fix, undo of a pushed job, the cloud environment's
+   tools), so `enter_worktree` and `exit_worktree` work in the person's own git checkout, by git itself (not Coder's root
+   service). Coder never commits or pushes at the end of a local turn.
+6. **Modes.** A local chat has the mode menu (Manual, Accept edits, Plan, Auto), its pill showing the mode the turn really
+   goes in, remembered per folder (Plan only for the chat). **Bypass permissions** appears once Settings → "Allow bypass
+   permissions mode" is on (desktop app only, kept on that computer), asks for its own confirmation each time it is picked,
+   and is refused when `~/.claude/settings.json` sets `permissions.disableBypassPermissionsMode: "disable"` (then the turn
+   goes in Manual, never Auto). In Bypass, a tool's card is answered Yes without showing; deny rules still refuse, and a
+   plan's approval, a question, a card an explicit ask rule made, a dangerous removal's timed card and exit_worktree's
+   keep-or-remove choice still wait for the person. Auto has no background checker in a local chat (Coder's checker model is
+   cloud-only), so it runs what the Tools page and rules don't ask or refuse.
+7. **MCP: not done yet.** Loading `.mcp.json` and `~/.claude.json` servers would mean starting stdio programs and remote
+   connections from the runner, with the first-use approval; Coder's connectors today are only the Worker's remote ones.
+   Left for its own change.
+
 ### What doesn't yet
 
 - Windows without Git Bash: the PowerShell tool's paths in the agent are Linux paths (`PWSH_PATHS`), so it isn't found

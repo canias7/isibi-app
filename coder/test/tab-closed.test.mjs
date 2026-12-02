@@ -126,7 +126,7 @@ test("CD114 wiring: every minute the Worker runs the watch list beside @coder's 
   assert.doesNotMatch(worker, /job\(runWatchedJobs\(/);
   assert.match(worker, /cloudPaused: true \}\);/);
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(server, /const t = \{ running: true, stop: false, events: \[\], result: null, fg: new Set\(\), started: Date\.now\(\), resume: null, queue: \[\], mode: normMode\(body\.mode\), answers: new Map\(\), asking: "", writes: \{ check: null \}, start \};/);
+  assert.match(server, /const t = \{ running: true, stop: false, events: \[\], result: null, fg: new Set\(\), started: Date\.now\(\), resume: null, queue: \[\], mode: modeIn\(body\.mode\), answers: new Map\(\), asking: "", writes: \{ check: null \}, start \};/);
   assert.match(server, /t\.ended = Date\.now\(\);\n\s+t\.running = false;/);
   assert.match(server, /if \(want && req\.headers\["x-coder-key"\] !== want\) return send\(403, \{ error: "not allowed" \}\);[\s\S]{0,300}if \(url\.pathname === "\/busy" && req\.method === "GET"\) return send\(200, \{ \.\.\.busyState\(turns\), idleMs: Math\.max\(0, Date\.now\(\) - lastAsked\) \}\);/, "after the key check");
 });

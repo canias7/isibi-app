@@ -119,7 +119,7 @@ test("CD383b in Coder's loop: PreToolUse blocks, rewrites, asks or allows; PostT
   // Its input: Claude Code's common fields and the call's.
   const inp = t.hookCalls[0].input;
   assert.deepEqual([inp.hook_event_name, inp.session_id, inp.cwd, inp.permission_mode, inp.tool_name, inp.tool_input.command, inp.tool_use_id], ["PreToolUse", "shop-h1", "/work/shop", "auto", "Bash", "rm -rf build", "b1"]);
-  assert.match(t.hookCalls[0].command, /export CLAUDE_PROJECT_DIR='\/work\/shop' CODER_PROJECT_DIR='\/work\/shop' CLAUDE_CODE_REMOTE=true; \(\nsh -c '\.\/no-rm\.sh'\n\) < "\$__in" 2>"\$__err"/, "its stdin and stderr, apart; run with sh -c, as Claude Code runs a hook's command");
+  assert.match(t.hookCalls[0].command, /export CLAUDE_PROJECT_DIR='\/work\/shop' CODER_PROJECT_DIR='\/work\/shop' CLAUDE_CODE_REMOTE=true; if \[ \"\$\{CODER_LOCAL:-\}\" = 1 \]; then unset CLAUDE_CODE_REMOTE; fi; \(\nsh -c '\.\/no-rm\.sh'\n\) < "\$__in" 2>"\$__err"/, "its stdin and stderr, apart; run with sh -c, as Claude Code runs a hook's command");
   // updatedInput: the command that runs is the hook's.
   t = await hooked([say("", [call("bash", { command: "npm test", description: "Test" }, "b1")]), say("ok")], { PreToolUse: hk("ci.sh") }, { hookRun: () => ({ stdout: '{"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":{"command":"npm test -- --ci","description":"Test"}}}' }) });
   assert.deepEqual(t.ran.map((c) => c.split("\n").pop()), ["npm test -- --ci"]);

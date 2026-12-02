@@ -95,7 +95,7 @@ test("PC4 Coder is told where the files are, what \"my instructions\" means and 
   assert.equal(pieces[0].key, "i:THE OWNER'S PERSONAL FILES");
   assert.doesNotMatch(pieces[0].text, /THE REPO'S OWN INSTRUCTIONS|PERSONAL RULE \(/);
   // Wired into the job: written at its start (Coder's chat only, never from GitHub), read back at its end.
-  assert.match(server, /if \(!gloopy && home && body\.github !== true\) \{\n\s+personalStart = await writePersonalFiles\(home, body\.personal, body\.personalRules,/);
+  assert.match(server, /if \(!gloopy && home && !LOCAL && body\.github !== true\) \{\n\s+personalStart = await writePersonalFiles\(home, body\.personal, body\.personalRules,/);
   assert.match(server, /const personalNow = personalStart \? await readPersonalFiles\(home\)/);
   assert.match(server, /return personalBase && Object\.keys\(personalBase\)\.length \? \{ personalFiles: personalNow, personalBase \} : \{\};/);
   assert.match(server, /cwd: t\.cwd \}; \}, async \(e\) => crashed/);

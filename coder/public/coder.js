@@ -1346,6 +1346,9 @@
         // PERMISSIONS (the owner, 2026-11-10: "yea do all of them"): the reference app's denyInsteadOfPrompting.
         '<div class="cd-set-head">Permissions</div>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetDeny"' + (prefs.denyInstead ? ' checked' : '') + '><span><b>Refuse instead of asking</b><br>Anything that would ask you is refused, and Coder carries on without it.</span></label>' +
+        // (ALLOW BYPASS PERMISSIONS MODE, 2026-12-03: the reference app's desktop Settings toggle, "Allow bypass permissions mode";
+        // in the desktop app only, for this computer's local chats; kept on this device.)
+        (DESKTOP_LOCAL ? '<label class="cd-notify-sw"><input type="checkbox" id="cdSetBypass"' + (localBypassOn() ? ' checked' : '') + '><span><b>Allow bypass permissions mode</b><br>On this computer only. Adds Bypass permissions to a local chat\'s modes: Coder runs without permission prompts. Only use this in sandboxed containers or VMs.</span></label>' : '') +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetSuggest"' + (prefs.suggestOff ? '' : ' checked') + '><span><b>Prompt suggestions</b><br>After Coder answers, a suggested next message shows in grey in the message box. Tab or → takes it; typing hides it.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b> (bashEditDiffEnabled)<br>In every mode, the files a command changed show under its step. Off, only in Auto and Bypass permissions.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
@@ -1376,6 +1379,7 @@
       $('cdSetHooks').oninput = (e) => { hooksDraft = e.currentTarget.value; };
       $('cdSetHooks').onchange = () => save('hooks', hooksDraft);
       $('cdSetDeny').onchange = (e) => save('denyInstead', e.currentTarget.checked);
+      if ($('cdSetBypass')) $('cdSetBypass').onchange = (e) => { setLocalBypass(e.currentTarget.checked); note = e.currentTarget.checked ? 'Bypass permissions is now in a local chat\'s modes on this computer.' : 'Bypass permissions is off on this computer.'; err = ''; };
       $('cdSetSuggest').onchange = (e) => save('suggestOff', !e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
@@ -6724,9 +6728,33 @@
     { id: 'default', name: 'Manual', info: 'Ask before edits and commands', icon: 'manual' },
   ];
   /** The modes offered: all three, or without Auto when Settings turn it off (the reference app's disableAutoMode). */
-  const modeList = () => MODE_LIST.filter((x) => !(S.autoOff && x.id === 'auto'));
+  const modeList = () => (isLocalChat() ? localModeList() : MODE_LIST).filter((x) => !(S.autoOff && x.id === 'auto'));
+  // ── A LOCAL CHAT'S MODES (2026-12-03): the reference app's local sessions, "Manual, Accept edits, Plan, and Auto. Bypass
+  // permissions appears in the mode selector once enabled" (Settings: Allow bypass permissions mode, kept on this device).
+  // A mode picked in a local chat is remembered for its folder, as the reference app's is ("remembered per folder"); Plan only
+  // for the chat. ──
+  const BYPASS_MODE = { id: 'bypassPermissions', name: 'Bypass permissions', info: 'Run without permission prompts', icon: 'auto' };
+  const LOCAL_MODE_LIST = [MODE_LIST[3], MODE_LIST[1], MODE_LIST[2], MODE_LIST[0]];
+  const isLocalChat = () => !!(S.project && S.project.where === 'local' && !GLOOPY);
+  // (Kept on this computer, as the local chats themselves are: the device's own storage, read and written only here.)
+  function devGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function devSet(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* this device can't keep it */ } }
+  const localBypassOn = () => devGet('coder.allowBypass') === '1';
+  const setLocalBypass = (on) => devSet('coder.allowBypass', on ? '1' : '');
+  const localModeList = () => (localBypassOn() ? [...LOCAL_MODE_LIST, BYPASS_MODE] : LOCAL_MODE_LIST);
+  const folderModeKey = () => 'coder.localMode:' + String((S.project && S.project.folder) || '');
+  const folderMode = () => devGet(folderModeKey());
+  function localChatMode() {
+    const p = S.project || {};
+    const ok = (m) => localModeList().some((x) => x.id === m) && !(S.autoOff && m === 'auto');
+    let m = p.localModeSet && ok(p.mode) ? p.mode : ok(folderMode()) ? folderMode() : 'default';
+    const sw = S.running ? S.events.filter((e) => e.type === 'mode' && (e.by === 'card' || e.by === 'plan' || e.by === 'autoOff' || e.by === 'enterPlan')).at(-1) : null;
+    if (sw && ok(sw.mode) && Number(sw.at || 0) > Number(p.modeAt || 0)) m = sw.mode;
+    return m;
+  }
   /** The chat's mode as it is now: a card's switch in the running job (Auto, an approved plan) counts until the job saves it. */
   function chatMode() {
+    if (isLocalChat()) return localChatMode();
     const m0 = chatMode0();
     // (ONE SWITCH, PLAN ON OR OFF, the owner, 2026-11-28, a deliberate difference from the reference app: a Coder chat in Auto,
     // Accept edits or Manual works with Plan off.)
@@ -6755,8 +6783,9 @@
       '<span class="cd-seg' + (on ? '' : ' is-cur') + '">' + off + '</span><span class="cd-seg' + (on ? ' is-cur' : '') + '">' + ICON.plan + 'Plan</span></button></div>';
   }
   function modeHTML() {
-    if (!GLOOPY) return planSwitchHTML();
-    const cur = MODE_LIST.find((x) => x.id === chatMode()) || MODE_LIST[0];
+    // (A local chat has the menu too, with its own modes and Manual first: the pill shows the mode the turn really goes in.)
+    if (!GLOOPY && !isLocalChat()) return planSwitchHTML();
+    const cur = [...MODE_LIST, BYPASS_MODE].find((x) => x.id === chatMode()) || (isLocalChat() ? MODE_LIST[3] : MODE_LIST[0]);
     return '<div class="cd-mode-wrap">' +
       '<button type="button" class="cd-mode-btn is-' + cur.id + '" id="cdMode" aria-haspopup="menu" aria-expanded="' + (S.modeMenu ? 'true' : 'false') + '" title="Mode (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M)">' + ICON[cur.icon] + '<span>' + esc(cur.name) + '</span>' + ICON.chev + '</button>' +
       (S.modeMenu ? '<div class="cd-modes" role="menu" aria-label="Mode">' + modeList().map((x, k) =>
@@ -6768,9 +6797,13 @@
   }
   async function setChatMode(m) {
     S.modeMenu = false;
-    if (!S.project || !(GLOOPY ? modeList().some((x) => x.id === m) : m === 'plan' || m === 'default') || m === chatMode()) return draw();
-    const was = { mode: S.project.mode, modeAt: S.project.modeAt };
-    S.project = { ...S.project, mode: m, modeAt: Date.now() }; // shown at once
+    if (!S.project || !(GLOOPY || isLocalChat() ? modeList().some((x) => x.id === m) : m === 'plan' || m === 'default') || m === chatMode()) return draw();
+    // (Bypass permissions asks first, each time it is picked: the reference app's "own confirmation for Bypass permissions mode".)
+    if (m === 'bypassPermissions' && !(await askSure('Use Bypass permissions in this chat?', 'Coder will run commands and change files on this computer without asking you first, except where a deny rule or an ask rule says otherwise. Only use this in sandboxed containers or VMs.', 'Use Bypass permissions'))) return draw();
+    const was = { mode: S.project.mode, modeAt: S.project.modeAt, localModeSet: S.project.localModeSet };
+    S.project = { ...S.project, mode: m, modeAt: Date.now(), ...(isLocalChat() ? { localModeSet: true } : {}) }; // shown at once
+    // (A local chat's mode is remembered for its folder, except Plan and Bypass permissions, which are for this chat only.)
+    if (isLocalChat() && m !== 'plan' && m !== 'bypassPermissions') devSet(folderModeKey(), m);
     // (Kept over the chat's looks until the server has it: a look answered meanwhile carried the old mode, and the menu
     // jumped back. The frontend audit of 2026-11-24.)
     const want = S.modeWant = { id: S.project.id, mode: m, modeAt: S.project.modeAt };
@@ -8038,7 +8071,7 @@
       const turn = opts && opts.slash && st.turn && typeof st.turn.text === 'string' ? st.turn : null;
       if (opts && opts.slash && !turn) throw new Error(text.split(/\s/)[0] + ' could not be started.');
       // (THE MODE THE PILL SHOWS, 2026-12-03: the chat's own, Manual until Plan is switched on.)
-      const r = await localCall('POST', '/turn', { text: turn ? turn.text : text, ...(turn ? { shown: turn.label } : {}), messages: S.localMsgs || [], mode: chatMode(), rules: st.rules || { allow: [] }, toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort });
+      const r = await localCall('POST', '/turn', { text: turn ? turn.text : text, ...(turn ? { shown: turn.label } : {}), messages: S.localMsgs || [], mode: chatMode(), allowBypass: localBypassOn(), rules: st.rules || { allow: [] }, toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort });
       if (!r || r.status !== 200) throw new Error((r && r.body && r.body.error) || 'Coder could not start on this computer.');
       S.localNext = 0; localPoll(text);
     } catch (er) {

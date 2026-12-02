@@ -62,8 +62,8 @@ test("CD426 the low-memory warning (Claude Code's CLAUDE_CODE_WARN_MEMORY_FREE_G
 test("CD427 CLAUDE_CODE_REMOTE=true in every command's environment and the setup script's (Claude Code: \"Set automatically to true when Claude Code is running as a cloud session. Read this from a hook or setup script\"); no OTEL_* variable reaches a command (Claude Code deletes them)", () => {
   assert.deepEqual(S.REMOTE_MARK, { CLAUDE_CODE_REMOTE: "true" });
   const server = read("container/server.mjs");
-  assert.match(server, /AGENT_MARK, REMOTE_MARK\);/, "the AI's commands");
-  assert.match(server, /extraEnv: \{ GOFARTHER_CODER: "1", \.\.\.REMOTE_MARK,/, "the setup script");
+  assert.match(server, /AGENT_MARK, LOCAL \? \{\} : REMOTE_MARK\);/, "the AI's commands (not in a local chat)");
+  assert.match(server, /extraEnv: \{ GOFARTHER_CODER: "1", \.\.\.\(LOCAL \? \{\} : REMOTE_MARK\),/, "the setup script");
   assert.deepEqual(S.withoutOtel({ OTEL_EXPORTER_OTLP_ENDPOINT: "http://x", otel_service_name: "a", CLAUDE_CODE_OTEL_DIAG_STDERR: "1", NODE_ENV: "test" }), { NODE_ENV: "test" });
   assert.match(server, /\.\.\.withoutOtel\(repoSet\.env\), \.\.\.withoutOtel\(ownerVars\),/);
 });

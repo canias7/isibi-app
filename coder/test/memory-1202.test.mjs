@@ -52,7 +52,7 @@ test("MR1 personal rules: saved per account from Coder's chat, read back, delete
 test("MR2 the Worker sends the personal rules with each message (not for a job from GitHub)", () => {
   assert.match(routes, /const personalRulesP = soon\(async \(\) => \(body\.fromGithub === true \? \{\} : readPersonalRules\(bucket, uid\)\)\);/);
   assert.match(routes, /personalRules: Object\.keys\(personalRules\)\.length \? personalRules : undefined/);
-  assert.match(server, /personalInstructions\(dir, body\.personal, body\.personalRules, \{ excludes: mdExcludes, withhold: insWithhold \}\)/);
+  assert.match(server, /personalInstructions\(dir, body\.personal, body\.personalRules, \{ excludes: mdExcludes, withhold: insWithhold, home: LOCAL \? LOCAL\.home : "" \}\)/);
 });
 
 // ── 2. HOW THEY LOAD ──

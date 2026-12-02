@@ -90,7 +90,7 @@ test("MS2 names: <server>:<skill>; connectors get claude_ai_, plugin servers plu
   assert.deepEqual(list.map((x) => x.name), ["deploy", "claude_ai_Docs:pdf"], "none silently replaces another");
   assert.match(SK.skillsListing(list), /- claude_ai_Docs:pdf: Fill PDFs\./);
   const srv = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.equal(srv.split("withMcpSkills(withOwnerSkills(readSkills(dir), body.ownerSkills), body.connectorSkills)").length - 1, 2);
+  assert.equal(srv.split("withMcpSkills(withOwnerSkills(withHomeSkills(readSkills(dir)), body.ownerSkills), body.connectorSkills)").length - 1, 2);
 });
 
 test("MS3 loading on the Worker: SKILL.md verified (size, digest, frontmatter); a changed file or version refused; supporting files checked against the manifest; unknown URI by skills/get", async () => {

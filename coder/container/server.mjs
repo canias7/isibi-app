@@ -1919,7 +1919,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
     const spillSwapped = () => { if (!spillIds) return false; try { const fl = lstatSync(spillPath), dl = lstatSync(spillDir); return outputSwapped(spillIds, { file: fl, dir: dl }); } catch { return true; } };
     // (The owner's and the repository's variables win over the machine's presets, its JAVA_HOME, GOPATH or DOCKER_HOST
     // too, never over its PATH and HOME: Bash docs pass 9. Root's own commands keep root's presets first, as before.)
-    const pre = uid === null ? cleanEnv(null, { root: true }) : cleanEnv(home || dir);
+    const pre = uid === null ? cleanEnv(null, { root: true }) : commandBase(home, dir);
     if (taskMark) extraEnv = { ...(extraEnv || {}), [TASK_MARK]: taskMark };
     const env = uid === null ? { ...(extraEnv || {}), ...pre, ...(box ? { CODER_SANDBOX: "1" } : {}) } : { ...pre, ...(extraEnv || {}), PATH: pre.PATH, HOME: pre.HOME, ...(box ? { CODER_SANDBOX: "1" } : {}) };
     // (Enabled plugins' bin/ folders, after the PATH's own entries, so a plugin can't shadow git or ls: Claude Code's "Plugin
@@ -2159,6 +2159,46 @@ const outsideRoot = (dir, top) => typeof dir !== "string" || resolve(dir) !== di
 // to, was refused on its first message. What stays: a real folder, not a link, really where its name says. The desktop app
 // runs the same check when the folder is chosen (desktop/folders.js `problem`), so a refusal shows in the trust dialog.
 const LOCAL_TOPS = new Set();
+// A LOCAL CHAT'S COMMANDS START FROM THE PERSON'S OWN ENVIRONMENT (2026-12-03, docs/local-mode-plan.md; Claude Code's desktop
+// docs: a local session's commands get the variables of the person's shell profile, "check that your shell profile properly
+// sets up PATH, and restart the desktop app to reload environment variables"): their real HOME, PATH, SHELL, SSH_AUTH_SOCK
+// and the rest, as the runner (coder-local.mjs localUserEnv) read them once at its start, with none of the cloud machine's
+// presets (cleanEnv) and none of Coder's own secrets. Null on Coder's cloud machines, whose commands are as before.
+let LOCAL_ENV = null;
+/** Sets (or, with null, clears) the local environment every command of this process starts from. */
+export function setLocalEnv(e) { LOCAL_ENV = e && typeof e === "object" ? Object.freeze({ ...e }) : null; }
+/** What a command's environment starts from: the person's own (local), else the cloud machine's presets. */
+export function commandBase(home, dir) { return LOCAL_ENV ? { ...LOCAL_ENV } : cleanEnv(home || dir); }
+// THE PERSON'S REAL HOME IN A LOCAL CHAT (2026-12-03): where their user-level files are (Claude Code's settings docs: "User
+// settings are defined in ~/.claude/settings.json", ~/.claude/CLAUDE.md and ~/.claude/rules/, ~/.claude/skills/,
+// ~/.claude/agents/), read as the project's files are, and where an @~/ import in an instruction file leads. "" in the cloud,
+// whose machine has no home of the person's ("it is in a home folder, which Coder's machine doesn't have").
+let LOCAL_HOME = "";
+export function setLocalHome(h) { LOCAL_HOME = typeof h === "string" && isAbsolute(h) ? h : ""; }
+/** Whether `dir` is in a git checkout (a .git in it or a folder above it): Claude Code's "Is directory a git repo". */
+export function gitAbove(dir) {
+  for (let x = String(dir || ""); x; x = dirname(x)) { if (existsSync(join(x, ".git"))) return true; if (dirname(x) === x) return false; }
+  return false;
+}
+/** The person's personal skills (~/.claude/skills, ~/.claude/commands) ahead of the project's (Claude Code's skills: "personal >
+ *  project" when two share a name); in the cloud the list as it is. */
+export function withHomeSkills(list) {
+  const own = Array.isArray(list) ? list : [];
+  if (!LOCAL_HOME) return own;
+  let mine = [];
+  try { mine = readSkills(LOCAL_HOME); } catch { mine = []; }
+  const names = new Set(mine.map((s) => String(s.name).toLowerCase()));
+  return [...mine, ...own.filter((s) => !names.has(String(s && s.name).toLowerCase()))];
+}
+/** An @~/ import's text in a local chat: the file in the person's home (null in the cloud, or when it is not a plain file). */
+export function homeImportText(token, max = 4 * 1024 * 1024) {
+  if (!LOCAL_HOME) return null;
+  const t = String(token || "").replace(/[),;:!?\]]+$/, "").replace(/\.$/, "");
+  if (!t.startsWith("~/") || t.includes("\0")) return null;
+  const f = resolve(LOCAL_HOME, t.slice(2));
+  if (f !== LOCAL_HOME && !f.startsWith(LOCAL_HOME + "/")) return null;
+  try { const st = statSync(f); if (!st.isFile() || st.size > max) return null; return { file: f, text: readFileSync(f, "utf8") }; } catch { return null; }
+}
 /** Marks `dir` (a real path) as a local chat's trusted folder in this process (createApp's `localDir`). */
 export function markLocalDir(dir) { if (typeof dir === "string" && isAbsolute(dir)) LOCAL_TOPS.add(dir); }
 /** Why a local chat may not work in its folder ("" when it may). It only looks. */
@@ -3782,7 +3822,7 @@ export const personalRuleName = (n) => "Personal rule " + n;
  * Answers { notes (the personal file, then each rule without `paths`, in name order), later (each rule with `paths`, loaded
  * when a matching file is read or changed), skipped [{ from, token, why }], tooBig }.
  */
-export async function personalInstructions(dir, text, rules, { excludes = [], withhold = null } = {}) {
+export async function personalInstructions(dir, text, rules, { excludes = [], withhold = null, home = "" } = {}) {
   const HOME = "/~home", PFILE = HOME + "/.coder/CODER.md", RDIR = HOME + "/.coder/rules";
   const raw = typeof text === "string" ? text : "";
   const set = rules && typeof rules === "object" && !Array.isArray(rules) ? rules : {};
@@ -3804,6 +3844,8 @@ export async function personalInstructions(dir, text, rules, { excludes = [], wi
     v = v.replace(/\/\.claude\//, "/.coder/").replace(/\/\.coder\/CLAUDE\.md$/, "/.coder/CODER.md");
     if (v === PFILE) return { personal: true };
     if (v.startsWith(RDIR + "/") && names.includes(v.slice(RDIR.length + 1))) return { rule: v.slice(RDIR.length + 1) };
+    // (In a local chat, any other file in the person's real home: homeImportText. 2026-12-03.)
+    if (t.startsWith("~/") && home) { const got = homeImportText(t); return got ? { homeFile: got } : null; }
     if (t.startsWith("~/")) return { why: "it is in a home folder, which Coder's machine doesn't have: ask Coder to add it as a personal rule, or put it in the repository" };
     const rel = dir ? importTarget(dir, "", t) : "";
     return rel ? { repo: rel } : { why: dir ? "it is outside the repository" : "this chat has no repository" };
@@ -3827,10 +3869,10 @@ export async function personalInstructions(dir, text, rules, { excludes = [], wi
           if (got) out.push(...got.text.split("\n"));
           continue;
         }
-        const v = p.personal ? PFILE : RDIR + "/" + p.rule;
+        const v = p.homeFile ? "~" + p.homeFile.file : p.personal ? PFILE : RDIR + "/" + p.rule;
         if (seen.has(v)) continue;
         seen.add(v);
-        const src = p.personal ? raw : ruleParts(set[p.rule]).body;
+        const src = p.homeFile ? p.homeFile.text : p.personal ? raw : ruleParts(set[p.rule]).body;
         out.push(...(await expand(v, withoutComments(src).text, hops + 1)).split("\n"));
       }
     }
@@ -4201,6 +4243,21 @@ function instructionLoader(dir, { excludes = [], withhold = null, read = plainTe
       if (fence) { if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = ""; continue; }
       if (f) { fence = f[1]; continue; }
       for (const tok of importTokens(l)) {
+        // (AN @~/ IMPORT IN A LOCAL CHAT: the file in the person's own home, Claude Code's memory docs' "@~/.claude/my-project-
+        // instructions.md"; its own @~/ imports followed too, each file once, up to the same four hops. 2026-12-03.)
+        if (tok.startsWith("~/")) {
+          const homeText = async (token, h) => {
+            const got = h < IMPORT_HOPS ? homeImportText(token) : null;
+            if (!got || seen.has("~" + got.file)) return null;
+            seen.add("~" + got.file);
+            const body0 = withoutComments(got.text).text, out2 = [];
+            for (const l2 of body0.split("\n")) { out2.push(l2); for (const t2 of importTokens(l2)) if (t2.startsWith("~/")) { const sub = await homeText(t2, h + 1); if (sub !== null) out2.push(...sub.split("\n")); } }
+            return out2.join("\n");
+          };
+          const sub = await homeText(tok, hops + 1);
+          if (sub !== null) for (const x of sub.split("\n")) { out.push(x); lines.push(at); }
+          continue;
+        }
         const target = importTarget(dir, rel, tok);
         if (!target || seen.has(target) || mdExcluded(excludes, dir, target)) continue;
         if (held(target)) continue;
@@ -5259,7 +5316,7 @@ export async function ignoreNew(dir, gitRoot = GIT_ROOT, remote = DEFAULT_REMOTE
  * and the chat's own link from Coder's Worker (the page opens it). The setup script gets GOFARTHER_CODER=1 only (its saved
  * copy serves other chats too).
  */
-export function coderMarks(project, chatUrl, effort = "") {
+export function coderMarks(project, chatUrl, effort = "", { local = false } = {}) {
   const url = typeof chatUrl === "string" && /^https:\/\/[A-Za-z0-9.-]{1,100}(:\d{1,5})?\/\?chat=[A-Za-z0-9%._~-]{1,100}$/.test(chatUrl) ? chatUrl : "";
   // THE EFFORT LEVEL (Claude Code's CLAUDE_EFFORT: "Set automatically in Bash tool subprocesses … to the effort level setting
   // when the subprocess starts … Only set when the current model supports the effort parameter").
@@ -5267,7 +5324,7 @@ export function coderMarks(project, chatUrl, effort = "") {
   // CLAUDE CODE'S OWN NAMES TOO (the owner, 2026-11-22: "Go Claude Code way"): CLAUDECODE=1, CLAUDE_CODE_SESSION_ID and
   // CLAUDE_CODE_REMOTE_SESSION_ID (the chat's id) and CLAUDE_EFFORT, so a script written for Claude Code works unchanged.
   const id = String(project || "");
-  return { GOFARTHER_CODER: "1", GOFARTHER_CODER_CHAT_ID: id, ...(url ? { GOFARTHER_CODER_CHAT_URL: url } : {}), ...(lvl ? { GOFARTHER_CODER_EFFORT: lvl } : {}), CLAUDECODE: "1", ...(id ? { CLAUDE_CODE_SESSION_ID: id, CLAUDE_CODE_REMOTE_SESSION_ID: id } : {}), ...(lvl ? { CLAUDE_EFFORT: lvl } : {}) };
+  return { GOFARTHER_CODER: "1", GOFARTHER_CODER_CHAT_ID: id, ...(url ? { GOFARTHER_CODER_CHAT_URL: url } : {}), ...(lvl ? { GOFARTHER_CODER_EFFORT: lvl } : {}), CLAUDECODE: "1", ...(id ? { CLAUDE_CODE_SESSION_ID: id, ...(local ? {} : { CLAUDE_CODE_REMOTE_SESSION_ID: id }) } : {}), ...(lvl ? { CLAUDE_EFFORT: lvl } : {}) };
 }
 /**
  * THE CHAT'S LINK AS A COMMIT TRAILER (the owner, 2026-11-09: "yes i want that"; Claude Code's `Claude-Session: <url>`):
@@ -5562,11 +5619,22 @@ export function wakeStarters(jobs, { cont = (pid) => { try { process.kill(pid, "
 /** Why the gate didn't start when the environment's CODER_TEST_NETWORK_GATE_FAIL switch is on (a test of its failing closed). */
 export const GATE_TEST_FAIL = "switched off for a test: the environment sets CODER_TEST_NETWORK_GATE_FAIL";
 
-export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "" } = {}) {
+export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", localEnv = null, localInfo = null } = {}) {
   // LOCAL MODE (2026-11-30, docs/local-mode-plan.md, phase 2): the desktop app runner (coder-local.mjs) works in ONE folder
   // on the person own computer (its real path): every chat of the runner works there, never in root/<chat>; root is its parent.
   const LOCAL_DIR = typeof localDir === "string" && localDir && isAbsolute(localDir) ? localDir : "";
   if (LOCAL_DIR) markLocalDir(LOCAL_DIR);
+  // (A LOCAL CHAT'S OWN COMPUTER, 2026-12-03: its commands start from the person's environment (setLocalEnv); `localInfo` is
+  // what the runner knows of the computer (its system, shell, whether Bypass permissions may be offered), and `home` the
+  // person's real home, for Coder's instructions (runCoder's `local`) and their ~/.claude files.)
+  if (LOCAL_DIR && localEnv && typeof localEnv === "object") setLocalEnv(localEnv);
+  if (LOCAL_DIR) setLocalHome(home || "");
+  const LOCAL = LOCAL_DIR ? { folder: LOCAL_DIR, home: home || "", platform: String((localInfo && localInfo.platform) || process.platform), os: String((localInfo && localInfo.os) || ""), shell: String((localInfo && localInfo.shell) || (localEnv && localEnv.SHELL) || "") } : null;
+  // (A turn's mode: Coder's four, and in a local chat Bypass permissions too when the runner was told it may be offered (the
+  // person's opt-in, and no disableBypassPermissionsMode in their settings). Claude Code: "Bypass permissions isn't available in
+  // cloud sessions".)
+  // (Not allowed, it is Manual, never Auto: a local chat asks rather than run unasked.)
+  const modeIn = (m) => (LOCAL && m === "bypassPermissions" ? (localInfo && localInfo.bypass === true ? m : "default") : normMode(m));
   const projectDir = (project) => LOCAL_DIR || join(root, project);
   // The setup script's packages are installed as root (this service's own user), never as `dev`.
   const aptRun = apt || ((dir, command, timeoutS, o) => execIn(dir, command, timeoutS, { ...o, uid: null, gid: null, kill: true, extraEnv: { DEBIAN_FRONTEND: "noninteractive" } }));
@@ -5732,7 +5800,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // MARKED RUNNING FIRST, so two requests at once cannot both start.
     // (`mode`: the chat's permission mode, which the owner may change while it runs, /mode; `answers`: the owner's answers
     // to its cards, /answer; `asking`: the card a step waits on.)
-    const t = { running: true, stop: false, events: [], result: null, fg: new Set(), started: Date.now(), resume: null, queue: [], mode: normMode(body.mode), answers: new Map(), asking: "", writes: { check: null }, start };
+    const t = { running: true, stop: false, events: [], result: null, fg: new Set(), started: Date.now(), resume: null, queue: [], mode: modeIn(body.mode), answers: new Map(), asking: "", writes: { check: null }, start };
     t.fgMarks = new Set();
     // THE TURN'S STEP TIMES (2026-11-15: where a message's seconds go), handed to the Worker with the result: `timing`.
     t.timing = { got: t.started };
@@ -5766,7 +5834,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // THE NETWORK GATE STARTED WHILE THE REPOSITORY IS CLONED (2026-11-16: a new chat's machine took ~2 s between its clone and
     // being ready, starting the gate among other things): for a job that will need it (a GitHub repository with a pass, saved
     // keys, a limited network), as below; it is only used there, after the same checks.
-    if ((body.repo && body.egress && typeof body.egress.pass === "string" && body.egress.pass) || (Array.isArray(body.secrets) && body.secrets.length) || netWalled(normNetwork(body.setup && body.setup.network))) proxyFor().catch(() => {});
+    // (Never in a local chat: on the person's own computer nothing of Coder's listens, and there is no gate. 2026-12-03.)
+    if (!LOCAL && ((body.repo && body.egress && typeof body.egress.pass === "string" && body.egress.pass) || (Array.isArray(body.secrets) && body.secrets.length) || netWalled(normNetwork(body.setup && body.setup.network)))) proxyFor().catch(() => {});
     try {
       // THE USER'S REPOSITORY (GitHub): cloned when this machine does not have it, on Coder's branch.
       if (body.repo) {
@@ -5837,12 +5906,13 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // THE OWNER'S PERSONAL INSTRUCTIONS, before the repository's (personalNote; Coder's chat only, and only with the instruction
     // files on: CLAUDE_CODE_DISABLE_CLAUDE_MDS also stops "user" files).
     // (Then the personal rules, before the repository's, and the personal files' @ imports: personalInstructions. 2026-12-01.)
-    const personal = !gloopy && mdsOn ? await personalInstructions(dir, body.personal, body.personalRules, { excludes: mdExcludes, withhold: insWithhold }) : { notes: [], later: [], skipped: [], tooBig: false };
+    const personal = !gloopy && mdsOn ? await personalInstructions(dir, body.personal, body.personalRules, { excludes: mdExcludes, withhold: insWithhold, home: LOCAL ? LOCAL.home : "" }) : { notes: [], later: [], skipped: [], tooBig: false };
     if (personal.notes.length) ins.notes.unshift(...personal.notes);
     // (THE PERSONAL FILES ON THE MACHINE, for Coder to change from the chat: writePersonalFiles. Coder's chat only, never a job
     // from GitHub; what it started with is kept, so only what the job changed goes back. 2026-12-02.)
     let personalStart = null;
-    if (!gloopy && home && body.github !== true) {
+    // (Never in a local chat: there the home is the person's real one, whose ~/.claude files are read as they are, never written.)
+    if (!gloopy && home && !LOCAL && body.github !== true) {
       personalStart = await writePersonalFiles(home, body.personal, body.personalRules, Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null).catch(() => null);
       if (personalStart) ins.notes.push({ name: "Personal files", personalFiles: true, text: personalFilesText(home, typeof body.personalRefused === "string" ? body.personalRefused.slice(0, 2000) : "") });
     }
@@ -5882,7 +5952,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const shownSec = await loadShownSec(shownSecFile, !Array.isArray(body.messages) || body.messages.length <= 1);
     // (THE REPOSITORY'S MEMORY FOLDER, named as the Worker keeps it: one per repository, as its storage is. Live test,
     // 2026-11-21. Gloopy's, and a chat with no repository, stay in the chat's own folder.)
-    const memDir = join(memRoot, (!gloopy && memoryFolderName(body.repo)) || project);
+    // (A LOCAL CHAT'S: one for the folder, shared by every chat in it, as Claude Code's ~/.claude/projects/<project>/memory: the
+    // runner's memRoot is already that folder's own lasting place, so its memory is memRoot/memory. 2026-12-03.)
+    const memDir = LOCAL ? join(memRoot, "memory") : join(memRoot, (!gloopy && memoryFolderName(body.repo)) || project);
     const memFile = join(memDir, "MEMORY.md");
     // ("Saved N memories" / "Recalled N memories" in the chat: memoryNotices, Coder's chat with its memory on.)
     const memNotices = !gloopy && memOn ? memoryNotices(memFile) : null;
@@ -5977,7 +6049,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // `{...os(), SHELL, GIT_EDITOR:"true", …}`; Bash docs pass 9.)
     const extraEnv = { ...withoutOtel(repoSet.env), ...withoutOtel(ownerVars), GIT_EDITOR: "true", ...(extras.length ? { CODER_EXTRA_ROOTS: extras.map((x) => x.dir).join(":") } : {}) };
     // CODER'S OWN MARKS IN EVERY COMMAND (see coderMarks, AGENT_MARK): after the owner's, so one of theirs cannot hide them.
-    Object.assign(extraEnv, coderMarks(project, body.chatUrl, body.model ? pickModel(body.model, body.effort).effort : ""), AGENT_MARK, REMOTE_MARK);
+    // (A local chat: no cloud session marks, CLAUDE_CODE_REMOTE and CLAUDE_CODE_REMOTE_SESSION_ID, which say "a cloud session". 2026-12-03.)
+    Object.assign(extraEnv, coderMarks(project, body.chatUrl, body.model ? pickModel(body.model, body.effort).effort : "", { local: !!LOCAL }), AGENT_MARK, LOCAL ? {} : REMOTE_MARK);
     t.extraEnv = extraEnv; // a network change during the job adds the proxy here (/network)
     // WHERE THE COMMANDS ARE (the owner, 2026-11-08: "lets do it the claude code way"): where the chat's last command left
     // them (body.cwd, kept by the Worker), while that is still the project's folder, one of the other repositories', or a
@@ -6012,10 +6085,15 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (And the chat's hook env file, which SessionStart, CwdChanged and FileChanged hooks write: Claude Code's "Persist
     // environment variables", "Each Bash command runs the file's contents as shell code before the command itself".)
     // (In the owner's CODER_SHELL: shellOf.)
-    t.shell = shellOf(rawVars.CODER_SHELL);
-    t.prefix = commandPrefix(home, pythonEnvLine(rawVars.CODER_PYTHON_ENV, home0) + envFileLine(rawVars.CODER_ENV_FILE, home0) + (home ? hookEnvLine(project) : ""), t.shell, !!shellPrefixOf(rawVars.CODER_SHELL_PREFIX));
+    // (A local chat's, unset: the person's own shell, $SHELL, when it is a bash or a zsh: Claude Code "sources ~/.zshrc,
+    // ~/.bashrc, or ~/.profile depending on your shell". 2026-12-03.)
+    t.shell = shellOf(rawVars.CODER_SHELL || (LOCAL && LOCAL_ENV ? LOCAL_ENV.SHELL || "" : ""));
+    // (A local chat's env file, unset in the chat's variables: the one the person's own environment names, CODER_ENV_FILE, else
+    // Claude Code's CLAUDE_ENV_FILE, "a shell script whose contents Claude Code runs before each Bash command". 2026-12-03.)
+    const envFileVar = rawVars.CODER_ENV_FILE || (LOCAL && LOCAL_ENV ? LOCAL_ENV.CODER_ENV_FILE || LOCAL_ENV.CLAUDE_ENV_FILE || "" : "");
+    t.prefix = commandPrefix(home, pythonEnvLine(rawVars.CODER_PYTHON_ENV, home0) + envFileLine(envFileVar, home0) + (home ? hookEnvLine(project) : ""), t.shell, !!shellPrefixOf(rawVars.CODER_SHELL_PREFIX));
     // (A PowerShell command's: the same, its env files read Claude Code's way, psEnvLine.)
-    t.psPrefix = commandPrefix(home, psEnvLine(envFilePaths(rawVars.CODER_ENV_FILE, home0, home ? project : "")), t.shell);
+    t.psPrefix = commandPrefix(home, psEnvLine(envFilePaths(envFileVar, home0, home ? project : "")), t.shell);
     // THE COMMANDS' TIMEOUTS from the environment's BASH_DEFAULT_TIMEOUT_MS and BASH_MAX_TIMEOUT_MS (see bashTimeouts).
     t.tmo = bashTimeouts(rawVars, usePrefs(body.prefs));
     // HOW MUCH OF A COMMAND'S OUTPUT CODER GETS (see bashOutputLimits); BACKGROUND COMMANDS OFF with CODER_DISABLE_BACKGROUND_TASKS
@@ -6058,7 +6136,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // "proxy-injected", as on Claude Code's machine, unless the owner set their own GH_TOKEN or GITHUB_TOKEN.
     const githubOn = !!body.repo && !!(body.egress && typeof body.egress.pass === "string" && body.egress.pass);
     if (githubOn && !ownerVars.GH_TOKEN && !ownerVars.GITHUB_TOKEN) Object.assign(extraEnv, { GH_TOKEN: "proxy-injected", GITHUB_TOKEN: "proxy-injected" });
-    const nn = normNetwork(body.setup && body.setup.network);
+    // (A LOCAL CHAT HAS NO NETWORK LIMIT, as a Claude Code local session without its sandbox: no gate, no firewall, and no
+    // NETWORK line for Coder. 2026-12-03.)
+    const nn = LOCAL ? normNetwork({ limited: false }) : normNetwork(body.setup && body.setup.network);
     // (Full with blocked sites goes through the gate too, which lets anything else through: netWalled.)
     const net = { ...nn, limited: netWalled(nn) };
     // (What the job starts with: a mid-job /network with the same settings says nothing. 2026-11-16.)
@@ -6108,7 +6188,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     }
     // FULL ACCESS is said too (live test, 2026-11-08: asked which network setting its environment has, Coder
     // could not tell: only the limited ones were described).
-    if (!net.limited) netNote = "\n\nNETWORK: FULL. This chat's environment allows any site on the internet (the owner can limit it in Environment, Network access).";
+    if (LOCAL) netNote = "";
+    else if (!net.limited) netNote = "\n\nNETWORK: FULL. This chat's environment allows any site on the internet (the owner can limit it in Environment, Network access).";
     // THE COMMANDS' TIMEOUTS, when the environment's variables change them (Claude Code: BASH_DEFAULT_TIMEOUT_MS, BASH_MAX_TIMEOUT_MS).
     if (t.tmo.defaultMs !== 120_000 || t.tmo.maxMs !== 600_000 || t.tmo.bgDefaultMs !== BG_LIMIT_MS) netNote += "\n\nCOMMAND TIMEOUTS (" + (fromRepo("BASH_DEFAULT_TIMEOUT_MS") || fromRepo("BASH_MAX_TIMEOUT_MS") ? "this repository's .claude/settings.json" : "this chat's environment") + " sets BASH_DEFAULT_TIMEOUT_MS or BASH_MAX_TIMEOUT_MS): a command's timeout is " + t.tmo.defaultMs + " ms by default, at most " + t.tmo.maxMs + " ms; a background command's time limit is " + Math.round(t.tmo.bgDefaultMs / 60000) + " minutes by default, at most " + Math.round(t.tmo.bgMaxMs / 60000) + " minutes.";
     // BACKGROUND COMMANDS OFF, AND OUTPUT SIZES, when the environment sets them (see bashOutputLimits and t.noBg).
@@ -6254,7 +6335,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           const left = Math.max(10, SETUP_MAX_S - Math.round((Date.now() - t0) / 1000));
           // (The owner's Stop ends it: it is one of the turn's own commands.)
           const smark = newMark(); t.fgMarks.add(smark);
-          const u = await execIn(scriptInRepo ? dir : root, userPart, left, { bgDir, kill: true, home, room: t.room, box: t.box, extraEnv: { GOFARTHER_CODER: "1", ...REMOTE_MARK, ...(net.limited ? proxyEnv : {}) }, taskMark: smark, onStart: (pid) => t.fg.add(pid) });
+          const u = await execIn(scriptInRepo ? dir : root, userPart, left, { bgDir, kill: true, home, room: t.room, box: t.box, extraEnv: { GOFARTHER_CODER: "1", ...(LOCAL ? {} : REMOTE_MARK), ...(net.limited ? proxyEnv : {}) }, taskMark: smark, onStart: (pid) => t.fg.add(pid) });
           t.fgMarks.delete(smark);
           r = { code: u.code, timedOut: !!u.timedOut, output: (r.output ? r.output + "\n" : "") + String(u.output || "") };
         }
@@ -6573,7 +6654,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         ...(via ? { envApi: envCaller(via) } : {}),
         // PUSH NOW (push_branch, pull_request: pushMidTurn), never for a read-only chat (its work stays here).
         // WORKTREES BY ROOT (enter_worktree, exit_worktree, an agent's isolation: worktreeNow), in the chat's own repositories.
-        worktree: async (a) => {
+        // (Not in a local chat: there the person's own git makes and removes worktrees, by the commands' own scripts. 2026-12-03.)
+        worktree: LOCAL ? undefined : async (a) => {
           // (A PR/MR's head, fetched through the chat's git address with the job's pass: its commit, or "".)
           const fetchPr = async (top, ref) => {
             const repoOf = top === dir ? String(body.repo || "") : ((extras.find((x) => x.dir === top) || {}).repo || "");
@@ -6593,7 +6675,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           if (a && a.op === "sweep") { const removed = []; for (const d of w.dirs) { const r = await worktreeNow({ ...a, ...w, main: d }); if (r && Array.isArray(r.removed)) removed.push(...r.removed); } return { ok: true, removed }; }
           return worktreeNow({ ...a, ...w });
         },
-        ...(body.readOnly === true ? {} : { pushNow: (message) => pushMidTurn({ body, project, root, gitRoot, gitVia, remote, message }), dirtyNow: () => treeDirty([dir, ...extras.map((x) => x.dir)], gitRoot, root), pushAtEnd: process.env.CODER_PUSH_IN_TURN === "1" }),
+        ...(body.readOnly === true || LOCAL ? {} : { pushNow: (message) => pushMidTurn({ body, project, root, gitRoot, gitVia, remote, message }), dirtyNow: () => treeDirty([dir, ...extras.map((x) => x.dir)], gitRoot, root), pushAtEnd: process.env.CODER_PUSH_IN_TURN === "1" }),
         // (The admin sandbox could not start on a machine made for one: no command runs. Fix 7.)
         boxDown: t.boxDown || "",
         // BACKGROUND HOOKS' NEWS (hookNews), and the files FileChanged hooks watch, kept between messages.
@@ -6619,7 +6701,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // (The skills' frontmatter hooks registered in this chat, kept between its messages; /clear empties them. And the skills
         // read again when a SessionStart hook says reloadSkills. 2026-11-27, coder-fmhooks.mjs.)
         skillHooks: { get: () => SKILL_HOOKS.get(project) || [], set: (v) => { SKILL_HOOKS.set(project, Array.isArray(v) ? v.slice(0, 2048) : []); } },
-        reloadSkills: () => (gloopy || body.github === true ? [] : withSkillSettings(withWorkflowSkills(withPageSkills(withMcpSkills(withOwnerSkills(readSkills(dir), body.ownerSkills), body.connectorSkills)), { workflowsOff: workflowsOffFor(rawVars, (t && t.repoSet) || {}) }), (t && t.repoSet) || {}, rawVars)),
+        reloadSkills: () => (gloopy || body.github === true ? [] : withSkillSettings(withWorkflowSkills(withPageSkills(withMcpSkills(withOwnerSkills(withHomeSkills(readSkills(dir)), body.ownerSkills), body.connectorSkills)), { workflowsOff: workflowsOffFor(rawVars, (t && t.repoSet) || {}) }), (t && t.repoSet) || {}, rawVars)),
         // (How often each skill was used, for /skill-doctor: a file on Coder's machine. 2026-12-03.)
         skillUsage: usageStore(join(memRoot, "skill-usage.json")),
         // (Claude Code's CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH, from the owner's variables and the repository's settings env. 2026-11-28.)
@@ -6675,7 +6757,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // sandbox when it is down. -> a child process with piped stdin and stdout, or null.
         spawnStdio: ({ command: line, env: extra = {} }) => {
           if (t.boxDown || typeof line !== "string" || !line) return null;
-          const pre = cleanEnv(home || dir);
+          const pre = commandBase(home, dir);
           const env = { ...pre, ...(net.limited ? proxyEnv : {}), ...(extra || {}), PATH: pre.PATH, HOME: pre.HOME, ...(t.box ? { CODER_SANDBOX: "1" } : {}) };
           const o = { cwd: t.box ? "/" : dir, env, detached: true, stdio: ["pipe", "pipe", "ignore"] };
           return t.box ? spawn(NSENTER, sandboxArgs(t.box.pid, dir, "exec " + line), o)
@@ -6982,7 +7064,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         rulesNow: () => { repoNow(); return t.rulesNext || null; },
         hooksNow: () => t.hooksNext || null,
         blocksNow: () => t.blocksNext || null,
-        setMode: (m) => { t.mode = normMode(m); },
+        setMode: (m) => { t.mode = modeIn(m); },
         // (A QUESTION CARD, `chat` (Claude Code's AskUserQuestion; the owner, 2026-11-14: "Do all the talk to you tools execpt
         // for the notify one"): a message the owner sends while it waits is their reply to it, Claude Code's
         // "replied_in_chat"; taken once, as Coder takes the others, and only one sent after the card showed.)
@@ -7076,7 +7158,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         return { status: "error", messages, crashed: true, summary: why };
       };
       const earlierBox = gloopy ? null : { list: readEarlier(earlierFileOf(memRoot, project), project), agents: null };
-      picsIn(Array.isArray(body.messages) ? body.messages : [], picsTo).then((msgsIn) => runCoder(turnDeps, { earlier: earlierBox, notices, helperNotes: takeHelperNews(project), lost, stalls, ...(takeUp ? { takeUp: { ...takeUp, ...(envNote ? { note: envNote } : {}) } } : {}), timeouts: t.tmo, outLimits: t.outLimits, cmdShell: t.shell, compactVars: compactVarsFor(rawVars), autoBg: t.autoBg === true, noBg: t.noBg, diskWarnGib: warnGibFrom(body.setup && body.setup.vars, "DISK", PREFS.diskWarnGib), memWarnGib: warnGibFrom(body.setup && body.setup.vars, "MEMORY", PREFS.memWarnGib), searchLimits: t.searchLimits, hooks: turnHooks, autoMode: autoModeIn(body.autoMode), denyInstead: PREFS.denyInstead === true, browserDefault: !gloopy && PREFS.browserDefault === true, tasksOff: varOff(rawVars.CODER_ENABLE_TASKS) || !taskToolsAvailable({ cloud: true, optIn: varOn(rawVars.CLAUDE_CODE_ENABLE_TODO_TOOLS) }), refreshTools: !gloopy && varOn(rawVars.CODER_ENABLE_REFRESH_MCP_TOOLS), mcpHeadersHelper: !gloopy && typeof rawVars.CODER_MCP_HEADERS_HELPER === "string" ? rawVars.CODER_MCP_HEADERS_HELPER : "", mentionsOff: varOn(rawVars.CODER_DISABLE_FILE_MENTIONS), stopCap: stopCapOf(rawVars.CODER_STOP_HOOK_BLOCK_CAP), box: !!t.box, autoOff: PREFS.autoOff === true || repoSet.autoOff, suggest: !gloopy && PREFS.suggestOff !== true && process.env.CODER_ENABLE_PROMPT_SUGGESTION !== "false", fileEdits: repoSet.defaultMode === "acceptEdits", startMode: repoSet.defaultMode, resumed, lastAt: Number(body.lastAt) || 0, hostLists: hostListsFor(nn.mode), rmChecksOff: { subst: varOn(rawVars.CODER_DISABLE_SUBSTITUTION_RM_PROMPT), inline: varOn(rawVars.CODER_DISABLE_INLINE_SHELL_RM_PROMPT), mounted: varOn(rawVars.CODER_DISABLE_MOUNTED_DRIVE_RM_PROMPT), timeout: varOn(rawVars.CODER_DISABLE_DANGEROUS_RM_TIMEOUT) }, powershell: psOn ? { bypass: !varOn(rawVars.CODER_POWERSHELL_RESPECT_EXECUTION_POLICY), defaultShell: String(rawVars.CODER_DEFAULT_SHELL || "").trim().toLowerCase() === "powershell", parseMs: Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS) > 0 ? Math.min(Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS), 60000) : 0 } : null, planExit: body.prePlanMode === "acceptEdits" ? "acceptEdits" : "auto", respondToBash: !varOff(rawVars.CODER_RESPOND_TO_BASH_COMMANDS), promptNotify: !varOn(rawVars.CODER_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS), readBlock: varOn(rawVars.CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES) || repoSet.blockReads, writeBlock: varOn(rawVars.CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES) || repoSet.blockWrites, connectors: mcpCall ? connectors : [], connectorNotes: mcpCall && Array.isArray(body.connectorNotes) ? body.connectorNotes.slice(0, 10) : [], connectorsWaiting: Array.isArray(body.connectorsWaiting) ? body.connectorsWaiting.map(String).slice(0, 20) : [], connectorsFailed: Array.isArray(body.connectorsFailed) ? body.connectorsFailed.slice(0, 20) : [], connectorsGone: body.connectorsGone && typeof body.connectorsGone === "object" && !Array.isArray(body.connectorsGone) ? body.connectorsGone : null, checker, checkerInPlan: !varOff(rawVars.CODER_USE_AUTO_MODE_DURING_PLAN), checkWhere: { key: project, repo: String(body.repo || ""), branch: String(body.branch || (body.repo ? "coder/" + project : "")) }, emailMark: typeof body.emailMark === "string" && /^\d{1,3}:[0-9a-f]{64}(?:,\d{1,3}:[0-9a-f]{64})?$/.test(body.emailMark) ? body.emailMark : "", editDiff: bashEditDiffOn({ vars: rawVars, prefs: PREFS, repoOff: repoSet.editDiffOff, mode: t.mode }), checkpoints: checkpointsOn(rawVars), searchTools: body.searchTools === true, cleared: !gloopy && body.cleared === true, hookFacts: !gloopy && body.hookFacts && typeof body.hookFacts === "object" ? body.hookFacts : null, schedule: !gloopy && body.schedule && typeof body.schedule === "object" ? { ...body.schedule, keepalive: loopKeepaliveOn(rawVars) } : null, noRepo: !gloopy && !body.repo && body.noRepo === true, goal: !gloopy && body.goal && typeof body.goal.condition === "string" ? { condition: body.goal.condition.slice(0, 4000) } : null, mode: t.mode, rules: withRepoRules(body.rules, repoSet), sessionRules: body.sessionRules && typeof body.sessionRules === "object" ? body.sessionRules : null, language: gloopy ? "" : repoSet.language, cleanupDays: gloopy ? 0 : Number(repoSet.cleanupDays) || 0, customTitle: !gloopy && typeof body.customTitle === "string" ? body.customTitle.slice(0, 200) : "", shell: typeof body.shell === "string" ? body.shell.slice(0, 100_000) : "", messages: msgsIn, text: (envNote && String(body.text || "").trim() ? envNote : "") + String(body.text || ""), ...(body.compact && typeof body.compact === "object" ? { compact: { focus: String(body.compact.focus || "").slice(0, 300) } } : {}), shown: typeof body.shown === "string" ? body.shown : envNote ? String(body.text || "") : undefined, images: Array.isArray(body.images) ? body.images.slice(0, 4) : [], context, github: body.github === true, readOnly: { main: body.readOnly === true, extra: extras.filter((x) => x.readOnly).map((x) => x.repo.toLowerCase()) }, base: String(body.base || ""), setupScript: script, setupFailed, lastJob: lastJobOf(body), replyTo: body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null, ...effortFor(body, repoSet, env, t) , skills: gloopy || body.github === true ? [] : (() => { try { return withSkillSettings(withWorkflowSkills(withPageSkills(withMcpSkills(withOwnerSkills(readSkills(dir), body.ownerSkills), body.connectorSkills)), { workflowsOff: workflowsOffFor(rawVars, repoSet) }), repoSet, rawVars); } catch { return []; } })(), skillSet: { fraction: repoSet.listFraction ?? null, chars: charBudgetOf(rawVars.CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET) }, pluginAgents: gloopy || body.github === true ? [] : pluginAgentsFrom(body.pluginAgents), repoTrusted: !!(body.rules && body.rules.trust === true), skillShellOff: repoSet.skillShellOff === true, worktreeSet: repoSet.worktree || null, workflowsOff: workflowsOffFor(rawVars, repoSet), workflowSize: repoSet.workflowSize || "", ultracode: !gloopy && body.ultracode === true, personalWorkflows: gloopy || body.github === true ? null : body.personalWorkflows, wfRuns: gloopy ? [] : cleanWfRuns(body.wfRuns), savedWorkflows: gloopy || body.github === true ? [] : savedWorkflowNames((d) => { const f = join(dir, d); return existsSync(f) ? readdirSync(f) : []; }).concat(gloopy || body.github === true ? [] : pluginWorkflowNames(pluginWorkflowRoots(body.pluginFiles), { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) })), mainAgent: gloopy || body.github === true ? "" : repoSet.agent || "", pluginWorkflows: gloopy || body.github === true ? [] : pluginWorkflowRoots(body.pluginFiles), pluginFs: { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) }, ...(!gloopy && body.github !== true && Array.isArray(body.attached) ? { attached: body.attached.filter((x) => x && typeof x.id === "string").slice(0, 20), attachedLeft: Math.max(0, Math.min(1000, Number(body.attachedLeft) || 0)) } : {}), ...gloopyOpts }))
+      picsIn(Array.isArray(body.messages) ? body.messages : [], picsTo).then((msgsIn) => runCoder(turnDeps, { earlier: earlierBox, notices, helperNotes: takeHelperNews(project), lost, stalls, ...(takeUp ? { takeUp: { ...takeUp, ...(envNote ? { note: envNote } : {}) } } : {}), timeouts: t.tmo, outLimits: t.outLimits, cmdShell: t.shell, compactVars: compactVarsFor(rawVars), autoBg: t.autoBg === true, noBg: t.noBg, diskWarnGib: warnGibFrom(body.setup && body.setup.vars, "DISK", PREFS.diskWarnGib), memWarnGib: warnGibFrom(body.setup && body.setup.vars, "MEMORY", PREFS.memWarnGib), searchLimits: t.searchLimits, hooks: turnHooks, autoMode: autoModeIn(body.autoMode), denyInstead: PREFS.denyInstead === true, browserDefault: !gloopy && PREFS.browserDefault === true, tasksOff: varOff(rawVars.CODER_ENABLE_TASKS) || !taskToolsAvailable({ cloud: true, optIn: varOn(rawVars.CLAUDE_CODE_ENABLE_TODO_TOOLS) }), refreshTools: !gloopy && varOn(rawVars.CODER_ENABLE_REFRESH_MCP_TOOLS), mcpHeadersHelper: !gloopy && typeof rawVars.CODER_MCP_HEADERS_HELPER === "string" ? rawVars.CODER_MCP_HEADERS_HELPER : "", mentionsOff: varOn(rawVars.CODER_DISABLE_FILE_MENTIONS), stopCap: stopCapOf(rawVars.CODER_STOP_HOOK_BLOCK_CAP), box: !!t.box, autoOff: PREFS.autoOff === true || repoSet.autoOff, suggest: !gloopy && PREFS.suggestOff !== true && process.env.CODER_ENABLE_PROMPT_SUGGESTION !== "false", fileEdits: repoSet.defaultMode === "acceptEdits", startMode: repoSet.defaultMode, resumed, lastAt: Number(body.lastAt) || 0, hostLists: hostListsFor(nn.mode), rmChecksOff: { subst: varOn(rawVars.CODER_DISABLE_SUBSTITUTION_RM_PROMPT), inline: varOn(rawVars.CODER_DISABLE_INLINE_SHELL_RM_PROMPT), mounted: varOn(rawVars.CODER_DISABLE_MOUNTED_DRIVE_RM_PROMPT), timeout: varOn(rawVars.CODER_DISABLE_DANGEROUS_RM_TIMEOUT) }, powershell: psOn ? { bypass: !varOn(rawVars.CODER_POWERSHELL_RESPECT_EXECUTION_POLICY), defaultShell: String(rawVars.CODER_DEFAULT_SHELL || "").trim().toLowerCase() === "powershell", parseMs: Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS) > 0 ? Math.min(Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS), 60000) : 0 } : null, planExit: body.prePlanMode === "acceptEdits" ? "acceptEdits" : "auto", respondToBash: !varOff(rawVars.CODER_RESPOND_TO_BASH_COMMANDS), promptNotify: !varOn(rawVars.CODER_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS), readBlock: varOn(rawVars.CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES) || repoSet.blockReads, writeBlock: varOn(rawVars.CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES) || repoSet.blockWrites, connectors: mcpCall ? connectors : [], connectorNotes: mcpCall && Array.isArray(body.connectorNotes) ? body.connectorNotes.slice(0, 10) : [], connectorsWaiting: Array.isArray(body.connectorsWaiting) ? body.connectorsWaiting.map(String).slice(0, 20) : [], connectorsFailed: Array.isArray(body.connectorsFailed) ? body.connectorsFailed.slice(0, 20) : [], connectorsGone: body.connectorsGone && typeof body.connectorsGone === "object" && !Array.isArray(body.connectorsGone) ? body.connectorsGone : null, checker, checkerInPlan: !varOff(rawVars.CODER_USE_AUTO_MODE_DURING_PLAN), checkWhere: { key: project, repo: String(body.repo || ""), branch: String(body.branch || (body.repo ? "coder/" + project : "")) }, emailMark: typeof body.emailMark === "string" && /^\d{1,3}:[0-9a-f]{64}(?:,\d{1,3}:[0-9a-f]{64})?$/.test(body.emailMark) ? body.emailMark : "", editDiff: bashEditDiffOn({ vars: rawVars, prefs: PREFS, repoOff: repoSet.editDiffOff, mode: t.mode }), checkpoints: checkpointsOn(rawVars), searchTools: body.searchTools === true, cleared: !gloopy && body.cleared === true, hookFacts: !gloopy && body.hookFacts && typeof body.hookFacts === "object" ? body.hookFacts : null, schedule: !gloopy && body.schedule && typeof body.schedule === "object" ? { ...body.schedule, keepalive: loopKeepaliveOn(rawVars) } : null, noRepo: !gloopy && !LOCAL && !body.repo && body.noRepo === true, local: LOCAL && !gloopy ? { folder: LOCAL.folder, platform: LOCAL.platform, os: LOCAL.os, shell: t.shell || LOCAL.shell, git: gitAbove(dir) } : null, goal: !gloopy && body.goal && typeof body.goal.condition === "string" ? { condition: body.goal.condition.slice(0, 4000) } : null, mode: t.mode, rules: withRepoRules(body.rules, repoSet), sessionRules: body.sessionRules && typeof body.sessionRules === "object" ? body.sessionRules : null, language: gloopy ? "" : repoSet.language, cleanupDays: gloopy ? 0 : Number(repoSet.cleanupDays) || 0, customTitle: !gloopy && typeof body.customTitle === "string" ? body.customTitle.slice(0, 200) : "", shell: typeof body.shell === "string" ? body.shell.slice(0, 100_000) : "", messages: msgsIn, text: (envNote && String(body.text || "").trim() ? envNote : "") + String(body.text || ""), ...(body.compact && typeof body.compact === "object" ? { compact: { focus: String(body.compact.focus || "").slice(0, 300) } } : {}), shown: typeof body.shown === "string" ? body.shown : envNote ? String(body.text || "") : undefined, images: Array.isArray(body.images) ? body.images.slice(0, 4) : [], context, github: body.github === true, readOnly: { main: body.readOnly === true, extra: extras.filter((x) => x.readOnly).map((x) => x.repo.toLowerCase()) }, base: String(body.base || ""), setupScript: script, setupFailed, lastJob: lastJobOf(body), replyTo: body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null, ...effortFor(body, repoSet, env, t) , skills: gloopy || body.github === true ? [] : (() => { try { return withSkillSettings(withWorkflowSkills(withPageSkills(withMcpSkills(withOwnerSkills(withHomeSkills(readSkills(dir)), body.ownerSkills), body.connectorSkills)), { workflowsOff: workflowsOffFor(rawVars, repoSet) }), repoSet, rawVars); } catch { return []; } })(), skillSet: { fraction: repoSet.listFraction ?? null, chars: charBudgetOf(rawVars.CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET) }, pluginAgents: gloopy || body.github === true ? [] : pluginAgentsFrom(body.pluginAgents), repoTrusted: !!(body.rules && body.rules.trust === true), skillShellOff: repoSet.skillShellOff === true, worktreeSet: repoSet.worktree || null, workflowsOff: workflowsOffFor(rawVars, repoSet), workflowSize: repoSet.workflowSize || "", ultracode: !gloopy && body.ultracode === true, personalWorkflows: gloopy || body.github === true ? null : body.personalWorkflows, wfRuns: gloopy ? [] : cleanWfRuns(body.wfRuns), savedWorkflows: gloopy || body.github === true ? [] : savedWorkflowNames((d) => { const f = join(dir, d); return existsSync(f) ? readdirSync(f) : []; }).concat(gloopy || body.github === true ? [] : pluginWorkflowNames(pluginWorkflowRoots(body.pluginFiles), { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) })), mainAgent: gloopy || body.github === true ? "" : repoSet.agent || "", pluginWorkflows: gloopy || body.github === true ? [] : pluginWorkflowRoots(body.pluginFiles), pluginFs: { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) }, ...(!gloopy && body.github !== true && Array.isArray(body.attached) ? { attached: body.attached.filter((x) => x && typeof x.id === "string").slice(0, 20), attachedLeft: Math.max(0, Math.min(1000, Number(body.attachedLeft) || 0)) } : {}), ...gloopyOpts }))
         // (Its job is over: a connector's question still waiting closes, coder-elicit.mjs.)
         // (A BACKGROUND HELPER'S CARD STILL OPEN WHEN CODER ANSWERS keeps the turn open until it is answered: live test
         // 2026-12-01, two helpers' Bash cards ended "No answer" ~9 s in, when the reply ended, the owner still answering.
@@ -7379,7 +7461,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         return send(200, { ok: true, dirs: added.dirs });
       }
       if (url.pathname === "/mode" && req.method === "POST") {
-        if (!MODES.includes(body.mode)) return send(400, { ok: false, why: "bad mode" });
+        if (!MODES.includes(body.mode) && modeIn(body.mode) !== body.mode) return send(400, { ok: false, why: "bad mode" });
         if (!t || !t.running || t.result || t.answerDone) return send(200, { ok: false, notRunning: true });
         t.mode = body.mode;
         return send(200, { ok: true });

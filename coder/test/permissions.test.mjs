@@ -486,7 +486,7 @@ test("CD327 the page: the mode's chip beside the model and effort, its menu like
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   // (Coder's chats: one Plan switch, 2026-11-28; Gloopy keeps the menu.)
-  assert.match(page, /if \(!GLOOPY\) return planSwitchHTML\(\);/);
+  assert.match(page, /if \(!GLOOPY && !isLocalChat\(\)\) return planSwitchHTML\(\);/);
   assert.match(page, /role="switch" aria-checked="' \+ on \+ '"/);
   // (Not in Gloopy's chat, which has no permission modes: merged 2026-11-13.)
   assert.match(page, /\(S\.project && !GLOOPY \? modeHTML\(\) : ''\)/, "in the box's bottom row");
@@ -502,6 +502,6 @@ test("CD327 the page: the mode's chip beside the model and effort, its menu like
   assert.match(page, /else if \(e\.type === 'permission'\) \{ out\.push\(permFrom\(e, permHTML\(e\)\)\);/);
   assert.match(page, /state === 'wait' \? '<span class="cd-st cd-st-wait">waiting for you<\/span>'/);
   assert.match(page, /call\('\/permissions\?repo=' \+ encodeURIComponent\(repo\)\)/);
-  assert.ok(!/localStorage/.test(page.slice(page.indexOf("THE PERMISSION MODE (the owner"))), "nothing kept in the browser");
+  assert.ok(!/localStorage/.test(page.slice(page.indexOf("THE PERMISSION MODE (the owner")).replace(/  function devGet\(k\) [^\n]*\n  function devSet\(k, v\) [^\n]*\n/, "")), "nothing kept in the browser (but a local chat's device settings: devGet, devSet)");
   for (const c of [".cd-mode-btn", ".cd-modes", ".cd-mode-row", ".cd-perm ", ".cd-perm-opt", ".cd-plan-body", ".cd-st-wait", ".cd-rules-add"]) assert.ok(css.includes(c + (c.endsWith(" ") ? "" : " ")) || css.includes(c + ","), c);
 });
