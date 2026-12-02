@@ -62,7 +62,7 @@ test("sidebar: Plugins and More sit under Repositories; Plugins and More fold op
     for (const id of ["cdSidePluginsList", "cdSideCommands", "cdSideHelpers", "cdSideHooks"]) assert.equal(await page.$("#" + id), null, id);
     await page.click("#cdSideMore");
     // (Since 2026-11-24 More holds Tools alone; Settings and Notifications are in the gear's menu: tools-page.test.mjs.)
-    assert.deepEqual(await page.$$eval('.gf-sub[aria-label="More"] .gf-sname', (b) => b.map((x) => x.textContent)), ["Tools", "Permission rules"]);
+    assert.deepEqual(await page.$$eval('.gf-sub[aria-label="More"] .gf-sname', (b) => b.map((x) => x.textContent)), ["Tools", "Memory", "Permission rules"]);
     for (const id of ["cdSideSettings", "cdSideNotify"]) assert.equal(await page.$("#" + id), null, id);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "sidebar-menu.png") });
     assert.equal(await page.$("#cdSideSearch"), null);

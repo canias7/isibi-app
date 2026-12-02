@@ -192,6 +192,8 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-chip button { color: #8c877f }
 .cd-localnote { color: #8a919d; background: #302f2c }
 .cd-localnote.cd-note-warn { color: #e3af8f; background: #393834 }
+.cd-localnote.cd-savecard { color: #bfc4cb; background: #252525; border: 1px solid #4f4d48 }
+.cd-localnote.cd-savecard.cd-note-warn { color: #e3af8f; background: #393834; border-color: #64625b }
 .cd-ctx { color: #bfc4cb; background: #302f2c }
 .cd-ctx-parts span { color: #8a919d }
 .cd-ctx-items { color: #abb1ba }
@@ -641,12 +643,36 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-sure-text code { background: #33322f }
 .cd-set-hint { color: #a1a09e }
 .cd-set-hooks { border: 1px solid #53514c; background: #252525; color: #ecebeb }
-.cd-mem-row { border-bottom: 1px solid #474540; color: #a1a09e }
-.cd-mem-ro { border-bottom: 1px solid #474540 }
-.cd-mem-form label { color: #c8c6c0 }
-.cd-mem-form input, .cd-mem-form select { border: 1px solid #53514c; background: #252525; color: #ecebeb }
-.cd-mem-raw { color: #aca89f }
-.cd-mem-form input:disabled { color: #aca89f; background: #302f2c }
+.cd-memory { background: #252525; color: #ecebeb }
+.cd-mem-side { background: #2b2a27; border-right: 1px solid #484641 }
+.cd-mem-tabs { background: #33322f }
+.cd-mem-tabs button { color: #a1a09e }
+.cd-mem-tabs button[aria-selected="true"] { background: #252525; color: #ecebeb }
+.cd-mem-search { border: 1px solid #53514c; background: #252525; color: #ecebeb }
+.cd-mem-group { color: #8b877f; border-bottom: 1px solid #484641 }
+.cd-mem-item { border-bottom: 1px solid #484641; color: #ecebeb }
+.cd-mem-item:hover { background: #302f2c }
+.cd-mem-item.on { background: #353331 }
+.cd-mem-it i { color: #8b877f }
+.cd-mem-is { color: #a1a09e }
+.cd-mem-none { color: #a1a09e }
+.cd-mem-sel { border: 1px solid #53514c; background: #252525; color: #ecebeb }
+.cd-mem-sel span { color: #8b877f }
+.cd-mem-sel em { color: #a1a09e }
+.cd-mem-menu { background: #252525; border: 1px solid #53514c }
+.cd-mem-menu button { color: #ecebeb }
+.cd-mem-menu button:hover, .cd-mem-menu button[aria-selected="true"] { background: #302f2c }
+.cd-mem-menu button span { color: #8b877f }
+.cd-mem-empty { color: #a1a09e }
+.cd-mem-info { color: #a1a09e }
+.cd-mem-info code { background: #33322f }
+.cd-mem-desc { color: #c8c6c0 }
+.cd-mem-read { border: 1px solid #484641; background: #252525; color: #ecebeb }
+}
+@media (prefers-color-scheme: dark) and (max-width: 760px) {
+.cd-mem-side { border-bottom: 1px solid #484641 }
+}
+@media (prefers-color-scheme: dark) {
 .cd-card-until { color: #e7d7a1 }
 .cd-card-expired { color: #a3a29e; background: #32312e }
 .cd-sign-or { color: #85847f }

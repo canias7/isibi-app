@@ -41,7 +41,8 @@ import { loopTurn } from "../container/coder-loop.mjs";
 import { pickModel, CODER_MODELS } from "../container/coder-model.mjs";
 import { recordedSystem } from "../container/coder-compact.mjs";
 import { cleanMemoryFiles, sameMemoryFiles, memorySlug, utf8Cut, mergeMemoryFiles, mergeMemoryIndex } from "../container/memory-files.mjs";
-import { memoryRoute, readPersonal, readPersonalRules } from "./coder-memory.mjs";
+import { memoryRoute, readPersonal, readPersonalRules, savePersonalFromJob, memoryCards } from "./coder-memory.mjs";
+import { personalWorkflowsRoute, readPersonalWorkflows, savePersonalWorkflow, wfRunsFrom } from "./coder-workflows-personal.mjs";
 /**
  * THE EFFORT SAVED ON AN ACCOUNT, AS IT COUNTS NOW (owner, 2026-11-10: "can you do the effort level on low and make sure
  * it's actually on low"). Coder's default became Low. A "high" saved before then was the old default (a save of the
@@ -1819,8 +1820,11 @@ export async function handleCoder(request, env, ctx, deps) {
     await putJson(bucket, settingsKey(uid), { ...saved, ...keepPick, mode, ...(body.pickV === PICK_V || saved.pickV === PICK_V ? { pickV: PICK_V } : {}), ...change.prefs, ...(body.prefs && typeof body.prefs === "object" ? { prefsAt: Date.now() } : {}) });
     return json({ ok: true, pick: { ...chosen, mode }, prefs: change.prefs, ...(change.warnings ? { warnings: change.warnings } : {}) });
   }
-  // /memory (2026-12-01, src/coder-memory.mjs): the personal instructions and a repository's auto memory, read and saved.
+  // /memory (2026-12-01, src/coder-memory.mjs): the personal instructions and a repository's auto memory, read only (view only,
+  // owner 2026-12-02: Coder changes them in a chat).
   if (parts[0] === "memory" && parts.length === 1) return memoryRoute(request, bucket, uid, url);
+  // /personal-workflows (2026-12-02, src/coder-workflows-personal.mjs): the owner's personal workflows, read and saved.
+  if (parts[0] === "personal-workflows" && parts.length === 1) return personalWorkflowsRoute(request, bucket, uid);
   // THE TOOLS PAGE (the sidebar's More, Tools): GET its rows and the owner's choices; POST { id, value: allow | ask | deny |
   // default }. A row never changed is not stored and changes nothing; the choices reach each chat from its next message.
   if (parts[0] === "tool-choices") {
@@ -2054,7 +2058,7 @@ export async function handleCoder(request, env, ctx, deps) {
   const call = (path, init) => box().fetch(new Request("http://coder" + path, init));
   const postPlain = (path, body, more = {}) => call(path, { method: "POST", headers: { "content-type": "application/json", ...more }, body: JSON.stringify(body) });
   // (A Coder turn carries the owner's saved skills and their plugins' skills: coder-plugins.mjs, 2026-11-23.)
-  const post = async (path, body, more = {}) => postPlain(path, path === "/turn" && body && typeof body === "object" && !body.agent ? { ...body, ownerSkills: await ownerSkills(bucket, uid).catch(() => []), ...(await ownerPluginParts(bucket, uid, env).then(async (x) => ({ pluginHooks: x.hooks, pluginAgents: x.agents, pluginFiles: x.files, pluginSkillsOff: await ownerSkills(bucket, uid, { off: true }).catch(() => []) })).catch(() => ({}))) } : body, more);
+  const post = async (path, body, more = {}) => postPlain(path, path === "/turn" && body && typeof body === "object" && !body.agent ? { ...body, ownerSkills: await ownerSkills(bucket, uid).catch(() => []), personalWorkflows: await readPersonalWorkflows(bucket, uid).catch(() => ({})), wfRuns: wfRunsFrom(await getJson(bucket, keyOf(uid, id, "events.json"), []).catch(() => [])), ...(await ownerPluginParts(bucket, uid, env).then(async (x) => ({ pluginHooks: x.hooks, pluginAgents: x.agents, pluginFiles: x.files, pluginSkillsOff: await ownerSkills(bucket, uid, { off: true }).catch(() => []) })).catch(() => ({}))) } : body, more);
   // (How many commits its disk holds that GitHub does not: on the machine's record, so its disk is never reclaimed with them.)
   const markUnpushed = (n) => Promise.resolve(typeof deps.markUnpushed === "function" ? deps.markUnpushed(uid + "-" + id, n) : markFlyUnpushed(env, uid + "-" + id, n)).catch(() => {});
   // A SUMMARY BY CODER'S OWN MODEL (owner items 3 and 9), on this Worker (deps.summarize in tests).
@@ -2672,7 +2676,7 @@ export async function handleCoder(request, env, ctx, deps) {
       next.timing.asked = Date.now();
       next.timing.w = wt;
       try {
-      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, noRepo: isNoRepo(meta), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, meta.repo), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), environment, envMoved: meta.envMoved === true, cache: { make: copyOn && !copyWait, ...(copyWait ? { note: copyWait } : {}) }, ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) }, useCopy ? { [FROM_COPY]: useCopy.snapshot, [FROM_COPY_GB]: String(Number(useCopy.size) || 0) } : {});
+      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, meta.repo), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), environment, envMoved: meta.envMoved === true, cache: { make: copyOn && !copyWait, ...(copyWait ? { note: copyWait } : {}) }, ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) }, useCopy ? { [FROM_COPY]: useCopy.snapshot, [FROM_COPY_GB]: String(Number(useCopy.size) || 0) } : {});
       // (Plugin auto-update, Claude Code's: marketplaces with it on are refreshed and their plugins updated in the background,
       // at most once an hour, while the job runs; an update loads in the chat's next job. coder-plugins.mjs, 2026-11-28.)
       if (body.fromGithub !== true && !isGloopy(meta)) autoUpdatePlugins(bucket, uid, { fetchFn }).catch(() => {});
@@ -3150,6 +3154,16 @@ export async function handleCoder(request, env, ctx, deps) {
       if (cj && cj.done === true && Number.isInteger(cj.to) && cj.to > 0) meta.marks = marksAfter(meta.marks, { from: 0, to: cj.to });
       // (A job stopped by an unexpected error keeps the chat's conversation: crashMessages.)
       if (s.result.status === "error") s.result.messages = await crashMessages(env, bucket, uid, meta, s.result).catch(() => s.result.messages);
+      // THE OWNER'S PERSONAL FILES CODER CHANGED, SAVED, AND A CARD FOR EACH CHANGE (owner, 2026-12-02: the Memory page is view
+      // only; Coder adds, changes and deletes them in a chat). One over a limit is refused, said in the chat and told to Coder
+      // with the next message (meta.personalRefused).
+      if (meta.jobFromGithub !== true && s.result.personalFiles && s.result.personalBase) {
+        const pf = await savePersonalFromJob(bucket, uid, s.result.personalFiles, s.result.personalBase).catch(() => ({ cards: [], refused: "" }));
+        for (const c of pf.cards) fresh.push({ at: Date.now(), ...c });
+        if (pf.refused) meta.personalRefused = pf.refused.slice(0, 2000); else delete meta.personalRefused;
+      } else if (meta.personalRefused) delete meta.personalRefused;
+      // (And for the repository's auto memory: "✓ Saved memory · …" / "✓ Deleted memory · …" for each topic file the job changed.)
+      if (meta.jobFromGithub !== true && s.result.memoryFiles && typeof s.result.memoryFiles === "object" && s.result.memoryFilesBase && typeof s.result.memoryFilesBase === "object") for (const c of memoryCards(s.result.memoryFilesBase, cleanMemoryFiles(s.result.memoryFiles), s.result.memoryFilesBase)) fresh.push({ at: Date.now(), ...c });
       const capped = capHistoryInfo(s.result.messages, historyMaxFor(meta)), kept = capped.messages;
       const allEvents = [...old, ...fresh], keptEvents = allEvents.slice(-MAX_EVENTS);
       // THE SAVE'S WRITES, TOGETHER; the memory only when it changed (2026-11-16).
@@ -3349,6 +3363,13 @@ export async function handleCoder(request, env, ctx, deps) {
       if (!/^wf-\d{1,6}$/.test(body.workflow)) return json({ error: "no such workflow" }, 400);
       // (Save the run's script as a command: the reference /workflows "s". 2026-12-01.)
       if (body.save === true) {
+        // (The personal location: the machine checks the script and gives it back; the owner's account keeps it. 2026-12-02.)
+        if (body.where === "personal") {
+          const pv = await post("/wfsave", { project: id, run: body.workflow, personal: true }).then((r) => r.json()).catch(() => null);
+          if (!pv || pv.ok !== true || typeof pv.script !== "string") return json({ error: (pv && pv.why) || "Coder's machine could not be reached" }, 409);
+          const kept = await savePersonalWorkflow(bucket, uid, pv.name, pv.script);
+          return kept.error ? json({ error: kept.error }, 409) : json({ ok: true, name: pv.name, path: "your personal workflows", personal: true });
+        }
         const sv = await post("/wfsave", { project: id, run: body.workflow }).then((r) => r.json()).catch(() => null);
         return sv && sv.ok === true ? json({ ok: true, name: sv.name, path: sv.path }) : json({ error: (sv && sv.why) || "Coder's machine could not be reached" }, 409);
       }

@@ -103,9 +103,9 @@ test("WF1201-6 Workflow and Workflow(<name>) rules; Large workflow never shows w
 test("WF1201-7 the wiring: notes only for the owner's typed message; the / list; /wfsave; the Worker's /ultracode", () => {
   assert.match(agent, /if \(!subagent && !workflowsOff && opening !== "note" && !github && !toolDenied\("workflow"\)\)/);
   assert.match(agent, /emit\(\{ type: "workflows", list: \["deep-research"/);
-  assert.match(server, /ultracode: !gloopy && body\.ultracode === true, savedWorkflows:/);
+  assert.match(server, /ultracode: !gloopy && body\.ultracode === true, personalWorkflows: [^\n]*?savedWorkflows:/);
   assert.match(server, /url\.pathname === "\/wfsave"/);
-  assert.match(routes, /if \(body\.save === true\) \{\n\s+const sv = await post\("\/wfsave"/);
+  assert.match(routes, /if \(body\.save === true\) \{\n[\s\S]{0,900}?\n\s+const sv = await post\("\/wfsave"/);
   assert.match(routes, /action === "ultracode" && request\.method === "POST"/);
   assert.match(routes, /if \(meta\.ultracode === true && !review && body\.fromGithub !== true\) clearOn\.ultracode = true;/);
   assert.match(page, /\['\/workflows', /);
