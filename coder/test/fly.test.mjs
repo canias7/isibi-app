@@ -941,3 +941,41 @@ test("CD151d a finished copy offered to a chat whose machine is already made wit
   const src = readFileSync(new URL("../src/coder-fly.mjs", import.meta.url), "utf8");
   assert.ok(src.includes('const offered = new URL(req.url).pathname === "/turn" ? String(req.headers.get(FROM_COPY) || "") : "";'));
 });
+
+test("FS5b audit T1 (2026-12-02): the early start and a new chat's messages at the same moment make ONE machine and one disk, never two (the chat's second message must find the disk its first job worked on)", async () => {
+  // R2 as Cloudflare's: etags, and a put whose condition (If-None-Match: *, If-Match) fails answers null.
+  // (Each call takes a moment, as the real store does, so requests at the same moment overlap.)
+  const tick = () => new Promise((r) => setTimeout(r, 1));
+  const strictBucket = () => {
+    const m = new Map(); let v = 0;
+    return { m,
+      async get(k) { await tick(); return m.has(k) ? { text: async () => m.get(k).body, etag: m.get(k).etag, httpEtag: '"' + m.get(k).etag + '"' } : null; },
+      async put(k, val, o = {}) {
+        await tick();
+        const c = o.onlyIf instanceof Headers ? o.onlyIf : null;
+        if (c && c.get("if-none-match") === "*" && m.has(k)) return null;
+        if (c && c.get("if-match") && (!m.has(k) || '"' + m.get(k).etag + '"' !== c.get("if-match"))) return null;
+        m.set(k, { body: String(val), etag: "e" + ++v }); return {};
+      },
+      async delete(k) { await tick(); m.delete(k); },
+      async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
+  };
+  const b = strictBucket(), w = fakeFly();
+  // Every wait lets the other requests run (the real ones each wait on Fly.io and R2).
+  const box = F.flyBox(envWith(b), "user-5-race-1", { ...deps(w), sleep: () => new Promise((r) => setTimeout(r, 1)) });
+  const ask = (path) => box.fetch(signed(new Request("http://coder" + path, { method: "POST", body: JSON.stringify({ project: "race-1" }) })));
+  const answers = await Promise.all([ask("/warm"), ask("/turn"), ask("/turn")]);
+  for (const r of answers) assert.equal(r.status, 200);
+  assert.equal(w.machines.size, 1, "one machine: " + w.api.join(", "));
+  assert.equal(w.volumes.size, 1, "one disk");
+  const names = await F.flyNames("user-5-race-1");
+  const rec = JSON.parse(b.m.get(names.key).body);
+  assert.ok(w.machines.has(rec.id), "the chat's record names the machine its jobs ran on");
+  assert.equal(b.m.has(names.key + ".making"), false, "the mark goes when the machine is made");
+  // A mark left behind long ago is taken over (If-Match its version), as before.
+  const b2 = strictBucket(), w2 = fakeFly();
+  const n2 = await F.flyNames("user-5-race-2");
+  await b2.put(n2.key + ".making", JSON.stringify({ at: Date.now() - F.FLY_PULL_MS - 1000 }));
+  assert.equal((await F.flyBox(envWith(b2), "user-5-race-2", deps(w2)).fetch(signed(new Request("http://coder/turn", { method: "POST", body: "{}" })))).status, 200);
+  assert.equal(w2.machines.size, 1);
+});

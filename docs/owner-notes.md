@@ -10,6 +10,15 @@ log (81,000 lines) is in git history.
 - The "several repositories" test looked for the exact text of the message Coder's server sends the machine, and the Memory change added one item to that message. The test now allows it.
 - The "saved setup copy" test counted every request to the model as "Coder starting", but since 2026-11-17 Coder also sends one short request after its answer for the suggested next message. The test now leaves that one out (and still checks nothing else is asked). It also now expects the new chat's own empty personal-instructions folder (~/.coder) in its home, and checks nothing from the other chat is in it.
 
+## 2026-12-02: A new chat's second message no longer lands on an empty disk (audit T1)
+
+When a new chat was opened, the early start and the first messages could all ask for the chat's machine at the same
+moment. Each one checked "is someone already making it?", saw nobody, and made its own machine with its own disk. The chat
+then remembered one machine while its first job had run on another, so the next message found a disk without the
+repository or the work. Now only one request can put up the "being made" sign (the storage only accepts it when no sign is
+there), and the others wait for that machine. A test sends the early start and two messages together and checks there is
+one machine and one disk.
+
 ## 2026-12-02: Memory is view only; Coder changes your instructions and rules from a chat
 
 - The Memory page now only shows things. Same layout (title, the two tabs, search, the list, the open item on the right, and the Repository menu with "N memories" on Auto memory). Gone: every text box, Save / Cancel / Delete / Edit, "Not saved", the character counters, "+ New rule" / "+ New memory", the file picker, and the "This repository's instructions: CODER.md" line. No hint text was added.
