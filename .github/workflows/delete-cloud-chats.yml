@@ -1,0 +1,65 @@
+name: delete cloud chats
+
+# THE CLOUD CHATS' DATA (owner, 2026-12-03: "just dont use cloudfare for the vm … live the worker there", and delete
+# "anything that required fly.io"). Coder's chats now run only in the desktop app's Local mode, so the records the cloud
+# chats and Fly.io left in Coder's storage (the R2 bucket gofarther-coder) can go. The work is coder/delete-cloud-chats.mjs:
+#
+#   every cloud chat's folder, coder/<uid>/<chat>/... (a chat whose meta.json is not marked where: "local"; Gloopy's chat
+#   too): events, messages, transcripts, changes, checkpoints, pictures and the rest;
+#   that chat's share link (coder-shared/<chat>.json) and job watches (coder/running-jobs/, coder/background-watch/);
+#   Fly-only records: coder/fly-machines/ (with the ".making" locks), coder/fly-spares/, and the setup copies'
+#   coder/<uid>/environments/<id>.cache.json.
+#
+# Never: a local chat, or an account's instructions, rules, memory, workflows, environments, connector tokens, GitHub
+# links, Gloopy's settings or vault.
+#
+# "list" (the default) prints counts and sample keys and deletes nothing. "delete" deletes, and runs only when the box
+# says DELETE. It cannot be undone. Uses CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (never printed), through
+# Cloudflare's R2 REST API (list, get and delete objects): nothing is deployed for it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "list: show what would be deleted (changes nothing) · delete: delete it"
+        type: choice
+        options: [list, delete]
+        default: list
+      confirm:
+        description: "For delete only: type DELETE (cannot be undone)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: delete-cloud-chats
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BUCKET: gofarther-coder
+    steps:
+      - name: "Delete needs the box to say DELETE"
+        if: github.event.inputs.mode == 'delete' && github.event.inputs.confirm != 'DELETE'
+        run: |
+          echo "::error::Mode delete runs only when the box says DELETE. Nothing was deleted."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: coder/delete-cloud-chats.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: "List what would be deleted"
+        if: github.event.inputs.mode != 'delete'
+        run: node coder/delete-cloud-chats.mjs list
+      - name: "Delete it"
+        if: github.event.inputs.mode == 'delete' && github.event.inputs.confirm == 'DELETE'
+        run: node coder/delete-cloud-chats.mjs delete

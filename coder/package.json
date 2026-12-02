@@ -6,8 +6,5 @@
   "scripts": {
     "test": "CODER_ENABLE_PROMPT_SUGGESTION=false node --test test/*.test.mjs",
     "deploy": "wrangler deploy"
-  },
-  "dependencies": {
-    "@cloudflare/containers": "^0.3.7"
   }
 }

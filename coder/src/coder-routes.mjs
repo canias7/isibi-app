@@ -1528,6 +1528,17 @@ async function finishGithub(env, bucket, uid, code, fetchFn) {
  * (only `id` is signed in; coder-auth.mjs),
  * `container(name) → { fetch(Request) }`, optional `fetchFn` (GitHub calls).
  */
+/**
+ * CLOUD CHATS PAUSED (owner, 2026-12-03: "just dont use cloudfare for the vm … live the worker there"). There are no cloud
+ * machines any more: the Worker passes `cloudPaused` and every route that would start or continue a cloud chat, or Gloopy,
+ * answers with these words. Local chats (the desktop app), sign-in, the model route and settings work as before.
+ */
+export const CLOUD_PAUSED = "Cloud chats are paused. Use Local mode in the desktop app to keep working.";
+export const GLOOPY_PAUSED = "Gloopy is paused for now: it ran on a cloud computer, and cloud chats are paused.";
+/** What a cloud chat still answers while paused: reading it, and tidying it (no machine needed). */
+export const CLOUD_PAUSED_ALLOWED = new Set(["", "share", "archive", "title", "rename"]);
+export const pausedAnswer = (gloopy = false) => new Response(JSON.stringify({ error: gloopy ? GLOOPY_PAUSED : CLOUD_PAUSED, paused: true }), { status: 503, headers: { "content-type": "application/json" } });
+
 export async function handleCoder(request, env, ctx, deps) {
   if (!coderOn(env)) return json({ error: "Coder is not switched on yet." }, 404);
   const bucket = env.CODER_BUCKET;
@@ -1948,6 +1959,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // YOUR GLOOPY (owner, 2026-11-09), made the first time it is asked for: its meta and its chat. Its turns then go
   // through /projects/gloopy-main/(message|state|stop), as a chat's do.
   if (parts[0] === "gloopy" && parts.length === 1 && request.method === "GET") {
+    if (deps.cloudPaused === true) return pausedAnswer(true);
     let g = await getJson(bucket, keyOf(uid, GLOOPY_ID, "meta.json"), null);
     if (!isGloopy(g)) { g = newGloopy(); await saveMeta(bucket, uid, g); }
     g = await expireCard(bucket, uid, GLOOPY_ID, g);
@@ -1964,7 +1976,7 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts.length === 1) {
     let index = await listChats(bucket, uid);
     if (request.method === "GET") index = await sweepEmptyChats(bucket, uid, index, deps).catch(() => index);
-    if (request.method === "GET") return json({ ok: true, projects: index });
+    if (request.method === "GET") return json({ ok: true, projects: index, ...(deps.cloudPaused === true ? { cloudPaused: true } : {}) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
     if (index.length >= MAX_PROJECTS) return json({ error: "at most " + MAX_PROJECTS + " projects" }, 409);
     let body = {}; try { body = await request.json(); } catch { body = {}; }
@@ -1976,6 +1988,7 @@ export async function handleCoder(request, env, ctx, deps) {
       await saveMeta(bucket, uid, meta);
       return json({ ok: true, project: meta });
     }
+    if (deps.cloudPaused === true) return pausedAnswer(false);
     if (!githubReady(env)) return json({ error: "GitHub is not set up for Coder yet." }, 503);
     const repo = String(body.repo || "").trim();
     // A CHAT WITH NO REPOSITORY, FOR A SCHEDULED TASK'S RUN (owner, 2026-11-30; routines.md: "If you skip the repository in
@@ -2216,6 +2229,8 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     if (LOCAL_REFUSED.has(action)) return json({ error: livesOn(meta), local: true }, 409);
   }
+  // (CLOUD CHATS PAUSED, 2026-12-03: a cloud chat, or Gloopy, can be read and tidied; nothing starts or steers a machine.)
+  if (deps.cloudPaused === true && meta.where !== "local" && (isGloopy(meta) || !CLOUD_PAUSED_ALLOWED.has(action) || (action === "" && request.method !== "GET"))) return pausedAnswer(isGloopy(meta));
 
   if (!action && request.method === "GET") return json({ ok: true, project: (await compactOffFor(env, bucket, uid, meta)) ? { ...meta, compactOff: true } : meta, events: await getJson(bucket, keyOf(uid, id, "events.json"), []), queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), shellHistory: await shellHistoryOf(bucket, uid, meta.repo), fbCards: await readCardStates(bucket, uid, id) });
 

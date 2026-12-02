@@ -361,6 +361,8 @@
     if (!g.data.connected) { S.phase = 'connect'; return draw(); }
     const p = await call('/projects');
     S.projects = (p.data && p.data.projects) || [];
+    // CLOUD CHATS PAUSED (2026-12-03): the start screen says so, and points to Local mode in the desktop app.
+    S.cloudPaused = !!(p.data && p.data.cloudPaused);
     if (S.projects.some((x) => x.status === 'running')) { if (S.projectsTimer) clearTimeout(S.projectsTimer); S.projectsTimer = setTimeout(refreshProjects, 20000); }
     if (DESKTOP_APP) startDesktopWatch();
     // A NOTIFICATION'S CHAT (owner item 8): /?chat=<id> opens it.
@@ -377,6 +379,8 @@
     S.phase = 'loading'; draw();
     const g = await call('/gloopy');
     if (g.status === 404) { S.phase = 'off'; return draw(); }
+    // GLOOPY PAUSED (2026-12-03): it ran on a cloud computer, and cloud chats are paused; the tab says so.
+    if (g.data && g.data.paused) { S.phase = 'error'; S.error = g.data.error || 'Gloopy is paused for now.'; return draw(); }
     if (g.status === 403) { S.phase = 'error'; S.error = 'Gloopy is not open to this account yet.'; return draw(); }
     if (g.status !== 200 || !g.data || !g.data.gloopy) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Gloopy could not be reached.'; return draw(); }
     S.webOK = g.data.browser === true;
@@ -8012,6 +8016,7 @@
   }
   function pickHTML(mode) {
     if (mode !== 'repos' && whereNow() === 'local') return centerHTML(playFig() + whereHTML() + localHTML()) + trustHTML();
+    if (S.cloudPaused) return centerHTML(playFig() + whereHTML() + '<p class="cd-cloud-paused" id="cdCloudPaused" role="status">⏸ Cloud chats are paused. Use Local mode in the desktop app to keep working.</p>');
     {
       const install = S.github && S.github.install;
       const repoBtn = (r) => '<button type="button" class="cd-repo' + (S.adding === r.repo ? ' is-busy' : '') + '" data-repo="' + esc(r.repo) + '"' + (S.adding ? ' disabled aria-disabled="true"' : '') + (S.adding === r.repo ? ' aria-busy="true"' : '') + '>' + ICON.gh + '<span>' + esc(r.repo) + '</span>' + (S.adding === r.repo ? '<span class="cd-spin" aria-hidden="true"></span><i class="cd-repo-busy">Opening…</i>' : '') + (r.readOnly ? '<em title="You can read it but not push to it">read-only</em>' : '') + (r.private ? '<em>private</em>' : '') + '</button>';
