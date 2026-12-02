@@ -20,7 +20,8 @@ import { CRON_TOOL_CC } from "./coder-schedule.mjs";
 // owner: "Do all the talk to you tools execpt for the notify one"; coder-tasks.mjs.)
 // (Elicitation and ElicitationResult: Claude Code's, around a connector's question for the owner, MCP elicitation; their
 // matcher is the connector's name as in its tools' names, mcp__<server>__<tool>; coder-elicit.mjs, X1 of 2026-11-14.)
-export const HOOK_EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "PermissionDenied", "TaskCreated", "TaskCompleted", "Notification", "SubagentStart", "SubagentStop", "Stop", "StopFailure", "PreCompact", "PostCompact", "CwdChanged", "FileChanged", "Elicitation", "ElicitationResult", "SessionEnd", "InstructionsLoaded", "UserPromptExpansion", "PreModelSwitch", "PostModelSwitch", "ConfigChange", "DirectoryAdded", "WorktreeCreate", "WorktreeRemove"];
+export const HOOK_EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "PermissionDenied", "TaskCreated", "TaskCompleted", "Notification", "SubagentStart", "SubagentStop", "Stop", "StopFailure", "PreCompact", "PostCompact", "CwdChanged", "FileChanged", "Elicitation", "ElicitationResult", "SessionEnd", "InstructionsLoaded", "UserPromptExpansion", "PreModelSwitch", "PostModelSwitch", "ConfigChange", "DirectoryAdded", "WorktreeCreate", "WorktreeRemove", "PreSkillShellCommand"];
+// (PreSkillShellCommand: Claude Code's, before a skill's injected shell command runs; it can only block. 2026-12-03.)
 // (InstructionsLoaded, UserPromptExpansion, PreModelSwitch, PostModelSwitch, ConfigChange, DirectoryAdded, WorktreeCreate and
 // WorktreeRemove: Claude Code's, 2026-11-27, the hooks round "make Coder's hooks match Claude Code's"; coder-hookevents.mjs.)
 export const TOOL_EVENTS = new Set(["PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PermissionDenied"]);
@@ -33,7 +34,7 @@ export const NO_MODE_EVENTS = new Set(["SessionStart", "SubagentStart", "Notific
 /** "FileChanged and StopFailure use a narrower exact-match set of letters, digits, _, and | only." */
 const NARROW = new Set(["FileChanged", "StopFailure"]);
 /** The events whose hooks can block or change an action (never under the memory cap: Claude Code's "Permission-gating hooks"). */
-export const GATING_EVENTS = new Set(["PreToolUse", "PermissionRequest", "UserPromptSubmit", "Stop", "SubagentStop", "PreCompact", "PostToolBatch", "PostToolUse", "PostToolUseFailure", "TaskCreated", "TaskCompleted", "UserPromptExpansion", "PreModelSwitch", "ConfigChange", "WorktreeCreate"]);
+export const GATING_EVENTS = new Set(["PreSkillShellCommand", "PreToolUse", "PermissionRequest", "UserPromptSubmit", "Stop", "SubagentStop", "PreCompact", "PostToolBatch", "PostToolUse", "PostToolUseFailure", "TaskCreated", "TaskCompleted", "UserPromptExpansion", "PreModelSwitch", "ConfigChange", "WorktreeCreate"]);
 /** The events whose hooks get the chat's hook env file (Claude Code: "CLAUDE_ENV_FILE is available for SessionStart, Setup, CwdChanged, and FileChanged hooks"). */
 export const ENV_FILE_EVENTS = new Set(["SessionStart", "CwdChanged", "FileChanged"]);
 
@@ -46,6 +47,9 @@ export const ENV_FILE_EVENTS = new Set(["SessionStart", "CwdChanged", "FileChang
 const ALL_TYPES = ["command", "http", "mcp_tool", "prompt", "agent"];
 export function typesFor(event) {
   if (event === "SessionStart") return ["command", "mcp_tool"];
+  // (PreSkillShellCommand: "If you configure a prompt or agent hook on this event, Claude Code can't run it and blocks each
+  // command the hook matches": kept, so Coder's skill loading blocks those commands.)
+  if (event === "PreSkillShellCommand") return ALL_TYPES;
   // (TaskCreated and TaskCompleted too: Claude Code's "Events that support all five hook types".)
   if (["PermissionDenied", "PostToolBatch", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop", "SubagentStop", "UserPromptSubmit", "TaskCreated", "TaskCompleted", "UserPromptExpansion"].includes(event)) return ALL_TYPES;
   if (event === "PermissionRequest") return ["command", "http", "mcp_tool", "prompt"];
@@ -261,7 +265,7 @@ export function hooksFor(all, event, value = "", call = null) {
     if (viaBash && call && call.ws) continue;
     let noGrant = viaBash;
     if (h.if) {
-      if (!TOOL_EVENTS.has(event) || !call) continue;
+      if (!(TOOL_EVENTS.has(event) || event === "PreSkillShellCommand") || !call) continue;
       const named = (/^([A-Za-z_][A-Za-z0-9_-]*)/.exec(String(h.if).trim()) || [])[1] || "";
       if (viaBash && named === "Monitor") continue;
       // (A matcher that includes Monitor with an `if` naming Bash: the Monitor call's input, its command matched the Bash
@@ -573,7 +577,8 @@ function readStdout(stdout) {
  */
 export function wrongEvent(event, json) {
   const sp = json && json.hookSpecificOutput;
-  if (!sp || typeof sp !== "object" || sp.hookEventName === event) return "";
+  // (PreSkillShellCommand: "To use one script on both events, leave hookEventName as PreToolUse".)
+  if (!sp || typeof sp !== "object" || sp.hookEventName === event || (event === "PreSkillShellCommand" && sp.hookEventName === "PreToolUse")) return "";
   if (sp.hookEventName === undefined) return "Hook JSON output validation failed \u2014 hookSpecificOutput is missing required field \"hookEventName\"\n\nThe hook's output was: " + JSON.stringify(json, null, 2).slice(0, 4000) + "\n\nExpected schema:\n" + HOOK_SHAPE;
   return "Hook returned incorrect event name: expected '" + event + "' but got '" + (typeof sp.hookEventName === "string" ? sp.hookEventName : JSON.stringify(sp.hookEventName)) + "'. Full stdout: " + JSON.stringify(json, null, 2).slice(0, 4000);
 }
@@ -596,7 +601,7 @@ export function badShape(event, json) {
   else if (sp) {
     const at = (k, want) => { if (sp[k] !== undefined) checks.push(["hookSpecificOutput." + k, sp[k], want]); };
     if (event === "PreModelSwitch") { at("permissionDecision", ["allow", "deny", "ask"]); at("permissionDecisionReason", "string"); }
-    if (event === "PreToolUse") { at("permissionDecision", ["allow", "deny", "ask", "defer"]); at("permissionDecisionReason", "string"); at("updatedInput", "object"); }
+    if (event === "PreToolUse" || event === "PreSkillShellCommand") { at("permissionDecision", ["allow", "deny", "ask", "defer"]); at("permissionDecisionReason", "string"); at("updatedInput", "object"); }
     if (event === "PermissionRequest") {
       at("decision", "object");
       if (sp.decision && typeof sp.decision === "object" && !Array.isArray(sp.decision)) {
@@ -852,6 +857,16 @@ export function hooksOutcome(event, runs, { tool = "", rewrite = null } = {}) {
       out.blocks.push(event === "PreToolUse" ? label + " hook error: " + text : event === "Stop" || event === "SubagentStop" ? event + " hook feedback:\n" + text + (byExit ? "" : "\n\n" + fromCommand) : TASK_EVENTS.has(event) ? event + " hook feedback:\n" + text : fromCommand);
     };
     if (event === "PermissionDenied") { if (spec.retry === true) out.retry = true; continue; }
+    // PRESKILLSHELLCOMMAND (Claude Code's hooks reference, 2026-12-03): "Exit 2, permissionDecision: "deny", or top-level
+    // decision: "block"" blocks the command; ""ask" or "defer", or any updatedInput" blocks it the same way; it "can only block".
+    // `reason`: the hook's own words, for "[not run: blocked by hook: <reason>]".
+    if (event === "PreSkillShellCommand") {
+      const pd = typeof spec.permissionDecision === "string" ? spec.permissionDecision : "";
+      const blocked = result.kind === "block" || pd === "deny" || pd === "ask" || pd === "defer" || j.decision === "block" || spec.updatedInput !== undefined;
+      const why = typeof spec.permissionDecisionReason === "string" && spec.permissionDecisionReason.trim() ? spec.permissionDecisionReason : typeof j.reason === "string" && j.reason.trim() ? j.reason : result.kind === "block" ? result.reason : "";
+      if (blocked && out.decision !== "deny") { out.decision = "deny"; out.reason = cap(String(why || "Blocked by hook").trim()); }
+      continue;
+    }
     if (event === "PreToolUse") {
       let d = typeof spec.permissionDecision === "string" ? spec.permissionDecision : j.decision === "approve" ? "allow" : j.decision === "block" ? "deny" : "";
       // ("defer": honored "only in non-interactive mode with the -p flag" for an app that resumes the run; otherwise "it logs a

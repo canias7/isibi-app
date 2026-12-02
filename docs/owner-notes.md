@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: Skill settings, /skill-doctor, /run and /verify
+
+- **skillOverrides** in the repository's .claude/settings.json or settings.local.json: each skill can be "on", "name-only" (listed to Coder by name only, saving room), "user-invocable-only" (only you can run it with /name) or "off" (hidden everywhere; typing its /name says it is turned off). Plugin skills are not affected.
+- **disableBundledSkills: true** (or the variable CODER_DISABLE_BUNDLED_SKILLS=1) removes Coder's built-in skills (/run, /verify, /batch, /slides …).
+- **Room for the skills list:** skillListingBudgetFraction (for example 0.02 = 2% of the model's window) or the variable CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET (a fixed number of characters).
+- **Checks before each commit:** when the repository has its own skill named verify or simplify, Coder is told to run it right before each commit (except for docs-only or test-only changes).
+- **/skill-doctor** shows what each skill costs Coder on every message and how often it was used, and which never-used ones to turn off and where.
+- **PreSkillShellCommand hooks** can block a command a skill runs while it loads (the skill still loads, with "[not run: blocked by hook: …]" in that place).
+- **ultrathink** anywhere in a skill's text runs that turn at the extra-high effort.
+- **New built-in skills /run, /verify, /run-skill-generator:** launch the app on Coder's machine and see a change working (pages through the browser when the chat has it); /run-skill-generator saves a working launch recipe as a project skill. A desktop window or phone app can't be shown on the cloud machine, so those skills say so.
+- Skipped: autoMemoryDirectory (Coder's memory lives in its own place on the machine, not a folder you'd point elsewhere).
+- Tests: coder/test/skill-settings-1203.test.mjs. Not yet tried in the browser.
+
 ## 2026-12-02: Four more fixes from the re-test (saving a workflow, a helper that failed, removing a worktree, a stuck chat)
 
 - **Save as command / Save as personal command** said "that run's script is no longer on Coder's machine". The real cause: the run's script is written by Coder's own commands, inside the chat's sandbox, which has its own temporary folder, and the save looked in the machine's. Now the save uses the copy kept with the chat's history, which is kept from the moment the run starts.

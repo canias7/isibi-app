@@ -242,7 +242,8 @@ export function skillsListing(skills, { budget = Infinity } = {}) {
   // (Claude Code: "The listing always contains every skill name, but if you have many skills, Claude Code drops some
   // descriptions to fit the listing's character budget", "starting with the skills you invoke least": `uses`, and on a tie
   // the later-listed first.)
-  const lines = mine.map((s) => "- " + s.name + ": " + text(s));
+  // (skillOverrides "name-only": "Name only", no description. 2026-12-03.)
+  const lines = mine.map((s) => (s.nameOnly ? "- " + s.name : "- " + s.name + ": " + text(s)));
   let size = lines.reduce((n, l) => n + l.length + 1, 0);
   if (size > budget) {
     const order = mine.map((_, i) => i).sort((a, b) => (Number(mine[a].uses) || 0) - (Number(mine[b].uses) || 0) || b - a);
@@ -391,7 +392,8 @@ const SLASH_RE = /^\/([A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*)(?:\
 export function slashSkill(text, skills) {
   const m = SLASH_RE.exec(String(text || "").trim());
   if (!m) return null;
-  const mayRun = (s) => !!s.user;
+  // (A skill set "off" in skillOverrides is found too, so its /name answers why it did not run.)
+  const mayRun = (s) => !!s.user || s.override === "off";
   const skill = skillNamed(skills, m[1], mayRun);
   if (!skill) return null;
   let rest = String(m[2] || "").trim();
