@@ -41,7 +41,7 @@ import { loopTurn } from "../container/coder-loop.mjs";
 import { pickModel, CODER_MODELS } from "../container/coder-model.mjs";
 import { recordedSystem } from "../container/coder-compact.mjs";
 import { cleanMemoryFiles, sameMemoryFiles, memorySlug, utf8Cut, mergeMemoryFiles, mergeMemoryIndex } from "../container/memory-files.mjs";
-import { memoryRoute, readPersonal, readPersonalRules } from "./coder-memory.mjs";
+import { memoryRoute, memoryTreeRoute, repoFileRoute, readPersonal, readPersonalRules } from "./coder-memory.mjs";
 /**
  * THE EFFORT SAVED ON AN ACCOUNT, AS IT COUNTS NOW (owner, 2026-11-10: "can you do the effort level on low and make sure
  * it's actually on low"). Coder's default became Low. A "high" saved before then was the old default (a save of the
@@ -1820,6 +1820,18 @@ export async function handleCoder(request, env, ctx, deps) {
     return json({ ok: true, pick: { ...chosen, mode }, prefs: change.prefs, ...(change.warnings ? { warnings: change.warnings } : {}) });
   }
   // /memory (2026-12-01, src/coder-memory.mjs): the personal instructions and a repository's auto memory, read and saved.
+  // (The rule file picker's list of a repository's files: GitHub's tree, paths only, as the user sees the repository.)
+  if (parts[0] === "memory" && parts[1] === "tree" && parts.length === 2 && request.method === "GET") {
+    const t = await userToken(env, bucket, uid, { fetchFn });
+    if (!t) return json({ error: "Connect GitHub to browse a repository." }, 400);
+    return memoryTreeRoute((p) => ghRead(t.token, p, { fetchFn }), url.searchParams.get("repo") || "");
+  }
+  // (Which instructions file a repository has, for the Auto memory tab's read-only line.)
+  if (parts[0] === "memory" && parts[1] === "repofile" && parts.length === 2 && request.method === "GET") {
+    const t = await userToken(env, bucket, uid, { fetchFn });
+    if (!t) return json({ error: "Connect GitHub to see a repository's instructions." }, 400);
+    return repoFileRoute((p) => ghRead(t.token, p, { fetchFn }), url.searchParams.get("repo") || "");
+  }
   if (parts[0] === "memory" && parts.length === 1) return memoryRoute(request, bucket, uid, url);
   // THE TOOLS PAGE (the sidebar's More, Tools): GET its rows and the owner's choices; POST { id, value: allow | ask | deny |
   // default }. A row never changed is not stored and changes nothing; the choices reach each chat from its next message.

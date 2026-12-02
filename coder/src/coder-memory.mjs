@@ -18,8 +18,36 @@ import { cleanMemoryFiles, memorySlug, memoryTopicName, MEMORY_INDEX, MEMORY_FIL
 
 /** Where the personal instructions are kept: one file per account. */
 export const personalKey = (uid) => ["coder", uid, "instructions", "CODER.md"].join("/");
-/** At most 4 MiB, the size Claude Code loads a CLAUDE.md whole up to ("as long as the file is 4 MiB or smaller"). */
-export const PERSONAL_MAX = 4 * 1024 * 1024;
+/** The Memory page's limits (owner, 2026-12-01), the same on the page and here: every text box 40,000 characters (personal
+ *  instructions too), a rule's or memory's name 60, a rule's "Applies to" 500 in all, a memory's description 200, 50 rules. */
+export const PERSONAL_MAX = MEMORY_FILE_MAX;
+export const NAME_MAX = 60, APPLIES_MAX = 500, DESC_MAX = 200, RULES_MAX = 50, TREE_MAX = 5000;
+/** A rule's `paths:` from its front matter (one pattern, a [list], comma-separated, or "- " lines), as the machine reads them. */
+export function rulePathsOf(t) {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(String(t || ""));
+  if (!m) return [];
+  const out = [], lines = m[1].split(/\r?\n/);
+  const add = (x) => { const v = String(x).trim().replace(/^["']|["']$/g, "").trim(); if (v) out.push(v); };
+  for (let i = 0; i < lines.length; i++) {
+    const kv = /^paths\s*:\s*(.*)$/.exec(lines[i]);
+    if (!kv) continue;
+    const rest = kv[1].trim();
+    if (rest) rest.replace(/^\[|\]$/g, "").split(/,(?![^{]*\})/).forEach(add);
+    else for (let j = i + 1; j < lines.length && /^\s*-\s+/.test(lines[j]); j++) add(lines[j].replace(/^\s*-\s+/, ""));
+  }
+  return out;
+}
+/** The text after a rule's front matter. */
+export const ruleBodyOf = (t) => { const s = String(t || ""); const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(s); return m ? s.slice(m[0].length).replace(/^\r?\n/, "") : s; };
+/** A repository's files and folders for the rule file picker: paths only, at most TREE_MAX. */
+export function treePaths(tree) {
+  const out = [];
+  for (const e of Array.isArray(tree) ? tree : []) {
+    if (out.length >= TREE_MAX) break;
+    if (e && typeof e.path === "string" && (e.type === "blob" || e.type === "tree")) out.push({ path: e.path, dir: e.type === "tree" });
+  }
+  return out;
+}
 /** Where the personal rules are kept: `{ "name.md": text }`, one set per account. */
 export const personalRulesKey = (uid) => ["coder", uid, "instructions", "rules.json"].join("/");
 // (MEMORY.md's 25KB, in bytes of UTF-8 as the docs measure it: utf8Size and utf8Cut. 2026-12-01.)
@@ -45,11 +73,42 @@ export async function readPersonalRules(bucket, uid) {
  * POST { rule, text } saves one personal rule ("" removes it);
  * POST { repo, name, text } saves the repository's MEMORY.md (name "MEMORY.md") or one topic file ("" removes a topic file).
  */
+/** GET /memory/tree?repo=owner/name → { ok, repo, paths: [{ path, dir }] } for a repository the user can see on GitHub. */
+export async function memoryTreeRoute(ghFn, repo) {
+  const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+  if (!okRepo(repo) || repo.split("/").some((x) => x.startsWith("."))) return json({ error: "Which repository?" }, 400);
+  const info = await ghFn("/repos/" + repo);
+  if (!info || !info.ok || !info.data || typeof info.data !== "object") return json({ error: "That repository isn't one you can open." }, 404);
+  const ref = String(info.data.default_branch || "main");
+  const tree = await ghFn("/repos/" + repo + "/git/trees/" + encodeURIComponent(ref) + "?recursive=1");
+  if (!tree || !tree.ok || !tree.data) return json({ error: "GitHub didn't list the repository's files. Try again." }, 502);
+  const paths = treePaths(tree.data.tree);
+  return json({ ok: true, repo, paths, cut: paths.length >= TREE_MAX || tree.data.truncated === true });
+}
+
+/**
+ * GET /memory/repofile?repo=owner/name → { ok, repo, branch, file }: the instructions file Coder uses in that repository
+ * (CODER.md, else AGENTS.md, else ""), on its default branch, for the read-only line on the Auto memory tab.
+ */
+export async function repoFileRoute(ghFn, repo) {
+  const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+  if (!okRepo(repo) || repo.split("/").some((x) => x.startsWith("."))) return json({ error: "Which repository?" }, 400);
+  const info = await ghFn("/repos/" + repo);
+  if (!info || !info.ok || !info.data || typeof info.data !== "object") return json({ error: "That repository isn't one you can open." }, 404);
+  const branch = String(info.data.default_branch || "main");
+  let file = "";
+  for (const f of ["CODER.md", "AGENTS.md"]) { const r = await ghFn("/repos/" + repo + "/contents/" + f + "?ref=" + encodeURIComponent(branch)); if (r && r.ok && r.data && r.data.type === "file") { file = f; break; } }
+  return json({ ok: true, repo, branch, file });
+}
+
 export async function memoryRoute(request, bucket, uid, url) {
   const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
   if (request.method === "GET") {
     const repo = url.searchParams.get("repo") || "";
     const out = { ok: true, personal: await readPersonal(bucket, uid), personalRules: await readPersonalRules(bucket, uid) };
+    // (How many memories each listed repository has, for the Auto memory tab's repository menu: ?counts=a/b,c/d, at most 100.)
+    const counts = (url.searchParams.get("counts") || "").split(",").filter(okRepo).slice(0, 100);
+    if (counts.length) { out.counts = {}; await Promise.all(counts.map(async (r) => { out.counts[r] = Object.keys(cleanMemoryFiles(await getJson(bucket, memFilesKey(uid, r), {}))).length; })); }
     if (okRepo(repo)) { out.memory = utf8Cut(await getText(bucket, memKey(uid, repo)), MEMORY_INDEX_MAX); out.memoryFiles = cleanMemoryFiles(await getJson(bucket, memFilesKey(uid, repo), {})); }
     return json(out);
   }
@@ -58,8 +117,7 @@ export async function memoryRoute(request, bucket, uid, url) {
   if (!b || typeof b !== "object") return json({ error: "Send JSON." }, 400);
   if ("personal" in b) {
     if (typeof b.personal !== "string") return json({ error: "The personal instructions are text." }, 400);
-    const size = new TextEncoder().encode(b.personal).length;
-    if (size > PERSONAL_MAX) return json({ error: "Personal instructions can be up to 4 MiB; a larger file is not loaded at all." }, 400);
+    if (b.personal.length > PERSONAL_MAX) return json({ error: "Personal instructions can be up to 40,000 characters. Make them shorter or move part into a rule." }, 400);
     if (b.personal.trim()) await bucket.put(personalKey(uid), b.personal, { httpMetadata: { contentType: "text/markdown" } });
     else await bucket.delete(personalKey(uid));
     return json({ ok: true, personal: b.personal.trim() ? b.personal : "" });
@@ -67,8 +125,11 @@ export async function memoryRoute(request, bucket, uid, url) {
   if ("rule" in b) {
     if (!memoryTopicName(b.rule)) return json({ error: "A rule's name is letters, digits, _ - . and ends in .md." }, 400);
     if (typeof b.text !== "string") return json({ error: "A rule is text." }, 400);
-    if (b.text.length > MEMORY_FILE_MAX) return json({ error: "A personal rule can be up to " + MEMORY_FILE_MAX.toLocaleString("en-US") + " characters." }, 400);
+    if (b.rule.replace(/\.md$/, "").length > NAME_MAX) return json({ error: "A rule's name can be up to 60 characters." }, 400);
+    if (ruleBodyOf(b.text).length > MEMORY_FILE_MAX) return json({ error: "A personal rule can be up to " + MEMORY_FILE_MAX.toLocaleString("en-US") + " characters." }, 400);
+    if (rulePathsOf(b.text).join("").length > APPLIES_MAX) return json({ error: "A rule's \"Applies to\" can be up to 500 characters in all." }, 400);
     const rules = await readPersonalRules(bucket, uid);
+    if (b.text.trim() !== "" && !(b.rule in rules) && Object.keys(rules).length >= RULES_MAX) return json({ error: "You can have up to 50 personal rules. Delete one first." }, 400);
     if (b.text.trim() === "") delete rules[b.rule]; else rules[b.rule] = b.text;
     const kept = cleanMemoryFiles(rules);
     if (b.text.trim() !== "" && kept[b.rule] !== b.text) return json({ error: "Your personal rules are full (at most 50 files, 500,000 characters in all)." }, 400);
@@ -83,7 +144,9 @@ export async function memoryRoute(request, bucket, uid, url) {
   if (b.memory && typeof b.memory === "object") {
     const f = b.memory;
     if (typeof f.name !== "string" || !f.name.trim()) return json({ error: "Give the memory a name." }, 400);
-    if (f.name.length > 200 || (typeof f.description === "string" && f.description.length > 1000)) return json({ error: "Keep the name and description short (one line each)." }, 400);
+    if (f.name.length > NAME_MAX) return json({ error: "A memory's name can be up to 60 characters." }, 400);
+    if (typeof f.description === "string" && f.description.length > DESC_MAX) return json({ error: "A memory's description can be up to 200 characters." }, 400);
+    if (typeof f.text === "string" && f.text.length > MEMORY_FILE_MAX) return json({ error: "A memory can be up to 40,000 characters." }, 400);
     if (!MEMORY_TYPES.includes(f.type)) return json({ error: "Pick the memory's type: feedback, user, project or reference." }, 400);
     if (typeof f.text !== "string" || !f.text.trim()) return json({ error: "Write the memory itself." }, 400);
     if (f.file !== undefined && f.file !== "" && !(memoryTopicName(f.file) && f.file in files)) return json({ error: "That memory is no longer there. Open the list again." }, 400);

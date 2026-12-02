@@ -4,6 +4,21 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-01: The Memory page rebuilt to match your approved mockups
+
+Memory is now a page with a list on the left and the open item on the right.
+
+- Two tabs: "Instructions / Rules" and "Auto memory". There is no on/off switch any more.
+- Instructions / Rules shows only your own: Personal instructions (saved in CODER.md on your account) and your rules (saved in rules.json). Each rule shows "Always" or the files it applies to (like test/**). The repository's own CLAUDE.md and rules files are no longer listed here.
+- Opening an item shows its text right away in a box you can type in. When you change something, "● Not saved" appears with Save and Cancel; Delete is always on the right. A rule's name and "Applies to" can be changed in the same view.
+- "＋ New rule": Name, Applies to (type a pattern, or press "Choose files…" to tick folders and files in one of your repositories; a folder becomes folder/**), and the text. Leave Applies to empty and the rule is used for every file. The patterns are saved the way Coder's machine already reads them.
+- Auto memory: a "Repository ▾" menu at the top (each repository with its number of memories, or "No memories yet"), starting on the chat's repository; then its memories with Name, Description, Type and text.
+- Limits, on the page and on the server: text boxes 40,000 characters (your personal instructions too, down from 4 MB), names 60, Applies to 500, description 200, at most 50 rules. At the limit the box goes red and says "Limit reached".
+- New server route lists a repository's files for the picker (paths only, at most 5,000).
+- Auto memory also shows one read-only line under the repository menu: "This repository's instructions: CODER.md · View on GitHub · To change it, ask Coder in a chat." (AGENTS.md when the repository has no CODER.md; if it has neither, it says so.) Editing a repository's own files from this page was left out, as you decided.
+
+Tests: test/memory-page-1201.test.mjs (MP1 to MP7). Old tests of the previous Memory screen were removed or updated.
+
 ## 2026-12-01: Memory: rules by a form, and the repository's CLAUDE.md and rules files edited from /memory
 
 Rules (your personal ones and the repository's .claude/rules files) now open as a form: Name, "Applies to" (Every chat, or Only these files with a box for file patterns like src/**/*.ts) and the rule itself. Opening one fills the form in; "Edit as raw text" is still there. The repository's CLAUDE.md, .claude/CLAUDE.md and rules files can now be edited and deleted from /memory, not only created: the chat's machine changes the file (only those files, never through a link) and it is saved to the chat's branch ("Saved to the chat's branch" / "Deleted on the chat's branch"). Coder reads them from that same copy at the start of your next message. With no chat machine to answer, they are listed read-only with "Open a chat on this repository to edit these."

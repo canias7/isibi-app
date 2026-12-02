@@ -44,7 +44,7 @@ test("MR1 personal rules: saved per account, read back, deleted, bad names and f
   for (let i = 0; i < 49; i++) await memoryRoute(req("POST", { rule: "r" + String(i).padStart(2, "0") + ".md", text: "x" }), b, "u1", url);
   r = await memoryRoute(req("POST", { rule: "zz.md", text: "one too many" }), b, "u1", url);
   assert.equal(r.status, 400);
-  assert.match((await r.json()).error, /full/);
+  assert.match((await r.json()).error, /full|up to 50 personal rules/);
   await memoryRoute(req("POST", { rule: "preferences.md", text: "" }), b, "u1", url);
   assert.equal("preferences.md" in (await readPersonalRules(b, "u1")), false, "empty deletes it");
 });
@@ -141,93 +141,11 @@ test("MR7 imported repository files keep the repository's exclusions and Read de
 });
 
 // ── 4. THE PAGE ──
-test("MR8 the page: /memory lists personal rules with New personal rule; no vendor names", () => {
-  const fn = page.slice(page.indexOf("async function showMemory()"), page.indexOf("// CONNECTORS (MCP), ONE LIST PER PERSON"));
-  assert.match(fn, /row\('rule:new', 'New personal rule', 'A rule for all your repositories'\)/);
-  assert.match(fn, /JSON\.stringify\(\{ rule: name, text \}\)/);
-  assert.match(fn, /JSON\.stringify\(\{ rule: ruleOf\(open\), text: '' \}\)/);
-  assert.doesNotMatch(fn, /Claude|Anthropic/);
-});
-
+// (MR8: the old Memory screen; replaced by test/memory-page-1201.test.mjs, 2026-12-02.)
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 const PUB = new URL("../public/", import.meta.url).pathname;
 const SHOTS = process.env.MEM_SHOTS || new URL("../../docs/screens/", import.meta.url).pathname;
 
-test("MR9 the page: /memory adds, opens, edits and deletes a personal rule", { skip: !chromium && "playwright not installed" }, async () => {
-  const ORIGIN = "https://gofarther.test", at = Date.now();
-  const project = { id: "c1", title: "Shop", repo: "ana/shop", base: "main", branch: "coder/c1", status: "idle", mode: "auto", turn: 1, at, context: { window: 500000, used: 20000, model: "Grok 4.7", parts: [], memory: [{ name: "Personal instructions", tokens: 10 }, { name: "Personal rule preferences.md", tokens: 5 }, { name: "/work/shop/CLAUDE.md", tokens: 900 }] } };
-  let rules = { "preferences.md": "Short answers.", "api.md": "---\npaths:\n  - \"src/api/**/*.ts\"\n---\nValidate input." };
-  const api = (m, p, body) => {
-    if (m === "POST" && p === "/api/coder/memory") { const b = JSON.parse(body); if ("rule" in b) { if (b.text) rules[b.rule] = b.text; else delete rules[b.rule]; return { ok: true, personalRules: rules }; } return { ok: true }; }
-    return ({
-      "GET /api/coder/github": { connected: true, login: "ana" },
-      "GET /api/coder/projects": { projects: [project] },
-      "GET /api/coder/projects/c1": { project, events: [{ type: "user", text: "Hi", at }, { type: "text", text: "Hello.", at }], queue: [] },
-      "GET /api/coder/settings": { prefs: { autoMemoryEnabled: true } },
-      "GET /api/coder/memory": { ok: true, personal: "Use tabs.\n@rules/preferences.md", personalRules: rules, memory: "", memoryFiles: {} },
-    }[m + " " + p] || {});
-  };
-  const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
-  const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
-  const browser = await chromium.launch();
-  try {
-    const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 }, serviceWorkers: "block" });
-    const pg = await ctx.newPage();
-    const errors = [];
-    pg.on("pageerror", (e) => errors.push(String(e)));
-    await pg.route(ORIGIN + "/**", async (route) => {
-      const u = new URL(route.request().url()), m = route.request().method();
-      if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
-      if (u.pathname.startsWith("/api/")) return route.fulfill({ contentType: "application/json", body: JSON.stringify(api(m, u.pathname, route.request().postData() || "")) });
-      const file = path.join(PUB, u.pathname === "/" ? "index.html" : u.pathname);
-      if (!file.startsWith(PUB) || !existsSync(file) || statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "" });
-      return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
-    });
-    await pg.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
-    await pg.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
-    mkdirSync(SHOTS, { recursive: true });
-    const shot = (n) => pg.screenshot({ path: path.join(SHOTS, "memory-1202-" + n + ".png") });
-    await pg.waitForFunction(() => /Hello\./.test(document.body.textContent), null, { timeout: 15000 });
-    await pg.fill("#cdIn", "/memory");
-    await pg.press("#cdIn", "Enter");
-    await pg.waitForSelector(".cd-memory");
-    const list = await pg.textContent(".cd-memory");
-    for (const w of ["preferences.md", "Loads in every chat", "api.md", "Loads for matching files (paths:)", "New personal rule"]) assert.ok(list.includes(w), w);
-    assert.ok(!list.includes("Personal rule preferences.md"), "a personal rule is not listed as a project file");
-    await shot("list");
-    await pg.click('[data-mem="personal"]');
-    assert.match(await pg.textContent(".cd-memory"), /@rules\/name\.md one of your personal rules/);
-    await shot("personal-imports");
-    await pg.click("#cdMemBack");
-    await pg.click('[data-mem="rule:new"]');
-    await pg.fill("#cdMemName", "testing.md");
-    // (The rule form since 2026-12-01: "Only these files" writes the paths: front matter.)
-    await pg.selectOption("#cdRuleScope", "paths");
-    await pg.fill("#cdRulePaths", "**/*.test.mjs");
-    await pg.fill("#cdMemText", "Use node:test.");
-    await shot("new-rule");
-    await pg.click("#cdMemSave");
-    await pg.waitForFunction(() => /Saved\. New messages use it\./.test(document.querySelector(".cd-memory").textContent));
-    assert.equal(rules["testing.md"], "---\npaths:\n  - \"**/*.test.mjs\"\n---\n\nUse node:test.");
-    await pg.click("#cdMemBack");
-    await pg.click('[data-mem="rule:preferences.md"]');
-    assert.equal(await pg.inputValue("#cdMemText"), "Short answers.");
-    await shot("open-rule");
-    await pg.click("#cdMemDel");
-    await pg.waitForFunction(() => /Deleted\./.test(document.querySelector(".cd-memory").textContent));
-    assert.equal("preferences.md" in rules, false);
-    assert.ok(!(await pg.textContent(".cd-memory")).includes("preferences.md"));
-    await shot("deleted");
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
-
-test("MR10 /memory's read-only project list leaves out personal entries even when /context names them with a folder in front (live test, 2026-12-01)", () => {
-  const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  const m = /filter\(\(n\) => n && !\/\(\^\|\\\/\)Personal \(rule \.\+\|instructions\)\$\/\.test\(n\)/.exec(src);
-  assert.ok(m, "the filter is there");
-  const re = /(^|\/)Personal (rule .+|instructions)$/;
-  for (const n of ["Personal instructions", "Personal rule a.md", "/data/work/x/Personal rule greeting.md", "/data/work/x/Personal instructions"]) assert.ok(re.test(n), n);
-  assert.ok(!re.test("/data/work/x/CLAUDE.md"));
-});
+// (MR9: the old Memory screen; replaced by test/memory-page-1201.test.mjs, 2026-12-02.)
+// (MR10: the old Memory screen's project list; that list is gone since 2026-12-02.)
