@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Two tests brought up to date after the Memory and workflow merges
+
+- The live deploy stopped on two tests. Neither was a bug in Coder; both checked older code.
+- The "several repositories" test looked for the exact text of the message Coder's server sends the machine, and the Memory change added one item to that message. The test now allows it.
+- The "saved setup copy" test counted every request to the model as "Coder starting", but since 2026-11-17 Coder also sends one short request after its answer for the suggested next message. The test now leaves that one out (and still checks nothing else is asked). It also now expects the new chat's own empty personal-instructions folder (~/.coder) in its home, and checks nothing from the other chat is in it.
+
 ## 2026-12-02: Memory is view only; Coder changes your instructions and rules from a chat
 
 - The Memory page now only shows things. Same layout (title, the two tabs, search, the list, the open item on the right, and the Repository menu with "N memories" on Auto memory). Gone: every text box, Save / Cancel / Delete / Edit, "Not saved", the character counters, "+ New rule" / "+ New memory", the file picker, and the "This repository's instructions: CODER.md" line. No hint text was added.
