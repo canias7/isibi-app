@@ -202,7 +202,7 @@ test("CR9 Artifact's inputs by Claude Code's names and limits: its actions, desc
   assert.ok(!("id" in p), "url, not id, names an existing artifact");
   const bad = R.artifactInputProblem;
   assert.equal(bad({ action: "list", limit: 10, scope: "all" }), "");
-  assert.match(bad({ action: "list", title: "x" }), /only limit and scope may be passed \(not title\)/);
+  assert.match(bad({ action: "list", title: "x" }), /only limit, scope and page_token may be passed \(not title\)/);
   assert.match(bad({ action: "list", limit: 201 }), /limit must be a whole number from 1 to 200/);
   assert.match(bad({ action: "list", scope: "everyone" }), /scope must be/);
   assert.match(bad({ action: "nope", url: "pabcdefghij" }), /action must be one of/);

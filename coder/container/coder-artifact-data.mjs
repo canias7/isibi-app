@@ -25,7 +25,7 @@ export const ARTIFACT_DATA_DESCRIPTION = [
   "- **list** (`collection`, optional `query` { limit, cursor }): a page of the collection's documents.",
   "- **query** (`collection`, optional `query` { where: [[field, op, value]], orderBy: { field, dir }, limit, cursor }): the matching documents. Ops: ==, !=, <, <=, >, >=, in, not-in, array-contains.",
   "- Paging: `limit` is 1 to 1000 (100 when left out); a result with more documents gives `next_cursor`: pass it as `query.cursor` for the next page rather than fetching documents one by one. A query with orderBy is a single page and never gives next_cursor.",
-  "- **set** (`collection`, `doc_id`, `data`): replaces a document. **update**: merges `data`'s fields into it; a field given as {\"__delete__\": true} is removed (top-level fields; set rejects that value). **delete**: removes it.",
+  "- **set** (`collection`, `doc_id`, `data`): replaces a document. **update**: merges fields into it, from `data` or from `file_path` (a local JSON file holding one object); a field given as {\"__delete__\": true} is removed (top-level fields; set rejects that value). **delete**: removes it.",
   "- **str_replace** (`collection`, `doc_id`, `field`, `old_str`, `new_str`, optional `replace_all`): changes text inside one string field in place. old_str must occur exactly once, or nothing is written (replace_all: true changes every occurrence). Prefer it to resending a large field for a small edit.",
   "- **Version pins**: pin every write to a document you have read: pass the `version` you last saw (every document you read shows it, and so does the result of every set, update and str_replace) as `if_version` on set, update, str_replace and delete, and in each batch entry. There is then no need to re-read first to check for changes: if someone has edited the document since, a pinned write fails, writes nothing and names the current version, and you re-read and redo that write rather than overwrite their change. A write to a document that already exists is refused without it; omit it only when creating a document.",
   "- **as_level** (2026-12-01): to check what a less-privileged person could do, add `as_level` (\"view\" for someone who can only view the page, \"interact\" for any signed-in viewer who can use it, \"admin\" for someone who can edit it) to a read or write: it acts with only that level. It narrows, never raises, your access; at \"view\" nothing can be written, and a refused write reads as not found. A Coder page's database has no other rules, so \"interact\" and \"admin\" act as you do.",
@@ -44,6 +44,7 @@ export const ARTIFACT_DATA_TOOL = fn(ARTIFACT_DATA, ARTIFACT_DATA_DESCRIPTION, {
   out_dir: { type: "string", description: "get, list and query: save each returned document as <out_dir>/<collection path>/<doc_id>.json instead of returning it." },
   doc_id: { type: "string", description: "get, set, update, delete: the document's id." },
   data: { type: "object", description: "set, update: the document (a JSON object)." },
+  file_path: { type: "string", description: "update only, in place of data: a local JSON file holding the object whose fields are merged in." },
   query: { type: "object", description: "list: { limit, cursor }. query: { where, orderBy, limit, cursor }." },
   writes: { type: "array", items: { type: "object" }, description: "batch: the writes." },
   field: { type: "string", description: "str_replace: the top-level string field to edit." },
@@ -63,7 +64,9 @@ export function dataInputProblem(a) {
   if (a.action === "batch") { const b = batchProblem(a.writes); return b ? "error: " + b : ""; }
   if (typeof a.collection !== "string" || !a.collection) return "error: " + a.action + " takes collection";
   if (["get", "set", "update", "delete", "str_replace"].includes(a.action) && (typeof a.doc_id !== "string" || !a.doc_id)) return "error: " + a.action + " takes doc_id";
-  if ((a.action === "set" || a.action === "update") && (!a.data || typeof a.data !== "object" || Array.isArray(a.data))) return "error: " + a.action + " takes data: a JSON object";
+  if (a.file_path !== undefined && (a.action !== "update" || typeof a.file_path !== "string" || !a.file_path.trim())) return a.action !== "update" ? "error: file_path is for action update only" : "error: file_path must be a path";
+  if (a.file_path !== undefined && a.data !== undefined) return "error: update takes data or file_path, not both";
+  if ((a.action === "set" || a.action === "update") && a.file_path === undefined && (!a.data || typeof a.data !== "object" || Array.isArray(a.data))) return "error: " + a.action + " takes data: a JSON object" + (a.action === "update" ? " (or file_path: a local JSON file)" : "");
   if (a.action === "query" || a.action === "list") { const q = queryProblem(a.query); if (q) return "error: " + q; }
   if (a.action === "str_replace" && (typeof a.field !== "string" || !a.field || typeof a.old_str !== "string" || !a.old_str || typeof a.new_str !== "string")) return "error: str_replace takes field, old_str (not empty) and new_str";
   return "";
@@ -71,7 +74,7 @@ export function dataInputProblem(a) {
 /** One call. `h`: emit, reply, deps, github, scrub, and the card pieces (canAsk, askOwner, answerOutcome, saidReply, wholeRule, ownRules). */
 export async function artifactDataCall(c, h) {
   const { emit, reply, deps } = h;
-  const args = c.args && typeof c.args === "object" ? c.args : {};
+  const args = c.args && typeof c.args === "object" ? { ...c.args } : {};
   const done = (code, text, extra = {}) => { emit({ type: "result", id: c.id, code, output: String(text).slice(0, 2000), ...extra }); reply(text); return null; };
   const verb = { profiles: "Look up people", get: "Read page data", list: "List page data", query: "Query page data", set: "Write page data", update: "Update page data", delete: "Delete page data", str_replace: "Edit page data", batch: "Write page data" }[args.action] || "Page data";
   emit({ type: "bash", id: c.id, tool: "artifact", verb, command: String(args.url || "").slice(0, 60) + (args.collection ? " · " + String(args.collection).slice(0, 64) : "") + (args.doc_id ? "/" + String(args.doc_id).slice(0, 64) : "") + (args.action === "batch" && Array.isArray(args.writes) ? " · " + args.writes.length + " writes" : "") });
@@ -100,6 +103,17 @@ export async function artifactDataCall(c, h) {
     if (o !== "go") return done(-1, "The owner said no. Nothing was written.", { ran: false });
   }
   if (typeof deps.envApi !== "function") return done(1, "error: Coder's server could not be reached");
+  // (update from file_path, 2026-12-02; the reference ArtifactData: "update merges fields into it (from `data`, or from
+  // `file_path`, a local JSON file)".)
+  if (args.file_path !== undefined) {
+    if (typeof h.readFile !== "function") return done(1, "error: file_path can't be read here");
+    const f = await h.readFile(deps, args.file_path.trim(), { max: 1024 * 1024 });
+    if (!f || f.error) return done(1, "error: file_path: " + String((f && f.error) || "could not be read").replace(/^error:\s*/, ""));
+    let o;
+    try { o = JSON.parse(Buffer.from(String(f.data || ""), "base64").toString("utf8").replace(/^\uFEFF/, "")); } catch (e) { return done(1, "error: file_path: not valid JSON (" + String(e.message).slice(0, 160) + "). Nothing was written."); }
+    if (!o || typeof o !== "object" || Array.isArray(o)) return done(1, "error: file_path: the file must hold one JSON object. Nothing was written.");
+    args.data = o;
+  }
   const scrub = (v) => { if (typeof h.scrub !== "function") return v; try { return JSON.parse(h.scrub(JSON.stringify(v))); } catch { return v; } };
   const writes = args.action === "batch" ? args.writes.map((w) => ({ op: w.op, collection: w.collection, doc: w.doc_id !== undefined ? w.doc_id : w.doc, ...(w.data !== undefined ? { data: scrub(w.data) } : {}), ...(w.if_version !== undefined ? { if_version: w.if_version } : {}) })) : undefined;
   let r;

@@ -148,6 +148,8 @@ export async function readPublishFiles(h, deps, args, max) {
 const ask = async (deps, body) => { if (typeof deps.envApi !== "function") return { error: "error: Coder's server could not be reached" }; try { return (await deps.envApi(body)) || {}; } catch { return { error: "error: Coder's server could not be reached" }; } };
 const said = (r) => (typeof r.text === "string" ? r.text : typeof r.error === "string" ? r.error : "error: Coder's server did not answer");
 
+/** An extension for a content type, for an asset saved by its id. */
+const extOf = (type) => { const t = String(type || "").split(";")[0].trim().toLowerCase(); return { "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "image/svg+xml": ".svg", "video/mp4": ".mp4", "video/webm": ".webm", "application/pdf": ".pdf", "font/woff2": ".woff2", "font/woff": ".woff", "font/ttf": ".ttf", "font/otf": ".otf", "text/css": ".css", "text/javascript": ".js", "application/javascript": ".js", "application/json": ".json", "text/csv": ".csv", "text/markdown": ".md", "text/plain": ".txt" }[t] || ""; };
 /**
  * THE CALLS THAT ARE NOT A PAGE PUBLISH: pin / unpin, list scope files / assets, read path / paths / ver, delete one asset, and
  * asset uploads and copies. → what the call ends with, or undefined when it is none of these (artifactCall goes on).
@@ -159,15 +161,30 @@ export async function groupACall(action, id, args, h, done, card) {
     return done(r.ok ? 0 : 1, said(r), r.ok ? { label: action === "pin" ? "Pinned" : "Unpinned" } : {});
   }
   if (action === "list" && (args.scope === "files" || args.scope === "assets")) {
-    const r = await ask(deps, { action: "artifact", op: args.scope, id });
+    const r = await ask(deps, { action: "artifact", op: args.scope, id, ...(args.after !== undefined ? { after: args.after } : {}) });
     return done(r.ok ? 0 : 1, said(r), r.ok ? { label: "Listed " + (r.files || r.assets || []).length + " " + (args.scope === "files" ? "file" : "asset") + ((r.files || r.assets || []).length === 1 ? "" : "s") } : {});
   }
   if (action === "read" && (args.path !== undefined || args.paths !== undefined)) {
     const paths = args.paths || [args.path];
     const out = [];
+    // (out_dir, 2026-12-02; the reference tool: "A published file lands at <out_dir>/<published path>, and saving it outside that
+    // default folder asks the person first. An asset's file is named by its id plus its type's extension".)
+    const dir = typeof args.out_dir === "string" ? args.out_dir.trim().replace(/\/+$/, "") : "";
+    if (dir) {
+      if (paths.some((p) => String(p).split("/").includes(".."))) return done(1, "error: a published path with .. can't be saved under out_dir");
+      const e = await card("Save " + paths.length + " file" + (paths.length === 1 ? "" : "s") + " of the page " + id + " into " + (h.plain ? h.plain(dir) : dir).slice(0, 160), "Coder wants to save a page's files outside its default folder.");
+      if (e !== undefined) return e;
+    }
     for (const p of paths) {
       const r = await ask(deps, { action: "artifact", op: "file", id, path: p, ...(args.ver !== undefined ? { ver: args.ver } : {}) });
       if (!r.ok) { out.push({ path: p, error: said(r) }); continue; }
+      if (dir) {
+        const ext = r.asset ? (String(r.name || "").match(/\.[A-Za-z0-9]{1,8}$/) || [""])[0] || extOf(r.type) : "";
+        const to = dir + "/" + (r.asset ? p + ext : String(r.path || p).replace(/^\/+/, ""));
+        const w = typeof r.text === "string" && typeof h.writeFile === "function" ? await h.writeFile(to, r.text) : typeof h.saveAt === "function" ? await h.saveAt(to, typeof r.data === "string" ? r.data : Buffer.from(String(r.text || ""), "utf8").toString("base64")) : { error: "saving to a folder is not available here" };
+        out.push(w && w.error ? { path: p, error: "could not save " + to + ": " + w.error } : { path: p, contentType: r.type, size: r.size, ...(r.version ? { version: r.version } : {}), savedTo: to });
+        continue;
+      }
       let saved = "";
       if (typeof r.data === "string" && typeof h.saveFile === "function") saved = await h.saveFile(("page-" + id + "-" + String(r.name || p).split("/").pop()).replace(/[^\w.-]+/g, "-").slice(0, 100), r.data).catch(() => "");
       out.push({ path: p, contentType: r.type, size: r.size, ...(r.version ? { version: r.version } : {}), ...(typeof r.text === "string" ? { text: r.text } : {}), ...(saved ? { savedTo: saved } : typeof r.data === "string" ? { note: "binary: it could not be saved to a file" } : {}) });

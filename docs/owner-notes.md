@@ -19,6 +19,18 @@ repository or the work. Now only one request can put up the "being made" sign (t
 there), and the others wait for that machine. A test sends the early start and two messages together and checks there is
 one machine and one disk.
 
+## 2026-12-02: Pages: the last gaps against the reference tool
+
+- Lists of pages now come a page at a time: when there are more, the answer gives a "next page" token, and Coder passes it back to get the rest. This works for your pages, shared pages, all, the page types and pages of one type. A page's uploaded files list 100 at a time the same way.
+- Coder can narrow the list of page types by a few words (for example "slide deck" gives just Slides).
+- Reading a page made from a type (a deck, a sheet…) now gives Coder its data, not the whole built page; it can ask for the built page when it needs it. It can also ask for the full page of someone else's shared page instead of the summary.
+- Coder can save a page's files into a folder you name; it asks you first.
+- When Coder starts a typed page it is about to fill straight away, it can hold the chat card until the real content is in, so you don't first see the sample content.
+- Coder can update a row in a page's database from a JSON file on its machine.
+- Coder's page-writing rules now say plainly that a page's browser storage may not be there in our page viewer (each page is sealed in its own box), so pages must work without it and keep anything important in the page's database.
+- The descriptions of a page's runtime version and its preflight check now say what Coder really does.
+- Not done: running preflight.js inside pages people have open (Coder's page viewer has no live link to open pages; it still runs on Coder's machine before each publish).
+
 ## 2026-12-02: Memory is view only; Coder changes your instructions and rules from a chat
 
 - The Memory page now only shows things. Same layout (title, the two tabs, search, the list, the open item on the right, and the Repository menu with "N memories" on Auto memory). Gone: every text box, Save / Cancel / Delete / Edit, "Not saved", the character counters, "+ New rule" / "+ New memory", the file picker, and the "This repository's instructions: CODER.md" line. No hint text was added.
