@@ -7136,7 +7136,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         here: () => t.cwd,
         stopped: () => t.stop,
         // (Background helpers still running when Coder answers: the machine keeps them, and the turn ends. helpersAdd.)
-        ...(gloopy ? {} : { helpersAfter: (list) => helpersAdd(project, list, Date.now, t.events) }),
+        ...(gloopy ? {} : { helpersAfter: (list) => helpersAdd(project, list, Date.now, t.events), agentDescCheck: true }),
         // (When the owner pressed Stop: a call of the round whose result came before then keeps it, as Claude Code keeps it. Round 5.)
         stoppedAt: () => t.stopAt || 0,
         // (THE AUTO MODE CHECK'S DENIAL THAT ENDS THE TURN, round 6: every command of this job still running in the foreground goes

@@ -2920,6 +2920,10 @@
     // a line in the chat; typed by the owner only. No AI call.
     // /agents (2026-12-02): the helper types view over the chat; no AI call.
     if (!GLOOPY && /^\/agents$/i.test(text)) { boxEmpty(); S.agentsView = true; draw(); return; }
+    // /tasks (and its other name /bashes), 2026-12-03 (the commands docs: "View and manage background work in the current
+    // session, including subagents that have finished. Also available as /bashes"; it runs at once, even while Coder works):
+    // the background tasks' panel. No AI call.
+    if (!GLOOPY && /^\/(tasks|bashes)$/i.test(text)) { boxEmpty(); openBgPanel(); return; }
     if (!GLOOPY && /^\/status$/i.test(text)) { boxEmpty(); statusCmd(); return; }
     // /scheduled (2026-11-23): this chat's scheduled prompts (cron_create, schedule_wakeup) and the owner's cloud scheduled
     // tasks (remote_trigger), to see and cancel; a task's web address token is made here. No AI call.
@@ -5832,7 +5836,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
   // (THE BUILT-IN SKILLS BEFORE THE MACHINE HAS NAMED ANY (live test 2026-12-02: in a brand-new chat "/ba" said "No commands
@@ -6184,7 +6188,7 @@
   function pickSlash(c) {
     S.slashSel = 0;
     if (c !== '/compact' && skillsSlash().some(([n]) => n === c)) { S.draft = c + ' '; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
-    if (c === '/compact' || c === '/btw' || c === '/autocompact' || c === '/model' || c === '/effort') { S.draft = c + ' '; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
+    if (c === '/compact' || c === '/subtask' || c === '/btw' || c === '/autocompact' || c === '/model' || c === '/effort') { S.draft = c + ' '; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
     S.draft = ''; draw(); send(c);
   }
   // THE /btw PANEL: the answer, the five newest earlier side questions dimmed above it, Copy, and Close (Esc).
@@ -6354,7 +6358,7 @@
     await loadChatSched(id); draw();
   }
   const bgClock = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); const m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's'; };
-  const bgType = (b) => (b.sched === 'watch' ? 'Watching page' : b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? 'Helper' : b.helper === 'workflow' ? 'Workflow' : b.monitor === true ? 'Monitor' : 'Shell');
+  const bgType = (b) => (b.sched === 'watch' ? 'Watching page' : b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? (b.agentType === 'fork' ? 'Fork' : 'Helper') : b.helper === 'workflow' ? 'Workflow' : b.monitor === true ? 'Monitor' : 'Shell');
   const bgIsHelper = (b) => b.helper === 'agent' || b.helper === 'workflow';
   // STOP ALL (recheck 1201; the reference app's Ctrl+X Ctrl+K: "Stop all running background subagents in this session"): the
   // running helpers and workflows only; shells and monitors are left running. The link shows from two of them.
@@ -6383,7 +6387,7 @@
   // (AN ENDED WORKFLOW LEAVES THE LIST, live test 2026-12-02 b: the chat's last view of a workflow left running after the
   // answer said "running", so "Workflow · 2 running" stayed after it ended, and after a reload. Once the turn is over, its
   // row stays only while the machine's background list still has it running.)
-  const bgOnce = (rows) => { const seen = new Set(); return rows.filter((b) => { const k = b && bgIsHelper(b) && b.agentId ? b.helper + ':' + b.agentId : ''; if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }); };
+  const bgOnce = (rows) => { const seen = new Set(); return rows.filter((b) => { const k = b && bgIsHelper(b) && b.agentId ? b.helper + ':' + (b.parentEv ? b.evId : b.agentId) : ''; if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }); };
   function bgLive() {
     const wfStillLive = (w) => S.running || bgList().some((b) => b && b.helper === 'workflow' && !b.ended && b.agentId === w.wfRun);
     const wf = wfRows().filter((w) => !(S.wfGone && S.wfGone[w.wfRun]) && wfStillLive(w));
@@ -6395,6 +6399,46 @@
     });
     return [...wf, ...rest];
   }
+  // THE CHAT'S RUNNING HELPERS IN THE PANEL, AS A TREE (2026-12-03; the sub-agents docs: "the reference app shows nested subagents as
+  // a tree in the subagent panel below the prompt input and marks each row that still has descendants in the panel with a
+  // `(+N)` count of them. Open a row to see that subagent's siblings and direct children with a path back to `main`"; and
+  // "/subtask": "The fork appears in a panel below your prompt"). Each helper's newest line in the chat (its "agent" events) is
+  // a row while it runs, unless the machine's list has it; a nested helper's line names its parent's (`parent`).
+  function chatHelperRows() {
+    if ((typeof GLOOPY !== 'undefined' && GLOOPY) || typeof helperLines !== 'function' || !Array.isArray(S.events)) return [];
+    const hs = helperLines(S.events);
+    return Object.values(hs).filter((h) => h && h.id && helperState(h) === 'running' && !(!h.parent && helperRow(h))).map((h) => ({ id: 'ev:' + h.id, evId: h.id, parentEv: h.parent ? String(h.parent) : '', helper: 'agent', agentType: h.agentType || '', agentId: h.agentId || '', desc: h.description || h.name || 'Helper', at: Number(h.startedAt) || 0, ...(h.model ? { model: String(h.model) } : {}), ...(h.effort ? { effort: String(h.effort) } : {}) }));
+  }
+  // (A machine row of a helper the chat started: its line's id, so the helpers it started hang under it.)
+  function bgEvIdOf(b) {
+    if (!b || b.evId || b.helper !== 'agent' || !b.agentId || typeof helperLines !== 'function' || !Array.isArray(S.events)) return b;
+    const h = Object.values(helperLines(S.events)).find((x) => x && !x.parent && x.agentId === b.agentId);
+    return h ? { ...b, evId: h.id, ...(h.agentType && !b.agentType ? { agentType: h.agentType } : {}) } : b;
+  }
+  /** The rows in tree order: each with _depth (0 for a top row) and _more, how many of its descendants the list has. */
+  function bgTree(rows) {
+    const byEv = new Map(rows.filter((r) => r.evId).map((r) => [r.evId, r]));
+    const kids = new Map(), tops = [];
+    for (const r of rows) { const p = r.parentEv && byEv.get(r.parentEv); if (p && p !== r) { if (!kids.has(p)) kids.set(p, []); kids.get(p).push(r); } else tops.push(r); }
+    const out = [], seen = new Set();
+    const walk = (r, d) => { if (seen.has(r)) return 0; seen.add(r); const at = out.length; out.push({ ...r, _depth: d, _more: 0 }); let n = 0; for (const c of kids.get(r) || []) n += 1 + walk(c, d + 1); out[at]._more = n; return n; };
+    for (const r of tops) walk(r, 0);
+    return out;
+  }
+  // (The path back to main, the siblings and the direct children of an opened helper row.)
+  function bgTreeNavHTML(tr) {
+    const rows = bgTree(bgLive().map(bgEvIdOf).concat(chatHelperRows()));
+    const me = rows.find((r) => r.id === tr || (r.evId && 'ev:' + r.evId === tr));
+    if (!me || !me.evId) return '';
+    const byEv = new Map(rows.filter((r) => r.evId).map((r) => [r.evId, r]));
+    const path = []; for (let p = byEv.get(me.parentEv); p && path.length < 10; p = byEv.get(p.parentEv)) path.unshift(p);
+    const link = (r) => '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(r.id) + '">' + esc(r.desc || r.id) + '</button>';
+    const sibs = rows.filter((r) => r !== me && (r.parentEv || '') === (me.parentEv || '') && (me.parentEv ? true : r._depth === 0 && r.helper === 'agent'));
+    const kids = rows.filter((r) => r.parentEv && r.parentEv === me.evId);
+    return '<div class="cd-bgp-tree"><div class="cd-bgp-path"><button type="button" class="cd-bgp-link" data-bg-back="1">main</button>' + path.map((r) => ' › ' + link(r)).join('') + ' › <b>' + esc(me.desc || me.id) + '</b></div>' +
+      (sibs.length ? '<div class="cd-bgp-note">Siblings: ' + sibs.map(link).join(', ') + '</div>' : '') +
+      (kids.length ? '<div class="cd-bgp-note">Children: ' + kids.map(link).join(', ') + '</div>' : '') + '</div>';
+  }
   const bgWhen = (b) => (b.sched && b.sched !== 'goal' ? b.when : b.wfRun && !b.at ? b.agentsRunning + ' running' : b.ended === 'stopped' ? 'Stopped' : b.ended === 'completed' ? 'Completed' : b.ended ? 'Failed' : bgClock(b));
   function bgCardHTML(b) {
     if (b.sched) {
@@ -6405,8 +6449,8 @@
         (asking ? '<div class="cd-bgp-note">Stop this? <button type="button" class="cd-bgp-link" data-bg-xyes="' + esc(b.id) + '">Yes</button> <button type="button" class="cd-bgp-link" data-bg-xno="1">No</button></div>' : '') + '</div>' +
         (asking ? '' : '<button type="button" class="cd-bgp-stop" data-bg-x="' + esc(b.id) + '" aria-label="Stop ' + esc(b.desc) + '" title="Stop"><span aria-hidden="true"></span></button>') + '</div>';
     }
-    return '<div class="cd-bgp-card"><span class="cd-bgp-icon" aria-hidden="true">' + (bgIsHelper(b) ? '&#9671;' : '&gt;_') + '</span><div class="cd-bgp-main">' +
-      '<div class="cd-bgp-name" title="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + '</div>' +
+    return '<div class="cd-bgp-card' + (b._depth ? ' cd-bgp-nest' : '') + '"' + (b._depth ? ' style="margin-left:' + Math.min(4, b._depth) * 18 + 'px"' : '') + '>' + (b._depth ? '<span class="cd-bgp-branch" aria-hidden="true">└</span>' : '') + '<span class="cd-bgp-icon" aria-hidden="true">' + (bgIsHelper(b) ? '&#9671;' : '&gt;_') + '</span><div class="cd-bgp-main">' +
+      '<div class="cd-bgp-name" title="' + esc(b.command || b.desc || '') + '">' + esc(b.desc || b.command || b.id) + (b._more > 0 ? ' <span class="cd-bgp-more">(+' + b._more + ')</span>' : '') + '</div>' +
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + bgType(b) + '</span>' + (b.model ? '<span class="cd-bgp-type">' + esc(b.model + (b.effort ? ' · ' + b.effort : '')) + '</span>' : '') + '<span class="cd-bgp-when"' + (!b.ended && Number(b.at) > 0 ? ' data-bg-at="' + Number(b.at) + '"' : '') + '>' + esc(bgWhen(b)) + '</span></div>' +
       // (A shell's or monitor's last lines stay a click away, as before the panel: "View output", under its card.)
       (b.wfRun ? '<div class="cd-bgp-note">' + b.agentsRunning + ' agent' + (b.agentsRunning === 1 ? '' : 's') + ' running' + (b.paused ? ' · Paused' : '') + (b.large ? ' · <b>Large workflow</b>' : '') + '</div><button type="button" class="cd-bgp-link" data-wf-pause="' + esc(b.wfRun + ':' + (b.paused ? 'resume' : 'pause')) + '">' + (b.paused ? 'Resume' : 'Pause') + '</button> <button type="button" class="cd-bgp-link" data-bg-tr="wv:' + esc(b.wfRun) + '">View transcript</button>' : bgIsHelper(b) ? '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(b.id) + '">View transcript</button>' : '<button type="button" class="cd-bgp-link" data-bg-out="' + esc(b.id) + '" aria-expanded="' + (S.bgOut && S.bgOut.id === b.id ? 'true' : 'false') + '">' + (S.bgOut && S.bgOut.id === b.id ? 'Hide output' : 'View output') + '</button>' + bgOutHTML(b.id)) + '</div>' +
@@ -6460,7 +6504,7 @@
         (o.helper === 'workflow' && o.run ? '<div class="cd-bgp-wfbar"><button type="button" class="cd-bgp-link" data-wf-filter="1">Filter: ' + esc(WF_FILTER_NAMES[S.wfFilter || 'all']) + '</button> ' + wfSaveButtons(o.run) + '</div>' : '') +
         '<div class="cd-bgp-h">Tool calls (' + o.count + ')</div><div class="cd-bgp-white">' + (wfSteps(o).length ? wfSteps(o).map((x) => '<div class="cd-bgp-step"><b>' + esc(x.tool) + '</b> <code>' + esc(x.arg) + '</code>' + (x.refused ? '<div class="cd-bgp-note cd-bgp-refused">Not run: ' + esc(String(x.refused).replace(/^Not run:\s*/i, '')) + '</div>' : '') + (x.wf ? ' <button type="button" class="cd-bgp-link" data-wf-skip="' + esc(x.wf) + '">Skip</button> <button type="button" class="cd-bgp-link" data-wf-restart="' + esc(x.wf) + '">Restart</button>' : '') + '</div>').join('') : '<div class="cd-bgp-note">No tool calls yet.</div>') + '</div>';
     }
-    return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-back="1" aria-label="Back to background tasks">&#10005;</button><div class="cd-bgp-title">' + title + '</div></div><div class="cd-bgp-body">' + body + '</div>';
+    return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-back="1" aria-label="Back to background tasks">&#10005;</button><div class="cd-bgp-title">' + title + '</div></div><div class="cd-bgp-body">' + (title === 'Workflow' ? '' : bgTreeNavHTML(S.bgPanel.tr)) + body + '</div>';
   }
   function bgHTML() {
     // (Finished: failed or stopped helpers for 30 seconds, and the chat's finished shells and monitors, the newest 50 the
@@ -6468,11 +6512,11 @@
     // (Live retest 1130c: a finished row wins over a stale running one with the same id, and the list saved with the chat
     // stands in until the machine is asked.)
     const fin = bgFinishedList();
-    const live = bgLive().filter((b) => !fin.some((f) => f.id === b.id)).concat(schedRows());
+    const live = bgLive().map(bgEvIdOf).filter((b) => !fin.some((f) => f.id === b.id)).concat(chatHelperRows(), schedRows());
     // (One helper, one row: the machine's ended row and the chat's finished one of the same helper counted once, so the link's
     // "N finished tasks" and the panel's "Finished N" agree. Live test 2026-12-02 b.)
     const list = bgOnce([...live, ...fin]);
-    const running = list.filter((b) => !b.ended), done = list.filter((b) => b.ended);
+    const running = bgTree(list.filter((b) => !b.ended)), done = list.filter((b) => b.ended);
     // (Nothing running but some finished since the owner's last message: the same blue link, "N finished tasks", opens the
     // panel, as the reference app keeps finished tasks viewable. It goes at the next message. Live retest 1130c.)
     const fresh0 = done.filter((b) => (Number(b.endedAt) || Date.now()) > (Number(S.bgSentAt) || 0)).length;
@@ -6832,6 +6876,8 @@
     }
     const title = String(PERM_TITLE[e.tool] || 'Coder asks').replace(/^GitHub · /, '');
     const w = String(e.what || ''), k = w.indexOf(': ');
+    // (A WORKFLOW'S CARD, the workflows docs' "View raw script: read the script before deciding". 2026-12-03.)
+    if (e.tool === 'workflow' && typeof e.script === 'string' && e.script) return { icon: PL_ICON.tool, verb: title, obj: k > 0 ? w.slice(k + 2) : w, detail: [why].filter(Boolean), more: 'raw script', view: true };
     return { icon: gh ? PL_ICON.gh : PL_ICON.tool, verb: title, obj: k > 0 ? w.slice(k + 2) : w, detail: [why].filter(Boolean), gh };
   }
   /** The worktree card's list: the uncommitted files and the commits removing would lose. */
@@ -6873,7 +6919,7 @@
     const L = permLine(e);
     const open = !!(S.permOpen && S.permOpen[e.pid]);
     const head = '<span class="cd-pl-ic' + (L.gh ? ' is-gh' : '') + '">' + L.icon + '</span><div class="cd-pl-main"><div class="cd-pl-t">' + esc(L.verb) + (L.obj ? ' <b' + (L.mono ? ' class="cd-pl-mono"' : '') + '>' + esc(L.obj) + '</b>' : '') + '</div>';
-    const toggle = L.more ? '<button type="button" class="cd-pl-tog" data-perm-open="' + esc(e.pid) + '" aria-expanded="' + open + '">' + (open ? 'Hide ' : 'Show ') + L.more + '</button>' : '';
+    const toggle = L.more ? '<button type="button" class="cd-pl-tog" data-perm-open="' + esc(e.pid) + '" aria-expanded="' + open + '">' + (open ? 'Hide ' : L.view ? 'View ' : 'Show ') + L.more + '</button>' : '';
     const detail = L.detail.length || toggle ? '<div class="cd-pl-d">' + L.detail.map((d) => '<span>' + esc(d) + '</span>').join('<i>·</i>') + toggle + '</div>' : '';
     const more = permCapsHTML(e) + (L.list || '') + (L.more && open ? '<div class="cd-pl-more">' + body + '</div>' : '');
     if (!live) return '<div class="cd-perm cd-pl is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + (ans ? '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>' : '') + '</div></div>';
@@ -6943,6 +6989,7 @@
     else if (e.tool === 'monitor') body = (e.desc ? '<p class="cd-perm-desc">' + esc(e.desc) + '</p>' : '') + '<pre class="cd-perm-pre">' + esc(e.url || '') + '</pre>';
     // A file a rule of the owner's asks about (Read(…) on a read or a search): its path.
     else if (/^(read|grep|glob|lsp)$/.test(e.tool || '')) body = '<pre class="cd-perm-pre">' + esc(e.path || '') + '</pre>';
+    else if (e.tool === 'workflow' && typeof e.script === 'string' && e.script) body = '<pre class="cd-perm-pre cd-wf-raw">' + esc(e.script) + '</pre>';
     else body = '<p class="cd-perm-desc">' + esc(e.what || '') + '</p>' +
       // (A publish that declares capabilities lists each with what it lets the page do: pages round 2.)
       (plan || GLOOPY ? permCapsHTML(e) : '');

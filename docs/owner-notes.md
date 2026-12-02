@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: /subtask, /tasks, helpers as a tree, and "View raw script"
+
+- **/subtask &lt;task&gt;** starts a fork of the chat yourself: a helper that gets the whole conversation so far and works on the task in the background while you keep going. It is named from the first words of the task, shows as a row ("Fork") in the background panel, and its result comes back to the chat when it finishes. It works even when fork mode is turned off. A bare /subtask says how to use it.
+- **/tasks** (also **/bashes**) opens the background panel straight from the box, at once, even while Coder works, with no AI call. Each helper row names its model, and its effort when it has one.
+- **Helpers that start helpers** now show as a tree in that panel: each one under the helper that started it, and a row that still has helpers under it says "(+N)". Opening a helper's row shows the path back to main, its siblings and its own helpers. Helpers running during Coder's turn are in the panel too now, not only those left running after it.
+- **A warning** when the descriptions of the repository's own helper types add up to more than 15,000 tokens: "Helper descriptions are over the 15.0k-token limit (~N tokens) · ask Coder to trim helper descriptions in .claude/agents/", shown at a new chat's start. Every helper type still loads.
+- **Explore helper:** Coder now says how thorough it should be: quick, medium or very thorough.
+- **Workflow approval card:** it now has "View raw script", to read the script before deciding.
+- Tests: coder/test/subtask-tasks-1203.test.mjs. Not yet tried in the browser.
+
 ## 2026-12-02: Four more fixes from the re-test (saving a workflow, a helper that failed, removing a worktree, a stuck chat)
 
 - **Save as command / Save as personal command** said "that run's script is no longer on Coder's machine". The real cause: the run's script is written by Coder's own commands, inside the chat's sandbox, which has its own temporary folder, and the save looked in the machine's. Now the save uses the copy kept with the chat's history, which is kept from the moment the run starts.

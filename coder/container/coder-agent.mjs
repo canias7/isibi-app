@@ -86,7 +86,7 @@ import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_E
 import { cleanPermissions, permissionLabel } from "./gloopy-permissions.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
-import { agentRowOf, seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf } from "./coder-agents.mjs";
+import { agentRowOf, seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf, agentDescWarning } from "./coder-agents.mjs";
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
 export const ownDirsOf = (deps) => [...new Set([...(Array.isArray(deps && deps.ownDirs) ? deps.ownDirs : []), AGENT_OUTPUT_DIR])];
 import { connectAgentServers } from "./coder-agentmcp.mjs";
@@ -112,6 +112,24 @@ import { checkSchedule, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_M
 // file and web tools of Claude Code. They run through the same exec as bash
 // (as `dev`, in the project), via container/coder-tools.mjs.
 // WHAT A REVIEW LOOKS FOR (moved from the page's Review menu, owner 2026-11-06).
+/** The longest workflow script a card carries for its "View raw script". */
+export const WORKFLOW_RAW_MAX = 20_000;
+/**
+ * /subtask <task> (2026-12-03; the sub-agents docs, "Fork the current conversation": "You can start a fork yourself with
+ * `/subtask` followed by a task, whether or not fork mode is on. Claude Code names the fork from the first words of the task";
+ * "The fork appears in a panel below your prompt and runs in the background while you keep working. When it finishes, its
+ * result arrives as a message in your main conversation"). → { task, name } | { task: "" } for a bare /subtask | null.
+ */
+export function subtaskOf(text) {
+  const m = /^\/subtask(?:\s+([\s\S]*))?$/i.exec(String(text || "").trim());
+  if (!m) return null;
+  const task = String(m[1] || "").trim();
+  return { task, name: subtaskName(task) };
+}
+/** The fork's name: the first words of its task (at most SUBTASK_NAME_WORDS words, SUBTASK_NAME_MAX characters). */
+export const SUBTASK_NAME_WORDS = 5, SUBTASK_NAME_MAX = 60;
+export const subtaskName = (task) => String(task || "").replace(/\s+/g, " ").trim().split(" ").slice(0, SUBTASK_NAME_WORDS).join(" ").slice(0, SUBTASK_NAME_MAX);
+export const SUBTASK_USAGE = "Usage: /subtask <task>. It starts a fork of this conversation in the background, working on the task while you keep working; its result comes back to this chat when it finishes.";
 export const REVIEW_TEXT = {
   code: "REVIEW CHECKLIST: look for bugs, broken edge cases, missing tests and anything a careful reviewer would flag. Run the tests if there are any. Do NOT change any files: answer with a short list of findings, most serious first, each with the file and line and a one-line fix. If everything looks fine, say so.",
   security: "SECURITY REVIEW CHECKLIST: injection, unsafe input handling, secrets in code, auth or permission mistakes, unsafe dependencies, path traversal, XSS, SSRF. Do NOT change any files: answer with a short list of real risks, most serious first, each with the file and line, why it matters and a one-line fix. If you find nothing serious, say so.",
@@ -3286,10 +3304,13 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       return { output: bashResultText({ output: out, size: Number(r.size) > 0 ? Number(r.size) : out.length, file: f, inlineMax: lim0.inlineMax, readBack: lim0.readBack, truncatedAt: Number(r.truncatedAt) > 0 ? Number(r.truncatedAt) : 0, ends: false, hide: (x) => x }) };
     } });
   }
+  // (A WORKFLOW'S CARD CARRIES ITS SCRIPT, the workflows docs' "View raw script: read the script before deciding": an inline
+  // script, as Coder wrote it, secrets hidden. 2026-12-03.)
+  const workflowRawScript = (c) => (c && c.name === "workflow" && c.args && typeof c.args.script === "string" && c.args.script.trim() ? { script: scrub(c.args.script).slice(0, WORKFLOW_RAW_MAX) } : {});
   /** A forked skill's Agent call (Claude Code: "starts a new subagent of the type set in the agent field and gives it the skill content as its prompt"; in the background unless background: false). */
   // (Shown as the agent type it runs as, Claude Code's Explore(...) step for a skill with agent: Explore. 2026-11-28.)
   const forkCall = (sk, id, text) => ({ id: id + "-fork", name: "agent", args: { description: forkLabel(sk), prompt: text, subagent_type: sk.agent || "general-purpose", run_in_background: sk.background !== false, ...(sk.modelName && sk.modelName !== "inherit" && CODER_MODELS.some((x) => x.id === sk.modelName) ? { model: sk.modelName } : {}), ...(sk.effort ? { effort: sk.effort } : {}) } });
-  let pendingFork = null;
+  let pendingFork = null, pendingSubtask = null;
   /** A `once` skill hook that ran successfully: removed (Claude Code: "removes the hook after its first successful run"). */
   const onceRan = (h) => { skillHooks = withoutHook(skillHooks, h); hookList = withoutHook(hookList, h); keepSkillHooks(); };
   // (THE OWNER'S MESSAGE'S ID, Claude Code's prompt_id: "UUID identifying the user prompt currently being processed … Absent
@@ -4461,6 +4482,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         emit({ type: "note", text: said });
         convo.push({ role: "user", appNote: true, content: "(Note from Coder's app: the owner ran /reload-skills. " + said + " Tell the owner this in one line; do nothing else.)" });
       }
+      // /subtask <task> (2026-12-03; subtaskOf): a fork of this conversation started now, in the background, named from the
+      // task's first words; fork mode off does not stop it. Bare, its usage.
+      const stk = !subagent && opening !== "note" && !github ? subtaskOf(text) : null;
+      if (stk && !stk.task) { emit({ type: "note", text: SUBTASK_USAGE }); convo.push({ role: "user", appNote: true, content: "(Note from Coder's app: the owner typed /subtask with no task, and was shown its usage. Do nothing else; say nothing.)" }); }
+      else if (stk) pendingSubtask = stk;
       const sl = skillList.length ? slashSkill(text, skillList) : null;
       // (Stacked, Claude Code's "/write-tests /fix-issue 123": the first skill and up to five more, each with the trailing text
       // as its arguments, in the order typed. 2026-11-29.)
@@ -4610,10 +4636,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   if (!github && !subagent && chatTools.some((t) => t && t.function && t.function.name === "agent")) {
     // (The repository's agent files are read only for a message that mentions an agent: the page finds them in its file list.)
     const said = typeof text === "string" && text.trim() ? agentMentionsOf(typeof shown === "string" && shown.trim() ? shown : text) : [];
+    // (A new chat's first message is its start: the helper descriptions' budget is checked then, agentDescWarning. 2026-12-03.)
+    // (Only where the machine asks for it, deps.agentDescCheck, or the agent files come without a command: deps.customAgents.)
+    const startup = !(Array.isArray(messages) && messages.length) && (deps.agentDescCheck === true || typeof deps.customAgents === "function");
     let defs = [];
-    if (said.length) try { defs = typeof deps.customAgents === "function" ? await deps.customAgents() : typeof deps.exec === "function" ? customAgentsFrom(agentFilesOf((await deps.exec({ command: agentFilesScript(), timeoutS: 20, tool: true }) || {}).output)).defs : []; } catch { defs = []; }
+    if (said.length || startup) try { defs = typeof deps.customAgents === "function" ? await deps.customAgents() : typeof deps.exec === "function" ? customAgentsFrom(agentFilesOf((await deps.exec({ command: agentFilesScript(), timeoutS: 20, tool: true }) || {}).output)).defs : []; } catch { defs = []; }
     defs = [...(Array.isArray(defs) ? defs : []), ...(Array.isArray(pluginAgents) ? pluginAgents : [])].filter((d) => d && d.name);
     const types = builtinAgentTypesOf(deps.spawnEnv || {});
+    { const w = startup ? agentDescWarning(defs) : ""; if (w) emit({ type: "note", text: w, warn: true }); }
     // (Sent only when there is more than the built-in types, which the page knows: a plugin's agents, or the repository's read.)
     if (defs.some((d) => !types.includes(d.name))) emit({ type: "agents", list: [...types.map((n) => ({ name: n, description: scrub(String((AGENT_TYPES[n] || {}).description || "")).slice(0, 200) })), ...defs.filter((d) => !types.includes(d.name)).map(agentRowOf)] });
     const an = said.length ? agentMentionNote(said, { types, defs, running: [] }) : "";
@@ -5460,6 +5490,15 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   if (pendingFork) {
     const pf = pendingFork; pendingFork = null;
     const got = await agentToolCall(forkCall(pf.sk, pf.id, pf.text), agentKit((out) => convo.push({ role: "user", appNote: true, content: "<command-name>/" + pf.sk.name + "</command-name>\n" + String(out) })));
+    for (const u of got.usage || []) usage.push(u);
+  }
+  // (The owner's /subtask: its fork starts now, as a background agent call of type fork; its launch reaches Coder with the
+  // message, told to keep going with the main conversation. 2026-12-03.)
+  if (pendingSubtask) {
+    const st = pendingSubtask; pendingSubtask = null;
+    const kit = agentKit((out) => convo.push({ role: "user", appNote: true, content: "<command-name>/subtask</command-name>\n" + String(out) + "\n(Note from Coder's app: the owner started this fork with /subtask; it works on its own in the background and its result comes back when it finishes. Say in one line that it is running; do not do its task yourself.)" }));
+    kit.ownerFork = true;
+    const got = await agentToolCall({ id: "subtask-" + randomUUID().slice(0, 8), name: "agent", args: { description: st.name, prompt: st.task, subagent_type: "fork", run_in_background: true } }, kit);
     for (const u of got.usage || []) usage.push(u);
   }
   try {
@@ -6549,7 +6588,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           // permissions to use <tool>, but you haven't granted it yet.".)
           // (A connector tool its server marks requiresUserInteraction: no PermissionRequest hook's allow answers it; any other
           // connector tool: an allow with a changed input does not, as the rule still asks about it: hookYesIgnored.)
-          const ruleCard = { tool: c.name, id: c.id, what: scrub(PLAN_ASKS[c.name] ? PLAN_ASKS[c.name](c.args) : "Use " + shownTool(cc)).slice(0, 300), why: ghDefaultAsk && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? GH_AUTOFIX_ASK_WHY : pageMadeRule(ownRules, askRule) || (!wholeRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)) ? toolChoiceAskWhy(cc) : ruleAskWhy(askRule, modeNow(), "tool"), told: askedWhy(cc), ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
+          const ruleCard = { tool: c.name, id: c.id, what: scrub(PLAN_ASKS[c.name] ? PLAN_ASKS[c.name](c.args) : "Use " + shownTool(cc)).slice(0, 300), ...workflowRawScript(c), why: ghDefaultAsk && !wholeRule(ownRules, "ask", cc) && !pickedFor(picked.ask, c.name) ? GH_AUTOFIX_ASK_WHY : pageMadeRule(ownRules, askRule) || (!wholeRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)) ? toolChoiceAskWhy(cc) : ruleAskWhy(askRule, modeNow(), "tool"), told: askedWhy(cc), ...(mcpByName.has(c.name) ? (mcpByName.get(c.name).always ? { hooksMayAllow: false } : { askStays: true }) : {}) };
           // (Where no one can answer, its PermissionRequest hooks still decide: noOneHooks, fix round 4, D5.)
           // (AUTO-FIX'S STEP, WHATEVER THE ANSWER: live, 2026-11-25, its card showed and no "GitHub · Auto-fix" step ever did.)
           const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;
@@ -6580,7 +6619,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const inPlan = modeNow() === "plan";
         const fixStep = c.name === "auto_fix" ? autofixStep(c.args) : null;
         if (fixStep) { emit({ type: "bash", id: c.id, ...fixStep }); askedByRule = true; }
-        const a = await askOwner({ tool: c.name, id: c.id, what: scrub((inPlan ? PLAN_ASKS : MANUAL_ASKS)[c.name](c.args)).slice(0, 300), why: inPlan ? planCallWhy(ccTool(c.name)) : manualCallWhy(ccTool(c.name)) });
+        const a = await askOwner({ tool: c.name, id: c.id, what: scrub((inPlan ? PLAN_ASKS : MANUAL_ASKS)[c.name](c.args)).slice(0, 300), ...workflowRawScript(c), why: inPlan ? planCallWhy(ccTool(c.name)) : manualCallWhy(ccTool(c.name)) });
         const o = answerOutcome(a);
         if (o === "stop") { return stopNow(reply); }
         if (o === "time") { reply("not run: Coder ran out of time waiting for the owner's answer"); emit({ type: "error", text: "Coder ran out of time waiting for your answer." }); return end("time"); }

@@ -101,7 +101,7 @@ export const CODER_DOCS_URL = "https://gofarther.dev/docs";
 /** The kinds of subagent (Claude Code's built-in general-purpose, Explore and Plan), and the tools each gets. */
 export const AGENT_TYPES = Object.freeze({
   "general-purpose": { tools: null, note: "", description: "General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. When you are searching for a keyword or file and are not confident that you will find the right match in the first few tries use this agent to perform the search for you." },
-  Explore: { tools: ["bash", "read", "grep", "glob", "lsp", "web_fetch", "web_search", "todo_write", "skill", "tool_search", "monitor", "stop_job", "list_plugins", "list_skills", "search_plugins", "search_skills"], note: "You are an Explore agent: search and read only. Never change a file: no edits, no writes, no commands that change anything (no installs, no git commit, no rm, no redirects into files).", description: "Fast agent specialized for exploring codebases. Use this when you need to quickly find files by patterns, search code for keywords, or answer questions about the codebase (read-only)." },
+  Explore: { tools: ["bash", "read", "grep", "glob", "lsp", "web_fetch", "web_search", "todo_write", "skill", "tool_search", "monitor", "stop_job", "list_plugins", "list_skills", "search_plugins", "search_skills"], note: "You are an Explore agent: search and read only. Never change a file: no edits, no writes, no commands that change anything (no installs, no git commit, no rm, no redirects into files).", description: "Fast agent specialized for exploring codebases. Use this when you need to quickly find files by patterns, search code for keywords, or answer questions about the codebase (read-only). When you start it, specify a thoroughness level in its prompt: \"quick\" for targeted lookups, \"medium\" for balanced exploration, or \"very thorough\" for comprehensive analysis." },
   Plan: { tools: ["bash", "read", "grep", "glob", "lsp", "web_fetch", "web_search", "todo_write", "skill", "tool_search", "monitor", "stop_job", "list_plugins", "list_skills", "search_plugins", "search_skills"], note: "You are a Plan agent: research the code and design an implementation plan (the steps, the files, the risks). Never change a file: no edits, no writes, no commands that change anything.", description: "Software architect agent for designing implementation plans. Use this when you need to plan the implementation strategy for a task: it returns step-by-step plans, identifies critical files, and considers architectural trade-offs (read-only)." },
   // THE DOCS' CATCH-ALL AND GUIDE (sub-agents docs, 2026-12-02: a catch-all "with every tool available to subagents", used "when a
   // task doesn't fit a more specialized agent"; and a guide used "when you ask questions about" the product's features), under
@@ -1505,6 +1505,21 @@ export async function startAgent(c, k) {
  * further forks"; it can pass isolation "worktree"; it gets no SubagentHandback ("other than forks"); forks run in the
  * background with their full tool set. Coder's caps (3 at once, 10 a job) count forks too.
  */
+/**
+ * THE HELPER DESCRIPTIONS' BUDGET (2026-12-03; the sub-agents docs: "When the combined descriptions of your subagents, except the
+ * built-in ones, exceed 15,000 tokens, Claude Code shows a warning at startup with the total token count"; the errors docs: "Each
+ * agent counts its name plus its description frontmatter. Claude Code loads every agent whether or not the total is over the
+ * limit", its line "Agent descriptions are over the 15.0k-token limit (~16.2k tokens) · ask Claude to trim agent descriptions in
+ * .claude/agents/"). How Claude Code estimates tokens is not in its docs: Coder counts one token for every 4 characters.
+ */
+export const AGENT_DESC_LIMIT = 15_000, AGENT_DESC_CHARS_PER_TOKEN = 4;
+export const agentDescTokens = (defs) => Math.ceil((Array.isArray(defs) ? defs : []).filter((d) => d && d.name && !AGENT_TYPES[d.name]).reduce((n, d) => n + String(d.name).length + String(d.description || "").length, 0) / AGENT_DESC_CHARS_PER_TOKEN);
+const kTok = (n) => (n / 1000).toFixed(1) + "k";
+/** The warning's line, or "" when the descriptions are within the budget. */
+export function agentDescWarning(defs) {
+  const n = agentDescTokens(defs);
+  return n > AGENT_DESC_LIMIT ? "Helper descriptions are over the " + kTok(AGENT_DESC_LIMIT) + "-token limit (~" + kTok(n) + " tokens) · ask Coder to trim helper descriptions in " + AGENTS_DIR + "/" : "";
+}
 export const FORK_TYPE = "fork", FORK_VAR = "CLAUDE_CODE_FORK_SUBAGENT";
 /** Whether fork mode is on (Claude Code: on by default; CLAUDE_CODE_FORK_SUBAGENT "0" turns it off). */
 export const forkModeOn = (env) => { const v = env && env[FORK_VAR] !== undefined ? String(env[FORK_VAR]).trim().toLowerCase() : ""; return !["0", "false", "no", "off"].includes(v); };
@@ -1530,7 +1545,7 @@ export function forkMessages(convo, callId) {
   return resumable(out);
 }
 async function startFork(c, k, args, prompt, description) {
-  if (!forkModeOn(k.env)) return { error: "error: Agent type 'fork' not found: fork mode is off (" + FORK_VAR + " is 0). Available agents: " + [...builtinTypesOf(k.env), ...(await customOf(k)).map((d) => d.name)].join(", ") };
+  if (!forkModeOn(k.env) && k.ownerFork !== true) return { error: "error: Agent type 'fork' not found: fork mode is off (" + FORK_VAR + " is 0). Available agents: " + [...builtinTypesOf(k.env), ...(await customOf(k)).map((d) => d.name)].join(", ") };
   if (k.isFork) return { error: "error: a fork can't spawn further forks; start another agent type, or do the work yourself" };
   if (typeof k.forkOf !== "function") return { error: "error: this conversation can't be forked here" };
   if (args.isolation !== undefined && args.isolation !== "worktree") return { error: "error: isolation is \"worktree\"" };
