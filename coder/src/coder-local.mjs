@@ -143,8 +143,10 @@ export const livesOn = (meta) => "This chat lives on " + (meta.computer || "anot
 /** POST /projects/<id>/local-save `{ events, messages, title }`: the page saves a local turn's steps, as cloud chats keep theirs. */
 export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000, now = Date.now() } = {}) {
   const k = (f) => "coder/" + uid + "/" + meta.id + "/" + f;
-  const events = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(0, 2000) : [];
-  const old = await getJson(bucket, k("events.json"), []);
+  // (`replace`: the chat's whole list of steps, after /rewind's Restore chat, 2026-12-02; otherwise the turn's, added at the end.)
+  const replace = body.replace === true;
+  const events = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(replace ? -maxEvents : 0, replace ? undefined : 2000) : [];
+  const old = replace ? [] : await getJson(bucket, k("events.json"), []);
   await putJson(bucket, k("events.json"), [...(Array.isArray(old) ? old : []), ...events].slice(-maxEvents));
   if (Array.isArray(body.messages)) await putJson(bucket, k("messages.json"), body.messages.filter((m) => m && typeof m === "object").slice(-2000));
   const title = typeof body.title === "string" && body.title.trim() && !meta.title ? body.title.trim().slice(0, 80) : meta.title;
@@ -154,5 +156,8 @@ export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000,
   const clean = (t, n) => (typeof t === "string" && t.trim() ? t.trim().replace(/\s+/g, " ").slice(0, n) : "");
   const hookTitle = clean(body.sessionTitle, 200), planTitle = hookTitle || meta.titleCustom === true ? "" : clean(body.planTitle, 80);
   const named = hookTitle ? { title: hookTitle, titleCustom: true } : planTitle ? { title: planTitle } : {};
-  return { ...meta, title, ...named, turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
+  // WHAT FILLS THE CONVERSATION as of Coder's last answer, for /context (2026-12-02), as a cloud turn's end keeps it; a /clear
+  // or a Restore chat empties it (`context: null`) until the next answer.
+  const ctx = body.context === null ? { context: null } : body.context && typeof body.context === "object" && !Array.isArray(body.context) && JSON.stringify(body.context).length < 200_000 ? { context: body.context } : {};
+  return { ...meta, title, ...named, ...ctx, turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
 }

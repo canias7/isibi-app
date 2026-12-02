@@ -6172,6 +6172,8 @@
     const lines = ['Status', 'Model: ' + (m.name || 'Default') + (pick.effort ? ' · ' + pick.effort + ' effort' : '')];
     if (mail) lines.push('Account: ' + mail);
     if (p && p.repo) lines.push('Repository: ' + p.repo + (p.branch ? ' · branch ' + p.branch : ''));
+    // (A local chat: its folder on this computer. 2026-12-02.)
+    if (p && p.where === 'local' && p.folder) lines.push('Folder: ' + (p.computer ? p.computer + ': ' : '') + p.folder);
     lines.push('Session kind: interactive');
     lines.push('Connectivity: ' + (navigator.onLine === false ? 'offline' : 'online'));
     const mem = (p && p.context && Array.isArray(p.context.memory)) ? p.context.memory : [];
@@ -8075,10 +8077,26 @@
   // as typed (the runner reads the folder's skills); the ones only a Coder machine has say so; an unknown one says so.
   const LOCAL_PAGE_CMDS = /^\/(permissions|allowed-tools|rename|export|model|agents)(?:\s|$)|^\/effort(?!\s+ultracode)(?:\s|$)/i;
   const LOCAL_TURN_CMDS = /^\/(init|review|code-review|security-review|team-onboarding|doctor|checkup)(?:\s|$)/i;
-  const LOCAL_CLOUD_CMDS = /^\/(rewind|checkpoint|undo|add-dir|autofix-pr|btw|autocompact|context|memory|tasks|bashes|status|scheduled|goal|workflows|compact|clear|reset|new|loop|proactive|effort\s+ultracode)(?:\s|$)/i;
+  // (2026-12-02: /clear, /compact, /context, /rewind, /tasks, /workflows and /status now work in a local chat, below; these
+  // still need a Coder machine or Coder's server side: their reasons are in docs/owner-notes.md.)
+  const LOCAL_CLOUD_CMDS = /^\/(add-dir|autofix-pr|btw|autocompact|memory|scheduled|goal|loop|proactive|effort\s+ultracode)(?:\s|$)/i;
+  // LOCAL CHAT COMMANDS THAT RUN ON THIS COMPUTER (2026-12-02; the commands reference): /clear (/reset, /new) "Start a new
+  // conversation with empty context", /compact [instructions] "Free up context by summarizing the conversation so far",
+  // /context "Visualize current context usage", /rewind (/checkpoint, /undo) "Rewind the conversation and/or code to a previous
+  // point, or summarize from a selected message", /tasks (/bashes), /workflows and /status, as in a cloud chat.
+  const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|tasks|bashes|workflows|status)(?:\s|$)/i;
   function localSlash(text) {
     const t = String(text || '').trim();
     if (!/^\//.test(t)) return localSend(t);
+    if (LOCAL_HERE_CMDS.test(t)) {
+      if (/^\/(rewind|checkpoint|undo)$/i.test(t)) { boxEmpty(); draw(); localRewindPicker(); return; }
+      if (/^\/(clear|reset|new)(?:\s|$)/i.test(t)) { boxEmpty(); localClear(); return; }
+      if (/^\/compact(?:\s|$)/i.test(t)) return localSend(t, { compact: t.replace(/^\/compact\s*/i, '').trim() });
+      if (/^\/context(?:\s+all)?$/i.test(t)) { boxEmpty(); contextCmd(); return; }
+      if (/^\/(tasks|bashes)$/i.test(t)) { boxEmpty(); openBgPanel(); return; }
+      if (/^\/workflows$/i.test(t)) { boxEmpty(); const runs = [...wfLatest().view.keys()].filter(Boolean); if (!runs.length) note('No workflows in this chat yet.'); else openBgPanel(runs.length === 1 ? 'wv:' + runs[0] : undefined); return; }
+      if (/^\/status$/i.test(t)) { boxEmpty(); statusCmd(); return; }
+    }
     if (LOCAL_PAGE_CMDS.test(t)) {
       // (The cloud chat's own handling, with this chat's turn mode: the commands below never reach a Coder machine.)
       if (/^\/(permissions|allowed-tools)$/i.test(t)) { boxEmpty(); S.modeMenu = true; draw(); return; }
@@ -8092,6 +8110,79 @@
     { const u = unknownSlash(t); if (u) { boxEmpty(); note('Unknown command: /' + u.name + (u.near ? ' · Did you mean ' + u.near + '?' : '')); return; } }
     return localSend(t);
   }
+  // /clear IN A LOCAL CHAT (2026-12-02; the commands reference: "Start a new conversation with empty context"): what Coder reads
+  // empties, the chat's steps stay above a line, the Rewind list starts again, and the next turn runs the SessionEnd ("clear")
+  // and SessionStart ("clear") hooks, as a cloud chat's /clear does. Your files and the memory stay as they are. No AI call.
+  const LOCAL_CLEARED_NOTE = '/clear · Started a new conversation with empty context. Your files and the memory stay as they are.';
+  async function localClear() {
+    const p = S.project;
+    if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
+    if (S.running) return note('Coder is still working: /clear once it is done.');
+    const ev = { at: Date.now(), type: 'note', text: LOCAL_CLEARED_NOTE, cleared: true };
+    S.localMsgs = []; S.localCleared = p.id; S.events = S.events.concat([ev]);
+    S.project = { ...S.project, context: null };
+    draw(true);
+    const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: [ev], messages: [], context: null }) }).catch(() => null);
+    if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = r.data.project; syncEntry(); draw(); }
+    try { await localRunner(p); await localCall('POST', '/rewind', { clear: true }); } catch (er) { /* its checkpoints go with the next start */ }
+  }
+  // /rewind IN A LOCAL CHAT (2026-12-02; the checkpointing docs): the prompts you sent, newest first, each with how many files
+  // changed in its turn; then Restore code and conversation, Restore conversation, Restore code, Summarize from here, Summarize
+  // up to here, or Never mind. The code choices only when the checkpoint has tracked changes to revert. Code comes back from
+  // the checkpoints the runner keeps on this computer (container/local-checkpoints.mjs); nothing is committed.
+  async function localRewindPicker() {
+    const p = S.project;
+    if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
+    if (S.running) return note('Coder is still working: /rewind once it is done.');
+    let r = null;
+    try { await localRunner(p); r = await localCall('GET', '/checkpoints?project=' + encodeURIComponent(p.id)); } catch (er) { r = null; }
+    const cps = r && r.body && r.body.ok && Array.isArray(r.body.checkpoints) ? r.body.checkpoints : null;
+    if (!cps) return note('The checkpoints could not be read on this computer.');
+    if (!cps.length) return note('Nothing to rewind to yet.');
+    const list = cps.slice().reverse().map((c) => [String(c.id), String(c.text || '').replace(/\s+/g, ' ').slice(0, 90) || '(a message)', c.changed ? c.changed + (c.changed === 1 ? ' file changed' : ' files changed') : 'No code changes']);
+    const pick = await askPick('Rewind', 'Restore the session to an earlier message.', list);
+    if (!pick) return;
+    const c = cps.find((x) => String(x.id) === pick);
+    if (c) return localRewind(c, cps[0] && cps[0].id === c.id);
+  }
+  async function localRewind(c, first) {
+    const p = S.project;
+    const chatOk = Number.isInteger(c.msg);
+    const choices = [...(c.code && chatOk ? [['both', 'Restore code and conversation']] : []), ...(chatOk ? [['chat', 'Restore conversation']] : []), ...(c.code ? [['code', 'Restore code']] : []),
+      ...(chatOk ? [['sumfrom', 'Summarize from here'], ...(first ? [] : [['sumupto', 'Summarize up to here']])] : [])];
+    if (!choices.length) return note('Nothing to restore for this message: its files are as they were, and the conversation was summarized after it.');
+    const pick = await askPick('Rewind to this message?', (c.code ? 'Restoring the code puts back the files Coder\'s file tools changed, as they were before you sent it; files only commands changed stay as they are. Nothing is committed. ' : '') + (chatOk ? '' : 'The conversation was summarized after this message, so only the code can go back.'), choices);
+    if (!pick || !S.project || S.project.id !== p.id) return;
+    const msgs = S.localMsgs || [];
+    if (pick === 'sumfrom' || pick === 'sumupto') {
+      const focus = await askText('Summarize ' + (pick === 'sumfrom' ? 'from here' : 'up to here'), 'Anything the summary should keep? (Optional: leave it empty for a general summary.)', 'Summarize', '', { optional: true, max: 20000 });
+      if (focus === null || !S.project || S.project.id !== p.id) return;
+      if (pick === 'sumfrom' && c.text && !S.draft) S.draft = c.text;
+      const label = '/compact' + (focus ? ' ' + focus : '');
+      return pick === 'sumfrom'
+        ? localSend(label, { compact: focus, part: msgs.slice(c.msg), before: msgs.slice(0, c.msg), after: [] })
+        : localSend(label, { compact: focus, part: msgs.slice(0, c.msg), before: [], after: msgs.slice(c.msg) });
+    }
+    S.rewinding = 'rewind'; S.error = ''; draw();
+    const code = pick === 'both' || pick === 'code', chat = pick === 'both' || pick === 'chat';
+    const r = await localCall('POST', '/rewind', { id: c.id, code, chat }).catch(() => null);
+    S.rewinding = false;
+    if (!r || r.status !== 200 || !r.body || !r.body.ok) { S.error = (r && r.body && r.body.why) || 'Could not rewind.'; return draw(); }
+    if (chat) {
+      // (Back to before that message: what Coder reads, and the chat's steps from that message on. The message comes back to the box.)
+      S.localMsgs = msgs.slice(0, c.msg);
+      let n = -1, at = S.events.length;
+      for (let i = 0; i < S.events.length; i++) if (S.events[i] && S.events[i].type === 'user' && ++n === c.users) { at = i; break; }
+      S.events = S.events.slice(0, at);
+      if (c.text && !S.draft) S.draft = c.text;
+      const s = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ replace: true, events: S.events.filter((e) => e && !e.local), messages: S.localMsgs, context: null }) }).catch(() => null);
+      if (s && s.status === 200 && s.data && s.data.project && S.project && S.project.id === p.id) { S.project = s.data.project; syncEntry(); }
+    }
+    const sk = Array.isArray(r.body.skipped) ? r.body.skipped : [];
+    if (code && sk.length) note('Restored the code, but skipped ' + sk.length + (sk.length === 1 ? ' file' : ' files') + ' (a link, a hard-linked file, or one too big to keep): ' + sk.slice(0, 10).join(', '));
+    else if (code) note('Restored the code: ' + (r.body.restored || []).length + ' ' + ((r.body.restored || []).length === 1 ? 'file' : 'files') + ' put back as they were.');
+    draw(true);
+  }
   async function localSend(text, opts) {
     const p = S.project;
     if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
@@ -8099,6 +8190,13 @@
     boxEmpty();
     S.running = true; S.error = ''; S.localTurnFrom = S.events.length;
     const settled = settleLateCards(); S.events = S.events.concat(settled);
+    // (Where this message is in the chat, for its checkpoint: how many messages of yours come before it. 2026-12-02.)
+    const cpUsers = S.events.filter((e) => e && e.type === 'user').length;
+    // (/compact, or Rewind's Summarize from here / up to here: a turn that only makes the summary, of `part` of the
+    // conversation; `before` and `after` stay as they are around it. 2026-12-02.)
+    const cmp = opts && typeof opts.compact === 'string' ? opts.compact : null;
+    const part = opts && Array.isArray(opts.part) ? opts.part : null;
+    S.localSum = cmp !== null ? { before: (opts && opts.before) || [], after: (opts && opts.after) || [] } : null;
     // (Sent: the chat joins Recents now, as a cloud chat does. 2026-12-03: a new local chat showed only after a reload.)
     S.projects = (S.projects || []).map((x) => (x.id === p.id ? { ...x, empty: false, title: x.title || text.slice(0, 80) } : x));
     draw(true);
@@ -8109,13 +8207,14 @@
       const turn = opts && opts.slash && st.turn && typeof st.turn.text === 'string' ? st.turn : null;
       if (opts && opts.slash && !turn) throw new Error(text.split(/\s/)[0] + ' could not be started.');
       // (THE MODE THE PILL SHOWS, 2026-12-03: the chat's own, Manual until Plan is switched on.)
-      const body = { text: turn ? turn.text : text, ...(turn ? { shown: turn.label } : {}), messages: S.localMsgs || [], mode: chatMode(), allowBypass: localBypassOn(), rules: st.rules || { allow: [] }, toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort };
+      const body = { text: turn ? turn.text : text, ...(turn ? { shown: turn.label } : {}), messages: part || S.localMsgs || [], mode: chatMode(), allowBypass: localBypassOn(), rules: st.rules || { allow: [] }, toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(S.localCleared === p.id ? { cleared: true } : {}) };
       let r = await localCall('POST', '/turn', body);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
       // between its start and the turn. A runner found gone is started again once and the turn sent again; if it is still
       // gone, the desktop app's reason shows: its start's error, or what it printed as it stopped.)
       if (r && r.body && r.body.notRunning) { await localRunner(p); r = await localCall('POST', '/turn', body); }
       if (!r || r.status !== 200) throw new Error((r && r.body && r.body.error) || 'Coder could not start on this computer.');
+      if (S.localCleared === p.id) S.localCleared = '';
       S.localNext = 0; localPoll(text);
     } catch (er) {
       // A START THAT FAILED (2026-12-03: the first message vanished and left an empty chat that was never listed): the message
@@ -8151,14 +8250,19 @@
   async function localEnd(result, text) {
     const p = S.project;
     S.running = false; draw(true);
-    if (result && Array.isArray(result.messages)) S.localMsgs = result.messages;
+    // (A /compact or a Rewind summary: the summary in place of the part it summarized; the checkpoints' places in the
+    // conversation no longer hold, so their Restore chat goes, Restore code stays. 2026-12-02.)
+    const sum = S.localSum; S.localSum = null;
+    const compacted = !!(result && result.compact && result.compact.done === true);
+    if (result && Array.isArray(result.messages)) S.localMsgs = sum && compacted ? [...sum.before, ...result.messages, ...sum.after] : sum && !compacted ? S.localMsgs : result.messages;
+    if (compacted) localCall('POST', '/rewind', { compacted: true }).catch(() => null);
     // (What it left running, and what ended that Coder was not told of: the page looks at the list until then. 2026-12-03.)
     if (result && Array.isArray(result.background)) S.background = result.background;
     if (result) S.bgUntold = Number(result.untold) || 0;
     const evs = S.events.slice(S.localTurnFrom || 0);
     // (The name the turn gave the chat goes with its steps, as Coder's server takes a cloud turn's sessionTitle and planTitle.)
     const rn = S.localRenamed && S.localRenamed.id === p.id ? S.localRenamed : null; S.localRenamed = null;
-    const names = { ...(result && typeof result.sessionTitle === 'string' && result.sessionTitle.trim() ? { sessionTitle: result.sessionTitle } : rn && rn.by === 'name' ? { sessionTitle: rn.title } : {}), ...(result && typeof result.planTitle === 'string' && result.planTitle.trim() ? { planTitle: result.planTitle } : rn && rn.by === 'plan' ? { planTitle: rn.title } : {}) };
+    const names = { ...(result && typeof result.sessionTitle === 'string' && result.sessionTitle.trim() ? { sessionTitle: result.sessionTitle } : rn && rn.by === 'name' ? { sessionTitle: rn.title } : {}), ...(result && typeof result.planTitle === 'string' && result.planTitle.trim() ? { planTitle: result.planTitle } : rn && rn.by === 'plan' ? { planTitle: rn.title } : {}), ...(result && result.context && typeof result.context === 'object' ? { context: result.context } : {}) };
     const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: S.localMsgs || [], title: text, ...names }) }).catch(() => null);
     if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = { ...r.data.project, ...(Array.isArray(S.project.lateCards) ? { lateCards: S.project.lateCards } : {}) }; syncEntry(); draw(); }
     startBgWatch();

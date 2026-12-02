@@ -20,6 +20,7 @@ import { Readable } from "node:stream";
 import { EventEmitter } from "node:events";
 import { coderSend } from "./coder-model.mjs";
 import { GIT_PATHS, localGit } from "./local-git.mjs";
+import { makeCheckpoints } from "./local-checkpoints.mjs";
 
 /** What a local chat does not have, said once and checked by the tests. */
 export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null, gitVia: false, modelVia: false, checker: false, liveFetch: null });
@@ -27,7 +28,9 @@ export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null
 // (And the chat's background list, a helper's or command's output, Stop on one and a workflow's controls: live test,
 // 2026-12-03, where a workflow's step waited on a card after the turn ended and the page, which could not read the list, said
 // "No background tasks".)
-export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", ...GIT_PATHS]);
+export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/checkpoints", "/rewind", ...GIT_PATHS]);
+/** A local chat's own checkpoint paths (/rewind, 2026-12-02): answered by the runner itself, local-checkpoints.mjs. */
+export const CHECKPOINT_PATHS = Object.freeze(["/checkpoints", "/rewind"]);
 /** How often the runner looks for news of an idle chat (a background command or helper that ended): the cloud's own look. */
 export const LOCAL_WAKE_MS = 5000;
 /** The address the cloud's wake carries, for the runner's own (it never leaves this process: localWakeFetch). */
@@ -219,7 +222,14 @@ export async function makeLocalRunner({ folder, model = null, send = null, env =
     wakeTimer = setInterval(() => { try { S.checkJobs(); S.wakeIdle(fetchWake); } catch { /* next time */ } }, Math.max(50, Number(wakeMs) || LOCAL_WAKE_MS));
     if (typeof wakeTimer.unref === "function") wakeTimer.unref();
   }
-  const app = createApp({ ...LOCAL_OFF, root: dirname(real), localDir: real, home: realHome, env: runEnv, localEnv: cmdEnv, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }) });
+  // (Each chat's checkpoints, kept in the project's lasting folder: local-checkpoints.mjs. 2026-12-02.)
+  const cps = new Map();
+  const cpOf = (chat) => {
+    if (!CHAT_ID.test(String(chat || ""))) return null;
+    if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: roots.memRoot, folder: real, chat })); } catch { return null; } }
+    return cps.get(chat);
+  };
+  const app = createApp({ ...LOCAL_OFF, root: dirname(real), localDir: real, localCheckpoints: cpOf, home: realHome, env: runEnv, localEnv: cmdEnv, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }) });
   return {
     folder: real, shell: sh.shell, home: realHome, roots, env: cmdEnv,
     close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; },
@@ -230,6 +240,8 @@ export async function makeLocalRunner({ folder, model = null, send = null, env =
       if (!LOCAL_PATHS.has(p)) return { status: 403, body: { error: "not allowed" } };
       // (The Changes card and Create PR: the person's own git and gh in the folder, local-git.mjs. 2026-12-02.)
       if (GIT_PATHS.includes(p)) return localGit(p, body, { cwd: real, env: cmdEnv });
+      // (REWIND'S CHECKPOINTS, 2026-12-02: the list, and Restore code; the conversation itself is the page's.)
+      if (CHECKPOINT_PATHS.includes(p)) return checkpointCall(cpOf, p, method, path, body);
       // (Every turn: no repository and no Coder git, but not "no repository" either: `local` turns off only the cloud-only
       // GitHub tools, so worktrees work in the person's own git folder; the chat's own mode; the person's ~/.claude settings,
       // instructions and rules read again, as Claude Code re-reads changed settings; PowerShell when there is no bash.)
@@ -240,12 +252,47 @@ export async function makeLocalRunner({ folder, model = null, send = null, env =
         b = { ...body, repo: "", extra: [], noRepo: false, github: false, connectors: [], secrets: [], agent: "", rules: withUserRules(body.rules, now), hooks: { ...(now.hooks && typeof now.hooks === "object" ? { hooks: now.hooks } : {}), ...(typeof now.disableAllHooks === "boolean" ? { disableAllHooks: now.disableAllHooks } : {}) }, personal: mine.personal, personalRules: mine.rules, ...(sh.shell === "powershell" ? { setup: { script: "", vars: { CODER_USE_POWERSHELL_TOOL: "1", CODER_DEFAULT_SHELL: "powershell" } } } : { setup: { script: "", vars: {} } }) };
         delete b.allowBypass;
         // (The chat's wake from now on: its news is handed to the page through the desktop app, localWakeFetch.)
+        // (A PROMPT THAT STARTS A TURN MAKES A CHECKPOINT, the reference app's "Every prompt you send that starts a turn creates
+        // a new checkpoint": not a /compact, a summary or a wake. `cpUsers`: where its message is in the page's chat.)
+        delete b.cpUsers;
+        const cpTurn = !body.compact && body.wake !== true && typeof body.text === "string" && body.text.trim() ? cpOf(String(body.project || "")) : null;
+        if (cpTurn) {
+          if (typeof wake === "function" && CHAT_ID.test(String(body.project || ""))) S.noteWake(String(body.project), { url: LOCAL_WAKE_URL, chat: String(body.project), turn: "", pass: "local" });
+          const id = cpTurn.begin({ text: typeof body.shown === "string" && body.shown ? body.shown : body.text, msg: Array.isArray(body.messages) ? body.messages.length : null, users: Number.isInteger(body.cpUsers) ? body.cpUsers : null });
+          const r = await callIn(app, { method, path, body: b });
+          if (r.status !== 200) cpTurn.dropFrom(id);
+          return r;
+        }
         if (typeof wake === "function" && CHAT_ID.test(String(body.project || ""))) S.noteWake(String(body.project), { url: LOCAL_WAKE_URL, chat: String(body.project), turn: "", pass: "local" });
       }
       if (p === "/mode" && body && typeof body === "object" && body.mode === "bypassPermissions" && !info.bypass) return { status: 400, body: { ok: false, why: "Bypass permissions is not allowed" } };
       return callIn(app, { method, path, body: b });
     },
   };
+}
+
+/**
+ * REWIND IN A LOCAL CHAT (2026-12-02; the reference app's checkpointing docs). GET /checkpoints?project=<chat>: the list
+ * (local-checkpoints.mjs list()). POST /rewind { project, id, code, chat }: `code` puts the tracked files back as they were before
+ * checkpoint `id` (nothing is committed); `chat` forgets it and the later ones (the page puts the conversation back).
+ * { project, compacted: true }: after a /compact or a summary. { project, clear: true }: after a /clear.
+ */
+export function checkpointCall(cpOf, p, method, path, body) {
+  const q = new URL(String(path || ""), "http://local/").searchParams;
+  const chat = String((body && body.project) || q.get("project") || "");
+  const cp = cpOf(chat);
+  if (!cp) return { status: 400, body: { ok: false, why: "bad chat" } };
+  if (p === "/checkpoints") return { status: 200, body: { ok: true, checkpoints: cp.list() } };
+  if (method !== "POST" || !body || typeof body !== "object") return { status: 400, body: { ok: false, why: "bad request" } };
+  if (body.clear === true) { cp.clear(); return { status: 200, body: { ok: true } }; }
+  if (body.compacted === true) { cp.compacted(); return { status: 200, body: { ok: true } }; }
+  const id = Number(body.id);
+  if (!Number.isInteger(id) || !cp.entries.some((e) => e.id === id)) return { status: 404, body: { ok: false, why: "That checkpoint is gone." } };
+  let r = { ok: true, restored: [], skipped: [] };
+  if (body.code === true) r = cp.restore(id);
+  if (!r.ok) return { status: 409, body: r };
+  if (body.chat === true) cp.dropFrom(id);
+  return { status: 200, body: r };
 }
 
 // RUN BY THE DESKTOP APP: told the folder and the model's address on its IPC channel, then each request.

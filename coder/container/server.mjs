@@ -5619,7 +5619,7 @@ export function wakeStarters(jobs, { cont = (pid) => { try { process.kill(pid, "
 /** Why the gate didn't start when the environment's CODER_TEST_NETWORK_GATE_FAIL switch is on (a test of its failing closed). */
 export const GATE_TEST_FAIL = "switched off for a test: the environment sets CODER_TEST_NETWORK_GATE_FAIL";
 
-export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", localEnv = null, localInfo = null } = {}) {
+export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", localCheckpoints = null, localEnv = null, localInfo = null } = {}) {
   // LOCAL MODE (2026-11-30, docs/local-mode-plan.md, phase 2): the desktop app runner (coder-local.mjs) works in ONE folder
   // on the person own computer (its real path): every chat of the runner works there, never in root/<chat>; root is its parent.
   const LOCAL_DIR = typeof localDir === "string" && localDir && isAbsolute(localDir) ? localDir : "";
@@ -6651,6 +6651,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       t.hooksNext = turnHooks;
       const turnDeps = {
         send: timedSend(t.timing, via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars))),
+        // (A LOCAL CHAT'S CHECKPOINTS, 2026-12-02: a file's state before a file tool changes it, coder-local.mjs and
+        // local-checkpoints.mjs, for /rewind's Restore code. Not on a Coder machine, whose checkpoints are its commits.)
+        ...(LOCAL && !gloopy && typeof localCheckpoints === "function" ? { beforeEdit: (rel) => { const c = localCheckpoints(project); return c ? c.beforeEdit(rel) : false; } } : {}),
         // THE ANSWER'S WORDS SO FAR (2026-11-29, streamed), for the page only, as the running command's last lines: never saved.
         draft: (text) => { t.drafting = text ? { at: Date.now(), text: String(text).slice(-200_000) } : null; },
         // (The turn's running workflows, for the chat block's Skip and the background list's Stop: /wfctl. 2026-11-30.)

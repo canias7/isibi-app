@@ -8520,6 +8520,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (One call of the tools script, toolRun above: the chat's language servers' keeper started first when the call needs
         // one. One started at its group's start, coder-parallel.mjs: its result, for this same request.)
         ranAt.set(c.id, now());
+        // (A LOCAL CHAT'S CHECKPOINT, 2026-12-02: the file as it was before this tool changes it, kept on the person's computer
+        // for /rewind's "Restore code"; container/local-checkpoints.mjs. Checkpoints off: nothing is kept.)
+        if (editsFile && checkpoints && typeof deps.beforeEdit === "function" && typeof args.path === "string") { try { await deps.beforeEdit(toolProjectPath(deps, args.path)); } catch { /* the edit still runs */ } }
         try { r = (await early.take(c.id, JSON.stringify(req))) || await toolRun(c, req, args); }
         catch (e) { r = { code: -1, output: "the tool could not be run: " + String((e && e.message) || e).slice(0, 200) }; }
         // A PATH OUTSIDE THE WORKING FOLDERS (Claude Code asks before Read, Grep, Glob, Write or Edit work outside its working

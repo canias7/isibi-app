@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Local chats get /clear, /compact, /context, /rewind and more
+
+- **Now working in a local chat** (they said "isn't available in a local chat yet"): /clear (and /reset, /new), /compact with or without what to keep, /context, /rewind (and /checkpoint, /undo), /tasks (/bashes), /workflows and /status (it now shows the chat's folder).
+- **/clear** empties what Coder reads; the chat stays on screen above a line, your files and memory stay, and the next message runs the "clear" hooks.
+- **/compact** runs on your computer as its own turn that only makes the summary. /context shows the grid after Coder's next answer.
+- **Rewind, like the reference app's checkpoints.** Every message you send makes a checkpoint, kept on your computer in `~/.coder/projects/<folder>/checkpoints/`. Only files Coder's write and edit tools changed are kept (a later command's change to such a file is undone too; files only commands touched stay as they are). Links and hard-linked files are skipped and said. Nothing is committed in your git. The menu: Restore code and conversation, Restore conversation, Restore code (only when there is code to put back), Summarize from here, Summarize up to here, Never mind. Restoring the conversation puts your message back in the box.
+- **Still not in local chats**, and why: /btw, /memory, /goal, /add-dir and /autocompact use Coder's server side that a local chat doesn't have yet; /autofix-pr, /loop, /scheduled and /effort ultracode need a Coder cloud machine (the reference app's /autofix-pr is a cloud session too). The rest of the reference app's list (login, theme, terminal setup, IDE, plugins and so on) is for its terminal program and has no place in the desktop app.
+- Tests: `coder/test/local-cmds-1202.test.mjs`. Tried in a browser with the desktop bridge stubbed; still needs a try in the real desktop app (needs a new desktop build).
+
 ## 2026-12-02: Local chats get the Changes card, line comments and Create PR (your mockups)
 
 - **Changes card under the answer.** When a local chat's folder is a git repository with changes, a card shows "+N −M" and each changed file, new (untracked) files too. It comes from your own git on your computer.
