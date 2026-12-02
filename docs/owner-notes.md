@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: The desktop app's update item in the sidebar
+
+In the desktop app, the sidebar now shows the update item you approved, just above your account row: "Download update" with the version when one is out, "Downloading update… 45%" with a bar while it downloads, and "Restart to update" when it is ready. Clicking it installs (on an unsigned Mac it opens the release page instead). In a normal browser, or when there is no update, nothing shows. Light and dark mode both work. Code: `coder/public/update-item.js`; tests: `coder/test/update-item-1203.test.mjs`.
+
 ## 2026-12-03: Fly.io removed; Coder runs on Cloudflare only
 
 Coder's chats now always run on Cloudflare's containers. Everything for Fly.io is gone from the code, the deploy and the docs.
