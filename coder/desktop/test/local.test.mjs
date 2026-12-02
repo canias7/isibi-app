@@ -14,7 +14,7 @@ const { makeLocal, killTree } = require("../local.js");
 const { makeFolders } = require("../folders.js");
 const { fromAppFrame } = require("../links.js");
 
-const tmp = (n) => mkdtempSync(join(tmpdir(), "coder-" + n + "-"));
+const tmp = (n) => realpathSync(mkdtempSync(join(tmpdir(), "coder-" + n + "-")));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const waitFor = async (f, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
 
