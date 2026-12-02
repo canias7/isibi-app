@@ -1336,7 +1336,7 @@ export function finishedMerge(fromMachine, saved) {
 /** The chat's earlier agents from its machine (background-1201d): earlier-N ids, short plain fields, the newest 20. */
 export function earlierListOf(x) {
   const s = (v, n) => String(v == null ? "" : v).slice(0, n);
-  return (Array.isArray(x) ? x : []).filter((p) => p && /^earlier-\d{1,6}$/.test(String(p.id))).slice(-20).map((p) => ({ id: String(p.id), name: s(p.name, 40), type: s(p.type, 80), desc: s(p.desc, 200), prompt: s(p.prompt, 2000), status: s(p.status, 20), endedAt: Number(p.endedAt) || 0 }));
+  return (Array.isArray(x) ? x : []).filter((p) => p && /^earlier-\d{1,6}$/.test(String(p.id))).slice(-20).map((p) => ({ id: String(p.id), ...(p.agentId ? { agentId: s(p.agentId, 60) } : {}), name: s(p.name, 40), type: s(p.type, 80), desc: s(p.desc, 200), prompt: s(p.prompt, 2000), status: s(p.status, 20), endedAt: Number(p.endedAt) || 0 }));
 }
 /**
  * HELPERS' CARDS SHOWN AFTER THE CHAT'S TURN ENDED (container/server.mjs LATE_CARDS): permission cards only, at most 10, each

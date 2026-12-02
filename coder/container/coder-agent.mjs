@@ -5036,7 +5036,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // (CLAUDE CODE'S FORK, coder-agents.mjs startFork, 2026-11-29: "a fork sees the same system prompt, tools, model, and
       // message history as its parent conversation"; this loop's own, as its next request to Grok would send them.)
       isFork: !!(subagent && typeof subagent === "object" && subagent.fork === true),
-      forkOf: () => ({ system: sysRecorded() ?? system, tools: lastTools || [...chatTools, ...STOCK_TOOLS.values()], messages: convo.slice() }),
+      // (Before the first request, as for the owner's /subtask, the tools the first request will carry: the chat's tools and
+      // STOCK_TOOLS put together sent `read` and the rest twice, and Grok refused "Duplicate function definition". Live test 1203b.)
+      forkOf: () => ({ system: sysRecorded() ?? system, tools: lastTools || roundTools(modeNow(), null).sending.tools, messages: convo.slice() }),
       workflowsOff: workflowsOff === true, pluginWorkflows: Array.isArray(pluginWorkflows) ? pluginWorkflows : [], pluginFs: pluginFs || {},
       // (Nesting, the permission mode a custom agent may set, preloaded skills and agent memory: coder-agents.mjs, 2026-11-28.)
       spawnTypes: mainDef && !isSubHere() ? mainDef.spawnTypes : null,

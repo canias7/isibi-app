@@ -182,7 +182,7 @@ test("WF1201-8 the page: / lists the workflows, /workflows opens the run, Filter
     await pg.click("[data-wf-filter]");
     assert.equal(await pg.locator(".cd-bgp-step").count(), 1, "Failed");
     await shot("filter-failed");
-    await pg.click("[data-wf-save]");
+    await pg.click(".cd-bgp [data-wf-save]");
     await pg.waitForFunction(() => /Saved to \.claude\/workflows\/audit-routes\.js/.test(document.body.textContent));
     assert.ok(posts.some((x) => x.includes('"workflow":"wf-3"') && x.includes('"save":true')));
     await shot("saved");

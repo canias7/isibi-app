@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: Five fixes from today's live test (Save buttons on the workflow line, /subtask, Fork label, finished helper tree, /run in a new chat)
+
+- **Save as command / Save as personal command are on a finished workflow's line in the chat.** The chat draws a workflow as one line, and only the bigger block (no longer used in the chat) had the buttons, so they never showed. A running workflow has none.
+- **/subtask works again.** Before the chat's first request, the fork's tool list was the chat's tools plus the standard ones put together, so `read` and others were in it twice and Grok refused ("Duplicate function definition provided: read"). The fork now gets the same tool list the chat sends, each tool once.
+- **A fork's line in the chat says "Fork"**, as its row in the panel already did, instead of "Helper".
+- **/tasks shows finished helpers as a tree.** A finished helper's nested helpers now hang under it in "Earlier in this session", with "(+N)" on the parent, and opening one shows the path back to main, its siblings and its children. (The machine only keeps top-level helpers there; the nested ones come from the chat. Each kept helper now also remembers the id it ran under, so the page can match it.)
+- **/run, /verify and /run-skill-generator are in the / menu in a brand-new chat**, before Coder's machine is up (it said "No commands match" for `/ru`).
+- Tests: coder/test/live-fixes-1203b.test.mjs. Not yet tried in the browser.
+
 ## 2026-12-03: /subtask, /tasks, helpers as a tree, and "View raw script"
 
 - **/subtask &lt;task&gt;** starts a fork of the chat yourself: a helper that gets the whole conversation so far and works on the task in the background while you keep going. It is named from the first words of the task, shows as a row ("Fork") in the background panel, and its result comes back to the chat when it finishes. It works even when fork mode is turned off. A bare /subtask says how to use it.

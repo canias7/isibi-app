@@ -97,7 +97,7 @@ test("BG1201d-g at most EARLIER_MAX kept; the page's view has no messages", () =
   assert.equal(out[0].id, "earlier-6");
   const v = earlierView(out);
   assert.equal(v[0].messages, undefined);
-  assert.deepEqual(Object.keys(v[0]).sort(), ["desc", "endedAt", "id", "name", "prompt", "status", "type"]);
+  assert.deepEqual(Object.keys(v[0]).sort(), ["agentId", "desc", "endedAt", "id", "name", "prompt", "status", "type"]);
   assert.deepEqual(earlierListOf([...v, { id: "agent-1" }, null, { id: "earlier-x" }]).length, 20, "the Worker keeps only earlier-N rows");
 });
 

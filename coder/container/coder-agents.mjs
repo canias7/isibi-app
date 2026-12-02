@@ -1574,7 +1574,8 @@ async function startFork(c, k, args, prompt, description) {
   const id = "agent-" + (k.agents.size + 1);
   const chat = k.chat || {};
   // (The parent's tools, agent too, but no subagent_handback: Claude Code gives SubagentHandback to subagents "other than forks".)
-  const tools = snap.tools.filter((t) => t && t.function && t.function.name !== "subagent_handback");
+  // (Each tool once, by name: a request with two of the same name is refused. Live test 1203b.)
+  const tools = snap.tools.filter((t, i, all) => t && t.function && t.function.name !== "subagent_handback" && all.findIndex((x) => x && x.function && x.function.name === t.function.name) === i);
   const entry = { id, name, type: FORK_TYPE, fork: { system: snap.system, tools }, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: chat.model || CODER_MODELS[0].id, effort: chat.effort || "", toolNames: tools.map((t) => t.function.name), def: null, depth: (Number(k.depth) || 0) + 1, mode: k.mode || "auto", isolation: args.isolation === "worktree" ? "worktree" : "", background: backgroundOf(args.run_in_background, null, k.isSub, k.noBg === true), startup: "" };
   entry.prompt = String(prompt || "").slice(0, 20_000);
   entry.callId = String((c && c.id) || "");
@@ -2059,7 +2060,8 @@ export const EARLIER_BYTES = 300_000;
 const EARLIER_ID = /^earlier-\d{1,6}$/;
 /** A finished agent as it is kept: plain data, nothing running. */
 function earlierRow(a, id) {
-  const row = { id, name: String(a.name || "").slice(0, 40), type: String(a.type || "general-purpose").slice(0, 80), description: String(a.description || "").slice(0, 200), prompt: String(a.prompt || "").slice(0, 20_000), status: a.status === "running" ? "done" : String(a.status || "done").slice(0, 20), messages: Array.isArray(a.messages) ? a.messages : [], sends: Number(a.sends) || 0, model: String(a.model || ""), effort: String(a.effort || ""), toolNames: Array.isArray(a.toolNames) ? a.toolNames.map(String).slice(0, 200) : [], def: a.def && typeof a.def === "object" ? a.def : null, depth: 1, mode: String(a.mode || "auto"), endedAt: Number(a.endedAt) || 0 };
+  // (agentId: the id it ran under, agent-N, which its line in the chat names: the page hangs its nested helpers under it. 1203b.)
+  const row = { id, ...(a.agentId ? { agentId: String(a.agentId).slice(0, 60) } : {}), name: String(a.name || "").slice(0, 40), type: String(a.type || "general-purpose").slice(0, 80), description: String(a.description || "").slice(0, 200), prompt: String(a.prompt || "").slice(0, 20_000), status: a.status === "running" ? "done" : String(a.status || "done").slice(0, 20), messages: Array.isArray(a.messages) ? a.messages : [], sends: Number(a.sends) || 0, model: String(a.model || ""), effort: String(a.effort || ""), toolNames: Array.isArray(a.toolNames) ? a.toolNames.map(String).slice(0, 200) : [], def: a.def && typeof a.def === "object" ? a.def : null, depth: 1, mode: String(a.mode || "auto"), endedAt: Number(a.endedAt) || 0 };
   if (JSON.stringify(row).length > EARLIER_BYTES) row.messages = [];
   return row;
 }
@@ -2075,7 +2077,7 @@ export function earlierOf(agents, prev = [], now = Date.now()) {
     if (!a || a.status === "running" || a.ownerStopped || (Number(a.depth) || 1) > 1) continue;
     if (EARLIER_ID.test(String(a.id))) { out.set(a.id, earlierRow({ ...a, endedAt: (out.get(a.id) || {}).endedAt || now }, a.id)); continue; }
     const id = "earlier-" + ++n;
-    out.set(id, earlierRow({ ...a, endedAt: now }, id));
+    out.set(id, earlierRow({ ...a, agentId: a.id, endedAt: now }, id));
   }
   return [...out.values()].sort((x, y) => Number(x.id.slice(8)) - Number(y.id.slice(8))).slice(-EARLIER_MAX);
 }
@@ -2087,7 +2089,7 @@ export function seedEarlier(agents, list) {
   return n;
 }
 /** What the page shows for them: no messages, no definitions. */
-export const earlierView = (list) => (Array.isArray(list) ? list : []).map((p) => ({ id: p.id, name: p.name || "", type: p.type || "", desc: p.description || "", prompt: String(p.prompt || "").slice(0, 2000), status: p.status || "", endedAt: Number(p.endedAt) || 0 }));
+export const earlierView = (list) => (Array.isArray(list) ? list : []).map((p) => ({ id: p.id, ...(p.agentId ? { agentId: String(p.agentId) } : {}), name: p.name || "", type: p.type || "", desc: p.description || "", prompt: String(p.prompt || "").slice(0, 2000), status: p.status || "", endedAt: Number(p.endedAt) || 0 }));
 
 // ── WORKFLOWS: FULL PARITY PASS (2026-12-01; the reference workflows docs) ──────────────────────────────────────────────
 /**

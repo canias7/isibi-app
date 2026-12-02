@@ -3566,7 +3566,8 @@
     const st = helperState(h), row = helperRow(h);
     const n = Number(h.toolUses) || 0;
     // (ITS PROGRESS SUMMARY while it runs, the reference app's subagent progress summaries: one short line, coder-agents.mjs. 2026-12-01.)
-    return hlLineHTML('Helper', h.description || h.name || 'Helper', n + ' tool use' + (n === 1 ? '' : 's'), st, st === 'running' ? Number(h.startedAt) || 0 : Number(h.ms) || 0, row ? row.id : 'ev:' + h.id, h.model ? h.model + (h.effort ? ' · ' + h.effort : '') : '') +
+    // (A fork, the owner's /subtask too, is "Fork" here as in the panel. Live test 1203b.)
+    return hlLineHTML(h.agentType === 'fork' ? 'Fork' : 'Helper', h.description || h.name || (h.agentType === 'fork' ? 'Fork' : 'Helper'), n + ' tool use' + (n === 1 ? '' : 's'), st, st === 'running' ? Number(h.startedAt) || 0 : Number(h.ms) || 0, row ? row.id : 'ev:' + h.id, h.model ? h.model + (h.effort ? ' · ' + h.effort : '') : '') +
       (st === 'running' && h.summary ? '<div class="cd-hl-sum">' + esc(h.summary) + '</div>' : '');
   }
   function wfLineHTML(v) {
@@ -3576,7 +3577,10 @@
     const st = v.status === 'running' ? 'running' : v.status === 'done' ? 'done' : String(v.status || 'failed');
     const starts = agents.map((a) => Number(a.at) || 0).filter(Boolean);
     const ms = st === 'running' ? Number(v.at) || (starts.length ? Math.min(...starts) : 0) : agents.reduce((n, a) => Math.max(n, Number(a.ms) || 0), 0);
-    return hlLineHTML('Workflow', v.name || v.description || v.runId || 'Workflow', agents.length + ' agent' + (agents.length === 1 ? '' : 's'), st, ms, 'wv:' + String(v.runId || ''), '');
+    // (A FINISHED RUN'S SAVE BUTTONS ON ITS LINE, live test 1203b: the chat draws this line, not wfHTML's block, so its Save
+    // buttons were nowhere in the chat. None while it runs.)
+    const run = String(v.runId || '');
+    return hlLineHTML('Workflow', v.name || v.description || v.runId || 'Workflow', agents.length + ' agent' + (agents.length === 1 ? '' : 's'), st, ms, 'wv:' + run, '') + (st !== 'running' && run ? wfSaveBarHTML(run) : '');
   }
   // (The panel's transcript for a line's helper or workflow, from the chat itself: its prompt and its tool calls.)
   function localTranscript(want) {
@@ -5846,6 +5850,10 @@
   // match" until the machine had started): the ones every chat has, as container/coder-workflow-skills.mjs names them.)
   const BUILTIN_SKILLS = [
     { name: 'batch', hint: '<instruction>', description: 'Make a large change across the codebase in parallel. Researches the codebase, splits the work into 5 to 30 independent units, and presents a plan; once approved, starts one background agent per unit in its own worktree. Each agent implements its unit, runs the tests, and opens a pull request or reports what happened.' },
+    // (The bundled /run, /verify and /run-skill-generator, container/coder-run-skills.mjs: in the / menu before the machine is up. Live test 1203b.)
+    { name: 'run', description: "Launch and drive this project's app to see a change working. Use when asked to run, start, or screenshot the app, or to confirm a change works in the real app (not just tests)." },
+    { name: 'verify', description: 'Build and run the app to confirm a code change does what it should, without falling back to tests or type checks.' },
+    { name: 'run-skill-generator', description: 'Teach /run and /verify how to build and launch this project, by recording a working recipe as a project skill.' },
     { name: 'workflow-authoring', description: 'The reference for writing workflow scripts for the workflow tool: the script API, resume behavior, quality patterns and worked examples. Load it before writing a workflow script, and before editing a saved one.' },
   ];
   function skillsSlash() {
@@ -6437,9 +6445,25 @@
     for (const r of tops) walk(r, 0);
     return out;
   }
+  // FINISHED NESTED HELPERS UNDER THEIR PARENT (live test 1203b: /tasks listed the finished helpers only as flat "Earlier in
+  // this session" rows; the machine keeps only top-level ones there). Each earlier row is matched to its line in the chat (by
+  // its agent id, else its prompt or description), and the chat's finished helper lines started under it hang below it.
+  function earlierTreeRows() {
+    const list = bgEarlierList().slice().reverse();
+    if (!list.length || typeof helperLines !== 'function' || !Array.isArray(S.events)) return list;
+    const hs = Object.values(helperLines(S.events)).filter((h) => h && h.id), used = new Set(), out = [];
+    const kidsOf = (id) => hs.filter((h) => h.parent && String(h.parent) === id && helperState(h) !== 'running');
+    const add = (h) => { if (used.has(h.id)) return; used.add(h.id); out.push({ id: 'ev:' + h.id, evId: h.id, parentEv: String(h.parent), helper: 'agent', agentType: h.agentType || '', desc: h.description || h.name || 'Helper', status: helperState(h), kid: true }); kidsOf(h.id).forEach(add); };
+    for (const p of list) {
+      const h = hs.find((x) => !x.parent && !used.has(x.id) && ((p.agentId && x.agentId === p.agentId) || (p.prompt && String(x.prompt || '').slice(0, 2000) === p.prompt) || (!p.prompt && p.desc && x.description === p.desc)));
+      if (!h) { out.push(p); continue; }
+      used.add(h.id); out.push({ ...p, helper: 'agent', evId: h.id }); kidsOf(h.id).forEach(add);
+    }
+    return bgTree(out);
+  }
   // (The path back to main, the siblings and the direct children of an opened helper row.)
   function bgTreeNavHTML(tr) {
-    const rows = bgTree(bgLive().map(bgEvIdOf).concat(chatHelperRows()));
+    const rows = bgTree(bgLive().map(bgEvIdOf).concat(chatHelperRows())).concat(earlierTreeRows());
     const me = rows.find((r) => r.id === tr || (r.evId && 'ev:' + r.evId === tr));
     if (!me || !me.evId) return '';
     const byEv = new Map(rows.filter((r) => r.evId).map((r) => [r.evId, r]));
@@ -6474,8 +6498,14 @@
   // in the box; Coder's send_message resumes it. background-1201d.
   const bgEarlierList = () => (Array.isArray(S.bgEarlier) && S.bgEarlierFor === (S.project && S.project.id) ? S.bgEarlier : []);
   function bgEarlierCardHTML(p) {
-    return '<div class="cd-bgp-card"><span class="cd-bgp-icon" aria-hidden="true">&#9671;</span><div class="cd-bgp-main">' +
-      '<div class="cd-bgp-name" title="' + esc(p.desc || p.prompt || '') + '">' + esc((p.name ? p.name + ' · ' : '') + (p.desc || p.id)) + '</div>' +
+    const nest = p._depth ? ' style="margin-left:' + Math.min(4, p._depth) * 18 + 'px"' : '', more = p._more > 0 ? ' <span class="cd-bgp-more">(+' + p._more + ')</span>' : '';
+    // (A nested helper from the chat's lines: its transcript is the chat's; the machine keeps no Message for it.)
+    if (p.kid) return '<div class="cd-bgp-card cd-bgp-nest"' + nest + '><span class="cd-bgp-branch" aria-hidden="true">└</span><span class="cd-bgp-icon" aria-hidden="true">&#9671;</span><div class="cd-bgp-main">' +
+      '<div class="cd-bgp-name" title="' + esc(p.desc) + '">' + esc(p.desc) + more + '</div>' +
+      '<div class="cd-bgp-meta"><span class="cd-bgp-type">' + (p.agentType === 'fork' ? 'Fork' : 'Helper') + '</span><span class="cd-bgp-when">' + esc(p.status === 'done' ? 'Completed' : p.status === 'stopped' ? 'Stopped' : 'Ended') + '</span></div>' +
+      '<button type="button" class="cd-bgp-link" data-bg-tr="' + esc(p.id) + '">View transcript</button></div></div>';
+    return '<div class="cd-bgp-card"' + nest + '><span class="cd-bgp-icon" aria-hidden="true">&#9671;</span><div class="cd-bgp-main">' +
+      '<div class="cd-bgp-name" title="' + esc(p.desc || p.prompt || '') + '">' + esc((p.name ? p.name + ' · ' : '') + (p.desc || p.id)) + more + '</div>' +
       '<div class="cd-bgp-meta"><span class="cd-bgp-type">Helper</span><span class="cd-bgp-type">' + esc(p.id) + '</span><span class="cd-bgp-when">' + esc(p.status === 'done' ? 'Completed' : p.status === 'stopped' ? 'Stopped' : p.status ? 'Ended' : '') + '</span></div>' +
       '<button type="button" class="cd-bgp-link" data-bg-etr="' + esc(p.id) + '">View transcript</button> <button type="button" class="cd-bgp-link" data-bg-emsg="' + esc(p.id) + '">Message</button></div></div>';
   }
@@ -6538,7 +6568,7 @@
       const inner = S.bgPanel.tr ? bgTrHTML()
         : '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-close="1" aria-label="Close">&#10005;</button><div class="cd-bgp-title">Background tasks</div>' + (bgStopAllOf(running).length >= 2 ? '<button type="button" class="cd-bgp-all" data-bg-stopall="1">Stop all</button>' : '') + '</div><div class="cd-bgp-body">' +
           (list.length ? (running.length ? bgSecHTML('run', 'Running', running) : '') + (done.length ? bgSecHTML('fin', 'Finished ' + done.length, done) : '') : bgEarlierList().length ? '' : '<div class="cd-bgp-note">No background tasks.</div>') +
-          (bgEarlierList().length ? bgSecHTML('earlier', 'Earlier in this session ' + bgEarlierList().length, bgEarlierList().slice().reverse()) : '') + '</div>';
+          (bgEarlierList().length ? bgSecHTML('earlier', 'Earlier in this session ' + bgEarlierList().length, earlierTreeRows()) : '') + '</div>';
       // (It slides up on a phone only as it opens, not at each redraw.)
       const fresh = S.bgPanelNew === true; S.bgPanelNew = false;
       h += '<div class="cd-bgp-back" data-bg-close="1"></div><div class="cd-bgp' + (fresh ? ' cd-bgp-in' : '') + '" role="dialog" aria-modal="true" aria-label="Background tasks">' + inner + '</div>';
