@@ -97,6 +97,12 @@ test("LD5 the bridge answers only gofarther.dev's own top frame in the app's win
   assert.equal(fromAppFrame({}, win), false);
 });
 
+test("LD7 the Changes card and Create PR paths (2026-12-02) are on the allow-list; others still refused", () => {
+  const { PATHS } = require("../local.js");
+  for (const p of ["/git/changes", "/git/diff", "/git/pr", "/git/prstatus", "/git/merge"]) assert.ok(PATHS.has(p), p);
+  for (const p of ["/git/push", "/git", "/claim", "/push"]) assert.equal(PATHS.has(p), false, p);
+});
+
 test("LD6 hard rules in the code: no port, preload on the main frame only, isolated window, the agent packaged", () => {
   const main = readFileSync(join(here, "..", "main.js"), "utf8"), pre = readFileSync(join(here, "..", "preload.js"), "utf8");
   const loc = readFileSync(join(here, "..", "local.js"), "utf8"), runner = readFileSync(join(here, "..", "..", "container", "coder-local.mjs"), "utf8");

@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Local chats get the Changes card, line comments and Create PR (your mockups)
+
+- **Changes card under the answer.** When a local chat's folder is a git repository with changes, a card shows "+N −M" and each changed file, new (untracked) files too. It comes from your own git on your computer.
+- **The diff, with comments.** Click the counts or a file to open the diff on the right. Click a line to comment on it; Enter adds the comment, Cmd+Enter (Ctrl+Enter on Windows) sends all your comments to Coder as one message.
+- **Create PR.** Uses your own git and GitHub's `gh` tool on your computer, not Coder's GitHub key. If you're on the main branch it makes a new branch named after the chat, commits, pushes and runs `gh pr create --fill`. If `gh` isn't installed you get a card with a link to cli.github.com; if it isn't signed in, a card that says to run `gh auth login`.
+- **After the PR exists** the card shows its link and its checks (for example "1 of 3 checks failed"). The ⋮ menu has Auto-fix (asks Coder to fix the failing checks in this chat) and Merge when ready (`gh pr merge --auto --squash`).
+- Tested with real git repositories (and a stand-in `gh`), and in the browser with the desktop bridge stubbed. It still needs a try in the real desktop app with your own `gh`.
+
 ## 2026-12-03: Local chats, four more fixes from the live test (first message, new name, line counts, helper card)
 
 - **The first message of a new local chat failed with two red "not running" boxes.** That text only comes from the desktop app when a chat has no runner, and the page does wait for the start before sending. So the runner was already gone when the message went. The desktop app also kept a runner whose start had failed, and it never said why a runner stopped. Now a start that fails or a runner that stops is forgotten with its reason. If the runner is gone when a message goes, the page starts it again once and sends again. If it still can't start, you see the real reason (for example "Coder stopped on this computer (exit 3): …"), not "not running". A second start while one is still starting now waits for it. I couldn't reproduce the exact live trigger here, so please try a new chat after "Trust folder" again with the new desktop build.

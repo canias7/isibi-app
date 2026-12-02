@@ -15,7 +15,7 @@ const path = require("node:path");
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
 const CALL_MS = 60_000;
 // (With the chat's background list, an output, Stop on one and a workflow's controls: coder-local.mjs LOCAL_PATHS, 2026-12-03.)
-const PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl"]);
+const PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/git/changes", "/git/diff", "/git/pr", "/git/prstatus", "/git/merge"]);
 
 /** This install's id: random, kept in the app's data folder. Not a secret (the credential made from it is never kept). */
 function installId(file) {

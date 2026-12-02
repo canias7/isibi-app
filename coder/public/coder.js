@@ -2881,7 +2881,7 @@
     if (r.status !== 200) { S.sendAfterOpen = null; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
     // A LOCAL CHAT (2026-11-30): its messages for the next turn; nothing of Coder's machine is asked for (it has none).
-    if (S.project.where === 'local') { S.envInfo = null; S.branches = null; S.showEnv = false; S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } draw(true); return; }
+    if (S.project.where === 'local') { S.envInfo = null; S.branches = null; S.showEnv = false; S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } draw(true); lprWire(); lprRefresh(); return; }
     S.running = S.project.status === 'running';
     S.background = undefined; S.bgFinished = undefined; S.bgSentAt = 0; startBgWatch();
     S.envInfo = null; loadEnvInfo();
@@ -8162,6 +8162,7 @@
     const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: S.localMsgs || [], title: text, ...names }) }).catch(() => null);
     if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = { ...r.data.project, ...(Array.isArray(S.project.lateCards) ? { lateCards: S.project.lateCards } : {}) }; syncEntry(); draw(); }
     startBgWatch();
+    lprRefresh();
   }
   // THE BACKGROUND LIST OF A LOCAL CHAT, from its runner, in the shape Coder's server gives a cloud chat's (src/coder-routes.mjs
   // "background"): its rows, finished ones, how many ended that Coder was not told of, and its helpers' cards shown after the
@@ -8222,6 +8223,175 @@
     S.events = S.events.concat([{ at: Date.now(), type: 'note', text: 'Stopped.' }]);
     await localEnd(null, '');
   }
+  // A LOCAL CHAT'S CHANGES AND PULL REQUEST (2026-12-02, the owner's mockups): under the answer, the folder's changes ("+N −M"
+  // and its files, untracked ones too), their diff with line comments (Cmd/Ctrl+Enter sends them all as one message), Create PR
+  // and, once there is one, its checks with a ⋮ menu (Auto-fix, Merge when ready). All with the person's own git and GitHub
+  // command-line tool on this computer, through the chat's runner (container/local-git.mjs).
+  const LPR_GH_URL = 'https://cli.github.com';
+  async function lprRefresh() {
+    const p = S.project;
+    if (!p || p.where !== 'local' || GLOOPY || !DESKTOP_LOCAL) return;
+    // (The desktop app's own details come a moment after the chat opens: loadLocal.)
+    for (let i = 0; i < 20 && !(S.local && S.local.info); i++) await new Promise((ok) => setTimeout(ok, 250));
+    if (!localHere(p) || !S.project || S.project.id !== p.id) return;
+    try {
+      // (Only a runner already started: the card never starts one by itself.)
+      const [c, s] = await Promise.all([localCall('GET', '/git/changes'), localCall('GET', '/git/prstatus')]);
+      if (!S.project || S.project.id !== p.id) return;
+      const ch = c && c.body && c.body.ok ? c.body : null;
+      const pr = s && s.body && s.body.ok ? s.body.pr : null;
+      S.lpr = { ...(S.lpr && S.lpr.id === p.id ? S.lpr : {}), id: p.id, changes: ch, pr };
+      draw();
+    } catch (er) { /* the card waits for the next turn */ }
+  }
+  const lprNum = (a, d) => (a ? '<span class="cd-add">+' + a + '</span>' : '') + (a && d ? ' ' : '') + (d ? '<span class="cd-del">−' + d + '</span>' : '') + (!a && !d ? '<span class="cd-lpr-z">0</span>' : '');
+  function lprCardHTML() {
+    const L = S.lpr;
+    if (!isLocalChat() || S.running || !L || !S.project || L.id !== S.project.id || !L.changes || !L.changes.repo) return '';
+    const c = L.changes, pr = L.pr && L.pr.url ? L.pr : null;
+    if (!c.files.length && !pr) return '';
+    const open = pr && pr.state === 'OPEN';
+    const k = pr && pr.checks ? pr.checks : null;
+    const dot = !k || !k.total ? '#9ca3af' : k.failed ? '#b42318' : k.pending ? '#d97706' : '#0f7a3d';
+    const ktext = !k || !k.total ? 'No checks' : k.failed ? k.failed + ' of ' + k.total + ' checks failed' : k.pending ? 'Checks running · ' + k.passed + ' of ' + k.total + ' passed' : 'All ' + k.total + ' checks passed';
+    return '<div class="cd-lpr" id="cdLpr">' +
+      '<div class="cd-lpr-h"><span>Changes</span><button type="button" class="cd-lpr-counts" data-lpr="diff" title="See the changes">' + lprNum(c.add, c.del) + '</button><span class="cd-lpr-sp"></span>' +
+        (c.files.length && !open ? '<button type="button" class="cd-lpr-pr" data-lpr="create"' + (L.busy ? ' disabled' : '') + '>' + (L.busy === 'create' ? 'Creating PR…' : 'Create PR') + '</button>' : '') + '</div>' +
+      (c.files.length ? '<ul class="cd-lpr-files">' + c.files.slice(0, 50).map((f) => '<li><button type="button" data-lpr="diff" data-lpr-file="' + esc(f.path) + '"><code>' + esc(f.path) + '</code></button><span>' + lprNum(f.add, f.del) + '</span></li>').join('') + (c.files.length > 50 ? '<li class="cd-lpr-more">and ' + (c.files.length - 50) + ' more</li>' : '') + '</ul>' : '<p class="cd-lpr-none">Nothing changed since the pull request.</p>') +
+      (L.why ? '<p class="cd-lpr-why" role="alert">' + esc(L.why) + '</p>' : '') +
+      (pr ? '<div class="cd-lpr-prrow"><div class="cd-lpr-prt"><span class="cd-lpr-ic" aria-hidden="true">⇄</span><a href="' + esc(pr.url) + '" target="_blank" rel="noopener">#' + esc(pr.number) + ' ' + esc(pr.title) + '</a>' +
+        (!open ? '<span class="cd-lpr-state">' + esc(pr.state.toLowerCase()) + '</span>' : '<button type="button" class="cd-lpr-dots" data-lpr="menu" aria-label="Pull request menu" aria-expanded="' + (L.menu ? 'true' : 'false') + '">⋮</button>') + '</div>' +
+        (open ? '<div class="cd-lpr-check"><span class="cd-lpr-dot" style="background:' + dot + '"></span>' + esc(ktext) + '</div>' : '') +
+        (L.menu && open ? '<div class="cd-lpr-menu" role="menu">' +
+          '<button type="button" role="menuitem" class="cd-lpr-mi" data-lpr="autofix"' + (k && k.failed ? '' : ' disabled') + '><span>Auto-fix<small>Fix failing checks</small></span><span class="cd-lpr-tog' + (L.autofix ? ' on' : '') + '"></span></button>' +
+          '<button type="button" role="menuitem" class="cd-lpr-mi" data-lpr="merge"' + (pr.autoMerge || L.busy ? ' disabled' : '') + '><span>Merge when ready<small>Squash merge once checks pass</small></span><span class="cd-lpr-tog' + (pr.autoMerge ? ' on' : '') + '"></span></button></div>' : '') +
+      '</div>' : '') +
+    '</div>';
+  }
+  function lprDiffLines(f) {
+    const L = S.lpr; let n = 0;
+    return String(f.patch || '').split('\n').map((l, i) => {
+      if (/^(diff --git|index |--- |\+\+\+ |new file mode|deleted file mode)/.test(l)) return '';
+      const h = /^@@ -\d+(?:,\d+)? \+(\d+)/.exec(l);
+      if (h) { n = Number(h[1]); return '<div class="cd-lpr-dl h"><span class="cd-lpr-ln"></span>' + esc(l) + '</div>'; }
+      if (l[0] === '\\' || l === '') return '';
+      const line = l[0] === '-' ? 0 : n++;
+      const cls = l[0] === '+' ? ' a' : l[0] === '-' ? ' d' : '';
+      const all = L.comments || [];
+      const mine = all.filter((c) => c.file === f.path && c.idx === i);
+      const open = L.open && L.open.file === f.path && L.open.idx === i;
+      return '<div class="cd-lpr-dl' + cls + '" data-lpr="line" data-lpr-file="' + esc(f.path) + '" data-lpr-idx="' + i + '" data-lpr-line="' + line + '" title="Comment on this line"><span class="cd-lpr-ln"><span class="cd-lpr-plus">+</span>' + (line || '') + '</span><span class="cd-lpr-code">' + esc(l) + '</span></div>' +
+        mine.map((c) => '<div class="cd-lpr-cbox done"><div class="t">' + esc(c.text) + '</div><button type="button" class="cd-lpr-cx" data-lpr="uncomment" data-lpr-c="' + all.indexOf(c) + '" aria-label="Remove comment">×</button></div>').join('') +
+        (open ? '<div class="cd-lpr-cbox"><textarea id="cdLprIn" rows="2" maxlength="1000" placeholder="Comment for Coder…"></textarea><div class="hint"><span>Enter to add · ' + (/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+') + 'Enter to send all</span><span>' + (all.length ? all.length + ' comment' + (all.length === 1 ? '' : 's') : '') + '</span></div></div>' : '');
+    }).join('');
+  }
+  function lprDiffHTML() {
+    const L = S.lpr;
+    if (!isLocalChat() || !L || !L.diffOpen || !S.project || L.id !== S.project.id) return '';
+    const files = L.diff || null;
+    const cur = files && files.length ? files.find((f) => f.path === L.file) || files[0] : null;
+    const n = (L.comments || []).length;
+    return '<div class="cd-lpr-diff" id="cdLprDiff" role="dialog" aria-label="Changes">' +
+      '<div class="cd-lpr-tabs">' + (files ? files.map((f) => '<button type="button" class="cd-lpr-tab' + (cur && f.path === cur.path ? ' on' : '') + '" data-lpr="tab" data-lpr-file="' + esc(f.path) + '" title="' + esc(f.path) + '">' + esc(f.path.split('/').pop()) + '</button>').join('') : '') +
+        '<span class="cd-lpr-sp"></span>' + (files && cur ? '<span class="cd-lpr-of">File ' + (files.indexOf(cur) + 1) + ' of ' + files.length + '</span>' : '') +
+        (n ? '<button type="button" class="cd-lpr-send" data-lpr="send">Send ' + n + ' comment' + (n === 1 ? '' : 's') + '</button>' : '') +
+        '<button type="button" class="cd-lpr-x" data-lpr="close" aria-label="Close">×</button></div>' +
+      (!files ? '<p class="cd-lpr-load" role="status"><span class="cd-spin" aria-hidden="true"></span> Loading changes…</p>'
+        : !cur ? '<p class="cd-lpr-load">No changes.</p>'
+        : '<div class="cd-lpr-fhead"><code>' + esc(cur.path) + '</code>' + lprNum(cur.add, cur.del) + (cur.untracked ? '<span class="cd-lpr-new">new</span>' : '') + '</div><div class="cd-lpr-body">' + (cur.patch ? lprDiffLines(cur) : '<p class="cd-lpr-load">Too large, or not text, to show here.</p>') + '</div>') +
+    '</div>';
+  }
+  function lprGhHTML() {
+    const L = S.lpr;
+    if (!isLocalChat() || !L || !L.need || !S.project || L.id !== S.project.id) return '';
+    const inst = L.need === 'install';
+    return '<div class="cd-lpr-over" data-lpr="ghx"><div class="cd-lpr-dlg" role="dialog" aria-label="GitHub command-line tool">' +
+      '<h3>' + (inst ? 'Install the GitHub command-line tool' : 'Sign in to the GitHub command-line tool') + '</h3>' +
+      (inst ? '<p>Create PR uses the <code>gh</code> tool on your computer to open the pull request. It isn’t installed yet.</p><p>Install it, then sign in once with <code>gh auth login</code>.</p>'
+        : '<p>Create PR uses the <code>gh</code> tool on your computer to open the pull request. It isn’t signed in yet.</p><p>Run this once in a terminal, then try again:</p><pre class="cd-lpr-cmd">gh auth login</pre>') +
+      '<div class="cd-lpr-btns"><button type="button" class="cd-lpr-b2" data-lpr="ghx">Cancel</button>' + (inst ? '<a class="cd-lpr-pr" href="' + LPR_GH_URL + '" target="_blank" rel="noopener">Install gh</a>' : '<button type="button" class="cd-lpr-pr" data-lpr="create">Try again</button>') + '</div></div></div>';
+  }
+  async function lprOpenDiff(file) {
+    const L = S.lpr; if (!L) return;
+    L.diffOpen = true; L.file = file || L.file || ''; L.diff = null; draw();
+    const r = await localCall('GET', '/git/diff').catch(() => null);
+    L.diff = r && r.body && r.body.ok ? r.body.files || [] : [];
+    if (!L.file && L.diff.length) L.file = L.diff[0].path;
+    draw();
+  }
+  // (All the comments as one message, each with its file, line and the line it is about.)
+  function lprCommentsText(list) {
+    return 'My line comments on the changes:\n\n' + list.map((c) => c.file + (c.line ? ':' + c.line : '') + '\n> ' + String(c.quote || '').trim() + '\n' + c.text).join('\n\n');
+  }
+  function lprSendComments() {
+    const L = S.lpr; if (!L || !(L.comments || []).length || S.running) return;
+    const text = lprCommentsText(L.comments);
+    L.comments = []; L.open = null; L.diffOpen = false;
+    localSend(text);
+  }
+  async function lprCreate() {
+    const L = S.lpr; if (!L || L.busy) return;
+    L.busy = 'create'; L.why = ''; L.need = ''; draw();
+    const r = await localCall('POST', '/git/pr', { title: (S.project && S.project.title) || '' }).catch(() => null);
+    const b = (r && r.body) || {};
+    L.busy = '';
+    if (b.need) L.need = b.need;
+    else if (!b.ok) L.why = b.why ? 'Create PR stopped at the ' + (b.step || 'last') + ' step: ' + b.why : 'The pull request could not be created.';
+    draw();
+    if (b.ok) lprRefresh();
+  }
+  async function lprMerge() {
+    const L = S.lpr; if (!L || L.busy) return;
+    L.busy = 'merge'; L.why = ''; draw();
+    const r = await localCall('POST', '/git/merge', {}).catch(() => null);
+    const b = (r && r.body) || {};
+    L.busy = ''; L.menu = false;
+    if (b.need) L.need = b.need; else if (!b.ok) L.why = b.why || 'Merge when ready could not be turned on.';
+    draw(); lprRefresh();
+  }
+  function lprAutofixText(pr) {
+    const k = (pr && pr.checks) || { failing: [] };
+    return 'The pull request ' + pr.url + ' has failing checks' + (k.failing && k.failing.length ? ': ' + k.failing.join(', ') : '') + '. Find out why they fail (gh pr checks, gh run view --log-failed), fix them here, then commit and push to the same branch.';
+  }
+  function lprAutofix() {
+    const L = S.lpr, pr = L && L.pr; if (!pr || S.running) return;
+    L.menu = false; L.autofix = true;
+    localSend(lprAutofixText(pr));
+  }
+  function lprWire() {
+    if (S.lprWired) return; S.lprWired = true;
+    document.addEventListener('click', (e) => {
+      const t = e.target && e.target.closest ? e.target.closest('[data-lpr]') : null;
+      const L = S.lpr;
+      if (L && L.menu && !(e.target.closest && e.target.closest('.cd-lpr-menu, [data-lpr="menu"]'))) { L.menu = false; if (!t) draw(); }
+      if (!t || !L || !S.root || !S.root.contains(t)) return;
+      const a = t.dataset.lpr;
+      if (a === 'ghx' && t.classList.contains('cd-lpr-over') && e.target !== t) return;
+      e.preventDefault();
+      if (a === 'diff') return lprOpenDiff(t.dataset.lprFile || '');
+      if (a === 'tab') { L.file = t.dataset.lprFile; L.open = null; return draw(); }
+      if (a === 'close') { L.diffOpen = false; L.open = null; return draw(); }
+      if (a === 'line') { if (L.open && L.open.file === t.dataset.lprFile && L.open.idx === Number(t.dataset.lprIdx)) return; const code = t.querySelector('.cd-lpr-code'); L.open = { file: t.dataset.lprFile, idx: Number(t.dataset.lprIdx), line: Number(t.dataset.lprLine), quote: code ? code.textContent : '' }; draw(); const i = document.getElementById('cdLprIn'); if (i) i.focus(); return; }
+      if (a === 'uncomment') { L.comments.splice(Number(t.dataset.lprC), 1); return draw(); }
+      if (a === 'send') return lprSendComments();
+      if (a === 'create') return lprCreate();
+      if (a === 'menu') { L.menu = !L.menu; return draw(); }
+      if (a === 'merge') return lprMerge();
+      if (a === 'autofix') return lprAutofix();
+      if (a === 'ghx') { L.need = ''; return draw(); }
+    }, true);
+    document.addEventListener('keydown', (e) => {
+      const L = S.lpr;
+      if (!L || !e.target || e.target.id !== 'cdLprIn' || e.key !== 'Enter' || e.shiftKey) return;
+      e.preventDefault(); e.stopPropagation();
+      const v = e.target.value.trim();
+      if (v && L.open) L.comments = [...(L.comments || []), { file: L.open.file, idx: L.open.idx, line: L.open.line, quote: L.open.quote, text: v }];
+      L.open = null;
+      if (e.metaKey || e.ctrlKey) return lprSendComments();
+      draw();
+    }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.lpr && (S.lpr.need || S.lpr.diffOpen)) { if (S.lpr.need) S.lpr.need = ''; else if (S.lpr.open) S.lpr.open = null; else S.lpr.diffOpen = false; draw(); } });
+  }
   function pickHTML(mode) {
     // (THE DESKTOP: the new-chat screen above replaces the Cloud | Local switch and the folder list, 2026-12-03.)
     if (mode !== 'repos' && DESKTOP_LOCAL && !GLOOPY) { if (!S.local) setTimeout(loadLocal, 0); return newLocalHTML() + trustHTML(); }
@@ -8273,10 +8443,10 @@
         (empty && GLOOPY && !loadingChat ? gloopyEmptyHTML() : '') +
         (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Manual it asks before editing files or running commands.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
-        '<div class="cd-thread">' + stepsHTML() + '</div>' +
+        '<div class="cd-thread">' + stepsHTML() + (GLOOPY ? '' : lprCardHTML()) + '</div>' +
       '</div>' +
       (S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : '') +
-      composerHTML();
+      composerHTML() + (GLOOPY ? '' : lprDiffHTML() + lprGhHTML());
   }
 
   // A PRESS THAT A REDRAW CUT IN TWO (live test, 2026-11-16: while Coder works the page redraws every 300 ms to 1 s, and a

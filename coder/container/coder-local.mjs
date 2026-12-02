@@ -19,6 +19,7 @@ import { dirname, isAbsolute, join, delimiter } from "node:path";
 import { Readable } from "node:stream";
 import { EventEmitter } from "node:events";
 import { coderSend } from "./coder-model.mjs";
+import { GIT_PATHS, localGit } from "./local-git.mjs";
 
 /** What a local chat does not have, said once and checked by the tests. */
 export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null, gitVia: false, modelVia: false, checker: false, liveFetch: null });
@@ -26,7 +27,7 @@ export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null
 // (And the chat's background list, a helper's or command's output, Stop on one and a workflow's controls: live test,
 // 2026-12-03, where a workflow's step waited on a card after the turn ended and the page, which could not read the list, said
 // "No background tasks".)
-export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl"]);
+export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", ...GIT_PATHS]);
 /** How often the runner looks for news of an idle chat (a background command or helper that ended): the cloud's own look. */
 export const LOCAL_WAKE_MS = 5000;
 /** The address the cloud's wake carries, for the runner's own (it never leaves this process: localWakeFetch). */
@@ -227,6 +228,8 @@ export async function makeLocalRunner({ folder, model = null, send = null, env =
     async call(method, path, body) {
       const p = String(path || "").split("?")[0];
       if (!LOCAL_PATHS.has(p)) return { status: 403, body: { error: "not allowed" } };
+      // (The Changes card and Create PR: the person's own git and gh in the folder, local-git.mjs. 2026-12-02.)
+      if (GIT_PATHS.includes(p)) return localGit(p, body, { cwd: real, env: cmdEnv });
       // (Every turn: no repository and no Coder git, but not "no repository" either: `local` turns off only the cloud-only
       // GitHub tools, so worktrees work in the person's own git folder; the chat's own mode; the person's ~/.claude settings,
       // instructions and rules read again, as Claude Code re-reads changed settings; PowerShell when there is no bash.)
