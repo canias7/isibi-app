@@ -732,6 +732,27 @@ export const CARD_LINES_MAX = 2000, CARD_BYTES_MAX = 200_000;
  * list up to the caps on its own, so the new lines always show. `cut`: something was left out (a list past its cap, or a
  * line over 2,000 characters), so the card offers no "don't ask again".
  */
+/**
+ * HOW MANY LINES A CHANGE REALLY ADDS AND TAKES OUT (live test 2026-12-03 e: an edit of 3 lines into the same 3 plus one
+ * said "+4 −3 lines" on its card, while its diff and summary said +1 −0): the lines both texts share are not counted, as the
+ * diff of the written file (coder-tools.mjs writeChange) does not count them. Common start and end first, then the longest
+ * common run of what is left; past LCS_MAX cells, what is left counts whole.
+ */
+const LCS_MAX = 4_000_000;
+export function lineDiffCounts(gone, come) {
+  const a = Array.isArray(gone) ? gone : [], b = Array.isArray(come) ? come : [];
+  let s = 0; while (s < a.length && s < b.length && a[s] === b[s]) s++;
+  let e = 0; while (e < a.length - s && e < b.length - s && a[a.length - 1 - e] === b[b.length - 1 - e]) e++;
+  const x = a.slice(s, a.length - e), y = b.slice(s, b.length - e);
+  if (!x.length || !y.length || x.length * y.length > LCS_MAX) return { add: y.length, del: x.length };
+  let prev = new Uint32Array(y.length + 1), cur = new Uint32Array(y.length + 1);
+  for (let i = 1; i <= x.length; i++) {
+    for (let j = 1; j <= y.length; j++) cur[j] = x[i - 1] === y[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+    [prev, cur] = [cur, prev];
+  }
+  const same = prev[y.length];
+  return { add: y.length - same, del: x.length - same };
+}
 export function changeLines(kind, gone, come) {
   let cut = false, more = 0;
   const one = (l) => { const x = scrub(l); if (x.length > 2000) { cut = true; return x.slice(0, 2000) + "\u2026"; } return x; };
@@ -742,7 +763,8 @@ export function changeLines(kind, gone, come) {
     return out;
   };
   const lines = [...take(gone, "-"), ...take(come, "+")];
-  return { kind, add: come.length, del: gone.length, lines, ...(more ? { more } : {}), ...(cut ? { cut: true } : {}) };
+  const n = lineDiffCounts(gone, come);
+  return { kind, add: n.add, del: n.del, lines, ...(more ? { more } : {}), ...(cut ? { cut: true } : {}) };
 }
 /**
  * WHAT CLAUDE CODE SAYS WHEN ITS rm CHECK STOPS A COMMAND, away from a terminal (Claude Code 2.1.319's own words, when it

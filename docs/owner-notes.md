@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: Local chats, four more fixes from the live test (first message, new name, line counts, helper card)
+
+- **The first message of a new local chat failed with two red "not running" boxes.** That text only comes from the desktop app when a chat has no runner, and the page does wait for the start before sending. So the runner was already gone when the message went. The desktop app also kept a runner whose start had failed, and it never said why a runner stopped. Now a start that fails or a runner that stops is forgotten with its reason. If the runner is gone when a message goes, the page starts it again once and sends again. If it still can't start, you see the real reason (for example "Coder stopped on this computer (exit 3): …"), not "not running". A second start while one is still starting now waits for it. I couldn't reproduce the exact live trigger here, so please try a new chat after "Trust folder" again with the new desktop build.
+- **The new name didn't reach the header.** The note said "This chat is now named …", but the page ignored that step in local chats, and saving the turn put the first message back as the title. Now the header and Recents change at once, and the name is saved, using the same rules as cloud chats: a plan names the chat unless you gave it a name yourself, and /rename always does.
+- **The edit card said "+4 −3 lines" for a one-line addition.** The card counted every old line as removed and every new line as added. Now it counts only what really changed, the same as the diff (+1 −0).
+- **A helper's card stayed at the bottom after you answered it.** "From helper Count · wc -l notes.txt … Allowed once" stayed under every later turn. Now, when the next turn starts, the answered card moves into the chat where you answered it (before that turn) and is saved there.
+
+Tests: `coder/test/local-fixes-1203e.test.mjs`, `coder/desktop/test/local-1203e.test.mjs`. Not yet tried in the desktop app: it needs a new desktop build (the first-message fix is partly in the app).
+
 ## 2026-12-03: Local chats, fixes from the live test (memory, background work, wake-ups, changed files)
 
 - **Memory was wiped by a new chat.** Every message replaced the folder's memory index (`~/.coder/projects/<folder>/memory/MEMORY.md`, shared by all chats in that folder) with the copy the page sent; a new chat sends none, so it emptied it. A local chat now keeps what is on the disk and never overwrites (or deletes) memory files from the page. A new chat in the same folder sees what an earlier chat remembered.

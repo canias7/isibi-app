@@ -2355,7 +2355,8 @@ test("CD267 a Windows-line-ending file's change has no hidden \"\\r\" on its lin
   let k = 0;
   await runCoder({ exec: machine(proj), emit: (e) => events.push(e), send: async () => (++k === 1 ? say("", [call("edit", { path: ".husky/pre-commit", old_string: "#!/bin/sh\r\nnpm test\r\n", new_string: "#!/bin/sh\r\nnpm run lint\r\n" }, "e1")]) : say("Done.")) }, { text: "lint in the hook" });
   const card = events.find((e) => e.type === "writeask");
-  assert.deepEqual(card.change, { kind: "update", add: 2, del: 2, lines: ["-#!/bin/sh", "-npm test", "+#!/bin/sh", "+npm run lint"] });
+  // (Counted as the diff counts them since 2026-12-03 e, local-fixes-1203e LE3: the shared "#!/bin/sh" is not a change.)
+  assert.deepEqual(card.change, { kind: "update", add: 1, del: 1, lines: ["-#!/bin/sh", "-npm test", "+#!/bin/sh", "+npm run lint"] });
 });
 
 test("CD268 a long line on the card for a protected file wraps, so the \"…\" that shows it was cut is in view (live test, 2026-11-09: a 380-character line ran past the card's right edge and its \"…\" was seen only by scrolling sideways; the owner: \"Yes fix\")", () => {

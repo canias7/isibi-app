@@ -39,6 +39,10 @@ function killTree(child, platform = process.platform, run = spawnSync) {
 // that tells Coder, as Coder's Worker does for a cloud chat (coder-local.mjs localWakeFetch, 2026-12-03).
 function makeLocal({ server, script, execPath = process.execPath, folders, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null }) {
   const runners = new Map();
+  // WHY A CHAT'S RUNNER IS GONE (live test 2026-12-03 e: a new chat's first message said only "not running", twice): its start
+  // that failed, or its exit with the last thing it printed, so a later call says that instead.
+  const gone = new Map();
+  const lastLine = (log) => String(log || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop() || "";
   let credential = "";
   const install = installId(installFile);
 
@@ -57,7 +61,9 @@ function makeLocal({ server, script, execPath = process.execPath, folders, insta
     if (!CHAT_ID.test(chat)) throw new Error("bad chat");
     if (!folders.isTrusted(folder)) throw new Error("Only a trusted folder can be used.");
     if (!credential) throw new Error("Sign in to the desktop app first.");
-    if (runners.has(chat)) return { ok: true, again: true };
+    // (A runner already starting: this start waits for it too, so nothing is sent before it is up. 2026-12-03 e.)
+    if (runners.has(chat)) return runners.get(chat).ready.then((m) => ({ ok: true, again: true, folder: m.folder, shell: m.shell }));
+    gone.delete(chat);
     const child = spawn(execPath, [script], {
       cwd: folder,
       // Its own process group (Mac, Linux), so Stop ends every command it started too.
@@ -68,16 +74,24 @@ function makeLocal({ server, script, execPath = process.execPath, folders, insta
     });
     const r = { child, waiting: new Map(), n: 0, ready: null, log: "" };
     r.ready = new Promise((ok, no) => { r.ok = ok; r.no = no; });
+    r.ready.catch(() => {}); // (Its failure is told to whoever waits on it: start, or a call.)
     child.stdout && child.stdout.on("data", (d) => { r.log = (r.log + d).slice(-4000); });
     child.stderr && child.stderr.on("data", (d) => { r.log = (r.log + d).slice(-4000); });
     child.on("message", (m) => {
       if (!m || typeof m !== "object") return;
       if (m.type === "ready") r.ok(m);
-      else if (m.type === "error") r.no(new Error(m.error));
+      // (A start that failed ends its runner and is forgotten, so the next message starts a fresh one. 2026-12-03 e.)
+      else if (m.type === "error") { gone.set(chat, String(m.error || "Coder could not start on this computer.")); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(m.error)); killTree(child, platform); }
       else if (m.type === "wake" && m.chat === chat && typeof onWake === "function") { try { onWake({ chat }); } catch { /* the page looks again itself */ } }
       else if (m.type === "reply" && r.waiting.has(m.id)) { const w = r.waiting.get(m.id); r.waiting.delete(m.id); w({ status: m.status, body: m.body }); }
     });
-    child.on("exit", () => { runners.delete(chat); r.no(new Error("the runner stopped")); for (const w of r.waiting.values()) w({ status: 503, body: { error: "the runner stopped" } }); r.waiting.clear(); });
+    child.on("exit", (code, signal) => {
+      const why = "Coder stopped on this computer" + (code != null ? " (exit " + code + ")" : signal ? " (" + signal + ")" : "") + (lastLine(r.log) ? ": " + lastLine(r.log).slice(0, 300) : ".");
+      if (!gone.has(chat) || runners.get(chat) === r) gone.set(chat, why);
+      if (runners.get(chat) === r) runners.delete(chat);
+      r.no(new Error(why)); for (const w of r.waiting.values()) w({ status: 503, body: { error: why } }); r.waiting.clear(); });
+    // (It could not be started at all, e.g. the app's own program missing: said, not thrown in this process.)
+    child.on("error", (e) => { const why = "Coder could not start on this computer: " + String((e && e.message) || e).slice(0, 300); gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); });
     runners.set(chat, r);
     child.send({ type: "init", folder, model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } });
     return r.ready.then((m) => ({ ok: true, folder: m.folder, shell: m.shell }));
@@ -85,9 +99,9 @@ function makeLocal({ server, script, execPath = process.execPath, folders, insta
 
   async function call({ chat, method, path: p, body, token, proof }) {
     const r = runners.get(String(chat || ""));
-    if (!r) return { status: 404, body: { error: "not running" } };
+    if (!r) return { status: 404, body: { error: gone.get(String(chat || "")) || "not running", notRunning: true } };
     if (!PATHS.has(String(p || "").split("?")[0])) return { status: 403, body: { error: "not allowed" } };
-    await r.ready;
+    try { await r.ready; } catch (e) { return { status: 503, body: { error: String((e && e.message) || e), notRunning: true } }; }
     if (token) r.child.send({ type: "token", model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } });
     const id = ++r.n;
     return new Promise((ok) => {
@@ -100,7 +114,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, insta
   function stop({ chat }) {
     const r = runners.get(String(chat || ""));
     if (!r) return { ok: true, stopped: false };
-    runners.delete(String(chat));
+    runners.delete(String(chat)); gone.delete(String(chat));
     killTree(r.child, platform);
     return { ok: true, stopped: true };
   }

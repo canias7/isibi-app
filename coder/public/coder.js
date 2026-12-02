@@ -6972,7 +6972,10 @@
     if (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') {
       const all = e.change && Array.isArray(e.change.lines) ? e.change.lines.filter((l) => typeof l === 'string') : [];
       const upd = !!(e.change && e.change.kind === 'update');
-      const add = upd ? all.filter((l) => l[0] === '+').length : all.length, del = upd ? all.filter((l) => l[0] === '-').length : 0;
+      // (THE COUNTS THE DIFF HAS, live test 2026-12-03 e: the card counted every old line as taken out and every new one as
+      // added, "+4 −3 lines" for a one-line addition. Coder's own counts (changeLines) leave out the lines both share.)
+      const own = e.change && Number.isInteger(e.change.add) && Number.isInteger(e.change.del);
+      const add = own ? e.change.add : upd ? all.filter((l) => l[0] === '+').length : all.length, del = own ? (upd ? e.change.del : 0) : upd ? all.filter((l) => l[0] === '-').length : 0;
       const verb = e.tool === 'notebook_edit' ? 'Edit notebook' : e.tool === 'write' && !upd ? 'Create' : 'Edit';
       return { icon: PL_ICON.pencil, verb, obj: e.path || '', mono: true, detail: [(add || del ? '+' + add + (del ? ' −' + del : '') + ' lines' : ''), why].filter(Boolean), more: 'changes' };
     }
@@ -7062,6 +7065,21 @@
     return [...kept, ...now].filter((e, i, all) => all.findIndex((x) => x.pid === e.pid) === i);
   }
   const lateCardOf = (pid) => lateCards().find((e) => e.pid === pid) || null;
+  // AN ANSWERED HELPER'S CARD GOES INTO THE CHAT WHERE IT WAS ANSWERED (live test 2026-12-03 e: "From helper Count · wc -l
+  // notes.txt … Allowed once" stayed under every later turn): when the next turn starts, the card and its answer become
+  // steps of the chat there, before that turn's own, and are saved with it, as a cloud chat's late steps come with the turn
+  // that tells Coder (server.mjs helperLateSteps). Cards still waiting stay at the end, where the owner answers them.
+  function settleLateCards() {
+    const id = S.project && S.project.id, out = [];
+    if (!id || !S.lateDone) return out;
+    for (const [pid, d] of Object.entries(S.lateDone)) {
+      if (!d || d.project !== id || !d.choice) continue;
+      delete S.lateDone[pid];
+      if (S.events.some((x) => x.type === 'permission' && x.pid === pid)) continue;
+      out.push({ ...d.card, at: Number(d.card.at) || Date.now() }, { type: 'permanswer', pid, choice: d.choice, at: Date.now() });
+    }
+    return out;
+  }
   function permFrom(e, h) {
     if (!e || !e.agent || GLOOPY) return h;
     const at = h.indexOf('>') + 1;
@@ -8041,10 +8059,12 @@
   // The runner for this chat, started once (in its folder) before its first message here.
   async function localRunner(p) {
     const a = await authPair();
-    if (!(S.local && S.local.info && S.local.info.signedIn)) { const si = await DESKTOP_LOCAL.signin(a).catch(() => null); if (!si || !si.ok) throw new Error('The desktop app could not be signed in for Local.'); S.local.info.signedIn = true; }
+    if (!(S.local && S.local.info && S.local.info.signedIn)) { const si = await DESKTOP_LOCAL.signin(a).catch(() => null); if (!si || !si.ok) throw new Error('The desktop app could not be signed in for Local.'); if (S.local && S.local.info) S.local.info.signedIn = true; }
     await DESKTOP_LOCAL.start({ chat: p.id, folder: p.folder, ...a });
     return a;
   }
+  // (An error from the desktop app's bridge, without Electron's "Error invoking remote method 'local:start': Error: " in front.)
+  const ipcWhy = (er) => String((er && er.message) || er).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
   async function localCall(method, path, body) {
     const p = S.project, a = await authPair();
     return DESKTOP_LOCAL.call({ chat: p.id, method, path, body: body ? { project: p.id, ...body } : null, ...a });
@@ -8078,6 +8098,7 @@
     if (!text || S.running) return;
     boxEmpty();
     S.running = true; S.error = ''; S.localTurnFrom = S.events.length;
+    const settled = settleLateCards(); S.events = S.events.concat(settled);
     // (Sent: the chat joins Recents now, as a cloud chat does. 2026-12-03: a new local chat showed only after a reload.)
     S.projects = (S.projects || []).map((x) => (x.id === p.id ? { ...x, empty: false, title: x.title || text.slice(0, 80) } : x));
     draw(true);
@@ -8088,15 +8109,20 @@
       const turn = opts && opts.slash && st.turn && typeof st.turn.text === 'string' ? st.turn : null;
       if (opts && opts.slash && !turn) throw new Error(text.split(/\s/)[0] + ' could not be started.');
       // (THE MODE THE PILL SHOWS, 2026-12-03: the chat's own, Manual until Plan is switched on.)
-      const r = await localCall('POST', '/turn', { text: turn ? turn.text : text, ...(turn ? { shown: turn.label } : {}), messages: S.localMsgs || [], mode: chatMode(), allowBypass: localBypassOn(), rules: st.rules || { allow: [] }, toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort });
+      const body = { text: turn ? turn.text : text, ...(turn ? { shown: turn.label } : {}), messages: S.localMsgs || [], mode: chatMode(), allowBypass: localBypassOn(), rules: st.rules || { allow: [] }, toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort };
+      let r = await localCall('POST', '/turn', body);
+      // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
+      // between its start and the turn. A runner found gone is started again once and the turn sent again; if it is still
+      // gone, the desktop app's reason shows: its start's error, or what it printed as it stopped.)
+      if (r && r.body && r.body.notRunning) { await localRunner(p); r = await localCall('POST', '/turn', body); }
       if (!r || r.status !== 200) throw new Error((r && r.body && r.body.error) || 'Coder could not start on this computer.');
       S.localNext = 0; localPoll(text);
     } catch (er) {
       // A START THAT FAILED (2026-12-03: the first message vanished and left an empty chat that was never listed): the message
       // stays in the chat with its error, and both are saved, so the chat is listed and shows what happened.
-      const why = String((er && er.message) || er);
+      const why = ipcWhy(er);
       S.running = false; S.error = why;
-      const evs = [{ at: Date.now(), type: 'user', text }, { at: Date.now(), type: 'error', text: why }];
+      const evs = [...settled, { at: Date.now(), type: 'user', text }, { at: Date.now(), type: 'error', text: why }];
       S.events = S.events.slice(0, S.localTurnFrom).concat(evs);
       draw(true);
       const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: S.localMsgs || [], title: text }) }).catch(() => null);
@@ -8109,7 +8135,13 @@
       const p = S.project; if (!p || p.where !== 'local') return;
       const r = await localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + (S.localNext || 0)).catch(() => null);
       const st = r && r.body;
-      if (st && Array.isArray(st.events)) { S.events = S.events.concat(st.events); S.localNext = Number(st.next) || S.localNext; draw(true); }
+      if (st && Array.isArray(st.events)) {
+        S.events = S.events.concat(st.events); S.localNext = Number(st.next) || S.localNext;
+        // (THE CHAT'S NEW NAME, as a cloud chat's look takes it (live test 2026-12-03 e: "This chat is now named …" showed, but
+        // the header and Recents kept the old title): the header and Recents at once; local-save keeps it, localEnd.)
+        for (const e of st.events) if (e && e.type === 'renamed' && e.text && S.project && S.project.id === p.id) { S.project = { ...S.project, title: String(e.text).slice(0, 80) }; S.localRenamed = { id: p.id, title: S.project.title, by: e.by === 'plan' ? 'plan' : 'name' }; syncEntry(); drawSide(); }
+        draw(true);
+      }
       if (st && st.result) return localEnd(st.result, text);
       if (st && st.running === false && !st.result) return localEnd(null, text);
       localPoll(text);
@@ -8124,7 +8156,10 @@
     if (result && Array.isArray(result.background)) S.background = result.background;
     if (result) S.bgUntold = Number(result.untold) || 0;
     const evs = S.events.slice(S.localTurnFrom || 0);
-    const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: S.localMsgs || [], title: text }) }).catch(() => null);
+    // (The name the turn gave the chat goes with its steps, as Coder's server takes a cloud turn's sessionTitle and planTitle.)
+    const rn = S.localRenamed && S.localRenamed.id === p.id ? S.localRenamed : null; S.localRenamed = null;
+    const names = { ...(result && typeof result.sessionTitle === 'string' && result.sessionTitle.trim() ? { sessionTitle: result.sessionTitle } : rn && rn.by === 'name' ? { sessionTitle: rn.title } : {}), ...(result && typeof result.planTitle === 'string' && result.planTitle.trim() ? { planTitle: result.planTitle } : rn && rn.by === 'plan' ? { planTitle: rn.title } : {}) };
+    const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: S.localMsgs || [], title: text, ...names }) }).catch(() => null);
     if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = { ...r.data.project, ...(Array.isArray(S.project.lateCards) ? { lateCards: S.project.lateCards } : {}) }; syncEntry(); draw(); }
     startBgWatch();
   }
@@ -8171,7 +8206,7 @@
       const setup = await call('/projects/' + encodeURIComponent(p.id) + '/local-setup');
       const st = setup.status === 200 && setup.data ? setup.data : {};
       if (S.running || !S.project || S.project.id !== p.id) return;
-      S.running = true; S.error = ''; S.localTurnFrom = S.events.length; stopBgWatch(); draw(true);
+      S.running = true; S.error = ''; S.localTurnFrom = S.events.length; S.events = S.events.concat(settleLateCards()); stopBgWatch(); draw(true);
       const r = await localCall('POST', '/turn', { wake: true, text: '', messages: S.localMsgs || [], mode: chatMode(), allowBypass: localBypassOn(), rules: st.rules || { allow: [] }, toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort });
       if (!r || r.status !== 200) { S.running = false; draw(); return startBgWatch(); }
       S.localNext = 0; localPoll('');

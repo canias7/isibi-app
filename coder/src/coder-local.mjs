@@ -148,5 +148,11 @@ export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000,
   await putJson(bucket, k("events.json"), [...(Array.isArray(old) ? old : []), ...events].slice(-maxEvents));
   if (Array.isArray(body.messages)) await putJson(bucket, k("messages.json"), body.messages.filter((m) => m && typeof m === "object").slice(-2000));
   const title = typeof body.title === "string" && body.title.trim() && !meta.title ? body.title.trim().slice(0, 80) : meta.title;
-  return { ...meta, title, turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
+  // THE NAME THE TURN GAVE THE CHAT (2026-12-03 e: a local chat's plan named it, the note said so, but the header kept the
+  // first message): as a cloud turn's are taken (coder-routes.mjs, hookTitle and planTitle): a hook's or /rename's name is
+  // the chat's own; a plan's, only while the chat has no name of its own.
+  const clean = (t, n) => (typeof t === "string" && t.trim() ? t.trim().replace(/\s+/g, " ").slice(0, n) : "");
+  const hookTitle = clean(body.sessionTitle, 200), planTitle = hookTitle || meta.titleCustom === true ? "" : clean(body.planTitle, 80);
+  const named = hookTitle ? { title: hookTitle, titleCustom: true } : planTitle ? { title: planTitle } : {};
+  return { ...meta, title, ...named, turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
 }
