@@ -6,7 +6,7 @@
 // admin only inside it. Outside, the sandbox's admin is an ordinary, unknown user
 // (ids 1000000 and up), so it cannot leave the sealed room (coder-room.mjs), see or
 // stop Coder's own service, or read its keys. Claude Code keeps its keys and its
-// network rules outside its machine; on Fly.io they are inside the same machine,
+// network rules outside its machine; here they are inside the same machine,
 // so the sandbox keeps them out of reach instead. (Its commands are `dev`, not the
 // admin itself, so the chat's files and Docker's stay theirs, as before.)
 //
@@ -88,8 +88,7 @@ const fail = (w, answer) => { why = String(w).replace(/\s+/g, " ").trim().slice(
 /**
  * WHERE THE SANDBOX'S SYSTEM COMES FROM: the machine's own root when it is a
  * plain filesystem (an id map can show it); else the machine image's own disk
- * (on Fly.io the root is a layered filesystem over the image on /dev/vda, and a
- * layered one cannot be shown through an id map). CODER_SANDBOX_BASE names
+ * (a layered root filesystem cannot be shown through an id map). CODER_SANDBOX_BASE names
  * another (a disk or a folder; GitHub's machine check). Null: no sandbox here.
  */
 export function sandboxBase({ run = spawnSync, exists = existsSync, env = process.env } = {}) {
@@ -125,22 +124,16 @@ export function makeLower({ base, dir = SBX_DIR, run = spawnSync } = {}) {
   } catch (e) { return fail("its system: " + String((e && e.message) || e), false); }
 }
 
-/** The name of the tools image a Coder version is built on (the deploy's, given by Coder's Worker: CODER_TOOLS_REF). */
-export const TOOLS_REF = /^registry\.fly\.io\/[a-z0-9][a-z0-9-]*[a-z0-9]:coder-tools-[0-9a-f]{12}$/;
-
 /**
- * THE SANDBOX'S OWN CHANGES: a folder on the chat's kept disk (`data`) for the
- * tools this Coder version is built on (`tools`; 2026-11-18, the owner: "finish
- * this": what was installed lasts from one deploy to the next while the tools
- * do, and an environment's saved copy with it), else for the version itself
- * (`image`). Other folders are removed, so new tools start fresh. Coder's own
+ * THE SANDBOX'S OWN CHANGES: a folder on the chat's kept disk (`data`) for this
+ * Coder version (`image`). Other folders are removed, so new tools start fresh. Coder's own
  * files (/app, the only thing a version adds to its tools) always come from this
  * version: a layer kept from another version loses what it had there. Answers
  * { upper, work }, or null.
  */
-/** The kept layer's name: one per tools image (`tools`), else per Coder version (`image`). */
-export function layerTag({ image, tools = "" } = {}) {
-  const key = TOOLS_REF.test(String(tools || "")) ? String(tools) : String(image || "image");
+/** The kept layer's name: one per Coder version (`image`). */
+export function layerTag({ image } = {}) {
+  const key = String(image || "image");
   return createHash("sha256").update(key).digest("hex").slice(0, 16);
 }
 /**
@@ -212,7 +205,7 @@ export async function startSandbox({ upper, work, binds = [], ns = ROOM_NS, dir 
   const made = [];
   const unmount = () => { for (const p of made.reverse()) run("umount", ["-l", p], { stdio: "ignore", timeout: 10000 }); made.length = 0; };
   try {
-    // Docker's engine inside needs the network device; on Fly.io only root may open it.
+    // Docker's engine inside needs the network device; on some machines only root may open it.
     try { if (existsSync("/dev/net/tun")) chmodSync("/dev/net/tun", 0o666); } catch { /* not here */ }
     const job = join(dir, "job");
     mkdirSync(job, { recursive: true, mode: 0o711 });

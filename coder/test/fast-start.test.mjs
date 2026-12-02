@@ -1,8 +1,7 @@
 // A FASTER, SAFER FIRST MESSAGE (live test, 2026-11-15: a new chat's first message took 97 s, one got stuck and its message
 // was lost, and a second message on an awake machine took ~14 s). FS1: the owner's message is never lost when a job is
 // ended as lost; FS2: the turn's step times; FS3: the answer shown before the turn is saved; FS4: the machine started when
-// the repository is picked (/warm; Fly.io's side, FS5: test/fly.test.mjs); FS6: the page. (The setup copy no longer holds
-// the job: test/setup-copy.test.mjs, CD152 and CD153.)
+// the repository is picked (/warm); FS6: the page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

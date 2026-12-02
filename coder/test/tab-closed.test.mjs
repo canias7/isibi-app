@@ -123,9 +123,10 @@ test("CD113 the watch list never keeps a machine awake for nothing: an ended, re
 test("CD114 wiring: every minute the Worker runs the watch list beside @coder's jobs; the page says the tab can be closed, and loads the saved chat when it was saved elsewhere", () => {
   const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
   assert.match(worker, /import \{ runWatchedJobs[ ,][^}]*\} from "\.\/src\/coder-watch\.mjs";/);
-  assert.match(worker, /const coder = \(req, who\) => handleCoder\(req, env, ctx, \{ authUser: async \(\) => who, container: m\.container, dropMachine: m\.drop, snapshot: m\.snapshot, cacheUsable: m\.cacheUsable, copyState: m\.copyState \}\);\n\s+const work = \[\];\n\s+const job = \(p\) => \{ work\.push\(p\); ctx\.waitUntil\(p\); \};\n\s+job\(runMentionJobs\(env, \{ coder \}\)[^\n]*\n\s+job\(runWatchedJobs\(env, \{ coder \}\)/);
+  assert.match(worker, /const coder = \(req, who\) => handleCoder\(req, env, ctx, \{ authUser: async \(\) => who, container: m\.container, dropMachine: m\.drop \}\);\n\s+const work = \[\];\n\s+const job = \(p\) => \{ work\.push\(p\); ctx\.waitUntil\(p\); \};\n\s+job\(runMentionJobs\(env, \{ coder \}\)[^\n]*\n\s+job\(runWatchedJobs\(env, \{ coder \}\)/);
   // ALL OF IT AWAITED: Cloudflare waits for what scheduled() returns (up to 15 minutes), and a GitHub job's start can take minutes.
-  assert.match(worker, /if \(m\.kind === "fly"\) job\(runFlyMachines\(env\)[^\n]*\n(\s+\/\/[^\n]*\n)*\s+await Promise\.all\(work\);\n\s+\},/);
+  assert.match(worker, /job\(runReviewJobs\(env[^\n]*\n(\s+\/\/[^\n]*\n)*\s+await Promise\.all\(work\);\n\s+\},/);
+  assert.doesNotMatch(worker, /fly/i, "Cloudflare's containers only (2026-12-03)");
   assert.match(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"), /"crons": \["\* \* \* \* \*"\]/, "every minute");
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   // Marked running and watched BEFORE the machine is asked (it sets up first, and the tab may close meanwhile).
@@ -259,7 +260,7 @@ test("CD123 closing the tab while the machine sets up (clone, setup script) lose
   assert.equal(JSON.parse(bucket.m.get(mk)).status, "running");
   await bucket.put(mk, JSON.stringify({ ...JSON.parse(bucket.m.get(mk)), at: Date.now() - R.START_GRACE_MS - 1000 }));
   assert.equal((await (await go("projects/" + id + "/state?since=0")).json()).running, false, "after 3 minutes it is");
-  assert.equal(R.START_GRACE_MS, 8 * 60 * 1000, "8 minutes: a new or updated machine first fetches Coder's image (up to 5 minutes, FLY_PULL_MS)");
+  assert.equal(R.START_GRACE_MS, 8 * 60 * 1000, "8 minutes: a new or updated machine first fetches Coder's image (minutes)");
   // STOP PRESSED WHILE THE MACHINE SET UP: the chat is freed, and the machine is told to stop the job it then started.
   answer = async () => { await go("projects/" + id + "/stop", { method: "POST", body: "{}" }); return Response.json({ ok: true }); };
   seen.length = 0;

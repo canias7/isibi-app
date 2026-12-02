@@ -7,11 +7,11 @@
 # install all the tools we need?"): Ubuntu 24.04 on x86_64. Two images come
 # from this file:
 #   core  (the default) what Coder itself needs: git, a compiler, Python,
-#         Node 22 and the language servers. Cloudflare's backup machines use it
+#         Node 22 and the language servers. Cloudflare's containers use it
 #         (their limits: 8 GB an image, 50 GB for all the images kept).
 #   full  (`--build-arg CODER_IMAGE=full`) core plus the tools Claude Code's
 #         machine comes with (its docs' "Installed tools", and its machine
-#         itself, read 2026-11-07). Coder's machines on Fly.io use it.
+#         itself, read 2026-11-07).
 # Every tool belongs to root. Coder's commands run as `dev` and install their
 # own things in dev's home (cleanEnv in coder-checks.mjs), and no folder `dev`
 # can write to is ever on root's PATH.

@@ -131,7 +131,7 @@ test("CD544 a chat's SessionEnd hook runs when its machine stops after a message
     for (let i = 0; i < 400; i++) { st = await (await fetch(base + "/state?project=" + project + "&since=0")).json(); if (st.result) break; await new Promise((ok) => setTimeout(ok, 50)); }
     assert.ok(st && st.result, "the message ended");
     assert.equal(existsSync(join(r.bgRoot, project)), false, "the job's end removed the chat's work folder: nothing in the background kept it (as live)");
-    // The machine stops (Fly.io's SIGINT): the hook runs, and its file is written.
+    // The machine stops (its SIGINT): the hook runs, and its file is written.
     assert.equal(await app.sessionEnd("other", { signal: "SIGINT" }), 1);
     const wrote = JSON.parse(readFileSync(join(r.root, project, "r43-end.log"), "utf8").trim());
     assert.deepEqual([wrote.hook_event_name, wrote.reason, wrote.session_id], ["SessionEnd", "other", project]);

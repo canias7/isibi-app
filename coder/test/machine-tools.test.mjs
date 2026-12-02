@@ -53,9 +53,9 @@ test("CD133 the AI's commands find every tool and keep what they install in thei
   assert.equal(asDev.output, "/somewhere/home");
   const inTest = await execIn(dir, "printf '%s' \"$HOME\"", 10, { extraEnv: { PATH: "/evil", HOME: "/evil" } });
   assert.equal(inTest.output, dir, "a machine made in a test, given no home, keeps the project folder; extraEnv never replaces PATH or HOME");
-  // The service gives the AI its home: /home/dev, or on Fly.io one on the chat's kept disk.
+  // The service gives the AI its home: /home/dev, or one on the chat's own disk when it has one.
   const server = read("container/server.mjs");
-  assert.match(server, /createApp\(\{ kept: bootKept\(\), gitVia: true, modelVia: true, room: true, sandbox: true, data: process\.env\.CODER_DATA \|\| null, image: process\.env\.CODER_IMAGE_REF \|\| imageId\(\), tools: process\.env\.CODER_TOOLS_REF \|\| "", liveFetch: \(url, init\) => fetch\(url, init\), home: DEV_HOME, \.\.\.dataDirs\(process\.env\.CODER_DATA\), checker: true \}\)/);
+  assert.match(server, /createApp\(\{ kept: bootKept\(\), gitVia: true, modelVia: true, room: true, sandbox: true, data: process\.env\.CODER_DATA \|\| null, image: process\.env\.CODER_IMAGE_REF \|\| imageId\(\), liveFetch: \(url, init\) => fetch\(url, init\), home: DEV_HOME, \.\.\.dataDirs\(process\.env\.CODER_DATA\), checker: true \}\)/);
   assert.match(server, /const u = await execIn\(scriptInRepo \? dir : root, userPart, left, \{ bgDir, kill: true, home, /, "the setup script's own part");
   assert.match(server, /const r = await execIn\(dir, command, timeoutS, \{ bgDir, kill: !!tool, home, /, "every command and tool");
   assert.match(server, /const aptRun = apt \|\| \(\(dir, command, timeoutS, o\) => execIn\(dir, command, timeoutS, \{ \.\.\.o, uid: null, gid: null,/);
@@ -68,7 +68,7 @@ test("CD133 the AI's commands find every tool and keep what they install in thei
   assert.equal(st.mode & 0o777, 0o755);
 });
 
-test("CD134 the image: Ubuntu 24.04 like Claude Code's machine; the small one by default (Cloudflare), every tool of Claude Code's in the full one (Fly.io); downloads checked; nothing of dev's on root's PATH", async () => {
+test("CD134 the image: Ubuntu 24.04 like Claude Code's machine; the small one by default (Cloudflare), every tool of Claude Code's in the full one; downloads checked; nothing of dev's on root's PATH", async () => {
   const D = read("container/Dockerfile");
   assert.match(D, /^ARG CODER_IMAGE=core$/m, "the default is the small image");
   assert.match(D, /^FROM ubuntu:24\.04 AS core$/m);
@@ -150,16 +150,14 @@ test("CD135 the master key's jobs (step 4): sudo lets Coder's commands run one c
   assert.doesNotMatch(D, /usermod -aG docker|groupadd docker|gpasswd/, "dev is never in the docker group (that would be admin rights)");
 });
 
-test("CD136 the full image is built for Fly.io only, built again only when Coder's machine changes, and checked on GitHub before any deploy; Coder is told its tools there", () => {
+test("CD136 the deploy builds no image of its own (2026-12-03: Cloudflare only; wrangler builds the small one); the full image is checked on GitHub when Coder's machine changes; Coder is told its tools there", () => {
   const Y = read("../.github/workflows/deploy-coder.yml");
-  assert.match(Y, /docker build --build-arg CODER_IMAGE=full --target full -t "\$base" container/);
-  assert.match(Y, /docker build --build-arg CODER_IMAGE="\$base" -t "\$img" container/);
-  assert.match(Y, /if docker manifest inspect "\$img" >\/dev\/null 2>&1; then/);
+  assert.doesNotMatch(Y, /docker build|docker push/);
   const C = read("../.github/workflows/check-coder-image.yml");
   assert.match(C, /branches-ignore: \[main\]\n\s+paths:\n\s+- "coder\/container\/\*\*"/);
   assert.match(C, /docker build -t coder:core coder\/container/);
   assert.match(C, /docker build --build-arg CODER_IMAGE=full -t coder:full coder\/container/);
-  assert.match(C, /docker run --rm --privileged -v \/tmp\/dev-home:\/home\/dev -v "\$PWD\/coder\/test:\/coder-test:ro" coder:full bash \/coder-test\/machine-tools\.sh/, "dev's home on a plain disk, as on Fly.io");
+  assert.match(C, /docker run --rm --privileged -v \/tmp\/dev-home:\/home\/dev -v "\$PWD\/coder\/test:\/coder-test:ro" coder:full bash \/coder-test\/machine-tools\.sh/, "dev's home on a plain disk");
   assert.match(read("test/machine-tools.sh"), /node \/coder-test\/room-check\.mjs/, "the sealed room, with the real gate (step 3)");
   assert.match(read("../.github/workflows/deploy-coder.yml"), /node --test test\/root-safety\.test\.mjs test\/room\.test\.mjs/, "the deploy runs the room's root-only test");
   assert.doesNotMatch(C, /\$\{\{\s*secrets\./, "it uses no secrets");

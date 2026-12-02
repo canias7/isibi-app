@@ -540,7 +540,7 @@ test("EN9 the owner's approval: checked again on the environment as it is then (
   assert.match(routes, /if \(action === "envchange" && request\.method === "POST"\) \{[\s\S]{0,200}const r = await approveEnvChange\(\{ env, bucket, uid, id, meta, deps, body, reachRunning \}\);\n\s*return json\(r, r\.error \? 409 : 200\);/);
   // The next job is told once that the chat moved (its machine skips that environment's setup script), and forgets it.
   assert.match(routes, /jobReplyTo: replyTo && replyTo\.ids\.length \? replyTo : null, envMoved: undefined[,}]/);
-  assert.match(routes, /lastJob: lastJobFor\(meta\), environment, envMoved: meta\.envMoved === true, cache: \{/);
+  assert.match(routes, /lastJob: lastJobFor\(meta\), environment, envMoved: meta\.envMoved === true[, }]/);
 });
 
 // ── A MOVED CHAT'S SETUP ON ITS MACHINE ─────────────────────────────────────────────────────────────────────────────
@@ -1348,19 +1348,17 @@ test("EN-marks (audit L-second-01): with the admin sandbox, the setup's notes ar
   const { setupMarksDir } = await import("../container/server.mjs");
   const { layerDir, makeUpper } = await import("../container/coder-sandbox.mjs");
   const data = await mkdtemp(join(tmpdir(), "coder-data-"));
-  const T1 = "registry.fly.io/gofarther-coder:coder-tools-aaaaaaaaaaaa", T2 = "registry.fly.io/gofarther-coder:coder-tools-bbbbbbbbbbbb";
-  const a = await setupMarksDir({ sandbox: true, data, image: "v1", tools: T1, setupRoot: "/srv/x", gitRoot: "/g" });
+  // (2026-12-03: the tools image went with Fly.io; the layer is one per Coder version.)
+  const a = await setupMarksDir({ sandbox: true, data, image: "v1", setupRoot: "/srv/x", gitRoot: "/g" });
   assert.ok(a.startsWith(join(data, ".coder-admin") + "/"), a);
-  assert.equal(a, layerDir({ data, image: "v1", tools: T1 }));
-  // A new machine version, same tools: the same place, so the notes survive the deploy.
-  assert.equal(await setupMarksDir({ sandbox: true, data, image: "v2", tools: T1, setupRoot: "/srv/x" }), a);
+  assert.equal(a, layerDir({ data, image: "v1" }));
   await writeFile(join(a, "shop-1.setup-done"), "x");
-  makeUpper({ data, image: "v2", tools: T1 });
+  makeUpper({ data, image: "v1" });
   assert.ok(existsSync(join(a, "shop-1.setup-done")), "kept with the layer");
-  // New tools: the layer is made fresh and its notes go with it, so the setup runs again.
-  const b = await setupMarksDir({ sandbox: true, data, image: "v2", tools: T2 });
+  // A new version: the layer is made fresh and its notes go with it, so the setup runs again.
+  const b = await setupMarksDir({ sandbox: true, data, image: "v2" });
   assert.notEqual(b, a);
-  makeUpper({ data, image: "v2", tools: T2 });
+  makeUpper({ data, image: "v2" });
   assert.ok(!existsSync(join(a, "shop-1.setup-done")), "gone with the old layer");
   // No admin sandbox (apt on the system disk): the machine's own disk, as before.
   assert.equal(await setupMarksDir({ sandbox: false, data, setupRoot: "/srv/x", gitRoot: "/g" }), "/srv/x");

@@ -521,7 +521,7 @@ The /docs page has an Edit section now (what you see, how edit finds the text, w
 | 2 | `.npmrc`, a 380-character line: Don't allow | the card wraps it onto 4 rows, the "…" inside the card, no sideways scrolling; not changed | fixed |
 | 3 | gofarther.dev/docs | Read, Write and Edit; Edit's six parts in the list | live |
 
-Seen once, outside edit: the setup's saved copy could not be made ("Fly.io did not start saving it in time"). The setup ran because a copy only serves the Coder version that made it (`cacheUsable`: `c.image !== s.image`), and deploy 74 is a new one; the next new chat runs the setup and tries again. The first time in the recorded live tests (seven saved, two used).
+Seen once, outside edit: the setup's saved copy could not be made ("Fly.io did not start saving it in time"; Fly.io and the saved copy were removed on 2026-12-03). The setup ran because a copy only serves the Coder version that made it (`cacheUsable`: `c.image !== s.image`), and deploy 74 is a new one; the next new chat runs the setup and tries again. The first time in the recorded live tests (seven saved, two used).
 
 ---
 

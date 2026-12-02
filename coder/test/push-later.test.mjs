@@ -76,9 +76,8 @@ test("PL1 the machine: the chat's copy is used as it is once brought up to date 
   assert.equal((src.match(/noPush: x\.readOnly === true, commitOnly,/g) || []).length, 1);
 });
 
-test("PL2 the Worker's rules: which turn ends push, the safety net's defaults, when a job looks at GitHub first, a pushed record, and a disk with unpushed work is never reclaimed", async () => {
+test("PL2 the Worker's rules: which turn ends push, the safety net's defaults, when a job looks at GitHub first, and a pushed record", async () => {
   const R = await import("../src/coder-routes.mjs");
-  const F = await import("../src/coder-fly.mjs");
   assert.equal(R.PUSH_AFTER_COMMITS, 5);
   assert.equal(R.PUSH_AFTER_MS, 30 * 60 * 1000);
   // Pushed at once: Coder's push_branch, a pull request (here or in another repository), a review to post, review replies,
@@ -110,11 +109,6 @@ test("PL2 the Worker's rules: which turn ends push, the safety net's defaults, w
   assert.deepEqual(R.pushedAll({ readOnly: true }), {});
   assert.equal(R.pushedNote({ branch: "coder/x" }, null), "Pushed to the branch coder/x");
   assert.equal(R.pushedNote({ branch: "coder/x" }, { number: 4 }), "Pushed to the branch coder/x · pull request #4 updated");
-  // Fly.io's monthly reclaim never takes a disk with unpushed commits.
-  const old = now - F.FLY_RECLAIM_MS - 1;
-  assert.equal(F.reclaimable({ used: old }, now), true);
-  assert.equal(F.reclaimable({ used: old, unpushed: 2 }, now), false);
-  assert.equal(F.reclaimable({ used: now - 1000 }, now), false);
 });
 
 function fakeBucket() {

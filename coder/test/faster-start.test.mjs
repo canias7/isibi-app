@@ -41,7 +41,7 @@ test("FT1 the Worker's start: its sub-step times are kept (timing.w.*, in order,
   assert.equal(r.status, 200, await r.clone().text());
   assert.deepEqual(w.calls, ["/turn"]);
   const t = w.read("shop-a1", "meta.json").timing;
-  const keys = ["body", "checked", "claim", "token", "reads", "copy", "job", "held", "saved"];
+  const keys = ["body", "checked", "claim", "token", "reads", "job", "held", "saved"];
   for (const k of keys) assert.ok(Number.isFinite(t.w[k]) && t.w[k] >= 0, k + " " + JSON.stringify(t.w));
   for (let i = 1; i < keys.length; i++) assert.ok(t.w[keys[i]] >= t.w[keys[i - 1]], keys[i] + " after " + keys[i - 1]);
   assert.ok(t.asked - t.got >= t.w.saved);

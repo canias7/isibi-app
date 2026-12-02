@@ -21,7 +21,6 @@ import { runMentionJobs, installationToken, pollAutofix } from "./src/coder-ment
 import { runReviewJobs } from "./src/coder-review.mjs";
 import { runWatchedJobs, runBackgroundJobs, holdDecision, BUSY_PROBE_MS, handleWake, WAKE_PATH } from "./src/coder-watch.mjs";
 import { controlKeySync } from "./src/coder-control.mjs";
-import { flyOn, flyBox, runFlyMachines, dropFlyMachine, snapshotChat, cacheUsable, copyState, flyRouteLink } from "./src/coder-fly.mjs";
 import { runGloopySchedules } from "./src/gloopy-schedules.mjs";
 import { runCoderCrons } from "./src/coder-schedules.mjs";
 
@@ -63,20 +62,12 @@ export class CoderContainer extends Container {
 }
 
 /**
- * CODER'S MACHINES, ONE PER CHAT: small VMs on Fly.io when switched on and set
- * up (CODER_MACHINES "fly", owner 2026-11-07: like Claude Code's), otherwise
- * Cloudflare's containers, as before. Every call to a machine carries the
- * control key (the audit, 2026-11-05).
+ * CODER'S MACHINES, ONE PER CHAT: Cloudflare's containers (2026-12-03: Cloudflare
+ * only). Every call to a machine carries the control key (the audit, 2026-11-05).
  */
 export function machinesFor(env, ctx = null) {
-  // (A spare machine taken by a chat is replaced in the background: Cloudflare's waitUntil, 2026-11-15.)
-  const waitUntil = (p) => { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p); };
   const key = env.CODER_TOKEN_KEY ? controlKeySync(env.CODER_TOKEN_KEY) : "";
   const sign = (req) => { const r = new Request(req); if (key) r.headers.set("x-coder-key", key); return r; };
-  // On Fly.io each machine has its own lock key (step 2, 2026-11-07): flyBox adds it, per machine.
-  // THE ENVIRONMENT'S SAVED COPY OF ITS SETUP (2026-11-07, like Claude Code's cache): Fly.io only.
-  // The desktop app's link to Gloopy's machine (2026-11-11): Fly.io only, like Gloopy's browser.
-  if (flyOn(env)) return { kind: "fly", sign, container: (name, o) => { const box = flyBox(env, name, { waitUntil }, o || {}); return { fetch: (req) => box.fetch(req) }; }, drop: (name) => dropFlyMachine(env, name), snapshot: (name) => snapshotChat(env, name), cacheUsable: (c, key) => cacheUsable(env, c, key), copyState: (c) => copyState(env, c), routeLink: (name) => flyRouteLink(env, name) };
   return { kind: "cloudflare", sign, container: (name) => { const box = getContainer(env.CODER_CONTAINER, name); return { fetch: (req) => box.fetch(sign(req)) }; }, drop: async () => {} };
 }
 
@@ -88,7 +79,7 @@ export default {
   async scheduled(event, env, ctx) {
     if (env.CODER_ON !== "on") return;
     const m = machinesFor(env, ctx);
-    const coder = (req, who) => handleCoder(req, env, ctx, { authUser: async () => who, container: m.container, dropMachine: m.drop, snapshot: m.snapshot, cacheUsable: m.cacheUsable, copyState: m.copyState });
+    const coder = (req, who) => handleCoder(req, env, ctx, { authUser: async () => who, container: m.container, dropMachine: m.drop });
     const work = [];
     const job = (p) => { work.push(p); ctx.waitUntil(p); };
     job(runMentionJobs(env, { coder }).catch((e) => console.log("coder jobs: " + String((e && e.message) || e).slice(0, 200))));
@@ -107,8 +98,6 @@ export default {
     job(pollAutofix(env, { coder }).catch((e) => console.log("coder autofix watch: " + String((e && e.message) || e).slice(0, 200))));
     // CODE REVIEW (owner item 11, like Claude Code's): the reviews GitHub's news asked for, as Coder's app.
     job(runReviewJobs(env, { token: (i) => installationToken(env, i) }).catch((e) => console.log("coder review: " + String((e && e.message) || e).slice(0, 200))));
-    // FLY.IO (2026-11-07): machines with nothing to do for 10 minutes are stopped, old ones removed.
-    if (m.kind === "fly") job(runFlyMachines(env).catch((e) => console.log("coder fly: " + String((e && e.message) || e).slice(0, 200))));
     // ALL OF IT AWAITED (live test, 2026-11-07): Cloudflare waits for what this returns, up to 15
     // minutes, and a GitHub job's start can take minutes (its machine first fetching Coder's image).
     await Promise.all(work);
@@ -127,7 +116,7 @@ export default {
     } else if (url.pathname === WAKE_PATH && env.CODER_ON === "on") {
       // A CHAT WOKEN AT ONCE (Bash docs pass 8): its machine says a background command ended or a monitor printed.
       const m = machinesFor(env, ctx);
-      const coder = (req, who) => handleCoder(req, env, ctx, { authUser: async () => who, container: m.container, dropMachine: m.drop, snapshot: m.snapshot, cacheUsable: m.cacheUsable, copyState: m.copyState });
+      const coder = (req, who) => handleCoder(req, env, ctx, { authUser: async () => who, container: m.container, dropMachine: m.drop });
       res = await handleWake(request, env, { coder });
     } else if (url.pathname === MCP_PATH) {
       // YOUR CONNECTORS' SIGN-INS STAY HERE (2026-11-10): the machine's connector tool calls, with its job's pass.
@@ -157,7 +146,7 @@ export default {
       res = await handleLivePic(request, env);
     } else if (url.pathname.startsWith("/api/coder/")) {
       const m = machinesFor(env, ctx);
-      res = await handleCoder(request, env, ctx, { authUser: (r) => authUser(r, env), container: m.container, dropMachine: m.drop, snapshot: m.snapshot, cacheUsable: m.cacheUsable, copyState: m.copyState, routeLink: m.routeLink });
+      res = await handleCoder(request, env, ctx, { authUser: (r) => authUser(r, env), container: m.container, dropMachine: m.drop });
       // A WEBSOCKET'S ANSWER (the desktop app's link, 2026-11-11) goes back as it is: a copy would lose its socket.
       if (res && res.status === 101) return res;
     } else if (DOWNLOADS[url.pathname]) {

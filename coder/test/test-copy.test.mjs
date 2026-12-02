@@ -18,25 +18,26 @@ test("TC1 (2026-11-10) wrangler.jsonc read as JSON: comments go, never a // or /
 
 test("TC2 (2026-11-10; two copies since 2026-11-13) each test copy's settings: its own name, address, storage and machines, the page and its machines told its address; everything else as live; nothing of the live Worker's own, nor of the other copy's", () => {
   assert.deepEqual(COPIES, {
-    test: { name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test", flyApp: "gofarther-coder-test-machines" },
-    jessica: { name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica", flyApp: "gofarther-coder-jessica-machines" },
+    test: { name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test" },
+    jessica: { name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica" },
   });
   assert.equal(TEST, COPIES.test);
   // Everything else is the live Worker's: the code, the page, the machines' image, the every-minute run, who may use it.
-  const rest = (x) => { const { name, routes, r2_buckets, vars, ...o } = x; const { APP_ORIGIN, CODER_PUBLIC_URL, CODER_FLY_APP, ...v } = vars; return { ...o, vars: v }; };
+  const rest = (x) => { const { name, routes, r2_buckets, vars, ...o } = x; const { APP_ORIGIN, CODER_PUBLIC_URL, ...v } = vars; return { ...o, vars: v }; };
   for (const [which, k] of Object.entries(COPIES)) {
     const c = testConfig(LIVE, k);
     assert.equal(c.name, k.name, which);
     assert.deepEqual(c.routes, [{ pattern: k.host, custom_domain: true }], which);
     assert.deepEqual(c.r2_buckets, [{ binding: "CODER_BUCKET", bucket_name: k.bucket }], which);
-    assert.deepEqual([c.vars.APP_ORIGIN, c.vars.CODER_PUBLIC_URL, c.vars.CODER_FLY_APP], ["https://" + k.host, "https://" + k.host, k.flyApp], which);
+    assert.deepEqual([c.vars.APP_ORIGIN, c.vars.CODER_PUBLIC_URL], ["https://" + k.host, "https://" + k.host], which);
+    assert.equal(JSON.stringify(c).includes("FLY"), false, "no Fly.io settings (2026-12-03)");
     assert.deepEqual(rest(c), rest(LIVE), which);
   }
   // With no copy named: test.gofarther.dev. The two copies share nothing of each other's.
   assert.equal(testConfig(LIVE).name, "gofarther-coder-test");
-  for (const f of ["name", "host", "bucket", "flyApp"]) assert.notEqual(COPIES.test[f], COPIES.jessica[f], f);
+  for (const f of ["name", "host", "bucket"]) assert.notEqual(COPIES.test[f], COPIES.jessica[f], f);
   // Only the two copies: anything else is refused.
-  assert.throws(() => testConfig(LIVE, { name: "gofarther-coder", host: "gofarther.dev", bucket: "gofarther-coder", flyApp: "gofarther-coder-machines" }), /not one of the test copies/);
+  assert.throws(() => testConfig(LIVE, { name: "gofarther-coder", host: "gofarther.dev", bucket: "gofarther-coder" }), /not one of the test copies/);
   const c = testConfig(LIVE, COPIES.jessica);
   // The live settings are not changed by it.
   assert.equal(LIVE.name, "gofarther-coder");
@@ -56,14 +57,15 @@ test("TC3 (2026-11-10; two copies since 2026-11-13) the deploy button: test and 
   assert.match(FLOW, /group: \$\{\{ github\.event\.inputs\.target == 'test' && 'deploy-coder-test' \|\| github\.event\.inputs\.target == 'jessica' && 'deploy-coder-jessica' \|\| 'deploy-coder' \}\}/);
   assert.match(FLOW, /TARGET: \$\{\{ \(github\.event\.inputs\.target == 'test' \|\| github\.event\.inputs\.target == 'jessica'\) && 'test' \|\| 'live' \}\}/);
   assert.match(FLOW, /COPY: \$\{\{ github\.event\.inputs\.target == 'jessica' && 'jessica' \|\| 'test' \}\}/);
-  assert.match(FLOW, /FLY_APP: \$\{\{ github\.event\.inputs\.target == 'test' && 'gofarther-coder-test-machines' \|\| github\.event\.inputs\.target == 'jessica' && 'gofarther-coder-jessica-machines' \|\| 'gofarther-coder-machines' \}\}/);
+  // NO FLY.IO (2026-12-03): no machines choice, no Fly steps, the deploy always on Cloudflare.
+  assert.doesNotMatch(FLOW, /fly/i);
+  assert.match(FLOW, /- name: Deploy Coder\n\s+if: env\.TARGET == 'live'\n[\s\S]*?command: deploy\n/);
   assert.match(FLOW, /BUCKET: \$\{\{ github\.event\.inputs\.target == 'test' && 'gofarther-coder-test' \|\| github\.event\.inputs\.target == 'jessica' && 'gofarther-coder-jessica' \|\| 'gofarther-coder' \}\}/);
   assert.match(FLOW, /SITE: \$\{\{ github\.event\.inputs\.target == 'test' && 'https:\/\/test\.gofarther\.dev' \|\| github\.event\.inputs\.target == 'jessica' && 'https:\/\/jessica\.gofarther\.dev' \|\| 'https:\/\/coder\.gofarther\.dev' \}\}/);
   // The copy's own settings are made for the copy picked.
   assert.match(FLOW, /- name: "Test copy: its own settings \(from wrangler\.jsonc\)"\n\s+if: env\.TARGET == 'test'\n\s+run: node test-copy\.mjs "\$COPY"/);
   assert.match(FLOW, /- name: "gofarther\.dev only from main"\n\s+if: env\.TARGET == 'live' && github\.ref_name != 'main'/);
   // The live Worker's own steps run only for live.
-  assert.match(FLOW, /- name: "Fly\.io: give the Worker the token"\n\s+if: steps\.fly\.outputs\.on == 'true' && env\.TARGET == 'live'/);
   assert.match(FLOW, /- name: Deploy Coder\n\s+if: env\.TARGET == 'live'\n\s+uses: cloudflare\/wrangler-action@v3/);
   // The test copy's steps: each wrangler command names wrangler.test.json.
   const testSteps = FLOW.split(/\n      - name: /).filter((x) => /^"Test copy:/.test(x));

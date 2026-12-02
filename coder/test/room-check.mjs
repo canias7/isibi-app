@@ -54,7 +54,7 @@ await R.roomInternet(false);
 const shut = await inRoom(code("https://example.com", "--noproxy '*'"), env);
 want("taken away again with the setting", shut.code !== 0 && shut.out !== "200", shut.out);
 
-// A RESTART ON A KEPT DISK (live test, 2026-11-07: on Fly.io /run is kept while a machine sleeps, so only
+// A RESTART ON A KEPT DISK (live test, 2026-11-07: a machine's /run may be kept while it sleeps, so only
 // the room's name was left, and every job then ran without the room): the room is made again.
 console.log("\n== After a restart that kept the disk (only the room's name left)");
 R.roomStop();

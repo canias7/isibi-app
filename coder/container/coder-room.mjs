@@ -13,9 +13,9 @@
 // network, and the relay and the link are the service's own (root's) processes.
 //
 // Why: Coder's old wall was a firewall rule matched by user (iptables' owner
-// match), which Fly.io's machines lack ("Extension owner revision 0 not
-// supported", Fly's forum, 2026-10-12); there the network setting was a guard
-// for tools that use the proxy, not a wall. Network namespaces work on Fly.io.
+// match), which some machines lack ("Extension owner revision 0 not
+// supported", 2026-10-12); there the network setting was a guard for tools that
+// use the proxy, not a wall. Network namespaces work everywhere.
 // Like Claude Code, where every request leaves the session's VM through
 // Anthropic's proxy, outside the session's reach.
 import { spawn, spawnSync } from "node:child_process";
@@ -41,7 +41,7 @@ export function makeRoom({ ns = ROOM_NS, name = ROOM } = {}) {
   const live = () => spawnSync("nsenter", ["--net=" + ns, "--", "true"], { stdio: "ignore", timeout: 10000 }).status === 0;
   if (existsSync(ns)) {
     if (live()) return true;
-    // ONLY ITS NAME LEFT (live test, 2026-11-07): on Fly.io a sleeping machine keeps its own disk,
+    // ONLY ITS NAME LEFT (live test, 2026-11-07): a sleeping machine may keep its own disk,
     // /run with it, so after a restart the room's name was still there without the room, and every
     // job then ran without it. The name is taken away and the room made again.
     ip(["netns", "del", name]);

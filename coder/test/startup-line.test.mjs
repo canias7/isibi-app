@@ -247,21 +247,12 @@ test("in Chromium: a chat that starts from the environment's saved copy takes it
   } finally { await browser.close(); }
 });
 
-test("code: the Worker passes the fetch step on; the machine names it only for a checkout that came with the copy", () => {
-  const m = read("container/server.mjs"), w = read("src/coder-routes.mjs");
-  assert.match(w, /\/\^\(container\|clone\|fetch\|setup\)\$\/\.test\(s\.phase\)/);
-  assert.match(m, /if \(!existsSync\(join\(dir, "\.git"\)\)\) setPhase\(t, "clone"\);\n\s*else if \(copied && copied\.repo\) setPhase\(t, "fetch"\);/);
-  const r = startupEvent({ got: 1000, cloneStart: 1500, cloneEnd: 3500, ready: 4000, fetched: true }, { restored: { at: 99 } });
-  assert.deepEqual(r.steps, [{ k: "container", ms: 500 }, { k: "restored", built: 99 }, { k: "fetch", ms: 2000 }]);
+test("code: no fetch step and no saved copy (2026-12-03: Fly.io removed): a new clone says clone", () => {
+  const m = read("container/server.mjs");
+  assert.match(m, /if \(!existsSync\(join\(dir, "\.git"\)\)\) setPhase\(t, "clone"\);\n/);
+  assert.doesNotMatch(m, /copied && copied\.repo|takeCopy|copyAtEnd/);
+  const r = startupEvent({ got: 1000, cloneStart: 1500, cloneEnd: 3500, ready: 4000 });
+  assert.deepEqual(r.steps, [{ k: "container", ms: 500 }, { k: "clone", ms: 2000 }]);
+  assert.equal(r.copyWhy, undefined);
 });
 
-test("machine: the start-up's record with the saved copy (Claude Code's steps): restored or saving after the machine, before the clone; why kept", () => {
-  const r = startupEvent({ got: 1000, cloneStart: 1500, cloneEnd: 3500, ready: 4000 }, { restored: { at: 99 } });
-  assert.deepEqual(r.steps, [{ k: "container", ms: 500 }, { k: "restored", built: 99 }, { k: "clone", ms: 2000 }]);
-  const m = startupEvent({ got: 1000, cloneStart: 1500, cloneEnd: 3500, setupStart: 3600, setupEnd: 5600, ready: 6000 }, { saving: true, why: "" });
-  assert.deepEqual(m.steps.map((x) => x.k), ["container", "saving", "clone", "setup"]);
-  assert.equal(m.copyWhy, undefined);
-  const w = startupEvent({ got: 1000, ready: 2000 }, { why: "missed: no room" });
-  assert.equal(w.copyWhy, "missed: no room");
-  assert.deepEqual(w.steps, [{ k: "container", ms: 1000 }]);
-});

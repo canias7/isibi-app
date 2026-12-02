@@ -54,7 +54,7 @@ test("CD140 the sealed room: commands reach Coder's gate and nothing else; they 
         assert.notEqual((await inRoom(cmd)).status, 0, cmd + " is refused");
       }
       assert.equal((await inRoom("curl -sS -m 5 http://127.0.0.1:" + gp + "/")).stdout, "gate ok", "and the room still works");
-      // A RESTART ON A KEPT DISK (live test, 2026-11-07: on Fly.io /run is kept while a machine sleeps):
+      // A RESTART ON A KEPT DISK (live test, 2026-11-07: a machine's /run may be kept while it sleeps):
       // the room is gone and only its name is left, a plain file. It is made again, never taken for a room.
       R.roomStop();
       spawnSync("ip", ["netns", "del", NAME], { stdio: "ignore" });

@@ -93,11 +93,9 @@ test("CD138 the machine has no Grok key: its AI calls go to the Worker with the 
   assert.match(server, /const via = modelVia && !send \? modelTarget\(body\.model\) : null;\n[\s\S]{0,5000}?\n\s+const turnDeps = \{\n\s+send: timedSend\(t\.timing, via \? coderSend\(retryEnv\(env, rawVars\), \{ via \}\) : send \? sendFn : coderSend\(retryEnv\(env, rawVars\)\)\),/);
   const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
   assert.match(worker, /\} else if \(url\.pathname === MODEL_PATH\) \{[\s\S]{0,500}: await handleModel\(request, env\);/);
-  assert.doesNotMatch(worker, /XAI_API_KEY: env\.XAI_API_KEY/, "Cloudflare's backup machines are not given the key either");
+  assert.doesNotMatch(worker, /XAI_API_KEY: env\.XAI_API_KEY/, "Coder's machines are not given the key");
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(routes, /model: await modelAccess\(env, uid, id, meta\.turn \+ 1\)/);
-  const F = await import("../src/coder-fly.mjs");
-  assert.equal(JSON.stringify(F.machineConfig({ CODER_FLY_APP: "a", CODER_FLY_IMAGE: "i", XAI_API_KEY: XAI }, "v")).includes(XAI), false);
 });
 
 test("CD-B20a the Worker passes xAI's retry-after and x-should-retry on, and marks its own refusals not to retry", async () => {

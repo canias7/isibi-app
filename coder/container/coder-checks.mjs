@@ -79,7 +79,7 @@ export function commandProblem(command, { powershell = false } = {}) {
 
 /** Root's own folders: the only ones on the PATH of a command run as root. */
 export const SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
-/** The AI's home on Coder's machine, unless the service is given another (Fly.io: one on the chat's kept disk). */
+/** The AI's home on Coder's machine, unless the service is given another (one on the chat's own disk, when it has one). */
 export const DEV_HOME = "/home/dev";
 
 /**

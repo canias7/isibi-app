@@ -55,7 +55,7 @@ the user's own sign-in. Coder can't do that, because the Grok key is Coder's and
    applies the same model gate and spending limits as cloud chats, adds the key and streams the answer back. The key is
    never sent to the computer.
 3. **The page.** It talks to the runner through the bridge (`local.turn`, `local.events`, `local.stop`), not through
-   Fly. The chat's record (title, messages, events) is still saved in Coder's bucket as today, marked `where: "local"`,
+   the cloud machine. The chat's record (title, messages, events) is still saved in Coder's bucket as today, marked `where: "local"`,
    with the computer's name and the folder path, so it shows in Recents on every device. It can only be continued on the
    computer that has the folder (other devices show it read-only, "Open on Ana's MacBook to continue").
 4. **Git.** The folder is the user's own checkout. Coder works in it as Claude Code does locally: no new branch is made
@@ -152,7 +152,7 @@ Read 2026-11-30 from code.claude.com/docs (desktop, security, VS Code's IDE serv
 | Trust | "the workspace trust dialog when you start it in a folder you haven't trusted"; in the home directory "trust acceptance is held for the current session only and is not written to disk" | Trust dialog before first use; the home folder is never trusted | Match (stricter on the home folder) |
 | Default mode | Desktop: "**Manual** … Claude asks before editing files or running commands"; "Manual mode: Claude Code starts with read-only permissions" | Local chats start in Manual | Match |
 | Folder boundary | "In Manual mode, Claude Code asks you before its file tools read or write outside the folder where it was started … a Bash command you approve can still write anywhere your user account can" | The agent's own folder checks, with the folder as the project folder | Match, same caveat for bash |
-| Sandbox | "Sandboxed Bash tool … filesystem and network isolation. Configure with `/sandbox`" | No OS sandbox locally yet (the admin sandbox and sealed room are Fly-only) | Gap: a later phase could use the same OS sandboxes |
+| Sandbox | "Sandboxed Bash tool … filesystem and network isolation. Configure with `/sandbox`" | No OS sandbox locally yet (the admin sandbox needs a chat disk of its own, which the cloud machines no longer have) | Gap: a later phase could use the same OS sandboxes |
 | Credentials | "API keys and tokens are stored in the macOS Keychain"; cloud: "GitHub credentials … never enter the session VM" | Nothing secret on disk; Coder's GitHub tokens never sent to the computer; git uses the person's own setup | Match in spirit; we keep even less |
 | Cloud vs local | "Cloud … Sessions continue even if you close the app" | Same split: closing the app ends local runners | Match |
 

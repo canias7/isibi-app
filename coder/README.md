@@ -10,7 +10,6 @@ code in **each user's own GitHub**.
 | `public/` | The page: sign-in (`auth.js`, `app.js`), the tabs (Coder, Gloopy agent), Coder's chat (`coder.js`, `coder.css`) |
 | `src/coder-routes.mjs` | `/api/coder/...`: GitHub, projects, message, follow, stop |
 | `src/coder-git.mjs` | Coder's git address: the machine's git goes through it with its chat's pass, and the Worker adds the GitHub login (the login never enters the machine) |
-| `src/coder-fly.mjs` | Coder's machines on Fly.io: one VM per chat (4 full CPUs, 16 GB) with its own kept disk, made, woken, stopped and removed by the Worker |
 | `src/coder-control.mjs` | The key that locks a machine's control panel (made from `CODER_TOKEN_KEY`) |
 | `src/coder-live.mjs` | The chat saved as it goes: the machine sends each job's steps here every few seconds; kept sealed until the job is saved, put back in the chat if the machine is lost |
 | `src/coder-watch.mjs` | The watch list: every minute, each running job is kept awake and saved when it ends, with or without an open tab |
@@ -20,7 +19,7 @@ code in **each user's own GitHub**.
 | `src/coder-page.mjs` | Serves the page with its safety headers |
 | `src/coder-mcp.mjs` | Connectors (MCP): each person's list, sign-in to each app (OAuth, kept sealed), its tools, and the machine's connector calls, which go through the Worker (`/api/coder/mcp`) with the job's pass |
 | `container/coder-toolchoices.mjs` | The Tools page (sidebar: More, Tools; 2026-11-24): its 42 rows in 11 groups, each with its "!" explanation, and how the owner's Ask / Always allow / Never choices (kept per owner in `coder/<uid>/tools.json`, route `/api/coder/tool-choices`) become Coder's permission rules after the owner's and the repository's own; rows never changed add nothing. Tests: `test/tool-choices.test.mjs`, `test/tools-page.test.mjs`. The sidebar's Plugins (Installed plugins, Skills, Commands, Helpers, Hooks, Connectors) and More (Tools, Permission rules, Projects), each with a "!" note, are drawn in `public/coder.js` (SIDE_PLUGINS, SIDE_MORE) |
-| `test-copy.mjs` | The two test copies' settings (test.gofarther.dev, where Gloopy was built, and jessica.gofarther.dev, where the connectors were: each its own Worker, storage and Fly.io machines), made from `wrangler.jsonc` for the deploy button's "test" and "jessica" choices |
+| `test-copy.mjs` | The two test copies' settings (test.gofarther.dev, where Gloopy was built, and jessica.gofarther.dev, where the connectors were: each its own Worker, storage and machines), made from `wrangler.jsonc` for the deploy button's "test" and "jessica" choices |
 | `src/gloopy-*.mjs` | Gloopy's side of the Worker: its schedules (started by the every-minute run) and webhooks, the Vault (saved logins, cards, keys, contact info: sealed), its files in and out, its pages, the backup of its computer, and a card read from a photo |
 | `src/coder-cors.mjs` | Only gofarther.dev may call it from another address |
 | `container/` | The machine's image (Ubuntu 24.04 with Claude Code's tools; its helpers in `container/tools/`): the agent loop, the AI call (Grok 4.7 with an effort level), the safety checks, and the service that clones, runs commands, commits and pushes |
@@ -770,9 +769,7 @@ code in **each user's own GitHub**.
    unpushed", only while something is unpushed) or by the safety net in the
    background after a turn once 5 commits (`PUSH_AFTER_COMMITS`) or 30 minutes
    (`PUSH_AFTER_MS`) are waiting. The chat then says "Pushed to the
-   branch …". See changes shows unpushed work from the machine. The machine's
-   record keeps the count, so Fly.io's monthly reclaim never removes a disk with
-   unpushed commits. A **pull request**
+   branch …". See changes shows unpushed work from the machine.  A **pull request**
    opens only when the user presses Create PR or Create draft PR in the chat,
    or asks Coder for one, as on Claude Code. The user merges it on GitHub.
    **Pushed and opened at once, mid-turn** (2026-11-16, like Claude Code's
@@ -826,62 +823,23 @@ Coder is told the job was cut off and its unsaved changes are gone, and the
 page loads the saved chat. Only the real service sends (`createApp`'s
 `liveFetch`, given by its entry point); a machine made in a test never does.
 
-**Coder's machines on Fly.io** (owner, 2026-11-07, like Claude Code's VMs).
-With `CODER_MACHINES` "fly" (the deploy sets it when the `FLY_API_TOKEN` secret
-is there), each chat's machine is a Fly Machine (`src/coder-fly.mjs`): a small
-VM made from the same image (`container/Dockerfile`), with its own Fly volume
-at `/data` (`CODER_DATA`), where the chat's projects, git folders and memory
-live (`dataDirs` in `container/server.mjs`). The Worker reaches it through
-`https://<app>.fly.dev`, pinned with `fly-force-instance-id`. Fly's front door
-cuts a request quiet for 60 seconds, so the machine's answers carry a space
-every 15 seconds and their real status last (`x-coder-keepalive`), unwrapped
-by the Worker. Only a job's start or an Undo makes a machine. An asleep one is
-started, and given the newest image only then, never under a job. Every
-minute, awake machines with nothing to do for 10 minutes are stopped (a job
-working, or waiting to be saved, keeps one on); machines unused for 30 days
-are removed with their disks; machines or disks no chat knows are removed
-after an hour. The setup script's marks stay on the machine's own disk, so a
-restarted machine runs the setup again, unless its whole disk was kept: the
-machines ask Fly for that, and for a disk of up to 20 GB, 30 with the chat's
-kept one, like Claude Code's machine (`rootfs` { persist "restart", size_gb
-20 }; if Fly refuses it, the older `persist_rootfs` "restart" at Fly's default
-8 GB, then neither: `CONFIG_TRIES`; Fly bills a sleeping machine's disk by
-what is used), so a sleeping machine wakes with what was installed and the setup
-does not run again, like Claude Code. A new Coder version still starts the
-machine's own disk fresh. `/health` says whether it was kept (`kept`). The deploy makes the Fly app once
-(`gofarther-coder-machines`, org `personal`, region `iad`), its addresses, and
-no secrets on Fly.io itself (it takes away the old shared `XAI_API_KEY` and
-`CODER_CONTROL_KEY`: the Grok key stays on the Worker, and each machine's own
-lock key, `controlKeyFor` its Fly name in `src/coder-control.mjs`, is in its
-own settings; a machine from before keeps the shared one, `rec.lock`, until
-its next update), builds
-the image, sends it to `registry.fly.io`, and gives the Worker the image
-(`CODER_FLY_IMAGE`) and the token. Picking "cloudflare" on the deploy button,
-or removing the secret, goes back to Cloudflare's containers.
-
-**The size** (owner, 2026-11-07: "4 CPUs, 16 GB", the size of Claude Code's
-machine; "Grow to 50 GB"). Each chat's machine has 4 of Fly.io's
-"performance" CPUs, which always run at full speed, and 16 GB (`flySettings`;
-`CODER_FLY_CPU_KIND`, `CODER_FLY_CPUS` and `CODER_FLY_MEMORY_MB` change it,
-within Fly's rules). Before, it had 2 "shared" CPUs, which Fly slows to 1/16
-of a CPU each after a short burst, and 4 GB; a shared machine's disk is also
-4 times slower. A chat's work disk starts at 10 GB and Fly.io adds 10 GB each
-time it is 80% full, up to 50 GB (`diskMax`, `CODER_FLY_DISK_MAX_GB`; Fly's
-auto-extend on the machine's mount). A new chat's disk is placed on a server
-with room for that size (Fly's `compute` on the volume). If Fly.io cannot give
-a chat's machine the size, it gets the size chats had before (`FLY_SMALL`,
-`SIZE_TRIES`), so the chat still works, and keeps it until Coder's next
-version, since each try would start its own disk fresh. A machine made before
-gets the new size when it next wakes, never under a job (`flyShape`, recorded
-as `rec.shape`). Fly.io bills a running machine by the second: about $0.25 an
-hour at this size ($0.035 before), and a sleeping chat's work disk at $0.15 a
-GB a month.
+**Coder's machines: Cloudflare's containers only** (2026-12-03: the owner had
+Fly.io removed from Coder completely). Each chat's machine is one of
+Cloudflare's containers (`CoderContainer` in `worker.js`), built by wrangler
+from `container/Dockerfile` (the `core` image) at each deploy. It sleeps after
+10 quiet minutes unless a job is working or waiting to be saved
+(`onActivityExpired`, `holdDecision`). Its files last only while it is awake:
+a job cut off by a restart loses its unsaved changes (`lostKeepsFiles` is
+false). The Fly.io machines, their kept disks, the environment's saved copy of
+its setup, spare machines and Gloopy's browser (which needed the full image)
+were removed with Fly.io; `.github/workflows/delete-fly.yml` destroys the old
+Fly apps when the box says DELETE.
 
 **All of Claude Code's tools** (owner, 2026-11-07: "can we install all the
 tools we need?"). The machine is Ubuntu 24.04 on x86_64, like Claude Code's.
 `container/Dockerfile` makes two images: `core`, the default, with what Coder
-itself needs (Cloudflare's backup machines, whose limit is 8 GB an image and
-50 GB in all), and `full` (`--build-arg CODER_IMAGE=full`, Fly.io's machines)
+itself needs (Cloudflare's containers, whose limit is 8 GB an image and
+50 GB in all), and `full` (`--build-arg CODER_IMAGE=full`)
 with the tools Claude Code's machine comes with: Python with uv, poetry,
 pytest, mypy, black, ruff and conan; Node 22 (and 20, 21 and 24 in /opt), nvm, npm, yarn, pnpm,
 bun, eslint and prettier; Ruby 3.1, 3.2 and 3.3 with rbenv (built from
@@ -900,15 +858,11 @@ pillow), and Playwright with its own Chromium (`require("playwright")` works
 from any folder: `NODE_PATH`, `PLAYWRIGHT_BROWSERS_PATH`). Each download is checked against its maker's sum. Every tool
 belongs to root, and root's PATH holds only root's folders (the setup
 script's apt lines run with `cleanEnv(null, { root: true })`). The AI's
-commands have a home of their own (`cleanEnv`: `/home/dev`, or on Fly.io
-`/data/home` on the chat's kept disk), where what they install for themselves
+commands have a home of their own (`cleanEnv`: `/home/dev`, or
+`/data/home` on a chat's own disk when the machine is given one), where what they install for themselves
 and every download cache go, never in a project. On the full image Coder is
-told its tools (`MACHINE_TOOLS`). The deploy builds the full image only when
-that version is not on Fly.io yet, and then builds only Coder's own stage: the
-Dockerfile up to that stage (every tool) is its own image on Fly.io,
-`coder-tools-…`, named after that text, `container/tools` and the month, so it
-is built again only when those change or once a month (`test/deploy-tools.test.mjs`).
-Each upload to Fly.io is tried up to five times. `.github/workflows/check-coder-image.yml`
+told its tools (`MACHINE_TOOLS`). The deploy no longer builds the full image (it
+went with Fly.io, 2026-12-03). `.github/workflows/check-coder-image.yml`
 builds both images whenever the machine changes on a branch and tries every
 tool as dev (`test/machine-tools.sh`).
 
@@ -1039,8 +993,7 @@ room, the master key inside it). Each job is given a short pass for its AI calls
 machine's `coderSend` posts each call to the Worker's `/api/coder/model` with it
 (`modelTarget` in `container/server.mjs`), and the Worker checks the pass and
 the chat's current turn, allows only Coder's own models, adds `XAI_API_KEY` and
-passes the call to xAI. Neither Fly.io's machines (the deploy takes the old
-Fly secret away) nor Cloudflare's backup machines are given the key.
+passes the call to xAI. Coder's machines are never given the key.
 
 **Grok's prompt cache and the effort** (owner, 2026-11-10: "something kind of
 cache [for] the model", and "can you do the effort level on low and make sure
@@ -1556,8 +1509,8 @@ first). Tests: `test/pass8.test.mjs` (CD408 on).
   `CLAUDE_CODE_WARN_MEMORY_FREE_GIB`: "Low memory: … is available to this
   session.", from MemAvailable or what is left under the commands' memory cap,
   `memAvailable`, which reads cgroup v2's `memory.max`/`memory.current` or
-  v1's `memory.limit_in_bytes`/`memory.usage_in_bytes`: Coder's Fly.io
-  machines have v1 for memory, CD523); it and the low-disk warning are off unless chosen, and said
+  v1's `memory.limit_in_bytes`/`memory.usage_in_bytes`: some machines have v1
+  for memory, CD523); it and the low-disk warning are off unless chosen, and said
   again only after the figure was back above 1.25 times the line
   (`WARN_REARM`). Every command and the setup script have
   `CLAUDE_CODE_REMOTE=true` (`REMOTE_MARK`); no `OTEL_*` variable reaches a
@@ -2063,9 +2016,9 @@ then merge and deploy"). Tests: `test/round5.test.mjs` (CD523 to CD534).
   ran before the sandbox. A sandbox a background command keeps is still used
   (CD540). Each stop leaves a record (`noteSessionEnd`): when it began, with the
   stop signal, then what each hook did, the newest 20 lines in
-  `.session-end.log` in root's own git folder (`/data/git` on Fly.io), which the
+  `.session-end.log` in root's own git folder (`/data/git` on a chat's own disk), which the
   AI's commands may read and never write (CD543, CD384c). The record found the
-  real cause after deploy 145: the hook started on Fly.io's SIGINT and failed in
+  real cause after deploy 145: the hook started on the machine's SIGINT and failed in
   1 ms, "ENOENT … req-….json", because a job's end removes the chat's work folder
   (`/srv/coder-bg/<chat>`, `tidyBg`) when nothing in the background keeps it, and
   the hook's input file is written there. That folder is now made again before
@@ -2093,7 +2046,7 @@ same rule with what the message's hooks were given (`t.fileEdits`); they said
 
 **A full disk, side by side with Claude Code** (owner, 2026-11-12: "yes do the
 disk and memory test", "remember to run claude code to compare and fix"). Live
-on Fly.io a chat's disk grows by 10 GB once 80% full, up to 50 GB, so it is
+(on the old Fly.io machines, removed 2026-12-03) a chat's disk grew by 10 GB once 80% full, up to 50 GB, so it was
 full only at that limit. Filled to it, Coder refused to start `echo hello`
 ("The command was not started: … ENOSPC …"). Claude Code 2.1.322 (Haiku), with
 its project and temporary directory on one full 8 MB disk as on its cloud
@@ -2219,7 +2172,7 @@ where it says so, tried in its command-line version with Haiku.
 
 **The sealed room** (owner, 2026-11-07, step 3: a real wall for the network
 setting). Coder's old wall was a firewall rule matched by user (iptables'
-owner match), which Fly.io's machines lack, so there the network setting was a
+owner match), which some machines lack, so there the network setting was a
 guard for tools that use the proxy, not a wall. Now the real service runs the
 AI's commands in a network of their own (`container/coder-room.mjs`, a Linux
 network namespace the service owns; `execIn`'s `room`): started by the service
@@ -2231,19 +2184,12 @@ room's own user-mode internet link (`slirp4netns`). The AI has no rights over
 the room's network, and a change of setting mid-job reaches the room at once.
 A machine that cannot have the room runs commands as before, and Coder is told
 the list is then only a guard. A room counts only when it can be entered
-(`makeRoom`): on Fly.io a sleeping machine keeps its own disk, `/run` with it,
+(`makeRoom`): a sleeping machine may keep its own disk, `/run` with it,
 so after a restart only the room's name was left, and every job ran without the
 room (live test, 2026-11-07); now the name is taken away and the room made
 again. `test/room.test.mjs` tries the room for real as root, a restart
 included (the deploy runs it), and the GitHub machine check tries it in the
 full image with the real gate and real websites (`test/room-check.mjs`).
-
-**The machine's own disk, all of it** (live test, 2026-11-07). On Fly.io the
-machine's own changes go on its own disk (`/.fly-upper-layer`). A machine made
-before that disk could be 20 GB had the disk made bigger by Fly.io, not the
-filesystem on it (7.8 GB of 20). At start the service grows the filesystem to
-fill its disk while in use (`growOwnDisk`, `resize2fs` from e2fsprogs), without
-holding up the start; anything unexpected, and nothing is done.
 
 **The master key's jobs** (owner, 2026-11-07, step 4). Coder's commands install
 any Ubuntu package mid-job (`apt-get install`, `apt install`, `sudo apt-get
@@ -2270,15 +2216,16 @@ user namespace whose admin is, outside, an ordinary unknown user (ids 1000000 an
 up; `/etc/subuid` gives root that range), its own mount and process namespaces,
 and the sealed room's network, which it cannot change or leave (it is owned by
 the machine's admin). Its system is the machine image itself, read-only, shown
-through an id map (on Fly.io the image's own disk, `/dev/vda`, since the
-machine's root is a layered filesystem that an id map cannot show; elsewhere the
-root; `CODER_SANDBOX_BASE` names another), under its own layer (overlayfs, with
+through an id map (the machine's root, or the image's own disk when the
+root is a layered filesystem that an id map cannot show; `CODER_SANDBOX_BASE` names another), under its own layer (overlayfs, with
 `userxattr`, without which dpkg's folder renames fail) on the chat's kept disk,
 `/data/.coder-admin/<version>`: what it installs stays while the machine
 sleeps, and so does its `/tmp`, from one message to the next, as Claude Code
 keeps `/tmp` for its session (the owner, 2026-11-08: "Fix that too"; each job had
-a fresh, empty `/tmp` before); `/run` and `/dev/shm` last one job. A new Coder version (`CODER_IMAGE_REF`, from the Fly settings)
-starts it fresh. It sees, at the same places, the chat's files, dev's home and
+a fresh, empty `/tmp` before); `/run` and `/dev/shm` last one job. A new Coder version (`CODER_IMAGE_REF`, else a hash of Coder's own files)
+starts it fresh. The sandbox needs a chat's own disk (`CODER_DATA`), which
+Cloudflare's containers are not given, so there commands run without it, with
+the master key's jobs. It sees, at the same places, the chat's files, dev's home and
 Coder's memory (dev's on disk and inside: only dev, and its Docker's own ids from
 `/etc/subuid`, are mapped, so nothing there can be made as the machine's admin
 or any other user: `mineIdmap`), and, read-only, the git folders, the
@@ -2297,50 +2244,8 @@ the full image given as a disk, with the real gate (`test/sandbox-check.mjs`).
 **A new chat's machine, started early** (owner, 2026-11-15: "start the machine
 when a repo is picked"). When the owner picks a repository, the page asks
 `POST /api/coder/projects/<id>/warm` (not waited for): the Worker asks the
-chat's machine `/warm` (on the environment's finished saved copy, when there is
-one), which makes it on Fly.io; nothing runs on it, and unused it stops after
-the usual quiet time. Only before the chat's first message. One maker at a time
-(`<machine record>.making`, `flyBox`): the first message's start, coming while
-the machine is still being made, waits for that machine instead of making a
-second. The clone and setup still happen at the first message.
-
-**Spare machines** (owner, 2026-11-15: "the machine must be ready in seconds,
-not ~50 s"). A new chat's machine used to be made on a new disk, which Fly.io
-puts on any server with room; that server first fetched Coder's 6.9 GB image
-(about a minute), so `/warm` only took its own head start off that wait. Now
-`runFlyMachines` keeps a pool of spare machines (`CODER_FLY_SPARES`, 0 to 5,
-default 1), each made from the current image on its own disk (`cspare-…`,
-`cspare_…`), started once so its server has the image, then stopped (a stopped
-machine costs only its disk) and marked ready (`coder/fly-spares/`). A new chat
-(its first message, or `/warm`) claims a ready one (`claimSpare`; R2's if-match,
-so two chats never get the same one), gives it the chat's own lock key
-(`controlKeyFor` the chat's machine name; a spare is made with a key of its own
-that no chat has) with Fly's update, which starts it in seconds, and from then
-on it is that chat's machine and disk (`rec.spare`, and an index under
-`coder/fly-spares/claimed/` so the every-minute run finds the chat). The pool is
-filled again at once in the background and every minute. A spare from older
-tools or another size, older than 7 days (counted from its first making,
-`spareBorn`), not ready in 15 minutes or gone from Fly is removed with its disk.
-One from an older Coder version on the same tools (2026-11-18) is updated to the
-new version in place (Fly's update with the new image; its disk and its own key
-stay), then stopped and marked ready again once it answers. Not for Gloopy (its
-own size). A chat whose disk comes from the environment's saved copy takes a
-spare made from that copy (`ensureCopySpare`, at most `COPY_SPARES_MAX`).
-
-**A version's tools, by name** (2026-11-18, the owner: "finish this"; Claude
-Code's saved setup is rebuilt when the setup script or the allowed hosts change,
-or after about 7 days, not when Claude Code itself is updated). The deploy names
-each version after Coder's own folder and the tools image it is built on
-(`coder-<12 letters>-<the tools' 12>`) and gives the Worker the tools image's
-name (`CODER_FLY_TOOLS`, trusted only when the version's name ends with its 12
-letters: `flyTools`). The Worker gives it to each machine (`CODER_TOOLS_REF`).
-What belongs to the tools, not to Coder's own files, lasts while they do: the
-environment's saved copy (`sameTools`, `cacheUsable`, the machine's `takeCopy`),
-its spare, and the admin sandbox's own layer on a chat's kept disk (`makeUpper`,
-one per tools image; a layer kept from another version loses only `/app`,
-Coder's own folder, the one thing a version adds to its tools). A copy or
-record from before the tools were named lasts only while the version does, as
-before.
+chat's machine `/warm`, which starts it; nothing runs on it, and unused it stops after
+the usual quiet time. Only before the chat's first message. The clone and setup still happen at the first message.
 
 **A message's start reads together** (2026-11-15): the message route asks
 Coder's storage for everything a start needs at once (the GitHub sign-in, the
@@ -2369,8 +2274,8 @@ machine has it, before the save.
 
 **A faster start** (2026-11-16; live: `asked` 1.5-2 s, a new chat's clone
 3.7 s, then 2.1 s to `ready`). The Worker's own sub-steps are kept as `w.*`
-(`body`, `checked`, `claim`, `token`, `reads`, `copy`, `job`, `held`, `saved`).
-The GitHub sign-in, settings, environment, its setup copy (and Fly's word on it)
+(`body`, `checked`, `claim`, `token`, `reads`, `job`, `held`, `saved`).
+The GitHub sign-in, settings, environment
 and the memory are asked for as soon as the message is read, while the chat is
 claimed; every chat's record is read to count those working only when
 `CODER_MAX_RUNNING` is set. A new chat's clone asks GitHub about both branches
@@ -2402,78 +2307,9 @@ list, live sendings and pictures are tidied after the reply.
 half-way puts it back before the error (marked `lost`, which the page shows at
 once even while the message is still being sent: `watchSend`).
 
-**The environment's saved copy of its setup** (owner, 2026-11-07: "ok start";
-like Claude Code's environment cache: "If it completes in under about 5 minutes,
-the filesystem is snapshotted and reused", and "Cloud sessions start from a
-fresh clone of your repository"). On Fly.io, when a chat's setup script runs on
-a fresh disk (no job has worked on it: no `.coder-used`, and no project on it
-before the job's clone), in the admin sandbox (so
-all it made is on that disk: the sandbox's layer and dev's home), and works
-within its five minutes, the copy is taken when that first turn ENDS (since
-2026-11-15; before, the job waited for it before Coder started, which made a
-new chat's first message slow and once left a job stuck): the job starts at
-once, and at the turn's end, the machine idle, it writes the copy's note
-(`.coder-copy.json`: the chat, the setup's fingerprint `setupSha` of the script
-and the network setting, the Coder version and its tools, the repository) and
-flushes the disk (`copyAtEnd`,
-20 seconds at most), and its result says `copy: true`. The Worker (which noted
-`copyWant` on the chat when the turn started) then has Fly save the disk in the
-background (`snapshotChat`: kept 8 days, `CACHE_KEEP_DAYS`; nothing waits for
-it), records it on the environment
-(`coder/<uid>/environments/<id>.cache.json`: Fly's name for the copy and its
-disk, its size, region, Coder version and tools, the setup's key `setupKeyOf`,
-and `ready` once Fly has finished it), and says so in the chat. What the turn
-did in the project is no part of what a new chat gets (`takeCopy`,
-`repoFromCopy`, below). Right after the setup ran, the machine notes what it
-made (`noteSetupMade`: what in the checkout is not the repository's own, and the
-new names beside the checkouts) in the git folder, root's own file
-(`coder-setup-made.json`). (`/go` and `HOLD_MS` are left from the old wait: an
-older machine still holds, and goes on by itself after 2 minutes.)
-
-Fly saves a disk when it gets to it, not when asked (live test #25,
-2026-11-07; its docs: "Scheduled to snapshot volume", and a copy goes "from
-waiting to running to created"; one took over 7 minutes to finish). So the
-Worker waits (in the background) until Fly lists the copy as `running` (it is
-saving the disk) or `created`, then 10 seconds more (`CACHE_START_MS` 80
-seconds at most; not started by then: no copy, and the next new chat tries
-again), and
-the copy's note stays on the chat's disk for good, so a copy saved later still
-says what it is. A new chat in the environment gets its disk made from the
-copy only once Fly has finished it (`copyState`, asked at the chat's first
-message until the record says `ready`; Fly refuses an unfinished one). While
-it is being finished (up to `CACHE_PENDING_MS`, 30 minutes), a new chat runs
-the setup itself, says so in the chat, and makes no second copy. The copy must
-be for the same setup script and network setting, tools (a deploy of Coder's
-own files keeps it) and region, under 7 days old, and recorded with its disk
-(`cacheUsable`; one recorded
-before this fix is not, so it is made again). The new disk (`x-coder-from-copy`,
-only when its machine is made, never sent to a machine; at least as big) is
-used once Fly has restored the copy into it (`restoring`, then `created`; 5
-minutes at most, `FLY_RESTORE_MS`). If Fly cannot make it, restore it, or start
-a machine on it, what was made is removed and an empty disk is made as before;
-the machine's record keeps why (`copyMiss`), and the machine is told
-(`x-coder-copy`: `used`, or `missed: why`, set only by flyBox) and says it in
-the chat. On a disk made from the copy, the machine's first job (`takeCopy`)
-first removes the other chat's own memory, its other repositories and git
-folders, and a copy of this same setup skips the setup ("Restored saved setup"
-in the start-up's steps). Its checkout of this same repository becomes this
-chat's (2026-11-18, the owner: "finish this"; Claude Code's start-up "Fetching
-repository" from its saved setup, "Cloning repository" without one): renamed,
-with what the setup made beside it, and marked (`coder-from-copy`); then
-`prepareRepo` fetches the main branch (and the chat's own, when GitHub has it),
-puts the files back to the main branch as GitHub has it, removes that chat's
-branches, remote branches, stash and their history, and every file but the
-repository's own and what the setup made (`git clean` keeping only those:
-node_modules, say), then goes on to this chat's branch ("Fetched repository").
-Coder is told what the setup made is there. A copy of another repository, one
-without the setup's note (from before), or one that cannot be fetched or
-cleared is cloned fresh, as before (Coder is then told to run the project's own
-install itself); any other copy, or one with no note, is cleared down to a
-fresh disk, the setup runs, and the chat says why. The variables and keys never reach the
-setup, so they are not part of the copy. Cloudflare's containers have no
-saved copies. The read-only button `.github/workflows/check-coder-copies.yml`
-lists the newest chat disks, their copies and these records (no account or
-chat ids).
+**No saved copy of the setup** (2026-12-03): the environment's saved copy of
+its setup (a snapshot of a chat's disk, made on Fly.io) went with Fly.io. Every
+new chat's machine runs the environment's setup script itself.
 
 **Root's git is never steered by the AI's files** (the audit, 2026-11-06). The
 projects folder (`/work`) belongs to root: the service makes each project's
@@ -2734,7 +2570,7 @@ LIVE-TEST FIXES (2026-11-23, `test/live-fixes-1123.test.mjs`): worktrees are mad
 (`server.mjs` worktreeNow; the chat's git folder stays read-only to its commands); `envCaller` passes the whole answer back for
 the plugin, skill, guide, feedback and project actions (`WHOLE_ANSWER`); a subagent with `subagent_handback` that ends in words is
 told once to hand back (`HANDBACK_NUDGE`), and the handback is a step in the chat; workflow takes scriptPath, then script, then
-name; a waking Fly machine is waited for up to 3 minutes (`FLY_RETRY_MS`).
+name.
 
 WORKTREES, FEEDBACK, ENDING A CHAT AND REVIEW FINDINGS (2026-11-23, `container/coder-worktree.mjs`):
 Claude Code's EnterWorktree, ExitWorktree, SendFeedback and EndConversation as `enter_worktree`,
@@ -3122,7 +2958,6 @@ the owner, or by Claude when the owner says deploy. It reads these GitHub secret
 | `CODER_GITHUB_CLIENT_SECRET` | GitHub sign-in and the token key (required) |
 | `CODER_GITHUB_WEBHOOK_SECRET` | checking GitHub's webhook calls (required) |
 | `CODER_GITHUB_APP_PRIVATE_KEY` | acting as the GitHub App (required) |
-| `FLY_API_TOKEN` | optional: chats run on Fly.io with it, on Cloudflare's backup machines without it |
 
 The first six stop the deploy when missing. The token
 key is derived from the client secret during the deploy. It also signs the

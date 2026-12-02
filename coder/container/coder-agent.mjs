@@ -2014,7 +2014,7 @@ export function toolsFor(list, { noBg = false, inlineMax = BASH_INLINE_MAX, bgMa
 export const GITHUB_NOTE = "THIS JOB WAS STARTED FROM GITHUB. Some things work only in the owner's chat on gofarther.dev, so you have no tools for them here: undoing a job, asking for a key, changing the environment, posting review comments as the owner, and turning auto-fix on or off. If you are asked for one of them, say at once in your answer that it is done in the chat on gofarther.dev; do not ask questions about it first.";
 
 // THE MACHINE'S TOOLS (owner, 2026-11-07: "can we install all the tools we need?").
-// On the full image (Fly.io's machines, `CODER_IMAGE=full`) Coder is told what is
+// On the full image (`CODER_IMAGE=full`) Coder is told what is
 // installed and how to use it, like a developer who knows their machine. The
 // small image (Cloudflare's backup machines) says nothing of these.
 export const MACHINE_TOOLS = `THIS MACHINE: Ubuntu 24.04 with a full set of developer tools (check-tools lists them with their versions).

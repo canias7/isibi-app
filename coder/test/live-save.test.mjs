@@ -105,7 +105,7 @@ test("CD119 the machine sends a job's new steps every few seconds and its conver
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(server, /export function createApp\(\{ kept = null, gitVia = false, modelVia = false, liveFetch = null,/, "a machine made in a test never sends (nor uses the Worker's git)");
   // (Since 2026-11-11 the server is made first, so the link from the owner's computer can come as an upgrade: GL113.)
-  assert.match(server, /const app = createApp\(\{ kept: bootKept\(\), gitVia: true, modelVia: true, room: true, sandbox: true, data: process\.env\.CODER_DATA \|\| null, image: process\.env\.CODER_IMAGE_REF \|\| imageId\(\), tools: process\.env\.CODER_TOOLS_REF \|\| "", liveFetch: \(url, init\) => fetch\(url, init\), home: DEV_HOME, \.\.\.dataDirs\(process\.env\.CODER_DATA\), checker: true \}\);\n[\s\S]{0,200}const srv = http\.createServer\(app\);\n\s+srv\.on\("upgrade", app\.upgrade\);\n\s+srv\.listen\(8080/);
+  assert.match(server, /const app = createApp\(\{ kept: bootKept\(\), gitVia: true, modelVia: true, room: true, sandbox: true, data: process\.env\.CODER_DATA \|\| null, image: process\.env\.CODER_IMAGE_REF \|\| imageId\(\), liveFetch: \(url, init\) => fetch\(url, init\), home: DEV_HOME, \.\.\.dataDirs\(process\.env\.CODER_DATA\), checker: true \}\);\n[\s\S]{0,200}const srv = http\.createServer\(app\);\n\s+srv\.on\("upgrade", app\.upgrade\);\n\s+srv\.listen\(8080/);
   assert.match(server, /turns\.set\(project, t\);[\s\S]{0,300}const live = liveFetch \? liveTarget\(body\.live\) : null;\n\s+const sender = live \? liveSender\(t, live, liveFetch\) : null;\n\s+const fail = \(status, why\) => \{ if \(sender\) sender\.stop\(\);/, "from the start of the job, the setup included; stopped if the job does not start");
   // (Or all of it once the job's own auto-compact summarized it, since 2026-11-14: CD121b.)
   assert.match(server, /watch: \(now, o = \{\}\) => \{ const before = Array\.isArray\(body\.messages\) \? body\.messages\.length : 0; const whole = [^\n]*t\.convoNow = \(\) => \(whole\(\) \? now\(\) : now\(\)\.slice\(before\)\); \},/, "only this job's part of the conversation");
@@ -336,16 +336,13 @@ test("batch 14: Stop pressed just as a job finished keeps the finished job: its 
   assert.ok(c.machine.seen.includes("/claim"), "the result was picked up");
 });
 
-test("B21e L-ops-09 a lost job on Fly.io (the chat's disk is kept) says its file changes are still in the folder; elsewhere they are gone", async () => {
+test("B21e L-ops-09 a lost job says its unsaved changes are gone (2026-12-03: Cloudflare's containers only; no kept disk)", async () => {
   const R2 = await import("../src/coder-routes.mjs");
-  const fly = { CODER_MACHINES: "fly", FLY_API_TOKEN: "dummy-not-a-real-token", CODER_FLY_APP: "coder-app", CODER_FLY_IMAGE: "registry.fly.io/coder-app:v1" };
-  assert.equal(R2.lostKeepsFiles(fly), true);
-  assert.match(R2.lostJobLine(fly, "Coder's machine restarted, so this job ended here."), /its file changes so far are still in the folder and will be saved with the next job\. Send your message again/);
-  assert.doesNotMatch(R2.lostJobLine(fly, "x"), /gone/);
-  assert.match(R2.lostJobLine({}, "x"), /its unsaved changes are gone\./);
+  assert.equal(R2.lostJobLine({}, "Coder's machine restarted, so this job ended here."), "Coder's machine restarted, so this job ended here. What it did so far is above; its unsaved changes are gone. Send your message again to carry on.");
   const src = (await import("node:fs")).readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.match(src, /keptDisk \? "Understood: that job was cut off; its file changes so far are still in the folder, not saved yet\."/);
+  assert.doesNotMatch(src, /keptDisk|lostKeepsFiles/);
 });
+
 
 test("CD-b23b a save leaves out new files that likely hold secrets (.env, keys), keeps .env.example, and still saves a .env the repository already tracks (audit M-g-01)", async () => {
   const { execFileSync } = await import("node:child_process");

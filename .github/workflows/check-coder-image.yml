@@ -1,9 +1,8 @@
 name: Check Coder's machine
 
 # CODER'S MACHINE, BUILT AND TRIED BEFORE ANY DEPLOY (owner, 2026-11-07: "can we
-# install all the tools we need?"). Builds the small image (Cloudflare's backup
-# machines) and the full one (Fly.io's machines, with all of Claude Code's
-# tools), starts Coder's service in each, and tries every tool as Coder's own
+# install all the tools we need?"). Builds the small image (Cloudflare's
+# containers) and the full one (with all of Claude Code's tools), starts Coder's service in each, and tries every tool as Coder's own
 # user (coder/test/machine-tools.sh). It deploys nothing and uses no secrets.
 # It runs when Coder's machine changes on a branch, or with its button.
 
@@ -67,10 +66,10 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
 
-      - name: Build the small image (Cloudflare's backup machines)
+      - name: Build the small image (Cloudflare's containers)
         run: docker build -t coder:core coder/container
 
-      - name: Build the full image (Fly.io's machines)
+      - name: Build the full image
         run: docker build --build-arg CODER_IMAGE=full -t coder:full coder/container
 
       - name: Coder's service starts in both
@@ -88,9 +87,9 @@ jobs:
       - name: Every tool, as Coder's own user
         run: |
           # The runner's Ubuntu stops programs from making their own user namespaces,
-          # which Docker without admin rights needs; Fly.io's machines have no such rule.
+          # which Docker without admin rights needs.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          # Coder's home on a plain disk folder, as on Fly.io (/data/home, the chat's own disk):
+          # Coder's home on a plain disk folder (/data/home, a chat's own disk):
           # Docker's engine cannot stack its layers on the image's own layered disk.
           sudo mkdir -p /tmp/dev-home && sudo chown 1001:1001 /tmp/dev-home
           docker run --rm --privileged -v /tmp/dev-home:/home/dev -v "$PWD/coder/test:/coder-test:ro" coder:full bash /coder-test/machine-tools.sh
@@ -98,8 +97,8 @@ jobs:
       - name: The admin sandbox, in Coder's own image
         run: |
           # ADMIN FOR ANYTHING, SEALED (owner, 2026-11-07: "finish this"; coder/test/sandbox-check.mjs).
-          # On Fly.io the sandbox's system is the machine image's own disk (/dev/vda); here the
-          # same image is made a disk and given to the machine the same way.
+          # The sandbox's system is the machine image's own disk: here the image is made a disk
+          # and given to the machine.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           df -h /mnt /
           docker create --name full-disk coder:full >/dev/null
@@ -110,7 +109,7 @@ jobs:
           sudo umount /mnt/coder-full
           docker rm full-disk >/dev/null
           loop=$(sudo losetup -f --show -r /mnt/coder-full.img)
-          # The chat's kept disk, as on Fly.io: a plain disk folder.
+          # The chat's kept disk: a plain disk folder.
           sudo mkdir -p /mnt/coder-data
           docker run --rm --privileged -e CODER_SANDBOX_BASE="$loop" -v /mnt/coder-data:/data -v "$PWD/coder/test:/coder-test:ro" coder:full node /coder-test/sandbox-check.mjs
           sudo losetup -d "$loop"

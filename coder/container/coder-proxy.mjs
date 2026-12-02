@@ -35,7 +35,7 @@ export { okHost, HEADER_RE, PREFIXES, headerValue } from "./coder-secrets.mjs";
 /**
  * WHAT KIND OF LOCAL ADDRESS (Claude Code's words: "loopback addresses such as 127.0.0.1, link-local addresses such as the
  * 169.254.169.254 cloud metadata endpoint, and addresses assigned to your own machine"; Coder's machine also has a
- * private network, Fly.io's): "" for a public one.
+ * private network): "" for a public one.
  */
 export function localKind(address) {
   const a = String(address || "").toLowerCase().replace(/^\[|\]$/g, "");

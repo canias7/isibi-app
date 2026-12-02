@@ -69,7 +69,7 @@ found and fixed (the list at the end).
 
 ## D. Coder's machine
 
-18. **One machine per chat** on Fly.io (4 CPUs, 16 GB); it sleeps when quiet, keeps its disk, and wakes on your next message.
+18. **One machine per chat** on Cloudflare's containers; it sleeps when quiet (unless a job is working) and wakes on your next message.
     **Passed** (live, issue #12: after a sleep, the files and the program it had installed were all still there).
 19. **Claude Code's tools**: Python, Node, Ruby, PHP, Java, Go, Rust, C/C++, Docker, PostgreSQL, Redis, Chrome, Playwright and more.
     **Passed** (live, issue #12: `check-tools` said 60 ok, none missing).

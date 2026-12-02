@@ -111,10 +111,8 @@ test("LF5 workflow: an inline script wins over name (Claude Code: scriptPath, th
   assert.ok(ev.some((e) => e.type === "bash" && e.command === "say-hi"));
 });
 
-test("LF6 TodoWrite matches Claude Code: cloud chats get the four Task tools on every model, todo_write only with tasks off; and a cold machine is waited for three minutes", async () => {
+test("LF6 TodoWrite matches Claude Code: cloud chats get the four Task tools on every model, todo_write only with tasks off", async () => {
   const K = await import("../container/coder-tasks.mjs");
   assert.equal(K.taskToolsAvailable({ model: "grok-4.7", cloud: true }), true);
   assert.equal(K.taskToolsAvailable({ model: "grok-4.7" }), false);
-  const F = await import("../src/coder-fly.mjs");
-  assert.ok(F.FLY_RETRY_MS >= 3 * 60_000);
 });

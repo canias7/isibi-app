@@ -213,10 +213,9 @@ import { credentialHost, credentialHeader, credentialPrefix, hostMatches } from 
 import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAutofix, watchAutofix } from "./coder-mentions.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS } from "./coder-review.mjs";
 import { readPush, writePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES } from "./coder-push.mjs";
-import { listEnvs, saveEnvList, readEnvData, writeEnvData, envIdFor, envForRepo, envIdOf, markUsed, envListOut, ENV_NAME, MAX_ENVS, DEFAULT_ENV, setupKeyOf, readEnvCache, writeEnvCache, GLOOPY_ENV, nameHolder, nameTakenText, envRepos, reposFrom } from "./coder-environments.mjs";
+import { listEnvs, saveEnvList, readEnvData, writeEnvData, envIdFor, envForRepo, envIdOf, markUsed, envListOut, ENV_NAME, MAX_ENVS, DEFAULT_ENV, GLOOPY_ENV, nameHolder, nameTakenText, envRepos, reposFrom } from "./coder-environments.mjs";
 import { approveEnvChange } from "./coder-envapi.mjs";
 import { parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, stoppedEvents, closedEvents, CARD_CLOSED, CLOSED_BY_MESSAGE } from "../container/coder-park.mjs";
-import { FROM_COPY, FROM_COPY_GB, CACHE_PENDING_MS, STREAM_HEADER, flyOn, flyAwake, markFlyUnpushed } from "./coder-fly.mjs";
 import { makeRouteTicket, readRouteTicket, ROUTE_TICKET_MS } from "./coder-auth.mjs";
 // CODER'S SCHEDULED PROMPTS AND CLOUD SCHEDULED TASKS (2026-11-23; Claude Code's CronCreate … RemoteTrigger).
 import { cronTurnOn, applyCronTurn, runTriggersNow, triggerHookCall, schedulesRoute, allSchedules } from "./coder-schedules.mjs";
@@ -955,12 +954,9 @@ async function endLostJob(env, bucket, uid, meta, note) {
     // sessions do the same. Before, the whole round was cut off. Batch 19, 2026-11-19.)
     const { messages: base, cut } = interruptedSteps(kept.whole === true ? kept.messages : [...(Array.isArray(saved) ? saved : []), ...(kept.messages || [])]);
     if (kept.whole === true) meta = { ...meta, marks: marksAfter(meta.marks, { from: 0, to: (Array.isArray(saved) ? saved.length : 0) + 1 }) };
-    // (Batch 21, L-ops-09: on Fly.io the chat's folder is on a kept disk, so the job's file changes are still there and ride
-    // into the next save; only Cloudflare's containers lost them.)
-    const keptDisk = lostKeepsFiles(env);
     const told = [
-      { role: "user", appNote: true, content: "(Note from Coder's app, not the owner: Coder's machine stopped during the last job, so the job ended there" + (typeof asked === "string" && asked && !(kept.messages && kept.messages.length) ? ". The owner had asked: \"" + asked.slice(0, 2000) + "\"" : "") + (cut.length ? ". It stopped while running " + [...new Set(cut)].slice(0, 5).join(", ") + ": the outcome of " + (cut.length > 1 ? "those steps" : "that step") + " is unknown, so check what " + (cut.length > 1 ? "they" : "it") + " did before running " + (cut.length > 1 ? "them" : "it") + " again" : "") + (keptDisk ? ". Its steps are kept in the chat. The files in the working folder are as that job left them, not committed yet; check git status before going on.)" : ". Its steps are kept in the chat, but the changes it made in the files since the last save are gone: the branch has only what was saved before.)") },
-      { role: "assistant", content: keptDisk ? "Understood: that job was cut off; its file changes so far are still in the folder, not saved yet." : "Understood: that job was cut off, and its unsaved changes are gone." },
+      { role: "user", appNote: true, content: "(Note from Coder's app, not the owner: Coder's machine stopped during the last job, so the job ended there" + (typeof asked === "string" && asked && !(kept.messages && kept.messages.length) ? ". The owner had asked: \"" + asked.slice(0, 2000) + "\"" : "") + (cut.length ? ". It stopped while running " + [...new Set(cut)].slice(0, 5).join(", ") + ": the outcome of " + (cut.length > 1 ? "those steps" : "that step") + " is unknown, so check what " + (cut.length > 1 ? "they" : "it") + " did before running " + (cut.length > 1 ? "them" : "it") + " again" : "") + ". Its steps are kept in the chat, but the changes it made in the files since the last save are gone: the branch has only what was saved before.)" },
+      { role: "assistant", content: "Understood: that job was cut off, and its unsaved changes are gone." },
     ];
     await putJson(bucket, keyOf(uid, id, "messages.json"), capHistory([...base, ...told], historyMaxFor(meta)));
   }
@@ -1075,14 +1071,12 @@ export const STREAM_WAIT_MS = 20_000;
 export const STALE_MS = 15 * 60 * 1000;
 /**
  * A job is marked running before its machine is handed it; for this long, a machine without it is still waking up, not lost.
- * 8 minutes: a machine being made or updated first fetches Coder's image (up to FLY_PULL_MS, 5 minutes), then sets up.
+ * 8 minutes: a machine being made or updated first fetches Coder's image (minutes), then sets up.
  */
 /** How long a look at a machine in a job's first minute may wait before it counts as still starting (live, 2026-11-16). */
 export const START_LOOK_MS = 1200;
-/** Whether a lost job's file changes are still in the chat's folder (Fly.io's kept disk). */
-export const lostKeepsFiles = (env) => { try { return !!flyOn(env); } catch { return false; } };
 /** The owner's line when a job was lost. */
-export const lostJobLine = (env, start) => start + " What it did so far is above; " + (lostKeepsFiles(env) ? "its file changes so far are still in the folder and will be saved with the next job." : "its unsaved changes are gone.") + " Send your message again to carry on.";
+export const lostJobLine = (env, start) => start + " What it did so far is above; its unsaved changes are gone. Send your message again to carry on.";
 export const START_GRACE_MS = 8 * 60 * 1000;
 /**
  * A MESSAGE STILL STARTING (live test, 2026-11-12: after a card's answer, Gloopy's next turn never began; the message came
@@ -1959,7 +1953,7 @@ export async function handleCoder(request, env, ctx, deps) {
     g = await expireCard(bucket, uid, GLOOPY_ID, g);
     // Only whether it waits for the owner (the page's mark on Gloopy's tab, the docs 2026-11-10).
     if (url.searchParams.get("brief") === "1") return json({ ok: true, gloopy: { id: g.id, status: g.status, waiting: g.waiting || null, pending: g.pending ? { kind: g.pending.kind } : null } });
-    return json({ ok: true, gloopy: g, events: await getJson(bucket, keyOf(uid, GLOOPY_ID, "events.json"), []), rules: await readRules(bucket, uid), sites: await readSites(bucket, uid), logins: loginList(await readLogins(env, bucket, uid)), cards: cardList(await readCards(env, bucket, uid)), contacts: contactList(await readContacts(env, bucket, uid)), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), files: filesForTurn(await readFiles(bucket, uid)), keys: secretList((await readEnvData(env, bucket, uid, GLOOPY_ENV)).secrets).map((x) => ({ id: x.id, name: x.name, host: x.host, hosts: x.hosts })), browser: flyOn(env), schedules: schedulesForTurn(await readSchedules(bucket, uid)), permissions: await readPermissions(bucket, uid), permissionList: PERMISSIONS, pages: await readPages(bucket, uid) });
+    return json({ ok: true, gloopy: g, events: await getJson(bucket, keyOf(uid, GLOOPY_ID, "events.json"), []), rules: await readRules(bucket, uid), sites: await readSites(bucket, uid), logins: loginList(await readLogins(env, bucket, uid)), cards: cardList(await readCards(env, bucket, uid)), contacts: contactList(await readContacts(env, bucket, uid)), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), files: filesForTurn(await readFiles(bucket, uid)), keys: secretList((await readEnvData(env, bucket, uid, GLOOPY_ENV)).secrets).map((x) => ({ id: x.id, name: x.name, host: x.host, hosts: x.hosts })), browser: false, schedules: schedulesForTurn(await readSchedules(bucket, uid)), permissions: await readPermissions(bucket, uid), permissionList: PERMISSIONS, pages: await readPages(bucket, uid) });
   }
 
   // (Plugins and the owner's saved skills, and a shared onboarding guide: coder-plugins.mjs, 2026-11-23.)
@@ -2053,7 +2047,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // (`let`: a message's start reads the chat again as it goes, 2026-11-13; nothing else changes it.)
   let meta = await getJson(bucket, metaKey, null);
   if (!meta) return json({ error: "no such project" }, 404);
-  // GLOOPY'S MACHINE (2026-11-12): its own size, suspended when idle so it is back in under a second (coder-fly.mjs).
+  // GLOOPY'S MACHINE (2026-11-12): its own size, suspended when idle so it is back in under a second (2026-11-12).
   const box = () => deps.container(uid + "-" + id, isGloopy(meta) ? { gloopy: true } : undefined);
   const call = (path, init) => box().fetch(new Request("http://coder" + path, init));
   const postPlain = (path, body, more = {}) => call(path, { method: "POST", headers: { "content-type": "application/json", ...more }, body: JSON.stringify(body) });
@@ -2062,7 +2056,7 @@ export async function handleCoder(request, env, ctx, deps) {
   let lastTurn = null;
   const post = async (path, body, more = {}) => { if (path === "/turn") lastTurn = [path, body, more]; return postPlain(path, path === "/turn" && body && typeof body === "object" && !body.agent ? { ...body, ownerSkills: await ownerSkills(bucket, uid).catch(() => []), personalWorkflows: await readPersonalWorkflows(bucket, uid).catch(() => ({})), wfRuns: wfRunsFrom(await getJson(bucket, keyOf(uid, id, "events.json"), []).catch(() => [])), ...(await ownerPluginParts(bucket, uid, env).then(async (x) => ({ pluginHooks: x.hooks, pluginAgents: x.agents, pluginFiles: x.files, pluginSkillsOff: await ownerSkills(bucket, uid, { off: true }).catch(() => []) })).catch(() => ({}))) } : body, more); };
   // (How many commits its disk holds that GitHub does not: on the machine's record, so its disk is never reclaimed with them.)
-  const markUnpushed = (n) => Promise.resolve(typeof deps.markUnpushed === "function" ? deps.markUnpushed(uid + "-" + id, n) : markFlyUnpushed(env, uid + "-" + id, n)).catch(() => {});
+  const markUnpushed = (n) => Promise.resolve(typeof deps.markUnpushed === "function" ? deps.markUnpushed(uid + "-" + id, n) : null).catch(() => {});
   // A SUMMARY BY CODER'S OWN MODEL (owner items 3 and 9), on this Worker (deps.summarize in tests).
   // (`o.gloopy`: a Gloopy chat's summary, its copy as before 2026-11-14.)
   const summarizeFn = (m, f, o = {}) => (typeof deps.summarize === "function" ? deps.summarize(m, f) : summarize(env, m, f, { fetchFn, gloopy: !!(o && o.gloopy) }));
@@ -2220,7 +2214,7 @@ export async function handleCoder(request, env, ctx, deps) {
 
   // THE BROWSER PAGE (owner, 2026-11-30): this chat's own browser, watched and taken over, on its own machine.
   if (action === "browser" && !isGloopy(meta)) {
-    const awake = typeof deps.awake === "function" ? () => deps.awake(uid + "-" + id) : flyOn(env) ? () => flyAwake(env, uid + "-" + id) : null;
+    const awake = typeof deps.awake === "function" ? () => deps.awake(uid + "-" + id) : null;
     // (The machine finds the chat by its project id: every browser call names it, 2026-11-30 live fix.)
     const callP = (path, init) => call(path + (path.includes("?") ? "&" : "?") + "project=" + encodeURIComponent(id), init);
     const postP = (path, b, more) => post(path, { ...(b || {}), project: id }, more);
@@ -2229,7 +2223,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // GLOOPY'S CHAT: its own turns and their end (no GitHub, no environment), and Stop as a chat's; nothing of Coder's else.
   if (isGloopy(meta)) {
     // Whether Gloopy's computer is awake, from Coder's own record of it (never by asking it, which would wake it).
-    const awake = typeof deps.awake === "function" ? () => deps.awake(uid + "-" + id) : flyOn(env) ? () => flyAwake(env, uid + "-" + id) : null;
+    const awake = typeof deps.awake === "function" ? () => deps.awake(uid + "-" + id) : null;
     const g = { request, env, ctx, bucket, uid, user, id, meta, metaKey, url, call, post, summarizeFn, awake, fetchFn, queueWhileWorking, sendQueuedNext, scanFn: typeof deps.scanCard === "function" ? deps.scanCard : (img) => scanCard(env, img, { fetchFn }) };
     // A START, OR A CARD'S ANSWER, GOES ON WHEN THE PAGE GOES (live test, 2026-11-13: the test browser closed while the
     // message after a card's answer was being started, and the start was cut off half-way with it): Cloudflare lets it
@@ -2276,21 +2270,10 @@ export async function handleCoder(request, env, ctx, deps) {
       const wt = {}, mark = (k) => { wt[k] = Date.now() - gotAt; };
       const soon = (f) => { const q = Promise.resolve().then(f); q.catch(() => {}); return q; };
       // WHAT DOES NOT DEPEND ON THE CHAT'S TURN, ASKED AT ONCE (2026-11-16): the GitHub sign-in (maybe refreshed), the
-      // account's settings (also read for the mode just below), the chat's environment and its setup's saved copy (and Fly's
-      // word on it for a first message), and the repository's memory. They run while the chat is read again and claimed.
+      // account's settings (also read for the mode just below), the chat's environment and the repository's memory. They run while the chat is read again and claimed.
       const tokenP = soon(() => userToken(env, bucket, uid, { fetchFn }));
       const savedP = soon(() => getJson(bucket, settingsKey(uid), {}));
       const envP = soon(async () => { const envId = await envIdOf(bucket, uid, meta); const [list, setup] = await Promise.all([listEnvs(bucket, uid), readEnvData(env, bucket, uid, envId)]); return { envId, list, setup }; });
-      const turn0 = meta.turn === 0;
-      const copyP = soon(async () => {
-        const { envId, setup } = await envP;
-        const copyOn = typeof deps.snapshot === "function" && typeof deps.cacheUsable === "function" && !!String(setup.script || "").trim();
-        if (!copyOn) return { copyOn, setupKey: "", copyNow: null, st: null };
-        const [setupKey, copyNow] = await Promise.all([setupKeyOf({ script: setup.script, network: setup.network }), readEnvCache(bucket, uid, envId)]);
-        const ask = copyNow && deps.cacheUsable(copyNow, setupKey) && copyNow.ready !== true && turn0 && typeof deps.copyState === "function";
-        const st = ask ? await deps.copyState(copyNow).catch(() => null) : null;
-        return { copyOn, setupKey, copyNow, st };
-      });
       // A job started from GitHub neither sees nor changes the repository's memory (Claude Code: memory stays on the machine that wrote it).
       const memoryP = soon(async () => { if (body.fromGithub === true) return ""; const mo = await bucket.get(memoryKey(uid, meta.repo)); return mo ? utf8Cut(await mo.text(), MEMORY_MAX) : ""; });
       // (And its topic files, none for a job from GitHub either: audit M-f-17.)
@@ -2577,30 +2560,6 @@ export async function handleCoder(request, env, ctx, deps) {
       const envEntry = envList.find((e) => e.id === envId) || { id: envId, name: "Default" };
       const [egressPassNow, livePassNow, modelNow, emailNow] = await passP;
       const environment = { name: envEntry.name, isDefault: envId === DEFAULT_ENV };
-      // THE ENVIRONMENT'S SAVED COPY OF ITS SETUP (owner, 2026-11-07: "ok start"; like Claude Code's
-      // cache; on Fly.io only): a new chat's disk is made from it (its machine then skips the setup),
-      // and a setup run on a fresh disk is saved as the copy (below, once the machine says it waits).
-      // (Read, and Fly asked, since the message came: copyP above.)
-      const { copyOn, setupKey, copyNow, st: copySt } = await copyP;
-      mark("copy");
-      // ONLY A COPY FLY.IO HAS FINISHED (live test #25, 2026-11-07: a chat started a minute after the copy
-      // was asked for; Fly takes minutes to finish one, and refused it). A chat's first message asks Fly
-      // about one not yet known to be finished; while it is being finished, this chat runs the setup
-      // itself (said in the chat) and makes no second copy.
-      let useCopy = null, copyWait = "";
-      if (copyNow && deps.cacheUsable(copyNow, setupKey)) {
-        if (copyNow.ready === true) useCopy = copyNow;
-        else if (meta.turn === 0 && typeof deps.copyState === "function") {
-          const st = copySt;
-          if (st && st.status === "created") {
-            useCopy = { ...copyNow, ready: true, ...(st.retention > 0 ? { retention: st.retention } : {}) };
-            await writeEnvCache(bucket, uid, envId, useCopy).catch(() => {});
-          } else if (!(st && st.status === "gone") && Date.now() - Number(copyNow.at) < CACHE_PENDING_MS) {
-            const mins = Math.max(1, Math.round((Date.now() - Number(copyNow.at)) / 60000));
-            copyWait = "Setup: Fly.io is still finishing the environment's saved copy of the setup (asked for " + mins + " minute" + (mins === 1 ? "" : "s") + " ago), so this chat runs the setup script itself. New chats start from the copy once it is finished.";
-          }
-        }
-      }
       // A job started from GitHub (whose text strangers can write) gets the setup script but NOT the owner's variables.
       if (body.fromGithub === true) { setup.vars = {}; setup.secrets = []; }
       // NETWORK SECRETS go to the machine's proxy only (never into the AI's text).
@@ -2628,7 +2587,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // to review comment threads"): only one GitHub's news started the job for; kept for its end.
       const rt = body.autofix === true && body.fromGithub === true && body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null;
       const replyTo = rt && Number.isInteger(rt.pr) && rt.pr > 0 && Array.isArray(rt.ids) ? { pr: rt.pr, ids: rt.ids.filter((x) => Number.isInteger(x) && x > 0).slice(0, 10) } : null;
-      const next = { ...meta, envId, title: meta.title || chatTitle(text), turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, sessionClear: undefined, ...(mid ? { mid } : {}), waiting: null, parked: null, autofixTries: body.autofix === true ? (meta.autofixTries || 0) + 1 : 0, marks, jobFromGithub: body.fromGithub === true, jobReplyTo: replyTo && replyTo.ids.length ? replyTo : null, envMoved: undefined, timing: { got: gotAt }, copyWant: copyOn && !copyWait ? { envId, key: setupKey } : null, asked: takeUp || wake || compactJob || !String(said || "").trim() ? null : { turn: meta.turn + 1, at: gotAt, text: String(shell ? "! " + shell : said).slice(0, 4000) } };
+      const next = { ...meta, envId, title: meta.title || chatTitle(text), turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, sessionClear: undefined, ...(mid ? { mid } : {}), waiting: null, parked: null, autofixTries: body.autofix === true ? (meta.autofixTries || 0) + 1 : 0, marks, jobFromGithub: body.fromGithub === true, jobReplyTo: replyTo && replyTo.ids.length ? replyTo : null, envMoved: undefined, timing: { got: gotAt }, asked: takeUp || wake || compactJob || !String(said || "").trim() ? null : { turn: meta.turn + 1, at: gotAt, text: String(shell ? "! " + shell : said).slice(0, 4000) } };
       // (The chat's scheduled prompts and the owner's cloud scheduled tasks, for cron_list and remote_trigger: src/coder-schedules.mjs.)
       // (With the owner's time zone, from their device with this message or the last one: crons are in local time.)
       const ownTz = typeof body.tz === "string" && okZone(body.tz) ? body.tz : typeof meta.tz === "string" && okZone(meta.tz) ? meta.tz : "";
@@ -2689,7 +2648,7 @@ export async function handleCoder(request, env, ctx, deps) {
       next.timing.asked = Date.now();
       next.timing.w = wt;
       try {
-      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, meta.repo), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), environment, envMoved: meta.envMoved === true, cache: { make: copyOn && !copyWait, ...(copyWait ? { note: copyWait } : {}) }, ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) }, useCopy ? { [FROM_COPY]: useCopy.snapshot, [FROM_COPY_GB]: String(Number(useCopy.size) || 0) } : {});
+      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, meta.repo), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), environment, envMoved: meta.envMoved === true, ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) });
       // (A JOB THE CHAT NO LONGER FOLLOWS, still running on the machine (live test 2026-12-02: after a Stop raced a message's
       // start, every new message bounced "Coder is still working on the last message"): the chat had no job running when this
       // message came (else it would have been queued), so the machine's is one nobody will save. It is stopped as Stop stops
@@ -2733,28 +2692,11 @@ export async function handleCoder(request, env, ctx, deps) {
   }
 
   // A NEW CHAT'S MACHINE STARTED EARLY (owner, 2026-11-15: "start the machine when a repo is picked"): the page asks as soon
-  // as the owner picks the repository, so the machine is up (on the environment's saved copy, when one is finished) when the
-  // first message comes. Nothing runs on it; unused, it stops after the usual quiet time. Only before the chat's first
-  // message, and never a second machine (coder-fly.mjs: one maker at a time; the message's start waits for this one's).
+  // as the owner picks the repository, so the machine is up when the first message comes. Nothing runs on it; unused, it stops after the usual quiet time. Only before the chat's first
+  // message.
   if (action === "warm" && request.method === "POST") {
     if (meta.turn !== 0 || meta.status === "running") return json({ ok: true, warm: false });
-    const head = {};
-    try {
-      const envId = await envIdOf(bucket, uid, meta);
-      const setup = await readEnvData(env, bucket, uid, envId);
-      if (typeof deps.cacheUsable === "function" && String(setup.script || "").trim()) {
-        let c = await readEnvCache(bucket, uid, envId);
-        // A COPY NOT YET KNOWN TO BE FINISHED IS ASKED ABOUT HERE TOO (live, 2026-11-18: every new chat's machine was started
-        // here, before its first message, while the copy was still marked unfinished; the message then learned it was
-        // finished, too late for that chat's disk): Fly.io's answer is kept, as the first message keeps it.
-        if (c && c.ready !== true && deps.cacheUsable(c, await setupKeyOf(setup)) && typeof deps.copyState === "function") {
-          const st = await deps.copyState(c).catch(() => null);
-          if (st && st.status === "created") { c = { ...c, ready: true, ...(st.retention > 0 ? { retention: st.retention } : {}) }; await writeEnvCache(bucket, uid, envId, c).catch(() => {}); }
-        }
-        if (c && c.ready === true && deps.cacheUsable(c, await setupKeyOf(setup))) { head[FROM_COPY] = c.snapshot; head[FROM_COPY_GB] = String(Number(c.size) || 0); }
-      }
-    } catch { /* an empty disk, as without a copy */ }
-    const r = await post("/warm", { project: id }, head).catch(() => null);
+    const r = await post("/warm", { project: id }).catch(() => null);
     return json({ ok: !!(r && r.ok), warm: !!(r && r.ok) });
   }
   // THE CHAT'S PERMISSION MODE, picked in the page's mode menu (Claude Code's cloud sessions: picked "both when you create the
@@ -2890,7 +2832,7 @@ export async function handleCoder(request, env, ctx, deps) {
       return json({ ok: true, events: [...userBack, ev], next: since, running: false, project: back });
     }
     let s = null;
-    // A MACHINE STILL STARTING (live, 2026-11-16): a look at it waited ~5 s while Fly started it, so the page's
+    // A MACHINE STILL STARTING (live, 2026-11-16): a look at it waited ~5 s while it started, so the page's
     // "Setting up a cloud container" step was over before it was told. In a job's first minute, a machine that has not
     // answered within START_LOOK_MS is still starting: the look ends there (the grace path below says "container").
     const young = meta.status === "running" && since === 0 && Number(meta.turn) <= 1 && Date.now() - Number(meta.at || 0) < 60_000;
@@ -3150,15 +3092,6 @@ export async function handleCoder(request, env, ctx, deps) {
       }
       if (pushNote) fresh.push({ at: Date.now(), type: "github", text: pushNote });
       for (const line of extraNotes) fresh.push({ at: Date.now(), type: "github", text: line });
-      // THE ENVIRONMENT'S SETUP COPY, TAKEN NOW THE TURN IS OVER (2026-11-15; before, the job waited for it before it began):
-      // the setup ran on this chat's fresh disk and worked, and the machine wrote the copy's note and synced its disk at the
-      // turn's end. Fly.io saves the disk in the background; nothing waits for it.
-      const cw = meta.copyWant && typeof meta.copyWant === "object" ? meta.copyWant : null;
-      if (s.result.copy === true && cw && typeof deps.snapshot === "function") {
-        const saving = deps.snapshot(uid + "-" + id).then(async (snap) => { if (snap) await writeEnvCache(bucket, uid, cw.envId, { ...snap, key: cw.key, at: Date.now(), from: id }); }).catch(() => {});
-        if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(saving); else await saving;
-        // (No note in the chat about it: owner, 2026-11-16, Claude Code shows none.)
-      }
       // THE RULES "Yes, and don't ask again" ADDED (stored already from the live save as each was taken; again here as a backup):
       // one that cannot be stored is said in the chat, not shown as saved (audit M-g-12).
       if (Array.isArray(s.result.rulesAdded) && s.result.rulesAdded.length) {
@@ -3262,7 +3195,6 @@ export async function handleCoder(request, env, ctx, deps) {
       // THE TURN'S STEP TIMES (2026-11-15): the Worker's (got, asked, machine) and the machine's (got, clone, setup, began,
       // first model request and answer, answered, ended), and when it was saved; kept with the chat and logged.
       ended.timing = turnTiming(meta.timing, s.result.timing, Date.now());
-      ended.copyWant = null;
       // (Saved in the background: the save's own lines wait with the chat for the page's next look.)
       ended.endNote = bg ? { turn: meta.turn, events: fresh.slice(own0) } : null;
       console.log("coder: turn timing " + id + " #" + meta.turn + " " + JSON.stringify(ended.timing));
@@ -4148,7 +4080,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // machine's /browser/close), only while its machine is up: a sleeping one is never woken for it (its browser goes with
     // the machine, below).
     if (meta.status === "running" || startingOf(meta)) await post("/browser/close", { project: id }).catch(() => null);
-    // ITS MACHINE GOES TOO (Fly.io: the chat's own VM and its kept disk; worker.js).
+    // ITS MACHINE GOES TOO (worker.js).
     if (typeof deps.dropMachine === "function") await deps.dropMachine(uid + "-" + id).catch(() => {});
     return json({ ok: true });
   }
@@ -5114,7 +5046,7 @@ async function gloopyRouteLink(request, env, deps, bucket, url) {
   if (!o.route || o.routeVer !== t.ver) return refuseLink(403, { error: "Sending Gloopy's browser through your computer was turned off." });
   if (!(await getJson(bucket, keyOf(t.uid, GLOOPY_ID, "meta.json"), null))) return refuseLink(404, { error: "There is no Gloopy here." });
   const name = t.uid + "-" + GLOOPY_ID;
-  const awake = typeof deps.awake === "function" ? await deps.awake(name).catch(() => false) : flyOn(env) ? await flyAwake(env, name).catch(() => false) : false;
+  const awake = typeof deps.awake === "function" ? await deps.awake(name).catch(() => false) : false;
   if (!awake) return refuseLink(409, { asleep: true });
   if (typeof deps.routeLink !== "function") return json({ error: "Gloopy's computer can't take a link here." }, 501);
   const r = await deps.routeLink(name).catch(() => null);
@@ -5571,7 +5503,7 @@ async function gloopyScreen(g) {
   // about two pictures a second): the machine's pictures as they come, passed on as they are, for up to 25 seconds; a
   // machine from before answers with one look, given as before.
   const stream = url.searchParams.get("stream") === "1";
-  try { r = await call("/gloopy/screen?project=" + id + (since ? "&since=" + since : "") + (wait && !stream ? "&wait=" + wait : "") + (lane ? "&lane=" + lane : "") + (stream ? "&stream=1" : ""), { method: "GET", ...(stream ? { headers: { [STREAM_HEADER]: "1" } } : {}) }); } catch { r = null; }
+  try { r = await call("/gloopy/screen?project=" + id + (since ? "&since=" + since : "") + (wait && !stream ? "&wait=" + wait : "") + (lane ? "&lane=" + lane : "") + (stream ? "&stream=1" : ""), { method: "GET" }); } catch { r = null; }
   if (stream && r && r.ok && r.body && /^text\/event-stream/.test(r.headers.get("content-type") || "")) return new Response(r.body, { status: 200, headers: { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" } });
   const out = r && r.ok ? await r.json().catch(() => null) : null;
   return out ? json({ ok: true, ...out }) : json({ error: "Gloopy's computer could not be reached." }, 502);

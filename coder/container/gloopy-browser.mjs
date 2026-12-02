@@ -235,7 +235,7 @@ export function redactCards(text, values) {
 /**
  * Playwright, from where the machine installed it (NODE_PATH; the image's global folder), told where the image keeps
  * its Chromium (/opt/pw-browsers) before it is first loaded: Playwright reads that once, and Coder's service is not
- * started with it set (live test on the test copy, 2026-11-10: Gloopy's browser was "not on this computer" on Fly.io,
+ * started with it set (live test on the test copy, 2026-11-10: Gloopy's browser was "not on this computer",
  * though Chromium was there).
  */
 function loadPlaywright() {

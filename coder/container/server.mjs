@@ -54,7 +54,7 @@ import { cleanEnv, PROJECT_ID, PROJECT_ROOT, APT_NAME_RE, DEV_HOME, SETUP_SCRIPT
 import { bashEndBytes } from "./coder-checks.mjs";
 import { startProxy, okHost, firewall, blockedNote } from "./coder-proxy.mjs";
 import { makeRoom, roomArgs, roomGate, roomInternet, gateForApt, NSENTER, SETPRIV } from "./coder-room.mjs";
-import { sandboxBase, makeLower, makeUpper, layerDir, startSandbox, sandboxArgs, sandboxWhy, SBX_BASE, SBX_RANGE, TOOLS_REF } from "./coder-sandbox.mjs";
+import { sandboxBase, makeLower, makeUpper, layerDir, startSandbox, sandboxArgs, sandboxWhy, SBX_BASE, SBX_RANGE } from "./coder-sandbox.mjs";
 import { pauseAI, endOthers, resumeAI, aiProcesses, markOf, TASK_MARK } from "./coder-freeze.mjs";
 import { globMatch, globAny, expandBraces } from "./coder-globs.mjs";
 import { searchSettingsFrom } from "./coder-search.mjs";
@@ -179,10 +179,8 @@ export async function saveEarlier(file, project, box) {
  * 18 MB: PICS_KEEP_BYTES), so this leaves room for both: 48 MB (it was 8).
  */
 export const BODY_MAX = 48 * 1024 * 1024;
-// THE SETUP SCRIPT (like Claude Code's): about five minutes at most; the environment's saved copy of its result is used for
-// about seven days (takeCopy). On a chat's machine it runs once (the job's setup step).
+// THE SETUP SCRIPT (like Claude Code's): about five minutes at most. On a chat's machine it runs once (the job's setup step).
 export const SETUP_MAX_S = 300;
-export const SETUP_CACHE_MS = 7 * 24 * 3600 * 1000;
 let bgCount = 0;
 
 /**
@@ -1703,7 +1701,7 @@ export function memAvailable(cg = "", read = (f) => readFileSync(f, "utf8")) {
   try { const a = Number((/^MemAvailable:\s+(\d+) kB$/m.exec(read("/proc/meminfo")) || [])[1]); if (Number.isFinite(a) && a >= 0) avail = a * 1024; } catch { avail = null; }
   if (cg) {
     // cgroup v2 calls the cap and the use memory.max and memory.current; cgroup v1 memory.limit_in_bytes and
-    // memory.usage_in_bytes (toolMemoryCgroup writes either). Coder's Fly.io machines have v1 for memory (live, recording
+    // memory.usage_in_bytes (toolMemoryCgroup writes either). Some machines have v1 for memory (live, recording
     // 24: "8:memory:/coder-bash-…"), so reading only v2's names left the warning blind to the cap there (round 5's
     // inventory, 2026-11-12). The first pair that reads is the cgroup's own; "max" or v1's huge number is no cap.
     for (const [capFile, useFile] of [["memory.max", "memory.current"], ["memory.limit_in_bytes", "memory.usage_in_bytes"]]) {
@@ -2629,27 +2627,10 @@ export async function prepareRepo({ dir, repo, base, branch, token, headers = []
     else if (!(await lstat(join(dir, ".git")).then(() => true, () => false))) await writeNew(join(dir, ".git"), "gitdir: " + gitDir + "\n");
   }
   // (A new clone: what GitHub said of the two branches, whether the chat's branch came with the first fetch, and the
-  // branches cloned one commit deep, deepened in the background. `fetched`: the checkout came with the environment's saved
-  // copy and was fetched, not cloned.)
-  let firstLook = null, fetchedFirst = false, shallowNew = null, fetched = false;
-  // A CHECKOUT THAT CAME WITH THE ENVIRONMENT'S SAVED COPY (2026-11-18, the owner: "finish this"; Claude Code's start-up says
-  // "Fetching repository" when a session starts from its saved setup, "Cloning repository" when it has none): takeCopy made
-  // the other chat's checkout this chat's and marked it. It is brought up to date from GitHub and cleared of that chat's own
-  // work (repoFromCopy). If that cannot be done, it is cloned fresh, as before.
-  if (has && await lstat(join(gitDir, COPY_REPO_MARK)).then((x) => x.isFile(), () => false)) {
-    const c = await repoFromCopy({ dir, url, repo, base, branch, gitDir, o, token, headers, netWaits, checkout });
-    if (c.ok) { firstLook = c.look; fetchedFirst = c.both; fetched = true; }
-    // (GitHub away: the turn ends, as a clone's would, and the checkout waits, marked, for the next message.)
-    else if (c.away) return { ok: false, why: c.why };
-    else {
-      console.log("coder: the repository from the saved copy could not be used (" + c.why + "); it is cloned fresh");
-      await rm(gitDir, { recursive: true, force: true });
-      await rm(dir, { recursive: true, force: true });
-      has = false;
-    }
-  }
+  // branches cloned one commit deep, deepened in the background.)
+  let firstLook = null, fetchedFirst = false, shallowNew = null;
   // (The chat's copy was here before this turn: GitHub away for a moment, the turn goes on with it. Never another chat's.)
-  const hadCopy = has && !fetched;
+  const hadCopy = has;
   if (!has) {
     // A NEW CLONE goes in a folder this service makes itself (the audit, 2026-11-06).
     const pd = await makeProjectDir(dir, { root });
@@ -2753,44 +2734,7 @@ export async function prepareRepo({ dir, repo, base, branch, token, headers = []
   // THE REST OF THE HISTORY, AFTER (2026-11-16): the branches cloned one commit deep get their 50 commits in the background,
   // as the first clone had before; localChanges (See changes, the diff against the main branch) waits for it.
   if (done.ok && shallowNew) deepenLater(dir, () => gitNet(dir, ["fetch", "--depth", "50", "--no-tags", url, ...shallowNew.map((b) => "+refs/heads/" + b + ":refs/remotes/origin/" + b)], { ...o, ...GIT_FETCH_O, token, headers }, netWaits));
-  return done.ok && fetched ? { ...done, fetched: true } : done;
-}
-/**
- * THE OTHER CHAT'S CHECKOUT, MADE THIS CHAT'S (prepareRepo, for a checkout from the environment's saved copy): the main
- * branch, and this chat's when GitHub has it, fetched; the files put back to the main branch as GitHub has it; that chat's
- * branches, its remote ones, its stash and their history gone; and its files gone, all but the repository's own and what the
- * setup made (SETUP_MADE: node_modules, say). Answers { ok, look, both } (what GitHub said of the two branches, and whether
- * this chat's came with the fetch), or { ok: false, why }.
- */
-async function repoFromCopy({ dir, url, repo, base, branch, gitDir, o, token, headers, netWaits, checkout }) {
-  const no = (why, away = false) => ({ ok: false, why: String(why).replace(/\s+/g, " ").slice(0, 300), ...(away ? { away: true } : {}) });
-  const one = await gitNet(dir, ["ls-remote", "--heads", url, "refs/heads/" + base, ...(branch && branch !== base ? ["refs/heads/" + branch] : [])], { ...o, token, headers }, netWaits);
-  if (one.code !== 0) return no("could not reach " + repo + " on GitHub: " + one.output, gitBusy(one.output));
-  const look = String(one.stdout ?? one.output);
-  if (!headListed(look, base)) return no(repo + " has no branch named " + base);
-  const both = !!branch && branch !== base && headListed(look, branch);
-  const f = await gitNet(dir, ["fetch", "--depth", "50", "--no-tags", url, "+refs/heads/" + base + ":refs/remotes/origin/" + base, ...(both ? ["+refs/heads/" + branch + ":refs/remotes/origin/" + branch] : [])], { ...o, ...GIT_FETCH_O, token, headers }, netWaits);
-  if (f.code !== 0) return no("could not fetch " + repo + ": " + f.output, gitBusy(f.output));
-  const co = await checkout(["-q", "-f", "-B", base, "refs/remotes/origin/" + base]);
-  if (co.code !== 0) return no("could not open " + base + ": " + co.output);
-  const keep = new Set(["refs/heads/" + base, "refs/remotes/origin/" + base, ...(both ? ["refs/remotes/origin/" + branch] : [])]);
-  const refs = await gitIn(dir, ["for-each-ref", "--format=%(refname)"], o);
-  if (refs.code !== 0) return no("could not list its branches: " + refs.output);
-  for (const ref of String(refs.stdout).split("\n").map((x) => x.trim()).filter((x) => x && !keep.has(x))) {
-    const d = await gitIn(dir, ["update-ref", "--no-deref", "-d", ref], o);
-    if (d.code !== 0) return no("could not remove " + ref + ": " + d.output);
-    if (ref.startsWith("refs/heads/")) await gitIn(dir, ["config", "--remove-section", "branch." + ref.slice(11)], o);
-  }
-  await gitIn(dir, ["reflog", "expire", "--expire=now", "--all"], o);
-  await gitIn(dir, ["prune", "--expire=now"], o);
-  let made = null;
-  try { made = JSON.parse(await readFile(join(gitDir, SETUP_MADE), "utf8")); } catch { made = null; }
-  const kept = (made && Array.isArray(made.repo) ? made.repo : []).map(keepPattern).filter(Boolean).slice(0, SETUP_MADE_MAX);
-  const cl = await gitIn(dir, ["clean", "-ffdxq", ...kept.flatMap((x) => ["-e", x])], o);
-  if (cl.code !== 0) return no("could not clear the other chat's files: " + cl.output);
-  await rm(join(gitDir, FETCHED_MARK), { force: true });
-  await rm(join(gitDir, COPY_REPO_MARK), { force: true });
-  return { ok: true, look, both };
+  return done;
 }
 /**
  * A chat's git folder made to name only that chat (prepareRepo, every time): `core.worktree` is its own work folder, and no
@@ -2853,42 +2797,6 @@ async function finishPrepare({ dir, repo, gitDir, o, root, note, asIs = false })
 }
 /** The file in a chat's git folder naming the branch its copy was last brought up to date for (prepareRepo's `refresh`). */
 export const FETCHED_MARK = "coder-fetched";
-/** In a chat's git folder, root's: what the setup made (noteSetupMade), at most SETUP_MADE_MAX paths in the checkout. */
-export const SETUP_MADE = "coder-setup-made.json";
-export const SETUP_MADE_MAX = 500;
-/** In a chat's git folder: its checkout came with the environment's saved copy and is still to be made this chat's (takeCopy). */
-export const COPY_REPO_MARK = "coder-from-copy";
-/** A path in a checkout as a pattern that git's clean keeps exactly (anchored, its special letters escaped); "" if odd. */
-export function keepPattern(p) {
-  if (typeof p !== "string" || !p || p.length > 512 || /[\x00-\x1f\x7f]/.test(p) || p.startsWith("/")) return "";
-  const parts = p.replace(/\/$/, "").split("/");
-  if (parts.some((x) => x === "" || x === "." || x === "..") || parts[0] === ".git") return "";
-  return "/" + p.replace(/[\\*?[\]]/g, "\\$&").replace(/ +$/, (m) => "\\ ".repeat(m.length));
-}
-/** A plain name of something beside the checkouts (no folder in it, nothing hidden in it). */
-const plainName = (n) => typeof n === "string" && !!n && n.length <= 255 && n !== "." && n !== ".." && !/[\/\x00-\x1f\x7f]/.test(n);
-/**
- * WHAT THE SETUP MADE (2026-11-18, the owner: "finish this"), noted beside the repository's git folder once it ran on a fresh
- * disk: what in the checkout is not the repository's own (untracked or ignored files: node_modules, say), and the new names
- * beside the checkouts (`rootBefore`: what was there before it ran). A chat that starts from this disk's saved copy keeps
- * these and nothing else of this chat's (takeCopy, repoFromCopy). Root's own file, where the AI cannot change it.
- */
-export async function noteSetupMade(dir, rootBefore, { gitRoot = GIT_ROOT, remote = DEFAULT_REMOTE, root = PROJECT_ROOT } = {}) {
-  const gitDir = gitDirFor(dir, gitRoot);
-  const o = { gitDir, remote, root };
-  const k = await keepOut(dir, o);
-  if (!k.ok) return null;
-  const st = await nestedAway(dir, gitDir, () => gitIn(dir, ["status", "--porcelain=v1", "-z", "--ignored", "--untracked-files=normal", "--ignore-submodules=all", ...k.pathspec], o), () => ({ code: -1, output: "", stdout: "" }));
-  if (st.code !== 0) return null;
-  const listed = String(st.stdout ?? "").split("\0").filter((e) => e.startsWith("?? ") || e.startsWith("!! ")).map((e) => e.slice(3));
-  // (Repositories of their own the setup put inside the checkout are kept out of git's look, keepOut: kept as they are.)
-  const nested = (Array.isArray(k.nested) ? k.nested : []).filter((x) => typeof x === "string").map((x) => x.replace(/\/?$/, "/"));
-  const repo = [...new Set([...listed, ...nested])].filter((x) => keepPattern(x)).slice(0, SETUP_MADE_MAX);
-  const before = new Set(Array.isArray(rootBefore) ? rootBefore : []);
-  const top = (await readdir(root).catch(() => [])).filter((n) => !before.has(n) && plainName(n)).slice(0, 200);
-  await writeFile(join(gitDir, SETUP_MADE), JSON.stringify({ repo, root: top }));
-  return { repo, root: top };
-}
 /**
  * WHAT THE CHAT IS TOLD OF ONE OF ITS OTHER REPOSITORIES once prepareRepo answered `p`: its note when it opened with one,
  * nothing when it simply opened, and why when it could not be opened. (Round 6 of the live test, 2026-11-12: round 5's note
@@ -4942,15 +4850,11 @@ export function unpackWork(dir, buf, { uid = RUN_UID, gid = RUN_GID } = {}) {
   });
 }
 
-// ── ON FLY.IO (owner, 2026-11-07: "YES OPTION 2", "OK LETS START THEN") ───
-// Each chat's machine is a small VM there, stopped when quiet with its disk
-// kept, like Claude Code's. The chat's files live on that kept disk
-// (CODER_DATA, e.g. /data): its projects, git folders and memory. The marks
-// of the setup script sit beside what it installed (setupMarksDir): with the
-// admin sandbox, next to its kept layer on that disk, so a deploy with the same
-// tools does not run it again; without it, on the machine's own disk
-// (SETUP_ROOT), fresh after an update, where apt's packages were lost too.
-export const KEEPALIVE_MS = 15000;
+// ── A CHAT'S FILES ON A DISK OF ITS OWN (CODER_DATA, e.g. /data), when the
+// machine is given one: its projects, git folders and memory. The marks of the
+// setup script sit beside what it installed (setupMarksDir): with the admin
+// sandbox, next to its layer on that disk; without it, on the machine's own disk
+// (SETUP_ROOT).
 /**
  * THE LIVE VIEW AS A STREAM (live test, 2026-11-10): one request carries the page's pictures for up to SCREEN_STREAM_MS;
  * something is sent at least every SCREEN_BEAT_MS (its state, when no picture came); a helper's tab, which has no frames
@@ -4981,24 +4885,12 @@ export function dataDirs(data, { setupRoot = SETUP_ROOT, owner = 0, dev = DEV } 
 }
 
 /**
- * WAS THIS MACHINE'S OWN DISK KEPT since it last started? (2026-11-07: on
- * Fly.io it should be, while it sleeps; then the setup does not run again.) A
- * mark left on that disk at each start says so; it is shown on /health.
+ * WAS THIS MACHINE'S OWN DISK KEPT since it last started? A mark left on that
+ * disk at each start says so; it is shown on /health.
  */
 /**
- * THE MACHINE'S OWN DISK, ALL OF IT (live test, 2026-11-07). On Fly.io a machine's
- * own changes (what the AI installs) go on its own disk, mounted at
- * /.fly-upper-layer. A machine made before that disk could be 20 GB had the disk
- * made bigger by Fly.io but not the filesystem on it (7.8 GB of 20). At start the
- * filesystem is grown to fill its disk, while in use, as cloud machines do at
- * boot (ext4, resize2fs). It never holds up or stops the start: anything
- * unexpected, and nothing is done. Answers what it did.
- */
-export const UPPER_DISK = "/.fly-upper-layer";
-
-/**
- * THIS IMAGE'S OWN NAME for the admin sandbox's layer (one per Coder version), when Fly.io's image
- * name is not given (CODER_IMAGE_REF): a hash of Coder's own code here.
+ * THIS IMAGE'S OWN NAME for the admin sandbox's layer (one per Coder version), when no image
+ * name is given (CODER_IMAGE_REF): a hash of Coder's own code here.
  */
 export function imageId(dir = dirname(fileURLToPath(import.meta.url))) {
   try {
@@ -5006,22 +4898,6 @@ export function imageId(dir = dirname(fileURLToPath(import.meta.url))) {
     for (const f of readdirSync(dir).filter((n) => /\.(mjs|sh|json)$/.test(n)).sort()) h.update(f + "\0" + readFileSync(join(dir, f)));
     return "code-" + h.digest("hex").slice(0, 16);
   } catch { return "image"; }
-}
-export function growOwnDisk({ mount = UPPER_DISK, root = typeof process.getuid === "function" && process.getuid() === 0, run = spawnSync, read = readFileSync, statfs = statfsSync, grow = (dev) => { const c = spawn("resize2fs", [dev], { stdio: "ignore", detached: true }); c.on("error", () => {}); c.unref(); } } = {}) {
-  try {
-    if (!root) return "not root";
-    // Fly.io's says "/dev/vdb[/upper]" (a folder on the disk; live test, 2026-11-07): the disk is what is before "[".
-    const m = run("findmnt", ["-n", "-o", "SOURCE,FSTYPE", "--nofsroot", mount], { encoding: "utf8", timeout: 10000 });
-    const [src, type] = String((m && m.stdout) || "").trim().split(/\s+/);
-    const dev = String(src || "").replace(/\[[^\]]*\]$/, "");
-    if (!/^\/dev\/vd[a-z]$/.test(dev) || type !== "ext4") return "no disk to grow";
-    const disk = Number(String(read("/sys/class/block/" + dev.slice(5) + "/size", "utf8")).trim()) * 512;
-    const s = statfs(mount);
-    const fs = Number(s.blocks) * Number(s.bsize);
-    if (!(disk > 0 && fs > 0) || disk < fs * 1.1) return "full size";
-    grow(dev);
-    return "growing";
-  } catch { return "could not grow"; }
 }
 
 export function bootKept(dir = SETUP_ROOT, now = Date.now()) {
@@ -5032,30 +4908,6 @@ export function bootKept(dir = SETUP_ROOT, now = Date.now()) {
   return kept;
 }
 
-// ── THE ENVIRONMENT'S SAVED COPY OF ITS SETUP (owner, 2026-11-07: "ok start"; like
-// Claude Code's environment cache, whose docs say: "If it completes in under about
-// 5 minutes, the filesystem is snapshotted and reused" for the environment's next
-// sessions, and "Cloud sessions start from a fresh clone of your repository").
-// When the setup script runs on a fresh chat disk, in the admin sandbox (so all it
-// makes is on that disk), and works, this job waits before Coder starts: Coder's
-// Worker has Fly.io save a copy of the disk, then says go (/go). A new chat in the
-// same environment gets its disk made from that copy (src/coder-fly.mjs), and here
-// its first job skips the setup. The copy's own note says what it is a copy of.
-/** On the kept disk: the copy's note (written just before Fly.io saves the disk), and "a job has worked here". */
-export const COPY_NOTE = ".coder-copy.json";
-export const USED_NOTE = ".coder-used";
-/** How long a job waits for the Worker's go while its disk is saved; then it goes on by itself. */
-export const HOLD_MS = 2 * 60 * 1000;
-/**
- * A SETUP THAT TOOK LONGER IS NOT SAVED AS THE ENVIRONMENT'S COPY (the owner, 2026-11-18: "match pls"; Claude Code's cloud
- * environments docs: "When setup completes within roughly five minutes, Anthropic snapshots the filesystem", and "When setup
- * takes longer than that, the environment isn't cached"): new chats then run the setup themselves, as before.
- */
-export const COPY_SETUP_MAX_MS = 5 * 60 * 1000;
-/**
- * THE COPY'S NOTE, WRITTEN AT THE TURN'S END (2026-11-15; before, the job waited for the copy before it began): root's own
- * file on the kept disk, then all of it written out (sync, at most 20 seconds, never blocking this machine). True when written.
- */
 /** The model's sender, noting when its first request went and its first answer came (the turn's step times). */
 /** The start-up's step now (container, clone, setup, ready), and since when. */
 export function setPhase(t, phase) { if (t.phase !== phase) { t.phase = phase; t.phaseAt = Date.now(); } }
@@ -5065,21 +4917,14 @@ export function phaseOf(t) { return t && t.running && t.cold && t.phase && t.pha
  * THE START-UP, ONCE READY (2026-11-16): one `startup` step with how long each part took on this machine (ms): getting the
  * job ready (container), the clone, the setup script. The page shows it as "Initialized session ›".
  */
-/**
- * THE START-UP'S RECORD ("Initialized session ›"): each step and how long it took. With the environment's saved copy, Claude
- * Code's own steps for it (the owner, 2026-11-18: "match claude code pls"; its start-up log: "Restored saved setup" when a
- * session starts from it, "Saving setup for next time" when a session makes it), after the machine and before the clone.
- * `copy.why`: why a saved copy was not used (kept for us, never shown).
- */
-export function startupEvent(m, copy = {}) {
+/** THE START-UP'S RECORD ("Initialized session ›"): each step and how long it took. */
+export function startupEvent(m) {
   const at = Date.now(), got = Number(m.got) || at, ready = Number(m.ready) || at;
   const cs = Number(m.cloneStart) || 0, ce = Number(m.cloneEnd) || 0, ss = Number(m.setupStart) || 0, se = Number(m.setupEnd) || 0;
   const steps = [{ k: "container", ms: Math.max(0, (cs || ss || ready) - got) }];
-  if (copy.restored) steps.push({ k: "restored", ...(Number(copy.restored.at) > 0 ? { built: Number(copy.restored.at) } : {}) });
-  else if (copy.saving) steps.push({ k: "saving" });
-  if (cs && ce >= cs) steps.push({ k: m.fetched ? "fetch" : "clone", ms: ce - cs });
+  if (cs && ce >= cs) steps.push({ k: "clone", ms: ce - cs });
   if (ss && se >= ss) steps.push({ k: "setup", ms: se - ss });
-  return { at, type: "startup", got, ms: Math.max(0, ready - got), steps, ...(copy.why ? { copyWhy: String(copy.why).slice(0, 400) } : {}) };
+  return { at, type: "startup", got, ms: Math.max(0, ready - got), steps };
 }
 export function timedSend(timing, send) {
   if (typeof send !== "function") return send;
@@ -5090,107 +4935,12 @@ export function timedSend(timing, send) {
     return r;
   };
 }
-export async function copyAtEnd({ data, project, sha, image, tools = "", repo = "", now = Date.now(), syncMs = 20_000 }) {
-  if (typeof data !== "string" || !data.startsWith("/") || !sha) return false;
-  const repoOk = typeof repo === "string" && /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repo);
-  await writeFile(join(data, COPY_NOTE), JSON.stringify({ from: project, sha, image, ...(TOOLS_REF.test(String(tools || "")) ? { tools: String(tools) } : {}), ...(repoOk ? { repo } : {}), at: now }), { mode: 0o600 });
-  await new Promise((ok) => {
-    let p = null;
-    const done = () => { clearTimeout(timer); ok(); };
-    const timer = setTimeout(() => { try { p && p.kill(); } catch { /* gone */ } ok(); }, syncMs);
-    try { p = spawn("sync", ["-f", data], { stdio: "ignore" }); p.on("exit", done); p.on("error", done); } catch { done(); }
-  });
-  return true;
-}
 
 /** The setup's fingerprint: its script and the network setting (what Claude Code's cache follows). */
 export function setupSha(script, net) {
   return createHash("sha256").update(script + "\n" + JSON.stringify({ mode: net.mode, hosts: net.hosts, defaults: net.defaults })).digest("hex");
 }
 
-/**
- * A DISK MADE FROM THE ENVIRONMENT'S SAVED COPY (a new chat's first job, before
- * anything else). What was the other chat's own (its repositories, git folders,
- * memory) goes; its checkout of this same repository (`repo`) and what the setup made
- * stay, renamed for this chat, when the setup's own note says what it made (repoInCopy;
- * prepareRepo fetches it and clears that chat's work out). A copy of this same setup
- * (`sha`), made with these tools (`tools`, 2026-11-18: a deploy of Coder's own files
- * keeps it, as Claude Code's own updates keep its saved setup; a copy from before
- * the tools were named: this Coder version, `image`), under seven days old, answers
- * { at } (the setup need not run). Any other copy (made for an older script, say)
- * is cleared down to a fresh disk, the AI's home and the admin sandbox's layer too,
- * and answers { why }. THE CHAT'S OWN NOTE STAYS (live test #25, 2026-11-07: Fly.io
- * saves a disk when it gets to it, so a copy it saves after the job went on must
- * still say what it is), unless the disk was just made from a copy (`fromCopy`: a
- * machine of this chat made again). A disk just made from a copy with no note: what
- * it holds is not known, so it too is cleared down to a fresh disk ({ why }). No
- * note otherwise: null, nothing touched. Only folders on the kept disk are cleared.
- */
-export async function takeCopy({ data, project, sha, image, tools = "", repo = "", dirs = {}, now = Date.now(), fromCopy = false }) {
-  if (typeof data !== "string" || !data.startsWith("/")) return null;
-  const f = join(data, COPY_NOTE);
-  const onDisk = (d) => typeof d === "string" && d.startsWith(data + "/") && resolve(d) === d;
-  const clear = async (d, keep = null) => { if (!onDisk(d)) return; try { for (const n of await readdir(d)) if (!keep || !keep.has(n)) await rm(join(d, n), { recursive: true, force: true }); } catch { /* none */ } };
-  const setupGoes = async () => { await clear(dirs.home); await rm(join(data, ".coder-admin"), { recursive: true, force: true }); };
-  if (!existsSync(f)) {
-    if (!fromCopy) return null;
-    // THE CHAT'S OWN WORK IS NEVER CLEARED (audit T1, 2026-11-18): a disk just made from another chat's copy never holds
-    // this chat's project, so a disk that does is this chat's own, whatever word came with the request.
-    if (PROJECT_ID.test(String(project || "")) && [dirs.root, dirs.gitRoot].some((d) => onDisk(d) && existsSync(join(d, project)))) return null;
-    for (const d of [dirs.root, dirs.gitRoot, dirs.memRoot]) await clear(d);
-    await setupGoes();
-    await rm(join(data, USED_NOTE), { force: true });
-    return { why: "the copy did not say what it is a copy of" };
-  }
-  let note = null;
-  try { note = JSON.parse(await readFile(f, "utf8")); } catch { note = null; }
-  if (note && note.from === project && !fromCopy) return null;
-  const toolsNow = TOOLS_REF.test(String(tools || "")) ? String(tools) : "";
-  const byTools = !!(note && toolsNow && note.tools);
-  const why = !note ? "its note could not be read"
-    : !sha || note.sha !== sha ? "it was made for another setup script or network setting"
-    : byTools && note.tools !== toolsNow ? "it was made with other tools (a new tools image for Coder's machine since)"
-    : !byTools && note.image !== image ? "it was made by an older version of Coder"
-    : !(Number(note.at) > now - SETUP_CACHE_MS && Number(note.at) <= now + 60000) ? "it is over seven days old" : "";
-  const took = why ? null : await repoInCopy(note, { project, repo, dirs, onDisk });
-  for (const [d, keep] of [[dirs.root, took && took.root], [dirs.gitRoot, took && took.git], [dirs.memRoot, null]]) await clear(d, keep);
-  let repoTaken = false;
-  if (took) {
-    try { await moveRepo(took, { project, dirs, now }); repoTaken = true; }
-    catch { await clear(dirs.root, took.made); await clear(dirs.gitRoot); }
-  }
-  if (why) await setupGoes();
-  await rm(join(data, USED_NOTE), { force: true });
-  await rm(f, { force: true });
-  return why ? { why } : { at: Number(note.at), ...(repoTaken ? { repo: true } : {}) };
-}
-/**
- * THE COPY'S CHECKOUT, IF THIS CHAT CAN HAVE IT (takeCopy): made for this same repository, on the disk as real folders (never
- * links), with the setup's own note of what it made (SETUP_MADE; a copy from before it has none: cloned fresh, as before).
- * Answers what stays: the checkout, its git folder, and the setup's names beside the checkouts; else null.
- */
-async function repoInCopy(note, { project, repo, dirs, onDisk }) {
-  const from = note && typeof note.from === "string" && PROJECT_ID.test(note.from) ? note.from : "";
-  if (!from || !PROJECT_ID.test(String(project || "")) || typeof repo !== "string" || !repo || note.repo !== repo || !onDisk(dirs.root) || !onDisk(dirs.gitRoot)) return null;
-  const wt = join(dirs.root, from), gd = join(dirs.gitRoot, from);
-  const real = async (x) => { try { const st = await lstat(x); return st.isDirectory() && !st.isSymbolicLink(); } catch { return false; } };
-  if (!(await real(wt)) || !(await real(gd))) return null;
-  let made = null;
-  try { made = JSON.parse(await readFile(join(gd, SETUP_MADE), "utf8")); } catch { made = null; }
-  if (!made || typeof made !== "object") return null;
-  const names = (Array.isArray(made.root) ? made.root : []).filter(plainName).filter((n) => n !== from && n !== project);
-  return { from, wt, gd, made: new Set(names), root: new Set([from, ...names]), git: new Set([from]) };
-}
-/** The copy's checkout and git folder renamed for this chat, its pointer to the git folder made again, and marked (prepareRepo). */
-async function moveRepo(t, { project, dirs, now }) {
-  const wt = join(dirs.root, project), gd = join(dirs.gitRoot, project);
-  if (wt !== t.wt) await rename(t.wt, wt);
-  if (gd !== t.gd) await rename(t.gd, gd);
-  await rm(join(wt, ".git"), { recursive: true, force: true });
-  await writeNew(join(wt, ".git"), "gitdir: " + gd + "\n");
-  // (Its `core.worktree` still names the chat the copy was made by; prepareRepo sets it to this chat's folder, ownGitConfig.)
-  await writeFile(join(gd, COPY_REPO_MARK), String(now));
-}
 
 // ── THE CHAT SAVED AS IT GOES (like Claude Code, 2026-11-06; the owner: "Do this") ──
 // A job's new steps go to Coder's Worker every few seconds, and its conversation
@@ -5793,7 +5543,7 @@ export function wakeStarters(jobs, { cont = (pid) => { try { process.kill(pid, "
 /** Why the gate didn't start when the environment's CODER_TEST_NETWORK_GATE_FAIL switch is on (a test of its failing closed). */
 export const GATE_TEST_FAIL = "switched off for a test: the environment sets CODER_TEST_NETWORK_GATE_FAIL";
 
-export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, keepaliveMs = KEEPALIVE_MS, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", holdMs = HOLD_MS, copySetupMaxMs = COPY_SETUP_MAX_MS, parkMs = 0, copyNeedsBox = true, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "" } = {}) {
+export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "" } = {}) {
   // LOCAL MODE (2026-11-30, docs/local-mode-plan.md, phase 2): the desktop app runner (coder-local.mjs) works in ONE folder
   // on the person own computer (its real path): every chat of the runner works there, never in root/<chat>; root is its parent.
   const LOCAL_DIR = typeof localDir === "string" && localDir && isAbsolute(localDir) ? localDir : "";
@@ -5819,7 +5569,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   // with the chat's files and dev's home as dev's, and, read-only, the git folders, the background logs
   // and the gate's certificates. Null (commands as before) when this machine cannot have one.
   let lowerOk = null, saidWhy = "";
-  // Without one, why goes in the machine's log (once for each reason; Fly.io keeps the log).
+  // Without one, why goes in the machine's log (once for each reason).
   // (On a machine made for one, `sandbox` and a kept disk, its commands are refused until it starts: fix 7, t.boxDown.)
   const noBox = (w) => { if (w && w !== saidWhy) { saidWhy = w; console.log("coder: no admin sandbox (" + w + "); " + (sandbox && data ? "commands are refused until it starts" : "commands run as before")); } return null; };
   const openBox = async () => {
@@ -5933,7 +5683,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     if (env.CODER_IMAGE !== "full" || ownerControl || typeof body.ownerZone !== "string" || !body.ownerZone) return;
     await browserHub().setZone(body.ownerZone.slice(0, 64)).catch(() => {});
   };
-  async function startTurn(body, { copy = "" } = {}) {
+  async function startTurn(body) {
     const project = String(body.project || "");
     if (!PROJECT_ID.test(project)) return [400, { error: "bad project" }];
     // GLOOPY (owner, 2026-11-09: one personal assistant per person, on Coder's engine; container/gloopy-agent.mjs): a
@@ -5989,28 +5739,6 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // does not start (2026-11-06). Its background commands still running are paused meanwhile, not ended (tool 4).
     t.resume = await quietly();
     if (!t.resume) return fail(500, NOT_STOPPED);
-    // A DISK MADE FROM THE ENVIRONMENT'S SAVED COPY: the other chat's files go first (takeCopy).
-    const script0 = body.setup && typeof body.setup.script === "string" ? body.setup.script.trim().slice(0, SETUP_SCRIPT_MAX) : "";
-    let copied = null;
-    const copyInfo = String(copy || "");
-    try { copied = await takeCopy({ data, project, sha: script0 ? setupSha(script0, normNetwork(body.setup && body.setup.network)) : "", image, tools, repo: String(body.repo || ""), dirs: { root, gitRoot, memRoot, home }, fromCopy: copyInfo === "used" }); } catch { copied = null; }
-    // FRESH: no job has worked on this disk yet (only then is a copy of it saved): never marked so, and
-    // no project on it before this job's clone (a disk from before the mark has its chat's project), or only the
-    // checkout that came with the environment's saved copy (takeCopy: it is this chat's now).
-    const fresh = !!data && !existsSync(join(data, USED_NOTE)) && (!!(copied && copied.repo) || (await readdir(root).catch(() => [""])).length === 0);
-    // WHY THIS NEW CHAT DID NOT START FROM THE ENVIRONMENT'S SAVED COPY, in the chat (live test #25,
-    // 2026-11-07: it once fell back to an empty disk unseen): Fly.io would not make the disk from it
-    // (Coder's Worker says), the copy was not of this setup, or Fly is still finishing it.
-    // (2026-11-18, the owner: "match claude code pls": Claude Code's start-up says nothing of a saved setup it did not use, its
-    // own log shows only the steps it took. So the reason is kept with the start-up's record, for us, and not said in the chat.)
-    t.copyWhy = ""; t.restored = null;
-    if (script0) {
-      if (copyInfo.startsWith("missed: ")) t.copyWhy = "missed: " + copyInfo.slice(8, 220);
-      else if (copied && copied.why) t.copyWhy = "not usable: " + copied.why;
-      else if (fresh && body.cache && typeof body.cache.note === "string" && body.cache.note.trim()) t.copyWhy = "still finishing: " + body.cache.note.trim().slice(0, 300);
-      // (Its machine started before the copy was known to be finished: Coder's Worker says "late", 2026-11-18.)
-      else if (copyInfo === "late" && fresh && !(copied && copied.at)) t.copyWhy = "late: this chat's machine was already started without it";
-    }
     const dir = projectDir(project);
     // A COLD START (this machine's first job for the chat, or no project on its disk yet): its start-up steps are shown,
     // live (`phase`) and once ready as one "Initialized session" line (a `startup` step). A warm one shows none.
@@ -6023,14 +5751,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // THE USER'S REPOSITORY (GitHub): cloned when this machine does not have it, on Coder's branch.
       if (body.repo) {
         t.timing.cloneStart = Date.now();
-        // (Only a real clone: a machine that has the project already only fetches, and says no "Cloning repository". The
-        // checkout from the environment's saved copy is fetched: "Fetching repository", as Claude Code's start-up says it.)
+        // (Only a real clone: a machine that has the project already only fetches, and says no "Cloning repository".)
         if (!existsSync(join(dir, ".git"))) setPhase(t, "clone");
-        else if (copied && copied.repo) setPhase(t, "fetch");
         const prep = await prepareRepo({ dir, repo: String(body.repo), base: String(body.base || "main"), branch: String(body.branch || "coder/" + project), ...gitFrom(body, { via: gitVia, remote }), gitRoot, root, noPush: body.readOnly === true, refresh: body.fetch !== false });
         t.timing.cloneEnd = Date.now();
         if (!prep.ok) return fail(502, prep.why);
-        if (prep.fetched === true) t.timing.fetched = true;
         if (prep.note) t.events.push({ at: Date.now(), type: "note", text: prep.note });
       } else {
         // A CHAT WITHOUT A REPOSITORY (the audit, 2026-11-06): its folder is made
@@ -6146,7 +5871,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const seenDir = join(memRoot, project + ".seen");
     const bgDir = join(bgRoot, project);
     // A COMMAND'S LONG OUTPUT, SAVED (tool 4, like Claude Code's "a file saved to the session directory"): root's own
-    // folder beside the memory (on the kept disk on Fly.io), kept from message to message, the newest OUT_FILES_KEEP.
+    // folder beside the memory (on the chat's own disk, when it has one), kept from message to message, the newest OUT_FILES_KEEP.
     const outDir = join(memRoot, project + ".out");
     // (What of the conversation this job wrote to the chat's transcript so far: writeTranscript. Batch 8.)
     const transcriptState = { n: 0, last: null };
@@ -6440,7 +6165,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // ROOT IS DONE PREPARING: the background commands of before go on.
     if (t.resume) { t.resume(); t.resume = null; }
     const script = body.setup && typeof body.setup.script === "string" ? body.setup.script.trim().slice(0, SETUP_SCRIPT_MAX) : "";
-    let setupFailed = null, setupRan = false, setupCopied = null, setupMoved = false;
+    let setupFailed = null, setupRan = false, setupMoved = false;
     // WHERE THE SETUP SCRIPT STARTS (E7 of recheck 2, 2026-11-14): in the folder that holds the repository checkouts, as Claude
     // Code's, each of the chat's repositories by its name there (repoLinks); a script saved before then still starts inside
     // the chat's repository, as it did when it was written, until it is changed (the Worker's `scriptIn`: "repo").
@@ -6468,28 +6193,20 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // setup script runs the next time a container is built fresh, not on a resume"): at this chat's first job on this machine
     // (a new chat, or a fresh machine), never again here: not when the owner changes it or the network, not after seven days,
     // not after it failed (Claude Code: "After you fix the cause, start a new session so the script runs again"). New chats
-    // run it, or start from the environment's saved copy, which is made again when the script or the network changes and
-    // after about seven days (takeCopy, src/coder-fly.mjs). One that could not run when it was due (no admin sandbox) is
+    // run it. One that could not run when it was due (no admin sandbox) is
     // still due (".setup-due").
     const mark = join(marksRoot, project + ".setup-done"); // root-owned folder: never a link the AI made
     const dueFile = join(marksRoot, project + ".setup-due");
-    // What ran here: "<setupSha> <when> <ok|failed|copied> <the script's own sha>" (a mark from before: its first two).
+    // What ran here: "<setupSha> <when> <ok|failed> <the script's own sha>" (a mark from before: its first two).
     const [doneSha = "", , doneHow = "", doneScript = ""] = (await readFile(mark, "utf8").catch(() => "")).trim().split(" ");
     const scriptSha = createHash("sha256").update(script).digest("hex");
     const ranHere = !!script && (doneScript ? doneScript === scriptSha : doneSha === setupSha(script, net));
     const due = !!script && (!lastEnv || existsSync(dueFile));
     const setupMark = (how, at = Date.now()) => writeFile(mark, setupSha(script, net) + " " + at + " " + how + " " + scriptSha).then(() => rm(dueFile, { force: true })).catch(() => {});
     if (script) {
-      // FROM THE ENVIRONMENT'S SAVED COPY: the setup ran, and worked, in the chat the copy was made in.
-      if (due && copied && copied.at) {
-        await setupMark("copied", copied.at);
-        setupCopied = copied;
-        // (A start-up step, as Claude Code's own: "Restored saved setup", not a note in the chat. 2026-11-18.)
-        t.restored = { at: Number(copied.at) || 0 };
-      }
       // (Not without the admin sandbox, where it would run on a machine made for one: fix 7. The chat says why already, and
       // Coder is not asked to fix a script that never ran; it runs at the next message whose sandbox starts.)
-      else if (due && t.boxDown) {
+      if (due && t.boxDown) {
         t.events.push({ at: Date.now(), type: "note", text: "Setup: not run, because Coder's admin sandbox could not start on this chat's machine." });
         await writeFile(dueFile, String(Date.now())).catch(() => {});
       } else if (due) {
@@ -6505,8 +6222,6 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // THE WHOLE SCRIPT, UNCHANGED (like Claude Code, where it runs as root, and like the admin sandbox, where it runs as
         // admin): no apt lines taken out of it, which could break an if-block or drop package names.
         const userPart = script;
-        // (What is beside the checkouts before it runs: what is new after it, the setup made. noteSetupMade.)
-        const rootBefore = fresh && body.repo ? await readdir(root).catch(() => null) : null;
         // (And each repository's untracked files now: the chat's own, never marked as the setup's. L-second-02.)
         const setupDirs = [dir, ...extras.map((x) => x.dir)];
         const untrackedBefore = new Map();
@@ -6532,9 +6247,6 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // in the git folder's own ignore list (root's folder, not the repo). (Each of the chat's repositories': the script starts
         // above them all now, E7.)
         for (const d of setupDirs) await ignoreNew(d, gitRoot, remote, root, { before: untrackedBefore.get(d) });
-        // WHAT IT MADE, NOTED FOR THE ENVIRONMENT'S SAVED COPY (2026-11-18): a chat that starts from this disk's copy keeps it,
-        // and nothing of this chat's own (takeCopy, repoFromCopy).
-        if (rootBefore) await noteSetupMade(dir, rootBefore, { gitRoot, remote, root }).catch(() => null);
       }
       // A CHAT MOVED TO THIS ENVIRONMENT (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one";
       // Claude Code's switch_environment: "Its setup script does NOT run now or at a restart: it runs only if the machine is
@@ -6547,11 +6259,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // A SCRIPT THE OWNER SET OR CHANGED after this machine had this chat's setup: it does not run here (said once).
       else if (!ranHere && String(lastEnv.script || "") !== script) t.events.push({ at: Date.now(), type: "note", text: "Setup: the setup script changed after this chat's machine had its setup, so it did not run here: a change reaches a chat only on a fresh machine (new chats run it)." });
     }
-    // HOW THE SCRIPT STANDS ON THIS MACHINE, for the context below: ran here (worked or failed), from the saved copy, or not.
-    const setupHere = !script ? "" : setupCopied || (!setupRan && ranHere && doneHow === "copied") ? "copied" : setupRan || ranHere ? (setupRan ? (setupFailed ? "failed" : "ok") : doneHow === "failed" ? "failed" : "ok") : due && t.boxDown ? "pending" : setupMoved ? "moved" : "not";
-    // (The checkout came with the copy: its git folder holds the setup's own note of what it made, which only the copy's chat
-    // wrote; one cloned fresh has none. The same at every message, so the chat's instructions stay the same.)
-    const repoWithCopy = setupHere === "copied" && !!body.repo && existsSync(join(gitDirFor(dir, gitRoot), SETUP_MADE));
+    // HOW THE SCRIPT STANDS ON THIS MACHINE, for the context below: ran here (worked or failed), or not.
+    const setupHere = !script ? "" : setupRan || ranHere ? (setupRan ? (setupFailed ? "failed" : "ok") : doneHow === "failed" ? "failed" : "ok") : due && t.boxDown ? "pending" : setupMoved ? "moved" : "not";
     let envNote = "";
     // (A move to another environment is said as one: the owner approved it on Coder's card, and its setup did not run here.)
     if (body.envMoved === true && lastEnv && typeof lastEnv === "object") {
@@ -6629,7 +6338,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         piece("s:THIS CHAT'S ENVIRONMENT", envNameNote(body)),
         piece("s:UNDO", undoNote(lastJobOf(body))),
         ...workNote(),
-        piece("s:THE ENVIRONMENT'S SETUP SCRIPT", (script ? (setupHere === "moved" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine: this chat moved to this environment while its machine was running, and it runs only on a fresh machine, so what it installs is not here unless you install it):\n" : setupHere === "not" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine: the owner set or changed it after this chat's machine had its setup, and a change to the setup script reaches a chat only on a fresh machine (new chats run it), so what it installs is not here unless you install it):\n" : setupHere === "pending" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine yet: Coder's admin sandbox could not start here, and it runs before a later message whose sandbox starts):\n" : setupHere === "copied" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; this chat's machine started from the environment's saved copy of its result, made right after it ran in another chat, so it did not run again here. What it installed on the system and in your home is here; " + (repoWithCopy ? "what it made inside the project folder (node_modules, say) is here too: the repository came with the copy and was fetched from GitHub, with nothing of the other chat's own work left in it" : "what it made inside the project folder (node_modules, say) is not, as the repository is cloned fresh: run the project's own install yourself when the work needs it") + "):\n" : "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's, already run on this machine: " + (t.box ? "as your own user with admin for anything, like your commands" : "the whole script, unchanged, as your own user") + "; " + (setupHere === "failed" && !setupRan ? "it FAILED there, so what it failed to set up is not here, and it does not run again on this machine (new chats run it); its output is in the chat" : "its output is in the chat") + "):\n") + script.slice(0, 2000) + setupWhere() : "")),
+        piece("s:THE ENVIRONMENT'S SETUP SCRIPT", (script ? (setupHere === "moved" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine: this chat moved to this environment while its machine was running, and it runs only on a fresh machine, so what it installs is not here unless you install it):\n" : setupHere === "not" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine: the owner set or changed it after this chat's machine had its setup, and a change to the setup script reaches a chat only on a fresh machine (new chats run it), so what it installs is not here unless you install it):\n" : setupHere === "pending" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine yet: Coder's admin sandbox could not start here, and it runs before a later message whose sandbox starts):\n" : "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's, already run on this machine: " + (t.box ? "as your own user with admin for anything, like your commands" : "the whole script, unchanged, as your own user") + "; " + (setupHere === "failed" && !setupRan ? "it FAILED there, so what it failed to set up is not here, and it does not run again on this machine (new chats run it); its output is in the chat" : "its output is in the chat") + "):\n") + script.slice(0, 2000) + setupWhere() : "")),
         piece("s:ENVIRONMENT VARIABLES", varsNote(ownerVars)),
         piece("s:NETWORK", netNote),
         piece("e:THE SETUP SCRIPT FAILED", (setupFailed ? "\n\nTHE SETUP SCRIPT FAILED this time (" + (setupFailed.timedOut ? "it ran past the 5-minute limit" : "exit code " + setupFailed.code) + "). Its last output:\n" + setupFailed.output + "\nTell the owner in a few lines which command failed and its exit code, and that they can fix it in Environment → Setup script (new chats run the fixed script). If you have a fix you ran yourself and saw work, propose it with update_environment (setup_script) at the end of your work. Carry on with whatever does not depend on it, and never stand in for the missing part with made-up results unless the owner asks." : "")),
@@ -6821,24 +6530,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const connectors = via ? connectorTools(body.connectors) : [];
     // (With the chat's working folders, a server's roots: Claude Code's roots/list. Round 5. Gloopy's calls as before.)
     const mcpCall = connectors.length ? connectorCaller(via, fetch, gloopy ? {} : { roots: workRoots }) : null;
-    // THE COPY IS SAVED NOW (above: takeCopy): a setup that ran on this fresh disk and worked, with all it
-    // made on the disk (the admin sandbox), when the Worker asks for one.
-    // (2026-11-15: the job no longer waits for it. A new chat's first message took 97 s, and one that took the old wait got
-    // stuck. The job starts at once; the copy's note is written when the turn ENDS, the disk synced, and the Worker then has
-    // Fly.io save the disk, in the background: copyAtEnd.)
-    // (Not when a finished copy of this setup was offered too late for this disk: "late". That copy stays the environment's.)
-    // (Nor when the setup took longer than about five minutes, as Claude Code's: COPY_SETUP_MAX_MS.)
-    const setupTook = Number(t.timing.setupEnd) - Number(t.timing.setupStart);
-    const copyWanted = !!(data && body.cache && body.cache.make === true && fresh && setupRan && !setupFailed && (t.box || !copyNeedsBox) && copyInfo !== "late" && setupTook >= 0 && setupTook <= copySetupMaxMs);
-    if (copyWanted) t.copyWanted = { sha: setupSha(script, net), repo: String(body.repo || "") };
     t.timing.ready = Date.now();
     setPhase(t, "ready");
-    if (t.cold) t.events.push(startupEvent(t.timing, { restored: t.restored || null, saving: copyWanted, why: t.copyWhy || "" }));
-    t.restored = null;
+    if (t.cold) t.events.push(startupEvent(t.timing));
     const begin = () => {
       t.timing.began = Date.now();
-      // A job has worked on this disk: no copy is made of it from now on.
-      if (data) { try { writeFileSync(join(data, USED_NOTE), String(Date.now())); } catch { /* read-only */ } }
       const { notices, lost, stalls } = backgroundNews();
       const turnHooks = hooksForTurn(cfgDir, body.hooks, { github: body.github === true, several: extraRepos(body).length > 0, trust: !!(body.rules && body.rules.trust === true), plugins: body.pluginHooks });
       // (The job's first look at the hooks is these, so a settings file Coder edits mid-job is a change: its ConfigChange hooks run
@@ -6915,7 +6611,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         readTokens: rawVars.CODER_FILE_READ_MAX_OUTPUT_TOKENS,
         // THE CHAT'S TASK LIST, kept between messages (Claude Code keeps a session's in ~/.claude/tasks/; the owner, 2026-11-14:
         // "Do all the talk to you tools execpt for the notify one"): root's own file beside the chat's memory, on the kept disk
-        // on Fly.io (coder-tasks.mjs, taskStore).
+        // (coder-tasks.mjs, taskStore).
         tasks: taskStore(taskFileFor(memRoot, project, rawVars.CODER_TASK_LIST_ID)),
         // (Claude Code's TodoWrite list, with CLAUDE_CODE_ENABLE_TASKS=0: the chat's own, beside the task list. 2026-11-14.)
         todos: todoStore(join(memRoot, project + ".todos.json")),
@@ -7386,12 +7082,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             if (!gloopy) dirty = await treeDirty([dir, ...extras.map((x) => x.dir)], gitRoot, root).catch(() => true);
           } finally {
             t.timing.answered = t.timing.answered || Date.now();
-            // THE SETUP COPY, TAKEN NOW THE TURN IS OVER (2026-11-15): the machine is idle, so its disk is as the setup and the
-            // turn left it; takeCopy clears the project's folders when a new chat starts from it. At most 20 seconds.
-            const copy = t.copyWanted ? await copyAtEnd({ data, project, sha: t.copyWanted.sha, image, tools, repo: t.copyWanted.repo }).catch(() => false) : false;
-            t.copyWanted = null;
             t.timing.ended = Date.now();
-            t.result = { ...result, ...(dirty === false ? { dirty: false } : {}), background: bgRowsOf(project), hooksRunning: rewakeHooksOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, readQueued: t.queue.filter((q) => q.read).map((q) => q.qid), timing: { ...t.timing }, ...(copy ? { copy: true } : {}) };
+            t.result = { ...result, ...(dirty === false ? { dirty: false } : {}), background: bgRowsOf(project), hooksRunning: rewakeHooksOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, readQueued: t.queue.filter((q) => q.read).map((q) => q.qid), timing: { ...t.timing } };
             // WHAT A GLOOPY TURN LEFT WAITING FOR THE OWNER (a browser step's OK, a sign-in, or a card), for /gloopy/approve,
             // /gloopy/signin or /gloopy/card; and no request of Gloopy's goes on unchecked once its turn is over.
             { const r = t.result; if (gloopy && r && (r.approvalRequest || r.signinRequest || r.cardRequest || r.keyRequest)) pending.set(project, r.approvalRequest ? { kind: "approval", ...r.approvalRequest } : r.signinRequest ? { kind: "signin", ...r.signinRequest } : r.keyRequest ? { kind: "key", ...r.keyRequest } : { kind: "card", ...r.cardRequest }); }
@@ -7409,13 +7101,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     return [200, { ok: true }];
   }
   // WHEN THE WORKER LAST ASKED THIS MACHINE FOR SOMETHING (not counting /busy
-  // or /health): on Fly.io a machine quiet for 10 minutes is stopped (src/coder-fly.mjs).
+  // or /health): a machine quiet for 10 minutes may be stopped (worker.js).
   let lastAsked = Date.now();
-  // What became of the saved copy for a machine made by /warm, by chat, until its first turn.
-  const warmCopy = new Map();
-  // Chats that have had a turn on this machine: an early start's word that comes after it is ignored (audit T1,
-  // 2026-11-18: a late word made the chat's second message clear its own disk).
-  const turnSeen = new Set();
   // BACKGROUND COMMANDS PAST THEIR TIME LIMIT are stopped, and those that ended are noted, every few seconds (tool 4).
   // (And an idle chat with news is woken at once, Bash docs pass 8: wakeIdle; only on the real machine, liveFetch.)
   const jobTimer = setInterval(() => { try { checkJobs(); } catch { /* next time */ } try { if (liveFetch) wakeIdle(liveFetch); } catch { /* next time */ } }, JOB_CHECK_MS);
@@ -7434,7 +7121,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   }
   /**
    * SESSIONEND HOOKS (Claude Code: "Runs when a session terminates", matched on why: clear, resume, logout,
-   * prompt_input_exit, other): when this machine is stopped (Fly.io puts a quiet chat's machine to sleep), as `other`, for
+   * prompt_input_exit, other): when this machine is stopped (a quiet chat's machine is put to sleep), as `other`, for
    * each chat whose last message had them, all at once within Claude Code's budget ("a default timeout of 1.5 seconds", up
    * to the highest hook timeout given, at most 60; CODER_SESSIONEND_HOOKS_TIMEOUT_MS sets it). Their output is not used.
    * Answers how many ran.
@@ -7518,7 +7205,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const want = env && env.CODER_CONTROL_KEY;
     const deny = (code) => { try { socket.end("HTTP/1.1 " + code + "\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"); } catch { /* gone */ } };
     if (u.pathname !== "/gloopy/route") return deny("404 Not Found");
-    if (!want && env && (env.FLY_MACHINE_ID || env.CODER_DATA)) return deny("503 Service Unavailable");
+    if (!want && env && env.CODER_DATA) return deny("503 Service Unavailable");
     if (want && req.headers["x-coder-key"] !== want) return deny("403 Forbidden");
     if (env.CODER_IMAGE !== "full") return deny("404 Not Found");
     // The link is no use of this machine: it never resets the clock that puts it to sleep (found live, 2026-11-11: each
@@ -7528,21 +7215,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   };
   const handle = async function handle(req, res) {
     const url = new URL(req.url, "http://coder");
-    // A "STILL WORKING" SIGNAL (Fly.io, 2026-11-07): Fly's front door cuts a
-    // request that sends nothing for 60 seconds, and a job's start (the clone,
-    // the setup script) can be quiet for minutes. Asked for it, the answer
-    // starts at once, a space follows every 15 seconds, and the real status and
-    // answer come last, wrapped; Coder's Worker unwraps them (src/coder-fly.mjs).
-    const keep = req.headers["x-coder-keepalive"] === "1";
-    let beat = null;
-    if (keep) {
-      res.writeHead(200, { "content-type": "application/json", "x-coder-machine": "1", "x-coder-keepalive": "1" });
-      beat = setInterval(() => { try { if (!res.writableEnded && !res.destroyed) res.write(" "); } catch { /* gone */ } }, keepaliveMs);
-      res.on("close", () => clearInterval(beat));
-    }
-    // Every answer says it is the machine's own (Fly's front door answers for a machine that is asleep).
+    // Every answer says it is the machine's own.
     const send = (status, obj) => {
-      if (keep) { clearInterval(beat); res.end(JSON.stringify({ coderStatus: status, body: obj })); return; }
       res.writeHead(status, { "content-type": "application/json", "x-coder-machine": "1" });
       res.end(JSON.stringify(obj));
     };
@@ -7553,15 +7227,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         for await (const c of req) { s += c; if (s.length > BODY_MAX) return send(413, { error: "too large" }); }
         body = s ? JSON.parse(s) : {};
       }
-      // `kept`: whether this machine's own disk was kept since it last started (Fly.io, bootKept).
+      // `kept`: whether this machine's own disk was kept since it last started (bootKept).
       if (url.pathname === "/health") return send(200, { ok: true, ...(kept === null ? {} : { kept }) });
       // THE CONTROL PANEL IS LOCKED (the audit, 2026-11-05): only the Worker,
       // which sends the key it gave this machine, may start, claim, push or stop.
       // The AI's commands (as `dev`) cannot read root's environment, so cannot send it.
       const want = env && env.CODER_CONTROL_KEY;
-      // ON FLY.IO A MACHINE IS ON THE INTERNET (Fly's front door, 2026-11-07): without its
-      // key it answers nothing but /health; it never runs with its panel open.
-      if (!want && env && (env.FLY_MACHINE_ID || env.CODER_DATA)) return send(503, { error: "this machine has no control key" });
+      // A machine with a disk of its own never runs with its panel open: without its key it answers nothing but /health.
+      if (!want && env && env.CODER_DATA) return send(503, { error: "this machine has no control key" });
       if (want && req.headers["x-coder-key"] !== want) return send(403, { error: "not allowed" });
       // Asked before this machine is put to sleep (busyState), with how long the Worker has not asked it for anything.
       if (url.pathname === "/busy" && req.method === "GET") return send(200, { ...busyState(turns), idleMs: Math.max(0, Date.now() - lastAsked) });
@@ -7573,13 +7246,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         return send(200, { ok: true, route: routeWanted, ...routeNow() });
       }
       lastAsked = Date.now();
-      // x-coder-copy: what became of the environment's saved copy (Coder's Worker sets it, with this machine's key).
-      // (A machine started early, when the owner picked the repository (/warm, 2026-11-15): what became of the copy was told
-      // then, and is used by the chat's first turn.)
-      if (url.pathname === "/turn" && req.method === "POST") { const p0 = String(body.project || ""); const told = String(req.headers["x-coder-copy"] || "") || warmCopy.get(p0) || ""; warmCopy.delete(p0); turnSeen.add(p0); const [st, o] = await startTurn(body, { copy: told }); return send(st, o); }
+      if (url.pathname === "/turn" && req.method === "POST") { const [st, o] = await startTurn(body); return send(st, o); }
       // A NEW CHAT'S MACHINE STARTED EARLY (2026-11-15: started when the owner picks the repository, so it is up when the
-      // first message comes): nothing runs; what became of the environment's saved copy is kept for the first turn.
-      if (url.pathname === "/warm" && req.method === "POST") { const p0 = String(body.project || ""); if (!PROJECT_ID.test(p0)) return send(400, { error: "bad project" }); const c = String(req.headers["x-coder-copy"] || ""); if (c && !turnSeen.has(p0) && !SEEN_CHATS.has(p0)) warmCopy.set(p0, c.slice(0, 220)); return send(200, { ok: true, warm: true }); }
+      // first message comes): nothing runs.
+      if (url.pathname === "/warm" && req.method === "POST") { const p0 = String(body.project || ""); if (!PROJECT_ID.test(p0)) return send(400, { error: "bad project" }); return send(200, { ok: true, warm: true }); }
       const project = String(body.project || url.searchParams.get("project") || "");
       if (!PROJECT_ID.test(project)) return send(400, { error: "bad project" });
       const t = turns.get(project);
@@ -7846,7 +7516,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (["/gloopy/screen", "/gloopy/control", "/gloopy/input", "/gloopy/area", "/gloopy/teach", "/gloopy/run"].includes(url.pathname) && env.CODER_IMAGE !== "full") return send(200, { none: true });
       const working = !!(t && t.running);
       // Asked for a stream (the Worker then asks without the "still working" signal): the pictures as they come.
-      if (url.pathname === "/gloopy/screen" && req.method === "GET" && url.searchParams.get("stream") === "1" && !keep) return screenStream(res, url, project);
+      if (url.pathname === "/gloopy/screen" && req.method === "GET" && url.searchParams.get("stream") === "1") return screenStream(res, url, project);
       if (url.pathname === "/gloopy/screen" && req.method === "GET") {
         // Asked with wait (2026-11-10), it answers once the page changes (near-video), or after a few seconds.
         try { return send(200, { ...(await browserHub().screen({ since: url.searchParams.get("since") || "", wait: Number(url.searchParams.get("wait")) || 0, lane: Math.max(0, Math.min(4, Math.round(Number(url.searchParams.get("lane")) || 0))) })), control: !!ownerControl, working: !!(t && t.running), ...routeNow() }); }
@@ -8113,17 +7783,15 @@ if (import.meta.url === "file://" + process.argv[1]) {
   // nobody caught (in the key/network proxy) used to stop the whole machine.
   process.on("uncaughtException", (e) => { if (e && /^E(CONNRESET|PIPE|CONNREFUSED|TIMEDOUT|HOSTUNREACH|NETUNREACH)$|^ERR_STREAM/.test(String(e.code || ""))) console.error("coder: network error, kept running:", e.code); else { console.error(e); process.exit(1); } });
   // THE REAL SERVICE sends each job's steps to Coder's Worker as they come (a test's machine never does).
-  // On Fly.io, the chat's files live on its kept disk (CODER_DATA), the AI's home too; elsewhere its home is /home/dev.
+  // Given a disk of its own (CODER_DATA), the chat's files live there, the AI's home too; else its home is /home/dev.
   // Git goes through the Worker with each job's pass (your GitHub login never comes here).
-  // The machine's own disk grows to the size Fly.io gave it (growOwnDisk), never holding up the start.
-  console.log("coder: the machine's own disk: " + growOwnDisk());
   // Its commands run as admin in a sandbox of their own (coder-sandbox.mjs), where the machine allows one.
-  const app = createApp({ kept: bootKept(), gitVia: true, modelVia: true, room: true, sandbox: true, data: process.env.CODER_DATA || null, image: process.env.CODER_IMAGE_REF || imageId(), tools: process.env.CODER_TOOLS_REF || "", liveFetch: (url, init) => fetch(url, init), home: DEV_HOME, ...dataDirs(process.env.CODER_DATA), checker: true });
+  const app = createApp({ kept: bootKept(), gitVia: true, modelVia: true, room: true, sandbox: true, data: process.env.CODER_DATA || null, image: process.env.CODER_IMAGE_REF || imageId(), liveFetch: (url, init) => fetch(url, init), home: DEV_HOME, ...dataDirs(process.env.CODER_DATA), checker: true });
   // The link from the owner's computer (a WebSocket) comes as an upgrade.
   const srv = http.createServer(app);
   srv.on("upgrade", app.upgrade);
   srv.listen(8080, () => console.log("coder: listening on 8080"));
-  // WHEN THIS MACHINE IS STOPPED (Fly.io's stop signal): the chats' SessionEnd hooks first, within their budget, then the end.
+  // WHEN THIS MACHINE IS STOPPED (its stop signal): the chats' SessionEnd hooks first, within their budget, then the end.
   let ending = false;
   const stopNow = (sig) => {
     if (ending) return;

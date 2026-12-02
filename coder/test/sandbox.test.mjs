@@ -35,7 +35,7 @@ test("CD147 the admin sandbox, for real: sudo for anything inside (packages, sys
     assert.ok(base, "a base for the sandbox's system");
     assert.equal(S.makeLower({ base, dir }), true, "the base, shown read-only through the id map: " + S.sandboxWhy());
     assert.equal(statSync(join(dir, "lower", "usr")).uid, S.SBX_BASE, "root's files appear as the sandbox admin's");
-    const up = S.makeUpper({ data, image: "registry.fly.io/app:coder-aaaa" });
+    const up = S.makeUpper({ data, image: "coder-aaaa" });
     assert.ok(up && statSync(up.upper).uid === S.SBX_BASE, "its own layer, the sandbox admin's");
     assert.equal(R.makeRoom({ ns: NS, name: NAME }), true);
     const work = join(data, "work"), proj = join(work, "shop");
@@ -104,64 +104,11 @@ test("CD147 the admin sandbox, for real: sudo for anything inside (packages, sys
     assert.equal((await inBox(box, proj, "cat /tmp/coder-sbx-tmp-test")).out, "kept", "its /tmp too");
     // A NEW CODER VERSION STARTS IT FRESH.
     box.stop(); box = null;
-    const up2 = S.makeUpper({ data, image: "registry.fly.io/app:coder-bbbb" });
+    const up2 = S.makeUpper({ data, image: "coder-bbbb" });
     assert.equal(existsSync(up.upper), false, "the old version's layer is gone");
     box = await S.startSandbox({ ...up2, ns: NS, dir, binds: [{ src: work, mode: "rw", mine: true }] });
     assert.notEqual((await inBox(box, proj, "cat /etc/coder-sbx-test")).code, 0);
     assert.notEqual((await inBox(box, proj, "cat /tmp/coder-sbx-tmp-test")).code, 0, "and its /tmp starts empty");
-  } finally {
-    if (box) box.stop();
-    spawnSync("ip", ["netns", "del", NAME], { stdio: "ignore" });
-    for (const m of ["lower", "image"]) spawnSync("umount", ["-l", join(dir, m)], { stdio: "ignore" });
-  }
-});
-
-test("CD147b the admin sandbox's own layer lasts while the tools do (the owner, 2026-11-18: \"finish this\": an environment's saved copy holds it, and a deploy of Coder's own files must not start it fresh): a new Coder version on the same tools keeps what was installed, never the old version's own /app; a restart of the same version keeps everything; new tools start it fresh; tools that are not a tools image's name: one layer per version, as before", { skip: !ready && process.env.CODER_TESTS_NEED_ROOT !== "1" && "needs root, a user 1001, and ip, nsenter, setpriv, unshare, mountpoint, findmnt, newuidmap, sudo, python3, curl" }, async () => {
-  for (const f of ["/etc/subuid", "/etc/subgid"]) if (!/^root:1000000:262144$/m.test(readFileSync(f, "utf8"))) appendFileSync(f, "root:1000000:262144\n");
-  const dir = mkdtempSync("/run/coder-sbx-test-"), data = mkdtempSync("/var/tmp/coder-sbx-data-");
-  chmodSync(data, 0o755);
-  spawnSync("ip", ["netns", "del", NAME], { stdio: "ignore" });
-  const T1 = "registry.fly.io/app:coder-tools-111111111111", T2 = "registry.fly.io/app:coder-tools-222222222222";
-  const A = "registry.fly.io/app:coder-aaaaaaaaaaaa-111111111111", B = "registry.fly.io/app:coder-bbbbbbbbbbbb-111111111111", C = "registry.fly.io/app:coder-cccccccccccc-222222222222";
-  let box = null;
-  try {
-    assert.equal(S.makeLower({ base: S.sandboxBase(), dir }), true, S.sandboxWhy());
-    assert.equal(R.makeRoom({ ns: NS, name: NAME }), true);
-    const work = join(data, "work"), proj = join(work, "shop");
-    mkdirSync(proj, { recursive: true });
-    for (const p of [work, proj]) chownSync(p, 0, 0);
-    chownSync(proj, 1001, 1001);
-    const start = async (up) => { box = await S.startSandbox({ ...up, ns: NS, dir, binds: [{ src: work, mode: "rw", mine: true }] }); assert.ok(box && box.pid > 1, S.sandboxWhy()); };
-    const sh = (cmd) => inBox(box, proj, cmd);
-    const stop = () => { box.stop(); box = null; };
-    // VERSION A: something installed, and something in Coder's own folder (which no setup should touch).
-    const up = S.makeUpper({ data, image: A, tools: T1 });
-    await start(up);
-    assert.equal((await sh("sudo -n sh -c 'echo installed > /etc/coder-sbx-kept && mkdir -p /app && echo a > /app/coder-sbx-own' && echo ok")).out, "ok");
-    stop();
-    // A RESTART OF THE SAME VERSION: everything stays.
-    assert.equal(S.makeUpper({ data, image: A, tools: T1 }).upper, up.upper);
-    await start(up);
-    assert.equal((await sh("cat /etc/coder-sbx-kept /app/coder-sbx-own")).out, "installed\na");
-    stop();
-    // VERSION B, THE SAME TOOLS: the same layer; what was installed stays; the old version's /app does not.
-    const up2 = S.makeUpper({ data, image: B, tools: T1 });
-    assert.equal(up2.upper, up.upper, "the same layer");
-    await start(up2);
-    assert.equal((await sh("cat /etc/coder-sbx-kept")).out, "installed");
-    assert.notEqual((await sh("cat /app/coder-sbx-own")).code, 0, "the old version's own /app is gone");
-    stop();
-    // NEW TOOLS: a fresh layer, the old one gone.
-    const up3 = S.makeUpper({ data, image: C, tools: T2 });
-    assert.notEqual(up3.upper, up.upper);
-    assert.equal(existsSync(up.upper), false, "the old tools' layer is gone");
-    await start(up3);
-    assert.notEqual((await sh("cat /etc/coder-sbx-kept")).code, 0);
-    stop();
-    // NOT A TOOLS IMAGE'S NAME: one layer per version, as before.
-    const up4 = S.makeUpper({ data, image: A, tools: "core" }), up5 = S.makeUpper({ data, image: B, tools: "core" });
-    assert.notEqual(up4.upper, up5.upper);
-    assert.equal(existsSync(up4.upper), false);
   } finally {
     if (box) box.stop();
     spawnSync("ip", ["netns", "del", NAME], { stdio: "ignore" });
@@ -181,7 +128,7 @@ test("CD301 (the live test after deploy 75) a background command in the admin sa
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
   try {
     assert.equal(S.makeLower({ base: S.sandboxBase(), dir }), true, S.sandboxWhy());
-    const up = S.makeUpper({ data, image: "registry.fly.io/app:coder-cccc" });
+    const up = S.makeUpper({ data, image: "coder-cccc" });
     assert.equal(R.makeRoom({ ns: NS, name: NAME }), true);
     const work = join(data, "work"), proj = join(work, "shop");
     mkdirSync(proj, { recursive: true });
@@ -237,7 +184,7 @@ test("CD148 the service runs the AI's commands and the setup script in the job's
   // CLEAR OF EVERY OTHER USER'S RANGE IN THE IMAGE, AND dev's DOCKER RANGE FITS INSIDE (GitHub's image check: it did not).
   assert.ok(S.SBX_BASE >= 231072, "past dev's own range (165536-231071)");
   assert.ok(231072 <= S.SBX_RANGE, "dev's Docker range, inside the sandbox, is mapped");
-  // ITS SYSTEM'S BASE: the machine's root when plain; on Fly.io, the image's own disk; else none.
+  // ITS SYSTEM'S BASE: the machine's root when plain; else the image's own disk; else none.
   const at = (type, vda = true, set = "") => S.sandboxBase({ run: () => ({ status: 0, stdout: type + "\n" }), exists: (p) => (p === "/dev/vda" ? vda : p === set), env: set ? { CODER_SANDBOX_BASE: set } : {} });
   assert.equal(at("ext4"), "/");
   assert.equal(at("overlay"), "/dev/vda");
@@ -307,11 +254,10 @@ test("CD148 the service runs the AI's commands and the setup script in the job's
   assert.match(tool("apt-get"), /\[ -e \/etc\/coder-sandbox \] && exec \/usr\/bin\/sudo -n "\$real" "\$@"/);
   assert.match(tool("service"), /if \[ "\$\(id -u\)" != 0 \] && \[ -e \/etc\/coder-sandbox \]; then exec \/usr\/bin\/sudo -n \/usr\/sbin\/service "\$@"; fi/);
   assert.match(tool("sudo"), /\[ -e \/etc\/coder-sandbox \] && exec \/usr\/bin\/sudo "\$@"/);
-  // THE IMAGE: the sandbox's ids for root, its files; Fly.io names the version.
+  // THE IMAGE: the sandbox's ids for root, its files.
   const df = readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8");
   assert.match(df, /echo 'root:1000000:262144' >> \/etc\/subuid/);
   assert.match(df, /coder-sandbox\.mjs coder-sandbox-init\.sh coder-globs\.mjs coder-security\.mjs coder-compact\.mjs coder-shell\.mjs coder-bashcheck\.mjs coder-perms\.mjs coder-filerules\.mjs coder-hooks\.mjs coder-freeze\.mjs coder-checker\.mjs (?:\S+ )*\.\//);
-  assert.match(readFileSync(new URL("../src/coder-fly.mjs", import.meta.url), "utf8"), /env: \{ CODER_DATA: FLY_DATA, CODER_IMAGE_REF: s\.image,/);
 });
 
 test("LM54 a sandbox layer that cannot be made keeps its real reason, and a failed system view is tried again at the next message", async () => {

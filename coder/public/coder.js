@@ -169,7 +169,7 @@
     openFiles: {},  // which files are open in See changes
     comments: [],   // [{ file, line, quote, text }] from See changes
     commenting: null, // { file, line, quote } while writing one
-    webOK: false,   // Gloopy: its machine has a browser (the full image, on Fly.io)
+    webOK: false,   // Gloopy: its machine has a browser (the full image)
     attach: [],     // Gloopy: files attached to the next message, already sent to the Worker: [{ id, name, size }] (or { name, up: true } while sending)
     cards: [],      // Gloopy: the owner's saved cards, as the Worker lists them (brand, last 4 digits, expiry; never a number)
     logins: [],     // Gloopy: the owner's saved logins, as the Worker lists them (site and username; never a password)

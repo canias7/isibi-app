@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: Fly.io removed; Coder runs on Cloudflare only
+
+Coder's chats now always run on Cloudflare's containers. Everything for Fly.io is gone from the code, the deploy and the docs.
+
+- **The deploy button** no longer has the "machines" choice and no longer builds or sends anything to Fly.io. Every deploy (live, test, jessica) uses Cloudflare.
+- **New button: "delete fly"** (`.github/workflows/delete-fly.yml`). It destroys Coder's three Fly apps (gofarther-coder-machines, gofarther-coder-test-machines, gofarther-coder-jessica-machines) with their machines, disks and saved copies. It runs only when you type DELETE, and cannot be undone. It has not been run. Afterwards the FLY_API_TOKEN secret can be removed from GitHub, and from the Worker (`wrangler secret delete FLY_API_TOKEN`).
+- **The "check coder copies" button is gone** (it only read Fly.io).
+- **What only Fly.io had, and is now gone:** a chat's disk kept while its machine sleeps (a job cut off by a restart now loses its unsaved changes, and Coder is told so); the environment's saved copy of its setup (every new chat runs the setup script itself); spare machines ready in seconds; the bigger machine size (4 CPUs, 16 GB) and the growing work disk; the full image with all of Claude Code's tools; Gloopy's browser and the desktop app's link to it; the admin sandbox, which needs a chat disk of its own; each machine's own lock key (Cloudflare's machines cannot be reached from outside and keep the shared one).
+- Tests: the Fly-only test files were deleted, and the others updated. Not yet tried in the browser.
+
 ## 2026-12-03: workflow retries no longer wait on the staggered start
 
 A workflow helper that went silent and was restarted waited up to 5 seconds before each new try, because the staggered start was still waiting for that same silent helper to begin. Now a stalled or restarted try lets the others go at once. The existing stall test (six silent tries) covers it.

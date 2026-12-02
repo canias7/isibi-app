@@ -8,12 +8,12 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 /**
- * Each test copy's own Worker, address, storage and machines (Fly.io app): test.gofarther.dev (made for the Gloopy work)
+ * Each test copy's own Worker, address, storage and machines (its own Cloudflare containers): test.gofarther.dev (made for the Gloopy work)
  * and jessica.gofarther.dev (made for the connectors work).
  */
 export const COPIES = Object.freeze({
-  test: Object.freeze({ name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test", flyApp: "gofarther-coder-test-machines" }),
-  jessica: Object.freeze({ name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica", flyApp: "gofarther-coder-jessica-machines" }),
+  test: Object.freeze({ name: "gofarther-coder-test", host: "test.gofarther.dev", bucket: "gofarther-coder-test" }),
+  jessica: Object.freeze({ name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica" }),
 });
 /** The first copy, test.gofarther.dev. */
 export const TEST = COPIES.test;
@@ -63,17 +63,16 @@ export function testConfig(live, copy = TEST) {
   c.name = TEST.name;
   c.routes = [{ pattern: TEST.host, custom_domain: true }];
   delete c.route;
-  c.vars = { ...(c.vars || {}), APP_ORIGIN: url, CODER_PUBLIC_URL: url, CODER_FLY_APP: TEST.flyApp };
+  c.vars = { ...(c.vars || {}), APP_ORIGIN: url, CODER_PUBLIC_URL: url };
   c.r2_buckets = (Array.isArray(c.r2_buckets) ? c.r2_buckets : []).map((b) => (b && b.binding === "CODER_BUCKET" ? { ...b, bucket_name: TEST.bucket } : b));
   if (!c.r2_buckets.some((b) => b && b.binding === "CODER_BUCKET")) throw new Error("the live settings have no CODER_BUCKET");
-  // Nothing of the live Worker's own left: its name, addresses, storage or machines.
+  // Nothing of the live Worker's own left: its name, addresses or storage (its machines are the Worker's own).
   const liveBuckets = (Array.isArray(live.r2_buckets) ? live.r2_buckets : []).map((b) => b && b.bucket_name).filter(Boolean);
   const liveHosts = (Array.isArray(live.routes) ? live.routes : []).map((r) => r && r.pattern).filter(Boolean);
   const leftover = [
     c.name === live.name ? "name" : "",
     c.routes.some((r) => liveHosts.includes(r.pattern)) ? "address" : "",
     c.r2_buckets.some((b) => b && liveBuckets.includes(b.bucket_name)) ? "storage" : "",
-    live.vars && c.vars.CODER_FLY_APP === live.vars.CODER_FLY_APP ? "machines" : "",
   ].filter(Boolean);
   if (leftover.length) throw new Error("the test copy would share the live Worker's " + leftover.join(", "));
   return c;
@@ -88,5 +87,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const here = dirname(fileURLToPath(import.meta.url));
   const live = JSON.parse(stripJsonc(readFileSync(join(here, "wrangler.jsonc"), "utf8")));
   writeFileSync(join(here, "wrangler.test.json"), JSON.stringify(testConfig(live, copy), null, 2) + "\n");
-  console.log("wrangler.test.json: " + copy.name + " at https://" + copy.host + " (storage " + copy.bucket + ", machines " + copy.flyApp + ")");
+  console.log("wrangler.test.json: " + copy.name + " at https://" + copy.host + " (storage " + copy.bucket + ")");
 }

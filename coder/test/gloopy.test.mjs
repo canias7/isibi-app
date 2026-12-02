@@ -913,10 +913,7 @@ test("GL25 (2026-11-09) the Worker: the live view never wakes a sleeping compute
   const screen = (q = "") => go("projects/" + GLOOPY_ID + "/screen" + q);
   const act = (body) => go("projects/" + GLOOPY_ID + "/screen", { method: "POST", body: JSON.stringify(body) });
   const g0 = await (await go("gloopy")).json();
-  assert.equal(g0.browser, false, "no browser without Fly.io's machines (the full image)");
-  const flyEnv = { CODER_MACHINES: "fly", FLY_API_TOKEN: "t".repeat(20), CODER_FLY_APP: "gofarther-coder", CODER_FLY_IMAGE: "registry.fly.io/gofarther-coder:v1" };
-  Object.assign(env, flyEnv);
-  assert.equal((await (await go("gloopy")).json()).browser, true, "with them, Gloopy has its browser");
+  assert.equal(g0.browser, false, "no browser on Cloudflare's containers (2026-12-03: the full image went with Fly.io)");
   // Asleep: a look says so, and Gloopy's computer is not asked (so not woken).
   let r = await (await screen()).json();
   assert.deepEqual(r, { ok: true, asleep: true });
@@ -1062,21 +1059,8 @@ test("GL27 (2026-11-09) on the page: Gloopy's Browser button (only with a browse
   // while the view is open) the view takes the chat's place.
   assert.match(css, /\.cd:has\(\.cd-web-screen\.is-you\) > \.cd-log \{ display: none; \}/);
   assert.match(css, /@media \(max-width: 640px\) \{ \.cd:has\(\.cd-web\) > \.cd-log \{ display: none; \}/);
-  assert.match(routes, /const awake = typeof deps\.awake === "function" \? \(\) => deps\.awake\(uid \+ "-" \+ id\) : flyOn\(env\) \? \(\) => flyAwake\(env, uid \+ "-" \+ id\) : null;/, "on Fly.io, from Coder's record of the machine");
+  assert.match(routes, /const awake = typeof deps\.awake === "function" \? \(\) => deps\.awake\(uid \+ "-" \+ id\) : null;/, "from the Worker's own record of the machine, never by asking it");
   assert.deepEqual(pushesFor([{ type: "handoff", task: "Tick “I am not a robot”", site: "shop.example" }], { kind: "gloopy", title: "Gloopy", at: Date.now() }).map((p) => [p.kind, p.title, p.body]), [["actions", "Gloopy needs you in its browser", "Tick “I am not a robot” on shop.example"]]);
-});
-
-test("GL28 (2026-11-09) whether Gloopy's computer is awake comes from Coder's own record of it, so the live view never wakes it", async () => {
-  const { flyAwake, flyNames } = await import("../src/coder-fly.mjs");
-  const bucket = fakeBucket();
-  const env = { CODER_MACHINES: "fly", FLY_API_TOKEN: "t".repeat(20), CODER_FLY_APP: "gofarther-coder", CODER_FLY_IMAGE: "registry.fly.io/gofarther-coder:v1", CODER_BUCKET: bucket };
-  assert.equal(await flyAwake(env, "u1-gloopy-main"), false, "no machine yet");
-  const { key } = await flyNames("u1-gloopy-main");
-  bucket.m.set(key, JSON.stringify({ id: "m1", stopped: true }));
-  assert.equal(await flyAwake(env, "u1-gloopy-main"), false, "asleep");
-  bucket.m.set(key, JSON.stringify({ id: "m1", stopped: false }));
-  assert.equal(await flyAwake(env, "u1-gloopy-main"), true, "awake");
-  assert.equal(await flyAwake({ ...env, CODER_MACHINES: "" }, "u1-gloopy-main"), false, "not on Fly.io: no browser");
 });
 
 // ── GLOOPY'S SCHEDULES: WORK ON ITS OWN LATER (owner, 2026-11-09: "Ok go") ──
@@ -4067,7 +4051,7 @@ test("GL83 (2026-11-10) on the page, after the docs again: a card's warning; a c
 test("GL84 (2026-11-10) found by the live test on the test copy: Gloopy's browser is found where the image keeps Chromium even when Coder's service is not told where (it was \"not on this computer\" on Fly.io); a schedules card asks again when a job ends (it said \"ran\" until /schedules); a change that names only a new time keeps the rest of when it repeats (Gloopy's first try failed)", async () => {
   const { existsSync } = await import("node:fs");
   const { execFileSync } = await import("node:child_process");
-  // 1. Without PLAYWRIGHT_BROWSERS_PATH (as Coder's service is started on Fly.io), where the image keeps Chromium.
+  // 1. Without PLAYWRIGHT_BROWSERS_PATH (as Coder's service is started), where the image keeps Chromium.
   if (existsSync("/opt/pw-browsers")) {
     const env = { ...process.env }; delete env.PLAYWRIGHT_BROWSERS_PATH;
     const out = execFileSync(process.execPath, ["-e", 'import("./container/gloopy-browser.mjs").then((m) => process.stdout.write(String(m.hasBrowser())))'], { cwd: new URL("..", import.meta.url).pathname, env }).toString();
@@ -4723,7 +4707,7 @@ test("GL93 (2026-11-10) Gloopy's work folder over the size kept for a new comput
 test("GL94 (2026-11-10) on Coder's Worker: your own address, Forward, Reload and a file reach Gloopy's machine (only their own fields); a part you mark is read even while Gloopy works; teaching goes to the machine; a mark or a lesson goes with your message, cleaned, to Gloopy's turn", async () => {
   const { handleCoder, GLOOPY_ID } = await import("../src/coder-routes.mjs");
   const bucket = fakeBucket();
-  const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket, CODER_MACHINES: "fly", FLY_API_TOKEN: "t".repeat(20), CODER_FLY_APP: "gofarther-coder", CODER_FLY_IMAGE: "registry.fly.io/gofarther-coder:v1" };
+  const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket };
   const machine = [];
   let answer = {};
   const deps = { fetchFn: async () => new Response("{}", { status: 404 }), authUser: async () => ({ id: "u1", email: "me@x.y" }), awake: async () => true,
@@ -5432,16 +5416,15 @@ test("GL110 (2026-11-10) live test: the live view is a stream: one request carri
   assert.deepEqual([SCREEN_STREAM_MS, SCREEN_BEAT_MS, SCREEN_LANE_MS], [25000, 5000, 700]);
   // THE WORKER: asked for a stream, it asks the machine for one (no wait) and passes it on as it comes.
   const { handleCoder, GLOOPY_ID } = await import("../src/coder-routes.mjs");
-  const { STREAM_HEADER, viaFly } = await import("../src/coder-fly.mjs");
   const bucket = fakeBucket();
-  const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket, CODER_MACHINES: "fly", FLY_API_TOKEN: "t".repeat(20), CODER_FLY_APP: "gofarther-coder", CODER_FLY_IMAGE: "registry.fly.io/gofarther-coder:v1" };
+  const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket };
   const machine = [];
   let older = false;
   const enc = new TextEncoder();
   const deps = { fetchFn: async () => new Response("{}", { status: 404 }), authUser: async () => ({ id: "u1", email: "me@x.y" }), awake: async () => true,
     container: () => ({ fetch: async (req) => {
       const u = new URL(req.url);
-      machine.push({ path: u.pathname + u.search, stream: req.headers.get(STREAM_HEADER) });
+      machine.push({ path: u.pathname + u.search, stream: req.headers.get("x-coder-stream") });
       if (older || !u.searchParams.get("stream")) return Response.json({ url: "https://a.example/", hash: "a1", shot: "AAAA", control: false, working: false });
       return new Response(new ReadableStream({ start(c) { c.enqueue(enc.encode('data: {"hash":"a1","shot":"AAAA"}\n\n')); c.enqueue(enc.encode('data: {"hash":"a2","shot":"BBBB"}\n\n')); c.close(); } }), { headers: { "content-type": "text/event-stream", "x-coder-machine": "1" } });
     } }) };
@@ -5450,7 +5433,7 @@ test("GL110 (2026-11-10) live test: the live view is a stream: one request carri
   let r = await go("projects/" + GLOOPY_ID + "/screen?stream=1&since=ab12&wait=6000");
   assert.deepEqual([r.status, r.headers.get("content-type"), r.headers.get("cache-control")], [200, "text/event-stream", "no-cache, no-transform"]);
   assert.equal(await r.text(), 'data: {"hash":"a1","shot":"AAAA"}\n\ndata: {"hash":"a2","shot":"BBBB"}\n\n');
-  assert.deepEqual(machine.at(-1), { path: "/gloopy/screen?project=" + GLOOPY_ID + "&since=ab12&stream=1", stream: "1" });
+  assert.deepEqual(machine.at(-1), { path: "/gloopy/screen?project=" + GLOOPY_ID + "&since=ab12&stream=1", stream: null });
   // A look (no stream) is as before, with its wait.
   r = await go("projects/" + GLOOPY_ID + "/screen?since=ab12&wait=6000");
   assert.deepEqual(await r.json(), { ok: true, url: "https://a.example/", hash: "a1", shot: "AAAA", control: false, working: false });
@@ -5460,14 +5443,6 @@ test("GL110 (2026-11-10) live test: the live view is a stream: one request carri
   r = await go("projects/" + GLOOPY_ID + "/screen?stream=1");
   assert.equal(r.headers.get("content-type"), "application/json");
   assert.deepEqual(await r.json(), { ok: true, url: "https://a.example/", hash: "a1", shot: "AAAA", control: false, working: false });
-  // Asked of Fly: a stream without the "still working" wrap, so it is passed on as it comes; anything else with it.
-  const asked = [];
-  const fly = async (u, init) => { const h = new Headers(init.headers); asked.push({ u, keep: h.get("x-coder-keepalive"), stream: h.get(STREAM_HEADER) }); return new Response("data: {}\n\n", { headers: { "content-type": "text/event-stream", "x-coder-machine": "1" } }); };
-  const fr = await viaFly(env, "m1", new Request("http://coder/gloopy/screen?project=x&stream=1", { headers: { [STREAM_HEADER]: "1" } }), undefined, fly);
-  assert.equal(await fr.text(), "data: {}\n\n");
-  assert.deepEqual(asked.at(-1), { u: "https://gofarther-coder.fly.dev/gloopy/screen?project=x&stream=1", keep: null, stream: null });
-  await viaFly(env, "m1", new Request("http://coder/gloopy/screen?project=x"), undefined, fly);
-  assert.equal(asked.at(-1).keep, "1");
   // THE PAGE: the stream first, with the sign-in proof as every call; read as it comes; a look where it can't be had.
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(ui, /const r = await call\(webPath\(\) \+ '\?stream=1&since=' \+ encodeURIComponent\(w\.hash\) \+ \(w\.lane \? '&lane=' \+ w\.lane : ''\), \{ signal: ctrl\.signal, stream: true \}\);/, "through call(), the page's only fetch");
@@ -5524,9 +5499,6 @@ test("GL110 (2026-11-10) live test: the live view is a stream: one request carri
     for (let i = 0; i < 4; i++) { const one = await read(h ? "&since=" + h : ""); const p = one.events.filter((e) => e.shot).at(-1); if (!p) break; h = p.hash; }
     s = await read("&since=" + h);
     assert.deepEqual(s.events.map((e) => [!!e.shot, e.same, e.title, e.control]), [[false, true, "Still", true]]);
-    // Asked with the "still working" wrap (a Worker from before streams): one look, as before.
-    const wrapped = JSON.parse((await (await fetch(base + "/gloopy/screen?project=gloopy-main&stream=1", { headers: { "x-coder-keepalive": "1" } })).text()).trim());
-    assert.deepEqual([wrapped.coderStatus, wrapped.body.title, !!wrapped.body.shot], [200, "Still", true]);
     // Gloopy's step reaches the view at once, though the page did not change.
     await hub.act({ action: "open", url: S + "/still" });
     // (Still: two looks in a row with nothing new; a busy machine may still be painting it for a while.)
@@ -5708,7 +5680,6 @@ test("GL113 (2026-11-11) Gloopy's browser through the owner's own computer, on i
 test("GL114 (2026-11-11) Gloopy's browser through the owner's own computer, in the Worker: the switch answers the desktop app a ticket for its link (and the link's address); turning it off makes every ticket worthless; the link reaches Gloopy's computer only while it is awake (never waking it), with the ticket; each turn and take-over carries the switch; Fly's answer is handed back for Cloudflare to join", async () => {
   const { handleCoder, GLOOPY_ID } = await import("../src/coder-routes.mjs");
   const { makeRouteTicket, readRouteTicket, ROUTE_TICKET_MS } = await import("../src/coder-auth.mjs");
-  const { flyRouteLink } = await import("../src/coder-fly.mjs");
   assert.equal(ROUTE_TICKET_MS, 12 * 60 * 60 * 1000);
   const bucket = fakeBucket();
   const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket };
@@ -5783,27 +5754,9 @@ test("GL114 (2026-11-11) Gloopy's browser through the owner's own computer, in t
   await go("projects/" + GLOOPY_ID + "/options", { method: "POST", body: JSON.stringify({ set: { monitor: false } }) });
   [st, d] = await route({ ticket: true });
   assert.equal(st, 200);
-  // FLY: the link to the awake machine (with its key, never waking it), joined both ways.
-  const flyEnv = { ...env, CODER_MACHINES: "fly", FLY_API_TOKEN: "t".repeat(20), CODER_FLY_APP: "gofarther-coder", CODER_FLY_IMAGE: "registry.fly.io/gofarther-coder:v1" };
-  const { flyNames } = await import("../src/coder-fly.mjs").then((m) => ({ flyNames: m.flyNames })).catch(() => ({}));
-  const names = flyNames ? await flyNames("u1-" + GLOOPY_ID) : null;
-  if (names) {
-    assert.equal(await flyRouteLink(flyEnv, "u1-" + GLOOPY_ID), null, "no machine: no link");
-    await bucket.put(names.key, JSON.stringify({ id: "m123", stopped: true }));
-    assert.equal(await flyRouteLink(flyEnv, "u1-" + GLOOPY_ID), null, "asleep: no link, and not woken");
-    await bucket.put(names.key, JSON.stringify({ id: "m123", stopped: false }));
-    const asked = [];
-    const upgraded = { status: 101, webSocket: { the: "machine's socket" } };
-    const res = await flyRouteLink(flyEnv, "u1-" + GLOOPY_ID, { fetchFn: async (u, init) => { asked.push([u, init.headers]); return upgraded; } });
-    assert.equal(res, upgraded, "the machine's answer, as it is: Cloudflare joins its socket to the app's");
-    assert.equal(asked[0][0], "https://gofarther-coder.fly.dev/gloopy/route");
-    assert.deepEqual([asked[0][1].Upgrade, asked[0][1].Connection, asked[0][1]["Sec-WebSocket-Version"], asked[0][1]["fly-force-instance-id"], typeof asked[0][1]["x-coder-key"]], ["websocket", "Upgrade", "13", "m123", "string"]);
-    assert.equal(await flyRouteLink(flyEnv, "u1-" + GLOOPY_ID, { fetchFn: async () => ({ status: 403 }) }), null, "a machine that won't take it: no link");
-  }
   // The Worker answers the link's 101 as it is (a copy would lose its socket).
   const worker = await readFile(new URL("../worker.js", import.meta.url), "utf8");
-  assert.match(worker, /routeLink: m\.routeLink \}\);\n\s+\/\/ A WEBSOCKET'S ANSWER[^\n]*\n\s+if \(res && res\.status === 101\) return res;/);
-  assert.match(worker, /routeLink: \(name\) => flyRouteLink\(env, name\) \};/);
+  assert.match(worker, /dropMachine: m\.drop \}\);\n\s+\/\/ A WEBSOCKET'S ANSWER[^\n]*\n\s+if \(res && res\.status === 101\) return res;/);
 });
 
 test("GL115 (2026-11-11) Gloopy's browser through the owner's own computer, on the page: the switch is in Settings → Browser in the Go Farther app (elsewhere, what it does and how to turn it off); turning it on gives the app its link's ticket, off stops the link; a fresh ticket at load and every 50 minutes; sending a message or taking over nudges the link; how the link is doing, in words; the live view says when the browser goes through your computer", async () => {
@@ -6124,7 +6077,7 @@ test("GL119 (2026-11-11) hardware security keys, from Gloopy's step to the card 
   // THE WORKER: the card and its answers.
   const { handleCoder, GLOOPY_ID, keyCredentialOf } = await import("../src/coder-routes.mjs");
   const bucket = fakeBucket();
-  const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket, CODER_MACHINES: "fly", FLY_API_TOKEN: "t".repeat(20), CODER_FLY_APP: "gofarther-coder", CODER_FLY_IMAGE: "registry.fly.io/gofarther-coder:v1" };
+  const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket };
   const machine = [];
   let answer = {};
   const deps = { fetchFn: async () => new Response("{}", { status: 404 }), authUser: async () => ({ id: "u1", email: "me@x.y" }), awake: async () => true,
@@ -6299,7 +6252,7 @@ test("GL122 (2026-11-12) the whole computer in Gloopy's live view, as Grok Bot's
   // The Worker: a tab's number goes to the machine; a command goes to its terminal and is kept for Gloopy's next message.
   const { handleCoder, GLOOPY_ID, ranNote } = await import("../src/coder-routes.mjs");
   const bucket = fakeBucket();
-  const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket, CODER_MACHINES: "fly", FLY_API_TOKEN: "t".repeat(20), CODER_FLY_APP: "gofarther-coder", CODER_FLY_IMAGE: "registry.fly.io/gofarther-coder:v1" };
+  const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket };
   const machine = [];
   const deps = { fetchFn: async () => new Response("{}", { status: 404 }), authUser: async () => ({ id: "u1", email: "me@x.y" }), awake: async () => true,
     container: (name, o) => ({ fetch: async (req) => { const u = new URL(req.url); machine.push({ name, o, path: u.pathname, body: req.method === "POST" ? await req.json() : null }); return Response.json(u.pathname === "/gloopy/run" ? { code: 0, output: "hi\n", control: true } : { ok: true, control: true }); } }) };

@@ -1,7 +1,7 @@
 // THE ADMIN SANDBOX IN CODER'S OWN IMAGE (owner, 2026-11-07: "finish this": Claude
 // Code's commands run as full admin). Run as root inside the full image by
 // .github/workflows/check-coder-image.yml, with the image itself given as a disk
-// (CODER_SANDBOX_BASE), as on Fly.io (/dev/vda). Each command runs the way Coder's
+// (CODER_SANDBOX_BASE), as a machine whose root is layered would (/dev/vda). Each command runs the way Coder's
 // service runs the AI's commands: as dev, in the job's sandbox, in the sealed room
 // with the real gate (Trusted), and with real websites.
 import { spawn } from "node:child_process";
@@ -18,7 +18,7 @@ const want = (what, ok, detail) => { console.log((ok ? "  ok  " : "  NO  ") + wh
 const base = S.sandboxBase();
 want("the image as the sandbox's base: " + base, !!base && base.startsWith("/dev/"), base);
 want("its mapped, read-only view", S.makeLower({ base }), S.sandboxWhy());
-// The chat's kept disk, as on Fly.io: a plain disk folder (a layer cannot sit on the image's own layers).
+// The chat's kept disk: a plain disk folder (a layer cannot sit on the image's own layers).
 const data = "/data";
 for (const p of [data + "/work/shop", data + "/home"]) { mkdirSync(p, { recursive: true }); chownSync(p, 1001, 1001); }
 const up = S.makeUpper({ data, image: "check" });

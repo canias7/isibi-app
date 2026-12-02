@@ -7,7 +7,7 @@
  * answer when you come back, up to environment expiry, and the session continues from your answer" (Claude Code on the web),
  * and "after a few minutes without activity, a session's VM pauses with its files saved" (cloud environments).
  *
- * Coder's way, on its Fly.io machines that stop when quiet with their disk kept: a card that waits inside a turn (a permission
+ * Coder's way, on machines that stop when quiet with their disk kept: a card that waits inside a turn (a permission
  * card, the plan's, a question card, the key card, an environment card) is answered at once while the job is there. Once it
  * has waited PARK_MS, or at the job's time limit, the job PAUSES: it ends as "parked", saved with the call it waits on (the
  * record below), its branch saved as at any job's end, and its machine may stop. The card stays open in the chat. The owner's
