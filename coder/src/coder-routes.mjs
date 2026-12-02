@@ -2206,7 +2206,14 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     if (!action && request.method === "GET") return json({ ok: true, project: meta, events: await getJson(bucket, keyOf(uid, id, "events.json"), []), messages: await getJson(bucket, keyOf(uid, id, "messages.json"), []), queue: [] });
     // (What each local turn takes from the account, as a cloud turn does: the Tools page's choices and the permission rules.)
-    if (action === "local-setup" && request.method === "GET") return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), rules: await rulesOf(bucket, uid, meta.repo), mode: meta.mode || "default" });
+    // (And a slash command that starts a turn, /init, /review, /security-review, /doctor or /team-onboarding, made into its
+    // turn here as a cloud chat's is (slashTurn), so its words stay one copy: `?slash=<the command as typed>`. 2026-12-03.
+    // /loop is a scheduled task's, cloud-only for now.)
+    if (action === "local-setup" && request.method === "GET") {
+      const typed = String(url.searchParams.get("slash") || "").slice(0, 4000);
+      const turn = typed && !/^\/(loop|proactive)\b/i.test(typed.trim()) ? slashTurn(typed) : null;
+      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), rules: await rulesOf(bucket, uid, meta.repo), mode: meta.mode || "default", ...(turn ? { turn: { label: turn.label, text: turn.text } } : {}) });
+    }
     if (LOCAL_REFUSED.has(action)) return json({ error: livesOn(meta), local: true }, 409);
   }
 

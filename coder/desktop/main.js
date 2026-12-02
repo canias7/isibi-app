@@ -97,6 +97,8 @@ ipcMain.handle("local:choose", allowed(async () => {
 }));
 ipcMain.handle("local:trust", allowed((p) => fold().trust(String(p || ""))));
 ipcMain.handle("local:forget", allowed((p) => fold().forget(String(p || ""))));
+// (Before the trust dialog, 2026-12-03: why the folder can't be used, and what its .claude settings would grant.)
+ipcMain.handle("local:inspect", allowed((p) => { const f = String(p || ""); const g = fold().grants(f); return g ? { problem: fold().problem(f), grants: g } : null; }));
 // LOCAL MODE, PHASE 2 (2026-11-30; local.js): a Local chat's runner, Coder's agent in the trusted folder, reached only over
 // its child process's IPC channel (no port). The desktop credential stays in this process; the page gets only "ok".
 let localRun = null;

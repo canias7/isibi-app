@@ -25,6 +25,7 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     choose: () => ipcRenderer.invoke("local:choose"),
     trust: (p) => ipcRenderer.invoke("local:trust", String(p || "")),
     forget: (p) => ipcRenderer.invoke("local:forget", String(p || "")),
+    inspect: (p) => ipcRenderer.invoke("local:inspect", String(p || "")),
     // PHASE 2 (2026-11-30): sign the app in for Local (the credential stays in the app), start a chat's runner in a trusted
     // folder, talk to it (a turn, its steps, answers, the mode), and stop it (its whole process tree).
     signin: (o) => ipcRenderer.invoke("local:signin", { token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),

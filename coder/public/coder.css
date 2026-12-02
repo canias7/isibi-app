@@ -2099,6 +2099,14 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-btn:disabled { opacity: .5; cursor: not-allowed; }
 #gfApp .cd-trust-path { display: block; font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f4f2ee; border-radius: 8px; padding: 8px 10px; margin: 8px 0 4px; word-break: break-all; color: #0d1b2a; }
 #gfApp .cd-sure-row .cd-trust-yes { background: #0d1b2a; border-color: #0d1b2a; color: #fff; }
+#gfApp .cd-sure-row .cd-trust-yes:disabled { opacity: .45; cursor: not-allowed; }
+/* WHAT THE FOLDER WOULD GRANT, in the trust dialog (2026-12-03). */
+#gfApp .cd-trust-grants { max-height: 220px; overflow: auto; margin: 6px 0 2px; }
+#gfApp .cd-trust-note { font: 13px Inter, system-ui, sans-serif; color: #6b665e; margin: 8px 0 4px; }
+#gfApp .cd-trust-g { margin: 6px 0; font: 13px Inter, system-ui, sans-serif; }
+#gfApp .cd-trust-g ul { margin: 4px 0 0; padding-left: 18px; }
+#gfApp .cd-trust-g code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+#gfApp .cd-trust-problem { margin: 8px 0 4px; }
 #gfApp .cd-where-lock { display: inline-flex; align-items: center; gap: 4px; font: 12px Inter, system-ui, sans-serif; color: #6b665e; white-space: nowrap; }
 @media (prefers-color-scheme: dark) {
   #gfApp .cd-where { background: #2f2e2b; }
@@ -2111,6 +2119,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
   #gfApp .cd-trust .cd-sure-title { color: #eeece6; }
   #gfApp .cd-sure-row .cd-trust-yes { background: #eeece6; border-color: #eeece6; color: #1f1e1d; }
   #gfApp .cd-trust-path { background: #2f2e2b; color: #eeece6; }
+  #gfApp .cd-trust-note, #gfApp .cd-trust-g { color: #a8a49c; }
   #gfApp .cd-where-lock, #gfApp .cd-local-conn, #gfApp .cd-where-hint { color: #a8a49c; }
 }
 /* HELPERS AND WORKFLOWS IN THE CHAT, ONE LINE EACH (2026-11-30, docs/screens/helper-opt-A.png). */

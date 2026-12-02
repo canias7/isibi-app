@@ -264,6 +264,15 @@
       const r = await localCall('POST', '/' + lm[2], b).catch(() => null);
       return r ? { status: r.status, data: r.body || {} } : { status: 503, data: { error: 'The desktop app did not answer.' } };
     }
+    // A LOCAL CHAT ASKS CODER'S SERVER ONLY FOR WHAT IT HAS (2026-12-03): its record, local-save, local-setup, share, archive,
+    // rename and delete (src/coder-local.mjs LOCAL_ALLOWED). Changes, branches, environment, background, browser and the rest
+    // are a Coder machine's, which a local chat has not: they are not sent at all (each was answered 409 before).
+    {
+      const lp = /^\/projects\/([^/?]+)\/([^/?]+)/.exec(String(path || ''));
+      const lx = lp && !/^(local-save|local-setup|share|archive|title|rename)$/.test(lp[2]) ? decodeURIComponent(lp[1]) : '';
+      const lq = lx ? (S.project && S.project.id === lx ? S.project : (S.projects || []).find((x) => x.id === lx)) : null;
+      if (lq && lq.where === 'local') return { status: 409, data: { error: localHere(lq) ? 'Not available in a local chat yet.' : livesOnText(lq), local: true } };
+    }
     // Going back to sign-in reloads the page, so what is in the chat box (or a
     // message that was just being sent) is kept for after sign-in, where the box
     // picks it up again (the audit, 2026-11-06, after review).
@@ -960,7 +969,8 @@
   }
   function drawBubble(root) {
     const want = !GLOOPY && S.phase === 'chat' && S.project;
-    if (!want) { if (BB && BB.isConnected) BB.remove(); return; }
+    // (Not on a local chat: Coder's browser is a cloud machine's. 2026-12-03.)
+    if (!want || S.project.where === 'local') { if (BB && BB.isConnected) BB.remove(); return; }
     if (!BB) {
       BB = document.createElement('button');
       BB.type = 'button'; BB.className = 'cd-bb'; BB.setAttribute('aria-label', 'Coder’s browser');
@@ -1191,7 +1201,7 @@
   }
 
   // THE CHAT LIST (each chat its own session): what the sidebar shows.
-  const entryOf = (m) => ({ id: m.id, repo: m.repo, title: m.title || '', status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), empty: emptyOf(m) });
+  const entryOf = (m) => ({ id: m.id, repo: m.repo, title: m.title || '', status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), ...(m.where === 'local' ? { where: 'local', computer: m.computer || '', computerId: m.computerId || '', name: m.name || '' } : {}), empty: emptyOf(m) });
   // AN EMPTY CHAT (owner, 2026-11-29, the reference app's way): no message sent yet, so it stays out of Recents. A list entry says so
   // (`empty`); a whole chat is empty while its turn is 0, it has no title and no job runs.
   const emptyOf = (m) => (m && 'turn' in m ? !(Number(m.turn) > 0) && !String(m.title || '').trim() && m.status !== 'running' : !!(m && m.empty === true));
@@ -2734,7 +2744,9 @@
   }
   async function removeChat(id) {
     const x = S.projects.find((p) => p.id === id);
-    if (!x || !(await askSure('Remove “' + (x.title || 'New chat') + '”?', 'Its branch and pull request stay on GitHub.', 'Remove'))) return;
+    // (A LOCAL CHAT, 2026-12-03: it has no branch or pull request; its folder is the person's own and stays as it is.)
+    const isLocal = x && x.where === 'local';
+    if (!x || !(await askSure('Remove “' + (x.title || 'New chat') + '”?', isLocal ? 'The chat is removed. Your files in its folder' + (x.computer ? ' on ' + x.computer : '') + ' stay as they are.' : 'Its branch and pull request stay on GitHub.', 'Remove'))) return;
     // NOTHING OF THE CHAT CHANGES UNTIL THE SERVER SAYS IT IS GONE (live test, 2026-11-21: after a DELETE that failed, the chat
     // looked stopped): no stop, no poll ended, no card closed here. A failed delete leaves it exactly as it was.
     // REMOVING… (the frontend audit of 2026-11-24: the chat stayed in Recents, looking untouched, until the server answered):
@@ -2760,6 +2772,8 @@
       tellRemoveFailed(why);
       return;
     }
+    // (Its runner on this computer, and every command it started, end with it: 2026-12-03, it kept running.)
+    if (isLocal && DESKTOP_LOCAL) { if (S.project && S.project.id === id) clearTimeout(S.localTimer); await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null); }
     S.projects = S.projects.filter((p) => p.id !== id);
     if (S.project && S.project.id === id) { stopPoll(); S.project = null; S.draft = ''; S.pics = []; S.comments = []; S.draftOf = null; return S.projects.length ? openProject(S.projects[0].id) : showPicker('new'); }
     delete S.drafts[id]; if (S.draftOf === id) S.draftOf = null;
@@ -2849,7 +2863,7 @@
     if (r.status !== 200) { S.sendAfterOpen = null; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
     // A LOCAL CHAT (2026-11-30): its messages for the next turn; nothing of Coder's machine is asked for (it has none).
-    if (S.project.where === 'local') { S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } draw(true); return; }
+    if (S.project.where === 'local') { S.envInfo = null; S.branches = null; S.showEnv = false; S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } draw(true); return; }
     S.running = S.project.status === 'running';
     S.background = undefined; S.bgFinished = undefined; S.bgSentAt = 0; startBgWatch();
     S.envInfo = null; loadEnvInfo();
@@ -2886,7 +2900,7 @@
     if (/^\/voice(?:\s|$)/i.test(text)) { boxEmpty(); voiceCmd(text.replace(/^\/voice\s*/i, '')); return; }
     voiceOnSend();
     // A LOCAL CHAT's message goes to the runner on this computer, through the desktop app (2026-11-30).
-    if (!GLOOPY && S.project && S.project.where === 'local') return localSend(text);
+    if (!GLOOPY && S.project && S.project.where === 'local') return localSlash(text);
     // /permissions OPENS THE MODE MENU, as in the reference app (the owner, 2026-11-15, with its screenshot): nothing is sent.
     // /rewind, AS IN THE REFERENCE APP (the owner, 2026-11-15: "put rewind as a model call or a / please", then its screenshot):
     // no Rewind link above every message; /rewind opens a small Rewind window listing your messages to pick from.
@@ -5414,14 +5428,14 @@
       // "Finish all this"): once the branch has work and no pull request yet.
       // Coder writes the title and description from the changes.
       (p && !p.readOnly && !(p.pr && p.pr.url) && Array.isArray(p.commits) && p.commits.length ? '<button type="button" class="cd-hbtn" id="cdMakePr"' + (S.running || S.sending ? ' disabled' : '') + '>Create PR</button><button type="button" class="cd-hbtn" id="cdMakeDraft"' + (S.running || S.sending ? ' disabled' : '') + '>Create draft PR</button>' : '') +
-      (p ? '<button type="button" class="cd-hbtn" id="cdEnv"' + (S.showEnv ? ' aria-pressed="true"' : '') + '>Environment</button>' : '') +
-      (p ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') +
+      (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdEnv"' + (S.showEnv ? ' aria-pressed="true"' : '') + '>Environment</button>' : '') +
+      (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') +
       // PUSH (owner, 2026-11-16, like the reference app's cloud sessions): each message's work is committed on Coder's machine; this
       // sends what GitHub does not have yet to the chat's branch.
       (p && !p.readOnly && Number(p.unpushed) > 0 ? '<button type="button" class="cd-hbtn" id="cdPush" title="Coder pushes after each turn that changes files, but this push did not go through, so the work is only on Coder\'s machine. Push sends it to the branch ' + esc(p.branch) + ' on GitHub."' + (S.running || S.sending || S.pushing ? ' disabled' : '') + '>' + (S.pushing ? 'Pushing…' : 'Push · ' + Number(p.unpushed) + ' unpushed') + '</button>' : '') +
       (p && RPANEL ? '<button type="button" class="cd-rp-tog" id="cdRpToggle" aria-label="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" title="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" aria-pressed="' + rpOpen() + '">' + META_ICON.panel + '</button>' : '') +
     '</div>' +
-    (S.showChanges ? changesHTML() : '') + (S.showEnv ? envHTML() : '') +
+    (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') + (S.showEnv && !(p && p.where === 'local') ? envHTML() : '') +
     // (A file Coder sent you, shown over the chat as Gloopy's are: Preview on its card. Batch 8, SendUserFile.)
     (S.view ? viewHTML() : '');
   }
@@ -6727,10 +6741,14 @@
   // (Two named options, the owner, 2026-11-28: "Auto" is Plan off, each tool as the Tools page says, never the old AI
   // checker; "Plan" looks and plans only until the plan is approved.)
   const PLAN_TIP = 'Auto: each tool does what your Tools page says (Ask, Always allow or Never). Plan: Coder only looks and makes a plan; nothing changes until you approve it. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
+  const LOCAL_PLAN_TIP = 'Manual: Coder asks before editing files or running commands on this computer. Plan: Coder only looks and makes a plan; nothing changes until you approve it. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
   function planSwitchHTML() {
     const on = chatMode() === 'plan';
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" aria-label="Mode: Auto or Plan" title="' + esc(PLAN_TIP) + '">' +
-      '<span class="cd-seg' + (on ? '' : ' is-cur') + '">Auto</span><span class="cd-seg' + (on ? ' is-cur' : '') + '">' + ICON.plan + 'Plan</span></button></div>';
+    // (A LOCAL CHAT, 2026-12-03: its turns go in Manual, Local's default, "asks before editing files or running commands";
+    // the pill said Auto. It names the mode the turn is sent in.)
+    const off = S.project && S.project.where === 'local' ? 'Manual' : 'Auto';
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" aria-label="Mode: ' + off + ' or Plan" title="' + esc(off === 'Manual' ? LOCAL_PLAN_TIP : PLAN_TIP) + '">' +
+      '<span class="cd-seg' + (on ? '' : ' is-cur') + '">' + off + '</span><span class="cd-seg' + (on ? ' is-cur' : '') + '">' + ICON.plan + 'Plan</span></button></div>';
   }
   function modeHTML() {
     if (!GLOOPY) return planSwitchHTML();
@@ -6753,6 +6771,8 @@
     // jumped back. The frontend audit of 2026-11-24.)
     const want = S.modeWant = { id: S.project.id, mode: m, modeAt: S.project.modeAt };
     draw();
+    // (A LOCAL CHAT: the mode is the page's and goes with each turn; a running turn's runner is told at once.)
+    if (S.project.where === 'local') { S.modeWant = null; if (S.running) { const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: m }) }); if (!r || r.status !== 200) { S.project = { ...S.project, ...was }; S.error = (r && r.data && r.data.error) || 'The mode could not be changed.'; } } return draw(); }
     const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: m }) });
     if (S.modeWant === want) S.modeWant = null;
     if (!S.project || S.project.id !== want.id) return;
@@ -7716,7 +7736,8 @@
       '</form>' + voiceLine() +
       (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
       // SHELL MODE (tool 4, part 3, like the reference app's "! npm test"): the box says so while the message starts with "!".
-      '<div class="cd-shellhint" role="note">Shell mode: runs this command on Coder\'s machine, then Coder answers what it printed · Tab completes</div>' +
+      (S.project && S.project.where === 'local' ? '<div class="cd-shellhint" role="note">Shell mode: runs this command on this computer, then Coder answers what it printed · Tab completes</div>' :
+      '<div class="cd-shellhint" role="note">Shell mode: runs this command on Coder\'s machine, then Coder answers what it printed · Tab completes</div>') +
       pagePillHTML() +
       '<div class="cd-picks">' +
         (S.project && !S.project.turn && S.branches && S.branches.length && !S.running && !S.sending
@@ -7730,7 +7751,7 @@
         (S.project && !GLOOPY && S.envInfo && (S.project.turn || S.running || S.sending)
           ? '<span class="cd-pick cd-pick-ro cd-pick-env" title="This chat\'s environment">' + ICON.cloud + '<span>' + esc(S.envInfo.name || 'Default') + '</span></span>'
           : '') +
-        (S.project && !S.running && !S.sending && !S.ending && !S.rewinding && !S.project.parked && S.allRepos && S.allRepos.length > 1 && (S.project.repos || []).length < 3
+        (S.project && !S.running && !S.sending && !S.ending && !S.rewinding && !S.project.parked && S.allRepos && S.allRepos.length > 1 && (S.project.repos || []).length < 3 && S.project.where !== 'local'
           ? '<label class="cd-pick cd-pick-repo" title="Add another repository to this chat (the next message opens it)">' + ICON.gh + '<select id="cdAddRepo" aria-label="Add a repository"><option value="">+ Repository</option>' + S.allRepos.filter((r) => r !== S.project.repo && !(S.project.repos || []).some((x) => x.repo === r)).map((r) => '<option value="' + esc(r) + '">' + esc(r) + '</option>').join('') + '</select></label>'
           : '') +
         (S.project && (S.project.repos || []).length
@@ -7804,9 +7825,22 @@
     return '<div class="cd-sure cd-trust-wrap" id="cdTrustWrap"><div class="cd-sure-box cd-trust" role="dialog" aria-modal="true" aria-labelledby="cdTrustT">' +
       '<div class="cd-sure-title" id="cdTrustT">Trust this folder?</div>' +
       '<code class="cd-trust-path">' + esc(f.path) + '</code>' +
-      '<div class="cd-sure-text">Coder will read, change and run files in this folder on this computer. Only trust a folder whose contents you know.</div>' +
-      '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdTrustNo">Cancel</button><button type="button" class="cd-trust-yes" id="cdTrustYes">Trust folder</button></div>' +
+      (f.problem ? '<p class="cd-errline cd-trust-problem" role="alert">' + esc(f.problem) + '</p>' : '<div class="cd-sure-text">Coder will read, change and run files in this folder on this computer. Only trust a folder whose contents you know.</div>') +
+      (f.problem ? '' : trustGrantsHTML(f.grants)) +
+      '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdTrustNo">Cancel</button><button type="button" class="cd-trust-yes" id="cdTrustYes"' + (f.problem || f.checking ? ' disabled' : '') + '>Trust folder</button></div>' +
     '</div></div>';
+  }
+  // WHAT THE FOLDER WOULD GRANT (2026-12-03; the permissions docs: a project's allow rules and extra directories apply "only
+  // after you accept the workspace trust dialog for that folder", and the dialog lists them): its .claude settings files'
+  // allow rules, extra directories, starting mode and hooks, as the desktop app read them.
+  function trustGrantsHTML(g) {
+    if (!g) return '';
+    const list = (h, xs) => (xs && xs.length ? '<div class="cd-trust-g"><b>' + esc(h) + '</b><ul>' + xs.map((x) => '<li><code>' + esc(x) + '</code></li>').join('') + '</ul></div>' : '');
+    const any = (g.allow || []).length || (g.dirs || []).length || g.mode || (g.hooks || []).length;
+    const bad = (g.bad || []).length ? '<p class="cd-trust-note">' + esc(g.bad.join(', ')) + ' could not be read, so nothing in it applies.</p>' : '';
+    if (!any) return bad + ((g.files || []).length ? '<p class="cd-trust-note">' + esc(g.files.join(' and ')) + ' grants nothing extra.</p>' : '');
+    return '<div class="cd-trust-grants"><p class="cd-trust-note">Once trusted, this folder’s ' + esc((g.files || []).join(' and ')) + ' also apply:</p>' +
+      list('Allowed without asking', g.allow) + list('Extra folders Coder may use', g.dirs) + (g.mode ? list('Starting mode', [g.mode]) : '') + list('Hooks that run commands', g.hooks) + '</div>' + bad;
   }
   async function loadLocal() {
     if (!DESKTOP_LOCAL) return;
@@ -7818,10 +7852,23 @@
     draw();
   }
   // A folder picked: a trusted one is chosen at once; one not trusted yet asks first.
-  function pickFolder(f) {
+  // CHECKED WHEN CHOSEN (2026-12-03): the desktop app says at once why a folder can't be used (the runner's own checks) and
+  // what its settings would grant, so a refusal shows here and never on the first message.
+  async function pickFolder(f) {
     if (!f) return;
     S.local.error = '';
-    if (f.trusted) S.local.pick = f.path; else S.local.trustAsk = f;
+    const look = typeof DESKTOP_LOCAL.inspect === 'function';
+    if (f.trusted) {
+      const i = look ? await DESKTOP_LOCAL.inspect(f.path).catch(() => null) : null;
+      if (i && i.problem) { S.local.error = i.problem; S.local.pick = ''; return draw(); }
+      S.local.pick = f.path; return draw();
+    }
+    const ask = S.local.trustAsk = { ...f, checking: look };
+    draw();
+    if (!look) return;
+    const i = await DESKTOP_LOCAL.inspect(f.path).catch(() => null);
+    if (S.local.trustAsk !== ask) return;
+    S.local.trustAsk = { ...f, checking: false, problem: i ? i.problem || '' : 'The desktop app did not answer. Try again.', grants: i ? i.grants : null };
     draw();
   }
   async function chooseFolder() {
@@ -7830,6 +7877,7 @@
   }
   async function trustFolder(yes) {
     const f = S.local && S.local.trustAsk; if (!f) return;
+    if (yes && (f.problem || f.checking)) return;
     S.local.trustAsk = null;
     if (yes) {
       let ok = false; try { ok = await DESKTOP_LOCAL.trust(f.path); } catch (er) { ok = false; }
@@ -7860,6 +7908,9 @@
       if (r.status !== 200 || !r.data || !r.data.project) { L.error = (r.data && r.data.error) || 'The chat could not be made.'; return; }
       L.info.computerId = L.info.computerId || si.computerId;
       S.local.pick = '';
+      // (In the list now, as a cloud chat is once its repository is picked; shown in Recents from its first message. 2026-12-03:
+      // it showed only after a reload, refreshProjects being for GitHub-connected pages.)
+      S.projects = [entryOf(r.data.project), ...(S.projects || []).filter((x) => x.id !== r.data.project.id)];
       refreshProjects().catch(() => {});
       return openProject(r.data.project.id);
     } finally { S.localStarting = false; draw(); }
@@ -7875,20 +7926,59 @@
     const p = S.project, a = await authPair();
     return DESKTOP_LOCAL.call({ chat: p.id, method, path, body: body ? { project: p.id, ...body } : null, ...a });
   }
-  async function localSend(text) {
+  // SLASH COMMANDS IN A LOCAL CHAT (2026-12-03; they went to the AI as plain messages): the page's own commands that need no
+  // Coder machine run here as in a cloud chat; the ones that start a turn (/init, /review, /security-review, /doctor,
+  // /team-onboarding) are turned into their turn by Coder's server (local-setup) and run on this computer; a skill's name goes
+  // as typed (the runner reads the folder's skills); the ones only a Coder machine has say so; an unknown one says so.
+  const LOCAL_PAGE_CMDS = /^\/(permissions|allowed-tools|rename|export|model|agents)(?:\s|$)|^\/effort(?!\s+ultracode)(?:\s|$)/i;
+  const LOCAL_TURN_CMDS = /^\/(init|review|code-review|security-review|team-onboarding|doctor|checkup)(?:\s|$)/i;
+  const LOCAL_CLOUD_CMDS = /^\/(rewind|checkpoint|undo|add-dir|autofix-pr|btw|autocompact|context|memory|tasks|bashes|status|scheduled|goal|workflows|compact|clear|reset|new|loop|proactive|effort\s+ultracode)(?:\s|$)/i;
+  function localSlash(text) {
+    const t = String(text || '').trim();
+    if (!/^\//.test(t)) return localSend(t);
+    if (LOCAL_PAGE_CMDS.test(t)) {
+      // (The cloud chat's own handling, with this chat's turn mode: the commands below never reach a Coder machine.)
+      if (/^\/(permissions|allowed-tools)$/i.test(t)) { boxEmpty(); S.modeMenu = true; draw(); return; }
+      if (/^\/rename(?:\s|$)/i.test(t)) { boxEmpty(); renameCmd(t.replace(/^\/rename\s*/i, '')); return; }
+      if (/^\/export(?:\s|$)/i.test(t)) { boxEmpty(); exportCmd(t.replace(/^\/export\s*/i, '')); return; }
+      if (/^\/agents$/i.test(t)) { boxEmpty(); S.agentsView = true; draw(); return; }
+      if (/^\/(model|effort)(?:\s|$)/i.test(t)) { boxEmpty(); const r = pickCmd(t, MODELS, S.pick); if (r.pick) { S.pick = r.pick; S.pickTouched = true; savePick(); } note(r.text); return; }
+    }
+    if (LOCAL_CLOUD_CMDS.test(t)) { boxEmpty(); note(t.split(/\s/)[0] + ' isn’t available in a local chat yet.'); return; }
+    if (LOCAL_TURN_CMDS.test(t)) return localSend(t, { slash: true });
+    { const u = unknownSlash(t); if (u) { boxEmpty(); note('Unknown command: /' + u.name + (u.near ? ' · Did you mean ' + u.near + '?' : '')); return; } }
+    return localSend(t);
+  }
+  async function localSend(text, opts) {
     const p = S.project;
     if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
     if (!text || S.running) return;
     boxEmpty();
-    S.running = true; S.error = ''; S.localTurnFrom = S.events.length; draw(true);
+    S.running = true; S.error = ''; S.localTurnFrom = S.events.length;
+    // (Sent: the chat joins Recents now, as a cloud chat does. 2026-12-03: a new local chat showed only after a reload.)
+    S.projects = (S.projects || []).map((x) => (x.id === p.id ? { ...x, empty: false, title: x.title || text.slice(0, 80) } : x));
+    draw(true);
     try {
       await localRunner(p);
-      const setup = await call('/projects/' + encodeURIComponent(p.id) + '/local-setup');
+      const setup = await call('/projects/' + encodeURIComponent(p.id) + '/local-setup' + (opts && opts.slash ? '?slash=' + encodeURIComponent(text) : ''));
       const st = setup.status === 200 && setup.data ? setup.data : {};
-      const r = await localCall('POST', '/turn', { text, messages: S.localMsgs || [], mode: S.localMode || st.mode || 'default', rules: st.rules || { allow: [] }, toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort });
+      const turn = opts && opts.slash && st.turn && typeof st.turn.text === 'string' ? st.turn : null;
+      if (opts && opts.slash && !turn) throw new Error(text.split(/\s/)[0] + ' could not be started.');
+      // (THE MODE THE PILL SHOWS, 2026-12-03: the chat's own, Manual until Plan is switched on.)
+      const r = await localCall('POST', '/turn', { text: turn ? turn.text : text, ...(turn ? { shown: turn.label } : {}), messages: S.localMsgs || [], mode: chatMode(), rules: st.rules || { allow: [] }, toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort });
       if (!r || r.status !== 200) throw new Error((r && r.body && r.body.error) || 'Coder could not start on this computer.');
       S.localNext = 0; localPoll(text);
-    } catch (er) { S.running = false; S.error = String((er && er.message) || er); draw(); }
+    } catch (er) {
+      // A START THAT FAILED (2026-12-03: the first message vanished and left an empty chat that was never listed): the message
+      // stays in the chat with its error, and both are saved, so the chat is listed and shows what happened.
+      const why = String((er && er.message) || er);
+      S.running = false; S.error = why;
+      const evs = [{ at: Date.now(), type: 'user', text }, { at: Date.now(), type: 'error', text: why }];
+      S.events = S.events.slice(0, S.localTurnFrom).concat(evs);
+      draw(true);
+      const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: S.localMsgs || [], title: text }) }).catch(() => null);
+      if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = r.data.project; syncEntry(); draw(); }
+    }
   }
   function localPoll(text) {
     clearTimeout(S.localTimer);
@@ -7909,7 +7999,7 @@
     if (result && Array.isArray(result.messages)) S.localMsgs = result.messages;
     const evs = S.events.slice(S.localTurnFrom || 0);
     const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: S.localMsgs || [], title: text }) }).catch(() => null);
-    if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = r.data.project; draw(); }
+    if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = r.data.project; syncEntry(); draw(); }
   }
   // Stop: the turn is told to stop, then the runner and every command it started are ended.
   async function localStop() {
@@ -7966,7 +8056,7 @@
       '<div class="cd-log" id="cdLog">' +
         (loadingChat ? '<div class="cd-loading-chat" role="status" aria-live="polite"><span class="cd-spin" aria-hidden="true"></span> Loading chat…</div>' : '') +
         (empty && GLOOPY && !loadingChat ? gloopyEmptyHTML() : '') +
-        (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b><p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>' +
+        (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Manual it asks before editing files or running commands.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
         '<div class="cd-thread">' + stepsHTML() + '</div>' +
       '</div>' +
