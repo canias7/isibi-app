@@ -10,6 +10,17 @@ name: build desktop apps
 # page's Download buttons can point:
 #   https://github.com/canias7/isibi-app/releases/latest/download/GoFarther-mac.dmg
 #   https://github.com/canias7/isibi-app/releases/latest/download/GoFarther-windows.exe
+# AUTOMATIC UPDATES (2026-12-03): each build is version 0.1.<run number>, and the
+# release also carries what the app's updater reads: latest.yml (Windows),
+# latest-mac.yml and GoFarther-mac.zip (Mac), and the .blockmap files.
+# SIGNING (2026-12-03; steps in coder/desktop/README.md). Each part runs only when
+# its secrets are there; without them the build is unsigned, as before.
+#   Mac:      CSC_LINK + CSC_KEY_PASSWORD ("Developer ID Application" .p12, base64)
+#             notarized with the App Store Connect key build-mobile.yml uses:
+#             APPLE_TEAM_ID, APPLE_API_KEY_ID, APPLE_API_ISSUER_ID, APPLE_API_KEY_P8
+#             (a signed Mac updates itself in place)
+#   Windows:  WIN_CSC_LINK + WIN_CSC_KEY_PASSWORD (.pfx, base64)
+# Until then:
 # Not signed yet (that needs a paid Apple account and a Windows certificate):
 # the Mac asks once in System Settings → Privacy & Security → "Open Anyway";
 # Windows shows "Windows protected your PC" → More info → Run anyway.
@@ -35,11 +46,19 @@ jobs:
           - os: macos-latest
             name: mac
             script: dist:mac
-            file: dist/GoFarther-mac.dmg
+            file: |
+              coder/desktop/dist/GoFarther-mac.dmg
+              coder/desktop/dist/GoFarther-mac.dmg.blockmap
+              coder/desktop/dist/GoFarther-mac.zip
+              coder/desktop/dist/GoFarther-mac.zip.blockmap
+              coder/desktop/dist/latest-mac.yml
           - os: windows-latest
             name: windows
             script: dist:win
-            file: dist/GoFarther-windows.exe
+            file: |
+              coder/desktop/dist/GoFarther-windows.exe
+              coder/desktop/dist/GoFarther-windows.exe.blockmap
+              coder/desktop/dist/latest.yml
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -56,15 +75,48 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Run the app's tests
         run: npm test
-      - name: Build the ${{ matrix.name }} app
+      - name: Number this build (the updater compares versions)
+        run: npm version "0.1.${{ github.run_number }}" --no-git-tag-version --allow-same-version
+      - name: Set up signing (skipped for each part whose secrets are missing)
+        shell: bash
         env:
-          # No paid signing certificate yet: never look for one.
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          OS: ${{ matrix.name }}
+          A: ${{ secrets.CSC_LINK }}
+          B: ${{ secrets.CSC_KEY_PASSWORD }}
+          C: ${{ secrets.WIN_CSC_LINK }}
+          D: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KID: ${{ secrets.APPLE_API_KEY_ID }}
+          ISS: ${{ secrets.APPLE_API_ISSUER_ID }}
+          P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          if [ "$OS" = mac ] && [ -n "$A" ] && [ -n "$B" ]; then
+            echo "Mac: signing with the Developer ID certificate."
+            { echo "CSC_LINK=$A"; echo "CSC_KEY_PASSWORD=$B"; } >> "$GITHUB_ENV"
+            # Real identity, hardened runtime, and the app knows it can update itself in place.
+            node -e 'const f="package.json",p=require("./"+f);delete p.build.mac.identity;p.build.mac.hardenedRuntime=true;p.build.mac.gatekeeperAssess=false;p.build.mac.entitlements="build/entitlements.mac.plist";p.build.mac.entitlementsInherit="build/entitlements.mac.plist";p.build.mac.notarize=false;p.gofartherSigned=true;require("fs").writeFileSync(f,JSON.stringify(p,null,2))'
+            if [ -n "$TEAM" ] && [ -n "$KID" ] && [ -n "$ISS" ] && [ -n "$P8" ]; then
+              echo "Mac: notarizing with the App Store Connect key."
+              mkdir -p "$RUNNER_TEMP/keys"
+              printf '%s\n' "$P8" > "$RUNNER_TEMP/keys/AuthKey_$KID.p8"
+              chmod 600 "$RUNNER_TEMP/keys/AuthKey_$KID.p8"
+              { echo "APPLE_API_KEY=$RUNNER_TEMP/keys/AuthKey_$KID.p8"; echo "APPLE_API_KEY_ID=$KID"; echo "APPLE_API_ISSUER=$ISS"; echo "APPLE_TEAM_ID=$TEAM"; } >> "$GITHUB_ENV"
+              node -e 'const f="package.json",p=require("./"+f);p.build.mac.notarize=true;require("fs").writeFileSync(f,JSON.stringify(p,null,2))'
+            else echo "Mac: not notarized (the Apple key secrets are missing)."; fi
+          elif [ "$OS" = windows ] && [ -n "$C" ] && [ -n "$D" ]; then
+            echo "Windows: signing with the .pfx certificate."
+            { echo "WIN_CSC_LINK=$C"; echo "WIN_CSC_KEY_PASSWORD=$D"; } >> "$GITHUB_ENV"
+          else
+            echo "$OS: no signing secrets, building unsigned."
+            # Never look for a certificate.
+            echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
+          fi
+      - name: Build the ${{ matrix.name }} app
         run: npm run ${{ matrix.script }}
       - uses: actions/upload-artifact@v4
         with:
           name: GoFarther-${{ matrix.name }}
-          path: coder/desktop/${{ matrix.file }}
+          path: ${{ matrix.file }}
           if-no-files-found: error
           retention-days: 30
 
@@ -84,7 +136,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la out
-          gh release create "desktop-${{ github.run_number }}" out/GoFarther-mac.dmg out/GoFarther-windows.exe \
+          gh release create "desktop-${{ github.run_number }}" out/GoFarther-mac.dmg out/GoFarther-mac.dmg.blockmap out/GoFarther-mac.zip out/GoFarther-mac.zip.blockmap out/latest-mac.yml out/GoFarther-windows.exe out/GoFarther-windows.exe.blockmap out/latest.yml \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest \
             --title "Go Farther for Mac and Windows (build ${{ github.run_number }})" \
             --notes "Go Farther (Coder) desktop app. Not signed yet: on a Mac, allow it once in System Settings → Privacy & Security → Open Anyway; on Windows, More info → Run anyway."

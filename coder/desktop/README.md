@@ -14,6 +14,8 @@ its "Download for Mac / Windows" buttons inside the app.
 | `links.js` | Which addresses stay in the app; which may open in the browser |
 | `offline.html` | The page shown when there is no internet |
 | `route.js` | Gloopy's browser through this computer (2026-11-11): the link to Gloopy's computer, each connection opened from here, never to a private or VPN address |
+| `updater.js` | Automatic updates (2026-12-03): checks GitHub Releases on launch, every four hours and from "Check for Updates…"; downloads when the page's "Download update" is clicked, then restarts |
+| `build/entitlements.mac.plist` | What a signed Mac app may do (JIT for Electron, the microphone for dictation) |
 | `preload.js` | What the page may ask of the app: only the link's start, stop, nudge and status (for gofarther.dev's own pages) |
 | `build/icon.png` | The GF icon (the Mac and Windows icons are made from it) |
 | `test/` | `npm test` |
@@ -26,7 +28,114 @@ Build it: the **build desktop apps** button in GitHub Actions makes
 machines (free: the repository is public). Tick "publish" to put them in a
 public release for the front page's Download buttons.
 
-Not signed yet: that needs the Apple Developer Program ($99 a year) and,
+Until the signing secrets below are added: signing needs the Apple Developer Program ($99 a year) and,
 optionally, a Windows code-signing certificate. Until then the Mac asks once in
 System Settings → Privacy & Security → "Open Anyway", and Windows shows
 "Windows protected your PC" → More info → Run anyway.
+
+## Automatic updates (2026-12-03)
+
+Like Claude's desktop app: the app checks for a new version when it starts, every
+four hours, and when you pick **Check for Updates…** (the **Go Farther** menu on a
+Mac, **Help** on Windows). The source is the newest release that the **build
+desktop apps** button published (tick "publish"). Each build is numbered
+`0.1.<run number>`, and the release carries `latest.yml`, `latest-mac.yml`,
+`GoFarther-mac.zip` and the `.blockmap` files the updater reads.
+
+The page is told through `window.gofartherDesktop.update` (gofarther.dev's own
+pages only): `status()` gives `{ state: none | available | downloading | ready,
+version, percent, manual }`, `onStatus(fn)` hears each change, and `install()`
+downloads and restarts. The "Download update" item at the bottom left of the
+page is only a mockup so far (waiting for the owner's approval).
+
+- **Windows:** downloads the new installer, then restarts into it.
+- **Mac, signed:** the same, in place.
+- **Mac, unsigned:** a Mac app can only replace itself when it is code-signed
+  (Squirrel.Mac checks the signature). An unsigned build's item opens the
+  release download page instead, and you install the new `.dmg` by hand.
+
+## Signing (2026-12-03)
+
+The build button signs each app when its secrets are in GitHub, and skips that
+part when they are not (the build then stays unsigned, as before). Signed, the
+Mac app updates itself in place and opens with no "Open Anyway"; Windows stops
+showing the SmartScreen warning ("Windows protected your PC").
+
+Notarizing the Mac app reuses the App Store Connect key the phone build already
+has (`APPLE_TEAM_ID`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID`,
+`APPLE_API_KEY_P8`), so no Apple ID or app-specific password is needed. Only
+four new secrets:
+
+| Secret | What it is |
+|---|---|
+| `CSC_LINK` | The Mac "Developer ID Application" certificate, as a base64 `.p12` |
+| `CSC_KEY_PASSWORD` | The password you gave the `.p12` when you exported it |
+| `WIN_CSC_LINK` | The Windows code-signing certificate, as a base64 `.pfx` |
+| `WIN_CSC_KEY_PASSWORD` | The `.pfx` file's password |
+
+You type these in yourself; nobody else needs to see them.
+
+### 1. Export the Mac certificate (.p12)
+
+1. On the Mac where the certificate was made, open **Keychain Access**
+   (Applications → Utilities).
+2. On the left pick the **login** keychain, and at the top the **My
+   Certificates** tab.
+3. Find **Developer ID Application: <your name> (<team ID>)**. Click the ▸ arrow:
+   a private key must be under it. (If there is none, the certificate was made
+   on another Mac; export it there, or make a new one at
+   developer.apple.com → Certificates → + → Developer ID Application.)
+4. Right-click the certificate (not the key) → **Export "Developer ID
+   Application: …"**.
+5. File Format: **Personal Information Exchange (.p12)**. Save it as
+   `developer-id.p12` on the Desktop.
+6. Type a new password for the file twice. This is `CSC_KEY_PASSWORD`. Then
+   your Mac's login password if it asks.
+
+### 2. Export the Windows certificate (.pfx)
+
+If your certificate came as a `.pfx` file already, skip to step 3.
+
+1. On the Windows PC where it is installed, press Start, type
+   **certmgr.msc** and press Enter.
+2. Open **Personal → Certificates**, and find your code-signing certificate
+   (Intended Purposes: Code Signing).
+3. Right-click it → **All Tasks → Export…** → Next.
+4. Pick **Yes, export the private key** → Next. (If that choice is greyed
+   out, see "Certificates that cannot be exported" below.)
+5. Pick **Personal Information Exchange – PKCS #12 (.PFX)**, tick **Include all
+   certificates in the certification path if possible** → Next.
+6. Tick **Password**, type a new password twice (this is
+   `WIN_CSC_KEY_PASSWORD`) → Next.
+7. Save it as `codesign.pfx` on the Desktop → Next → Finish.
+
+**Certificates that cannot be exported.** Since June 2023, new Windows
+code-signing certificates (OV and EV) must have their private key on a hardware
+USB token (for example a SafeNet/YubiKey token) or in a cloud signing service
+(for example Azure Trusted Signing, DigiCert KeyLocker, SSL.com eSigner). Those
+keys cannot leave the token or service, so there is no `.pfx` to export, and the
+`WIN_CSC_LINK` way does not work for them. A cloud service needs its own setup in
+the workflow (tell Claude which one you have); a USB token only signs on the
+computer it is plugged into. Older certificates bought as a file can be
+exported as above.
+
+### 3. Turn each file into base64 (one long line of text)
+
+- **Mac** (Terminal): `base64 -i ~/Desktop/developer-id.p12 | pbcopy`. The text
+  is now copied; paste it as `CSC_LINK`.
+- **Windows** (PowerShell):
+  `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\Desktop\codesign.pfx")) | Set-Clipboard`.
+  Paste it as `WIN_CSC_LINK`.
+
+### 4. Add each secret in GitHub
+
+1. Open https://github.com/canias7/isibi-app/settings/secrets/actions.
+2. Click **New repository secret**.
+3. Name: `CSC_LINK`. Secret: paste the Mac base64 text. Click **Add secret**.
+4. Again for `CSC_KEY_PASSWORD` (the `.p12` password), `WIN_CSC_LINK` (the
+   Windows base64 text) and `WIN_CSC_KEY_PASSWORD` (the `.pfx` password).
+5. Delete the `.p12` and `.pfx` files from the Desktop (keep a copy somewhere
+   safe, such as a password manager).
+
+Then press **build desktop apps** with "publish" ticked. The run's log says for
+each app whether it was signed, notarized, or built unsigned.

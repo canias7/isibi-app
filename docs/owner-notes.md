@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: The desktop app updates itself, and can be signed
+
+- **Automatic updates.** The desktop app checks for a new version when it opens, every four hours, and from a new **Check for Updates…** menu item (the Go Farther menu on a Mac, Help on Windows). The new versions come from the releases the "build desktop apps" button publishes; each build is now numbered 0.1.<run number>, and the release also carries the files the updater reads.
+- **The "Download update" item** at the bottom left of the page (above your account) is a mockup only, waiting for your OK: three pictures, "Download update", "Downloading update… 45%" and "Restart to update". The app's side is ready for it.
+- **Windows** downloads the update and restarts into it. **A Mac** can only do that when the app is signed (Apple's updater checks the signature); unsigned, the item opens the download page instead.
+- **Signing.** The build button now signs the Mac app (and notarizes it with the App Store Connect key the phone build already uses) and the Windows app, once you add four secrets: CSC_LINK, CSC_KEY_PASSWORD, WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD. Click-by-click steps are in coder/desktop/README.md. Without them it builds unsigned, as before. Note: a newer Windows certificate kept on a USB token or in a cloud signing service cannot be exported as a .pfx; tell Claude if yours is one.
+- Tests: coder/desktop/test/updater.test.mjs. Not yet tried on a real Mac or Windows PC (needs a published build).
+
 ## 2026-12-03: Fly.io removed; Coder runs on Cloudflare only
 
 Coder's chats now always run on Cloudflare's containers. Everything for Fly.io is gone from the code, the deploy and the docs.

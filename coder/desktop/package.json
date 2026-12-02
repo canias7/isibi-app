@@ -46,6 +46,7 @@
       "folders.js",
       "local.js",
       "offline.html",
+      "updater.js",
       "package.json"
     ],
     "mac": {
@@ -53,6 +54,12 @@
       "target": [
         {
           "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
           "arch": [
             "universal"
           ]
@@ -83,6 +90,17 @@
       "oneClick": true,
       "perMachine": false,
       "shortcutName": "Go Farther"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "canias7",
+        "repo": "isibi-app",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
   }
 }
