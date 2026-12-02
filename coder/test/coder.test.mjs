@@ -387,12 +387,12 @@ const MAIN = (p) => new URL("../../" + p, import.meta.url);
 test("CD12 Coder is its own app: its own worker.js, config, container and bucket; the website builder has no trace of it", () => {
   for (const f of ["worker.js", "wrangler.jsonc", "package.json", "container/Dockerfile", "container/server.mjs", "container/coder-agent.mjs", "container/coder-checks.mjs", "container/coder-model.mjs", "src/coder-routes.mjs", "src/coder-github.mjs", "src/coder-auth.mjs", "src/coder-cors.mjs"]) assert.ok(existsSync(HERE(f)), f);
   const W = readFileSync(HERE("worker.js"), "utf8");
-  assert.match(W, /export class CoderContainer extends Container \{/);
-  assert.match(W, /container: \(name\) => \{ const box = getContainer\(env\.CODER_CONTAINER, name\)/);
+  // (No cloud machines since 2026-12-03: the Worker has no container class; the agent runs in the desktop app's Local mode.)
+  assert.doesNotMatch(W, /extends Container \{/);
   const J = readFileSync(HERE("wrangler.jsonc"), "utf8");
   assert.match(J, /"name": "gofarther-coder"/);
   assert.match(J, /"pattern": "coder\.gofarther\.dev", "custom_domain": true/);
-  assert.match(J, /"image": "\.\/container\/Dockerfile"/);
+  assert.doesNotMatch(J, /"image": "\.\/container\/Dockerfile"/);
   assert.match(J, /"binding": "CODER_BUCKET", "bucket_name": "gofarther-coder"/);
   assert.match(J, /"CODER_ON": "(on|off)"/);
   assert.match(J, /"CODER_USERS": "[^"]+@[^"]+"/, "while testing, only listed accounts");
@@ -402,7 +402,7 @@ test("CD12 Coder is its own app: its own worker.js, config, container and bucket
   // except the new coder"): the repository holds Coder, its two buttons and the
   // owner's records, nothing else.
   for (const f of ["worker.js", "wrangler.jsonc", "Dockerfile", "builder", "public", "front", ".github/workflows/deploy.yml"]) assert.ok(!existsSync(MAIN(f)), f + " is back");
-  const top = readdirSync(MAIN("")).filter((f) => f !== ".git" && f !== "node_modules").sort();
+  const top = readdirSync(MAIN("")).filter((f) => f !== ".git" && f !== "node_modules" && f !== ".claude").sort();
   assert.deepEqual(top, [".gitattributes", ".github", ".gitignore", "CLAUDE.md", "coder", "docs"]);
   // gofarther.dev is Coder's now.
   assert.match(J, /"pattern": "gofarther\.dev", "custom_domain": true/);

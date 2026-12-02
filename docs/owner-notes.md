@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: deploy fix, an old test still expected the cloud machine
+
+The deploy stopped on test CD12, which still checked for the cloud machine that was removed today. It now checks that the machine is gone, and it ignores the helpers' scratch folder (.claude).
+
 ## 2026-12-03: The desktop app's new chat, as in your approved mockups
 
 In the desktop app, New chat now shows the message box first ("Describe a task or ask a question"), with a row of chips under it:
