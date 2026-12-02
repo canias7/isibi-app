@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { memoryNotices } from "../container/memory-files.mjs";
 import { memoryLoaded, memoryNote, CODER_HEADINGS } from "../container/coder-tools.mjs";
 import { repoInstructions, personalNote, contextText, largeInstructionNotes, tooBigNote, CLAUDE_MD_MAX_BYTES, NOTES_MAX, INSTRUCTION_WARN_CHARS, memoryOn } from "../container/server.mjs";
-import { memoryRoute, personalKey, PERSONAL_MAX, readPersonal } from "../src/coder-memory.mjs";
+import { memoryRoute, personalKey, PERSONAL_MAX, readPersonal, savePersonalFromJob } from "../src/coder-memory.mjs";
 import { prefsOf, prefsChange, machinePrefs } from "../src/coder-routes.mjs";
 
 const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
@@ -25,21 +25,23 @@ function fakeBucket() {
 const req = (method, body) => new Request("https://x.test/api/coder/memory", { method, ...(body ? { body: JSON.stringify(body), headers: { "content-type": "application/json" } } : {}) });
 
 // ── 1. PERSONAL INSTRUCTIONS ──
-test("MEM1 personal instructions: kept per account, read back, removed when empty, refused over 40,000 characters (the Memory page limit since 2026-12-01)", async () => {
+test("MEM1 personal instructions: kept per account, read back; saved only from Coder's chat, refused over 40,000 characters (view-only page since 2026-12-02)", async () => {
   const b = fakeBucket(), url = new URL("https://x.test/api/coder/memory");
   assert.equal(personalKey("u1"), "coder/u1/instructions/CODER.md");
   assert.equal(PERSONAL_MAX, 40000);
-  let r = await memoryRoute(req("POST", { personal: "Always use pnpm." }), b, "u1", url);
-  assert.equal(r.status, 200);
+  let s = await savePersonalFromJob(b, "u1", { "CODER.md": "Always use pnpm." }, { "CODER.md": null });
+  assert.equal(s.refused, "");
   assert.equal(await readPersonal(b, "u1"), "Always use pnpm.");
   assert.equal(await readPersonal(b, "u2"), "", "another account has none");
-  r = await memoryRoute(req("GET"), b, "u1", url);
+  let r = await memoryRoute(req("GET"), b, "u1", url);
   assert.equal((await r.json()).personal, "Always use pnpm.");
-  r = await memoryRoute(req("POST", { personal: "x".repeat(PERSONAL_MAX + 1) }), b, "u1", url);
-  assert.equal(r.status, 400);
-  assert.match((await r.json()).error, /40,000 characters/);
-  await memoryRoute(req("POST", { personal: "  " }), b, "u1", url);
-  assert.equal(b.m.has(personalKey("u1")), false, "empty removes it");
+  s = await savePersonalFromJob(b, "u1", { "CODER.md": "x".repeat(PERSONAL_MAX + 1) }, { "CODER.md": "Always use pnpm." });
+  assert.match(s.refused, /40,000 characters/);
+  assert.equal(await readPersonal(b, "u1"), "Always use pnpm.", "kept as it was");
+  await savePersonalFromJob(b, "u1", {}, { "CODER.md": "Always use pnpm." });
+  assert.equal(b.m.has(personalKey("u1")), false, "a removed file removes it");
+  r = await memoryRoute(req("POST", { personal: "x" }), b, "u1", url);
+  assert.equal(r.status, 405, "the page saves nothing");
 });
 
 test("MEM2 personal instructions load before the repository's, under their own heading, comments left out", async () => {
@@ -75,23 +77,14 @@ test("MEM3 the auto memory toggle is the account's autoMemoryEnabled (on by defa
   assert.match(server, /memoryOn\(body\.prefs && body\.prefs\.autoMemoryOff === true \? \{ CODER_AUTO_MEMORY_ENABLED: "false", \.\.\.insVars \} : insVars\)/);
 });
 
-test("MEM4 /memory's files: MEMORY.md and topic files read, saved and deleted; bad names refused", async () => {
+test("MEM4 /memory's files: MEMORY.md and topic files read with the chats' keys; nothing saved through the route", async () => {
   const b = fakeBucket(), url = new URL("https://x.test/api/coder/memory?repo=ana/shop");
-  let r = await memoryRoute(req("POST", { repo: "ana/shop", name: "MEMORY.md", text: "- [Testing](feedback_testing.md) — run all tests" }), b, "u1", url);
-  assert.equal(r.status, 200);
-  r = await memoryRoute(req("POST", { repo: "ana/shop", name: "feedback_testing.md", text: "Run the full suite." }), b, "u1", url);
-  assert.deepEqual((await r.json()).memoryFiles, { "feedback_testing.md": "Run the full suite." });
-  r = await memoryRoute(req("GET"), b, "u1", url);
-  const got = await r.json();
+  b.m.set("coder/u1/memory/ana__shop.md", "- [Testing](feedback_testing.md) — run all tests");
+  b.m.set("coder/u1/memory/ana__shop.files.json", JSON.stringify({ "feedback_testing.md": "Run the full suite.", "../x.md": "no" }));
+  const got = await (await memoryRoute(req("GET"), b, "u1", url)).json();
   assert.equal(got.memory, "- [Testing](feedback_testing.md) — run all tests");
   assert.deepEqual(got.memoryFiles, { "feedback_testing.md": "Run the full suite." });
-  // The same keys the chats use.
-  assert.ok(b.m.has("coder/u1/memory/ana__shop.md") && b.m.has("coder/u1/memory/ana__shop.files.json"));
-  r = await memoryRoute(req("POST", { repo: "ana/shop", name: "../x.md", text: "no" }), b, "u1", url);
-  assert.equal(r.status, 400);
-  r = await memoryRoute(req("POST", { repo: "ana/shop", name: "feedback_testing.md", text: "" }), b, "u1", url);
-  assert.deepEqual((await r.json()).memoryFiles, {}, "deleted");
-  assert.equal((await memoryRoute(req("PUT", {}), b, "u1", url)).status, 405);
+  for (const m of ["POST", "PUT"]) assert.equal((await memoryRoute(req(m, { repo: "ana/shop", name: "feedback_testing.md", text: "" }), b, "u1", url)).status, 405);
 });
 
 // (MEM5: the old Memory screen; replaced by test/memory-page-1201.test.mjs, 2026-12-02.)

@@ -285,6 +285,9 @@
 .cd-localnote { color: #6b7280; font-size: 13px; background: #f3f1ed; border-radius: 10px; padding: 8px 12px; white-space: pre-wrap; }
 /* A hook that ended the turn (the reference app: "the reason appears in the chat as a warning line"), and a hook's statusMessage. */
 .cd-localnote.cd-note-warn { color: #92400e; background: #fef3c7; }
+/* A personal file or memory Coder saved or deleted from the chat (2026-12-02): a small card. */
+.cd-localnote.cd-savecard { display: block; width: fit-content; color: #374151; background: #fff; border: 1px solid #e5e1d8; padding: 6px 12px; }
+.cd-localnote.cd-savecard.cd-note-warn { color: #92400e; background: #fef3c7; border-color: #fde68a; }
 /* /context, the reference app's "Context Usage" grid and list (batch 7 of "Go the reference app way", MISS-62). */
 .cd-ctx { color: #374151; font-size: 13px; background: #f3f1ed; border-radius: 10px; padding: 10px 12px; }
 .cd-ctx-h { margin: 0 0 6px; font-weight: 600; }
@@ -1075,9 +1078,6 @@
 .cd-mem-tabs button { flex: 1; border: 0; background: none; padding: 7px 6px; border-radius: 8px; font: inherit; font-size: 14px; color: #6b6a68; cursor: pointer; }
 .cd-mem-tabs button[aria-selected="true"] { background: #fff; color: #1f1e1d; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
 .cd-mem-search { box-sizing: border-box; width: calc(100% - 32px); padding: 8px 12px; border: 1px solid #e0dbd2; border-radius: 9px; background: #fff; color: #1f1e1d; font: inherit; }
-.cd-mem-hint { font-size: 12.5px; line-height: 1.5; color: #6b6a68; margin: 8px 0; }
-.cd-mem-list .cd-mem-hint { margin: 4px 16px 8px; }
-.cd-mem-hint code, .cd-mem-info code, .cd-mem-picked code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f0ede7; border-radius: 5px; padding: 1px 5px; }
 .cd-mem-list { flex: 1; overflow-y: auto; margin: 6px 0 0 !important; }
 .cd-mem-group { padding: 14px 16px 6px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #8a867e; border-bottom: 1px solid #ece9e3; }
 .cd-mem-item { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #ece9e3; background: none; padding: 10px 16px; font: inherit; color: #1f1e1d; cursor: pointer; }
@@ -1088,9 +1088,6 @@
 .cd-mem-it i { font-style: normal; font-size: 12px; color: #8a867e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
 .cd-mem-is { display: block; font-size: 13px; color: #6b6a68; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cd-mem-none { padding: 10px 16px; font-size: 13px; color: #6b6a68; }
-.cd-mem-new { margin: 0 !important; border: 0; border-top: 1px solid #ece9e3; background: none; padding: 14px 16px; text-align: left; font: inherit; font-size: 15px; color: #1f1e1d; cursor: pointer; }
-.cd-mem-new:hover { background: #f4f1ec; }
-.cd-mem-new:disabled { color: #a8a49b; cursor: default; }
 .cd-mem-repo { position: relative; margin-bottom: 10px; }
 .cd-mem-sel { display: flex; align-items: center; gap: 6px; width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid #e0dbd2; border-radius: 9px; background: #fff; font: inherit; color: #1f1e1d; cursor: pointer; text-align: left; }
 .cd-mem-sel span { font-size: 12.5px; color: #8a867e; }
@@ -1104,52 +1101,16 @@
 .cd-mem-empty { color: #6b6a68; padding-top: 40px; }
 .cd-mem-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .cd-mem-head h2 { font-size: 28px; font-weight: 700; margin: 0; overflow-wrap: anywhere; }
-.cd-mem-saved { font-size: 13px; color: #8a867e; }
-.cd-mem-dirty { font-size: 13px; color: #b45309; white-space: nowrap; }
 .cd-mem-info { font-size: 13.5px; color: #6b6a68; margin: 8px 0 18px; }
-.cd-mem-lab { display: block; margin: 14px 0 6px; font-size: 13px; font-weight: 600; color: #4a4740; }
-.cd-mem-field { display: flex; align-items: center; gap: 8px; border: 1px solid #e0dbd2; border-radius: 10px; background: #fff; padding: 0 12px; }
-.cd-mem-field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; padding: 9px 0; font: inherit; font-size: 14px; color: #1f1e1d; }
-.cd-mem-type { box-sizing: border-box; width: 100%; padding: 9px 10px; border: 1px solid #e0dbd2; border-radius: 10px; background: #fff; color: #1f1e1d; font: inherit; }
-.cd-mem-box { border: 1px solid #e0dbd2; border-radius: 12px; background: #fff; overflow: hidden; }
-.cd-mem-box textarea { display: block; width: 100%; box-sizing: border-box; min-height: 220px; resize: vertical; border: 0; outline: 0; padding: 16px 18px; background: none; color: #1f1e1d; font: 15px/1.6 Inter, -apple-system, system-ui, sans-serif; }
-.cd-mem-boxfoot { display: flex; justify-content: space-between; gap: 12px; padding: 8px 14px; border-top: 1px solid #ece9e3; }
-.cd-mem-count { font-size: 12.5px; color: #8a867e; white-space: nowrap; margin-left: auto; }
-.cd-mem-fullnote { font-size: 12.5px; color: #b91c1c; }
-.cd-mem-box.full, .cd-mem-field.full { border-color: #dc2626; }
-.cd-mem-box.full .cd-mem-count, .cd-mem-field.full .cd-mem-count { color: #b91c1c; }
-.cd-mem-acts { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
-.cd-mem-acts > span { display: flex; gap: 10px; }
-.cd-mem-del { margin-left: auto; }
-.cd-mem-btn { border: 1px solid #e0dbd2; background: #fff; color: #1f1e1d; border-radius: 9px; padding: 8px 16px; font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
-.cd-mem-btn:hover { background: #f4f1ec; }
-.cd-mem-btn.dark { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
-.cd-mem-chiprow { display: flex; gap: 10px; align-items: stretch; }
-.cd-mem-chips { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; box-sizing: border-box; padding: 5px 10px; border: 1px solid #e0dbd2; border-radius: 10px; background: #fff; }
-.cd-mem-chips input { flex: 1; min-width: 140px; border: 0; outline: 0; background: none; font: inherit; font-size: 14px; color: #1f1e1d; padding: 4px 0; }
-.cd-mem-chip { display: inline-flex; align-items: center; gap: 4px; background: #f0ede7; border-radius: 7px; padding: 2px 4px 2px 8px; }
-.cd-mem-chip code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
-.cd-mem-chip button { border: 0; background: none; color: #6b6a68; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; }
-.cd-mem-modal { position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, 0.25); display: flex; align-items: center; justify-content: center; padding: 16px; }
-.cd-mem-mbox { width: min(560px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: #fff; border-radius: 16px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.2); overflow: hidden; }
-.cd-mem-mbox h3 { margin: 22px 22px 12px; font-size: 18px; }
-.cd-mem-browse { margin: 0 22px 12px; width: auto; cursor: default; }
-.cd-mem-browse select { flex: 1; border: 0; background: none; font: inherit; font-weight: 600; color: #1f1e1d; outline: 0; }
-.cd-mem-tree { flex: 1; min-height: 120px; max-height: 380px; overflow-y: auto; border-top: 1px solid #ece9e3; border-bottom: 1px solid #ece9e3; padding: 4px 0; }
-.cd-mem-trow { display: flex; align-items: center; gap: 10px; padding: 7px 12px; }
-.cd-mem-trow.on { background: #eef3fd; }
-.cd-mem-trow input { width: 16px; height: 16px; margin: 0; }
-.cd-mem-dir { border: 0; background: none; font: inherit; color: #1f1e1d; cursor: pointer; padding: 0; text-align: left; }
-.cd-mem-picked { margin: 12px 22px 0; font-size: 13px; color: #6b6a68; }
-.cd-mem-mact { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 22px 20px; }
+.cd-mem-info code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f0ede7; border-radius: 5px; padding: 1px 5px; }
+.cd-mem-desc { font-size: 14px; color: #4a4740; margin: -8px 0 14px; }
+.cd-mem-read { white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid #ece9e3; border-radius: 12px; background: #fff; padding: 16px 18px; color: #1f1e1d; font: 15px/1.6 Inter, -apple-system, system-ui, sans-serif; }
 @media (max-width: 760px) {
   .cd-memory { grid-template-columns: 1fr; height: auto; }
   .cd-mem-side { border-right: 0; border-bottom: 1px solid #ece9e3; }
   .cd-mem-list { max-height: 320px; }
   .cd-mem-pane { padding: 20px 16px 40px; }
 }
-.cd-mem-side > .cd-mem-rfile { margin: -2px 16px 10px; }
-.cd-mem-rfile a { color: #1f1e1d; }
 /* GLOOPY'S CHAT (owner, 2026-11-09): its figure beside its name on top, and bigger in its welcome. */
 .cd-gl-av { display: inline-flex; align-items: center; height: 26px; }
 .cd-gl-fig { display: flex; justify-content: center; margin-bottom: 10px; }

@@ -4,6 +4,17 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Memory is view only; Coder changes your instructions and rules from a chat
+
+- The Memory page now only shows things. Same layout (title, the two tabs, search, the list, the open item on the right, and the Repository menu with "N memories" on Auto memory). Gone: every text box, Save / Cancel / Delete / Edit, "Not saved", the character counters, "+ New rule" / "+ New memory", the file picker, and the "This repository's instructions: CODER.md" line. No hint text was added.
+- Opening an item shows its title, one info line (type or "Applies to", "Edited … ago", where it is saved) and the text with its line breaks.
+- The server no longer accepts changes from the page, and the two routes the page used for the file picker and the CODER.md line were removed.
+- New: in any chat you can say "add a personal rule…", "change my instructions…", "delete my rule…". At the start of each job your personal instructions and rules are put on Coder's machine as real files (~/.coder/CODER.md and ~/.coder/rules/<name>.md). Coder is told what they are and to set "Applies to" from the files you mention. When the job ends, whatever it changed is saved to your account (the job's change wins over an older copy).
+- Limits are checked on the server: each file 40,000 characters, rule names 60, "Applies to" 500 in all, at most 50 rules. If something is refused, the chat says why and Coder is told on your next message.
+- The chat shows a small card for each change, like "✓ Saved personal rule · api-errors · Applies to src/api/**" or "✓ Deleted memory · Package manager". Auto memory changes made in the chat get the same cards.
+
+Tests: test/memory-page-1201.test.mjs (rewritten for the view-only page) and test/memory-chat-1202.test.mjs (new). The older memory tests were updated.
+
 ## 2026-12-01: The Memory page rebuilt to match your approved mockups
 
 Memory is now a page with a list on the left and the open item on the right.

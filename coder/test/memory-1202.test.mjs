@@ -10,7 +10,7 @@ import path, { join } from "node:path";
 import { createRequire } from "node:module";
 import { personalInstructions, skippedImportsNote, contextText, laterNotes, repoInstructions, personalRuleName, NOTE_ONE_MAX } from "../container/server.mjs";
 import { CODER_HEADINGS } from "../container/coder-tools.mjs";
-import { memoryRoute, personalRulesKey, readPersonalRules } from "../src/coder-memory.mjs";
+import { memoryRoute, personalRulesKey, readPersonalRules, savePersonalFromJob } from "../src/coder-memory.mjs";
 
 const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
@@ -28,25 +28,25 @@ const repo = (files) => {
 };
 
 // ── 1. PERSONAL RULES ON THE ACCOUNT ──
-test("MR1 personal rules: saved per account, read back, deleted, bad names and full folders refused", async () => {
+test("MR1 personal rules: saved per account from Coder's chat, read back, deleted, bad names and full folders refused", async () => {
   const b = fakeBucket(), url = new URL("https://x.test/api/coder/memory");
   assert.equal(personalRulesKey("u1"), "coder/u1/instructions/rules.json");
-  let r = await memoryRoute(req("POST", { rule: "preferences.md", text: "Short answers." }), b, "u1", url);
-  assert.equal(r.status, 200);
-  assert.deepEqual((await r.json()).personalRules, { "preferences.md": "Short answers." });
+  let s = await savePersonalFromJob(b, "u1", { "rules/preferences.md": "Short answers." }, { "rules/preferences.md": null });
+  assert.equal(s.refused, "");
   assert.deepEqual(await readPersonalRules(b, "u1"), { "preferences.md": "Short answers." });
   assert.deepEqual(await readPersonalRules(b, "u2"), {}, "another account has none");
-  r = await memoryRoute(req("GET"), b, "u1", url);
+  const r = await memoryRoute(req("GET"), b, "u1", url);
   assert.deepEqual((await r.json()).personalRules, { "preferences.md": "Short answers." });
-  for (const rule of ["../x.md", ".hidden.md", "notes.txt", "MEMORY.md"]) assert.equal((await memoryRoute(req("POST", { rule, text: "x" }), b, "u1", url)).status, 400, rule);
-  r = await memoryRoute(req("POST", { rule: "big.md", text: "x".repeat(40_001) }), b, "u1", url);
-  assert.equal(r.status, 400);
-  for (let i = 0; i < 49; i++) await memoryRoute(req("POST", { rule: "r" + String(i).padStart(2, "0") + ".md", text: "x" }), b, "u1", url);
-  r = await memoryRoute(req("POST", { rule: "zz.md", text: "one too many" }), b, "u1", url);
-  assert.equal(r.status, 400);
-  assert.match((await r.json()).error, /full|up to 50 personal rules/);
-  await memoryRoute(req("POST", { rule: "preferences.md", text: "" }), b, "u1", url);
-  assert.equal("preferences.md" in (await readPersonalRules(b, "u1")), false, "empty deletes it");
+  for (const rule of ["../x.md", ".hidden.md", "notes.txt"]) { s = await savePersonalFromJob(b, "u1", { ["rules/" + rule]: "x" }, { ["rules/" + rule]: null }); assert.match(s.refused, /file name/, rule); }
+  s = await savePersonalFromJob(b, "u1", { "rules/big.md": "x".repeat(40_001) }, { "rules/big.md": null });
+  assert.match(s.refused, /40,000/);
+  const many = {}, base = {};
+  for (let i = 0; i < 49; i++) { many["rules/r" + String(i).padStart(2, "0") + ".md"] = "x"; base["rules/r" + String(i).padStart(2, "0") + ".md"] = null; }
+  await savePersonalFromJob(b, "u1", many, base);
+  s = await savePersonalFromJob(b, "u1", { "rules/zz.md": "one too many" }, { "rules/zz.md": null });
+  assert.match(s.refused, /up to 50 personal rules/);
+  await savePersonalFromJob(b, "u1", {}, { "rules/preferences.md": "Short answers." });
+  assert.equal("preferences.md" in (await readPersonalRules(b, "u1")), false, "a removed file deletes it");
 });
 
 test("MR2 the Worker sends the personal rules with each message (not for a job from GitHub)", () => {
@@ -121,7 +121,7 @@ test("MR6 @ imports in a personal rule resolve from the rules folder; the home f
     assert.equal(p.notes.find((n) => n.name === "Personal rule a.md").text.includes("Guide."), true);
     assert.deepEqual(p.skipped.map((s) => s.token), ["~/notes/mine.md", "/etc/passwd"]);
     const line = skippedImportsNote(p.skipped);
-    assert.match(line, /^Not imported: @~\/notes\/mine\.md in Personal instructions \(it is in a home folder, which Coder's machine doesn't have: add it as a personal rule in \/memory, or put it in the repository\); @\/etc\/passwd in Personal instructions \(it is outside the repository/);
+    assert.match(line, /^Not imported: @~\/notes\/mine\.md in Personal instructions \(it is in a home folder, which Coder's machine doesn't have: ask Coder to add it as a personal rule, or put it in the repository\); @\/etc\/passwd in Personal instructions \(it is outside the repository/);
     assert.doesNotMatch(line, /Claude|Anthropic/);
     assert.equal(skippedImportsNote([]), "");
     assert.match(server, /if \(personal\.skipped\.length\) t\.events\.push\(\{ at: Date\.now\(\), type: "note", text: skippedImportsNote\(personal\.skipped\) \}\);/);

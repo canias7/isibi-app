@@ -1370,16 +1370,13 @@
     paint();
     box.querySelector('#cdSetBg').focus();
   }
-  // /memory, THE MEMORY PAGE (owner-approved mockups, 2026-12-01): a list on the left (two tabs, a search, the items, a
-  // "+ New" button at the bottom) and the open item on the right, its text right there in an editable box.
+  // /memory, THE MEMORY PAGE, VIEW ONLY (owner, 2026-12-02): a list on the left (two tabs, a search, the items) and the
+  // open item on the right, its text as plain read-only text. All adding, changing and deleting happens through Coder in a
+  // chat, so there is one writer and no edit conflicts.
   // - Instructions / Rules: only the user's own: personal instructions (CODER.md) and personal rules (rules.json), used in
   //   every repository. A rule's "Applies to" is its `paths:` front matter, the way the machine's rule loader reads it.
-  // - Auto memory: a repository's memories (chosen at the top; starts on the chat's repository), each with its name,
-  //   description, type and text.
-  // Limits, the same as the Worker's (src/coder-memory.mjs): text 40,000 characters, names 60, Applies to 500, description 200.
-  const MEM_LIM = { text: 40000, name: 60, applies: 500, desc: 200 };
+  // - Auto memory: a repository's memories (chosen at the top; starts on the chat's repository).
   const MEM_TYPES = [['feedback', 'Feedback'], ['user', 'About you'], ['project', 'Project'], ['reference', 'Reference']];
-  const MEM_FULL = 'Limit reached. Typing stops here; make it shorter or split it into another rule.';
   // (A rule's `paths:` read as the machine's rule loader reads it: one pattern, a [list], comma-separated, or "- " lines.)
   const memRuleFields = (t) => {
     const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(t || '');
@@ -1395,8 +1392,6 @@
     }
     return { paths, text: t.slice(m[0].length).replace(/^\r?\n/, '') };
   };
-  const memRuleText = (pats, text) => (pats.length ? '---\npaths:\n' + pats.map((g) => '  - "' + g.replace(/"/g, '') + '"').join('\n') + '\n---\n\n' : '') + text;
-  const memRuleName = (v) => String(v || '').trim().replace(/\.md$/i, '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/\.{2,}/g, '.').replace(/^[^a-z0-9]+/, '').replace(/-+$/, '').slice(0, 60);
   const memTitle = (file) => { const b = file.replace(/\.md$/, '').replace(/[-_]+/g, ' ').trim(); return b.charAt(0).toUpperCase() + b.slice(1); };
   const memAgo = (iso) => { const t = Date.parse(iso || ''); if (!t) return ''; const s = Math.max(0, (Date.now() - t) / 1000); return s < 3600 ? Math.max(1, Math.round(s / 60)) + 'm' : s < 86400 ? Math.round(s / 3600) + 'h' : Math.round(s / 86400) + 'd'; };
   // (A memory's fields from its front matter, as Coder writes it: name, description, type, modified.)
@@ -1406,49 +1401,25 @@
     const get = (k) => { const x = new RegExp('^' + k + '[ \\t]*:[ \\t]*(.*)$', 'm').exec(m[1]); return x ? x[1].trim().replace(/^(["'])(.*)\1$/, '$2') : ''; };
     return { name: get('name') || memTitle(file), description: get('description'), type: get('type'), modified: get('modified'), text: t.slice(m[0].length).replace(/^\r?\n/, '') };
   };
-  // (Keep a box at its limit: maxlength stops typing; a paste is cut to what fits; at the limit the box turns red.)
-  const memLimit = (el, max, onChange) => {
-    el.setAttribute('maxlength', String(max));
-    el.addEventListener('paste', (e) => {
-      const add = (e.clipboardData && e.clipboardData.getData('text')) || '';
-      const room = max - (el.value.length - (el.selectionEnd - el.selectionStart));
-      if (add.length > room) { e.preventDefault(); const s = el.selectionStart; el.setRangeText(add.slice(0, Math.max(0, room)), s, el.selectionEnd, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); }
-    });
-    el.addEventListener('input', () => { if (el.value.length > max) el.value = el.value.slice(0, max); onChange && onChange(); });
-  };
   async function showMemory() {
     const p = S.project;
     let repo = p && p.repo ? p.repo : '';
     const r = await call('/memory' + (repo ? '?repo=' + encodeURIComponent(repo) : ''));
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Memory could not be opened.'; return draw(); }
     const d = r.data || {};
-    let personal = typeof d.personal === 'string' ? d.personal : '';
-    let rules = d.personalRules && typeof d.personalRules === 'object' ? d.personalRules : {};
+    const personal = typeof d.personal === 'string' ? d.personal : '';
+    const rules = d.personalRules && typeof d.personalRules === 'object' ? d.personalRules : {};
+    const edited = d.edited && typeof d.edited === 'object' ? d.edited : {};
     let files = d.memoryFiles && typeof d.memoryFiles === 'object' ? d.memoryFiles : {};
     let repos = repo ? [repo] : [], counts = {};
-    // (The repository's own instructions file, read-only here: { repo, branch, file } or null while it is looked up.)
-    let rfile = null;
-    const loadRepoFile = async () => {
-      rfile = null; if (!repo) return;
-      const want = repo, x = await call('/memory/repofile?repo=' + encodeURIComponent(want));
-      if (want !== repo) return;
-      rfile = x.status === 200 && x.data && x.data.ok ? { repo: want, branch: x.data.branch || 'main', file: x.data.file || '' } : { repo: want, error: true };
-      if (wrap.isConnected && st.tab === 'auto') { const el = box.querySelector('#cdMemRepoFile'); if (el) el.outerHTML = repoFileLine(); }
-    };
-    const repoFileLine = () => '<p class="cd-mem-hint cd-mem-rfile" id="cdMemRepoFile">' + (!repo ? '' : !rfile ? 'Checking this repository\u2019s instructions…'
-      : rfile.error ? 'This repository\u2019s instructions could not be checked.'
-      : rfile.file ? 'This repository\u2019s instructions: <code>' + esc(rfile.file) + '</code> · <a href="https://github.com/' + esc(rfile.repo) + '/blob/' + esc(encodeURI(rfile.branch)) + '/' + esc(rfile.file) + '" target="_blank" rel="noopener">View on GitHub</a> · To change it, ask Coder in a chat.'
-      : 'This repository has no <code>CODER.md</code>. To add one, ask Coder in a chat.') + '</p>';
-    const st = { tab: 'ins', q: '', open: 'personal', msg: '', err: '', menu: false, picker: null };
+    const st = { tab: 'ins', q: '', open: 'personal', menu: false };
     const wrap = document.createElement('div'); wrap.className = 'cd-mempage';
     const box = document.createElement('div'); box.className = 'cd-memory'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Memory');
     wrap.append(box); PAGE.mount(wrap, 'memory', () => close());
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
-    const key = (e) => { if (e.key !== 'Escape') return; if (st.picker) { st.picker = null; paint(); } else if (st.menu) { st.menu = false; paint(); } else close(); };
+    const key = (e) => { if (e.key !== 'Escape') return; if (st.menu) { st.menu = false; paint(); } else close(); };
     document.addEventListener('keydown', key);
-    const said = (x, ok) => { if (x.status === 200) { st.msg = ok; st.err = ''; } else { st.err = (x.data && x.data.error) || 'Not saved. Try again.'; st.msg = ''; } };
-    const post = (b) => call('/memory', { method: 'POST', body: JSON.stringify(b) });
-    // (The user's repositories, for the Auto memory menu and the file picker: the list the app already has, or GitHub's.)
+    // (The user's repositories, for the Auto memory menu: the list the app already has, or GitHub's.)
     const loadRepos = async () => {
       if (!S.repos) { const x = await call('/github/repos'); if (x.status === 200 && x.data && Array.isArray(x.data.repos)) S.repos = x.data.repos; }
       repos = [...new Set([...(repo ? [repo] : []), ...(S.repos || []).map((x) => x.repo)].filter(Boolean))];
@@ -1458,23 +1429,8 @@
       repo = rp; st.menu = false; st.open = null;
       const x = await call('/memory?repo=' + encodeURIComponent(rp));
       files = x.status === 200 && x.data && x.data.memoryFiles ? x.data.memoryFiles : {};
-      counts[rp] = Object.keys(files).length; rfile = null; paint(); loadRepoFile();
+      counts[rp] = Object.keys(files).length; paint();
     };
-    // ── the open item's draft: what the boxes hold now, against what is saved ──
-    let draft = null, saved = null;
-    const startDraft = () => {
-      const o = st.open;
-      if (o === 'personal') saved = { text: personal };
-      else if (o === 'rule:new') saved = { name: '', paths: [], text: '' };
-      else if (o && o.startsWith('rule:')) { const f = memRuleFields(rules[o.slice(5)] || ''); saved = { name: o.slice(5).replace(/\.md$/, ''), paths: f.paths, text: f.text }; }
-      else if (o === 'mem:new') saved = { name: '', description: '', type: 'feedback', text: '' };
-      else if (o && o.startsWith('mem:')) { const f = memFields(files[o.slice(4)] || '', o.slice(4)); saved = { name: f.name, description: f.description, type: MEM_TYPES.some(([v]) => v === f.type) ? f.type : 'feedback', text: f.text }; }
-      else saved = null;
-      draft = saved ? { ...saved, ...(saved.paths ? { paths: saved.paths.slice() } : {}) } : null;
-    };
-    const dirty = () => !!draft && JSON.stringify(draft) !== JSON.stringify(saved);
-    const fresh = () => st.open === 'rule:new' || st.open === 'mem:new';
-    const openItem = (id) => { st.open = id; st.msg = st.err = ''; startDraft(); paint(); };
     // ── the left column ──
     const first = (t) => String(t || '').split('\n').map((l) => l.replace(/^#+\s*/, '').trim()).find(Boolean) || '';
     const hit = (...xs) => !st.q || xs.join(' ').toLowerCase().includes(st.q.toLowerCase());
@@ -1483,8 +1439,7 @@
       if (st.tab === 'ins') {
         const ins = hit('Personal instructions', personal) ? item('personal', 'Personal instructions', first(personal) || 'Not written yet', 'Always') : '';
         const rs = Object.keys(rules).sort().filter((n) => hit(n, rules[n])).map((n) => { const f = memRuleFields(rules[n]); return item('rule:' + n, memTitle(n), first(f.text), f.paths.length ? f.paths.join(', ') : 'Always'); }).join('');
-        return '<p class="cd-mem-hint">Yours. Used in every repository. Instructions are saved in <code>CODER.md</code>, rules in <code>rules.json</code>.</p>' +
-          '<div class="cd-mem-group">Instructions</div>' + ins + '<div class="cd-mem-group">Rules</div>' + (rs || '<p class="cd-mem-none">' + (st.q ? 'No rule matches.' : 'No rules yet.') + '</p>');
+        return '<div class="cd-mem-group">Instructions</div>' + ins + '<div class="cd-mem-group">Rules</div>' + (rs || '<p class="cd-mem-none">' + (st.q ? 'No rule matches.' : 'No rules yet.') + '</p>');
       }
       if (!repo) return '<p class="cd-mem-none">Pick a repository above to see what Coder remembers about it.</p>';
       const ms = Object.keys(files).sort().map((n) => [n, memFields(files[n], n)]).filter(([n, f]) => hit(n, f.name, f.description, f.text)).map(([n, f]) => item('mem:' + n, f.name, f.description || first(f.text), memAgo(f.modified))).join('');
@@ -1492,165 +1447,43 @@
     };
     const repoMenu = () => '<div class="cd-mem-repo"><button type="button" class="cd-mem-sel" id="cdMemRepo" aria-haspopup="listbox" aria-expanded="' + st.menu + '"><span>Repository</span> <b>' + esc(repo || 'Pick one') + '</b><em aria-hidden="true">▾</em></button>' +
       (st.menu ? '<div class="cd-mem-menu" role="listbox">' + (repos.length ? repos.map((x) => '<button type="button" role="option" data-repo="' + esc(x) + '"' + (x === repo ? ' aria-selected="true"' : '') + '><b>' + esc(x) + '</b><span>' + (counts[x] ? counts[x] + (counts[x] === 1 ? ' memory' : ' memories') : 'No memories yet') + '</span></button>').join('') : '<p class="cd-mem-none">No repositories yet. Connect GitHub first.</p>') + '</div>' : '') + '</div>';
-    // ── the right pane ──
-    const counter = (n, max, id) => '<span class="cd-mem-count" id="' + id + '">' + n.toLocaleString('en-US') + ' / ' + max.toLocaleString('en-US') + (max === MEM_LIM.text ? ' characters' : '') + '</span>';
-    const textBox = (ph) => '<div class="cd-mem-box' + (draft.text.length >= MEM_LIM.text ? ' full' : '') + '" id="cdMemBox"><textarea id="cdMemText" spellcheck="true" aria-label="Text" placeholder="' + esc(ph) + '">' + esc(draft.text) + '</textarea><div class="cd-mem-boxfoot"><span class="cd-mem-fullnote" id="cdMemFull">' + (draft.text.length >= MEM_LIM.text ? MEM_FULL : '') + '</span>' + counter(draft.text.length, MEM_LIM.text, 'cdMemCount') + '</div></div>';
-    const field = (id, label, val, max, ph) => '<label class="cd-mem-lab" for="' + id + '">' + label + '</label><div class="cd-mem-field' + (val.length >= max ? ' full' : '') + '"><input id="' + id + '" autocomplete="off" placeholder="' + esc(ph) + '" value="' + esc(val) + '">' + counter(val.length, max, id + 'Count') + '</div>';
-    const chips = () => '<label class="cd-mem-lab" for="cdMemChipIn">Applies to</label><div class="cd-mem-chiprow"><div class="cd-mem-chips" id="cdMemChips">' +
-      draft.paths.map((g, i) => '<span class="cd-mem-chip"><code>' + esc(g) + '</code><button type="button" data-unchip="' + i + '" aria-label="Remove ' + esc(g) + '">×</button></span>').join('') +
-      '<input id="cdMemChipIn" autocomplete="off" placeholder="' + (draft.paths.length ? 'Add a pattern' : 'Every file (always)') + '" aria-label="Add a file pattern"></div><button type="button" class="cd-mem-btn" id="cdMemPick">Choose files…</button></div>' +
-      '<p class="cd-mem-hint">Leave empty for every file. Or pick folders and files, and Coder follows this rule only while working on them.</p>';
-    const info = () => {
+    // ── the right pane: title, one info line, the text as it is ──
+    const ago = (k) => { const a = memAgo(edited[k]); return a ? ' · Edited ' + a + ' ago' : ''; };
+    const view = () => {
       const o = st.open;
-      if (o === 'personal') return 'Instructions · Used in every chat, every repository · Saved in <code>CODER.md</code>';
-      if (o === 'rule:new') return 'Yours, used in every repository.';
-      if (o.startsWith('rule:')) return 'Rule · Applies to ' + esc(saved.paths.length ? saved.paths.join(', ') : 'every file') + ' · Saved in <code>rules.json</code> as <code>' + esc(o.slice(5)) + '</code>';
-      if (o === 'mem:new') return 'Saved in the auto memory of ' + esc(repo) + '. Its line in MEMORY.md is kept up to date.';
-      const f = memFields(files[o.slice(4)] || '', o.slice(4)), ago = memAgo(f.modified);
-      return esc((MEM_TYPES.find(([v]) => v === f.type) || [0, 'Memory'])[1]) + (ago ? ' · Edited ' + ago + ' ago' : '') + ' · Saved in <code>' + esc(o.slice(4)) + '</code>';
+      if (o === 'personal') return { title: 'Personal instructions', info: 'Instructions · Used in every chat, every repository' + ago('personal') + ' · Saved in <code>CODER.md</code>', text: personal };
+      if (o.startsWith('rule:')) { const f = memRuleFields(rules[o.slice(5)] || ''); return { title: memTitle(o.slice(5)), info: 'Rule · Applies to ' + esc(f.paths.length ? f.paths.join(', ') : 'every file') + ago('rule:' + o.slice(5)) + ' · Saved in <code>rules.json</code> as <code>' + esc(o.slice(5)) + '</code>', text: f.text }; }
+      const f = memFields(files[o.slice(4)] || '', o.slice(4)), a = memAgo(f.modified);
+      return { title: f.name, info: esc((MEM_TYPES.find(([v]) => v === f.type) || [0, 'Memory'])[1]) + (a ? ' · Edited ' + a + ' ago' : '') + ' · Saved in <code>' + esc(o.slice(4)) + '</code>', text: f.text, desc: f.description };
     };
     const paneHtml = () => {
-      if (!st.open || !draft) return '<div class="cd-mem-empty">' + (st.tab === 'ins' ? 'Open your instructions or a rule, or make a new rule.' : 'Open a memory, or make a new one.') + '</div>';
-      const o = st.open, isRule = o.startsWith('rule:'), isMem = o.startsWith('mem:');
-      const title = o === 'personal' ? 'Personal instructions' : o === 'rule:new' ? 'New rule' : o === 'mem:new' ? 'New memory' : isRule ? memTitle(o.slice(5)) : saved.name;
-      const state = fresh() ? '' : dirty() ? '<span class="cd-mem-dirty">● Not saved</span>' : '<span class="cd-mem-saved">Saved</span>';
-      const form = isRule ? field('cdMemName', 'Name', draft.name, MEM_LIM.name, 'testing') + chips() + '<label class="cd-mem-lab" for="cdMemText">Text</label>'
-        : isMem ? field('cdMemName', 'Name', draft.name, MEM_LIM.name, 'Commit messages') + field('cdMemDesc', 'Description', draft.description, MEM_LIM.desc, 'One line: when this memory matters') +
-          '<label class="cd-mem-lab" for="cdMemType">Type</label><select id="cdMemType" class="cd-mem-type">' + MEM_TYPES.map(([v, l]) => '<option value="' + v + '"' + (draft.type === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select><label class="cd-mem-lab" for="cdMemText">Memory</label>' : '';
-      const acts = fresh() ? '<button type="button" class="cd-mem-btn dark" id="cdMemSave">' + (isRule ? 'Save rule' : 'Save memory') + '</button><button type="button" class="cd-mem-btn" id="cdMemCancel">Cancel</button>'
-        : '<span id="cdMemActs">' + (dirty() ? '<button type="button" class="cd-mem-btn dark" id="cdMemSave">Save</button><button type="button" class="cd-mem-btn" id="cdMemCancel">Cancel</button>' : '') + '</span>' + (o === 'personal' ? '' : '<button type="button" class="cd-mem-btn cd-mem-del" id="cdMemDel">Delete</button>');
-      return '<div class="cd-mem-head"><h2>' + esc(title) + '</h2><span id="cdMemState">' + state + '</span></div><div class="cd-mem-info">' + info() + '</div>' +
-        form + textBox(isRule ? 'What Coder should follow' : isMem ? 'What Coder should remember' : 'How Coder should work for you, in every repository') +
-        '<div class="cd-mem-acts">' + acts + '</div>' +
-        (st.err ? '<p class="cd-secret-err">' + esc(st.err) + '</p>' : st.msg ? '<div class="cd-notify-note">' + esc(st.msg) + '</div>' : '');
-    };
-    // ── the file picker: one repository's folders and files, ticked folder → folder/**, ticked file → its path ──
-    const pickerHtml = () => {
-      const pk = st.picker;
-      const shown = pk.paths ? pk.paths.filter((x) => x.path.split('/').slice(0, -1).every((_, i, a) => pk.openDirs.has(x.path.split('/').slice(0, i + 1).join('/')))) : [];
-      const glob = (x) => (x.dir ? x.path + '/**' : x.path);
-      const rows = pk.paths === null ? '<p class="cd-mem-none"><span class="cd-spin"></span> Loading…</p>' : pk.error ? '<p class="cd-secret-err">' + esc(pk.error) + '</p>'
-        : shown.map((x) => { const depth = x.path.split('/').length - 1, name = x.path.split('/').pop(), on = pk.picked.has(glob(x));
-          return '<div class="cd-mem-trow' + (on ? ' on' : '') + '" style="padding-left:' + (12 + depth * 24) + 'px"><input type="checkbox" data-pick="' + esc(glob(x)) + '"' + (on ? ' checked' : '') + ' aria-label="' + esc(x.path) + '">' +
-            (x.dir ? '<button type="button" class="cd-mem-dir" data-dir="' + esc(x.path) + '">' + (pk.openDirs.has(x.path) ? '▾' : '▸') + ' 📁 ' + esc(name) + '</button>' : '<span>' + esc(name) + '</span>') + '</div>'; }).join('') + (pk.cut ? '<p class="cd-mem-hint">Only the first 5,000 files and folders are shown. Type a pattern by hand for the rest.</p>' : '');
-      const picked = [...pk.picked];
-      return '<div class="cd-mem-modal" role="dialog" aria-label="Choose files for this rule"><div class="cd-mem-mbox"><h3>Choose files for this rule</h3>' +
-        '<label class="cd-mem-sel cd-mem-browse"><span>Browse</span><select id="cdMemTreeRepo" aria-label="Repository to browse">' + repos.map((x) => '<option' + (x === pk.repo ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>' +
-        '<div class="cd-mem-tree">' + rows + '</div>' +
-        '<p class="cd-mem-picked">Picked: ' + (picked.length ? picked.map((g) => '<code>' + esc(g) + '</code>' + (g.endsWith('/**') ? ' (the folder and everything in it)' : '')).join(', ') : 'nothing yet') + '</p>' +
-        '<div class="cd-mem-mact"><button type="button" class="cd-mem-btn" id="cdMemPickNo">Cancel</button><button type="button" class="cd-mem-btn dark" id="cdMemPickYes">Use these</button></div></div></div>';
-    };
-    const loadTree = async () => {
-      const pk = st.picker; if (!pk || !pk.repo) { if (pk) { pk.paths = []; pk.error = 'Connect GitHub and pick a repository to browse.'; paint(); } return; }
-      pk.paths = null; pk.error = ''; paint();
-      const x = await call('/memory/tree?repo=' + encodeURIComponent(pk.repo));
-      if (st.picker !== pk) return;
-      if (x.status === 200 && x.data && Array.isArray(x.data.paths)) { pk.paths = x.data.paths.slice().sort((a, b) => a.path.localeCompare(b.path)); pk.cut = !!x.data.cut; }
-      else { pk.paths = []; pk.error = (x.data && x.data.error) || 'The files could not be listed.'; }
-      paint();
+      const o = st.open;
+      if (!o || (o.startsWith('rule:') && !(o.slice(5) in rules)) || (o.startsWith('mem:') && !(o.slice(4) in files))) return '<div class="cd-mem-empty">' + (st.tab === 'ins' ? 'Open your instructions or a rule.' : 'Open a memory.') + '</div>';
+      const v = view();
+      return '<div class="cd-mem-head"><h2>' + esc(v.title) + '</h2></div><div class="cd-mem-info">' + v.info + '</div>' +
+        (v.desc ? '<p class="cd-mem-desc">' + esc(v.desc) + '</p>' : '') +
+        '<div class="cd-mem-read" id="cdMemText">' + (v.text.trim() ? esc(v.text) : '<span class="cd-mem-none">Empty.</span>') + '</div>';
     };
     // ── draw and wire ──
     const paint = () => {
       const auto = st.tab === 'auto';
-      box.innerHTML = '<div class="cd-mem-side"><h1 class="cd-mem-h1">Memory</h1>' + (auto ? repoMenu() + repoFileLine() : '') +
+      box.innerHTML = '<div class="cd-mem-side"><h1 class="cd-mem-h1">Memory</h1>' + (auto ? repoMenu() : '') +
         '<div class="cd-mem-tabs" role="tablist"><button type="button" role="tab" data-tab="ins" aria-selected="' + !auto + '">Instructions / Rules</button><button type="button" role="tab" data-tab="auto" aria-selected="' + auto + '">Auto memory</button></div>' +
         '<input class="cd-mem-search" id="cdMemQ" type="search" placeholder="Search" aria-label="Search" value="' + esc(st.q) + '">' +
-        '<div class="cd-mem-list">' + listHtml() + '</div>' +
-        '<button type="button" class="cd-mem-new" id="cdMemNew">＋ ' + (auto ? 'New memory' : 'New rule') + '</button></div>' +
-        '<div class="cd-mem-pane">' + paneHtml() + '</div>' + (st.picker ? pickerHtml() : '');
+        '<div class="cd-mem-list">' + listHtml() + '</div></div>' +
+        '<div class="cd-mem-pane">' + paneHtml() + '</div>';
       wire();
     };
     const $ = (id) => box.querySelector('#' + id);
-    const refresh = () => {
-      const s = $('cdMemState'); if (s && !fresh()) s.innerHTML = dirty() ? '<span class="cd-mem-dirty">● Not saved</span>' : '<span class="cd-mem-saved">Saved</span>';
-      const a = $('cdMemActs'); if (a) { a.innerHTML = dirty() ? '<button type="button" class="cd-mem-btn dark" id="cdMemSave">Save</button><button type="button" class="cd-mem-btn" id="cdMemCancel">Cancel</button>' : ''; wireActs(); }
-    };
-    const boxState = (el, wrapEl, countEl, max, note) => {
-      const n = el.value.length, full = n >= max;
-      if (countEl) countEl.textContent = n.toLocaleString('en-US') + ' / ' + max.toLocaleString('en-US') + (max === MEM_LIM.text ? ' characters' : '');
-      if (wrapEl) wrapEl.classList.toggle('full', full);
-      if (note) note.textContent = full ? MEM_FULL : '';
-    };
-    const save = async () => {
-      const o = st.open, b = $('cdMemSave'); if (b) b.disabled = true;
-      if (o === 'personal') {
-        const x = await post({ personal: draft.text }); said(x, 'Saved. New messages use it.');
-        if (x.status === 200) { personal = x.data.personal || ''; startDraft(); }
-      } else if (o.startsWith('rule:')) {
-        const name = memRuleName(draft.name);
-        if (!name) { st.err = 'Give the rule a name: letters, digits, dots, dashes and underscores.'; st.msg = ''; return paint(); }
-        if (draft.paths.join('').length > MEM_LIM.applies) { st.err = '"Applies to" can be up to 500 characters in all.'; st.msg = ''; return paint(); }
-        if (!draft.text.trim()) { st.err = 'Write the rule itself.'; st.msg = ''; return paint(); }
-        const file = name + '.md', old = o === 'rule:new' ? '' : o.slice(5);
-        const x = await post({ rule: file, text: memRuleText(draft.paths, draft.text) }); said(x, 'Saved. New messages use it.');
-        if (x.status === 200) {
-          rules = x.data.personalRules || rules;
-          if (old && old !== file) { const y = await post({ rule: old, text: '' }); if (y.status === 200) rules = y.data.personalRules || rules; }
-          st.open = 'rule:' + file; startDraft();
-        }
-      } else {
-        const memory = { name: draft.name.trim(), description: draft.description.trim(), type: draft.type, text: draft.text, ...(o === 'mem:new' ? {} : { file: o.slice(4) }) };
-        const x = await post({ repo, memory }); said(x, 'Saved. Coder uses it from your next message.');
-        if (x.status === 200) { files = x.data.memoryFiles || files; counts[repo] = Object.keys(files).length; if (x.data.file) st.open = 'mem:' + x.data.file; startDraft(); }
-      }
-      paint();
-    };
-    const cancel = () => { if (fresh()) { st.open = st.tab === 'ins' ? 'personal' : null; } st.msg = st.err = ''; startDraft(); paint(); };
-    const wireActs = () => { if ($('cdMemSave')) $('cdMemSave').onclick = save; if ($('cdMemCancel')) $('cdMemCancel').onclick = cancel; };
-    const addChip = (v) => { const g = String(v || '').trim().replace(/^\/+/, ''); if (!g || draft.paths.includes(g)) return false; if ([...draft.paths, g].join('').length > MEM_LIM.applies) { st.err = '"Applies to" can be up to 500 characters in all.'; return false; } draft.paths.push(g); return true; };
     const wire = () => {
-      for (const t of box.querySelectorAll('[data-tab]')) t.onclick = () => { const k = t.getAttribute('data-tab'); if (k === st.tab) return; st.tab = k; st.q = ''; st.menu = false; st.msg = st.err = ''; st.open = k === 'ins' ? 'personal' : null; startDraft(); paint(); if (k === 'auto' && !rfile) loadRepoFile(); };
+      for (const t of box.querySelectorAll('[data-tab]')) t.onclick = () => { const k = t.getAttribute('data-tab'); if (k === st.tab) return; st.tab = k; st.q = ''; st.menu = false; st.open = k === 'ins' ? 'personal' : null; paint(); };
       $('cdMemQ').oninput = (e) => { st.q = e.target.value; const l = box.querySelector('.cd-mem-list'); l.innerHTML = listHtml(); wireList(); };
-      $('cdMemNew').onclick = () => openItem(st.tab === 'ins' ? 'rule:new' : 'mem:new');
-      if (st.tab === 'auto' && !repo) $('cdMemNew').disabled = true;
       if ($('cdMemRepo')) $('cdMemRepo').onclick = async () => { st.menu = !st.menu; paint(); if (st.menu && repos.length <= 1) { await loadRepos(); if (st.menu) paint(); } };
       for (const b of box.querySelectorAll('[data-repo]')) b.onclick = () => chooseRepo(b.getAttribute('data-repo'));
       wireList();
-      const ta = $('cdMemText');
-      if (ta) memLimit(ta, MEM_LIM.text, () => { draft.text = ta.value; boxState(ta, $('cdMemBox'), $('cdMemCount'), MEM_LIM.text, $('cdMemFull')); refresh(); });
-      const nm = $('cdMemName');
-      if (nm) memLimit(nm, MEM_LIM.name, () => { draft.name = nm.value; boxState(nm, nm.parentNode, $('cdMemNameCount'), MEM_LIM.name); refresh(); });
-      const ds = $('cdMemDesc');
-      if (ds) memLimit(ds, MEM_LIM.desc, () => { draft.description = ds.value; boxState(ds, ds.parentNode, $('cdMemDescCount'), MEM_LIM.desc); refresh(); });
-      if ($('cdMemType')) $('cdMemType').onchange = (e) => { draft.type = e.target.value; refresh(); };
-      const ci = $('cdMemChipIn');
-      if (ci) {
-        ci.setAttribute('maxlength', String(MEM_LIM.applies));
-        ci.onkeydown = (e) => {
-          if ((e.key === 'Enter' || e.key === ',') && ci.value.trim()) { e.preventDefault(); if (addChip(ci.value)) st.err = ''; paint(); $('cdMemChipIn').focus(); }
-          else if (e.key === 'Backspace' && !ci.value && draft.paths.length) { draft.paths.pop(); paint(); $('cdMemChipIn').focus(); }
-        };
-        ci.onblur = () => { if (ci.value.trim() && addChip(ci.value)) paint(); };
-      }
-      for (const b of box.querySelectorAll('[data-unchip]')) b.onclick = () => { draft.paths.splice(Number(b.getAttribute('data-unchip')), 1); paint(); };
-      if ($('cdMemPick')) $('cdMemPick').onclick = async () => {
-        if (repos.length <= 1) await loadRepos();
-        st.picker = { repo: repo || repos[0] || '', paths: null, picked: new Set(draft.paths), openDirs: new Set(), cut: false, error: '' };
-        loadTree();
-      };
-      if ($('cdMemDel')) $('cdMemDel').onclick = async () => {
-        const o = st.open;
-        const x = o.startsWith('rule:') ? await post({ rule: o.slice(5), text: '' }) : await post({ repo, name: o.slice(4), text: '' });
-        said(x, 'Deleted.');
-        if (x.status === 200) { if (o.startsWith('rule:')) { rules = x.data.personalRules || {}; st.open = 'personal'; } else { files = x.data.memoryFiles || {}; counts[repo] = Object.keys(files).length; st.open = null; } startDraft(); }
-        paint();
-      };
-      wireActs();
-      if (st.picker) {
-        const pk = st.picker;
-        $('cdMemTreeRepo').onchange = (e) => { pk.repo = e.target.value; pk.openDirs = new Set(); loadTree(); };
-        for (const c of box.querySelectorAll('[data-pick]')) c.onchange = () => { const g = c.getAttribute('data-pick'); if (c.checked) pk.picked.add(g); else pk.picked.delete(g); paint(); };
-        for (const b of box.querySelectorAll('[data-dir]')) b.onclick = () => { const k = b.getAttribute('data-dir'); if (pk.openDirs.has(k)) pk.openDirs.delete(k); else pk.openDirs.add(k); paint(); };
-        $('cdMemPickNo').onclick = () => { st.picker = null; paint(); };
-        $('cdMemPickYes').onclick = () => {
-          const next = [...pk.picked];
-          if (next.join('').length > MEM_LIM.applies) { pk.error = 'That is more than "Applies to" can hold (500 characters). Pick a folder instead of many files.'; return paint(); }
-          draft.paths = next; st.picker = null; st.err = ''; paint();
-        };
-      }
     };
-    const wireList = () => { for (const b of box.querySelectorAll('[data-mem]')) b.onclick = () => openItem(b.getAttribute('data-mem')); };
-    startDraft(); paint();
+    const wireList = () => { for (const b of box.querySelectorAll('[data-mem]')) b.onclick = () => { st.open = b.getAttribute('data-mem'); paint(); }; };
+    paint();
     loadRepos().then(() => { if (wrap.isConnected && st.tab === 'auto' && st.menu) paint(); }).catch(() => {});
   }
   // CONNECTORS (MCP), ONE LIST PER PERSON FOR THE WHOLE PLATFORM (owner, 2026-11-10): add an MCP server by its address
@@ -4663,7 +4496,7 @@
       else if (e.type === 'note' && e.cronView && typeof e.cronView === 'object') out.push(cronViewHTML(e.cronView, i));
       // (A workflow run: one block, drawn where its first note is, from its newest one: wfHTML.)
       else if (e.type === 'note' && e.wfView && typeof e.wfView === 'object') { const w = wfLatest(); const id = String(e.wfView.runId || ''); if (w.first.get(id) === i) out.push(wfLineHTML(w.view.get(id))); }
-      else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(noColor(e.text)) + '</div>');
+      else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(noColor(e.text)) + '</div>');
       else if (e.type === 'expired') return;
       // CODER'S START-UP, DONE (2026-11-16): one quiet "Initialized session ›" line; › shows its steps and their times.
       else if (e.type === 'startup') { if (!GLOOPY) out.push(startupHTML(e, i, results)); }

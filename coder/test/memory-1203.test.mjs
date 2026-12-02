@@ -116,7 +116,7 @@ test("M3-6 /doctor and /doctor prompt-audit [path] (alias /checkup): a turn that
 });
 
 // ── 8. MEMORY.md IN BYTES, AND NEAR 200 LINES ──
-test("M3-7 MEMORY.md's 25KB is bytes of UTF-8: cut without splitting a character; the route measures bytes", async () => {
+test("M3-7 MEMORY.md's 25KB is bytes of UTF-8: cut without splitting a character; the route reads bytes", async () => {
   assert.equal(MEMORY_INDEX_BYTES, 25000);
   const s = "é".repeat(13000);
   assert.equal(s.length, 13000);
@@ -125,9 +125,9 @@ test("M3-7 MEMORY.md's 25KB is bytes of UTF-8: cut without splitting a character
   assert.equal(utf8Size(c), 25000);
   assert.ok(!c.includes("�"));
   assert.equal(utf8Size(utf8Cut("a€", 3)), 1, "never half a character");
-  const m = new Map(), b = { get: async (k) => (m.has(k) ? { text: async () => m.get(k) } : null), put: async (k, v) => { m.set(k, String(v)); }, delete: async (k) => { m.delete(k); } };
-  const r = await memoryRoute(new Request("https://x.test/api/coder/memory", { method: "POST", body: JSON.stringify({ repo: "a/b", name: "MEMORY.md", text: s }) }), b, "u", new URL("https://x.test/api/coder/memory"));
-  assert.equal(r.status, 400, "13,000 characters but 26,000 bytes");
+  const m = new Map([["coder/u/memory/a__b.md", s]]), b = { get: async (k) => (m.has(k) ? { text: async () => m.get(k) } : null), put: async (k, v) => { m.set(k, String(v)); }, delete: async (k) => { m.delete(k); } };
+  const r = await memoryRoute(new Request("https://x.test/api/coder/memory?repo=a/b"), b, "u", new URL("https://x.test/api/coder/memory?repo=a/b"));
+  assert.equal(utf8Size((await r.json()).memory), 25000, "13,000 characters but 26,000 bytes: read back cut to 25KB");
   assert.match(server, /await writeNew\(file, utf8Cut\(text \|\| "", MEMORY_MAX\), owner\);/);
   assert.match(routes, /utf8Cut\(s\.result\.memory, MEMORY_MAX\)/);
 });

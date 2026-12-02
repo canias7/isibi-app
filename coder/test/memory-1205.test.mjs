@@ -59,64 +59,13 @@ test("M1205-3 index lines: added, replaced by their (file.md) link, removed; oth
   assert.equal(indexFits("x".repeat(25001)), false);
 });
 
-test("M1205-4 the route: create adds the file and its index line; rename/redescribe changes the line; delete removes it", async () => {
+// (M1205-4 and M1205-5, the route's saves from the Memory page's form: gone with the view-only page, owner 2026-12-02. Coder
+// writes its memories itself; test/memory-chat-1202.test.mjs has the chat's cards.)
+test("M1205-4 the route saves nothing: the Memory page is view only", async () => {
   const b = fakeBucket();
-  b.m.set(IDX, "# Notes\n- [Other](project_other.md) — keep me\n");
-  let r = await post(b, { repo: "ana/shop", memory: { name: "Commit messages", description: "Keep them short", type: "feedback", text: "Under 50 characters." } });
-  assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.equal(r.data.file, "feedback_commit_messages.md");
-  const saved = JSON.parse(b.m.get(FILES))["feedback_commit_messages.md"];
-  assert.match(saved, /^---\nname: Commit messages\ndescription: Keep them short\ntype: feedback\nmodified: \d{4}-\d\d-\d\dT[\d:.]+Z\n---\n\nUnder 50 characters\.$/);
-  assert.equal(b.m.get(IDX), "# Notes\n- [Other](project_other.md) — keep me\n- [Commit messages](feedback_commit_messages.md) — Keep them short\n");
-  assert.equal(r.data.memory, b.m.get(IDX));
-  // The same name again gets -2.
-  r = await post(b, { repo: "ana/shop", memory: { name: "Commit messages", description: "", type: "feedback", text: "Again." } });
-  assert.equal(r.data.file, "feedback_commit_messages-2.md");
-  assert.match(b.m.get(IDX), /- \[Commit messages\]\(feedback_commit_messages-2\.md\)\n$/);
-  // Rename + new description: the line changes in place.
-  r = await post(b, { repo: "ana/shop", memory: { file: "feedback_commit_messages.md", name: "Commits", description: "Short, plain", type: "feedback", text: "Under 50 characters." } });
-  assert.equal(r.status, 200);
-  assert.equal(r.data.file, "feedback_commit_messages.md", "the file keeps its name");
-  assert.equal(b.m.get(IDX), "# Notes\n- [Other](project_other.md) — keep me\n- [Commits](feedback_commit_messages.md) — Short, plain\n- [Commit messages](feedback_commit_messages-2.md)\n");
-  // Only the text changes: the line stays as it is (the owner may have reworded it).
-  const before = b.m.get(IDX).replace("— Short, plain", "— my own words");
-  b.m.set(IDX, before);
-  await post(b, { repo: "ana/shop", memory: { file: "feedback_commit_messages.md", name: "Commits", description: "Short, plain", type: "feedback", text: "Under 60 characters." } });
-  assert.equal(b.m.get(IDX), before);
-  // A raw save that changes the front matter's name updates the line too.
-  await post(b, { repo: "ana/shop", name: "feedback_commit_messages-2.md", text: "---\nname: Second\ndescription: d2\ntype: feedback\n---\nAgain." });
-  assert.match(b.m.get(IDX), /- \[Second\]\(feedback_commit_messages-2\.md\) — d2\n$/);
-  assert.match(JSON.parse(b.m.get(FILES))["feedback_commit_messages-2.md"], /\nmodified: /, "a raw save is stamped too");
-  // Delete: its line goes, the others stay.
-  r = await post(b, { repo: "ana/shop", name: "feedback_commit_messages.md", text: "" });
-  assert.equal(r.status, 200);
-  assert.equal(b.m.get(IDX), "# Notes\n- [Other](project_other.md) — keep me\n- [Second](feedback_commit_messages-2.md) — d2\n");
-  assert.ok(!("feedback_commit_messages.md" in JSON.parse(b.m.get(FILES))));
-  // A file with no front matter, new: its line uses the file's name.
-  await post(b, { repo: "ana/shop", name: "plain_note.md", text: "No front matter." });
-  assert.match(b.m.get(IDX), /- \[plain_note\]\(plain_note\.md\)\n$/);
-});
-
-test("M1205-5 the route refuses bad fields and an index that would pass 200 lines or 25KB", async () => {
-  const b = fakeBucket();
-  for (const [memory, re] of [[{ name: "", type: "user", text: "x" }, /name/], [{ name: "A", type: "secret", text: "x" }, /type/], [{ name: "A", type: "user", text: " " }, /memory itself/], [{ file: "gone.md", name: "A", type: "user", text: "x" }, /no longer there/]]) {
-    const r = await post(b, { repo: "ana/shop", memory });
-    assert.equal(r.status, 400); assert.match(r.data.error, re);
-  }
-  b.m.set(IDX, "- line\n".repeat(200));
-  let r = await post(b, { repo: "ana/shop", memory: { name: "One more", description: "", type: "user", text: "x" } });
-  assert.equal(r.status, 400);
-  assert.match(r.data.error, /MEMORY\.md is full .*200 lines or 25KB/);
-  assert.equal(b.m.has(FILES), false, "nothing saved");
-  b.m.set(IDX, "x".repeat(24990) + "\n");
-  r = await post(b, { repo: "ana/shop", memory: { name: "One more", description: "a long enough description", type: "user", text: "x" } });
-  assert.equal(r.status, 400);
-  // Deleting still works when full.
-  b.m.set(IDX, "- line\n".repeat(199) + "- [Z](user_z.md)\n");
-  b.m.set(FILES, JSON.stringify({ "user_z.md": "z" }));
-  r = await post(b, { repo: "ana/shop", name: "user_z.md", text: "" });
-  assert.equal(r.status, 200);
-  assert.ok(!b.m.get(IDX).includes("user_z.md"));
+  const r = await post(b, { repo: "ana/shop", memory: { name: "Commit messages", description: "Keep them short", type: "feedback", text: "Under 50 characters." } });
+  assert.equal(r.status, 405);
+  assert.equal(b.m.size, 0);
 });
 
 test("M1205-6 the machine takes the Worker's latest copy at the start of every job, even awake with an old one", async () => {
