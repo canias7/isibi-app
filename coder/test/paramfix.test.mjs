@@ -90,7 +90,7 @@ test("PF6 a notebook's printed output is shown with its text; a stream with no t
 
 test("PF7 artifact list results always carry Claude Code's truncated field", async () => {
   const src = (await import("node:fs")).readFileSync(join(import.meta.dirname, "../container/coder-resources.mjs"), "utf8");
-  assert.match(src, /truncated: r\.truncated === true \|\|/);
+  assert.match(src, /truncated: !!r\.next_page_token/);
 });
 
 test("PF8 a Bash timeout above 600000 is cut to 600000 and the result says so; one at or under it says nothing", () => {

@@ -12,6 +12,7 @@
  * for anyone while it is marked public.
  */
 import { readPause, setPagePause, setAllPause } from "./coder-page-pause.mjs";
+import { readToken, onePage, matchTypes } from "./coder-artifact-paging.mjs";
 import { artifactFilesOp, nextManifest, saveVersion, dropFiles, servedWithFiles, filesAddress, readFile } from "./coder-artifact-files.mjs";
 import { readShare, roleOf, roleAtLeast, sharedRows, watchPage, noticeWatchers, dropShare, nameOf } from "./coder-artifact-share.mjs";
 import { dropComments, readThreads } from "./coder-artifact-comments.mjs";
@@ -295,13 +296,25 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   }
   const list = await rawList(bucket, uid);
   if (op === "quickstart") return quickstartAnswer(body.intent, list, { designSystems: body.design_systems !== false });
-  if (op === "types" || (op === "list" && body.scope === "types")) return { ok: true, types: typeRows(), text: JSON.stringify({ types: typeRows() }, null, 2) };
+  // (Paging and type_query, 2026-12-02: src/coder-artifact-paging.mjs.)
+  if (op === "types" || (op === "list" && body.scope === "types")) {
+    const rows = body.type_query !== undefined ? matchTypes(typeRows(), body.type_query) : typeRows();
+    const at = readToken(body.page_token, "types");
+    if (at.error) return { error: at.error };
+    const limit = Math.min(200, Math.max(1, Number.isInteger(body.limit) ? body.limit : 25));
+    const pg = onePage(rows, "types", at.offset, limit);
+    const out = { types: pg.rows, ...(pg.next ? { next_page_token: pg.next } : {}), ...(body.type_query !== undefined ? { type_query: String(body.type_query).slice(0, 200), narrowed: true } : {}) };
+    return { ok: true, ...out, text: JSON.stringify(out, null, 2) };
+  }
   if (op === "list" && body.type !== undefined) {
     const t = typeIdOf(body.type);
     if (!t) return { error: "error: " + String(body.type).slice(0, 60) + " is not one of Coder's page types (" + TYPE_IDS.map(typeUrl).join(", ") + ")" };
     const limit = Math.min(200, Math.max(1, Number.isInteger(body.limit) ? body.limit : 25));
+    const at = readToken(body.page_token, "type:" + t);
+    if (at.error) return { error: at.error };
     const mine = list.filter((p) => p.type === t).sort((a, b) => (Number(b.updated) || 0) - (Number(a.updated) || 0));
-    return { ok: true, artifacts: mine.slice(0, limit).map(row), total: mine.length, ...(mine.length > limit ? { truncated: true } : {}), type: typeUrl(t) };
+    const pg = onePage(mine, "type:" + t, at.offset, limit);
+    return { ok: true, artifacts: pg.rows.map(row), total: mine.length, ...(pg.next ? { truncated: true, next_page_token: pg.next } : {}), type: typeUrl(t) };
   }
   if (op === "list") {
     const scope = ["mine", "shared", "all"].includes(body.scope) ? body.scope : "mine";
@@ -310,7 +323,10 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     const mine = scope === "shared" ? [] : list.slice().sort((a, b) => (Number(b.updated) || 0) - (Number(a.updated) || 0)).map((p) => ({ ...row(p), ...(scope === "mine" ? {} : { rel: "mine" }) }));
     const theirs = scope === "mine" ? [] : await sharedRows(bucket, uid, (o) => rawList(bucket, o), (l) => pageLinkUrl(env, l));
     const all = [...mine, ...theirs];
-    return { ok: true, artifacts: all.slice(0, limit), total: all.length, ...(all.length > limit ? { truncated: true } : {}), ...(scope === "mine" ? {} : { scope }) };
+    const at = readToken(body.page_token, scope);
+    if (at.error) return { error: at.error };
+    const pg = onePage(all, scope, at.offset, limit);
+    return { ok: true, artifacts: pg.rows, total: all.length, ...(pg.next ? { truncated: true, next_page_token: pg.next } : {}), ...(scope === "mine" ? {} : { scope }) };
   }
   const id = typeof body.id === "string" ? body.id.trim() : "";
   const found = id ? list.find((p) => p.id === id) : null;

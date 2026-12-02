@@ -119,7 +119,7 @@ test("ND10 Artifact takes Claude Code's deprecated favicon and leaves it unused"
   assert.ok(R.ARTIFACT_TOOL.function.parameters.properties.favicon);
   assert.equal(R.artifactInputProblem({ file_path: "a.html", favicon: "chart" }), "");
   assert.match(R.artifactInputProblem({ file_path: "a.html", favicon: "x".repeat(33) }), /favicon must be a string of 1 to 32/);
-  assert.match(R.artifactInputProblem({ action: "list", favicon: "x" }), /only limit and scope/);
+  assert.match(R.artifactInputProblem({ action: "list", favicon: "x" }), /only limit, scope and page_token/);
 });
 
 test("ND11 a feedback draft expires after the chat's cleanupPeriodDays when shorter than 30", async () => {

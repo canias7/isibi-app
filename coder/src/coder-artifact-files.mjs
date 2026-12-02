@@ -16,6 +16,7 @@
  *   /api/coder/artifact-asset/<uid>/<id>/<asset id> (its 32-hex id is the secret, as an asset url is).
  * - pin / unpin; preflight.js stored (it is not run: Coder has no open views to run it against).
  */
+import { readToken, onePage, ASSETS_PAGE } from "./coder-artifact-paging.mjs";
 import { pagePass, publicPass, PAGE_PASS_MS, PAGE_ID, pageFileKey, withCapabilities, ARTIFACT_CSP } from "./gloopy-pages.mjs";
 
 export const FILES_LIMITS = Object.freeze({ text: 16 * 1024 * 1024, binary: 15 * 1024 * 1024, perPublish: 255, perVersion: 511, versionBytes: 256 * 1024 * 1024, preflight: 8 * 1024, assetsPerPage: 500, assetBytes: 20 * 1024 * 1024 });
@@ -257,9 +258,14 @@ export async function artifactFilesOp(env, bucket, uid, body, ctx) {
     return { ok: true, files, text: JSON.stringify({ url: id, version: Number(p.version) || 1, files }, null, 2) };
   }
   if (op === "assets") {
-    const assets = (await readAssets(bucket, uid, id)).map((a) => ({ id: a.id, name: a.name, url: assetUrl(env, uid, id, a.id), sizeBytes: a.size, contentType: a.type }));
-    const usage = assets.reduce((s, a) => s + a.sizeBytes, 0);
-    return { ok: true, assets, text: JSON.stringify({ url: id, assets, usage: { count: assets.length, bytes: usage } }, null, 2) };
+    const every = (await readAssets(bucket, uid, id)).map((a) => ({ id: a.id, name: a.name, url: assetUrl(env, uid, id, a.id), sizeBytes: a.size, contentType: a.type }));
+    const usage = every.reduce((s, a) => s + a.sizeBytes, 0);
+    // (`after`, 2026-12-02: the reference tool's "the `next` value from a previous listing, passed to continue it".)
+    const at = readToken(body.after, "assets:" + id);
+    if (at.error) return { error: at.error.replace("that token", "after") };
+    const pg = onePage(every, "assets:" + id, at.offset, ASSETS_PAGE);
+    const assets = pg.rows;
+    return { ok: true, assets, ...(pg.next ? { next: pg.next } : {}), text: JSON.stringify({ url: id, assets, ...(pg.next ? { next: pg.next } : {}), usage: { count: every.length, bytes: usage } }, null, 2) };
   }
   if (op === "versions") {
     const versions = (Array.isArray(p.versions) ? p.versions : []).slice().reverse();
