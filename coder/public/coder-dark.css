@@ -1203,6 +1203,12 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-voiceline.is-rec { color: #da746c }
 #gfApp .cd-voiceline.is-err { color: #da746c }
 #gfApp .cd-voiceline.is-hint { color: #88827a }
+#gfApp .cd-agv-g { color: #aba69f }
+#gfApp .cd-agv-row { border-top: 1px solid #46433f }
+#gfApp .cd-agv-main span { color: #e5e3e0 }
+#gfApp .cd-agv-main em { color: #8f8980 }
+#gfApp .cd-agv-b { border: 1px solid #53514c; background: #2c2a28 }
+#gfApp .cd-agv-tip { color: #aba69f }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

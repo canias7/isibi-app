@@ -3038,6 +3038,8 @@
     if (!GLOOPY && /^\/memory$/i.test(text)) { boxEmpty(); showMemory(); return; }
     // /status (2026-12-01): model, account, repository, session kind, and the instruction files with their size warnings, as
     // a line in the chat; typed by the owner only. No AI call.
+    // /agents (2026-12-02): the helper types view over the chat; no AI call.
+    if (!GLOOPY && /^\/agents$/i.test(text)) { boxEmpty(); S.agentsView = true; draw(); return; }
     if (!GLOOPY && /^\/status$/i.test(text)) { boxEmpty(); statusCmd(); return; }
     // /scheduled (2026-11-23): this chat's scheduled prompts (cron_create, schedule_wakeup) and the owner's cloud scheduled
     // tasks (remote_trigger), to see and cancel; a task's web address token is made here. No AI call.
@@ -5867,12 +5869,54 @@
   // appear in the typeahead, showing their status next to the name"; "While you type this form [@agent-] the typeahead shows
   // file matches rather than agents"). The agent types from the machine's last "agents" event, then this chat's named helpers
   // that are running; after the files, at most 5. Not in Gloopy's tab.
+  // THE BUILT-IN HELPER TYPES (as coder-agents.mjs AGENT_TYPES; 2026-12-02 adds coder and coder-guide): name, description,
+  // tools and model, for the @ list and the /agents view.
+  const SUB_TOOLS = 'every tool available to helpers';
+  const BUILTIN_AGENTS = [
+    { name: 'general-purpose', description: 'General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks', tools: SUB_TOOLS },
+    { name: 'coder', description: "A catch-all agent with every tool available to subagents. Use it when a task doesn't fit a more specialized agent", tools: SUB_TOOLS },
+    { name: 'Explore', description: 'Fast agent specialized for exploring codebases (read-only)', tools: 'bash, read, grep, glob, lsp, web_fetch, web_search and other read-only tools' },
+    { name: 'Plan', description: 'Software architect agent for designing implementation plans (read-only)', tools: 'bash, read, grep, glob, lsp, web_fetch, web_search and other read-only tools' },
+    { name: 'web-fetch', description: 'Reads a web page for Coder', tools: 'web_fetch' },
+    { name: 'coder-guide', description: "Answers questions about how Coder works from Coder's own guide", tools: 'web_fetch, read, grep, glob' },
+  ];
+  const AGENT_COLOR_RE = /^(red|blue|green|yellow|purple|orange|pink|cyan)$/;
+  // /agents (2026-12-02; the sub-agents docs: "/agents … a Library tab for creating, editing, and deleting them", and now "a
+  // reminder to ask Claude or edit .claude/agents/ directly"): a read-only view of the helper types this chat can start (built-in,
+  // the repository's agent files, the plugins'), with each one's description, tools, model and color, and buttons that ask
+  // Coder to create, edit or delete one of the repository's agent files. No AI call to open it.
+  function agentsViewList() {
+    const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'agents' && Array.isArray(e.list));
+    const out = [], seen = new Set();
+    const add = (a, from) => { if (!a || !a.name || seen.has(a.name)) return; seen.add(a.name); out.push({ ...a, from: a.from || from }); };
+    BUILTIN_AGENTS.forEach((a) => add(a, 'builtin'));
+    // (A repository file named like a built-in type replaces it: the event's row wins.)
+    for (const a of ev ? ev.list : []) { if (a && a.from && a.from !== 'builtin' && seen.has(a.name)) { const k = out.findIndex((x) => x.name === a.name); if (k >= 0) out[k] = { ...a }; } else add(a, a && String(a.name).includes(':') ? 'plugin' : 'builtin'); }
+    for (const f of S.files && Array.isArray(S.files.list) ? S.files.list : []) { const m = /^\.claude\/agents\/(?:[^/]+\/)*([\w.-]+)\.md$/.exec(f); if (m && !seen.has(m[1])) add({ name: m[1], description: '', file: f, from: 'repo' }, 'repo'); }
+    return out;
+  }
+  function agentsViewHTML() {
+    if (GLOOPY || !S.agentsView) return '';
+    const list = agentsViewList();
+    const groups = [['builtin', 'Built-in'], ['repo', 'This repository (.claude/agents/)'], ['plugin', 'Plugins']];
+    const row = (a) => '<div class="cd-agv-row" data-agv-row="' + esc(a.name) + '">' + (AGENT_COLOR_RE.test(String(a.color || '')) ? '<span class="cd-agent-dot is-' + a.color + '" aria-hidden="true"></span>' : '<span class="cd-agv-nodot"></span>') +
+      '<div class="cd-agv-main"><b>' + esc(a.name) + '</b>' + (a.description ? '<span>' + esc(a.description) + '</span>' : '') +
+      '<em>Tools: ' + esc(Array.isArray(a.tools) ? a.tools.join(', ') : a.tools || 'inherits the chat\'s') + ' · Model: ' + esc(a.model || 'the chat\'s') + (a.file ? ' · ' + esc(a.file) : '') + '</em></div>' +
+      (a.from === 'repo' ? '<button type="button" class="cd-agv-b" data-agv-edit="' + esc(a.name) + '">Edit</button><button type="button" class="cd-agv-b" data-agv-del="' + esc(a.name) + '">Delete</button>' : '') + '</div>';
+    return '<div class="cd-btw cd-agv" role="dialog" aria-label="Helpers"><div class="cd-btw-h"><b>/agents</b><span>Helper types this chat can start</span><button type="button" class="cd-btw-x" data-agv-close="1" aria-label="Close">×</button></div>' +
+      groups.map(([k, t]) => { const g = list.filter((a) => a.from === k); return g.length ? '<p class="cd-agv-g">' + esc(t) + '</p>' + g.map(row).join('') : ''; }).join('') +
+      '<p class="cd-agv-tip">To add or change a helper type, ask Coder, or edit the files in .claude/agents/ yourself.</p><button type="button" class="cd-btw-copy cd-agv-new" data-agv-new="1">Create a helper type</button></div>';
+  }
+  const AGENTS_NEW_PROMPT = 'Create a new helper type (a subagent) for this repository: ask me what it should do, then write it as a .md file in .claude/agents/ with name, description, tools, model and color in its frontmatter and its instructions as the body.';
+  const agentsEditPrompt = (n) => 'Edit the helper type "' + n + '" in .claude/agents/: show me its current file, ask me what to change, then update it.';
+  const agentsDeletePrompt = (n) => 'Delete the helper type "' + n + '": remove its file from .claude/agents/.';
+  function agentsAsk(prompt) { S.agentsView = false; S.draft = prompt; draw(); const i = S.root && S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
   function agentMentions(q) {
     if (GLOOPY) return [];
     q = String(q || '').toLowerCase();
     if (q.startsWith('agent-')) return [];
     // (The built-in types, as coder-agents.mjs AGENT_TYPES; the machine's "agents" event adds the plugins' and replaces these.)
-    const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'agents' && Array.isArray(e.list)) || { list: [{ name: 'general-purpose', description: 'General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks' }, { name: 'Explore', description: 'Fast agent specialized for exploring codebases' }, { name: 'Plan', description: 'Software architect agent for designing implementation plans' }, { name: 'web-fetch', description: 'Reads a web page for Coder' }] };
+    const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'agents' && Array.isArray(e.list)) || { list: BUILTIN_AGENTS };
     const out = [], seen = new Set();
     for (const h of Object.values(helperLines(S.events))) {
       if (!h || !h.name || seen.has(h.name) || helperState(h) !== 'running') continue;
@@ -5901,7 +5945,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
   function skillsSlash() {
@@ -7658,7 +7702,7 @@
     if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) return '<div class="cd-composewrap"><p class="cd-local-away" id="cdLocalAway">🖥 ' + esc(livesOnText(S.project)) + '</p></div>';
     const busy = (S.running && !S.ending) || S.sending;
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
-    return '<div class="cd-composewrap">' + goalBarHTML() + btwHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() + picsHTML() + attachHTML() +
+    return '<div class="cd-composewrap">' + goalBarHTML() + btwHTML() + agentsViewHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() + picsHTML() + attachHTML() +
       '<form class="cd-compose' + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdForm">' +
         '<textarea id="cdIn" rows="1"' + (suggestNow() ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.clip + '</button>' +
@@ -8854,6 +8898,10 @@
     });
     on('[data-slash]', 'mousedown', (e) => { e.preventDefault(); pickSlash(e.currentTarget.dataset.slash); });
     on('[data-btw-close]', 'click', () => { S.btw = null; draw(); });
+    on('[data-agv-close]', 'click', () => { S.agentsView = false; draw(); });
+    on('[data-agv-new]', 'click', () => agentsAsk(AGENTS_NEW_PROMPT));
+    document.querySelectorAll('[data-agv-edit]').forEach((b) => { b.onclick = () => agentsAsk(agentsEditPrompt(b.dataset.agvEdit)); });
+    document.querySelectorAll('[data-agv-del]').forEach((b) => { b.onclick = () => agentsAsk(agentsDeletePrompt(b.dataset.agvDel)); });
     on('[data-btw-copy]', 'click', () => { try { navigator.clipboard.writeText(String((S.btw && S.btw.a) || '')); } catch { /* no clipboard */ } });
     on('.cd-mention-i', 'mousedown', (e) => { e.preventDefault(); if (e.currentTarget.dataset.slash) return; if (e.currentTarget.dataset.agent) return pickMention({ agent: e.currentTarget.dataset.agent }); const f = e.currentTarget.dataset.file; return S.mention && S.mention.shell ? pickShellPath(f) : pickMention(f); });
     on('#cdPush', 'click', () => pushBranch());

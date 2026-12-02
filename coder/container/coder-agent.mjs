@@ -86,7 +86,7 @@ import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_E
 import { cleanPermissions, permissionLabel } from "./gloopy-permissions.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
-import { seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf } from "./coder-agents.mjs";
+import { agentRowOf, seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf } from "./coder-agents.mjs";
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
 export const ownDirsOf = (deps) => [...new Set([...(Array.isArray(deps && deps.ownDirs) ? deps.ownDirs : []), AGENT_OUTPUT_DIR])];
 import { connectAgentServers } from "./coder-agentmcp.mjs";
@@ -4596,7 +4596,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     defs = [...(Array.isArray(defs) ? defs : []), ...(Array.isArray(pluginAgents) ? pluginAgents : [])].filter((d) => d && d.name);
     const types = builtinAgentTypesOf(deps.spawnEnv || {});
     // (Sent only when there is more than the built-in types, which the page knows: a plugin's agents, or the repository's read.)
-    if (defs.some((d) => !types.includes(d.name))) emit({ type: "agents", list: [...types.map((n) => ({ name: n, description: scrub(String((AGENT_TYPES[n] || {}).description || "")).slice(0, 200) })), ...defs.filter((d) => !types.includes(d.name)).map((d) => ({ name: String(d.name).slice(0, 120), description: scrub(String(d.description || "")).slice(0, 200) }))] });
+    if (defs.some((d) => !types.includes(d.name))) emit({ type: "agents", list: [...types.map((n) => ({ name: n, description: scrub(String((AGENT_TYPES[n] || {}).description || "")).slice(0, 200) })), ...defs.filter((d) => !types.includes(d.name)).map(agentRowOf)] });
     const an = said.length ? agentMentionNote(said, { types, defs, running: [] }) : "";
     if (an) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + an + ")" });
   }
