@@ -895,7 +895,7 @@ export function helpersAdd(project, list, now = Date.now, events = null) {
     if (!h || !h.b || !h.b.entry || typeof h.note !== "function") continue;
     const key = "h" + (++helperN);
     const e = h.b.entry;
-    const row = { key, project, id: String(h.id || ""), kind: h.b.kind === "workflow" ? "workflow" : "agent", desc: String(e.description || e.name || h.id || "").slice(0, 200), at: now(), b: h.b, end: null, note: null, told: false, events: Array.isArray(events) ? events : null };
+    const row = { key, project, id: String(h.id || ""), kind: h.b.kind === "workflow" ? "workflow" : "agent", desc: String(e.description || e.name || h.id || "").slice(0, 200), at: now(), b: h.b, end: null, note: null, told: false, events: Array.isArray(events) ? events : null, from: Array.isArray(events) ? events.length : 0 };
     HELPERS.set(key, row);
     rows.push(row);
     Promise.resolve(h.b.promise).catch(() => {}).then(() => {
@@ -904,9 +904,28 @@ export function helpersAdd(project, list, now = Date.now, events = null) {
       row.note = n || { id: row.id, kind: row.kind, ok: false, usage: [], text: "<task-notification>\n<task-id>" + row.id + "</task-id>\n<status>failed</status>\n</task-notification>" };
       const st = /<status>(\w+)<\/status>/.exec(String(row.note.text || ""));
       row.end = { at: now(), status: st ? st[1] : row.note.ok ? "completed" : "failed" };
+      // (ITS STEPS FROM AFTER THE TURN'S END go with its notification (live test 2026-12-02: a workflow that finished after the
+      // turn ended still showed "running 9m 34s" with an agent running, and had no Save buttons, because its last view and
+      // its saved run went into the ended turn's steps, which were already kept).
+      row.note = { ...row.note, late: helperLateSteps(row) };
     });
   }
   return rows;
+}
+/**
+ * A HELPER'S STEPS THAT CAME AFTER ITS TURN'S STEPS WERE KEPT: a workflow's newest view (its block in the chat) and its saved
+ * run (the script, for Save as command), each the newest of its run. -> steps for the turn that tells Coder.
+ */
+export function helperLateSteps(row) {
+  const src = row && Array.isArray(row.events) ? row.events.slice(Number(row.from) || 0) : [];
+  const runId = String((row && row.b && row.b.entry && row.b.entry.record && row.b.entry.record.runId) || "");
+  if (!runId) return [];
+  let view = null, run = null;
+  for (const x of src) {
+    if (x && x.type === "note" && x.wfView && String(x.wfView.runId) === runId) view = x;
+    else if (x && x.type === "wfrun" && String(x.run) === runId) run = x;
+  }
+  return [view, run].filter(Boolean).map((x) => { const { at, ...rest } = x; return rest; });
 }
 /**
  * A HELPER'S TRANSCRIPT FOR THE PAGE (the background panel's "View transcript"): the prompt it was given and its steps, each
@@ -1066,10 +1085,13 @@ export function wakeIdle(fetchFn, { now = Date.now(), turnsOf = turns } = {}) {
     // (A 409 is the Worker still saving the chat's last job ("a job is running"): live test 2026-11-30, a helper that ended
     // while the chat said "Saving to the branch…" was never told, as the 12 tries ran out during the save. Those are tried
     // again for up to WAKE_SAVING_TRIES, apart from WAKE_TRIES.)
-    const done = (status) => { w.busy = false; if (status === 409 && ++w.saving < WAKE_SAVING_TRIES) return; if (status === 200 || status === 409 || ++w.tries >= WAKE_TRIES) { w.sig = sig; w.tries = 0; w.saving = 0; } };
+    // (A 200 that woke nothing (`woken: 0`: the Worker found the chat on no list yet, or busy) is tried again too, up to
+    // WAKE_TRIES: live test 2026-12-02, a helper failed after Coder's answer and Coder never went on, as a wake that came while
+    // the Worker was still saving the chat counted as delivered.)
+    const done = (status, got = null) => { w.busy = false; if (status === 409 && ++w.saving < WAKE_SAVING_TRIES) return; if (status === 200 && got && got.woken === 0 && ++w.tries < WAKE_TRIES) return; if (status === 200 || status === 409 || ++w.tries >= WAKE_TRIES) { w.sig = sig; w.tries = 0; w.saving = 0; } };
     sent.push(Promise.resolve()
       .then(() => fetchFn(new URL(WAKE_PATH, w.egress.url).toString(), { method: "POST", headers: { "content-type": "application/json", "x-coder-chat": w.egress.chat, "x-coder-turn": w.egress.turn, "x-coder-egress": w.egress.pass }, body: "{}", signal: AbortSignal.timeout(20_000) }))
-      .then((r) => done(r && r.status), () => done(0)));
+      .then(async (r) => { let got = null; if (r && r.status === 200 && typeof r.json === "function") { try { got = await r.json(); } catch { got = null; } } done(r && r.status, got); }, () => done(0)));
   }
   return sent;
 }
@@ -7717,6 +7739,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         const live = t && t.wfLive instanceof Map ? t.wfLive.get(run) : null;
         let script = live && live.record && typeof live.record.script === "string" ? live.record.script : "";
         if (!script) { try { const j = JSON.parse(readFileSync(join(WF_RUNS_DIR, run + ".json"), "utf8")); script = typeof j.script === "string" ? j.script : ""; } catch { script = ""; } }
+        // (THE COPY KEPT WITH THE CHAT'S STEPS, sent by the Worker: the run's own file is written by the job's commands, which
+        // run in the chat's admin sandbox, whose /tmp is the sandbox's own layer, never this service's /tmp, so the file read
+        // above is not there once the run has ended. Live test 2026-12-02: "Not saved: that run's script is no longer on
+        // Coder's machine" a minute after the run finished.)
+        if (!script) { const kept = cleanWfRuns(body.wfRuns).find((r) => r.run === run); if (kept) { try { const j = JSON.parse(kept.data); script = j && typeof j.script === "string" ? j.script : ""; } catch { script = ""; } } }
         if (!script) return send(200, { ok: false, why: "that run's script is no longer on Coder's machine" });
         // (The personal location: checked here, kept on the owner's account by the Worker. 2026-12-02.)
         if (body.personal === true) { const pw = personalWorkflowFrom(script); return send(200, pw.error ? { ok: false, why: pw.error } : { ok: true, name: pw.name, script: pw.script }); }

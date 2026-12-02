@@ -156,7 +156,7 @@ test("Z5-7 ExitWorktree: removing refuses while a background task may run in the
   assert.equal(W.exitBusyText(1), "Worktree may still be in use: 1 background task (a command or an agent) may still be running in it. Removing it now could break that task. Wait for it to finish or stop it with stop_job, call exit_worktree again with discard_changes: true, or use action: \"keep\".");
   const agent = readFileSync(HERE("container/coder-agent.mjs"), "utf8");
   assert.match(agent, /if \(busyHere && !v\.args\.discard_changes\) \{ no\(exitBusyText\(busyHere\)\); continue; \}/);
-  assert.match(agent, /if \(risk && !\(modeNow\(\) === "auto" \|\| wholeRule\(ownRules, "allow", "ExitWorktree"\)\)\)/);
+  assert.match(agent, /const cardFirst = !\(modeNow\(\) === "auto" \|\| wholeRule\(ownRules, "allow", "ExitWorktree"\)\);/);
 });
 
 test("Z5-8 RemoteTrigger create_webhook_trigger: a GitHub event source; a matching event through the GitHub App starts a run", async () => {

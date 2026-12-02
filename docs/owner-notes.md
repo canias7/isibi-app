@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Four more fixes from the re-test (saving a workflow, a helper that failed, removing a worktree, a stuck chat)
+
+- **Save as command / Save as personal command** said "that run's script is no longer on Coder's machine". The real cause: the run's script is written by Coder's own commands, inside the chat's sandbox, which has its own temporary folder, and the save looked in the machine's. Now the save uses the copy kept with the chat's history, which is kept from the moment the run starts.
+- **A workflow that finished after Coder's answer** kept showing "running" with an agent still running, and so had no Save buttons on its block. Its last state now comes with the "finished" notice, so the block flips to Done and shows the buttons.
+- **A helper failed after Coder's answer and Coder never went on.** A "wake up, there's news" signal that arrived while the chat was still being saved counted as delivered. It is now tried again until Coder is really woken. Coder's own permission card that waits a long time is kept open on purpose (as the reference does); answering it later still continues the work.
+- **"Exit the worktree and remove it"** with an unsaved file now shows the Keep/Remove card the first time, instead of refusing and making Coder ask in words. The step no longer says "Removed the worktree … error" when nothing was removed.
+- **Stuck chat after Stop:** a Stop that raced a new message could mark the chat idle while the new job ran on, so every message bounced "Coder is still working". Stop now only ends the job it saw, a message that finds such a leftover job stops it and goes out, and a card the chat says is no longer waiting loses its buttons instead of being offered again and again.
+- Tests: coder/test/live-fixes-1202g.test.mjs (and two older tests updated). Not yet tried in the browser.
+
 ## 2026-12-02: Four fixes from today's live test (save a workflow, leave a worktree, helper cards, / menu)
 
 - **Save a workflow as a command:** once a workflow run finishes, its block in the chat now has "Save as command" and "Save as personal command" (before, they were only in the background panel, and a finished run leaves that panel, so they were nowhere to be found). Coder's instructions now say saving goes through those buttons, never a file written by hand on its machine (that file is not kept and never reached the / menu of other chats).

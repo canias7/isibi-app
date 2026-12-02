@@ -218,6 +218,10 @@ export async function handleWake(request, env, deps, { now = Date.now(), pass } 
   const meta = await readJson(bucket, "coder/" + m[1] + "/" + m[2] + "/meta.json");
   if (!meta || String(meta.turn) !== turn) return say("not the chat's last job", 403);
   if (meta.status === "running") return say("a job is running", 409);
+  // (NOT ON THE LIST YET: the chat's save writes its meta first and puts it on the background list after, so a wake in between
+  // found no record, answered 200 and the machine counted its news as told (live test 2026-12-02: a helper failed after
+  // Coder's answer, and Coder never went on). Answered as still saving, so the machine tries again.)
+  if (!(await readJson(bucket, bgKey(m[1], m[2])))) return say("the chat is still being saved", 409);
   const r = await backgroundCheck(env, deps, bgKey(m[1], m[2]), now);
   return new Response(JSON.stringify({ ok: true, ...r }), { status: 200, headers: { "content-type": "application/json" } });
 }

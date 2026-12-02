@@ -101,7 +101,7 @@ If called outside a worktree session, the tool is a **no-op**: it reports that n
 - \`action\` (required): \`"keep"\` or \`"remove"\`
   - \`"keep"\` — leave the worktree directory and branch intact on disk. Use this if the owner wants to come back to the work later, or if there are changes to preserve.
   - \`"remove"\` — delete the worktree directory, and its branch too unless git refuses the delete. Use this for a clean exit when the work is done or abandoned.
-- \`discard_changes\` (optional, default false): only meaningful with \`action: "remove"\`. If the worktree has uncommitted files or commits not on the original branch, the tool will REFUSE to remove it unless this is set to \`true\`. If the tool returns an error listing changes, confirm with the owner before re-invoking with \`discard_changes: true\` (the owner is also asked on a card).
+- \`discard_changes\` (optional, default false): only meaningful with \`action: "remove"\`. If the worktree has uncommitted files or commits not on the original branch, the owner is asked on a card to keep or remove it, and their answer decides. Where no card can be shown (auto mode, or an allow rule for it), the tool will REFUSE to remove it unless this is set to \`true\`; if the tool returns an error listing changes, confirm with the owner before re-invoking with \`discard_changes: true\`.
 
 ## Behavior
 
@@ -110,7 +110,7 @@ If called outside a worktree session, the tool is a **no-op**: it reports that n
 `;
 export const EXIT_WORKTREE_PARAMS = Object.freeze({ type: "object", properties: {
   action: { type: "string", enum: ["keep", "remove"], description: "\"keep\" leaves the worktree and branch on disk; \"remove\" deletes the worktree and, unless git refuses, its branch." },
-  discard_changes: { type: "boolean", description: "Required true when action is \"remove\" and the worktree has uncommitted files or unmerged commits. The tool will refuse and list them otherwise. Set it only after the owner has confirmed." },
+  discard_changes: { type: "boolean", description: "Required true when action is \"remove\" and the worktree has uncommitted files or unmerged commits. Otherwise the owner is asked on a card; where no card can be shown, the tool refuses and lists them. Set it only after the owner has confirmed." },
 }, required: ["action"], additionalProperties: false });
 
 export const END_CONVERSATION_DESCRIPTION = "Ends this conversation: the chat's job stops and the chat takes no new messages (the owner starts a new chat to continue; its history is kept). Use it ONLY in two situations: (1) the owner keeps sending abusive messages after you gave a clear warning and failed to redirect the conversation; (2) the owner explicitly asks you to end the conversation, and then confirms when you ask whether they still want to proceed. General frustration, profanity, or a task going badly don't qualify, and neither do requests for harmful content, which you decline instead of ending the conversation.";

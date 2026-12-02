@@ -800,8 +800,9 @@ export async function saveRun(k, record, first = false) {
     if (first) await k.writeText(RUNS_DIR + "/last", String(record.runId).slice(3));
     if (text.length > RUN_SAVE_MAX) return false;
     await k.writeText(RUNS_DIR + "/" + record.runId + ".json", text);
-    // (And with the chat's saved history, so a fresh machine can still relaunch it: wfRunStep.)
-    if (typeof k.keepRun === "function" && record.status !== "running") { const st = wfRunStep(record.runId, text); if (st) { try { k.keepRun(st); } catch { /* kept on this machine only */ } } }
+    // (And with the chat's saved history, so a fresh machine can still relaunch it: wfRunStep. At its launch too, so the
+    // script is kept with the chat even when the run ends after the job that started it: 2026-12-02.)
+    if (typeof k.keepRun === "function" && (first || record.status !== "running")) { const st = wfRunStep(record.runId, text); if (st) { try { k.keepRun(st); } catch { /* kept on this machine only */ } } }
     return true;
   } catch { return false; }
 }

@@ -4565,7 +4565,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   {
     const hn = (Array.isArray(helperNotes) ? helperNotes : []).filter((x) => x && typeof x === "object" && typeof x.text === "string").slice(0, 20);
     if (hn.length) {
-      for (const n of hn) { for (const u of Array.isArray(n.usage) ? n.usage : []) usage.push(u); emit({ type: "note", text: (n.kind === "workflow" ? "Background workflow " : "Background agent ") + String(n.id || "") + (/<status>killed<\/status>/.test(String(n.text || "")) ? " was stopped." : n.ok ? " finished." : " failed.") }); }
+      for (const n of hn) { for (const u of Array.isArray(n.usage) ? n.usage : []) usage.push(u); for (const st of Array.isArray(n.late) ? n.late.slice(0, 4) : []) if (st && typeof st === "object" && (st.type === "wfrun" || (st.type === "note" && st.wfView))) emit(st); emit({ type: "note", text: (n.kind === "workflow" ? "Background workflow " : "Background agent ") + String(n.id || "") + (/<status>killed<\/status>/.test(String(n.text || "")) ? " was stopped." : n.ok ? " finished." : " failed.") }); }
       const alone = !((typeof text === "string" && text.trim()) || (typeof shell === "string" && shell.trim()));
       convo.push({ role: "user", appNote: true, content: (alone ? BG_EVENT_HEADER + "\n\n" : "") + "(Note from Coder's app, not the owner: " + (hn.length === 1 ? "a background agent finished." : hn.length + " background agents finished.") + "\n" + hn.map((n) => n.text).join("\n\n") + ")" });
     }
@@ -8787,7 +8787,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           reply(enterResult(wt, br, said));
         } else {
           let remove = v.args.action === "remove";
-          emit({ type: "bash", id: c.id, tool: "worktree", verb: remove ? "Removed the worktree" : "Left the worktree", command: v.args.action });
+          // (The step names what was asked, not its outcome (live test 2026-12-02: "Removed the worktree · remove · ✕ error" where
+          // nothing was removed); its result's label says what was done.)
+          emit({ type: "bash", id: c.id, tool: "worktree", verb: remove ? "Exit and remove the worktree" : "Exit the worktree", command: v.args.action });
           // (A worktree a WorktreeCreate hook made: Coder can't check it for work at risk ("expect ExitWorktree to refuse
           // unless Claude passes discard_changes: true"); its WorktreeRemove hooks remove it, else git as `git worktree remove
           // --force` would, and one git doesn't know stays on disk. 2026-11-27.)
@@ -8846,10 +8848,16 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           let busyHere = remove ? [...jobs.values()].filter((j) => jobInWorktree(j, st.top)).length + agentBg.size : 0;
           if (remove && !busyHere && !v.args.discard_changes) { const b = markOf((await run(busyScript(st.top), "Check the worktree")).output); if (b && b.kind === "BUSY") busyHere = Number(b.rest) || 0; }
           if (busyHere && !v.args.discard_changes) { no(exitBusyText(busyHere)); continue; }
-          if (risk && !v.args.discard_changes) { no(exitRefusedText(st)); continue; }
+          // (THE FIRST TRY ASKS (live test 2026-12-02: "exit the worktree and remove it" with an uncommitted file was refused
+          // before any card, so the owner saw no Keep/Remove and Coder asked in words). The worktrees docs: "The worktree has work
+          // in it: Claude prompts you to keep or remove the worktree"; the tools reference: permission "to remove a worktree when
+          // Claude Code ... finds work at risk". Refused for discard_changes only where no card is shown: auto mode or an allow
+          // rule, so work is never dropped unasked.)
+          const cardFirst = !(modeNow() === "auto" || wholeRule(ownRules, "allow", "ExitWorktree"));
+          if (risk && !v.args.discard_changes && !cardFirst) { no(exitRefusedText(st)); continue; }
           // (Claude Code: "unless an allow rule, auto or bypass permissions mode allows it": no card then.)
           let keptByOwner = false;
-          if (risk && !(modeNow() === "auto" || wholeRule(ownRules, "allow", "ExitWorktree"))) {
+          if (risk && cardFirst) {
             // (Claude Code 2.1.327 asks before removing a worktree with work at risk: so does Coder, on a card. Since 2026-11-30 the
             // card is Claude Code's exit prompt, "Claude prompts you to keep or remove the worktree" (worktrees docs, "Clean up
             // worktrees"): Keep or Remove, with the uncommitted files and the commits that removing would lose, by name.)

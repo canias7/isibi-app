@@ -2058,7 +2058,9 @@ export async function handleCoder(request, env, ctx, deps) {
   const call = (path, init) => box().fetch(new Request("http://coder" + path, init));
   const postPlain = (path, body, more = {}) => call(path, { method: "POST", headers: { "content-type": "application/json", ...more }, body: JSON.stringify(body) });
   // (A Coder turn carries the owner's saved skills and their plugins' skills: coder-plugins.mjs, 2026-11-23.)
-  const post = async (path, body, more = {}) => postPlain(path, path === "/turn" && body && typeof body === "object" && !body.agent ? { ...body, ownerSkills: await ownerSkills(bucket, uid).catch(() => []), personalWorkflows: await readPersonalWorkflows(bucket, uid).catch(() => ({})), wfRuns: wfRunsFrom(await getJson(bucket, keyOf(uid, id, "events.json"), []).catch(() => [])), ...(await ownerPluginParts(bucket, uid, env).then(async (x) => ({ pluginHooks: x.hooks, pluginAgents: x.agents, pluginFiles: x.files, pluginSkillsOff: await ownerSkills(bucket, uid, { off: true }).catch(() => []) })).catch(() => ({}))) } : body, more);
+  // (The last job start sent, so one that found a leftover job can be sent again: orphanStopped.)
+  let lastTurn = null;
+  const post = async (path, body, more = {}) => { if (path === "/turn") lastTurn = [path, body, more]; return postPlain(path, path === "/turn" && body && typeof body === "object" && !body.agent ? { ...body, ownerSkills: await ownerSkills(bucket, uid).catch(() => []), personalWorkflows: await readPersonalWorkflows(bucket, uid).catch(() => ({})), wfRuns: wfRunsFrom(await getJson(bucket, keyOf(uid, id, "events.json"), []).catch(() => [])), ...(await ownerPluginParts(bucket, uid, env).then(async (x) => ({ pluginHooks: x.hooks, pluginAgents: x.agents, pluginFiles: x.files, pluginSkillsOff: await ownerSkills(bucket, uid, { off: true }).catch(() => []) })).catch(() => ({}))) } : body, more); };
   // (How many commits its disk holds that GitHub does not: on the machine's record, so its disk is never reclaimed with them.)
   const markUnpushed = (n) => Promise.resolve(typeof deps.markUnpushed === "function" ? deps.markUnpushed(uid + "-" + id, n) : markFlyUnpushed(env, uid + "-" + id, n)).catch(() => {});
   // A SUMMARY BY CODER'S OWN MODEL (owner items 3 and 9), on this Worker (deps.summarize in tests).
@@ -2083,6 +2085,17 @@ export async function handleCoder(request, env, ctx, deps) {
     return true;
   };
   // (A job that ended on the machine and is not saved yet is saved now, as the page's next look saves it: the chat as it is then.)
+  /** The machine's job the chat no longer follows, stopped: true once the machine runs no job (at most ~10 seconds). */
+  const orphanStopped = async () => {
+    const st = await post("/stop", { project: id }).then((r) => r.json()).catch(() => null);
+    if (!st) return false;
+    for (let i = 0; i < 40 && st.running !== false; i++) {
+      await new Promise((ok) => setTimeout(ok, 250));
+      const b = await call("/bgstate?project=" + id, { method: "GET" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (b && b.running === false) return true;
+    }
+    return st.running === false;
+  };
   const saveNow = async () => { await self("/state?since=1000000000").catch(() => null); return getJson(bucket, metaKey, null); };
   /**
    * A MESSAGE QUEUED WHILE THE CHAT'S JOB WORKS (Claude Code's queue), Coder's and Gloopy's alike (Gloopy's since 2026-12-01):
@@ -2677,6 +2690,11 @@ export async function handleCoder(request, env, ctx, deps) {
       next.timing.w = wt;
       try {
       r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, meta.repo), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), environment, envMoved: meta.envMoved === true, cache: { make: copyOn && !copyWait, ...(copyWait ? { note: copyWait } : {}) }, ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) }, useCopy ? { [FROM_COPY]: useCopy.snapshot, [FROM_COPY_GB]: String(Number(useCopy.size) || 0) } : {});
+      // (A JOB THE CHAT NO LONGER FOLLOWS, still running on the machine (live test 2026-12-02: after a Stop raced a message's
+      // start, every new message bounced "Coder is still working on the last message"): the chat had no job running when this
+      // message came (else it would have been queued), so the machine's is one nobody will save. It is stopped as Stop stops
+      // one, and this message starts once it has ended: the chat recovers by itself.)
+      if (r && r.status === 409 && typeof r.clone === "function" && (await r.clone().json().catch(() => ({}))).error === "busy" && (await orphanStopped())) r = await post(...lastTurn);
       // (Plugin auto-update, Claude Code's: marketplaces with it on are refreshed and their plugins updated in the background,
       // at most once an hour, while the job runs; an update loads in the chat's next job. coder-plugins.mjs, 2026-11-28.)
       if (body.fromGithub !== true && !isGloopy(meta)) autoUpdatePlugins(bucket, uid, { fetchFn }).catch(() => {});
@@ -3363,14 +3381,16 @@ export async function handleCoder(request, env, ctx, deps) {
       if (!/^wf-\d{1,6}$/.test(body.workflow)) return json({ error: "no such workflow" }, 400);
       // (Save the run's script as a command: the reference /workflows "s". 2026-12-01.)
       if (body.save === true) {
+        // (The run's script as kept with the chat's steps: the machine's own copy is in the sandbox's /tmp. 2026-12-02.)
+        const runsKept = wfRunsFrom(await getJson(bucket, keyOf(uid, id, "events.json"), []).catch(() => []));
         // (The personal location: the machine checks the script and gives it back; the owner's account keeps it. 2026-12-02.)
         if (body.where === "personal") {
-          const pv = await post("/wfsave", { project: id, run: body.workflow, personal: true }).then((r) => r.json()).catch(() => null);
+          const pv = await post("/wfsave", { project: id, run: body.workflow, personal: true, wfRuns: runsKept }).then((r) => r.json()).catch(() => null);
           if (!pv || pv.ok !== true || typeof pv.script !== "string") return json({ error: (pv && pv.why) || "Coder's machine could not be reached" }, 409);
           const kept = await savePersonalWorkflow(bucket, uid, pv.name, pv.script);
           return kept.error ? json({ error: kept.error }, 409) : json({ ok: true, name: pv.name, path: "your personal workflows", personal: true });
         }
-        const sv = await post("/wfsave", { project: id, run: body.workflow }).then((r) => r.json()).catch(() => null);
+        const sv = await post("/wfsave", { project: id, run: body.workflow, wfRuns: runsKept }).then((r) => r.json()).catch(() => null);
         return sv && sv.ok === true ? json({ ok: true, name: sv.name, path: sv.path }) : json({ error: (sv && sv.why) || "Coder's machine could not be reached" }, 409);
       }
       // (Pause, resume and an agent's restart too: Claude Code's /workflows p and r. recheck-workflows-1201.)
@@ -4164,6 +4184,11 @@ export async function handleCoder(request, env, ctx, deps) {
       await saveMeta(bucket, uid, back);
       return json({ ok: true, reload: true });
     }
+    // (THE CHAT AS IT IS NOW, not as this request read it (live test 2026-12-02: a message sent while the last one ran, then
+    // Stop; the stopped job's save had already sent that message, whose job was starting, and this Stop then ended the chat's
+    // job from its old record: the new job ran on with the chat marked idle, so every message bounced "Coder is still
+    // working on the last message" and its card could not be answered). A newer job is left alone; the page follows it.)
+    if (meta.status === "running") { const cur = await getJson(bucket, metaKey, null); if (!cur || cur.turn !== meta.turn || cur.status !== "running") return json({ ok: true, reload: true }); }
     // Nothing is running on the machine (or it is gone): the chat is freed now.
     if (meta.status === "running" && (!st || st.running === false)) {
       // What the job saved as it went is kept (like Claude Code).

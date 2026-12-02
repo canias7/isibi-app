@@ -7188,7 +7188,9 @@
     return bad ? { bad: true } : { content };
   }
   // (The machine's word that a card no longer waits: it can't be answered again, so its buttons go.)
-  const permGoneSaid = (r) => !!(r && r.data && /no longer waiting for an answer/i.test(String(r.data.error || r.data.why || '')));
+  // (Both wordings: the machine's "no longer waiting for an answer" and the chat's "not waiting for an answer any more" (live
+  // test 2026-12-02: the second kept the card's Allow and Deny live, and it was offered again and again until a reload).)
+  const permGoneSaid = (r) => !!(r && r.data && /no longer waiting for an answer|not waiting for an answer any more/i.test(String(r.data.error || r.data.why || '')));
   async function answerPerm(pid, choice) {
     if (!S.project || (S.permSent && S.permSent[pid])) return;
     // (A note goes with Yes and No only, as in the reference app: "don't ask again" and "switch to auto mode" take none. On a plan's

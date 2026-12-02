@@ -78,20 +78,20 @@ test("WC3 removing a worktree with work: Keep or Remove on a card that lists the
   assert.equal(st.cwd, d);
 });
 
-test("WC4 Remove on the card removes the worktree and its work; without discard_changes the refusal still comes first", async () => {
+test("WC4 Remove on the card removes the worktree and its work; the first try (without discard_changes) shows the card, no refusal first", async () => {
   const { d } = await repo();
   const st = shell(d), events = [];
   const s = scripted([
     say("", [call("enter_worktree", { name: "gone" })]),
     say("", [call("bash", { command: "echo x > new.txt" })]),
     say("", [call("exit_worktree", { action: "remove" })]),
-    say("", [call("exit_worktree", { action: "remove", discard_changes: true })]),
     say("Done."),
   ]);
   const ask = async (pid) => { const c = events.find((e) => e.type === "permission" && e.pid === pid); return { choice: "yes", c }; };
   await runCoder({ send: s.send, exec: st.exec, emit: (e) => events.push(e), ask }, { text: "x", mode: "default" });
   const t = toolMsgs(s);
-  assert.ok(t.some((x) => x === W.exitRefusedText({ files: 1, commits: 0 })), t.join("\n"));
+  assert.ok(!t.some((x) => x === W.exitRefusedText({ files: 1, commits: 0 })), t.join("\n"));
+  assert.ok(events.some((e) => e.type === "permission" && e.keepRemove === true), "the Keep/Remove card on the first try");
   assert.ok(t.some((x) => /"action":"remove"/.test(x) && /discarded 1 uncommitted file/.test(x)), t.join("\n"));
   assert.ok(!existsSync(join(d, ".claude/worktrees/gone")));
   assert.equal(events.filter((e) => e.type === "worktree").at(-1).path, "");
