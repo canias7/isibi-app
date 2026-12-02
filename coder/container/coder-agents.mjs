@@ -22,6 +22,7 @@
 // the calls still to do; the service runs those as subagents and passes again. Date.now(), Math.random() and new Date() with
 // no argument throw, as in Claude Code, so every pass makes the same calls.
 import vm from "node:vm";
+import { readFileSync } from "node:fs";
 import os from "node:os";
 import { Worker } from "node:worker_threads";
 import { CODER_MODELS } from "./coder-model.mjs";
@@ -98,6 +99,18 @@ export function agentRowOf(d) {
 }
 /** Coder's own guide page, which the coder-guide agent reads. */
 export const CODER_DOCS_URL = "https://gofarther.dev/docs";
+/**
+ * CODER'S GUIDE WITHOUT THE NETWORK (live re-test 2026-12-03: a chat's network may not allow gofarther.dev, so the
+ * coder-guide helper's read of its guide failed and it could not answer). The /docs page as text is carried in the machine's
+ * image (coder-docs.txt, made by make-docs-text.mjs), and a web_fetch of the guide's address is answered from it. -> the
+ * text, or "" when the address is another or the file is missing.
+ */
+export function coderDocsFor(url) {
+  let u;
+  try { u = new URL(String(url)); } catch { return ""; }
+  if (!/^https?:$/.test(u.protocol) || u.hostname.toLowerCase().replace(/\.$/, "") !== "gofarther.dev" || !/^\/docs(?:\.html)?\/?$/.test(u.pathname)) return "";
+  try { return readFileSync(new URL("./coder-docs.txt", import.meta.url), "utf8"); } catch { return ""; }
+}
 /** The kinds of subagent (Claude Code's built-in general-purpose, Explore and Plan), and the tools each gets. */
 export const AGENT_TYPES = Object.freeze({
   "general-purpose": { tools: null, note: "", description: "General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. When you are searching for a keyword or file and are not confident that you will find the right match in the first few tries use this agent to perform the search for you." },
@@ -107,7 +120,7 @@ export const AGENT_TYPES = Object.freeze({
   // task doesn't fit a more specialized agent"; and a guide used "when you ask questions about" the product's features), under
   // Coder's own names: "coder" and "coder-guide". The guide reads Coder's own guide page (gofarther.dev/docs).
   coder: { tools: null, note: "You are Coder's catch-all agent: do the task with whatever tools it needs.", description: "A catch-all agent with every tool available to subagents. Use it when a task doesn't fit a more specialized agent." },
-  "coder-guide": { tools: ["web_fetch", "read", "grep", "glob"], note: "You are the coder-guide agent: answer questions about how Coder works (its features, commands, settings, helpers, skills, hooks, connectors and limits). Read Coder's guide first with web_fetch on " + CODER_DOCS_URL + " and answer from it, quoting it where it helps; say plainly when the guide does not cover something. Change nothing.", description: "Answers questions about how Coder works (its features, slash commands, settings, helpers, skills, hooks and connectors) from Coder's own guide. Use it when the owner asks how to do something in Coder." },
+  "coder-guide": { tools: ["web_fetch", "read", "grep", "glob"], note: "You are the coder-guide agent: answer questions about how Coder works (its features, commands, settings, helpers, skills, hooks, connectors and limits). Read Coder's guide first with web_fetch on " + CODER_DOCS_URL + " (a copy is kept on this machine, so it opens whatever the chat's network allows) and answer from it, quoting it where it helps; say plainly when the guide does not cover something. Change nothing.", description: "Answers questions about how Coder works (its features, slash commands, settings, helpers, skills, hooks and connectors) from Coder's own guide. Use it when the owner asks how to do something in Coder." },
   // CLAUDE CODE'S web-fetch (2026-11-23; its tools reference: "the subagent built into Claude Code that reads web pages for
   // Claude … The subagent calls WebFetch, reads the page, and sends Claude the answer"; "reads pages of up to about 48,000
   // characters in full"): its web_fetch gives the page's own text, up to 48,000 characters a call (coder-agent.mjs). The
@@ -1281,7 +1294,10 @@ async function runAgent(entry, prompt, past, k) {
   entry.result = result;
   if (card) card.send(res.status === "stopped" || entry.stopReq ? "stopped" : (apiErr && apiErr.code) || res.status !== "done" ? "failed" : "done", { tokens: u.totalTokens, toolUses, ms: result.totalDurationMs, prompt: String(entry.prompt || prompt || "").slice(0, 20_000), steps: stepsOf(res.messages) });
   if (entry.outputFile && typeof k.writeText === "function") { try { await k.writeText(entry.outputFile, report + "\n"); } catch { /* the notification carries it too */ } }
-  const text = report + "\n\nagentId: " + entry.id + (entry.name ? " (name: " + entry.name + ")" : "") + " · " + entry.status + " · send_message continues it"
+  // (A FAILED OR STOPPED RUN'S NOTE (live re-test 2026-12-03: after a helper failed, Coder messaged it and started another
+  // instead of answering): the docs' failed background agent's message "names the API error and includes the subagent's last
+  // output", and no more; "send_message continues it" only on a run that finished or stopped part way, which says so itself.)
+  const text = report + "\n\nagentId: " + entry.id + (entry.name ? " (name: " + entry.name + ")" : "") + " · " + entry.status + (entry.status === "completed" ? " · send_message continues it" : "")
     + (kept ? "\nworktreePath: " + kept.path + (kept.branch ? "\nworktreeBranch: " + kept.branch : "") : "")
     + "\n<usage>model: " + entry.model + (entry.effort ? " (" + entry.effort + ")" : "") + "\ntotal_tokens: " + u.totalTokens + "\ntool_uses: " + toolUses + "\nduration_ms: " + result.totalDurationMs + "</usage>";
   return { code: apiErr ? apiErr.code : res.status === "done" ? 0 : 1, text, label: (apiErr && apiErr.code ? "Agent failed: " : entry.sends ? "Agent answered: " : "Agent finished: ") + label, usage: Array.isArray(res.usage) ? res.usage : [], stop: res.status === "stopped", result };

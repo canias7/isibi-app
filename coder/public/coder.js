@@ -342,6 +342,7 @@
     // open the link, but their view doesn't update in real time"): /?share=<id> shows it, read only, to anyone signed in to Coder.
     { const share = new URLSearchParams(location.search).get('share'); if (share) return openShared(share); }
     loadSettings().then(() => draw());
+    loadPersonalWorkflows();
     S.phase = 'loading'; draw();
     const g = await call('/github');
     if (g.status === 404) { S.phase = 'off'; return draw(); }
@@ -3617,13 +3618,15 @@
       (v.cached ? '<div class="cd-wf-cached">' + esc(v.cached) + ' agent call' + (v.cached === 1 ? '' : 's') + ' reused from cache</div>' : '') +
       (v.error ? '<div class="cd-wf-error">' + esc(v.error) + '</div>' : '') +
       (v.result ? '<div class="cd-wf-result"><div class="cd-wf-rhead">Result</div><pre>' + esc(v.result) + '</pre></div>' : '') +
-      // (SAVE A FINISHED RUN AS A COMMAND, on the run's own block too (live test 2026-12-02: after a run finished its row left
-      // the background panel, so its Save buttons were nowhere to be found). The reference /workflows: "select the run you want
-      // to keep, and press s".)
-      (!live && id ? wfSaveBarHTML(id) : '');
+      '';
     const st = WF_STATUS[v.status] || v.status || '';
     return '<div class="cd-wf" data-wf="' + esc(id) + '" data-st="' + esc(v.status || '') + '"><button type="button" class="cd-wf-head" data-wf-toggle="' + esc(id) + '" aria-expanded="' + (open ? 'true' : 'false') + '"><span class="cd-wf-chev" aria-hidden="true">' + (open ? '▾' : '▸') + '</span><span class="cd-wf-name">Workflow · ' + esc(v.name || id) + '</span><span class="cd-wf-state">' + esc(st) + ' · ' + agents.length + ' agent' + (agents.length === 1 ? '' : 's') + '</span></button>' +
-      (v.description ? '<div class="cd-wf-desc">' + esc(v.description) + '</div>' : '') + (open ? '<div class="cd-wf-body">' + body + '</div>' : '') + '</div>';
+      (v.description ? '<div class="cd-wf-desc">' + esc(v.description) + '</div>' : '') + (open ? '<div class="cd-wf-body">' + body + '</div>' : '') +
+      // (SAVE A FINISHED RUN AS A COMMAND, on the run's own block (live test 2026-12-02: after a run finished its row left the
+      // background panel, so its Save buttons were nowhere to be found). Live re-test 2026-12-03: a finished run's block is
+      // drawn folded, and the buttons were inside the folded body, so the chat showed none; they sit under the head now, folded
+      // or not. The reference /workflows: "select the run you want to keep, and press s".)
+      (!live && id ? wfSaveBarHTML(id) : '') + '</div>';
   }
   async function wfControl(run, what, btn) {
     const id = S.project && S.project.id;
@@ -5845,12 +5848,21 @@
     const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'skills' && Array.isArray(e.list));
     return (ev ? ev.list : BUILTIN_SKILLS).filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && !SLASH.some(([c]) => c === '/' + x.name)).slice(0, 80).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
   }
+  // THE ACCOUNT'S PERSONAL WORKFLOWS, FROM THE WORKER (live re-test 2026-12-03: a brand-new chat's / menu left them out until
+  // the machine's first reply). The reference app's personal workflows are "available in every project", so the / list has
+  // them at once: their names come from /personal-workflows, where they are kept per account.
+  async function loadPersonalWorkflows() {
+    const r = await call('/personal-workflows').catch(() => null);
+    if (!r || r.status !== 200 || !r.data || !r.data.workflows || typeof r.data.workflows !== 'object') return;
+    S.wfPersonal = Object.keys(r.data.workflows).slice(0, 100);
+    if (S.draft && S.draft[0] === '/') draw();
+  }
   // THE WORKFLOWS THE OWNER MAY RUN AS /<name> (the reference app: saved workflows "appear in / autocomplete alongside the
   // bundled ones"): the built-in /deep-research and the repository's .claude/workflows, as the machine names them. 2026-12-01.
   function workflowsSlash() {
     const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'workflows' && Array.isArray(e.list));
-    const names = [...new Set([...(ev ? ev.list : ['deep-research']), ...(S.wfNames || [])])].filter((x) => /^[A-Za-z0-9][\w-]{0,79}(?::[A-Za-z0-9][\w-]{0,79})?$/.test(String(x || '')));
-    return names.filter((n) => !SLASH.some(([c]) => c === '/' + n) && !skillsSlash().some(([c]) => c === '/' + n)).slice(0, 100).map((n) => ['/' + n, n === 'deep-research' ? 'Workflow · Research a question across many sources and return a cited report' : (n.includes(':') ? 'Workflow · plugin ' + n.split(':')[0] : 'Workflow · .claude/workflows/' + n + '.js')]);
+    const names = [...new Set([...(ev ? ev.list : ['deep-research']), ...(S.wfNames || []), ...(S.wfPersonal || [])])].filter((x) => /^[A-Za-z0-9][\w-]{0,79}(?::[A-Za-z0-9][\w-]{0,79})?$/.test(String(x || '')));
+    return names.filter((n) => !SLASH.some(([c]) => c === '/' + n) && !skillsSlash().some(([c]) => c === '/' + n)).slice(0, 100).map((n) => ['/' + n, n === 'deep-research' ? 'Workflow · Research a question across many sources and return a cited report' : (n.includes(':') ? 'Workflow · plugin ' + n.split(':')[0] : (S.wfPersonal || []).includes(n) ? 'Workflow · personal' : 'Workflow · .claude/workflows/' + n + '.js')]);
   }
   function slashMatches() {
     if (GLOOPY || S.slashOff || !/^\/[\w:./-]*$/.test(S.draft || '')) return [];
@@ -6441,7 +6453,7 @@
     if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
     const r = await call('/projects/' + encodeURIComponent(id) + '/background', { method: 'POST', body: JSON.stringify({ workflow: run, save: true, ...(personal ? { where: 'personal' } : {}) }) });
     S.wfSaved = { ...(S.wfSaved || {}), [run]: r.status === 200 && r.data && r.data.ok ? (personal ? 'Saved to your personal workflows. It runs as /' + r.data.name + ' in every repository (a project workflow of the same name runs instead).' : 'Saved to ' + r.data.path + '. It runs as /' + r.data.name + ' in this repository.') : 'Not saved: ' + ((r.data && r.data.error) || 'Coder\'s machine could not be reached.') };
-    if (r.status === 200 && r.data && r.data.ok) S.wfNames = [...new Set([...(S.wfNames || []), r.data.name])];
+    if (r.status === 200 && r.data && r.data.ok) { S.wfNames = [...new Set([...(S.wfNames || []), r.data.name])]; if (personal) S.wfPersonal = [...new Set([...(S.wfPersonal || []), r.data.name])]; }
     draw();
   }
   function bgTrHTML() {

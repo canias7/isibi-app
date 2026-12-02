@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: Four fixes from today's re-test (Save buttons in the chat, saved names, personal commands in /, the guide helper)
+
+- **Save as command / Save as personal command now show on a finished workflow's block in the chat.** A finished block is drawn folded, and the buttons were inside the folded part, so you only saw them in "View transcript". They now sit under the block's title, folded or not.
+- **Saving asks no name, on purpose.** The reference app's save dialog only lets you pick where to save (this repository, or your personal workflows); the command takes the workflow's own name. So Coder does the same.
+- **Your personal workflow commands are in the / menu at once in a brand-new chat.** The page asks the Worker for them when it loads, instead of waiting for the machine's first reply.
+- **The coder-guide helper no longer needs the internet to read Coder's guide.** A copy of the /docs page is kept on Coder's machine (`coder/container/coder-docs.txt`, made by `node make-docs-text.mjs` from `coder/` after a docs change), and the helper's read of gofarther.dev/docs opens that copy.
+- **A helper that failed no longer says "send_message continues it".** Its note now just says it failed, with the error and its last output, as the reference app's does, so Coder answers instead of poking the failed helper and starting another.
 ## 2026-12-03: Skill settings, /skill-doctor, /run and /verify
 
 - **skillOverrides** in the repository's .claude/settings.json or settings.local.json: each skill can be "on", "name-only" (listed to Coder by name only, saving room), "user-invocable-only" (only you can run it with /name) or "off" (hidden everywhere; typing its /name says it is turned off). Plugin skills are not affected.

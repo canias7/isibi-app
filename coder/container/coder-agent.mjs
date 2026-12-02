@@ -86,7 +86,7 @@ import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_E
 import { cleanPermissions, permissionLabel } from "./gloopy-permissions.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
-import { agentRowOf, seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf } from "./coder-agents.mjs";
+import { agentRowOf, seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf, coderDocsFor } from "./coder-agents.mjs";
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
 export const ownDirsOf = (deps) => [...new Set([...(Array.isArray(deps && deps.ownDirs) ? deps.ownDirs : []), AGENT_OUTPUT_DIR])];
 import { connectAgentServers } from "./coder-agentmcp.mjs";
@@ -2313,6 +2313,8 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
   // (A page that failed moments ago in this chat: said so, not fetched again. Claude Code 2.1.300.)
   const failedBefore = page ? null : fetchFailures.get(key, t0);
   if (failedBefore) return { code: 1, out: failedMomentsAgo(url, failedBefore) };
+  // (CODER'S OWN GUIDE, from the copy on this machine: the chat's network may not allow gofarther.dev. coder-agents.mjs.)
+  if (!page) { const docs = coderDocsFor(url); if (docs) page = { content: docs, bytes: Buffer.byteLength(docs), code: 200, codeText: "OK", contentType: "text/plain", binary: false }; }
   if (!page) {
     const b64 = Buffer.from(JSON.stringify({ tool: "web_fetch", args: { url, deadline_ms: deadlineMs } })).toString("base64");
     let r;
