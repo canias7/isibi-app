@@ -127,7 +127,8 @@ test("LC6 the page: these commands run in a local chat; the rest still say so", 
   const cloud = /const LOCAL_CLOUD_CMDS = (\/.*\/i);/.exec(PAGE);
   const re = eval(cloud[1]);
   for (const c of ["/clear", "/reset", "/new", "/compact", "/compact keep the API", "/context", "/rewind", "/checkpoint", "/undo", "/tasks", "/bashes", "/workflows", "/status"]) assert.equal(re.test(c), false, c);
-  for (const c of ["/btw hi", "/memory", "/add-dir x", "/autofix-pr", "/goal x", "/loop 5m x", "/scheduled", "/autocompact"]) assert.equal(re.test(c), true, c);
+  for (const c of ["/btw hi", "/memory", "/add-dir x", "/goal x", "/loop 5m x", "/proactive"]) assert.equal(re.test(c), false, c);
+  for (const c of ["/autofix-pr", "/scheduled", "/autocompact", "/effort ultracode"]) assert.equal(re.test(c), true, c);
   const here = eval(/const LOCAL_HERE_CMDS = (\/.*\/i);/.exec(PAGE)[1]);
   for (const c of ["/clear", "/compact", "/context", "/rewind", "/undo", "/status", "/tasks"]) assert.ok(here.test(c), c);
   assert.match(PAGE, /return localSend\(t, \{ compact: t\.replace\(\/\^\\\/compact\\s\*\/i, ''\)\.trim\(\) \}\)/);

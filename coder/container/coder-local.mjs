@@ -12,7 +12,7 @@
 // is on), the person's user-level files are read from their real home (~/.claude/settings.json, CLAUDE.md, rules, skills,
 // agents), and a chat's memory, plans and background output are kept in a lasting folder for the project
 // (~/.coder/projects/<project>, Coder's name for ~/.claude/projects/<project>).
-import { realpathSync, statSync, readFileSync, readdirSync, mkdirSync } from "node:fs";
+import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { homedir, release, version as osVersion } from "node:os";
 import { dirname, isAbsolute, join, delimiter } from "node:path";
@@ -28,7 +28,7 @@ export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null
 // (And the chat's background list, a helper's or command's output, Stop on one and a workflow's controls: live test,
 // 2026-12-03, where a workflow's step waited on a card after the turn ended and the page, which could not read the list, said
 // "No background tasks".)
-export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/checkpoints", "/rewind", ...GIT_PATHS]);
+export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/checkpoints", "/rewind", "/memory", ...GIT_PATHS]);
 /** A local chat's own checkpoint paths (/rewind, 2026-12-02): answered by the runner itself, local-checkpoints.mjs. */
 export const CHECKPOINT_PATHS = Object.freeze(["/checkpoints", "/rewind"]);
 /** How often the runner looks for news of an idle chat (a background command or helper that ended): the cloud's own look. */
@@ -242,6 +242,7 @@ export async function makeLocalRunner({ folder, model = null, send = null, env =
       if (GIT_PATHS.includes(p)) return localGit(p, body, { cwd: real, env: cmdEnv });
       // (REWIND'S CHECKPOINTS, 2026-12-02: the list, and Restore code; the conversation itself is the page's.)
       if (CHECKPOINT_PATHS.includes(p)) return checkpointCall(cpOf, p, method, path, body);
+      if (p === "/memory") return memoryCall({ home: realHome, folder: real, memRoot: roots.memRoot }, method, body);
       // (Every turn: no repository and no Coder git, but not "no repository" either: `local` turns off only the cloud-only
       // GitHub tools, so worktrees work in the person's own git folder; the chat's own mode; the person's ~/.claude settings,
       // instructions and rules read again, as Claude Code re-reads changed settings; PowerShell when there is no bash.)
@@ -277,6 +278,41 @@ export async function makeLocalRunner({ folder, model = null, send = null, env =
  * checkpoint `id` (nothing is committed); `chat` forgets it and the later ones (the page puts the conversation back).
  * { project, compacted: true }: after a /compact or a summary. { project, clear: true }: after a /clear.
  */
+/**
+ * /memory IN A LOCAL CHAT (2026-12-03; the memory docs: "The /memory command lists your CLAUDE.md, CLAUDE.local.md, and other
+ * memory file locations across user and project scopes … selecting one that doesn't exist yet creates it first"): the files on
+ * this computer. GET /memory: each one with its text; POST /memory { key, text }: writes one of them (only these, never
+ * through a link). Auto memory is the project's lasting folder's memory/ (MEMORY.md and its topic files).
+ */
+export const MEMORY_FILE_MAX = 200_000;
+export function memoryFiles({ home, folder, memRoot }) {
+  const list = [
+    { key: "user", scope: "User", label: "~/.claude/CLAUDE.md", path: home ? join(home, ".claude", "CLAUDE.md") : "" },
+    { key: "project", scope: "Project", label: "CLAUDE.md", path: join(folder, "CLAUDE.md") },
+    { key: "project-dot", scope: "Project", label: ".claude/CLAUDE.md", path: join(folder, ".claude", "CLAUDE.md") },
+    { key: "local", scope: "Local", label: "CLAUDE.local.md", path: join(folder, "CLAUDE.local.md") },
+    { key: "auto:MEMORY.md", scope: "Auto memory", label: "MEMORY.md", path: join(memRoot, "memory", "MEMORY.md") },
+  ].filter((x) => x.path);
+  let topics = [];
+  try { topics = readdirSync(join(memRoot, "memory")).filter((n) => n !== "MEMORY.md" && /^[A-Za-z0-9_][\w.-]{0,99}\.md$/.test(n)).sort().slice(0, 100); } catch { topics = []; }
+  for (const n of topics) list.push({ key: "auto:" + n, scope: "Auto memory", label: n, path: join(memRoot, "memory", n) });
+  return list;
+}
+export function memoryCall({ home, folder, memRoot }, method, body) {
+  const files = memoryFiles({ home, folder, memRoot });
+  const plain = (f) => { try { const st = lstatSync(f); return st.isFile() && !st.isSymbolicLink() ? st : null; } catch { return null; } };
+  if (method !== "POST") {
+    return { status: 200, body: { ok: true, files: files.map((x) => { const st = plain(x.path); let text = ""; if (st && st.size <= MEMORY_FILE_MAX) { try { text = readFileSync(x.path, "utf8"); } catch { text = ""; } } return { key: x.key, scope: x.scope, label: x.label, path: x.path, exists: !!st, text }; }) } };
+  }
+  const f = files.find((x) => x.key === String((body && body.key) || ""));
+  const text = body && typeof body.text === "string" ? body.text : null;
+  if (!f || text === null) return { status: 400, body: { ok: false, why: "bad file" } };
+  if (text.length > MEMORY_FILE_MAX) return { status: 413, body: { ok: false, why: "That file is too long." } };
+  try { lstatSync(f.path); if (!plain(f.path)) return { status: 409, body: { ok: false, why: "That file is a link or not a plain file, so it was left as it is." } }; } catch { /* new */ }
+  try { mkdirSync(dirname(f.path), { recursive: true }); writeFileSync(f.path, text); } catch (e) { return { status: 500, body: { ok: false, why: String((e && e.message) || e).slice(0, 200) } }; }
+  return { status: 200, body: { ok: true } };
+}
+
 export function checkpointCall(cpOf, p, method, path, body) {
   const q = new URL(String(path || ""), "http://local/").searchParams;
   const chat = String((body && body.project) || q.get("project") || "");
