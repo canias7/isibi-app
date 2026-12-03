@@ -9,6 +9,7 @@ log (81,000 lines) is in git history.
 - The Changes card sits in the right panel: changed files, the diff, comments on single lines, Create PR, the pull request's checks and its menu, and an Auto-fix switch. Old chats show it too.
 - Comments you send (Ctrl/Cmd+Enter) while Coder is still working are now held, with the note "Your comments will be sent when Coder finishes.", and sent as one message when it finishes, as the reference app does. Before, nothing was sent.
 - Tests: `coder/test/local-pr-1203.test.mjs` (9 pass).
+- The first deploy stopped on 10 tests the day's merges had broken. Fixed: Coder's machine image now copies `coder-preview.mjs`; a rule naming the remote environment server (`mcp__Claude_Code_Remote`) matches exactly again (other connector rules still ignore capitals); the new style rule sits under `#gfApp`; six tests updated for the new desk and settings code.
 
 ## 2026-12-03: Desktop extras in (Open in, terminal, browser pane, notifications)
 

@@ -1033,17 +1033,21 @@ export const GITHUB_CONNECTOR = "github";
 export const GITHUB_CONNECTOR_TOOLS = Object.freeze(["push_branch", "pull_request", "pr_update", "pr_read", "pr_comments", "reply_review", "auto_fix", "review"]);
 /** A GitHub tool's connector name, mcp__github__<tool>, or "" for any other tool. */
 export const githubMcpName = (tool) => (GITHUB_CONNECTOR_TOOLS.includes(String(tool ?? "")) ? "mcp__" + GITHUB_CONNECTOR + "__" + tool : "");
+// (Connector rules match without regard to case, but the remote environment server's names are matched exactly, case
+// included, as its docs say: mcp__Claude_Code_Remote, never mcp__CLAUDE-CODE-REMOTE. 2026-12-03.)
+const mcpCase = (t) => { const low = REMOTE_SERVER_LOWER.some((n) => t.toLowerCase() === "mcp__" + n || t.toLowerCase().startsWith("mcp__" + n + "__")); return low ? t : t.toLowerCase(); };
+const REMOTE_SERVER_LOWER = ["claude-code-remote", "claude_code_remote", "bf7c680d-5fdc-5ef4-b4a0-abadb619bf0a"];
 export function parseRule(text) {
   // (A GitHub tool by its bare name, push_branch: a whole-tool rule, the same as mcp__github__push_branch.)
   if (GITHUB_CONNECTOR_TOOLS.includes(String(text ?? "").trim())) return { tool: String(text).trim(), spec: null };
   // (A tool name with a wildcard, `*`, `B*`, `mcp__*`: see toolGlob.)
-  if (toolGlob(text)) { const g = String(text).trim(); return { tool: /^mcp__/i.test(g) ? g.toLowerCase() : g, spec: null, glob: true }; }
+  if (toolGlob(text)) { const g = String(text).trim(); return { tool: /^mcp__/i.test(g) ? mcpCase(g) : g, spec: null, glob: true }; }
   // A CONNECTOR'S TOOL BY ITS OWN NAME, mcp__<server>__<tool>, OR ALL OF ONE CONNECTOR'S, mcp__<server> (since the connectors
   // were merged, 2026-11-13; Claude Code's MCP rules: "mcp__puppeteer matches any tool provided by the puppeteer server",
   // "mcp__puppeteer__puppeteer_navigate matches the puppeteer_navigate tool"): on the whole tool only, as Claude Code's.
   // (Matched without regard to case, 2026-12-03: a server or tool name written with capitals, mcp__MyServer__Get, still names
   // Coder's lower-case tool, mcp__myserver__get; the names inside Coder stay lower case.)
-  if (/^mcp__[A-Za-z0-9_-]+$/.test(String(text || "").trim())) return { tool: String(text).trim().toLowerCase(), spec: null, mcp: true };
+  if (/^mcp__[A-Za-z0-9_-]+$/.test(String(text || "").trim())) return { tool: mcpCase(String(text).trim()), spec: null, mcp: true };
   // (TaskCreate, TaskGet, TaskList and TaskUpdate: Coder's task list since 2026-11-14, the owner: "Do all the talk to you
   // tools execpt for the notify one"; whole-tool rules, as TodoWrite's. EnterPlanMode, Coder's enter_plan_mode, too. And
   // ToolSearch, Coder's tool_search: denied, tool search is off, as Claude Code's MCP docs say; coder-toolsearch.mjs.)

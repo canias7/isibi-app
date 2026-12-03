@@ -135,7 +135,7 @@ test("TW3 it moves only while it types (cl-run), only by transforms and opacity,
   assert.match(css, /\.cl-once \{ --cl-n: 1; \}/);
   assert.match(js, /const WHEN = \{ working: true, hover: true, click: true \};/, "when it types: easy to change");
   // Only Coder's view says whether Coder is working (Gloopy's chat never makes it type), each time it draws.
-  assert.match(ui, /function draw\(scroll\) \{\n\s+const root = S\.root;\n\s+if \(!root \|\| !root\.isConnected\) return;\n\s+menuClosers\(\);\n\s+\/\/ CODER'S LOGO TYPES WHILE CODER WORKS[^\n]*\n\s+if \(!GLOOPY && window\.coderLogo\) window\.coderLogo\.busy\(S\.phase === 'chat' && S\.running\);/);
+  assert.match(ui, /function draw\(scroll\) \{\n\s+const root = S\.root;\n\s+if \(!root \|\| !root\.isConnected\) return;\n(?:\s+[^\n]*\n){0,2}?\s+menuClosers\(\);\n\s+\/\/ CODER'S LOGO TYPES WHILE CODER WORKS[^\n]*\n\s+if \(!GLOOPY && window\.coderLogo\) window\.coderLogo\.busy\(S\.phase === 'chat' && S\.running\);/);
   assert.equal(ui.match(/coderLogo\.busy\(/g).length, 1);
 });
 

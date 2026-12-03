@@ -1373,7 +1373,7 @@ body:has(#gfApp) .cd-brw-empty { color: #918a80 }
 #gfApp .cd-mcp-btn:hover { background: #33322f }
 #gfApp .cd-mcp-none { color: #c3c2bf }
 #gfApp .cd-lpr-ons span { color: #a5e8e3; background: #2e3130 }
-.cd-lpr-wait { color: var(--cd-muted, #9e9e9e) }
+#gfApp .cd-lpr-wait { color: var(--cd-muted, #9e9e9e) }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

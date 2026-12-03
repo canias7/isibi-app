@@ -2,7 +2,7 @@
 // pr-mock 1-4): with the person's own git and `gh` on their computer (container/local-git.mjs), never Coder's GitHub key.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, readFileSync, chmodSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, chmodSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -45,7 +45,8 @@ function fakeGh(d, { signedIn = true } = {}) {
   chmodSync(join(bin, "gh"), 0o755);
   return { env: { ...process.env, PATH: bin + ":" + process.env.PATH }, log };
 }
-const noGhEnv = () => ({ ...process.env, PATH: "/usr/bin:/bin" });
+// (A PATH with git and no gh: build servers keep gh in /usr/bin, beside git.)
+const noGhEnv = () => { const dir = mkdtempSync(join(tmpdir(), "nogh-")); const git = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(); symlinkSync(git, join(dir, "git")); return { ...process.env, PATH: dir }; };
 
 test("the Changes card counts tracked and untracked files from git diff --numstat", async () => {
   const { d, w } = repo();

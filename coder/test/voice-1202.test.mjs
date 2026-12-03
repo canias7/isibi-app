@@ -126,7 +126,7 @@ test("V9 the page: the mic button in the box of both tabs, Space's hold and tap,
   assert.match(js, /e\.key === 'Escape' \|\| \(e\.ctrlKey/);
   assert.match(js, /call\('\/transcribe\?s='/);
   assert.match(js, /sec\.browser\(\) \+ voiceSetHTML\(\)/, "Gloopy's settings");
-  assert.match(js, /voiceSetHTML\(\) \+\s*\n\s*'<details class="cd-set-adv"/, "Coder's settings");
+  assert.match(js, /voiceSetHTML\(\) \+\s*\n(?:[^\n]*\n){0,8}?\s*'<details class="cd-set-adv"/, "Coder's settings");
   assert.match(css, /#gfApp \.cd-mic \{/); assert.match(css, /prefers-reduced-motion: reduce\) \{ #gfApp \.cd-mic-lvl/);
   assert.ok(html.indexOf("/coder-voice.js") > 0 && html.indexOf("/coder-voice.js") < html.indexOf("/coder.js"));
   // Never logged: no console call in the voice code.
