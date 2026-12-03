@@ -110,7 +110,7 @@ test("LD6 hard rules in the code: no port, preload on the main frame only, isola
   assert.match(main, /contextIsolation: true, sandbox: true, nodeIntegration: false/);
   assert.equal(/nodeIntegrationInSubFrames/.test(main), false);
   assert.match(pre, /if \(process\.isMainFrame !== false\) contextBridge\.exposeInMainWorld/);
-  for (const ch of ["local:signin", "local:start", "local:call", "local:stop", "local:envs", "local:envSave", "local:envDelete"]) assert.match(main, new RegExp('ipcMain\\.handle\\("' + ch + '", allowed\\('));
+  for (const ch of ["local:signin", "local:start", "local:call", "local:stop", "local:envs", "local:envSave", "local:envDelete", "local:settings", "local:setSettings", "local:archived"]) assert.match(main, new RegExp('ipcMain\\.handle\\("' + ch + '", allowed\\('));
   const pkg = JSON.parse(readFileSync(join(here, "..", "package.json"), "utf8"));
   assert.ok(pkg.build.files.includes("local.js"));
   assert.deepEqual(pkg.build.extraResources[0].from, "../container");

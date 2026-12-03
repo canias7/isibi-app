@@ -11,6 +11,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { spawnSync } = require("node:child_process");
 
 const MAX_ENVS = 50;
 const AUTO_MAX = 8;
@@ -22,6 +23,10 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const OWN = /^(PATH|HOME|CODER_.*|ELECTRON_.*|XAI_API_KEY)$/;
 const ENV_ID = /^env-[a-f0-9]{12}$/;
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
+// "For a local session, Desktop removes both about 30 days after the session is archived or you last open it, whichever is later."
+const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+// (A branch prefix: letters, digits and / . _ - only, as git allows in a branch name.)
+const PREFIX = /^[A-Za-z0-9][A-Za-z0-9/._-]{0,59}$/;
 
 /** "one KEY=value per line": { vars, skipped } (blank lines and # comments are skipped quietly). */
 function parseVars(text) {
@@ -38,13 +43,13 @@ function parseVars(text) {
   return { vars, skipped };
 }
 
-function makeEnvs({ file, folders, now = () => Date.now(), paths = path }) {
-  const blank = () => ({ seeded: false, envs: [], uses: [], chats: {} });
+function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = spawnSync }) {
+  const blank = () => ({ seeded: false, envs: [], uses: [], chats: {}, settings: {} });
   const read = () => {
     try {
       const v = JSON.parse(fs.readFileSync(file, "utf8"));
       if (!v || typeof v !== "object") return blank();
-      return { seeded: v.seeded === true, envs: Array.isArray(v.envs) ? v.envs.filter((e) => e && ENV_ID.test(e.id)) : [], uses: Array.isArray(v.uses) ? v.uses.filter((u) => u && typeof u.path === "string") : [], chats: v.chats && typeof v.chats === "object" ? v.chats : {} };
+      return { seeded: v.seeded === true, envs: Array.isArray(v.envs) ? v.envs.filter((e) => e && ENV_ID.test(e.id)) : [], uses: Array.isArray(v.uses) ? v.uses.filter((u) => u && typeof u.path === "string") : [], chats: v.chats && typeof v.chats === "object" ? v.chats : {}, settings: v.settings && typeof v.settings === "object" ? v.settings : {} };
     } catch { return blank(); }
   };
   const write = (s) => { try { fs.mkdirSync(paths.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(s)); } catch { /* not kept */ } };
@@ -73,6 +78,16 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path }) {
     return { name, folders: fs2, vars, worktree: o.worktree === true };
   }
 
+  const git = (args, cwd) => { try { return run("git", args, { cwd, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }); } catch { return null; } };
+  // Changes: anything `git status` lists (gitignored files don't count).
+  const dirty = (p) => { const r = git(["status", "--porcelain"], p); return !r || r.status !== 0 || String(r.stdout || "").trim() !== ""; };
+  const removeWt = (wt) => {
+    if (!wt.root || !fs.existsSync(wt.root)) return false;
+    const r = git(["worktree", "remove", "--force", wt.path], wt.root);
+    if (!r || r.status !== 0) return !fs.existsSync(wt.path);
+    // (Its branch stays: commits on it are never thrown away.)
+    return true;
+  };
   return {
     list() { const s = read(); if (!s.seeded) { seed(s); write(s); } return s.envs.map(view); },
     get(id) { const e = read().envs.find((x) => x.id === id); return e ? view(e) : null; },
@@ -93,9 +108,43 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path }) {
     used(p) { if (typeof p !== "string" || !p) return; const s = read(); s.uses = [{ path: p, at: now() }, ...s.uses].slice(0, USES_MAX); write(s); },
     // The chat's environment and Worktree choice, remembered so its runner starts the same way after the app restarts.
     remember(chat, o) { if (!CHAT_ID.test(String(chat || ""))) return; const s = read(); s.chats[chat] = { env: ENV_ID.test(String(o.env || "")) ? o.env : "", worktree: o.worktree === true }; const keys = Object.keys(s.chats); if (keys.length > 1000) delete s.chats[keys[0]]; write(s); },
+    // THE WORKTREE SETTINGS (the desktop docs: "set Worktree location in Settings > Code", "You can also set a Branch prefix …
+    // Desktop prepends it to every worktree branch name"). "" = the default (<project>/.coder/worktrees/, no prefix).
+    settings() { const st = read().settings; return { worktreeLocation: typeof st.worktreeLocation === "string" ? st.worktreeLocation : "", branchPrefix: typeof st.branchPrefix === "string" ? st.branchPrefix : "" }; },
+    setSettings(o) {
+      const loc = String((o && o.worktreeLocation) || "").trim(), pre = String((o && o.branchPrefix) || "").trim();
+      if (loc && !paths.isAbsolute(loc)) throw new Error("Choose a full folder path for worktrees, or leave it empty.");
+      if (pre && (!PREFIX.test(pre) || /\.\.|\/\/|\.lock$/.test(pre))) throw new Error("A branch prefix may use letters, digits and / . _ - only.");
+      const s = read(); s.settings = { worktreeLocation: loc.slice(0, 1000), branchPrefix: pre }; write(s); return this.settings();
+    },
+    // The worktree a chat's runner made (its folder and the project it belongs to), and when the chat was last opened here.
+    noteWorktree(chat, wt) { const s = read(), c = s.chats[chat]; if (!c || !wt || typeof wt.path !== "string") return; c.wt = { path: wt.path, root: String(wt.root || ""), branch: String(wt.branch || "") }; write(s); },
+    opened(chat) { const s = read(), c = s.chats[String(chat || "")]; if (!c) return; c.openedAt = now(); write(s); },
+    // ARCHIVED (the desktop docs' "Keep uncommitted changes when a session is archived"): a worktree with no changes is
+    // removed at once ("They don't count as changes, so Desktop can delete the worktree"); one with changes "stays on disk
+    // with its changes", removed about 30 days after the archive or the last open, whichever is later. Unarchive keeps it.
+    archived(chat, yes) {
+      const s = read(), c = s.chats[String(chat || "")];
+      if (!c) return { kept: false, removed: false };
+      if (!yes) { delete c.archivedAt; write(s); return { kept: !!c.wt, removed: false }; }
+      c.archivedAt = now(); write(s);
+      if (c.wt && !dirty(c.wt.path)) { const ok = removeWt(c.wt); if (ok) { delete c.wt; write(s); } return { kept: false, removed: ok }; }
+      return { kept: !!c.wt, removed: false };
+    },
+    // Run when the app starts: archived chats' worktrees past their 30 days.
+    sweep() {
+      const s = read(); let n = 0;
+      for (const c of Object.values(s.chats)) {
+        if (!c || !c.wt || !c.archivedAt) continue;
+        if (now() - Math.max(c.archivedAt, c.openedAt || 0) < KEEP_MS) continue;
+        if (removeWt(c.wt)) { delete c.wt; n++; }
+      }
+      if (n) write(s);
+      return n;
+    },
     chat(chat) { const c = read().chats[String(chat || "")]; return c && typeof c === "object" ? { env: String(c.env || ""), worktree: c.worktree === true } : null; },
     raw(id) { const e = read().envs.find((x) => x.id === id); return e ? { ...e, folders: [...e.folders] } : null; },
   };
 }
 
-module.exports = { makeEnvs, parseVars, AUTO_MAX, MONTH_MS, ENV_ID };
+module.exports = { makeEnvs, parseVars, AUTO_MAX, MONTH_MS, ENV_ID, KEEP_MS };

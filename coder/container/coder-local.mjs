@@ -15,7 +15,8 @@
 import { realpathSync, statSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { homedir, release, version as osVersion } from "node:os";
-import { dirname, isAbsolute, join, delimiter } from "node:path";
+import { dirname, isAbsolute, join, delimiter, resolve, sep, basename } from "node:path";
+import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { EventEmitter } from "node:events";
 import { coderSend } from "./coder-model.mjs";
@@ -220,13 +221,17 @@ export function withEnvVars(cmdEnv, vars) {
  * copies the gitignored files it lists, such as .env, into a new one). Made once and used again when the runner restarts.
  * Not a Git repository: null, and the session works in the folder itself. `run`: spawnSync, replaced in tests.
  */
-export function localWorktree(folder, name, { run = spawnSync, env = process.env } = {}) {
+export function localWorktree(folder, name, { run = spawnSync, env = process.env, location = "", prefix = "" } = {}) {
   if (!CHAT_ID.test(String(name || ""))) return null;
   const git = (args, cwd = folder) => { try { return run("git", args, { cwd, env, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }); } catch { return null; } };
   const top = git(["rev-parse", "--show-toplevel"]);
   if (!top || top.status !== 0 || !String(top.stdout || "").trim()) return null;
   const root = realpathSync(String(top.stdout).trim());
-  const dir = join(root, ".coder", "worktrees", name), branch = "worktree-" + name;
+  // (Settings > Worktree location: each project its own subfolder, <location>/<project>-<id>/<name>; a location inside the
+  // project is ignored and the default used, as the docs say of the SSH worktree folder. Branch prefix: put before the branch.)
+  const inside = location && (resolve(location) === root || resolve(location).startsWith(root + sep));
+  const dir = location && isAbsolute(location) && !inside ? join(resolve(location), basename(root) + "-" + createHash("sha256").update(root).digest("hex").slice(0, 8), name) : join(root, ".coder", "worktrees", name);
+  const branch = (/^[A-Za-z0-9][A-Za-z0-9/._-]{0,59}$/.test(prefix) && !/\.\.|\/\/|\.lock$/.test(prefix) ? prefix : "") + "worktree-" + name;
   if (existsSync(join(dir, ".git"))) return { path: realpathSync(dir), branch, root, made: false };
   mkdirSync(dirname(dir), { recursive: true });
   const hasBranch = git(["rev-parse", "--verify", "--quiet", "refs/heads/" + branch], root);
@@ -244,7 +249,7 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
 }
 
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
-export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS } = {}) {
+export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
   const main = realpathSync(folder);
   if (!statSync(main).isDirectory()) throw new Error("not a folder");
@@ -260,7 +265,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const sh = localShell(platform, { ...env, ...loginVars });
   const cmdEnv = withEnvVars(localUserEnv({ env, login: loginVars, settingsEnv: settings.env, home: realHome, platform, shellPath: sh.path }), vars);
   // (Worktree on: the session works in its own worktree of the project; not a Git repository, in the folder itself.)
-  const wt = worktree === true ? localWorktree(main, chat || "", { env: cmdEnv }) : null;
+  const wt = worktree === true ? localWorktree(main, chat || "", { env: cmdEnv, location: worktreeLocation, prefix: branchPrefix }) : null;
   const real = wt ? wt.path : main;
   // The runner's own environment, for its calls to Coder's server: never a key either.
   const runEnv = { ...env, PATH: sh.path, CODER_LOCAL: "1" };
@@ -314,7 +319,7 @@ if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_R
     if (m.type === "init" && !runner) {
       // (The project's memory, plans and background output in its lasting folder, ~/.coder/projects/<project>: localDataRoots.)
       // (A background command or helper that ended, of an idle chat: the app is told, to wake the chat. localWakeFetch.)
-      try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, worktree: m.worktree === true, chat: m.model && m.model.chat, model: m.model, wake: (chat) => { process.send({ type: "wake", chat }); return true; } }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch } : null }); }
+      try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, worktree: m.worktree === true, worktreeLocation: String(m.worktreeLocation || ""), branchPrefix: String(m.branchPrefix || ""), chat: m.model && m.model.chat, model: m.model, wake: (chat) => { process.send({ type: "wake", chat }); return true; } }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch, root: runner.worktree.root } : null }); }
       catch (e) { process.send({ type: "error", error: String((e && e.message) || e).slice(0, 200) }); }
       return;
     }

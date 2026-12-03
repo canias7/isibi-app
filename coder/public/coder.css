@@ -2414,3 +2414,4 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-envdlg-gap { flex: 1; }
 #gfApp .cd-envdlg-del { border: 0; background: none; color: #b3261e; cursor: pointer; font: 500 13.5px Inter, system-ui, sans-serif; padding: 6px 4px; }
 #gfApp .cd-envdlg-del:hover { text-decoration: underline; }
+#gfApp .cd-set-in, .cd-set-in { min-width: 180px; border: 1px solid #e0dbd2; border-radius: 8px; padding: 6px 9px; font: 13.5px Inter, system-ui, sans-serif; color: #0d1b2a; background: #fff; }

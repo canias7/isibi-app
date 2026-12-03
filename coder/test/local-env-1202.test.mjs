@@ -22,7 +22,7 @@ import * as RUN from "../container/coder-local.mjs";
 import { isAppPath } from "../src/coder-page.mjs";
 
 const require = createRequire(import.meta.url);
-const { makeEnvs, parseVars, MONTH_MS, AUTO_MAX } = require("../desktop/envs.js");
+const { makeEnvs, parseVars, MONTH_MS, AUTO_MAX, KEEP_MS } = require("../desktop/envs.js");
 const { makeFolders } = require("../desktop/folders.js");
 const { makeLocal } = require("../desktop/local.js");
 const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
@@ -67,7 +67,7 @@ test("E2 up to eight environments made for you from the folders used most in the
   const { d, home, folders } = box(0);
   assert.equal(AUTO_MAX, 8);
   const now = 10 * MONTH_MS;
-  // (The folder list keeps eight folders; f7 was last used two months ago.)
+  // (f7 was last used two months ago.)
   const dirs = Array.from({ length: 8 }, (_, i) => { const p = join(home, "f" + i); mkdirSync(p); folders.add(p); folders.trust(p); return p; });
   writeFileSync(join(d, "local-folders.json"), JSON.stringify(JSON.parse(readFileSync(join(d, "local-folders.json"), "utf8")).map((x) => ({ ...x, at: 0 }))));
   const uses = [];
@@ -184,6 +184,69 @@ test("E4b the bridge and the app: the environment calls are only for the app's o
   assert.equal(/Claude|Anthropic/.test(ui), false);
 });
 
+
+test("E9 the folder list keeps a month of folders, so the environments made for you are the eight most used of many", () => {
+  const { MAX } = require("../desktop/folders.js");
+  assert.ok(MAX >= 50, "50 folders kept");
+  const { d, home, folders } = box(0);
+  const now = 10 * MONTH_MS;
+  const dirs = Array.from({ length: 12 }, (_, i) => { const p = join(home, "m" + i); mkdirSync(p); folders.add(p); folders.trust(p); return p; });
+  assert.equal(folders.recent().length, 12);
+  const uses = [];
+  dirs.forEach((p, i) => { for (let k = 0; k <= i; k++) uses.push({ path: p, at: now - 1000 }); });
+  writeFileSync(join(d, "local-envs.json"), JSON.stringify({ seeded: false, envs: [], uses, chats: {} }));
+  assert.deepEqual(makeEnvs({ file: join(d, "local-envs.json"), folders, now: () => now }).list().map((x) => x.name), ["m11", "m10", "m9", "m8", "m7", "m6", "m5", "m4"]);
+});
+
+function repo(top, name = "proj") {
+  const proj = join(top, name); mkdirSync(proj);
+  const g = (...a) => spawnSync("git", a, { cwd: proj, encoding: "utf8" });
+  g("init", "-q"); g("config", "user.email", "a@b.c"); g("config", "user.name", "A");
+  writeFileSync(join(proj, "a.txt"), "hi\n"); g("add", "a.txt"); g("commit", "-qm", "first");
+  return proj;
+}
+
+test("E10 Settings' Worktree location and Branch prefix: new worktrees go there, on a prefixed branch; a location inside the project is ignored", () => {
+  const top = tmp("wtset"), proj = repo(top), where = join(top, "elsewhere");
+  const wt = RUN.localWorktree(proj, "loc-ws1", { location: where, prefix: "ana/" });
+  assert.match(wt.path, new RegExp("^" + where.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/proj-[a-f0-9]{8}/loc-ws1$"));
+  assert.equal(wt.branch, "ana/worktree-loc-ws1");
+  assert.equal(spawnSync("git", ["branch", "--show-current"], { cwd: wt.path, encoding: "utf8" }).stdout.trim(), "ana/worktree-loc-ws1");
+  assert.equal(RUN.localWorktree(proj, "loc-ws2", { location: join(proj, "inside") }).path, join(proj, ".coder", "worktrees", "loc-ws2"));
+  assert.equal(RUN.localWorktree(proj, "loc-ws3", { prefix: "../bad" }).branch, "worktree-loc-ws3");
+  // Kept by the desktop app; checked there too.
+  const { d, folders } = box(0);
+  const envs = makeEnvs({ file: join(d, "local-envs.json"), folders });
+  assert.deepEqual(envs.settings(), { worktreeLocation: "", branchPrefix: "" });
+  assert.deepEqual(envs.setSettings({ worktreeLocation: where, branchPrefix: "ana/" }), { worktreeLocation: where, branchPrefix: "ana/" });
+  assert.throws(() => envs.setSettings({ worktreeLocation: "relative/path" }), /full folder path/);
+  assert.throws(() => envs.setSettings({ branchPrefix: "a..b" }), /branch prefix/);
+  rmSync(top, { recursive: true, force: true });
+});
+
+test("E11 an archived chat's worktree: removed at once with no changes; with changes kept, then removed 30 days after the archive or last open", async () => {
+  const top = tmp("arch"), proj = repo(top);
+  const { d, folders } = box(0);
+  let now = 1000;
+  const envs = makeEnvs({ file: join(d, "local-envs.json"), folders, now: () => now });
+  const clean = RUN.localWorktree(proj, "loc-ar1"), dirty = RUN.localWorktree(proj, "loc-ar2");
+  writeFileSync(join(dirty.path, "a.txt"), "changed\n");
+  for (const [c, w] of [["loc-ar1", clean], ["loc-ar2", dirty]]) { envs.remember(c, { worktree: true }); envs.noteWorktree(c, w); }
+  assert.deepEqual(envs.archived("loc-ar1", true), { kept: false, removed: true });
+  assert.equal(existsSync(clean.path), false);
+  assert.equal(spawnSync("git", ["rev-parse", "--verify", "worktree-loc-ar1"], { cwd: proj }).status, 0, "its branch stays");
+  assert.deepEqual(envs.archived("loc-ar2", true), { kept: true, removed: false });
+  now += KEEP_MS - 10; assert.equal(envs.sweep(), 0);
+  envs.opened("loc-ar2"); // (opened again: the 30 days count from then)
+  now += 20; assert.equal(envs.sweep(), 0); assert.ok(existsSync(dirty.path));
+  // Unarchived: kept.
+  envs.archived("loc-ar2", false); now += 2 * KEEP_MS; assert.equal(envs.sweep(), 0);
+  envs.archived("loc-ar2", true); now += KEEP_MS + 1;
+  assert.equal(envs.sweep(), 1);
+  assert.equal(existsSync(dirty.path), false);
+  rmSync(top, { recursive: true, force: true });
+});
+
 // ── IN CHROMIUM, the desktop bridge stubbed ──────────────────────────────────────────────────────────────────────────────
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
@@ -200,15 +263,16 @@ const BRIDGE = `(() => { const F = [{ path: '${SHOP}', label: '~/projects/shop',
   let E = [{ id: 'env-aaaaaaaaaaaa', name: 'shop', folders: [{ path: '${SHOP}', label: '~/projects/shop', trusted: true }], vars: '', worktree: false, auto: true },
     { id: 'env-bbbbbbbbbbbb', name: 'Shop + API', folders: [{ path: '${SHOP}', label: '~/projects/shop', trusted: true }, { path: '${API}', label: '~/projects/api', trusted: true }], vars: 'API_URL=http://localhost:3000', worktree: true, auto: false }];
   window.__calls = []; let ev = [];
-  window.gofartherDesktop = { local: { info: async () => ({ computer: 'Ana’s MacBook', computerId: '${CID}', platform: 'darwin' }), recent: async () => F.map((x) => ({ ...x })),
+  window.gofartherDesktop = { local: { info: async () => ({ computer: 'Ana’s MacBook', computerId: '${CID}', platform: 'darwin', home: '/Users/ana' }), recent: async () => F.map((x) => ({ ...x })),
     envs: async () => JSON.parse(JSON.stringify(E)),
     envSave: async (o) => { window.__calls.push(['envSave', JSON.stringify(o)]); const view = { id: o.id || 'env-cccccccccccc', name: o.name, folders: o.folders.map((p) => ({ path: p, label: p.replace('/Users/ana', '~'), trusted: true })), vars: o.vars, worktree: o.worktree, auto: false }; E = o.id ? E.map((x) => (x.id === o.id ? view : x)) : [...E, view]; return view; },
+    settings: async () => ({ worktreeLocation: '', branchPrefix: '' }), setSettings: async (o) => { window.__calls.push(['setSettings', JSON.stringify(o)]); return o; }, archived: async (o) => { window.__calls.push(['archived', o.chat, String(o.archived)]); return { kept: false, removed: true }; },
     envDelete: async (id) => { window.__calls.push(['envDelete', id]); E = E.filter((x) => x.id !== id); return true; },
     choose: async () => { window.__calls.push(['choose']); if (!window.__choose) return null; let f = F.find((x) => x.path === window.__choose); if (!f) { f = { path: window.__choose, label: window.__choose.replace('/Users/ana', '~'), name: 'x', trusted: false }; F.unshift(f); } return { ...f }; },
     trust: async (p) => { window.__calls.push(['trust', p]); const f = F.find((x) => x.path === p); if (f) f.trusted = true; return true; }, forget: async () => true,
     inspect: async () => ({ problem: '', grants: { allow: [], dirs: [], mode: '', hooks: [], files: [], bad: [] } }),
     signin: async () => ({ ok: true, computerId: '${CID}' }),
-    start: async (o) => { window.__calls.push(['start', o.chat, o.folder, o.env || '', String(o.worktree)]); return { ok: true }; },
+    start: async (o) => { window.__calls.push(['start', o.chat, o.folder, o.env || '', String(o.worktree)]); return { ok: true, ...(o.worktree ? { worktree: { path: o.folder + '/.coder/worktrees/' + o.chat, branch: 'ana/worktree-' + o.chat } } : {}) }; },
     stop: async () => ({ ok: true }),
     call: async (o) => { window.__calls.push(['call', o.method, o.path.split('?')[0]]);
       if (o.path === '/turn') { ev = [{ type: 'user', text: o.body.text }]; return { status: 200, body: { ok: true } }; }
@@ -368,6 +432,32 @@ test("E8 Cmd+Option+1–9 select an environment, Cmd+Option+0 opens New environm
     const st = (await calls(p)).find((c) => c[0] === "start");
     assert.deepEqual(st, ["start", "local-shop1", SHOP, "env-bbbbbbbbbbbb", "false"]);
     await p.waitForSelector("text=Done here.");
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("E12 the chat shows its worktree's branch and folder; Settings has Worktree location and Branch prefix; archiving tells the desktop app", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await site(browser);
+    await p.click("#cdNlWt");
+    await p.fill("#cdNlIn", "say hi");
+    await p.press("#cdNlIn", "Enter");
+    await p.waitForFunction(() => (window.__calls || []).some((c) => c[0] === "start")); console.log(JSON.stringify(await calls(p)), await p.evaluate(() => document.querySelector(".cd-head") && document.querySelector(".cd-head").innerHTML.slice(0, 50)));
+    await p.waitForSelector(".cd-branch-wt");
+    assert.match(await p.textContent(".cd-branch-wt"), /ana\/worktree-local-shop1worktree/);
+    assert.match(await p.getAttribute(".cd-branch-wt", "title"), /\/Users\/ana\/projects\/shop\/\.coder\/worktrees\/local-shop1, on branch ana\/worktree-local-shop1/);
+    await p.waitForSelector("text=Done here.");
+    await shot(p, "06-chat-worktree-branch");
+    await p.evaluate(() => window.dispatchEvent(new Event("gf:settings")));
+    await p.waitForSelector("#cdSetWtLoc");
+    await p.fill("#cdSetWtLoc", "~/worktrees"); await p.press("#cdSetWtLoc", "Tab");
+    await p.fill("#cdSetWtPre", "ana/"); await p.press("#cdSetWtPre", "Tab");
+    await p.waitForFunction(() => window.__calls.filter((c) => c[0] === "setSettings").length >= 2);
+    const last = JSON.parse((await calls(p)).filter((c) => c[0] === "setSettings").pop()[1]);
+    assert.deepEqual(last, { worktreeLocation: "/Users/ana/worktrees", branchPrefix: "ana/" });
+    await p.$eval("#cdSetWtLoc", (x) => x.scrollIntoView());
+    await shot(p, "07-settings-worktrees");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

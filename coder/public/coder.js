@@ -1321,6 +1321,9 @@
     const r = await call('/settings');
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
     const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, ...((r.data && r.data.prefs) || {}) };
+    // (WORKTREES, 2026-12-02; the desktop docs: "set Worktree location in Settings > Code", "You can also set a Branch prefix …
+    // Desktop prepends it to every worktree branch name". Kept by the desktop app on this computer.)
+    let wtSet = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.settings === 'function' ? await DESKTOP_LOCAL.settings().catch(() => null) : null;
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Settings'); wireVoiceSet(box);
     wrap.append(box); PAGE.mount(wrap, 'settings', () => close());
@@ -1370,6 +1373,11 @@
         // ADVANCED, FOLDED (the owner, 2026-11-15, Settings "ewwwww"): hooks are written as code, so they
         // sit closed under Advanced; the rest is plain.
         voiceSetHTML() +
+        (wtSet ? '<div class="cd-set-head">Worktrees</div>' +
+          '<label class="cd-set-row"><span><b>Worktree location</b><br>Where new worktrees of local chats go. Empty: inside each project, in .coder/worktrees.</span>' +
+            '<input type="text" id="cdSetWtLoc" class="cd-set-in" spellcheck="false" autocomplete="off" placeholder="~/worktrees" aria-label="Worktree location" value="' + esc(wtSet.worktreeLocation || '') + '"></label>' +
+          '<label class="cd-set-row"><span><b>Branch prefix</b><br>Put before every worktree branch name, such as <code>ana/</code>.</span>' +
+            '<input type="text" id="cdSetWtPre" class="cd-set-in" spellcheck="false" autocomplete="off" placeholder="None" aria-label="Branch prefix" value="' + esc(wtSet.branchPrefix || '') + '"></label>' : '') +
         '<details class="cd-set-adv" id="cdSetAdv"' + (advOpen ? ' open' : '') + '><summary>Advanced</summary>' +
         // HOOKS (the owner, 2026-11-10: "yea do all 4"): their own, as in the reference app's settings.
         '<div class="cd-set-head">Hooks</div>' +
@@ -1395,6 +1403,15 @@
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
       $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
       $('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
+      const wtSave = async () => {
+        const home = S.local && S.local.info && S.local.info.home;
+        let loc = $('cdSetWtLoc').value.trim();
+        if (home && /^~(?=\/|\\|$)/.test(loc)) loc = home + loc.slice(1);
+        try { wtSet = await DESKTOP_LOCAL.setSettings({ worktreeLocation: loc, branchPrefix: $('cdSetWtPre').value.trim() }); err = ''; note = 'Saved. New worktrees use it.'; }
+        catch (er) { err = ipcWhy(er); note = ''; }
+        paint();
+      };
+      if ($('cdSetWtLoc')) { $('cdSetWtLoc').onchange = wtSave; $('cdSetWtPre').onchange = wtSave; }
     };
     paint();
     box.querySelector('#cdSetBg').focus();
@@ -5412,6 +5429,9 @@
   /** The chat's own worktree as its last worktree event says (a helper's, with `of`, is on the helper's row instead), or null. */
   function wtNow() {
     const ev = [...(S.events || [])].reverse().find((x) => x && x.type === 'worktree' && !x.of);
+    // (A local chat started with Worktree on: the worktree the desktop app made, its branch and folder. 2026-12-02.)
+    const lw = !ev && S.project && S.project.where === 'local' && S.localWt ? S.localWt[S.project.id] : null;
+    if (lw && lw.path) return { name: lw.path.split(/[\\/]/).pop(), branch: String(lw.branch || ''), path: lw.path, from: S.project.folder || '' };
     return ev && typeof ev.path === 'string' && ev.path ? { name: String(ev.name || ev.path.split('/').pop()), branch: String(ev.branch || ''), path: ev.path, from: String(ev.originalCwd || '') } : null;
   }
   /** A helper's worktree under its Agent step (isolation "worktree"): its branch and folder. */
@@ -5439,7 +5459,7 @@
           : '<span class="cd-where-lock" title="Cloud chat: runs on Coder’s machine. A chat can’t switch between Cloud and Local.">☁ Cloud' + LOCK_IC + '</span>') : '') +
       // THE CHAT'S WORKTREE (2026-11-30, the owner: in the chat, like the reference app's worktree.branch on its status line): while
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
-      (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')') + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
+      (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + (p.branch ? ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')' : wtNow().from ? ' (from ' + wtNow().from + ')' : '')) + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
         : p && p.where !== 'local' ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
       // A READ-ONLY REPOSITORY (owner item 5, like the reference app: any public repository can be worked on).
       (p && p.readOnly ? '<span class="cd-ro" title="You can read this repository on GitHub but not push to it, so Coder keeps its work on its machine (See changes shows it, and downloads it as a patch file).">Read-only</span>' : '') +
@@ -5634,6 +5654,8 @@
     S.rowMenu = '';
     const r = await call('/projects/' + encodeURIComponent(id) + '/archive', { method: 'POST', body: JSON.stringify({ archived }) });
     if (r.status !== 200 || !r.data || r.data.ok !== true) { S.error = (r.data && r.data.error) || 'The chat could not be ' + (archived ? 'archived' : 'unarchived') + '.'; drawSide(); return draw(); }
+    // (A local chat's worktree: removed now when it has no changes, else kept about 30 days. The desktop app, envs.js.)
+    { const x = (S.projects || []).find((q) => q.id === id); if (x && x.where === 'local' && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.archived === 'function') DESKTOP_LOCAL.archived({ chat: id, archived: !!archived }).catch(() => null); }
     S.projects = S.projects.map((p) => (p.id === id ? { ...p, archived: archived || undefined } : p)).map((p) => (p.archived ? p : (({ archived: _a, ...rest }) => rest)(p)));
     if (S.project && S.project.id === id) S.project = { ...S.project, archived: archived ? r.data.project.archived : undefined };
     drawSide();
@@ -8180,8 +8202,9 @@
     const a = await authPair();
     if (!(S.local && S.local.info && S.local.info.signedIn)) { const si = await DESKTOP_LOCAL.signin(a).catch(() => null); if (!si || !si.ok) throw new Error('The desktop app could not be signed in for Local.'); if (S.local && S.local.info) S.local.info.signedIn = true; }
     const how = S.localStartHow && S.localStartHow.chat === p.id ? S.localStartHow : null;
-    await DESKTOP_LOCAL.start({ chat: p.id, folder: p.folder, ...a, ...(how ? { env: how.env, worktree: how.worktree } : {}) });
+    const st = await DESKTOP_LOCAL.start({ chat: p.id, folder: p.folder, ...a, ...(how ? { env: how.env, worktree: how.worktree } : {}) });
     if (how) S.localStartHow = null;
+    if (st && st.worktree && st.worktree.path) { S.localWt = { ...(S.localWt || {}), [p.id]: st.worktree }; draw(); }
     return a;
   }
   // (An error from the desktop app's bridge, without Electron's "Error invoking remote method 'local:start': Error: " in front.)

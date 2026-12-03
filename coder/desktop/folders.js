@@ -6,7 +6,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const MAX = 8;
+// (50 since 2026-12-02: enough for a month of folders, so the environments made for you see them all.)
+const MAX = 50;
 
 function makeFolders({ file, home = "", paths = path, isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } } }) {
   const read = () => { try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return Array.isArray(v) ? v.filter((x) => x && typeof x.path === "string") : []; } catch { return []; } };

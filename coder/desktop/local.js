@@ -96,7 +96,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     child.stderr && child.stderr.on("data", (d) => { r.log = (r.log + d).slice(-4000); });
     child.on("message", (m) => {
       if (!m || typeof m !== "object") return;
-      if (m.type === "ready") r.ok(m);
+      if (m.type === "ready") { if (envs && m.worktree) envs.noteWorktree(chat, m.worktree); r.ok(m); }
       // (A start that failed ends its runner and is forgotten, so the next message starts a fresh one. 2026-12-03 e.)
       else if (m.type === "error") { gone.set(chat, String(m.error || "Coder could not start on this computer.")); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(m.error)); killTree(child, platform); }
       else if (m.type === "wake" && m.chat === chat && typeof onWake === "function") { try { onWake({ chat }); } catch { /* the page looks again itself */ } }
@@ -111,7 +111,10 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     child.on("error", (e) => { const why = "Coder could not start on this computer: " + String((e && e.message) || e).slice(0, 300); gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); });
     runners.set(chat, r);
     if (envs && !before) { envs.remember(chat, { env: envId, worktree: wt }); envs.used(folder); }
-    child.send({ type: "init", folder, extra, vars, worktree: wt, model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } });
+    if (envs) envs.opened(chat);
+    // (Settings > Worktree location and Branch prefix, for a new worktree.)
+    const wset = envs ? envs.settings() : { worktreeLocation: "", branchPrefix: "" };
+    child.send({ type: "init", folder, extra, vars, worktree: wt, worktreeLocation: wset.worktreeLocation, branchPrefix: wset.branchPrefix, model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } });
     return r.ready.then((m) => ({ ok: true, folder: m.folder, shell: m.shell, worktree: m.worktree || null }));
   }
 
