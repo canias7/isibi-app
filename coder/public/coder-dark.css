@@ -1312,6 +1312,7 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-lpr-dlg p { color: #abb1ba }
 #gfApp .cd-lpr-dlg code, #gfApp .cd-lpr-cmd { background: #33322f }
 #gfApp .cd-lpr-b2 { border: 1px solid #53514c; background: #252525; color: #ebedef }
+#gfApp .cd-lpr-ons span { color: #a5e8e3; background: #2e3130 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

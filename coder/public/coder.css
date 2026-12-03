@@ -2383,3 +2383,12 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-lpr-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 #gfApp .cd-lpr-b2 { border: 1px solid #e0dbd2; background: #fff; border-radius: 9px; padding: 7px 13px; font: 13px Inter, system-ui; cursor: pointer; color: #0d1b2a; }
 @media (max-width: 700px) { #gfApp .cd-lpr-diff { width: 100vw; } }
+/* THE CHANGES CARD IN THE SESSION DETAILS PANEL (2026-12-02, the reference app's docs): a local chat's right-hand panel. */
+#gfApp .cd-rp-ch .cd-lpr { border: 0; background: transparent; padding: 0; margin: 0; max-width: none; }
+#gfApp .cd-rp-ch .cd-lpr-h { text-transform: none; letter-spacing: 0; font: 600 12px Inter, system-ui, sans-serif; }
+#gfApp .cd-rp-ch .cd-lpr-counts { font-size: 12.5px; }
+#gfApp .cd-rp-ch .cd-lpr-pr { font-size: 12.5px; padding: 5px 11px; }
+#gfApp .cd-rp-ch .cd-lpr-files li span { flex: none; }
+#gfApp .cd-rp-ch .cd-lpr-menu { width: 244px; top: 100%; margin-top: 4px; }
+#gfApp .cd-lpr-ons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+#gfApp .cd-lpr-ons span { font-size: 11.5px; color: #0f766e; background: #e8f4f1; border-radius: 6px; padding: 1px 7px; }

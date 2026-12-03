@@ -1,4 +1,4 @@
-// A LOCAL CHAT'S CHANGES AND PULL REQUEST (2026-12-02, the owner's mockups pr-mock 1-4): the Changes card under the answer,
+// A LOCAL CHAT'S CHANGES AND PULL REQUEST (2026-12-02, the owner's mockups pr-mock 1-4): the Changes card (in the details panel),
 // its diff, Create PR and the pull request's checks, with the person's OWN git and GitHub command-line tool (`gh`) on their
 // computer, in the chat's folder. Never Coder's own GitHub key: nothing here reaches Coder's server.
 import { execFile } from "node:child_process";
@@ -143,14 +143,46 @@ async function createPr(run, body) {
   return { ok: true, branch: cur, url };
 }
 
-async function prStatus(run) {
+async function prStatus(run, body) {
   if (!(await isRepo(run))) return { ok: true, pr: null };
   const v = await run("gh", ["--version"], { timeout: 15000 });
   if (v.code !== 0) return { ok: true, pr: null, gh: false };
-  const r = await run("gh", ["pr", "view", "--json", "url,state,number,title,statusCheckRollup,autoMergeRequest"], { timeout: 30000 });
+  const fb = !!(body && body.feedback);
+  const r = await run("gh", ["pr", "view", "--json", "url,state,number,title,headRefOid,statusCheckRollup,autoMergeRequest" + (fb ? ",comments,reviews" : "")], { timeout: 30000 });
   if (r.code !== 0) return { ok: true, pr: null };
   let j; try { j = JSON.parse(r.out); } catch { return { ok: true, pr: null }; }
-  return { ok: true, pr: { url: String(j.url || ""), state: String(j.state || ""), number: Number(j.number) || 0, title: String(j.title || ""), autoMerge: !!j.autoMergeRequest, checks: sumChecks(j.statusCheckRollup) } };
+  const pr = { url: String(j.url || ""), state: String(j.state || ""), number: Number(j.number) || 0, title: String(j.title || ""), head: String(j.headRefOid || ""), autoMerge: !!j.autoMergeRequest, checks: sumChecks(j.statusCheckRollup) };
+  // (Only while the chat's Auto-fix is on: who is signed in to gh, and the line comments, from GitHub's API through gh.)
+  if (fb && pr.number) {
+    const me = await run("gh", ["api", "user", "-q", ".login"], { timeout: 20000 });
+    const il = await run("gh", ["api", "repos/{owner}/{repo}/pulls/" + pr.number + "/comments"], { timeout: 30000 });
+    let inline = []; try { inline = il.code === 0 ? JSON.parse(il.out) : []; } catch { inline = []; }
+    pr.feedback = reviewFeedback({ me: me.code === 0 ? me.out.trim() : "", comments: j.comments, reviews: j.reviews, inline });
+  }
+  return { ok: true, pr };
+}
+
+// AUTO-FIX'S REVIEW COMMENTS (2026-12-02, the reference app's docs: in a local session it "also addresses new review comments
+// that someone other than you leaves. The comment's author has to be the repository's owner, an organization member, a
+// collaborator, or a GitHub App"): the pull request's comments, reviews and line comments that count, oldest first.
+const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+const loginOf = (a) => String((a && a.login) || "");
+const isBot = (a) => /\[bot\]$/.test(loginOf(a)) || String((a && (a.type || a.__typename)) || "") === "Bot" || !!(a && a.is_bot);
+/** { me, comments, reviews, inline } into [{ id, author, body, path?, line?, url, at }] left by someone else who counts. */
+export function reviewFeedback({ me = "", comments = [], reviews = [], inline = [] } = {}) {
+  const out = [];
+  const take = (kind, c, extra) => {
+    const a = c && (c.author || c.user);
+    const who = loginOf(a), body = String((c && c.body) || "").trim();
+    if (!c || !body || !who || who.toLowerCase() === String(me || "").toLowerCase()) return;
+    const assoc = String(c.authorAssociation || c.author_association || "").toUpperCase();
+    if (!TRUSTED.has(assoc) && !isBot(a)) return;
+    out.push({ id: kind + ":" + String(c.id || c.node_id || ""), author: who, body: body.slice(0, 2000), ...extra, url: String(c.url || c.html_url || ""), at: String(c.createdAt || c.submittedAt || c.created_at || "") });
+  };
+  for (const c of Array.isArray(comments) ? comments : []) take("c", c, {});
+  for (const c of Array.isArray(reviews) ? reviews : []) take("r", c, {});
+  for (const c of Array.isArray(inline) ? inline : []) take("l", c, { path: String(c.path || ""), line: Number(c.line || c.original_line) || 0 });
+  return out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }
 
 async function merge(run) {
@@ -163,6 +195,6 @@ async function merge(run) {
 export async function localGit(path, body, { cwd, env = process.env, run = null } = {}) {
   const R = run || runIn(cwd, env);
   const p = String(path || "").split("?")[0];
-  const b = p === "/git/changes" ? await changes(R, cwd) : p === "/git/diff" ? await diff(R) : p === "/git/pr" ? await createPr(R, body) : p === "/git/prstatus" ? await prStatus(R) : p === "/git/merge" ? await merge(R) : null;
+  const b = p === "/git/changes" ? await changes(R, cwd) : p === "/git/diff" ? await diff(R) : p === "/git/pr" ? await createPr(R, body) : p === "/git/prstatus" ? await prStatus(R, body) : p === "/git/merge" ? await merge(R) : null;
   return b ? { status: 200, body: b } : { status: 404, body: { error: "not found" } };
 }
