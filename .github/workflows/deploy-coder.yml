@@ -121,6 +121,8 @@ jobs:
           # The admin sandbox's real test needs the user-id tools (newuidmap), as Coder's image has them.
           command -v newuidmap >/dev/null || sudo apt-get install -y -qq uidmap >/dev/null
           sudo -E env "PATH=$PATH" CODER_TESTS_NEED_ROOT=1 node --test test/root-safety.test.mjs test/room.test.mjs test/sandbox.test.mjs
+      - name: "The agent's code for the desktop app, over the air (public/agent/)"
+        run: node make-agent-bundle.mjs "$(git rev-parse --short=12 HEAD)"
       - name: Make the token key
         env:
           SEED: ${{ secrets.CODER_GITHUB_CLIENT_SECRET }}

@@ -46,6 +46,7 @@
       "key.js",
       "folders.js",
       "local.js",
+      "agent-ota.js",
       "desk.js",
       "browser-pane.js",
       "term.html",

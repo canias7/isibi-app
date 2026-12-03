@@ -14,6 +14,7 @@ const { makeRoute } = require("./route");
 const { makeKeys } = require("./key");
 const { makeFolders } = require("./folders");
 const { makeLocal } = require("./local");
+const { makeAgentOta } = require("./agent-ota");
 const { makeEnvs } = require("./envs");
 const { makeUpdater } = require("./updater");
 const { makeDesk } = require("./desk");
@@ -109,8 +110,16 @@ ipcMain.handle("local:inspect", allowed((p) => { const f = String(p || ""); cons
 // LOCAL MODE, PHASE 2 (2026-11-30; local.js): a Local chat's runner, Coder's agent in the trusted folder, reached only over
 // its child process's IPC channel (no port). The desktop credential stays in this process; the page gets only "ok".
 let localRun = null;
-const runnerScript = () => (app.isPackaged ? path.join(process.resourcesPath, "coder-agent", "coder-local.mjs") : path.join(__dirname, "..", "container", "coder-local.mjs"));
-const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript(), folders: fold(), envs: envList(), onBrowser: (o) => pane().forAgent(o), installFile: path.join(app.getPath("userData"), "desktop-install.json"), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
+const packedScript = () => (app.isPackaged ? path.join(process.resourcesPath, "coder-agent", "coder-local.mjs") : path.join(__dirname, "..", "container", "coder-local.mjs"));
+// THE AGENT'S CODE OVER THE AIR (2026-12-03; agent-ota.js): the newest version from the site the app opens, checked on launch
+// and every hour; each new chat's runner starts the newest one here, or the packed copy.
+let agentOta = null;
+const ota = () => agentOta || (agentOta = makeAgentOta({ dir: path.join(app.getPath("userData"), "agent"), bundled: packedScript(), server: HOME }));
+const otaOn = () => app.isPackaged || process.env.GOFARTHER_AGENT_OTA === "1";
+const runnerScript = () => (otaOn() ? ota().script().script : packedScript());
+app.whenReady().then(() => { if (!otaOn()) return; ota().check(); setInterval(() => ota().check(), 60 * 60 * 1000).unref(); });
+ipcMain.handle("local:agentVersion", allowed(() => { const s = ota().script(); return { version: s.version, from: s.from }; }));
+const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript, folders: fold(), envs: envList(), onBrowser: (o) => pane().forAgent(o), installFile: path.join(app.getPath("userData"), "desktop-install.json"), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
 // SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): listed (the first time, up to eight made from the folders used most in the
 // last month), created or edited, deleted. On this computer only.
 let envStore = null;

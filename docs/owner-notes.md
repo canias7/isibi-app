@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: The desktop app gets new agent code without a new build (over the air)
+
+- Each deploy now also puts Coder's agent code (what runs local chats) on the site. The desktop app checks for it when it
+  opens and every hour, downloads a new version, checks its size and fingerprint (SHA-256), and new chats use it. If
+  anything is off (offline, wrong fingerprint), it keeps the version it has, or the one packed in the app.
+- So fixes to the agent need only the deploy button, not a new desktop build. A new build is only for the app's own frame
+  (windows, terminal, updater). This needs one more desktop build to turn on, then it's automatic.
+- Tests: `coder/desktop/test/agent-ota.test.mjs` (OTA1-5).
+
 ## 2026-12-03: Local chats do GitHub like Claude Code: your own gh, through bash
 
 - On your computer, Coder now opens pull requests, comments and pushes with **your own `git` and `gh`** in bash, exactly

@@ -84,7 +84,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     // (A runner already starting: this start waits for it too, so nothing is sent before it is up. 2026-12-03 e.)
     if (runners.has(chat)) return runners.get(chat).ready.then((m) => ({ ok: true, again: true, folder: m.folder, shell: m.shell }));
     gone.delete(chat);
-    const child = spawn(execPath, [script], {
+    const child = spawn(execPath, [typeof script === "function" ? script() : script], {
       cwd: folder,
       // Its own process group (Mac, Linux), so Stop ends every command it started too.
       detached: platform !== "win32",
