@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: Local worktrees: where they go, branch prefix, clean-up, shown in the chat
+
+- Settings now has **Worktree location** (a folder such as ~/worktrees; each project gets its own subfolder; empty keeps them in the project's .coder/worktrees) and **Branch prefix** (put before every worktree branch, such as ana/). Desktop app only.
+- Archiving a local chat: a worktree with no changes is removed right away; one with changes is kept, and removed about 30 days after the archive or the last open, whichever is later (checked when the app starts). Unarchive keeps it. Branches are never deleted.
+- A local chat in a worktree shows its branch with a "worktree" tag; hover shows the folder.
+- The recent-folders list now holds 50 folders (was 8), so the environments made for you see a month of folders.
+- Not tried live in the browser yet (the desktop app is needed).
+
 ## 2026-12-02: Saved local environments on the new chat screen
 
 - **The environment menu** (under the message box) now lists "This computer" and your saved environments under Local, with "New environment" at the bottom. Hover a saved one and click the gear to edit or delete it. Cloud stays greyed and "Paused".

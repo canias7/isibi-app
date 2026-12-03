@@ -440,10 +440,13 @@ test("E12 the chat shows its worktree's branch and folder; Settings has Worktree
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
+    await p.click("#cdNlIn");
+    await p.keyboard.press("Meta+Alt+Digit2");
     await p.click("#cdNlWt");
+    assert.equal(await p.getAttribute("#cdNlWt", "aria-checked"), "true");
     await p.fill("#cdNlIn", "say hi");
     await p.press("#cdNlIn", "Enter");
-    await p.waitForFunction(() => (window.__calls || []).some((c) => c[0] === "start")); console.log(JSON.stringify(await calls(p)), await p.evaluate(() => document.querySelector(".cd-head") && document.querySelector(".cd-head").innerHTML.slice(0, 50)));
+    await p.waitForFunction(() => (window.__calls || []).some((c) => c[0] === "start"));
     await p.waitForSelector(".cd-branch-wt");
     assert.match(await p.textContent(".cd-branch-wt"), /ana\/worktree-local-shop1worktree/);
     assert.match(await p.getAttribute(".cd-branch-wt", "title"), /\/Users\/ana\/projects\/shop\/\.coder\/worktrees\/local-shop1, on branch ana\/worktree-local-shop1/);
