@@ -223,8 +223,8 @@ export async function makeLocalRunner({ folder, model = null, send = null, env =
   // Settings come through Coder's Worker with the same sign-in as the AI calls (accountConnectors).
   let plugins = { plugins: [], ownerSkills: [], pluginHooks: [], pluginAgents: [], pluginFiles: [], roots: [] };
   const readPlugins = () => { try { plugins = localPlugins(realHome, real); } catch { /* as before */ } setLocalPluginHomes(plugins.roots); return plugins; };
-  const { connectorCaller } = await import("./coder-agent.mjs");
-  const mcp = makeLocalMcp({ home: realHome, folder: real, env: cmdEnv, choicesFile: join(roots.memRoot, "mcp-choices.json"), plugins: () => plugins.plugins, platform, fetchFn, ...(spawn ? { spawn } : {}), account: via ? accountConnectors(via, fetchFn, { caller: connectorCaller(via, fetchFn, { roots: [real] }) }) : null });
+  const { connectorCaller, connectorHookCaller } = await import("./coder-agent.mjs");
+  const mcp = makeLocalMcp({ home: realHome, folder: real, env: cmdEnv, choicesFile: join(roots.memRoot, "mcp-choices.json"), plugins: () => plugins.plugins, platform, fetchFn, ...(spawn ? { spawn } : {}), account: via ? accountConnectors(via, fetchFn, { caller: connectorCaller(via, fetchFn, { roots: [real] }) }) : null, accountHook: via ? connectorHookCaller(via, fetchFn) : null });
   // (The wake's look, every wakeMs, for the chats this runner started a turn for: noteWake below.)
   let wakeTimer = null;
   if (typeof wake === "function") {

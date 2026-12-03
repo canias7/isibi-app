@@ -6666,6 +6666,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         wfLive: (t.wfLive = t.wfLive instanceof Map ? t.wfLive : new Map()),
         // (And the chat's mcp_tool hooks call its connectors' tools the same way: connectorHookCaller. Fix round 4, CL4.)
         ...(mcpCall ? { mcp: mcpCall, ...(via ? { mcpHook: connectorHookCaller(via) } : {}) } : {}),
+        // (A local chat's mcp_tool hooks: its own servers first, then the account's connectors, local-mcp.mjs hook. 2026-12-03.)
+        ...(lm && typeof lm.hook === "function" ? { mcpHook: (x) => lm.hook(x) } : {}),
         // CLAUDE CODE'S ENVIRONMENT TOOLS (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one"):
         // get_environment and the cards' checks ask the Worker, with this job's pass (coder-envtools.mjs, src/coder-envapi.mjs).
         ...(via ? { envApi: envCaller(via) } : {}),

@@ -164,8 +164,7 @@ export function readServers({ home = "", folder = "", env = {}, plugins = [], ch
     if (RESERVED_NAMES.some((r) => r.toLowerCase() === String(s.name).toLowerCase())) { row.status = "skipped"; row.why = "\"" + s.name + "\" is a reserved name: rename the server"; }
     else if (type === "sdk") { row.status = "skipped"; row.why = "Skipped — MCP server \"" + s.name + "\" declares type \"sdk\", which only an SDK host application can register"; }
     else if (type !== "stdio" && !String(s.config.url || "").trim()) { row.status = "not configured"; row.why = "No URL configured for this server"; }
-    else if (type === "ws") { row.status = "failed"; row.why = "WebSocket servers can't be started by Coder yet"; }
-    else if (!["stdio", "http", "sse"].includes(type)) { row.status = "failed"; row.why = "Unknown server type \"" + type + "\""; }
+    else if (!["stdio", "http", "sse", "ws"].includes(type)) { row.status = "failed"; row.why = "Unknown server type \"" + type + "\""; }
     else if (s.scope === "project" && (appr.disabled.has(s.name) || ch.rejected.includes(s.name))) { row.status = "rejected"; row.why = "Rejected (see disabledMcpjsonServers in settings)"; }
     else if (s.scope === "project" && !(appr.all || appr.enabled.has(s.name) || ch.approved.includes(s.name))) { row.status = "pending"; row.why = "Pending approval"; }
     else if ((offHere.has(display) || ch.disabled.includes(display)) && !ch.enabled.includes(display)) { row.status = "disabled"; row.why = "Disabled for this project"; }
