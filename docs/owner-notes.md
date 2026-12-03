@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: GitHub part of the desktop app done; line comments wait for Coder
+
+- The Changes card sits in the right panel: changed files, the diff, comments on single lines, Create PR, the pull request's checks and its menu, and an Auto-fix switch. Old chats show it too.
+- Comments you send (Ctrl/Cmd+Enter) while Coder is still working are now held, with the note "Your comments will be sent when Coder finishes.", and sent as one message when it finishes, as the reference app does. Before, nothing was sent.
+- Tests: `coder/test/local-pr-1203.test.mjs` (9 pass).
+
 ## 2026-12-03: Desktop extras in (Open in, terminal, browser pane, notifications)
 
 In a chat that runs on your computer, the desktop app now has:

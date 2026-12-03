@@ -249,8 +249,6 @@ test("in the browser: the card in the details panel, the diff and its comments s
     assert.equal(await p.$(".cd-thread #cdLpr"), null, "not under the answer");
     assert.match(await p.textContent("#cdLpr"), /\+12\s*−1/);
     assert.match(await p.textContent("#cdLpr"), /src\/auth\/login\.js/);
-    // The card shows while Coder works; comments go once the turn is done.
-    await p.waitForFunction(() => /Fixed\. After signing in/.test(document.body.innerText), null, { timeout: 15000 });
     await shot(p, "1-changes-card.png");
     // The diff, a comment on a line, a second one, then Cmd/Ctrl+Enter sends both as one message.
     await p.click(".cd-lpr-counts");
@@ -261,7 +259,10 @@ test("in the browser: the card in the details panel, the diff and its comments s
     await p.click(".cd-lpr-dl.a >> nth=1");
     await p.fill("#cdLprIn", "Also keep the #hash part of the address.");
     await shot(p, "2-diff-comment.png");
+    // Sent while Coder still works: held with a note, then sent when the turn ends.
     await p.press("#cdLprIn", "Control+Enter");
+    await p.waitForSelector("#cdLprWait", { timeout: 5000 });
+    assert.match(await p.textContent("#cdLprWait"), /sent when Coder finishes/);
     await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/turn" && /My line comments on the changes/.test(c[1].text)));
     const sent = await p.evaluate(() => window.__calls.filter((c) => c[0] === "/turn").pop()[1].text);
     assert.match(sent, /src\/auth\/login\.js\n> -  location\.href = '\/';\nKeep the old fallback comment\./);

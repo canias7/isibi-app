@@ -8739,6 +8739,7 @@
   async function localEnd(result, text) {
     const p = S.project;
     S.running = false; draw(true);
+    if (S.lpr && S.lpr.waiting) { const w = S.lpr.waiting; S.lpr.waiting = ''; setTimeout(() => localSend(w), 0); }
     // (A scheduled run's chat finished its turn: the app may start the task's next run. 2026-12-02.)
     if (DESKTOP_SCHED && p) DESKTOP_SCHED.ended({ chat: p.id }).catch(() => {});
     // (A /compact or a Rewind summary: the summary in place of the part it summarized; the checkpoints' places in the
@@ -8908,6 +8909,7 @@
         (c.files.length && !open ? '<button type="button" class="cd-lpr-pr" data-lpr="create"' + (L.busy || S.running ? ' disabled' : '') + '>' + (L.busy === 'create' ? 'Creating PR…' : 'Create PR') + '</button>' : '') + '</div>' +
       (c.files.length ? '<ul class="cd-lpr-files">' + c.files.slice(0, 50).map((f) => '<li><button type="button" data-lpr="diff" data-lpr-file="' + esc(f.path) + '"><code>' + esc(f.path) + '</code></button><span>' + lprNum(f.add, f.del) + '</span></li>').join('') + (c.files.length > 50 ? '<li class="cd-lpr-more">and ' + (c.files.length - 50) + ' more</li>' : '') + '</ul>' : '<p class="cd-lpr-none">Nothing changed since the pull request.</p>') +
       (L.why ? '<p class="cd-lpr-why" role="alert">' + esc(L.why) + '</p>' : '') +
+      (L.waiting ? '<p class="cd-lpr-wait" id="cdLprWait" role="status">Your comments will be sent when Coder finishes.</p>' : '') +
       (pr ? '<div class="cd-lpr-prrow"><div class="cd-lpr-prt"><span class="cd-lpr-ic" aria-hidden="true">⇄</span><a href="' + esc(pr.url) + '" target="_blank" rel="noopener">#' + esc(pr.number) + ' ' + esc(pr.title) + '</a>' +
         (!open ? '<span class="cd-lpr-state">' + esc(pr.state.toLowerCase()) + '</span>' : '<button type="button" class="cd-lpr-dots" data-lpr="menu" aria-label="Pull request menu" aria-expanded="' + (L.menu ? 'true' : 'false') + '">⋮</button>') + '</div>' +
         (open ? '<div class="cd-lpr-check"><span class="cd-lpr-dot" style="background:' + dot + '"></span>' + esc(ktext) + '</div>' : '') +
@@ -8974,9 +8976,11 @@
     return 'My line comments on the changes:\n\n' + list.map((c) => c.file + (c.line ? ':' + c.line : '') + '\n> ' + String(c.quote || '').trim() + '\n' + c.text).join('\n\n');
   }
   function lprSendComments() {
-    const L = S.lpr; if (!L || !(L.comments || []).length || S.running) return;
+    const L = S.lpr; if (!L || !(L.comments || []).length) return;
     const text = lprCommentsText(L.comments);
     L.comments = []; L.open = null; L.diffOpen = false;
+    // (Sent while Coder works: held, then sent when the turn ends, as the reference app does. 2026-12-03.)
+    if (S.running) { L.waiting = L.waiting ? L.waiting + '\n\n' + text.replace(/^My line comments on the changes:\n\n/, '') : text; return draw(); }
     localSend(text);
   }
   async function lprCreate() {
