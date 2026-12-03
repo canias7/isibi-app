@@ -12,7 +12,7 @@
 // is on), the person's user-level files are read from their real home (~/.claude/settings.json, CLAUDE.md, rules, skills,
 // agents), and a chat's memory, plans and background output are kept in a lasting folder for the project
 // (~/.coder/projects/<project>, Coder's name for ~/.claude/projects/<project>).
-import { realpathSync, statSync, readFileSync, readdirSync, mkdirSync } from "node:fs";
+import { realpathSync, statSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { homedir, release, version as osVersion } from "node:os";
 import { dirname, isAbsolute, join, delimiter } from "node:path";
@@ -150,6 +150,12 @@ export function withUserRules(rules, settings) {
   if (dirs.length) r.dirs = [...list(r.dirs), ...dirs];
   return r;
 }
+/** A saved environment's other folders added to the turn's extra folders. */
+export function withExtraDirs(rules, dirs) {
+  if (!Array.isArray(dirs) || !dirs.length) return rules;
+  const have = Array.isArray(rules.dirs) ? rules.dirs : [];
+  return { ...rules, dirs: [...have, ...dirs.filter((d) => !have.includes(d))] };
+}
 /** Whether Bypass permissions may be offered: the person allowed it on the page, and their settings don't turn it off. */
 export function bypassAllowed(allowed, settings) {
   const p = settings && settings.permissions && typeof settings.permissions === "object" ? settings.permissions : {};
@@ -191,11 +197,59 @@ export function localWakeFetch(tell) {
   };
 }
 
+/**
+ * A SAVED ENVIRONMENT'S VARIABLES (2026-12-02; the desktop docs' "Set environment variables for local sessions": "Only
+ * sessions you start from that environment get the variables", and "Desktop sets some variables itself … your sessions get
+ * its value for those instead of yours"): over the person's own, never one the runner sets or drops itself.
+ */
+export function withEnvVars(cmdEnv, vars) {
+  const out = { ...cmdEnv };
+  if (!vars || typeof vars !== "object" || Array.isArray(vars)) return out;
+  for (const [k, v] of Object.entries(vars)) {
+    if (!ENV_NAME.test(k) || typeof v !== "string" || LOCAL_ENV_DROP.includes(k) || /^(PATH|HOME|CODER_.*|ELECTRON_.*)$/.test(k)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * THE SESSION'S OWN WORKTREE (2026-12-02; the desktop docs' "Run a session in its own worktree": "In a project that's a Git
+ * repository, turn on Worktree before you start a session to run it in its own Git worktree, an isolated copy of the
+ * project"; "Worktrees are stored in <project-root>/.claude/worktrees/ by default", here under Coder's own name,
+ * <project-root>/.coder/worktrees/<name>, on a new branch worktree-<name> as the worktrees docs name it; ".worktreeinclude"
+ * copies the gitignored files it lists, such as .env, into a new one). Made once and used again when the runner restarts.
+ * Not a Git repository: null, and the session works in the folder itself. `run`: spawnSync, replaced in tests.
+ */
+export function localWorktree(folder, name, { run = spawnSync, env = process.env } = {}) {
+  if (!CHAT_ID.test(String(name || ""))) return null;
+  const git = (args, cwd = folder) => { try { return run("git", args, { cwd, env, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }); } catch { return null; } };
+  const top = git(["rev-parse", "--show-toplevel"]);
+  if (!top || top.status !== 0 || !String(top.stdout || "").trim()) return null;
+  const root = realpathSync(String(top.stdout).trim());
+  const dir = join(root, ".coder", "worktrees", name), branch = "worktree-" + name;
+  if (existsSync(join(dir, ".git"))) return { path: realpathSync(dir), branch, root, made: false };
+  mkdirSync(dirname(dir), { recursive: true });
+  const hasBranch = git(["rev-parse", "--verify", "--quiet", "refs/heads/" + branch], root);
+  const add = hasBranch && hasBranch.status === 0 ? git(["worktree", "add", dir, branch], root) : git(["worktree", "add", "-b", branch, dir], root);
+  if (!add || add.status !== 0) throw new Error("The worktree could not be made: " + String((add && (add.stderr || add.stdout)) || "git did not run").trim().split(/\r?\n/).pop().slice(0, 200));
+  // (.worktreeinclude: the gitignored files it names, copied in.)
+  if (existsSync(join(root, ".worktreeinclude"))) {
+    const list = (args) => { const r = git(args, root); return r && r.status === 0 ? String(r.stdout || "").split("\0").filter(Boolean) : []; };
+    const ignored = new Set(list(["ls-files", "-z", "--others", "--ignored", "--exclude-standard"]));
+    for (const f of list(["ls-files", "-z", "--others", "--ignored", "--exclude-from=.worktreeinclude"]).filter((f) => ignored.has(f)).slice(0, 1000)) {
+      try { mkdirSync(dirname(join(dir, f)), { recursive: true }); copyFileSync(join(root, f), join(dir, f)); } catch { /* skipped */ }
+    }
+  }
+  return { path: realpathSync(dir), branch, root, made: true };
+}
+
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
-export async function makeLocalRunner({ folder, model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS } = {}) {
+export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
-  const real = realpathSync(folder);
-  if (!statSync(real).isDirectory()) throw new Error("not a folder");
+  const main = realpathSync(folder);
+  if (!statSync(main).isDirectory()) throw new Error("not a folder");
+  // (A saved environment's other folders: extra folders Coder may use, like additionalDirectories.)
+  const extraDirs = (Array.isArray(extra) ? extra : []).filter((x) => typeof x === "string" && isAbsolute(x)).map((x) => { try { const r = realpathSync(x); return statSync(r).isDirectory() ? r : ""; } catch { return ""; } }).filter(Boolean).slice(0, 20);
   const via = model ? localVia(model) : null;
   if (!send && !via) throw new Error("no way to reach Coder's model");
   // THE PERSON'S REAL HOME (2026-12-03): theirs, never the project folder.
@@ -204,7 +258,10 @@ export async function makeLocalRunner({ folder, model = null, send = null, env =
   // (Their login shell's variables, read once: `login` is given by a test; null reads them.)
   const loginVars = login && typeof login === "object" ? login : loginShellEnv({ shell: env.SHELL || "", platform, home: realHome, env });
   const sh = localShell(platform, { ...env, ...loginVars });
-  const cmdEnv = localUserEnv({ env, login: loginVars, settingsEnv: settings.env, home: realHome, platform, shellPath: sh.path });
+  const cmdEnv = withEnvVars(localUserEnv({ env, login: loginVars, settingsEnv: settings.env, home: realHome, platform, shellPath: sh.path }), vars);
+  // (Worktree on: the session works in its own worktree of the project; not a Git repository, in the folder itself.)
+  const wt = worktree === true ? localWorktree(main, chat || "", { env: cmdEnv }) : null;
+  const real = wt ? wt.path : main;
   // The runner's own environment, for its calls to Coder's server: never a key either.
   const runEnv = { ...env, PATH: sh.path, CODER_LOCAL: "1" };
   delete runEnv.CODER_CONTROL_KEY; delete runEnv.XAI_API_KEY;
@@ -221,7 +278,7 @@ export async function makeLocalRunner({ folder, model = null, send = null, env =
   }
   const app = createApp({ ...LOCAL_OFF, root: dirname(real), localDir: real, home: realHome, env: runEnv, localEnv: cmdEnv, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }) });
   return {
-    folder: real, shell: sh.shell, home: realHome, roots, env: cmdEnv,
+    folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, env: cmdEnv,
     close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; },
     // A fresh sign-in token from the page (they last an hour): the same address, new headers, in memory.
     renew(m) { const v = localVia(m); if (!v || !via || v.url !== via.url) return false; Object.assign(via.headers, v.headers); return true; },
@@ -237,7 +294,7 @@ export async function makeLocalRunner({ folder, model = null, send = null, env =
       if (p === "/turn" && body && typeof body === "object") {
         const now = userSettings(realHome), mine = userInstructions(realHome);
         info.bypass = bypassAllowed(body.allowBypass, now);
-        b = { ...body, repo: "", extra: [], noRepo: false, github: false, connectors: [], secrets: [], agent: "", rules: withUserRules(body.rules, now), hooks: { ...(now.hooks && typeof now.hooks === "object" ? { hooks: now.hooks } : {}), ...(typeof now.disableAllHooks === "boolean" ? { disableAllHooks: now.disableAllHooks } : {}) }, personal: mine.personal, personalRules: mine.rules, ...(sh.shell === "powershell" ? { setup: { script: "", vars: { CODER_USE_POWERSHELL_TOOL: "1", CODER_DEFAULT_SHELL: "powershell" } } } : { setup: { script: "", vars: {} } }) };
+        b = { ...body, repo: "", extra: [], noRepo: false, github: false, connectors: [], secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: { ...(now.hooks && typeof now.hooks === "object" ? { hooks: now.hooks } : {}), ...(typeof now.disableAllHooks === "boolean" ? { disableAllHooks: now.disableAllHooks } : {}) }, personal: mine.personal, personalRules: mine.rules, ...(sh.shell === "powershell" ? { setup: { script: "", vars: { CODER_USE_POWERSHELL_TOOL: "1", CODER_DEFAULT_SHELL: "powershell" } } } : { setup: { script: "", vars: {} } }) };
         delete b.allowBypass;
         // (The chat's wake from now on: its news is handed to the page through the desktop app, localWakeFetch.)
         if (typeof wake === "function" && CHAT_ID.test(String(body.project || ""))) S.noteWake(String(body.project), { url: LOCAL_WAKE_URL, chat: String(body.project), turn: "", pass: "local" });
@@ -257,7 +314,7 @@ if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_R
     if (m.type === "init" && !runner) {
       // (The project's memory, plans and background output in its lasting folder, ~/.coder/projects/<project>: localDataRoots.)
       // (A background command or helper that ended, of an idle chat: the app is told, to wake the chat. localWakeFetch.)
-      try { runner = await makeLocalRunner({ folder: m.folder, model: m.model, wake: (chat) => { process.send({ type: "wake", chat }); return true; } }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell }); }
+      try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, worktree: m.worktree === true, chat: m.model && m.model.chat, model: m.model, wake: (chat) => { process.send({ type: "wake", chat }); return true; } }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch } : null }); }
       catch (e) { process.send({ type: "error", error: String((e && e.message) || e).slice(0, 200) }); }
       return;
     }

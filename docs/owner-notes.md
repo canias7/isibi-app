@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Saved local environments on the new chat screen
+
+- **The environment menu** (under the message box) now lists "This computer" and your saved environments under Local, with "New environment" at the bottom. Hover a saved one and click the gear to edit or delete it. Cloud stays greyed and "Paused".
+- **New environment / Edit environment** has a name, the folders Coder works in (a new folder asks "Trust this folder?" first), Environment variables (one `KEY=value` per line, then Done) and a Worktree switch. Create environment / Save; Delete environment in Edit.
+- **Picking a saved environment** hides the folder button, because the environment already holds its folders. Its first folder is where the chat works; the others are extra folders Coder may use. Only chats started from it get its variables (PATH and the app's own variables are not taken from here).
+- **Worktree** is now a switch in the row. On: the chat works in its own git worktree, `<project>/.coder/worktrees/<chat>` on a branch `worktree-<chat>` (gitignored files listed in `.worktreeinclude` are copied in). A folder that isn't a git repository just works in the folder itself.
+- **Made for you:** the first time, the app makes up to eight environments from the folders you used most in the last month. You can edit or delete them.
+- **Shortcuts:** Cmd+Option+1–9 picks an environment (1 = This computer), Cmd+Option+0 opens New environment (Alt on Windows).
+- All of this is kept by the desktop app on your computer, not on our server. No SSH, WSL or Cloud tabs: cloud is paused.
+
 ## 2026-12-02: Local chats get the Changes card, line comments and Create PR (your mockups)
 
 - **Changes card under the answer.** When a local chat's folder is a git repository with changes, a card shows "+N −M" and each changed file, new (untracked) files too. It comes from your own git on your computer.

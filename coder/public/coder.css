@@ -2383,3 +2383,34 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-lpr-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 #gfApp .cd-lpr-b2 { border: 1px solid #e0dbd2; background: #fff; border-radius: 9px; padding: 7px 13px; font: 13px Inter, system-ui; cursor: pointer; color: #0d1b2a; }
 @media (max-width: 700px) { #gfApp .cd-lpr-diff { width: 100vw; } }
+/* SAVED LOCAL ENVIRONMENTS (2026-12-02): the selector's saved entries with their gear, the Worktree switch in the row, and
+   the New / Edit environment dialog. */
+#gfApp .cd-nl-envrow { position: relative; display: flex; }
+#gfApp .cd-nl-envrow .cd-nl-item { flex: 1; padding-right: 34px; }
+#gfApp .cd-nl-gear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; border-radius: 6px; padding: 5px; cursor: pointer; color: #6b665e; opacity: 0; display: inline-flex; }
+#gfApp .cd-nl-envrow:hover .cd-nl-gear, #gfApp .cd-nl-gear:focus-visible { opacity: 1; }
+#gfApp .cd-nl-gear:hover { background: #e9e5de; color: #0d1b2a; }
+#gfApp .cd-nl-envrow .cd-nl-ck { margin-right: 18px; }
+#gfApp .cd-nl-wt.is-on { border-color: #b9d8d1; background: #eef6f4; color: #1d6b5f; }
+#gfApp .cd-envdlg { max-width: 460px; text-align: left; display: flex; flex-direction: column; gap: 8px; }
+#gfApp .cd-envdlg-tabs { display: flex; gap: 6px; margin: 2px 0 4px; }
+#gfApp .cd-envdlg-tab { display: inline-flex; align-items: center; gap: 6px; font: 500 13px Inter, system-ui, sans-serif; padding: 5px 10px; border-radius: 8px; background: #f3f1ec; color: #0d1b2a; }
+#gfApp .cd-envdlg-lbl { font: 600 12.5px Inter, system-ui, sans-serif; color: #4b4740; margin-top: 4px; }
+#gfApp .cd-envdlg-in, #gfApp .cd-envdlg-vars { border: 1px solid #e0dbd2; border-radius: 8px; padding: 8px 10px; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; background: #fff; outline: 0; width: 100%; box-sizing: border-box; }
+#gfApp .cd-envdlg-vars { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
+#gfApp .cd-envdlg-folders { display: flex; flex-direction: column; gap: 4px; }
+#gfApp .cd-envdlg-folder { display: flex; align-items: center; gap: 8px; border: 1px solid #ece8e1; border-radius: 8px; padding: 6px 8px; font: 13.5px Inter, system-ui, sans-serif; color: #0d1b2a; }
+#gfApp .cd-envdlg-folder span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-envdlg-x { border: 0; background: none; cursor: pointer; font-size: 16px; color: #8a857c; border-radius: 6px; padding: 0 6px; }
+#gfApp .cd-envdlg-x:hover { background: #f3f1ec; color: #0d1b2a; }
+#gfApp .cd-envdlg-add { align-self: flex-start; border: 1px dashed #d8d2c8; background: none; border-radius: 8px; padding: 6px 10px; cursor: pointer; font: 13.5px Inter, system-ui, sans-serif; color: #4b4740; }
+#gfApp .cd-envdlg-add:hover { background: #f3f1ec; }
+#gfApp .cd-envdlg-row { display: flex; align-items: center; gap: 8px; border: 1px solid #ece8e1; border-radius: 8px; padding: 9px 10px; background: none; cursor: pointer; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; text-align: left; margin-top: 4px; }
+#gfApp .cd-envdlg-row > span { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+#gfApp .cd-envdlg-row small { font-size: 12.5px; color: #6b665e; }
+#gfApp .cd-envdlg-row:hover { background: #faf9f6; }
+#gfApp .cd-envdlg-note { font: 12.5px Inter, system-ui, sans-serif; color: #6b665e; margin: 0; }
+#gfApp .cd-envdlg-foot { align-items: center; }
+#gfApp .cd-envdlg-gap { flex: 1; }
+#gfApp .cd-envdlg-del { border: 0; background: none; color: #b3261e; cursor: pointer; font: 500 13.5px Inter, system-ui, sans-serif; padding: 6px 4px; }
+#gfApp .cd-envdlg-del:hover { text-decoration: underline; }

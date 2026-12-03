@@ -1312,6 +1312,22 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-lpr-dlg p { color: #abb1ba }
 #gfApp .cd-lpr-dlg code, #gfApp .cd-lpr-cmd { background: #33322f }
 #gfApp .cd-lpr-b2 { border: 1px solid #53514c; background: #252525; color: #ebedef }
+#gfApp .cd-nl-gear { color: #aba69f }
+#gfApp .cd-nl-gear:hover { background: #383734; color: #ebedef }
+#gfApp .cd-nl-wt.is-on { border-color: #57605e; background: #2b2f2e; color: #a4e6dc }
+#gfApp .cd-envdlg-tab { background: #302f2d; color: #ebedef }
+#gfApp .cd-envdlg-lbl { color: #c8c5bf }
+#gfApp .cd-envdlg-in, #gfApp .cd-envdlg-vars { border: 1px solid #53514c; color: #ebedef; background: #252525 }
+#gfApp .cd-envdlg-folder { border: 1px solid #494642; color: #ebedef }
+#gfApp .cd-envdlg-x { color: #8d887f }
+#gfApp .cd-envdlg-x:hover { background: #302f2d; color: #ebedef }
+#gfApp .cd-envdlg-add { border: 1px dashed #5b5752; color: #c8c5bf }
+#gfApp .cd-envdlg-add:hover { background: #302f2d }
+#gfApp .cd-envdlg-row { border: 1px solid #494642; color: #ebedef }
+#gfApp .cd-envdlg-row small { color: #aba69f }
+#gfApp .cd-envdlg-row:hover { background: #2b2a28 }
+#gfApp .cd-envdlg-note { color: #aba69f }
+#gfApp .cd-envdlg-del { color: #d96e68 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

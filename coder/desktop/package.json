@@ -45,6 +45,7 @@
       "key.js",
       "folders.js",
       "local.js",
+      "envs.js",
       "offline.html",
       "updater.js",
       "package.json"

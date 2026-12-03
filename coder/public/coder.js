@@ -7898,15 +7898,117 @@
   const NL_CARET = '<i class="cd-nl-caret" aria-hidden="true">▾</i>';
   const NO_FOLDER_TEXT = 'Coder can only work in a folder on this computer. Choose a folder with Open folder… to start this chat.';
   const nlFolderName = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
+  // ── SAVED LOCAL ENVIRONMENTS (2026-12-02; the desktop docs' "Environment configuration", "Create a saved environment",
+  // "Use, edit, or remove a saved environment", "Set environment variables for local sessions"): kept by the desktop app on
+  // this computer (envs.js). Choosing one in the selector starts the chat in its folders, so the row shows no folder control;
+  // its variables reach the chat's commands; its Worktree setting is the row's default. Only the Local tab: cloud is paused.
+  const GEAR_IC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+  const WT_IC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-12 7"/></svg>';
+  const savedEnvs = () => (S.local && Array.isArray(S.local.envs) ? S.local.envs : []);
+  const nlEnvNow = () => (S.nlEnvId ? savedEnvs().find((x) => x.id === S.nlEnvId) || null : null);
+  const nlWorktreeNow = () => (typeof S.nlWorktree === 'boolean' ? S.nlWorktree : !!(nlEnvNow() && nlEnvNow().worktree));
+  function pickEnv(id) {
+    S.nlEnvId = id && savedEnvs().some((x) => x.id === id) ? id : '';
+    S.nlWorktree = null; S.nlMenu = ''; S.nlEnvQ = '';
+    if (S.local) S.local.error = '';
+    draw();
+  }
+  function openEnvDialog(id) {
+    const e = id ? savedEnvs().find((x) => x.id === id) : null;
+    S.nlMenu = '';
+    S.envDlg = e ? { id: e.id, name: e.name, folders: e.folders.map((f) => ({ path: f.path, label: f.label || f.path })), vars: e.vars || '', worktree: !!e.worktree } : { id: '', name: '', folders: [], vars: '', worktree: false };
+    draw();
+    const n = S.root && S.root.querySelector('#cdEnvName'); if (n) n.focus();
+  }
+  function envDialogHTML() {
+    const d = S.envDlg;
+    if (!d) return '';
+    const edit = !!d.id;
+    if (d.varsOpen) return '<div class="cd-sure cd-envdlg-wrap" id="cdEnvDlg"><div class="cd-sure-box cd-envdlg" role="dialog" aria-modal="true" aria-labelledby="cdEnvVarsT">' +
+      '<div class="cd-sure-title" id="cdEnvVarsT">Environment variables</div>' +
+      '<p class="cd-envdlg-note">One <code>KEY=value</code> per line. Only chats you start from this environment get them.</p>' +
+      '<textarea id="cdEnvVars" class="cd-envdlg-vars" rows="8" spellcheck="false" autocomplete="off" aria-label="Environment variables" placeholder="API_URL=http://localhost:3000">' + esc(d.vars || '') + '</textarea>' +
+      '<p class="cd-envdlg-note">PATH and the variables the app sets itself are not taken from here.</p>' +
+      '<div class="cd-sure-row"><button type="button" class="cd-trust-yes" id="cdEnvVarsDone">Done</button></div>' +
+    '</div></div>';
+    const nVars = String(d.vars || '').split(/\r?\n/).filter((l) => /^\s*[A-Za-z_][A-Za-z0-9_]*\s*=/.test(l)).length;
+    return '<div class="cd-sure cd-envdlg-wrap" id="cdEnvDlg"><div class="cd-sure-box cd-envdlg" role="dialog" aria-modal="true" aria-labelledby="cdEnvT">' +
+      '<div class="cd-sure-title" id="cdEnvT">' + (edit ? 'Edit environment' : 'New environment') + '</div>' +
+      '<div class="cd-envdlg-tabs" role="tablist"><span class="cd-envdlg-tab is-on" role="tab" aria-selected="true">' + MONITOR_IC + 'Local</span></div>' +
+      '<label class="cd-envdlg-lbl" for="cdEnvName">Name</label>' +
+      '<input id="cdEnvName" class="cd-envdlg-in" type="text" maxlength="80" autocomplete="off" placeholder="My project" value="' + esc(d.name || '') + '">' +
+      '<div class="cd-envdlg-lbl">Folders</div>' +
+      '<div class="cd-envdlg-folders">' + d.folders.map((f, i) => '<div class="cd-envdlg-folder" title="' + esc(f.path) + '">' + FOLDER_IC + '<span>' + esc(f.label || f.path) + '</span><button type="button" class="cd-envdlg-x" data-env-unfold="' + i + '" aria-label="Remove ' + esc(f.label || f.path) + '">×</button></div>').join('') +
+        '<button type="button" class="cd-envdlg-add" id="cdEnvAddFolder"><b aria-hidden="true">+</b> Add folder…</button></div>' +
+      '<button type="button" class="cd-envdlg-row" id="cdEnvVarsOpen"><span>Environment variables</span><small>' + (nVars ? nVars + (nVars === 1 ? ' variable' : ' variables') : 'None') + '</small>' + ICON.chev + '</button>' +
+      '<label class="cd-envdlg-row cd-envdlg-wt"><span>Worktree<small>Each chat runs in its own Git worktree, an isolated copy of the project</small></span><input type="checkbox" id="cdEnvWt"' + (d.worktree ? ' checked' : '') + '></label>' +
+      (d.error ? '<p class="cd-errline" role="alert" id="cdEnvErr">' + esc(d.error) + '</p>' : '') +
+      (d.confirmDel ? '<p class="cd-envdlg-note cd-envdlg-del-q">Delete this environment? Chats started from it keep working.</p>' : '') +
+      '<div class="cd-sure-row cd-envdlg-foot">' +
+        (edit ? (d.confirmDel ? '<button type="button" class="cd-envdlg-del" id="cdEnvDelYes">Delete</button>' : '<button type="button" class="cd-envdlg-del" id="cdEnvDel">Delete environment</button>') : '') +
+        '<span class="cd-envdlg-gap"></span><button type="button" class="cd-sure-no" id="cdEnvCancel">Cancel</button>' +
+        '<button type="button" class="cd-trust-yes" id="cdEnvSave"' + (d.busy ? ' disabled aria-busy="true"' : '') + '>' + (edit ? 'Save' : 'Create environment') + '</button>' +
+      '</div>' +
+    '</div></div>';
+  }
+  async function envAddFolder() {
+    const d = S.envDlg; if (!d) return;
+    let f = null;
+    try { f = await DESKTOP_LOCAL.choose(); } catch (er) { d.error = 'The folder could not be opened.'; return draw(); }
+    if (!f || S.envDlg !== d) return;
+    await loadLocal();
+    const g = (S.local.folders || []).find((x) => x.path === f.path) || f;
+    if (g.trusted) { if (!d.folders.some((x) => x.path === g.path)) d.folders.push({ path: g.path, label: g.label || g.path }); d.error = ''; return draw(); }
+    // (Not trusted yet: the same "Trust this folder?" first; trusted, it joins the environment.)
+    S.local.trustFor = 'env';
+    pickFolder(g);
+  }
+  async function envSave() {
+    const d = S.envDlg; if (!d || d.busy) return;
+    if (!String(d.name || '').trim()) { d.error = 'Give the environment a name.'; return draw(); }
+    if (!d.folders.length) { d.error = 'Add a folder for Coder to work in.'; return draw(); }
+    d.busy = true; d.error = ''; draw();
+    try {
+      const e = await DESKTOP_LOCAL.envSave({ id: d.id, name: d.name.trim(), folders: d.folders.map((f) => f.path), vars: d.vars || '', worktree: !!d.worktree });
+      S.envDlg = null;
+      await loadLocal();
+      if (e && e.id) { S.nlEnvId = e.id; S.nlWorktree = null; }
+    } catch (er) { d.busy = false; d.error = ipcWhy(er) || 'The environment could not be saved.'; }
+    draw();
+  }
+  async function envDelete() {
+    const d = S.envDlg; if (!d || !d.id) return;
+    try { await DESKTOP_LOCAL.envDelete(d.id); } catch (er) { d.error = 'The environment could not be deleted.'; return draw(); }
+    if (S.nlEnvId === d.id) { S.nlEnvId = ''; S.nlWorktree = null; }
+    S.envDlg = null;
+    await loadLocal();
+  }
+  // CMD+OPTION+1–9 / 0 (the docs' keyboard shortcuts; Alt on Windows): on the new chat screen, select an environment in the
+  // selector's order (This computer, then the saved ones), or open the New environment dialog.
+  function nlEnvKey(e) {
+    if (!e.altKey || e.shiftKey || !/^Digit[0-9]$/.test(e.code || '')) return;
+    const mac = !!(S.local && S.local.info && S.local.info.platform === 'darwin');
+    if (mac ? !e.metaKey || e.ctrlKey : e.metaKey || e.ctrlKey) return;
+    if (!S.root || !S.root.isConnected || !S.root.querySelector('#cdNlForm') || S.envDlg || (S.local && S.local.trustAsk)) return;
+    e.preventDefault();
+    const n = Number(e.code.slice(5));
+    if (n === 0) return openEnvDialog('');
+    const order = ['', ...savedEnvs().map((x) => x.id)];
+    if (n <= order.length) pickEnv(order[n - 1]);
+  }
   function nlEnvMenuHTML() {
     const q = String(S.nlEnvQ || '').trim().toLowerCase();
     const fit = (n) => !q || String(n).toLowerCase().includes(q);
     const envs = (S.envInfo && Array.isArray(S.envInfo.environments) && S.envInfo.environments.length ? S.envInfo.environments : [{ name: 'Default' }]).filter((x) => fit(x.name));
+    const mine = savedEnvs().filter((x) => fit(x.name)), cur = nlEnvNow() ? nlEnvNow().id : '';
     return '<div class="cd-nl-menu cd-nl-envmenu" id="cdNlEnvMenu" role="menu" aria-label="Environment">' +
       '<input type="search" class="cd-nl-search" id="cdNlEnvQ" placeholder="Search environments" aria-label="Search environments" autocomplete="off" value="' + esc(S.nlEnvQ || '') + '">' +
-      (fit('This computer') ? '<div class="cd-nl-group">Local</div><button type="button" role="menuitemradio" aria-checked="true" class="cd-nl-item is-on" id="cdNlLocal">' + MONITOR_IC + '<span>This computer</span><b class="cd-nl-ck" aria-hidden="true">✓</b></button>' : '') +
+      ((fit('This computer') || mine.length) ? '<div class="cd-nl-group">Local</div>' : '') +
+      (fit('This computer') ? '<button type="button" role="menuitemradio" aria-checked="' + !cur + '" class="cd-nl-item' + (cur ? '' : ' is-on') + '" id="cdNlLocal">' + MONITOR_IC + '<span>This computer</span>' + (cur ? '' : '<b class="cd-nl-ck" aria-hidden="true">✓</b>') + '</button>' : '') +
+      // (Saved local environments, each with its gear: "hover over the entry and click the gear icon". 2026-12-02.)
+      mine.map((x) => '<div class="cd-nl-envrow"><button type="button" role="menuitemradio" aria-checked="' + (cur === x.id) + '" class="cd-nl-item' + (cur === x.id ? ' is-on' : '') + '" data-nl-env="' + esc(x.id) + '" title="' + esc(x.folders.map((f) => f.label || f.path).join(', ')) + '">' + FOLDER_IC + '<span>' + esc(x.name) + '</span>' + (cur === x.id ? '<b class="cd-nl-ck" aria-hidden="true">✓</b>' : '') + '</button><button type="button" class="cd-nl-gear" data-nl-envgear="' + esc(x.id) + '" aria-label="Edit environment ' + esc(x.name) + '" title="Edit environment">' + GEAR_IC + '</button></div>').join('') +
       (envs.length ? '<div class="cd-nl-group">Cloud<em class="cd-nl-paused">Paused</em></div>' + envs.map((x) => '<button type="button" role="menuitemradio" aria-checked="false" class="cd-nl-item" disabled aria-disabled="true" title="Cloud chats are paused" data-nl-cloud>' + ICON.cloud + '<span>' + esc(x.name) + '</span></button>').join('') : '') +
-      '<div class="cd-nl-sep"></div><button type="button" class="cd-nl-item" disabled aria-disabled="true" title="Cloud chats are paused" id="cdNlNewEnv"><b aria-hidden="true">+</b><span>New environment</span></button>' +
+      '<div class="cd-nl-sep"></div><button type="button" class="cd-nl-item" title="A saved environment on this computer" id="cdNlNewEnv"><b aria-hidden="true">+</b><span>New environment</span></button>' +
     '</div>';
   }
   function nlFolderMenuHTML() {
@@ -7921,16 +8023,19 @@
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const plan = !!S.nlPlan;
     const fold = L.pick ? nlFolderName(L.pick) : L.noFolder ? 'No folder' : 'Choose folder';
+    const env = nlEnvNow(), wt = nlWorktreeNow();
     return '<div class="cd-center cd-nl">' +
-      (!L.pick && !L.noFolder ? '<button type="button" class="cd-nl-card" id="cdNlCard"><span class="cd-nl-card-ic">' + FOLDER_IC + '</span><span class="cd-nl-card-t"><b>Choose a folder to work in</b><small>Coder works in a folder on this computer</small></span>' + ICON.chev + '</button>' : '') +
+      (!env && !L.pick && !L.noFolder ? '<button type="button" class="cd-nl-card" id="cdNlCard"><span class="cd-nl-card-ic">' + FOLDER_IC + '</span><span class="cd-nl-card-t"><b>Choose a folder to work in</b><small>Coder works in a folder on this computer</small></span>' + ICON.chev + '</button>' : '') +
       '<form class="cd-compose cd-nl-form' + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' +
         '<textarea id="cdNlIn" rows="2" placeholder="Describe a task or ask a question" aria-label="Describe a task or ask a question">' + esc(S.draft || '') + '</textarea>' +
         '<button type="submit" class="cd-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>' +
       '</form>' +
       '<div class="cd-nl-row">' +
         '<div class="cd-nl-left">' +
-          '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" title="Where Coder runs">' + MONITOR_IC + '<span>This computer</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
-          '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'folder') + '"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + FOLDER_IC + '<span>' + esc(fold) + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'folder' ? nlFolderMenuHTML() : '') + '</div>' +
+          '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" title="Where Coder runs">' + (env ? FOLDER_IC : MONITOR_IC) + '<span>' + esc(env ? env.name : 'This computer') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
+          // (A saved environment already holds its folders: no project folder control. The desktop docs, "Start a session".)
+          (env ? '' : '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'folder') + '"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + FOLDER_IC + '<span>' + esc(fold) + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'folder' ? nlFolderMenuHTML() : '') + '</div>') +
+          '<button type="button" class="cd-nl-chip cd-nl-wt' + (wt ? ' is-on' : '') + '" id="cdNlWt" role="switch" aria-checked="' + wt + '" title="Run this chat in its own Git worktree, an isolated copy of the project">' + WT_IC + '<span>Worktree</span></button>' +
         '</div>' +
         '<div class="cd-nl-right">' +
           '<label class="cd-pick" title="Model"><select id="cdModel" aria-label="Model">' + MODELS.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === m.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' +
@@ -7940,7 +8045,7 @@
       '</div>' +
       '<p class="cd-local-conn">' + (L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
       (L.error ? '<p class="cd-errline" role="alert" id="cdNlErr">' + esc(L.error) + '</p>' : '') +
-    '</div>';
+    '</div>' + envDialogHTML();
   }
   // The first message: no folder says so (the draft stays); a folder starts the chat as Start did, then the message goes.
   async function nlSend() {
@@ -7949,9 +8054,15 @@
     S.local = S.local || {};
     if (!text || S.localStarting) return;
     S.draft = text;
+    const env = nlEnvNow();
+    if (env) {
+      const f = env.folders[0];
+      if (!f || !f.trusted) { S.local.error = 'This environment’s folder can’t be used. Edit the environment and choose its folders again.'; S.nlMenu = ''; return draw(); }
+      S.local.pick = f.path;
+    }
     if (!S.local.pick) { S.local.error = NO_FOLDER_TEXT; S.nlMenu = ''; return draw(); }
     const plan = !!S.nlPlan;
-    await startLocalChat();
+    await startLocalChat({ env: env ? env.id : '', worktree: nlWorktreeNow() });
     if (!S.project || S.project.where !== 'local') return;
     S.nlPlan = false;
     if (plan) await setChatMode('plan');
@@ -7987,8 +8098,11 @@
     if (!DESKTOP_LOCAL) return;
     S.local = S.local || {};
     try {
-      const [info, folders] = await Promise.all([DESKTOP_LOCAL.info(), DESKTOP_LOCAL.recent()]);
+      const [info, folders, envs] = await Promise.all([DESKTOP_LOCAL.info(), DESKTOP_LOCAL.recent(), typeof DESKTOP_LOCAL.envs === 'function' ? DESKTOP_LOCAL.envs().catch(() => []) : []]);
       S.local.info = info || null; S.local.folders = Array.isArray(folders) ? folders : [];
+      S.local.envs = Array.isArray(envs) ? envs : [];
+      if (S.nlEnvId && !S.local.envs.some((x) => x.id === S.nlEnvId)) { S.nlEnvId = ''; S.nlWorktree = null; }
+      if (!S.nlEnvKeys) { S.nlEnvKeys = true; document.addEventListener('keydown', nlEnvKey); }
     } catch (er) { S.local.folders = S.local.folders || []; S.local.error = 'The desktop app did not answer. Try again.'; }
     draw();
   }
@@ -8020,8 +8134,10 @@
     const f = S.local && S.local.trustAsk; if (!f) return;
     if (yes && (f.problem || f.checking)) return;
     S.local.trustAsk = null;
+    if (!yes) S.local.trustFor = '';
     if (yes) {
       let ok = false; try { ok = await DESKTOP_LOCAL.trust(f.path); } catch (er) { ok = false; }
+      if (ok && S.local.trustFor === 'env' && S.envDlg) { S.local.trustFor = ''; if (!S.envDlg.folders.some((x) => x.path === f.path)) S.envDlg.folders.push({ path: f.path, label: f.label || f.path }); return loadLocal(); }
       if (ok) { S.local.pick = f.path; return loadLocal(); }
       S.local.error = 'That folder can’t be trusted. Choose a folder inside your home folder instead.';
     }
@@ -8037,7 +8153,7 @@
     const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : '';
     return { token: token || '', proof: window.Auth && typeof window.Auth.proof === 'function' ? window.Auth.proof() || '' : '' };
   }
-  async function startLocalChat() {
+  async function startLocalChat(how) {
     const L = S.local || {};
     if (!DESKTOP_LOCAL || !L.pick || !L.info || S.localStarting) return;
     S.localStarting = true; L.error = ''; draw();
@@ -8049,6 +8165,9 @@
       if (r.status !== 200 || !r.data || !r.data.project) { L.error = (r.data && r.data.error) || 'The chat could not be made.'; return; }
       L.info.computerId = L.info.computerId || si.computerId;
       S.local.pick = '';
+      // (Its environment and Worktree go with the runner's first start; the desktop app remembers them for the chat.)
+      S.localStartHow = { chat: r.data.project.id, env: (how && how.env) || '', worktree: !!(how && how.worktree) };
+      S.nlEnvId = ''; S.nlWorktree = null;
       // (In the list now, as a cloud chat is once its repository is picked; shown in Recents from its first message. 2026-12-03:
       // it showed only after a reload, refreshProjects being for GitHub-connected pages.)
       S.projects = [entryOf(r.data.project), ...(S.projects || []).filter((x) => x.id !== r.data.project.id)];
@@ -8060,7 +8179,9 @@
   async function localRunner(p) {
     const a = await authPair();
     if (!(S.local && S.local.info && S.local.info.signedIn)) { const si = await DESKTOP_LOCAL.signin(a).catch(() => null); if (!si || !si.ok) throw new Error('The desktop app could not be signed in for Local.'); if (S.local && S.local.info) S.local.info.signedIn = true; }
-    await DESKTOP_LOCAL.start({ chat: p.id, folder: p.folder, ...a });
+    const how = S.localStartHow && S.localStartHow.chat === p.id ? S.localStartHow : null;
+    await DESKTOP_LOCAL.start({ chat: p.id, folder: p.folder, ...a, ...(how ? { env: how.env, worktree: how.worktree } : {}) });
+    if (how) S.localStartHow = null;
     return a;
   }
   // (An error from the desktop app's bridge, without Electron's "Error invoking remote method 'local:start': Error: " in front.)
@@ -8632,7 +8753,22 @@
     on('#cdNlCard', 'click', (e) => { e.stopPropagation(); S.nlMenu = 'folder'; draw(); });
     on('.cd-nl-menu', 'click', (e) => e.stopPropagation());
     on('#cdNlEnvQ', 'input', (e) => { S.nlEnvQ = e.target.value; const pos = e.target.selectionStart; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } });
-    on('#cdNlLocal', 'click', () => { S.nlMenu = ''; draw(); });
+    on('#cdNlLocal', 'click', () => pickEnv(''));
+    on('[data-nl-env]', 'click', (e) => pickEnv(e.currentTarget.dataset.nlEnv));
+    on('[data-nl-envgear]', 'click', (e) => { e.stopPropagation(); openEnvDialog(e.currentTarget.dataset.nlEnvgear); });
+    on('#cdNlNewEnv', 'click', () => openEnvDialog(''));
+    on('#cdNlWt', 'click', () => { S.nlWorktree = !nlWorktreeNow(); draw(); });
+    on('#cdEnvName', 'input', (e) => { if (S.envDlg) S.envDlg.name = e.target.value; });
+    on('#cdEnvWt', 'change', (e) => { if (S.envDlg) S.envDlg.worktree = !!e.target.checked; });
+    on('#cdEnvAddFolder', 'click', () => envAddFolder());
+    on('[data-env-unfold]', 'click', (e) => { if (!S.envDlg) return; S.envDlg.folders.splice(Number(e.currentTarget.dataset.envUnfold), 1); draw(); });
+    on('#cdEnvVarsOpen', 'click', () => { if (!S.envDlg) return; S.envDlg.varsOpen = true; draw(); const t = S.root.querySelector('#cdEnvVars'); if (t) t.focus(); });
+    on('#cdEnvVars', 'input', (e) => { if (S.envDlg) S.envDlg.vars = e.target.value; });
+    on('#cdEnvVarsDone', 'click', () => { if (!S.envDlg) return; S.envDlg.varsOpen = false; draw(); });
+    on('#cdEnvCancel', 'click', () => { S.envDlg = null; draw(); });
+    on('#cdEnvSave', 'click', () => envSave());
+    on('#cdEnvDel', 'click', () => { if (!S.envDlg) return; S.envDlg.confirmDel = true; draw(); });
+    on('#cdEnvDelYes', 'click', () => envDelete());
     on('#cdNlNoFolder', 'click', () => { S.local = S.local || {}; S.local.pick = ''; S.local.noFolder = true; S.local.error = ''; S.nlMenu = ''; draw(); });
     on('#cdNlOpenFolder', 'click', () => { S.nlMenu = ''; S.local = S.local || {}; S.local.noFolder = false; draw(); chooseFolder(); });
     on('#cdNlPlan', 'click', () => { S.nlPlan = !S.nlPlan; draw(); });
