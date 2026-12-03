@@ -5605,8 +5605,7 @@
         (p.where === 'local' ? '<span class="cd-repo-bar" title="' + esc((p.computer ? p.computer + ': ' : '') + (p.folder || '')) + '">' + FOLDER_IC + '<span class="cd-ell">' + esc(p.name || p.folder || '') + '</span></span>'
           : '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>') +
         // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
-        (false && p.where === 'local' ? '<span class="cd-where-lock" title="Local chat: runs on this computer. A chat can’t switch between Cloud and Local.">🖥 Local' + LOCK_IC + '</span>'
-          : '<span class="cd-where-lock" title="Cloud chat: runs on Coder’s machine. A chat can’t switch between Cloud and Local.">☁ Cloud' + LOCK_IC + '</span>') : '') +
+        '' /* no Cloud/Local badge (owner, 2026-12-03: nothing from the cloud) */ : '') +
       // THE CHAT'S WORKTREE (2026-11-30, the owner: in the chat, like the reference app's worktree.branch on its status line): while
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
       (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + (p.branch ? ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')' : wtNow().from ? ' (from ' + wtNow().from + ')' : '')) + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'

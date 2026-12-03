@@ -21,6 +21,6 @@ test('NC4: Recents no longer says Connect GitHub to start', () => {
 test('NC5: no Cloud scheduled tasks, cloud group, cloud badge; Gloopy tab hidden', () => {
   assert.doesNotMatch(page, /Cloud scheduled tasks<\/p>/);
   assert.match(page, /\(false && envs\.length \? '<div class="cd-nl-group">Cloud/);
-  assert.match(page, /\(false && p\.where === 'local'/);
+  assert.doesNotMatch(page, /☁ Cloud' \+ LOCK_IC/);
   assert.match(html, /data-agent="gloopy" hidden/);
 });
