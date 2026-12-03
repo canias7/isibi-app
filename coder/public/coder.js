@@ -8774,7 +8774,15 @@
       if (!r || !r.body) return gone;
       return r.body.ok === true ? { status: 200, data: r.body } : { status: 404, data: { error: String(r.body.why || 'that background command is not running') } };
     }
-    if (post && (b.save === true || b.move === true)) return { status: 409, data: { error: 'Not available in a local chat yet.', local: true } };
+    // (Run in background (Ctrl+B) and a workflow saved as a command: both work locally in the reference's docs. 2026-12-03.)
+    if (post && b.move === true) {
+      const r = await localCall('POST', '/bgmove', { project: p.id }).catch(() => null);
+      return r && r.body && r.body.ok === true ? { status: 200, data: { ok: true, moved: true } } : { status: 409, data: { error: (r && r.body && r.body.why) || 'It could not be moved.' } };
+    }
+    if (post && b.save === true && typeof b.workflow === 'string') {
+      const r = await localCall('POST', '/wfsave', { project: p.id, run: b.workflow, ...(b.where === 'personal' ? { personal: true } : {}) }).catch(() => null);
+      return r && r.body && r.body.ok === true ? { status: 200, data: { ok: true, name: r.body.name, path: r.body.path, ...(r.body.personal ? { personal: true } : {}) } } : { status: 409, data: { error: (r && r.body && r.body.why) || 'It could not be saved.' } };
+    }
     if (post && typeof b.workflow === 'string') {
       const what = b.stop === true ? { stop: true } : b.pause === true ? { pause: true } : b.resume === true ? { resume: true } : { agent: b.agent, ...(b.restart === true ? { restart: true } : {}) };
       const r = await localCall('POST', '/wfctl', { run: b.workflow, ...what }).catch(() => null);

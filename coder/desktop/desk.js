@@ -106,7 +106,7 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     for (const d of String(env.PATH || env.Path || "").split(platform === "win32" ? ";" : ":")) { if (!d) continue; for (const x of exts) { const f = P.join(d, cmd + x); if (exists(f)) return f; } }
     return "";
   };
-  const macApp = (name) => ["/Applications", "/System/Applications/Utilities", "/System/Applications", path.join(home, "Applications")].map((d) => path.join(d, name + ".app")).find((f) => exists(f)) || "";
+  const macApp = (name) => ["/Applications", "/System/Applications/Utilities", "/System/Applications", P.join(home, "Applications")].map((d) => P.join(d, name + ".app")).find((f) => exists(f)) || "";
   /** The editor's program on Windows: Code.exe sits above its bin\code.cmd. */
   const winExe = (e) => { const c = onPath(e.cli); if (!c) return ""; if (/\.exe$/i.test(c)) return c; for (const d of [P.dirname(c), P.dirname(P.dirname(c))]) { const f = P.join(d, e.exe); if (exists(f)) return f; } return ""; };
   const linuxTerm = () => LINUX_TERMS.find((t) => onPath(t)) || "";

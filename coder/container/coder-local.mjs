@@ -15,6 +15,7 @@
 // agents), and a chat's memory, plans and background output are kept in a lasting folder for the project
 // (~/.coder/projects/<project>, Coder's name for ~/.claude/projects/<project>).
 import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync, writeFileSync } from "node:fs";
+import { saveWorkflowScript } from "./coder-agents.mjs";
 import { spawnSync } from "node:child_process";
 import { homedir, release, version as osVersion } from "node:os";
 import { dirname, isAbsolute, join, delimiter, resolve, sep, basename } from "node:path";
@@ -44,7 +45,7 @@ export const LOCAL_ON = Object.freeze({ checker: true });
 // 2026-12-03, where a workflow's step waited on a card after the turn ended and the page, which could not read the list, said
 // "No background tasks".)
 // (And /mcp: the chat's MCP servers and connectors, and /mcp's Approve, Reject, Enable, Disable and Reconnect. 2026-12-02.)
-export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/checkpoints", "/rewind", "/memory", "/mcp", ...GIT_PATHS]);
+export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", ...GIT_PATHS]);
 /** A local chat's own checkpoint paths (/rewind, 2026-12-02): answered by the runner itself, local-checkpoints.mjs. */
 export const CHECKPOINT_PATHS = Object.freeze(["/checkpoints", "/rewind"]);
 /** How often the runner looks for news of an idle chat (a background command or helper that ended): the cloud's own look. */
@@ -361,6 +362,15 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       if (GIT_PATHS.includes(p)) return localGit(p, body, { cwd: real, env: cmdEnv });
       // (REWIND'S CHECKPOINTS, 2026-12-02: the list, and Restore code; the conversation itself is the page's.)
       if (CHECKPOINT_PATHS.includes(p)) return checkpointCall(cpOf, p, method, path, body);
+      // (A workflow saved to the personal location: ~/.claude/workflows/<name>.js on this computer, the reference's place;
+      // the service checks the run's script and gives it back. 2026-12-03.)
+      if (p === "/wfsave" && body && body.personal === true) {
+        const pv = await callIn(app, { method, path, body }).catch(() => null);
+        const pb = pv && pv.body;
+        if (!pb || pb.ok !== true || typeof pb.script !== "string") return pv || { status: 200, body: { ok: false, why: "it could not be saved" } };
+        let r; try { r = saveWorkflowScript(realHome, pb.script, { lstat: (f) => { try { return { symlink: lstatSync(f).isSymbolicLink() }; } catch { return null; } }, mkdir: (f) => mkdirSync(f, { recursive: true }), write: (f, t) => writeFileSync(f, t) }); } catch (e) { r = { error: "it could not be written: " + String(e && e.message || e).slice(0, 200) }; }
+        return { status: 200, body: r.error ? { ok: false, why: r.error } : { ok: true, name: r.name, path: r.path, personal: true } };
+      }
       if (p === "/memory") return memoryCall({ home: realHome, folder: real, memRoot: roots.memRoot }, method, body);
       // (/mcp: GET the servers' status, read again first; POST { action, server } one of /mcp's choices. 2026-12-02.)
       if (p === "/mcp") {
