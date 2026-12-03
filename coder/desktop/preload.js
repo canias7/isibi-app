@@ -43,4 +43,19 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     // tells Coder. 2026-12-03.)
     onWake: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ chat: String((m && m.chat) || "") }); ipcRenderer.on("local:wake", h); return () => ipcRenderer.removeListener("local:wake", h); },
   },
+  // LOCAL SCHEDULED TASKS (2026-12-02; scheduled.js): list, make, edit, pause, delete and run them; the app hands each due run
+  // to the page (onRun), which starts it as a new local chat and says so (started, failed), and when its turn ended (ended).
+  scheduled: {
+    list: () => ipcRenderer.invoke("sched:list"),
+    create: (o) => ipcRenderer.invoke("sched:create", JSON.parse(JSON.stringify(o || {}))),
+    edit: (o) => ipcRenderer.invoke("sched:edit", JSON.parse(JSON.stringify(o || {}))),
+    setEnabled: (o) => ipcRenderer.invoke("sched:enabled", { name: String((o && o.name) || ""), on: !!(o && o.on) }),
+    remove: (name) => ipcRenderer.invoke("sched:remove", String(name || "")),
+    runNow: (name) => ipcRenderer.invoke("sched:run", String(name || "")),
+    started: (o) => ipcRenderer.invoke("sched:started", { id: String((o && o.id) || ""), chat: String((o && o.chat) || "") }),
+    failed: (o) => ipcRenderer.invoke("sched:failed", { id: String((o && o.id) || ""), why: String((o && o.why) || "") }),
+    ended: (o) => ipcRenderer.invoke("sched:ended", { chat: String((o && o.chat) || "") }),
+    ready: () => ipcRenderer.invoke("sched:ready"),
+    onRun: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, r) => fn(JSON.parse(JSON.stringify(r))); ipcRenderer.on("sched:due", h); return () => ipcRenderer.removeListener("sched:due", h); },
+  },
 });

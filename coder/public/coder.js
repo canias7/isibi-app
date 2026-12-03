@@ -727,10 +727,147 @@
   const scNext = (x) => !x.enabled ? 'off' : x.next_run_at ? scIn(Date.parse(x.next_run_at)) : (x.hooks || []).length ? 'on event' : 'no next run';
   const scMark = (r) => r === 'failed' || r === 'FAILED' ? '<span class="cd-sc-bad" aria-label="Failed">✗</span>' : r === 'skipped' || r === 'SKIPPED' ? '<span class="cd-sc-skip" aria-label="Skipped">–</span>' : '<span class="cd-sc-ok" aria-label="Succeeded">✓</span>';
   const scVia = { schedule: 'on schedule', run: 'Run now', webhook: 'web address', github: 'GitHub event' };
+  // ── SCHEDULED TASKS ON THIS COMPUTER (2026-12-02; the reference app's local scheduled tasks) ──────────────────────────────
+  // Only in the desktop app (preload's `scheduled`; desktop/scheduled.js keeps them and checks every minute while the app is
+  // open). The page lists them (name, how often, next run, Active or Paused), shows one (Run now, Active, Edit, Delete,
+  // History with each skipped run's reason, Instructions), makes and edits them (Name, Description, Instructions with the
+  // permission mode and model, Folder, Schedule: Hourly, Daily, Weekdays, Weekly, Manual or Custom), and starts each run the
+  // app hands it as a NEW local chat in the task's folder, with its mode and model (runScheduled).
+  const DESKTOP_SCHED = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.scheduled ? window.gofartherDesktop.scheduled : null;
+  const LSC_KINDS = [['hourly', 'Hourly'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['manual', 'Manual'], ['custom', "Custom"]];
+  const LSC_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const LSC_MODES = [['default', 'Manual'], ['acceptEdits', 'Accept edits'], ['plan', 'Plan'], ['auto', 'Auto'], ['bypassPermissions', 'Bypass permissions']];
+  const lscTime = (hm) => { const [h, m] = String(hm || '09:00').split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+  function lscWhen(s) {
+    if (!s) return '';
+    if (s.kind === 'hourly') return 'Every hour' + (s.minute ? ' at :' + String(s.minute).padStart(2, '0') : '');
+    if (s.kind === 'daily') return 'Every day at ' + lscTime(s.time);
+    if (s.kind === 'weekdays') return 'Weekdays at ' + lscTime(s.time);
+    if (s.kind === 'weekly') return 'Every ' + LSC_DAYS[s.day] + ' at ' + lscTime(s.time);
+    if (s.kind === 'manual') return 'Manual: only when you click Run now';
+    if (s.kind === 'custom') return 'Custom: ' + s.cron + ' (your local time)';
+    if (s.kind === 'once') return 'Once, ' + scAt(s.at);
+    return '';
+  }
+  async function showLocalSchedule(opts) {
+    const body = listPage('local-schedule', 'Scheduled on this computer', 'cd-schedule-box cd-lsc-box');
+    const box = body.closest('.cd-sure-box'), title = box && box.querySelector('.cd-sure-title');
+    if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Scheduled on this computer</div><p class="cd-sc-sub">Local tasks start a new chat in a folder on this computer. They run only while the desktop app is open and your computer is awake.</p></div><button type="button" class="cd-sc-new" id="cdLscNew">+ New task</button></div>';
+    let tasks = [], sel = '', form = null, err = '', folders = [];
+    const chosen = () => tasks.find((t) => t.name === sel) || null;
+    const loadFolders = async () => { try { folders = (await DESKTOP_LOCAL.recent() || []).filter((f) => f && f.trusted); } catch (er) { folders = []; } };
+    const card = (t) => '<button type="button" class="cd-sc-card' + (t.name === sel ? ' is-sel' : '') + (t.enabled ? '' : ' is-off') + '" data-lsc-pick="' + esc(t.name) + '"><b>' + esc(t.name) + '</b><span class="cd-sc-when">' + esc(lscWhen(t.schedule)) + '</span><span class="cd-sc-meta"><span>' + esc(t.enabled ? (t.running ? 'Running' : t.nextRunAt ? scIn(t.nextRunAt) : 'No next run') : 'Paused') + '</span></span></button>';
+    const histRow = (h) => '<div class="cd-sc-run"' + (h.why ? ' title="' + esc(h.why) + '"' : '') + '>' + scMark(h.status === 'skipped' ? 'skipped' : h.status === 'failed' ? 'failed' : 'ok') + '<span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">' + esc(h.status === 'skipped' ? 'Skipped: ' + (h.why || '') : h.status === 'failed' ? (h.why || 'Failed') : '') + '</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + '</div>';
+    // (The cloud tasks' layout: a heading row with Edit, Delete, Run now and Active; its next run; History beside the details.)
+    const sec = (h, inner) => '<div class="cd-sc-sec"><h4 class="cd-sc-h4">' + esc(h) + '</h4>' + inner + '</div>';
+    const detail = (t) => '<div class="cd-sc-right"><div class="cd-sc-dh"><h2 class="cd-sc-h2">' + esc(t.name) + '</h2>' +
+        '<button type="button" class="cd-list-btn" data-lsc-edit>Edit</button>' +
+        '<button type="button" class="cd-list-btn" data-lsc-del>Delete</button>' +
+        '<button type="button" class="cd-sc-new cd-sc-runnow" data-lsc-run' + (t.running ? ' disabled' : '') + '>' + (t.running ? 'Running…' : '▷ Run now') + '</button><span class="cd-sc-active">' + (t.enabled ? 'Active' : 'Paused') + '</span>' +
+        '<button type="button" class="cd-sc-tog' + (t.enabled ? ' is-on' : '') + '" role="switch" aria-checked="' + !!t.enabled + '" aria-label="Active" data-lsc-on></button></div>' +
+      '<p class="cd-sc-dsub">' + esc(t.enabled ? (t.nextRunAt ? 'Next run ' + scAt(t.nextRunAt) : 'No next run') : t.ended ? 'Done: it ' + t.ended : 'Paused: scheduled runs are off') + ' · on this computer</p>' +
+      '<div class="cd-sc-cols"><div class="cd-sc-hist"><h4 class="cd-sc-h4">History</h4>' + ((t.history || []).length ? t.history.slice(0, 30).map(histRow).join('') : '<p class="cd-list-none">No runs yet. Click Run now to try it and answer any permission prompts.</p>') + '</div>' +
+      '<div class="cd-sc-side">' + sec('Instructions', '<p>' + esc(t.prompt) + '</p>') + sec('Repeats', '<p>' + esc(lscWhen(t.schedule)) + '</p>') +
+        sec('Runs with', '<p>' + esc((LSC_MODES.find((m) => m[0] === t.mode) || LSC_MODES[0])[1]) + ' · ' + esc((MODELS.find((m) => m.id === t.model) || { name: 'Default · ' + MODELS[0].name }).name) + '</p>') +
+        sec('Details', '<p>Folder: <code>' + esc(t.folder) + '</code></p><p>Task file: <code>' + esc(t.file) + '</code></p>') + '</div></div></div>';
+    const sel1 = (attrs, opts2, v) => '<select class="cd-sc-pick" ' + attrs + '>' + opts2.map(([k, n]) => '<option value="' + esc(k) + '"' + (String(k) === String(v) ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>';
+    const formHtml = () => { const f = form, ed = !!f.old, s = f.schedule; return '<div class="cd-sc-form-wrap"><div class="cd-sc-form" role="dialog" aria-modal="true" aria-label="' + (ed ? 'Edit' : 'New') + ' local scheduled task"><div class="cd-sc-top"><b class="cd-sc-name">' + (ed ? 'Edit' : 'New local') + ' scheduled task</b><button type="button" class="cd-sc-more" data-lsc-fx aria-label="Close">✕</button></div>' +
+      '<label class="cd-sc-lab" for="cdLscName">Name</label><input class="cd-sc-in" id="cdLscName" value="' + esc(f.name) + '" placeholder="daily-code-review" maxlength="60" autocomplete="off"' + (ed ? ' disabled' : '') + '>' +
+      '<label class="cd-sc-lab" for="cdLscDesc">Description</label><input class="cd-sc-in" id="cdLscDesc" value="' + esc(f.description) + '" placeholder="Review yesterday’s commits" maxlength="300" autocomplete="off">' +
+      '<label class="cd-sc-lab" for="cdLscPrompt">Instructions</label><div class="cd-sc-ibox"><textarea class="cd-sc-ita" id="cdLscPrompt" rows="5" placeholder="What Coder should do when the task runs">' + esc(f.prompt) + '</textarea><div class="cd-sc-ifoot">' + sel1('id="cdLscMode" aria-label="Permission mode"', LSC_MODES, f.mode) + '<span class="cd-sc-idot" aria-hidden="true">·</span>' + sel1('id="cdLscModel" aria-label="Model"', [['', 'Default · ' + MODELS[0].name], ...MODELS.map((m) => [m.id, m.name])], f.model) + '</div></div>' +
+      '<div class="cd-sc-frow"><span class="cd-sc-flab">Folder</span>' + sel1('id="cdLscFolder" aria-label="Folder"', [['', folders.length ? 'Choose a folder' : 'No trusted folder yet'], ...folders.map((x) => [x.path, x.path])], f.folder) + '<button type="button" class="cd-list-btn" data-lsc-choose>Choose…</button></div>' +
+      '<div class="cd-sc-frow"><span class="cd-sc-flab">Schedule</span><span class="cd-lsc-sched">' + sel1('id="cdLscKind" aria-label="How often"', LSC_KINDS, s.kind) +
+        (s.kind === 'daily' || s.kind === 'weekdays' || s.kind === 'weekly' ? '<input class="cd-sc-pick" type="time" id="cdLscTime" aria-label="Time" value="' + esc(s.time || '09:00') + '">' : '') +
+        (s.kind === 'weekly' ? sel1('id="cdLscDay" aria-label="Day"', LSC_DAYS.map((d, i) => [i, d]), s.day === undefined ? 1 : s.day) : '') +
+        (s.kind === 'custom' ? '<input class="cd-sc-pick cd-sc-cron" id="cdLscCron" value="' + esc(s.cron || '') + '" placeholder="0 9 * * *" aria-label="Cron expression">' : '') +
+      '</span></div>' +
+      (s.kind === 'custom' ? '<span class="cd-sc-hint">In your local time. Days and months as numbers; Sunday is 0. At most once an hour.</span>' : '') +
+      (f.err ? '<p class="cd-list-err" role="alert">' + esc(f.err) + '</p>' : '') +
+      '<div class="cd-sc-foot cd-sc-end"><button type="button" class="cd-list-btn" data-lsc-fx>Cancel</button><button type="button" class="cd-sc-new" data-lsc-fgo' + (f.busy ? ' disabled' : '') + (!f.folder || !String(f.prompt).trim() || (!ed && !String(f.name).trim()) || (!ed && !String(f.description).trim()) ? ' title="Needs a name, a description, instructions and a folder"' : '') + '>' + (ed ? 'Save' : 'Create') + '</button></div></div></div>'; };
+    const keepForm = () => {
+      if (!form) return;
+      const v = (id) => { const el = body.querySelector('#' + id); return el ? el.value : undefined; };
+      if (v('cdLscName') !== undefined && !form.old) form.name = v('cdLscName');
+      if (v('cdLscDesc') !== undefined) form.description = v('cdLscDesc');
+      if (v('cdLscPrompt') !== undefined) form.prompt = v('cdLscPrompt');
+      if (v('cdLscMode') !== undefined) form.mode = v('cdLscMode');
+      if (v('cdLscModel') !== undefined) form.model = v('cdLscModel');
+      if (v('cdLscFolder') !== undefined) form.folder = v('cdLscFolder');
+      if (v('cdLscTime') !== undefined) form.schedule.time = v('cdLscTime');
+      if (v('cdLscDay') !== undefined) form.schedule.day = Number(v('cdLscDay'));
+      if (v('cdLscCron') !== undefined) form.schedule.cron = v('cdLscCron');
+    };
+    const paint = () => {
+      const t = chosen();
+      body.innerHTML = (err ? '<p class="cd-list-err" role="alert">' + esc(err) + '</p>' : '') +
+        '<div class="cd-sc-split"><div class="cd-sc-left">' + (tasks.length ? tasks.map(card).join('') : '<p class="cd-list-none">No local tasks yet.</p>') + '</div>' + (t ? detail(t) : '<div class="cd-sc-right cd-sc-empty"><p class="cd-list-none">' + (tasks.length ? 'Choose a task.' : 'No tasks yet. Press “+ New task” to start one.') + '</p></div>') + '</div>' +
+        (form ? formHtml() : '');
+      const on = (q, ev, f) => body.querySelectorAll(q).forEach((el) => el.addEventListener(ev, f));
+      on('[data-lsc-pick]', 'click', (e) => { sel = e.currentTarget.getAttribute('data-lsc-pick'); paint(); });
+      on('[data-lsc-chat]', 'click', (e) => { e.preventDefault(); PAGE.close(); openProject(e.currentTarget.getAttribute('data-lsc-chat')); });
+      on('[data-lsc-run]', 'click', async () => { const r = await DESKTOP_SCHED.runNow(sel).catch((er) => ({ error: ipcWhy(er) })); err = r && (r.error || r.skipped) ? (r.error || 'Skipped: ' + r.skipped) : ''; await load(); });
+      on('[data-lsc-on]', 'click', async () => { const x = chosen(); if (!x) return; await DESKTOP_SCHED.setEnabled({ name: x.name, on: !x.enabled }).catch(() => null); await load(); });
+      on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, folder: x.folder, schedule: { ...x.schedule }, err: '', busy: false }; paint(); });
+      on('[data-lsc-del]', 'click', async () => {
+        const x = chosen(); if (!x) return;
+        if (!(await askSure('Delete ' + x.name + '?', 'Its chats are archived, not deleted. Its folder stays on disk at ' + x.file.replace(/[\\/]SKILL\.md$/, '') + '; delete that yourself to remove it.', 'Delete'))) return;
+        const r = await DESKTOP_SCHED.remove(x.name).catch(() => null);
+        for (const c of (r && r.chats) || []) await call('/projects/' + encodeURIComponent(c) + '/archive', { method: 'POST', body: JSON.stringify({ archived: true }) }).catch(() => null);
+        sel = ''; await load();
+      });
+      on('[data-lsc-fx]', 'click', () => { form = null; paint(); });
+      on('#cdLscKind', 'change', (e) => { keepForm(); form.schedule = { kind: e.currentTarget.value, time: form.schedule.time || '09:00', day: form.schedule.day === undefined ? 1 : form.schedule.day, cron: form.schedule.cron || '' }; paint(); });
+      on('[data-lsc-choose]', 'click', async () => { keepForm(); try { const f = await DESKTOP_LOCAL.choose(); if (f && !f.trusted) { const ok = await askSure('Trust this folder?', f.path + ': Coder will read, change and run files in this folder on this computer. Only trust a folder whose contents you know.', 'Trust folder'); if (!ok || !(await DESKTOP_LOCAL.trust(f.path))) { form.err = 'That folder can’t be trusted. Choose a folder inside your home folder instead.'; return paint(); } } await loadFolders(); if (f) form.folder = f.path; } catch (er) { form.err = 'The folder could not be opened.'; } paint(); });
+      on('[data-lsc-fgo]', 'click', async () => {
+        keepForm();
+        if (!form.old && !String(form.name).trim()) { form.err = 'Give the task a name.'; return paint(); }
+        if (!form.old && !String(form.description).trim()) { form.err = 'Write a description.'; return paint(); }
+        if (!String(form.prompt).trim()) { form.err = 'Write the instructions.'; return paint(); }
+        if (!form.folder) { form.err = 'Choose a folder.'; return paint(); }
+        form.busy = true; form.err = ''; paint();
+        const o = { name: form.name, description: form.description, prompt: form.prompt, mode: form.mode, model: form.model, folder: form.folder, schedule: form.schedule };
+        const r = await (form.old ? DESKTOP_SCHED.edit({ name: form.old, ...o }) : DESKTOP_SCHED.create(o)).catch((er) => ({ error: ipcWhy(er) }));
+        if (!r || r.error) { form.busy = false; form.err = (r && r.error) || 'It could not be saved.'; return paint(); }
+        sel = r.task.name; form = null; await load();
+      });
+    };
+    const load = async () => { try { tasks = await DESKTOP_SCHED.list(); } catch (er) { tasks = []; err = 'The desktop app did not answer.'; } if (!sel && tasks[0]) sel = tasks[0].name; paint(); };
+    const nb = box && box.querySelector('#cdLscNew');
+    const openNew = async () => { await loadFolders(); form = { name: '', description: '', prompt: '', mode: 'default', model: '', folder: (S.project && S.project.where === 'local' && S.project.folder) || '', schedule: { kind: 'daily', time: '09:00', day: 1 }, err: '', busy: false }; paint(); const n = body.querySelector('#cdLscName'); if (n) n.focus(); };
+    if (nb) nb.addEventListener('click', openNew);
+    await load();
+    if (opts && opts.create) openNew();
+  }
+  // A RUN THE APP HANDS THE PAGE: one at a time, a new local chat in the task's folder, with its mode and model, sent the
+  // task's instructions. It waits while a turn of this page runs (up to 10 minutes), then says whether it started.
+  let lscQueue = Promise.resolve();
+  function runScheduled(run) {
+    lscQueue = lscQueue.then(async () => {
+      try {
+        const end = Date.now() + 10 * 60000;
+        while ((S.running || S.localStarting) && Date.now() < end) await new Promise((r) => setTimeout(r, 1000));
+        if (S.running || S.localStarting) throw new Error('Another chat was still running');
+        S.local = S.local || {};
+        if (!S.local.info) await loadLocal();
+        S.local.pick = run.folder;
+        await startLocalChat();
+        if (!S.project || S.project.where !== 'local' || S.project.folder !== run.folder) throw new Error((S.local && S.local.error) || 'The chat could not be made.');
+        S.project = { ...S.project, mode: run.mode || 'default', modeAt: Date.now(), localModeSet: true };
+        await DESKTOP_SCHED.started({ id: run.id, chat: S.project.id });
+        // (The task's model for this run only; the person's own pick is put back after.)
+        const keep = S.pick, base = S.pick || { model: MODELS[0].id, effort: MODELS[0].effort || 'low' };
+        S.pick = run.model && MODELS.some((m) => m.id === run.model) ? { ...base, model: run.model } : base;
+        try { await send(run.prompt); } finally { if (keep) S.pick = keep; }
+      } catch (er) { await DESKTOP_SCHED.failed({ id: run.id, why: ipcWhy(er) }).catch(() => {}); }
+    });
+    return lscQueue;
+  }
+  // (Coder's tab only: Gloopy's tab is drawn by this same code and must not start the runs too.)
+  if (DESKTOP_SCHED && !GLOOPY && typeof DESKTOP_SCHED.onRun === 'function') { DESKTOP_SCHED.onRun((run) => { runScheduled(run); }); DESKTOP_SCHED.ready().catch(() => {}); }
   async function showSchedule() {
     const body = listPage('schedule', 'Schedule', 'cd-schedule-box');
     const box = body.closest('.cd-sure-box'), title = box && box.querySelector('.cd-sure-title');
-    if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Schedule</div><p class="cd-sc-sub">Tasks that start a new Coder chat on a time or a GitHub event.</p></div><span class="cd-sc-mwrap"><button type="button" class="cd-sc-new" id="cdScNew" aria-haspopup="menu" aria-expanded="false">+ New task</button><span class="cd-pgc-menu cd-sc-menu" id="cdScNewMenu" role="menu" hidden><button type="button" class="cd-pgc-mi" role="menuitem" data-sc-ask>Create with Coder</button><button type="button" class="cd-pgc-mi" role="menuitem" data-sc-manual>Set up manually</button></span></span></div>';
+    if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Schedule</div><p class="cd-sc-sub">Tasks that start a new Coder chat on a time or a GitHub event.</p></div><span class="cd-sc-mwrap"><button type="button" class="cd-sc-new" id="cdScNew" aria-haspopup="menu" aria-expanded="false">+ New task</button><span class="cd-pgc-menu cd-sc-menu" id="cdScNewMenu" role="menu" hidden><button type="button" class="cd-pgc-mi" role="menuitem" data-sc-ask>Create with Coder</button><button type="button" class="cd-pgc-mi" role="menuitem" data-sc-manual>Set up manually</button>' + (DESKTOP_SCHED ? '<button type="button" class="cd-pgc-mi" role="menuitem" data-sc-local>On this computer</button>' : '') + '</span></span></div>' + (DESKTOP_SCHED ? '<button type="button" class="cd-list-btn cd-lsc-open" id="cdLscOpen">Scheduled on this computer →</button>' : '');
     let tasks = [], envs = [], chatItems = [], max = 10, filter = '', q = '', sel = '', err = '', menu = false, history = null, form = null;
     const chosen = () => tasks.find((x) => x.id === sel) || null;
     const shown = () => tasks.filter((x) => (!filter || (filter === 'on' ? x.enabled : filter === 'off' ? !x.enabled : x.last_run && x.last_run.status === 'FAILED')) && (!q || (x.name + ' ' + x.prompt + ' ' + x.repo).toLowerCase().includes(q.toLowerCase())));
@@ -934,11 +1071,14 @@
     if (nb) nb.addEventListener('click', (e) => { e.stopPropagation(); newMenu(nm.hidden); });
     if (nm) {
       nm.querySelector('[data-sc-manual]').addEventListener('click', () => { newMenu(false); form = newForm(); paint(); const n = body.querySelector('#cdScfName'); if (n) n.focus(); });
+      // (On this computer, in the desktop app: a local scheduled task, showLocalSchedule. 2026-12-02.)
+      if (nm.querySelector('[data-sc-local]')) nm.querySelector('[data-sc-local]').addEventListener('click', () => { newMenu(false); showLocalSchedule({ create: true }); });
       nm.querySelector('[data-sc-ask]').addEventListener('click', async () => {
         newMenu(false); S.askNext = SC_ASK; PAGE.close(); showPicker('new');
       });
       document.addEventListener('click', function shut(e) { if (!nm.isConnected) return document.removeEventListener('click', shut, true); if (!nm.hidden && !(e.target.closest && e.target.closest('#cdScNewMenu, #cdScNew'))) newMenu(false); }, true);
     }
+    { const lo = box && box.querySelector('#cdLscOpen'); if (lo) lo.addEventListener('click', () => showLocalSchedule()); }
     const closeMenu = (e) => { if (!body.isConnected) { document.removeEventListener('click', closeMenu, true); return; } if (menu && !(e.target.closest && e.target.closest('.cd-sc-mwrap'))) { menu = false; paint(); } };
     document.addEventListener('click', closeMenu, true);
     const load = async () => {
@@ -8122,6 +8262,7 @@
       // stays in the chat with its error, and both are saved, so the chat is listed and shows what happened.
       const why = ipcWhy(er);
       S.running = false; S.error = why;
+      if (DESKTOP_SCHED && p) DESKTOP_SCHED.ended({ chat: p.id }).catch(() => {});
       const evs = [...settled, { at: Date.now(), type: 'user', text }, { at: Date.now(), type: 'error', text: why }];
       S.events = S.events.slice(0, S.localTurnFrom).concat(evs);
       draw(true);
@@ -8151,6 +8292,8 @@
   async function localEnd(result, text) {
     const p = S.project;
     S.running = false; draw(true);
+    // (A scheduled run's chat finished its turn: the app may start the task's next run. 2026-12-02.)
+    if (DESKTOP_SCHED && p) DESKTOP_SCHED.ended({ chat: p.id }).catch(() => {});
     if (result && Array.isArray(result.messages)) S.localMsgs = result.messages;
     // (What it left running, and what ended that Coder was not told of: the page looks at the list until then. 2026-12-03.)
     if (result && Array.isArray(result.background)) S.background = result.background;

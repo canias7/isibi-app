@@ -20,9 +20,18 @@ import { Readable } from "node:stream";
 import { EventEmitter } from "node:events";
 import { coderSend } from "./coder-model.mjs";
 import { GIT_PATHS, localGit } from "./local-git.mjs";
+import { makeLocalSandbox } from "./coder-local-sandbox.mjs";
+import { setCheckerLocal } from "./coder-checker.mjs";
 
 /** What a local chat does not have, said once and checked by the tests. */
-export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null, gitVia: false, modelVia: false, checker: false, liveFetch: null });
+export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null, gitVia: false, modelVia: false, liveFetch: null });
+/**
+ * AUTO MODE'S CHECKER IN A LOCAL CHAT (2026-12-02; Claude Code's permission-modes.md: in auto mode "a separate classifier model
+ * reviews actions before they run", on the person's computer as in the cloud): on, through the same model route as the chat's
+ * own calls (Coder's Worker, /api/coder/model, with the person's sign-in; never a key here). Before, a local chat in Auto had
+ * no checker, so what it would have judged was asked about instead.
+ */
+export const LOCAL_ON = Object.freeze({ checker: true });
 /** The only agent paths the app may call (the rest are the Worker's own controls: /claim, /push, /gloopy/*, …). */
 // (And the chat's background list, a helper's or command's output, Stop on one and a workflow's controls: live test,
 // 2026-12-03, where a workflow's step waited on a card after the turn ended and the page, which could not read the list, said
@@ -219,10 +228,15 @@ export async function makeLocalRunner({ folder, model = null, send = null, env =
     wakeTimer = setInterval(() => { try { S.checkJobs(); S.wakeIdle(fetchWake); } catch { /* next time */ } }, Math.max(50, Number(wakeMs) || LOCAL_WAKE_MS));
     if (typeof wakeTimer.unref === "function") wakeTimer.unref();
   }
-  const app = createApp({ ...LOCAL_OFF, root: dirname(real), localDir: real, home: realHome, env: runEnv, localEnv: cmdEnv, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }) });
+  // (The optional sandbox for the AI's shell commands, off unless the person's settings turn it on: coder-local-sandbox.mjs.)
+  const box = makeLocalSandbox({ folder: real, home: realHome, platform, env: cmdEnv, cmdEnv });
+  S.setLocalSandbox(box);
+  // (Auto mode's checker is told it judges actions on the person's own computer: coder-checker.mjs.)
+  setCheckerLocal(true);
+  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, home: realHome, env: runEnv, localEnv: cmdEnv, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }) });
   return {
-    folder: real, shell: sh.shell, home: realHome, roots, env: cmdEnv,
-    close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; },
+    folder: real, shell: sh.shell, home: realHome, roots, env: cmdEnv, sandbox: box,
+    close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; box.close(); },
     // A fresh sign-in token from the page (they last an hour): the same address, new headers, in memory.
     renew(m) { const v = localVia(m); if (!v || !via || v.url !== via.url) return false; Object.assign(via.headers, v.headers); return true; },
     async call(method, path, body) {

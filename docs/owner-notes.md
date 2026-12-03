@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Local chats get Auto's checker, an optional sandbox, and scheduled tasks on your computer
+
+- **Auto mode's checker now works in local chats.** In Auto, a command that changes things is judged by the second AI check first, through Coder's Worker like the chat's own AI calls. The check is told it is your own computer, so your files outside the folder count as your real data. Manual mode never asks it.
+- **Optional sandbox for commands (off by default).** Turn it on with `"sandbox": { "enabled": true }` in `~/.claude/settings.json` or the project's `.claude/settings.json` / `.claude/settings.local.json`. On a Mac it uses Seatbelt; on Linux it uses bubblewrap (`bwrap`). Commands can write only to the folder, a temp folder, added folders and `allowWrite`. Settings files and `.git/hooks` stay locked. `denyRead`, `allowRead`, credential deny entries and `excludedCommands` work. There's no network unless `allowedDomains` lists hosts. Then a proxy on a private file socket checks each host (nothing listens on the network). If the computer can't sandbox, commands run as before, unless `failIfUnavailable` is true; then they are not started.
+- **Not done yet (sandbox):** asking you about a host that isn't on the list (it's refused for now), auto-allow mode, the "retry outside the sandbox" step, masking credentials, and the `/sandbox` panel. It's only been tested on Linux with a stand-in for bubblewrap: no real Mac or bubblewrap run yet.
+- **Scheduled tasks on this computer (desktop app).** Go to Schedule, then "Scheduled on this computer →", or + New task → "On this computer". Each task has a name, description, instructions, permission mode, model, folder and how often it runs (Hourly, Daily, Weekdays, Weekly, Manual or Custom cron; at most once an hour). The app checks every minute while it's open. Each task waits a small fixed delay. After sleep or a restart it runs one catch-up for the latest missed time in the last 7 days and shows a notification. History lists skipped runs and why. Instructions are saved in `~/.coder/scheduled-tasks/<name>/SKILL.md`. Each run opens as a new local chat (it switches the window to that chat).
+
 ## 2026-12-02: Local chats get the Changes card, line comments and Create PR (your mockups)
 
 - **Changes card under the answer.** When a local chat's folder is a git repository with changes, a card shows "+N −M" and each changed file, new (untracked) files too. It comes from your own git on your computer.

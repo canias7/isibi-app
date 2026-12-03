@@ -5,7 +5,7 @@
 // window, a menu with the usual shortcuts, and links that open in the browser.
 "use strict";
 
-const { app, BrowserWindow, Menu, shell, session, ipcMain, dialog } = require("electron");
+const { app, BrowserWindow, Menu, shell, session, ipcMain, dialog, Notification, powerMonitor } = require("electron");
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -15,6 +15,7 @@ const { makeKeys } = require("./key");
 const { makeFolders } = require("./folders");
 const { makeLocal } = require("./local");
 const { makeUpdater } = require("./updater");
+const { makeScheduled } = require("./scheduled");
 
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -111,7 +112,27 @@ ipcMain.handle("local:signin", allowed((o) => loc().signin({ token: String((o &&
 ipcMain.handle("local:start", allowed((o) => loc().start(o || {})));
 ipcMain.handle("local:call", allowed((o) => loc().call(o || {})));
 ipcMain.handle("local:stop", allowed((o) => loc().stop(o || {})));
-app.on("before-quit", () => { if (localRun) localRun.stopAll(); });
+app.on("before-quit", () => { if (localRun) localRun.stopAll(); if (sched) sched.stop(); });
+// LOCAL SCHEDULED TASKS (2026-12-02; scheduled.js): checked every minute while the app is open, from when the page is ready
+// to start runs; again when the computer wakes (missed runs). A due run goes to gofarther.dev's own page, which starts it as
+// a new local chat.
+let sched = null;
+const schedPage = () => win && !win.isDestroyed() && isAppPage(win.webContents.getURL());
+const sc = () => sched || (sched = makeScheduled({
+  dataFile: path.join(app.getPath("userData"), "scheduled-tasks.json"), home: os.homedir(), isTrusted: (f) => fold().isTrusted(f),
+  deliver: (run) => { if (!schedPage()) return false; win.webContents.send("sched:due", run); return true; },
+  notify: (title, body) => { if (Notification.isSupported()) new Notification({ title, body }).show(); },
+}));
+ipcMain.handle("sched:list", allowed(() => sc().list()));
+ipcMain.handle("sched:create", allowed((o) => sc().create(o || {})));
+ipcMain.handle("sched:edit", allowed((o) => sc().edit(String((o && o.name) || ""), o || {})));
+ipcMain.handle("sched:enabled", allowed((o) => sc().setEnabled(String((o && o.name) || ""), !!(o && o.on))));
+ipcMain.handle("sched:remove", allowed((n) => sc().remove(String(n || ""))));
+ipcMain.handle("sched:run", allowed((n) => sc().runNow(String(n || ""))));
+ipcMain.handle("sched:started", allowed((o) => sc().started(String((o && o.id) || ""), String((o && o.chat) || ""))));
+ipcMain.handle("sched:failed", allowed((o) => sc().failed(String((o && o.id) || ""), String((o && o.why) || ""))));
+ipcMain.handle("sched:ended", allowed((o) => sc().ended(String((o && o.chat) || ""))));
+ipcMain.handle("sched:ready", allowed(() => { sc().start(); return true; }));
 // AUTOMATIC UPDATES (2026-12-03; updater.js): checked on launch, every four hours and from "Check for Updates…". The page
 // reads the state and starts the download; on an unsigned Mac the item opens the download page instead (Squirrel.Mac
 // needs a signed app). Only in the packaged app. Changes go only to gofarther.dev's own page.
@@ -139,6 +160,8 @@ app.whenReady().then(() => {
   buildMenu();
   createWindow();
   if (upd()) upd().start();
+  // (The computer woke: each task's missed runs are looked for, scheduled.js.)
+  powerMonitor.on("resume", () => { if (sched) sched.woke(); });
   app.on("activate", () => { if (!win) createWindow(); });
 });
 app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });

@@ -1894,7 +1894,7 @@ export function execIn(dir, command, timeoutS = 120, opts = {}) {
   if (PAUSED && !(opts && opts.uid === null)) return PAUSED.done.then(() => execIn(dir, command, timeoutS, opts));
   return execNow(dir, command, timeoutS, opts);
 }
-function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, kill = false, bgDir = BG_DIR, extraEnv = null, home = null, room = false, box = null, outMax = RAW_OUTPUT_MAX, start = null, follow = false, spillDir = null, spillAt = SPILL_AT, keep = READ_BACK_KEEP, stopAtTimeout = false, onStart = null, prefix = "", onMove = null, onProgress = null, outputKill = OUTPUT_KILL, memCg = "", shellPrefix = "", quietMs = 0, shell = "bash" , merge = false, taskMark = "", moveAfterS = 0} = {}) {
+function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, kill = false, bgDir = BG_DIR, extraEnv = null, home = null, room = false, box = null, outMax = RAW_OUTPUT_MAX, start = null, follow = false, spillDir = null, spillAt = SPILL_AT, keep = READ_BACK_KEEP, stopAtTimeout = false, onStart = null, prefix = "", onMove = null, onProgress = null, outputKill = OUTPUT_KILL, memCg = "", shellPrefix = "", quietMs = 0, shell = "bash" , merge = false, taskMark = "", moveAfterS = 0, boxed = null} = {}) {
   // (`shell`: the owner's CODER_SHELL for the AI's commands, shellOf; bash otherwise.)
   const sh = typeof shell === "string" && (/^(bash|\/(usr\/(local\/)?)?bin\/(bash|zsh))$/.test(shell) || (/^\/[^\s'"`$;&|<>\\]*\/(bash|zsh)[^/\s'"`$;&|<>\\]*$/.test(shell))) ? shell : "bash";
   return new Promise((done) => {
@@ -1950,6 +1950,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
       ? run(NSENTER, roomArgs(uid, g, command, undefined, sh), { cwd: dir, env, detached: true, stdio: ["ignore", "pipe", "pipe"] })
       : cg && Number.isInteger(uid)
       ? run(SETPRIV, ["--reuid=" + uid, "--regid=" + g, "--clear-groups", "--", sh, "-c", command], { cwd: dir, env, detached: true, stdio: ["ignore", "pipe", "pipe"] })
+      : typeof boxed === "function" ? (() => { const b = boxed(command, env); return run(b.file, b.args, { cwd: dir, env: b.env, detached: true, stdio: ["ignore", "pipe", "pipe"] }); })()
       : run(sh, ["-c", command], { cwd: dir, env, detached: true, stdio: ["ignore", "pipe", "pipe"], ...(Number.isInteger(uid) ? { uid, gid: g } : {}) });
     // Its leader's end, as a shell says it (a background command's notice needs it even when its output stays open).
     let exited = null;
@@ -2200,6 +2201,10 @@ export function homeImportText(token, max = 4 * 1024 * 1024) {
   try { const st = statSync(f); if (!st.isFile() || st.size > max) return null; return { file: f, text: readFileSync(f, "utf8") }; } catch { return null; }
 }
 /** Marks `dir` (a real path) as a local chat's trusted folder in this process (createApp's `localDir`). */
+// A LOCAL CHAT'S OPTIONAL SANDBOX (2026-12-02, coder-local-sandbox.mjs; Claude Code's sandboxing.md): set by the runner on the
+// person's computer; each of the AI's own shell commands (not hooks, not Coder's own helpers) is asked about it first.
+let LOCAL_SANDBOX = null;
+export function setLocalSandbox(s) { LOCAL_SANDBOX = s && typeof s.wrap === "function" ? s : null; }
 export function markLocalDir(dir) { if (typeof dir === "string" && isAbsolute(dir)) LOCAL_TOPS.add(dir); }
 /** Why a local chat may not work in its folder ("" when it may). It only looks. */
 export async function localDirProblem(dir) {
@@ -6885,7 +6890,15 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           }
           // (A file tool is told the owner's additional working folders, CODER_WORK_DIRS, which it treats as the project: Claude
           // Code's additionalDirectories, round 3, 2026-11-14.)
-          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? t.psPrefix : t.prefix, ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: bgDir + ":" + outDir + ":" + AGENT_OUTPUT_DIR, ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(":") } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(typeof toolCwd === "string" && toolCwd.startsWith(dir + "/") ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome) });
+          // (In a local chat with its sandbox on: the AI's command inside it, or not started when the sandbox is required and
+          // cannot run; an excluded command, or one on a computer that can't sandbox, runs as before.)
+          let boxed = null;
+          if (LOCAL_SANDBOX && !tool && !hook && !ps) {
+            const w = await LOCAL_SANDBOX.wrap(command, { shell: t.shell || "bash", cwd: t.cwd }).catch((e) => ({ refused: "The sandbox could not start: " + String((e && e.message) || e).slice(0, 200) + ". The command was not started." }));
+            if (w.refused) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); return { code: -1, notStarted: true, output: w.refused }; }
+            if (w.sandboxed) boxed = w.build;
+          }
+          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? t.psPrefix : t.prefix, ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: bgDir + ":" + outDir + ":" + AGENT_OUTPUT_DIR, ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(":") } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(typeof toolCwd === "string" && toolCwd.startsWith(dir + "/") ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}) });
           if (cutW) cutW.end();
           // (Its output file is kept past either size, BASH_MAX_OUTPUT_LENGTH's too: Claude Code 2.1.325 saves such an output
           // whole, never cut, and a long one's preview ends with the file's last lines, read back here: bashResultText.)
