@@ -54,3 +54,12 @@ test("a finished run saved locally: to the folder's .claude/workflows, or to ~/.
     assert.ok(existsSync(join(home, ".claude", "workflows", "tidy-up.js")));
   } finally { rmSync(join(A.RUNS_DIR, "wf-987654.json"), { force: true }); await r.close(); rmSync(d, { recursive: true, force: true }); }
 });
+
+import { test as t2 } from "node:test";
+import assert2 from "node:assert/strict";
+import { readFileSync as rf2 } from "node:fs";
+t2("the saved-workflow note never shows the .claude folder", () => {
+  const src = rf2(new URL("../public/coder.js", import.meta.url), "utf8");
+  assert2.match(src, /Saved to this repository\\'s workflows\./);
+  assert2.doesNotMatch(src, /'Saved to ' \+ r\.data\.path/);
+});

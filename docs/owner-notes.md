@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: The saved-workflow note no longer shows a hidden folder name
+
+After you save a workflow to a repository, the note now says "Saved to this repository's workflows" instead of showing the folder's path, because that path has a name we never show you.
+
 ## 2026-12-03: GitHub part of the desktop app done; line comments wait for Coder
 
 - The Changes card sits in the right panel: changed files, the diff, comments on single lines, Create PR, the pull request's checks and its menu, and an Auto-fix switch. Old chats show it too.

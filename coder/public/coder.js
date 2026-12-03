@@ -6790,7 +6790,7 @@
     const personal = where === 'personal';
     if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
     const r = await call('/projects/' + encodeURIComponent(id) + '/background', { method: 'POST', body: JSON.stringify({ workflow: run, save: true, ...(personal ? { where: 'personal' } : {}) }) });
-    S.wfSaved = { ...(S.wfSaved || {}), [run]: r.status === 200 && r.data && r.data.ok ? (personal ? 'Saved to your personal workflows. It runs as /' + r.data.name + ' in every repository (a project workflow of the same name runs instead).' : 'Saved to ' + r.data.path + '. It runs as /' + r.data.name + ' in this repository.') : 'Not saved: ' + ((r.data && r.data.error) || 'Coder\'s machine could not be reached.') };
+    S.wfSaved = { ...(S.wfSaved || {}), [run]: r.status === 200 && r.data && r.data.ok ? (personal ? 'Saved to your personal workflows. It runs as /' + r.data.name + ' in every repository (a project workflow of the same name runs instead).' : 'Saved to this repository\'s workflows. It runs as /' + r.data.name + ' in this repository.') : 'Not saved: ' + ((r.data && r.data.error) || 'Coder\'s machine could not be reached.') };
     if (r.status === 200 && r.data && r.data.ok) { S.wfNames = [...new Set([...(S.wfNames || []), r.data.name])]; if (personal) S.wfPersonal = [...new Set([...(S.wfPersonal || []), r.data.name])]; }
     draw();
   }
