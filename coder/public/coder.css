@@ -2393,6 +2393,8 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 /* THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02, 2026-12-03): Open in, the server cards, the terminal pane and the
    Browser pane. The chat gives up the room the panes take, so they never cover the message box. */
 #gfApp.has-term { padding-right: var(--term-w, 0px); box-sizing: border-box; }
+#gfApp.has-term.term-left { padding-right: 0; padding-left: var(--term-w, 0px); }
+#gfApp.has-term.term-bottom { padding-right: 0; padding-bottom: var(--term-h, 0px); }
 #gfApp.has-browser { padding-right: var(--br-w, 0px); box-sizing: border-box; }
 #gfApp .cd-desk-wrap { position: relative; display: inline-flex; }
 #gfApp .cd-desk-menu { left: auto; right: 0; min-width: 180px; }
@@ -2560,3 +2562,26 @@ body:has(#gfApp) .cd-tp-find input:focus { border-color: #b8b2a7; }
 body:has(#gfApp) .cd-tp-find span { min-width: 56px; color: #8a847a; text-align: center; }
 body:has(#gfApp) .cd-tp-find button { border: 0; background: transparent; color: #3a3733; border-radius: 5px; width: 24px; height: 24px; cursor: pointer; }
 body:has(#gfApp) .cd-tp-find button:hover { background: #f1eee8; }
+
+/* Terminal on any side, dragged by its tab or top row; Panes card; ⋮ menu; minimized in the side panel (2026-12-03) */
+body:has(#gfApp) .cd-tp[data-side="left"] { border-left: 0; border-right: 1px solid #e6e2da; }
+body:has(#gfApp) .cd-tp[data-side="left"] .cd-tp-edge { left: auto; right: -3px; }
+body:has(#gfApp) .cd-tp[data-side="bottom"] { border-left: 0; border-top: 1px solid #e6e2da; }
+body:has(#gfApp) .cd-tp[data-side="bottom"] .cd-tp-edge { left: 0; right: 0; top: -3px; bottom: auto; width: auto; height: 6px; cursor: row-resize; }
+body:has(#gfApp) .cd-tp:not(.is-min) .cd-tp-head { cursor: grab; }
+body:has(#gfApp) .cd-tp.is-moving { opacity: .55; }
+.cd-tp-drop { position: fixed; z-index: 55; background: rgba(60,110,220,.12); border: 2px dashed rgba(60,110,220,.55); border-radius: 10px; pointer-events: none; box-sizing: border-box; }
+body:has(#gfApp) .cd-tp.is-inpanel { border-radius: 10px; box-shadow: none; }
+body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-head { cursor: default; }
+body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
+#gfApp .cd-rp-min { flex: none; }
+#gfApp .cd-rp-panes .cd-rp-h { display: flex; align-items: center; justify-content: space-between; }
+#gfApp .cd-rp-add > button { border: 0; background: transparent; color: #6b7280; width: 22px; height: 22px; border-radius: 6px; cursor: pointer; font-size: 16px; line-height: 1; }
+#gfApp .cd-rp-add > button:hover { background: #efece6; color: #0d1b2a; }
+#gfApp .cd-rp-add { position: relative; }
+#gfApp .cd-rp-add .cd-desk-menu { right: 0; left: auto; top: 26px; }
+#gfApp .cd-rp-pane { display: flex; justify-content: space-between; align-items: center; border: 0; background: transparent; padding: 5px 6px; margin: 0 -6px; border-radius: 7px; font: 13px Inter, system-ui, sans-serif; color: #374151; cursor: pointer; text-align: left; }
+#gfApp .cd-rp-pane:hover { background: #f1eee8; }
+#gfApp .cd-rp-pane i { font-style: normal; font-size: 12px; color: #8a847a; }
+#gfApp .cd-desk-menu kbd { margin-left: 18px; font: 12px Inter, system-ui, sans-serif; color: #8a847a; }
+#gfApp .cd-desk-menu button[aria-checked="true"] span::after { content: " ✓"; color: #8a847a; }

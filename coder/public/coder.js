@@ -5628,7 +5628,7 @@
       // PUSH (owner, 2026-11-16, like the reference app's cloud sessions): each message's work is committed on Coder's machine; this
       // sends what GitHub does not have yet to the chat's branch.
       (p && !p.readOnly && Number(p.unpushed) > 0 ? '<button type="button" class="cd-hbtn" id="cdPush" title="Coder pushes after each turn that changes files, but this push did not go through, so the work is only on Coder\'s machine. Push sends it to the branch ' + esc(p.branch) + ' on GitHub."' + (S.running || S.sending || S.pushing ? ' disabled' : '') + '>' + (S.pushing ? 'Pushing…' : 'Push · ' + Number(p.unpushed) + ' unpushed') + '</button>' : '') +
-      (p && (RPANEL || lprHas()) ? '<button type="button" class="cd-rp-tog" id="cdRpToggle" aria-label="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" title="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" aria-pressed="' + rpOpen() + '">' + META_ICON.panel + '</button>' : '') +
+      (p && (RPANEL || lprHas() || deskOk(p)) ? '<button type="button" class="cd-rp-tog" id="cdRpToggle" aria-label="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" title="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" aria-pressed="' + rpOpen() + '">' + META_ICON.panel + '</button>' : '') +
     '</div>' +
     (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') + (S.showEnv && !(p && p.where === 'local') ? envHTML() : '') +
     // (A file Coder sent you, shown over the chat as Gloopy's are: Preview on its card. Batch 8, SendUserFile.)
@@ -9029,14 +9029,25 @@
   // Changes card, while the chat is wide enough; the header's panel button hides or shows it.
   function lprHas() { return !!lprCardHTML(); }
   function lprPanelHTML() {
-    const p = S.project, card = lprCardHTML();
-    if (!p || !card) return '';
+    const p = S.project, card = lprCardHTML(), desk = deskOk(p);
+    if (!p || (!card && !desk)) return '';
     const L = S.lpr, br = L && L.changes && L.changes.branch;
     const row = (icon, text) => '<span class="cd-rp-row">' + icon + '<span class="cd-ell">' + esc(text) + '</span></span>';
     return '<aside class="cd-rpanel cd-rp-local" aria-label="Session details">' +
       '<div class="cd-rp-sec"><span class="cd-rp-h">Environment</span>' + row(ICON.term, 'Local' + (p.computer ? ' · ' + p.computer : '')) + row(ICON.doc, p.folder || p.name || '') + (br ? row(ICON.branch, br) : '') + '</div>' +
-      '<div class="cd-rp-sec cd-rp-ch">' + card + '</div>' +
+      (card ? '<div class="cd-rp-sec cd-rp-ch">' + card + '</div>' : '') +
+      // PANES (the docs: "Show side panel … then pick a pane from the panel's list or + menu").
+      (desk ? deskPanesCardHTML() : '') +
+      '<div class="cd-rp-min" id="cdRpMin"></div>' +
     '</aside>';
+  }
+  function deskPanesCardHTML() {
+    const D = S.desk || {}, T = D.term, B = D.br;
+    const st = (o, min) => o && o.open ? (min ? 'Minimized' : 'Open') : '';
+    const row = (a, l, s) => '<button type="button" class="cd-rp-pane" data-desk="' + a + '"><span>' + l + '</span>' + (s ? '<i>' + s + '</i>' : '') + '</button>';
+    return '<div class="cd-rp-sec cd-rp-panes"><span class="cd-rp-h">Panes<span class="cd-desk-wrap cd-rp-add"><button type="button" data-desk="menu-rp" id="cdRpAdd" aria-label="Open a pane" title="Open a pane" aria-haspopup="menu" aria-expanded="' + (D.menu === 'rp') + '">+</button>' +
+      (D.menu === 'rp' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + deskPaneItems() + '</span>' : '') + '</span></span>' +
+      row('term', 'Terminal', st(T, T && T.min)) + row('browser', 'Browser', st(B)) + '</div>';
   }
   // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02, 2026-12-03; the reference app's desktop docs): "Open in" an app
   // found on this computer (Terminal, Finder or Explorer, VS Code and the other editors); the terminal pane (Ctrl+`: real
@@ -9052,8 +9063,12 @@
     return '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-open" id="cdOpenIn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'open') + '">Open in ▾</button>' +
       (D.menu === 'open' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + (apps.length ? apps.map((a, i) => '<button type="button" role="menuitem" data-desk="open" data-desk-app="' + esc(a.id) + '">' + (i + 1 <= 9 ? '<i>' + (i + 1) + '</i>' : '') + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>' +
       '<button type="button" class="cd-hbtn" data-desk="term" id="cdTermBtn" title="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">Terminal</button>' +
+      // ⋮ BESIDE THE BUTTONS (the docs: "If the pane has no button, select it from the ⋮ menu beside the buttons").
+      '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn cd-desk-more" data-desk="menu-more" id="cdDeskMore" aria-label="More panes" title="More panes" aria-haspopup="menu" aria-expanded="' + (D.menu === 'more') + '">⋮</button>' +
+      (D.menu === 'more' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + deskPaneItems() + '<button type="button" role="menuitem" data-desk="rp">' + (rpOpen() ? 'Hide side panel' : 'Show side panel') + '</button></span>' : '') + '</span>' +
       ''; /* (the Browser opens from its 🌐 bubble, as on cloud chats; ⌘⇧B still does) */
   }
+  const deskPaneItems = () => { const D = S.desk || {}; return [['term', 'Terminal', 'Ctrl+`', D.term && D.term.open], ['browser', 'Browser', (MAC ? '⌘⇧B' : 'Ctrl+Shift+B'), D.br && D.br.open]].map(([a, l, k, on]) => '<button type="button" role="menuitem" data-desk="' + a + '"' + (on ? ' aria-checked="true"' : '') + '><span>' + l + '</span><kbd>' + k + '</kbd></button>').join(''); };
   // THE SERVER'S CARD IN THE CHAT: a dev server running for this folder, with Open (the docs: "click Open on the server's card").
   function deskCardsHTML() {
     const p = S.project; if (!deskOk(p)) return '';
@@ -9074,13 +9089,25 @@
     const r = app.getBoundingClientRect();
     // The terminal is a panel on the right, full height (owner, 2026-12-03: like the reference app's); ⤢ makes it wider.
     // (Dragging its left edge sets the width, as the docs say: "drag a pane edge to resize it".)
-    const tw = t ? Math.round(D.term.w ? Math.max(280, Math.min(r.width - 360, D.term.w)) : D.term.big ? Math.max(420, r.width * 0.6) : Math.max(340, Math.min(r.width * 0.36, 640))) : 0;
+    const side = (D.term && D.term.side) || 'right', low = side === 'bottom';
+    app.classList.toggle('term-left', !!t && side === 'left'); app.classList.toggle('term-bottom', !!t && low);
+    const tw = t && !low ? Math.round(D.term.w ? Math.max(280, Math.min(r.width - 360, D.term.w)) : D.term.big ? Math.max(420, r.width * 0.6) : Math.max(340, Math.min(r.width * 0.36, 640))) : 0;
+    const top0 = Math.max(0, r.top), th = t && low ? Math.round(D.term.h ? Math.max(140, Math.min(window.innerHeight - top0 - 260, D.term.h)) : D.term.big ? (window.innerHeight - top0) * 0.6 : Math.max(200, Math.min((window.innerHeight - top0) * 0.38, 420))) : 0;
+    app.style.setProperty('--term-h', th + 'px');
     const bw = b ? Math.round(Math.max(360, Math.min(r.width * 0.46, 900))) : 0;
     app.style.setProperty('--term-w', tw + 'px'); app.style.setProperty('--br-w', bw + 'px');
     const tp = document.getElementById('cdTerm'), bp = document.getElementById('cdBrowser');
     if (tp) {
-      tp.hidden = !tOn; tp.classList.toggle('is-min', !!(tOn && D.term.min));
-      if (t) Object.assign(tp.style, { left: (r.right - tw) + 'px', top: Math.max(0, r.top) + 'px', width: tw + 'px', height: (window.innerHeight - Math.max(0, r.top)) + 'px' });
+      tp.hidden = !tOn; tp.classList.toggle('is-min', !!(tOn && D.term.min)); tp.dataset.side = side;
+      const slot = tOn && D.term.min ? document.getElementById('cdRpMin') : null, sr = slot && slot.offsetParent ? slot.getBoundingClientRect() : null;
+      tp.classList.toggle('is-inpanel', !!sr);
+      if (t) Object.assign(tp.style, low ? { left: r.left + 'px', top: (window.innerHeight - th) + 'px', width: r.width + 'px', height: th + 'px' } : { left: (side === 'left' ? r.left : r.right - tw) + 'px', top: top0 + 'px', width: tw + 'px', height: (window.innerHeight - top0) + 'px' });
+      else if (sr) {
+        // MINIMIZED WITH THE SIDE PANEL SHOWING (the docs: "sits below the panel's cards, where you can't move or resize it").
+        const h = Math.max(120, Math.min(200, window.innerHeight - sr.top - 12));
+        slot.style.height = h + 'px';
+        Object.assign(tp.style, { left: sr.left + 'px', top: sr.top + 'px', width: sr.width + 'px', height: h + 'px' });
+      }
       else if (tOn) {
         // MINIMIZED (the docs: it "floats in a chat corner"; drag its header to another corner; drag the corner nearest the
         // chat's center to resize). The shell keeps running.
@@ -9126,15 +9153,41 @@
     pane.querySelector('#cdTermAdd').onclick = () => deskTermNew();
     pane.querySelector('#cdTermClose').onclick = () => deskTerm(false);
     pane.querySelector('#cdTermBig').onclick = () => { S.desk.term.big = !S.desk.term.big; S.desk.term.w = 0; deskLayout(); };
-    pane.querySelector('#cdTermMin').onclick = () => { S.desk.term.min = true; pane.querySelector('#cdTermMenu').hidden = true; deskLayout(); };
-    pane.querySelector('#cdTermExp').onclick = () => { S.desk.term.min = false; deskLayout(); const c = deskTab(); if (c && c.xt) c.xt.focus(); };
+    pane.querySelector('#cdTermMin').onclick = () => { S.desk.term.min = true; pane.querySelector('#cdTermMenu').hidden = true; draw(); };
+    pane.querySelector('#cdTermExp').onclick = () => { S.desk.term.min = false; draw(); const c = deskTab(); if (c && c.xt) c.xt.focus(); };
     // RESIZE: the left edge while docked; the corner nearest the chat's center while minimized.
     const drag = (e, fn) => { if (e.button !== 0) return; e.preventDefault(); const mv = (m) => { fn(m); deskLayout(); }; const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); }; window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); };
-    pane.querySelector('#cdTermEdge').addEventListener('pointerdown', (e) => drag(e, (m) => { const app = document.getElementById('gfApp'); if (app) S.desk.term.w = app.getBoundingClientRect().right - m.clientX; }));
+    pane.querySelector('#cdTermEdge').addEventListener('pointerdown', (e) => drag(e, (m) => { const app = document.getElementById('gfApp'); if (!app) return; const a = app.getBoundingClientRect(), T = S.desk.term, sd = T.side || 'right'; if (sd === 'bottom') T.h = window.innerHeight - m.clientY; else T.w = sd === 'left' ? m.clientX - a.left : a.right - m.clientX; }));
+    // MOVE IT (the docs: "Drag a pane by its tab or the handle at its top to reposition it"): drop it on the chat's left,
+    // right or bottom.
+    pane.querySelector('.cd-tp-head').addEventListener('pointerdown', (e) => {
+      const T = S.desk.term; if (T.min || e.button !== 0) return;
+      const onTab = e.target.closest('[data-tt]'); if (e.target.closest('button') && !onTab) return;
+      const sx = e.clientX, sy = e.clientY; let zone = null, moving = false;
+      const app = document.getElementById('gfApp');
+      const mv = (m) => {
+        if (!moving && Math.hypot(m.clientX - sx, m.clientY - sy) < 8) return;
+        if (!moving) { moving = true; zone = document.createElement('div'); zone.className = 'cd-tp-drop'; document.body.append(zone); pane.classList.add('is-moving'); }
+        const r0 = app.getBoundingClientRect(), a = { left: r0.left, top: Math.max(0, r0.top), width: r0.width, height: Math.min(r0.bottom, window.innerHeight) - Math.max(0, r0.top) }, fx = (m.clientX - a.left) / a.width, fy = (m.clientY - a.top) / a.height;
+        const sd = fy > 0.62 && fx > 0.2 && fx < 0.8 ? 'bottom' : fx < 0.5 ? 'left' : 'right';
+        zone.dataset.side = sd;
+        Object.assign(zone.style, sd === 'bottom' ? { left: a.left + 'px', top: (a.top + a.height * 0.62) + 'px', width: a.width + 'px', height: (a.height * 0.38) + 'px' } : { left: (sd === 'left' ? a.left : a.left + a.width * 0.64) + 'px', top: a.top + 'px', width: (a.width * 0.36) + 'px', height: a.height + 'px' });
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', mv, true); window.removeEventListener('pointerup', up, true);
+        if (!moving) return;
+        const sd = zone.dataset.side; zone.remove(); pane.classList.remove('is-moving');
+        if (onTab) { const stop = (c) => { c.stopPropagation(); c.preventDefault(); }; window.addEventListener('click', stop, { capture: true, once: true }); }
+        if (sd !== (T.side || 'right')) { T.side = sd; T.w = 0; T.h = 0; T.big = false; }
+        deskLayout(); draw();
+      };
+      // (Captured, so nothing under the pointer when it lets go can keep the drop from landing.)
+      window.addEventListener('pointermove', mv, true); window.addEventListener('pointerup', up, true);
+    });
     pane.querySelector('#cdTermGrip').addEventListener('pointerdown', (e) => { const M = S.desk.term.minBox, r0 = pane.getBoundingClientRect(), sx = e.clientX, sy = e.clientY, w0 = r0.width, h0 = r0.height; drag(e, (m) => { M.w = w0 + (M.c[1] === 'l' ? 1 : -1) * (m.clientX - sx); M.h = h0 + (M.c[0] === 't' ? 1 : -1) * (m.clientY - sy); }); });
     // MOVE (minimized): drag its header; it lands in the nearest corner.
     pane.querySelector('.cd-tp-head').addEventListener('pointerdown', (e) => {
-      if (!S.desk.term.min || e.target.closest('button') || e.button !== 0) return;
+      if (!S.desk.term.min || pane.classList.contains('is-inpanel') || e.target.closest('button') || e.button !== 0) return;
       e.preventDefault(); const sx = e.clientX, sy = e.clientY, r0 = pane.getBoundingClientRect();
       const mv = (m) => { pane.style.left = (r0.left + m.clientX - sx) + 'px'; pane.style.top = (r0.top + m.clientY - sy) + 'px'; };
       const up = (m) => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); const app = document.getElementById('gfApp'), a = app.getBoundingClientRect(), b = pane.getBoundingClientRect(); S.desk.term.minBox.c = ((b.top + b.height / 2) < (a.top + a.height / 2) ? 't' : 'b') + ((b.left + b.width / 2) < (a.left + a.width / 2) ? 'l' : 'r'); deskLayout(); };
@@ -9374,8 +9427,11 @@
       const a = t.dataset.desk, p = S.project;
       if (a === 'menu-open') { D.menu = D.menu === 'open' ? '' : 'open'; draw(); if (D.menu && !D.apps) { try { D.apps = await DESKTOP_DESK.apps(); } catch (x) { D.apps = []; } draw(); } return; }
       if (a === 'open') { D.menu = ''; draw(); try { await DESKTOP_DESK.open({ folder: p.folder, app: t.dataset.deskApp }); } catch (x) { S.error = deskErr(x); draw(); } return; }
-      if (a === 'term') return deskTerm();
-      if (a === 'browser') return deskBrowser();
+      if (a === 'menu-more') { D.menu = D.menu === 'more' ? '' : 'more'; return draw(); }
+      if (a === 'menu-rp') { D.menu = D.menu === 'rp' ? '' : 'rp'; return draw(); }
+      if (a === 'rp') { D.menu = ''; rpSet(!rpOpen()); return draw(); }
+      if (a === 'term') { D.menu = ''; if (t.closest('.cd-rpanel') && D.term && D.term.open) { if (D.term.min) { D.term.min = false; deskLayout(); } return draw(); } return deskTerm(); }
+      if (a === 'browser') { D.menu = ''; if (t.closest('.cd-rpanel') && D.br && D.br.open) return draw(); return deskBrowser(); }
       if (/^pv-/.test(a)) return deskPreview(a, t.dataset.deskName || '');
     }, true);
     document.addEventListener('keydown', (e) => {

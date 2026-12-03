@@ -181,6 +181,8 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     await p.mouse.move(eb.x, eb.y); await p.mouse.down(); await p.mouse.move(eb.x - 120, eb.y, { steps: 4 }); await p.mouse.up();
     const w1 = await p.$eval("#cdTerm", (e) => e.getBoundingClientRect().width);
     assert.ok(Math.abs(w1 - w0 - 120) < 4, "dragged 120px wider: " + w0 + " → " + w1);
+    await p.click("#cdRpToggle"); // (no side panel: a minimized terminal floats in a corner)
+    await p.waitForFunction(() => !document.querySelector(".cd-rpanel"));
     await p.click("#cdTermMin");
     await p.waitForSelector("#cdTerm.is-min[data-corner=br]");
     assert.equal(await p.evaluate(() => document.getElementById("gfApp").classList.contains("has-term")), false, "the chat has its room back");
@@ -194,10 +196,49 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     await p.click("#cdTermMin"); await p.keyboard.press("Control+Backquote");
     await p.waitForFunction(() => !document.getElementById("cdTerm").classList.contains("is-min"), null, { timeout: 3000 });
     assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), false, "Ctrl+` brings a minimized terminal back");
+    await p.click("#cdRpToggle"); await p.waitForSelector(".cd-rpanel");
     await p.focus("#cdTermAdd"); await p.keyboard.press("Control+Backslash");
     assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), true, "Ctrl+\\ closed the focused pane");
     await p.keyboard.press("Control+Backquote");
     await p.waitForSelector("#cdTerm:not([hidden])");
+    // MOVE IT (the docs: drag a pane by its tab or the handle at its top): left, bottom, then back right by its tab.
+    const dragTo = async (from, fx, fy) => { const b = await p.$eval(from, (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }); const a = await p.$eval("#gfApp", (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: Math.max(0, r.y), w: r.width, h: Math.min(r.bottom, innerHeight) - Math.max(0, r.y) }; }); await p.mouse.move(b.x, b.y); await p.mouse.down(); await p.mouse.move(a.x + a.w * fx, a.y + a.h * fy, { steps: 8 }); await p.mouse.up(); };
+    await dragTo("#cdTerm .cd-tp-sp", 0.15, 0.4);
+    await p.waitForSelector("#cdTerm[data-side=left]");
+    assert.ok(await p.evaluate(() => document.getElementById("gfApp").classList.contains("term-left")), "the chat makes room on the left");
+    await shot(p, "2f-terminal-left.png");
+    await dragTo("#cdTerm .cd-tp-sp", 0.5, 0.85);
+    await p.waitForSelector("#cdTerm[data-side=bottom]");
+    const bt = await p.$eval("#cdTerm", (e) => { const r = e.getBoundingClientRect(); return { top: r.top, h: r.height, w: r.width }; });
+    assert.ok(Math.abs(bt.top + bt.h - 800) < 2 && bt.w > 800, "full width along the bottom");
+    await shot(p, "2g-terminal-bottom.png");
+    await dragTo("#cdTerm [data-tt]", 0.9, 0.4);
+    await p.waitForSelector("#cdTerm[data-side=right]");
+    assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), false, "dragging the tab moved it, it didn't close or switch anything");
+    // THE SIDE PANEL'S PANES (list and +), and the ⋮ menu beside the buttons.
+    await p.waitForSelector(".cd-rp-panes [data-desk=term]");
+    assert.match(await p.textContent(".cd-rp-panes"), /Terminal\s*Open/);
+    // MINIMIZED WITH THE PANEL SHOWING: below its cards, can't be moved.
+    await p.click("#cdTermMin");
+    await p.waitForSelector("#cdTerm.is-min.is-inpanel");
+    const pr = await p.$eval(".cd-rpanel", (e) => e.getBoundingClientRect().left), tr = await p.$eval("#cdTerm", (e) => e.getBoundingClientRect().left);
+    assert.ok(tr >= pr, "inside the panel");
+    assert.match(await p.textContent(".cd-rp-panes"), /Terminal\s*Minimized/);
+    await shot(p, "2h-terminal-in-panel.png");
+    await p.click("#cdDeskMore");
+    await p.waitForSelector(".cd-desk-menu [data-desk=rp]");
+    assert.deepEqual(await p.$$eval(".cd-desk-menu [data-desk]", (b) => b.map((x) => x.textContent.replace(/[⌘⇧]|Ctrl.*$/g, "").trim())), ["Terminal", "Browser", "Hide side panel"]);
+    await p.click(".cd-desk-menu [data-desk=rp]");
+    await p.waitForFunction(() => !document.querySelector(".cd-rpanel") && document.getElementById("cdTerm").classList.contains("is-min") && !document.getElementById("cdTerm").classList.contains("is-inpanel"));
+    await p.click("#cdDeskMore"); await p.click(".cd-desk-menu [data-desk=rp]");
+    await p.waitForSelector("#cdTerm.is-inpanel");
+    await p.click(".cd-rp-panes [data-desk=term]");
+    await p.waitForFunction(() => !document.getElementById("cdTerm").classList.contains("is-min"));
+    await p.keyboard.press("Control+Backquote");
+    assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), true);
+    await p.click("#cdRpAdd"); await p.click(".cd-rp-add [data-desk=term]");
+    await p.waitForSelector("#cdTerm:not([hidden])");
+    await shot(p, "2i-panes-card.png");
     await p.keyboard.press("Control+Backquote");
     assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), true);
     // The Browser (2026-12-03, owner: the cloud browser's window): opened from the 🌐 bubble, its title bar as the cloud
