@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: Local chats started with almost no settings (fixed)
+
+When a chat started on your computer, the desktop app handed Coder the name of the saved environment instead of the computer's settings (the list of where programs live, your home folder and so on). It came from two of today's pieces landing together. Coder now gets the full settings again. The end-to-end test that runs a real chat on the computer caught it, and it passes now.
+
 ## 2026-12-03: Local chats get Auto's checker, an optional sandbox, and scheduled tasks on your computer
 
 - **Auto mode's checker now works in local chats.** In Auto, a command that changes things is judged by the second AI check first, through Coder's Worker like the chat's own AI calls. The check is told it is your own computer, so your files outside the folder count as your real data. Manual mode never asks it.

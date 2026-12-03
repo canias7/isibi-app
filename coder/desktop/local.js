@@ -42,6 +42,8 @@ function killTree(child, platform = process.platform, run = spawnSync) {
 // `envs` (envs.js, 2026-12-02): the saved local environments; a chat started from one works in its folders with its variables
 // and its Worktree default.
 function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null }) {
+  // (The app's own variables, for each runner: named apart from start()'s `env`, the saved environment's id. 2026-12-03.)
+  const procEnv = env;
   const runners = new Map();
   // WHY A CHAT'S RUNNER IS GONE (live test 2026-12-03 e: a new chat's first message said only "not running", twice): its start
   // that failed, or its exit with the last thing it printed, so a later call says that instead.
@@ -88,7 +90,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       detached: platform !== "win32",
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe", "ipc"],
-      env: { ...env, ELECTRON_RUN_AS_NODE: "1", CODER_LOCAL_RUNNER: "1" },
+      env: { ...procEnv, ELECTRON_RUN_AS_NODE: "1", CODER_LOCAL_RUNNER: "1" },
     });
     const r = { child, waiting: new Map(), n: 0, ready: null, log: "" };
     r.ready = new Promise((ok, no) => { r.ok = ok; r.no = no; });
