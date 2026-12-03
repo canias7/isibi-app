@@ -22,7 +22,7 @@ test("NC1 the new-chat screen's parts are in the page: box first, the chips, bot
   assert.match(PAGE, /<b>Choose a folder to work in<\/b><small>Coder works in a folder on this computer<\/small>/);
   assert.match(PAGE, /'Choose folder'/);
   assert.match(PAGE, /placeholder="Search environments"/);
-  assert.match(PAGE, /Cloud<em class="cd-nl-paused">Paused<\/em>/);
+  assert.doesNotMatch(PAGE, /cd-nl-paused/); // (2026-12-03: the Cloud group was deleted)
   assert.match(PAGE, /id="cdNlNewEnv"><b aria-hidden="true">\+<\/b><span>New environment<\/span>/);
   assert.match(PAGE, /<span>No folder<\/span>/);
   assert.match(PAGE, /<span>Open folder…<\/span>/);
@@ -121,7 +121,7 @@ test("NC2 the empty new chat: the folder card, the box, then This computer, Choo
   } finally { await browser.close(); }
 });
 
-test("NC3 the environment menu: search, This computer ✓, Cloud paused and greyed, New environment greyed, no SSH", skip, async () => {
+test("NC3 the environment menu: search, This computer ✓, no Cloud group, New environment, no SSH", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -131,8 +131,8 @@ test("NC3 the environment menu: search, This computer ✓, Cloud paused and grey
     assert.equal(await p.getAttribute("#cdNlEnvQ", "placeholder"), "Search environments");
     assert.match(await p.textContent("#cdNlLocal"), /This computer✓/);
     assert.equal(await p.getAttribute("#cdNlLocal", "aria-checked"), "true");
-    assert.match(await p.textContent("#cdNlEnvMenu"), /CloudPaused/);
-    assert.ok((await p.$$eval("[data-nl-cloud]", (l) => l.map((b) => b.disabled))).every(Boolean));
+    // (2026-12-03: the Cloud group is gone from the menu with the rest of the cloud.)
+    assert.equal(/Cloud/.test(await p.textContent("#cdNlEnvMenu")), false);
     assert.equal(await p.$eval("#cdNlNewEnv", (b) => b.disabled), false, "saved local environments (2026-12-02)");
     assert.equal((await p.textContent("#cdNlEnvMenu")).includes("SSH"), false);
     await shot(p, "02-environment-menu");
@@ -247,13 +247,13 @@ test("NC8 dark mode: the card and the menus are dark", skip, async () => {
   } finally { await browser.close(); }
 });
 
-test("NC9 in a plain browser (no desktop bridge): today's new chat, the Cloud | Local switch and the repositories, no chips", skip, async () => {
+test("NC9 in a plain browser (no desktop bridge): today's new chat, no Cloud | Local switch, no chips", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { desktop: false });
-    await p.waitForSelector(".cd-where");
-    await p.waitForSelector(".cd-repo");
-    assert.equal(await p.$eval('[data-where="local"]', (b) => b.disabled), true);
+    // (2026-12-03: no Cloud | Local switch any more.)
+    await p.waitForSelector(".cd-repo, #cdNeedDesktop");
+    assert.equal(await p.$("[data-where]"), null);
     assert.equal(await p.$("#cdNlForm"), null);
     assert.equal(await p.$("#cdNlEnv"), null);
     assert.deepEqual(errors, []);

@@ -16,8 +16,8 @@ const main = readFileSync(new URL("../desktop/main.js", import.meta.url), "utf8"
 
 test("LM1 the page finds Local only through the desktop app's bridge", () => {
   assert.match(page, /const DESKTOP_LOCAL = typeof window !== 'undefined' && window\.gofartherDesktop && window\.gofartherDesktop\.local \?/);
-  assert.match(page, /const whereNow = \(\) => \(S\.where === 'local' && DESKTOP_LOCAL \? 'local' : 'cloud'\);/);
-  assert.match(page, /if \(w === 'local' && !DESKTOP_LOCAL\) return;/);
+  // (2026-12-03: the Cloud | Local switch was deleted with the rest of the cloud.)
+  assert.doesNotMatch(page, /whereNow|data-where/);
 });
 
 test("LM2 the switch is on New chat only, never on the Repositories page", () => {
@@ -28,23 +28,18 @@ test("LM2 the switch is on New chat only, never on the Repositories page", () =>
   assert.match(page, /if \(mode !== 'repos' && DESKTOP_LOCAL && !GLOOPY\) \{ if \(!S\.local\) setTimeout\(loadLocal, 0\); return newLocalHTML\(\) \+ trustHTML\(\); \}/);
 });
 
-test("LM3 the wording: hint, folder list, Start not yet, trust dialog; no Claude names", () => {
-  for (const s of ["Open the desktop app to use Local", "New chat: pick a folder", "Choose a folder to work in…", "desktop app open", "Trust this folder?", "Trust folder", "Cancel"]) assert.ok(page.includes(s), s);
-  const start = page.indexOf("  // CLOUD | LOCAL (2026-11-30");
-  const end = page.indexOf("  function pickHTML(mode) {");
-  const ui = page.slice(start, end).split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
-  assert.doesNotMatch(ui, /Claude/);
-  assert.match(page, /id="cdLocalStart"' \+ \(S\.localStarting/); // (phase 2: Start works)
+test("LM3 the wording: trust dialog, desktop app open; no Claude names; the old folder list and Start are gone", () => {
+  for (const s of ["desktop app open", "Trust this folder?", "Trust folder", "Cancel"]) assert.ok(page.includes(s), s);
+  for (const s of ["Open the desktop app to use Local", "New chat: pick a folder", 'id="cdLocalStart"']) assert.equal(page.includes(s), false, s);
 });
 
 test("LM4 an existing chat no longer shows a Cloud or Local chip (2026-12-03: nothing from the cloud shown)", () => {
   assert.doesNotMatch(page, /class="cd-where-lock"/);
 });
 
-test("LM5 dark styles for the switch, folders and dialog", () => {
-  const dark = css.slice(css.indexOf("/* CLOUD | LOCAL (local mode"));
-  for (const s of [".cd-where-opt.on", ".cd-folder", ".cd-trust", ".cd-where-lock"]) assert.ok(dark.includes("#gfApp " + s), s);
-  assert.match(dark, /@media \(prefers-color-scheme: dark\)/);
+test("LM5 dark styles for the trust dialog; none left for the deleted switch and folder list", () => {
+  assert.ok(css.includes("#gfApp .cd-trust"));
+  for (const s of [".cd-where", ".cd-folder"]) assert.equal(css.includes("#gfApp " + s), false, s);
 });
 
 test("LM6 the desktop bridge: five calls, each checked to come from the app's own pages", () => {

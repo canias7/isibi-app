@@ -83,8 +83,8 @@ test("browser: a local chat in the desktop app: Start, a message through the bri
     // (2026-12-03: the first message, typed on the new-chat screen, starts the chat.)
     await p.fill("#cdNlIn", "run the tests");
     await p.press("#cdNlIn", "Enter");
-    await p.waitForSelector(".cd-where-lock");
-    assert.match(await p.textContent(".cd-where-lock"), /Local/);
+    // (2026-12-03: no Cloud or Local chip any more; the chat's folder shows in its bar.)
+    await p.waitForSelector(".cd-repo-bar");
     assert.match(await p.textContent(".cd-repo-bar"), /shop/);
     const made = api.find((x) => x[0] === "POST" && x[1] === "/api/coder/projects");
     assert.deepEqual(JSON.parse(made[2]), { where: "local", folder: "/Users/ana/projects/shop", computer: "Ana’s MacBook", computerId: CID });
@@ -125,7 +125,7 @@ test("browser: Stop on a running local chat ends its runner", { skip: !chromium 
   } finally { await browser.close(); }
 });
 
-test("browser: in a plain browser a local chat is read-only and says it lives on its computer; Local is greyed out", { skip: !chromium && "playwright not installed" }, async () => {
+test("browser: in a plain browser a local chat is read-only and says it lives on its computer; no Cloud | Local switch", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { desktop: false, openLocal: true });
@@ -135,9 +135,10 @@ test("browser: in a plain browser a local chat is read-only and says it lives on
     assert.equal(await p.$("#cdIn"), null, "no message box");
     assert.ok((await p.textContent("body")).includes("Fixed the cart total."), "its messages are shown");
     await shot(p, "3-browser-readonly");
+    // (2026-12-03: no Cloud | Local switch any more: a browser's New chat points to the desktop app.)
     await p.click("#cdSideNew");
-    await p.waitForSelector(".cd-where");
-    assert.equal(await p.$eval('[data-where="local"]', (b) => b.disabled), true);
+    await p.waitForSelector("#cdNeedDesktop, .cd-repos, .cd-title");
+    assert.equal(await p.$("[data-where]"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

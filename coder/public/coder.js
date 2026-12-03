@@ -8068,30 +8068,8 @@
   }
   // THE REPOSITORY LIST: New chat's picker in the main area ('new'), and the Repositories page ('repos', a page like Tools:
   // the owner, 2026-11-29, it showed the old "Your repositories" screen with no Back to chat).
-  // CLOUD | LOCAL (2026-11-30, the owner's Option A, like the desktop app's environment picker in the reference app: "Local runs
-  // on your machine with direct access to your files"): a pill switch above the picker, on a NEW chat only. Local lists
-  // folders on this computer instead of repositories. Outside the desktop app, Local is shown but can't be picked.
-  // Phase 1: a Local chat can't be started yet (Start says so); phase 2 runs Coder's loop in the folder.
-  const whereNow = () => (S.where === 'local' && DESKTOP_LOCAL ? 'local' : 'cloud');
-  function whereHTML() {
-    const w = whereNow();
-    return '<div class="cd-where" role="radiogroup" aria-label="Where this chat runs">' +
-      '<button type="button" role="radio" class="cd-where-opt' + (w === 'cloud' ? ' on' : '') + '" data-where="cloud" aria-checked="' + (w === 'cloud') + '">☁ Cloud</button>' +
-      '<button type="button" role="radio" class="cd-where-opt' + (w === 'local' ? ' on' : '') + '" data-where="local" aria-checked="' + (w === 'local') + '"' + (DESKTOP_LOCAL ? '' : ' disabled aria-disabled="true" title="Open the desktop app to use Local"') + '>🖥 Local</button>' +
-    '</div>' + (DESKTOP_LOCAL ? '' : '<p class="cd-where-hint">Open the desktop app to use Local</p>');
-  }
   const FOLDER_IC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>';
-  function localHTML() {
-    const L = S.local || {};
-    const list = L.folders === undefined ? '<span class="cd-spin cd-spin-lg"></span>'
-      : '<div class="cd-repos cd-folders">' + (L.folders || []).map((f) => '<button type="button" class="cd-folder' + (L.pick === f.path ? ' on' : '') + '" data-folder="' + esc(f.path) + '" title="' + esc(f.path) + '"' + (L.pick === f.path ? ' aria-pressed="true"' : '') + '>' + FOLDER_IC + '<span>' + esc(f.label || f.path) + '</span>' + (f.trusted ? '' : '<em>not trusted yet</em>') + '</button>').join('') +
-        '<button type="button" class="cd-folder cd-folder-add" id="cdChooseFolder"><b aria-hidden="true">+</b><span>Choose a folder to work in…</span></button></div>';
-    return '<b class="cd-title">New chat: pick a folder</b>' +
-      '<p class="cd-sub">Coder will work in a folder on this computer.</p>' + list +
-      '<p class="cd-local-conn">' + (L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
-      (L.pick ? '<button type="button" class="cd-btn" id="cdLocalStart"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + (S.localStarting ? 'Starting…' : 'Start') + '</button>' : '') +
-      (L.error ? '<p class="cd-errline">' + esc(L.error) + '</p>' : '');
-  }
+
   // ── THE DESKTOP'S NEW CHAT (2026-12-03, the owner's approved mockups; the desktop docs' "Start a session"): the message box
   // first, then the row under it: the environment selector, the first control ("This computer"), the project folder control
   // next to it, then model, effort and mode on the right. Cloud chats are paused, so the Cloud entries and New environment are
@@ -8202,7 +8180,6 @@
   function nlEnvMenuHTML() {
     const q = String(S.nlEnvQ || '').trim().toLowerCase();
     const fit = (n) => !q || String(n).toLowerCase().includes(q);
-    const envs = (S.envInfo && Array.isArray(S.envInfo.environments) && S.envInfo.environments.length ? S.envInfo.environments : [{ name: 'Default' }]).filter((x) => fit(x.name));
     const mine = savedEnvs().filter((x) => fit(x.name)), cur = nlEnvNow() ? nlEnvNow().id : '';
     return '<div class="cd-nl-menu cd-nl-envmenu" id="cdNlEnvMenu" role="menu" aria-label="Environment">' +
       '<input type="search" class="cd-nl-search" id="cdNlEnvQ" placeholder="Search environments" aria-label="Search environments" autocomplete="off" value="' + esc(S.nlEnvQ || '') + '">' +
@@ -8210,7 +8187,6 @@
       (fit('This computer') ? '<button type="button" role="menuitemradio" aria-checked="' + !cur + '" class="cd-nl-item' + (cur ? '' : ' is-on') + '" id="cdNlLocal">' + MONITOR_IC + '<span>This computer</span>' + (cur ? '' : '<b class="cd-nl-ck" aria-hidden="true">✓</b>') + '</button>' : '') +
       // (Saved local environments, each with its gear: "hover over the entry and click the gear icon". 2026-12-02.)
       mine.map((x) => '<div class="cd-nl-envrow"><button type="button" role="menuitemradio" aria-checked="' + (cur === x.id) + '" class="cd-nl-item' + (cur === x.id ? ' is-on' : '') + '" data-nl-env="' + esc(x.id) + '" title="' + esc(x.folders.map((f) => f.label || f.path).join(', ')) + '">' + FOLDER_IC + '<span>' + esc(x.name) + '</span>' + (cur === x.id ? '<b class="cd-nl-ck" aria-hidden="true">✓</b>' : '') + '</button><button type="button" class="cd-nl-gear" data-nl-envgear="' + esc(x.id) + '" aria-label="Edit environment ' + esc(x.name) + '" title="Edit environment">' + GEAR_IC + '</button></div>').join('') +
-      (false && envs.length ? '<div class="cd-nl-group">Cloud<em class="cd-nl-paused">Paused</em></div>' + envs.map((x) => '<button type="button" role="menuitemradio" aria-checked="false" class="cd-nl-item" disabled aria-disabled="true" title="Cloud chats are paused" data-nl-cloud>' + ICON.cloud + '<span>' + esc(x.name) + '</span></button>').join('') : '') +
       '<div class="cd-nl-sep"></div><button type="button" class="cd-nl-item" title="A saved environment on this computer" id="cdNlNewEnv"><b aria-hidden="true">+</b><span>New environment</span></button>' +
     '</div>';
   }
@@ -9473,7 +9449,6 @@
   function pickHTML(mode) {
     // (THE DESKTOP: the new-chat screen above replaces the Cloud | Local switch and the folder list, 2026-12-03.)
     if (mode !== 'repos' && DESKTOP_LOCAL && !GLOOPY) { if (!S.local) setTimeout(loadLocal, 0); return newLocalHTML() + trustHTML(); }
-    if (mode !== 'repos' && whereNow() === 'local') return centerHTML(playFig() + localHTML()) + trustHTML();
     if (S.cloudPaused && mode !== 'repos') return centerHTML(playFig() + '<b class="cd-title">Open the desktop app to start a chat</b><p class="cd-sub" id="cdNeedDesktop">Coder works in a folder on your computer. Download the desktop app for Mac or Windows, then pick a folder.</p>');
     if (mode === 'repos' && S.reposConnect) return '<div class="cd-center cd-repos-connect" id="cdReposConnect"><b class="cd-title">Connect your GitHub</b><p class="cd-sub">Optional: connect GitHub to see your repositories here and open pull requests from your chats.</p><button type="button" class="cd-btn" id="cdConnect">' + ICON.gh + ' Connect GitHub</button></div>';
     {
@@ -9704,10 +9679,6 @@
     on('#cdReconnectGh', 'click', connect);
     on('#cdDisconnectGh', 'click', disconnectGithub);
     on('.cd-repo', 'click', (e) => addProject(e.currentTarget.dataset.repo));
-    // CLOUD | LOCAL on a new chat (2026-11-30): Local only in the desktop app.
-    on('[data-where]', 'click', (e) => { const w = e.currentTarget.dataset.where; if (w === 'local' && !DESKTOP_LOCAL) return; S.where = w; if (w === 'local' && !(S.local && S.local.folders)) loadLocal(); draw(); });
-    on('[data-folder]', 'click', (e) => pickFolder(((S.local && S.local.folders) || []).find((f) => f.path === e.currentTarget.dataset.folder)));
-    on('#cdChooseFolder', 'click', chooseFolder);
     // THE DESKTOP'S NEW CHAT (2026-12-03): its two menus, the folder card, the plan switch and the first message.
     on('#cdNlEnv', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'env' ? '' : 'env'; S.nlEnvQ = ''; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) q.focus(); });
     on('#cdNlFolder', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'folder' ? '' : 'folder'; draw(); });
@@ -9737,7 +9708,6 @@
     on('#cdNlIn', 'keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); nlSend(); } });
     on('#cdNlForm', 'submit', (e) => { e.preventDefault(); nlSend(); });
     on('#cdTrustYes', 'click', () => trustFolder(true));
-    on('#cdLocalStart', 'click', () => startLocalChat());
     on('#cdTrustNo', 'click', () => trustFolder(false));
     on('#cdOpenForm', 'submit', (e) => {
       e.preventDefault();
