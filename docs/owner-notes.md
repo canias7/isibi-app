@@ -42,6 +42,25 @@ log (81,000 lines) is in git history.
 - **Rewind, like the reference app's checkpoints.** Every message you send makes a checkpoint, kept on your computer in `~/.coder/projects/<folder>/checkpoints/`. Only files Coder's write and edit tools changed are kept (a later command's change to such a file is undone too; files only commands touched stay as they are). Links and hard-linked files are skipped and said. Nothing is committed in your git. The menu: Restore code and conversation, Restore conversation, Restore code (only when there is code to put back), Summarize from here, Summarize up to here, Never mind. Restoring the conversation puts your message back in the box.
 - **Still not in local chats**, and why: /btw, /memory, /goal, /add-dir and /autocompact use Coder's server side that a local chat doesn't have yet; /autofix-pr, /loop, /scheduled and /effort ultracode need a Coder cloud machine (the reference app's /autofix-pr is a cloud session too). The rest of the reference app's list (login, theme, terminal setup, IDE, plugins and so on) is for its terminal program and has no place in the desktop app.
 - Tests: `coder/test/local-cmds-1202.test.mjs`. Tried in a browser with the desktop bridge stubbed; still needs a try in the real desktop app (needs a new desktop build).
+## 2026-12-03: Local chats, more of the reference app's MCP behavior
+
+- WebSocket MCP servers (type "ws") now start in local chats.
+- A remote server that fails to start for a passing reason is tried up to three times; one lost mid-chat is reconnected up to five times (1, 2, 4, 8, 16 seconds), as the reference app does. /mcp shows "pending" while it retries and "needs authentication" for a 401 or 403.
+- A tool call with no answer for 5 minutes (30 for a server started on the computer) is ended; the server's own timeout or CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT changes that.
+- mcp_tool hooks in local chats now reach the computer's own servers, then the account's connectors.
+- Allow and deny rules for MCP tools match without regard to capitals.
+- A plugin's plugin.json can point at its own extra folders for commands, skills, agents, hooks and MCP servers.
+- Not done yet: signing in to a server with OAuth from /mcp, plugin options (user_config), and the discovery cache (off by default in the reference app).
+- Tests: `coder/test/local-mcp-1203.test.mjs`.
+
+## 2026-12-02: Local chats use your own MCP servers, plugins and connectors
+
+- **Your MCP servers on your computer.** A local chat reads your MCP settings (user and project-private servers in `~/.claude.json`, and the folder's `.mcp.json`), starts them on your computer (command servers from the folder, web servers too) and offers their tools to Coder. Same rules as the reference app: local beats project beats user, `${VAR}` values are filled in, and a server in `.mcp.json` waits for your approval.
+- **Each tool asks first**, like Coder's other tools, unless you allow it (for example the rule `mcp__myserver__*`) or the chat is in Bypass permissions.
+- **/mcp** opens a list of the chat's servers with their status (Connected, Failed, Pending approval, Disabled…), and buttons to Approve, Reject, Enable, Disable and Reconnect. `/mcp reconnect all` (or enable / disable a name) works too. Your choices are kept in Coder's own folder, not in your settings files.
+- **Your installed plugins load too**: their skills and commands (as `plugin:name`), helpers, hooks, MCP servers and `bin/` tools, for the plugins switched on in your settings.
+- **Your connectors from Coder's Settings work in local chats** (Linear, Notion…): the calls go through Coder's server with the desktop app's sign-in, so your connector logins stay there. This needs a deploy of the Worker to work live.
+- Not done yet: WebSocket servers, signing in to a server from /mcp, and plugins installed through Coder's Settings (only the ones on your computer load). Screenshots of /mcp were sent in the chat.
 
 ## 2026-12-02: Local chats get the Changes card, line comments and Create PR (your mockups)
 

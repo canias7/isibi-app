@@ -6,7 +6,9 @@
 //   2. ITS AI CALLS GO TO CODER'S WORKER (/api/coder/model) with the signed-in person's token, the Worker's proof and the
 //      desktop app's own credential, all held in memory only. The Grok key never comes here.
 //   3. CLOUD-ONLY FEATURES ARE OFF (LOCAL_OFF): the sealed network room, the admin sandbox, saved copies of the disk,
-//      Coder's own git (clone, commit, push with Coder's GitHub App), connectors, and Gloopy.
+//      Coder's own git (clone, commit, push with Coder's GitHub App), and Gloopy.
+// Since 2026-12-02 it starts the person's own MCP servers on their computer and loads their installed plugins, as Claude
+// Code's local sessions do (local-mcp.mjs, local-plugins.mjs), with the account's connectors from Coder's Settings too.
 // And, since 2026-12-03, it works the way Claude Code's local sessions do, not like the cloud: its commands start from the
 // person's own environment (localUserEnv), there is no network gate (a local session has no network limit unless its sandbox
 // is on), the person's user-level files are read from their real home (~/.claude/settings.json, CLAUDE.md, rules, skills,
@@ -22,6 +24,9 @@ import { EventEmitter } from "node:events";
 import { coderSend } from "./coder-model.mjs";
 import { GIT_PATHS, localGit } from "./local-git.mjs";
 import { makeCheckpoints } from "./local-checkpoints.mjs";
+import { makeLocalMcp, accountConnectors } from "./local-mcp.mjs";
+import { localPlugins } from "./local-plugins.mjs";
+import { setLocalPluginHomes } from "./coder-pluginpath.mjs";
 
 /** What a local chat does not have, said once and checked by the tests. */
 export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null, gitVia: false, modelVia: false, checker: false, liveFetch: null });
@@ -29,7 +34,8 @@ export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null
 // (And the chat's background list, a helper's or command's output, Stop on one and a workflow's controls: live test,
 // 2026-12-03, where a workflow's step waited on a card after the turn ended and the page, which could not read the list, said
 // "No background tasks".)
-export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/checkpoints", "/rewind", "/memory", ...GIT_PATHS]);
+// (And /mcp: the chat's MCP servers and connectors, and /mcp's Approve, Reject, Enable, Disable and Reconnect. 2026-12-02.)
+export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/checkpoints", "/rewind", "/memory", "/mcp", ...GIT_PATHS]);
 /** A local chat's own checkpoint paths (/rewind, 2026-12-02): answered by the runner itself, local-checkpoints.mjs. */
 export const CHECKPOINT_PATHS = Object.freeze(["/checkpoints", "/rewind"]);
 /** How often the runner looks for news of an idle chat (a background command or helper that ended): the cloud's own look. */
@@ -252,7 +258,7 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
 }
 
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
-export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS } = {}) {
+export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
   const main = realpathSync(folder);
   if (!statSync(main).isDirectory()) throw new Error("not a folder");
@@ -277,6 +283,13 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const info = { ...computerInfo(platform, cmdEnv.SHELL || ""), bypass: false };
   const S = await import("./server.mjs");
   const { createApp } = S;
+  // THE PERSON'S PLUGINS AND MCP SERVERS (2026-12-02): read before each message (plugins), and the servers kept running for
+  // the runner's life, started again when their configuration changes (local-mcp.mjs). The account's connectors from Coder's
+  // Settings come through Coder's Worker with the same sign-in as the AI calls (accountConnectors).
+  let plugins = { plugins: [], ownerSkills: [], pluginHooks: [], pluginAgents: [], pluginFiles: [], roots: [] };
+  const readPlugins = () => { try { plugins = localPlugins(realHome, real); } catch { /* as before */ } setLocalPluginHomes(plugins.roots); return plugins; };
+  const { connectorCaller, connectorHookCaller } = await import("./coder-agent.mjs");
+  const mcp = makeLocalMcp({ home: realHome, folder: real, env: cmdEnv, choicesFile: join(roots.memRoot, "mcp-choices.json"), plugins: () => plugins.plugins, platform, fetchFn, ...(spawn ? { spawn } : {}), account: via ? accountConnectors(via, fetchFn, { caller: connectorCaller(via, fetchFn, { roots: [real] }) }) : null, accountHook: via ? connectorHookCaller(via, fetchFn) : null });
   // (The wake's look, every wakeMs, for the chats this runner started a turn for: noteWake below.)
   let wakeTimer = null;
   if (typeof wake === "function") {
@@ -291,10 +304,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: roots.memRoot, folder: real, chat })); } catch { return null; } }
     return cps.get(chat);
   };
-  const app = createApp({ ...LOCAL_OFF, root: dirname(real), localDir: real, localCheckpoints: cpOf, home: realHome, env: runEnv, localEnv: cmdEnv, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }) });
+  const app = createApp({ ...LOCAL_OFF, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }) });
   return {
-    folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, env: cmdEnv,
-    close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; },
+    folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, env: cmdEnv, mcp,
+    close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; return mcp.close(); },
     // A fresh sign-in token from the page (they last an hour): the same address, new headers, in memory.
     renew(m) { const v = localVia(m); if (!v || !via || v.url !== via.url) return false; Object.assign(via.headers, v.headers); return true; },
     async call(method, path, body) {
@@ -305,14 +318,24 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       // (REWIND'S CHECKPOINTS, 2026-12-02: the list, and Restore code; the conversation itself is the page's.)
       if (CHECKPOINT_PATHS.includes(p)) return checkpointCall(cpOf, p, method, path, body);
       if (p === "/memory") return memoryCall({ home: realHome, folder: real, memRoot: roots.memRoot }, method, body);
+      // (/mcp: GET the servers' status, read again first; POST { action, server } one of /mcp's choices. 2026-12-02.)
+      if (p === "/mcp") {
+        readPlugins();
+        if (method === "POST") { const r = await mcp.act(body || {}); return { status: r.ok ? 200 : 400, body: { ...r, servers: mcp.status() } }; }
+        return { status: 200, body: { servers: await mcp.sync() } };
+      }
       // (Every turn: no repository and no Coder git, but not "no repository" either: `local` turns off only the cloud-only
       // GitHub tools, so worktrees work in the person's own git folder; the chat's own mode; the person's ~/.claude settings,
       // instructions and rules read again, as Claude Code re-reads changed settings; PowerShell when there is no bash.)
       let b = body;
       if (p === "/turn" && body && typeof body === "object") {
         const now = userSettings(realHome), mine = userInstructions(realHome);
+        // (The person's plugins and MCP servers, as they are now: their tools, notes and failures go with the turn.)
+        readPlugins();
+        await mcp.sync().catch(() => null);
+        const acct = mcp.account() || {};
         info.bypass = bypassAllowed(body.allowBypass, now);
-        b = { ...body, repo: "", extra: [], noRepo: false, github: false, connectors: [], secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: { ...(now.hooks && typeof now.hooks === "object" ? { hooks: now.hooks } : {}), ...(typeof now.disableAllHooks === "boolean" ? { disableAllHooks: now.disableAllHooks } : {}) }, personal: mine.personal, personalRules: mine.rules, ...(sh.shell === "powershell" ? { setup: { script: "", vars: { CODER_USE_POWERSHELL_TOOL: "1", CODER_DEFAULT_SHELL: "powershell" } } } : { setup: { script: "", vars: {} } }) };
+        b = { ...body, repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), ownerSkills: plugins.ownerSkills, pluginHooks: plugins.pluginHooks, pluginAgents: plugins.pluginAgents, pluginFiles: plugins.pluginFiles, secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: { ...(now.hooks && typeof now.hooks === "object" ? { hooks: now.hooks } : {}), ...(typeof now.disableAllHooks === "boolean" ? { disableAllHooks: now.disableAllHooks } : {}) }, personal: mine.personal, personalRules: mine.rules, ...(sh.shell === "powershell" ? { setup: { script: "", vars: { CODER_USE_POWERSHELL_TOOL: "1", CODER_DEFAULT_SHELL: "powershell" } } } : { setup: { script: "", vars: {} } }) };
         delete b.allowBypass;
         // (The chat's wake from now on: its news is handed to the page through the desktop app, localWakeFetch.)
         // (A PROMPT THAT STARTS A TURN MAKES A CHECKPOINT, the reference app's "Every prompt you send that starts a turn creates
@@ -412,5 +435,6 @@ if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_R
       process.send({ type: "reply", id: m.id, ...r });
     }
   });
-  process.on("disconnect", () => process.exit(0));
+  // (Its MCP servers are ended first, as Claude Code stops them when a session ends.)
+  process.on("disconnect", () => { Promise.resolve(runner && runner.close()).catch(() => {}).finally(() => process.exit(0)); setTimeout(() => process.exit(0), 1500).unref(); });
 }

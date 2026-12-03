@@ -2975,6 +2975,10 @@
     // the background tasks' panel. No AI call.
     if (!GLOOPY && /^\/(tasks|bashes)$/i.test(text)) { boxEmpty(); openBgPanel(); return; }
     if (!GLOOPY && /^\/status$/i.test(text)) { boxEmpty(); statusCmd(); return; }
+    // /mcp [(reconnect|enable|disable) (<server>|all)] (2026-12-02; the commands docs: "Manage MCP server connections … Run
+    // with no argument to open the interactive list, or pass reconnect, enable, or disable with a server name or all"): a
+    // local chat's MCP servers, from its runner on the person's computer. No AI call.
+    if (!GLOOPY && /^\/mcp(?:\s|$)/i.test(text)) { boxEmpty(); mcpCmd(text.replace(/^\/mcp\s*/i, '')); return; }
     // /scheduled (2026-11-23): this chat's scheduled prompts (cron_create, schedule_wakeup) and the owner's cloud scheduled
     // tasks (remote_trigger), to see and cancel; a task's web address token is made here. No AI call.
     if (!GLOOPY && /^\/scheduled$/i.test(text)) { boxEmpty(); scheduledCmd(); return; }
@@ -5899,7 +5903,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
   // (THE BUILT-IN SKILLS BEFORE THE MACHINE HAS NAMED ANY (live test 2026-12-02: in a brand-new chat "/ba" said "No commands
@@ -6208,6 +6212,62 @@
     return lines.join('\n');
   }
   function statusCmd() { note(statusText()); }
+  // /mcp IN A LOCAL CHAT (2026-12-02): the chat's MCP servers (its user, project and local ones, its plugins' and the account's
+  // connectors), each with its status, as the reference app's /mcp list; a project server waiting for approval has Approve and
+  // Reject, the others Disable or Enable and Reconnect. container/local-mcp.mjs.
+  const MCP_STATUS = { connected: ['✔', 'Connected'], connecting: ['…', 'Connecting'], failed: ['✘', 'Failed to connect'], pending: ['⏸', 'Pending approval'], rejected: ['✘', 'Rejected'], disabled: ['⊘', 'Disabled'], 'not configured': ['○', 'Not configured'], skipped: ['⊘', 'Skipped'], 'needs sign-in': ['!', 'Needs authentication'] };
+  const MCP_SCOPE = { local: 'Local', project: 'Project', user: 'User', plugin: 'Plugin', account: 'Connector' };
+  async function mcpCmd(arg) {
+    if (!isLocalChat()) return note('/mcp lists the MCP servers of a chat on your computer. Your connectors are on the Connectors page.');
+    if (!localHere(S.project)) return note(livesOnText(S.project));
+    const m = /^(reconnect|enable|disable)\s+(.+)$/i.exec(arg.trim());
+    if (arg.trim() && !m) return note('Use /mcp, or /mcp reconnect, enable or disable with a server name or all.');
+    if (m) {
+      const r = await localCall('POST', '/mcp', { action: m[1].toLowerCase(), server: m[2].trim() }).catch(() => null);
+      if (!r || r.status !== 200) return note((r && r.body && r.body.why) || 'The desktop app did not answer.');
+      const done = { reconnect: 'Reconnected', enable: 'Enabled', disable: 'Disabled' }[m[1].toLowerCase()];
+      return note(done + ' ' + (m[2].trim() === 'all' ? 'all MCP servers' : m[2].trim()) + '.');
+    }
+    const r = await localCall('GET', '/mcp').catch(() => null);
+    if (!r || r.status !== 200 || !r.body) return note((r && r.body && r.body.error) || 'The desktop app did not answer.');
+    showMcp(Array.isArray(r.body.servers) ? r.body.servers : []);
+  }
+  function showMcp(list) {
+    const old = document.querySelector('.cd-mcp-wrap'); if (old) old.remove();
+    const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap';
+    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+    const key = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', key);
+    const rowHtml = (x, i) => {
+      const st = MCP_STATUS[x.status] || ['·', x.status];
+      const local = x.scope !== 'account';
+      const btn = (a, t) => '<button type="button" class="cd-mcp-btn" data-mcpa="' + a + '" data-mcpi="' + i + '">' + t + '</button>';
+      const acts = !local ? '' : x.status === 'pending' ? btn('approve', 'Approve') + btn('reject', 'Reject') : x.status === 'rejected' ? btn('approve', 'Approve') : x.status === 'disabled' ? btn('enable', 'Enable') : ['connected', 'failed', 'connecting'].includes(x.status) ? btn('reconnect', 'Reconnect') + (x.scope === 'project' || x.scope === 'user' || x.scope === 'local' || x.scope === 'plugin' ? btn('disable', 'Disable') : '') : '';
+      return '<li class="cd-mcp-row"><div class="cd-mcp-top"><b>' + esc(x.name) + '</b><i>' + esc(MCP_SCOPE[x.scope] || x.scope) + '</i><span class="cd-mcp-st cd-mcp-' + esc(String(x.status).replace(/\W+/g, '-')) + '">' + st[0] + ' ' + esc(st[1]) + (x.status === 'connected' ? ' · ' + (Number(x.tools) || 0) + ' tool' + (Number(x.tools) === 1 ? '' : 's') : '') + '</span></div>'
+        + (x.shown ? '<code class="cd-mcp-cmd">' + esc(x.shown) + '</code>' : '')
+        + (x.why && x.status !== 'connected' ? '<div class="cd-mcp-why">' + esc(x.why) + '</div>' : '')
+        + (Array.isArray(x.warnings) ? x.warnings.map((w) => '<div class="cd-mcp-warn">⚠ ' + esc(w) + '</div>').join('') : '')
+        + (acts ? '<div class="cd-mcp-acts">' + acts + '</div>' : '') + '</li>';
+    };
+    const paint = () => {
+      wrap.innerHTML = '<div class="cd-mcp" role="dialog" aria-modal="true" aria-label="MCP servers"><div class="cd-mcp-head"><h2>MCP servers</h2><button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>'
+        + '<p class="cd-mcp-sub">From your MCP settings, this folder\'s .mcp.json, your plugins and your connectors. They run on ' + esc((S.project && S.project.computer) || 'this computer') + '.</p>'
+        + (list.length ? '<ul class="cd-mcp-list">' + list.map(rowHtml).join('') + '</ul>' : '<p class="cd-mcp-none">No MCP servers are configured for this folder. Add one to your MCP settings, or to a .mcp.json at the folder\'s root.</p>') + '</div>';
+    };
+    paint();
+    wrap.addEventListener('click', async (e) => {
+      if (e.target === wrap || e.target.closest('.cd-mcp-x')) return close();
+      const b = e.target.closest('[data-mcpa]');
+      if (!b) return;
+      const x = list[Number(b.dataset.mcpi)];
+      if (!x) return;
+      b.disabled = true;
+      const r = await localCall('POST', '/mcp', { action: b.dataset.mcpa, server: x.name }).catch(() => null);
+      if (r && r.body && Array.isArray(r.body.servers)) list = r.body.servers;
+      paint();
+    });
+    (document.getElementById('gfApp') || document.body).append(wrap);
+  }
   // /goal: the condition is at most 4,000 characters, as the reference app's.
   const GOAL_MAX = 4000, GOAL_CLEAR = ['clear', 'stop', 'off', 'reset', 'none', 'cancel'];
   const goalAge = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm'; };

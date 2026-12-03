@@ -14,6 +14,7 @@
 import { CODER_ENDPOINT, CODER_MODELS, coderModel } from "../container/coder-model.mjs";
 import { cacheKeyFor, MODEL_BODY_MAX } from "./coder-model-gate.mjs";
 import { goalAfter } from "../container/coder-goal.mjs";
+import { jobConnectors, mcpCallFor } from "./coder-mcp.mjs";
 
 const enc = new TextEncoder();
 const b64url = (buf) => { const b = new Uint8Array(buf); let s = ""; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
@@ -122,6 +123,33 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
   const pass = {};
   for (const k of ["retry-after", "x-should-retry"]) { const v = r.headers.get(k); if (v) pass[k] = v; }
   return new Response(r.body, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json", "cache-control": "no-store", ...pass } });
+}
+
+/**
+ * A LOCAL CHAT'S CONNECTORS (2026-12-02; Claude Code's desktop docs: "In local and SSH sessions, the desktop app delivers each
+ * user's connected claude.ai connectors to Claude Code directly"): the account's connectors from Coder's Settings, for the
+ * runner on the person's computer, which sends the desktop app's credential as for its AI calls (/api/coder/mcp with
+ * X-Coder-Desktop). `{ list: true }`: the chat's connector tools (jobConnectors, kept under the local turn "local"); anything
+ * else is one call, an answer to a connector's question or an mcp_tool hook's call (mcpCallFor). The sign-ins stay here.
+ */
+export const LOCAL_MCP_TURN = "local";
+export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now = Date.now() } = {}) {
+  if (request.method !== "POST") return err("method", 405);
+  const bucket = env && env.CODER_BUCKET;
+  if (!bucket) return err("storage is not available", 503);
+  if (request.headers.get("origin") !== null) return err("local chats run only in the desktop app", 403);
+  const who = await signedIn(request, env, deps);
+  if (who.res) return who.res;
+  const uid = who.user.id;
+  if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return err("local chats run only in the desktop app", 403);
+  const chat = String(request.headers.get("x-coder-local-chat") || "");
+  if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(chat)) return err("not a local chat", 403);
+  const meta = await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null);
+  if (!meta || meta.where !== "local") return err("not a local chat", 403);
+  let body = null;
+  try { body = JSON.parse((await request.text()).slice(0, 2_000_000)); } catch { body = null; }
+  if (body && body.list === true) return json(await jobConnectors(bucket, uid, chat, LOCAL_MCP_TURN, meta, false));
+  return mcpCallFor(env, bucket, uid, chat, LOCAL_MCP_TURN, meta, body, { fetchFn, now });
 }
 
 /** A new local chat's record, from the page's `{ computer, computerId, folder }`; null when they are not usable. */

@@ -1329,6 +1329,23 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-envdlg-note { color: #aba69f }
 #gfApp .cd-envdlg-del { color: #d96e68 }
 #gfApp .cd-set-in, .cd-set-in { border: 1px solid #53514c; color: #ebedef; background: #252525 }
+#gfApp .cd-mcp-wrap { background: rgba(229, 229, 228, 0.32) }
+#gfApp .cd-mcp { background: #252525; color: #ecebeb }
+#gfApp .cd-mcp-x { color: #a1a09e }
+#gfApp .cd-mcp-x:hover { background: #33322f }
+#gfApp .cd-mcp-sub { color: #a1a09e }
+#gfApp .cd-mcp-row { border: 1px solid #484641; background: #2b2a27 }
+#gfApp .cd-mcp-top i { color: #a1a09e; background: #33322f }
+#gfApp .cd-mcp-st { color: #a1a09e }
+#gfApp .cd-mcp-connected { color: #91d6ad }
+#gfApp .cd-mcp-failed, #gfApp .cd-mcp-rejected { color: #d96e68 }
+#gfApp .cd-mcp-pending, #gfApp .cd-mcp-needs-sign-in { color: #e4ca94 }
+#gfApp .cd-mcp-cmd { color: #c3c2bf; background: #33322f }
+#gfApp .cd-mcp-why { color: #c3c2bf }
+#gfApp .cd-mcp-warn { color: #e4ca94 }
+#gfApp .cd-mcp-btn { border: 1px solid #56534e; background: #252525; color: #ecebeb }
+#gfApp .cd-mcp-btn:hover { background: #33322f }
+#gfApp .cd-mcp-none { color: #c3c2bf }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

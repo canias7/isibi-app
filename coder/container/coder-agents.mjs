@@ -29,6 +29,7 @@ import { CODER_MODELS, streamIdleMsOf } from "./coder-model.mjs";
 import { enterNewScript, shq, MARK, freshBase, dropLinked } from "./coder-worktree.mjs";
 import { frontmatterHooks, frontmatterOf } from "./coder-yaml.mjs";
 import { agentRuleDenied } from "./coder-perms.mjs";
+import { pluginPathOk } from "./coder-pluginpath.mjs";
 
 /** The caps' defaults, and the environment variables that change them. */
 export const SUBAGENTS_AT_ONCE = 20, SUBAGENTS_TOTAL = 10;
@@ -234,7 +235,7 @@ export function pluginWorkflow(roots, ref, { read, list } = {}) {
   const m = /^([a-z0-9][\w.-]{0,63}):([\w-]{1,80})$/i.exec(String(ref || "").trim().replace(/^\//, "").replace(/\.js$/, ""));
   if (!m) return null;
   const want = m[1].toLowerCase(), nm = m[2];
-  const p = (Array.isArray(roots) ? roots : []).find((x) => x && typeof x.plugin === "string" && x.plugin.toLowerCase() === want && typeof x.root === "string" && x.root.startsWith("/opt/coder-plugins/") && !x.root.includes("/../"));
+  const p = (Array.isArray(roots) ? roots : []).find((x) => x && typeof x.plugin === "string" && x.plugin.toLowerCase() === want && pluginPathOk(x.root));
   if (!p) return { error: "no plugin " + m[1] + " is installed and on in this chat" };
   for (const full of pluginWorkflowFiles(p.root, { read, list })) {
     let text = ""; try { text = String(read(full) || ""); } catch { continue; }
@@ -2274,7 +2275,7 @@ export const workflowFilterPass = (f, status) => !f || f === "all" || (f === "fa
 export function pluginWorkflowNames(roots, { read, list } = {}) {
   const out = [];
   for (const p of Array.isArray(roots) ? roots : []) {
-    if (!p || typeof p.plugin !== "string" || typeof p.root !== "string" || !p.root.startsWith("/opt/coder-plugins/") || p.root.includes("/../")) continue;
+    if (!p || typeof p.plugin !== "string" || !pluginPathOk(p.root)) continue;
     for (const full of pluginWorkflowFiles(p.root, { read, list })) {
       let text = ""; try { text = String(read(full) || ""); } catch { continue; }
       const parts = splitScript(text);

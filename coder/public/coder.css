@@ -2417,3 +2417,29 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-envdlg-del { border: 0; background: none; color: #b3261e; cursor: pointer; font: 500 13.5px Inter, system-ui, sans-serif; padding: 6px 4px; }
 #gfApp .cd-envdlg-del:hover { text-decoration: underline; }
 #gfApp .cd-set-in, .cd-set-in { min-width: 180px; border: 1px solid #e0dbd2; border-radius: 8px; padding: 6px 9px; font: 13.5px Inter, system-ui, sans-serif; color: #0d1b2a; background: #fff; }
+
+/* /mcp in a local chat: the chat's MCP servers (2026-12-02). */
+#gfApp .cd-mcp-wrap { position: fixed; inset: 0; z-index: 60; background: rgba(20, 20, 19, 0.32); display: flex; align-items: flex-start; justify-content: center; padding: 64px 16px 16px; overflow: auto; }
+#gfApp .cd-mcp { width: min(640px, 100%); background: #fff; color: #1f1e1d; border-radius: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18); padding: 20px 20px 16px; }
+#gfApp .cd-mcp-head { display: flex; align-items: center; justify-content: space-between; }
+#gfApp .cd-mcp-head h2 { margin: 0; font-size: 18px; font-weight: 700; }
+#gfApp .cd-mcp-x { border: 0; background: none; font-size: 16px; color: #6b6a68; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+#gfApp .cd-mcp-x:hover { background: #f0ede7; }
+#gfApp .cd-mcp-sub { margin: 6px 0 14px; font-size: 13px; color: #6b6a68; }
+#gfApp .cd-mcp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+#gfApp .cd-mcp-row { border: 1px solid #ece9e3; border-radius: 10px; padding: 10px 12px; background: #faf9f7; }
+#gfApp .cd-mcp-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#gfApp .cd-mcp-top b { font-size: 14px; word-break: break-all; }
+#gfApp .cd-mcp-top i { font-style: normal; font-size: 11px; color: #6b6a68; background: #f0ede7; border-radius: 999px; padding: 1px 8px; }
+#gfApp .cd-mcp-st { margin-left: auto; font-size: 13px; color: #6b6a68; }
+#gfApp .cd-mcp-connected { color: #2f7d4f; }
+#gfApp .cd-mcp-failed, #gfApp .cd-mcp-rejected { color: #b3261e; }
+#gfApp .cd-mcp-pending, #gfApp .cd-mcp-needs-sign-in { color: #9a6700; }
+#gfApp .cd-mcp-cmd { display: block; margin-top: 6px; font-size: 12px; color: #4a4946; background: #f0ede7; border-radius: 6px; padding: 4px 8px; word-break: break-all; }
+#gfApp .cd-mcp-why { margin-top: 6px; font-size: 13px; color: #4a4946; }
+#gfApp .cd-mcp-warn { margin-top: 4px; font-size: 12px; color: #9a6700; }
+#gfApp .cd-mcp-acts { display: flex; gap: 6px; margin-top: 8px; }
+#gfApp .cd-mcp-btn { border: 1px solid #dcd8d0; background: #fff; border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; color: #1f1e1d; }
+#gfApp .cd-mcp-btn:hover { background: #f0ede7; }
+#gfApp .cd-mcp-btn:disabled { opacity: 0.5; cursor: default; }
+#gfApp .cd-mcp-none { font-size: 14px; color: #4a4946; }
