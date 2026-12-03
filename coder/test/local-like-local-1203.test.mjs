@@ -212,3 +212,16 @@ test("LL5 the runner no longer forces noRepo, and keeps its folders out of the t
   assert.match(SERVER, /worktree: LOCAL \? undefined : async \(a\) =>/, "worktrees by the person's own git");
   assert.match(SERVER, /\.\.\.\(body\.readOnly === true \|\| LOCAL \? \{\} : \{ pushNow:/, "no push by Coder");
 });
+
+test("LL7 GitHub as in Claude Code on the person's computer: gh pr create runs through bash (not refused), and Coder is told so", async () => {
+  const c = computer();
+  try {
+    const { r, sent } = await runner(c, [callTool("bash", { command: "echo ran-it; gh pr create --title T --body B 2>/dev/null; gh api -X POST repos/a/b/issues -f title=x 2>/dev/null; true" }), say("Done.")]);
+    const st = await turn(r, { text: "open a pr", mode: "auto" });
+    assert.ok(st.result, "the turn ended");
+    const out = st.events.filter((e) => e.type === "result").map((e) => String(e.output || "")).join("\n");
+    assert.match(out, /ran-it/, "the command ran: " + out.slice(0, 300));
+    assert.equal(/Use pull_request|is not run/.test(out), false, "no cloud refusal");
+    assert.match(sent[0], /GitHub work goes through the owner's own gh with bash, as in Claude Code/);
+  } finally { c.done(); }
+});

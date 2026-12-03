@@ -2026,7 +2026,7 @@ export function localSystem(system, local) {
   return s +
     "\n\nTHIS COMPUTER: this chat runs on the owner's own computer, not on a machine of Coder's. Your commands, file changes and git run there, as the owner, with their own tools, logins and settings; only your answers come from Coder's server. Nothing is copied, committed or saved anywhere for you." +
     "\n<env>\n" + env.join("\n") + "\n</env>" +
-    "\n\nGIT: the folder is the owner's own " + (l.git ? "git checkout" : "folder") + ", and git is theirs. Look with git status, git diff and git log as you need. Only create a commit when the owner asks you to; never push unless they ask; never change the git config, and never run destructive git commands (push --force, reset --hard, checkout ., clean -f, branch -D) unless they ask for exactly that. Nothing is committed or pushed for you when you finish. There are no pull request tools here: when the owner wants one, they can use their own git host's tools (gh, if they have it).";
+    "\n\nGIT: the folder is the owner's own " + (l.git ? "git checkout" : "folder") + ", and git is theirs. Look with git status, git diff and git log as you need. Only create a commit when the owner asks you to; never push unless they ask; never change the git config, and never run destructive git commands (push --force, reset --hard, checkout ., clean -f, branch -D) unless they ask for exactly that. Nothing is committed or pushed for you when you finish. There are no pull request tools here: GitHub work goes through the owner's own gh with bash, as in Claude Code (gh pr create, gh pr view, gh api), when they ask for it.";
 }
 /**
  * THIS CHAT'S TOOL LIST, bash as its environment sets it: with background commands off (CODER_DISABLE_BACKGROUND_TASKS,
@@ -6784,8 +6784,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const blocked = inBg ? "" : sleepBlockFor(command, !!c.ps, psSleep);
         if (blocked) { refuse(blocked); continue; }
         // A CHANGE TO GITHUB MADE WITH gh (2026-11-26, like Claude Code's cloud session: GitHub work goes through the GitHub
-        // tools): not run; the answer names Coder's GitHub tool for it.
-        const ghWrite = c.ps ? "" : ghWriteBlocked(command);
+        // tools): not run; the answer names Coder's GitHub tool for it. Not in a local chat (2026-12-03): there git and gh are the
+        // owner's own, as in Claude Code on their computer, and a local chat has no GitHub tools, so gh is how a PR is made.
+        const ghWrite = c.ps || isLocal ? "" : ghWriteBlocked(command);
         if (ghWrite) { refuse(ghWrite); continue; }
         const where0 = typeof deps.here === "function" ? String(deps.here() || "") : "";
         // THE SAME COMMAND, STILL RUNNING where its timeout moved it (Claude Code: "Not started: this same command, in this

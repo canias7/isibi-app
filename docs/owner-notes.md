@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: Local chats do GitHub like Claude Code: your own gh, through bash
+
+- On your computer, Coder now opens pull requests, comments and pushes with **your own `git` and `gh`** in bash, exactly
+  like Claude Code on your computer (`gh pr create`, `gh api -X POST …`). Before, bash refused those (a cloud leftover)
+  and local chats have no GitHub tools, so there was no way to make a PR from a local chat.
+- Cloud chats (paused) keep their GitHub tools, as before.
+- Test: LL7 in `coder/test/local-like-local-1203.test.mjs`.
+
 ## 2026-12-03: The desktop Terminal can move, and the side panel lists the panes
 
 - **Move it:** drag the Terminal by its tab or its top row and drop it on the left, the right or the bottom of the chat.
