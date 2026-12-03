@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: Desktop extras in (Open in, terminal, browser pane, notifications)
+
+In a chat that runs on your computer, the desktop app now has:
+- **Open in:** opens the chat's folder in Terminal, Finder or Explorer, VS Code, Cursor and other editors it finds.
+- **Terminal** (Ctrl+`): real terminals at the bottom, a tab each, and each can pop out into its own window.
+- **Browser** (Cmd/Ctrl+Shift+B): a pane beside the chat with back, forward, reload and an address bar. Its Dev servers menu starts and stops the servers listed in the project's `.claude/launch.json`, and a running server shows a card in the chat with an Open button. A web page, PDF or video Coder mentions opens in it, but only from inside the folder. Coder can use it to check its own work.
+- **Notifications:** one when a chat finishes while you're looking at another window.
+
+Neither pane ever covers the message box. The page's tests were updated to the new panes and pass. Not tried yet: the real terminal (node-pty) and starting real servers. Building node-pty is heavy and kept the work machine restarting, so those get tried in the real desktop app.
+
 ## 2026-12-02: Local chats get Open in, a Terminal, Preview and "finished" notifications (desktop app)
 
 - **Open in ▾** at the top of a local chat opens its folder in Terminal, in Finder (Explorer on Windows), or in an editor the app finds on your computer (VS Code, Cursor, Zed, Windsurf, Sublime Text). Only editors that are installed are listed.

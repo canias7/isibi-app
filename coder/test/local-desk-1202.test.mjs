@@ -17,7 +17,7 @@ test("LD1 the page: the bridge, the head's buttons only in a local chat on this 
   assert.match(ui, /const deskOk = \(p\) => !!\(DESKTOP_DESK && !GLOOPY && p && p\.where === 'local' && localHere\(p\) && p\.folder\);/);
   assert.match(ui, /localStorage\.getItem\('gf_local_notify'\) !== '0'/, "on unless turned off");
   assert.match(ui, /if \(justEnded && S\.project && S\.project\.where === 'local' && DESKTOP_APP && localNotifyOn\(\) && !\(document\.visibilityState === 'visible' && document\.hasFocus\(\)\)/);
-  for (const c of ["body:has(#gfApp) .cd-term {", "#gfApp .cd-desk-menu {", "#gfApp .cd-desk-srv {"]) assert.ok(css.includes(c), c);
+  for (const c of ["#gfApp.has-term {", "#gfApp.has-browser {", "#gfApp .cd-desk-menu {", "body:has(#gfApp) .cd-brw .cd-desk-srv {", "#gfApp .cd-desk-card {"]) assert.ok(css.includes(c), c);
   const words = (ui.match(/function deskHeadHTML[\s\S]*?\n  function lprWire/) || [""])[0];
   assert.ok(words.length > 1000);
   assert.doesNotMatch(words, /Claude|Anthropic/);
@@ -41,6 +41,9 @@ const BRIDGE = `(() => { const F = [];
       termStart: async (o) => { window.__calls.push(['termStart', o]); window.__term = o.id; return { ok: true }; },
       termInput: async (o) => { window.__calls.push(['termInput', o]); setTimeout(() => window.__termFn && window.__termFn({ id: o.id, data: o.data.trim() === 'git status' ? 'On branch main\\nnothing to commit, working tree clean\\n' : '', exit: null }), 20); return { ok: true }; },
       termStop: async () => ({ ok: true }), onTerm: (fn) => { window.__termFn = fn; return () => {}; },
+      termResize: async () => ({ ok: true }), termBuffer: async () => ({ ok: true, data: '' }), termPop: async () => ({ ok: true }), termDock: async () => ({ ok: true }), onTermDock: () => () => {},
+      paneBounds: async (o) => { window.__calls.push(['paneBounds', o]); return { ok: true }; }, paneNav: async (o) => { window.__calls.push(['paneNav', o]); return { ok: true }; },
+      paneClear: async () => ({ ok: true }), paneFile: async (o) => { window.__calls.push(['paneFile', o]); return { ok: true }; }, onBrowser: () => () => {},
       previewList: async () => ({ found: true, autoVerify: true, errors: [], configurations: [{ name: 'web', port: 3000, url: 'http://localhost:' + (window.__pv ? 3001 : 3000), running: !!window.__pv, attach: false }, { name: 'api', port: 8080, url: 'http://localhost:8080', running: false, attach: false }] }),
       previewStart: async (o) => { window.__calls.push(['previewStart', o]); window.__pv = true; return { ok: true, url: 'http://localhost:3001/', port: 3001 }; },
       previewStop: async (o) => { window.__calls.push(['previewStop', o]); window.__pv = false; return { ok: true, stopped: 1 }; },
@@ -105,7 +108,7 @@ async function site(browser) {
 const SHOTS = process.env.DESK_SHOTS || "";
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, name) }); };
 
-test("LD2 in the browser: Open in lists the apps and opens the folder; the terminal pane runs a command; Preview starts and stops a dev server", skip, async () => {
+test("LD2 in the browser: Open in lists the apps and opens the folder; the terminal pane (tabs) shows its output; the Browser pane starts and stops a dev server", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -119,28 +122,36 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     await p.waitForFunction(() => window.__calls.some((c) => c[0] === "open"));
     assert.deepEqual(await p.evaluate(() => window.__calls.find((c) => c[0] === "open")[1]), { folder: "/Users/ana/code/my-app", app: "vscode" });
     assert.equal(await p.$(".cd-desk-menu"), null, "the menu closed");
-    // The terminal pane: Ctrl+` opens it in the chat's folder.
+    // The terminal pane: Ctrl+` opens a real terminal (a tab) in the chat's folder, beside the chat, never over the message box.
     await p.click("body");
     await p.keyboard.press("Control+Backquote");
-    await p.waitForSelector("#cdTerm:not([hidden])");
-    await p.fill("#cdTermIn", "git status");
-    await p.press("#cdTermIn", "Enter");
-    await p.waitForFunction(() => /working tree clean/.test(document.querySelector("#cdTermOut").textContent));
-    assert.deepEqual(await p.evaluate(() => window.__calls.find((c) => c[0] === "termStart")[1].folder), "/Users/ana/code/my-app");
+    await p.waitForSelector("#cdTerm:not([hidden]) .cd-tp-tab", { timeout: 15000 });
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "termStart"));
+    assert.equal(await p.evaluate(() => window.__calls.find((c) => c[0] === "termStart")[1].folder), "/Users/ana/code/my-app");
     assert.equal(await p.getAttribute("#cdTermBtn", "aria-pressed"), "true");
+    await p.evaluate(() => window.__termFn({ id: window.__term, data: "On branch main\r\nnothing to commit, working tree clean\r\n" }));
+    await p.waitForFunction(() => /working tree clean/.test(document.querySelector("#cdTermBody").textContent));
+    assert.ok(await p.evaluate(() => document.getElementById("gfApp").classList.contains("has-term")), "the chat gives the pane its room");
+    await p.click("#cdTermAdd");
+    await p.waitForFunction(() => document.querySelectorAll(".cd-tp-tab").length === 2);
     await shot(p, "2-terminal-pane.png");
     await p.keyboard.press("Control+Backquote");
     assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), true);
-    // Preview: the dev servers of launch.json, Start, then Open and Stop.
-    await p.click("#cdPreviewBtn");
+    // The Browser pane: its Dev servers menu (launch.json), Start, the server's card in the chat, then Stop.
+    await p.click("#cdBrowserBtn");
+    await p.waitForSelector("#cdBrowser:not([hidden])");
+    await p.click("#cdBrwServers");
     await p.waitForSelector("[data-desk=pv-start][data-desk-name=web]");
-    await shot(p, "3-preview-menu.png");
+    await shot(p, "3-browser-servers.png");
     await p.click("[data-desk=pv-start][data-desk-name=web]");
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "previewStart"));
+    await p.click("#cdBrwServers");
     await p.waitForSelector("[data-desk=pv-stop][data-desk-name=web]");
-    assert.match(await p.textContent(".cd-desk-prev"), /web · localhost:3001/);
-    await shot(p, "4-preview-running.png");
-    await p.click("[data-desk=pv-stop][data-desk-name=web]");
-    await p.waitForSelector("[data-desk=pv-start][data-desk-name=web]");
+    assert.match(await p.textContent("#cdBrwMenu"), /web · localhost:3001/);
+    await p.waitForSelector(".cd-desk-card");
+    await shot(p, "4-browser-running.png");
+    await p.click("#cdBrwMenu [data-desk=pv-stop][data-desk-name=web]");
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "previewStop"));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
