@@ -150,7 +150,8 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     if (!TERM_ID.test(id)) throw new Error("bad terminal");
     if (terms.has(id)) return { ok: true, again: true, buffer: terms.get(id).buf };
     const win = platform === "win32";
-    const sh = win ? (env.ComSpec || "powershell.exe") : env.SHELL || "/bin/bash";
+    // (Windows: PowerShell 7 when installed, else Windows PowerShell; as VS Code and Windows Terminal start.)
+    const sh = win ? (onPath("pwsh.exe") || onPath("pwsh") ? "pwsh.exe" : "powershell.exe") : env.SHELL || "/bin/bash";
     const c = Math.max(20, Math.min(500, Number(cols) || 80)), r = Math.max(5, Math.min(200, Number(rows) || 24));
     const p = pty().spawn(sh, win ? [] : ["-l"], { name: "xterm-256color", cols: c, rows: r, cwd: folder, env: { ...env, TERM: "xterm-256color", COLORTERM: "truecolor" } });
     const t = { p, folder, buf: "" };

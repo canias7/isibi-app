@@ -66,7 +66,7 @@ const BRIDGE = `(() => { const F = [];
 const LOCAL = { id: "local-new1", name: "my-app", repo: "", title: "", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: NEW, mode: "default", turn: 0, at: Date.now(), status: "idle" };
 
 async function site(browser) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, serviceWorkers: "block", permissions: ["clipboard-read", "clipboard-write"] });
   await ctx.addInitScript(BRIDGE);
   const errors = [];
   const st = { made: false, title: "Fix login redirect", turn: 0, events: [] };
@@ -132,6 +132,45 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     await p.evaluate(() => window.__termFn({ id: window.__term, data: "On branch main\r\nnothing to commit, working tree clean\r\n" }));
     await p.waitForFunction(() => /working tree clean/.test(document.querySelector("#cdTermBody").textContent));
     assert.ok(await p.evaluate(() => document.getElementById("gfApp").classList.contains("has-term")), "the chat gives the pane its room");
+    // FULL TERMINAL (owner, 2026-12-03: beyond the docs): find, the right-click menu, copy, paste, clear, links.
+    await p.evaluate(() => window.__termFn({ id: window.__term, data: "docs at https://example.com/guide\r\nfoo bar foo\r\n", exit: null }));
+    await p.waitForFunction(() => /foo bar foo/.test(document.querySelector("#cdTermBody").textContent));
+    await p.click("#cdTermBody .xterm-screen");
+    await p.keyboard.press("Control+Shift+F");
+    await p.waitForSelector(".cd-tp-find input:focus");
+    await p.keyboard.type("foo");
+    await p.waitForFunction(() => /1 of 2|2 of 2/.test(document.getElementById("cdTermFindN").textContent));
+    await shot(p, "2d-terminal-find.png");
+    await p.keyboard.press("Escape");
+    assert.equal(await p.$(".cd-tp-find"), null, "Esc closes find");
+    await p.click("#cdTermBody .xterm-screen");
+    await p.click("#cdTermBody .xterm-screen", { button: "right" });
+    await p.waitForSelector(".cd-tp-ctx");
+    assert.deepEqual(await p.$$eval(".cd-tp-ctx [data-tact] span", (b) => b.map((x) => x.textContent)), ["Copy", "Paste", "Select all", "Find", "Clear"]);
+    assert.equal(await p.$eval(".cd-tp-ctx [data-tact=copy]", (b) => b.disabled), true, "nothing selected: Copy is off");
+    await p.click(".cd-tp-ctx [data-tact=all]");
+    await p.click("#cdTermBody .xterm-screen", { button: "right" });
+    assert.equal(await p.$eval(".cd-tp-ctx [data-tact=copy]", (b) => b.disabled), false);
+    await shot(p, "2e-terminal-menu.png");
+    await p.click(".cd-tp-ctx [data-tact=copy]");
+    await p.waitForFunction(async () => /foo bar foo/.test(await navigator.clipboard.readText()));
+    await p.evaluate(() => navigator.clipboard.writeText("echo pasted"));
+    {
+      const before = await p.evaluate(() => window.__calls.filter((c) => c[0] === "termInput").length);
+      await p.keyboard.press("Control+Shift+V");
+      await p.waitForFunction((n) => window.__calls.filter((c) => c[0] === "termInput").length > n, before);
+      assert.match(await p.evaluate(() => window.__calls.filter((c) => c[0] === "termInput").map((c) => c[1].data).join("")), /echo pasted/);
+    }
+    await p.keyboard.press("Control+Shift+K");
+    await p.waitForFunction(() => !/docs at/.test(document.querySelector("#cdTermBody .xterm-rows").textContent));
+    // A link: Ctrl-click opens it (in the app, in your own browser).
+    await p.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); return null; }; window.__termFn({ id: window.__term, data: "see https://example.com/guide\r\n", exit: null }); });
+    await p.waitForFunction(() => /example\.com\/guide/.test(document.querySelector("#cdTermBody .xterm-rows").textContent));
+    const lk = await p.evaluate(() => { const rows = [...document.querySelectorAll("#cdTermBody .xterm-rows > div")]; const i = rows.findIndex((r) => /example\.com/.test(r.textContent)); const r = rows[i].getBoundingClientRect(); const cw = r.width / rows[i].textContent.length; return { x: r.left + cw * 10, y: r.top + r.height / 2 }; });
+    await p.mouse.move(lk.x, lk.y); await p.waitForTimeout(150);
+    await p.keyboard.down("Control"); await p.mouse.click(lk.x, lk.y); await p.keyboard.up("Control");
+    await p.waitForFunction(() => window.__opened.length === 1);
+    assert.equal(await p.evaluate(() => window.__opened[0]), "https://example.com/guide");
     await p.click("#cdTermAdd");
     await p.waitForFunction(() => document.querySelectorAll(".cd-tp-tab").length === 2);
     await shot(p, "2-terminal-pane.png");

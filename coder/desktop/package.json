@@ -50,6 +50,7 @@
       "browser-pane.js",
       "term.html",
       "term.js",
+      "vendor/**",
       "term-preload.js",
       "envs.js",
       "offline.html",

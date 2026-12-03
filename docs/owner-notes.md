@@ -4,6 +4,21 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: The desktop Terminal works like a full terminal (beyond the docs)
+
+Owner: "go against the docs entirely". The reference app's docs only describe the pane, so the terminal itself now does
+what VS Code's and the Mac's own terminals do:
+- **Links:** Cmd-click (Ctrl-click on Windows) a web address in the terminal to open it in your browser.
+- **Copy / paste:** Mac: Cmd+C, Cmd+V. Windows and Linux: Ctrl+Shift+C / Ctrl+Shift+V; Ctrl+C copies when text is selected
+  (otherwise it stops what's running), Ctrl+V pastes.
+- **Find:** Cmd+F (Ctrl+Shift+F): a small box at the top right shows "1 of 3"; Enter for next, Shift+Enter for previous, Esc
+  closes it.
+- **Clear:** Cmd+K (Ctrl+Shift+K). **Select all:** Cmd+A (Ctrl+Shift+A).
+- **Right-click menu:** Copy, Paste, Select all, Find, Clear.
+- **Windows:** the terminal starts PowerShell 7 when it's installed, else Windows PowerShell (it used to start cmd.exe).
+- The popped-out terminal window gets links, copy, paste, clear and select all too.
+Tested in a browser with the desktop app faked. Not tried in the real desktop app yet.
+
 ## 2026-12-03: The desktop Terminal gets the docs' pane controls (resize, Minimize, Ctrl+\\)
 
 Picked up from the "coder" chat, whose machine died before it saved its last terminal work. Checked the Terminal against the

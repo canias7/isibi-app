@@ -157,7 +157,8 @@ ipcMain.handle("desk:termPop", allowed((o) => {
   const w = new BrowserWindow({ width: 820, height: 520, title: "Terminal", backgroundColor: "#1b1a18", webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, "term-preload.js") } });
   termWins.set(id, w);
   w.on("closed", () => { termWins.delete(id); sendPage("desk:termDock", { id }); });
-  w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  // (A link Cmd/Ctrl-clicked in the terminal opens in your own browser, when it is a plain web link.)
+  w.webContents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: "deny" }; });
   w.webContents.on("will-navigate", (e) => e.preventDefault());
   w.loadFile(path.join(__dirname, "term.html"), { query: { id } });
   return { ok: true };

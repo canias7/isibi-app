@@ -2547,3 +2547,16 @@ body:has(#gfApp) .cd-tp.is-min[data-corner="br"] .cd-tp-grip { left: 0; top: 0; 
 body:has(#gfApp) .cd-tp.is-min[data-corner="bl"] .cd-tp-grip { right: 0; top: 0; cursor: nesw-resize; }
 body:has(#gfApp) .cd-tp.is-min[data-corner="tr"] .cd-tp-grip { left: 0; bottom: 0; cursor: nesw-resize; }
 body:has(#gfApp) .cd-tp.is-min[data-corner="tl"] .cd-tp-grip { right: 0; bottom: 0; cursor: nwse-resize; }
+
+/* Terminal actions: right-click menu and find bar (2026-12-03) */
+.cd-tp-ctx { position: fixed; z-index: 60; min-width: 200px; background: #fff; border: 1px solid #e6e2da; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 4px; font: 13.5px Inter, system-ui, sans-serif; }
+.cd-tp-ctx button { display: flex; width: 100%; justify-content: space-between; gap: 18px; border: 0; background: transparent; color: #1f1e1c; padding: 6px 10px; border-radius: 6px; cursor: pointer; font: inherit; text-align: left; }
+.cd-tp-ctx button:hover:not(:disabled) { background: #f1eee8; }
+.cd-tp-ctx button:disabled { color: #b8b2a7; cursor: default; }
+.cd-tp-ctx kbd { font: 12px Inter, system-ui, sans-serif; color: #8a847a; }
+body:has(#gfApp) .cd-tp-find { position: absolute; top: 6px; right: 12px; z-index: 4; display: flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #e6e2da; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.10); padding: 4px 6px; font: 12.5px Inter, system-ui, sans-serif; }
+body:has(#gfApp) .cd-tp-find input { width: 160px; border: 1px solid #e6e2da; border-radius: 6px; padding: 3px 7px; font: inherit; outline: none; }
+body:has(#gfApp) .cd-tp-find input:focus { border-color: #b8b2a7; }
+body:has(#gfApp) .cd-tp-find span { min-width: 56px; color: #8a847a; text-align: center; }
+body:has(#gfApp) .cd-tp-find button { border: 0; background: transparent; color: #3a3733; border-radius: 5px; width: 24px; height: 24px; cursor: pointer; }
+body:has(#gfApp) .cd-tp-find button:hover { background: #f1eee8; }

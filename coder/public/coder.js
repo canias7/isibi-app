@@ -9100,7 +9100,9 @@
   const loadXterm = () => xtermLoad || (xtermLoad = new Promise((ok, no) => {
     const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/vendor/xterm.css'; document.head.append(css);
     const a = document.createElement('script'); a.src = '/vendor/xterm.js';
-    a.onload = () => { const b = document.createElement('script'); b.src = '/vendor/xterm-addon-fit.js'; b.onload = ok; b.onerror = no; document.head.append(b); };
+    // (Add-ons: fit, clickable links, find.)
+    const more = (srcs) => { if (!srcs.length) return ok(); const b = document.createElement('script'); b.src = srcs[0]; b.onload = () => more(srcs.slice(1)); b.onerror = no; document.head.append(b); };
+    a.onload = () => more(['/vendor/xterm-addon-fit.js', '/vendor/xterm-addon-web-links.js', '/vendor/xterm-addon-search.js']);
     a.onerror = no; document.head.append(a);
   }));
   function deskTerm(open) {
@@ -9154,17 +9156,84 @@
     const el = document.createElement('div'); el.className = 'cd-tp-x'; el.dataset.term = x.id; pane.querySelector('#cdTermBody').append(el); x.el = el;
     deskTermPaint(); deskLayout();
     try { await loadXterm(); } catch (e) { el.textContent = 'The terminal could not load.'; return; }
-    const xt = new window.Terminal({ cursorBlink: true, fontSize: 12.5, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', theme: { background: '#ffffff', foreground: '#1f1e1c', cursor: '#1f1e1c', selectionBackground: '#d9d4ca' } });
+    const xt = new window.Terminal({ allowProposedApi: true, cursorBlink: true, fontSize: 12.5, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', theme: { background: '#ffffff', foreground: '#1f1e1c', cursor: '#1f1e1c', selectionBackground: '#d9d4ca' } });
     const fit = new window.FitAddon.FitAddon(); xt.loadAddon(fit); xt.open(el); x.xt = xt;
     x.fit = () => { if (!el.offsetParent) return; fit.fit(); DESKTOP_DESK.termResize({ id: x.id, cols: xt.cols, rows: xt.rows }).catch(() => null); };
     T.fit = () => { const c = deskTab(); if (c && c.fit) c.fit(); };
     try { fit.fit(); } catch (e) {}
     // (Keys go to the shell as typed: Ctrl+C stops what runs, Ctrl+D ends the shell. Ctrl+` stays the pane's toggle.)
     // (and Cmd/Ctrl+\ closes the focused pane, as in the reference app; the shell never sees either.)
-    xt.attachCustomKeyEventHandler((ev) => !((ev.ctrlKey && (ev.key === '`' || ev.code === 'Backquote')) || ((ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey && (ev.key === '\\' || ev.code === 'Backslash'))));
+    xt.attachCustomKeyEventHandler((ev) => {
+      if ((ev.ctrlKey && (ev.key === '`' || ev.code === 'Backquote')) || ((ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey && (ev.key === '\\' || ev.code === 'Backslash'))) return false;
+      return ev.type !== 'keydown' || !deskTermKey(ev, x);
+    });
+    // FULL TERMINAL (owner, 2026-12-03: "go against the docs entirely"): clickable links (Cmd/Ctrl-click opens them in your
+    // browser), find, copy, paste, clear and select all, as VS Code's and the Mac's own terminals have them.
+    try { xt.loadAddon(new window.WebLinksAddon.WebLinksAddon((e, url) => { if (e.metaKey || e.ctrlKey) window.open(url, '_blank', 'noopener'); })); } catch (e) {}
+    try { x.find = new window.SearchAddon.SearchAddon(); xt.loadAddon(x.find); } catch (e) {}
+    el.addEventListener('contextmenu', (e) => { e.preventDefault(); deskTermMenu(x, e.clientX, e.clientY); });
     xt.onData((d) => DESKTOP_DESK.termInput({ id: x.id, data: d }));
     try { await DESKTOP_DESK.termStart({ id: x.id, folder: T.folder, cols: xt.cols, rows: xt.rows }); } catch (e) { xt.write(deskErr(e) + '\r\n'); }
     xt.focus();
+  }
+  // ── THE TERMINAL'S OWN ACTIONS: copy, paste, clear, select all, find (keys and the right-click menu) ──
+  const MAC = /Mac/.test(navigator.platform || '');
+  const deskTermDo = async (x, what) => {
+    const xt = x && x.xt; if (!xt) return;
+    if (what === 'copy') { const t = xt.getSelection(); if (t) { try { await navigator.clipboard.writeText(t); } catch (e) {} } }
+    else if (what === 'paste') { try { const t = await navigator.clipboard.readText(); if (t) xt.paste(t); } catch (e) {} }
+    else if (what === 'all') xt.selectAll();
+    else if (what === 'clear') xt.clear();
+    else if (what === 'find') return deskTermFind(x);
+    xt.focus();
+  };
+  // Mac: Cmd+C (with a selection), Cmd+V, Cmd+K, Cmd+A, Cmd+F. Windows and Linux: Ctrl+Shift+C/V/K/A/F; Ctrl+C with a
+  // selection copies (otherwise it stops what runs), Ctrl+V pastes. Returns true when the key was the terminal's action.
+  function deskTermKey(ev, x) {
+    const k = (ev.key || '').toLowerCase(), mod = MAC ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && ev.shiftKey && !ev.metaKey;
+    if (ev.altKey) return false;
+    const act = mod ? { c: 'copy', v: 'paste', k: 'clear', a: 'all', f: 'find' }[k] : '';
+    if (act === 'copy' && !x.xt.hasSelection()) return MAC; // (Cmd+C with nothing selected does nothing; never a stop)
+    if (act) { ev.preventDefault(); deskTermDo(x, act); return true; }
+    if (!MAC && ev.ctrlKey && !ev.shiftKey && !ev.metaKey) {
+      if (k === 'c' && x.xt.hasSelection()) { ev.preventDefault(); deskTermDo(x, 'copy'); x.xt.clearSelection(); return true; }
+      if (k === 'v') { ev.preventDefault(); deskTermDo(x, 'paste'); return true; }
+    }
+    return false;
+  }
+  function deskTermMenu(x, cx, cy) {
+    document.querySelectorAll('.cd-tp-ctx').forEach((m) => m.remove());
+    const m = document.createElement('div'); m.className = 'cd-tp-ctx'; m.setAttribute('role', 'menu');
+    const key = (l) => MAC ? '⌘' + l : 'Ctrl+Shift+' + l, sel = x.xt && x.xt.hasSelection();
+    m.innerHTML = [['copy', 'Copy', key('C'), !sel], ['paste', 'Paste', key('V')], ['all', 'Select all', key('A')], ['find', 'Find', key('F')], ['clear', 'Clear', key('K')]]
+      .map(([a, l, k, off]) => '<button type="button" role="menuitem" data-tact="' + a + '"' + (off ? ' disabled' : '') + '><span>' + l + '</span><kbd>' + k + '</kbd></button>').join('');
+    document.body.append(m);
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.min(cx, window.innerWidth - r.width - 8) + 'px'; m.style.top = Math.min(cy, window.innerHeight - r.height - 8) + 'px';
+    const shut = () => { m.remove(); window.removeEventListener('pointerdown', away, true); window.removeEventListener('keydown', esc, true); };
+    const away = (e) => { if (!m.contains(e.target)) shut(); }, esc = (e) => { if (e.key === 'Escape') { shut(); x.xt && x.xt.focus(); } };
+    window.addEventListener('pointerdown', away, true); window.addEventListener('keydown', esc, true);
+    m.querySelectorAll('[data-tact]').forEach((b) => { b.onclick = () => { shut(); deskTermDo(x, b.dataset.tact); }; });
+  }
+  // FIND: a small bar over the terminal's top right; Enter (next), Shift+Enter (previous), Esc closes it.
+  function deskTermFind(x) {
+    const pane = document.getElementById('cdTerm'); if (!pane || !x.find) return;
+    let bar = pane.querySelector('.cd-tp-find');
+    if (!bar) {
+      bar = document.createElement('div'); bar.className = 'cd-tp-find';
+      bar.innerHTML = '<input type="text" id="cdTermFindIn" placeholder="Find" aria-label="Find in the terminal" autocomplete="off" spellcheck="false"><span id="cdTermFindN"></span><button type="button" data-tf="prev" aria-label="Previous match">↑</button><button type="button" data-tf="next" aria-label="Next match">↓</button><button type="button" data-tf="x" aria-label="Close find">✕</button>';
+      pane.querySelector('#cdTermBody').append(bar);
+    }
+    const inp = bar.querySelector('input'), n = bar.querySelector('#cdTermFindN');
+    const cur = () => deskTab() || x, opts = { decorations: { matchOverviewRuler: '#e0b14a', activeMatchColorOverviewRuler: '#c47a12', matchBackground: '#f6e3a8', activeMatchBackground: '#f0b44a' } };
+    const go = (back) => { const c = cur(); if (!c.find) return; const q = inp.value; if (!q) { c.find.clearDecorations(); n.textContent = ''; return; } const hit = back ? c.find.findPrevious(q, opts) : c.find.findNext(q, { ...opts, incremental: !back && go.typing }); if (!hit) n.textContent = 'No results'; };
+    const close = () => { const c = cur(); if (c.find) c.find.clearDecorations(); bar.remove(); if (c.xt) c.xt.focus(); };
+    const c0 = cur(); if (c0.find && !c0.findHooked) { c0.findHooked = true; c0.find.onDidChangeResults((r) => { const nn = document.getElementById('cdTermFindN'); if (nn) nn.textContent = r.resultCount ? (r.resultIndex + 1) + ' of ' + r.resultCount : inp.value ? 'No results' : ''; }); }
+    inp.oninput = () => { go.typing = true; go(false); go.typing = false; };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); go(e.shiftKey); } else if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    bar.querySelectorAll('[data-tf]').forEach((b) => { b.onclick = () => b.dataset.tf === 'x' ? close() : go(b.dataset.tf === 'prev'); });
+    const sel = x.xt && x.xt.getSelection(); if (sel && !/\n/.test(sel)) inp.value = sel;
+    inp.focus(); inp.select(); if (inp.value) go(false);
   }
   function deskTermPaint() {
     const T = S.desk.term, pane = document.getElementById('cdTerm'); if (!pane || !T) return;

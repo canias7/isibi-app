@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -65,6 +65,26 @@ test("DK4 Open in: only the apps found here, only a trusted folder, the folder n
   assert.deepEqual(files.apps(), [{ id: "files", label: "Files" }], "no terminal found on this Linux");
   await files.openIn({ folder: "/w", app: "files" });
   assert.equal(opened, "/w");
+});
+
+test("DK5b the terminal's shell on Windows: PowerShell 7 when installed, else Windows PowerShell (not cmd.exe)", () => {
+  for (const [has, want] of [[true, "pwsh.exe"], [false, "powershell.exe"]]) {
+    const spawned = [];
+    const pty = () => ({ spawn: (sh, args, o) => { spawned.push([sh, args, o.cwd]); return { onData() {}, onExit() {}, kill() {} }; } });
+    const desk = makeDesk({ folders: folders("C:\\w"), platform: "win32", env: { Path: "C:\\PS7", ComSpec: "C:\\Windows\\cmd.exe" }, exists: (f) => has && /PS7[\\/]pwsh\.exe$/.test(f), pty });
+    assert.equal(desk.termStart({ id: "term-w", folder: "C:\\w" }).shell, want);
+    assert.deepEqual(spawned[0], [want, [], "C:\\w"]);
+  }
+});
+
+const termJs = readFileSync(new URL("../term.js", import.meta.url), "utf8"), termHtml = readFileSync(new URL("../term.html", import.meta.url), "utf8");
+test("DK5c the popped-out terminal: links (opened in your browser), copy, paste, clear, select all", () => {
+  assert.match(termHtml, /<script src="vendor\/xterm-addon-web-links\.js"><\/script>\s*<script src="term\.js">/);
+  assert.ok(existsSync(new URL("../vendor/xterm-addon-web-links.js", import.meta.url)));
+  assert.match(termJs, /WebLinksAddon\.WebLinksAddon\(\(e, url\) => \{ if \(e\.metaKey \|\| e\.ctrlKey\) window\.open/);
+  assert.match(termJs, /\{ c: "copy", v: "paste", k: "clear", a: "all" \}/);
+  assert.match(readFileSync(new URL("../main.js", import.meta.url), "utf8"), /w\.webContents\.setWindowOpenHandler\(\(\{ url \}\) => \{ openOutside\(url\); return \{ action: "deny" \}; \}\);/);
+  assert.match(readFileSync(new URL("../package.json", import.meta.url), "utf8"), /"vendor\/\*\*"/);
 });
 
 test("DK5 the terminal pane: a shell in the folder, its output sent to the page", { skip: process.platform === "win32" }, async () => {
