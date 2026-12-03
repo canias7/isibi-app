@@ -397,7 +397,7 @@ test("TW11 (2026-11-15, the owner: \"a bit more animated, put the writer there t
   assert.equal(letters, "himom!eatpielolwutbrbnap", "four lines of funny words, one letter per <text>");
   for (const c of ["clg-l3", "clg-l2", "clg-m5", "clg-m6", "clg-m7", "clg-n1", "clg-n2", "clg-n3"]) assert.ok(svg.includes(c), c + " still animates");
   const ui = read("public/coder.js"), css = read("public/coder.css"), js = read("public/coder-logo.js");
-  assert.match(ui, /\(mode === 'repos' \? '' : playFig\(\) \+ whereHTML\(\) \+ '<b class="cd-title">New chat: pick a repository<\/b>'\)/, "on the new-chat (pick a repository) page only");
+  assert.match(ui, /\(mode === 'repos' \? '' : playFig\(\) \+ '<b class="cd-title">New chat: pick a repository<\/b>'\)/, "on the new-chat (pick a repository) page only");
   assert.match(ui, /<span class="cd-cl-ding">ding!<\/span><span class="cd-cl-ball"><\/span>/);
   for (const k of ["cl-play", "cl-ding", "cl-ball", "cl-jump", "cl-shadow"]) assert.match(css, new RegExp("@keyframes " + k + " "));
   assert.match(css, /\.cd-cl-play:hover \.cd-cl-hop \{ animation: cl-jump/);

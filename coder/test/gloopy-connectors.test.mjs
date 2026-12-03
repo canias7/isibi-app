@@ -352,7 +352,7 @@ test("GC7 (2026-11-13) in a real browser: Gloopy's card for a connector tool say
     const open = async () => {
       await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("#gfApp #cdIn", { timeout: 15000 });
-      await page.click('.gf-tab[data-agent="gloopy"]');
+      await page.evaluate(() => { document.querySelector('.gf-tab[data-agent="gloopy"]').hidden = false; }); /* the tab is hidden while cloud is off (2026-12-03) */ await page.click('.gf-tab[data-agent="gloopy"]');
       await page.waitForSelector(G + ".cd-approve", { timeout: 15000 });
       await page.waitForTimeout(400);
     };

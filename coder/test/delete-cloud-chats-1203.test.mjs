@@ -79,7 +79,8 @@ test("CP4 Gloopy's tab says it is paused", async () => {
 test("CP5 the page shows the paused note on the cloud start screen; no vendor names in it", () => {
   const js = read("public/coder.js");
   assert.match(js, /S\.cloudPaused = !!\(p\.data && p\.data\.cloudPaused\)/);
-  assert.match(js, /id="cdCloudPaused"[^>]*>⏸ Cloud chats are paused\. Use Local mode in the desktop app to keep working\./);
+  // 2026-12-03 (owner: "dont show anything from cloud"): the start screen says to open the desktop app instead.
+  assert.match(js, /id="cdNeedDesktop"/);
   assert.match(read("public/coder.css"), /\.cd-cloud-paused \{/);
 });
 

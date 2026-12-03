@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: No GitHub wall, and nothing from the cloud on the page
+
+- The home screen no longer stops at "Connect your GitHub". You go straight to a new chat. GitHub is optional (for your repositories list and pull requests).
+- Repositories: no Cloud/Local switch, no "paused" note. Not connected yet? A Connect GitHub button shows in that page.
+- Recents no longer says "Connect GitHub to start."
+- Everything cloud is gone from the page: the Cloud group in the environment menu, the Cloud/Local badge on chats, the cloud environment pickers and rows, "Cloud scheduled tasks", and Gloopy's tab (Gloopy ran on a cloud computer).
+- In a browser (not the desktop app), new chat says to open the desktop app.
+- Tests: `coder/test/no-cloud-1203.test.mjs`.
+
 ## 2026-12-03: The saved-workflow note no longer shows a hidden folder name
 
 After you save a workflow to a repository, the note now says "Saved to this repository's workflows" instead of showing the folder's path, because that path has a name we never show you.

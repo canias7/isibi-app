@@ -173,7 +173,7 @@ test("GM5 in a real browser: Coder's tab keeps its chips, Gloopy's has neither; 
     assert.equal(await shown("#gfApp #cdPlanSw"), 1, "Coder's Plan switch");
     assert.equal(await shown("#gfApp #cdConnChip"), 0, "no connectors chip under the box (in the 📎 menu since 2026-11-29)");
     await page.click("#gfApp #cdAttach"); assert.equal(await shown("#gfApp #cdAttachConn"), 1, "Coder's 📎 menu: Connectors"); await page.click("#gfApp #cdIn");
-    await page.click('.gf-tab[data-agent="gloopy"]');
+    await page.evaluate(() => { document.querySelector('.gf-tab[data-agent="gloopy"]').hidden = false; }); /* the tab is hidden while cloud is off (2026-12-03) */ await page.click('.gf-tab[data-agent="gloopy"]');
     await page.waitForSelector("#gfGloopyApp #cdIn", { timeout: 15000 });
     assert.equal(await shown("#gfGloopyApp #cdPlanSw"), 0, "no mode chip in Gloopy's chat");
     assert.equal(await shown("#gfGloopyApp #cdConnChip"), 0, "no connectors chip in Gloopy's chat");

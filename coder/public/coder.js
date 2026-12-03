@@ -368,7 +368,7 @@
     if (g.status === 403) { S.phase = 'error'; S.error = 'Coder is not open to this account yet.'; return draw(); }
     if (g.status !== 200) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Coder could not be reached.'; return draw(); }
     S.github = g.data;
-    if (!g.data.connected) { S.phase = 'connect'; return draw(); }
+    // NO GITHUB WALL (owner, 2026-12-03, with cloud gone): local chats work from a folder, so GitHub is optional (pull requests).
     const p = await call('/projects');
     S.projects = (p.data && p.data.projects) || [];
     // CLOUD CHATS PAUSED (2026-12-03): the start screen says so, and points to Local mode in the desktop app.
@@ -441,7 +441,8 @@
       const body = S.reposPage;
       const r = await call('/github/repos');
       if (S.reposPage !== body) return;
-      if (r.data && r.data.connect) { PAGE.close(); S.phase = 'connect'; return draw(); }
+      if (r.data && r.data.connect) { S.repos = []; S.reposConnect = true; return drawRepos(); }
+      S.reposConnect = false;
       S.repos = (r.data && r.data.repos) || [];
       S.reposPartial = !!(r.data && r.data.partial); S.reposSso = !!(r.data && r.data.ssoHidden);
       if (r.data && r.data.install && S.github) S.github.install = r.data.install;
@@ -907,7 +908,7 @@
       '<label class="cd-sc-lab" for="cdScfPrompt">Instructions</label><div class="cd-sc-ibox"><textarea class="cd-sc-ita" id="cdScfPrompt" rows="5" placeholder="Give instructions for how you want this task to go">' + esc(f.prompt) + '</textarea><div class="cd-sc-ifoot">' + sel1('id="cdScfModel" aria-label="Model"', modelChoices(f.model), f.model) + '<span class="cd-sc-idot" aria-hidden="true">·</span>' + sel1('id="cdScfEffort" aria-label="Effort"', [['', 'Default · low effort'], ['low', 'Low effort'], ['medium', 'Medium effort'], ['high', 'High effort']], f.effort) + '</div></div>' +
       '<div class="cd-sc-frow cd-sc-ftrig"><span class="cd-sc-flab">Trigger</span><div class="cd-sc-trigs">' + (f.trigs.length ? f.trigs.map(trigRow).join('') : '<span class="cd-sc-hint">None: it runs only on Run now</span>') + '</div><button type="button" class="cd-sc-more" data-sc-tadd aria-label="Add a trigger">+</button></div>' +
       '<div class="cd-sc-frow"><span class="cd-sc-flab">Repository</span>' + sel1('id="cdScfRepo" aria-label="Repository"', [['', 'None'], ...repoChoices(f.repo).map((r) => [r, r])], f.repo) + '</div>' +
-      '<div class="cd-sc-frow"><span class="cd-sc-flab">Cloud environment<small>Permissions and network are set here</small></span>' + sel1('id="cdScfEnv" aria-label="Cloud environment"', envChoices(f.env), f.env) + '</div>' +
+      (S.cloudPaused ? '' : '<div class="cd-sc-frow"><span class="cd-sc-flab">Cloud environment<small>Permissions and network are set here</small></span>' + sel1('id="cdScfEnv" aria-label="Cloud environment"', envChoices(f.env), f.env) + '</div>') +
       '<button type="button" class="cd-sc-frow cd-sc-adv" data-sc-adv aria-expanded="' + f.adv + '"><span class="cd-sc-flab">Advanced settings</span><span>' + (f.adv ? '⌄' : '›') + '</span></button>' +
       (f.adv ? '<label class="cd-sc-lab" for="cdScfConn">Connectors</label><input class="cd-sc-in" id="cdScfConn" value="' + esc(f.conn) + '" autocomplete="off"><span class="cd-sc-hint">All, None, or names with commas</span>' : '') +
       (f.err ? '<p class="cd-list-err">' + esc(f.err) + '</p>' : '') +
@@ -4952,7 +4953,7 @@
     const n = S.rpConn && S.rpConn.id === p.id ? S.rpConn.n : null;
     const row = (icon, text) => '<span class="cd-rp-row">' + icon + '<span class="cd-ell">' + esc(text) + '</span></span>';
     return '<aside class="cd-rpanel" aria-label="This chat">' +
-      '<button type="button" class="cd-rp-sec" id="cdRpEnv"><span class="cd-rp-h">Environment</span>' + row(ICON.cloud, S.envInfo ? S.envInfo.name : 'Default') + row(ICON.gh, p.repo) + row(ICON.branch, p.branch) + '</button>' +
+      '<button type="button" class="cd-rp-sec" id="cdRpEnv"><span class="cd-rp-h">Environment</span>' + (S.cloudPaused ? '' : row(ICON.cloud, S.envInfo ? S.envInfo.name : 'Default')) + row(ICON.gh, p.repo) + row(ICON.branch, p.branch) + '</button>' +
       '<div class="cd-rp-sec" id="cdRpCtx"><span class="cd-rp-h">Context</span>' + (pct === null ? '<span class="cd-rp-row cd-rp-dim">Coder keeps the conversation for you</span>' : '<span class="cd-rp-row">' + pct + '% used</span><span class="cd-rp-bar"><i style="width:' + pct + '%"></i></span>') + '</div>' +
       '<button type="button" class="cd-rp-sec" id="cdRpConn"><span class="cd-rp-h">Connectors</span><span class="cd-rp-row">' + (n === null ? 'Loading…' : n + ' connected') + '</span></button>' +
     '</aside>';
@@ -5604,7 +5605,7 @@
         (p.where === 'local' ? '<span class="cd-repo-bar" title="' + esc((p.computer ? p.computer + ': ' : '') + (p.folder || '')) + '">' + FOLDER_IC + '<span class="cd-ell">' + esc(p.name || p.folder || '') + '</span></span>'
           : '<span class="cd-repo-bar" title="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>') +
         // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
-        (p.where === 'local' ? '<span class="cd-where-lock" title="Local chat: runs on this computer. A chat can’t switch between Cloud and Local.">🖥 Local' + LOCK_IC + '</span>'
+        (false && p.where === 'local' ? '<span class="cd-where-lock" title="Local chat: runs on this computer. A chat can’t switch between Cloud and Local.">🖥 Local' + LOCK_IC + '</span>'
           : '<span class="cd-where-lock" title="Cloud chat: runs on Coder’s machine. A chat can’t switch between Cloud and Local.">☁ Cloud' + LOCK_IC + '</span>') : '') +
       // THE CHAT'S WORKTREE (2026-11-30, the owner: in the chat, like the reference app's worktree.branch on its status line): while
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
@@ -5713,7 +5714,7 @@
     // EMPTY CHATS STAY OUT OF RECENTS (owner, 2026-11-29, the reference app's way): a chat joins the list once its first message
     // is sent; this tab still holds it while it is open. (The server marks them `empty`; a sent one is no longer.)
     const live = S.projects.filter((x) => !x.archived && !x.empty), kept = S.projects.filter((x) => x.archived);
-    sd.recents.innerHTML = (live.length ? live.map(row).join('') : '<p class="gf-none">' + (sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'connect' && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'Connect GitHub to start.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
+    sd.recents.innerHTML = (live.length ? live.map(row).join('') : '<p class="gf-none">' + (sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'connect' && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
       (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : '');
     const on = (el, sel, ev, fn) => el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
@@ -6315,7 +6316,7 @@
     const wake = v.wake ? '<li><b>Loop wake-up</b> · ' + esc(whenOf(v.wake.at)) + '<br><span>' + esc(v.wake.reason || '') + '</span> <button type="button" class="cd-sched-btn" data-wake-stop="1" data-sched-ev="' + i + '">Stop</button></li>' : '';
     const trig = (v.triggers || []).map((t) => '<li><b>' + esc(t.name) + '</b> · ' + esc(t.schedule) + ' · ' + esc(t.repo) + (t.enabled ? '' : ' · off') + '<br><span>' + esc(String(t.prompt).slice(0, 160)) + '</span> <button type="button" class="cd-sched-btn" data-trig-toggle="' + esc(t.id) + '" data-on="' + (t.enabled ? '1' : '') + '" data-sched-ev="' + i + '">' + (t.enabled ? 'Turn off' : 'Turn on') + '</button> <button type="button" class="cd-sched-btn" data-trig-del="' + esc(t.id) + '" data-sched-ev="' + i + '">Delete</button>' + (t.hooks || []).map((h) => h.source === 'github' ? '<div class="cd-sched-hook">GitHub events on <code>' + esc(h.repo) + '</code>: ' + esc((h.events || []).join(', ')) + (h.calls ? ' · ' + h.calls + ' run' + (h.calls === 1 ? '' : 's') : '') + ' <button type="button" class="cd-sched-btn" data-hook-del="' + esc(t.id + ' ' + h.id) + '" data-sched-ev="' + i + '">Remove</button></div>' : '<div class="cd-sched-hook">Web address: <code>' + esc(h.url) + '</code> ' + (h.hasToken ? '(token made)' : '(no token yet)') + ' <button type="button" class="cd-sched-btn" data-hook-token="' + esc(t.id + ' ' + h.id) + '" data-sched-ev="' + i + '">' + (h.hasToken ? 'New token' : 'Make token') + '</button></div>').join('') + '</li>').join('');
     const token = v.token ? '<p class="cd-sched-token">Token (shown once; send it as Authorization: Bearer): <code>' + esc(v.token) + '</code></p>' : '';
-    return '<div class="cd-sched" role="group" aria-label="Scheduled tasks"><p class="cd-sched-h">This chat\'s scheduled tasks</p>' + (crons || wake ? '<ul>' + crons + wake + '</ul>' : '<p class="cd-sched-none">None.</p>') + '<p class="cd-sched-h">Cloud scheduled tasks</p>' + (trig ? '<ul>' + trig + '</ul>' : '<p class="cd-sched-none">None.</p>') + token + '</div>';
+    return '<div class="cd-sched" role="group" aria-label="Scheduled tasks"><p class="cd-sched-h">This chat\'s scheduled tasks</p>' + (crons || wake ? '<ul>' + crons + wake + '</ul>' : '<p class="cd-sched-none">None.</p>') + '</div>';
   }
   async function scheduledCmd(body, at) {
     if (!S.project) return;
@@ -8050,7 +8051,7 @@
         (S.project && !GLOOPY && S.project.branch && (S.project.turn || S.running || S.sending)
           ? '<span class="cd-pick cd-pick-ro cd-pick-branch" title="Coder\'s branch for this chat">' + ICON.branch + '<span>' + esc(S.project.branch) + '</span></span>'
           : '') +
-        (S.project && !GLOOPY && S.envInfo && (S.project.turn || S.running || S.sending)
+        (!S.cloudPaused && S.project && !GLOOPY && S.envInfo && (S.project.turn || S.running || S.sending)
           ? '<span class="cd-pick cd-pick-ro cd-pick-env" title="This chat\'s environment">' + ICON.cloud + '<span>' + esc(S.envInfo.name || 'Default') + '</span></span>'
           : '') +
         (S.project && !S.running && !S.sending && !S.ending && !S.rewinding && !S.project.parked && S.allRepos && S.allRepos.length > 1 && (S.project.repos || []).length < 3 && S.project.where !== 'local'
@@ -8059,7 +8060,7 @@
         (S.project && (S.project.repos || []).length
           ? S.project.repos.map((x) => '<span class="cd-repo-chip" title="Also in this chat, on its branch">' + esc(x.repo) + (!S.project.turn && !S.running ? '<button type="button" data-unrepo="' + esc(x.repo) + '" aria-label="Take ' + esc(x.repo) + ' out of this chat">×</button>' : '') + '</span>').join('')
           : '') +
-        (S.project && !S.project.turn && S.envInfo && !S.running && !S.sending
+        (!S.cloudPaused && S.project && !S.project.turn && S.envInfo && !S.running && !S.sending
           ? '<label class="cd-pick cd-pick-env" title="Environment (picked before the first message)">' + ICON.cloud + '<select id="cdEnvSel" aria-label="Environment">' + S.envInfo.environments.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === S.envInfo.envId ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '<option value="__add">+ Add environment…</option></select></label>'
           : '') +
         '<label class="cd-pick" title="Model"><select id="cdModel" aria-label="Model">' + MODELS.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === m.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' +
@@ -8237,7 +8238,7 @@
       (fit('This computer') ? '<button type="button" role="menuitemradio" aria-checked="' + !cur + '" class="cd-nl-item' + (cur ? '' : ' is-on') + '" id="cdNlLocal">' + MONITOR_IC + '<span>This computer</span>' + (cur ? '' : '<b class="cd-nl-ck" aria-hidden="true">✓</b>') + '</button>' : '') +
       // (Saved local environments, each with its gear: "hover over the entry and click the gear icon". 2026-12-02.)
       mine.map((x) => '<div class="cd-nl-envrow"><button type="button" role="menuitemradio" aria-checked="' + (cur === x.id) + '" class="cd-nl-item' + (cur === x.id ? ' is-on' : '') + '" data-nl-env="' + esc(x.id) + '" title="' + esc(x.folders.map((f) => f.label || f.path).join(', ')) + '">' + FOLDER_IC + '<span>' + esc(x.name) + '</span>' + (cur === x.id ? '<b class="cd-nl-ck" aria-hidden="true">✓</b>' : '') + '</button><button type="button" class="cd-nl-gear" data-nl-envgear="' + esc(x.id) + '" aria-label="Edit environment ' + esc(x.name) + '" title="Edit environment">' + GEAR_IC + '</button></div>').join('') +
-      (envs.length ? '<div class="cd-nl-group">Cloud<em class="cd-nl-paused">Paused</em></div>' + envs.map((x) => '<button type="button" role="menuitemradio" aria-checked="false" class="cd-nl-item" disabled aria-disabled="true" title="Cloud chats are paused" data-nl-cloud>' + ICON.cloud + '<span>' + esc(x.name) + '</span></button>').join('') : '') +
+      (false && envs.length ? '<div class="cd-nl-group">Cloud<em class="cd-nl-paused">Paused</em></div>' + envs.map((x) => '<button type="button" role="menuitemradio" aria-checked="false" class="cd-nl-item" disabled aria-disabled="true" title="Cloud chats are paused" data-nl-cloud>' + ICON.cloud + '<span>' + esc(x.name) + '</span></button>').join('') : '') +
       '<div class="cd-nl-sep"></div><button type="button" class="cd-nl-item" title="A saved environment on this computer" id="cdNlNewEnv"><b aria-hidden="true">+</b><span>New environment</span></button>' +
     '</div>';
   }
@@ -9306,8 +9307,9 @@
   function pickHTML(mode) {
     // (THE DESKTOP: the new-chat screen above replaces the Cloud | Local switch and the folder list, 2026-12-03.)
     if (mode !== 'repos' && DESKTOP_LOCAL && !GLOOPY) { if (!S.local) setTimeout(loadLocal, 0); return newLocalHTML() + trustHTML(); }
-    if (mode !== 'repos' && whereNow() === 'local') return centerHTML(playFig() + whereHTML() + localHTML()) + trustHTML();
-    if (S.cloudPaused) return centerHTML(playFig() + whereHTML() + '<p class="cd-cloud-paused" id="cdCloudPaused" role="status">⏸ Cloud chats are paused. Use Local mode in the desktop app to keep working.</p>');
+    if (mode !== 'repos' && whereNow() === 'local') return centerHTML(playFig() + localHTML()) + trustHTML();
+    if (S.cloudPaused && mode !== 'repos') return centerHTML(playFig() + '<b class="cd-title">Open the desktop app to start a chat</b><p class="cd-sub" id="cdNeedDesktop">Coder works in a folder on your computer. Download the desktop app for Mac or Windows, then pick a folder.</p>');
+    if (mode === 'repos' && S.reposConnect) return '<div class="cd-center cd-repos-connect" id="cdReposConnect"><b class="cd-title">Connect your GitHub</b><p class="cd-sub">Optional: connect GitHub to see your repositories here and open pull requests from your chats.</p><button type="button" class="cd-btn" id="cdConnect">' + ICON.gh + ' Connect GitHub</button></div>';
     {
       const install = S.github && S.github.install;
       const repoBtn = (r) => '<button type="button" class="cd-repo' + (S.adding === r.repo ? ' is-busy' : '') + '" data-repo="' + esc(r.repo) + '"' + (S.adding ? ' disabled aria-disabled="true"' : '') + (S.adding === r.repo ? ' aria-busy="true"' : '') + '>' + ICON.gh + '<span>' + esc(r.repo) + '</span>' + (S.adding === r.repo ? '<span class="cd-spin" aria-hidden="true"></span><i class="cd-repo-busy">Opening…</i>' : '') + (r.readOnly ? '<em title="You can read it but not push to it">read-only</em>' : '') + (r.private ? '<em>private</em>' : '') + '</button>';
@@ -9330,7 +9332,7 @@
       const open = '<form class="cd-open" id="cdOpenForm"><label for="cdOpenRepo">Or open any public repository</label>' +
         '<div class="cd-open-row"><input id="cdOpenRepo" placeholder="owner/name or its GitHub address" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200"><button type="submit" class="cd-btn-2">Open</button></div>' +
         '<p class="cd-open-note">One you can’t push to is read-only: Coder keeps its work on its machine, and you download it as a patch.</p></form>';
-      const inner = (mode === 'repos' ? '' : playFig() + whereHTML() + '<b class="cd-title">New chat: pick a repository</b>') +
+      const inner = (mode === 'repos' ? '' : playFig() + '<b class="cd-title">New chat: pick a repository</b>') +
         '<p class="cd-sub">Signed in as <b>' + esc(S.github && S.github.login) + '</b>. Coder will work on its own branch and never touch your main branch.</p>' +
         (mode === 'repos' ? '<p class="cd-sub cd-gh-off"><button type="button" class="cd-btn-2" id="cdDisconnectGh">Disconnect GitHub</button></p>' : '') +
         (mode === 'repos' ? '<p class="cd-sub cd-review-note">Turn on <b>Code review</b> for a repository and Coder reviews its pull requests, posting what it finds on them. It never approves or blocks one. People who use Coder and have write access can also comment <code>@coder review</code>.</p>' : '') +
