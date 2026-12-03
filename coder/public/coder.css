@@ -2531,3 +2531,19 @@ body:has(#gfApp) .cd-brw-empty { position: absolute; inset: 0; display: grid; pl
 #gfApp .cd-bw-local .cd-brw-view { position: relative; }
 body:has(#gfApp) .cd-tp-tab button { white-space: nowrap; }
 body:has(#gfApp) .cd-tp-tab .cd-tp-tx { background: transparent; color: #8a847a; }
+
+/* Terminal pane: drag edge, minimized corner box (2026-12-03) */
+body:has(#gfApp) .cd-tp-edge { position: absolute; left: -3px; top: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
+body:has(#gfApp) .cd-tp-edge:hover { background: rgba(0,0,0,.08); }
+body:has(#gfApp) .cd-tp-exp, body:has(#gfApp) .cd-tp-grip { display: none; }
+body:has(#gfApp) .cd-tp.is-min { border: 1px solid #e6e2da; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.16); overflow: hidden; }
+body:has(#gfApp) .cd-tp.is-min .cd-tp-edge, body:has(#gfApp) .cd-tp.is-min #cdTermBig, body:has(#gfApp) .cd-tp.is-min #cdTermMin, body:has(#gfApp) .cd-tp.is-min #cdTermAdd, body:has(#gfApp) .cd-tp.is-min #cdTermMore { display: none; }
+body:has(#gfApp) .cd-tp.is-min .cd-tp-exp { display: inline-grid; }
+body:has(#gfApp) .cd-tp.is-min .cd-tp-head { position: absolute; left: 0; right: 0; top: 0; z-index: 2; background: #fff; padding: 4px 8px; cursor: grab; opacity: 0; transition: opacity .12s; }
+body:has(#gfApp) .cd-tp.is-min:hover .cd-tp-head, body:has(#gfApp) .cd-tp.is-min:focus-within .cd-tp-head { opacity: 1; }
+body:has(#gfApp) .cd-tp.is-min .cd-tp-x { inset: 6px; }
+body:has(#gfApp) .cd-tp.is-min .cd-tp-grip { display: block; position: absolute; width: 14px; height: 14px; z-index: 3; }
+body:has(#gfApp) .cd-tp.is-min[data-corner="br"] .cd-tp-grip { left: 0; top: 0; cursor: nwse-resize; }
+body:has(#gfApp) .cd-tp.is-min[data-corner="bl"] .cd-tp-grip { right: 0; top: 0; cursor: nesw-resize; }
+body:has(#gfApp) .cd-tp.is-min[data-corner="tr"] .cd-tp-grip { left: 0; bottom: 0; cursor: nesw-resize; }
+body:has(#gfApp) .cd-tp.is-min[data-corner="tl"] .cd-tp-grip { right: 0; bottom: 0; cursor: nwse-resize; }

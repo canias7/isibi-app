@@ -135,6 +135,30 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     await p.click("#cdTermAdd");
     await p.waitForFunction(() => document.querySelectorAll(".cd-tp-tab").length === 2);
     await shot(p, "2-terminal-pane.png");
+    // The docs' pane controls (2026-12-03): drag the edge to resize; Minimize floats it in a chat corner (the chat gets its
+    // room back), its header drags it to another corner, Expand brings it back; Ctrl+\\ closes the focused pane.
+    const w0 = await p.$eval("#cdTerm", (e) => e.getBoundingClientRect().width);
+    const eb = await p.$eval("#cdTermEdge", (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 200 }; });
+    await p.mouse.move(eb.x, eb.y); await p.mouse.down(); await p.mouse.move(eb.x - 120, eb.y, { steps: 4 }); await p.mouse.up();
+    const w1 = await p.$eval("#cdTerm", (e) => e.getBoundingClientRect().width);
+    assert.ok(Math.abs(w1 - w0 - 120) < 4, "dragged 120px wider: " + w0 + " → " + w1);
+    await p.click("#cdTermMin");
+    await p.waitForSelector("#cdTerm.is-min[data-corner=br]");
+    assert.equal(await p.evaluate(() => document.getElementById("gfApp").classList.contains("has-term")), false, "the chat has its room back");
+    await p.hover("#cdTerm");
+    await shot(p, "2c-terminal-minimized.png");
+    const hb = await p.$eval("#cdTerm .cd-tp-sp", (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    await p.mouse.move(hb.x, hb.y); await p.mouse.down(); await p.mouse.move(80, 120, { steps: 6 }); await p.mouse.up();
+    await p.waitForSelector("#cdTerm.is-min[data-corner=tl]");
+    await p.hover("#cdTerm"); await p.click("#cdTermExp");
+    await p.waitForFunction(() => !document.getElementById("cdTerm").classList.contains("is-min") && document.getElementById("gfApp").classList.contains("has-term"));
+    await p.click("#cdTermMin"); await p.keyboard.press("Control+Backquote");
+    await p.waitForFunction(() => !document.getElementById("cdTerm").classList.contains("is-min"), null, { timeout: 3000 });
+    assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), false, "Ctrl+` brings a minimized terminal back");
+    await p.focus("#cdTermAdd"); await p.keyboard.press("Control+Backslash");
+    assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), true, "Ctrl+\\ closed the focused pane");
+    await p.keyboard.press("Control+Backquote");
+    await p.waitForSelector("#cdTerm:not([hidden])");
     await p.keyboard.press("Control+Backquote");
     assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), true);
     // The Browser (2026-12-03, owner: the cloud browser's window): opened from the 🌐 bubble, its title bar as the cloud

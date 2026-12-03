@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: The desktop Terminal gets the docs' pane controls (resize, Minimize, Ctrl+\\)
+
+Picked up from the "coder" chat, whose machine died before it saved its last terminal work. Checked the Terminal against the
+reference app's desktop docs and added what was missing:
+- **Resize:** drag the terminal's left edge to make it wider or narrower.
+- **Minimize** (– in its top row): it shrinks to a small box in a corner of the chat and keeps running; the chat gets its room
+  back. Hover it to see its top row; drag that to move it to another corner; drag its inner corner to resize it; ⤢ Expand
+  brings it back. Ctrl+` also brings it back.
+- **Ctrl+\\ (Cmd+\\ on Mac)** closes the pane that has the focus (the terminal or the browser).
+- Not copied: dragging panes around into any layout. Coder's desktop app has one terminal panel and the floating browser,
+  not a free pane grid, so there is nothing to rearrange yet.
+Tested in a browser with the desktop app's bridge faked (the page test). Not yet tried in the real desktop app.
+
 ## 2026-12-03: The desktop Terminal is a panel on the right, like the reference app's
 
 - The Terminal now opens as a white panel down the right side, full height, instead of a dark strip at the bottom.

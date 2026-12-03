@@ -9069,15 +9069,27 @@
   // ── THE PANES' PLACE: the chat gives up the room they take (no pane covers the message box) ──
   function deskLayout() {
     const app = document.getElementById('gfApp'); if (!app) return;
-    const D = S.desk || {}, t = D.term && D.term.open && !D.term.allPopped, b = false, bOpen = !!(D.br && D.br.open);
+    const D = S.desk || {}, tOn = D.term && D.term.open && !D.term.allPopped, t = tOn && !D.term.min, b = false, bOpen = !!(D.br && D.br.open);
     app.classList.toggle('has-term', !!t); app.classList.toggle('has-browser', !!b);
     const r = app.getBoundingClientRect();
     // The terminal is a panel on the right, full height (owner, 2026-12-03: like the reference app's); ⤢ makes it wider.
-    const tw = t ? Math.round(D.term.big ? Math.max(420, r.width * 0.6) : Math.max(340, Math.min(r.width * 0.36, 640))) : 0;
+    // (Dragging its left edge sets the width, as the docs say: "drag a pane edge to resize it".)
+    const tw = t ? Math.round(D.term.w ? Math.max(280, Math.min(r.width - 360, D.term.w)) : D.term.big ? Math.max(420, r.width * 0.6) : Math.max(340, Math.min(r.width * 0.36, 640))) : 0;
     const bw = b ? Math.round(Math.max(360, Math.min(r.width * 0.46, 900))) : 0;
     app.style.setProperty('--term-w', tw + 'px'); app.style.setProperty('--br-w', bw + 'px');
     const tp = document.getElementById('cdTerm'), bp = document.getElementById('cdBrowser');
-    if (tp) { tp.hidden = !t; Object.assign(tp.style, { left: (r.right - tw) + 'px', top: Math.max(0, r.top) + 'px', width: tw + 'px', height: (window.innerHeight - Math.max(0, r.top)) + 'px' }); }
+    if (tp) {
+      tp.hidden = !tOn; tp.classList.toggle('is-min', !!(tOn && D.term.min));
+      if (t) Object.assign(tp.style, { left: (r.right - tw) + 'px', top: Math.max(0, r.top) + 'px', width: tw + 'px', height: (window.innerHeight - Math.max(0, r.top)) + 'px' });
+      else if (tOn) {
+        // MINIMIZED (the docs: it "floats in a chat corner"; drag its header to another corner; drag the corner nearest the
+        // chat's center to resize). The shell keeps running.
+        const M = D.term.minBox = D.term.minBox || { c: 'br', w: 360, h: 220 }, g = 16, top = Math.max(0, r.top);
+        const w = Math.max(240, Math.min(M.w, r.width - 2 * g)), h = Math.max(140, Math.min(M.h, window.innerHeight - top - 2 * g));
+        Object.assign(tp.style, { width: w + 'px', height: h + 'px', left: (M.c[1] === 'l' ? r.left + g : r.right - w - g) + 'px', top: (M.c[0] === 't' ? top + g + 48 : window.innerHeight - h - g - 110) + 'px' });
+        tp.dataset.corner = M.c;
+      }
+    }
     if (bp) { bp.hidden = !bOpen; if (bOpen && S.root && bp.parentNode !== S.root) S.root.append(bp); if (bp.place) bp.place(); }
     if (D.term && D.term.fit) try { D.term.fit(); } catch (e) {}
     deskBrowserPlace(); if (BB && BB.put) BB.put();
@@ -9094,7 +9106,10 @@
   function deskTerm(open) {
     const p = S.project; if (!deskOk(p)) return;
     const T = S.desk.term = S.desk.term || { open: false, tabs: [], cur: '', folder: '' };
+    // (Ctrl+` on a minimized terminal brings it back rather than closing it; closing it forgets the minimize.)
+    if (open === undefined && T.open && T.min) { T.min = false; deskLayout(); const c = deskTab(); if (c && c.xt) c.xt.focus(); return; }
     T.open = open === undefined ? !T.open : !!open;
+    if (!T.open) T.min = false;
     if (T.open && T.folder !== p.folder) { for (const x of T.tabs) DESKTOP_DESK.termStop({ id: x.id }).catch(() => null); T.tabs = []; T.cur = ''; T.folder = p.folder; const old = document.getElementById('cdTerm'); if (old) old.remove(); }
     if (T.open) deskTermPane();
     if (T.open && !T.tabs.length) deskTermNew();
@@ -9104,11 +9119,25 @@
     let pane = document.getElementById('cdTerm');
     if (pane) return pane;
     pane = document.createElement('div'); pane.id = 'cdTerm'; pane.className = 'cd-tp'; pane.setAttribute('role', 'region'); pane.setAttribute('aria-label', 'Terminal');
-    pane.innerHTML = '<div class="cd-tp-head"><span class="cd-tp-ic" aria-hidden="true">&gt;_</span><span class="cd-tp-tabs" id="cdTermTabs" role="tablist"></span><button type="button" class="cd-tp-ib" id="cdTermAdd" aria-label="New terminal" title="New terminal">+</button><span class="cd-tp-sp"></span><button type="button" class="cd-tp-ib" id="cdTermMore" aria-label="More" title="More" aria-expanded="false">⋯</button><button type="button" class="cd-tp-ib" id="cdTermBig" aria-label="Make the terminal wider" title="Wider">⤢</button><button type="button" class="cd-tp-ib" id="cdTermClose" aria-label="Close the terminal pane" title="Close">✕</button><div class="cd-tp-menu" id="cdTermMenu" hidden><button type="button" id="cdTermPop">Pop out into its own window</button></div></div><div class="cd-tp-body" id="cdTermBody"></div>';
+    pane.innerHTML = '<div class="cd-tp-head"><span class="cd-tp-ic" aria-hidden="true">&gt;_</span><span class="cd-tp-tabs" id="cdTermTabs" role="tablist"></span><button type="button" class="cd-tp-ib" id="cdTermAdd" aria-label="New terminal" title="New terminal">+</button><span class="cd-tp-sp"></span><button type="button" class="cd-tp-ib" id="cdTermMore" aria-label="More" title="More" aria-expanded="false">⋯</button><button type="button" class="cd-tp-ib" id="cdTermMin" aria-label="Minimize" title="Minimize">–</button><button type="button" class="cd-tp-ib" id="cdTermBig" aria-label="Make the terminal wider" title="Wider">⤢</button><button type="button" class="cd-tp-ib cd-tp-exp" id="cdTermExp" aria-label="Expand" title="Expand">⤢</button><button type="button" class="cd-tp-ib" id="cdTermClose" aria-label="Close the terminal pane" title="Close">✕</button><div class="cd-tp-menu" id="cdTermMenu" hidden><button type="button" id="cdTermPop">Pop out into its own window</button></div></div><div class="cd-tp-body" id="cdTermBody"></div><div class="cd-tp-edge" id="cdTermEdge" role="separator" aria-orientation="vertical" aria-label="Drag to resize the terminal"></div><div class="cd-tp-grip" id="cdTermGrip" aria-label="Drag to resize"></div>';
     document.body.append(pane);
     pane.querySelector('#cdTermAdd').onclick = () => deskTermNew();
     pane.querySelector('#cdTermClose').onclick = () => deskTerm(false);
-    pane.querySelector('#cdTermBig').onclick = () => { S.desk.term.big = !S.desk.term.big; deskLayout(); };
+    pane.querySelector('#cdTermBig').onclick = () => { S.desk.term.big = !S.desk.term.big; S.desk.term.w = 0; deskLayout(); };
+    pane.querySelector('#cdTermMin').onclick = () => { S.desk.term.min = true; pane.querySelector('#cdTermMenu').hidden = true; deskLayout(); };
+    pane.querySelector('#cdTermExp').onclick = () => { S.desk.term.min = false; deskLayout(); const c = deskTab(); if (c && c.xt) c.xt.focus(); };
+    // RESIZE: the left edge while docked; the corner nearest the chat's center while minimized.
+    const drag = (e, fn) => { if (e.button !== 0) return; e.preventDefault(); const mv = (m) => { fn(m); deskLayout(); }; const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); }; window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); };
+    pane.querySelector('#cdTermEdge').addEventListener('pointerdown', (e) => drag(e, (m) => { const app = document.getElementById('gfApp'); if (app) S.desk.term.w = app.getBoundingClientRect().right - m.clientX; }));
+    pane.querySelector('#cdTermGrip').addEventListener('pointerdown', (e) => { const M = S.desk.term.minBox, r0 = pane.getBoundingClientRect(), sx = e.clientX, sy = e.clientY, w0 = r0.width, h0 = r0.height; drag(e, (m) => { M.w = w0 + (M.c[1] === 'l' ? 1 : -1) * (m.clientX - sx); M.h = h0 + (M.c[0] === 't' ? 1 : -1) * (m.clientY - sy); }); });
+    // MOVE (minimized): drag its header; it lands in the nearest corner.
+    pane.querySelector('.cd-tp-head').addEventListener('pointerdown', (e) => {
+      if (!S.desk.term.min || e.target.closest('button') || e.button !== 0) return;
+      e.preventDefault(); const sx = e.clientX, sy = e.clientY, r0 = pane.getBoundingClientRect();
+      const mv = (m) => { pane.style.left = (r0.left + m.clientX - sx) + 'px'; pane.style.top = (r0.top + m.clientY - sy) + 'px'; };
+      const up = (m) => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); const app = document.getElementById('gfApp'), a = app.getBoundingClientRect(), b = pane.getBoundingClientRect(); S.desk.term.minBox.c = ((b.top + b.height / 2) < (a.top + a.height / 2) ? 't' : 'b') + ((b.left + b.width / 2) < (a.left + a.width / 2) ? 'l' : 'r'); deskLayout(); };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+    });
     pane.querySelector('#cdTermMore').onclick = (e) => { const m = pane.querySelector('#cdTermMenu'); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', String(!m.hidden)); };
     pane.querySelector('#cdTermPop').onclick = () => { const x = deskTab(); if (x) pane.querySelector('#cdTermMenu').hidden = true; DESKTOP_DESK.termPop({ id: x.id }).then((r) => { if (r && r.ok) { x.popped = true; deskTermPaint(); } }); };
     if (!S.deskTermHook) {
@@ -9131,7 +9160,8 @@
     T.fit = () => { const c = deskTab(); if (c && c.fit) c.fit(); };
     try { fit.fit(); } catch (e) {}
     // (Keys go to the shell as typed: Ctrl+C stops what runs, Ctrl+D ends the shell. Ctrl+` stays the pane's toggle.)
-    xt.attachCustomKeyEventHandler((ev) => !(ev.ctrlKey && (ev.key === '`' || ev.code === 'Backquote')));
+    // (and Cmd/Ctrl+\ closes the focused pane, as in the reference app; the shell never sees either.)
+    xt.attachCustomKeyEventHandler((ev) => !((ev.ctrlKey && (ev.key === '`' || ev.code === 'Backquote')) || ((ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey && (ev.key === '\\' || ev.code === 'Backslash'))));
     xt.onData((d) => DESKTOP_DESK.termInput({ id: x.id, data: d }));
     try { await DESKTOP_DESK.termStart({ id: x.id, folder: T.folder, cols: xt.cols, rows: xt.rows }); } catch (e) { xt.write(deskErr(e) + '\r\n'); }
     xt.focus();
@@ -9283,6 +9313,12 @@
       // Ctrl+` toggles the terminal pane and Cmd/Ctrl+Shift+B the Browser pane (the reference app's shortcuts); 1–9 picks an item.
       if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '`' || e.code === 'Backquote') && deskOk(S.project)) { e.preventDefault(); return deskTerm(); }
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'b' || e.key === 'B') && deskOk(S.project)) { e.preventDefault(); return deskBrowser(); }
+      // Cmd+\ (Ctrl+\ on Windows) closes the focused pane: the terminal or the browser, whichever holds the focus.
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '\\' || e.code === 'Backslash') && deskOk(S.project)) {
+        const f = document.activeElement, tp = document.getElementById('cdTerm'), bp = document.getElementById('cdBrowser');
+        if (tp && !tp.hidden && f && tp.contains(f)) { e.preventDefault(); return deskTerm(false); }
+        if (bp && !bp.hidden && f && bp.contains(f)) { e.preventDefault(); return deskBrowser(false); }
+      }
       if (S.desk.menu === 'open' && /^[1-9]$/.test(e.key) && !(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) { const b = S.root && S.root.querySelectorAll('[data-desk="open"]')[Number(e.key) - 1]; if (b) { e.preventDefault(); b.click(); } }
       if (e.key === 'Escape' && S.desk.menu) { S.desk.menu = ''; draw(); }
     }, true);
