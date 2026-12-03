@@ -30,22 +30,30 @@ test("machine: the phase is said only while a cold job starts, and the start-up 
   assert.ok(!noSetup.steps.some((x) => x.k === "setup"), "no setup step when no script ran");
 });
 
-test("code: the machine sets each phase where the step really starts; the Worker passes it on; Gloopy has none", () => {
-  const m = read("container/server.mjs"), w = read("src/coder-routes.mjs"), js = read("public/coder.js");
-  assert.match(m, /if \(!existsSync\(join\(dir, "\.git"\)\)\) setPhase\(t, "clone"\)/);
-  assert.match(m, /t\.timing\.setupStart = Date\.now\(\);\n\s*t\.cold = !gloopy; setPhase\(t, "setup"\)/);
-  assert.match(m, /setPhase\(t, "ready"\);\n\s*if \(t\.cold\) t\.events\.push\(startupEvent/);
-  assert.match(m, /t\.cold = !gloopy && /);
-  assert.match(m, /running: t\.running, \.\.\.phaseOf\(t\)/);
-  assert.match(w, /\.\.\.\(phase \|\| \{\}\)/);
-  assert.match(w, /phase: "container", phaseAt: Number\(starting\.at\)/);
-  // No step is guessed on the page: it is only what a look at the chat said (bootSeen).
-  const wk = js.slice(js.indexOf("function workingHTML"), js.indexOf("function stepLineHTML"));
-  assert.match(wk, /const ph = b && b\.phase \? b\.phase : '';/);
-  assert.doesNotMatch(wk, /setTimeout|setInterval/);
+test("code: while the send is open the page looks at once, then every second; the Worker says the container step while starting or not answering yet", () => {
+  const w = read("src/coder-routes.mjs"), js = read("public/coder.js");
+  assert.match(js, /const SEND_WATCH_FIRST_MS = 500;/);
+  assert.match(js, /const SEND_WATCH_MS = 1000;/);
+  assert.match(js, /setTimeout\(\(\) => watchSend\(sent\), SEND_WATCH_FIRST_MS\);/);
+  assert.match(w, /if \(Date\.now\(\) - \(meta\.at \|\| 0\) < START_GRACE_MS\) return json\(\{ ok: true, events: \[\], next: since, running: true, project: meta, phase: "container"/);
 });
 
-/** The page in Chromium with a fake Coder whose /state says what the test sets (`st.state`). */
+test("SL-LOOK (live, 2026-11-16) in a job's first minute a look at a machine that has not answered within START_LOOK_MS ends there and says the container step, so the page is told while it is real; later looks wait for the machine as before", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
+  const routes = await import("../src/coder-routes.mjs");
+  assert.equal(routes.START_LOOK_MS, 1200);
+  assert.match(src, /const young = meta\.status === "running" && since === 0 && Number\(meta\.turn\) <= 1 && Date\.now\(\) - Number\(meta\.at \|\| 0\) < 60_000;/, "only a new chat's first message before any step came back");
+  assert.match(src, /s = young \? await Promise\.race\(\[look, new Promise\(\(res\) => setTimeout\(\(\) => res\(null\), START_LOOK_MS\)\)\]\) : await look;/);
+  assert.match(src, /if \(Date\.now\(\) - \(meta\.at \|\| 0\) < START_GRACE_MS\) return json\(\{ ok: true, events: \[\], next: since, running: true, project: meta, phase: "container"/);
+});
+
+test("SL-SETUP (owner, 2026-11-16) the setup script is not a step in Coder's chat unless it failed; the start-up line says it ran", () => {
+  const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  assert.match(js, /if \(e\.tool === 'setup' && !GLOOPY && !\(results\[e\.id\] && Number\(results\[e\.id\]\.code\) !== 0\)\) return;/);
+  assert.match(js, /setup: 'Ran setup script'/);
+});
+
 async function openPage(browser, events = null) {
   const ORIGIN = "https://gofarther.test";
   const at = Date.now();
@@ -84,113 +92,6 @@ async function openPage(browser, events = null) {
   return { page, st, errors };
 }
 const shot = async (page, name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name) }); };
-const words = (page) => page.locator("#gfApp .cd-boot-w").first().textContent();
-
-test("in Chromium: each step only when the server names it; then Initialized session, folded; Ran a command", { skip: !chromium && "Playwright is not installed" }, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { page, st, errors } = await openPage(browser);
-    // The chat's first answer is not there yet: a first message.
-    st.events.length = 0;
-    await page.fill("#cdIn", "Read the owner's preferences");
-    await page.press("#cdIn", "Enter");
-    // Nothing named yet by the server: only the dots and the seconds, however long it waits.
-    await page.waitForSelector("#gfApp .cd-wait");
-    await page.waitForTimeout(1500);
-    assert.equal(await page.locator("#gfApp .cd-boot-w").count(), 0);
-    await shot(page, "st-0-dots.png");
-    const now = Date.now();
-    st.state = { phase: "container", phaseAt: now - 3000 };
-    await page.waitForSelector("#gfApp .cd-boot-w:has-text('Setting up a cloud container')");
-    assert.match(await page.textContent("#gfApp .cd-boot .cd-boot-s"), /^[3-9]s$/, "counted from the server's phaseAt");
-    await shot(page, "st-1-container.png");
-    st.state = { phase: "clone", phaseAt: Date.now() - 2000, cold: true };
-    await page.waitForSelector("#gfApp .cd-boot-w:has-text('Cloning repository')");
-    await shot(page, "st-2-clone.png");
-    st.state = { phase: "setup", phaseAt: Date.now(), cold: true };
-    await page.waitForSelector("#gfApp .cd-boot-w:has-text('Running setup script')");
-    await shot(page, "st-3-setup.png");
-    // Ready: the machine's startup step; dots and seconds under it while Coder thinks.
-    st.state = {};
-    const t0 = Date.now();
-    st.fresh = [{ type: "startup", at: t0, got: t0 - 9000, ms: 9000, steps: [{ k: "container", ms: 3000 }, { k: "clone", ms: 2000 }, { k: "setup", ms: 4000 }] }];
-    await page.waitForSelector("#gfApp .cd-init-head");
-    await page.waitForSelector("#gfApp .cd-wait");
-    assert.equal(await page.locator("#gfApp .cd-boot-w").count(), 0);
-    assert.match(await page.textContent("#gfApp .cd-init-head"), /^Initialized session ›$/);
-    await shot(page, "st-4-initialized.png");
-    // A step before Coder's first words: its description, live.
-    st.fresh = [{ type: "bash", id: "b1", at: Date.now(), command: "cat docs/owner-preferences.md", desc: "Reading owner preferences" }];
-    await page.waitForSelector("#gfApp .cd-boot-step .cd-boot-w:has-text('Reading owner preferences')");
-    await shot(page, "st-5-step.png");
-    // Done: the command folded, the answer, start-up quiet.
-    st.fresh = [{ type: "result", id: "b1", code: 0, output: "..." }, { type: "done", text: "The owner likes plain English.", at: Date.now() }];
-    st.running = false;
-    await page.waitForSelector("#gfApp .cd-fold1 .cd-group-head:has-text('Ran a command')");
-    assert.equal(await page.locator("#gfApp .cd-boot, #gfApp .cd-wait").count(), 0);
-    await shot(page, "st-6-done-collapsed.png");
-    await page.click("#gfApp .cd-init-head");
-    await page.waitForSelector("#gfApp .cd-init-list");
-    const list = await page.textContent("#gfApp .cd-init-list");
-    for (const w of ["Set up a cloud container", "Cloned repository2s", "Ran setup script4s"]) assert.ok(list.includes(w), list);
-    await page.click("#gfApp .cd-fold1 .cd-group-head");
-    await page.waitForSelector("#gfApp .cd-fold1 .cd-cmd");
-    await shot(page, "st-7-expanded.png");
-    // A later message on an awake machine: the dots only.
-    await page.fill("#cdIn", "Thanks");
-    await page.press("#cdIn", "Enter");
-    await page.waitForSelector("#gfApp .cd-wait");
-    await page.waitForTimeout(1200);
-    assert.equal(await page.locator("#gfApp .cd-boot-w").count(), 0);
-    await shot(page, "st-8-awake.png");
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
-
-test("code: while the send is open the page looks at once, then every second; the Worker says the container step while starting or not answering yet", () => {
-  const w = read("src/coder-routes.mjs"), js = read("public/coder.js");
-  assert.match(js, /const SEND_WATCH_FIRST_MS = 500;/);
-  assert.match(js, /const SEND_WATCH_MS = 1000;/);
-  assert.match(js, /setTimeout\(\(\) => watchSend\(sent\), SEND_WATCH_FIRST_MS\);/);
-  assert.match(w, /if \(Date\.now\(\) - \(meta\.at \|\| 0\) < START_GRACE_MS\) return json\(\{ ok: true, events: \[\], next: since, running: true, project: meta, phase: "container"/);
-});
-
-test("in Chromium: a new chat's first message shows Setting up a cloud container within a second, while the send is still open", { skip: !chromium && "Playwright is not installed" }, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { page, st, errors } = await openPage(browser);
-    st.events.length = 0;
-    let free; st.hold = new Promise((ok) => { free = ok; });
-    // The Worker began setting up the machine 2 s ago (its starting mark: the chat says running), and the send has not answered.
-    st.running = true;
-    st.state = { phase: "container", phaseAt: Date.now() - 2000 };
-    const t0 = Date.now();
-    await page.fill("#cdIn", "Read the owner's preferences");
-    await page.press("#cdIn", "Enter");
-    await page.waitForSelector("#gfApp .cd-boot-w:has-text('Setting up a cloud container')", { timeout: 2500 });
-    assert.ok(Date.now() - t0 < 2500, "shown within the first look, not after 4 s");
-    assert.match(await page.textContent("#gfApp .cd-boot .cd-boot-s"), /^[2-9]s$/, "counted from when the Worker began");
-    await shot(page, "st-9-container-while-sending.png");
-    st.hold = null; free();
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
-
-test("SL-LOOK (live, 2026-11-16) in a job's first minute a look at a machine that has not answered within START_LOOK_MS ends there and says the container step, so the page is told while it is real; later looks wait for the machine as before", async () => {
-  const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  const routes = await import("../src/coder-routes.mjs");
-  assert.equal(routes.START_LOOK_MS, 1200);
-  assert.match(src, /const young = meta\.status === "running" && since === 0 && Number\(meta\.turn\) <= 1 && Date\.now\(\) - Number\(meta\.at \|\| 0\) < 60_000;/, "only a new chat's first message before any step came back");
-  assert.match(src, /s = young \? await Promise\.race\(\[look, new Promise\(\(res\) => setTimeout\(\(\) => res\(null\), START_LOOK_MS\)\)\]\) : await look;/);
-  assert.match(src, /if \(Date\.now\(\) - \(meta\.at \|\| 0\) < START_GRACE_MS\) return json\(\{ ok: true, events: \[\], next: since, running: true, project: meta, phase: "container"/);
-});
-
-test("SL-SETUP (owner, 2026-11-16) the setup script is not a step in Coder's chat unless it failed; the start-up line says it ran", () => {
-  const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(js, /if \(e\.tool === 'setup' && !GLOOPY && !\(results\[e\.id\] && Number\(results\[e\.id\]\.code\) !== 0\)\) return;/);
-  assert.match(js, /setup: 'Ran setup script'/);
-});
 
 test("in Chromium: with the environment's saved copy, Claude Code's own start-up words (2026-11-18, the owner: \"match claude code pls\"; its start-up log): \"Restored saved setup\" when the chat started from it, \"Saving setup for next time\" when it makes it, named without a time between the machine and the clone; why a copy was not used is never shown", { skip: !chromium && "Playwright is not installed" }, async () => {
   const at = Date.now();
@@ -220,33 +121,6 @@ test("in Chromium: with the environment's saved copy, Claude Code's own start-up
   } finally { await browser.close(); }
 });
 
-test("in Chromium: a chat that starts from the environment's saved copy takes its repository from it and fetches it, in Claude Code's words (2026-11-18, the owner: \"finish this\"; its start-up log: \"Fetching repository\" from its saved setup): \"Fetching repository\" while it happens, \"Restored saved setup\" and \"Fetched repository\" once ready", { skip: !chromium && "Playwright is not installed" }, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { page, st, errors } = await openPage(browser);
-    st.events.length = 0;
-    await page.fill("#cdIn", "Run the tests");
-    await page.press("#cdIn", "Enter");
-    await page.waitForSelector("#gfApp .cd-wait");
-    st.state = { phase: "fetch", phaseAt: Date.now() - 1000, cold: true };
-    await page.waitForSelector("#gfApp .cd-boot-w:has-text('Fetching repository')");
-    await shot(page, "st-10-fetching.png");
-    const t0 = Date.now();
-    st.state = {};
-    st.fresh = [{ type: "startup", at: t0, got: t0 - 4000, ms: 4000, steps: [{ k: "container", ms: 1000 }, { k: "restored", built: t0 - 3600e3 }, { k: "fetch", ms: 2000 }] }];
-    await page.waitForSelector("#gfApp .cd-init-head");
-    st.fresh = [{ type: "done", text: "All 12 tests pass.", at: Date.now() }];
-    st.running = false;
-    await page.waitForFunction(() => document.querySelector("#gfApp").textContent.includes("All 12 tests pass.") && !document.querySelector("#gfApp .cd-wait"));
-    await page.click("#gfApp .cd-init-head");
-    await page.waitForSelector("#gfApp .cd-init-list");
-    const items = await page.$$eval("#gfApp .cd-init-list li", (ls) => ls.map((l) => [l.querySelector("span").textContent, l.querySelector("b") ? l.querySelector("b").textContent : null]));
-    assert.deepEqual(items, [["Set up a cloud container", "1s"], ["Restored saved setup", null], ["Fetched repository", "2s"]]);
-    await shot(page, "st-11-fetched.png");
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
-
 test("code: no fetch step and no saved copy (2026-12-03: Fly.io removed): a new clone says clone", () => {
   const m = read("container/server.mjs");
   assert.match(m, /if \(!existsSync\(join\(dir, "\.git"\)\)\) setPhase\(t, "clone"\);\n/);
@@ -256,3 +130,6 @@ test("code: no fetch step and no saved copy (2026-12-03: Fly.io removed): a new 
   assert.equal(r.copyWhy, undefined);
 });
 
+
+// (2026-12-03: the live start-up steps of a cloud chat, "Setting up a cloud container" and the rest, were removed from the
+// page with the cloud; their tests went with them. An old chat's "Initialized session" list is still drawn.)

@@ -3283,7 +3283,7 @@
     const d = r && r.status === 200 ? r.data : null;
     const evs = d && Array.isArray(d.events) ? d.events : [];
     const p = d && d.project;
-    if (d && d.running) { bootSeen(d); draw(); }
+    if (d && d.running) draw();
     const over = d && !d.running && p && p.status !== 'running' && (evs.some((e) => e && e.lost) || (Number(p.turn) > sent.turn && Number(p.saved) >= Number(p.turn)));
     if (!over) { setTimeout(() => watchSend(sent), SEND_WATCH_MS); return; }
     sent.gone = true; S.sendWatch = null;
@@ -3430,7 +3430,6 @@
       const progWas = JSON.stringify(S.progress || null), draftWas = S.drafting ? S.drafting.text : '';
       S.progress = r.data.progress || null;
       S.drafting = r.data.drafting && typeof r.data.drafting.text === 'string' && r.data.drafting.text ? { at: Number(r.data.drafting.at) || 0, text: r.data.drafting.text } : null;
-      bootSeen(r.data);
       // ONLY THE DRAFT GREW: its own box is redrawn in place (draftSoon, at most every DRAFT_DRAW_MS), not the whole chat.
       if (!fresh.length && S.drafting && draftWas && S.running && !!r.data.running && !r.data.ending && !S.ending && progWas === JSON.stringify(S.progress) && draftSoon()) return true;
       // A JOB THAT JUST ENDED (live test, 2026-11-10): the schedules card asks again, so a run that was Running says how
@@ -4845,30 +4844,10 @@
       '<button type="button" class="cd-meta-b" data-rate="down" data-rate-k="' + esc(k) + '" aria-label="Bad answer" aria-pressed="' + (t === 'down') + '" title="Bad answer">' + META_ICON.down + '</button>' +
       '<span class="cd-meta-t" data-rel-at="' + Number(e.at || 0) + '">' + esc(relTime(e.at)) + '</span></div>';
   }
-  // THE START-UP LINE, LIKE THE REFERENCE APP ON THE WEB (the owner's recording, 2026-11-16): one grey line where Coder's answer
-  // will go names the start-up's step now, with its seconds and a ›: "Setting up a cloud container ›", "Cloning repository
-  // 2s ›", "Running setup script ›"; then "Initialized session ›" (the `startup` step) with dots and the seconds under it
-  // while Coder thinks. A message on a machine already awake: only the dots and the seconds. A step running before Coder's
-  // first words: that step, live, with its seconds. (Gloopy's chat keeps its own status line.)
-  // ('fetch': the repository came with the environment's saved setup, and is fetched, not cloned: the reference app's
-  // "Fetching repository", 2026-11-18.)
-  const BOOT_WORDS = { container: 'Setting up a cloud container', clone: 'Cloning repository', fetch: 'Fetching repository', setup: 'Running setup script' };
+  // (Cloud chats' start-up steps, removed 2026-12-03; only an old chat's "Initialized session" list is still drawn.)
   // (With the environment's saved copy, the reference app's own steps for it, in its words: its start-up log says "Restored saved
   // setup" when a session starts from it and "Saving setup for next time" when a session makes it. 2026-11-18.)
   const BOOT_DONE = { container: 'Set up a cloud container', restored: 'Restored saved setup', saving: 'Saving setup for next time', clone: 'Cloned repository', fetch: 'Fetched repository', setup: 'Ran setup script' };
-  // The start-up's step, as a look at the chat (/state) said it: kept per message, with when this page first saw it.
-  function bootSeen(d) {
-    if (GLOOPY || !d) return;
-    const key = S.events.filter((e) => e.type === 'user').length;
-    if (!S.boot || S.boot.k !== key) S.boot = { k: key, phase: '', at: 0, cold: false };
-    const ph = typeof d.phase === 'string' && BOOT_WORDS[d.phase] ? d.phase : '';
-    if (d.cold === true || (ph && ph !== 'container')) S.boot.cold = true;
-    // (The chat's first message, by the server's own count of turns: the start-up of a new chat's machine.)
-    if (d.project && Number(d.project.turn) === 1) S.boot.firstTurn = true;
-    // (Counted from when the server says the step began, phaseAt; this page's own clock only when that is not usable.)
-    const pa = Number(d.phaseAt);
-    if (ph !== S.boot.phase) { S.boot.phase = ph; S.boot.at = pa > 0 && pa <= Date.now() + 2000 && Date.now() - pa < 3600000 ? Math.min(pa, Date.now()) : Date.now(); }
-  }
   const secsHTML = (from) => '<span class="cd-boot-s" data-work-from="' + from + '">' + Math.max(0, Math.floor((Date.now() - from) / 1000)) + 's</span>';
   function waitHTML(lastUser) {
     const u = lastUser >= 0 ? S.events[lastUser] : null;
@@ -4877,18 +4856,7 @@
     if (GLOOPY) return '<div class="cd-thinking"><span></span><span></span><span></span></div>';
     return '<div class="cd-wait" role="status" aria-label="Coder is working"><span class="cd-wait-dots" aria-hidden="true"><i></i><i></i><i></i></span>' + secsHTML(from) + '</div>';
   }
-  function workingHTML(lastUser) {
-    const key = S.events.filter((e) => e.type === 'user').length;
-    const b = S.boot && S.boot.k === key ? S.boot : null;
-    // (The Worker says "container" for every message it starts; shown for a chat's first message, or a machine that says it is cold.)
-    const first = (b && b.firstTurn) || !S.events.slice(0, Math.max(0, lastUser)).some((e) => e.type === 'done' || e.type === 'text');
-    // ONLY WHAT THE SERVER SAYS IS HAPPENING (owner, 2026-11-16): no step is guessed or timed here; until a look at the chat
-    // names one, only the dots and the seconds.
-    const ph = b && b.phase ? b.phase : '';
-    if (!ph || (ph === 'container' && !first && !b.cold)) return waitHTML(lastUser);
-    const from = b.at || Date.now();
-    return '<div class="cd-boot" role="status"><span class="cd-boot-w">' + BOOT_WORDS[ph] + '</span> ' + secsHTML(from) + ' <span class="cd-chev" aria-hidden="true">›</span></div>';
-  }
+  const workingHTML = (lastUser) => waitHTML(lastUser);
   // A STEP RUNNING BEFORE CODER'S FIRST WORDS: its short description (or what it runs), live, with its seconds.
   function stepLineHTML(lastUser, results) {
     const turn = S.events.slice(lastUser + 1);
