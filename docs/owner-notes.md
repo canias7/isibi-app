@@ -89,6 +89,12 @@ When a chat started on your computer, the desktop app handed Coder the name of t
 - **Your installed plugins load too**: their skills and commands (as `plugin:name`), helpers, hooks, MCP servers and `bin/` tools, for the plugins switched on in your settings.
 - **Your connectors from Coder's Settings work in local chats** (Linear, Notion…): the calls go through Coder's server with the desktop app's sign-in, so your connector logins stay there. This needs a deploy of the Worker to work live.
 - Not done yet: WebSocket servers, signing in to a server from /mcp, and plugins installed through Coder's Settings (only the ones on your computer load). Screenshots of /mcp were sent in the chat.
+## 2026-12-02: The Changes card moves to the right-hand panel; Auto-fix stays on; old chats show the card
+
+- **Right-hand panel.** In a local chat, the Changes card (counts, files, Create PR, the pull request and its checks, the ⋮ menu) is now in a panel on the right, as the reference app's docs describe, with an Environment section above it (Local, the computer, the folder, the branch). It shows when the window is wide enough (1100px and wider); the panel button in the chat's header hides or shows it. Clicking "+N −M" opens the diff.
+- **Auto-fix is a switch that stays on** for that chat (remembered on this computer). While it is on, after each turn and each time the pull request's status is looked at (every minute, and when you come back to the window), each check that newly failed gets one fix request, and each new review comment by someone else (the repo's owner, an org member, a collaborator or a GitHub App, never you) gets one too. It never asks twice for the same failure. Comments already there when you switch it on are not counted.
+- **Merge when ready** still runs `gh pr merge --auto --squash` and now shows as on once set (a small "Merge when ready on" tag under the checks, and its switch on in the menu).
+- **Old chats.** Opening an old local chat now starts its runner on your computer so the card shows straight away, without sending a message.
 
 ## 2026-12-02: Local chats get the Changes card, line comments and Create PR (your mockups)
 

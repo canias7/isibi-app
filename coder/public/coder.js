@@ -5623,7 +5623,7 @@
       // PUSH (owner, 2026-11-16, like the reference app's cloud sessions): each message's work is committed on Coder's machine; this
       // sends what GitHub does not have yet to the chat's branch.
       (p && !p.readOnly && Number(p.unpushed) > 0 ? '<button type="button" class="cd-hbtn" id="cdPush" title="Coder pushes after each turn that changes files, but this push did not go through, so the work is only on Coder\'s machine. Push sends it to the branch ' + esc(p.branch) + ' on GitHub."' + (S.running || S.sending || S.pushing ? ' disabled' : '') + '>' + (S.pushing ? 'Pushing…' : 'Push · ' + Number(p.unpushed) + ' unpushed') + '</button>' : '') +
-      (p && RPANEL ? '<button type="button" class="cd-rp-tog" id="cdRpToggle" aria-label="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" title="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" aria-pressed="' + rpOpen() + '">' + META_ICON.panel + '</button>' : '') +
+      (p && (RPANEL || lprHas()) ? '<button type="button" class="cd-rp-tog" id="cdRpToggle" aria-label="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" title="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" aria-pressed="' + rpOpen() + '">' + META_ICON.panel + '</button>' : '') +
     '</div>' +
     (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') + (S.showEnv && !(p && p.where === 'local') ? envHTML() : '') +
     // (A file Coder sent you, shown over the chat as Gloopy's are: Preview on its card. Batch 8, SendUserFile.)
@@ -8825,6 +8825,8 @@
   // and, once there is one, its checks with a ⋮ menu (Auto-fix, Merge when ready). All with the person's own git and GitHub
   // command-line tool on this computer, through the chat's runner (container/local-git.mjs).
   const LPR_GH_URL = 'https://cli.github.com';
+  // (2026-12-02, the reference app's docs, "Review changes with diff view" and "Monitor pull request status": the card is in the
+  // session details panel, its +N −M opens the diff view, and Auto-fix and Merge when ready are switches that stay on.)
   async function lprRefresh() {
     const p = S.project;
     if (!p || p.where !== 'local' || GLOOPY || !DESKTOP_LOCAL) return;
@@ -8832,36 +8834,87 @@
     for (let i = 0; i < 20 && !(S.local && S.local.info); i++) await new Promise((ok) => setTimeout(ok, 250));
     if (!localHere(p) || !S.project || S.project.id !== p.id) return;
     try {
-      // (Only a runner already started: the card never starts one by itself.)
-      const [c, s] = await Promise.all([localCall('GET', '/git/changes'), localCall('GET', '/git/prstatus')]);
+      // AN OLD CHAT OPENED (2026-12-02): its runner is started here when it is not running yet, so the card shows without a
+      // new message (the runner only answers git in the chat's folder until a message is sent).
+      const ask = () => Promise.all([localCall('GET', '/git/changes'), localCall('GET', '/git/prstatus', lprAf(p.id).on ? { feedback: true } : null)]);
+      let [c, s] = await ask();
+      if ((c && c.body && c.body.notRunning) || (s && s.body && s.body.notRunning)) {
+        if (!S.project || S.project.id !== p.id || S.running) return;
+        await localRunner(p);
+        [c, s] = await ask();
+      }
       if (!S.project || S.project.id !== p.id) return;
       const ch = c && c.body && c.body.ok ? c.body : null;
       const pr = s && s.body && s.body.ok ? s.body.pr : null;
       S.lpr = { ...(S.lpr && S.lpr.id === p.id ? S.lpr : {}), id: p.id, changes: ch, pr };
       draw();
+      lprAutofixCheck();
+      lprTick();
     } catch (er) { /* the card waits for the next turn */ }
+  }
+  // AUTO-FIX, A SWITCH KEPT FOR THE CHAT (on this computer): while on, after each turn and each status look, a check that newly
+  // failed (its name at the branch's newest commit) or a new review comment by someone else (local-git.mjs reviewFeedback) gets
+  // one fix request, one at a time, and never again for the same one. Comments already there when it was switched on are not new.
+  function lprAf(id) {
+    S.lprAfMem = S.lprAfMem || {};
+    let v = S.lprAfMem[id];
+    if (!v) { try { v = JSON.parse(devGet('coder.lprAutofix:' + id) || 'null'); } catch (er) { v = null; } }
+    v = v && typeof v === 'object' ? v : {};
+    v = { on: !!v.on, seen: Array.isArray(v.seen) ? v.seen.slice(-300) : [], fbBase: !!v.fbBase };
+    S.lprAfMem[id] = v;
+    return v;
+  }
+  function lprAfSave(id, v) { S.lprAfMem = S.lprAfMem || {}; S.lprAfMem[id] = v; devSet('coder.lprAutofix:' + id, JSON.stringify(v)); }
+  function lprAutofixItems(pr) {
+    const k = (pr && pr.checks) || {};
+    const fails = (Array.isArray(k.failing) ? k.failing : []).map((n) => ({ key: 'check:' + n + '@' + (pr.head || ''), text: 'The check “' + n + '” failed on the pull request ' + pr.url + '. Find out why (gh pr checks, gh run view --log-failed), fix it here, then commit and push to the same branch.' }));
+    const fb = (Array.isArray(pr && pr.feedback) ? pr.feedback : []).map((c) => ({ key: 'fb:' + c.id, text: 'New review comment on the pull request ' + pr.url + ' from ' + c.author + (c.path ? ' on ' + c.path + (c.line ? ':' + c.line : '') : '') + ':\n\n' + c.body + '\n\nAddress it here, then commit and push to the same branch.' }));
+    return { fails, fb };
+  }
+  function lprAutofixCheck() {
+    const L = S.lpr, p = S.project;
+    if (!L || !p || L.id !== p.id || !L.pr || L.pr.state !== 'OPEN' || S.running || L.busy) return false;
+    const af = lprAf(p.id);
+    if (!af.on) return false;
+    const { fails, fb } = lprAutofixItems(L.pr);
+    // (The comments there when Auto-fix was switched on are its starting point.)
+    if (!af.fbBase && Array.isArray(L.pr.feedback)) { af.seen = af.seen.concat(fb.map((x) => x.key)); af.fbBase = true; lprAfSave(p.id, af); }
+    const next = fails.concat(af.fbBase ? fb : []).find((x) => !af.seen.includes(x.key));
+    if (!next) return false;
+    af.seen = af.seen.concat([next.key]).slice(-300); lprAfSave(p.id, af);
+    localSend(next.text);
+    return true;
+  }
+  // (While Auto-fix is on and the pull request is open, its status is looked at again every minute.)
+  function lprTick() {
+    clearTimeout(S.lprTimer);
+    const p = S.project, L = S.lpr;
+    if (!p || !L || L.id !== p.id || !L.pr || L.pr.state !== 'OPEN' || !lprAf(p.id).on) return;
+    S.lprTimer = setTimeout(() => { if (S.project && S.project.id === p.id && !S.running) lprRefresh(); else lprTick(); }, 60000);
   }
   const lprNum = (a, d) => (a ? '<span class="cd-add">+' + a + '</span>' : '') + (a && d ? ' ' : '') + (d ? '<span class="cd-del">−' + d + '</span>' : '') + (!a && !d ? '<span class="cd-lpr-z">0</span>' : '');
   function lprCardHTML() {
     const L = S.lpr;
-    if (!isLocalChat() || S.running || !L || !S.project || L.id !== S.project.id || !L.changes || !L.changes.repo) return '';
+    if (!isLocalChat() || !L || !S.project || L.id !== S.project.id || !L.changes || !L.changes.repo) return '';
     const c = L.changes, pr = L.pr && L.pr.url ? L.pr : null;
     if (!c.files.length && !pr) return '';
     const open = pr && pr.state === 'OPEN';
     const k = pr && pr.checks ? pr.checks : null;
     const dot = !k || !k.total ? '#9ca3af' : k.failed ? '#b42318' : k.pending ? '#d97706' : '#0f7a3d';
+    const af = lprAf(L.id).on, merged = !!(pr && (pr.autoMerge || L.mergeOn));
     const ktext = !k || !k.total ? 'No checks' : k.failed ? k.failed + ' of ' + k.total + ' checks failed' : k.pending ? 'Checks running · ' + k.passed + ' of ' + k.total + ' passed' : 'All ' + k.total + ' checks passed';
     return '<div class="cd-lpr" id="cdLpr">' +
       '<div class="cd-lpr-h"><span>Changes</span><button type="button" class="cd-lpr-counts" data-lpr="diff" title="See the changes">' + lprNum(c.add, c.del) + '</button><span class="cd-lpr-sp"></span>' +
-        (c.files.length && !open ? '<button type="button" class="cd-lpr-pr" data-lpr="create"' + (L.busy ? ' disabled' : '') + '>' + (L.busy === 'create' ? 'Creating PR…' : 'Create PR') + '</button>' : '') + '</div>' +
+        (c.files.length && !open ? '<button type="button" class="cd-lpr-pr" data-lpr="create"' + (L.busy || S.running ? ' disabled' : '') + '>' + (L.busy === 'create' ? 'Creating PR…' : 'Create PR') + '</button>' : '') + '</div>' +
       (c.files.length ? '<ul class="cd-lpr-files">' + c.files.slice(0, 50).map((f) => '<li><button type="button" data-lpr="diff" data-lpr-file="' + esc(f.path) + '"><code>' + esc(f.path) + '</code></button><span>' + lprNum(f.add, f.del) + '</span></li>').join('') + (c.files.length > 50 ? '<li class="cd-lpr-more">and ' + (c.files.length - 50) + ' more</li>' : '') + '</ul>' : '<p class="cd-lpr-none">Nothing changed since the pull request.</p>') +
       (L.why ? '<p class="cd-lpr-why" role="alert">' + esc(L.why) + '</p>' : '') +
       (pr ? '<div class="cd-lpr-prrow"><div class="cd-lpr-prt"><span class="cd-lpr-ic" aria-hidden="true">⇄</span><a href="' + esc(pr.url) + '" target="_blank" rel="noopener">#' + esc(pr.number) + ' ' + esc(pr.title) + '</a>' +
         (!open ? '<span class="cd-lpr-state">' + esc(pr.state.toLowerCase()) + '</span>' : '<button type="button" class="cd-lpr-dots" data-lpr="menu" aria-label="Pull request menu" aria-expanded="' + (L.menu ? 'true' : 'false') + '">⋮</button>') + '</div>' +
         (open ? '<div class="cd-lpr-check"><span class="cd-lpr-dot" style="background:' + dot + '"></span>' + esc(ktext) + '</div>' : '') +
+        (open && (af || merged) ? '<div class="cd-lpr-ons">' + (af ? '<span>Auto-fix on</span>' : '') + (merged ? '<span>Merge when ready on</span>' : '') + '</div>' : '') +
         (L.menu && open ? '<div class="cd-lpr-menu" role="menu">' +
-          '<button type="button" role="menuitem" class="cd-lpr-mi" data-lpr="autofix"' + (k && k.failed ? '' : ' disabled') + '><span>Auto-fix<small>Fix failing checks</small></span><span class="cd-lpr-tog' + (L.autofix ? ' on' : '') + '"></span></button>' +
-          '<button type="button" role="menuitem" class="cd-lpr-mi" data-lpr="merge"' + (pr.autoMerge || L.busy ? ' disabled' : '') + '><span>Merge when ready<small>Squash merge once checks pass</small></span><span class="cd-lpr-tog' + (pr.autoMerge ? ' on' : '') + '"></span></button></div>' : '') +
+          '<button type="button" role="menuitem" class="cd-lpr-mi" data-lpr="autofix" aria-checked="' + af + '"><span>Auto-fix<small>Fix failing checks and new review comments</small></span><span class="cd-lpr-tog' + (af ? ' on' : '') + '"></span></button>' +
+          '<button type="button" role="menuitem" class="cd-lpr-mi" data-lpr="merge" aria-checked="' + merged + '"' + (merged || L.busy ? ' disabled' : '') + '><span>Merge when ready<small>Squash merge once checks pass</small></span><span class="cd-lpr-tog' + (merged ? ' on' : '') + '"></span></button></div>' : '') +
       '</div>' : '') +
     '</div>';
   }
@@ -8943,17 +8996,30 @@
     const r = await localCall('POST', '/git/merge', {}).catch(() => null);
     const b = (r && r.body) || {};
     L.busy = ''; L.menu = false;
-    if (b.need) L.need = b.need; else if (!b.ok) L.why = b.why || 'Merge when ready could not be turned on.';
+    if (b.need) L.need = b.need; else if (!b.ok) L.why = b.why || 'Merge when ready could not be turned on.'; else L.mergeOn = true;
     draw(); lprRefresh();
   }
-  function lprAutofixText(pr) {
-    const k = (pr && pr.checks) || { failing: [] };
-    return 'The pull request ' + pr.url + ' has failing checks' + (k.failing && k.failing.length ? ': ' + k.failing.join(', ') : '') + '. Find out why they fail (gh pr checks, gh run view --log-failed), fix them here, then commit and push to the same branch.';
-  }
+  // (The switch: on asks for the status with review comments at once, and fixes what is failing; off stops it.)
   function lprAutofix() {
-    const L = S.lpr, pr = L && L.pr; if (!pr || S.running) return;
-    L.menu = false; L.autofix = true;
-    localSend(lprAutofixText(pr));
+    const L = S.lpr; if (!L || !L.pr) return;
+    const af = lprAf(L.id);
+    af.on = !af.on; if (af.on) af.fbBase = false;
+    lprAfSave(L.id, af); L.menu = false; draw();
+    if (af.on) lprRefresh(); else clearTimeout(S.lprTimer);
+  }
+  // THE SESSION DETAILS PANEL OF A LOCAL CHAT (2026-12-02, the reference app's docs: "a set of cards beside the chat that show
+  // where the session runs, what it changed"): the right-hand panel (rpanelHTML, off for cloud chats) with Environment and the
+  // Changes card, while the chat is wide enough; the header's panel button hides or shows it.
+  function lprHas() { return !!lprCardHTML(); }
+  function lprPanelHTML() {
+    const p = S.project, card = lprCardHTML();
+    if (!p || !card) return '';
+    const L = S.lpr, br = L && L.changes && L.changes.branch;
+    const row = (icon, text) => '<span class="cd-rp-row">' + icon + '<span class="cd-ell">' + esc(text) + '</span></span>';
+    return '<aside class="cd-rpanel cd-rp-local" aria-label="Session details">' +
+      '<div class="cd-rp-sec"><span class="cd-rp-h">Environment</span>' + row(ICON.term, 'Local' + (p.computer ? ' · ' + p.computer : '')) + row(ICON.doc, p.folder || p.name || '') + (br ? row(ICON.branch, br) : '') + '</div>' +
+      '<div class="cd-rp-sec cd-rp-ch">' + card + '</div>' +
+    '</aside>';
   }
   // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02, 2026-12-03; the reference app's desktop docs): "Open in" an app
   // found on this computer (Terminal, Finder or Explorer, VS Code and the other editors); the terminal pane (Ctrl+`: real
@@ -9191,6 +9257,8 @@
   }
   function lprWire() {
     if (S.lprWired) return; S.lprWired = true;
+    // (Coming back to the window looks at the changes and the pull request again.)
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && isLocalChat() && !S.running) lprRefresh(); });
     document.addEventListener('click', (e) => {
       const t = e.target && e.target.closest ? e.target.closest('[data-lpr]') : null;
       const L = S.lpr;
@@ -9274,7 +9342,7 @@
         (empty && GLOOPY && !loadingChat ? gloopyEmptyHTML() : '') +
         (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Manual it asks before editing files or running commands.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
-        '<div class="cd-thread">' + stepsHTML() + (GLOOPY ? '' : lprCardHTML()) + '</div>' +
+        '<div class="cd-thread">' + stepsHTML() + '</div>' +
       '</div>' +
       (S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : '') +
       composerHTML() + (GLOOPY ? '' : lprDiffHTML() + lprGhHTML());
@@ -9382,7 +9450,7 @@
     const askAt = askEl && askEl.closest('.cd-ask') && askEl.closest('.cd-ask-one') ? { at: askEl.closest('.cd-ask').dataset.ask, q: askEl.closest('.cd-ask-one').dataset.q, cls: askEl.classList.contains('cd-ask-note') ? 'cd-ask-note' : 'cd-ask-in', a: askEl.selectionStart, b: askEl.selectionEnd } : null;
     // (A plan being edited on its card keeps its cursor and scroll through the redraws too. 2026-11-14.)
     const planAt = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.planText ? { pid: document.activeElement.dataset.planText, a: document.activeElement.selectionStart, b: document.activeElement.selectionEnd, d: document.activeElement.selectionDirection, top: document.activeElement.scrollTop } : null;
-    const rp = RPANEL && S.phase === 'chat' && !GLOOPY && S.project && rpOpen() ? rpanelHTML() : '';
+    const rp = S.phase !== 'chat' || GLOOPY || !S.project || !rpOpen() ? '' : RPANEL ? rpanelHTML() : lprPanelHTML();
     const pageFocus = PAGE.cur && PAGE.cur.page.contains(document.activeElement) ? document.activeElement : null, pageTop = PAGE.cur ? PAGE.cur.page.scrollTop : 0;
     root.innerHTML = '<div class="cd' + (rp ? ' rp-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>' +
       (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : '');

@@ -39,6 +39,8 @@ function fakeGh(d, { signedIn = true } = {}) {
     "  \"pr create\") echo 'https://github.com/me/app/pull/42' ;;\n" +
     "  \"pr view\") echo '{\"url\":\"https://github.com/me/app/pull/42\",\"state\":\"OPEN\",\"number\":42,\"title\":\"Fix login redirect\",\"autoMergeRequest\":null,\"statusCheckRollup\":[{\"name\":\"test\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"},{\"name\":\"lint\",\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\"},{\"name\":\"build\",\"status\":\"IN_PROGRESS\",\"conclusion\":\"\"}]}' ;;\n" +
     "  \"pr merge\") exit 0 ;;\n" +
+    "  \"api user\") echo 'ana' ;;\n" +
+    "  \"api repos/{owner}/{repo}/pulls/42/comments\") echo '[{\"id\":7,\"user\":{\"login\":\"bo\"},\"author_association\":\"COLLABORATOR\",\"body\":\"Rename this.\",\"path\":\"a.js\",\"line\":2,\"created_at\":\"2026-12-02T10:00:00Z\"}]' ;;\n" +
     "esac\n");
   chmodSync(join(bin, "gh"), 0o755);
   return { env: { ...process.env, PATH: bin + ":" + process.env.PATH }, log };
@@ -94,6 +96,11 @@ test("Create PR: a branch off the default one, a commit, git push -u, gh pr crea
     const st = await G.localGit("/git/prstatus", null, { cwd: w, env });
     assert.equal(st.body.pr.number, 42); assert.equal(st.body.pr.state, "OPEN");
     assert.deepEqual(st.body.pr.checks, { total: 3, passed: 1, failed: 1, pending: 1, failing: ["lint"] });
+    assert.equal(st.body.pr.feedback, undefined, "review comments only while Auto-fix is on");
+    assert.doesNotMatch(readFileSync(log, "utf8"), /^api /m);
+    const fb = await G.localGit("/git/prstatus", { feedback: true }, { cwd: w, env });
+    assert.deepEqual(fb.body.pr.feedback.map((c) => [c.id, c.author, c.path, c.line, c.body]), [["l:7", "bo", "a.js", 2, "Rename this."]]);
+    assert.match(readFileSync(log, "utf8"), /^pr view --json url,state,number,title,headRefOid,statusCheckRollup,autoMergeRequest,comments,reviews$/m);
     const m = await G.localGit("/git/merge", {}, { cwd: w, env });
     assert.equal(m.body.ok, true);
     assert.match(readFileSync(log, "utf8"), /^pr merge --auto --squash$/m);
@@ -111,6 +118,22 @@ test("helpers: numstat, checks, branch names", () => {
   assert.deepEqual(G.sumChecks([]), { total: 0, passed: 0, failed: 0, pending: 0, failing: [] });
 });
 
+test("Auto-fix's review comments: someone else's, by the owner, a member, a collaborator or a GitHub App; never the person's own", () => {
+  const F = G.reviewFeedback({
+    me: "ana",
+    comments: [
+      { id: "c1", author: { login: "ana" }, authorAssociation: "OWNER", body: "my own note", createdAt: "2026-12-02T01:00:00Z" },
+      { id: "c2", author: { login: "bo" }, authorAssociation: "MEMBER", body: "Please add a test.", createdAt: "2026-12-02T03:00:00Z" },
+      { id: "c3", author: { login: "rando" }, authorAssociation: "NONE", body: "drive-by", createdAt: "2026-12-02T02:00:00Z" },
+      { id: "c4", author: { login: "ci-helper[bot]" }, authorAssociation: "NONE", body: "Coverage dropped.", createdAt: "2026-12-02T02:30:00Z" },
+    ],
+    reviews: [{ id: "r1", author: { login: "cy" }, authorAssociation: "COLLABORATOR", body: "", state: "APPROVED" }, { id: "r2", author: { login: "cy" }, authorAssociation: "OWNER", body: "Split this up.", submittedAt: "2026-12-02T04:00:00Z" }],
+    inline: [{ id: 9, user: { login: "dee", type: "User" }, author_association: "CONTRIBUTOR", body: "nit", path: "x.js", line: 3 }],
+  });
+  assert.deepEqual(F.map((c) => c.id), ["c:c4", "c:c2", "r:r2"]);
+  assert.deepEqual(G.reviewFeedback(), []);
+});
+
 test("the git paths are allowed by the runner and the desktop app, and nothing else new", async () => {
   for (const p of G.GIT_PATHS) assert.ok(RUN.LOCAL_PATHS.has(p), p);
   const { PATHS } = require("../desktop/local.js");
@@ -123,10 +146,16 @@ test("the git paths are allowed by the runner and the desktop app, and nothing e
   assert.doesNotMatch(g, /fetch\(|GITHUB_TOKEN|installation/);
 });
 
-test("the page: the card under the answer, the diff with comments, the gh card and the ⋮ menu", () => {
+test("the page: the card in the details panel, the diff with comments, the gh card and the ⋮ menu", () => {
   const js = readFileSync(join(here, "../public/coder.js"), "utf8");
   const css = readFileSync(join(here, "../public/coder.css"), "utf8");
-  assert.match(js, /stepsHTML\(\) \+ \(GLOOPY \? '' : lprCardHTML\(\)\)/);
+  // (2026-12-02: the card is in the session details panel, not under the answer.)
+  assert.match(js, /'<div class="cd-thread">' \+ stepsHTML\(\) \+ '<\/div>'/);
+  assert.match(js, /RPANEL \? rpanelHTML\(\) : lprPanelHTML\(\)/);
+  assert.match(js, /<aside class="cd-rpanel cd-rp-local" aria-label="Session details">/);
+  assert.match(js, /devSet\('coder\.lprAutofix:' \+ id, JSON\.stringify\(v\)\)/);
+  assert.match(js, /if \(af\.on\) lprRefresh\(\); else clearTimeout\(S\.lprTimer\);/);
+  assert.match(js, /await localRunner\(p\);\n        \[c, s\] = await ask\(\);/);
   assert.match(js, /lprDiffHTML\(\) \+ lprGhHTML\(\)/);
   assert.match(js, /localCall\('GET', '\/git\/changes'\)/);
   assert.match(js, /localCall\('POST', '\/git\/pr'/);
@@ -135,9 +164,9 @@ test("the page: the card under the answer, the diff with comments, the gh card a
   assert.match(js, /Install the GitHub command-line tool/);
   assert.match(js, /https:\/\/cli\.github\.com/);
   assert.match(js, /gh auth login/);
-  assert.match(js, /Auto-fix<small>/); assert.match(js, /Merge when ready<small>Squash merge once checks pass/);
+  assert.match(js, /Auto-fix<small>Fix failing checks and new review comments/); assert.match(js, /Merge when ready<small>Squash merge once checks pass/);
   assert.match(js, /startBgWatch\(\);\n    lprRefresh\(\);/);
-  for (const c of ["#gfApp .cd-lpr {", "#gfApp .cd-lpr-diff {", "#gfApp .cd-lpr-over {", "#gfApp .cd-lpr-menu {"]) assert.ok(css.includes(c), c);
+  for (const c of ["#gfApp .cd-rp-ch .cd-lpr {", "#gfApp .cd-lpr-ons {", "#gfApp .cd-lpr {", "#gfApp .cd-lpr-diff {", "#gfApp .cd-lpr-over {", "#gfApp .cd-lpr-menu {"]) assert.ok(css.includes(c), c);
 });
 
 // ── In Chromium, the desktop bridge stubbed (the runner's answers as local-git.mjs gives them) ────────────────────────────
@@ -163,8 +192,8 @@ const BRIDGE = `(() => { const F = [];
       if (p === '/bgstate') return { status: 200, body: { ok: true, background: [], finished: [], untold: 0, late: [], running: false } };
       if (p === '/git/changes') return { status: 200, body: { ok: true, repo: true, branch: 'main', add: 12, del: 1, files: [{ path: 'src/auth/login.js', add: 9, del: 1 }, { path: 'test/login.test.js', add: 3, del: 0, untracked: true }] } };
       if (p === '/git/diff') return { status: 200, body: { ok: true, repo: true, files: [{ path: 'src/auth/login.js', add: 9, del: 1, patch: "${PATCH}" }, { path: 'test/login.test.js', add: 3, del: 0, untracked: true, patch: "@@ -0,0 +1,3 @@\\n+test('next', () => {\\n+  expect(safeNext('/a')).toBe('/a');\\n+});\\n" }] } };
-      if (p === '/git/prstatus') return { status: 200, body: { ok: true, pr: window.__pr } };
-      if (p === '/git/pr') { const r = window.__prResult; if (r.ok) window.__pr = { url: 'https://github.com/ana/my-app/pull/42', state: 'OPEN', number: 42, title: 'Fix login redirect', autoMerge: false, checks: { total: 3, passed: 2, failed: 1, pending: 0, failing: ['lint'] } }; return { status: 200, body: r }; }
+      if (p === '/git/prstatus') return { status: 200, body: { ok: true, pr: window.__pr && (o.body && o.body.feedback ? { ...window.__pr, feedback: window.__fb || [] } : window.__pr) } };
+      if (p === '/git/pr') { const r = window.__prResult; if (r.ok) window.__pr = { url: 'https://github.com/ana/my-app/pull/42', state: 'OPEN', number: 42, title: 'Fix login redirect', head: 'aaa111', autoMerge: false, checks: { total: 3, passed: 2, failed: 1, pending: 0, failing: ['lint'] } }; return { status: 200, body: r }; }
       if (p === '/git/merge') { window.__pr = { ...window.__pr, autoMerge: true }; return { status: 200, body: { ok: true } }; }
       return { status: 200, body: { ok: true } }; } } }; })();`;
 const LOCAL = { id: "local-new1", name: "my-app", repo: "", title: "", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: NEW, mode: "default", turn: 0, at: Date.now(), status: "idle" };
@@ -212,13 +241,16 @@ async function site(browser) {
 const SHOTS = process.env.LPR_SHOTS || "";
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, name) }); };
 
-test("in the browser: the card under the answer, the diff and its comments sent as one message, the gh card, the PR and its menu", skip, async () => {
+test("in the browser: the card in the details panel, the diff and its comments sent as one message, the gh card, the PR and its menu", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
-    await p.waitForSelector("#cdLpr", { timeout: 10000 });
+    await p.waitForSelector(".cd-rpanel.cd-rp-local #cdLpr", { timeout: 10000 });
+    assert.equal(await p.$(".cd-thread #cdLpr"), null, "not under the answer");
     assert.match(await p.textContent("#cdLpr"), /\+12\s*−1/);
     assert.match(await p.textContent("#cdLpr"), /src\/auth\/login\.js/);
+    // The card shows while Coder works; comments go once the turn is done.
+    await p.waitForFunction(() => /Fixed\. After signing in/.test(document.body.innerText), null, { timeout: 15000 });
     await shot(p, "1-changes-card.png");
     // The diff, a comment on a line, a second one, then Cmd/Ctrl+Enter sends both as one message.
     await p.click(".cd-lpr-counts");
@@ -254,9 +286,88 @@ test("in the browser: the card under the answer, the diff and its comments sent 
     await p.click("[data-lpr=merge]");
     await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/git/merge"));
     await p.waitForFunction(() => window.__calls.filter((c) => c[0] === "/git/prstatus").length >= 3);
+    await p.waitForSelector(".cd-lpr-ons");
+    assert.match(await p.textContent(".cd-lpr-ons"), /Merge when ready on/);
     await p.click(".cd-lpr-dots");
+    assert.equal(await p.getAttribute("[data-lpr=merge]", "aria-checked"), "true");
+    assert.equal(await p.$eval("[data-lpr=merge]", (b) => b.disabled), true, "shown as on once set");
+    // Auto-fix: a switch that stays on; one fix request for the failing check, never again for the same one.
+    await p.evaluate(() => { window.__fb = [{ id: "c:1", author: "bo", body: "Old note, there before Auto-fix." }]; });
     await p.click("[data-lpr=autofix]");
-    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/turn" && /has failing checks: lint/.test(c[1].text)));
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/turn" && /The check “lint” failed on the pull request/.test(c[1].text)));
+    const turns = () => p.evaluate(() => window.__calls.filter((c) => c[0] === "/turn").map((c) => c[1].text));
+    const refresh = async () => { await new Promise((r) => setTimeout(r, 800)); await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); };
+    await refresh(); await refresh();
+    await shot(p, "5-autofix-on.png");
+    assert.equal((await turns()).filter((t) => /The check “lint” failed/.test(t)).length, 1);
+    assert.equal((await turns()).some((t) => /Old note/.test(t)), false, "comments there when it was switched on are not new");
+    // A new review comment by someone else, then the same check failing again at a new commit: one request each.
+    await p.evaluate(() => { window.__fb = [...window.__fb, { id: "l:9", author: "bo", path: "src/auth/login.js", line: 41, body: "Keep the #hash." }]; });
+    await refresh();
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/turn" && /New review comment on the pull request .* from bo on src\/auth\/login\.js:41:\n\nKeep the #hash\./.test(c[1].text)), null, { timeout: 10000 });
+    await p.evaluate(() => { window.__pr = { ...window.__pr, head: "bbb222" }; });
+    await refresh();
+    await p.waitForFunction(() => window.__calls.filter((c) => c[0] === "/turn" && /The check “lint” failed/.test(c[1].text)).length === 2, null, { timeout: 10000 });
+    await refresh(); await refresh();
+    assert.equal((await turns()).filter((t) => /The check “lint” failed/.test(t)).length, 2, "never twice for the same failure");
+    assert.equal((await turns()).filter((t) => /Keep the #hash/.test(t)).length, 1);
+    await p.click(".cd-lpr-dots");
+    assert.equal(await p.getAttribute("[data-lpr=autofix]", "aria-checked"), "true", "it stays on");
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// An old local chat opened: its runner is started for the card, which shows with no new message (2026-12-02).
+test("in the browser: opening an old local chat starts its runner and shows the Changes card in the details panel", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, serviceWorkers: "block" });
+    await ctx.addInitScript(BRIDGE);
+    // (No runner until start: every call says "not running", as the desktop app does.)
+    await ctx.addInitScript(`(() => { const L = window.gofartherDesktop.local, call = L.call; window.__started = 0; window.__run = false;
+      L.recent = async () => [{ path: '${NEW}', label: '${NEW}', name: 'my-app', trusted: true }];
+      L.start = async () => { window.__started++; window.__run = true; return { ok: true }; };
+      L.call = async (o) => window.__run ? call(o) : (window.__calls.push(['notRunning', o.path]), { status: 404, body: { error: 'not running', notRunning: true } }); })();`);
+    const OLD = { ...LOCAL, id: "local-old1", title: "Fix login redirect", turn: 1 };
+    const now = Date.now(), events = [{ at: now - 60000, type: "user", text: "Fix the login redirect." }, { at: now - 50000, type: "text", text: "Fixed." }, { at: now - 50000, type: "done" }];
+    const errors = [];
+    await ctx.route("https://gofarther.test/**", async (route) => {
+      const req = route.request(), u = new URL(req.url()), m = req.method();
+      if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
+      if (u.pathname.startsWith("/api/")) {
+        const j = (b) => route.fulfill({ contentType: "application/json", body: JSON.stringify(b) });
+        if (/^\/api\/coder\/projects\/local-old1\/./.test(u.pathname)) return route.fulfill({ status: 409, contentType: "application/json", body: "{}" });
+        const API = {
+          "GET /api/coder/github": { connected: true, login: "ana" }, "GET /api/coder/github/repos": { repos: [] },
+          "GET /api/coder/projects": { projects: [{ id: "local-old1", title: OLD.title, repo: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: NEW, at: Date.now() }] },
+          "GET /api/coder/projects/local-old1": { project: OLD, events, messages: [], queue: [] },
+          "GET /api/coder/settings": { prefs: {} }, "GET /api/coder/connectors": { connectors: [] },
+        };
+        return j(API[m + " " + u.pathname] || {});
+      }
+      const file = path.join(PUB, u.pathname === "/" || isAppPath(u.pathname) ? "index.html" : u.pathname);
+      if (!file.startsWith(PUB) || !existsSync(file) || statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "" });
+      return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
+    });
+    await ctx.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
+    ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(String(e))));
+    const p = await ctx.newPage();
+    await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
+    await p.waitForSelector(".cd-rpanel.cd-rp-local #cdLpr", { timeout: 15000 });
+    assert.doesNotMatch(await p.textContent(".cd-rp-local"), /undefined/);
+    assert.match(await p.textContent(".cd-rp-local"), /Environment[\s\S]*Local[\s\S]*my-app[\s\S]*Changes[\s\S]*\+12/);
+    assert.equal(await p.evaluate(() => window.__started), 1);
+    assert.equal(await p.evaluate(() => window.__calls.some((c) => c[0] === "/turn")), false, "no message was sent");
+    await shot(p, "6-old-chat-opened.png");
+    // The panel button hides and shows it.
+    await p.click("#cdRpToggle");
+    assert.equal(await p.$(".cd-rpanel"), null);
+    await p.click("#cdRpToggle");
+    await p.waitForSelector(".cd-rp-local");
+    // +N −M opens the diff view.
+    await p.click(".cd-rp-local .cd-lpr-counts");
+    await p.waitForSelector("#cdLprDiff .cd-lpr-dl.a");
+    await shot(p, "7-diff-from-panel.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
