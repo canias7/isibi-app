@@ -33,7 +33,7 @@ test("LF3-1 a finished workflow's block in the chat (drawn folded) shows Save as
 test("LF3-2 saving takes the workflow's own name, as the docs' save dialog (locations only, no name field)", () => {
   const wf = readFileSync(new URL("../container/coder-workflow-skills.mjs", import.meta.url), "utf8");
   assert.ok(wf.length > 0);
-  assert.match(page, /'Saved to ' \+ r\.data\.path \+ '\. It runs as \/' \+ r\.data\.name/);
+  assert.match(page, /'Saved to this repository\\'s workflows\. It runs as \/' \+ r\.data\.name/);
 });
 
 test("LF3-3 the account's personal workflows come from the Worker at load and are in the / menu before the machine names any", () => {
