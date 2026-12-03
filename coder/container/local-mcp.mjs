@@ -208,7 +208,29 @@ export function stopStdio(p, { platform = process.platform, run = spawnSync, wai
  * Enable, Disable and Reconnect; `close()` ends them all. `account`: the account's connectors (`{ list(), call() }`, from
  * Coder's Settings through the Worker), ranked after these.
  */
-export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null } = {}) {
+/**
+ * CLAUDE CODE'S MCP DOCS ON A SERVER THAT FAILS (read 2026-12-03): "If a remote server fails to connect at startup with a
+ * transient error, such as a 5xx response, a refused connection, or a timeout, Claude Code retries up to three times before
+ * marking it failed. Authentication and not-found errors are not retried"; stdio and ws servers are not retried. "If an
+ * HTTP, SSE, or WebSocket server disconnects mid-session, Claude Code automatically reconnects with exponential backoff: up
+ * to five attempts, starting at a one-second delay and doubling each time." A 401 or 403 marks the server as needing
+ * authentication, unless its Authorization header is set in its configuration. A tool call with no answer for the idle
+ * window (5 minutes; 30 for a stdio server; CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT in milliseconds, 0 for none; the server's
+ * own `timeout` is the least it waits) is ended.
+ */
+export const FIRST_TRIES = 3, LOST_TRIES = 5, BACKOFF_MS = 1000, IDLE_REMOTE_MS = 300_000, IDLE_STDIO_MS = 1_800_000;
+export const transientError = (e) => /HTTP 5\d\d|ECONNREFUSED|ECONNRESET|fetch failed|timed? ?out|no answer|no endpoint|aborted/i.test(String(e || "")) && !/HTTP 40[134]/.test(String(e || ""));
+export const authError = (e) => /HTTP 40[13]\b/.test(String(e || ""));
+const hasAuthHeader = (config) => !!(config && config.headers && typeof config.headers === "object" && Object.keys(config.headers).some((k) => k.toLowerCase() === "authorization"));
+export function idleMsFor(row, env = {}) {
+  const raw = env.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT;
+  const set = raw !== undefined && raw !== "" && Number.isFinite(Number(raw)) ? Number(raw) : null;
+  if (set === 0) return 0;
+  const base = set !== null && set > 0 ? set : row.type === "stdio" ? IDLE_STDIO_MS : IDLE_REMOTE_MS;
+  return Math.max(base, Number(row.timeout) || 0);
+}
+
+export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null } = {}) {
   const live = new Map(); // key -> { sig, session, row, error, tools, at }
   let rows = [];
   let acct = { connectors: [] };
@@ -227,15 +249,40 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     live.set(row.key, rec);
     rec.connecting = (async () => {
       let s;
-      try { s = await connectInline(row.name, row.config, { fetchFn, spawnFn, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(row), stop: (p) => stopStdio(p, { platform }), server: row.key }); }
-      catch (e) { s = { error: String((e && e.message) || e) }; }
+      const remote = row.type === "http" || row.type === "sse";
+      for (let i = 0; ; i++) {
+        try { s = await connectInline(row.name, row.config, { fetchFn, spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(row), stop: (p) => stopStdio(p, { platform }), server: row.key }); }
+        catch (e) { s = { error: String((e && e.message) || e) }; }
+        if (!s.error || !remote || i >= FIRST_TRIES || !transientError(s.error) || live.get(row.key) !== rec) break;
+        await wait(BACKOFF_MS * 2 ** i);
+      }
       if (live.get(row.key) !== rec) { if (s && s.close) await s.close().catch(() => {}); return; }
-      if (s.error) { rec.error = s.error; return; }
+      if (s.error) { rec.error = s.error; rec.auth = row.type !== "stdio" && authError(s.error) && !hasAuthHeader(row.config); return; }
       rec.session = s;
       // (Coder's tool names are lower case: each tool's own name is kept for its call.)
       rec.tools = s.tools.map((t) => ({ ...t, name: t.name.toLowerCase(), orig: t.name, label: row.name + ": " + t.tool, perm: "mode", local: true, server: row.key }));
     })().finally(() => { rec.connecting = null; });
     return rec.connecting;
+  }
+  // (A call bounded by the idle window; a remote server lost mid-call reconnected, up to five tries, then the call made again.)
+  async function callOn(r, t, args) {
+    const idle = idleMsFor(r.row, env);
+    const once = (sess) => { let timer = null; const late = idle ? new Promise((ok) => { timer = setTimeout(() => ok({ text: "error: the MCP server " + r.row.name + " gave no answer for " + Math.round(idle / 1000) + " seconds", isError: true }), idle); }) : null; return Promise.race([sess.call(t.orig, args), ...(late ? [late] : [])]).finally(() => clearTimeout(timer)); };
+    let out = await once(r.session);
+    if (!out || !out.lost) return out;
+    if (r.row.type === "stdio") { r.error = "the server stopped; use Reconnect in /mcp"; r.tools = []; try { await r.session.close(); } catch { /* gone */ } r.session = null; return out; }
+    try { await r.session.close(); } catch { /* gone */ }
+    r.session = null; r.pending = true;
+    for (let i = 0; i < LOST_TRIES; i++) {
+      await wait(BACKOFF_MS * 2 ** i);
+      if (live.get(r.row.key) !== r) return out;
+      let s; try { s = await connectInline(r.row.name, r.row.config, { fetchFn, spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(r.row), server: r.row.key }); } catch (e) { s = { error: String((e && e.message) || e) }; }
+      if (!s.error) { r.session = s; r.pending = false; r.error = ""; return once(s); }
+      if (authError(s.error) && !hasAuthHeader(r.row.config)) { r.auth = true; r.error = s.error; break; }
+      r.error = s.error;
+    }
+    r.pending = false; r.tools = []; if (!r.error) r.error = "the server could not be reached again";
+    return out;
   }
   async function closeKey(k) { const r = live.get(k); live.delete(k); if (r && r.session) { try { await r.session.close(); } catch { /* gone */ } } }
   return {
@@ -258,7 +305,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     async call(name, args, opts) {
       for (const r of live.values()) {
         const t = r.tools.find((x) => x.name === name);
-        if (t && r.session) return r.session.call(t.orig, args);
+        if (t && r.session) return callOn(r, t, args);
       }
       if (account && typeof account.call === "function") return account.call(name, args, opts);
       return { text: "error: No such tool available: " + name, isError: true };
@@ -276,7 +323,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
     status() {
       const list = rows.map((r) => {
         const l = live.get(r.key);
-        const status = r.status !== "ready" ? r.status : !l ? "failed" : l.connecting ? "connecting" : l.error ? "failed" : "connected";
+        const status = r.status !== "ready" ? r.status : !l ? "failed" : l.connecting ? "connecting" : l.pending ? "pending" : l.auth ? "needs authentication" : l.error ? "failed" : "connected";
         return { name: r.name, scope: r.scope, type: r.type, shown: r.shown, status, why: r.status !== "ready" ? r.why : l && l.error ? l.error : "", warnings: r.warnings, tools: l && l.session ? l.tools.length : 0, toolNames: l && l.session ? l.tools.map((t) => t.tool).slice(0, 100) : [] };
       });
       // (The account's connectors from Coder's Settings, each by its tools' server, below the computer's own servers.)
@@ -311,6 +358,23 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       writeChoices(choicesFile, c);
       await this.sync();
       return { ok: true };
+    },
+    /**
+     * AN MCP_TOOL HOOK'S CALL (Claude Code's hooks docs: "server" is the configured server's name, a plugin's as
+     * plugin:<plugin>:<server>): one of this computer's servers, else the account's connectors through the Worker.
+     */
+    async hook({ server, tool, args, timeoutMs }) {
+      const want = String(server || "");
+      const r = [...live.values()].find((x) => x.row.name === want || x.row.key === want || (x.row.plugin && "plugin:" + x.row.plugin + ":" + x.row.name === want));
+      if (r) {
+        if (!r.session) return { ok: false, body: "", error: "MCP server '" + want + "' is not connected" };
+        const t = r.tools.find((x) => x.orig === tool);
+        if (!t) return { ok: false, body: "", error: "Tool '" + tool + "' not found on MCP server '" + want + "'" };
+        const out = await callOn(r, t, args || {});
+        return out && out.isError ? { ok: false, body: "", error: String(out.text || "").replace(/^error: /, "") } : { ok: true, body: String((out && out.text) || "") };
+      }
+      if (typeof accountHook === "function") return accountHook({ server, tool, args, timeoutMs });
+      return { ok: false, body: "", error: "MCP server '" + want + "' is not connected" };
     },
     async close() { for (const k of [...live.keys()]) await closeKey(k); },
   };

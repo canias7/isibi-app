@@ -45,9 +45,10 @@ async function answerOf(res, id) {
 // (A LOCAL CHAT'S SERVERS, local-mcp.mjs, 2026-12-02: `allowHttp`, an http:// address too, as a server on the person's own
 // computer is; `callMs`, a tool call's own time limit (the server's `timeout`, MCP_TOOL_TIMEOUT); `stop`, how a stdio
 // server is ended; `server`, the tools' server part as given; type "sse", MCP's older HTTP+SSE transport: connectSse.)
-export async function connectInline(name, config, { fetchFn = fetch, spawnFn = null, timeoutMs = INLINE_TIMEOUT_MS, allowHttp = false, callMs = 0, stop = null, server = "" } = {}) {
+export async function connectInline(name, config, { fetchFn = fetch, spawnFn = null, timeoutMs = INLINE_TIMEOUT_MS, allowHttp = false, callMs = 0, stop = null, server = "", wsCtor = null } = {}) {
   const type = String(config.type || (config.command ? "stdio" : "http")).toLowerCase();
   if (type === "stdio" || config.command) return connectStdio(name, config, { spawnFn, timeoutMs, callMs, stop, server });
+  if (type === "ws") return connectWs(name, config, { wsCtor, timeoutMs, callMs, server, allowWs: allowHttp });
   const url = String(config.url || "");
   if (!(allowHttp ? /^https?:\/\//i : /^https:\/\//i).test(url)) return { error: "the server " + name + " has no " + (allowHttp ? "http or https" : "https") + " url" };
   if (type === "sse") return connectSse(name, config, { fetchFn, timeoutMs, callMs, server });
@@ -71,6 +72,7 @@ export async function connectInline(name, config, { fetchFn = fetch, spawnFn = n
   catch (e) { return { error: "the server " + name + " could not be reached: " + String((e && e.message) || e).slice(0, 200) }; }
 }
 
+const LOST = /has ended|stream ended|socket closed|fetch failed|ECONNREFUSED|ECONNRESET|got HTTP 404/i;
 /** initialize, tools/list (every page), and the tools as Coder's: { tools, call, close } (throws when the server fails). */
 async function sessionOf(name, rpc, close, { callMs = 0, server: given = "" } = {}) {
   const init = await rpc("initialize", { protocolVersion: VERSION, capabilities: {}, clientInfo: { name: "gofarther-coder", version: "1" } });
@@ -97,7 +99,11 @@ async function sessionOf(name, rpc, close, { callMs = 0, server: given = "" } = 
         const r = await rpc("tools/call", { name: d.tool, arguments: args || {} }, false, callMs);
         const text = (r && Array.isArray(r.content) ? r.content : []).map((c) => (c && c.type === "text" ? c.text : c ? "[" + c.type + "]" : "")).join("\n");
         return { text: text || JSON.stringify((r && r.structuredContent) || {}), isError: !!(r && r.isError) };
-      } catch (e) { return { text: "error: " + String((e && e.message) || e).slice(0, 300), isError: true }; }
+      } catch (e) {
+        // (`lost`: the connection itself went, not the tool: local-mcp.mjs reconnects a remote server then, as Claude Code does.)
+        const why = String((e && e.message) || e);
+        return { text: "error: " + why.slice(0, 300), isError: true, ...(LOST.test(why) ? { lost: true } : {}) };
+      }
     },
     close,
     // (The server's own instructions from its initialize answer, for the model; and its whole tool count, for /mcp.)
@@ -223,6 +229,53 @@ export async function connectSse(name, config, { fetchFn = fetch, timeoutMs = IN
     return m.result;
   };
   const close = async () => { ended = true; ctl.abort(); };
+  try { return await sessionOf(name, rpc, close, { callMs, server }); }
+  catch (e) { await close(); return { error: "the server " + name + " could not be reached: " + String((e && e.message) || e).slice(0, 200) }; }
+}
+
+/**
+ * MCP OVER A WEBSOCKET (Claude Code's MCP docs, type "ws": "url", "headers", "headersHelper", "timeout"; "Authentication is
+ * header-only"; 2026-12-03): one JSON-RPC message per WebSocket text message. `wsCtor`: the WebSocket class (Node's own,
+ * which takes { headers }). Its end (close) closes the socket.
+ */
+export async function connectWs(name, config, { wsCtor = null, timeoutMs = INLINE_TIMEOUT_MS, callMs = 0, server = "", allowWs = false } = {}) {
+  const url = String(config.url || "");
+  if (!(allowWs ? /^wss?:\/\//i : /^wss:\/\//i).test(url)) return { error: "the server " + name + " has no " + (allowWs ? "ws or wss" : "wss") + " url" };
+  const WS = wsCtor || globalThis.WebSocket;
+  if (typeof WS !== "function") return { error: "the server " + name + " could not be reached: this computer has no WebSocket" };
+  const extra = config.headers && typeof config.headers === "object" ? Object.fromEntries(Object.entries(config.headers).filter(([k, v]) => /^[A-Za-z0-9-]{1,60}$/.test(k) && typeof v === "string")) : {};
+  const waiting = new Map();
+  let n = 0, ended = false, sock;
+  const fail = (why) => { ended = true; for (const [, w] of waiting) w.reject(new Error(why)); waiting.clear(); };
+  try {
+    sock = new WS(url, { headers: extra });
+    await new Promise((ok, no) => {
+      const t = setTimeout(() => no(new Error("no answer in time")), timeoutMs);
+      sock.addEventListener("open", () => { clearTimeout(t); ok(); });
+      sock.addEventListener("error", (e) => { clearTimeout(t); no(new Error(String((e && e.message) || "the socket failed"))); });
+    });
+  } catch (e) { try { sock && sock.close(); } catch { /* gone */ } return { error: "the server " + name + " could not be reached: " + String((e && e.message) || e).slice(0, 200) }; }
+  sock.addEventListener("message", (ev) => {
+    let m; try { m = JSON.parse(typeof ev.data === "string" ? ev.data : Buffer.from(ev.data).toString("utf8")); } catch { return; }
+    if (m && m.method && m.id !== undefined && !("result" in m) && !("error" in m)) { try { sock.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "Method not found" } })); } catch { /* closed */ } return; }
+    const w = m && m.id !== undefined ? waiting.get(m.id) : null;
+    if (w) { waiting.delete(m.id); w.resolve(m); }
+  });
+  sock.addEventListener("close", () => fail("the socket closed"));
+  const rpc = async (method, params, notify = false, ms = 0) => {
+    if (ended) throw new Error("the server has ended");
+    const id = notify ? undefined : ++n;
+    const body = JSON.stringify({ jsonrpc: "2.0", method, ...(params ? { params } : {}), ...(notify ? {} : { id }) });
+    if (notify) { sock.send(body); return null; }
+    const m = await new Promise((resolve, reject) => {
+      const t = setTimeout(() => { waiting.delete(id); reject(new Error(method + " got no answer")); }, ms || timeoutMs);
+      waiting.set(id, { resolve: (x) => { clearTimeout(t); resolve(x); }, reject: (e) => { clearTimeout(t); reject(e); } });
+      try { sock.send(body); } catch (e) { waiting.delete(id); clearTimeout(t); reject(e); }
+    });
+    if (m.error) throw new Error(String(m.error.message || "error"));
+    return m.result;
+  };
+  const close = async () => { ended = true; try { sock.close(); } catch { /* gone */ } };
   try { return await sessionOf(name, rpc, close, { callMs, server }); }
   catch (e) { await close(); return { error: "the server " + name + " could not be reached: " + String((e && e.message) || e).slice(0, 200) }; }
 }
