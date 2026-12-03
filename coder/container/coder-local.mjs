@@ -191,8 +191,37 @@ export function localWakeFetch(tell) {
   };
 }
 
+/**
+ * THE BROWSER PANE, FOR CODER'S BROWSER TOOLS (2026-12-03; the reference app's desktop docs, "Preview your app"): the browser
+ * hub coder-chrome.mjs drives, each step asked of the desktop app over this process's IPC channel (`ask`) and answered by
+ * the Browser pane of the chat's folder (coder/desktop/browser-pane.js). No port, as everything here.
+ */
+export function makePaneHub(ask) {
+  return {
+    act: (a, lane = 0) => ask("act", a || {}, lane),
+    cc: (op, a = {}, lane = 0) => ask("cc", { ...(a || {}), op }, lane),
+    describe: (ref, lane = 0) => ask("describe", { ref: String(ref || "") }, lane),
+    evaluate: (code, lane = 0) => ask("evaluate", { code: String(code || "") }, lane),
+    running: () => ask("running", {}, 0),
+    stage: (x) => ask("stage", x || {}, 0),
+  };
+}
+/** `ask` over process.send: one step at a time per id, a minute at most. `replies` is handed each browserReply. */
+export function paneAsker(send, ms = 60_000) {
+  const waiting = new Map();
+  let n = 0;
+  const ask = (op, args, lane) => new Promise((ok, no) => {
+    const id = ++n;
+    const t = setTimeout(() => { waiting.delete(id); no(new Error("the Browser pane did not answer")); }, ms);
+    waiting.set(id, (m) => { clearTimeout(t); if (m.ok) ok(m.value); else no(new Error(String(m.error || "the Browser pane could not do that"))); });
+    try { send({ type: "browser", id, op, args, lane }); } catch (e) { clearTimeout(t); waiting.delete(id); no(e); }
+  });
+  const replies = (m) => { const w = waiting.get(m.id); if (w) { waiting.delete(m.id); w(m); } };
+  return { ask, replies };
+}
+
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
-export async function makeLocalRunner({ folder, model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS } = {}) {
+export async function makeLocalRunner({ folder, model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, browser = null } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
   const real = realpathSync(folder);
   if (!statSync(real).isDirectory()) throw new Error("not a folder");
@@ -219,7 +248,7 @@ export async function makeLocalRunner({ folder, model = null, send = null, env =
     wakeTimer = setInterval(() => { try { S.checkJobs(); S.wakeIdle(fetchWake); } catch { /* next time */ } }, Math.max(50, Number(wakeMs) || LOCAL_WAKE_MS));
     if (typeof wakeTimer.unref === "function") wakeTimer.unref();
   }
-  const app = createApp({ ...LOCAL_OFF, root: dirname(real), localDir: real, home: realHome, env: runEnv, localEnv: cmdEnv, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }) });
+  const app = createApp({ ...LOCAL_OFF, root: dirname(real), localDir: real, home: realHome, env: runEnv, localEnv: cmdEnv, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }), previewHub: browser });
   return {
     folder: real, shell: sh.shell, home: realHome, roots, env: cmdEnv,
     close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; },
@@ -252,12 +281,14 @@ export async function makeLocalRunner({ folder, model = null, send = null, env =
 if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_RUNNER === "1") {
   if (typeof process.send !== "function") { console.error("coder-local: run only by the desktop app"); process.exit(2); }
   let runner = null;
+  const pane = paneAsker((x) => process.send(x));
   process.on("message", async (m) => {
     if (!m || typeof m !== "object") return;
+    if (m.type === "browserReply") { pane.replies(m); return; }
     if (m.type === "init" && !runner) {
       // (The project's memory, plans and background output in its lasting folder, ~/.coder/projects/<project>: localDataRoots.)
       // (A background command or helper that ended, of an idle chat: the app is told, to wake the chat. localWakeFetch.)
-      try { runner = await makeLocalRunner({ folder: m.folder, model: m.model, wake: (chat) => { process.send({ type: "wake", chat }); return true; } }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell }); }
+      try { runner = await makeLocalRunner({ folder: m.folder, model: m.model, wake: (chat) => { process.send({ type: "wake", chat }); return true; }, browser: makePaneHub(pane.ask) }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell }); }
       catch (e) { process.send({ type: "error", error: String((e && e.message) || e).slice(0, 200) }); }
       return;
     }

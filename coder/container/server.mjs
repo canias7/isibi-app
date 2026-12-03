@@ -47,6 +47,7 @@ import { scrubVars, scriptCapsIn } from "./coder-scrub.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE } from "./gloopy-browser.mjs";
 import { closeChromeTabs } from "./coder-chrome.mjs";
+import { previewNote } from "./coder-preview.mjs";
 import { makeTunnel, makeRouteProxy, wsAccept } from "./gloopy-route.mjs";
 import { coderSend, coderModel, pickModel } from "./coder-model.mjs";
 import { CLOUD_AUTOCOMPACT_PCT } from "./coder-compact.mjs";
@@ -5619,7 +5620,7 @@ export function wakeStarters(jobs, { cont = (pid) => { try { process.kill(pid, "
 /** Why the gate didn't start when the environment's CODER_TEST_NETWORK_GATE_FAIL switch is on (a test of its failing closed). */
 export const GATE_TEST_FAIL = "switched off for a test: the environment sets CODER_TEST_NETWORK_GATE_FAIL";
 
-export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", localEnv = null, localInfo = null } = {}) {
+export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", localEnv = null, localInfo = null, previewHub = null } = {}) {
   // LOCAL MODE (2026-11-30, docs/local-mode-plan.md, phase 2): the desktop app runner (coder-local.mjs) works in ONE folder
   // on the person own computer (its real path): every chat of the runner works there, never in root/<chat>; root is its parent.
   const LOCAL_DIR = typeof localDir === "string" && localDir && isAbsolute(localDir) ? localDir : "";
@@ -6444,6 +6445,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         piece("s:GIT", gitNote(body)),
         piece("s:READ-ONLY REPOSITORY", readOnlyNote(body)),
         piece("s:THIS CHAT'S ENVIRONMENT", envNameNote(body)),
+        piece("s:THE BROWSER PANE", LOCAL && previewHub && !gloopy ? previewNote(LOCAL_DIR) : ""),
         piece("s:UNDO", undoNote(lastJobOf(body))),
         ...workNote(),
         piece("s:THE ENVIRONMENT'S SETUP SCRIPT", (script ? (setupHere === "moved" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine: this chat moved to this environment while its machine was running, and it runs only on a fresh machine, so what it installs is not here unless you install it):\n" : setupHere === "not" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine: the owner set or changed it after this chat's machine had its setup, and a change to the setup script reaches a chat only on a fresh machine (new chats run it), so what it installs is not here unless you install it):\n" : setupHere === "pending" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine yet: Coder's admin sandbox could not start here, and it runs before a later message whose sandbox starts):\n" : "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's, already run on this machine: " + (t.box ? "as your own user with admin for anything, like your commands" : "the whole script, unchanged, as your own user") + "; " + (setupHere === "failed" && !setupRan ? "it FAILED there, so what it failed to set up is not here, and it does not run again on this machine (new chats run it); its output is in the chat" : "its output is in the chat") + "):\n") + script.slice(0, 2000) + setupWhere() : "")),
@@ -7142,6 +7144,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           closeLanes: async () => ((await browserHub().running().catch(() => false)) ? browserHub().closeLanes() : null) } } : {}),
         // CODER'S OWN BROWSER (2026-11-23; Claude in Chrome's tools, coder-chrome.mjs): a second hub, never Gloopy's.
         // (A /clear: its tabs closed first, before any browser step of the new conversation; closeChromeTabs. 2026-11-30.)
+        // (A LOCAL CHAT IN THE DESKTOP APP: its browser tools drive the app's Browser pane, beside the chat. 2026-12-03.)
+        ...(!gloopy && !hasBrowser && LOCAL && previewHub ? { chrome: previewHub } : {}),
         ...(!gloopy && hasBrowser ? { chrome: coderBrowserHub(), chromeTaken: () => !!coderControl, chromeHandedBack: () => { const v = coderHandedBack; coderHandedBack = false; return v; }, ...(body.cleared === true ? { chromeReady: closeChromeTabs(coderBrowserHub()).catch(() => {}) } : {}) } : {}),
       };
       // (Kept for the chat's SessionEnd hooks, run when this machine stops: sessionEnd.)

@@ -37,7 +37,7 @@ function killTree(child, platform = process.platform, run = spawnSync) {
 
 // `onWake({ chat })`: a runner says an idle chat has news (a background command or helper ended), so the page starts the turn
 // that tells Coder, as Coder's Worker does for a cloud chat (coder-local.mjs localWakeFetch, 2026-12-03).
-function makeLocal({ server, script, execPath = process.execPath, folders, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null }) {
+function makeLocal({ server, script, execPath = process.execPath, folders, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null }) {
   const runners = new Map();
   // WHY A CHAT'S RUNNER IS GONE (live test 2026-12-03 e: a new chat's first message said only "not running", twice): its start
   // that failed, or its exit with the last thing it printed, so a later call says that instead.
@@ -82,6 +82,12 @@ function makeLocal({ server, script, execPath = process.execPath, folders, insta
       if (m.type === "ready") r.ok(m);
       // (A start that failed ends its runner and is forgotten, so the next message starts a fresh one. 2026-12-03 e.)
       else if (m.type === "error") { gone.set(chat, String(m.error || "Coder could not start on this computer.")); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(m.error)); killTree(child, platform); }
+      // (Coder's browser steps for this chat, answered by the Browser pane of its folder: browser-pane.js. 2026-12-03.)
+      else if (m.type === "browser" && Number.isInteger(m.id)) {
+        const answer = (x) => { try { child.send({ type: "browserReply", id: m.id, ...x }); } catch { /* gone */ } };
+        if (typeof onBrowser !== "function") answer({ ok: false, error: "there is no Browser pane" });
+        else Promise.resolve().then(() => onBrowser({ chat, folder, op: String(m.op || ""), args: m.args && typeof m.args === "object" ? m.args : {}, lane: Number(m.lane) || 0 })).then((value) => answer({ ok: true, value }), (e) => answer({ ok: false, error: String((e && e.message) || e).slice(0, 2000) }));
+      }
       else if (m.type === "wake" && m.chat === chat && typeof onWake === "function") { try { onWake({ chat }); } catch { /* the page looks again itself */ } }
       else if (m.type === "reply" && r.waiting.has(m.id)) { const w = r.waiting.get(m.id); r.waiting.delete(m.id); w({ status: m.status, body: m.body }); }
     });

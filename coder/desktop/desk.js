@@ -1,9 +1,9 @@
 // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02; the reference app's desktop docs): for the chat's folder only,
 // and only a folder you trusted (folders.js):
 //  - OPEN IN: the folder in Terminal, in Finder / Explorer, or in an editor found on this computer (VS Code, Cursor, Zed…).
-//  - THE TERMINAL PANE: a shell in the folder, with this app's environment, typed into from the page.
-//  - PREVIEW: the dev servers in the folder's .claude/launch.json, started and stopped from the page, each opened in a
-//    preview window. The file's fields are the reference app's (version, autoVerify, configurations: name,
+//  - THE TERMINAL PANE: a real terminal (node-pty) per tab in the folder, shown with xterm.js on the page.
+//  - PREVIEW: the dev servers in the folder's .claude/launch.json, started and stopped from the page, each shown in
+//    the Browser pane inside the window (browser-pane.js). The file's fields are the reference app's (version, autoVerify, configurations: name,
 //    runtimeExecutable, runtimeArgs, port, cwd, env, autoPort, program, args, url).
 // Nothing here listens on a port: a port is checked by connecting to it (owner rule, 2026-11-30).
 "use strict";
@@ -98,7 +98,7 @@ function portBusy(port, host = "127.0.0.1", ms = 400) {
   });
 }
 
-function makeDesk({ folders, platform = process.platform, env = process.env, spawn = nodeSpawn, exists = fs.existsSync, read = fs.readFileSync, openPath = async () => "", openWindow = () => null, confirmSite = async () => false, send = () => {}, busy = portBusy, home = env.HOME || env.USERPROFILE || "" }) {
+function makeDesk({ folders, platform = process.platform, env = process.env, spawn = nodeSpawn, exists = fs.existsSync, read = fs.readFileSync, openPath = async () => "", openWindow = () => null, confirmSite = async () => false, send = () => {}, busy = portBusy, home = env.HOME || env.USERPROFILE || "", pty = () => require("node-pty") }) {
   const P = platform === "win32" ? path.win32 : path.posix;
   const trusted = (folder) => { folder = String(folder || ""); if (!folders.isTrusted(folder)) throw new Error("Only a trusted folder can be used."); return folder; };
   const onPath = (cmd) => {
@@ -140,31 +140,40 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     return { ok: true };
   }
 
-  // THE TERMINAL PANE: one shell per pane, in the folder, its output sent to the page as it comes.
+  // THE TERMINAL PANE (the reference app's integrated terminal): a real terminal (node-pty) per tab, in the folder, with this
+  // app's environment. Its output goes to the page (or to the tab's own window when it is popped out), and the last part is
+  // kept so a redrawn or docked pane shows what was there.
   const terms = new Map();
-  function termStart({ id, folder }) {
+  const TERM_KEEP = 200_000;
+  function termStart({ id, folder, cols, rows }) {
     folder = trusted(folder); id = String(id || "");
     if (!TERM_ID.test(id)) throw new Error("bad terminal");
-    if (terms.has(id)) return { ok: true, again: true };
+    if (terms.has(id)) return { ok: true, again: true, buffer: terms.get(id).buf };
     const win = platform === "win32";
-    const sh = win ? env.ComSpec || "cmd.exe" : env.SHELL || "/bin/bash";
-    const child = spawn(sh, win ? ["/Q"] : [], { cwd: folder, env: { ...env, TERM: "dumb" }, detached: !win, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
-    const t = { child, folder };
+    const sh = win ? (env.ComSpec || "powershell.exe") : env.SHELL || "/bin/bash";
+    const c = Math.max(20, Math.min(500, Number(cols) || 80)), r = Math.max(5, Math.min(200, Number(rows) || 24));
+    const p = pty().spawn(sh, win ? [] : ["-l"], { name: "xterm-256color", cols: c, rows: r, cwd: folder, env: { ...env, TERM: "xterm-256color", COLORTERM: "truecolor" } });
+    const t = { p, folder, buf: "" };
     terms.set(id, t);
-    const out = (d) => send("desk:term", { id, data: String(d) });
-    child.stdout && child.stdout.on("data", out); child.stderr && child.stderr.on("data", out);
-    child.on("exit", (code) => { if (terms.get(id) === t) terms.delete(id); send("desk:term", { id, exit: code == null ? -1 : code }); });
-    child.on("error", (e) => { if (terms.get(id) === t) terms.delete(id); send("desk:term", { id, data: "The terminal could not start: " + String(e.message || e) + "\n", exit: -1 }); });
+    p.onData((d) => { t.buf = (t.buf + d).slice(-TERM_KEEP); send("desk:term", { id, data: String(d) }); });
+    p.onExit(({ exitCode }) => { if (terms.get(id) === t) terms.delete(id); send("desk:term", { id, exit: exitCode == null ? -1 : exitCode }); });
     return { ok: true, shell: path.basename(sh) };
   }
   function termInput({ id, data }) {
     const t = terms.get(String(id || ""));
     if (!t) return { ok: false, error: "The terminal is closed." };
-    t.child.stdin.write(String(data || "").slice(0, 10000));
+    t.p.write(String(data || "").slice(0, 100000));
     return { ok: true };
   }
+  function termResize({ id, cols, rows }) {
+    const t = terms.get(String(id || ""));
+    if (!t) return { ok: false };
+    try { t.p.resize(Math.max(20, Math.min(500, Number(cols) || 80)), Math.max(5, Math.min(200, Number(rows) || 24))); } catch { /* gone */ }
+    return { ok: true };
+  }
+  function termBuffer({ id }) { const t = terms.get(String(id || "")); return { ok: !!t, buffer: t ? t.buf : "" }; }
   function kill(child) { try { if (platform === "win32") spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }); else process.kill(-child.pid, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch { /* gone */ } } }
-  function termStop({ id }) { const t = terms.get(String(id || "")); if (!t) return { ok: true, stopped: false }; terms.delete(String(id)); kill(t.child); return { ok: true, stopped: true }; }
+  function termStop({ id }) { const t = terms.get(String(id || "")); if (!t) return { ok: true, stopped: false }; terms.delete(String(id)); try { t.p.kill(); } catch { /* gone */ } return { ok: true, stopped: true }; }
 
   // PREVIEW: the dev servers of .claude/launch.json, one per folder and name.
   const servers = new Map();
@@ -176,21 +185,42 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
   }
   async function waitFor(port, ms = 30000) { const end = Date.now() + ms; while (Date.now() < end) { if (await busy(port)) return true; await new Promise((r) => setTimeout(r, 300)); } return false; }
 
-  async function previewStart({ folder, name }) {
+  /**
+   * PORT CONFLICTS, as the docs say: autoPort true takes the next free port; false fails; unset takes the next free port too,
+   * except when the server is started through an npm, yarn, pnpm or bun script, the preferred port is hard-coded in that script
+   * (or the script can't be inspected), and runtimeArgs don't pass the port: then it stays stopped. "" when it may move.
+   */
+  function stuckPort(c, cwd) {
+    if (c.autoPort !== null || !c.runtimeExecutable) return "";
+    const pm = path.basename(c.runtimeExecutable).replace(/\.(cmd|exe)$/i, "");
+    if (!["npm", "yarn", "pnpm", "bun"].includes(pm)) return "";
+    const a = c.runtimeArgs;
+    if (a.some((x) => x === "--port" || x === "-p" || /^--port=/.test(x))) return "";
+    const script = a[0] === "run" || a[0] === "run-script" ? a[1] : a[0];
+    let pkg = null;
+    try { pkg = JSON.parse(read(path.join(cwd, "package.json"), "utf8")); } catch { pkg = null; }
+    const text = pkg && pkg.scripts && typeof pkg.scripts[script] === "string" ? pkg.scripts[script] : null;
+    if (text === null) return "unread";
+    return new RegExp("(^|[^0-9])" + c.port + "([^0-9]|$)").test(text) ? "hard-coded" : "";
+  }
+
+  async function previewStart({ folder, name, open = true }) {
     folder = trusted(folder); name = String(name || "");
     const c = readLaunch(folder, read).configurations.find((x) => x.name === name);
     if (!c) throw new Error("No configuration named " + JSON.stringify(name) + " in .claude/launch.json.");
     const k = key(folder, name);
-    if (servers.has(k)) { const s = servers.get(k); return show(s.url); }
+    if (servers.has(k)) { const s = servers.get(k); return open ? { ...(await show(s.url, folder)), port: s.port } : { ok: true, url: s.url, port: s.port }; }
     // ATTACH: a url and no command is a server you already run.
-    if (!c.runtimeExecutable && !c.program) return show(c.url);
+    if (!c.runtimeExecutable && !c.program) return open ? show(c.url, folder) : { ok: true, url: c.url };
+    const cwd = c.cwd ? path.resolve(folder, c.cwd.replace(/\$\{workspaceFolder\}/g, folder)) : folder;
+    if (path.relative(folder, cwd).startsWith("..")) throw new Error(name + ": cwd must be inside the folder.");
     let port = c.port;
     if (await busy(port)) {
       if (c.autoPort === false) throw new Error("Port " + port + " is in use, and " + name + " needs that exact port (autoPort is false). Free the port and start it again.");
+      const why = stuckPort(c, cwd);
+      if (why) throw new Error("Port " + port + " is in use, and " + name + "'s script " + (why === "hard-coded" ? "has that port hard-coded" : "could not be read") + ", so it stays stopped. Free the port, remove the hard-coded value, or change port to match the script. (\"autoPort\": true works only for a script that reads PORT.)");
       do { port++; } while (port < 65536 && (await busy(port)));
     }
-    const cwd = c.cwd ? path.resolve(folder, c.cwd.replace(/\$\{workspaceFolder\}/g, folder)) : folder;
-    if (path.relative(folder, cwd).startsWith("..")) throw new Error(name + ": cwd must be inside the folder.");
     const win = platform === "win32";
     let cmd, args;
     if (c.program) { cmd = env.CODER_NODE || "node"; args = [c.program, ...c.args]; }
@@ -204,15 +234,22 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     child.stdout && child.stdout.on("data", log); child.stderr && child.stderr.on("data", log);
     child.on("exit", () => { if (servers.get(k) === s) servers.delete(k); send("desk:preview", { folder, name, running: false }); });
     child.on("error", (e) => { s.log += String(e.message || e); if (servers.get(k) === s) servers.delete(k); });
-    send("desk:preview", { folder, name, running: true, port });
+    send("desk:preview", { folder, name, running: true, port, url });
     if (!(await waitFor(port))) { const why = s.log.trim().split(/\r?\n/).pop() || ""; if (servers.get(k) === s) { servers.delete(k); kill(child); } throw new Error(name + " did not start on port " + port + (why ? ": " + why.slice(0, 200) : ".")); }
-    return { ...(await show(url)), port };
+    return open ? { ...(await show(url, folder)), port } : { ok: true, url, port, moved: port !== c.port };
   }
-  /** Opens the preview window: a localhost address at once, any other after you allow that site. */
-  async function show(url) {
+  /** The configuration a localhost address belongs to (its port, or its url's origin), for a navigate that starts it. */
+  function configFor(folder, url) {
+    let u; try { u = new URL(url); } catch { return null; }
+    if (!LOCALHOST(u.hostname)) return null;
+    const port = Number(u.port || (u.protocol === "https:" ? 443 : 80));
+    return readLaunch(folder, read).configurations.find((c) => (c.runtimeExecutable || c.program) && (c.url ? new URL(c.url).origin === u.origin : c.port === port)) || null;
+  }
+  /** Opens the Browser pane: a localhost address at once, any other after you allow that site. */
+  async function show(url, folder) {
     const u = new URL(url);
     if (!LOCALHOST(u.hostname) && !(await confirmSite(u.host))) return { ok: false, error: "Not opened." };
-    openWindow(u.href);
+    await openWindow(u.href, folder);
     return { ok: true, url: u.href };
   }
   function previewStop({ folder, name }) {
@@ -222,8 +259,19 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     return { ok: true, stopped: ks.length };
   }
   function previewLog({ folder, name }) { const s = servers.get(key(String(folder || ""), String(name || ""))); return { log: s ? s.log : "" }; }
+  /** A file Coder mentions (HTML, PDF, video), inside the folder, for the Browser pane. */
+  const FILE_KINDS = /\.(html?|pdf|mp4|webm|mov|m4v|ogv|ogg)$/i;
+  function fileUrl({ folder, file }) {
+    folder = trusted(folder);
+    const full = path.resolve(folder, String(file || ""));
+    const rel = path.relative(folder, full);
+    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) throw new Error("Only a file inside the chat's folder can be opened.");
+    if (!FILE_KINDS.test(full)) throw new Error("Only HTML, PDF and video files open in the Browser pane.");
+    if (!exists(full)) throw new Error("There is no file " + rel + ".");
+    return require("node:url").pathToFileURL(full).href;
+  }
   function stopAll() { for (const id of [...terms.keys()]) termStop({ id }); for (const s of servers.values()) kill(s.child); servers.clear(); }
-  return { apps, openIn, termStart, termInput, termStop, previewList, previewStart, previewStop, previewLog, stopAll, running: () => ({ terms: [...terms.keys()], servers: [...servers.keys()].map((k) => k.split("\0")[1]) }) };
+  return { apps, openIn, termStart, termInput, termResize, termBuffer, termStop, previewList, previewStart, previewStop, previewLog, configFor, fileUrl, stopAll, running: () => ({ terms: [...terms.keys()], servers: [...servers.keys()].map((k) => k.split("\0")[1]) }) };
 }
 
-module.exports = { makeDesk, readLaunch, parseJsonc, checkConfig, rewritePort, portBusy, EDITORS };
+module.exports = { makeDesk, readLaunch, parseJsonc, checkConfig, rewritePort, portBusy, EDITORS, LOCALHOST };

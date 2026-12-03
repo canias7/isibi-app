@@ -2883,7 +2883,7 @@
     if (r.status !== 200) { S.sendAfterOpen = null; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
     // A LOCAL CHAT (2026-11-30): its messages for the next turn; nothing of Coder's machine is asked for (it has none).
-    if (S.project.where === 'local') { S.envInfo = null; S.branches = null; S.showEnv = false; S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } deskWire(); { const tp = document.getElementById('cdTerm'); if (tp && S.desk && S.desk.term && S.desk.term.folder !== S.project.folder) { tp.hidden = true; S.desk.term.open = false; } } draw(true); lprWire(); lprRefresh(); return; }
+    if (S.project.where === 'local') { S.envInfo = null; S.branches = null; S.showEnv = false; S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } deskWire(); draw(true); lprWire(); lprRefresh(); return; }
     S.running = S.project.status === 'running';
     S.background = undefined; S.bgFinished = undefined; S.bgSentAt = 0; startBgWatch();
     S.envInfo = null; loadEnvInfo();
@@ -7793,7 +7793,7 @@
     if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) return '<div class="cd-composewrap"><p class="cd-local-away" id="cdLocalAway">🖥 ' + esc(livesOnText(S.project)) + '</p></div>';
     const busy = (S.running && !S.ending) || S.sending;
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
-    return '<div class="cd-composewrap">' + goalBarHTML() + btwHTML() + agentsViewHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() + picsHTML() + attachHTML() +
+    return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() + picsHTML() + attachHTML() +
       '<form class="cd-compose' + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdForm">' +
         '<textarea id="cdIn" rows="1"' + (suggestNow() ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.clip + '</button>' +
@@ -8364,80 +8364,196 @@
     L.menu = false; L.autofix = true;
     localSend(lprAutofixText(pr));
   }
-  // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02; the reference app's desktop docs): "Open in" an app found on
-  // this computer (Terminal, Finder or Explorer, VS Code and the other editors), the terminal pane (Ctrl+`) and Preview, the
-  // dev servers in the folder's .claude/launch.json, each opened in a preview window.
+  // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02, 2026-12-03; the reference app's desktop docs): "Open in" an app
+  // found on this computer (Terminal, Finder or Explorer, VS Code and the other editors); the terminal pane (Ctrl+`: real
+  // terminals in tabs, each can pop out into its own window); and the Browser pane (Cmd/Ctrl+Shift+B) beside the chat, with
+  // its Dev servers menu (.claude/launch.json), the files Coder mentions (HTML, PDF, video) and Coder's own browser steps.
+  // Both panes sit beside the chat, never over the message box.
   const deskOk = (p) => !!(DESKTOP_DESK && !GLOOPY && p && p.where === 'local' && localHere(p) && p.folder);
+  const deskErr = (e) => String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '').slice(0, 300);
   function deskHeadHTML(p) {
     if (!deskOk(p)) return '';
     const D = S.desk || {};
     const apps = D.apps || [];
-    const prev = D.preview && D.preview.folder === p.folder ? D.preview : null;
     return '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-open" id="cdOpenIn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'open') + '">Open in ▾</button>' +
       (D.menu === 'open' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + (apps.length ? apps.map((a, i) => '<button type="button" role="menuitem" data-desk="open" data-desk-app="' + esc(a.id) + '">' + (i + 1 <= 9 ? '<i>' + (i + 1) + '</i>' : '') + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>' +
       '<button type="button" class="cd-hbtn" data-desk="term" id="cdTermBtn" title="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">Terminal</button>' +
-      '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-preview" id="cdPreviewBtn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'preview') + '">Preview ▾</button>' +
-      (D.menu === 'preview' ? '<span class="cd-title-menu cd-desk-menu cd-desk-prev" role="menu"><b class="cd-desk-h">Dev servers</b>' +
-        (!prev ? '<span class="cd-desk-none">Looking…</span>'
-          : (prev.errors || []).map((e) => '<span class="cd-desk-err">' + esc(e) + '</span>').join('') +
-            (prev.configurations.length ? prev.configurations.map((c) => '<span class="cd-desk-srv"><span class="cd-desk-dot' + (c.running ? ' on' : '') + '"></span><span class="cd-ell">' + esc(c.name) + ' · ' + esc(c.url.replace(/^https?:\/\//, '')) + '</span>' +
-              (c.running ? '<button type="button" data-desk="pv-open" data-desk-name="' + esc(c.name) + '">Open</button><button type="button" data-desk="pv-stop" data-desk-name="' + esc(c.name) + '">Stop</button>'
-                : '<button type="button" data-desk="pv-start" data-desk-name="' + esc(c.name) + '">' + (c.attach ? 'Open' : 'Start') + '</button>') + '</span>').join('') +
-              (prev.configurations.some((c) => c.running) ? '<button type="button" role="menuitem" data-desk="pv-stopall">Stop all</button>' : '')
-              : '<span class="cd-desk-none">' + (prev.found ? 'No dev servers in .claude/launch.json.' : 'No .claude/launch.json in this folder yet. Ask Coder to preview your app, or add one.') + '</span>') +
-            (D.pvNote ? '<span class="cd-desk-err" role="status">' + esc(D.pvNote) + '</span>' : '')) + '</span>' : '') + '</span>';
+      '<button type="button" class="cd-hbtn" data-desk="browser" id="cdBrowserBtn" title="Browser (' + (/Mac/.test(navigator.platform) ? '⌘⇧B' : 'Ctrl+Shift+B') + ')" aria-pressed="' + !!(D.br && D.br.open) + '">Browser</button>';
   }
-  async function deskPreviewLoad() {
+  // THE SERVER'S CARD IN THE CHAT: a dev server running for this folder, with Open (the docs: "click Open on the server's card").
+  function deskCardsHTML() {
+    const p = S.project; if (!deskOk(p)) return '';
+    const run = ((S.desk && S.desk.servers && S.desk.servers[p.folder]) || []).filter((c) => c.running);
+    return run.length ? '<div class="cd-desk-cards">' + run.map((c) => '<span class="cd-desk-card"><span class="cd-desk-dot on"></span><b>' + esc(c.name) + '</b><span class="cd-ell">' + esc(c.url.replace(/^https?:\/\//, '')) + '</span><button type="button" data-desk="pv-open" data-desk-name="' + esc(c.name) + '">Open</button></span>').join('') + '</div>' : '';
+  }
+  async function deskServers(folder) {
+    try { const l = await DESKTOP_DESK.previewList({ folder }); S.desk.launch = { ...l, folder }; S.desk.servers = { ...(S.desk.servers || {}), [folder]: l.configurations }; }
+    catch (e) { S.desk.launch = { folder, found: true, configurations: [], errors: [deskErr(e)] }; }
+    deskBrowserPaint(); draw();
+  }
+
+  // ── THE PANES' PLACE: the chat gives up the room they take (no pane covers the message box) ──
+  function deskLayout() {
+    const app = document.getElementById('gfApp'); if (!app) return;
+    const D = S.desk || {}, t = D.term && D.term.open && !D.term.allPopped, b = D.br && D.br.open;
+    app.classList.toggle('has-term', !!t); app.classList.toggle('has-browser', !!b);
+    const r = app.getBoundingClientRect();
+    const th = t ? Math.round(Math.max(180, Math.min(window.innerHeight * 0.34, 420))) : 0;
+    const bw = b ? Math.round(Math.max(360, Math.min(r.width * 0.46, 900))) : 0;
+    app.style.setProperty('--term-h', th + 'px'); app.style.setProperty('--br-w', bw + 'px');
+    const tp = document.getElementById('cdTerm'), bp = document.getElementById('cdBrowser');
+    if (tp) { tp.hidden = !t; Object.assign(tp.style, { left: r.left + 'px', width: r.width + 'px', height: th + 'px' }); }
+    if (bp) { bp.hidden = !b; Object.assign(bp.style, { left: (r.right - bw) + 'px', width: bw + 'px', top: r.top + 'px', bottom: th + 'px' }); }
+    if (D.term && D.term.fit) try { D.term.fit(); } catch (e) {}
+    deskBrowserPlace();
+  }
+
+  // ── THE TERMINAL PANE: real terminals (node-pty in the app) drawn with xterm.js, a tab each ──
+  let xtermLoad = null;
+  const loadXterm = () => xtermLoad || (xtermLoad = new Promise((ok, no) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/vendor/xterm.css'; document.head.append(css);
+    const a = document.createElement('script'); a.src = '/vendor/xterm.js';
+    a.onload = () => { const b = document.createElement('script'); b.src = '/vendor/xterm-addon-fit.js'; b.onload = ok; b.onerror = no; document.head.append(b); };
+    a.onerror = no; document.head.append(a);
+  }));
+  function deskTerm(open) {
     const p = S.project; if (!deskOk(p)) return;
-    try { S.desk.preview = { ...(await DESKTOP_DESK.previewList({ folder: p.folder })), folder: p.folder }; } catch (e) { S.desk.preview = { folder: p.folder, found: true, configurations: [], errors: [String((e && e.message) || e)] }; }
-    draw();
+    const T = S.desk.term = S.desk.term || { open: false, tabs: [], cur: '', folder: '' };
+    T.open = open === undefined ? !T.open : !!open;
+    if (T.open && T.folder !== p.folder) { for (const x of T.tabs) DESKTOP_DESK.termStop({ id: x.id }).catch(() => null); T.tabs = []; T.cur = ''; T.folder = p.folder; const old = document.getElementById('cdTerm'); if (old) old.remove(); }
+    if (T.open) deskTermPane();
+    if (T.open && !T.tabs.length) deskTermNew();
+    deskLayout(); draw();
+  }
+  function deskTermPane() {
+    let pane = document.getElementById('cdTerm');
+    if (pane) return pane;
+    pane = document.createElement('div'); pane.id = 'cdTerm'; pane.className = 'cd-tp'; pane.setAttribute('role', 'region'); pane.setAttribute('aria-label', 'Terminal');
+    pane.innerHTML = '<div class="cd-tp-head"><span class="cd-tp-tabs" id="cdTermTabs" role="tablist"></span><button type="button" id="cdTermAdd" aria-label="New terminal" title="New terminal">+</button><span class="cd-tp-sp"></span><button type="button" id="cdTermPop" title="Pop out into its own window">Pop out</button><button type="button" id="cdTermClose" aria-label="Close the terminal pane">✕</button></div><div class="cd-tp-body" id="cdTermBody"></div>';
+    document.body.append(pane);
+    pane.querySelector('#cdTermAdd').onclick = () => deskTermNew();
+    pane.querySelector('#cdTermClose').onclick = () => deskTerm(false);
+    pane.querySelector('#cdTermPop').onclick = () => { const x = deskTab(); if (x) DESKTOP_DESK.termPop({ id: x.id }).then((r) => { if (r && r.ok) { x.popped = true; deskTermPaint(); } }); };
+    if (!S.deskTermHook) {
+      S.deskTermHook = DESKTOP_DESK.onTerm((m) => { const x = deskTab(m.id); if (!x) return; if (m.data && x.xt) x.xt.write(m.data); if (m.exit !== null) { x.ended = true; if (x.xt) x.xt.write('\r\n[The shell ended. Close this tab, or open a new one with +.]\r\n'); } });
+      DESKTOP_DESK.onTermDock((m) => { const x = deskTab(m.id); if (!x) return; x.popped = false; DESKTOP_DESK.termBuffer({ id: x.id }).then((b) => { if (x.xt && b && b.ok) { x.xt.reset(); x.xt.write(b.buffer); } }); deskTermPaint(); });
+    }
+    return pane;
+  }
+  const deskTab = (id) => { const T = S.desk && S.desk.term; return T ? T.tabs.find((x) => x.id === (id || T.cur)) || null : null; };
+  async function deskTermNew() {
+    const T = S.desk.term, pane = deskTermPane();
+    const x = { id: 'term-' + Math.random().toString(36).slice(2, 10), n: (T.tabs.reduce((m, t) => Math.max(m, t.n), 0) || 0) + 1, popped: false };
+    T.tabs.push(x); T.cur = x.id;
+    const el = document.createElement('div'); el.className = 'cd-tp-x'; el.dataset.term = x.id; pane.querySelector('#cdTermBody').append(el); x.el = el;
+    deskTermPaint(); deskLayout();
+    try { await loadXterm(); } catch (e) { el.textContent = 'The terminal could not load.'; return; }
+    const xt = new window.Terminal({ cursorBlink: true, fontSize: 12.5, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', theme: { background: '#1b1a18', foreground: '#e8e4dc', cursor: '#e8e4dc' } });
+    const fit = new window.FitAddon.FitAddon(); xt.loadAddon(fit); xt.open(el); x.xt = xt;
+    x.fit = () => { if (!el.offsetParent) return; fit.fit(); DESKTOP_DESK.termResize({ id: x.id, cols: xt.cols, rows: xt.rows }).catch(() => null); };
+    T.fit = () => { const c = deskTab(); if (c && c.fit) c.fit(); };
+    try { fit.fit(); } catch (e) {}
+    // (Keys go to the shell as typed: Ctrl+C stops what runs, Ctrl+D ends the shell. Ctrl+` stays the pane's toggle.)
+    xt.attachCustomKeyEventHandler((ev) => !(ev.ctrlKey && (ev.key === '`' || ev.code === 'Backquote')));
+    xt.onData((d) => DESKTOP_DESK.termInput({ id: x.id, data: d }));
+    try { await DESKTOP_DESK.termStart({ id: x.id, folder: T.folder, cols: xt.cols, rows: xt.rows }); } catch (e) { xt.write(deskErr(e) + '\r\n'); }
+    xt.focus();
+  }
+  function deskTermPaint() {
+    const T = S.desk.term, pane = document.getElementById('cdTerm'); if (!pane || !T) return;
+    pane.querySelector('#cdTermTabs').innerHTML = T.tabs.map((x) => '<span class="cd-tp-tab' + (x.id === T.cur ? ' on' : '') + '" role="tab" aria-selected="' + (x.id === T.cur) + '"><button type="button" data-tt="' + x.id + '">Terminal ' + x.n + (x.popped ? ' ↗' : '') + '</button><button type="button" class="cd-tp-tx" data-ttx="' + x.id + '" aria-label="Close Terminal ' + x.n + '">×</button></span>').join('');
+    pane.querySelectorAll('[data-tt]').forEach((b) => { b.onclick = () => { T.cur = b.dataset.tt; deskTermPaint(); const c = deskTab(); if (c && c.xt) { c.fit && c.fit(); c.xt.focus(); } }; });
+    pane.querySelectorAll('[data-ttx]').forEach((b) => { b.onclick = () => { const id = b.dataset.ttx; DESKTOP_DESK.termStop({ id }).catch(() => null); const x = deskTab(id); if (x && x.xt) x.xt.dispose(); if (x && x.el) x.el.remove(); T.tabs = T.tabs.filter((t) => t.id !== id); if (T.cur === id) T.cur = T.tabs.length ? T.tabs[T.tabs.length - 1].id : ''; if (!T.tabs.length) return deskTerm(false); deskTermPaint(); }; });
+    for (const x of T.tabs) if (x.el) { x.el.hidden = x.id !== T.cur || x.popped; }
+    const c = deskTab();
+    let note = pane.querySelector('.cd-tp-popnote');
+    if (c && c.popped) { if (!note) { note = document.createElement('div'); note.className = 'cd-tp-popnote'; pane.querySelector('#cdTermBody').append(note); } note.innerHTML = 'Terminal ' + c.n + ' is in its own window. <button type="button" id="cdTermDock">Dock it back</button>'; note.querySelector('#cdTermDock').onclick = () => DESKTOP_DESK.termDock({ id: c.id }); }
+    else if (note) note.remove();
+    pane.querySelector('#cdTermPop').disabled = !c || c.popped;
+  }
+
+  // ── THE BROWSER PANE: the app draws the page in the room left here (a web view of its own, beside the chat) ──
+  function deskBrowser(open) {
+    const p = S.project; if (!deskOk(p)) return;
+    const B = S.desk.br = S.desk.br || { open: false, url: '', title: '', menu: '' };
+    B.open = open === undefined ? !B.open : !!open;
+    B.folder = p.folder;
+    if (B.open) { deskBrowserPane(); deskServers(p.folder); }
+    deskLayout(); draw();
+  }
+  function deskBrowserPane() {
+    let pane = document.getElementById('cdBrowser');
+    if (pane) return pane;
+    pane = document.createElement('div'); pane.id = 'cdBrowser'; pane.className = 'cd-brw'; pane.setAttribute('role', 'region'); pane.setAttribute('aria-label', 'Browser');
+    pane.innerHTML = '<div class="cd-brw-head"><button type="button" data-bn="back" aria-label="Back">←</button><button type="button" data-bn="forward" aria-label="Forward">→</button><button type="button" data-bn="reload" aria-label="Reload">↻</button>' +
+      '<form class="cd-brw-url" id="cdBrwForm"><input id="cdBrwUrl" placeholder="localhost:3000" autocomplete="off" spellcheck="false" aria-label="Address"></form>' +
+      '<button type="button" id="cdBrwServers" aria-expanded="false">Dev servers ▾</button><button type="button" id="cdBrwMore" aria-label="More" aria-expanded="false">⋮</button><button type="button" id="cdBrwClose" aria-label="Close the Browser">✕</button></div>' +
+      '<div class="cd-brw-menu" id="cdBrwMenu" hidden></div><div class="cd-brw-view" id="cdBrwView"><span class="cd-brw-empty" id="cdBrwEmpty">Start a dev server from Dev servers, type an address, or ask Coder to preview your app.</span></div>';
+    document.body.append(pane);
+    const B = () => S.desk.br;
+    pane.querySelectorAll('[data-bn]').forEach((b) => { b.onclick = () => DESKTOP_DESK.paneNav({ folder: B().folder, action: b.dataset.bn }).catch(() => null); });
+    pane.querySelector('#cdBrwForm').onsubmit = (e) => { e.preventDefault(); const v = pane.querySelector('#cdBrwUrl').value.trim(); if (v) DESKTOP_DESK.paneNav({ folder: B().folder, action: 'go', url: v }).catch((x) => { B().note = deskErr(x); deskBrowserPaint(); }); };
+    pane.querySelector('#cdBrwServers').onclick = () => { B().menu = B().menu === 'servers' ? '' : 'servers'; B().note = ''; deskBrowserPaint(); if (B().menu) deskServers(B().folder); };
+    pane.querySelector('#cdBrwMore').onclick = () => { B().menu = B().menu === 'more' ? '' : 'more'; deskBrowserPaint(); };
+    pane.querySelector('#cdBrwClose').onclick = () => deskBrowser(false);
+    pane.addEventListener('click', (e) => {
+      const t = e.target.closest && e.target.closest('[data-desk]'); if (!t) return;
+      e.preventDefault(); deskPreview(t.dataset.desk, t.dataset.deskName || '');
+    });
+    if (window.ResizeObserver) new ResizeObserver(() => deskBrowserPlace()).observe(pane.querySelector('#cdBrwView'));
+    return pane;
+  }
+  function deskBrowserPaint() {
+    const pane = document.getElementById('cdBrowser'), B = S.desk.br; if (!pane || !B) return;
+    const url = pane.querySelector('#cdBrwUrl'); if (document.activeElement !== url) url.value = B.url || '';
+    pane.querySelector('#cdBrwEmpty').hidden = !!B.url;
+    pane.querySelector('#cdBrwServers').setAttribute('aria-expanded', B.menu === 'servers');
+    pane.querySelector('#cdBrwMore').setAttribute('aria-expanded', B.menu === 'more');
+    const m = pane.querySelector('#cdBrwMenu'), L = S.desk.launch && S.desk.launch.folder === B.folder ? S.desk.launch : null;
+    m.hidden = !B.menu && !B.note;
+    m.innerHTML = (B.menu === 'servers' ? '<b class="cd-desk-h">Dev servers</b>' + (!L ? '<span class="cd-desk-none">Looking…</span>'
+      : (L.errors || []).map((e) => '<span class="cd-desk-err">' + esc(e) + '</span>').join('') +
+        (L.configurations.length ? L.configurations.map((c) => '<span class="cd-desk-srv"><span class="cd-desk-dot' + (c.running ? ' on' : '') + '"></span><span class="cd-ell">' + esc(c.name) + ' · ' + esc(c.url.replace(/^https?:\/\//, '')) + '</span>' +
+          (c.running ? '<button type="button" data-desk="pv-open" data-desk-name="' + esc(c.name) + '">Open</button><button type="button" data-desk="pv-stop" data-desk-name="' + esc(c.name) + '">Stop</button>'
+            : '<button type="button" data-desk="pv-start" data-desk-name="' + esc(c.name) + '">' + (c.attach ? 'Open' : 'Start') + '</button>') + '</span>').join('') +
+          (L.configurations.some((c) => c.running) ? '<button type="button" class="cd-desk-all" data-desk="pv-stopall">Stop all</button>' : '')
+          : '<span class="cd-desk-none">' + (L.found ? 'No dev servers in .claude/launch.json.' : 'No .claude/launch.json in this folder yet. Ask Coder to preview your app, and it makes one.') + '</span>'))
+      : B.menu === 'more' ? '<button type="button" class="cd-desk-all" data-desk="pv-clear">Clear browsing data</button>' : '') +
+      (B.note ? '<span class="cd-desk-err" role="status">' + esc(B.note) + '</span>' : '');
+    deskBrowserPlace();
+  }
+  /** Tells the app where the web view goes (the empty area under the pane's bar), or that it is hidden. */
+  function deskBrowserPlace() {
+    const B = S.desk && S.desk.br, pane = document.getElementById('cdBrowser');
+    const show = B && B.open && pane && !pane.hidden && S.root && S.root.isConnected && S.root.getClientRects().length && deskOk(S.project) && S.project.folder === B.folder;
+    const r = show ? pane.querySelector('#cdBrwView').getBoundingClientRect() : null;
+    const key = r ? [B.folder, r.left, r.top, r.width, r.height].map(Math.round).join(',') : '';
+    if (key === S.deskPlaced) return; S.deskPlaced = key;
+    DESKTOP_DESK.paneBounds(r ? { folder: B.folder, x: r.left, y: r.top, width: r.width, height: r.height } : { folder: '' }).then((x) => { if (x && x.url && B && !B.url) { B.url = x.url; deskBrowserPaint(); } }).catch(() => null);
   }
   async function deskPreview(how, name) {
     const p = S.project; if (!deskOk(p)) return;
-    S.desk.pvNote = how === 'pv-start' ? 'Starting ' + name + '…' : ''; draw();
+    if (how === 'pv-clear') { await DESKTOP_DESK.paneClear().catch(() => null); S.desk.br.menu = ''; S.desk.br.note = 'Browsing data cleared.'; return deskBrowserPaint(); }
+    if (!S.desk.br || !S.desk.br.open) deskBrowser(true);
+    const B = S.desk.br;
+    B.note = how === 'pv-start' ? 'Starting ' + name + '…' : ''; deskBrowserPaint();
     try {
       const r = how === 'pv-stop' ? await DESKTOP_DESK.previewStop({ folder: p.folder, name }) : how === 'pv-stopall' ? await DESKTOP_DESK.previewStop({ folder: p.folder, name: '' }) : await DESKTOP_DESK.previewStart({ folder: p.folder, name });
-      S.desk.pvNote = r && r.ok === false && r.error ? r.error : '';
-    } catch (e) { S.desk.pvNote = String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '').slice(0, 300); }
-    deskPreviewLoad();
+      B.note = r && r.ok === false && r.error ? r.error : '';
+      if (how === 'pv-start' || how === 'pv-open') B.menu = '';
+    } catch (e) { B.note = deskErr(e); }
+    deskServers(p.folder);
   }
-  // THE TERMINAL PANE: outside the redrawn chat (as Notifications is), so what you type isn't lost while Coder works.
-  function deskTerm(open) {
+  // A FILE CODER MENTIONS (the docs: "click an HTML, PDF, or video path in the chat to open it in the Browser pane").
+  const DESK_FILE = /^(?:\.{0,2}\/)?[\w@.\-/ ]+\.(?:html?|pdf|mp4|webm|mov|m4v|ogv|ogg)$/i;
+  async function deskOpenFile(file) {
     const p = S.project; if (!deskOk(p)) return;
-    S.desk.term = S.desk.term || { open: false, id: '', folder: '' };
-    const T = S.desk.term;
-    T.open = open === undefined ? !T.open : !!open;
-    let pane = document.getElementById('cdTerm');
-    if (!T.open) { if (pane) pane.hidden = true; return draw(); }
-    if (T.folder !== p.folder) {
-      if (T.id) DESKTOP_DESK.termStop({ id: T.id }).catch(() => null);
-      T.id = 'term-' + Math.random().toString(36).slice(2, 10); T.folder = p.folder; T.started = false;
-      if (pane) pane.remove(); pane = null;
-    }
-    if (!pane) {
-      pane = document.createElement('div'); pane.id = 'cdTerm'; pane.className = 'cd-term'; pane.setAttribute('role', 'region'); pane.setAttribute('aria-label', 'Terminal');
-      pane.innerHTML = '<div class="cd-term-head"><b>Terminal</b><span class="cd-ell">' + esc(p.folder) + '</span><button type="button" id="cdTermNew" title="Start the shell again">Restart</button><button type="button" id="cdTermClose" aria-label="Close the terminal">✕</button></div><pre class="cd-term-out" id="cdTermOut"></pre><form class="cd-term-in" id="cdTermForm"><span>$</span><input id="cdTermIn" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Command"></form>';
-      document.body.append(pane);
-      const out = pane.querySelector('#cdTermOut'), inp = pane.querySelector('#cdTermIn');
-      const put = (t) => { out.textContent = (out.textContent + t).slice(-60000); out.scrollTop = out.scrollHeight; };
-      T.put = put;
-      if (!S.deskTermHook) S.deskTermHook = DESKTOP_DESK.onTerm((m) => { const t = S.desk && S.desk.term; if (!t || m.id !== t.id || !t.put) return; if (m.data) t.put(m.data); if (m.exit !== null) { t.started = false; t.put('\n[The shell ended. Press Restart to start it again.]\n'); } });
-      const hist = []; let hi = 0;
-      pane.querySelector('#cdTermForm').onsubmit = async (e) => { e.preventDefault(); const v = inp.value; inp.value = ''; if (v.trim()) { hist.push(v); hi = hist.length; } put('$ ' + v + '\n'); await deskTermStart(); const r = await DESKTOP_DESK.termInput({ id: T.id, data: v + '\n' }).catch(() => null); if (!r || !r.ok) put('[The terminal is closed.]\n'); };
-      inp.onkeydown = (e) => { if (e.key === 'ArrowUp' && hi > 0) { inp.value = hist[--hi]; e.preventDefault(); } else if (e.key === 'ArrowDown' && hi < hist.length) { hi++; inp.value = hist[hi] || ''; e.preventDefault(); } };
-      pane.querySelector('#cdTermClose').onclick = () => deskTerm(false);
-      pane.querySelector('#cdTermNew').onclick = async () => { await DESKTOP_DESK.termStop({ id: T.id }).catch(() => null); T.started = false; out.textContent = ''; deskTermStart(); };
-    }
-    pane.hidden = false;
-    deskTermStart();
-    const i = pane.querySelector('#cdTermIn'); if (i) i.focus();
-    draw();
+    if (!S.desk.br || !S.desk.br.open) deskBrowser(true);
+    const f = file.startsWith(p.folder + '/') ? file.slice(p.folder.length + 1) : file;
+    try { await DESKTOP_DESK.paneFile({ folder: p.folder, file: f }); S.desk.br.note = ''; } catch (e) { S.desk.br.note = deskErr(e); }
+    deskBrowserPaint();
   }
-  async function deskTermStart() {
-    const T = S.desk && S.desk.term; if (!T || T.started) return;
-    T.started = true;
-    try { await DESKTOP_DESK.termStart({ id: T.id, folder: T.folder }); } catch (e) { T.started = false; if (T.put) T.put(String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') + '\n'); }
-  }
+
   function deskWire() {
     if (S.deskWired || !DESKTOP_DESK) return; S.deskWired = true;
     S.desk = S.desk || {};
@@ -8445,22 +8561,42 @@
       const t = e.target && e.target.closest ? e.target.closest('[data-desk]') : null;
       const D = S.desk;
       if (D.menu && !(e.target.closest && e.target.closest('.cd-desk-wrap'))) { D.menu = ''; if (!t) draw(); }
+      // A path in the chat (HTML, PDF or video) opens in the Browser pane.
+      const code = !t && e.target.closest ? e.target.closest('code') : null;
+      if (code && S.root && S.root.contains(code) && !code.closest('.cd-compose, textarea, .cd-tp') && deskOk(S.project) && DESK_FILE.test(code.textContent.trim())) { e.preventDefault(); return deskOpenFile(code.textContent.trim()); }
       if (!t || !S.root || !S.root.contains(t)) return;
       e.preventDefault();
       const a = t.dataset.desk, p = S.project;
       if (a === 'menu-open') { D.menu = D.menu === 'open' ? '' : 'open'; draw(); if (D.menu && !D.apps) { try { D.apps = await DESKTOP_DESK.apps(); } catch (x) { D.apps = []; } draw(); } return; }
-      if (a === 'menu-preview') { D.menu = D.menu === 'preview' ? '' : 'preview'; D.pvNote = ''; draw(); if (D.menu) deskPreviewLoad(); return; }
-      if (a === 'open') { D.menu = ''; draw(); try { await DESKTOP_DESK.open({ folder: p.folder, app: t.dataset.deskApp }); } catch (x) { S.error = String((x && x.message) || x).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); draw(); } return; }
+      if (a === 'open') { D.menu = ''; draw(); try { await DESKTOP_DESK.open({ folder: p.folder, app: t.dataset.deskApp }); } catch (x) { S.error = deskErr(x); draw(); } return; }
       if (a === 'term') return deskTerm();
+      if (a === 'browser') return deskBrowser();
       if (/^pv-/.test(a)) return deskPreview(a, t.dataset.deskName || '');
     }, true);
     document.addEventListener('keydown', (e) => {
-      // Ctrl+` toggles the terminal pane (the reference app's shortcut, on Mac and Windows); 1–9 picks an item in an open menu.
+      // Ctrl+` toggles the terminal pane and Cmd/Ctrl+Shift+B the Browser pane (the reference app's shortcuts); 1–9 picks an item.
       if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '`' || e.code === 'Backquote') && deskOk(S.project)) { e.preventDefault(); return deskTerm(); }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'b' || e.key === 'B') && deskOk(S.project)) { e.preventDefault(); return deskBrowser(); }
       if (S.desk.menu === 'open' && /^[1-9]$/.test(e.key) && !(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) { const b = S.root && S.root.querySelectorAll('[data-desk="open"]')[Number(e.key) - 1]; if (b) { e.preventDefault(); b.click(); } }
       if (e.key === 'Escape' && S.desk.menu) { S.desk.menu = ''; draw(); }
     }, true);
-    DESKTOP_DESK.onPreview(() => { if (S.desk.menu === 'preview') deskPreviewLoad(); });
+    window.addEventListener('resize', () => deskLayout());
+    DESKTOP_DESK.onPreview(() => { if (deskOk(S.project)) deskServers(S.project.folder); });
+    // CODER OPENED SOMETHING IN THE PANE (its browser steps, or a server it started): the pane opens to show it.
+    DESKTOP_DESK.onBrowser((m) => {
+      const p = S.project; if (!deskOk(p) || m.folder !== p.folder) return;
+      S.desk.br = S.desk.br || { open: false, menu: '' };
+      S.desk.br.url = m.url; S.desk.br.title = m.title; S.desk.br.folder = m.folder;
+      if (m.open && !S.desk.br.open) deskBrowser(true); else deskBrowserPaint();
+    });
+  }
+  /** After each draw: the panes follow the chat that is open (another folder's, or none, hides them). */
+  function deskAfterDraw() {
+    if (!DESKTOP_DESK || !S.desk) return;
+    const p = S.project, ok = deskOk(p);
+    if (S.desk.term && S.desk.term.open && (!ok || S.desk.term.folder !== p.folder)) { S.desk.term.open = false; }
+    if (S.desk.br && S.desk.br.open && (!ok || S.desk.br.folder !== p.folder)) { S.desk.br.open = false; S.desk.br.url = ''; }
+    deskLayout();
   }
   function lprWire() {
     if (S.lprWired) return; S.lprWired = true;
@@ -8614,6 +8750,8 @@
   function draw(scroll) {
     const root = S.root;
     if (!root || !root.isConnected) return;
+    // (The terminal and Browser panes follow the chat that is drawn: desk panes, 2026-12-03.)
+    if (DESKTOP_DESK && S.desk) setTimeout(deskAfterDraw, 0);
     menuClosers();
     // CODER'S LOGO TYPES WHILE CODER WORKS (the owner, 2026-11-14: "like if it's actually typing"): while its open chat runs.
     if (!GLOOPY && window.coderLogo) window.coderLogo.busy(S.phase === 'chat' && S.running);

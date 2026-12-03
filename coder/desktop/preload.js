@@ -43,19 +43,30 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     // tells Coder. 2026-12-03.)
     onWake: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ chat: String((m && m.chat) || "") }); ipcRenderer.on("local:wake", h); return () => ipcRenderer.removeListener("local:wake", h); },
   },
-  // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02; desk.js): Open in, the terminal pane, Preview.
+  // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02, 2026-12-03; desk.js, browser-pane.js): Open in, the terminal
+  // pane (its tabs, popping one out and docking it back), the Browser pane and its dev servers.
   desk: {
     apps: () => ipcRenderer.invoke("desk:apps"),
     open: (o) => ipcRenderer.invoke("desk:open", { folder: String((o && o.folder) || ""), app: String((o && o.app) || "") }),
-    termStart: (o) => ipcRenderer.invoke("desk:termStart", { id: String((o && o.id) || ""), folder: String((o && o.folder) || "") }),
+    termStart: (o) => ipcRenderer.invoke("desk:termStart", { id: String((o && o.id) || ""), folder: String((o && o.folder) || ""), cols: Number((o && o.cols) || 0), rows: Number((o && o.rows) || 0) }),
     termInput: (o) => ipcRenderer.invoke("desk:termInput", { id: String((o && o.id) || ""), data: String((o && o.data) || "") }),
+    termResize: (o) => ipcRenderer.invoke("desk:termResize", { id: String((o && o.id) || ""), cols: Number((o && o.cols) || 0), rows: Number((o && o.rows) || 0) }),
+    termBuffer: (o) => ipcRenderer.invoke("desk:termBuffer", { id: String((o && o.id) || "") }),
     termStop: (o) => ipcRenderer.invoke("desk:termStop", { id: String((o && o.id) || "") }),
+    termPop: (o) => ipcRenderer.invoke("desk:termPop", { id: String((o && o.id) || "") }),
+    termDock: (o) => ipcRenderer.invoke("desk:termDock", { id: String((o && o.id) || "") }),
     onTerm: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ id: String((m && m.id) || ""), data: m && typeof m.data === "string" ? m.data : "", exit: m && typeof m.exit === "number" ? m.exit : null }); ipcRenderer.on("desk:term", h); return () => ipcRenderer.removeListener("desk:term", h); },
+    onTermDock: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ id: String((m && m.id) || "") }); ipcRenderer.on("desk:termDock", h); return () => ipcRenderer.removeListener("desk:termDock", h); },
     previewList: (o) => ipcRenderer.invoke("desk:previewList", { folder: String((o && o.folder) || "") }),
     previewStart: (o) => ipcRenderer.invoke("desk:previewStart", { folder: String((o && o.folder) || ""), name: String((o && o.name) || "") }),
     previewStop: (o) => ipcRenderer.invoke("desk:previewStop", { folder: String((o && o.folder) || ""), name: String((o && o.name) || "") }),
     previewLog: (o) => ipcRenderer.invoke("desk:previewLog", { folder: String((o && o.folder) || ""), name: String((o && o.name) || "") }),
-    onPreview: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ name: String((m && m.name) || ""), running: !!(m && m.running) }); ipcRenderer.on("desk:preview", h); return () => ipcRenderer.removeListener("desk:preview", h); },
+    onPreview: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ name: String((m && m.name) || ""), running: !!(m && m.running), url: String((m && m.url) || "") }); ipcRenderer.on("desk:preview", h); return () => ipcRenderer.removeListener("desk:preview", h); },
+    paneBounds: (o) => ipcRenderer.invoke("desk:paneBounds", { folder: String((o && o.folder) || ""), x: Number((o && o.x) || 0), y: Number((o && o.y) || 0), width: Number((o && o.width) || 0), height: Number((o && o.height) || 0) }),
+    paneNav: (o) => ipcRenderer.invoke("desk:paneNav", { folder: String((o && o.folder) || ""), action: String((o && o.action) || ""), url: String((o && o.url) || "") }),
+    paneFile: (o) => ipcRenderer.invoke("desk:paneFile", { folder: String((o && o.folder) || ""), file: String((o && o.file) || "") }),
+    paneClear: () => ipcRenderer.invoke("desk:paneClear"),
+    onBrowser: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ folder: String((m && m.folder) || ""), url: String((m && m.url) || ""), title: String((m && m.title) || ""), open: !!(m && m.open) }); ipcRenderer.on("desk:browser", h); return () => ipcRenderer.removeListener("desk:browser", h); },
     focus: () => ipcRenderer.invoke("desk:focus"),
   },
 });

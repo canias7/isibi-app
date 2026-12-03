@@ -46,6 +46,10 @@
       "folders.js",
       "local.js",
       "desk.js",
+      "browser-pane.js",
+      "term.html",
+      "term.js",
+      "term-preload.js",
       "offline.html",
       "updater.js",
       "package.json"
@@ -102,6 +106,9 @@
     ]
   },
   "dependencies": {
-    "electron-updater": "6.8.11"
+    "@xterm/addon-fit": "0.10.0",
+    "@xterm/xterm": "5.5.0",
+    "electron-updater": "6.8.11",
+    "node-pty": "1.1.0"
   }
 }

@@ -776,13 +776,13 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-web-full { background: #2e2d2b; color: #cdc9c6 }
 .cd-web-term { background: #dddfe3; color: #1e2124 }
 .cd-web-nav .cd-web-in::placeholder { color: #cdc9c6 }
-body:has(#gfApp) .cd-term-cmd { color: #1e2124 }
-body:has(#gfApp) .cd-term-who { color: #737d8c }
-body:has(#gfApp) .cd-term-p { color: #64d8ae }
-body:has(#gfApp) .cd-term-out { color: #737e8c }
-body:has(#gfApp) .cd-term-out.is-bad { color: #cc3333 }
-body:has(#gfApp) .cd-term-out.is-run { color: #87909d }
-body:has(#gfApp) .cd-term-none { color: #737d8c }
+.cd-term-cmd { color: #1e2124 }
+.cd-term-who { color: #737d8c }
+.cd-term-p { color: #64d8ae }
+.cd-term-out { color: #737e8c }
+.cd-term-out.is-bad { color: #cc3333 }
+.cd-term-out.is-run { color: #87909d }
+.cd-term-none { color: #737d8c }
 .cd-web-cmd { background: #e1e3e6; border-top: 1px solid #ced1d7 }
 .cd-web-cmd .cd-web-in { background: #dddfe3; color: #1e2124; border-color: #b4bac2 }
 .cd-gset button.cd-vault-newbtn { background: #e1e0df; color: #212121 }
@@ -1313,16 +1313,31 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-lpr-dlg code, #gfApp .cd-lpr-cmd { background: #33322f }
 #gfApp .cd-lpr-b2 { border: 1px solid #53514c; background: #252525; color: #ebedef }
 #gfApp .cd-desk-menu i { color: #918a80 }
-#gfApp .cd-desk-h { color: #afa99f }
-#gfApp .cd-desk-none, #gfApp .cd-desk-err { color: #afa99f }
-#gfApp .cd-desk-err { color: #dc8674 }
-#gfApp .cd-desk-srv button { border: 1px solid #53514c }
-#gfApp .cd-desk-dot { background: #4f4d49 }
-body:has(#gfApp) .cd-term { background: #e3e2e0; color: #8c8473; border-top: 1px solid #ccc9c5 }
-body:has(#gfApp) .cd-term-head { background: #e0dedb }
-body:has(#gfApp) .cd-term-head .cd-ell { color: #8a8375 }
-body:has(#gfApp) .cd-term-head button { border: 1px solid #bfbbb5; color: #8c8473 }
-body:has(#gfApp) .cd-term-in span { color: #55aa6a }
+#gfApp .cd-desk-card { border: 1px solid #53514c; background: #252525 }
+#gfApp .cd-desk-card .cd-ell { color: #afa99f }
+#gfApp .cd-desk-card button { border: 1px solid #e1e3e6; background: #dee1e4; color: #212121 }
+#gfApp .cd-desk-dot, body:has(#gfApp) .cd-brw .cd-desk-dot { background: #4f4d49 }
+#gfApp .cd-desk-none { color: #afa99f }
+body:has(#gfApp) .cd-tp { background: #e3e2e0; color: #8c8473; border-top: 1px solid #ccc9c5 }
+body:has(#gfApp) .cd-tp-head { background: #e0dedb }
+body:has(#gfApp) .cd-tp-head button { border: 1px solid #bfbbb5; color: #8c8473 }
+body:has(#gfApp) .cd-tp-tab button { color: #8a8375 }
+body:has(#gfApp) .cd-tp-tab.on { background: #d7d5d2 }
+body:has(#gfApp) .cd-tp-tab.on button { color: #212121 }
+body:has(#gfApp) .cd-tp-popnote { color: #8a8375 }
+body:has(#gfApp) .cd-tp-popnote button { border: 1px solid #bfbbb5; color: #8c8473 }
+body:has(#gfApp) .cd-brw { background: #252525; border-left: 1px solid #494642 }
+body:has(#gfApp) .cd-brw-head { border-bottom: 1px solid #494642; background: #2b2a27 }
+body:has(#gfApp) .cd-brw-head > button { color: #ebedef }
+body:has(#gfApp) .cd-brw-head > button:hover, body:has(#gfApp) .cd-brw-head > button[aria-expanded="true"] { background: #343330 }
+body:has(#gfApp) .cd-brw-url input { border: 1px solid #53514c; color: #ebedef; background: #252525 }
+body:has(#gfApp) .cd-brw-menu { border-bottom: 1px solid #494642; background: #252525; color: #ebedef }
+body:has(#gfApp) .cd-brw .cd-desk-h { color: #afa99f }
+body:has(#gfApp) .cd-brw .cd-desk-none, body:has(#gfApp) .cd-brw .cd-desk-err { color: #afa99f }
+body:has(#gfApp) .cd-brw .cd-desk-err { color: #dc8674 }
+body:has(#gfApp) .cd-brw .cd-desk-srv button, body:has(#gfApp) .cd-brw .cd-desk-all { border: 1px solid #53514c; background: #252525; color: #ebedef }
+body:has(#gfApp) .cd-brw-view { background: #252525 }
+body:has(#gfApp) .cd-brw-empty { color: #918a80 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

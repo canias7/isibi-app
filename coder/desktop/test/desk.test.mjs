@@ -8,6 +8,7 @@ import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
 const { makeDesk, readLaunch, parseJsonc, checkConfig, rewritePort } = require("../desk.js");
+const here = new URL(".", import.meta.url).pathname;
 const tmp = (n) => realpathSync.native(mkdtempSync(join(tmpdir(), "coder-" + n + "-")));
 const folders = (ok) => ({ isTrusted: (f) => f === ok });
 
@@ -116,11 +117,102 @@ test("DK7 Preview: another site is opened only after you allow it", async () => 
 
 test("DK8 wiring: main.js handles each desk: call for the app's own page only, packaged, stopped on quit; no port opened", () => {
   const main = readFileSync(new URL("../main.js", import.meta.url), "utf8");
-  for (const c of ["apps", "open", "termStart", "termInput", "termStop", "previewList", "previewStart", "previewStop", "previewLog", "focus"]) assert.match(main, new RegExp('ipcMain\\.handle\\("desk:' + c + '", allowed\\('), c);
-  assert.match(main, /if \(deskTools\) deskTools\.stopAll\(\);/);
-  assert.match(main, /partition: "persist:preview"/, "the preview window: no bridge, its own cookies");
-  assert.doesNotMatch(main.match(/function previewWindow[\s\S]*?\n\}/)[0], /preload/);
+  for (const c of ["apps", "open", "termStart", "termInput", "termResize", "termBuffer", "termStop", "termPop", "termDock", "previewList", "previewStart", "previewStop", "previewLog", "paneBounds", "paneNav", "paneFile", "paneClear", "focus"]) assert.match(main, new RegExp('ipcMain\\.handle\\("desk:' + c + '", allowed\\('), c);
+  // The popped-out terminal's window reaches only its own terminal.
+  for (const c of ["buffer", "input", "resize"]) assert.match(main, new RegExp('ipcMain\\.handle\\("termwin:' + c + '", \\(e, [a-z]+\\) => \\(.*fromTermWin\\(e, '), c);
+  assert.match(main, /if \(deskTools\) deskTools\.stopAll\(\); if \(paneTools\) paneTools\.closeAll\(\);/);
+  assert.match(main, /onBrowser: \(o\) => pane\(\)\.forAgent\(o\)/, "Coder's browser steps go to the Browser pane");
+  const pane = readFileSync(new URL("../browser-pane.js", import.meta.url), "utf8");
+  assert.match(pane, /new View\(\{ webPreferences: \{ contextIsolation: true, sandbox: true, nodeIntegration: false, partition \} \}\)/, "the pane: no bridge, its own cookies");
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  assert.ok(pkg.build.files.includes("desk.js"));
-  assert.equal(/\.listen\(|createServer/.test(readFileSync(new URL("../desk.js", import.meta.url), "utf8")), false);
+  for (const f of ["desk.js", "browser-pane.js", "term.html", "term.js", "term-preload.js"]) assert.ok(pkg.build.files.includes(f), f);
+  for (const d of ["node-pty", "@xterm/xterm", "@xterm/addon-fit"]) assert.match(pkg.dependencies[d], /^\d+\.\d+\.\d+$/, d + " pinned, packaged with the app");
+  for (const f of ["../desk.js", "../browser-pane.js"]) assert.equal(/\.listen\(|createServer/.test(readFileSync(new URL(f, import.meta.url), "utf8")), false, f);
+});
+
+test("DK9 port conflicts as the docs say: unset autoPort with a port hard-coded in an npm script (or no script to read) stays stopped; a script that reads PORT moves", { skip: process.platform === "win32" }, async () => {
+  const d = tmp("hard");
+  mkdirSync(join(d, ".claude"));
+  writeFileSync(join(d, "package.json"), JSON.stringify({ scripts: { dev: "vite --port 5173", start: "node server.js" } }));
+  writeFileSync(join(d, ".claude", "launch.json"), JSON.stringify({ configurations: [{ name: "hard", runtimeExecutable: "npm", runtimeArgs: ["run", "dev"], port: 5173 }, { name: "nos", runtimeExecutable: "npm", runtimeArgs: ["run", "nothere"], port: 5173 }, { name: "args", runtimeExecutable: "npm", runtimeArgs: ["run", "dev", "--", "--port", "5173"], port: 5173 }, { name: "auto", runtimeExecutable: "npm", runtimeArgs: ["run", "dev"], port: 5173, autoPort: true }] }));
+  const runs = [];
+  const desk = makeDesk({ folders: folders(d), busy: async (p) => p === 5173 || (runs.length > 0 && p === 5174), spawn: (cmd, args) => { runs.push([cmd, args]); return { on() {}, stdout: null, stderr: null, pid: 1 }; }, openWindow: () => {} });
+  await assert.rejects(desk.previewStart({ folder: d, name: "hard" }), /has that port hard-coded, so it stays stopped\. Free the port, remove the hard-coded value, or change port/);
+  await assert.rejects(desk.previewStart({ folder: d, name: "nos" }), /could not be read, so it stays stopped/);
+  assert.deepEqual(runs, []);
+  const r = await desk.previewStart({ folder: d, name: "args" });
+  assert.equal(r.port, 5174);
+  assert.deepEqual(runs[0], ["npm", ["run", "dev", "--", "--port", "5174"]], "the --port value moved with it");
+  desk.stopAll();
+});
+
+test("DK10 a file Coder mentions opens in the Browser pane only inside the folder, and only HTML, PDF or video", () => {
+  const d = tmp("files");
+  writeFileSync(join(d, "report.html"), "<p>hi</p>"); writeFileSync(join(d, "notes.txt"), "x");
+  const desk = makeDesk({ folders: folders(d) });
+  assert.match(desk.fileUrl({ folder: d, file: "report.html" }), /^file:\/\/.*\/report\.html$/);
+  assert.match(desk.fileUrl({ folder: d, file: join(d, "report.html") }), /report\.html$/);
+  assert.throws(() => desk.fileUrl({ folder: d, file: "../etc/x.html" }), /inside the chat's folder/);
+  assert.throws(() => desk.fileUrl({ folder: d, file: "notes.txt" }), /Only HTML, PDF and video/);
+  assert.throws(() => desk.fileUrl({ folder: d, file: "gone.pdf" }), /There is no file gone\.pdf/);
+  assert.throws(() => desk.fileUrl({ folder: "/etc", file: "x.html" }), /trusted folder/);
+});
+
+// A web view as Electron's, its page answered by the test.
+function fakeView(page) {
+  const sent = [], loads = [];
+  class View {
+    constructor(o) { this.opts = o; const wc = this.webContents = { id: 7, url: "", title: "", sent, loads, on() {}, setWindowOpenHandler() {}, session: { webRequest: { onCompleted() {}, onErrorOccurred() {} }, clearStorageData: async () => {} },
+      getURL: () => wc.url, getTitle: () => wc.title, isLoading: () => false, loadURL: async (u) => { loads.push(u); wc.url = u; wc.title = "My app"; },
+      executeJavaScript: async (js) => page(js), sendInputEvent: (e) => sent.push(e), insertText: async (t) => sent.push({ type: "text", t }),
+      capturePage: async () => ({ toJPEG: () => Buffer.from("jpg") }), navigationHistory: { canGoBack: () => false, canGoForward: () => false } }; }
+    setBounds(b) { this.bounds = b; } setVisible(v) { this.visible = v; }
+  }
+  return { View, sent, loads };
+}
+
+test("DK11 the Browser pane answers Coder's browser steps: a launch.json address starts its server first, the outline with refs, a click at the element, typing, one tab", async () => {
+  const { makePane, LANE_NOTE } = require("../browser-pane.js");
+  const page = (js) => (js.includes("data-cdref") && js.includes("getBoundingClientRect") ? { x: 40, y: 60 } : js.includes("el.focus()") ? { ok: true } : '- heading "Welcome" [level=1] [ref=e1]\n- button "Sign in" [ref=e2]');
+  const { View, sent, loads } = fakeView(page);
+  const started = [], told = [];
+  const desk = { configFor: (f, u) => (u.startsWith("http://localhost:3000") ? { name: "web" } : null), previewStart: async (o) => { started.push(o); return { ok: true, port: 3001, moved: true }; } };
+  const added = [];
+  const pane = makePane({ View, win: () => ({ contentView: { addChildView: (v) => added.push(v) } }), desk, send: (ch, m) => told.push([ch, m]), wait: async () => {} });
+  const r = await pane.forAgent({ folder: "/w", op: "act", args: { action: "open", url: "http://localhost:3000/" } });
+  assert.deepEqual(started, [{ folder: "/w", name: "web", open: false }]);
+  assert.deepEqual(loads, ["http://localhost:3001/"], "its port was taken, so the address follows the server");
+  assert.match(r.text, /^Did: Started web on port 3001 \(its port was in use\) and opened http:\/\/localhost:3001\/\nPage: My app\nAddress: http:\/\/localhost:3001\/\n\n- heading "Welcome"/);
+  assert.equal(r.shot, Buffer.from("jpg").toString("base64"));
+  assert.ok(told.some(([ch, m]) => ch === "desk:browser" && m.open === true && m.folder === "/w"), "the page opens the pane to show it");
+  await pane.forAgent({ folder: "/w", op: "act", args: { action: "click", ref: "e2" } });
+  assert.deepEqual(sent.filter((e) => e.type !== "mouseMove").map((e) => [e.type, e.x, e.y]), [["mouseDown", 40, 60], ["mouseUp", 40, 60]]);
+  await pane.forAgent({ folder: "/w", op: "act", args: { action: "type", ref: "e3", text: "ana" } });
+  assert.deepEqual(sent.at(-1), { type: "text", t: "ana" });
+  await assert.rejects(pane.forAgent({ folder: "/w", op: "act", args: { action: "look" }, lane: 1 }), new RegExp(LANE_NOTE));
+  // The page places it: shown where the page says, in this window.
+  pane.setBounds({ folder: "/w", x: 700, y: 90, width: 500, height: 600 });
+  assert.equal(added.length, 1);
+  assert.deepEqual(added[0].bounds, { x: 700, y: 90, width: 500, height: 600 });
+  pane.setBounds({ folder: "" });
+  assert.equal(added[0].visible, false, "hidden when the chat is not shown");
+});
+
+test("DK12 the outline the pane reads: roles, names and refs, never a password's value", { skip: !(() => { try { require.resolve("playwright", { paths: [join(here, "..", "..")] }); return true; } catch { return false; } })() && "playwright not installed" }, async () => {
+  const { chromium } = require(require.resolve("playwright", { paths: [join(here, "..", "..")] }));
+  const { OUTLINE_JS } = require("../browser-pane.js");
+  const b = await chromium.launch();
+  try {
+    const p = await b.newPage();
+    await p.setContent('<h1>Shop</h1><p>Hello there</p><a href="/cart">Cart</a><label>Email <input type="email" value="a@b.c"></label><input type="password" value="hunter2" placeholder="Password"><button>Pay</button><select><option>One</option></select>');
+    const t = await p.evaluate(OUTLINE_JS);
+    assert.match(t, /- heading "Shop" \[level=1\] \[ref=e1\]/);
+    assert.match(t, /- text: Hello there/);
+    assert.match(t, /- link "Cart" \[ref=e\d+\]\n  - \/url: \/cart/);
+    assert.match(t, /- textbox "a@b\.c" \[ref=e\d+\]: a@b\.c/);
+    assert.match(t, /- textbox "Password" \[ref=e\d+\]$/m);
+    assert.doesNotMatch(t, /hunter2/);
+    assert.match(t, /- button "Pay" \[ref=e\d+\]/);
+    assert.match(t, /- combobox ".*" \[ref=e\d+\]/);
+  } finally { await b.close(); }
 });

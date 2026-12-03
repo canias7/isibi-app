@@ -5,7 +5,7 @@
 // window, a menu with the usual shortcuts, and links that open in the browser.
 "use strict";
 
-const { app, BrowserWindow, Menu, shell, session, ipcMain, dialog } = require("electron");
+const { app, BrowserWindow, WebContentsView, Menu, shell, session, ipcMain, dialog } = require("electron");
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -16,6 +16,7 @@ const { makeFolders } = require("./folders");
 const { makeLocal } = require("./local");
 const { makeUpdater } = require("./updater");
 const { makeDesk } = require("./desk");
+const { makePane } = require("./browser-pane");
 
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -107,36 +108,72 @@ ipcMain.handle("local:inspect", allowed((p) => { const f = String(p || ""); cons
 // its child process's IPC channel (no port). The desktop credential stays in this process; the page gets only "ok".
 let localRun = null;
 const runnerScript = () => (app.isPackaged ? path.join(process.resourcesPath, "coder-agent", "coder-local.mjs") : path.join(__dirname, "..", "container", "coder-local.mjs"));
-const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript(), folders: fold(), installFile: path.join(app.getPath("userData"), "desktop-install.json"), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
+const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript(), folders: fold(), installFile: path.join(app.getPath("userData"), "desktop-install.json"), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); }, onBrowser: (o) => pane().forAgent(o) }));
 ipcMain.handle("local:signin", allowed((o) => loc().signin({ token: String((o && o.token) || ""), proof: String((o && o.proof) || "") })));
 ipcMain.handle("local:start", allowed((o) => loc().start(o || {})));
 ipcMain.handle("local:call", allowed((o) => loc().call(o || {})));
 ipcMain.handle("local:stop", allowed((o) => loc().stop(o || {})));
-// THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02; desk.js): "Open in" (Terminal, Finder / Explorer, an editor
-// found here), the terminal pane (a shell in the folder) and Preview (.claude/launch.json's dev servers, each shown in a
-// preview window with no bridge to this app). Only for a trusted folder, only from gofarther.dev's own page.
-let deskTools = null;
-const sendPage = (ch, m) => { if (win && !win.isDestroyed() && isAppPage(win.webContents.getURL())) win.webContents.send(ch, m); };
-function previewWindow(url) {
-  const w = new BrowserWindow({ width: 1100, height: 780, title: "Preview", backgroundColor: "#ffffff", webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, partition: "persist:preview" } });
-  w.webContents.setWindowOpenHandler(({ url: u }) => { openOutside(u); return { action: "deny" }; });
-  w.loadURL(url);
-  return w;
-}
-const desk = () => deskTools || (deskTools = makeDesk({ folders: fold(), openPath: (f) => shell.openPath(f), openWindow: previewWindow, send: sendPage,
-  confirmSite: async (host) => (await dialog.showMessageBox(win, { type: "question", message: "Open " + host + " in the preview?", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1 })).response === 0 }));
+// THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02, 2026-12-03; desk.js, browser-pane.js): "Open in" (Terminal,
+// Finder / Explorer, an editor found here), the terminal pane (node-pty, a tab per terminal, each can pop out into its own
+// window and dock back), and the Browser pane (a web view inside this window, where the page draws it: .claude/launch.json's
+// dev servers, files Coder mentions, and Coder's own browser tools). Only for a trusted folder, only from gofarther.dev's page.
+let deskTools = null, paneTools = null;
+const termWins = new Map(); // a popped-out terminal's id → its window
+const sendPage = (ch, m) => {
+  if (ch === "desk:term" && m && termWins.has(m.id)) { const w = termWins.get(m.id); if (!w.isDestroyed()) w.webContents.send("termwin:data", m); return; }
+  if (win && !win.isDestroyed() && isAppPage(win.webContents.getURL())) win.webContents.send(ch, m);
+};
+const pane = () => paneTools || (paneTools = makePane({ View: WebContentsView, win: () => (win && !win.isDestroyed() ? win : null), desk: desk(), send: sendPage }));
+const desk = () => deskTools || (deskTools = makeDesk({ folders: fold(), openPath: (f) => shell.openPath(f), send: sendPage,
+  openWindow: async (url, folder) => { await pane().load(folder, url); },
+  confirmSite: async (host) => (await dialog.showMessageBox(win, { type: "question", message: "Open " + host + " in the Browser?", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1 })).response === 0 }));
 ipcMain.handle("desk:apps", allowed(() => desk().apps()));
 ipcMain.handle("desk:open", allowed((o) => desk().openIn(o || {})));
 ipcMain.handle("desk:termStart", allowed((o) => desk().termStart(o || {})));
 ipcMain.handle("desk:termInput", allowed((o) => desk().termInput(o || {})));
-ipcMain.handle("desk:termStop", allowed((o) => desk().termStop(o || {})));
+ipcMain.handle("desk:termResize", allowed((o) => desk().termResize(o || {})));
+ipcMain.handle("desk:termBuffer", allowed((o) => desk().termBuffer(o || {})));
+ipcMain.handle("desk:termStop", allowed((o) => { const w = termWins.get(String((o && o.id) || "")); if (w && !w.isDestroyed()) w.close(); return desk().termStop(o || {}); }));
+// POP OUT, DOCK BACK (the docs: "pop a pane such as the diff or terminal out into its own window, and dock it back").
+ipcMain.handle("desk:termPop", allowed((o) => {
+  const id = String((o && o.id) || "");
+  if (!desk().termBuffer({ id }).ok) return { ok: false };
+  if (termWins.has(id)) { termWins.get(id).focus(); return { ok: true }; }
+  const w = new BrowserWindow({ width: 820, height: 520, title: "Terminal", backgroundColor: "#1b1a18", webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, "term-preload.js") } });
+  termWins.set(id, w);
+  w.on("closed", () => { termWins.delete(id); sendPage("desk:termDock", { id }); });
+  w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  w.webContents.on("will-navigate", (e) => e.preventDefault());
+  w.loadFile(path.join(__dirname, "term.html"), { query: { id } });
+  return { ok: true };
+}));
+ipcMain.handle("desk:termDock", allowed((o) => { const w = termWins.get(String((o && o.id) || "")); if (w && !w.isDestroyed()) w.close(); return { ok: true }; }));
+// (Only the popped-out window itself, for its own terminal.)
+const fromTermWin = (e, id) => termWins.get(id) && termWins.get(id).webContents === e.sender;
+ipcMain.handle("termwin:buffer", (e, id) => (fromTermWin(e, String(id)) ? desk().termBuffer({ id: String(id) }) : { ok: false }));
+ipcMain.handle("termwin:input", (e, o) => (o && fromTermWin(e, String(o.id)) ? desk().termInput(o) : { ok: false }));
+ipcMain.handle("termwin:resize", (e, o) => (o && fromTermWin(e, String(o.id)) ? desk().termResize(o) : { ok: false }));
 ipcMain.handle("desk:previewList", allowed((o) => desk().previewList(o || {})));
 ipcMain.handle("desk:previewStart", allowed((o) => desk().previewStart(o || {})));
 ipcMain.handle("desk:previewStop", allowed((o) => desk().previewStop(o || {})));
 ipcMain.handle("desk:previewLog", allowed((o) => desk().previewLog(o || {})));
+// THE BROWSER PANE: where the page draws it (or hidden), its address bar and buttons, a file Coder mentions, clearing its data.
+ipcMain.handle("desk:paneBounds", allowed((o) => { const f = String((o && o.folder) || ""); if (f && !fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); return pane().setBounds({ ...(o || {}), folder: f }); }));
+ipcMain.handle("desk:paneNav", allowed(async (o) => {
+  const f = String((o && o.folder) || ""); if (!fold().isTrusted(f)) throw new Error("Only a trusted folder can be used.");
+  const a = String((o && o.action) || "");
+  if (a !== "go") return pane().nav({ folder: f, action: a });
+  let url = String((o && o.url) || "").trim(); if (!/^[a-z]+:/i.test(url)) url = (/^(localhost|127\.0\.0\.1)(:|$)/.test(url) ? "http://" : "https://") + url;
+  if (!/^https?:/i.test(url)) throw new Error("Only http and https addresses open here.");
+  const u = new URL(url);
+  if (!require("./desk").LOCALHOST(u.hostname) && (await dialog.showMessageBox(win, { type: "question", message: "Open " + u.host + " in the Browser?", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1 })).response !== 0) return { ok: false };
+  return pane().load(f, u.href);
+}));
+ipcMain.handle("desk:paneFile", allowed((o) => { const f = String((o && o.folder) || ""); return pane().load(f, desk().fileUrl({ folder: f, file: String((o && o.file) || "") })); }));
+ipcMain.handle("desk:paneClear", allowed(() => pane().clearData()));
 // A NOTIFICATION CLICKED: the window comes to the front (the page opens the chat).
 ipcMain.handle("desk:focus", allowed(() => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } return true; }));
-app.on("before-quit", () => { if (localRun) localRun.stopAll(); if (deskTools) deskTools.stopAll(); });
+app.on("before-quit", () => { if (localRun) localRun.stopAll(); if (deskTools) deskTools.stopAll(); if (paneTools) paneTools.closeAll(); });
 // AUTOMATIC UPDATES (2026-12-03; updater.js): checked on launch, every four hours and from "Check for Updates…". The page
 // reads the state and starts the download; on an unsigned Mac the item opens the download page instead (Squirrel.Mac
 // needs a signed app). Only in the packaged app. Changes go only to gofarther.dev's own page.
