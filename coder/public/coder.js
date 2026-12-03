@@ -8253,11 +8253,11 @@
   async function localRewindPicker() {
     const p = S.project;
     if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
-    if (S.running) return note('Coder is still working: /rewind once it is done.');
+    console.log('ESCDBG pick', S.running, localHere(p)); if (S.running) return note('Coder is still working: /rewind once it is done.');
     let r = null;
     try { await localRunner(p); r = await localCall('GET', '/checkpoints?project=' + encodeURIComponent(p.id)); } catch (er) { r = null; }
     const cps = r && r.body && r.body.ok && Array.isArray(r.body.checkpoints) ? r.body.checkpoints : null;
-    if (!cps) return note('The checkpoints could not be read on this computer.');
+    console.log('ESCDBG cps', JSON.stringify(r)); if (!cps) return note('The checkpoints could not be read on this computer.');
     // (MESSAGES SENT WHILE CODER WORKED, the docs' "can be marked No code restore. The marked message has no checkpoint of its
     // own": listed by their place in the chat; the conversation can go back to them, the code only from the turn's own message.)
     const rows = cps.map((c) => ({ ...c, key: String(c.id) }));
@@ -9731,13 +9731,14 @@
         if (list.length && e.key === 'Escape') { S.mention = null; return draw(); }
         // ESC TWICE (2026-12-03; the checkpointing docs: "press Esc twice when the prompt input is empty, to open the rewind
         // menu … if the prompt input contains text, double Esc clears it instead"). Not over a waiting card (its own Esc).
+        if (e.key === 'Escape') console.log('ESCDBG', !!S.project, !!liveCardEl(), S.escAt);
         if (e.key === 'Escape' && !e.isComposing && !GLOOPY && S.project && !liveCardEl()) {
           const now = Date.now(), twice = S.escAt && now - S.escAt < 800;
           S.escAt = twice ? 0 : now;
           if (twice) {
             e.preventDefault();
             if (String(input.value || '').trim()) { boxEmpty(); return draw(); }
-            return S.project.where === 'local' ? localRewindPicker() : rewindPicker();
+            console.log('ESCDBG twice', S.project.where); return S.project.where === 'local' ? localRewindPicker() : rewindPicker();
           }
         }
         // (Enter while Coder works queues the message; Ctrl+Enter, or ⌘+Enter, sends what is queued right away, as the reference app
