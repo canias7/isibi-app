@@ -253,10 +253,10 @@ test("LF9 slash commands in a local chat: /model on the page, /init as its turn 
     const { p, errors, api } = await site(browser, { openLocal: true });
     await p.click('.gf-item[data-chat="local-shop1"]');
     await p.waitForSelector("#cdIn");
-    await p.fill("#cdIn", "/context"); await p.press("#cdIn", "Enter");
-    await p.waitForFunction(() => document.body.textContent.includes("/context isn’t available in a local chat yet."));
+    await p.fill("#cdIn", "/scheduled"); await p.press("#cdIn", "Enter");
+    await p.waitForFunction(() => document.body.textContent.includes("/scheduled isn’t available in a local chat yet."));
     await p.fill("#cdIn", "/model"); await p.press("#cdIn", "Enter");
-    await p.waitForFunction(() => /Model|model/.test(document.querySelector(".cd-thread").textContent.split("/context")[1] || ""));
+    await p.waitForFunction(() => /Model|model/.test(document.querySelector(".cd-thread").textContent.split("/scheduled")[1] || ""));
     assert.equal((await calls(p)).some((c) => c[2] === "/turn"), false, "neither went to the AI");
     await p.fill("#cdIn", "/init"); await p.press("#cdIn", "Enter");
     await p.waitForFunction(() => window.__calls.some((c) => c[2] === "/turn"));

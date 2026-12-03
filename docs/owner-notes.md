@@ -11,6 +11,74 @@ log (81,000 lines) is in git history.
 - **Preview ▾** lists the dev servers in the folder's `.claude/launch.json` (same file and fields as the reference app: name, runtimeExecutable, runtimeArgs, port, cwd, env, autoPort, program, args, url). Start runs one (on the next free port if its port is busy, unless autoPort is false), and opens it in its own preview window; Open, Stop and Stop all are there too. A non-localhost address asks you first.
 - **Notifications:** when a local chat finishes its turn and you aren't looking at it, the app shows a system notification. On by default; turn it off in Notifications ("Turn off here").
 - Not done yet: Coder creating launch.json itself, Coder checking its own changes in the preview (screenshots, auto-verify), and the preview as a pane inside the window (it is a separate window for now).
+## 2026-12-03: Local chats started with almost no settings (fixed)
+
+When a chat started on your computer, the desktop app handed Coder the name of the saved environment instead of the computer's settings (the list of where programs live, your home folder and so on). It came from two of today's pieces landing together. Coder now gets the full settings again. The end-to-end test that runs a real chat on the computer caught it, and it passes now.
+
+## 2026-12-03: Local chats get Auto's checker, an optional sandbox, and scheduled tasks on your computer
+
+- **Auto mode's checker now works in local chats.** In Auto, a command that changes things is judged by the second AI check first, through Coder's Worker like the chat's own AI calls. The check is told it is your own computer, so your files outside the folder count as your real data. Manual mode never asks it.
+- **Optional sandbox for commands (off by default).** Turn it on with `"sandbox": { "enabled": true }` in `~/.claude/settings.json` or the project's `.claude/settings.json` / `.claude/settings.local.json`. On a Mac it uses Seatbelt; on Linux it uses bubblewrap (`bwrap`). Commands can write only to the folder, a temp folder, added folders and `allowWrite`. Settings files and `.git/hooks` stay locked. `denyRead`, `allowRead`, credential deny entries and `excludedCommands` work. There's no network unless `allowedDomains` lists hosts. Then a proxy on a private file socket checks each host (nothing listens on the network). If the computer can't sandbox, commands run as before, unless `failIfUnavailable` is true; then they are not started.
+- **Not done yet (sandbox):** asking you about a host that isn't on the list (it's refused for now), auto-allow mode, the "retry outside the sandbox" step, masking credentials, and the `/sandbox` panel. It's only been tested on Linux with a stand-in for bubblewrap: no real Mac or bubblewrap run yet.
+- **Scheduled tasks on this computer (desktop app).** Go to Schedule, then "Scheduled on this computer →", or + New task → "On this computer". Each task has a name, description, instructions, permission mode, model, folder and how often it runs (Hourly, Daily, Weekdays, Weekly, Manual or Custom cron; at most once an hour). The app checks every minute while it's open. Each task waits a small fixed delay. After sleep or a restart it runs one catch-up for the latest missed time in the last 7 days and shows a notification. History lists skipped runs and why. Instructions are saved in `~/.coder/scheduled-tasks/<name>/SKILL.md`. Each run opens as a new local chat (it switches the window to that chat).
+
+## 2026-12-03: Local worktrees: where they go, branch prefix, clean-up, shown in the chat
+
+- Settings now has **Worktree location** (a folder such as ~/worktrees; each project gets its own subfolder; empty keeps them in the project's .coder/worktrees) and **Branch prefix** (put before every worktree branch, such as ana/). Desktop app only.
+- Archiving a local chat: a worktree with no changes is removed right away; one with changes is kept, and removed about 30 days after the archive or the last open, whichever is later (checked when the app starts). Unarchive keeps it. Branches are never deleted.
+- A local chat in a worktree shows its branch with a "worktree" tag; hover shows the folder.
+- The recent-folders list now holds 50 folders (was 8), so the environments made for you see a month of folders.
+- Not tried live in the browser yet (the desktop app is needed).
+
+## 2026-12-02: Saved local environments on the new chat screen
+
+- **The environment menu** (under the message box) now lists "This computer" and your saved environments under Local, with "New environment" at the bottom. Hover a saved one and click the gear to edit or delete it. Cloud stays greyed and "Paused".
+- **New environment / Edit environment** has a name, the folders Coder works in (a new folder asks "Trust this folder?" first), Environment variables (one `KEY=value` per line, then Done) and a Worktree switch. Create environment / Save; Delete environment in Edit.
+- **Picking a saved environment** hides the folder button, because the environment already holds its folders. Its first folder is where the chat works; the others are extra folders Coder may use. Only chats started from it get its variables (PATH and the app's own variables are not taken from here).
+- **Worktree** is now a switch in the row. On: the chat works in its own git worktree, `<project>/.coder/worktrees/<chat>` on a branch `worktree-<chat>` (gitignored files listed in `.worktreeinclude` are copied in). A folder that isn't a git repository just works in the folder itself.
+- **Made for you:** the first time, the app makes up to eight environments from the folders you used most in the last month. You can edit or delete them.
+- **Shortcuts:** Cmd+Option+1–9 picks an environment (1 = This computer), Cmd+Option+0 opens New environment (Alt on Windows).
+- All of this is kept by the desktop app on your computer, not on our server. No SSH, WSL or Cloud tabs: cloud is paused.
+## 2026-12-03: Local chats get /btw, /memory, /goal, /add-dir, /loop, Esc twice and more Rewind
+
+- **/btw** in a local chat asks a quick side question about the saved conversation, as in a cloud chat.
+- **/memory** lists your instruction and memory files on this computer (your user file, the project's, the local one and auto memory) and opens one to edit; a file that doesn't exist yet is made when you save it. Links are left alone. It also turns auto memory on or off for that folder on this computer.
+- **/goal** is kept on the chat; each local turn checks it, as a cloud chat does. /clear clears it.
+- **/add-dir <path>** adds a working folder for this chat on this computer, sent with each message.
+- **/loop [interval] <prompt>** (also /proactive) runs the prompt now and again each interval (at least a minute, 10 minutes if none) while the chat is open in the app and Coder isn't working. /loop off stops it.
+- **Esc twice** with the box empty opens Rewind; with text in the box it clears it.
+- **After /clear, Rewind shows "/resume (previous session)"** at the top, to go back to the conversation from before /clear, until the page closes.
+- **A message you type while Coder works** goes to the running turn (it reads it when its running steps finish); one it never read goes out as the next message. In Rewind it's marked "No code restore": the conversation can go back to it, not the code.
+- Still not in local chats: /scheduled, /autofix-pr, /autocompact and /effort ultracode.
+- Tests: `coder/test/local-cmds-1203.test.mjs` (and LF9 in `local-fixes-1203` now checks /scheduled). Tried in a browser with the desktop bridge stubbed; still needs a try in the real desktop app.
+
+## 2026-12-02: Local chats get /clear, /compact, /context, /rewind and more
+
+- **Now working in a local chat** (they said "isn't available in a local chat yet"): /clear (and /reset, /new), /compact with or without what to keep, /context, /rewind (and /checkpoint, /undo), /tasks (/bashes), /workflows and /status (it now shows the chat's folder).
+- **/clear** empties what Coder reads; the chat stays on screen above a line, your files and memory stay, and the next message runs the "clear" hooks.
+- **/compact** runs on your computer as its own turn that only makes the summary. /context shows the grid after Coder's next answer.
+- **Rewind, like the reference app's checkpoints.** Every message you send makes a checkpoint, kept on your computer in `~/.coder/projects/<folder>/checkpoints/`. Only files Coder's write and edit tools changed are kept (a later command's change to such a file is undone too; files only commands touched stay as they are). Links and hard-linked files are skipped and said. Nothing is committed in your git. The menu: Restore code and conversation, Restore conversation, Restore code (only when there is code to put back), Summarize from here, Summarize up to here, Never mind. Restoring the conversation puts your message back in the box.
+- **Still not in local chats**, and why: /btw, /memory, /goal, /add-dir and /autocompact use Coder's server side that a local chat doesn't have yet; /autofix-pr, /loop, /scheduled and /effort ultracode need a Coder cloud machine (the reference app's /autofix-pr is a cloud session too). The rest of the reference app's list (login, theme, terminal setup, IDE, plugins and so on) is for its terminal program and has no place in the desktop app.
+- Tests: `coder/test/local-cmds-1202.test.mjs`. Tried in a browser with the desktop bridge stubbed; still needs a try in the real desktop app (needs a new desktop build).
+## 2026-12-03: Local chats, more of the reference app's MCP behavior
+
+- WebSocket MCP servers (type "ws") now start in local chats.
+- A remote server that fails to start for a passing reason is tried up to three times; one lost mid-chat is reconnected up to five times (1, 2, 4, 8, 16 seconds), as the reference app does. /mcp shows "pending" while it retries and "needs authentication" for a 401 or 403.
+- A tool call with no answer for 5 minutes (30 for a server started on the computer) is ended; the server's own timeout or CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT changes that.
+- mcp_tool hooks in local chats now reach the computer's own servers, then the account's connectors.
+- Allow and deny rules for MCP tools match without regard to capitals.
+- A plugin's plugin.json can point at its own extra folders for commands, skills, agents, hooks and MCP servers.
+- Not done yet: signing in to a server with OAuth from /mcp, plugin options (user_config), and the discovery cache (off by default in the reference app).
+- Tests: `coder/test/local-mcp-1203.test.mjs`.
+
+## 2026-12-02: Local chats use your own MCP servers, plugins and connectors
+
+- **Your MCP servers on your computer.** A local chat reads your MCP settings (user and project-private servers in `~/.claude.json`, and the folder's `.mcp.json`), starts them on your computer (command servers from the folder, web servers too) and offers their tools to Coder. Same rules as the reference app: local beats project beats user, `${VAR}` values are filled in, and a server in `.mcp.json` waits for your approval.
+- **Each tool asks first**, like Coder's other tools, unless you allow it (for example the rule `mcp__myserver__*`) or the chat is in Bypass permissions.
+- **/mcp** opens a list of the chat's servers with their status (Connected, Failed, Pending approval, Disabled…), and buttons to Approve, Reject, Enable, Disable and Reconnect. `/mcp reconnect all` (or enable / disable a name) works too. Your choices are kept in Coder's own folder, not in your settings files.
+- **Your installed plugins load too**: their skills and commands (as `plugin:name`), helpers, hooks, MCP servers and `bin/` tools, for the plugins switched on in your settings.
+- **Your connectors from Coder's Settings work in local chats** (Linear, Notion…): the calls go through Coder's server with the desktop app's sign-in, so your connector logins stay there. This needs a deploy of the Worker to work live.
+- Not done yet: WebSocket servers, signing in to a server from /mcp, and plugins installed through Coder's Settings (only the ones on your computer load). Screenshots of /mcp were sent in the chat.
 
 ## 2026-12-02: Local chats get the Changes card, line comments and Create PR (your mockups)
 

@@ -36,7 +36,15 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     // PHASE 2 (2026-11-30): sign the app in for Local (the credential stays in the app), start a chat's runner in a trusted
     // folder, talk to it (a turn, its steps, answers, the mode), and stop it (its whole process tree).
     signin: (o) => ipcRenderer.invoke("local:signin", { token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
-    start: (o) => ipcRenderer.invoke("local:start", { chat: String((o && o.chat) || ""), folder: String((o && o.folder) || ""), token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
+    start: (o) => ipcRenderer.invoke("local:start", { chat: String((o && o.chat) || ""), folder: String((o && o.folder) || ""), token: String((o && o.token) || ""), proof: String((o && o.proof) || ""), env: String((o && o.env) || ""), ...(o && typeof o.worktree === "boolean" ? { worktree: o.worktree } : {}) }),
+    // SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): the list, create or edit one ({ id?, name, folders, vars, worktree }), delete.
+    envs: () => ipcRenderer.invoke("local:envs"),
+    envSave: (o) => ipcRenderer.invoke("local:envSave", { id: String((o && o.id) || ""), name: String((o && o.name) || ""), folders: Array.isArray(o && o.folders) ? o.folders.map((x) => String(x)) : [], vars: String((o && o.vars) || ""), worktree: !!(o && o.worktree) }),
+    envDelete: (id) => ipcRenderer.invoke("local:envDelete", String(id || "")),
+    // WORKTREES (2026-12-02): Settings' Worktree location and Branch prefix; a local chat archived (its worktree kept or removed).
+    settings: () => ipcRenderer.invoke("local:settings"),
+    setSettings: (o) => ipcRenderer.invoke("local:setSettings", { worktreeLocation: String((o && o.worktreeLocation) || ""), branchPrefix: String((o && o.branchPrefix) || "") }),
+    archived: (o) => ipcRenderer.invoke("local:archived", { chat: String((o && o.chat) || ""), archived: !!(o && o.archived) }),
     call: (o) => ipcRenderer.invoke("local:call", { chat: String((o && o.chat) || ""), method: (o && o.method) === "POST" ? "POST" : "GET", path: String((o && o.path) || ""), body: o && o.body && typeof o.body === "object" ? JSON.parse(JSON.stringify(o.body)) : null, token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
     stop: (o) => ipcRenderer.invoke("local:stop", { chat: String((o && o.chat) || "") }),
     // (A chat's runner has news for an idle chat, a background command or helper that ended: the page starts the turn that
@@ -68,5 +76,20 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     paneClear: () => ipcRenderer.invoke("desk:paneClear"),
     onBrowser: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ folder: String((m && m.folder) || ""), url: String((m && m.url) || ""), title: String((m && m.title) || ""), open: !!(m && m.open) }); ipcRenderer.on("desk:browser", h); return () => ipcRenderer.removeListener("desk:browser", h); },
     focus: () => ipcRenderer.invoke("desk:focus"),
+  },
+  // LOCAL SCHEDULED TASKS (2026-12-02; scheduled.js): list, make, edit, pause, delete and run them; the app hands each due run
+  // to the page (onRun), which starts it as a new local chat and says so (started, failed), and when its turn ended (ended).
+  scheduled: {
+    list: () => ipcRenderer.invoke("sched:list"),
+    create: (o) => ipcRenderer.invoke("sched:create", JSON.parse(JSON.stringify(o || {}))),
+    edit: (o) => ipcRenderer.invoke("sched:edit", JSON.parse(JSON.stringify(o || {}))),
+    setEnabled: (o) => ipcRenderer.invoke("sched:enabled", { name: String((o && o.name) || ""), on: !!(o && o.on) }),
+    remove: (name) => ipcRenderer.invoke("sched:remove", String(name || "")),
+    runNow: (name) => ipcRenderer.invoke("sched:run", String(name || "")),
+    started: (o) => ipcRenderer.invoke("sched:started", { id: String((o && o.id) || ""), chat: String((o && o.chat) || "") }),
+    failed: (o) => ipcRenderer.invoke("sched:failed", { id: String((o && o.id) || ""), why: String((o && o.why) || "") }),
+    ended: (o) => ipcRenderer.invoke("sched:ended", { chat: String((o && o.chat) || "") }),
+    ready: () => ipcRenderer.invoke("sched:ready"),
+    onRun: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, r) => fn(JSON.parse(JSON.stringify(r))); ipcRenderer.on("sched:due", h); return () => ipcRenderer.removeListener("sched:due", h); },
   },
 });

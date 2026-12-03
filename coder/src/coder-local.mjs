@@ -13,6 +13,8 @@
 //    page after each turn (local-save), the same events and messages files as a cloud chat's.
 import { CODER_ENDPOINT, CODER_MODELS, coderModel } from "../container/coder-model.mjs";
 import { cacheKeyFor, MODEL_BODY_MAX } from "./coder-model-gate.mjs";
+import { goalAfter } from "../container/coder-goal.mjs";
+import { jobConnectors, mcpCallFor } from "./coder-mcp.mjs";
 
 const enc = new TextEncoder();
 const b64url = (buf) => { const b = new Uint8Array(buf); let s = ""; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
@@ -123,6 +125,33 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
   return new Response(r.body, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json", "cache-control": "no-store", ...pass } });
 }
 
+/**
+ * A LOCAL CHAT'S CONNECTORS (2026-12-02; Claude Code's desktop docs: "In local and SSH sessions, the desktop app delivers each
+ * user's connected claude.ai connectors to Claude Code directly"): the account's connectors from Coder's Settings, for the
+ * runner on the person's computer, which sends the desktop app's credential as for its AI calls (/api/coder/mcp with
+ * X-Coder-Desktop). `{ list: true }`: the chat's connector tools (jobConnectors, kept under the local turn "local"); anything
+ * else is one call, an answer to a connector's question or an mcp_tool hook's call (mcpCallFor). The sign-ins stay here.
+ */
+export const LOCAL_MCP_TURN = "local";
+export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now = Date.now() } = {}) {
+  if (request.method !== "POST") return err("method", 405);
+  const bucket = env && env.CODER_BUCKET;
+  if (!bucket) return err("storage is not available", 503);
+  if (request.headers.get("origin") !== null) return err("local chats run only in the desktop app", 403);
+  const who = await signedIn(request, env, deps);
+  if (who.res) return who.res;
+  const uid = who.user.id;
+  if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return err("local chats run only in the desktop app", 403);
+  const chat = String(request.headers.get("x-coder-local-chat") || "");
+  if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(chat)) return err("not a local chat", 403);
+  const meta = await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null);
+  if (!meta || meta.where !== "local") return err("not a local chat", 403);
+  let body = null;
+  try { body = JSON.parse((await request.text()).slice(0, 2_000_000)); } catch { body = null; }
+  if (body && body.list === true) return json(await jobConnectors(bucket, uid, chat, LOCAL_MCP_TURN, meta, false));
+  return mcpCallFor(env, bucket, uid, chat, LOCAL_MCP_TURN, meta, body, { fetchFn, now });
+}
+
 /** A new local chat's record, from the page's `{ computer, computerId, folder }`; null when they are not usable. */
 export function localChatMeta(id, body, now = Date.now()) {
   const folder = typeof body.folder === "string" ? body.folder.slice(0, 1000) : "";
@@ -136,15 +165,17 @@ export function localChatMeta(id, body, now = Date.now()) {
 
 /** Which cloud actions a local chat refuses: all but LOCAL_ALLOWED (nothing may start or steer Coder's machine for it). */
 // (An allow list, 2026-11-30: a local chat answers only these here; anything else would reach for a Coder machine it has not.)
-export const LOCAL_ALLOWED = new Set(["", "local-save", "local-setup", "share", "archive", "title", "rename"]);
+export const LOCAL_ALLOWED = new Set(["", "local-save", "local-setup", "share", "archive", "title", "rename", "btw", "goal"]);
 export const LOCAL_REFUSED = { has: (a) => !LOCAL_ALLOWED.has(String(a || "")) };
 export const livesOn = (meta) => "This chat lives on " + (meta.computer || "another computer") + ". Open it in the desktop app there to continue.";
 
 /** POST /projects/<id>/local-save `{ events, messages, title }`: the page saves a local turn's steps, as cloud chats keep theirs. */
 export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000, now = Date.now() } = {}) {
   const k = (f) => "coder/" + uid + "/" + meta.id + "/" + f;
-  const events = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(0, 2000) : [];
-  const old = await getJson(bucket, k("events.json"), []);
+  // (`replace`: the chat's whole list of steps, after /rewind's Restore chat, 2026-12-02; otherwise the turn's, added at the end.)
+  const replace = body.replace === true;
+  const events = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(replace ? -maxEvents : 0, replace ? undefined : 2000) : [];
+  const old = replace ? [] : await getJson(bucket, k("events.json"), []);
   await putJson(bucket, k("events.json"), [...(Array.isArray(old) ? old : []), ...events].slice(-maxEvents));
   if (Array.isArray(body.messages)) await putJson(bucket, k("messages.json"), body.messages.filter((m) => m && typeof m === "object").slice(-2000));
   const title = typeof body.title === "string" && body.title.trim() && !meta.title ? body.title.trim().slice(0, 80) : meta.title;
@@ -154,5 +185,11 @@ export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000,
   const clean = (t, n) => (typeof t === "string" && t.trim() ? t.trim().replace(/\s+/g, " ").slice(0, n) : "");
   const hookTitle = clean(body.sessionTitle, 200), planTitle = hookTitle || meta.titleCustom === true ? "" : clean(body.planTitle, 80);
   const named = hookTitle ? { title: hookTitle, titleCustom: true } : planTitle ? { title: planTitle } : {};
-  return { ...meta, title, ...named, turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
+  // WHAT FILLS THE CONVERSATION as of Coder's last answer, for /context (2026-12-02), as a cloud turn's end keeps it; a /clear
+  // or a Restore chat empties it (`context: null`) until the next answer.
+  const ctx = body.context === null ? { context: null } : body.context && typeof body.context === "object" && !Array.isArray(body.context) && JSON.stringify(body.context).length < 200_000 ? { context: body.context } : {};
+  // /goal IN A LOCAL CHAT (2026-12-03): the turn's goal check updates the chat's goal as a cloud job's end does (goalAfter);
+  // a /clear clears it, as a cloud chat's /clear does.
+  const goal = body.cleared === true ? { goal: null } : body.goal && typeof body.goal === "object" ? goalAfter(meta.goal, body.goal, now) : {};
+  return { ...meta, title, ...named, ...ctx, ...goal, turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
 }

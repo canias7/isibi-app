@@ -5,7 +5,7 @@
 // window, a menu with the usual shortcuts, and links that open in the browser.
 "use strict";
 
-const { app, BrowserWindow, WebContentsView, Menu, shell, session, ipcMain, dialog } = require("electron");
+const { app, BrowserWindow, WebContentsView, Menu, shell, session, ipcMain, dialog, Notification, powerMonitor } = require("electron");
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -14,9 +14,11 @@ const { makeRoute } = require("./route");
 const { makeKeys } = require("./key");
 const { makeFolders } = require("./folders");
 const { makeLocal } = require("./local");
+const { makeEnvs } = require("./envs");
 const { makeUpdater } = require("./updater");
 const { makeDesk } = require("./desk");
 const { makePane } = require("./browser-pane");
+const { makeScheduled } = require("./scheduled");
 
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -94,7 +96,7 @@ ipcMain.handle("key:get", allowed((o) => keys.get(o)));
 // runs in a folder yet (phase 2).
 let folders = null;
 const fold = () => folders || (folders = makeFolders({ file: path.join(app.getPath("userData"), "local-folders.json"), home: os.homedir() }));
-ipcMain.handle("local:info", allowed(() => ({ computer: os.hostname().replace(/\.local$/, ""), computerId: loc().install, platform: process.platform, version: app.getVersion(), signedIn: loc().hasCredential() })));
+ipcMain.handle("local:info", allowed(() => ({ computer: os.hostname().replace(/\.local$/, ""), home: os.homedir(), computerId: loc().install, platform: process.platform, version: app.getVersion(), signedIn: loc().hasCredential() })));
 ipcMain.handle("local:recent", allowed(() => fold().recent()));
 ipcMain.handle("local:choose", allowed(async () => {
   const r = await dialog.showOpenDialog(win, { title: "Choose a folder to work in", properties: ["openDirectory", "createDirectory"] });
@@ -108,7 +110,20 @@ ipcMain.handle("local:inspect", allowed((p) => { const f = String(p || ""); cons
 // its child process's IPC channel (no port). The desktop credential stays in this process; the page gets only "ok".
 let localRun = null;
 const runnerScript = () => (app.isPackaged ? path.join(process.resourcesPath, "coder-agent", "coder-local.mjs") : path.join(__dirname, "..", "container", "coder-local.mjs"));
-const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript(), folders: fold(), installFile: path.join(app.getPath("userData"), "desktop-install.json"), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); }, onBrowser: (o) => pane().forAgent(o) }));
+const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript(), folders: fold(), envs: envList(), onBrowser: (o) => pane().forAgent(o), installFile: path.join(app.getPath("userData"), "desktop-install.json"), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
+// SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): listed (the first time, up to eight made from the folders used most in the
+// last month), created or edited, deleted. On this computer only.
+let envStore = null;
+const envList = () => envStore || (envStore = makeEnvs({ file: path.join(app.getPath("userData"), "local-envs.json"), folders: fold() }));
+ipcMain.handle("local:envs", allowed(() => envList().list()));
+ipcMain.handle("local:envSave", allowed((o) => envList().save(o || {})));
+ipcMain.handle("local:envDelete", allowed((id) => envList().remove(String(id || ""))));
+// (Settings: Worktree location and Branch prefix. A chat archived or unarchived: its worktree kept or removed. 2026-12-02.)
+ipcMain.handle("local:settings", allowed(() => envList().settings()));
+ipcMain.handle("local:setSettings", allowed((o) => envList().setSettings(o || {})));
+ipcMain.handle("local:archived", allowed((o) => envList().archived(String((o && o.chat) || ""), !!(o && o.archived))));
+// (Archived chats' worktrees past their 30 days, removed as the app starts.)
+app.whenReady().then(() => { try { envList().sweep(); } catch { /* next start */ } });
 ipcMain.handle("local:signin", allowed((o) => loc().signin({ token: String((o && o.token) || ""), proof: String((o && o.proof) || "") })));
 ipcMain.handle("local:start", allowed((o) => loc().start(o || {})));
 ipcMain.handle("local:call", allowed((o) => loc().call(o || {})));
@@ -173,7 +188,27 @@ ipcMain.handle("desk:paneFile", allowed((o) => { const f = String((o && o.folder
 ipcMain.handle("desk:paneClear", allowed(() => pane().clearData()));
 // A NOTIFICATION CLICKED: the window comes to the front (the page opens the chat).
 ipcMain.handle("desk:focus", allowed(() => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } return true; }));
-app.on("before-quit", () => { if (localRun) localRun.stopAll(); if (deskTools) deskTools.stopAll(); if (paneTools) paneTools.closeAll(); });
+app.on("before-quit", () => { if (localRun) localRun.stopAll(); if (sched) sched.stop(); if (deskTools) deskTools.stopAll(); if (paneTools) paneTools.closeAll(); });
+// LOCAL SCHEDULED TASKS (2026-12-02; scheduled.js): checked every minute while the app is open, from when the page is ready
+// to start runs; again when the computer wakes (missed runs). A due run goes to gofarther.dev's own page, which starts it as
+// a new local chat.
+let sched = null;
+const schedPage = () => win && !win.isDestroyed() && isAppPage(win.webContents.getURL());
+const sc = () => sched || (sched = makeScheduled({
+  dataFile: path.join(app.getPath("userData"), "scheduled-tasks.json"), home: os.homedir(), isTrusted: (f) => fold().isTrusted(f),
+  deliver: (run) => { if (!schedPage()) return false; win.webContents.send("sched:due", run); return true; },
+  notify: (title, body) => { if (Notification.isSupported()) new Notification({ title, body }).show(); },
+}));
+ipcMain.handle("sched:list", allowed(() => sc().list()));
+ipcMain.handle("sched:create", allowed((o) => sc().create(o || {})));
+ipcMain.handle("sched:edit", allowed((o) => sc().edit(String((o && o.name) || ""), o || {})));
+ipcMain.handle("sched:enabled", allowed((o) => sc().setEnabled(String((o && o.name) || ""), !!(o && o.on))));
+ipcMain.handle("sched:remove", allowed((n) => sc().remove(String(n || ""))));
+ipcMain.handle("sched:run", allowed((n) => sc().runNow(String(n || ""))));
+ipcMain.handle("sched:started", allowed((o) => sc().started(String((o && o.id) || ""), String((o && o.chat) || ""))));
+ipcMain.handle("sched:failed", allowed((o) => sc().failed(String((o && o.id) || ""), String((o && o.why) || ""))));
+ipcMain.handle("sched:ended", allowed((o) => sc().ended(String((o && o.chat) || ""))));
+ipcMain.handle("sched:ready", allowed(() => { sc().start(); return true; }));
 // AUTOMATIC UPDATES (2026-12-03; updater.js): checked on launch, every four hours and from "Check for Updates…". The page
 // reads the state and starts the download; on an unsigned Mac the item opens the download page instead (Squirrel.Mac
 // needs a signed app). Only in the packaged app. Changes go only to gofarther.dev's own page.
@@ -201,6 +236,8 @@ app.whenReady().then(() => {
   buildMenu();
   createWindow();
   if (upd()) upd().start();
+  // (The computer woke: each task's missed runs are looked for, scheduled.js.)
+  powerMonitor.on("resume", () => { if (sched) sched.woke(); });
   app.on("activate", () => { if (!win) createWindow(); });
 });
 app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });

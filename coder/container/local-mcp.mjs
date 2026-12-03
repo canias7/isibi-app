@@ -1,0 +1,398 @@
+// A LOCAL CHAT'S MCP SERVERS (2026-12-02; Claude Code's MCP docs, mcp.md, and its desktop docs, desktop.md). A local chat runs
+// on the person's own computer, so, as Claude Code's local sessions do, it reads the person's own MCP configuration and starts
+// their servers there:
+//   - THE SCOPES ("Scope hierarchy and precedence"): local (~/.claude.json, under the project's path), project (.mcp.json at
+//     the folder's root), user (~/.claude.json's own mcpServers), then the enabled plugins' servers (local-plugins.mjs). "When
+//     the same server is defined in more than one place, Claude Code connects to it once, using the definition from the
+//     highest-precedence source"; the three scopes match by name, plugins "by endpoint".
+//   - PROJECT SERVERS WAIT FOR APPROVAL ("Claude Code prompts for approval in interactive sessions before using project-scoped
+//     servers from .mcp.json files"): enableAllProjectMcpServers or enabledMcpjsonServers in the settings files approve one,
+//     disabledMcpjsonServers rejects it ("A disabledMcpjsonServers entry in any settings file still rejects the server"); the
+//     rest show "Pending approval" in /mcp, where the person approves or rejects them (kept in Coder's own folder for the
+//     project, ~/.coder/projects/<project>/mcp-choices.json, never in their ~/.claude files).
+//   - A SERVER TURNED OFF ("Disable a server without removing it"): the project's disabledMcpServers in ~/.claude.json, or
+//     Disable in /mcp (kept in the same file of Coder's).
+//   - ${VAR} AND ${VAR:-default} ("Environment variable expansion"), in command, args, env, url and headers; a variable that
+//     isn't set and has no default stays as written, with a warning; in a remote server's url and headers, credential
+//     variables "read as empty".
+//   - STDIO SERVERS "run as local processes on your machine", from the folder, with CLAUDE_PROJECT_DIR set; stopped with
+//     SIGINT, then SIGTERM 100 ms later, then SIGKILL after a further 400 ms (on Windows: stdin closed, then the process tree
+//     ended 300 ms later). HTTP (streamable-http) and SSE servers are reached from this computer (coder-agentmcp.mjs).
+//   - TIME LIMITS: MCP_TIMEOUT for a server's start; a tool call's, the server's `timeout` (1000 ms or more), else
+//     MCP_TOOL_TIMEOUT, else about 28 hours.
+// Their tools are named mcp__<server>__<tool> (a plugin's, mcp__plugin_<plugin>_<server>__<tool>), and each call asks like
+// Coder's other tools, by the chat's mode and its permission rules (coder-agent.mjs, perm "mode").
+import { readFileSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { spawn as nodeSpawn, spawnSync } from "node:child_process";
+import { join, dirname } from "node:path";
+import { connectInline } from "./coder-agentmcp.mjs";
+
+/** Built-in servers' names, which a configuration may not use ("Claude Code skips it at load time"). */
+export const RESERVED_NAMES = Object.freeze(["workspace", "claude-in-chrome", "computer-use", "Claude Preview", "Claude Browser"]);
+/** Names a remote server's url and headers always read as empty (the docs' covered credentials, and Coder's own secrets). */
+export const CREDENTIAL_VARS = Object.freeze(["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "AWS_BEARER_TOKEN_BEDROCK", "HTTPS_PROXY", "NPM_TOKEN", "CODER_CONTROL_KEY", "XAI_API_KEY"]);
+export const START_MS = 30_000;
+/** An unset MCP_TOOL_TIMEOUT's limit: "about 28 hours". */
+export const TOOL_MS_DEFAULT = 28 * 60 * 60 * 1000;
+const SERVERS_MAX = 50;
+
+const readJson = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 20_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : null; } catch { return null; } };
+const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
+const strs = (x) => (Array.isArray(x) ? x.filter((y) => typeof y === "string") : []);
+
+/**
+ * ${VAR} and ${VAR:-default} in one value. `remote`: a remote server's url or headers, where CREDENTIAL_VARS read as empty
+ * (their default ignored). Names not set and with no default stay as written and are added to `missing`.
+ */
+export function expandVars(value, env = {}, { remote = false, missing = null } = {}) {
+  return String(value).replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (m, name, dflt) => {
+    if (remote && CREDENTIAL_VARS.includes(name)) return "";
+    if (Object.prototype.hasOwnProperty.call(env, name) && typeof env[name] === "string") return env[name];
+    if (dflt !== undefined) return dflt;
+    if (missing) missing.add(name);
+    return m;
+  });
+}
+
+/** A server's name as its tools spell it: every character outside A-Z, a-z, 0-9, _ and - becomes _ (lower case, as Coder's tool names are). */
+export const serverKey = (name) => String(name || "").replace(/[^A-Za-z0-9_-]/g, "_").toLowerCase().slice(0, 48) || "x";
+/** A plugin's server, "plugin_<plugin-name>_<server-name>". */
+export const pluginServerKey = (plugin, name) => serverKey("plugin_" + plugin + "_" + name);
+
+/** A server's transport: stdio, http (streamable-http too), sse, ws or sdk. */
+export function typeOf(config) {
+  const t = String(config.type || "").toLowerCase();
+  if (t === "streamable-http") return "http";
+  if (t) return t;
+  return config.command ? "stdio" : "http";
+}
+/** Its endpoint, to match a plugin's or connector's against those above ("one that points at the same URL or command"). */
+export function endpointOf(config) {
+  if (typeOf(config) === "stdio") return "cmd:" + [String(config.command || ""), ...strs(config.args)].join(" ");
+  try { const u = new URL(String(config.url || "")); const port = u.port && !((u.protocol === "https:" && u.port === "443") || (u.protocol === "http:" && u.port === "80")) ? ":" + u.port : ""; return "url:" + u.protocol + "//" + u.username + (u.password ? ":" + u.password : "") + (u.username ? "@" : "") + u.hostname.toLowerCase() + port + u.pathname.replace(/\/$/, "") + u.search; } catch { return "url:" + String(config.url || ""); }
+}
+/** What /mcp shows of it: the command line or the url as written (a ${VAR} stays by name). */
+export const shownOf = (config) => (typeOf(config) === "stdio" ? [String(config.command || ""), ...strs(config.args)].join(" ") : String(config.url || "")).slice(0, 300);
+
+/** Hidden whitespace in a server's values ("Leading or trailing whitespace in: headers.Authorization"). */
+export function whitespaceIn(config) {
+  const bad = [];
+  const ws = (v) => typeof v === "string" && v !== v.trim();
+  if (ws(config.command)) bad.push("command");
+  if (ws(config.url)) bad.push("url");
+  strs(config.args).forEach((a, i) => { if (ws(a)) bad.push("args[" + i + "]"); });
+  for (const k of ["env", "headers"]) for (const [n, v] of Object.entries(obj(config[k]))) if (ws(n) || ws(v)) bad.push(k + "." + n.trim());
+  return bad;
+}
+
+/** One server's config with its variables expanded: { config, missing: [names] }. `pluginVars`: a plugin's own placeholders. */
+export function expandConfig(config, env, pluginVars = null) {
+  const missing = new Set();
+  const remote = typeOf(config) !== "stdio";
+  const sub = (v, isRemote) => { let s = String(v); if (pluginVars) for (const [k, val] of Object.entries(pluginVars)) s = s.split("${" + k + "}").join(val); return expandVars(s, env, { remote: isRemote, missing }); };
+  const out = { ...config };
+  if (typeof config.command === "string") out.command = sub(config.command, false);
+  if (Array.isArray(config.args)) out.args = strs(config.args).map((a) => sub(a, false));
+  if (config.env) out.env = Object.fromEntries(Object.entries(obj(config.env)).filter(([, v]) => typeof v === "string" || typeof v === "number").map(([k, v]) => [k, sub(String(v), false)]));
+  if (typeof config.url === "string") out.url = sub(config.url, remote);
+  if (config.headers) out.headers = Object.fromEntries(Object.entries(obj(config.headers)).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, sub(v, remote)]));
+  return { config: out, missing: [...missing] };
+}
+
+/** The settings files' approvals of .mcp.json servers: user, project and local settings. */
+export function projectApprovals(home, folder) {
+  const files = [home && join(home, ".claude", "settings.json"), folder && join(folder, ".claude", "settings.json"), folder && join(folder, ".claude", "settings.local.json")].filter(Boolean);
+  const out = { all: false, enabled: new Set(), disabled: new Set() };
+  for (const f of files) {
+    const j = readJson(f);
+    if (!j) continue;
+    if (j.enableAllProjectMcpServers === true) out.all = true;
+    for (const n of strs(j.enabledMcpjsonServers)) out.enabled.add(n);
+    for (const n of strs(j.disabledMcpjsonServers)) out.disabled.add(n);
+  }
+  return out;
+}
+
+/** Coder's own record of the person's choices in /mcp for this project: { approved, rejected, disabled, enabled }. */
+export function readChoices(file) {
+  const j = (file && readJson(file)) || {};
+  return { approved: strs(j.approved), rejected: strs(j.rejected), disabled: strs(j.disabled), enabled: strs(j.enabled) };
+}
+export function writeChoices(file, c) {
+  if (!file) return;
+  try { mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); writeFileSync(file, JSON.stringify(c, null, 2), { mode: 0o600 }); } catch { /* this run only */ }
+}
+
+/**
+ * EVERY SERVER THIS FOLDER'S CHAT KNOWS, in precedence order, each `{ name, key, scope, type, config, shown, status, why,
+ * warnings, timeout }`. status: "ready" (to start), "pending" (a .mcp.json server not approved yet), "rejected", "disabled",
+ * "not configured" (a remote server with an empty url), "skipped" (a reserved name, type sdk, a duplicate) or "failed" (a
+ * type Coder can't start). `plugins`: [{ plugin, id, root, data, servers: { name: config } }] (local-plugins.mjs).
+ */
+export function readServers({ home = "", folder = "", env = {}, plugins = [], choices = null } = {}) {
+  const cj = (home && readJson(join(home, ".claude.json"))) || {};
+  const proj = obj(obj(cj.projects)[folder]);
+  const mcpJson = (folder && readJson(join(folder, ".mcp.json"))) || {};
+  const ch = choices || { approved: [], rejected: [], disabled: [], enabled: [] };
+  const appr = projectApprovals(home, folder);
+  const offHere = new Set(strs(proj.disabledMcpServers));
+  const sources = [
+    ...Object.entries(obj(proj.mcpServers)).map(([name, config]) => ({ name, config, scope: "local" })),
+    ...Object.entries(obj(mcpJson.mcpServers)).map(([name, config]) => ({ name, config, scope: "project" })),
+    ...Object.entries(obj(cj.mcpServers)).map(([name, config]) => ({ name, config, scope: "user" })),
+    ...(Array.isArray(plugins) ? plugins : []).flatMap((p) => Object.entries(obj(p && p.servers)).map(([name, config]) => ({ name, config, scope: "plugin", plugin: p }))),
+  ].filter((x) => x.config && typeof x.config === "object" && !Array.isArray(x.config));
+  const out = [], byName = new Map(), ends = new Map();
+  for (const s of sources) {
+    const display = s.scope === "plugin" ? "plugin:" + s.plugin.plugin + ":" + s.name : s.name;
+    const key = s.scope === "plugin" ? pluginServerKey(s.plugin.plugin, s.name) : serverKey(s.name);
+    const type = typeOf(s.config);
+    const warnings = [];
+    const ws = whitespaceIn(s.config);
+    if (ws.length) warnings.push("Leading or trailing whitespace in: " + ws.join(", "));
+    const pv = s.scope === "plugin" ? { CLAUDE_PLUGIN_ROOT: s.plugin.root, CLAUDE_PLUGIN_DATA: s.plugin.data, CLAUDE_PROJECT_DIR: folder } : null;
+    const ex = expandConfig(s.config, env, pv);
+    for (const v of ex.missing) warnings.push("Missing environment variable: " + v);
+    const t = Number(s.config.timeout);
+    const row = { name: display, key, scope: s.scope, type, config: ex.config, shown: shownOf(s.config), status: "ready", why: "", warnings, timeout: Number.isFinite(t) && t >= 1000 ? t : 0, ...(s.plugin ? { plugin: s.plugin.plugin } : {}) };
+    // (The three scopes by name: the first wins; a different endpoint is said, "Same name in more than one scope".)
+    if (s.scope !== "plugin") {
+      const was = byName.get(s.name);
+      if (was) { if (endpointOf(was.config) !== endpointOf(ex.config)) was.warnings.push("Also defined in " + s.scope + " scope as " + shownOf(s.config) + "; the " + was.scope + " scope's definition is used"); continue; }
+      byName.set(s.name, row);
+    }
+    if (RESERVED_NAMES.some((r) => r.toLowerCase() === String(s.name).toLowerCase())) { row.status = "skipped"; row.why = "\"" + s.name + "\" is a reserved name: rename the server"; }
+    else if (type === "sdk") { row.status = "skipped"; row.why = "Skipped — MCP server \"" + s.name + "\" declares type \"sdk\", which only an SDK host application can register"; }
+    else if (type !== "stdio" && !String(s.config.url || "").trim()) { row.status = "not configured"; row.why = "No URL configured for this server"; }
+    else if (!["stdio", "http", "sse", "ws"].includes(type)) { row.status = "failed"; row.why = "Unknown server type \"" + type + "\""; }
+    else if (s.scope === "project" && (appr.disabled.has(s.name) || ch.rejected.includes(s.name))) { row.status = "rejected"; row.why = "Rejected (see disabledMcpjsonServers in settings)"; }
+    else if (s.scope === "project" && !(appr.all || appr.enabled.has(s.name) || ch.approved.includes(s.name))) { row.status = "pending"; row.why = "Pending approval"; }
+    else if ((offHere.has(display) || ch.disabled.includes(display)) && !ch.enabled.includes(display)) { row.status = "disabled"; row.why = "Disabled for this project"; }
+    // (A plugin's server that points where one above already does is that one: "counts as a duplicate".)
+    if (row.status === "ready" || row.status === "pending" || row.status === "disabled") {
+      const e = endpointOf(ex.config);
+      if (s.scope === "plugin" && ends.has(e)) { row.status = "skipped"; row.why = "The same server as " + ends.get(e); }
+      else if (!ends.has(e)) ends.set(e, display);
+    }
+    out.push(row);
+    if (out.length >= SERVERS_MAX) break;
+  }
+  return out;
+}
+
+/** Ends a stdio server as Claude Code does ("How Claude Code stops a stdio server"). */
+export function stopStdio(p, { platform = process.platform, run = spawnSync, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const gone = () => p.exitCode !== null || p.signalCode !== null;
+  const sig = (s) => { try { if (p.pid) process.kill(-p.pid, s); } catch { try { p.kill(s); } catch { /* gone */ } } };
+  return (async () => {
+    if (platform === "win32") {
+      try { p.stdin && p.stdin.end(); } catch { /* closed */ }
+      await wait(300);
+      if (!gone() && p.pid) { try { run("taskkill", ["/pid", String(p.pid), "/T", "/F"], { windowsHide: true }); } catch { /* gone */ } }
+      return;
+    }
+    sig("SIGINT");
+    await wait(100);
+    if (gone()) return;
+    sig("SIGTERM");
+    await wait(400);
+    if (!gone()) sig("SIGKILL");
+  })();
+}
+
+/**
+ * THE CHAT'S SERVERS, KEPT FOR THE RUNNER'S LIFE: `sync()` reads the configuration again (before each turn, as Claude Code
+ * re-reads changed settings) and starts a server that is new or changed, and ends one no longer wanted; `tools()` their tools
+ * in Coder's connector form; `call(name, args)`; `status()` for /mcp; `act({ action, server })` for /mcp's Approve, Reject,
+ * Enable, Disable and Reconnect; `close()` ends them all. `account`: the account's connectors (`{ list(), call() }`, from
+ * Coder's Settings through the Worker), ranked after these.
+ */
+/**
+ * CLAUDE CODE'S MCP DOCS ON A SERVER THAT FAILS (read 2026-12-03): "If a remote server fails to connect at startup with a
+ * transient error, such as a 5xx response, a refused connection, or a timeout, Claude Code retries up to three times before
+ * marking it failed. Authentication and not-found errors are not retried"; stdio and ws servers are not retried. "If an
+ * HTTP, SSE, or WebSocket server disconnects mid-session, Claude Code automatically reconnects with exponential backoff: up
+ * to five attempts, starting at a one-second delay and doubling each time." A 401 or 403 marks the server as needing
+ * authentication, unless its Authorization header is set in its configuration. A tool call with no answer for the idle
+ * window (5 minutes; 30 for a stdio server; CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT in milliseconds, 0 for none; the server's
+ * own `timeout` is the least it waits) is ended.
+ */
+export const FIRST_TRIES = 3, LOST_TRIES = 5, BACKOFF_MS = 1000, IDLE_REMOTE_MS = 300_000, IDLE_STDIO_MS = 1_800_000;
+export const transientError = (e) => /HTTP 5\d\d|ECONNREFUSED|ECONNRESET|fetch failed|timed? ?out|no answer|no endpoint|aborted/i.test(String(e || "")) && !/HTTP 40[134]/.test(String(e || ""));
+export const authError = (e) => /HTTP 40[13]\b/.test(String(e || ""));
+const hasAuthHeader = (config) => !!(config && config.headers && typeof config.headers === "object" && Object.keys(config.headers).some((k) => k.toLowerCase() === "authorization"));
+export function idleMsFor(row, env = {}) {
+  const raw = env.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT;
+  const set = raw !== undefined && raw !== "" && Number.isFinite(Number(raw)) ? Number(raw) : null;
+  if (set === 0) return 0;
+  const base = set !== null && set > 0 ? set : row.type === "stdio" ? IDLE_STDIO_MS : IDLE_REMOTE_MS;
+  return Math.max(base, Number(row.timeout) || 0);
+}
+
+export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null } = {}) {
+  const live = new Map(); // key -> { sig, session, row, error, tools, at }
+  let rows = [];
+  let acct = { connectors: [] };
+  const startMs = () => { const n = Number(env.MCP_TIMEOUT); return Number.isFinite(n) && n > 0 ? n : START_MS; };
+  const toolMs = (row) => { if (row.timeout) return row.timeout; const n = Number(env.MCP_TOOL_TIMEOUT); return Number.isFinite(n) && n > 0 ? n : TOOL_MS_DEFAULT; };
+  // (In the runner's own process group, so the desktop app's Stop, which ends that group, ends them too.)
+  const spawnFn = ({ config, env: extra }) => spawn(String(config.command), strs(config.args), { cwd: folder, env: { ...env, ...(extra || {}), CLAUDE_PROJECT_DIR: folder }, detached: false, shell: platform === "win32", windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+  const choices = () => readChoices(choicesFile);
+  async function connect(row) {
+    const sig = JSON.stringify([row.type, row.config, row.timeout]);
+    const had = live.get(row.key);
+    // (One that failed is tried again by /mcp's Reconnect, or when its configuration changes; not before every message.)
+    if (had && had.sig === sig) return had.connecting || null;
+    if (had && had.session) { try { await had.session.close(); } catch { /* gone */ } }
+    const rec = { sig, session: null, row, error: "", tools: [], at: Date.now() };
+    live.set(row.key, rec);
+    rec.connecting = (async () => {
+      let s;
+      const remote = row.type === "http" || row.type === "sse";
+      for (let i = 0; ; i++) {
+        try { s = await connectInline(row.name, row.config, { fetchFn, spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(row), stop: (p) => stopStdio(p, { platform }), server: row.key }); }
+        catch (e) { s = { error: String((e && e.message) || e) }; }
+        if (!s.error || !remote || i >= FIRST_TRIES || !transientError(s.error) || live.get(row.key) !== rec) break;
+        await wait(BACKOFF_MS * 2 ** i);
+      }
+      if (live.get(row.key) !== rec) { if (s && s.close) await s.close().catch(() => {}); return; }
+      if (s.error) { rec.error = s.error; rec.auth = row.type !== "stdio" && authError(s.error) && !hasAuthHeader(row.config); return; }
+      rec.session = s;
+      // (Coder's tool names are lower case: each tool's own name is kept for its call.)
+      rec.tools = s.tools.map((t) => ({ ...t, name: t.name.toLowerCase(), orig: t.name, label: row.name + ": " + t.tool, perm: "mode", local: true, server: row.key }));
+    })().finally(() => { rec.connecting = null; });
+    return rec.connecting;
+  }
+  // (A call bounded by the idle window; a remote server lost mid-call reconnected, up to five tries, then the call made again.)
+  async function callOn(r, t, args) {
+    const idle = idleMsFor(r.row, env);
+    const once = (sess) => { let timer = null; const late = idle ? new Promise((ok) => { timer = setTimeout(() => ok({ text: "error: the MCP server " + r.row.name + " gave no answer for " + Math.round(idle / 1000) + " seconds", isError: true }), idle); }) : null; return Promise.race([sess.call(t.orig, args), ...(late ? [late] : [])]).finally(() => clearTimeout(timer)); };
+    let out = await once(r.session);
+    if (!out || !out.lost) return out;
+    if (r.row.type === "stdio") { r.error = "the server stopped; use Reconnect in /mcp"; r.tools = []; try { await r.session.close(); } catch { /* gone */ } r.session = null; return out; }
+    try { await r.session.close(); } catch { /* gone */ }
+    r.session = null; r.pending = true;
+    for (let i = 0; i < LOST_TRIES; i++) {
+      await wait(BACKOFF_MS * 2 ** i);
+      if (live.get(r.row.key) !== r) return out;
+      let s; try { s = await connectInline(r.row.name, r.row.config, { fetchFn, spawnFn, wsCtor, timeoutMs: startMs(), allowHttp: true, callMs: toolMs(r.row), server: r.row.key }); } catch (e) { s = { error: String((e && e.message) || e) }; }
+      if (!s.error) { r.session = s; r.pending = false; r.error = ""; return once(s); }
+      if (authError(s.error) && !hasAuthHeader(r.row.config)) { r.auth = true; r.error = s.error; break; }
+      r.error = s.error;
+    }
+    r.pending = false; r.tools = []; if (!r.error) r.error = "the server could not be reached again";
+    return out;
+  }
+  async function closeKey(k) { const r = live.get(k); live.delete(k); if (r && r.session) { try { await r.session.close(); } catch { /* gone */ } } }
+  return {
+    async sync() {
+      const pl = typeof plugins === "function" ? plugins() : plugins;
+      rows = readServers({ home, folder, env, plugins: pl, choices: choices() });
+      const want = new Set(rows.filter((r) => r.status === "ready").map((r) => r.key));
+      for (const k of [...live.keys()]) if (!want.has(k)) await closeKey(k);
+      await Promise.all(rows.filter((r) => r.status === "ready").map((r) => connect(r)));
+      if (account && typeof account.list === "function") { try { acct = (await account.list()) || { connectors: [] }; } catch { acct = { connectors: [] }; } }
+      return this.status();
+    },
+    tools() {
+      const mine = [...live.values()].flatMap((r) => r.tools);
+      const names = new Set(mine.map((t) => t.name));
+      const theirs = (Array.isArray(acct.connectors) ? acct.connectors : []).filter((t) => t && typeof t.name === "string" && !names.has(t.name));
+      return [...mine, ...theirs];
+    },
+    has(name) { return [...live.values()].some((r) => r.tools.some((t) => t.name === name)); },
+    async call(name, args, opts) {
+      for (const r of live.values()) {
+        const t = r.tools.find((x) => x.name === name);
+        if (t && r.session) return callOn(r, t, args);
+      }
+      if (account && typeof account.call === "function") return account.call(name, args, opts);
+      return { text: "error: No such tool available: " + name, isError: true };
+    },
+    notes() {
+      const local = [...live.values()].filter((r) => r.session && r.session.instructions).map((r) => ({ name: r.row.name, instructions: String(r.session.instructions).slice(0, 4096) }));
+      return [...local, ...(Array.isArray(acct.connectorNotes) ? acct.connectorNotes : [])].slice(0, 10);
+    },
+    failed() {
+      const local = [...live.values()].filter((r) => r.error).map((r) => ({ name: r.row.name, error: r.error.slice(0, 300) }));
+      return [...local, ...(Array.isArray(acct.connectorsFailed) ? acct.connectorsFailed : [])].slice(0, 20);
+    },
+    waiting() { return Array.isArray(acct.connectorsWaiting) ? acct.connectorsWaiting.slice(0, 20) : []; },
+    account() { return acct; },
+    status() {
+      const list = rows.map((r) => {
+        const l = live.get(r.key);
+        const status = r.status !== "ready" ? r.status : !l ? "failed" : l.connecting ? "connecting" : l.pending ? "pending" : l.auth ? "needs authentication" : l.error ? "failed" : "connected";
+        return { name: r.name, scope: r.scope, type: r.type, shown: r.shown, status, why: r.status !== "ready" ? r.why : l && l.error ? l.error : "", warnings: r.warnings, tools: l && l.session ? l.tools.length : 0, toolNames: l && l.session ? l.tools.map((t) => t.tool).slice(0, 100) : [] };
+      });
+      // (The account's connectors from Coder's Settings, each by its tools' server, below the computer's own servers.)
+      const conn = new Map();
+      for (const t of Array.isArray(acct.connectors) ? acct.connectors : []) { const k = String(t.connector || t.server || String(t.label || "").split(":")[0] || "").trim(); if (!k) continue; conn.set(k, (conn.get(k) || 0) + 1); }
+      for (const [name, n] of conn) list.push({ name, scope: "account", type: "connector", shown: "", status: "connected", why: "", warnings: [], tools: n, toolNames: [] });
+      for (const w of this.waiting()) list.push({ name: String(w), scope: "account", type: "connector", shown: "", status: "needs sign-in", why: "Sign in on Coder's Connectors page", warnings: [], tools: 0, toolNames: [] });
+      for (const f of Array.isArray(acct.connectorsFailed) ? acct.connectorsFailed : []) list.push({ name: String(f.name || ""), scope: "account", type: "connector", shown: "", status: "failed", why: String(f.error || ""), warnings: [], tools: 0, toolNames: [] });
+      return list;
+    },
+    /** /mcp's buttons and `/mcp (reconnect|enable|disable) (<server>|all)`: → { ok, why? }. */
+    async act({ action, server } = {}) {
+      const a = String(action || ""), name = String(server || "");
+      const c = choices();
+      const named = name === "all" ? rows : rows.filter((r) => r.name === name);
+      if (!named.length) return { ok: false, why: "No MCP server named " + name };
+      const drop = (list, x) => list.filter((y) => y !== x);
+      if (a === "approve" || a === "reject") {
+        for (const r of named) {
+          if (r.scope !== "project") continue;
+          c.approved = drop(c.approved, r.name); c.rejected = drop(c.rejected, r.name);
+          (a === "approve" ? c.approved : c.rejected).push(r.name);
+        }
+      } else if (a === "enable" || a === "disable") {
+        for (const r of named) {
+          c.disabled = drop(c.disabled, r.name); c.enabled = drop(c.enabled, r.name);
+          (a === "disable" ? c.disabled : c.enabled).push(r.name);
+        }
+      } else if (a === "reconnect") {
+        for (const r of named) await closeKey(r.key);
+      } else return { ok: false, why: "Unknown action " + a };
+      writeChoices(choicesFile, c);
+      await this.sync();
+      return { ok: true };
+    },
+    /**
+     * AN MCP_TOOL HOOK'S CALL (Claude Code's hooks docs: "server" is the configured server's name, a plugin's as
+     * plugin:<plugin>:<server>): one of this computer's servers, else the account's connectors through the Worker.
+     */
+    async hook({ server, tool, args, timeoutMs }) {
+      const want = String(server || "");
+      const r = [...live.values()].find((x) => x.row.name === want || x.row.key === want || (x.row.plugin && "plugin:" + x.row.plugin + ":" + x.row.name === want));
+      if (r) {
+        if (!r.session) return { ok: false, body: "", error: "MCP server '" + want + "' is not connected" };
+        const t = r.tools.find((x) => x.tool === tool);
+        if (!t) return { ok: false, body: "", error: "Tool '" + tool + "' not found on MCP server '" + want + "'" };
+        const out = await callOn(r, t, args || {});
+        return out && out.isError ? { ok: false, body: "", error: String(out.text || "").replace(/^error: /, "") } : { ok: true, body: String((out && out.text) || "") };
+      }
+      if (typeof accountHook === "function") return accountHook({ server, tool, args, timeoutMs });
+      return { ok: false, body: "", error: "MCP server '" + want + "' is not connected" };
+    },
+    async close() { for (const k of [...live.keys()]) await closeKey(k); },
+  };
+}
+
+/**
+ * THE ACCOUNT'S CONNECTORS FOR A LOCAL CHAT, through Coder's Worker with the runner's sign-in and the desktop app's credential
+ * (src/coder-local.mjs handleLocalMcp): `list()` the chat's connector tools; `call(name, args, opts)` one call.
+ */
+export function accountConnectors(via, fetchFn = fetch, { caller = null } = {}) {
+  if (!via || !via.url) return null;
+  const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp");
+  return {
+    async list() {
+      const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ list: true }), signal: AbortSignal.timeout(30_000) });
+      if (!r.ok) return { connectors: [] };
+      const j = await r.json().catch(() => null);
+      return j && typeof j === "object" ? j : { connectors: [] };
+    },
+    call: caller,
+  };
+}

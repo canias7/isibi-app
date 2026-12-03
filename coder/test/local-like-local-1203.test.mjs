@@ -49,7 +49,7 @@ const baseEnv = (home) => ({ PATH: "/usr/local/bin:/usr/bin:/bin", HOME: "/wrong
 async function runner(c, steps, more = {}) {
   const sent = [];
   let i = 0;
-  const send = async (req) => { sent.push(JSON.stringify(req)); const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s() : s; };
+  const send = async (req) => { if (/safety checker of Coder's auto mode/.test(JSON.stringify(req.messages || []))) return say('{"decision":"allow"}'); /* (auto mode's checker in local chats, 2026-12-02) */ sent.push(JSON.stringify(req)); const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s() : s; };
   const r = await RUN.makeLocalRunner({ folder: c.proj, send, home: c.home, login: { PATH: "/opt/homebrew/bin:/usr/bin:/bin", NVM_DIR: c.home + "/.nvm" }, env: baseEnv(c.home), platform: "linux", ...more });
   return { r, sent };
 }

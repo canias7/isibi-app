@@ -103,7 +103,7 @@ test("LM3 a local chat's record on the server: made where: local in Manual, list
 });
 
 test("LM4 the runner: cloud-only features off, only the local paths, its model calls with the person's sign-in and the desktop credential, never a key", () => {
-  assert.deepEqual({ ...RUN.LOCAL_OFF }, { room: false, sandbox: false, data: null, gitVia: false, modelVia: false, checker: false, liveFetch: null });
+  assert.deepEqual({ ...RUN.LOCAL_OFF }, { room: false, sandbox: false, data: null, gitVia: false, modelVia: false, liveFetch: null });
   for (const p of ["/claim", "/push", "/gloopy/run", "/restore", "/network"]) assert.equal(RUN.LOCAL_PATHS.has(p), false, p);
   const v = RUN.localVia({ url: "https://gofarther.dev/api/coder/model", token: "tok", proof: "pf", desktop: "cred", chat: "local-abc1" });
   assert.deepEqual(v.headers, { authorization: "Bearer tok", "x-coder-proof": "pf", "x-coder-desktop": "cred", "x-coder-local-chat": "local-abc1" });
@@ -121,12 +121,13 @@ test("LM5 end to end: the desktop app's runner code starts the real agent in a t
   const env = mkEnv(bucket);
   await registered(env);
   const chat = await localChat(bucket, "local-e2e1");
+  // (Auto mode's checker, on in local chats since 2026-12-02, goes through the same route: it allows the command.)
   // The Worker, on this computer only for the test (the real one is gofarther.dev): its local model route, xAI stubbed.
   const srv = http.createServer(async (req, res) => {
     let body = ""; for await (const c of req) body += c;
     const r = req.url === L.DESKTOP_PATH
       ? await L.handleDesktopRegister(new Request("http://x" + req.url, { method: "POST", headers: req.headers, body }), env, deps())
-      : await L.handleLocalModel(new Request("http://x" + req.url, { method: "POST", headers: req.headers, body }), env, deps(), { fetchFn: async () => new Response(JSON.stringify(steps[Math.min(n++, 1)]), { status: 200, headers: { "content-type": "application/json" } }) });
+      : await L.handleLocalModel(new Request("http://x" + req.url, { method: "POST", headers: req.headers, body }), env, deps(), { fetchFn: async () => new Response(JSON.stringify(/safety checker of Coder's auto mode/.test(body) ? say('{"decision":"allow"}') : steps[Math.min(n++, 1)]), { status: 200, headers: { "content-type": "application/json" } }) });
     res.writeHead(r.status, { "content-type": "application/json" }); res.end(await r.text());
   });
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));

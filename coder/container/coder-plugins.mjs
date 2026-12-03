@@ -20,6 +20,7 @@ import { join } from "node:path";
 import { CC_TOOL } from "./coder-hooks.mjs";
 
 import { PLUGIN_TOOL_NAMES, PLUGIN_DEFERRED, PLUGIN_CC_NAMES, PLUGIN_HINTS } from "./coder-plugin-names.mjs";
+import { pluginPathOk } from "./coder-pluginpath.mjs";
 import { frontMatter, skillAsks, skillFrom, SKILLS_MAX, SKILL_TEXT_MAX, SYNCED_NS } from "./coder-skills.mjs";
 const frontMatterOf = (t) => frontMatter(String(t || "")).meta;
 export { PLUGIN_TOOL_NAMES, PLUGIN_DEFERRED, PLUGIN_CC_NAMES, PLUGIN_HINTS };
@@ -110,7 +111,8 @@ export function withOwnerSkills(repo, owner) {
     // disallowed-tools don't ask, and the rest of its frontmatter (arguments, allowed-tools, context: fork …) is read too.)
     const asks = skillAsks(frontMatterOf(s.body)) || (typeof s.asks === "string" && /\bhooks\b/.test(s.asks) ? "hooks" : "");
     // (A marketplace plugin's skill has its folder on the machine, with the files beside its SKILL.md: coder-pluginfiles.mjs.)
-    const dir = typeof s.dir === "string" && /^\/opt\/coder-plugins\/cache\/[^\0]{1,400}$/.test(s.dir) && !s.dir.includes("/../") ? s.dir : "(" + String(s.source || "saved").slice(0, 80) + ": no folder)";
+    // (Or, in a local chat, its folder in the person's own plugin folders: coder-pluginpath.mjs, 2026-12-02.)
+    const dir = typeof s.dir === "string" && ((/^\/opt\/coder-plugins\/cache\/[^\0]{1,400}$/.test(s.dir) && !s.dir.includes("/../")) || (!s.dir.startsWith("/opt/") && pluginPathOk(s.dir))) ? s.dir : "(" + String(s.source || "saved").slice(0, 80) + ": no folder)";
     let fields = null;
     try { fields = skillFrom(s.body, s.name, dir, { plugin: true }); } catch { fields = null; }
     // (Since 2026-11-29, as a repository's skill: disable-model-invocation and user-invocable are honored, and its frontmatter
@@ -118,7 +120,7 @@ export function withOwnerSkills(repo, owner) {
     const { asks: _a, name: _n, description: _d, dir: _dir, aliases: _al, ...rest } = fields || { model: true, user: true };
     // (A plugin's skill: its ${CLAUDE_PLUGIN_ROOT} and ${CLAUDE_PLUGIN_DATA}, Claude Code's ~/.claude/plugins/data/<id>/ as
     // Coder's /opt/coder-plugins/data/<id>/ (coder-pluginfiles.mjs). From the Worker, else from the skill's folder.)
-    const okP = (p) => typeof p === "string" && /^\/opt\/coder-plugins\/[^\0]{1,400}$/.test(p) && !p.includes("/../");
+    const okP = (p) => typeof p === "string" && p.length <= 420 && pluginPathOk(p);
     const rootM = /^(\/opt\/coder-plugins\/cache\/[^/]+\/[^/]+\/[^/]+)/.exec(dir);
     const pluginRoot = s.plugin ? (okP(s.root) ? s.root : rootM ? rootM[1] : "") : "";
     const pluginData = s.plugin ? (okP(s.data) ? s.data : "/opt/coder-plugins/data/" + String(s.plugin).replace(/[^A-Za-z0-9_-]/g, "-")) : "";

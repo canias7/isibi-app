@@ -1674,6 +1674,15 @@ export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(
   if (!meta || String(meta.turn) !== turn) return answer({ error: "that chat has moved on" }, 403);
   let body = null;
   try { body = JSON.parse((await request.text()).slice(0, 2_000_000)); } catch { body = null; }
+  return mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn, now, pollMs });
+}
+
+/**
+ * ONE CONNECTOR REQUEST OF A CHAT, ONCE ITS CALLER IS KNOWN: a cloud job's (handleMcp, its pass) or, since 2026-12-02, a local
+ * chat's runner on the person's computer (src/coder-local.mjs handleLocalMcp, the desktop app's credential). An answer to a
+ * connector's question, an mcp_tool hook's call, or a tool call to one of the chat's connectors.
+ */
+export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn = fetch, now = Date.now(), pollMs = 0 } = {}) {
   // THE OWNER'S ANSWER TO A CONNECTOR'S QUESTION (MCP elicitation, src/coder-elicit.mjs): kept for the call that waits on it.
   if (body && body.answer && typeof body.answer === "object") { const k = await keepAnswer(bucket, uid, id, body.answer); return answer(k, k.error ? 400 : 200); }
   // AN MCP_TOOL HOOK'S CALL (fix round 4, CL4): { hook: { server, tool, args, timeoutMs } }, only to a connector this chat

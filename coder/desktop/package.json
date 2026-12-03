@@ -51,6 +51,7 @@
       "term.html",
       "term.js",
       "term-preload.js",
+      "envs.js",
       "offline.html",
       "updater.js",
       "package.json"
