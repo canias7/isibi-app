@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: The desktop Terminal is a panel on the right, like the reference app's
+
+- The Terminal now opens as a white panel down the right side, full height, instead of a dark strip at the bottom.
+- Its top row: >_ Terminal, + for another terminal, ⋯ (holds "Pop out into its own window"), ⤢ to make it wider, ✕ to close.
+- With one terminal the tab just says "Terminal"; with more they are numbered and each gets its own ×.
+- The Browser bubble moves left so it stays beside the chat, not on top of the terminal.
+- Tests: LD2 and NC6. Not built into a new desktop app yet.
+
 ## 2026-12-03: The desktop Browser is the cloud browser's window again
 
 - In a local chat in the desktop app, the browser now opens from the same 🌐 bubble, in the same floating window as the cloud one had: "🌐 Browser" title bar with its status (Closed / Live), ⤢ to fill the chat (or double-click the bar), ✕, ‹ › ↻ and the address. You drag it by its bar.

@@ -24,3 +24,11 @@ test('NC5: no Cloud scheduled tasks, cloud group, cloud badge; Gloopy tab hidden
   assert.doesNotMatch(page, /☁ Cloud' \+ LOCK_IC/);
   assert.match(html, /data-agent="gloopy" hidden/);
 });
+
+test("NC6 the terminal is a light panel on the right with Terminal, +, ⋯, ⤢ and ✕ (like the reference app)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  for (const id of ["cdTermAdd", "cdTermMore", "cdTermBig", "cdTermClose", "cdTermPop"]) assert.match(js, new RegExp('id="' + id + '"'));
+  assert.match(css, /#gfApp\.has-term \{ padding-right: var\(--term-w/);
+  assert.match(js, /background: '#ffffff'/);
+});

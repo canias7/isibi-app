@@ -1138,9 +1138,9 @@
       let at = null;
       const keep = (p) => ({ x: Math.max(0, Math.min(window.innerWidth - BB_SIZE, p.x)), y: Math.max(0, Math.min(window.innerHeight - BB_H, p.y)) });
       // (Its own place: the chat's right side near the top, just under its bar. Owner, 2026-11-30.)
-      const home = () => { const r = S.root.getBoundingClientRect(); return { x: r.right - BB_SIZE - 24, y: r.top + 96 }; };
+      const home = () => { const r = S.root.getBoundingClientRect(); const tw = (document.getElementById('gfApp') || {}).classList && document.getElementById('gfApp').classList.contains('has-term') ? (parseFloat(getComputedStyle(document.getElementById('gfApp')).getPropertyValue('--term-w')) || 0) : 0; return { x: r.right - tw - BB_SIZE - 24, y: r.top + 96 }; };
       const put = () => { const p = keep(at || home()); BB.style.left = p.x + 'px'; BB.style.top = p.y + 'px'; };
-      put();
+      put(); BB.put = put;
       window.addEventListener('resize', put);
       let moved = false;
       BB.addEventListener('pointerdown', (e) => {
@@ -9072,14 +9072,15 @@
     const D = S.desk || {}, t = D.term && D.term.open && !D.term.allPopped, b = false, bOpen = !!(D.br && D.br.open);
     app.classList.toggle('has-term', !!t); app.classList.toggle('has-browser', !!b);
     const r = app.getBoundingClientRect();
-    const th = t ? Math.round(Math.max(180, Math.min(window.innerHeight * 0.34, 420))) : 0;
+    // The terminal is a panel on the right, full height (owner, 2026-12-03: like the reference app's); ⤢ makes it wider.
+    const tw = t ? Math.round(D.term.big ? Math.max(420, r.width * 0.6) : Math.max(340, Math.min(r.width * 0.36, 640))) : 0;
     const bw = b ? Math.round(Math.max(360, Math.min(r.width * 0.46, 900))) : 0;
-    app.style.setProperty('--term-h', th + 'px'); app.style.setProperty('--br-w', bw + 'px');
+    app.style.setProperty('--term-w', tw + 'px'); app.style.setProperty('--br-w', bw + 'px');
     const tp = document.getElementById('cdTerm'), bp = document.getElementById('cdBrowser');
-    if (tp) { tp.hidden = !t; Object.assign(tp.style, { left: r.left + 'px', width: r.width + 'px', height: th + 'px' }); }
+    if (tp) { tp.hidden = !t; Object.assign(tp.style, { left: (r.right - tw) + 'px', top: Math.max(0, r.top) + 'px', width: tw + 'px', height: (window.innerHeight - Math.max(0, r.top)) + 'px' }); }
     if (bp) { bp.hidden = !bOpen; if (bOpen && S.root && bp.parentNode !== S.root) S.root.append(bp); if (bp.place) bp.place(); }
     if (D.term && D.term.fit) try { D.term.fit(); } catch (e) {}
-    deskBrowserPlace();
+    deskBrowserPlace(); if (BB && BB.put) BB.put();
   }
 
   // ── THE TERMINAL PANE: real terminals (node-pty in the app) drawn with xterm.js, a tab each ──
@@ -9103,11 +9104,13 @@
     let pane = document.getElementById('cdTerm');
     if (pane) return pane;
     pane = document.createElement('div'); pane.id = 'cdTerm'; pane.className = 'cd-tp'; pane.setAttribute('role', 'region'); pane.setAttribute('aria-label', 'Terminal');
-    pane.innerHTML = '<div class="cd-tp-head"><span class="cd-tp-tabs" id="cdTermTabs" role="tablist"></span><button type="button" id="cdTermAdd" aria-label="New terminal" title="New terminal">+</button><span class="cd-tp-sp"></span><button type="button" id="cdTermPop" title="Pop out into its own window">Pop out</button><button type="button" id="cdTermClose" aria-label="Close the terminal pane">✕</button></div><div class="cd-tp-body" id="cdTermBody"></div>';
+    pane.innerHTML = '<div class="cd-tp-head"><span class="cd-tp-ic" aria-hidden="true">&gt;_</span><span class="cd-tp-tabs" id="cdTermTabs" role="tablist"></span><button type="button" class="cd-tp-ib" id="cdTermAdd" aria-label="New terminal" title="New terminal">+</button><span class="cd-tp-sp"></span><button type="button" class="cd-tp-ib" id="cdTermMore" aria-label="More" title="More" aria-expanded="false">⋯</button><button type="button" class="cd-tp-ib" id="cdTermBig" aria-label="Make the terminal wider" title="Wider">⤢</button><button type="button" class="cd-tp-ib" id="cdTermClose" aria-label="Close the terminal pane" title="Close">✕</button><div class="cd-tp-menu" id="cdTermMenu" hidden><button type="button" id="cdTermPop">Pop out into its own window</button></div></div><div class="cd-tp-body" id="cdTermBody"></div>';
     document.body.append(pane);
     pane.querySelector('#cdTermAdd').onclick = () => deskTermNew();
     pane.querySelector('#cdTermClose').onclick = () => deskTerm(false);
-    pane.querySelector('#cdTermPop').onclick = () => { const x = deskTab(); if (x) DESKTOP_DESK.termPop({ id: x.id }).then((r) => { if (r && r.ok) { x.popped = true; deskTermPaint(); } }); };
+    pane.querySelector('#cdTermBig').onclick = () => { S.desk.term.big = !S.desk.term.big; deskLayout(); };
+    pane.querySelector('#cdTermMore').onclick = (e) => { const m = pane.querySelector('#cdTermMenu'); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', String(!m.hidden)); };
+    pane.querySelector('#cdTermPop').onclick = () => { const x = deskTab(); if (x) pane.querySelector('#cdTermMenu').hidden = true; DESKTOP_DESK.termPop({ id: x.id }).then((r) => { if (r && r.ok) { x.popped = true; deskTermPaint(); } }); };
     if (!S.deskTermHook) {
       S.deskTermHook = DESKTOP_DESK.onTerm((m) => { const x = deskTab(m.id); if (!x) return; if (m.data && x.xt) x.xt.write(m.data); if (m.exit !== null) { x.ended = true; if (x.xt) x.xt.write('\r\n[The shell ended. Close this tab, or open a new one with +.]\r\n'); } });
       DESKTOP_DESK.onTermDock((m) => { const x = deskTab(m.id); if (!x) return; x.popped = false; DESKTOP_DESK.termBuffer({ id: x.id }).then((b) => { if (x.xt && b && b.ok) { x.xt.reset(); x.xt.write(b.buffer); } }); deskTermPaint(); });
@@ -9122,7 +9125,7 @@
     const el = document.createElement('div'); el.className = 'cd-tp-x'; el.dataset.term = x.id; pane.querySelector('#cdTermBody').append(el); x.el = el;
     deskTermPaint(); deskLayout();
     try { await loadXterm(); } catch (e) { el.textContent = 'The terminal could not load.'; return; }
-    const xt = new window.Terminal({ cursorBlink: true, fontSize: 12.5, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', theme: { background: '#1b1a18', foreground: '#e8e4dc', cursor: '#e8e4dc' } });
+    const xt = new window.Terminal({ cursorBlink: true, fontSize: 12.5, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', theme: { background: '#ffffff', foreground: '#1f1e1c', cursor: '#1f1e1c', selectionBackground: '#d9d4ca' } });
     const fit = new window.FitAddon.FitAddon(); xt.loadAddon(fit); xt.open(el); x.xt = xt;
     x.fit = () => { if (!el.offsetParent) return; fit.fit(); DESKTOP_DESK.termResize({ id: x.id, cols: xt.cols, rows: xt.rows }).catch(() => null); };
     T.fit = () => { const c = deskTab(); if (c && c.fit) c.fit(); };
@@ -9135,7 +9138,7 @@
   }
   function deskTermPaint() {
     const T = S.desk.term, pane = document.getElementById('cdTerm'); if (!pane || !T) return;
-    pane.querySelector('#cdTermTabs').innerHTML = T.tabs.map((x) => '<span class="cd-tp-tab' + (x.id === T.cur ? ' on' : '') + '" role="tab" aria-selected="' + (x.id === T.cur) + '"><button type="button" data-tt="' + x.id + '">Terminal ' + x.n + (x.popped ? ' ↗' : '') + '</button><button type="button" class="cd-tp-tx" data-ttx="' + x.id + '" aria-label="Close Terminal ' + x.n + '">×</button></span>').join('');
+    pane.querySelector('#cdTermTabs').innerHTML = T.tabs.map((x) => '<span class="cd-tp-tab' + (x.id === T.cur ? ' on' : '') + '" role="tab" aria-selected="' + (x.id === T.cur) + '"><button type="button" data-tt="' + x.id + '">' + (T.tabs.length > 1 ? 'Terminal ' + x.n : 'Terminal') + (x.popped ? ' ↗' : '') + '</button><button type="button" class="cd-tp-tx" data-ttx="' + x.id + '" aria-label="Close Terminal ' + x.n + '">×</button></span>').join('');
     pane.querySelectorAll('[data-tt]').forEach((b) => { b.onclick = () => { T.cur = b.dataset.tt; deskTermPaint(); const c = deskTab(); if (c && c.xt) { c.fit && c.fit(); c.xt.focus(); } }; });
     pane.querySelectorAll('[data-ttx]').forEach((b) => { b.onclick = () => { const id = b.dataset.ttx; DESKTOP_DESK.termStop({ id }).catch(() => null); const x = deskTab(id); if (x && x.xt) x.xt.dispose(); if (x && x.el) x.el.remove(); T.tabs = T.tabs.filter((t) => t.id !== id); if (T.cur === id) T.cur = T.tabs.length ? T.tabs[T.tabs.length - 1].id : ''; if (!T.tabs.length) return deskTerm(false); deskTermPaint(); }; });
     for (const x of T.tabs) if (x.el) { x.el.hidden = x.id !== T.cur || x.popped; }
