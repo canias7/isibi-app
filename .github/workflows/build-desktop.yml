@@ -74,6 +74,7 @@ jobs:
       - name: Install the app's packages
         run: npm ci --no-audit --no-fund
       - name: Run the app's tests
+        timeout-minutes: 10
         run: npm test
       - name: Build the terminal's native part (node-pty) for Electron
         run: npm run rebuild:pty
