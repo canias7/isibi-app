@@ -4,6 +4,17 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: Local chats, more of the reference app's MCP behavior
+
+- WebSocket MCP servers (type "ws") now start in local chats.
+- A remote server that fails to start for a passing reason is tried up to three times; one lost mid-chat is reconnected up to five times (1, 2, 4, 8, 16 seconds), as the reference app does. /mcp shows "pending" while it retries and "needs authentication" for a 401 or 403.
+- A tool call with no answer for 5 minutes (30 for a server started on the computer) is ended; the server's own timeout or CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT changes that.
+- mcp_tool hooks in local chats now reach the computer's own servers, then the account's connectors.
+- Allow and deny rules for MCP tools match without regard to capitals.
+- A plugin's plugin.json can point at its own extra folders for commands, skills, agents, hooks and MCP servers.
+- Not done yet: signing in to a server with OAuth from /mcp, plugin options (user_config), and the discovery cache (off by default in the reference app).
+- Tests: `coder/test/local-mcp-1203.test.mjs`.
+
 ## 2026-12-02: Local chats use your own MCP servers, plugins and connectors
 
 - **Your MCP servers on your computer.** A local chat reads your MCP settings (user and project-private servers in `~/.claude.json`, and the folder's `.mcp.json`), starts them on your computer (command servers from the folder, web servers too) and offers their tools to Coder. Same rules as the reference app: local beats project beats user, `${VAR}` values are filled in, and a server in `.mcp.json` waits for your approval.
