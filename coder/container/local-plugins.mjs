@@ -58,33 +58,65 @@ function front(text) {
 }
 const withVars = (text, root, data) => String(text || "").split("${CLAUDE_PLUGIN_ROOT}").join(root).split("${CLAUDE_PLUGIN_DATA}").join(data);
 
+/**
+ * PLUGIN.JSON'S OWN COMPONENT PATHS (Claude Code's plugin manifest: "commands", "agents", "skills", "hooks", "mcpServers" may
+ * name extra files or folders, "./"-relative, a string or a list; they add to the default folders, 2026-12-03). Only paths
+ * inside the plugin's folder are read.
+ */
+export function manifestPaths(root, v) {
+  const out = [];
+  for (const x of (Array.isArray(v) ? v : [v]).filter((y) => typeof y === "string").slice(0, 20)) {
+    const f = resolve(root, x);
+    if (f === root || f.startsWith(resolve(root) + "/") || f.startsWith(resolve(root) + "\\")) out.push(f);
+  }
+  return out;
+}
+const isDir = (f) => { try { return statSync(f).isDirectory(); } catch { return false; } };
+
 /** One plugin's parts from its folder. */
 export function readPlugin(home, id, root) {
   const manifest = readJson(join(root, ".claude-plugin", "plugin.json")) || {};
   const ns = typeof manifest.name === "string" && NAME_RE.test(manifest.name) ? manifest.name : id.split("@")[0];
   const data = pluginDataDir(home, id);
   const p = { id, plugin: ns, root, data, skills: [], agents: [], hooks: null, servers: {} };
-  for (const n of list(join(root, "skills")).slice(0, 100)) {
-    const body = readText(join(root, "skills", n, "SKILL.md"));
-    if (body === null || !NAME_RE.test(n)) continue;
+  const skillDirs = [join(root, "skills"), ...manifestPaths(root, manifest.skills)];
+  const skillOne = (dir, n) => {
+    const body = readText(join(dir, "SKILL.md"));
+    if (body === null || !NAME_RE.test(n)) return;
     const f = front(body);
-    p.skills.push({ name: ns + ":" + (NAME_RE.test(f.name || "") ? f.name : n), description: f.description || "", body: withVars(body, root, data), source: "plugin " + ns, plugin: id, root, data, dir: join(root, "skills", n) });
+    const name = ns + ":" + (NAME_RE.test(f.name || "") ? f.name : n);
+    if (p.skills.some((s) => s.name.toLowerCase() === name.toLowerCase())) return;
+    p.skills.push({ name, description: f.description || "", body: withVars(body, root, data), source: "plugin " + ns, plugin: id, root, data, dir });
+  };
+  for (const d of skillDirs) {
+    if (existsSync(join(d, "SKILL.md"))) { skillOne(d, basename(d)); continue; }
+    for (const n of list(d).slice(0, 100)) skillOne(join(d, n), n);
   }
-  for (const n of list(join(root, "commands")).filter((x) => x.endsWith(".md")).slice(0, 100)) {
-    const body = readText(join(root, "commands", n));
-    const name = basename(n, ".md");
+  const mdFiles = (defDir, extra) => [...list(defDir).filter((x) => x.endsWith(".md")).map((x) => join(defDir, x)), ...manifestPaths(root, extra).flatMap((f) => isDir(f) ? list(f).filter((x) => x.endsWith(".md")).map((x) => join(f, x)) : f.endsWith(".md") ? [f] : [])];
+  for (const f of mdFiles(join(root, "commands"), manifest.commands).slice(0, 100)) {
+    const body = readText(f);
+    const name = basename(f, ".md");
     if (body === null || !NAME_RE.test(name) || p.skills.some((s) => s.name.toLowerCase() === (ns + ":" + name).toLowerCase())) continue;
     p.skills.push({ name: ns + ":" + name, description: front(body).description || "", body: withVars(body, root, data), source: "plugin " + ns, plugin: id, root, data, dir: root });
   }
-  for (const n of list(join(root, "agents")).filter((x) => x.endsWith(".md")).slice(0, 30)) {
-    const text = readText(join(root, "agents", n), 200_000);
-    if (text !== null) p.agents.push({ plugin: ns, id, enabled: true, file: n.slice(0, 120), text: withVars(text, root, data).slice(0, 20_000) });
+  for (const f of mdFiles(join(root, "agents"), manifest.agents).slice(0, 30)) {
+    const text = readText(f, 200_000);
+    if (text !== null && !p.agents.some((a) => a.file === basename(f))) p.agents.push({ plugin: ns, id, enabled: true, file: basename(f).slice(0, 120), text: withVars(text, root, data).slice(0, 20_000) });
   }
-  const hooksFile = readJson(join(root, "hooks", "hooks.json"));
-  const hooks = manifest.hooks && typeof manifest.hooks === "object" ? manifest.hooks : hooksFile;
-  if (hooks && typeof hooks === "object") p.hooks = hooks.hooks && typeof hooks.hooks === "object" ? hooks.hooks : hooks;
-  const mcp = manifest.mcpServers && typeof manifest.mcpServers === "object" ? manifest.mcpServers : (readJson(join(root, ".mcp.json")) || {}).mcpServers;
-  p.servers = obj(mcp);
+  // (Hooks: hooks/hooks.json, then the manifest's: inline, or a path or paths to more hooks files; merged per event.)
+  const hookSets = [readJson(join(root, "hooks", "hooks.json"))];
+  if (manifest.hooks && typeof manifest.hooks === "object" && !Array.isArray(manifest.hooks)) hookSets.push(manifest.hooks);
+  else for (const f of manifestPaths(root, manifest.hooks)) hookSets.push(readJson(f));
+  for (const h of hookSets.filter((x) => x && typeof x === "object")) {
+    const ev = h.hooks && typeof h.hooks === "object" ? h.hooks : h;
+    p.hooks = p.hooks || {};
+    for (const [k, v] of Object.entries(ev)) if (Array.isArray(v)) p.hooks[k] = [...(p.hooks[k] || []), ...v];
+  }
+  // (MCP servers: .mcp.json, then the manifest's: inline, or a path or paths to more .mcp.json-shaped files.)
+  const servers = { ...obj((readJson(join(root, ".mcp.json")) || {}).mcpServers) };
+  if (manifest.mcpServers && typeof manifest.mcpServers === "object" && !Array.isArray(manifest.mcpServers)) Object.assign(servers, manifest.mcpServers);
+  else for (const f of manifestPaths(root, manifest.mcpServers)) { const j = readJson(f) || {}; Object.assign(servers, obj(j.mcpServers || j)); }
+  p.servers = servers;
   return p;
 }
 

@@ -367,7 +367,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const r = [...live.values()].find((x) => x.row.name === want || x.row.key === want || (x.row.plugin && "plugin:" + x.row.plugin + ":" + x.row.name === want));
       if (r) {
         if (!r.session) return { ok: false, body: "", error: "MCP server '" + want + "' is not connected" };
-        const t = r.tools.find((x) => x.orig === tool);
+        const t = r.tools.find((x) => x.tool === tool);
         if (!t) return { ok: false, body: "", error: "Tool '" + tool + "' not found on MCP server '" + want + "'" };
         const out = await callOn(r, t, args || {});
         return out && out.isError ? { ok: false, body: "", error: String(out.text || "").replace(/^error: /, "") } : { ok: true, body: String((out && out.text) || "") };

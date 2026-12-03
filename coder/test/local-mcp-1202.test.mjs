@@ -118,7 +118,7 @@ test("MC3 ${VAR} expansion, credential names read as empty toward a remote serve
     assert.ok(by.ws1.warnings.some((w) => w === "Leading or trailing whitespace in: url"));
     assert.equal(by.workspace.status, "skipped");
     assert.match(by.sdk1.why, /declares type "sdk", which only an SDK host application can register/);
-    assert.equal(by.sock.status, "failed");
+    assert.equal(by.sock.status, "ready", "a ws server is started since 2026-12-03");
     assert.equal(by.empty.status, "not configured");
     assert.equal(by.empty.why, "No URL configured for this server");
   } finally { c.done(); }
