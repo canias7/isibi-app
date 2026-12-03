@@ -10,7 +10,11 @@ log (81,000 lines) is in git history.
   like Claude Code on your computer (`gh pr create`, `gh api -X POST …`). Before, bash refused those (a cloud leftover)
   and local chats have no GitHub tools, so there was no way to make a PR from a local chat.
 - Cloud chats (paused) keep their GitHub tools, as before.
-- Test: LL7 in `coder/test/local-like-local-1203.test.mjs`.
+- **Claude Code's commit and PR steps** are now in local chats' instructions: look at status, diff and log first, write the
+  message about the why, add files by name, never skip hooks or amend after a failed hook; for a PR, read every commit on
+  the branch, push, `gh pr create` with a Summary and a Test plan, then give you the PR link. Asking before a command stays
+  with Coder's permission modes.
+- Tests: LL7 and LL8 in `coder/test/local-like-local-1203.test.mjs`.
 
 ## 2026-12-03: The desktop Terminal can move, and the side panel lists the panes
 

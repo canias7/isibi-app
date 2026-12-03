@@ -225,3 +225,11 @@ test("LL7 GitHub as in Claude Code on the person's computer: gh pr create runs t
     assert.match(sent[0], /GitHub work goes through the owner's own gh with bash, as in Claude Code/);
   } finally { c.done(); }
 });
+
+test("LL8 Claude Code's commit and pull request steps are in a local chat's instructions, and not in a cloud chat's", async () => {
+  const { localSystem, LOCAL_GIT_RECIPES } = await import("../container/coder-agent.mjs");
+  const s = localSystem("base", { folder: "/p", platform: "darwin", git: true });
+  assert.ok(s.endsWith(LOCAL_GIT_RECIPES));
+  for (const w of ["COMMITTING CHANGES WITH GIT", "never use -uall", "create a NEW commit (never --amend", "HEREDOC", "never skip hooks (--no-verify", "CREATING PULL REQUESTS", "git diff [base-branch]...HEAD", "gh pr create --title", "## Summary", "## Test plan", "give the owner the pull request's address"]) assert.ok(s.includes(w), w);
+  assert.equal("base".includes("COMMITTING"), false);
+});

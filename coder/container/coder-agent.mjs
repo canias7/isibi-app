@@ -2005,6 +2005,23 @@ export const NO_REPO_NOTE = "\n\nNO REPOSITORY: this chat was started by a sched
  * request_secret), but not worktrees: in the person's own git checkout enter_worktree and exit_worktree work as Claude Code's do.
  */
 export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !== "enter_worktree" && n !== "exit_worktree"), ...ENV_TOOL_NAMES, "request_secret"]);
+/**
+ * CLAUDE CODE'S COMMIT AND PULL REQUEST STEPS, IN A LOCAL CHAT (2026-12-03; Claude Code's Bash tool, "Committing changes with
+ * git" and "Creating pull requests"): only when the owner asks; asking before a command stays with Coder's permission modes.
+ */
+export const LOCAL_GIT_RECIPES = "\n\nCOMMITTING CHANGES WITH GIT (only when the owner asks you to create a commit):" +
+  "\n1. In one go, run git status (to see untracked files; never use -uall), git diff (staged and unstaged changes) and git log (recent messages, to follow this repository's commit message style)." +
+  "\n2. Look at all the changes, staged or not, and draft a commit message: sum up what changed (a new feature, an enhancement, a bug fix, a refactor, tests, docs) in one or two sentences about the why rather than the what. Do not commit files that likely hold secrets (.env, credentials.json and the like): warn the owner if they ask for them." +
+  "\n3. Add the relevant files by name (prefer that to git add -A or git add .), create the commit, then run git status to check it worked." +
+  "\n4. If the commit fails because of a pre-commit hook, fix the problem and create a NEW commit (never --amend: the failed commit did not happen, so amending would change the previous one)." +
+  "\nAlways pass the message through a HEREDOC: git commit -m \"$(cat <<'EOF'\n   Message here.\n   EOF\n   )\"." +
+  "\nNever update the git config; never skip hooks (--no-verify, --no-gpg-sign) unless the owner asks; prefer a new commit to amending; never use git commands with -i (git rebase -i, git add -i), which need input you cannot give; if there are no changes, do not make an empty commit; never push unless the owner asks." +
+  "\n\nCREATING PULL REQUESTS (only when the owner asks; use gh for all GitHub work: issues, pull requests, checks, releases; given a GitHub address, use gh to read it):" +
+  "\n1. In one go, run git status, git diff, whether the branch tracks a remote and is up to date with it, and git log plus git diff [base-branch]...HEAD, to see the branch's whole history since it left the base branch." +
+  "\n2. Look at ALL the commits that will be in the pull request, not just the latest, and draft its title (short, under 70 characters) and summary." +
+  "\n3. In one go: create a new branch if needed, push with -u if needed, and create the pull request with gh pr create, its body through a HEREDOC:" +
+  "\n   gh pr create --title \"the pr title\" --body \"$(cat <<'EOF'\n   ## Summary\n   <1-3 bullet points>\n\n   ## Test plan\n   <a checklist of how to test it>\n   EOF\n   )\"" +
+  "\nThen give the owner the pull request's address. To read a pull request's comments: gh api repos/OWNER/REPO/pulls/N/comments.";
 /** The cloud-only lines of Coder's instructions, by how each starts: none of them is true on the person's own computer. */
 const LOCAL_DROP_LINES = ["- Your GitHub connector", "- Git history is read-only for you", "- Pushing:", "- Pull requests:", "- After you open a pull request", "- API KEYS:", "- THIS CHAT'S ENVIRONMENT"];
 /**
@@ -2026,7 +2043,7 @@ export function localSystem(system, local) {
   return s +
     "\n\nTHIS COMPUTER: this chat runs on the owner's own computer, not on a machine of Coder's. Your commands, file changes and git run there, as the owner, with their own tools, logins and settings; only your answers come from Coder's server. Nothing is copied, committed or saved anywhere for you." +
     "\n<env>\n" + env.join("\n") + "\n</env>" +
-    "\n\nGIT: the folder is the owner's own " + (l.git ? "git checkout" : "folder") + ", and git is theirs. Look with git status, git diff and git log as you need. Only create a commit when the owner asks you to; never push unless they ask; never change the git config, and never run destructive git commands (push --force, reset --hard, checkout ., clean -f, branch -D) unless they ask for exactly that. Nothing is committed or pushed for you when you finish. There are no pull request tools here: GitHub work goes through the owner's own gh with bash, as in Claude Code (gh pr create, gh pr view, gh api), when they ask for it.";
+    "\n\nGIT: the folder is the owner's own " + (l.git ? "git checkout" : "folder") + ", and git is theirs. Look with git status, git diff and git log as you need. Only create a commit when the owner asks you to; never push unless they ask; never change the git config, and never run destructive git commands (push --force, reset --hard, checkout ., clean -f, branch -D) unless they ask for exactly that. Nothing is committed or pushed for you when you finish. There are no pull request tools here: GitHub work goes through the owner's own gh with bash, as in Claude Code (gh pr create, gh pr view, gh api), when they ask for it." + LOCAL_GIT_RECIPES;
 }
 /**
  * THIS CHAT'S TOOL LIST, bash as its environment sets it: with background commands off (CODER_DISABLE_BACKGROUND_TASKS,
