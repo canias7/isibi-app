@@ -9163,6 +9163,7 @@
     pane.querySelector('.cd-tp-head').addEventListener('pointerdown', (e) => {
       const T = S.desk.term; if (T.min || e.button !== 0) return;
       const onTab = e.target.closest('[data-tt]'); if (e.target.closest('button') && !onTab) return;
+      e.preventDefault(); // (so the browser never starts its own drag of selected text, which swallows the drop)
       const sx = e.clientX, sy = e.clientY; let zone = null, moving = false;
       const app = document.getElementById('gfApp');
       const mv = (m) => {

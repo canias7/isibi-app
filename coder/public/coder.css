@@ -2551,11 +2551,11 @@ body:has(#gfApp) .cd-tp.is-min[data-corner="tr"] .cd-tp-grip { left: 0; bottom: 
 body:has(#gfApp) .cd-tp.is-min[data-corner="tl"] .cd-tp-grip { right: 0; bottom: 0; cursor: nwse-resize; }
 
 /* Terminal actions: right-click menu and find bar (2026-12-03) */
-.cd-tp-ctx { position: fixed; z-index: 60; min-width: 200px; background: #fff; border: 1px solid #e6e2da; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 4px; font: 13.5px Inter, system-ui, sans-serif; }
-.cd-tp-ctx button { display: flex; width: 100%; justify-content: space-between; gap: 18px; border: 0; background: transparent; color: #1f1e1c; padding: 6px 10px; border-radius: 6px; cursor: pointer; font: inherit; text-align: left; }
-.cd-tp-ctx button:hover:not(:disabled) { background: #f1eee8; }
-.cd-tp-ctx button:disabled { color: #b8b2a7; cursor: default; }
-.cd-tp-ctx kbd { font: 12px Inter, system-ui, sans-serif; color: #8a847a; }
+body:has(#gfApp) .cd-tp-ctx { position: fixed; z-index: 60; min-width: 200px; background: #fff; border: 1px solid #e6e2da; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 4px; font: 13.5px Inter, system-ui, sans-serif; }
+body:has(#gfApp) .cd-tp-ctx button { display: flex; width: 100%; justify-content: space-between; gap: 18px; border: 0; background: transparent; color: #1f1e1c; padding: 6px 10px; border-radius: 6px; cursor: pointer; font: inherit; text-align: left; }
+body:has(#gfApp) .cd-tp-ctx button:hover:not(:disabled) { background: #f1eee8; }
+body:has(#gfApp) .cd-tp-ctx button:disabled { color: #b8b2a7; cursor: default; }
+body:has(#gfApp) .cd-tp-ctx kbd { font: 12px Inter, system-ui, sans-serif; color: #8a847a; }
 body:has(#gfApp) .cd-tp-find { position: absolute; top: 6px; right: 12px; z-index: 4; display: flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #e6e2da; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.10); padding: 4px 6px; font: 12.5px Inter, system-ui, sans-serif; }
 body:has(#gfApp) .cd-tp-find input { width: 160px; border: 1px solid #e6e2da; border-radius: 6px; padding: 3px 7px; font: inherit; outline: none; }
 body:has(#gfApp) .cd-tp-find input:focus { border-color: #b8b2a7; }
@@ -2570,7 +2570,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-left: 0; border-top: 1px so
 body:has(#gfApp) .cd-tp[data-side="bottom"] .cd-tp-edge { left: 0; right: 0; top: -3px; bottom: auto; width: auto; height: 6px; cursor: row-resize; }
 body:has(#gfApp) .cd-tp:not(.is-min) .cd-tp-head { cursor: grab; }
 body:has(#gfApp) .cd-tp.is-moving { opacity: .55; }
-.cd-tp-drop { position: fixed; z-index: 55; background: rgba(60,110,220,.12); border: 2px dashed rgba(60,110,220,.55); border-radius: 10px; pointer-events: none; box-sizing: border-box; }
+body:has(#gfApp) .cd-tp-drop { position: fixed; z-index: 55; background: rgba(60,110,220,.12); border: 2px dashed rgba(60,110,220,.55); border-radius: 10px; pointer-events: none; box-sizing: border-box; }
 body:has(#gfApp) .cd-tp.is-inpanel { border-radius: 10px; box-shadow: none; }
 body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-head { cursor: default; }
 body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }

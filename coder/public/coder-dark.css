@@ -1318,14 +1318,17 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-desk-card button { border: 1px solid #e1e3e6; background: #dee1e4; color: #212121 }
 #gfApp .cd-desk-dot, body:has(#gfApp) .cd-brw .cd-desk-dot { background: #4f4d49 }
 #gfApp .cd-desk-none { color: #afa99f }
-body:has(#gfApp) .cd-tp { background: #e3e2e0; color: #8c8473; border-top: 1px solid #ccc9c5 }
-body:has(#gfApp) .cd-tp-head { background: #e0dedb }
-body:has(#gfApp) .cd-tp-head button { border: 1px solid #bfbbb5; color: #8c8473 }
-body:has(#gfApp) .cd-tp-tab button { color: #8a8375 }
-body:has(#gfApp) .cd-tp-tab.on { background: #d7d5d2 }
-body:has(#gfApp) .cd-tp-tab.on button { color: #212121 }
-body:has(#gfApp) .cd-tp-popnote { color: #8a8375 }
-body:has(#gfApp) .cd-tp-popnote button { border: 1px solid #bfbbb5; color: #8c8473 }
+body:has(#gfApp) .cd-tp { background: #252525; color: #edeceb; border-left: 1px solid #4e4b47 }
+body:has(#gfApp) .cd-tp-head { border-bottom: 1px solid #474540 }
+body:has(#gfApp) .cd-tp-ic { color: #d6d3d0 }
+body:has(#gfApp) .cd-tp-head button { color: #d6d3d0 }
+body:has(#gfApp) .cd-tp-ib:hover, body:has(#gfApp) .cd-tp-tab button:hover { background: #32312f }
+body:has(#gfApp) .cd-tp-tab button { color: #8f8980 }
+body:has(#gfApp) .cd-tp-tab.on button { color: #edeceb }
+body:has(#gfApp) .cd-tp-menu { background: #252525; border: 1px solid #4e4b47; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12) }
+body:has(#gfApp) .cd-tp-menu button:hover { background: #32312f }
+body:has(#gfApp) .cd-tp-popnote { color: #8f8980 }
+body:has(#gfApp) .cd-tp-popnote button { border: 1px solid #595751; color: #edeceb }
 body:has(#gfApp) .cd-brw { background: #252525; border-left: 1px solid #494642 }
 body:has(#gfApp) .cd-brw-head { border-bottom: 1px solid #494642; background: #2b2a27 }
 body:has(#gfApp) .cd-brw-head > button { color: #ebedef }
@@ -1333,8 +1336,10 @@ body:has(#gfApp) .cd-brw-head > button:hover, body:has(#gfApp) .cd-brw-head > bu
 body:has(#gfApp) .cd-brw-url input { border: 1px solid #53514c; color: #ebedef; background: #252525 }
 body:has(#gfApp) .cd-brw-menu { border-bottom: 1px solid #494642; background: #252525; color: #ebedef }
 body:has(#gfApp) .cd-brw .cd-desk-h { color: #afa99f }
+#gfApp .cd-bw-local .cd-desk-h { color: #afa99f }
 body:has(#gfApp) .cd-brw .cd-desk-none, body:has(#gfApp) .cd-brw .cd-desk-err { color: #afa99f }
 body:has(#gfApp) .cd-brw .cd-desk-err { color: #dc8674 }
+#gfApp .cd-bw-local .cd-desk-err { color: #dc8674 }
 body:has(#gfApp) .cd-brw .cd-desk-srv button, body:has(#gfApp) .cd-brw .cd-desk-all { border: 1px solid #53514c; background: #252525; color: #ebedef }
 body:has(#gfApp) .cd-brw-view { background: #252525 }
 body:has(#gfApp) .cd-brw-empty { color: #918a80 }
@@ -1374,6 +1379,32 @@ body:has(#gfApp) .cd-brw-empty { color: #918a80 }
 #gfApp .cd-mcp-none { color: #c3c2bf }
 #gfApp .cd-lpr-ons span { color: #a5e8e3; background: #2e3130 }
 #gfApp .cd-lpr-wait { color: var(--cd-muted, #9e9e9e) }
+#gfApp .cd-bw-local .cd-desk-dot { background: #4f4d49 }
+#gfApp .cd-bw-local .cd-brw-menu { border-bottom: 1px solid #45433f; background: #252525; color: #ebedef }
+body:has(#gfApp) .cd-tp-tab .cd-tp-tx { color: #8f8980 }
+body:has(#gfApp) .cd-tp-edge:hover { background: rgba(237, 237, 237, 0.08) }
+body:has(#gfApp) .cd-tp.is-min { border: 1px solid #4e4b47; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16) }
+body:has(#gfApp) .cd-tp.is-min .cd-tp-head { background: #252525 }
+body:has(#gfApp) .cd-tp-ctx { background: #252525; border: 1px solid #4e4b47; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14) }
+body:has(#gfApp) .cd-tp-ctx button { color: #edeceb }
+body:has(#gfApp) .cd-tp-ctx button:hover:not(:disabled) { background: #32312f }
+body:has(#gfApp) .cd-tp-ctx button:disabled { color: #8c8373 }
+body:has(#gfApp) .cd-tp-ctx kbd { color: #8f8980 }
+body:has(#gfApp) .cd-tp-find { background: #252525; border: 1px solid #4e4b47; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1) }
+body:has(#gfApp) .cd-tp-find input { border: 1px solid #4e4b47 }
+body:has(#gfApp) .cd-tp-find input:focus { border-color: #747069 }
+body:has(#gfApp) .cd-tp-find span { color: #8f8980 }
+body:has(#gfApp) .cd-tp-find button { color: #d6d3d0 }
+body:has(#gfApp) .cd-tp-find button:hover { background: #32312f }
+body:has(#gfApp) .cd-tp[data-side="left"] { border-right: 1px solid #4e4b47 }
+body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
+#gfApp .cd-rp-add > button { color: #8a919d }
+#gfApp .cd-rp-add > button:hover { background: #343230; color: #ebedef }
+#gfApp .cd-rp-pane { color: #bfc4cb }
+#gfApp .cd-rp-pane:hover { background: #32312f }
+#gfApp .cd-rp-pane i { color: #8f8980 }
+#gfApp .cd-desk-menu kbd { color: #8f8980 }
+#gfApp .cd-desk-menu button[aria-checked="true"] span::after { color: #8f8980 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

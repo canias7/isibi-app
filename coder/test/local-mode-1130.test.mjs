@@ -21,9 +21,11 @@ test("LM1 the page finds Local only through the desktop app's bridge", () => {
 });
 
 test("LM2 the switch is on New chat only, never on the Repositories page", () => {
-  assert.match(page, /playFig\(\) \+ whereHTML\(\) \+ '<b class="cd-title">New chat: pick a repository<\/b>'/);
+  // (2026-12-03, "nothing from the cloud shown": the Cloud | Local switch is gone from the page; the desktop app's New chat is
+  // the local one, a browser's is the repository list.)
+  assert.match(page, /playFig\(\) \+ '<b class="cd-title">New chat: pick a repository<\/b>'/);
+  assert.doesNotMatch(page, /playFig\(\) \+ whereHTML\(\) \+ '<b class="cd-title">/);
   assert.match(page, /if \(mode !== 'repos' && DESKTOP_LOCAL && !GLOOPY\) \{ if \(!S\.local\) setTimeout\(loadLocal, 0\); return newLocalHTML\(\) \+ trustHTML\(\); \}/);
-  assert.match(page, /if \(mode !== 'repos' && whereNow\(\) === 'local'\) return centerHTML\(playFig\(\) \+ whereHTML\(\) \+ localHTML\(\)\) \+ trustHTML\(\);/);
 });
 
 test("LM3 the wording: hint, folder list, Start not yet, trust dialog; no Claude names", () => {
@@ -35,9 +37,8 @@ test("LM3 the wording: hint, folder list, Start not yet, trust dialog; no Claude
   assert.match(page, /id="cdLocalStart"' \+ \(S\.localStarting/); // (phase 2: Start works)
 });
 
-test("LM4 an existing chat shows where it runs, locked", () => {
-  assert.match(page, /p\.where === 'local' \? '<span class="cd-where-lock"[^\n]*🖥 Local' \+ LOCK_IC/);
-  assert.match(page, /: '<span class="cd-where-lock"[^\n]*☁ Cloud' \+ LOCK_IC/);
+test("LM4 an existing chat no longer shows a Cloud or Local chip (2026-12-03: nothing from the cloud shown)", () => {
+  assert.doesNotMatch(page, /class="cd-where-lock"/);
 });
 
 test("LM5 dark styles for the switch, folders and dialog", () => {
@@ -97,7 +98,7 @@ async function site(browser, { desktop, dark } = {}) {
   await p.click("#cdSideNew");
   // (2026-12-03: the desktop's new chat is the new-chat screen, with no Cloud | Local switch.)
   if (desktop) await p.waitForSelector("#cdNlForm", { timeout: 15000 });
-  else { await p.waitForSelector(".cd-where", { timeout: 15000 }); await p.waitForSelector(".cd-repo", { timeout: 15000 }); }
+  else await p.waitForSelector(".cd-repo", { timeout: 15000 });
   return { ctx, p, errors };
 }
 
@@ -128,19 +129,17 @@ test("browser: in the desktop app, Local lists folders, asks to trust a new one,
   } finally { await browser.close(); }
 });
 
-test("browser: in a plain browser Local is shown but disabled, with the hint; a chat shows its locked chip", { skip: !chromium && "playwright not installed" }, async () => {
+test("browser: in a plain browser, New chat has no Cloud | Local switch and a chat has no Cloud chip (2026-12-03)", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { desktop: false });
-    assert.equal(await p.$eval('[data-where="local"]', (b) => b.disabled), true);
-    assert.equal(await p.textContent(".cd-where-hint"), "Open the desktop app to use Local");
-    await p.click('[data-where="local"]', { force: true });
+    await p.waitForSelector(".cd-title");
     assert.equal(await p.textContent(".cd-title"), "New chat: pick a repository");
-    assert.equal(await p.getAttribute('[data-where="cloud"]', "aria-checked"), "true");
-    await shot(p, "3-local-disabled");
+    assert.equal(await p.$('[data-where="local"]'), null, "no switch");
+    await shot(p, "3-no-switch");
     await p.click('.gf-item[data-chat="c1"]');
-    await p.waitForSelector(".cd-where-lock");
-    assert.match(await p.textContent(".cd-where-lock"), /☁ Cloud/);
+    await p.waitForSelector(".cd-thread, .cd-log", { timeout: 10000 });
+    assert.equal(await p.$(".cd-where-lock"), null, "no Cloud chip");
     assert.equal(await p.$(".cd-where"), null, "no switch in an existing chat");
     await shot(p, "5-locked");
     assert.deepEqual(errors, []);

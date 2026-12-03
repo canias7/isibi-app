@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: The desktop Terminal can move, and the side panel lists the panes
+
+- **Move it:** drag the Terminal by its tab or its top row and drop it on the left, the right or the bottom of the chat.
+- **Side panel:** in a desktop local chat, the side panel now has a **Panes** card: Terminal and Browser (with Open or
+  Minimized beside them) and a **+** menu to open one.
+- **⋮ beside the Terminal button:** Terminal, Browser, and Show / Hide side panel.
+- **Minimized with the side panel showing:** the terminal sits below the panel's cards and can't be moved there; hide the
+  panel and it floats in a chat corner again.
+- Fixed tests the earlier chat left out of date when it removed the Cloud | Local switch and the Cloud badge.
+
 ## 2026-12-03: The desktop Terminal works like a full terminal (beyond the docs)
 
 Owner: "go against the docs entirely". The reference app's docs only describe the pane, so the terminal itself now does
