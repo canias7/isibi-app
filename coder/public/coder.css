@@ -670,6 +670,8 @@
 .cd-em-archive-err { margin: 6px 0 0; text-align: center; }
 .cd-sure-in { display: block; width: 100%; box-sizing: border-box; margin-top: 12px; font: inherit; font-size: 14px; border: 1px solid #d9d6cf; border-radius: 10px; padding: 9px 12px; color: #1f1e1d; }
 .cd-sure-in:focus { outline: none; border-color: #1f1e1d; }
+.cd-memedit { width: min(720px, calc(100vw - 32px)); }
+.cd-memedit-in { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.5; resize: vertical; min-height: 260px; }
 .cd-sure-box.is-text .cd-sure-row .cd-sure-yes { background: #1f1e1d; border-color: #1f1e1d; }
 .cd-ne { text-align: left; border: 1px solid #e5e3dd; border-radius: 12px; background: #fff; padding: 12px 14px; margin: 10px 0 8px; }
 .cd-ne-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px; border-bottom: 1px solid #f0eee8; }
@@ -2387,3 +2389,61 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-lpr-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 #gfApp .cd-lpr-b2 { border: 1px solid #e0dbd2; background: #fff; border-radius: 9px; padding: 7px 13px; font: 13px Inter, system-ui; cursor: pointer; color: #0d1b2a; }
 @media (max-width: 700px) { #gfApp .cd-lpr-diff { width: 100vw; } }
+/* SAVED LOCAL ENVIRONMENTS (2026-12-02): the selector's saved entries with their gear, the Worktree switch in the row, and
+   the New / Edit environment dialog. */
+#gfApp .cd-nl-envrow { position: relative; display: flex; }
+#gfApp .cd-nl-envrow .cd-nl-item { flex: 1; padding-right: 34px; }
+#gfApp .cd-nl-gear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; border-radius: 6px; padding: 5px; cursor: pointer; color: #6b665e; opacity: 0; display: inline-flex; }
+#gfApp .cd-nl-envrow:hover .cd-nl-gear, #gfApp .cd-nl-gear:focus-visible { opacity: 1; }
+#gfApp .cd-nl-gear:hover { background: #e9e5de; color: #0d1b2a; }
+#gfApp .cd-nl-envrow .cd-nl-ck { margin-right: 18px; }
+#gfApp .cd-nl-wt.is-on { border-color: #b9d8d1; background: #eef6f4; color: #1d6b5f; }
+#gfApp .cd-envdlg { max-width: 460px; text-align: left; display: flex; flex-direction: column; gap: 8px; }
+#gfApp .cd-envdlg-tabs { display: flex; gap: 6px; margin: 2px 0 4px; }
+#gfApp .cd-envdlg-tab { display: inline-flex; align-items: center; gap: 6px; font: 500 13px Inter, system-ui, sans-serif; padding: 5px 10px; border-radius: 8px; background: #f3f1ec; color: #0d1b2a; }
+#gfApp .cd-envdlg-lbl { font: 600 12.5px Inter, system-ui, sans-serif; color: #4b4740; margin-top: 4px; }
+#gfApp .cd-envdlg-in, #gfApp .cd-envdlg-vars { border: 1px solid #e0dbd2; border-radius: 8px; padding: 8px 10px; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; background: #fff; outline: 0; width: 100%; box-sizing: border-box; }
+#gfApp .cd-envdlg-vars { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
+#gfApp .cd-envdlg-folders { display: flex; flex-direction: column; gap: 4px; }
+#gfApp .cd-envdlg-folder { display: flex; align-items: center; gap: 8px; border: 1px solid #ece8e1; border-radius: 8px; padding: 6px 8px; font: 13.5px Inter, system-ui, sans-serif; color: #0d1b2a; }
+#gfApp .cd-envdlg-folder span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-envdlg-x { border: 0; background: none; cursor: pointer; font-size: 16px; color: #8a857c; border-radius: 6px; padding: 0 6px; }
+#gfApp .cd-envdlg-x:hover { background: #f3f1ec; color: #0d1b2a; }
+#gfApp .cd-envdlg-add { align-self: flex-start; border: 1px dashed #d8d2c8; background: none; border-radius: 8px; padding: 6px 10px; cursor: pointer; font: 13.5px Inter, system-ui, sans-serif; color: #4b4740; }
+#gfApp .cd-envdlg-add:hover { background: #f3f1ec; }
+#gfApp .cd-envdlg-row { display: flex; align-items: center; gap: 8px; border: 1px solid #ece8e1; border-radius: 8px; padding: 9px 10px; background: none; cursor: pointer; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; text-align: left; margin-top: 4px; }
+#gfApp .cd-envdlg-row > span { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+#gfApp .cd-envdlg-row small { font-size: 12.5px; color: #6b665e; }
+#gfApp .cd-envdlg-row:hover { background: #faf9f6; }
+#gfApp .cd-envdlg-note { font: 12.5px Inter, system-ui, sans-serif; color: #6b665e; margin: 0; }
+#gfApp .cd-envdlg-foot { align-items: center; }
+#gfApp .cd-envdlg-gap { flex: 1; }
+#gfApp .cd-envdlg-del { border: 0; background: none; color: #b3261e; cursor: pointer; font: 500 13.5px Inter, system-ui, sans-serif; padding: 6px 4px; }
+#gfApp .cd-envdlg-del:hover { text-decoration: underline; }
+#gfApp .cd-set-in, .cd-set-in { min-width: 180px; border: 1px solid #e0dbd2; border-radius: 8px; padding: 6px 9px; font: 13.5px Inter, system-ui, sans-serif; color: #0d1b2a; background: #fff; }
+
+/* /mcp in a local chat: the chat's MCP servers (2026-12-02). */
+#gfApp .cd-mcp-wrap { position: fixed; inset: 0; z-index: 60; background: rgba(20, 20, 19, 0.32); display: flex; align-items: flex-start; justify-content: center; padding: 64px 16px 16px; overflow: auto; }
+#gfApp .cd-mcp { width: min(640px, 100%); background: #fff; color: #1f1e1d; border-radius: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18); padding: 20px 20px 16px; }
+#gfApp .cd-mcp-head { display: flex; align-items: center; justify-content: space-between; }
+#gfApp .cd-mcp-head h2 { margin: 0; font-size: 18px; font-weight: 700; }
+#gfApp .cd-mcp-x { border: 0; background: none; font-size: 16px; color: #6b6a68; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+#gfApp .cd-mcp-x:hover { background: #f0ede7; }
+#gfApp .cd-mcp-sub { margin: 6px 0 14px; font-size: 13px; color: #6b6a68; }
+#gfApp .cd-mcp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+#gfApp .cd-mcp-row { border: 1px solid #ece9e3; border-radius: 10px; padding: 10px 12px; background: #faf9f7; }
+#gfApp .cd-mcp-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#gfApp .cd-mcp-top b { font-size: 14px; word-break: break-all; }
+#gfApp .cd-mcp-top i { font-style: normal; font-size: 11px; color: #6b6a68; background: #f0ede7; border-radius: 999px; padding: 1px 8px; }
+#gfApp .cd-mcp-st { margin-left: auto; font-size: 13px; color: #6b6a68; }
+#gfApp .cd-mcp-connected { color: #2f7d4f; }
+#gfApp .cd-mcp-failed, #gfApp .cd-mcp-rejected { color: #b3261e; }
+#gfApp .cd-mcp-pending, #gfApp .cd-mcp-needs-sign-in { color: #9a6700; }
+#gfApp .cd-mcp-cmd { display: block; margin-top: 6px; font-size: 12px; color: #4a4946; background: #f0ede7; border-radius: 6px; padding: 4px 8px; word-break: break-all; }
+#gfApp .cd-mcp-why { margin-top: 6px; font-size: 13px; color: #4a4946; }
+#gfApp .cd-mcp-warn { margin-top: 4px; font-size: 12px; color: #9a6700; }
+#gfApp .cd-mcp-acts { display: flex; gap: 6px; margin-top: 8px; }
+#gfApp .cd-mcp-btn { border: 1px solid #dcd8d0; background: #fff; border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; color: #1f1e1d; }
+#gfApp .cd-mcp-btn:hover { background: #f0ede7; }
+#gfApp .cd-mcp-btn:disabled { opacity: 0.5; cursor: default; }
+#gfApp .cd-mcp-none { font-size: 14px; color: #4a4946; }

@@ -6,7 +6,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const MAX = 8;
+// (50 since 2026-12-02: enough for a month of folders, so the environments made for you see them all.)
+const MAX = 50;
 
 function makeFolders({ file, home = "", paths = path, isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } } }) {
   const read = () => { try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return Array.isArray(v) ? v.filter((x) => x && typeof x.path === "string") : []; } catch { return []; } };
@@ -16,7 +17,7 @@ function makeFolders({ file, home = "", paths = path, isDir = (p) => { try { ret
   const win = paths.sep === "\\";
   const same = (x) => (win ? x.toLowerCase() : x);
   const show = (p) => (home && (same(p) === same(home) || same(p).startsWith(same(home) + paths.sep)) ? "~" + p.slice(home.length) : p);
-  const view = (x) => ({ path: x.path, label: show(x.path), name: paths.basename(x.path) || x.path, trusted: !!x.trusted });
+  const view = (x) => ({ path: x.path, label: show(x.path), name: paths.basename(x.path) || x.path, trusted: !!x.trusted, ...(typeof x.at === "number" ? { at: x.at } : {}) });
   return {
     // The remembered folders, newest first, that still exist.
     recent: () => read().filter((x) => isDir(x.path)).map(view),

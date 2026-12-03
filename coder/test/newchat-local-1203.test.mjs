@@ -110,7 +110,7 @@ test("NC2 the empty new chat: the folder card, the box, then This computer, Choo
     assert.equal(await p.$(".cd-folder"), null, "no folder list");
     assert.equal(await p.getAttribute("#cdNlIn", "placeholder"), "Describe a task or ask a question");
     assert.match(await p.textContent("#cdNlCard"), /Choose a folder to work in.*Coder works in a folder on this computer/);
-    assert.deepEqual(await p.$$eval(".cd-nl-left .cd-nl-chip span", (l) => l.map((x) => x.textContent)), ["This computer", "Choose folder"]);
+    assert.deepEqual(await p.$$eval(".cd-nl-left .cd-nl-chip span", (l) => l.map((x) => x.textContent)), ["This computer", "Choose folder", "Worktree"]); // (Worktree in the row: 2026-12-02, local-env-1202)
     assert.ok(await p.$(".cd-nl-right #cdModel") && await p.$(".cd-nl-right #cdEffort") && await p.$(".cd-nl-right #cdNlPlan"));
     assert.equal(await p.textContent("#cdNlPlan .is-cur"), "Manual");
     // The order: card, box, row.
@@ -133,7 +133,7 @@ test("NC3 the environment menu: search, This computer ✓, Cloud paused and grey
     assert.equal(await p.getAttribute("#cdNlLocal", "aria-checked"), "true");
     assert.match(await p.textContent("#cdNlEnvMenu"), /CloudPaused/);
     assert.ok((await p.$$eval("[data-nl-cloud]", (l) => l.map((b) => b.disabled))).every(Boolean));
-    assert.equal(await p.$eval("#cdNlNewEnv", (b) => b.disabled), true);
+    assert.equal(await p.$eval("#cdNlNewEnv", (b) => b.disabled), false, "saved local environments (2026-12-02)");
     assert.equal((await p.textContent("#cdNlEnvMenu")).includes("SSH"), false);
     await shot(p, "02-environment-menu");
     // The search narrows the list.

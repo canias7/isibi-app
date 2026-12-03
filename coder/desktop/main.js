@@ -14,6 +14,7 @@ const { makeRoute } = require("./route");
 const { makeKeys } = require("./key");
 const { makeFolders } = require("./folders");
 const { makeLocal } = require("./local");
+const { makeEnvs } = require("./envs");
 const { makeUpdater } = require("./updater");
 const { makeScheduled } = require("./scheduled");
 
@@ -93,7 +94,7 @@ ipcMain.handle("key:get", allowed((o) => keys.get(o)));
 // runs in a folder yet (phase 2).
 let folders = null;
 const fold = () => folders || (folders = makeFolders({ file: path.join(app.getPath("userData"), "local-folders.json"), home: os.homedir() }));
-ipcMain.handle("local:info", allowed(() => ({ computer: os.hostname().replace(/\.local$/, ""), computerId: loc().install, platform: process.platform, version: app.getVersion(), signedIn: loc().hasCredential() })));
+ipcMain.handle("local:info", allowed(() => ({ computer: os.hostname().replace(/\.local$/, ""), home: os.homedir(), computerId: loc().install, platform: process.platform, version: app.getVersion(), signedIn: loc().hasCredential() })));
 ipcMain.handle("local:recent", allowed(() => fold().recent()));
 ipcMain.handle("local:choose", allowed(async () => {
   const r = await dialog.showOpenDialog(win, { title: "Choose a folder to work in", properties: ["openDirectory", "createDirectory"] });
@@ -107,7 +108,20 @@ ipcMain.handle("local:inspect", allowed((p) => { const f = String(p || ""); cons
 // its child process's IPC channel (no port). The desktop credential stays in this process; the page gets only "ok".
 let localRun = null;
 const runnerScript = () => (app.isPackaged ? path.join(process.resourcesPath, "coder-agent", "coder-local.mjs") : path.join(__dirname, "..", "container", "coder-local.mjs"));
-const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript(), folders: fold(), installFile: path.join(app.getPath("userData"), "desktop-install.json"), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
+const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript(), folders: fold(), envs: envList(), installFile: path.join(app.getPath("userData"), "desktop-install.json"), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
+// SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): listed (the first time, up to eight made from the folders used most in the
+// last month), created or edited, deleted. On this computer only.
+let envStore = null;
+const envList = () => envStore || (envStore = makeEnvs({ file: path.join(app.getPath("userData"), "local-envs.json"), folders: fold() }));
+ipcMain.handle("local:envs", allowed(() => envList().list()));
+ipcMain.handle("local:envSave", allowed((o) => envList().save(o || {})));
+ipcMain.handle("local:envDelete", allowed((id) => envList().remove(String(id || ""))));
+// (Settings: Worktree location and Branch prefix. A chat archived or unarchived: its worktree kept or removed. 2026-12-02.)
+ipcMain.handle("local:settings", allowed(() => envList().settings()));
+ipcMain.handle("local:setSettings", allowed((o) => envList().setSettings(o || {})));
+ipcMain.handle("local:archived", allowed((o) => envList().archived(String((o && o.chat) || ""), !!(o && o.archived))));
+// (Archived chats' worktrees past their 30 days, removed as the app starts.)
+app.whenReady().then(() => { try { envList().sweep(); } catch { /* next start */ } });
 ipcMain.handle("local:signin", allowed((o) => loc().signin({ token: String((o && o.token) || ""), proof: String((o && o.proof) || "") })));
 ipcMain.handle("local:start", allowed((o) => loc().start(o || {})));
 ipcMain.handle("local:call", allowed((o) => loc().call(o || {})));

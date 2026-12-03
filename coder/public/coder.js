@@ -279,7 +279,7 @@
     // are a Coder machine's, which a local chat has not: they are not sent at all (each was answered 409 before).
     {
       const lp = /^\/projects\/([^/?]+)\/([^/?]+)/.exec(String(path || ''));
-      const lx = lp && !/^(local-save|local-setup|share|archive|title|rename)$/.test(lp[2]) ? decodeURIComponent(lp[1]) : '';
+      const lx = lp && !/^(local-save|local-setup|share|archive|title|rename|btw|goal)$/.test(lp[2]) ? decodeURIComponent(lp[1]) : '';
       const lq = lx ? (S.project && S.project.id === lx ? S.project : (S.projects || []).find((x) => x.id === lx)) : null;
       if (lq && lq.where === 'local') return { status: 409, data: { error: localHere(lq) ? 'Not available in a local chat yet.' : livesOnText(lq), local: true } };
     }
@@ -1461,6 +1461,9 @@
     const r = await call('/settings');
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
     const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, ...((r.data && r.data.prefs) || {}) };
+    // (WORKTREES, 2026-12-02; the desktop docs: "set Worktree location in Settings > Code", "You can also set a Branch prefix …
+    // Desktop prepends it to every worktree branch name". Kept by the desktop app on this computer.)
+    let wtSet = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.settings === 'function' ? await DESKTOP_LOCAL.settings().catch(() => null) : null;
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Settings'); wireVoiceSet(box);
     wrap.append(box); PAGE.mount(wrap, 'settings', () => close());
@@ -1510,6 +1513,11 @@
         // ADVANCED, FOLDED (the owner, 2026-11-15, Settings "ewwwww"): hooks are written as code, so they
         // sit closed under Advanced; the rest is plain.
         voiceSetHTML() +
+        (wtSet ? '<div class="cd-set-head">Worktrees</div>' +
+          '<label class="cd-set-row"><span><b>Worktree location</b><br>Where new worktrees of local chats go. Empty: inside each project, in .coder/worktrees.</span>' +
+            '<input type="text" id="cdSetWtLoc" class="cd-set-in" spellcheck="false" autocomplete="off" placeholder="~/worktrees" aria-label="Worktree location" value="' + esc(wtSet.worktreeLocation || '') + '"></label>' +
+          '<label class="cd-set-row"><span><b>Branch prefix</b><br>Put before every worktree branch name, such as <code>ana/</code>.</span>' +
+            '<input type="text" id="cdSetWtPre" class="cd-set-in" spellcheck="false" autocomplete="off" placeholder="None" aria-label="Branch prefix" value="' + esc(wtSet.branchPrefix || '') + '"></label>' : '') +
         '<details class="cd-set-adv" id="cdSetAdv"' + (advOpen ? ' open' : '') + '><summary>Advanced</summary>' +
         // HOOKS (the owner, 2026-11-10: "yea do all 4"): their own, as in the reference app's settings.
         '<div class="cd-set-head">Hooks</div>' +
@@ -1535,6 +1543,15 @@
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
       $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
       $('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
+      const wtSave = async () => {
+        const home = S.local && S.local.info && S.local.info.home;
+        let loc = $('cdSetWtLoc').value.trim();
+        if (home && /^~(?=\/|\\|$)/.test(loc)) loc = home + loc.slice(1);
+        try { wtSet = await DESKTOP_LOCAL.setSettings({ worktreeLocation: loc, branchPrefix: $('cdSetWtPre').value.trim() }); err = ''; note = 'Saved. New worktrees use it.'; }
+        catch (er) { err = ipcWhy(er); note = ''; }
+        paint();
+      };
+      if ($('cdSetWtLoc')) { $('cdSetWtLoc').onchange = wtSave; $('cdSetWtPre').onchange = wtSave; }
     };
     paint();
     box.querySelector('#cdSetBg').focus();
@@ -3098,6 +3115,10 @@
     // the background tasks' panel. No AI call.
     if (!GLOOPY && /^\/(tasks|bashes)$/i.test(text)) { boxEmpty(); openBgPanel(); return; }
     if (!GLOOPY && /^\/status$/i.test(text)) { boxEmpty(); statusCmd(); return; }
+    // /mcp [(reconnect|enable|disable) (<server>|all)] (2026-12-02; the commands docs: "Manage MCP server connections … Run
+    // with no argument to open the interactive list, or pass reconnect, enable, or disable with a server name or all"): a
+    // local chat's MCP servers, from its runner on the person's computer. No AI call.
+    if (!GLOOPY && /^\/mcp(?:\s|$)/i.test(text)) { boxEmpty(); mcpCmd(text.replace(/^\/mcp\s*/i, '')); return; }
     // /scheduled (2026-11-23): this chat's scheduled prompts (cron_create, schedule_wakeup) and the owner's cloud scheduled
     // tasks (remote_trigger), to see and cancel; a task's web address token is made here. No AI call.
     if (!GLOOPY && /^\/scheduled$/i.test(text)) { boxEmpty(); scheduledCmd(); return; }
@@ -5552,6 +5573,9 @@
   /** The chat's own worktree as its last worktree event says (a helper's, with `of`, is on the helper's row instead), or null. */
   function wtNow() {
     const ev = [...(S.events || [])].reverse().find((x) => x && x.type === 'worktree' && !x.of);
+    // (A local chat started with Worktree on: the worktree the desktop app made, its branch and folder. 2026-12-02.)
+    const lw = !ev && S.project && S.project.where === 'local' && S.localWt ? S.localWt[S.project.id] : null;
+    if (lw && lw.path) return { name: lw.path.split(/[\\/]/).pop(), branch: String(lw.branch || ''), path: lw.path, from: S.project.folder || '' };
     return ev && typeof ev.path === 'string' && ev.path ? { name: String(ev.name || ev.path.split('/').pop()), branch: String(ev.branch || ''), path: ev.path, from: String(ev.originalCwd || '') } : null;
   }
   /** A helper's worktree under its Agent step (isolation "worktree"): its branch and folder. */
@@ -5579,7 +5603,7 @@
           : '<span class="cd-where-lock" title="Cloud chat: runs on Coder’s machine. A chat can’t switch between Cloud and Local.">☁ Cloud' + LOCK_IC + '</span>') : '') +
       // THE CHAT'S WORKTREE (2026-11-30, the owner: in the chat, like the reference app's worktree.branch on its status line): while
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
-      (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')') + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
+      (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + (p.branch ? ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')' : wtNow().from ? ' (from ' + wtNow().from + ')' : '')) + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
         : p && p.where !== 'local' ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
       // A READ-ONLY REPOSITORY (owner item 5, like the reference app: any public repository can be worked on).
       (p && p.readOnly ? '<span class="cd-ro" title="You can read this repository on GitHub but not push to it, so Coder keeps its work on its machine (See changes shows it, and downloads it as a patch file).">Read-only</span>' : '') +
@@ -5774,6 +5798,8 @@
     S.rowMenu = '';
     const r = await call('/projects/' + encodeURIComponent(id) + '/archive', { method: 'POST', body: JSON.stringify({ archived }) });
     if (r.status !== 200 || !r.data || r.data.ok !== true) { S.error = (r.data && r.data.error) || 'The chat could not be ' + (archived ? 'archived' : 'unarchived') + '.'; drawSide(); return draw(); }
+    // (A local chat's worktree: removed now when it has no changes, else kept about 30 days. The desktop app, envs.js.)
+    { const x = (S.projects || []).find((q) => q.id === id); if (x && x.where === 'local' && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.archived === 'function') DESKTOP_LOCAL.archived({ chat: id, archived: !!archived }).catch(() => null); }
     S.projects = S.projects.map((p) => (p.id === id ? { ...p, archived: archived || undefined } : p)).map((p) => (p.archived ? p : (({ archived: _a, ...rest }) => rest)(p)));
     if (S.project && S.project.id === id) S.project = { ...S.project, archived: archived ? r.data.project.archived : undefined };
     drawSide();
@@ -6017,7 +6043,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
   // (THE BUILT-IN SKILLS BEFORE THE MACHINE HAS NAMED ANY (live test 2026-12-02: in a brand-new chat "/ba" said "No commands
@@ -6312,6 +6338,8 @@
     const lines = ['Status', 'Model: ' + (m.name || 'Default') + (pick.effort ? ' · ' + pick.effort + ' effort' : '')];
     if (mail) lines.push('Account: ' + mail);
     if (p && p.repo) lines.push('Repository: ' + p.repo + (p.branch ? ' · branch ' + p.branch : ''));
+    // (A local chat: its folder on this computer. 2026-12-02.)
+    if (p && p.where === 'local' && p.folder) lines.push('Folder: ' + (p.computer ? p.computer + ': ' : '') + p.folder);
     lines.push('Session kind: interactive');
     lines.push('Connectivity: ' + (navigator.onLine === false ? 'offline' : 'online'));
     const mem = (p && p.context && Array.isArray(p.context.memory)) ? p.context.memory : [];
@@ -6324,6 +6352,62 @@
     return lines.join('\n');
   }
   function statusCmd() { note(statusText()); }
+  // /mcp IN A LOCAL CHAT (2026-12-02): the chat's MCP servers (its user, project and local ones, its plugins' and the account's
+  // connectors), each with its status, as the reference app's /mcp list; a project server waiting for approval has Approve and
+  // Reject, the others Disable or Enable and Reconnect. container/local-mcp.mjs.
+  const MCP_STATUS = { connected: ['✔', 'Connected'], connecting: ['…', 'Connecting'], failed: ['✘', 'Failed to connect'], pending: ['⏸', 'Pending approval'], rejected: ['✘', 'Rejected'], disabled: ['⊘', 'Disabled'], 'not configured': ['○', 'Not configured'], skipped: ['⊘', 'Skipped'], 'needs sign-in': ['!', 'Needs authentication'] };
+  const MCP_SCOPE = { local: 'Local', project: 'Project', user: 'User', plugin: 'Plugin', account: 'Connector' };
+  async function mcpCmd(arg) {
+    if (!isLocalChat()) return note('/mcp lists the MCP servers of a chat on your computer. Your connectors are on the Connectors page.');
+    if (!localHere(S.project)) return note(livesOnText(S.project));
+    const m = /^(reconnect|enable|disable)\s+(.+)$/i.exec(arg.trim());
+    if (arg.trim() && !m) return note('Use /mcp, or /mcp reconnect, enable or disable with a server name or all.');
+    if (m) {
+      const r = await localCall('POST', '/mcp', { action: m[1].toLowerCase(), server: m[2].trim() }).catch(() => null);
+      if (!r || r.status !== 200) return note((r && r.body && r.body.why) || 'The desktop app did not answer.');
+      const done = { reconnect: 'Reconnected', enable: 'Enabled', disable: 'Disabled' }[m[1].toLowerCase()];
+      return note(done + ' ' + (m[2].trim() === 'all' ? 'all MCP servers' : m[2].trim()) + '.');
+    }
+    const r = await localCall('GET', '/mcp').catch(() => null);
+    if (!r || r.status !== 200 || !r.body) return note((r && r.body && r.body.error) || 'The desktop app did not answer.');
+    showMcp(Array.isArray(r.body.servers) ? r.body.servers : []);
+  }
+  function showMcp(list) {
+    const old = document.querySelector('.cd-mcp-wrap'); if (old) old.remove();
+    const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap';
+    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+    const key = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', key);
+    const rowHtml = (x, i) => {
+      const st = MCP_STATUS[x.status] || ['·', x.status];
+      const local = x.scope !== 'account';
+      const btn = (a, t) => '<button type="button" class="cd-mcp-btn" data-mcpa="' + a + '" data-mcpi="' + i + '">' + t + '</button>';
+      const acts = !local ? '' : x.status === 'pending' ? btn('approve', 'Approve') + btn('reject', 'Reject') : x.status === 'rejected' ? btn('approve', 'Approve') : x.status === 'disabled' ? btn('enable', 'Enable') : ['connected', 'failed', 'connecting'].includes(x.status) ? btn('reconnect', 'Reconnect') + (x.scope === 'project' || x.scope === 'user' || x.scope === 'local' || x.scope === 'plugin' ? btn('disable', 'Disable') : '') : '';
+      return '<li class="cd-mcp-row"><div class="cd-mcp-top"><b>' + esc(x.name) + '</b><i>' + esc(MCP_SCOPE[x.scope] || x.scope) + '</i><span class="cd-mcp-st cd-mcp-' + esc(String(x.status).replace(/\W+/g, '-')) + '">' + st[0] + ' ' + esc(st[1]) + (x.status === 'connected' ? ' · ' + (Number(x.tools) || 0) + ' tool' + (Number(x.tools) === 1 ? '' : 's') : '') + '</span></div>'
+        + (x.shown ? '<code class="cd-mcp-cmd">' + esc(x.shown) + '</code>' : '')
+        + (x.why && x.status !== 'connected' ? '<div class="cd-mcp-why">' + esc(x.why) + '</div>' : '')
+        + (Array.isArray(x.warnings) ? x.warnings.map((w) => '<div class="cd-mcp-warn">⚠ ' + esc(w) + '</div>').join('') : '')
+        + (acts ? '<div class="cd-mcp-acts">' + acts + '</div>' : '') + '</li>';
+    };
+    const paint = () => {
+      wrap.innerHTML = '<div class="cd-mcp" role="dialog" aria-modal="true" aria-label="MCP servers"><div class="cd-mcp-head"><h2>MCP servers</h2><button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>'
+        + '<p class="cd-mcp-sub">From your MCP settings, this folder\'s .mcp.json, your plugins and your connectors. They run on ' + esc((S.project && S.project.computer) || 'this computer') + '.</p>'
+        + (list.length ? '<ul class="cd-mcp-list">' + list.map(rowHtml).join('') + '</ul>' : '<p class="cd-mcp-none">No MCP servers are configured for this folder. Add one to your MCP settings, or to a .mcp.json at the folder\'s root.</p>') + '</div>';
+    };
+    paint();
+    wrap.addEventListener('click', async (e) => {
+      if (e.target === wrap || e.target.closest('.cd-mcp-x')) return close();
+      const b = e.target.closest('[data-mcpa]');
+      if (!b) return;
+      const x = list[Number(b.dataset.mcpi)];
+      if (!x) return;
+      b.disabled = true;
+      const r = await localCall('POST', '/mcp', { action: b.dataset.mcpa, server: x.name }).catch(() => null);
+      if (r && r.body && Array.isArray(r.body.servers)) list = r.body.servers;
+      paint();
+    });
+    (document.getElementById('gfApp') || document.body).append(wrap);
+  }
   // /goal: the condition is at most 4,000 characters, as the reference app's.
   const GOAL_MAX = 4000, GOAL_CLEAR = ['clear', 'stop', 'off', 'reset', 'none', 'cancel'];
   const goalAge = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' : Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm'; };
@@ -8038,15 +8122,117 @@
   const NL_CARET = '<i class="cd-nl-caret" aria-hidden="true">▾</i>';
   const NO_FOLDER_TEXT = 'Coder can only work in a folder on this computer. Choose a folder with Open folder… to start this chat.';
   const nlFolderName = (p) => String(p || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p;
+  // ── SAVED LOCAL ENVIRONMENTS (2026-12-02; the desktop docs' "Environment configuration", "Create a saved environment",
+  // "Use, edit, or remove a saved environment", "Set environment variables for local sessions"): kept by the desktop app on
+  // this computer (envs.js). Choosing one in the selector starts the chat in its folders, so the row shows no folder control;
+  // its variables reach the chat's commands; its Worktree setting is the row's default. Only the Local tab: cloud is paused.
+  const GEAR_IC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+  const WT_IC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-12 7"/></svg>';
+  const savedEnvs = () => (S.local && Array.isArray(S.local.envs) ? S.local.envs : []);
+  const nlEnvNow = () => (S.nlEnvId ? savedEnvs().find((x) => x.id === S.nlEnvId) || null : null);
+  const nlWorktreeNow = () => (typeof S.nlWorktree === 'boolean' ? S.nlWorktree : !!(nlEnvNow() && nlEnvNow().worktree));
+  function pickEnv(id) {
+    S.nlEnvId = id && savedEnvs().some((x) => x.id === id) ? id : '';
+    S.nlWorktree = null; S.nlMenu = ''; S.nlEnvQ = '';
+    if (S.local) S.local.error = '';
+    draw();
+  }
+  function openEnvDialog(id) {
+    const e = id ? savedEnvs().find((x) => x.id === id) : null;
+    S.nlMenu = '';
+    S.envDlg = e ? { id: e.id, name: e.name, folders: e.folders.map((f) => ({ path: f.path, label: f.label || f.path })), vars: e.vars || '', worktree: !!e.worktree } : { id: '', name: '', folders: [], vars: '', worktree: false };
+    draw();
+    const n = S.root && S.root.querySelector('#cdEnvName'); if (n) n.focus();
+  }
+  function envDialogHTML() {
+    const d = S.envDlg;
+    if (!d) return '';
+    const edit = !!d.id;
+    if (d.varsOpen) return '<div class="cd-sure cd-envdlg-wrap" id="cdEnvDlg"><div class="cd-sure-box cd-envdlg" role="dialog" aria-modal="true" aria-labelledby="cdEnvVarsT">' +
+      '<div class="cd-sure-title" id="cdEnvVarsT">Environment variables</div>' +
+      '<p class="cd-envdlg-note">One <code>KEY=value</code> per line. Only chats you start from this environment get them.</p>' +
+      '<textarea id="cdEnvVars" class="cd-envdlg-vars" rows="8" spellcheck="false" autocomplete="off" aria-label="Environment variables" placeholder="API_URL=http://localhost:3000">' + esc(d.vars || '') + '</textarea>' +
+      '<p class="cd-envdlg-note">PATH and the variables the app sets itself are not taken from here.</p>' +
+      '<div class="cd-sure-row"><button type="button" class="cd-trust-yes" id="cdEnvVarsDone">Done</button></div>' +
+    '</div></div>';
+    const nVars = String(d.vars || '').split(/\r?\n/).filter((l) => /^\s*[A-Za-z_][A-Za-z0-9_]*\s*=/.test(l)).length;
+    return '<div class="cd-sure cd-envdlg-wrap" id="cdEnvDlg"><div class="cd-sure-box cd-envdlg" role="dialog" aria-modal="true" aria-labelledby="cdEnvT">' +
+      '<div class="cd-sure-title" id="cdEnvT">' + (edit ? 'Edit environment' : 'New environment') + '</div>' +
+      '<div class="cd-envdlg-tabs" role="tablist"><span class="cd-envdlg-tab is-on" role="tab" aria-selected="true">' + MONITOR_IC + 'Local</span></div>' +
+      '<label class="cd-envdlg-lbl" for="cdEnvName">Name</label>' +
+      '<input id="cdEnvName" class="cd-envdlg-in" type="text" maxlength="80" autocomplete="off" placeholder="My project" value="' + esc(d.name || '') + '">' +
+      '<div class="cd-envdlg-lbl">Folders</div>' +
+      '<div class="cd-envdlg-folders">' + d.folders.map((f, i) => '<div class="cd-envdlg-folder" title="' + esc(f.path) + '">' + FOLDER_IC + '<span>' + esc(f.label || f.path) + '</span><button type="button" class="cd-envdlg-x" data-env-unfold="' + i + '" aria-label="Remove ' + esc(f.label || f.path) + '">×</button></div>').join('') +
+        '<button type="button" class="cd-envdlg-add" id="cdEnvAddFolder"><b aria-hidden="true">+</b> Add folder…</button></div>' +
+      '<button type="button" class="cd-envdlg-row" id="cdEnvVarsOpen"><span>Environment variables</span><small>' + (nVars ? nVars + (nVars === 1 ? ' variable' : ' variables') : 'None') + '</small>' + ICON.chev + '</button>' +
+      '<label class="cd-envdlg-row cd-envdlg-wt"><span>Worktree<small>Each chat runs in its own Git worktree, an isolated copy of the project</small></span><input type="checkbox" id="cdEnvWt"' + (d.worktree ? ' checked' : '') + '></label>' +
+      (d.error ? '<p class="cd-errline" role="alert" id="cdEnvErr">' + esc(d.error) + '</p>' : '') +
+      (d.confirmDel ? '<p class="cd-envdlg-note cd-envdlg-del-q">Delete this environment? Chats started from it keep working.</p>' : '') +
+      '<div class="cd-sure-row cd-envdlg-foot">' +
+        (edit ? (d.confirmDel ? '<button type="button" class="cd-envdlg-del" id="cdEnvDelYes">Delete</button>' : '<button type="button" class="cd-envdlg-del" id="cdEnvDel">Delete environment</button>') : '') +
+        '<span class="cd-envdlg-gap"></span><button type="button" class="cd-sure-no" id="cdEnvCancel">Cancel</button>' +
+        '<button type="button" class="cd-trust-yes" id="cdEnvSave"' + (d.busy ? ' disabled aria-busy="true"' : '') + '>' + (edit ? 'Save' : 'Create environment') + '</button>' +
+      '</div>' +
+    '</div></div>';
+  }
+  async function envAddFolder() {
+    const d = S.envDlg; if (!d) return;
+    let f = null;
+    try { f = await DESKTOP_LOCAL.choose(); } catch (er) { d.error = 'The folder could not be opened.'; return draw(); }
+    if (!f || S.envDlg !== d) return;
+    await loadLocal();
+    const g = (S.local.folders || []).find((x) => x.path === f.path) || f;
+    if (g.trusted) { if (!d.folders.some((x) => x.path === g.path)) d.folders.push({ path: g.path, label: g.label || g.path }); d.error = ''; return draw(); }
+    // (Not trusted yet: the same "Trust this folder?" first; trusted, it joins the environment.)
+    S.local.trustFor = 'env';
+    pickFolder(g);
+  }
+  async function envSave() {
+    const d = S.envDlg; if (!d || d.busy) return;
+    if (!String(d.name || '').trim()) { d.error = 'Give the environment a name.'; return draw(); }
+    if (!d.folders.length) { d.error = 'Add a folder for Coder to work in.'; return draw(); }
+    d.busy = true; d.error = ''; draw();
+    try {
+      const e = await DESKTOP_LOCAL.envSave({ id: d.id, name: d.name.trim(), folders: d.folders.map((f) => f.path), vars: d.vars || '', worktree: !!d.worktree });
+      S.envDlg = null;
+      await loadLocal();
+      if (e && e.id) { S.nlEnvId = e.id; S.nlWorktree = null; }
+    } catch (er) { d.busy = false; d.error = ipcWhy(er) || 'The environment could not be saved.'; }
+    draw();
+  }
+  async function envDelete() {
+    const d = S.envDlg; if (!d || !d.id) return;
+    try { await DESKTOP_LOCAL.envDelete(d.id); } catch (er) { d.error = 'The environment could not be deleted.'; return draw(); }
+    if (S.nlEnvId === d.id) { S.nlEnvId = ''; S.nlWorktree = null; }
+    S.envDlg = null;
+    await loadLocal();
+  }
+  // CMD+OPTION+1–9 / 0 (the docs' keyboard shortcuts; Alt on Windows): on the new chat screen, select an environment in the
+  // selector's order (This computer, then the saved ones), or open the New environment dialog.
+  function nlEnvKey(e) {
+    if (!e.altKey || e.shiftKey || !/^Digit[0-9]$/.test(e.code || '')) return;
+    const mac = !!(S.local && S.local.info && S.local.info.platform === 'darwin');
+    if (mac ? !e.metaKey || e.ctrlKey : e.metaKey || e.ctrlKey) return;
+    if (!S.root || !S.root.isConnected || !S.root.querySelector('#cdNlForm') || S.envDlg || (S.local && S.local.trustAsk)) return;
+    e.preventDefault();
+    const n = Number(e.code.slice(5));
+    if (n === 0) return openEnvDialog('');
+    const order = ['', ...savedEnvs().map((x) => x.id)];
+    if (n <= order.length) pickEnv(order[n - 1]);
+  }
   function nlEnvMenuHTML() {
     const q = String(S.nlEnvQ || '').trim().toLowerCase();
     const fit = (n) => !q || String(n).toLowerCase().includes(q);
     const envs = (S.envInfo && Array.isArray(S.envInfo.environments) && S.envInfo.environments.length ? S.envInfo.environments : [{ name: 'Default' }]).filter((x) => fit(x.name));
+    const mine = savedEnvs().filter((x) => fit(x.name)), cur = nlEnvNow() ? nlEnvNow().id : '';
     return '<div class="cd-nl-menu cd-nl-envmenu" id="cdNlEnvMenu" role="menu" aria-label="Environment">' +
       '<input type="search" class="cd-nl-search" id="cdNlEnvQ" placeholder="Search environments" aria-label="Search environments" autocomplete="off" value="' + esc(S.nlEnvQ || '') + '">' +
-      (fit('This computer') ? '<div class="cd-nl-group">Local</div><button type="button" role="menuitemradio" aria-checked="true" class="cd-nl-item is-on" id="cdNlLocal">' + MONITOR_IC + '<span>This computer</span><b class="cd-nl-ck" aria-hidden="true">✓</b></button>' : '') +
+      ((fit('This computer') || mine.length) ? '<div class="cd-nl-group">Local</div>' : '') +
+      (fit('This computer') ? '<button type="button" role="menuitemradio" aria-checked="' + !cur + '" class="cd-nl-item' + (cur ? '' : ' is-on') + '" id="cdNlLocal">' + MONITOR_IC + '<span>This computer</span>' + (cur ? '' : '<b class="cd-nl-ck" aria-hidden="true">✓</b>') + '</button>' : '') +
+      // (Saved local environments, each with its gear: "hover over the entry and click the gear icon". 2026-12-02.)
+      mine.map((x) => '<div class="cd-nl-envrow"><button type="button" role="menuitemradio" aria-checked="' + (cur === x.id) + '" class="cd-nl-item' + (cur === x.id ? ' is-on' : '') + '" data-nl-env="' + esc(x.id) + '" title="' + esc(x.folders.map((f) => f.label || f.path).join(', ')) + '">' + FOLDER_IC + '<span>' + esc(x.name) + '</span>' + (cur === x.id ? '<b class="cd-nl-ck" aria-hidden="true">✓</b>' : '') + '</button><button type="button" class="cd-nl-gear" data-nl-envgear="' + esc(x.id) + '" aria-label="Edit environment ' + esc(x.name) + '" title="Edit environment">' + GEAR_IC + '</button></div>').join('') +
       (envs.length ? '<div class="cd-nl-group">Cloud<em class="cd-nl-paused">Paused</em></div>' + envs.map((x) => '<button type="button" role="menuitemradio" aria-checked="false" class="cd-nl-item" disabled aria-disabled="true" title="Cloud chats are paused" data-nl-cloud>' + ICON.cloud + '<span>' + esc(x.name) + '</span></button>').join('') : '') +
-      '<div class="cd-nl-sep"></div><button type="button" class="cd-nl-item" disabled aria-disabled="true" title="Cloud chats are paused" id="cdNlNewEnv"><b aria-hidden="true">+</b><span>New environment</span></button>' +
+      '<div class="cd-nl-sep"></div><button type="button" class="cd-nl-item" title="A saved environment on this computer" id="cdNlNewEnv"><b aria-hidden="true">+</b><span>New environment</span></button>' +
     '</div>';
   }
   function nlFolderMenuHTML() {
@@ -8061,16 +8247,19 @@
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const plan = !!S.nlPlan;
     const fold = L.pick ? nlFolderName(L.pick) : L.noFolder ? 'No folder' : 'Choose folder';
+    const env = nlEnvNow(), wt = nlWorktreeNow();
     return '<div class="cd-center cd-nl">' +
-      (!L.pick && !L.noFolder ? '<button type="button" class="cd-nl-card" id="cdNlCard"><span class="cd-nl-card-ic">' + FOLDER_IC + '</span><span class="cd-nl-card-t"><b>Choose a folder to work in</b><small>Coder works in a folder on this computer</small></span>' + ICON.chev + '</button>' : '') +
+      (!env && !L.pick && !L.noFolder ? '<button type="button" class="cd-nl-card" id="cdNlCard"><span class="cd-nl-card-ic">' + FOLDER_IC + '</span><span class="cd-nl-card-t"><b>Choose a folder to work in</b><small>Coder works in a folder on this computer</small></span>' + ICON.chev + '</button>' : '') +
       '<form class="cd-compose cd-nl-form' + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' +
         '<textarea id="cdNlIn" rows="2" placeholder="Describe a task or ask a question" aria-label="Describe a task or ask a question">' + esc(S.draft || '') + '</textarea>' +
         '<button type="submit" class="cd-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>' +
       '</form>' +
       '<div class="cd-nl-row">' +
         '<div class="cd-nl-left">' +
-          '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" title="Where Coder runs">' + MONITOR_IC + '<span>This computer</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
-          '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'folder') + '"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + FOLDER_IC + '<span>' + esc(fold) + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'folder' ? nlFolderMenuHTML() : '') + '</div>' +
+          '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" title="Where Coder runs">' + (env ? FOLDER_IC : MONITOR_IC) + '<span>' + esc(env ? env.name : 'This computer') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
+          // (A saved environment already holds its folders: no project folder control. The desktop docs, "Start a session".)
+          (env ? '' : '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'folder') + '"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + FOLDER_IC + '<span>' + esc(fold) + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'folder' ? nlFolderMenuHTML() : '') + '</div>') +
+          '<button type="button" class="cd-nl-chip cd-nl-wt' + (wt ? ' is-on' : '') + '" id="cdNlWt" role="switch" aria-checked="' + wt + '" title="Run this chat in its own Git worktree, an isolated copy of the project">' + WT_IC + '<span>Worktree</span></button>' +
         '</div>' +
         '<div class="cd-nl-right">' +
           '<label class="cd-pick" title="Model"><select id="cdModel" aria-label="Model">' + MODELS.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === m.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' +
@@ -8080,7 +8269,7 @@
       '</div>' +
       '<p class="cd-local-conn">' + (L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
       (L.error ? '<p class="cd-errline" role="alert" id="cdNlErr">' + esc(L.error) + '</p>' : '') +
-    '</div>';
+    '</div>' + envDialogHTML();
   }
   // The first message: no folder says so (the draft stays); a folder starts the chat as Start did, then the message goes.
   async function nlSend() {
@@ -8089,9 +8278,15 @@
     S.local = S.local || {};
     if (!text || S.localStarting) return;
     S.draft = text;
+    const env = nlEnvNow();
+    if (env) {
+      const f = env.folders[0];
+      if (!f || !f.trusted) { S.local.error = 'This environment’s folder can’t be used. Edit the environment and choose its folders again.'; S.nlMenu = ''; return draw(); }
+      S.local.pick = f.path;
+    }
     if (!S.local.pick) { S.local.error = NO_FOLDER_TEXT; S.nlMenu = ''; return draw(); }
     const plan = !!S.nlPlan;
-    await startLocalChat();
+    await startLocalChat({ env: env ? env.id : '', worktree: nlWorktreeNow() });
     if (!S.project || S.project.where !== 'local') return;
     S.nlPlan = false;
     if (plan) await setChatMode('plan');
@@ -8127,8 +8322,11 @@
     if (!DESKTOP_LOCAL) return;
     S.local = S.local || {};
     try {
-      const [info, folders] = await Promise.all([DESKTOP_LOCAL.info(), DESKTOP_LOCAL.recent()]);
+      const [info, folders, envs] = await Promise.all([DESKTOP_LOCAL.info(), DESKTOP_LOCAL.recent(), typeof DESKTOP_LOCAL.envs === 'function' ? DESKTOP_LOCAL.envs().catch(() => []) : []]);
       S.local.info = info || null; S.local.folders = Array.isArray(folders) ? folders : [];
+      S.local.envs = Array.isArray(envs) ? envs : [];
+      if (S.nlEnvId && !S.local.envs.some((x) => x.id === S.nlEnvId)) { S.nlEnvId = ''; S.nlWorktree = null; }
+      if (!S.nlEnvKeys) { S.nlEnvKeys = true; document.addEventListener('keydown', nlEnvKey); }
     } catch (er) { S.local.folders = S.local.folders || []; S.local.error = 'The desktop app did not answer. Try again.'; }
     draw();
   }
@@ -8160,8 +8358,10 @@
     const f = S.local && S.local.trustAsk; if (!f) return;
     if (yes && (f.problem || f.checking)) return;
     S.local.trustAsk = null;
+    if (!yes) S.local.trustFor = '';
     if (yes) {
       let ok = false; try { ok = await DESKTOP_LOCAL.trust(f.path); } catch (er) { ok = false; }
+      if (ok && S.local.trustFor === 'env' && S.envDlg) { S.local.trustFor = ''; if (!S.envDlg.folders.some((x) => x.path === f.path)) S.envDlg.folders.push({ path: f.path, label: f.label || f.path }); return loadLocal(); }
       if (ok) { S.local.pick = f.path; return loadLocal(); }
       S.local.error = 'That folder can’t be trusted. Choose a folder inside your home folder instead.';
     }
@@ -8177,7 +8377,7 @@
     const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : '';
     return { token: token || '', proof: window.Auth && typeof window.Auth.proof === 'function' ? window.Auth.proof() || '' : '' };
   }
-  async function startLocalChat() {
+  async function startLocalChat(how) {
     const L = S.local || {};
     if (!DESKTOP_LOCAL || !L.pick || !L.info || S.localStarting) return;
     S.localStarting = true; L.error = ''; draw();
@@ -8189,6 +8389,9 @@
       if (r.status !== 200 || !r.data || !r.data.project) { L.error = (r.data && r.data.error) || 'The chat could not be made.'; return; }
       L.info.computerId = L.info.computerId || si.computerId;
       S.local.pick = '';
+      // (Its environment and Worktree go with the runner's first start; the desktop app remembers them for the chat.)
+      S.localStartHow = { chat: r.data.project.id, env: (how && how.env) || '', worktree: !!(how && how.worktree) };
+      S.nlEnvId = ''; S.nlWorktree = null;
       // (In the list now, as a cloud chat is once its repository is picked; shown in Recents from its first message. 2026-12-03:
       // it showed only after a reload, refreshProjects being for GitHub-connected pages.)
       S.projects = [entryOf(r.data.project), ...(S.projects || []).filter((x) => x.id !== r.data.project.id)];
@@ -8200,7 +8403,10 @@
   async function localRunner(p) {
     const a = await authPair();
     if (!(S.local && S.local.info && S.local.info.signedIn)) { const si = await DESKTOP_LOCAL.signin(a).catch(() => null); if (!si || !si.ok) throw new Error('The desktop app could not be signed in for Local.'); if (S.local && S.local.info) S.local.info.signedIn = true; }
-    await DESKTOP_LOCAL.start({ chat: p.id, folder: p.folder, ...a });
+    const how = S.localStartHow && S.localStartHow.chat === p.id ? S.localStartHow : null;
+    const st = await DESKTOP_LOCAL.start({ chat: p.id, folder: p.folder, ...a, ...(how ? { env: how.env, worktree: how.worktree } : {}) });
+    if (how) S.localStartHow = null;
+    if (st && st.worktree && st.worktree.path) { S.localWt = { ...(S.localWt || {}), [p.id]: st.worktree }; draw(); }
     return a;
   }
   // (An error from the desktop app's bridge, without Electron's "Error invoking remote method 'local:start': Error: " in front.)
@@ -8215,10 +8421,35 @@
   // as typed (the runner reads the folder's skills); the ones only a Coder machine has say so; an unknown one says so.
   const LOCAL_PAGE_CMDS = /^\/(permissions|allowed-tools|rename|export|model|agents)(?:\s|$)|^\/effort(?!\s+ultracode)(?:\s|$)/i;
   const LOCAL_TURN_CMDS = /^\/(init|review|code-review|security-review|team-onboarding|doctor|checkup)(?:\s|$)/i;
-  const LOCAL_CLOUD_CMDS = /^\/(rewind|checkpoint|undo|add-dir|autofix-pr|btw|autocompact|context|memory|tasks|bashes|status|scheduled|goal|workflows|compact|clear|reset|new|loop|proactive|effort\s+ultracode)(?:\s|$)/i;
+  // (2026-12-02: /clear, /compact, /context, /rewind, /tasks, /workflows and /status now work in a local chat, below; these
+  // still need a Coder machine or Coder's server side: their reasons are in docs/owner-notes.md.)
+  // (2026-12-03: /btw, /memory, /goal, /add-dir and /loop now too.)
+  const LOCAL_CLOUD_CMDS = /^\/(autofix-pr|autocompact|scheduled|effort\s+ultracode)(?:\s|$)/i;
+  // LOCAL CHAT COMMANDS THAT RUN ON THIS COMPUTER (2026-12-02; the commands reference): /clear (/reset, /new) "Start a new
+  // conversation with empty context", /compact [instructions] "Free up context by summarizing the conversation so far",
+  // /context "Visualize current context usage", /rewind (/checkpoint, /undo) "Rewind the conversation and/or code to a previous
+  // point, or summarize from a selected message", /tasks (/bashes), /workflows and /status, as in a cloud chat.
+  const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|tasks|bashes|workflows|status|btw|memory|goal|add-dir|loop|proactive)(?:\s|$)/i;
   function localSlash(text) {
     const t = String(text || '').trim();
-    if (!/^\//.test(t)) return localSend(t);
+    if (!/^\//.test(t)) return S.running ? localQueue(t) : localSend(t);
+    if (LOCAL_HERE_CMDS.test(t)) {
+      // (2026-12-03: /btw is answered by Coder's server from the saved conversation, as a cloud chat's; /memory opens the
+      // memory files on this computer; /goal is kept on the chat and checked by each local turn; /add-dir adds a working
+      // folder for this chat; /loop repeats a prompt while the app is open.)
+      if (/^\/btw(?:\s|$)/i.test(t)) { boxEmpty(); btwAsk(t.replace(/^\/btw\s*/i, '')); return; }
+      if (/^\/memory$/i.test(t)) { boxEmpty(); localMemory(); return; }
+      if (/^\/goal(?:\s|$)/i.test(t)) { boxEmpty(); goalCmd(t.replace(/^\/goal\s*/i, '')); return; }
+      if (/^\/add-dir(?:\s|$)/i.test(t)) { boxEmpty(); localAddDir(t.replace(/^\/add-dir\s*/i, '')); return; }
+      if (/^\/(loop|proactive)(?:\s|$)/i.test(t)) { boxEmpty(); localLoop(t.replace(/^\/(loop|proactive)\s*/i, '')); return; }
+      if (/^\/(rewind|checkpoint|undo)$/i.test(t)) { boxEmpty(); draw(); localRewindPicker(); return; }
+      if (/^\/(clear|reset|new)(?:\s|$)/i.test(t)) { boxEmpty(); localClear(); return; }
+      if (/^\/compact(?:\s|$)/i.test(t)) return localSend(t, { compact: t.replace(/^\/compact\s*/i, '').trim() });
+      if (/^\/context(?:\s+all)?$/i.test(t)) { boxEmpty(); contextCmd(); return; }
+      if (/^\/(tasks|bashes)$/i.test(t)) { boxEmpty(); openBgPanel(); return; }
+      if (/^\/workflows$/i.test(t)) { boxEmpty(); const runs = [...wfLatest().view.keys()].filter(Boolean); if (!runs.length) note('No workflows in this chat yet.'); else openBgPanel(runs.length === 1 ? 'wv:' + runs[0] : undefined); return; }
+      if (/^\/status$/i.test(t)) { boxEmpty(); statusCmd(); return; }
+    }
     if (LOCAL_PAGE_CMDS.test(t)) {
       // (The cloud chat's own handling, with this chat's turn mode: the commands below never reach a Coder machine.)
       if (/^\/(permissions|allowed-tools)$/i.test(t)) { boxEmpty(); S.modeMenu = true; draw(); return; }
@@ -8232,6 +8463,208 @@
     { const u = unknownSlash(t); if (u) { boxEmpty(); note('Unknown command: /' + u.name + (u.near ? ' · Did you mean ' + u.near + '?' : '')); return; } }
     return localSend(t);
   }
+  // /clear IN A LOCAL CHAT (2026-12-02; the commands reference: "Start a new conversation with empty context"): what Coder reads
+  // empties, the chat's steps stay above a line, the Rewind list starts again, and the next turn runs the SessionEnd ("clear")
+  // and SessionStart ("clear") hooks, as a cloud chat's /clear does. Your files and the memory stay as they are. No AI call.
+  const LOCAL_CLEARED_NOTE = '/clear · Started a new conversation with empty context. Your files and the memory stay as they are.';
+  async function localClear() {
+    const p = S.project;
+    if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
+    if (S.running) return note('Coder is still working: /clear once it is done.');
+    const ev = { at: Date.now(), type: 'note', text: LOCAL_CLEARED_NOTE, cleared: true };
+    // (The conversation before it, for Rewind's "/resume (previous session)" entry while this page is open.)
+    if ((S.localMsgs || []).length) S.localPrev = { id: p.id, msgs: S.localMsgs };
+    S.localMsgs = []; S.localCleared = p.id; S.events = S.events.concat([ev]);
+    S.project = { ...S.project, context: null, goal: null };
+    draw(true);
+    const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: [ev], messages: [], context: null, cleared: true }) }).catch(() => null);
+    if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = r.data.project; syncEntry(); draw(); }
+    try { await localRunner(p); await localCall('POST', '/rewind', { clear: true }); } catch (er) { /* its checkpoints go with the next start */ }
+  }
+  // A MESSAGE TYPED WHILE CODER WORKS IN A LOCAL CHAT (2026-12-03; interactive mode: "… queues the message instead of
+  // interrupting the turn"): handed to the running turn, which reads it once its running steps finish; one it never read goes
+  // out as the next message when the turn ends. It has no checkpoint of its own (Rewind marks it "No code restore").
+  async function localQueue(text) {
+    const p = S.project;
+    if (!text || !localHere(p)) return;
+    const qid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    boxEmpty(); draw();
+    const r = await localCall('POST', '/queue', { qid, text }).catch(() => null);
+    if (r && r.body && r.body.ok) { S.localQ = [...(S.localQ || []), { id: p.id, qid, text }]; return; }
+    S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text }];
+  }
+  function localQueueLeft(id) {
+    const read = new Set(S.events.filter((e) => e && e.type === 'user' && e.qid).map((e) => e.qid));
+    const left = (S.localQ || []).filter((q) => q.id === id && !(q.qid && read.has(q.qid)));
+    S.localQ = (S.localQ || []).filter((q) => q.id !== id);
+    return left.map((q) => q.text).join('\n\n');
+  }
+  // /memory IN A LOCAL CHAT (2026-12-03; the memory docs: "lists your CLAUDE.md, CLAUDE.local.md, and other memory file
+  // locations across user and project scopes … also lets you toggle auto memory on or off … selecting one that doesn't exist
+  // yet creates it first"): the files on this computer, read and written by the chat's runner. Auto memory on or off is kept
+  // for the folder on this computer and goes with each turn.
+  const autoMemKey = () => 'gf_localautomem:' + ((S.project && S.project.folder) || '');
+  const localAutoMemOff = () => devGet(autoMemKey()) === 'off';
+  async function localMemory() {
+    const p = S.project;
+    if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
+    let r = null;
+    try { await localRunner(p); r = await localCall('GET', '/memory'); } catch (er) { r = null; }
+    const files = r && r.body && r.body.ok && Array.isArray(r.body.files) ? r.body.files : null;
+    if (!files) return note('The memory files could not be read on this computer.');
+    const off = localAutoMemOff();
+    const pick = await askPick('Memory', 'Your instruction and memory files on this computer.', [['auto', 'Auto memory: ' + (off ? 'off' : 'on'), off ? 'Turn it on' : 'Turn it off'], ...files.map((f) => ['f:' + f.key, f.label, f.scope + (f.exists ? '' : ' · new: made when you save')])]);
+    if (!pick || !S.project || S.project.id !== p.id) return;
+    if (pick === 'auto') { devSet(autoMemKey(), off ? '' : 'off'); return note('Auto memory is now ' + (off ? 'on' : 'off') + ' for this folder on this computer.'); }
+    const f = files.find((x) => 'f:' + x.key === pick);
+    const text = await askArea(f.label, f.scope + ' · ' + f.path, f.text || '');
+    if (text === null) return;
+    const w = await localCall('POST', '/memory', { key: f.key, text }).catch(() => null);
+    note(w && w.body && w.body.ok ? 'Saved ' + f.label + '.' : 'Not saved: ' + ((w && w.body && w.body.why) || 'the desktop app did not answer.'));
+  }
+  // A BOX WITH A BIG TEXT FIELD (a memory file's text): Save or Cancel; null on Cancel.
+  function askArea(title, text, value) {
+    return new Promise((done) => {
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+      const box = document.createElement('div'); box.className = 'cd-sure-box is-text cd-memedit'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+      const h = document.createElement('div'); h.className = 'cd-sure-title'; h.textContent = title;
+      const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
+      const ta = document.createElement('textarea'); ta.className = 'cd-sure-in cd-memedit-in'; ta.value = value || ''; ta.rows = 14; ta.setAttribute('aria-label', title);
+      const row = document.createElement('div'); row.className = 'cd-sure-row';
+      const no = document.createElement('button'); no.type = 'button'; no.className = 'cd-sure-no'; no.textContent = 'Cancel';
+      const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'cd-sure-yes'; ok.textContent = 'Save';
+      row.append(no, ok); box.append(h, p, ta, row); wrap.append(box); document.body.append(wrap);
+      const end = (v) => { wrap.remove(); done(v); };
+      no.onclick = () => end(null); ok.onclick = () => end(ta.value);
+      ta.onkeydown = (e) => { if (e.key === 'Escape') end(null); };
+      ta.focus();
+    });
+  }
+  // /add-dir <path> IN A LOCAL CHAT (2026-12-03; the commands reference: "Add a working directory for file access"): kept for
+  // this chat on this computer and sent with each turn as a working folder (the permission rules' additionalDirectories).
+  const localDirsKey = (id) => 'gf_localdirs:' + id;
+  const localDirs = (id) => { try { const v = JSON.parse(devGet(localDirsKey(id)) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 50) : []; } catch (er) { return []; } };
+  function localAddDir(arg) {
+    const p = S.project;
+    const dir = String(arg || '').trim().replace(/^(["'])(.*)\1$/, '$2');
+    if (!dir) return note('Usage: /add-dir <path> (a full path, or ~/ for your home folder)');
+    if (!/^(\/|~\/|[A-Za-z]:[\\/])/.test(dir)) return note('Give the folder\'s full path, like /Users/you/shared or ~/shared.');
+    const now = localDirs(p.id);
+    if (!now.includes(dir)) devSet(localDirsKey(p.id), JSON.stringify([...now, dir]));
+    note('Added ' + dir + ' as a working directory. Coder can work there from your next message.');
+  }
+  // /loop [interval] [prompt] IN A LOCAL CHAT (2026-12-03; the commands reference: "Run a prompt repeatedly while the session
+  // stays open"): the prompt runs now, then again each interval (s, m, h or d; at least a minute) while this chat is open in
+  // the app and Coder is not working. With no interval it runs every 10 minutes. /loop off stops it. Alias: /proactive.
+  const LOOP_DEFAULT_MS = 10 * 60000;
+  function localLoop(arg) {
+    const p = S.project, a = String(arg || '').trim();
+    if (/^(off|stop|cancel)$/i.test(a)) { const had = S.localLoop && S.localLoop.id === p.id; S.localLoop = null; clearInterval(S.localLoopT); S.localLoopT = 0; return note(had ? 'Loop stopped.' : 'No loop is running in this chat.'); }
+    const m = /^(\d+)\s*(s|m|h|d)\b\s*/i.exec(a);
+    const prompt = m ? a.slice(m[0].length).trim() : a;
+    if (!prompt) return note('Usage: /loop [interval] <prompt>, like /loop 5m check if the deploy finished. /loop off stops it.');
+    const unit = { s: 1000, m: 60000, h: 3600000, d: 86400000 }[m ? m[2].toLowerCase() : 'm'];
+    const ms = m ? Math.max(60000, Number(m[1]) * unit) : LOOP_DEFAULT_MS;
+    S.localLoop = { id: p.id, prompt, ms, next: Date.now() };
+    note('Looping every ' + (ms % 3600000 === 0 ? ms / 3600000 + 'h' : Math.round(ms / 60000) + 'm') + ' while this chat is open: ' + prompt + ' · /loop off stops it.');
+    clearInterval(S.localLoopT);
+    S.localLoopT = setInterval(localLoopTick, 5000);
+    localLoopTick();
+  }
+  function localLoopTick() {
+    const L = S.localLoop;
+    if (!L) { clearInterval(S.localLoopT); S.localLoopT = 0; return; }
+    if (!S.project || S.project.id !== L.id || S.running || S.rewinding || Date.now() < L.next) return;
+    L.next = Date.now() + L.ms;
+    localSend(L.prompt);
+  }
+  // /resume (previous session) AFTER /clear (2026-12-03; the checkpointing docs: "If you ran /clear earlier … the rewind menu
+  // shows an additional entry at the top of the list … Select it to resume the conversation that was active before /clear
+  // ran. The entry is available until you exit"): kept on this page until it closes.
+  async function localResumePrev() {
+    const p = S.project, prev = S.localPrev;
+    if (!prev || prev.id !== p.id) return;
+    S.localMsgs = prev.msgs; S.localPrev = null;
+    if (S.localCleared === p.id) S.localCleared = '';
+    const ev = { at: Date.now(), type: 'note', text: '/resume · Back to the conversation from before /clear.' };
+    S.events = S.events.concat([ev]); draw(true);
+    await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: [ev], messages: S.localMsgs }) }).catch(() => null);
+  }
+  // /rewind IN A LOCAL CHAT (2026-12-02; the checkpointing docs): the prompts you sent, newest first, each with how many files
+  // changed in its turn; then Restore code and conversation, Restore conversation, Restore code, Summarize from here, Summarize
+  // up to here, or Never mind. The code choices only when the checkpoint has tracked changes to revert. Code comes back from
+  // the checkpoints the runner keeps on this computer (container/local-checkpoints.mjs); nothing is committed.
+  async function localRewindPicker() {
+    const p = S.project;
+    if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
+    if (S.running) return note('Coder is still working: /rewind once it is done.');
+    let r = null;
+    try { await localRunner(p); r = await localCall('GET', '/checkpoints?project=' + encodeURIComponent(p.id)); } catch (er) { r = null; }
+    const cps = r && r.body && r.body.ok && Array.isArray(r.body.checkpoints) ? r.body.checkpoints : null;
+    if (!cps) return note('The checkpoints could not be read on this computer.');
+    // (MESSAGES SENT WHILE CODER WORKED, the docs' "can be marked No code restore. The marked message has no checkpoint of its
+    // own": listed by their place in the chat; the conversation can go back to them, the code only from the turn's own message.)
+    const rows = cps.map((c) => ({ ...c, key: String(c.id) }));
+    const msgs = S.localMsgs || [];
+    let u = 0;
+    for (const e of S.events) {
+      if (!e || e.type !== 'user') continue;
+      if (e.queued) {
+        const said = String(e.text || '');
+        let at = -1;
+        for (let i = msgs.length - 1; i >= 0; i--) { const m = msgs[i]; const c = m && m.role === 'user' ? (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((x) => (x && x.text) || '').join('') : '') : ''; if (c && c.includes(said)) { at = i; break; } }
+        rows.push({ key: 'q' + u, text: said, users: u, msg: at >= 0 ? at : null, noCode: true, code: false, changed: 0, dropId: (cps.find((x) => Number(x.users) > u) || {}).id });
+      }
+      u++;
+    }
+    rows.sort((a, b) => (Number(a.users) || 0) - (Number(b.users) || 0));
+    const prev = S.localPrev && S.localPrev.id === p.id ? S.localPrev : null;
+    if (!rows.length && !prev) return note('Nothing to rewind to yet.');
+    const list = [...(prev ? [['resume', '/resume (previous session)', 'The conversation from before /clear']] : []), ...rows.slice().reverse().map((c) => [c.key, String(c.text || '').replace(/\s+/g, ' ').slice(0, 90) || '(a message)', c.noCode ? 'No code restore' : c.changed ? c.changed + (c.changed === 1 ? ' file changed' : ' files changed') : 'No code changes'])];
+    const pick = await askPick('Rewind', 'Restore the session to an earlier message.', list);
+    if (!pick) return;
+    if (pick === 'resume') return localResumePrev();
+    const c = rows.find((x) => x.key === pick);
+    if (c) return localRewind(c, rows[0] && rows[0].key === c.key);
+  }
+  async function localRewind(c, first) {
+    const p = S.project;
+    const chatOk = Number.isInteger(c.msg);
+    const choices = [...(c.code && chatOk ? [['both', 'Restore code and conversation']] : []), ...(chatOk ? [['chat', 'Restore conversation']] : []), ...(c.code ? [['code', 'Restore code']] : []),
+      ...(chatOk ? [['sumfrom', 'Summarize from here'], ...(first ? [] : [['sumupto', 'Summarize up to here']])] : [])];
+    if (!choices.length) return note('Nothing to restore for this message: its files are as they were, and the conversation was summarized after it.');
+    const pick = await askPick('Rewind to this message?', (c.code ? 'Restoring the code puts back the files Coder\'s file tools changed, as they were before you sent it; files only commands changed stay as they are. Nothing is committed. ' : '') + (c.noCode ? 'You sent this message while Coder was working, so it has no code checkpoint of its own (No code restore): only the conversation can go back. To restore the code from that turn, rewind to the message that started it. ' : '') + (chatOk ? '' : 'The conversation was summarized after this message, so only the code can go back.'), choices);
+    if (!pick || !S.project || S.project.id !== p.id) return;
+    const msgs = S.localMsgs || [];
+    if (pick === 'sumfrom' || pick === 'sumupto') {
+      const focus = await askText('Summarize ' + (pick === 'sumfrom' ? 'from here' : 'up to here'), 'Anything the summary should keep? (Optional: leave it empty for a general summary.)', 'Summarize', '', { optional: true, max: 20000 });
+      if (focus === null || !S.project || S.project.id !== p.id) return;
+      if (pick === 'sumfrom' && c.text && !S.draft) S.draft = c.text;
+      const label = '/compact' + (focus ? ' ' + focus : '');
+      return pick === 'sumfrom'
+        ? localSend(label, { compact: focus, part: msgs.slice(c.msg), before: msgs.slice(0, c.msg), after: [] })
+        : localSend(label, { compact: focus, part: msgs.slice(0, c.msg), before: [], after: msgs.slice(c.msg) });
+    }
+    S.rewinding = 'rewind'; S.error = ''; draw();
+    const code = pick === 'both' || pick === 'code', chat = pick === 'both' || pick === 'chat';
+    const r = c.noCode ? (chat && c.dropId ? await localCall('POST', '/rewind', { id: c.dropId, chat: true }).catch(() => null) : { status: 200, body: { ok: true, restored: [], skipped: [] } }) : await localCall('POST', '/rewind', { id: c.id, code, chat }).catch(() => null);
+    S.rewinding = false;
+    if (!r || r.status !== 200 || !r.body || !r.body.ok) { S.error = (r && r.body && r.body.why) || 'Could not rewind.'; return draw(); }
+    if (chat) {
+      // (Back to before that message: what Coder reads, and the chat's steps from that message on. The message comes back to the box.)
+      S.localMsgs = msgs.slice(0, c.msg);
+      let n = -1, at = S.events.length;
+      for (let i = 0; i < S.events.length; i++) if (S.events[i] && S.events[i].type === 'user' && ++n === c.users) { at = i; break; }
+      S.events = S.events.slice(0, at);
+      if (c.text && !S.draft) S.draft = c.text;
+      const s = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ replace: true, events: S.events.filter((e) => e && !e.local), messages: S.localMsgs, context: null }) }).catch(() => null);
+      if (s && s.status === 200 && s.data && s.data.project && S.project && S.project.id === p.id) { S.project = s.data.project; syncEntry(); }
+    }
+    const sk = Array.isArray(r.body.skipped) ? r.body.skipped : [];
+    if (code && sk.length) note('Restored the code, but skipped ' + sk.length + (sk.length === 1 ? ' file' : ' files') + ' (a link, a hard-linked file, or one too big to keep): ' + sk.slice(0, 10).join(', '));
+    else if (code) note('Restored the code: ' + (r.body.restored || []).length + ' ' + ((r.body.restored || []).length === 1 ? 'file' : 'files') + ' put back as they were.');
+    draw(true);
+  }
   async function localSend(text, opts) {
     const p = S.project;
     if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
@@ -8239,6 +8672,13 @@
     boxEmpty();
     S.running = true; S.error = ''; S.localTurnFrom = S.events.length;
     const settled = settleLateCards(); S.events = S.events.concat(settled);
+    // (Where this message is in the chat, for its checkpoint: how many messages of yours come before it. 2026-12-02.)
+    const cpUsers = S.events.filter((e) => e && e.type === 'user').length;
+    // (/compact, or Rewind's Summarize from here / up to here: a turn that only makes the summary, of `part` of the
+    // conversation; `before` and `after` stay as they are around it. 2026-12-02.)
+    const cmp = opts && typeof opts.compact === 'string' ? opts.compact : null;
+    const part = opts && Array.isArray(opts.part) ? opts.part : null;
+    S.localSum = cmp !== null ? { before: (opts && opts.before) || [], after: (opts && opts.after) || [] } : null;
     // (Sent: the chat joins Recents now, as a cloud chat does. 2026-12-03: a new local chat showed only after a reload.)
     S.projects = (S.projects || []).map((x) => (x.id === p.id ? { ...x, empty: false, title: x.title || text.slice(0, 80) } : x));
     draw(true);
@@ -8249,13 +8689,14 @@
       const turn = opts && opts.slash && st.turn && typeof st.turn.text === 'string' ? st.turn : null;
       if (opts && opts.slash && !turn) throw new Error(text.split(/\s/)[0] + ' could not be started.');
       // (THE MODE THE PILL SHOWS, 2026-12-03: the chat's own, Manual until Plan is switched on.)
-      const body = { text: turn ? turn.text : text, ...(turn ? { shown: turn.label } : {}), messages: S.localMsgs || [], mode: chatMode(), allowBypass: localBypassOn(), rules: st.rules || { allow: [] }, toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort };
+      const body = { text: turn ? turn.text : text, ...(turn ? { shown: turn.label } : {}), messages: part || S.localMsgs || [], mode: chatMode(), allowBypass: localBypassOn(), rules: { ...(st.rules || { allow: [] }), ...(localDirs(p.id).length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...localDirs(p.id)] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff() ? { prefs: { autoMemoryOff: true } } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(S.localCleared === p.id ? { cleared: true } : {}) };
       let r = await localCall('POST', '/turn', body);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
       // between its start and the turn. A runner found gone is started again once and the turn sent again; if it is still
       // gone, the desktop app's reason shows: its start's error, or what it printed as it stopped.)
       if (r && r.body && r.body.notRunning) { await localRunner(p); r = await localCall('POST', '/turn', body); }
       if (!r || r.status !== 200) throw new Error((r && r.body && r.body.error) || 'Coder could not start on this computer.');
+      if (S.localCleared === p.id) S.localCleared = '';
       S.localNext = 0; localPoll(text);
     } catch (er) {
       // A START THAT FAILED (2026-12-03: the first message vanished and left an empty chat that was never listed): the message
@@ -8294,18 +8735,25 @@
     S.running = false; draw(true);
     // (A scheduled run's chat finished its turn: the app may start the task's next run. 2026-12-02.)
     if (DESKTOP_SCHED && p) DESKTOP_SCHED.ended({ chat: p.id }).catch(() => {});
-    if (result && Array.isArray(result.messages)) S.localMsgs = result.messages;
+    // (A /compact or a Rewind summary: the summary in place of the part it summarized; the checkpoints' places in the
+    // conversation no longer hold, so their Restore chat goes, Restore code stays. 2026-12-02.)
+    const sum = S.localSum; S.localSum = null;
+    const compacted = !!(result && result.compact && result.compact.done === true);
+    if (result && Array.isArray(result.messages)) S.localMsgs = sum && compacted ? [...sum.before, ...result.messages, ...sum.after] : sum && !compacted ? S.localMsgs : result.messages;
+    if (compacted) localCall('POST', '/rewind', { compacted: true }).catch(() => null);
     // (What it left running, and what ended that Coder was not told of: the page looks at the list until then. 2026-12-03.)
     if (result && Array.isArray(result.background)) S.background = result.background;
     if (result) S.bgUntold = Number(result.untold) || 0;
     const evs = S.events.slice(S.localTurnFrom || 0);
     // (The name the turn gave the chat goes with its steps, as Coder's server takes a cloud turn's sessionTitle and planTitle.)
     const rn = S.localRenamed && S.localRenamed.id === p.id ? S.localRenamed : null; S.localRenamed = null;
-    const names = { ...(result && typeof result.sessionTitle === 'string' && result.sessionTitle.trim() ? { sessionTitle: result.sessionTitle } : rn && rn.by === 'name' ? { sessionTitle: rn.title } : {}), ...(result && typeof result.planTitle === 'string' && result.planTitle.trim() ? { planTitle: result.planTitle } : rn && rn.by === 'plan' ? { planTitle: rn.title } : {}) };
+    const names = { ...(result && typeof result.sessionTitle === 'string' && result.sessionTitle.trim() ? { sessionTitle: result.sessionTitle } : rn && rn.by === 'name' ? { sessionTitle: rn.title } : {}), ...(result && typeof result.planTitle === 'string' && result.planTitle.trim() ? { planTitle: result.planTitle } : rn && rn.by === 'plan' ? { planTitle: rn.title } : {}), ...(result && result.context && typeof result.context === 'object' ? { context: result.context } : {}), ...(result && result.goal && typeof result.goal === 'object' ? { goal: result.goal } : {}) };
     const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: S.localMsgs || [], title: text, ...names }) }).catch(() => null);
     if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = { ...r.data.project, ...(Array.isArray(S.project.lateCards) ? { lateCards: S.project.lateCards } : {}) }; syncEntry(); draw(); }
     startBgWatch();
     lprRefresh();
+    // (A message typed while it worked that it never read: the next message now. 2026-12-03.)
+    { const left = localQueueLeft(p.id); if (left && S.project && S.project.id === p.id) setTimeout(() => localSend(left), 0); }
   }
   // THE BACKGROUND LIST OF A LOCAL CHAT, from its runner, in the shape Coder's server gives a cloud chat's (src/coder-routes.mjs
   // "background"): its rows, finished ones, how many ended that Coder was not told of, and its helpers' cards shown after the
@@ -8775,7 +9223,22 @@
     on('#cdNlCard', 'click', (e) => { e.stopPropagation(); S.nlMenu = 'folder'; draw(); });
     on('.cd-nl-menu', 'click', (e) => e.stopPropagation());
     on('#cdNlEnvQ', 'input', (e) => { S.nlEnvQ = e.target.value; const pos = e.target.selectionStart; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } });
-    on('#cdNlLocal', 'click', () => { S.nlMenu = ''; draw(); });
+    on('#cdNlLocal', 'click', () => pickEnv(''));
+    on('[data-nl-env]', 'click', (e) => pickEnv(e.currentTarget.dataset.nlEnv));
+    on('[data-nl-envgear]', 'click', (e) => { e.stopPropagation(); openEnvDialog(e.currentTarget.dataset.nlEnvgear); });
+    on('#cdNlNewEnv', 'click', () => openEnvDialog(''));
+    on('#cdNlWt', 'click', () => { S.nlWorktree = !nlWorktreeNow(); draw(); });
+    on('#cdEnvName', 'input', (e) => { if (S.envDlg) S.envDlg.name = e.target.value; });
+    on('#cdEnvWt', 'change', (e) => { if (S.envDlg) S.envDlg.worktree = !!e.target.checked; });
+    on('#cdEnvAddFolder', 'click', () => envAddFolder());
+    on('[data-env-unfold]', 'click', (e) => { if (!S.envDlg) return; S.envDlg.folders.splice(Number(e.currentTarget.dataset.envUnfold), 1); draw(); });
+    on('#cdEnvVarsOpen', 'click', () => { if (!S.envDlg) return; S.envDlg.varsOpen = true; draw(); const t = S.root.querySelector('#cdEnvVars'); if (t) t.focus(); });
+    on('#cdEnvVars', 'input', (e) => { if (S.envDlg) S.envDlg.vars = e.target.value; });
+    on('#cdEnvVarsDone', 'click', () => { if (!S.envDlg) return; S.envDlg.varsOpen = false; draw(); });
+    on('#cdEnvCancel', 'click', () => { S.envDlg = null; draw(); });
+    on('#cdEnvSave', 'click', () => envSave());
+    on('#cdEnvDel', 'click', () => { if (!S.envDlg) return; S.envDlg.confirmDel = true; draw(); });
+    on('#cdEnvDelYes', 'click', () => envDelete());
     on('#cdNlNoFolder', 'click', () => { S.local = S.local || {}; S.local.pick = ''; S.local.noFolder = true; S.local.error = ''; S.nlMenu = ''; draw(); });
     on('#cdNlOpenFolder', 'click', () => { S.nlMenu = ''; S.local = S.local || {}; S.local.noFolder = false; draw(); chooseFolder(); });
     on('#cdNlPlan', 'click', () => { S.nlPlan = !S.nlPlan; draw(); });
@@ -9628,6 +10091,17 @@
         if (list.length && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) { e.preventDefault(); const pick = list[Math.min(S.mentionSel || 0, list.length - 1)]; return S.mention && S.mention.shell ? pickShellPath(pick) : pickMention(pick); }
         if (!list.length && e.key === 'Tab' && !e.shiftKey && /^!/.test(input.value) && input.selectionStart === input.value.length && shellTab(input)) { e.preventDefault(); if (form) form.classList.add('is-shell'); return; }
         if (list.length && e.key === 'Escape') { S.mention = null; return draw(); }
+        // ESC TWICE (2026-12-03; the checkpointing docs: "press Esc twice when the prompt input is empty, to open the rewind
+        // menu … if the prompt input contains text, double Esc clears it instead"). Not over a waiting card (its own Esc).
+        if (e.key === 'Escape' && !e.isComposing && !GLOOPY && S.project && !liveCardEl()) {
+          const now = Date.now(), twice = S.escAt && now - S.escAt < 800;
+          S.escAt = twice ? 0 : now;
+          if (twice) {
+            e.preventDefault();
+            if (String(input.value || '').trim()) { boxEmpty(); return draw(); }
+            e.stopPropagation(); /* (Opened after this key is done, so the same Esc does not close it.) */ setTimeout(() => (S.project && S.project.where === 'local' ? localRewindPicker() : rewindPicker()), 0); return;
+          }
+        }
         // (Enter while Coder works queues the message; Ctrl+Enter, or ⌘+Enter, sends what is queued right away, as the reference app
         // Code's docs; with nothing running both send.)
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(input.value, e.ctrlKey || e.metaKey ? { now: true } : undefined); }

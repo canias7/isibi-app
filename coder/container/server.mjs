@@ -77,6 +77,7 @@ import { withRunSkills } from "./coder-run-skills.mjs";
 import { withWorkflowSkills } from "./coder-workflow-skills.mjs";
 import { pluginAgentsFrom, OUTPUT_DIR as AGENT_OUTPUT_DIR, earlierOf, earlierView, savedWorkflowNames, pluginWorkflowNames, saveWorkflowScript, personalWorkflowFrom, cleanWfRuns, RUNS_DIR as WF_RUNS_DIR, setAgentDirs } from "./coder-agents.mjs";
 import { applyPluginSwitches, repoEnabledPlugins, ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
+import { pluginPathOk } from "./coder-pluginpath.mjs";
 import { BUILTIN_RULES, parseRulesFile, checkEdit, editedText } from "./coder-security.mjs";
 export { globMatch, globAny, expandBraces };
 import { normNetwork, okPattern, netWalled, VAR_DROPPED_RE } from "./coder-secrets.mjs";
@@ -650,7 +651,7 @@ export const loopKeepaliveOn = (vars) => varOn(vars && vars.CODER_LOOP_KEEPALIVE
 export const workflowsOffFor = (vars, repoSet) => varOn(vars && vars.CODER_DISABLE_WORKFLOWS) || varOn(vars && vars.CLAUDE_CODE_DISABLE_WORKFLOWS) || !!(repoSet && repoSet.workflowsOff);
 /** The plugins on in this chat whose workflows/ folders can be run as <plugin>:<name>: [{ plugin, root }] from body.pluginFiles. */
 export function pluginWorkflowRoots(files) {
-  return (Array.isArray(files) ? files : []).filter((f) => f && f.enabled !== false && typeof f.id === "string" && typeof f.root === "string" && f.root.startsWith("/opt/coder-plugins/") && !f.root.includes("/../")).map((f) => ({ plugin: f.id.split("@")[0], root: f.root })).slice(0, 100);
+  return (Array.isArray(files) ? files : []).filter((f) => f && f.enabled !== false && typeof f.id === "string" && pluginPathOk(f.root)).map((f) => ({ plugin: f.id.split("@")[0], root: f.root })).slice(0, 100);
 }
 export function ownerCoderVars(raw) {
   const out = { ...(raw && typeof raw === "object" ? raw : {}) };
@@ -1214,7 +1215,7 @@ export function hooksForTurn(root, account, { github = false, several = false, t
     if (!p || typeof p.plugin !== "string" || !p.hooks || typeof p.hooks !== "object") continue;
     // (A marketplace plugin's hooks get its folder, its data folder and its options: CLAUDE_PLUGIN_ROOT, CLAUDE_PLUGIN_DATA and
     // CLAUDE_PLUGIN_OPTION_<KEY>, as Claude Code's plugins reference gives them. 2026-11-28.)
-    const where = typeof p.root === "string" && p.root.startsWith("/opt/coder-plugins/") && typeof p.data === "string" && p.data.startsWith("/opt/coder-plugins/") ? { pluginRoot: p.root, pluginData: p.data, ...(p.options && typeof p.options === "object" && !Array.isArray(p.options) ? { pluginOptions: p.options } : {}) } : {};
+    const where = pluginPathOk(p.root) && pluginPathOk(p.data) ? { pluginRoot: p.root, pluginData: p.data, ...(p.options && typeof p.options === "object" && !Array.isArray(p.options) ? { pluginOptions: p.options } : {}) } : {};
     for (const h of hooksFrom({ hooks: p.hooks }, "plugin").list) mine.list.push({ ...h, plugin: p.plugin.slice(0, 64), ...where });
   }
   const repo = { list: [], disabled: false, httpUrls: null, httpEnvVars: null };
@@ -5624,7 +5625,7 @@ export function wakeStarters(jobs, { cont = (pid) => { try { process.kill(pid, "
 /** Why the gate didn't start when the environment's CODER_TEST_NETWORK_GATE_FAIL switch is on (a test of its failing closed). */
 export const GATE_TEST_FAIL = "switched off for a test: the environment sets CODER_TEST_NETWORK_GATE_FAIL";
 
-export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", localEnv = null, localInfo = null } = {}) {
+export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", localCheckpoints = null, localEnv = null, localInfo = null, localMcp = null } = {}) {
   // LOCAL MODE (2026-11-30, docs/local-mode-plan.md, phase 2): the desktop app runner (coder-local.mjs) works in ONE folder
   // on the person own computer (its real path): every chat of the runner works there, never in root/<chat>; root is its parent.
   const LOCAL_DIR = typeof localDir === "string" && localDir && isAbsolute(localDir) ? localDir : "";
@@ -6637,13 +6638,21 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       PLUGIN_BINS.length = 0;
       for (const f of body.pluginFiles) if (f && f.enabled !== false && typeof f.root === "string" && f.root.startsWith("/opt/coder-plugins/") && !failed.some((x) => x.id === f.id) && existsSync(join(f.root, "bin"))) PLUGIN_BINS.push(join(f.root, "bin"));
     }
+    // (A LOCAL CHAT'S PLUGINS are already in the person's own plugin folders, local-plugins.mjs: their bin/ folders only. 2026-12-02.)
+    if (LOCAL && !gloopy && Array.isArray(body.pluginFiles)) {
+      PLUGIN_BINS.length = 0;
+      for (const f of body.pluginFiles) if (f && f.enabled !== false && pluginPathOk(f.root) && existsSync(join(f.root, "bin"))) PLUGIN_BINS.push(join(f.root, "bin"));
+    }
     // The real service's AI calls go through the Worker with this job's pass (no key on the machine).
     const via = modelVia && !send ? modelTarget(body.model) : null;
     // THE OWNER'S CONNECTORS (MCP, 2026-11-10): their tools' names and descriptions; each call goes to the Worker with this
     // job's pass (the sign-ins never come here).
-    const connectors = via ? connectorTools(body.connectors) : [];
+    // (A LOCAL CHAT'S, 2026-12-02: the person's own MCP servers, started on their computer, and the account's connectors,
+    // both from the runner, local-mcp.mjs; each call goes through it.)
+    const lm = LOCAL && !gloopy && localMcp && typeof localMcp.tools === "function" ? localMcp : null;
+    const connectors = lm ? connectorTools(lm.tools()) : via ? connectorTools(body.connectors) : [];
     // (With the chat's working folders, a server's roots: Claude Code's roots/list. Round 5. Gloopy's calls as before.)
-    const mcpCall = connectors.length ? connectorCaller(via, fetch, gloopy ? {} : { roots: workRoots }) : null;
+    const mcpCall = !connectors.length ? null : lm ? (name, args, o) => lm.call(name, args, o) : connectorCaller(via, fetch, gloopy ? {} : { roots: workRoots });
     t.timing.ready = Date.now();
     setPhase(t, "ready");
     if (t.cold) t.events.push(startupEvent(t.timing));
@@ -6656,12 +6665,17 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       t.hooksNext = turnHooks;
       const turnDeps = {
         send: timedSend(t.timing, via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars))),
+        // (A LOCAL CHAT'S CHECKPOINTS, 2026-12-02: a file's state before a file tool changes it, coder-local.mjs and
+        // local-checkpoints.mjs, for /rewind's Restore code. Not on a Coder machine, whose checkpoints are its commits.)
+        ...(LOCAL && !gloopy && typeof localCheckpoints === "function" ? { beforeEdit: (rel) => { const c = localCheckpoints(project); return c ? c.beforeEdit(rel) : false; } } : {}),
         // THE ANSWER'S WORDS SO FAR (2026-11-29, streamed), for the page only, as the running command's last lines: never saved.
         draft: (text) => { t.drafting = text ? { at: Date.now(), text: String(text).slice(-200_000) } : null; },
         // (The turn's running workflows, for the chat block's Skip and the background list's Stop: /wfctl. 2026-11-30.)
         wfLive: (t.wfLive = t.wfLive instanceof Map ? t.wfLive : new Map()),
         // (And the chat's mcp_tool hooks call its connectors' tools the same way: connectorHookCaller. Fix round 4, CL4.)
-        ...(mcpCall ? { mcp: mcpCall, mcpHook: connectorHookCaller(via) } : {}),
+        ...(mcpCall ? { mcp: mcpCall, ...(via ? { mcpHook: connectorHookCaller(via) } : {}) } : {}),
+        // (A local chat's mcp_tool hooks: its own servers first, then the account's connectors, local-mcp.mjs hook. 2026-12-03.)
+        ...(lm && typeof lm.hook === "function" ? { mcpHook: (x) => lm.hook(x) } : {}),
         // CLAUDE CODE'S ENVIRONMENT TOOLS (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one"):
         // get_environment and the cards' checks ask the Worker, with this job's pass (coder-envtools.mjs, src/coder-envapi.mjs).
         ...(via ? { envApi: envCaller(via) } : {}),
@@ -6773,6 +6787,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           const pre = commandBase(home, dir);
           const env = { ...pre, ...(net.limited ? proxyEnv : {}), ...(extra || {}), PATH: pre.PATH, HOME: pre.HOME, ...(t.box ? { CODER_SANDBOX: "1" } : {}) };
           const o = { cwd: t.box ? "/" : dir, env, detached: true, stdio: ["pipe", "pipe", "ignore"] };
+          // (A local chat's: as the person, on their computer, with no other user to run as. 2026-12-02.)
+          if (LOCAL) return spawn("bash", ["-c", "exec " + line], o);
           return t.box ? spawn(NSENTER, sandboxArgs(t.box.pid, dir, "exec " + line), o)
             : t.room ? spawn(NSENTER, roomArgs(RUN_UID, RUN_GID, "exec " + line), o)
             : spawn("bash", ["-c", "exec " + line], { ...o, uid: RUN_UID, gid: RUN_GID });

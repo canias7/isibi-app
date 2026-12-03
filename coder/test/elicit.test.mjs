@@ -794,7 +794,7 @@ test("EL17 roots, as Claude Code 2.1.325 declares and answers them: a server's r
   const res = await M.handleMcp(new Request("https://jessica.gofarther.dev/api/coder/mcp", { method: "POST", headers: hdr, body: JSON.stringify({ tool: "mcp__linear__make_issue", args: {}, roots: ["/work/shop", "relative", "/work/other"] }) }), { ...env, CODER_BUCKET: b }, { fetchFn: s3.fetchFn });
   assert.equal((await res.json()).text, JSON.stringify({ roots: [{ uri: "file:///work/shop" }, { uri: "file:///work/other" }] }));
   // Coder's machine gives its caller the chat's working folders; Gloopy's calls go as before.
-  assert.match(readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8"), /const mcpCall = connectors\.length \? connectorCaller\(via, fetch, gloopy \? \{\} : \{ roots: workRoots \}\) : null;/);
+  assert.match(readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8"), /connectorCaller\(via, fetch, gloopy \? \{\} : \{ roots: workRoots \}\)/);
 });
 
 test("EL18 a question's own words for its card (its server's _meta[\"anthropic/permissionDisplay\"], which Claude Code passes its cloud page as the elicitation's title, display_name and description): the Worker passes them on, the machine's card carries them, the page shows the title as the card's heading and the description under it; without them, the connector's line as before", async () => {

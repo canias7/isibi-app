@@ -247,7 +247,7 @@ test("F4H5 the machine's caller for mcp_tool hooks: it posts { hook } to the Wor
   const down = A.connectorHookCaller({ url: "https://coder.example/api/coder/model", headers: {} }, async () => { throw new TypeError("fetch failed"); });
   assert.deepEqual(await down({ server: "a", tool: "b", args: {}, timeoutMs: 1000 }), { ok: false, body: "", error: "Coder's server could not be reached" });
   const srv = read("container/server.mjs");
-  assert.match(srv, /\.\.\.\(mcpCall \? \{ mcp: mcpCall, mcpHook: connectorHookCaller\(via\) \} : \{\}\),/);
+  assert.match(srv, /\.\.\.\(mcpCall \? \{ mcp: mcpCall, \.\.\.\(via \? \{ mcpHook: connectorHookCaller\(via\) \} : \{\}\) \} : \{\}\),/);
   assert.match(srv, /hooksFor\(t\.hooksLast, "SessionEnd", reason\)\.filter\(\(h\) => h\.type === "command" \|\| h\.type === "http" \|\| h\.type === "mcp_tool"\)/);
   assert.match(srv, /runMcpToolHook\(\{ \.\.\.h, timeout: budget \}, input, \{ call: typeof t\.turnDeps\.mcpHook === "function" \? t\.turnDeps\.mcpHook : null \}\)/);
   assert.match(read("container/coder-agent.mjs"), /if \(h\.type === "mcp_tool"\) return runMcpToolHook\(h, input, \{ call: typeof deps\.mcpHook === "function" \? deps\.mcpHook : null \}\);/);

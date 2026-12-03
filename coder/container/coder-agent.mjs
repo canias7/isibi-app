@@ -1752,7 +1752,9 @@ export const PROMPT_TOOLS = Object.freeze(["ask_user", "enter_plan_mode", "exit_
  */
 export function connectorTools(list) {
   return (Array.isArray(list) ? list : []).filter((t) => t && typeof t.name === "string" && /^mcp__[a-z0-9_-]{1,59}$/.test(t.name))
-    .filter((t) => t.perm !== "block").map((t) => ({ name: t.name, label: String(t.label || t.name).slice(0, 120), readOnly: t.readOnly === true, always: t.always === true, alwaysLoad: t.alwaysLoad === true, perm: t.perm === "allow" || t.perm === "ask" ? t.perm : t.readOnly === true ? "allow" : "ask",
+    // (perm "mode": a local chat's own MCP server's tool, which asks as Coder's other tools do, by the chat's mode and its allow
+    // rules: local-mcp.mjs, 2026-12-02.)
+    .filter((t) => t.perm !== "block").map((t) => ({ name: t.name, label: String(t.label || t.name).slice(0, 120), readOnly: t.readOnly === true, always: t.always === true, alwaysLoad: t.alwaysLoad === true, perm: t.perm === "allow" || t.perm === "ask" || t.perm === "mode" ? t.perm : t.readOnly === true ? "allow" : "ask",
       maxChars: Number.isInteger(t.maxChars) && t.maxChars > 0 ? Math.min(t.maxChars, CONNECTOR_FILE_CEILING) : 0,
       // (Claude Code: descriptions up to 4,096 characters at the start, 16,384 when found by tool search, or the number its
       // CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH says: the job cuts them, asFn; kept here up to the Worker's own ceiling.)
@@ -8520,6 +8522,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (One call of the tools script, toolRun above: the chat's language servers' keeper started first when the call needs
         // one. One started at its group's start, coder-parallel.mjs: its result, for this same request.)
         ranAt.set(c.id, now());
+        // (A LOCAL CHAT'S CHECKPOINT, 2026-12-02: the file as it was before this tool changes it, kept on the person's computer
+        // for /rewind's "Restore code"; container/local-checkpoints.mjs. Checkpoints off: nothing is kept.)
+        if (editsFile && checkpoints && typeof deps.beforeEdit === "function" && typeof args.path === "string") { try { await deps.beforeEdit(toolProjectPath(deps, args.path)); } catch { /* the edit still runs */ } }
         try { r = (await early.take(c.id, JSON.stringify(req))) || await toolRun(c, req, args); }
         catch (e) { r = { code: -1, output: "the tool could not be run: " + String((e && e.message) || e).slice(0, 200) }; }
         // A PATH OUTSIDE THE WORKING FOLDERS (Claude Code asks before Read, Grep, Glob, Write or Edit work outside its working
@@ -9262,7 +9267,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const askWhy = askedByRule ? "" : hookDec === "ask" ? (c.hook.reason || hookAskWhy(c.name))
           : t.always ? askedWhy(c.name)
           : planNow && !t.readOnly ? planCallWhy(c.name)
-          : t.perm === "ask" ? askedWhy(c.name) : "";
+          : t.perm === "ask" ? askedWhy(c.name)
+          // (A LOCAL CHAT'S OWN MCP SERVER'S TOOL, 2026-12-02: asks as Claude Code's MCP tools do, unless an allow rule names it
+          // or its server (mcp__<server>__*), the Tools page allows it, or the chat is in Bypass permissions.)
+          : t.perm === "mode" && modeNow() !== "bypassPermissions" && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", c.name, mcpServerOf(c.name)) ? manualCallWhy(c.name) : "";
         // (Its display name, Claude Code's display_name for an MCP tool's permission request: round 6, toolDisplayName.)
         // (A tool its server marks requiresUserInteraction: no PermissionRequest hook's allow answers its card; one on Needs
         // approval: an allow with a changed input does not, hookYesIgnored.)

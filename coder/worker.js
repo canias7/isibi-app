@@ -11,7 +11,7 @@ import { handleEgress, EGRESS_PATH } from "./src/coder-egress.mjs";
 import { handleLive, LIVE_PATH, handleLivePic, LIVE_PIC_PATH } from "./src/coder-live.mjs";
 import { handleGit, GIT_PATH } from "./src/coder-git.mjs";
 import { handleModel, MODEL_PATH } from "./src/coder-model-gate.mjs";
-import { handleLocalModel, handleDesktopRegister, DESKTOP_PATH, DESKTOP_HEADER } from "./src/coder-local.mjs";
+import { handleLocalModel, handleLocalMcp, handleDesktopRegister, DESKTOP_PATH, DESKTOP_HEADER } from "./src/coder-local.mjs";
 import { coderAllowed, CLOUD_PAUSED } from "./src/coder-routes.mjs";
 import { handleMcp, MCP_PATH } from "./src/coder-mcp.mjs";
 import { handleEnvApi, ENV_PATH } from "./src/coder-envapi.mjs";
@@ -68,7 +68,8 @@ export default {
       res = await handleWake(request, env, { coder });
     } else if (url.pathname === MCP_PATH) {
       // YOUR CONNECTORS' SIGN-INS STAY HERE (2026-11-10): the machine's connector tool calls, with its job's pass.
-      res = await handleMcp(request, env);
+      // (A LOCAL CHAT'S, 2026-12-02: from the desktop app's runner, with the person's sign-in and the app's credential.)
+      res = request.headers.get(DESKTOP_HEADER) !== null ? await handleLocalMcp(request, env, { authUser: (r) => authUser(r, env), coderAllowed }) : await handleMcp(request, env);
     } else if (url.pathname === ENV_PATH) {
       // CLAUDE CODE'S ENVIRONMENT TOOLS (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one"): the
       // machine's get_environment and its cards' checks, with its job's pass; the environments' values stay here.

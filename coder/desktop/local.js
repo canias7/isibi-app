@@ -11,11 +11,13 @@ const { spawn: nodeSpawn, spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { parseVars } = require("./envs");
 
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
 const CALL_MS = 60_000;
 // (With the chat's background list, an output, Stop on one and a workflow's controls: coder-local.mjs LOCAL_PATHS, 2026-12-03.)
-const PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/git/changes", "/git/diff", "/git/pr", "/git/prstatus", "/git/merge"]);
+// (And /mcp, the chat's MCP servers: coder-local.mjs, 2026-12-02.)
+const PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/checkpoints", "/rewind", "/memory", "/mcp", "/git/changes", "/git/diff", "/git/pr", "/git/prstatus", "/git/merge"]);
 
 /** This install's id: random, kept in the app's data folder. Not a secret (the credential made from it is never kept). */
 function installId(file) {
@@ -37,7 +39,9 @@ function killTree(child, platform = process.platform, run = spawnSync) {
 
 // `onWake({ chat })`: a runner says an idle chat has news (a background command or helper ended), so the page starts the turn
 // that tells Coder, as Coder's Worker does for a cloud chat (coder-local.mjs localWakeFetch, 2026-12-03).
-function makeLocal({ server, script, execPath = process.execPath, folders, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null }) {
+// `envs` (envs.js, 2026-12-02): the saved local environments; a chat started from one works in its folders with its variables
+// and its Worktree default.
+function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null }) {
   const runners = new Map();
   // WHY A CHAT'S RUNNER IS GONE (live test 2026-12-03 e: a new chat's first message said only "not running", twice): its start
   // that failed, or its exit with the last thing it printed, so a later call says that instead.
@@ -56,10 +60,24 @@ function makeLocal({ server, script, execPath = process.execPath, folders, insta
     return { ok: !!credential, computerId: install };
   }
 
-  function start({ chat, folder, token, proof }) {
+  function start({ chat, folder, token, proof, env, worktree }) {
     chat = String(chat || ""); folder = String(folder || "");
     if (!CHAT_ID.test(chat)) throw new Error("bad chat");
+    // A SAVED ENVIRONMENT (2026-12-02): its first folder is the chat's folder, the others extra folders Coder may use; its
+    // variables go to the chat's commands; its Worktree default unless the new-chat row said otherwise. Remembered per chat,
+    // so the runner starts the same way after the app restarts.
+    const before = envs ? envs.chat(chat) : null;
+    const envId = String(env || (before && before.env) || "");
+    let extra = [], vars = {}, wt = typeof worktree === "boolean" ? worktree : before ? before.worktree : false;
+    if (envId && envs) {
+      const e = envs.raw(envId);
+      if (!e) throw new Error("That environment is gone. Start a new chat.");
+      folder = e.folders[0]; extra = e.folders.slice(1);
+      vars = parseVars(e.vars).vars;
+      if (typeof worktree !== "boolean" && !before) wt = e.worktree === true;
+    }
     if (!folders.isTrusted(folder)) throw new Error("Only a trusted folder can be used.");
+    for (const x of extra) if (!folders.isTrusted(x)) throw new Error("Only a trusted folder can be used.");
     if (!credential) throw new Error("Sign in to the desktop app first.");
     // (A runner already starting: this start waits for it too, so nothing is sent before it is up. 2026-12-03 e.)
     if (runners.has(chat)) return runners.get(chat).ready.then((m) => ({ ok: true, again: true, folder: m.folder, shell: m.shell }));
@@ -79,7 +97,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, insta
     child.stderr && child.stderr.on("data", (d) => { r.log = (r.log + d).slice(-4000); });
     child.on("message", (m) => {
       if (!m || typeof m !== "object") return;
-      if (m.type === "ready") r.ok(m);
+      if (m.type === "ready") { if (envs && m.worktree) envs.noteWorktree(chat, m.worktree); r.ok(m); }
       // (A start that failed ends its runner and is forgotten, so the next message starts a fresh one. 2026-12-03 e.)
       else if (m.type === "error") { gone.set(chat, String(m.error || "Coder could not start on this computer.")); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(m.error)); killTree(child, platform); }
       else if (m.type === "wake" && m.chat === chat && typeof onWake === "function") { try { onWake({ chat }); } catch { /* the page looks again itself */ } }
@@ -93,8 +111,12 @@ function makeLocal({ server, script, execPath = process.execPath, folders, insta
     // (It could not be started at all, e.g. the app's own program missing: said, not thrown in this process.)
     child.on("error", (e) => { const why = "Coder could not start on this computer: " + String((e && e.message) || e).slice(0, 300); gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); });
     runners.set(chat, r);
-    child.send({ type: "init", folder, model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } });
-    return r.ready.then((m) => ({ ok: true, folder: m.folder, shell: m.shell }));
+    if (envs && !before) { envs.remember(chat, { env: envId, worktree: wt }); envs.used(folder); }
+    if (envs) envs.opened(chat);
+    // (Settings > Worktree location and Branch prefix, for a new worktree.)
+    const wset = envs ? envs.settings() : { worktreeLocation: "", branchPrefix: "" };
+    child.send({ type: "init", folder, extra, vars, worktree: wt, worktreeLocation: wset.worktreeLocation, branchPrefix: wset.branchPrefix, model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } });
+    return r.ready.then((m) => ({ ok: true, folder: m.folder, shell: m.shell, worktree: m.worktree || null }));
   }
 
   async function call({ chat, method, path: p, body, token, proof }) {
