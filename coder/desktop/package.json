@@ -12,7 +12,8 @@
     "start": "electron .",
     "test": "node --test test/*.test.mjs",
     "dist:mac": "electron-builder --mac --publish never",
-    "dist:win": "electron-builder --win --publish never"
+    "dist:win": "electron-builder --win --publish never",
+    "rebuild:pty": "electron-builder install-app-deps"
   },
   "devDependencies": {
     "electron": "44.10.2",
@@ -103,6 +104,10 @@
         "repo": "isibi-app",
         "releaseType": "release"
       }
+    ],
+    "npmRebuild": true,
+    "asarUnpack": [
+      "node_modules/node-pty/**"
     ]
   },
   "dependencies": {

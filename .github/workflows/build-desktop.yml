@@ -75,6 +75,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Run the app's tests
         run: npm test
+      - name: Build the terminal's native part (node-pty) for Electron
+        run: npm run rebuild:pty
       - name: Number this build (the updater compares versions)
         run: npm version "0.1.${{ github.run_number }}" --no-git-tag-version --allow-same-version
       - name: Set up signing (skipped for each part whose secrets are missing)
