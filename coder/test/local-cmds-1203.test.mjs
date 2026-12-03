@@ -157,7 +157,7 @@ test("LD3 in the browser: /btw, /add-dir, /goal and /loop in a local chat", skip
 test("LD4 in the browser: /memory lists this computer's files and saves one; auto memory off goes with the turn", skip, async () => {
   const browser = await chromium.launch();
   try {
-    const { p, errors } = await site(browser); p.on("console", (m) => { if (m.text().includes("ESCDBG")) console.log(m.text()); });
+    const { p, errors } = await site(browser);
     await send(p, "/memory");
     await p.waitForSelector(".cd-pick-col button");
     const rows = await p.$$eval(".cd-pick-col button", (b) => b.map((x) => x.textContent));
@@ -185,7 +185,7 @@ test("LD4 in the browser: /memory lists this computer's files and saves one; aut
 test("LD5 in the browser: a message typed while Coder works is queued to the turn; Rewind marks it No code restore; Esc twice opens Rewind; /resume after /clear", skip, async () => {
   const browser = await chromium.launch();
   try {
-    const { p, errors } = await site(browser); p.on("console", (m) => { if (m.text().includes("ESCDBG")) console.log(m.text()); });
+    const { p, errors } = await site(browser);
     await p.evaluate(() => { window.__hold = true; window.__cps = [{ id: 1, text: "start the checkout", msg: 2, users: 1, changed: 1, code: true }]; });
     await send(p, "start the checkout");
     await p.waitForSelector(".cd-stop");
@@ -196,7 +196,7 @@ test("LD5 in the browser: a message typed while Coder works is queued to the tur
     await idle(p);
     assert.equal((await turns(p)).length, 1, "read by the turn: not sent again");
     await p.focus("#cdIn"); await p.keyboard.press("Escape"); await p.keyboard.press("Escape");
-    await new Promise((r) => setTimeout(r, 800)); console.log("DBG", (await p.textContent(".cd-thread")).slice(-200), await p.evaluate(() => document.querySelectorAll(".cd-sure").length));
+    
     await p.waitForSelector(".cd-pick-col button");
     const rows = await p.$$eval(".cd-pick-col button", (b) => b.map((x) => x.textContent));
     assert.deepEqual(rows, ["also add taxNo code restore", "start the checkout1 file changed", "Never mind"]);
