@@ -279,7 +279,7 @@
     // are a Coder machine's, which a local chat has not: they are not sent at all (each was answered 409 before).
     {
       const lp = /^\/projects\/([^/?]+)\/([^/?]+)/.exec(String(path || ''));
-      const lx = lp && !/^(local-save|local-setup|share|archive|title|rename)$/.test(lp[2]) ? decodeURIComponent(lp[1]) : '';
+      const lx = lp && !/^(local-save|local-setup|share|archive|title|rename|btw|goal)$/.test(lp[2]) ? decodeURIComponent(lp[1]) : '';
       const lq = lx ? (S.project && S.project.id === lx ? S.project : (S.projects || []).find((x) => x.id === lx)) : null;
       if (lq && lq.where === 'local') return { status: 409, data: { error: localHere(lq) ? 'Not available in a local chat yet.' : livesOnText(lq), local: true } };
     }
@@ -6194,6 +6194,8 @@
     const lines = ['Status', 'Model: ' + (m.name || 'Default') + (pick.effort ? ' · ' + pick.effort + ' effort' : '')];
     if (mail) lines.push('Account: ' + mail);
     if (p && p.repo) lines.push('Repository: ' + p.repo + (p.branch ? ' · branch ' + p.branch : ''));
+    // (A local chat: its folder on this computer. 2026-12-02.)
+    if (p && p.where === 'local' && p.folder) lines.push('Folder: ' + (p.computer ? p.computer + ': ' : '') + p.folder);
     lines.push('Session kind: interactive');
     lines.push('Connectivity: ' + (navigator.onLine === false ? 'offline' : 'online'));
     const mem = (p && p.context && Array.isArray(p.context.memory)) ? p.context.memory : [];
@@ -8219,10 +8221,35 @@
   // as typed (the runner reads the folder's skills); the ones only a Coder machine has say so; an unknown one says so.
   const LOCAL_PAGE_CMDS = /^\/(permissions|allowed-tools|rename|export|model|agents)(?:\s|$)|^\/effort(?!\s+ultracode)(?:\s|$)/i;
   const LOCAL_TURN_CMDS = /^\/(init|review|code-review|security-review|team-onboarding|doctor|checkup)(?:\s|$)/i;
-  const LOCAL_CLOUD_CMDS = /^\/(rewind|checkpoint|undo|add-dir|autofix-pr|btw|autocompact|context|memory|tasks|bashes|status|scheduled|goal|workflows|compact|clear|reset|new|loop|proactive|effort\s+ultracode)(?:\s|$)/i;
+  // (2026-12-02: /clear, /compact, /context, /rewind, /tasks, /workflows and /status now work in a local chat, below; these
+  // still need a Coder machine or Coder's server side: their reasons are in docs/owner-notes.md.)
+  // (2026-12-03: /btw, /memory, /goal, /add-dir and /loop now too.)
+  const LOCAL_CLOUD_CMDS = /^\/(autofix-pr|autocompact|scheduled|effort\s+ultracode)(?:\s|$)/i;
+  // LOCAL CHAT COMMANDS THAT RUN ON THIS COMPUTER (2026-12-02; the commands reference): /clear (/reset, /new) "Start a new
+  // conversation with empty context", /compact [instructions] "Free up context by summarizing the conversation so far",
+  // /context "Visualize current context usage", /rewind (/checkpoint, /undo) "Rewind the conversation and/or code to a previous
+  // point, or summarize from a selected message", /tasks (/bashes), /workflows and /status, as in a cloud chat.
+  const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|tasks|bashes|workflows|status|btw|memory|goal|add-dir|loop|proactive)(?:\s|$)/i;
   function localSlash(text) {
     const t = String(text || '').trim();
-    if (!/^\//.test(t)) return localSend(t);
+    if (!/^\//.test(t)) return S.running ? localQueue(t) : localSend(t);
+    if (LOCAL_HERE_CMDS.test(t)) {
+      // (2026-12-03: /btw is answered by Coder's server from the saved conversation, as a cloud chat's; /memory opens the
+      // memory files on this computer; /goal is kept on the chat and checked by each local turn; /add-dir adds a working
+      // folder for this chat; /loop repeats a prompt while the app is open.)
+      if (/^\/btw(?:\s|$)/i.test(t)) { boxEmpty(); btwAsk(t.replace(/^\/btw\s*/i, '')); return; }
+      if (/^\/memory$/i.test(t)) { boxEmpty(); localMemory(); return; }
+      if (/^\/goal(?:\s|$)/i.test(t)) { boxEmpty(); goalCmd(t.replace(/^\/goal\s*/i, '')); return; }
+      if (/^\/add-dir(?:\s|$)/i.test(t)) { boxEmpty(); localAddDir(t.replace(/^\/add-dir\s*/i, '')); return; }
+      if (/^\/(loop|proactive)(?:\s|$)/i.test(t)) { boxEmpty(); localLoop(t.replace(/^\/(loop|proactive)\s*/i, '')); return; }
+      if (/^\/(rewind|checkpoint|undo)$/i.test(t)) { boxEmpty(); draw(); localRewindPicker(); return; }
+      if (/^\/(clear|reset|new)(?:\s|$)/i.test(t)) { boxEmpty(); localClear(); return; }
+      if (/^\/compact(?:\s|$)/i.test(t)) return localSend(t, { compact: t.replace(/^\/compact\s*/i, '').trim() });
+      if (/^\/context(?:\s+all)?$/i.test(t)) { boxEmpty(); contextCmd(); return; }
+      if (/^\/(tasks|bashes)$/i.test(t)) { boxEmpty(); openBgPanel(); return; }
+      if (/^\/workflows$/i.test(t)) { boxEmpty(); const runs = [...wfLatest().view.keys()].filter(Boolean); if (!runs.length) note('No workflows in this chat yet.'); else openBgPanel(runs.length === 1 ? 'wv:' + runs[0] : undefined); return; }
+      if (/^\/status$/i.test(t)) { boxEmpty(); statusCmd(); return; }
+    }
     if (LOCAL_PAGE_CMDS.test(t)) {
       // (The cloud chat's own handling, with this chat's turn mode: the commands below never reach a Coder machine.)
       if (/^\/(permissions|allowed-tools)$/i.test(t)) { boxEmpty(); S.modeMenu = true; draw(); return; }
@@ -8236,6 +8263,208 @@
     { const u = unknownSlash(t); if (u) { boxEmpty(); note('Unknown command: /' + u.name + (u.near ? ' · Did you mean ' + u.near + '?' : '')); return; } }
     return localSend(t);
   }
+  // /clear IN A LOCAL CHAT (2026-12-02; the commands reference: "Start a new conversation with empty context"): what Coder reads
+  // empties, the chat's steps stay above a line, the Rewind list starts again, and the next turn runs the SessionEnd ("clear")
+  // and SessionStart ("clear") hooks, as a cloud chat's /clear does. Your files and the memory stay as they are. No AI call.
+  const LOCAL_CLEARED_NOTE = '/clear · Started a new conversation with empty context. Your files and the memory stay as they are.';
+  async function localClear() {
+    const p = S.project;
+    if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
+    if (S.running) return note('Coder is still working: /clear once it is done.');
+    const ev = { at: Date.now(), type: 'note', text: LOCAL_CLEARED_NOTE, cleared: true };
+    // (The conversation before it, for Rewind's "/resume (previous session)" entry while this page is open.)
+    if ((S.localMsgs || []).length) S.localPrev = { id: p.id, msgs: S.localMsgs };
+    S.localMsgs = []; S.localCleared = p.id; S.events = S.events.concat([ev]);
+    S.project = { ...S.project, context: null, goal: null };
+    draw(true);
+    const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: [ev], messages: [], context: null, cleared: true }) }).catch(() => null);
+    if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = r.data.project; syncEntry(); draw(); }
+    try { await localRunner(p); await localCall('POST', '/rewind', { clear: true }); } catch (er) { /* its checkpoints go with the next start */ }
+  }
+  // A MESSAGE TYPED WHILE CODER WORKS IN A LOCAL CHAT (2026-12-03; interactive mode: "… queues the message instead of
+  // interrupting the turn"): handed to the running turn, which reads it once its running steps finish; one it never read goes
+  // out as the next message when the turn ends. It has no checkpoint of its own (Rewind marks it "No code restore").
+  async function localQueue(text) {
+    const p = S.project;
+    if (!text || !localHere(p)) return;
+    const qid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    boxEmpty(); draw();
+    const r = await localCall('POST', '/queue', { qid, text }).catch(() => null);
+    if (r && r.body && r.body.ok) { S.localQ = [...(S.localQ || []), { id: p.id, qid, text }]; return; }
+    S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text }];
+  }
+  function localQueueLeft(id) {
+    const read = new Set(S.events.filter((e) => e && e.type === 'user' && e.qid).map((e) => e.qid));
+    const left = (S.localQ || []).filter((q) => q.id === id && !(q.qid && read.has(q.qid)));
+    S.localQ = (S.localQ || []).filter((q) => q.id !== id);
+    return left.map((q) => q.text).join('\n\n');
+  }
+  // /memory IN A LOCAL CHAT (2026-12-03; the memory docs: "lists your CLAUDE.md, CLAUDE.local.md, and other memory file
+  // locations across user and project scopes … also lets you toggle auto memory on or off … selecting one that doesn't exist
+  // yet creates it first"): the files on this computer, read and written by the chat's runner. Auto memory on or off is kept
+  // for the folder on this computer and goes with each turn.
+  const autoMemKey = () => 'gf_localautomem:' + ((S.project && S.project.folder) || '');
+  const localAutoMemOff = () => devGet(autoMemKey()) === 'off';
+  async function localMemory() {
+    const p = S.project;
+    if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
+    let r = null;
+    try { await localRunner(p); r = await localCall('GET', '/memory'); } catch (er) { r = null; }
+    const files = r && r.body && r.body.ok && Array.isArray(r.body.files) ? r.body.files : null;
+    if (!files) return note('The memory files could not be read on this computer.');
+    const off = localAutoMemOff();
+    const pick = await askPick('Memory', 'Your instruction and memory files on this computer.', [['auto', 'Auto memory: ' + (off ? 'off' : 'on'), off ? 'Turn it on' : 'Turn it off'], ...files.map((f) => ['f:' + f.key, f.label, f.scope + (f.exists ? '' : ' · new: made when you save')])]);
+    if (!pick || !S.project || S.project.id !== p.id) return;
+    if (pick === 'auto') { devSet(autoMemKey(), off ? '' : 'off'); return note('Auto memory is now ' + (off ? 'on' : 'off') + ' for this folder on this computer.'); }
+    const f = files.find((x) => 'f:' + x.key === pick);
+    const text = await askArea(f.label, f.scope + ' · ' + f.path, f.text || '');
+    if (text === null) return;
+    const w = await localCall('POST', '/memory', { key: f.key, text }).catch(() => null);
+    note(w && w.body && w.body.ok ? 'Saved ' + f.label + '.' : 'Not saved: ' + ((w && w.body && w.body.why) || 'the desktop app did not answer.'));
+  }
+  // A BOX WITH A BIG TEXT FIELD (a memory file's text): Save or Cancel; null on Cancel.
+  function askArea(title, text, value) {
+    return new Promise((done) => {
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
+      const box = document.createElement('div'); box.className = 'cd-sure-box is-text cd-memedit'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+      const h = document.createElement('div'); h.className = 'cd-sure-title'; h.textContent = title;
+      const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
+      const ta = document.createElement('textarea'); ta.className = 'cd-sure-in cd-memedit-in'; ta.value = value || ''; ta.rows = 14; ta.setAttribute('aria-label', title);
+      const row = document.createElement('div'); row.className = 'cd-sure-row';
+      const no = document.createElement('button'); no.type = 'button'; no.className = 'cd-sure-no'; no.textContent = 'Cancel';
+      const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'cd-sure-yes'; ok.textContent = 'Save';
+      row.append(no, ok); box.append(h, p, ta, row); wrap.append(box); document.body.append(wrap);
+      const end = (v) => { wrap.remove(); done(v); };
+      no.onclick = () => end(null); ok.onclick = () => end(ta.value);
+      ta.onkeydown = (e) => { if (e.key === 'Escape') end(null); };
+      ta.focus();
+    });
+  }
+  // /add-dir <path> IN A LOCAL CHAT (2026-12-03; the commands reference: "Add a working directory for file access"): kept for
+  // this chat on this computer and sent with each turn as a working folder (the permission rules' additionalDirectories).
+  const localDirsKey = (id) => 'gf_localdirs:' + id;
+  const localDirs = (id) => { try { const v = JSON.parse(devGet(localDirsKey(id)) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 50) : []; } catch (er) { return []; } };
+  function localAddDir(arg) {
+    const p = S.project;
+    const dir = String(arg || '').trim().replace(/^(["'])(.*)\1$/, '$2');
+    if (!dir) return note('Usage: /add-dir <path> (a full path, or ~/ for your home folder)');
+    if (!/^(\/|~\/|[A-Za-z]:[\\/])/.test(dir)) return note('Give the folder\'s full path, like /Users/you/shared or ~/shared.');
+    const now = localDirs(p.id);
+    if (!now.includes(dir)) devSet(localDirsKey(p.id), JSON.stringify([...now, dir]));
+    note('Added ' + dir + ' as a working directory. Coder can work there from your next message.');
+  }
+  // /loop [interval] [prompt] IN A LOCAL CHAT (2026-12-03; the commands reference: "Run a prompt repeatedly while the session
+  // stays open"): the prompt runs now, then again each interval (s, m, h or d; at least a minute) while this chat is open in
+  // the app and Coder is not working. With no interval it runs every 10 minutes. /loop off stops it. Alias: /proactive.
+  const LOOP_DEFAULT_MS = 10 * 60000;
+  function localLoop(arg) {
+    const p = S.project, a = String(arg || '').trim();
+    if (/^(off|stop|cancel)$/i.test(a)) { const had = S.localLoop && S.localLoop.id === p.id; S.localLoop = null; clearInterval(S.localLoopT); S.localLoopT = 0; return note(had ? 'Loop stopped.' : 'No loop is running in this chat.'); }
+    const m = /^(\d+)\s*(s|m|h|d)\b\s*/i.exec(a);
+    const prompt = m ? a.slice(m[0].length).trim() : a;
+    if (!prompt) return note('Usage: /loop [interval] <prompt>, like /loop 5m check if the deploy finished. /loop off stops it.');
+    const unit = { s: 1000, m: 60000, h: 3600000, d: 86400000 }[m ? m[2].toLowerCase() : 'm'];
+    const ms = m ? Math.max(60000, Number(m[1]) * unit) : LOOP_DEFAULT_MS;
+    S.localLoop = { id: p.id, prompt, ms, next: Date.now() };
+    note('Looping every ' + (ms % 3600000 === 0 ? ms / 3600000 + 'h' : Math.round(ms / 60000) + 'm') + ' while this chat is open: ' + prompt + ' · /loop off stops it.');
+    clearInterval(S.localLoopT);
+    S.localLoopT = setInterval(localLoopTick, 5000);
+    localLoopTick();
+  }
+  function localLoopTick() {
+    const L = S.localLoop;
+    if (!L) { clearInterval(S.localLoopT); S.localLoopT = 0; return; }
+    if (!S.project || S.project.id !== L.id || S.running || S.rewinding || Date.now() < L.next) return;
+    L.next = Date.now() + L.ms;
+    localSend(L.prompt);
+  }
+  // /resume (previous session) AFTER /clear (2026-12-03; the checkpointing docs: "If you ran /clear earlier … the rewind menu
+  // shows an additional entry at the top of the list … Select it to resume the conversation that was active before /clear
+  // ran. The entry is available until you exit"): kept on this page until it closes.
+  async function localResumePrev() {
+    const p = S.project, prev = S.localPrev;
+    if (!prev || prev.id !== p.id) return;
+    S.localMsgs = prev.msgs; S.localPrev = null;
+    if (S.localCleared === p.id) S.localCleared = '';
+    const ev = { at: Date.now(), type: 'note', text: '/resume · Back to the conversation from before /clear.' };
+    S.events = S.events.concat([ev]); draw(true);
+    await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: [ev], messages: S.localMsgs }) }).catch(() => null);
+  }
+  // /rewind IN A LOCAL CHAT (2026-12-02; the checkpointing docs): the prompts you sent, newest first, each with how many files
+  // changed in its turn; then Restore code and conversation, Restore conversation, Restore code, Summarize from here, Summarize
+  // up to here, or Never mind. The code choices only when the checkpoint has tracked changes to revert. Code comes back from
+  // the checkpoints the runner keeps on this computer (container/local-checkpoints.mjs); nothing is committed.
+  async function localRewindPicker() {
+    const p = S.project;
+    if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
+    if (S.running) return note('Coder is still working: /rewind once it is done.');
+    let r = null;
+    try { await localRunner(p); r = await localCall('GET', '/checkpoints?project=' + encodeURIComponent(p.id)); } catch (er) { r = null; }
+    const cps = r && r.body && r.body.ok && Array.isArray(r.body.checkpoints) ? r.body.checkpoints : null;
+    if (!cps) return note('The checkpoints could not be read on this computer.');
+    // (MESSAGES SENT WHILE CODER WORKED, the docs' "can be marked No code restore. The marked message has no checkpoint of its
+    // own": listed by their place in the chat; the conversation can go back to them, the code only from the turn's own message.)
+    const rows = cps.map((c) => ({ ...c, key: String(c.id) }));
+    const msgs = S.localMsgs || [];
+    let u = 0;
+    for (const e of S.events) {
+      if (!e || e.type !== 'user') continue;
+      if (e.queued) {
+        const said = String(e.text || '');
+        let at = -1;
+        for (let i = msgs.length - 1; i >= 0; i--) { const m = msgs[i]; const c = m && m.role === 'user' ? (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((x) => (x && x.text) || '').join('') : '') : ''; if (c && c.includes(said)) { at = i; break; } }
+        rows.push({ key: 'q' + u, text: said, users: u, msg: at >= 0 ? at : null, noCode: true, code: false, changed: 0, dropId: (cps.find((x) => Number(x.users) > u) || {}).id });
+      }
+      u++;
+    }
+    rows.sort((a, b) => (Number(a.users) || 0) - (Number(b.users) || 0));
+    const prev = S.localPrev && S.localPrev.id === p.id ? S.localPrev : null;
+    if (!rows.length && !prev) return note('Nothing to rewind to yet.');
+    const list = [...(prev ? [['resume', '/resume (previous session)', 'The conversation from before /clear']] : []), ...rows.slice().reverse().map((c) => [c.key, String(c.text || '').replace(/\s+/g, ' ').slice(0, 90) || '(a message)', c.noCode ? 'No code restore' : c.changed ? c.changed + (c.changed === 1 ? ' file changed' : ' files changed') : 'No code changes'])];
+    const pick = await askPick('Rewind', 'Restore the session to an earlier message.', list);
+    if (!pick) return;
+    if (pick === 'resume') return localResumePrev();
+    const c = rows.find((x) => x.key === pick);
+    if (c) return localRewind(c, rows[0] && rows[0].key === c.key);
+  }
+  async function localRewind(c, first) {
+    const p = S.project;
+    const chatOk = Number.isInteger(c.msg);
+    const choices = [...(c.code && chatOk ? [['both', 'Restore code and conversation']] : []), ...(chatOk ? [['chat', 'Restore conversation']] : []), ...(c.code ? [['code', 'Restore code']] : []),
+      ...(chatOk ? [['sumfrom', 'Summarize from here'], ...(first ? [] : [['sumupto', 'Summarize up to here']])] : [])];
+    if (!choices.length) return note('Nothing to restore for this message: its files are as they were, and the conversation was summarized after it.');
+    const pick = await askPick('Rewind to this message?', (c.code ? 'Restoring the code puts back the files Coder\'s file tools changed, as they were before you sent it; files only commands changed stay as they are. Nothing is committed. ' : '') + (c.noCode ? 'You sent this message while Coder was working, so it has no code checkpoint of its own (No code restore): only the conversation can go back. To restore the code from that turn, rewind to the message that started it. ' : '') + (chatOk ? '' : 'The conversation was summarized after this message, so only the code can go back.'), choices);
+    if (!pick || !S.project || S.project.id !== p.id) return;
+    const msgs = S.localMsgs || [];
+    if (pick === 'sumfrom' || pick === 'sumupto') {
+      const focus = await askText('Summarize ' + (pick === 'sumfrom' ? 'from here' : 'up to here'), 'Anything the summary should keep? (Optional: leave it empty for a general summary.)', 'Summarize', '', { optional: true, max: 20000 });
+      if (focus === null || !S.project || S.project.id !== p.id) return;
+      if (pick === 'sumfrom' && c.text && !S.draft) S.draft = c.text;
+      const label = '/compact' + (focus ? ' ' + focus : '');
+      return pick === 'sumfrom'
+        ? localSend(label, { compact: focus, part: msgs.slice(c.msg), before: msgs.slice(0, c.msg), after: [] })
+        : localSend(label, { compact: focus, part: msgs.slice(0, c.msg), before: [], after: msgs.slice(c.msg) });
+    }
+    S.rewinding = 'rewind'; S.error = ''; draw();
+    const code = pick === 'both' || pick === 'code', chat = pick === 'both' || pick === 'chat';
+    const r = c.noCode ? (chat && c.dropId ? await localCall('POST', '/rewind', { id: c.dropId, chat: true }).catch(() => null) : { status: 200, body: { ok: true, restored: [], skipped: [] } }) : await localCall('POST', '/rewind', { id: c.id, code, chat }).catch(() => null);
+    S.rewinding = false;
+    if (!r || r.status !== 200 || !r.body || !r.body.ok) { S.error = (r && r.body && r.body.why) || 'Could not rewind.'; return draw(); }
+    if (chat) {
+      // (Back to before that message: what Coder reads, and the chat's steps from that message on. The message comes back to the box.)
+      S.localMsgs = msgs.slice(0, c.msg);
+      let n = -1, at = S.events.length;
+      for (let i = 0; i < S.events.length; i++) if (S.events[i] && S.events[i].type === 'user' && ++n === c.users) { at = i; break; }
+      S.events = S.events.slice(0, at);
+      if (c.text && !S.draft) S.draft = c.text;
+      const s = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ replace: true, events: S.events.filter((e) => e && !e.local), messages: S.localMsgs, context: null }) }).catch(() => null);
+      if (s && s.status === 200 && s.data && s.data.project && S.project && S.project.id === p.id) { S.project = s.data.project; syncEntry(); }
+    }
+    const sk = Array.isArray(r.body.skipped) ? r.body.skipped : [];
+    if (code && sk.length) note('Restored the code, but skipped ' + sk.length + (sk.length === 1 ? ' file' : ' files') + ' (a link, a hard-linked file, or one too big to keep): ' + sk.slice(0, 10).join(', '));
+    else if (code) note('Restored the code: ' + (r.body.restored || []).length + ' ' + ((r.body.restored || []).length === 1 ? 'file' : 'files') + ' put back as they were.');
+    draw(true);
+  }
   async function localSend(text, opts) {
     const p = S.project;
     if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
@@ -8243,6 +8472,13 @@
     boxEmpty();
     S.running = true; S.error = ''; S.localTurnFrom = S.events.length;
     const settled = settleLateCards(); S.events = S.events.concat(settled);
+    // (Where this message is in the chat, for its checkpoint: how many messages of yours come before it. 2026-12-02.)
+    const cpUsers = S.events.filter((e) => e && e.type === 'user').length;
+    // (/compact, or Rewind's Summarize from here / up to here: a turn that only makes the summary, of `part` of the
+    // conversation; `before` and `after` stay as they are around it. 2026-12-02.)
+    const cmp = opts && typeof opts.compact === 'string' ? opts.compact : null;
+    const part = opts && Array.isArray(opts.part) ? opts.part : null;
+    S.localSum = cmp !== null ? { before: (opts && opts.before) || [], after: (opts && opts.after) || [] } : null;
     // (Sent: the chat joins Recents now, as a cloud chat does. 2026-12-03: a new local chat showed only after a reload.)
     S.projects = (S.projects || []).map((x) => (x.id === p.id ? { ...x, empty: false, title: x.title || text.slice(0, 80) } : x));
     draw(true);
@@ -8253,13 +8489,14 @@
       const turn = opts && opts.slash && st.turn && typeof st.turn.text === 'string' ? st.turn : null;
       if (opts && opts.slash && !turn) throw new Error(text.split(/\s/)[0] + ' could not be started.');
       // (THE MODE THE PILL SHOWS, 2026-12-03: the chat's own, Manual until Plan is switched on.)
-      const body = { text: turn ? turn.text : text, ...(turn ? { shown: turn.label } : {}), messages: S.localMsgs || [], mode: chatMode(), allowBypass: localBypassOn(), rules: st.rules || { allow: [] }, toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort };
+      const body = { text: turn ? turn.text : text, ...(turn ? { shown: turn.label } : {}), messages: part || S.localMsgs || [], mode: chatMode(), allowBypass: localBypassOn(), rules: { ...(st.rules || { allow: [] }), ...(localDirs(p.id).length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...localDirs(p.id)] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff() ? { prefs: { autoMemoryOff: true } } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(S.localCleared === p.id ? { cleared: true } : {}) };
       let r = await localCall('POST', '/turn', body);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
       // between its start and the turn. A runner found gone is started again once and the turn sent again; if it is still
       // gone, the desktop app's reason shows: its start's error, or what it printed as it stopped.)
       if (r && r.body && r.body.notRunning) { await localRunner(p); r = await localCall('POST', '/turn', body); }
       if (!r || r.status !== 200) throw new Error((r && r.body && r.body.error) || 'Coder could not start on this computer.');
+      if (S.localCleared === p.id) S.localCleared = '';
       S.localNext = 0; localPoll(text);
     } catch (er) {
       // A START THAT FAILED (2026-12-03: the first message vanished and left an empty chat that was never listed): the message
@@ -8295,18 +8532,25 @@
   async function localEnd(result, text) {
     const p = S.project;
     S.running = false; draw(true);
-    if (result && Array.isArray(result.messages)) S.localMsgs = result.messages;
+    // (A /compact or a Rewind summary: the summary in place of the part it summarized; the checkpoints' places in the
+    // conversation no longer hold, so their Restore chat goes, Restore code stays. 2026-12-02.)
+    const sum = S.localSum; S.localSum = null;
+    const compacted = !!(result && result.compact && result.compact.done === true);
+    if (result && Array.isArray(result.messages)) S.localMsgs = sum && compacted ? [...sum.before, ...result.messages, ...sum.after] : sum && !compacted ? S.localMsgs : result.messages;
+    if (compacted) localCall('POST', '/rewind', { compacted: true }).catch(() => null);
     // (What it left running, and what ended that Coder was not told of: the page looks at the list until then. 2026-12-03.)
     if (result && Array.isArray(result.background)) S.background = result.background;
     if (result) S.bgUntold = Number(result.untold) || 0;
     const evs = S.events.slice(S.localTurnFrom || 0);
     // (The name the turn gave the chat goes with its steps, as Coder's server takes a cloud turn's sessionTitle and planTitle.)
     const rn = S.localRenamed && S.localRenamed.id === p.id ? S.localRenamed : null; S.localRenamed = null;
-    const names = { ...(result && typeof result.sessionTitle === 'string' && result.sessionTitle.trim() ? { sessionTitle: result.sessionTitle } : rn && rn.by === 'name' ? { sessionTitle: rn.title } : {}), ...(result && typeof result.planTitle === 'string' && result.planTitle.trim() ? { planTitle: result.planTitle } : rn && rn.by === 'plan' ? { planTitle: rn.title } : {}) };
+    const names = { ...(result && typeof result.sessionTitle === 'string' && result.sessionTitle.trim() ? { sessionTitle: result.sessionTitle } : rn && rn.by === 'name' ? { sessionTitle: rn.title } : {}), ...(result && typeof result.planTitle === 'string' && result.planTitle.trim() ? { planTitle: result.planTitle } : rn && rn.by === 'plan' ? { planTitle: rn.title } : {}), ...(result && result.context && typeof result.context === 'object' ? { context: result.context } : {}), ...(result && result.goal && typeof result.goal === 'object' ? { goal: result.goal } : {}) };
     const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: S.localMsgs || [], title: text, ...names }) }).catch(() => null);
     if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = { ...r.data.project, ...(Array.isArray(S.project.lateCards) ? { lateCards: S.project.lateCards } : {}) }; syncEntry(); draw(); }
     startBgWatch();
     lprRefresh();
+    // (A message typed while it worked that it never read: the next message now. 2026-12-03.)
+    { const left = localQueueLeft(p.id); if (left && S.project && S.project.id === p.id) setTimeout(() => localSend(left), 0); }
   }
   // THE BACKGROUND LIST OF A LOCAL CHAT, from its runner, in the shape Coder's server gives a cloud chat's (src/coder-routes.mjs
   // "background"): its rows, finished ones, how many ended that Coder was not told of, and its helpers' cards shown after the
@@ -9644,6 +9888,17 @@
         if (list.length && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) { e.preventDefault(); const pick = list[Math.min(S.mentionSel || 0, list.length - 1)]; return S.mention && S.mention.shell ? pickShellPath(pick) : pickMention(pick); }
         if (!list.length && e.key === 'Tab' && !e.shiftKey && /^!/.test(input.value) && input.selectionStart === input.value.length && shellTab(input)) { e.preventDefault(); if (form) form.classList.add('is-shell'); return; }
         if (list.length && e.key === 'Escape') { S.mention = null; return draw(); }
+        // ESC TWICE (2026-12-03; the checkpointing docs: "press Esc twice when the prompt input is empty, to open the rewind
+        // menu … if the prompt input contains text, double Esc clears it instead"). Not over a waiting card (its own Esc).
+        if (e.key === 'Escape' && !e.isComposing && !GLOOPY && S.project && !liveCardEl()) {
+          const now = Date.now(), twice = S.escAt && now - S.escAt < 800;
+          S.escAt = twice ? 0 : now;
+          if (twice) {
+            e.preventDefault();
+            if (String(input.value || '').trim()) { boxEmpty(); return draw(); }
+            e.stopPropagation(); /* (Opened after this key is done, so the same Esc does not close it.) */ setTimeout(() => (S.project && S.project.where === 'local' ? localRewindPicker() : rewindPicker()), 0); return;
+          }
+        }
         // (Enter while Coder works queues the message; Ctrl+Enter, or ⌘+Enter, sends what is queued right away, as the reference app
         // Code's docs; with nothing running both send.)
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(input.value, e.ctrlKey || e.metaKey ? { now: true } : undefined); }

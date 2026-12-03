@@ -21,6 +21,27 @@ log (81,000 lines) is in git history.
 - **Made for you:** the first time, the app makes up to eight environments from the folders you used most in the last month. You can edit or delete them.
 - **Shortcuts:** Cmd+Option+1–9 picks an environment (1 = This computer), Cmd+Option+0 opens New environment (Alt on Windows).
 - All of this is kept by the desktop app on your computer, not on our server. No SSH, WSL or Cloud tabs: cloud is paused.
+## 2026-12-03: Local chats get /btw, /memory, /goal, /add-dir, /loop, Esc twice and more Rewind
+
+- **/btw** in a local chat asks a quick side question about the saved conversation, as in a cloud chat.
+- **/memory** lists your instruction and memory files on this computer (your user file, the project's, the local one and auto memory) and opens one to edit; a file that doesn't exist yet is made when you save it. Links are left alone. It also turns auto memory on or off for that folder on this computer.
+- **/goal** is kept on the chat; each local turn checks it, as a cloud chat does. /clear clears it.
+- **/add-dir <path>** adds a working folder for this chat on this computer, sent with each message.
+- **/loop [interval] <prompt>** (also /proactive) runs the prompt now and again each interval (at least a minute, 10 minutes if none) while the chat is open in the app and Coder isn't working. /loop off stops it.
+- **Esc twice** with the box empty opens Rewind; with text in the box it clears it.
+- **After /clear, Rewind shows "/resume (previous session)"** at the top, to go back to the conversation from before /clear, until the page closes.
+- **A message you type while Coder works** goes to the running turn (it reads it when its running steps finish); one it never read goes out as the next message. In Rewind it's marked "No code restore": the conversation can go back to it, not the code.
+- Still not in local chats: /scheduled, /autofix-pr, /autocompact and /effort ultracode.
+- Tests: `coder/test/local-cmds-1203.test.mjs` (and LF9 in `local-fixes-1203` now checks /scheduled). Tried in a browser with the desktop bridge stubbed; still needs a try in the real desktop app.
+
+## 2026-12-02: Local chats get /clear, /compact, /context, /rewind and more
+
+- **Now working in a local chat** (they said "isn't available in a local chat yet"): /clear (and /reset, /new), /compact with or without what to keep, /context, /rewind (and /checkpoint, /undo), /tasks (/bashes), /workflows and /status (it now shows the chat's folder).
+- **/clear** empties what Coder reads; the chat stays on screen above a line, your files and memory stay, and the next message runs the "clear" hooks.
+- **/compact** runs on your computer as its own turn that only makes the summary. /context shows the grid after Coder's next answer.
+- **Rewind, like the reference app's checkpoints.** Every message you send makes a checkpoint, kept on your computer in `~/.coder/projects/<folder>/checkpoints/`. Only files Coder's write and edit tools changed are kept (a later command's change to such a file is undone too; files only commands touched stay as they are). Links and hard-linked files are skipped and said. Nothing is committed in your git. The menu: Restore code and conversation, Restore conversation, Restore code (only when there is code to put back), Summarize from here, Summarize up to here, Never mind. Restoring the conversation puts your message back in the box.
+- **Still not in local chats**, and why: /btw, /memory, /goal, /add-dir and /autocompact use Coder's server side that a local chat doesn't have yet; /autofix-pr, /loop, /scheduled and /effort ultracode need a Coder cloud machine (the reference app's /autofix-pr is a cloud session too). The rest of the reference app's list (login, theme, terminal setup, IDE, plugins and so on) is for its terminal program and has no place in the desktop app.
+- Tests: `coder/test/local-cmds-1202.test.mjs`. Tried in a browser with the desktop bridge stubbed; still needs a try in the real desktop app (needs a new desktop build).
 
 ## 2026-12-02: Local chats get the Changes card, line comments and Create PR (your mockups)
 
