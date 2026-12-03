@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-02: Local chats use your own MCP servers, plugins and connectors
+
+- **Your MCP servers on your computer.** A local chat reads your MCP settings (user and project-private servers in `~/.claude.json`, and the folder's `.mcp.json`), starts them on your computer (command servers from the folder, web servers too) and offers their tools to Coder. Same rules as the reference app: local beats project beats user, `${VAR}` values are filled in, and a server in `.mcp.json` waits for your approval.
+- **Each tool asks first**, like Coder's other tools, unless you allow it (for example the rule `mcp__myserver__*`) or the chat is in Bypass permissions.
+- **/mcp** opens a list of the chat's servers with their status (Connected, Failed, Pending approval, Disabled…), and buttons to Approve, Reject, Enable, Disable and Reconnect. `/mcp reconnect all` (or enable / disable a name) works too. Your choices are kept in Coder's own folder, not in your settings files.
+- **Your installed plugins load too**: their skills and commands (as `plugin:name`), helpers, hooks, MCP servers and `bin/` tools, for the plugins switched on in your settings.
+- **Your connectors from Coder's Settings work in local chats** (Linear, Notion…): the calls go through Coder's server with the desktop app's sign-in, so your connector logins stay there. This needs a deploy of the Worker to work live.
+- Not done yet: WebSocket servers, signing in to a server from /mcp, and plugins installed through Coder's Settings (only the ones on your computer load). Screenshots of /mcp were sent in the chat.
+
 ## 2026-12-02: Local chats get the Changes card, line comments and Create PR (your mockups)
 
 - **Changes card under the answer.** When a local chat's folder is a git repository with changes, a card shows "+N −M" and each changed file, new (untracked) files too. It comes from your own git on your computer.
