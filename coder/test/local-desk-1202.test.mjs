@@ -137,15 +137,18 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     await shot(p, "2-terminal-pane.png");
     await p.keyboard.press("Control+Backquote");
     assert.equal(await p.$eval("#cdTerm", (e) => e.hidden), true);
-    // The Browser pane: its Dev servers menu (launch.json), Start, the server's card in the chat, then Stop.
-    await p.click("#cdBrowserBtn");
-    await p.waitForSelector("#cdBrowser:not([hidden])");
-    await p.click("#cdBrwServers");
+    // The Browser (2026-12-03, owner: the cloud browser's window): opened from the 🌐 bubble, its title bar as the cloud
+    // window's; Dev servers in its ⋮ menu (launch.json), Start, the server's card in the chat, then Stop.
+    await p.click(".cd-bb");
+    await p.waitForSelector("#cdBrowser.cd-bw:not([hidden])");
+    assert.match(await p.textContent("#cdBrowser .cd-bw-title"), /Browser/);
+    await shot(p, "2b-browser-window.png");
+    await p.click("#cdBrwMore");
     await p.waitForSelector("[data-desk=pv-start][data-desk-name=web]");
     await shot(p, "3-browser-servers.png");
     await p.click("[data-desk=pv-start][data-desk-name=web]");
     await p.waitForFunction(() => window.__calls.some((c) => c[0] === "previewStart"));
-    await p.click("#cdBrwServers");
+    await p.click("#cdBrwMore");
     await p.waitForSelector("[data-desk=pv-stop][data-desk-name=web]");
     assert.match(await p.textContent("#cdBrwMenu"), /web · localhost:3001/);
     await p.waitForSelector(".cd-desk-card");

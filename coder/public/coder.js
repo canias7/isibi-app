@@ -1127,7 +1127,10 @@
   function drawBubble(root) {
     const want = !GLOOPY && S.phase === 'chat' && S.project;
     // (Not on a local chat: Coder's browser is a cloud machine's. 2026-12-03.)
-    if (!want || S.project.where === 'local') { if (BB && BB.isConnected) BB.remove(); return; }
+    // (A local chat in the desktop app has the same bubble and window, the app's web view inside it. Owner, 2026-12-03:
+    // "didnt we use the same one that we had on the cloud ?". In a plain browser a local chat has no browser.)
+    const localBr = want && S.project.where === 'local' && DESKTOP_DESK && deskOk(S.project);
+    if (!want || (S.project.where === 'local' && !localBr)) { if (BB && BB.isConnected) BB.remove(); return; }
     if (!BB) {
       BB = document.createElement('button');
       BB.type = 'button'; BB.className = 'cd-bb'; BB.setAttribute('aria-label', 'Coder’s browser');
@@ -1150,13 +1153,15 @@
       });
       BB.addEventListener('click', () => {
         if (moved) { moved = false; return; }
+        if (S.project && S.project.where === 'local') { deskBrowser(); return drawBubble(S.root); }
         if (BW && S.project && BW.chat === S.project.id) closeBrowserWin(); else if (S.project) openBrowserWin(S.project.id, BB.getBoundingClientRect());
         drawBubble(S.root);
       });
     }
-    BB.classList.toggle('is-live', browserLive());
-    BB.classList.toggle('is-open', !!BW);
-    BB.setAttribute('aria-pressed', BW ? 'true' : 'false');
+    const brOpen = localBr ? !!(S.desk && S.desk.br && S.desk.br.open) : !!BW;
+    BB.classList.toggle('is-live', localBr ? !!(S.desk && S.desk.br && S.desk.br.url) || browserLive() : browserLive());
+    BB.classList.toggle('is-open', brOpen);
+    BB.setAttribute('aria-pressed', brOpen ? 'true' : 'false');
     if (!BB.isConnected || BB.parentNode !== root) root.append(BB);
   }
   function openBrowserWin(chatId, near) {
@@ -9047,7 +9052,7 @@
     return '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-open" id="cdOpenIn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'open') + '">Open in ▾</button>' +
       (D.menu === 'open' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + (apps.length ? apps.map((a, i) => '<button type="button" role="menuitem" data-desk="open" data-desk-app="' + esc(a.id) + '">' + (i + 1 <= 9 ? '<i>' + (i + 1) + '</i>' : '') + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>' +
       '<button type="button" class="cd-hbtn" data-desk="term" id="cdTermBtn" title="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">Terminal</button>' +
-      '<button type="button" class="cd-hbtn" data-desk="browser" id="cdBrowserBtn" title="Browser (' + (/Mac/.test(navigator.platform) ? '⌘⇧B' : 'Ctrl+Shift+B') + ')" aria-pressed="' + !!(D.br && D.br.open) + '">Browser</button>';
+      ''; /* (the Browser opens from its 🌐 bubble, as on cloud chats; ⌘⇧B still does) */
   }
   // THE SERVER'S CARD IN THE CHAT: a dev server running for this folder, with Open (the docs: "click Open on the server's card").
   function deskCardsHTML() {
@@ -9064,7 +9069,7 @@
   // ── THE PANES' PLACE: the chat gives up the room they take (no pane covers the message box) ──
   function deskLayout() {
     const app = document.getElementById('gfApp'); if (!app) return;
-    const D = S.desk || {}, t = D.term && D.term.open && !D.term.allPopped, b = D.br && D.br.open;
+    const D = S.desk || {}, t = D.term && D.term.open && !D.term.allPopped, b = false, bOpen = !!(D.br && D.br.open);
     app.classList.toggle('has-term', !!t); app.classList.toggle('has-browser', !!b);
     const r = app.getBoundingClientRect();
     const th = t ? Math.round(Math.max(180, Math.min(window.innerHeight * 0.34, 420))) : 0;
@@ -9072,7 +9077,7 @@
     app.style.setProperty('--term-h', th + 'px'); app.style.setProperty('--br-w', bw + 'px');
     const tp = document.getElementById('cdTerm'), bp = document.getElementById('cdBrowser');
     if (tp) { tp.hidden = !t; Object.assign(tp.style, { left: r.left + 'px', width: r.width + 'px', height: th + 'px' }); }
-    if (bp) { bp.hidden = !b; Object.assign(bp.style, { left: (r.right - bw) + 'px', width: bw + 'px', top: r.top + 'px', bottom: th + 'px' }); }
+    if (bp) { bp.hidden = !bOpen; if (bOpen && S.root && bp.parentNode !== S.root) S.root.append(bp); if (bp.place) bp.place(); }
     if (D.term && D.term.fit) try { D.term.fit(); } catch (e) {}
     deskBrowserPlace();
   }
@@ -9151,19 +9156,48 @@
     deskLayout(); draw();
   }
   function deskBrowserPane() {
-    let pane = document.getElementById('cdBrowser');
+    let pane = document.getElementById('cdBrowser') || S.deskBrEl;
     if (pane) return pane;
-    pane = document.createElement('div'); pane.id = 'cdBrowser'; pane.className = 'cd-brw'; pane.setAttribute('role', 'region'); pane.setAttribute('aria-label', 'Browser');
-    pane.innerHTML = '<div class="cd-brw-head"><button type="button" data-bn="back" aria-label="Back">←</button><button type="button" data-bn="forward" aria-label="Forward">→</button><button type="button" data-bn="reload" aria-label="Reload">↻</button>' +
-      '<form class="cd-brw-url" id="cdBrwForm"><input id="cdBrwUrl" placeholder="localhost:3000" autocomplete="off" spellcheck="false" aria-label="Address"></form>' +
-      '<button type="button" id="cdBrwServers" aria-expanded="false">Dev servers ▾</button><button type="button" id="cdBrwMore" aria-label="More" aria-expanded="false">⋮</button><button type="button" id="cdBrwClose" aria-label="Close the Browser">✕</button></div>' +
-      '<div class="cd-brw-menu" id="cdBrwMenu" hidden></div><div class="cd-brw-view" id="cdBrwView"><span class="cd-brw-empty" id="cdBrwEmpty">Start a dev server from Dev servers, type an address, or ask Coder to preview your app.</span></div>';
-    document.body.append(pane);
+    // THE CLOUD BROWSER'S WINDOW (owner, 2026-12-03): the same floating window, title bar and buttons as a cloud chat's
+    // (openBrowserWin); the app's own web view fills its page area. Dev servers are in its ⋮ menu.
+    pane = document.createElement('div'); pane.id = 'cdBrowser'; pane.className = 'cd-bw cd-bw-local'; pane.setAttribute('role', 'dialog'); pane.setAttribute('aria-label', 'Coder’s browser');
+    pane.innerHTML = '<div class="cd-web cd-bw-web">' +
+      '<div class="cd-web-bar cd-bw-title"><span class="cd-bw-name">' + SIDE_ICON.globe + 'Browser</span><span class="cd-web-st" id="cdBrwSt"><i></i>Closed</span><span class="cd-web-addr"></span>' +
+        '<button type="button" class="cd-web-x" id="cdBrwMore" aria-label="More" title="Dev servers and more" aria-expanded="false">⋮</button>' +
+        '<button type="button" class="cd-web-x cd-bw-size" id="cdBrwSize" aria-label="Expand" title="Expand">⤢</button>' +
+        '<button type="button" class="cd-web-x" id="cdBrwClose" aria-label="Close the browser">✕</button></div>' +
+      '<div class="cd-web-tools cd-web-nav"><button type="button" data-bn="back" aria-label="Back">‹</button><button type="button" data-bn="forward" aria-label="Forward">›</button><button type="button" data-bn="reload" aria-label="Reload">↻</button>' +
+        '<form class="cd-brw-url" id="cdBrwForm"><input class="cd-web-in" id="cdBrwUrl" type="text" inputmode="url" placeholder="No page yet" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address"></form></div>' +
+      '<div class="cd-brw-menu" id="cdBrwMenu" hidden></div>' +
+      '<div class="cd-web-screen cd-brw-view" id="cdBrwView"><p class="cd-web-empty" id="cdBrwEmpty">Coder hasn’t opened a page in this chat yet. Type an address, start a dev server from ⋮, or ask Coder to preview your app.</p></div>' +
+      '</div>';
+    (S.root || document.body).append(pane); S.deskBrEl = pane;
     const B = () => S.desk.br;
+    // (Placed and dragged like the cloud window: bottom right above the message box; ⤢ or a double-click fills the chat.)
+    let pos = null, big = bwPhone();
+    const area = () => ({ w: pane.parentNode.clientWidth, h: pane.parentNode.clientHeight });
+    const fit = (x, y) => { const a = area(); return { x: Math.max(0, Math.min(a.w - BW_W, x)), y: Math.max(0, Math.min(a.h - BW_H, y)) }; };
+    pane.place = () => {
+      pane.classList.toggle('is-big', big);
+      const sz = pane.querySelector('#cdBrwSize'); sz.setAttribute('aria-label', big ? 'Restore' : 'Expand'); sz.title = big ? 'Restore' : 'Expand';
+      if (big) { pane.style.left = pane.style.top = ''; }
+      else { if (!pos) { const a = area(); pos = { x: a.w - BW_W - 20, y: a.h - BW_H - 130 }; } const p = fit(pos.x, pos.y); pane.style.left = p.x + 'px'; pane.style.top = p.y + 'px'; }
+      deskBrowserPlace();
+    };
+    const size = () => { big = !big; pane.place(); };
+    pane.querySelector('#cdBrwSize').onclick = size;
+    pane.addEventListener('dblclick', (e) => { if (e.target.closest('.cd-bw-title') && !e.target.closest('button')) size(); });
+    pane.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('.cd-bw-title') || e.target.closest('button') || big || e.button !== 0) return;
+      e.preventDefault();
+      const sx = e.clientX, sy = e.clientY, p0 = fit(pos.x, pos.y);
+      const mv = (m) => { pos = fit(p0.x + m.clientX - sx, p0.y + m.clientY - sy); pane.place(); };
+      const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+    });
     pane.querySelectorAll('[data-bn]').forEach((b) => { b.onclick = () => DESKTOP_DESK.paneNav({ folder: B().folder, action: b.dataset.bn }).catch(() => null); });
     pane.querySelector('#cdBrwForm').onsubmit = (e) => { e.preventDefault(); const v = pane.querySelector('#cdBrwUrl').value.trim(); if (v) DESKTOP_DESK.paneNav({ folder: B().folder, action: 'go', url: v }).catch((x) => { B().note = deskErr(x); deskBrowserPaint(); }); };
-    pane.querySelector('#cdBrwServers').onclick = () => { B().menu = B().menu === 'servers' ? '' : 'servers'; B().note = ''; deskBrowserPaint(); if (B().menu) deskServers(B().folder); };
-    pane.querySelector('#cdBrwMore').onclick = () => { B().menu = B().menu === 'more' ? '' : 'more'; deskBrowserPaint(); };
+    pane.querySelector('#cdBrwMore').onclick = () => { B().menu = B().menu === 'more' ? '' : 'more'; B().note = ''; deskBrowserPaint(); if (B().menu) deskServers(B().folder); };
     pane.querySelector('#cdBrwClose').onclick = () => deskBrowser(false);
     pane.addEventListener('click', (e) => {
       const t = e.target.closest && e.target.closest('[data-desk]'); if (!t) return;
@@ -9176,18 +9210,18 @@
     const pane = document.getElementById('cdBrowser'), B = S.desk.br; if (!pane || !B) return;
     const url = pane.querySelector('#cdBrwUrl'); if (document.activeElement !== url) url.value = B.url || '';
     pane.querySelector('#cdBrwEmpty').hidden = !!B.url;
-    pane.querySelector('#cdBrwServers').setAttribute('aria-expanded', B.menu === 'servers');
     pane.querySelector('#cdBrwMore').setAttribute('aria-expanded', B.menu === 'more');
+    const st = pane.querySelector('#cdBrwSt'); st.className = 'cd-web-st' + (B.url ? ' is-work' : ''); st.innerHTML = '<i></i>' + (B.url ? 'Live' : 'Closed');
     const m = pane.querySelector('#cdBrwMenu'), L = S.desk.launch && S.desk.launch.folder === B.folder ? S.desk.launch : null;
     m.hidden = !B.menu && !B.note;
-    m.innerHTML = (B.menu === 'servers' ? '<b class="cd-desk-h">Dev servers</b>' + (!L ? '<span class="cd-desk-none">Looking…</span>'
+    m.innerHTML = (B.menu === 'more' ? '<b class="cd-desk-h">Dev servers</b>' + (!L ? '<span class="cd-desk-none">Looking…</span>'
       : (L.errors || []).map((e) => '<span class="cd-desk-err">' + esc(e) + '</span>').join('') +
         (L.configurations.length ? L.configurations.map((c) => '<span class="cd-desk-srv"><span class="cd-desk-dot' + (c.running ? ' on' : '') + '"></span><span class="cd-ell">' + esc(c.name) + ' · ' + esc(c.url.replace(/^https?:\/\//, '')) + '</span>' +
           (c.running ? '<button type="button" data-desk="pv-open" data-desk-name="' + esc(c.name) + '">Open</button><button type="button" data-desk="pv-stop" data-desk-name="' + esc(c.name) + '">Stop</button>'
             : '<button type="button" data-desk="pv-start" data-desk-name="' + esc(c.name) + '">' + (c.attach ? 'Open' : 'Start') + '</button>') + '</span>').join('') +
           (L.configurations.some((c) => c.running) ? '<button type="button" class="cd-desk-all" data-desk="pv-stopall">Stop all</button>' : '')
           : '<span class="cd-desk-none">' + (L.found ? 'No dev servers in .claude/launch.json.' : 'No .claude/launch.json in this folder yet. Ask Coder to preview your app, and it makes one.') + '</span>'))
-      : B.menu === 'more' ? '<button type="button" class="cd-desk-all" data-desk="pv-clear">Clear browsing data</button>' : '') +
+      + '<button type="button" class="cd-desk-all" data-desk="pv-clear">Clear browsing data</button>' : '') +
       (B.note ? '<span class="cd-desk-err" role="status">' + esc(B.note) + '</span>' : '');
     deskBrowserPlace();
   }
@@ -9471,6 +9505,7 @@
     // (An open page stays over the chat when the chat is drawn again under it.)
     if (BW && (GLOOPY || S.phase !== 'chat' || !S.project || S.project.id !== BW.chat)) closeBrowserWin();
     else if (BW && !BW.el.isConnected) root.append(BW.el);
+    { const lb = document.getElementById('cdBrowser') || (S.deskBrEl || null); if (lb) { S.deskBrEl = lb; if (!lb.hidden && lb.parentNode !== root) { root.append(lb); lb.place && lb.place(); } } }
     drawBubble(root);
     if (PAGE.cur && PAGE.cur.where === root && !PAGE.cur.page.isConnected) { root.append(PAGE.cur.page); PAGE.cur.page.scrollTop = pageTop; if (pageFocus) try { pageFocus.focus({ preventScroll: true }); } catch (e) {} }
     if (!GLOOPY && !S.metaTimer) S.metaTimer = setInterval(metaTick, 1000);

@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: The desktop Browser is the cloud browser's window again
+
+- In a local chat in the desktop app, the browser now opens from the same 🌐 bubble, in the same floating window as the cloud one had: "🌐 Browser" title bar with its status (Closed / Live), ⤢ to fill the chat (or double-click the bar), ✕, ‹ › ↻ and the address. You drag it by its bar.
+- Your app's page shows inside that window (the desktop app's own browser view). Coder's browser tools drive the same view.
+- Dev servers (Start, Open, Stop, Stop all) and Clear browsing data moved into its ⋮ menu. The "Browser" word button in the top bar is gone; ⌘⇧B / Ctrl+Shift+B still opens it.
+- The chat no longer narrows when the browser opens; the window floats over it.
+- Also: removed a leftover "☁ Cloud" tag from a chat's top bar.
+- Tests: `coder/test/local-desk-1202.test.mjs` (LD2 opens it from the bubble).
+
 ## 2026-12-03: No GitHub wall, and nothing from the cloud on the page
 
 - The home screen no longer stops at "Connect your GitHub". You go straight to a new chat. GitHub is optional (for your repositories list and pull requests).

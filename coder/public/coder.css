@@ -2430,12 +2430,17 @@ body:has(#gfApp) .cd-brw-url input { width: 100%; box-sizing: border-box; border
 body:has(#gfApp) .cd-brw-menu { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-bottom: 1px solid #ece8e1; background: #fff; font: 13px Inter, system-ui, sans-serif; color: #0d1b2a; }
 body:has(#gfApp) .cd-brw-menu[hidden] { display: none; }
 body:has(#gfApp) .cd-brw .cd-desk-h { display: block; padding: 2px 4px 4px; font-size: 12px; color: #6b6459; }
+#gfApp .cd-bw-local .cd-desk-h { display: block; padding: 2px 4px 4px; font-size: 12px; color: #6b6459; }
 body:has(#gfApp) .cd-brw .cd-desk-none, body:has(#gfApp) .cd-brw .cd-desk-err { display: block; padding: 4px; font-size: 12.5px; color: #6b6459; }
 body:has(#gfApp) .cd-brw .cd-desk-err { color: #a3361f; }
+#gfApp .cd-bw-local .cd-desk-err { color: #a3361f; }
 body:has(#gfApp) .cd-brw .cd-desk-srv { display: flex; align-items: center; gap: 6px; padding: 3px 4px; }
+#gfApp .cd-bw-local .cd-desk-srv { display: flex; align-items: center; gap: 6px; padding: 3px 4px; }
 body:has(#gfApp) .cd-brw .cd-desk-srv .cd-ell { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-bw-local .cd-desk-srv .cd-ell { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body:has(#gfApp) .cd-brw .cd-desk-srv button, body:has(#gfApp) .cd-brw .cd-desk-all { border: 1px solid #e0dbd2; background: #fff; color: #0d1b2a; border-radius: 7px; padding: 3px 9px; font: 12px Inter, system-ui, sans-serif; cursor: pointer; }
 body:has(#gfApp) .cd-brw .cd-desk-all { align-self: flex-start; margin-top: 2px; }
+#gfApp .cd-bw-local .cd-desk-all { align-self: flex-start; margin-top: 2px; }
 body:has(#gfApp) .cd-brw-view { position: relative; flex: 1; min-height: 0; background: #fff; }
 body:has(#gfApp) .cd-brw-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: #8a8378; font: 13px Inter, system-ui, sans-serif; }
 /* SAVED LOCAL ENVIRONMENTS (2026-12-02): the selector's saved entries with their gear, the Worktree switch in the row, and
@@ -2507,3 +2512,13 @@ body:has(#gfApp) .cd-brw-empty { position: absolute; inset: 0; display: grid; pl
 #gfApp .cd-lpr-ons span { font-size: 11.5px; color: #0f766e; background: #e8f4f1; border-radius: 6px; padding: 1px 7px; }
 /* Line comments held while Coder works (2026-12-03). */
 #gfApp .cd-lpr-wait { margin: 6px 0 0; font-size: 12px; color: var(--cd-muted, #6b6b6b); }
+
+/* THE DESKTOP BROWSER IN THE CLOUD BROWSER'S WINDOW (owner, 2026-12-03): the window is .cd-bw; its menu and form fit it. */
+#gfApp .cd-bw-local[hidden] { display: none; }
+#gfApp .cd-bw-local .cd-desk-dot { width: 8px; height: 8px; border-radius: 50%; background: #c9c2b6; flex: none; }
+#gfApp .cd-bw-local .cd-desk-dot.on { background: #2f9e5b; }
+#gfApp .cd-bw-local .cd-brw-url { flex: 1; min-width: 0; display: flex; }
+#gfApp .cd-bw-local .cd-brw-url input { flex: 1; min-width: 0; }
+#gfApp .cd-bw-local .cd-brw-menu { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-bottom: 1px solid #efece7; background: #fff; font: 13px Inter, system-ui, sans-serif; color: #0d1b2a; flex-shrink: 0; }
+#gfApp .cd-bw-local .cd-brw-menu[hidden] { display: none; }
+#gfApp .cd-bw-local .cd-brw-view { position: relative; }
