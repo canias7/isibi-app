@@ -103,7 +103,8 @@ if (import.meta.url === "file://" + process.argv[1]) {
     await p.screenshot({ path: path.join(out, "5-paused-task.png") });
     // A due run from the app: a new local chat in the folder, with the task's mode.
     await p.evaluate(() => window.__fire({ id: "r1", name: "daily-code-review", prompt: "Only review today's commits.", folder: "/Users/ana/projects/shop", mode: "acceptEdits", model: "", catchUp: true, via: "schedule" }));
-    await p.waitForFunction(() => document.body.textContent.includes("Reviewed."), null, { timeout: 10000 });
+    // (The run starts in the background since 2026-12-04: its chat shows in the sidebar, the screen stays here.)
+    await p.waitForSelector('.gf-item[data-chat="local-run1"]', { timeout: 10000 });
     await p.screenshot({ path: path.join(out, "6-run-started-chat.png") });
     const ph = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
     await ph.close();

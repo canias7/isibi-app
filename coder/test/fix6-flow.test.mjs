@@ -169,10 +169,14 @@ test("IN4 a Stop that came while Grok was still answering: its answer cut (none 
   assert.deepEqual(w.r.messages.slice(-2).map((m) => m.content), ["go", MARK_MODEL.content]);
 });
 
-test("IN5 a No on the plan's card and a question card left with no answer end the round as the owner's No: the mark after the results; none after a pause, a No with words, or a job that ends on its own", async () => {
-  const plan = await job([say("My plan.", [call("exit_plan_mode", { plan: "1. A\n2. B" }, "x1")]), say("never")], { mode: "plan", answer: () => ({ choice: "no" }) });
+test("IN5 a question card left with no answer ends the round as the owner's No: the mark after the results; none after a No on the plan's card (Coder keeps planning), a pause, a No with words, or a job that ends on its own", async () => {
+  // (A No on the plan's card with no words, "Keep planning": since 2026-12-04 Coder stays in plan mode and goes on, so the
+  // round does not end there and has no mark; livefix-page-1204.)
+  const plan = await job([say("My plan.", [call("exit_plan_mode", { plan: "1. A\n2. B" }, "x1")]), say("What should I change?")], { mode: "plan", answer: () => ({ choice: "no" }) });
   assert.equal(plan.r.status, "done");
-  assert.deepEqual([plan.told("x1"), last(plan)], [REJECTED, MARK]);
+  assert.match(plan.told("x1"), /^The owner did not approve this plan: they chose "Keep planning" and added no note\. You are still in plan mode/);
+  assert.equal(marks(plan.r.messages).length, 0);
+  assert.equal(plan.r.messages.at(-1).content, "What should I change?");
   const q = await job([say("", [call("ask_user", { questions: [{ question: "Which database?", header: "DB", multiSelect: false, options: [{ label: "Postgres", description: "SQL" }, { label: "Mongo", description: "documents" }] }] }, "q1"), call("bash", { command: "ls" }, "b1")]), say("never")], { answer: () => ({ choice: "none" }) });
   assert.equal(q.r.status, "done");
   assert.deepEqual([q.told("q1"), q.told("b1"), last(q)], [REJECTED, REJECTED, MARK]);

@@ -381,7 +381,11 @@ export function planApproved(plan, { file = "", edited = false, unsaved = false 
  * ITS REFUSALS BEFORE ANY HOOK OR CARD (Claude Code's checks; "error: " as Coder's failed calls start). Out of plan mode:
  * Claude Code's words, enter_plan_mode for its EnterPlanMode (Coder has it since 2026-11-14).
  */
-export const NOT_IN_PLAN_MODE = "error: You are not in plan mode. To enter plan mode, call the enter_plan_mode tool first. If your plan was already approved, continue with implementation.";
+// "KEEP PLANNING" WITH NO NOTE (2026-12-04, the live test: the card said "Kept planning" and the turn ended with no further
+// word). Claude Code's "No, keep planning: stay in plan mode and tell Claude what to change" (permission-modes.md). Coder
+// stays in plan mode and goes on: it makes the plan better if it can see how, else it asks the owner what to change.
+export const PLAN_KEPT = "The owner did not approve this plan: they chose \"Keep planning\" and added no note. You are still in plan mode, so do not start the work and do not present the same plan again. If you can see how to make the plan better, keep planning. Otherwise end your turn now by asking the owner, in words, what they want changed.";
+export const NOT_IN_PLAN_MODE ="error: You are not in plan mode. To enter plan mode, call the enter_plan_mode tool first. If your plan was already approved, continue with implementation.";
 export const PLAN_ARG_NEEDED = "error: Pass the whole plan as non-empty text in the `plan` argument, and pass no other argument. This session has no plan file to read it from.";
 /** The most a plan given as `plan` may take, as JSON (Claude Code: what "the user's approval card can carry"). */
 export const PLAN_CARD_BYTES = 32768;

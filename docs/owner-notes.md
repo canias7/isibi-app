@@ -4,6 +4,29 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: what the live test found on the page, fixed
+
+The live test of the desktop app (live-test-1204.md) listed these. Each is fixed and has a test that fails on the old code.
+Not tried in the real desktop app yet: tried here in a browser with the app's bridge stood in, and the plan card on the real local runner with a pretend AI.
+
+- "Keep planning" on a plan card no longer ends the turn in silence. Coder is told the plan was not approved, stays in Plan, and either improves the plan or asks you what to change. The card now says "Kept planning · still in Plan".
+- The Plan switch stays where you put it. It used to go back to Manual a few seconds after each turn. It is now kept for each chat on this computer: after the turn, after leaving the chat and coming back, after restarting the app.
+- Approving a plan turns Plan off and the chat is in Manual, on the switch and for real. Before, the switch said Manual but Coder was in "Accept edits" for the rest of that turn and wrote files without asking. Now it asks, as your Tools page says. The card says "Approved · Manual".
+- The Schedule form offers Manual or Plan only (it listed five modes). Under the box it says what happens when nobody is there: a card not answered in 5 minutes stops the run and History says "Needs your answer"; to let a task run by itself, set the tools it needs to Always allow on the Tools page. A task you saved earlier with another mode keeps it and still runs in it.
+- The Schedule form has an effort picker (the same efforts a chat has). The effort is saved with the task and used by its runs. The desktop app keeps it from its next build; until then the page keeps it on this computer, so it works today.
+- A scheduled run no longer pulls the screen to its new chat. It starts in the background: the chat appears in the sidebar with its working dot, you stay where you are, and you are notified when it finishes or needs an answer. It also no longer waits for the chat on screen to finish its turn.
+- A deleted page is gone from its chat: no "1 running task" (Watching page), no pill under the box, and the page's card in the chat says "Deleted · its link no longer works". Also after a restart.
+- A running /loop shows whenever its chat is open: a grey line over the box says what loops, how often, when the next round is, and "Type /loop off to stop it". The loop is also in the running tasks, with a Stop.
+- Tools page words: "In Manual, each tool does what this page says" (it said Auto), "Your Permission rules come first" (it named the repository's rules). The SendUserFile row is gone (a local chat has no such tool). The notification row now says "Send you a notification" (it said "Notify your phone"); it stays because Coder can still notify you on this computer.
+- Settings in the desktop app no longer shows "Longest one may run: 2 hours". It says a background command has no time limit on this computer.
+- The Trust window says the full text for every folder: hooks run once you trust it; allow rules and extra folders stay off until you tick the box on the Permission rules page. Why the short one showed: the fuller words only appeared for a folder whose settings ask for something, and the Schedule form had its own copy of the short text. Both places now use one text. Nothing in the desktop app's own code had a copy.
+- The small preview on a page's card now loads. It was framed in a way that made the browser refuse its one request, which printed about 40 CORS errors. It is also no longer loaded again and again while Coder works.
+- New chat no longer asks GitHub for repositories while GitHub is not connected (a 409 each time).
+- Gloopy's tab mark is no longer asked when nobody is signed in, or again once Gloopy is known to be paused; and Coder's server now answers that question with a plain "no" while Gloopy is paused (it answered 503).
+- Different from Claude Code, on purpose: its schedule form has no effort picker (mode and model only), and its plan card has two Yes choices; Coder has one Approve, which goes to Manual.
+- Needs a new desktop build: only the effort kept by the app itself (coder/desktop/scheduled.js). Everything else is the page, Coder's server, or the agent's code, which reaches the app by itself.
+- Tests: `coder/test/livefix-page-1204.test.mjs`. Older tests that expected a scheduled run to open its chat were updated to open it from the sidebar.
+
 ## 2026-12-04: fixes from the live test, the agent's side
 
 The live test in the desktop app found four things in how Coder itself behaves. Each was compared with Claude Code first (its docs and the real program, version 2.1.336).

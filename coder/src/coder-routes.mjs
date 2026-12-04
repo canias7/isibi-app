@@ -2012,6 +2012,9 @@ export async function handleCoder(request, env, ctx, deps) {
   // YOUR GLOOPY (owner, 2026-11-09), made the first time it is asked for: its meta and its chat. Its turns then go
   // through /projects/gloopy-main/(message|state|stop), as a chat's do.
   if (parts[0] === "gloopy" && parts.length === 1 && request.method === "GET") {
+    // (ONLY WHETHER GLOOPY WAITS FOR YOU, the mark on its tab: while Gloopy is paused the plain answer is "no", not an
+    // error. The page asks this at every start; the 503 was a red line in its console each time. 2026-12-04.)
+    if (deps.cloudPaused === true && url.searchParams.get("brief") === "1") return json({ ok: true, paused: true, gloopy: null });
     if (deps.cloudPaused === true) return pausedAnswer(true);
     let g = await getJson(bucket, keyOf(uid, GLOOPY_ID, "meta.json"), null);
     if (!isGloopy(g)) { g = newGloopy(); await saveMeta(bucket, uid, g); }

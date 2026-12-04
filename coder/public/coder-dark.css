@@ -1054,6 +1054,10 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-wf-cached { color: #6488d8 }
 #gfApp .cd-wf-error { color: #d86565 }
 #gfApp .cd-wf-result pre { background: #2d2c2a }
+#gfApp .cd-loopline { color: #8a919d }
+#gfApp .cd-loopline-off { color: #85837f }
+#gfApp .cd-loopline-off b { color: #8a919d }
+#gfApp .cd-set-fact { color: #8a919d }
 #gfApp .cd-bglink { color: #6e98db }
 #gfApp .cd-bgp-back { background: rgba(232, 230, 227, 0.35) }
 #gfApp .cd-bgp { background: #2b2b28; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22); color: #dbdee1 }

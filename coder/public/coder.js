@@ -413,7 +413,9 @@
   async function showPicker(mode) {
     if (PAGE.cur) PAGE.close();
     stopPoll(); S.pickMode = 'new'; S.phase = 'pick'; S.repos = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
-    const r = await call('/github/repos');
+    // (GITHUB IS ONLY ASKED WHEN IT IS CONNECTED, 2026-12-04: disconnected, the request could only answer 409, a red line
+    // in the console at every New chat. The picker opens all the same, for a folder on this computer.)
+    const r = S.github && S.github.connected ? await call('/github/repos') : { status: 0, data: null };
     // (GitHub not connected: the picker still opens, for a folder on this computer; no Connect GitHub wall. 2026-12-04.)
     S.repos = (r.data && r.data.repos) || [];
     S.reposPartial = !!(r.data && r.data.partial); S.reposSso = !!(r.data && r.data.ssoHidden);
@@ -650,6 +652,8 @@
         const r = await call('/pages', { method: 'POST', body: JSON.stringify({ remove: p.id }) });
         if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'The page could not be deleted.');
         all = sortPages(r.data.pages || []); paint();
+        // (The chat under this page stops watching it and drops its pill at once: pagesSeen.)
+        pagesSeen(r.data.pages || []); try { draw(); } catch (er) { /* drawn when the page closes */ }
       }));
     };
     // (The ⋯ menu closes on a click outside it or Escape.)
@@ -671,6 +675,7 @@
     const r = await call('/pages');
     if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'Your pages could not be read.');
     all = sortPages(r.data.pages || []); types = Array.isArray(r.data.types) ? r.data.types : [];
+    pagesSeen(r.data.pages || []);
     shared = Array.isArray(r.data.shared) ? r.data.shared : []; pausedAll = !!r.data.pausedAll;
     paint();
   }
@@ -696,10 +701,25 @@
   // History with each skipped run's reason, Instructions), makes and edits them (Name, Description, Instructions with the
   // permission mode and model, Folder, Schedule: Hourly, Daily, Weekdays, Weekly, Manual or Custom), and starts each run the
   // app hands it as a NEW local chat in the task's folder, with its mode and model (runScheduled).
+  const TRUST_TEXT = 'Coder will read, change and run files in this folder on this computer. If the folder has settings of its own, its hooks run once you trust it; its allow rules and extra folders stay off until you tick “Trust this folder’s settings” on the Permission rules page. Only trust a folder whose contents you know.';
   const DESKTOP_SCHED = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.scheduled ? window.gofartherDesktop.scheduled : null;
   const LSC_KINDS = [['hourly', 'Hourly'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['manual', 'Manual'], ['custom', "Custom"]];
   const LSC_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const LSC_MODES = [['default', 'Manual'], ['acceptEdits', 'Accept edits'], ['plan', 'Plan'], ['auto', 'Auto'], ['bypassPermissions', 'Bypass permissions']];
+  // WHAT THE FORM OFFERS (2026-12-04, the live test: it still listed five modes): a local chat is Manual or Plan, so a task
+  // is too. A task saved earlier with another mode keeps it, and its runs still go in it (LSC_MODES names it); the form
+  // shows that one as "saved earlier". And the effort, as a chat has it under its box, sent with the run.
+  const LSC_FORM_MODES = [['default', 'Manual'], ['plan', 'Plan']];
+  const lscModeOpts = (m) => (LSC_FORM_MODES.some((x) => x[0] === m) || !LSC_MODES.some((x) => x[0] === m) ? LSC_FORM_MODES : [...LSC_FORM_MODES, [m, LSC_MODES.find((x) => x[0] === m)[1] + ' (saved earlier)']]);
+  const SCHED_CARD_MIN = 5;
+  const lscModeHint = (m) => (m === 'plan' ? 'Plan: Coder only looks and writes a plan, then waits for you to approve it. Not answered in ' + SCHED_CARD_MIN + ' minutes, the run stops and History says “Needs your answer”.'
+    : m === 'default' || !LSC_MODES.some((x) => x[0] === m) ? 'Manual: Coder asks before each tool your Tools page sets to Ask, and nobody is there when a task runs. A card not answered in ' + SCHED_CARD_MIN + ' minutes stops the run, and History says “Needs your answer”. To let a task run by itself, set the tools it needs to Always allow on the Tools page (More, then Tools).'
+    : LSC_MODES.find((x) => x[0] === m)[1] + ' was saved with this task earlier and its runs still use it. New tasks run in Manual or Plan; your Tools page decides what Coder asks about.');
+  const lscEfforts = (model) => ((MODELS.find((x) => x.id === model) || MODELS[0]).efforts || ['low']).map((e) => [e, EFFORT_NAME[e] || e]);
+  // (The effort is kept by the desktop app with the task; an installed app from before 2026-12-04 does not keep it, so the
+  // page also keeps it on this computer by the task's name.)
+  const SCHED_EFFORT_KEY = 'coder.schedEffort.';
+  const lscEffortOf = (t) => { const e = (t && typeof t.effort === 'string' && t.effort) || (t && t.name ? devGet(SCHED_EFFORT_KEY + t.name) : ''); return EFFORT_NAME[e] ? e : ''; };
   const lscTime = (hm) => { const [h, m] = String(hm || '09:00').split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
   function lscWhen(s) {
     if (!s) return '';
@@ -731,13 +751,14 @@
       '<p class="cd-sc-dsub">' + esc(t.enabled ? (t.nextRunAt ? 'Next run ' + scAt(t.nextRunAt) : 'No next run') : t.ended ? 'Done: it ' + t.ended : 'Paused: scheduled runs are off') + ' · on this computer</p>' +
       '<div class="cd-sc-cols"><div class="cd-sc-hist"><h4 class="cd-sc-h4">History</h4>' + ((t.history || []).length ? t.history.slice(0, 30).map(histRow).join('') : '<p class="cd-list-none">No runs yet. Click Run now to try it and answer any permission prompts.</p>') + '</div>' +
       '<div class="cd-sc-side">' + sec('Instructions', '<p>' + esc(t.prompt) + '</p>') + sec('Repeats', '<p>' + esc(lscWhen(t.schedule)) + '</p>') +
-        sec('Runs with', '<p>' + esc((LSC_MODES.find((m) => m[0] === t.mode) || LSC_MODES[0])[1]) + ' · ' + esc((MODELS.find((m) => m.id === t.model) || { name: 'Default · ' + MODELS[0].name }).name) + '</p>') +
+        sec('Runs with', '<p>' + esc((LSC_MODES.find((m) => m[0] === t.mode) || LSC_MODES[0])[1]) + ' · ' + esc((MODELS.find((m) => m.id === t.model) || { name: 'Default · ' + MODELS[0].name }).name) + (lscEffortOf(t) ? ' · ' + esc(EFFORT_NAME[lscEffortOf(t)]) + ' effort' : '') + '</p>') +
         sec('Details', '<p>Folder: <code>' + esc(t.folder) + '</code></p><p>Task file: <code>' + esc(t.file) + '</code></p>') + '</div></div></div>';
     const sel1 = (attrs, opts2, v) => '<select class="cd-sc-pick" ' + attrs + '>' + opts2.map(([k, n]) => '<option value="' + esc(k) + '"' + (String(k) === String(v) ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>';
     const formHtml = () => { const f = form, ed = !!f.old, s = f.schedule; return '<div class="cd-sc-form-wrap"><div class="cd-sc-form" role="dialog" aria-modal="true" aria-label="' + (ed ? 'Edit' : 'New') + ' local scheduled task"><div class="cd-sc-top"><b class="cd-sc-name">' + (ed ? 'Edit' : 'New local') + ' scheduled task</b><button type="button" class="cd-sc-more" data-lsc-fx aria-label="Close">✕</button></div>' +
       '<label class="cd-sc-lab" for="cdLscName">Name</label><input class="cd-sc-in" id="cdLscName" value="' + esc(f.name) + '" placeholder="daily-code-review" maxlength="60" autocomplete="off"' + (ed ? ' disabled' : '') + '>' +
       '<label class="cd-sc-lab" for="cdLscDesc">Description</label><input class="cd-sc-in" id="cdLscDesc" value="' + esc(f.description) + '" placeholder="Review yesterday’s commits" maxlength="300" autocomplete="off">' +
-      '<label class="cd-sc-lab" for="cdLscPrompt">Instructions</label><div class="cd-sc-ibox"><textarea class="cd-sc-ita" id="cdLscPrompt" rows="5" placeholder="What Coder should do when the task runs">' + esc(f.prompt) + '</textarea><div class="cd-sc-ifoot">' + sel1('id="cdLscMode" aria-label="Permission mode"', LSC_MODES, f.mode) + '<span class="cd-sc-idot" aria-hidden="true">·</span>' + sel1('id="cdLscModel" aria-label="Model"', [['', 'Default · ' + MODELS[0].name], ...MODELS.map((m) => [m.id, m.name])], f.model) + '</div></div>' +
+      '<label class="cd-sc-lab" for="cdLscPrompt">Instructions</label><div class="cd-sc-ibox"><textarea class="cd-sc-ita" id="cdLscPrompt" rows="5" placeholder="What Coder should do when the task runs">' + esc(f.prompt) + '</textarea><div class="cd-sc-ifoot">' + sel1('id="cdLscMode" aria-label="Permission mode"', lscModeOpts(f.mode), f.mode) + '<span class="cd-sc-idot" aria-hidden="true">·</span>' + sel1('id="cdLscModel" aria-label="Model"', [['', 'Default · ' + MODELS[0].name], ...MODELS.map((m) => [m.id, m.name])], f.model) + '<span class="cd-sc-idot" aria-hidden="true">·</span>' + sel1('id="cdLscEffort" aria-label="Effort"', lscEfforts(f.model).map(([k, n]) => [k, n + ' effort']), f.effort) + '</div></div>' +
+      '<span class="cd-sc-hint" id="cdLscModeHint">' + esc(lscModeHint(f.mode)) + '</span>' +
       '<div class="cd-sc-frow"><span class="cd-sc-flab">Folder</span>' + sel1('id="cdLscFolder" aria-label="Folder"', [['', folders.length ? 'Choose a folder' : 'No trusted folder yet'], ...folders.map((x) => [x.path, x.path])], f.folder) + '<button type="button" class="cd-list-btn" data-lsc-choose>Choose…</button></div>' +
       '<div class="cd-sc-frow"><span class="cd-sc-flab">Schedule</span><span class="cd-lsc-sched">' + sel1('id="cdLscKind" aria-label="How often"', LSC_KINDS, s.kind) +
         (s.kind === 'daily' || s.kind === 'weekdays' || s.kind === 'weekly' ? '<input class="cd-sc-pick" type="time" id="cdLscTime" aria-label="Time" value="' + esc(s.time || '09:00') + '">' : '') +
@@ -755,6 +776,7 @@
       if (v('cdLscPrompt') !== undefined) form.prompt = v('cdLscPrompt');
       if (v('cdLscMode') !== undefined) form.mode = v('cdLscMode');
       if (v('cdLscModel') !== undefined) form.model = v('cdLscModel');
+      if (v('cdLscEffort') !== undefined) form.effort = v('cdLscEffort');
       if (v('cdLscFolder') !== undefined) form.folder = v('cdLscFolder');
       if (v('cdLscTime') !== undefined) form.schedule.time = v('cdLscTime');
       if (v('cdLscDay') !== undefined) form.schedule.day = Number(v('cdLscDay'));
@@ -770,7 +792,10 @@
       on('[data-lsc-chat]', 'click', (e) => { e.preventDefault(); PAGE.close(); openProject(e.currentTarget.getAttribute('data-lsc-chat')); });
       on('[data-lsc-run]', 'click', async () => { const r = await DESKTOP_SCHED.runNow(sel).catch((er) => ({ error: ipcWhy(er) })); err = r && (r.error || r.skipped) ? (r.error || 'Skipped: ' + r.skipped) : ''; await load(); });
       on('[data-lsc-on]', 'click', async () => { const x = chosen(); if (!x) return; await DESKTOP_SCHED.setEnabled({ name: x.name, on: !x.enabled }).catch(() => null); await load(); });
-      on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, folder: x.folder, schedule: { ...x.schedule }, err: '', busy: false }; paint(); });
+      on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, effort: lscEffortOf(x) || MODELS[0].effort || 'low', folder: x.folder, schedule: { ...x.schedule }, err: '', busy: false }; paint(); });
+      // (The mode's own line under the box follows the mode picked; the efforts are the picked model's.)
+      on('#cdLscMode', 'change', () => { keepForm(); paint(); });
+      on('#cdLscModel', 'change', () => { keepForm(); if (!lscEfforts(form.model).some((x) => x[0] === form.effort)) form.effort = lscEfforts(form.model)[0][0]; paint(); });
       on('[data-lsc-del]', 'click', async () => {
         const x = chosen(); if (!x) return;
         if (!(await askSure('Delete ' + x.name + '?', 'Its chats are archived, not deleted. Its folder stays on disk at ' + x.file.replace(/[\\/]SKILL\.md$/, '') + '; delete that yourself to remove it.', 'Delete'))) return;
@@ -780,7 +805,7 @@
       });
       on('[data-lsc-fx]', 'click', () => { form = null; paint(); });
       on('#cdLscKind', 'change', (e) => { keepForm(); form.schedule = { kind: e.currentTarget.value, time: form.schedule.time || '09:00', day: form.schedule.day === undefined ? 1 : form.schedule.day, cron: form.schedule.cron || '' }; paint(); });
-      on('[data-lsc-choose]', 'click', async () => { keepForm(); try { const f = await DESKTOP_LOCAL.choose(); if (f && !f.trusted) { const ok = await askSure('Trust this folder?', f.path + ': Coder will read, change and run files in this folder on this computer. Only trust a folder whose contents you know.', 'Trust folder'); if (!ok || !(await DESKTOP_LOCAL.trust(f.path))) { form.err = 'That folder can’t be trusted. Choose a folder inside your home folder instead.'; return paint(); } } await loadFolders(); if (f) form.folder = f.path; } catch (er) { form.err = 'The folder could not be opened.'; } paint(); });
+      on('[data-lsc-choose]', 'click', async () => { keepForm(); try { const f = await DESKTOP_LOCAL.choose(); if (f && !f.trusted) { const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder'); if (!ok || !(await DESKTOP_LOCAL.trust(f.path))) { form.err = 'That folder can’t be trusted. Choose a folder inside your home folder instead.'; return paint(); } } await loadFolders(); if (f) form.folder = f.path; } catch (er) { form.err = 'The folder could not be opened.'; } paint(); });
       on('[data-lsc-fgo]', 'click', async () => {
         keepForm();
         if (!form.old && !String(form.name).trim()) { form.err = 'Give the task a name.'; return paint(); }
@@ -788,15 +813,16 @@
         if (!String(form.prompt).trim()) { form.err = 'Write the instructions.'; return paint(); }
         if (!form.folder) { form.err = 'Choose a folder.'; return paint(); }
         form.busy = true; form.err = ''; paint();
-        const o = { name: form.name, description: form.description, prompt: form.prompt, mode: form.mode, model: form.model, folder: form.folder, schedule: form.schedule };
+        const o = { name: form.name, description: form.description, prompt: form.prompt, mode: form.mode, model: form.model, effort: form.effort, folder: form.folder, schedule: form.schedule };
         const r = await (form.old ? DESKTOP_SCHED.edit({ name: form.old, ...o }) : DESKTOP_SCHED.create(o)).catch((er) => ({ error: ipcWhy(er) }));
         if (!r || r.error) { form.busy = false; form.err = (r && r.error) || 'It could not be saved.'; return paint(); }
+        devSet(SCHED_EFFORT_KEY + r.task.name, EFFORT_NAME[form.effort] ? form.effort : '');
         sel = r.task.name; form = null; await load();
       });
     };
     const load = async () => { try { tasks = await DESKTOP_SCHED.list(); } catch (er) { tasks = []; err = 'The desktop app did not answer.'; } if (!sel && tasks[0]) sel = tasks[0].name; paint(); };
     const nb = box && box.querySelector('#cdLscNew');
-    const openNew = async () => { await loadFolders(); form = { name: '', description: '', prompt: '', mode: 'default', model: '', folder: (S.project && S.project.where === 'local' && S.project.folder) || '', schedule: { kind: 'daily', time: '09:00', day: 1 }, err: '', busy: false }; paint(); const n = body.querySelector('#cdLscName'); if (n) n.focus(); };
+    const openNew = async () => { await loadFolders(); form = { name: '', description: '', prompt: '', mode: 'default', model: '', effort: MODELS[0].effort || 'low', folder: (S.project && S.project.where === 'local' && S.project.folder) || '', schedule: { kind: 'daily', time: '09:00', day: 1 }, err: '', busy: false }; paint(); const n = body.querySelector('#cdLscName'); if (n) n.focus(); };
     if (nb) nb.addEventListener('click', openNew);
     await load();
     if (opts && opts.create) openNew();
@@ -806,29 +832,40 @@
       if (n && old) { old.hidden = false; old.textContent = 'Old cloud tasks (' + n + '): they no longer run →'; old.onclick = () => showOldSchedule(); }
     }).catch(() => {});
   }
-  // A RUN THE APP HANDS THE PAGE: one at a time, a new local chat in the task's folder, with its mode and model, sent the
-  // task's instructions. It waits while a turn of this page runs (up to 10 minutes), then says whether it started.
+  // A RUN THE APP HANDS THE PAGE: a new local chat in the task's folder, with its mode, model and effort, sent the task's
+  // instructions. IN THE BACKGROUND (2026-12-04, the live test: the run pulled the screen to its new chat). The reference
+  // app "starts a fresh session when a task is due, independent of any manual sessions you have open": the chat is made
+  // and its turn started without opening it. It shows in the sidebar with its working dot, its cards and its end notify as
+  // any chat's do when you are not looking at it, and you stay where you are. It no longer waits for the chat on screen to
+  // finish its turn either: each chat has its own runner.
   let lscQueue = Promise.resolve();
   function runScheduled(run) {
     lscQueue = lscQueue.then(async () => {
       try {
-        const end = Date.now() + 10 * 60000;
-        while ((S.running || S.localStarting) && Date.now() < end) await new Promise((r) => setTimeout(r, 1000));
-        if (S.running || S.localStarting) throw new Error('Another chat was still running');
         S.local = S.local || {};
         if (!S.local.info) await loadLocal();
-        S.local.pick = run.folder;
-        await startLocalChat();
-        if (!S.project || S.project.where !== 'local' || S.project.folder !== run.folder) throw new Error((S.local && S.local.error) || 'The chat could not be made.');
-        S.project = { ...S.project, mode: run.mode || 'default', modeAt: Date.now(), localModeSet: true };
-        // (THE TASK'S MODE, kept for this chat on this computer: every turn of the run is sent in it. chatMode, 2026-12-04.)
-        devSet(SCHED_MODE_KEY + S.project.id, LSC_MODES.some((x) => x[0] === run.mode) && run.mode !== 'default' ? run.mode : '');
-        const chat = S.project.id;
+        const a = await authPair();
+        const si = await DESKTOP_LOCAL.signin(a).catch(() => null);
+        if (!si || !si.ok) throw new Error('The desktop app could not be signed in for Local. Sign in again and retry.');
+        const info = S.local.info || {};
+        const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: run.folder, computer: info.computer || '', computerId: si.computerId || info.computerId || '' }) });
+        if (r.status !== 200 || !r.data || !r.data.project) throw new Error((r.data && r.data.error) || 'The chat could not be made.');
+        if (S.local.info) { S.local.info.computerId = S.local.info.computerId || si.computerId; S.local.info.signedIn = true; }
+        const p = r.data.project, chat = p.id;
+        // (THE TASK'S MODE, kept for this chat on this computer: every turn of the run is sent in it. Plan is the chat's own
+        // switch, so it can be left there; another mode saved with an older task goes as before. chatMode, 2026-12-04.)
+        keepChatPlan(chat, run.mode === 'plan');
+        devSet(SCHED_MODE_KEY + chat, LSC_MODES.some((x) => x[0] === run.mode) && run.mode !== 'default' && run.mode !== 'plan' ? run.mode : '');
+        // (In the sidebar now, named after the task until its first words name it.)
+        S.projects = [{ ...entryOf(p), empty: false, title: p.title || String(run.name || run.prompt || '').slice(0, 80) }, ...(S.projects || []).filter((x) => x.id !== chat)];
+        drawSide();
         await DESKTOP_SCHED.started({ id: run.id, chat });
-        // (The task's model for this run only; the person's own pick is put back after.)
-        const keep = S.pick, base = S.pick || { model: MODELS[0].id, effort: MODELS[0].effort || 'low' };
-        S.pick = run.model && MODELS.some((m) => m.id === run.model) ? { ...base, model: run.model } : base;
-        try { await send(run.prompt); } finally { if (keep) S.pick = keep; }
+        // (The task's model and effort for this run only; the person's own pick under the box is not touched.)
+        const model = run.model && MODELS.some((m) => m.id === run.model) ? run.model : '';
+        const effort = lscEffortOf(run);
+        const ok = await ltBgTurn(chat, { text: run.prompt, ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+        if (!ok) throw new Error('The run could not be started on this computer.');
+        drawSide();
         watchScheduled(run, chat);
       } catch (er) { await DESKTOP_SCHED.failed({ id: run.id, why: ipcWhy(er) }).catch(() => {}); }
     });
@@ -840,7 +877,7 @@
   // minutes with no answer ends the run: the chat says so and keeps its steps, the task's History says "Needs your answer"
   // with what it asked, and the other tasks go on. (The reference app leaves such a run stalled; there each run has its own
   // session, so nothing else waits on it.)
-  const SCHED_CARD_MS = 5 * 60000;
+  const SCHED_CARD_MS = SCHED_CARD_MIN * 60000;
   const schedWaiting = (evs) => [...evs].reverse().find((x) => x && (x.type === 'permission' || x.type === 'question') && x.pid && !(S.permSent && S.permSent[x.pid]) && !evs.some((y) => y && y.type === 'permanswer' && y.pid === x.pid)) || null;
   function watchScheduled(run, chat) {
     const waitMs = Number(DESKTOP_SCHED.cardWaitMs) > 0 ? Number(DESKTOP_SCHED.cardWaitMs) : SCHED_CARD_MS;
@@ -856,7 +893,7 @@
       else if (Date.now() - since >= waitMs) {
         const what = w.type === 'question' ? 'a question' : ((PERM_TITLE[w.tool] || 'a permission') + (w.what || w.command ? ': ' + String(w.what || w.command).replace(/\s+/g, ' ').slice(0, 120) : ''));
         const mins = Math.max(1, Math.round(waitMs / 60000));
-        const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on. To let the task run without you, click Run now and choose “Always allow” on its cards, or change the task’s mode.' };
+        const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on. To let the task run without you, set the tools it needs to Always allow on the Tools page (More, then Tools).' };
         if (on) S.events = S.events.concat([said]); else lt.evs.push(said);
         await Promise.resolve(typeof DESKTOP_SCHED.needs === 'function' ? DESKTOP_SCHED.needs({ id: run.id, why: what }) : DESKTOP_SCHED.failed({ id: run.id, why: 'Needs your answer: ' + what })).catch(() => {});
         return on && ltOn(chat) ? localStop(true) : ltStopAway(chat);
@@ -1158,8 +1195,11 @@
       box.innerHTML = '<div class="cd-sure-title">Settings</div>' +
         '<div class="cd-sure-text">For all your chats. Changes save on their own.</div>' +
         '<div class="cd-set-head">Commands</div>' +
-        '<label class="cd-set-row"><span><b>Longest one may run</b><br>For commands Coder leaves running in the background.</span>' +
-          '<select id="cdSetBg" aria-label="Longest a background command may run">' + BG_HOURS.map((h) => opt(h, h + ' hours' + (h === 2 ? ' (default)' : ''), prefs.bgHours === h)).join('') + '</select></label>' +
+        // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
+        // app quits. The "2 hours (default)" limit was a Coder machine's, so the desktop app does not show it.)
+        (DESKTOP_LOCAL ? '<p class="cd-set-fact" id="cdSetBgNone">A command Coder leaves running in the background has no time limit on this computer: it runs until it ends, you stop it, or you quit the app.</p>'
+          : '<label class="cd-set-row"><span><b>Longest one may run</b><br>For commands Coder leaves running in the background.</span>' +
+          '<select id="cdSetBg" aria-label="Longest a background command may run">' + BG_HOURS.map((h) => opt(h, h + ' hours' + (h === 2 ? ' (default)' : ''), prefs.bgHours === h)).join('') + '</select></label>') +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetStop"' + (prefs.endDetached ? ' checked' : '') + '><span><b>Stopping one also stops what it started in the background</b><br>When off, anything it started keeps going.</span></label>' +
         '<div class="cd-set-head">Warnings</div>' +
         '<label class="cd-set-row"><span><b>Warn Coder when the disk has less than</b><br>Coder then asks you before deleting files it didn’t make.</span>' +
@@ -1200,7 +1240,7 @@
       // (No Done button: every change saves the moment it is made; "Back to chat" leaves. The owner, 2026-11-29.)
       const $ = (id) => box.querySelector('#' + id);
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
-      $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
+      if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
       $('cdSetDisk').onchange = (e) => save('diskWarnGib', Number(e.currentTarget.value));
       $('cdSetMem').onchange = (e) => save('memWarnGib', Number(e.currentTarget.value));
@@ -1224,7 +1264,7 @@
       if ($('cdSetWtLoc')) { $('cdSetWtLoc').onchange = wtSave; $('cdSetWtPre').onchange = wtSave; }
     };
     paint();
-    box.querySelector('#cdSetBg').focus();
+    { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
   }
   // /memory, THE MEMORY PAGE, VIEW ONLY (owner, 2026-12-02): a list on the left (two tabs, a search, the items) and the
   // open item on the right, its text as plain read-only text. All adding, changing and deleting happens through Coder in a
@@ -4139,6 +4179,8 @@
         const kind = PAGE_TYPE_NAMES[e.pageType] || 'Page';
         const later = S.events.slice(i + 1).some((x) => x.type === 'page' && x.id === e.id);
         const sub = later ? 'Updated below' : (Number(e.version) > 1 ? 'Updated' + (e.note ? ': ' + e.note : '') : kind) + (e.public ? ' · Public' : e.shared ? ' · Shared' : e.artifact ? ' · Private' : '');
+        // (A page that was deleted since, pageGone: its card says so and offers nothing to open.)
+        const gone = !later && pageGone(e);
         // (Each page's own link, 2026-11-30: a Coder page opens in a new tab, full screen, and Copy link copies its link. A card
         // from before then has no link with it: its buttons ask for it first.)
         const own = e.artifact ? (pageLinkOk(e.pageLink) ? e.pageLink : '') : '';
@@ -4149,8 +4191,13 @@
         // (Pages round 2, 2026-11-30: the version, the open comments, a small preview of the newest card's page, and Open in
         // chat, which shows the page in a small window over the chat.)
         const facts = e.artifact ? [Number(e.version) > 0 ? 'Version ' + Number(e.version) : '', Number(e.comments) > 0 ? Number(e.comments) + ' comment' + (Number(e.comments) === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') : '';
-        const thumb = own && !later ? '<span class="cd-pagecard-thumb" aria-hidden="true"><iframe src="' + esc(own) + '" tabindex="-1" loading="lazy" sandbox="allow-scripts" title=""></iframe></span>' : '';
-        out.push('<div class="cd-pagecard">' + (thumb || '<span class="cd-pagecard-ic">' + ICON.page + '</span>') + '<span class="cd-pagecard-txt"><b>' + esc(e.title || kind) + '</b><span>' + esc(sub) + '</span>' + (facts ? '<span class="cd-pagecard-facts">' + esc(facts) + '</span>' : '') + '</span>' + pubLink + btns + '</div>');
+        // (THE SMALL PREVIEW IS THE PAGE'S OWN WRAPPER, /page/<link>, AS THE PAGES LIST FRAMES IT, 2026-12-04: it was framed
+        // with sandbox="allow-scripts", which gave Coder's wrapper no origin, so its one request for the page was refused
+        // by the browser (a CORS error in the console at every redraw) and the preview stayed blank. The wrapper is Coder's
+        // own page; the published page inside it stays in the wrapper's own sandboxed frame.)
+        // (Not while Coder works: the chat is drawn again every second or so then, and each time the frame would load anew.)
+        const thumb = own && !later && !gone && !S.running ? '<span class="cd-pagecard-thumb" aria-hidden="true"><iframe src="' + esc(own) + '" tabindex="-1" loading="lazy" referrerpolicy="no-referrer" title=""></iframe></span>' : '';
+        out.push('<div class="cd-pagecard">' + (thumb || '<span class="cd-pagecard-ic">' + ICON.page + '</span>') + '<span class="cd-pagecard-txt"><b>' + esc(e.title || kind) + '</b><span>' + esc(gone ? 'Deleted · its link no longer works' : sub) + '</span>' + (facts ? '<span class="cd-pagecard-facts">' + esc(facts) + '</span>' : '') + '</span>' + (gone ? '' : pubLink + btns) + '</div>');
       }
       else if (e.type === 'quickstart') {
         // (Page quickstart, pages round 2: what kind of page Coder is making and the type it starts from. Informational.)
@@ -4478,10 +4525,17 @@
   // ONE OR SEVERAL (2026-12-02, the reference app: "a ⧉ pill below the prompt shows the artifact's name, or a count when the session
   // has several ... click it to open the /artifacts list"): with one page the pill is its name and opens it; with several it
   // reads "⧉ N pages" and opens a list of the chat's pages, newest first, each opening as Open in chat does.
+  // A PAGE THAT WAS DELETED (2026-12-04, the live test: after the page was deleted on the Pages page, its chat still showed
+  // "1 running task" (Watching page) and the page's pill, also after a restart). The chat's own steps still name the page;
+  // the list of the pages that exist says it is gone: read when the chat opens, when the Pages page opens, and at a delete.
+  // A page published after the list was read is not in it yet, and is not called gone.
+  function pagesSeen(list) { if (Array.isArray(list)) S.pagesHave = { ids: new Set(list.map((x) => x && x.id).filter(Boolean)), at: Date.now() }; }
+  // (Only in a local chat: its pages are the account's own, the list read here. An old cloud chat's were kept by the chat.)
+  const pageGone = (e) => !GLOOPY && !!e && !!e.artifact && !!(S.project && S.project.where === 'local') && !!S.pagesHave && !S.pagesHave.ids.has(e.id) && Number(e.at) > 0 && Number(e.at) < S.pagesHave.at;
   function pagePillHTML() {
     if (!S.project) return '';
     const seen = new Set(), pages = [];
-    for (const x of [...(S.events || [])].reverse()) if (x && x.type === 'page' && x.id && !seen.has(x.id)) { seen.add(x.id); pages.push(x); }
+    for (const x of [...(S.events || [])].reverse()) if (x && x.type === 'page' && x.id && !seen.has(x.id)) { seen.add(x.id); if (!(typeof pageGone === 'function' && pageGone(x))) pages.push(x); }
     if (!pages.length) return '';
     const open = (e) => { const t = esc(e.title || 'Page'), own = e.artifact && pageLinkOk(e.pageLink) ? e.pageLink : ''; return (own ? 'data-page-win="' + esc(own) + '"' : 'data-page-winid="' + esc(e.id) + '"') + ' data-page-title="' + t + '"'; };
     if (pages.length === 1) {
@@ -5104,7 +5158,7 @@
     const row = (x) =>
       '<div class="gf-item' + (x.id === cur ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' title="' + esc((x.title || 'New chat') + ' · ' + x.repo) + '">' +
         '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + x.repo.split('/').pop()) + '</span>' +
-        (x.removing ? '<em class="gf-removing">Removing…</em>' : (x.id === cur && !GLOOPY ? S.running || S.sending : x.status === 'running') ? '<i class="gf-dot" title="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">!</i>' : x.pr ? '<em class="gf-prn">#' + esc(x.pr) + '</em>' : '') +
+        (x.removing ? '<em class="gf-removing">Removing…</em>' : (x.id === cur && !GLOOPY ? S.running || S.sending : x.status === 'running' || (!GLOOPY && LT.has(x.id))) ? '<i class="gf-dot" title="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" title="Coder stopped: auto mode could not check its steps">!</i>' : x.pr ? '<em class="gf-prn">#' + esc(x.pr) + '</em>' : '') +
         (x.archived ? '<button type="button" class="gf-unarch" data-unarchive="' + esc(x.id) + '" aria-label="Unarchive this chat">Unarchive</button>'
           : '<button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" aria-label="More for this chat" aria-expanded="' + (S.rowMenu === x.id) + '">⋯</button>') +
         '<button type="button" class="gf-x" data-remove="' + esc(x.id) + '" aria-label="Remove this chat">×</button>' +
@@ -6008,6 +6062,8 @@
       for (const e of (S.events || []).slice().reverse()) {
         if (!e || e.type !== 'page' || !e.artifact || !e.id || seen.has(e.id)) continue;
         seen.add(e.id);
+        // (A page that was deleted is no longer watched: pageGone.)
+        if (typeof pageGone === 'function' && pageGone(e)) continue;
         // (Live test 6, 2026-12-01: a paused page left this list, as if the chat no longer watched it. Pausing stops the
         // replies only; the chat still watches the page, so its row stays, marked "replies paused", with no Stop: Resume
         // replies is on the page's ⋯ menu in Pages.)
@@ -6015,6 +6071,9 @@
         out.push({ id: 'watch:' + e.id, sched: 'watch', pageId: String(e.id), desc: String(e.title || 'Page').slice(0, 120), when: off ? 'replies paused' : 'replies to comments', ...(off ? { paused: true } : {}) });
       }
     }
+    // (THIS CHAT'S /loop, 2026-12-04: the reference app lists a session's loop with its tasks. Stop ends it, as /loop off.)
+    // (As below: this list is also built where only part of the page is loaded, so what it uses from elsewhere is looked for first.)
+    { const L = typeof LOOPS !== 'undefined' && !(typeof GLOOPY !== 'undefined' && GLOOPY) && S.project && S.project.where === 'local' ? LOOPS.get(S.project.id) : null; if (L) out.push({ id: 'loop', sched: 'loop', desc: L.typed, when: loopWhen(L) }); }
     const g = S.project && S.project.goal;
     if (g && typeof g.condition === 'string' && !GLOOPY) out.push({ id: 'goal', sched: 'goal', desc: g.condition.slice(0, 120), at: Number(g.at) || 0 });
     return out;
@@ -6025,8 +6084,10 @@
   async function loadChatSched(id) {
     if (GLOOPY || !id) return;
     const r = await call('/schedules?chat=' + encodeURIComponent(id)).catch(() => null);
-    if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return;
+    // (The pages that exist, whatever the schedules answered: a deleted page's row and pill go. pagesSeen.)
     const pg = await call('/pages').catch(() => null);
+    if (pg && pg.status === 200 && pg.data && Array.isArray(pg.data.pages) && S.project && S.project.id === id) { pagesSeen(pg.data.pages); if (!S.running) draw(); }
+    if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return;
     const pausedPages = {};
     for (const x of (pg && pg.status === 200 && pg.data && Array.isArray(pg.data.pages) ? pg.data.pages : [])) if (x && x.repliesPaused) pausedPages[x.id] = true;
     if (!S.project || S.project.id !== id) return;
@@ -6037,6 +6098,7 @@
   async function stopSched(rowId) {
     const id = S.project && S.project.id; if (!id) return;
     const row = schedRows().find((b) => b.id === rowId); S.bgAsk = ''; if (!row) return draw();
+    if (row.sched === 'loop') { LOOPS.delete(id); note('Loop stopped.'); return; }
     let r;
     if (row.sched === 'watch') r = await call('/pages', { method: 'POST', body: JSON.stringify({ pauseReplies: row.pageId, on: true }) });
     else if (row.sched === 'goal') { r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ clear: true }) }); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
@@ -6045,7 +6107,7 @@
     await loadChatSched(id); draw();
   }
   const bgClock = (b) => { const s = Math.max(0, Math.round((Date.now() - Number(b.at || Date.now())) / 1000)); const m = Math.floor(s / 60), h = Math.floor(m / 60); return h ? h + 'h ' + (m % 60) + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's'; };
-  const bgType = (b) => (b.sched === 'watch' ? 'Watching page' : b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? (b.agentType === 'fork' ? 'Fork' : 'Helper') : b.helper === 'workflow' ? 'Workflow' : b.monitor === true ? 'Monitor' : 'Shell');
+  const bgType = (b) => (b.sched === 'loop' ? 'Loop' : b.sched === 'watch' ? 'Watching page' : b.sched === 'cron' ? 'Scheduled' : b.sched === 'wake' ? 'Loop wake-up' : b.sched === 'goal' ? 'Goal' : b.helper === 'agent' ? (b.agentType === 'fork' ? 'Fork' : 'Helper') : b.helper === 'workflow' ? 'Workflow' : b.monitor === true ? 'Monitor' : 'Shell');
   const bgIsHelper = (b) => b.helper === 'agent' || b.helper === 'workflow';
   // STOP ALL (recheck 1201; the reference app's Ctrl+X Ctrl+K: "Stop all running background subagents in this session"): the
   // running helpers and workflows only; shells and monitors are left running. The link shows from two of them.
@@ -6394,10 +6456,19 @@
   const localModeList = () => (localBypassOn() ? [...LOCAL_MODE_LIST, BYPASS_MODE] : LOCAL_MODE_LIST);
   const folderModeKey = () => 'coder.localMode:' + String((S.project && S.project.folder) || '');
   const folderMode = () => devGet(folderModeKey());
+  // PLAN STAYS ON FOR ITS CHAT (2026-12-04, the live test: the switch went back to Manual a few seconds after each turn, as
+  // the chat's saved record, read again when the turn ended, knows nothing of the switch). The reference app: Plan stays on
+  // until you leave it or approve a plan. Kept on this computer by the chat's id, so it also holds when the chat is left
+  // and opened again, when its turn runs off screen (a /loop round) and after the app restarts.
+  const CHAT_MODE_KEY = 'coder.chatMode.';
+  const chatPlanKept = (p) => !!(p && p.id && p.where === 'local' && devGet(CHAT_MODE_KEY + p.id) === 'plan');
+  const keepChatPlan = (id, on) => { if (id) devSet(CHAT_MODE_KEY + id, on ? 'plan' : ''); };
+  /** What a local chat works in with Plan off: Manual, or the mode a scheduled task started it in. */
+  const planOffName = () => { const sm = schedModeOf(S.project); return (sm && sm !== 'plan' && (LSC_MODES.find((x) => x[0] === sm) || [])[1]) || 'Manual'; };
   function localChatMode() {
     const p = S.project || {};
     const ok = (m) => localModeList().some((x) => x.id === m) && !(S.autoOff && m === 'auto');
-    let m = p.localModeSet && ok(p.mode) ? p.mode : ok(folderMode()) ? folderMode() : 'default';
+    let m = p.localModeSet && ok(p.mode) ? p.mode : chatPlanKept(p) ? 'plan' : ok(folderMode()) ? folderMode() : 'default';
     const sw = S.running ? S.events.filter((e) => e.type === 'mode' && (e.by === 'card' || e.by === 'plan' || e.by === 'autoOff' || e.by === 'enterPlan')).at(-1) : null;
     if (sw && ok(sw.mode) && Number(sw.at || 0) > Number(p.modeAt || 0)) m = sw.mode;
     return m;
@@ -6417,7 +6488,7 @@
   const SCHED_MODE_KEY = 'coder.schedMode.';
   function schedModeOf(p) {
     const m = p && p.id && p.where === 'local' ? devGet(SCHED_MODE_KEY + p.id) : '';
-    if (!m || m === 'default' || !LSC_MODES.some((x) => x[0] === m)) return '';
+    if (!m || m === 'default' || m === 'plan' || !LSC_MODES.some((x) => x[0] === m)) return '';
     // (Bypass permissions only where Settings allows it, as the runner checks too; Auto switched off falls to Accept edits.)
     if (m === 'bypassPermissions' && !localBypassOn()) return '';
     return m === 'auto' && S.autoOff ? 'acceptEdits' : m;
@@ -6468,6 +6539,7 @@
     S.project = { ...S.project, mode: m, modeAt: Date.now(), ...(isLocalChat() ? { localModeSet: true } : {}) }; // shown at once
     // (A local chat's mode is remembered for its folder, except Plan and Bypass permissions, which are for this chat only.)
     if (isLocalChat() && m !== 'plan' && m !== 'bypassPermissions') devSet(folderModeKey(), m);
+    if (isLocalChat()) keepChatPlan(S.project.id, m === 'plan');
     // (Kept over the chat's looks until the server has it: a look answered meanwhile carried the old mode, and the menu
     // jumped back. The frontend audit of 2026-11-24.)
     const want = S.modeWant = { id: S.project.id, mode: m, modeAt: S.project.modeAt };
@@ -6539,7 +6611,7 @@
     // (Answered by one of your PermissionRequest hooks before you did: the reference app runs them beside the card, and the first
     // answer counts. Fix round 4, 2026-11-14.)
     if (ans.hook === true) return (c === 'yes' ? '<span class="cd-perm-ok">✓ ' + (e.tool === 'plan' ? 'Approved' : 'Allowed') + '</span>' : '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : '✕ ' + (e.tool === 'plan' ? 'Not approved' : 'Not allowed')) + '</span>') + ' · by your PermissionRequest hook';
-    if (e.tool === 'plan') return c === 'auto' || c === 'acceptEdits' ? '<span class="cd-perm-ok">✓ Approved · ' + (c === 'auto' || !GLOOPY ? 'Auto' : 'Accept edits') + '</span>' + note : c === 'no' ? '<span class="cd-perm-no">Kept planning</span>' + note : '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
+    if (e.tool === 'plan') return c === 'auto' || c === 'acceptEdits' ? '<span class="cd-perm-ok">✓ Approved · ' + (typeof isLocalChat === 'function' && isLocalChat() ? planOffName() : c === 'auto' || !GLOOPY ? 'Auto' : 'Accept edits') + '</span>' + note : c === 'no' ? '<span class="cd-perm-no">Kept planning</span>' + (GLOOPY ? '' : ' · still in Plan') + note : '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
     if (c === 'yes') return '<span class="cd-perm-ok">✓ Allowed</span>' + note;
     if (c === 'acceptEdits') return '<span class="cd-perm-ok">✓ Allowed · Accept edits from now on</span>';
     if (c === 'always') return '<span class="cd-perm-ok">✓ Allowed</span> · won\'t ask again for ' + (e.rules || []).map((r) => '<code>' + esc(ruleShown(r)) + '</code>').join(' and ');
@@ -7033,8 +7105,28 @@
     const plan = card && card.tool === 'plan' && (choice === 'auto' || choice === 'acceptEdits') && edit !== null && edit !== String(card.plan || '') ? edit : null;
     S.permSent = { ...(S.permSent || {}), [pid]: choice };
     S.permErr = null;
+    // A LOCAL CHAT'S PLAN, APPROVED (2026-12-04): its switch is Manual or Plan, so approving leaves Plan for Manual (the
+    // reference app's "Yes, manually approve edits"), or for the mode a scheduled task started the chat in. Coder's own
+    // step would leave Plan for Accept edits, a mode the switch does not have: the switch said Manual while files were
+    // written unasked. So the runner is given the chat's mode first, then the approval: Coder's step finds Plan already
+    // left and keeps that mode. If the approval could not be sent, Plan is put back.
+    const planOff = isPlan && (choice === 'auto' || choice === 'acceptEdits') && isLocalChat() && !(card && card.late);
+    const planBack = planOff ? { id: S.project.id, mode: S.project.mode, modeAt: S.project.modeAt, localModeSet: S.project.localModeSet, kept: chatPlanKept(S.project) } : null;
+    if (planOff) {
+      const want = schedModeOf(S.project) || 'default';
+      keepChatPlan(S.project.id, false);
+      S.project = { ...S.project, mode: 'default', modeAt: Date.now(), localModeSet: true };
+      draw();
+      if (want !== choice) await call('/projects/' + encodeURIComponent(S.project.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: want }) }).catch(() => null);
+      if (!S.project || S.project.id !== planBack.id) return;
+    }
     draw();
     const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, comment, ...(plan !== null ? { plan } : {}) }) });
+    if (planBack && (r.status !== 200 || (r.data && r.data.ok === false)) && S.project && S.project.id === planBack.id) {
+      keepChatPlan(planBack.id, planBack.kept);
+      S.project = { ...S.project, mode: planBack.mode, modeAt: planBack.modeAt, localModeSet: planBack.localModeSet };
+      await call('/projects/' + encodeURIComponent(planBack.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: 'plan' }) }).catch(() => null);
+    }
     if (r.status !== 200) { delete S.permSent[pid]; if (permGoneSaid(r)) S.permGone = { ...(S.permGone || {}), [pid]: true }; else S.permErr = { pid, text: (r.data && r.data.error) || 'Your answer could not be sent. Try again.' }; }
     // (A helper's card shown after the turn ended: it stays, answered, until the next turn.)
     else if (card && card.late) S.lateDone = { ...(S.lateDone || {}), [pid]: { project: S.project.id, card, choice } };
@@ -7091,7 +7183,7 @@
       const keep = box.scrollTop;
       box.innerHTML = '<button type="button" class="cd-tl-x" data-close aria-label="Close">&times;</button>' +
         '<div class="cd-sure-title">Tools</div>' +
-        '<div class="cd-sure-text">This page decides what Coder asks about. Ask: Coder asks you before every use, even one that only looks. Always allow: it runs with no card. Never: Coder can\'t use it. In Auto, each tool does what this page says. In Plan, Coder only looks and plans, and nothing that changes things runs until you approve the plan. Your written rules and the repository\'s rules come first, and Coder\'s safety checks (protected files, risky deletes, secrets) always ask.</div>' +
+        '<div class="cd-sure-text">This page decides what Coder asks about. Ask: Coder asks you before every use, even one that only looks. Always allow: it runs with no card. Never: Coder can\'t use it. In Manual, each tool does what this page says. In Plan, Coder only looks and plans, and nothing that changes things runs until you approve the plan. Your Permission rules come first, and Coder\'s safety checks (protected files, risky deletes, secrets) always ask.</div>' +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
         // (Each change saves at once; a small "Saved" note says so for a moment. No Done button: the owner, 2026-11-29.)
         '<div class="cd-notify-note cd-tl-saved" role="status">' + (saved ? 'Saved: ' + esc(saved) : '') + '</div>' +
@@ -7441,7 +7533,7 @@
     if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) return '<div class="cd-composewrap"><p class="cd-local-away" id="cdLocalAway">🖥 ' + esc(livesOnText(S.project)) + '</p></div>';
     const busy = (S.running && !S.ending) || S.sending;
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
-    return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() + picsHTML() + attachHTML() +
+    return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + loopLineHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() + picsHTML() + attachHTML() +
       '<form class="cd-compose' + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdForm">' +
         '<textarea id="cdIn" rows="1"' + (suggestNow() ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.clip + '</button>' +
@@ -7684,13 +7776,17 @@
   }
   // TRUST THIS FOLDER? (like the reference app's workspace trust dialog, "Trust this folder in the reference app?" in VS Code): the
   // first time a folder is used, with its path. Cancel leaves it untrusted.
+  // ONE TEXT, WHEREVER A FOLDER IS TRUSTED (2026-12-04, the live test saw only the short text): the window and the Schedule
+  // form's own question each had a copy of the short one, and what trusting really turns on was said only for a folder
+  // whose settings ask for something. Now both say it, for every folder: hooks on once trusted; allow rules and extra
+  // folders off until the box on the Permission rules page.
   function trustHTML() {
     const f = S.local && S.local.trustAsk;
     if (!f) return '';
     return '<div class="cd-sure cd-trust-wrap" id="cdTrustWrap"><div class="cd-sure-box cd-trust" role="dialog" aria-modal="true" aria-labelledby="cdTrustT">' +
       '<div class="cd-sure-title" id="cdTrustT">Trust this folder?</div>' +
       '<code class="cd-trust-path">' + esc(f.path) + '</code>' +
-      (f.problem ? '<p class="cd-errline cd-trust-problem" role="alert">' + esc(f.problem) + '</p>' : '<div class="cd-sure-text">Coder will read, change and run files in this folder on this computer. Only trust a folder whose contents you know.</div>') +
+      (f.problem ? '<p class="cd-errline cd-trust-problem" role="alert">' + esc(f.problem) + '</p>' : '<div class="cd-sure-text">' + esc(TRUST_TEXT) + '</div>') +
       (f.problem ? '' : trustGrantsHTML(f.grants)) +
       '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdTrustNo">Cancel</button><button type="button" class="cd-trust-yes" id="cdTrustYes"' + (f.problem || f.checking ? ' disabled' : '') + '>Trust folder</button></div>' +
     '</div></div>';
@@ -7971,6 +8067,16 @@
   // waits and runs once. It ends by itself after 30 days. /loop off stops it. Alias: /proactive. Its words are made on
   // Coder's server (container/coder-loop.mjs localLoop).
   const LOOPS = new Map();
+  // THE LOOP'S STATE, WHENEVER ITS CHAT IS OPEN (2026-12-04, the live test: the grey "Looping every minute" line was gone
+  // after leaving the chat and coming back, though the loop still ran; that line is a note of the moment it started). A
+  // line over the box, drawn from the loop itself: what it runs, how often, when the next round is, and how to stop it.
+  const loopAt = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const loopWhen = (L) => (L.mode === 'fixed' ? (L.words || 'on a timer') : 'self-paced') + (LT.has(L.id) || L.firing || !isFinite(L.next) ? ' · a round is running' : ' · next round ' + (L.next <= Date.now() ? 'now' : loopAt(L.next)));
+  function loopLineHTML() {
+    const L = !GLOOPY && S.project && S.project.where === 'local' ? LOOPS.get(S.project.id) : null;
+    if (!L) return '';
+    return '<div class="cd-loopline" role="status"><span class="cd-loopline-ic" aria-hidden="true">&#10227;</span><span class="cd-loopline-t">' + esc('Looping ' + loopWhen(L) + ': ' + (L.shown || L.typed)) + '</span><span class="cd-loopline-off">Type <b>/loop off</b> to stop it</span></div>';
+  }
   const LOOP_EXPIRY_MS = 30 * 86400000;
   async function localLoop(arg) {
     const p = S.project, a = String(arg || '').trim();
@@ -7979,7 +8085,7 @@
     const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-setup?loop=' + encodeURIComponent(a)).catch(() => null);
     const L0 = r && r.status === 200 && r.data && r.data.loop;
     if (!L0 || typeof L0.prompt !== 'string') return note('The loop could not be started.');
-    const L = { id: p.id, mode: L0.mode === 'fixed' ? 'fixed' : 'dynamic', ms: Math.max(60000, (Number(L0.seconds) || 0) * 1000), prompt: L0.prompt, typed: ('/loop' + (a ? ' ' + a : '')).slice(0, 300), next: Date.now(), until: Date.now() + LOOP_EXPIRY_MS };
+    const L = { id: p.id, mode: L0.mode === 'fixed' ? 'fixed' : 'dynamic', ms: Math.max(60000, (Number(L0.seconds) || 0) * 1000), prompt: L0.prompt, typed: ('/loop' + (a ? ' ' + a : '')).slice(0, 300), words: String(L0.words || ''), shown: String(L0.shown || '').slice(0, 200), next: Date.now(), until: Date.now() + LOOP_EXPIRY_MS };
     LOOPS.set(p.id, L);
     const tail = ' It runs while the app is open, also when this chat is not on screen, and ends by itself after 30 days. /loop off stops it.';
     if (S.project && S.project.id === p.id) note(L.mode === 'fixed' ? 'Looping ' + L0.words + (L0.rounded ? ' (you asked for “' + L0.given + '”, rounded to the nearest clean step)' : '') + ': ' + L0.shown + '.' + tail : 'Self-paced loop: ' + L0.shown + '. After each round Coder picks the next wait, 1 to 60 minutes, or ends the loop.' + tail);
@@ -8182,7 +8288,7 @@
   function ltBody(p, st, more) {
     const dirs = localDirs(p.id), on = ltOn(p.id);
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
-    return { mode: on ? chatMode() : p.mode === 'plan' ? 'plan' : schedModeOf(p) || 'default', allowBypass: localBypassOn(), rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, ...more };
+    return { mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', allowBypass: localBypassOn(), rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, ...more };
   }
   // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
   // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
@@ -8195,6 +8301,19 @@
     rulesSent.add(k);
     ruleChain = ruleChain.then(() => call('/permissions', { method: 'POST', body: JSON.stringify({ chat, kind, add: rule }) })).then((r) => { if (!r || r.status !== 200) rulesSent.delete(k); }, () => { rulesSent.delete(k); });
     return ruleChain;
+  }
+  // THE MODE CODER'S TURN MOVED TO (2026-12-04), kept for the chat so the switch and Coder agree:
+  //  - into Plan (Coder entered it itself, or the folder's settings start there): the switch stays on Plan after the turn;
+  //  - a plan approved: Plan is off. A local chat's switch is Manual or Plan only, so the turn goes on in Manual (the
+  //    reference app's "Yes, manually approve edits"), or in the mode a scheduled task started the chat in. Coder's own
+  //    step leaves Plan for Accept edits; the runner is told the chat's mode at once, so what runs is what the switch shows.
+  function ltModeSeen(run, e) {
+    if (e.mode === 'plan') return keepChatPlan(run.id, true);
+    if (e.by !== 'plan') return;
+    keepChatPlan(run.id, false);
+    const want = schedModeOf(run.p) || 'default';
+    if (ltOn(run.id)) S.project = { ...S.project, mode: 'default', modeAt: Date.now(), localModeSet: true };
+    if (e.mode !== want) ltCall(run.id, 'POST', '/mode', { mode: want }).catch(() => null);
   }
   // (The runner ended in the middle of a turn: what the chat says.)
   const localGoneText = (why) => { const w = String(why || '').trim(); return (w && w !== 'not running' ? w.replace(/[.\s]+$/, '') + '. ' : 'Coder stopped on this computer. ') + 'It was in the middle of this turn: the steps so far are kept. Send your message again to go on.'; };
@@ -8225,6 +8344,7 @@
         // the header and Recents kept the old title): the header and Recents at once; local-save keeps it, ltEnd.)
         // ("Always allow", saved as its card is clicked: saveLocalRule. For the turn's own chat, on screen or not.)
         for (const e of fresh) if (e && e.type === 'rule' && typeof e.rule === 'string') saveLocalRule(run.id, 'allow', e.rule);
+        for (const e of fresh) if (e && e.type === 'mode') ltModeSeen(run, e);
         for (const e of fresh) if (e && e.type === 'renamed' && e.text) {
           const title = String(e.text).slice(0, 80);
           run.renamed = { title, by: e.by === 'plan' ? 'plan' : 'name' };
@@ -8300,7 +8420,7 @@
       const setup = await call('/projects/' + encodeURIComponent(id) + '/local-setup');
       const st = setup.status === 200 && setup.data ? setup.data : {};
       const msgs = Array.isArray(g.data.messages) ? g.data.messages : [];
-      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: o.text, ...(o.shown ? { shown: o.shown } : {}), messages: msgs, cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
+      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: o.text, ...(o.shown ? { shown: o.shown } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), messages: msgs, cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
       if (ltOn(id) || LT.has(id)) return false;
       const r = await ltCall(id, 'POST', '/turn', body);
       if (!r || r.status !== 200) return false;
@@ -10200,7 +10320,11 @@
     // Whether Gloopy waits for you, for its tab's mark (the page asks when it opens, and on coming back to it).
     attention: async () => {
       if (!GLOOPY) return false;
+      // (NOT ASKED WHEN NOBODY IS SIGNED IN, NOR AGAIN ONCE GLOOPY IS KNOWN TO BE PAUSED, 2026-12-04: each such request
+      // could only fail, a red line in the console every time the window came back.)
+      if (!(window.Auth && typeof window.Auth.isSignedIn === 'function' && window.Auth.isSignedIn()) || S.gloopyPaused) { markGloopy(false); return false; }
       const r = await call('/gloopy?brief=1');
+      if (r.data && r.data.paused === true) S.gloopyPaused = true;
       const on = r.status === 200 && r.data ? gloopyWaits(r.data.gloopy) : false;
       markGloopy(on);
       return on;
