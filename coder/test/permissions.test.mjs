@@ -486,7 +486,7 @@ test("CD327 the page: the mode's chip beside the model and effort, its menu like
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   // (Coder's chats: one Plan switch, 2026-11-28; Gloopy keeps the menu.)
-  assert.match(page, /if \(!GLOOPY && !isLocalChat\(\)\) return planSwitchHTML\(\);/);
+  assert.match(page, /if \(!GLOOPY\) return planSwitchHTML\(\);/);
   assert.match(page, /role="switch" aria-checked="' \+ on \+ '"/);
   // (Not in Gloopy's chat, which has no permission modes: merged 2026-11-13.)
   assert.match(page, /\(S\.project && !GLOOPY \? modeHTML\(\) : ''\)/, "in the box's bottom row");

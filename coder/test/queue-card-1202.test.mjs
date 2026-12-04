@@ -68,7 +68,7 @@ test("QC2 in the browser: Enter in the box while a card waits queues the message
     assert.match(await page.locator(".cd-queued .cd-bubble").innerText(), /^thanks$/);
     // The card is still answered on the card: Enter from the empty box allows it once.
     await page.keyboard.press("Enter");
-    await page.waitForSelector('.cd-pl.is-done[data-perm="pbash"] .cd-pl-ans', { timeout: 15000 });
+    await page.waitForFunction(() => !document.querySelector('.cd-pl[data-perm="pbash"]'), null, { timeout: 15000 }); // allowed once: the card goes
     assert.deepEqual(st.answers.map((a) => a.choice), ["yes"]);
     assert.deepEqual(errors, []);
     await ctx.close();

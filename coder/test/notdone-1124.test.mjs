@@ -81,7 +81,7 @@ test("ND6 the page's mode menu lists Manual, and Manual's edit card offers the s
   assert.match(js, /\{ id: 'default', name: 'Manual', info: 'Ask before edits and commands', icon: 'manual' \}/);
   // (Gloopy keeps Manual and its switch to Accept edits; Coder's chats have one Plan switch, 2026-11-28.)
   assert.match(js, /if \(typeof GLOOPY !== 'undefined' && GLOOPY && e\.toEdits\) o\.push\(\['acceptEdits', 'Yes, allow all edits during this session'\]\)/);
-  assert.match(js, /function modeHTML\(\) \{\n[^\n]*\n    if \(!GLOOPY && !isLocalChat\(\)\) return planSwitchHTML\(\);/);
+  assert.match(js, /function modeHTML\(\) \{\n[^\n]*\n    if \(!GLOOPY\) return planSwitchHTML\(\);/);
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(css, /#gfApp \.cd-mode-btn\.is-default\{/);
   assert.match(css, /#gfApp \.cd-filecard-inline\{/);
