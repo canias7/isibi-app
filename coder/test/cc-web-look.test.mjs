@@ -64,7 +64,8 @@ const shot = async (page, name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recu
 
 test("the code: the working line, the rows under messages, the queue's words and the panel are Coder's only", () => {
   const js = read("public/coder.js"), css = read("public/coder.css");
-  assert.match(js, /function workingHTML\(lastUser\)/);
+  // (The cloud start-up steps are gone, 2026-12-03: the working line is the wait line.)
+  assert.match(js, /const workingHTML = \(lastUser\) => waitHTML\(lastUser\);/);
   assert.match(js, /'Queue another message…'/);
   assert.match(js, /\(GLOOPY \? '' : userMetaHTML\(e, i, mark\)\)/);
   assert.match(js, /\(GLOOPY \? '' : aiMetaHTML\(e, i\)\)/);

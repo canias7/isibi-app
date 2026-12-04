@@ -147,11 +147,10 @@ test("M-d-48 a repository added to a chat that is already going, between jobs, a
   assert.equal((await gone.json()).error, REPO_REMOVE_LATE);
   // The page: "+ Repository" shows after the first message too (not while Coder works), the list loads for a chat that has
   // started, and the × to take one away stays before the first message only.
+  // The page: the "+ Repository" chip and its × were cloud chats' and are gone (2026-12-03, cloud parts deleted from the
+  // screen); the Worker's route above stays for old chats.
   const page = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(page, /\(S\.project && !S\.running && !S\.sending && !S\.ending && !S\.rewinding && !S\.project\.parked && S\.allRepos && S\.allRepos\.length > 1 && \(S\.project\.repos \|\| \[\]\)\.length < 3/);
-  assert.match(page, /title="Add another repository to this chat \(the next message opens it\)"/);
-  assert.match(page, /if \(S\.allRepos \|\| !S\.project\) return;/);
-  assert.match(page, /\(!S\.project\.turn && !S\.running \? '<button type="button" data-unrepo=/);
+  for (const gone of ["cdAddRepo", "data-unrepo", "Add another repository"]) assert.equal(page.includes(gone), false, gone);
 });
 
 test("MISS-61 /clear (and /reset, /new), Claude Code's \"Starts a fresh conversation with empty context in the same cloud session\": what Coder reads is emptied, the earlier conversation is kept beside it, the shown history stays above a line, the Rewind list starts again; while Coder works it waits as a command; the next job runs SessionEnd (\"clear\") and SessionStart (\"clear\") hooks", async () => {

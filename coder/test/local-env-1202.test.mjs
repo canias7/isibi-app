@@ -324,7 +324,7 @@ test("E5 the selector: This computer, the saved environments with their gear, an
     const { p, errors } = await site(browser);
     await p.click("#cdNlEnv");
     await p.waitForSelector("#cdNlEnvMenu");
-    assert.deepEqual(await p.$$eval("#cdNlEnvMenu .cd-nl-item span", (l) => l.map((x) => x.textContent)), ["This computer", "shop", "Shop + API", "Default", "New environment"]);
+    assert.deepEqual(await p.$$eval("#cdNlEnvMenu .cd-nl-item span", (l) => l.map((x) => x.textContent)), ["This computer", "shop", "Shop + API", "New environment"], "no cloud environment (Default) in the list: cloud parts deleted, 2026-12-03");
     assert.equal(await p.$eval("#cdNlNewEnv", (b) => b.disabled), false);
     await p.hover("[data-nl-env='env-bbbbbbbbbbbb']");
     await shot(p, "01-selector-saved-environments");

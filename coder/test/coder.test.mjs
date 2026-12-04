@@ -2347,9 +2347,9 @@ test("CD81 (owner: 'do the 3 of them', like Claude Code) the setup script runs w
   // The image keeps the package lists for that check; the Environment window says which lines get admin.
   const docker = readFileSync(HERE("container/Dockerfile"), "utf8");
   assert.doesNotMatch(docker, /rm -rf \/var\/lib\/apt\/lists/);
+  // (The page's setup-script editor was a cloud environment's and is gone, 2026-12-03: cloud parts deleted from the screen.)
   const page = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(page, /The script runs as admin on Ubuntu 24\.04, so <code>apt-get install -y jq<\/code>, sudo and other admin commands work on any line\./);
-  assert.doesNotMatch(page, /other sudo commands don\\'t work/);
+  assert.equal(page.includes("The script runs as admin on Ubuntu"), false);
 });
 
 test("L-ops-56 (2026-11-20): on a machine with the admin sandbox, a proposed setup script with a sudo line outside a package line is not refused (it runs as admin, like Claude Code's)", async () => {
@@ -2545,14 +2545,10 @@ test("CD85 (owner: 'make it like claude code') environments: named, Default made
   assert.match(JSON.stringify(seen[1].messages), /error: name is required/);
   const card = ev.find((e) => e.type === "envchange");
   assert.deepEqual([card.kind, card.tool, card.name, card.scope, card.network, card.script, card.repos, card.moves], ["create", "create_environment", "blog", "personal", "Unrestricted (any public host)", "mkdir -p cache", ["ana/shop"], false]);
-  // THE PAGE: the picker under the box before the first message (with Add environment), the window's name and Archive, and the cards.
+  // THE PAGE: the picker under the box and the Environment window were cloud chats' and are gone (2026-12-03, cloud parts
+  // deleted from the screen); the cards a cloud chat's transcript holds still read.
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(ui, /S\.project && !S\.project\.turn && S\.envInfo && !S\.running[\s\S]{0,200}<select id="cdEnvSel" aria-label="Environment">[\s\S]{0,300}<option value="__add">\+ Add environment…<\/option>/);
-  assert.match(ui, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/environment', \{ method: 'POST', body: JSON\.stringify\(\{ envId \}\) \}\)/);
-  assert.match(ui, /askText\('Add environment'/);
-  assert.match(ui, /head\('Environment: ' \+ \(e\.name \|\| 'Default'\)\)/);
-  assert.match(ui, /if \(!e\.isDefault && e\.envId\) rows\.unshift\(\['name', 'Name', e\.name \|\| ''\]\);/);
-  assert.match(ui, /Archive this environment/);
+  for (const gone of ["cdEnvSel", "askText('Add environment'", "head('Environment: '", "Archive this environment"]) assert.equal(ui.includes(gone), false, gone);
   assert.match(ui, /<b class="cd-secret-t">Create new environment\?<\/b>[\s\S]*<span>Personal<\/span>[\s\S]*<small>Network access<\/small>[\s\S]*<small>Repositories<\/small>[\s\S]*<small>Setup script<\/small>[\s\S]*>Deny<\/button>[\s\S]*>Create environment<\/button>/);
   assert.match(ui, /call\('\/environments', \{ method: 'POST', body: JSON\.stringify\(\{ name: x\.name, script: x\.script, network: \{ mode: x\.network \|\| 'trusted' \}, repos: \[S\.project\.repo\] \}\) \}\)/);
   assert.match(ui, /'Update the setup script of ' \+ esc\(envName\) \+ '\?'/);
