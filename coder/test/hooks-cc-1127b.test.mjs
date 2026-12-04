@@ -283,8 +283,9 @@ test("HKB12 Esc stops only a job running at that moment: never with none running
   // While a window is open, its own Esc closes it: no stop.
   const k2 = escKit({ phase: "chat", project: { id: "c2", status: "running" }, running: true, root }, { dialog: true });
   assert.deepEqual([k2.key().did, k2.stops], [false, []]);
-  // The Environment window or a menu open: no stop. A key another handler took (defaultPrevented): no stop.
-  const k3 = escKit({ phase: "chat", project: { id: "c3", status: "running" }, running: true, showEnv: true, root });
+  // A menu open (the Environment window was a cloud chat's and is gone, 2026-12-03): no stop. A key another handler took
+  // (defaultPrevented): no stop.
+  const k3 = escKit({ phase: "chat", project: { id: "c3", status: "running" }, running: true, modeMenu: true, root });
   assert.equal(k3.key().did, false);
   const k4 = escKit({ phase: "chat", project: { id: "c4", status: "running" }, running: true, root });
   assert.equal(k4.key({ defaultPrevented: true }).did, false);
