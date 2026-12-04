@@ -350,7 +350,6 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-envrow span { color: #a1a09e }
 .cd-envrow button { color: #d96e68 }
 .cd-envadd input { border: 1px solid #53514c }
-.cd-muted { color: #a1a09e }
 .cd-autofix.on { background: #2d312f; border-color: #5e6864; color: #b6eddb }
 .cd-sic { background: #32312e; color: #bbb7b3 }
 .cd .cd-cmd-row { color: #ecebeb }
@@ -364,62 +363,15 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-st-bg i { background: #625d5a }
 .cd .cd-cmd.is-bg .cd-cmd-row, .cd .cd-cmd.is-bg .cd-cmd-verb { color: #ecebeb }
 .cd-envchange-pre { background: #252525; border: 1px solid #4d4b46 }
-.cd-envnet { color: #ecebeb }
 .cd-ai .cd-cite { background: #33322f; color: #c4c3c0 }
 .cd-ai .cd-cite:hover { background: #3b3a37 }
 .cd-em { background: rgba(229, 229, 228, 0.35) }
-.cd-em-box { background: #252525; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18) }
-.cd-em-head b { color: #ecebeb }
-.cd-em-x { color: #ecebeb }
-.cd-em-x:hover { background: #33322f }
-.cd-em-row { border: 1px solid #4d4b46; background: #252525; color: #ecebeb }
-.cd-em-row:hover { background: #2b2b28 }
-.cd-em-row small { color: #a3a29e }
-.cd-em-row span:last-child { color: #a3a29e }
-.cd-em-opts { border: 1px solid #4d4b46 }
-.cd-em-opt { border-bottom: 1px solid #45433e; background: #252525; color: #ecebeb }
-.cd-em-opt.on { background: #33322f }
-.cd-em-opt small { color: #a3a29e }
-.cd-em-opt span { color: #6488d8 }
-.cd-em-l { color: #ecebeb }
-.cd-em-in { border: 1px solid #4d4b46; background: #252525; color: #ecebeb }
-.cd-em-help { color: #a3a29e }
-.cd-em-li { border: 1px solid #4d4b46 }
-.cd-em-li small { color: #a3a29e }
-.cd-em-li button { color: #a3a29e }
-.cd-em-notsent { color: #e19c86; background: #302e2c }
-.cd-em-li small.cd-em-why { color: #e7c69f }
-.cd-em-help.cd-em-warnnote { color: #e7c69f }
-.cd-em-addrow input { border: 1px solid #4d4b46 }
-.cd-em-hdrs>span { color: #a3a29e }
-.cd-em-hdrs input,.cd-em-hdrs select { border: 1px solid #4d4b46; background: #252525 }
-.cd-em-hdrs button { color: #a3a29e }
-.cd-em-curl { color: #ecebeb }
-.cd-em-curl pre { background: #2b2b28; border: 1px solid #4d4b46 }
-.cd-em-code { border: 1px solid #4d4b46 }
-.cd-em-codebar { border-bottom: 1px solid #45433e }
-.cd-em-tag { border: 1px solid #4d4b46 }
-.cd-em-codebar button { color: #a3a29e }
-.cd-em-code textarea { color: #ecebeb }
-.cd-sh-ed { background: #252525 }
-.cd-sh-gut { color: #85827a; background: #2b2b28; border-right: 1px solid #45433e }
-.cd-sh-hl { color: #ecebeb }
-.cd-em-code .cd-sh-body textarea { caret-color: #ecebeb }
-.cd-em-code .cd-sh-body textarea::placeholder { color: #85827a }
 .sh-com { color: #8d959e }
 .sh-str { color: #a3e8c2 }
 .sh-var { color: #ae70cc }
 .sh-kw { color: #da8b6b }
 .sh-cmd { color: #6493d8 }
-.cd-em-codefoot { color: #a3a29e; border-top: 1px solid #45433e; background: #2b2b28 }
-.cd-em-vars { border: 1px solid #4d4b46; color: #ecebeb }
-.cd-em-err { color: #d96e68 }
-.cd-em-cancel,.cd-em-yes { border: 1px solid #4d4b46; background: #2f2e2b; color: #ecebeb }
-.cd-em-yes { background: #e1e0df; border-color: #e2e1e0; color: #212121 }
-.cd-picks .cd-pick-env { color: #8a919d }
 .cd-picks .cd-pick-branch { color: #8a919d }
-.cd-em-archive { color: #d96e68 }
-.cd-em-archive:hover { background: #2e2a2a }
 .cd-sure-in { border: 1px solid #57554f; color: #ecebeb }
 .cd-sure-in:focus { border-color: #e2e1e0 }
 .cd-sure-box.is-text .cd-sure-row .cd-sure-yes { background: #e1e0df; border-color: #e2e1e0 }
@@ -436,9 +388,6 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-pick-col button { border: 1px solid #4d4b46; background: #252525; color: #ecebeb }
 .cd-pick-col .cd-pick-sub { color: #8a919d }
 .cd-pick-col .cd-sure-no { color: #8a919d }
-.cd-picks .cd-pick-repo { color: #8a919d }
-.cd-repo-chip { border: 1px solid #4d4b46; color: #abb1ba; background: #252525 }
-.cd-repo-chip button { color: #8a919d }
 .cd-ro { color: #e3af8f; background: #393834; border: 1px solid #64625b }
 .cd-open label { color: #abb1ba }
 .cd-open-row input { border: 1px solid #55524d; color: #ebedef; background: #252525 }
@@ -893,9 +842,6 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-rp-h { color: #8a919d }
 #gfApp .cd-rp-row { color: #bfc4cb }
 #gfApp .cd-rp-row svg { color: #777d88 }
-#gfApp .cd-rp-dim { color: #767e89 }
-#gfApp .cd-rp-bar { background: #373533 }
-#gfApp .cd-rp-bar i { background: #b3ece7 }
 }
 @media (prefers-color-scheme: dark) {
 #gfApp .cd-boot { color: #777d88 }

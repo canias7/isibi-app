@@ -178,38 +178,6 @@
   };
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  // THE SETUP SCRIPT'S BASH EDITOR (the reference app: "a Bash editor with colors, line numbers and a Copy button to the setup script
-  // box"): line numbers beside the box, and a coloured copy of the text behind it. All text is escaped before it is coloured.
-  const SH_WORDS = new Set(['if', 'then', 'else', 'elif', 'fi', 'for', 'do', 'done', 'while', 'until', 'case', 'esac', 'function', 'in', 'select']);
-  function shHighlight(text) {
-    const tok = (cls, t) => '<span class="sh-' + cls + '">' + esc(t) + '</span>';
-    return String(text || '').split('\n').map((line) => {
-      let out = '', i = 0, start = true;
-      while (i < line.length) {
-        const c = line[i], rest = line.slice(i);
-        let m;
-        if (c === '#' && (i === 0 || /[\s;]/.test(line[i - 1]))) { out += tok('com', rest); break; }
-        if (c === "'") { m = rest.match(/^'[^']*'?/); out += tok('str', m[0]); i += m[0].length; start = false; continue; }
-        if (c === '"') { m = rest.match(/^"(?:\\.|[^"\\])*"?/); out += tok('str', m[0]); i += m[0].length; start = false; continue; }
-        if (c === '$' && (m = rest.match(/^\$(?:\{[^}]*\}?|[A-Za-z_]\w*|[0-9#?@*!$-])/))) { out += tok('var', m[0]); i += m[0].length; start = false; continue; }
-        if ((m = rest.match(/^[A-Za-z_][\w.+-]*/))) {
-          const w = m[0];
-          out += SH_WORDS.has(w) ? tok('kw', w) : start && !/=/.test(line[i + w.length] || '') ? tok('cmd', w) : esc(w);
-          start = SH_WORDS.has(w); i += w.length; continue;
-        }
-        if (/[;|&(]/.test(c)) start = true; else if (!/\s/.test(c)) start = false;
-        out += esc(c); i++;
-      }
-      return out;
-    }).join('\n');
-  }
-  const shGutter = (text) => String(text || '').split('\n').map((_, k) => k + 1).join('\n');
-  function shRedraw(box, scrollOnly) {
-    const hl = document.getElementById('envScriptHl'), gut = document.getElementById('envScriptGut');
-    if (!scrollOnly) { if (hl) hl.innerHTML = shHighlight(box.value) + '\n'; if (gut) gut.textContent = shGutter(box.value); }
-    if (hl) { hl.scrollTop = box.scrollTop; hl.scrollLeft = box.scrollLeft; }
-    if (gut) gut.scrollTop = box.scrollTop;
-  }
   // TERMINAL COLOR CODES (live test of PowerShell hooks, 2026-11-13; the owner: "yea fix both"). A program or a hook that
   // prints in color writes codes such as ESC "[31;1m", which a terminal turns into colors and this page showed as text
   // ("[31;1mGet-Item:"). The page leaves them out wherever it shows output, or Coder's or Grok's words. What Grok is given
@@ -2629,84 +2597,13 @@
   // UNDO THE LAST JOB (owner, 2026-11-05): Coder's own "are you sure?", then the server reverts it.
   // REVIEW (owner, 2026-11-05): the server writes the review request; Coder only reads and reports.
 
-  // THE REPO'S ENVIRONMENT (owner, 2026-11-05, "14"): setup script + variables, kept on the server.
-  // THE REPO'S ENVIRONMENT (owner, 2026-11-06: "make similar" to the reference app's
-  // "Edit cloud environment"): four rows, each with its own page.
-  // THE CHAT'S ENVIRONMENT (owner, 2026-11-06: environments like the reference app's):
-  // its name, and the list for the picker under the box before the first message.
-  async function loadEnvInfo() {
-    if (GLOOPY) return; // Gloopy has no environment, branches or repositories
-    if (!S.project) return;
-    const id = S.project.id;
-    const r = await call('/projects/' + encodeURIComponent(id) + '/env');
-    if (!S.project || S.project.id !== id || r.status !== 200 || !r.data) return;
-    S.envInfo = { envId: r.data.envId, name: r.data.name || 'Default', isDefault: !!r.data.isDefault, locked: !!r.data.locked, environments: r.data.environments || [] };
-    draw();
-  }
-  // SEVERAL REPOSITORIES IN ONE CHAT (2026-11-06, like the reference app): up to 3 more,
-  // taken away only before the first message; added between messages too (batch 6, M-d-48: the reference app adds a repository
-  // to a session that is already going).
-  async function loadAllRepos() {
-    if (GLOOPY) return;
-    if (S.allRepos || !S.project) return;
-    const r = await call('/github/repos');
-    S.allRepos = ((r.data && r.data.repos) || []).map((x) => x.repo).filter(Boolean);
-    draw();
-  }
-  async function changeRepos(repo, add) {
-    if (!S.project) return;
-    const base = '/projects/' + encodeURIComponent(S.project.id) + '/repos';
-    const r = add ? await call(base, { method: 'POST', body: JSON.stringify({ repo }) }) : await call(base + '?repo=' + encodeURIComponent(repo), { method: 'DELETE' });
-    if (r.status === 200 && r.data && r.data.project) { S.project = r.data.project; S.error = ''; }
-    else S.error = (r.data && r.data.error) || 'That repository could not be ' + (add ? 'added.' : 'taken away.');
-    draw();
-  }
-  // THE STARTING BRANCH (like the reference app): picked before the first message.
-  async function loadBranches() {
-    if (GLOOPY) return;
-    if (!S.project || S.project.turn) return;
-    const id = S.project.id;
-    const r = await call('/projects/' + encodeURIComponent(id) + '/branches');
-    if (!S.project || S.project.id !== id || r.status !== 200 || !r.data) return;
-    S.branches = r.data.branches || [];
-    draw();
-  }
-  async function pickBase(base) {
-    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/base', { method: 'POST', body: JSON.stringify({ base }) });
-    if (r.status === 200 && r.data && r.data.project) S.project = r.data.project;
-    else S.error = (r.data && r.data.error) || 'That branch could not be picked.';
-    draw();
-  }
-  async function pickEnv(envId) {
-    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/environment', { method: 'POST', body: JSON.stringify({ envId }) });
-    if (r.status === 200 && r.data && r.data.project) S.project = r.data.project;
-    else S.error = (r.data && r.data.error) || 'That environment could not be picked.';
-    await loadEnvInfo();
-  }
-  async function loadEnv() {
-    if (!S.project) return;
-    S.env = null; S.envMsg = ''; S.envPage = 'main'; S.envForm = null;
-    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/env');
-    S.env = r.status === 200 && r.data ? r.data : { script: '', vars: [], varsText: '', secrets: [], network: { mode: 'full', hosts: [] } };
-    if (S.env.envId && S.envInfo) S.envInfo = { ...S.envInfo, name: S.env.name, environments: S.env.environments || S.envInfo.environments };
-    draw();
-  }
-  async function envPost(body, done) {
-    S.envBusy = true; S.envMsg = ''; draw();
-    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/env', { method: 'POST', body: JSON.stringify(body) });
-    S.envBusy = false;
-    if (r.status === 200 && r.data) { S.env = r.data; S.envPage = done || 'main'; S.envForm = null; if (S.envInfo && r.data.name) S.envInfo = { ...S.envInfo, name: r.data.name, environments: r.data.environments || S.envInfo.environments }; }
-    else S.envMsg = (r.data && r.data.error) || 'It could not be saved.';
-    draw();
-  }
   // THE NETWORK LEVELS, AS THE REFERENCE APP NOW NAMES THEM (Bash docs pass 9, part F; its cloud docs: None, Limited — "The default
   // allowlist of package registries, GitHub, and cloud SDKs while Allow package managers is checked, plus any domains you
   // list" — and Full; "Saved as Trusted: opens as Limited with Allow package managers checked"; "Saved as Custom: opens as
   // Limited with its Allowed domains list and Allow package managers as you set them"). The server keeps the saved names
-  // (trusted, custom), so what an environment reaches does not change: netLevel reads them, netSaved writes them.
+  // (trusted, custom), so what an environment reaches does not change: netLevel reads them.
   const NET = { none: ['None', 'Coder\'s commands can\'t reach the internet (sites with a saved secret still work).'], limited: ['Limited', 'Package registries, GitHub and cloud tools while Allow package managers is checked, plus the domains you list.'], full: ['Full', 'Coder\'s commands can reach any public site.'] };
   const netLevel = (mode) => (mode === 'none' || mode === 'full' ? mode : 'limited');
-  const netSaved = (f) => (f.mode !== 'limited' ? f.mode : f.defaults && !f.hosts.length ? 'trusted' : 'custom');
   // THE REFERENCE APP'S ENVIRONMENT TOOLS' CARDS (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one"):
   // update_environment, create_environment and switch_environment (container/coder-envtools.mjs) show exactly what changes,
   // as the reference app's approval prompt does (an edit: the exact change and who it affects; a new environment: its exact name,
@@ -2758,161 +2655,6 @@
       (note ? '<p class="cd-secret-p">' + esc(note) + '</p>' : '') +
       (live ? (S.envChangeMsg ? '<p class="cd-secret-err">' + esc(S.envChangeMsg) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-secret-no" data-envchange-no="' + i + '">' + no + '</button><button type="button" class="cd-secret-save" data-envchange-ok="' + i + '">' + yes + '</button></div>' : ans ? '<div class="cd-perm-done">' + envDone(e, ans) + '</div>' : '') + '</div>';
   }
-  /** What a Limited environment allows, in a few words: "package managers + 2 domains". */
-  const limitedWords = (n) => {
-    const hosts = n.mode === 'custom' ? n.hosts || [] : [];
-    const parts = (n.mode === 'trusted' || n.defaults !== false ? ['package managers'] : []).concat(hosts.length ? [hosts.length + ' domain' + (hosts.length === 1 ? '' : 's')] : []);
-    return parts.length ? parts.join(' + ') : 'no domains';
-  };
-  const SECRET_TYPES = {
-    bearer: ['Bearer', 'headers', [{ name: 'Authorization', prefix: 'Bearer', value: '' }]],
-    key: ['API key header', 'headers', [{ name: 'X-Api-Key', prefix: '', value: '' }]],
-    basic: ['Basic', 'headers', [{ name: 'Authorization', prefix: 'Basic', value: '' }]],
-    body: ['Body parameter', 'body'], oauth: ['OAuth 2.0 client credentials', 'oauth'], gcp: ['Google Cloud service account', 'gcp'], aws: ['AWS SigV4', 'aws'],
-  };
-  const CONFIG_FIELDS = {
-    body: [['param', 'Parameter name', 'api_key', ''], ['value', 'Value', '', 'password']],
-    oauth: [['tokenUrl', 'Token URL', 'https://auth.example.com/oauth/token', ''], ['clientId', 'Client ID', '', ''], ['clientSecret', 'Client secret', '', 'password'], ['scope', 'Scope (optional)', '', '']],
-    gcp: [['keyJson', 'Service account key (JSON)', '{ "type": "service_account", … }', 'area'], ['scope', 'Scope', 'https://www.googleapis.com/auth/cloud-platform', '']],
-    aws: [['accessKeyId', 'Access key ID', 'AKIA…', ''], ['secretAccessKey', 'Secret access key', '', 'password'], ['sessionToken', 'Session token (optional)', '', 'password'], ['region', 'Region', 'us-east-1', ''], ['service', 'Service', 's3', '']],
-  };
-  function envHTML() {
-    const page = S.envPage || 'main', e = S.env, f = S.envForm;
-    const head = (title, back) => '<div class="cd-em-head">' + (back ? '<button type="button" class="cd-em-x" data-envgo="' + back + '" aria-label="Back">‹</button>' : '') + '<b>' + esc(title) + '</b><button type="button" class="cd-em-x" id="envClose" aria-label="Close">×</button></div>';
-    const foot = (yes, extra) => '<div class="cd-em-foot">' + (S.envMsg ? '<span class="cd-em-err">' + esc(S.envMsg) + '</span>' : '') + (extra || '') + '<button type="button" class="cd-em-cancel" data-envgo="' + (page === 'add' ? 'secrets' : 'main') + '">Cancel</button>' + (yes ? '<button type="button" class="cd-em-yes" id="envYes"' + (S.envBusy ? ' disabled' : '') + '>' + yes + '</button>' : '') + '</div>';
-    let body = '';
-    if (!e) body = head('Environment') + '<p class="cd-muted">Loading…</p>';
-    else if (page === 'main') {
-      const n = e.network || { mode: 'trusted', hosts: [], defaults: true };
-      const rows = [
-        ['network', 'Network access', NET[netLevel(n.mode)][0] + (netLevel(n.mode) === 'limited' ? ' · ' + limitedWords(n) : '') + ((n.denied || []).length ? ' · ' + n.denied.length + ' blocked' : '')],
-        ['secrets', 'Network secrets', (e.secrets || []).length ? e.secrets.length + ' secret' + (e.secrets.length > 1 ? 's' : '') : 'None'],
-        ['script', 'Setup script', e.script && e.script.trim() ? e.script.trim().split('\n')[0].slice(0, 60) : 'Not set'],
-        ['vars', 'Environment variables', (e.vars || []).length ? e.vars.length + ' variable' + (e.vars.length > 1 ? 's' : '') + ((e.varsDropped || []).length ? ' · ' + e.varsDropped.length + ' not given to commands' : '') : 'None'],
-      ];
-      if (!e.isDefault && e.envId) rows.unshift(['name', 'Name', e.name || '']);
-      // ITS DESCRIPTION, the owner's to change (round 5, 2026-11-14; the reference app's environments can be re-described): after
-      // its name, the Default's too.
-      if (e.envId) rows.splice(e.isDefault ? 0 : 1, 0, ['description', 'Description', e.description || 'None']);
-      // ITS REPOSITORIES (E8 of recheck 2, 2026-11-14; the reference app's environment "Repositories list in Settings where offered
-      // (the Default environment has none)"): the repositories it is for, which the owner adds and takes away.
-      if (!e.isDefault && e.envId) rows.push(['repos', 'Repositories', (e.repos || []).length ? e.repos.slice(0, 2).join(', ') + (e.repos.length > 2 ? ' +' + (e.repos.length - 2) + ' more' : '') : 'None']);
-      // (Its description once, in its Description row: round 6, 2026-11-14. It had shown twice, here at the top too; the reference app
-      // Code's own page, claude.ai/code, is in neither its docs nor its program.)
-      body = head('Environment: ' + (e.name || 'Default')) +
-        '<p class="cd-em-help cd-em-top">' + (e.isDefault ? 'The Default environment: chats in all your repos can use it. ' : 'Used by every chat that picks it. ') + (e.locked ? 'This chat picked it before its first message.' : 'This chat can still pick another one under the message box, until its first message.') + '</p>' +
-        '<div class="cd-em-rows">' + rows.map((r) => '<button type="button" class="cd-em-row" data-envgo="' + r[0] + '"><span><b>' + r[1] + '</b><small>' + esc(r[2]) + '</small></span><span aria-hidden="true">›</span></button>').join('') + '</div>' +
-        (!e.isDefault && e.envId ? '<button type="button" class="cd-em-archive" id="envArchive">Archive this environment</button>' : '') +
-        // A REFUSED ARCHIVE SAYS WHY, inside the dialog (the reference app: "Fixed failed saves and archives in the cloud environment
-        // edit dialog showing no error inside the dialog"); this page has no footer to show it in.
-        (S.envMsg ? '<p class="cd-em-err cd-em-archive-err" role="alert">' + esc(S.envMsg) + '</p>' : '');
-    } else if (page === 'name') {
-      body = head('Name', 'main') + '<input id="envNameIn" class="cd-em-in" maxlength="64" autocomplete="off" spellcheck="false" value="' + esc(f.text) + '">' +
-        '<p class="cd-em-help">Every chat that uses this environment shows the new name.</p>' + foot('Save changes');
-    } else if (page === 'description') {
-      body = head('Description', 'main') + '<input id="envDescIn" class="cd-em-in" maxlength="1024" autocomplete="off" value="' + esc(f.text) + '">' +
-        '<p class="cd-em-help">One line, up to 1,024 characters. Coder sees it when it looks at this environment. Leave it empty to clear it.</p>' + foot('Save changes');
-    } else if (page === 'repos') {
-      const have = (r) => f.repos.some((x) => x.toLowerCase() === r.toLowerCase());
-      body = head('Repositories', 'main') + '<p class="cd-em-help cd-em-top">New chats of these repositories start with this environment. A repository is also added here when one of its chats uses this environment.</p>' +
-        '<div class="cd-em-list">' + (f.repos.length ? f.repos.map((r) => '<div class="cd-em-li"><code>' + esc(r) + '</code><button type="button" data-envrepodel="' + esc(r) + '" aria-label="Remove ' + esc(r) + '">×</button></div>').join('') : '<p class="cd-muted">No repositories yet.</p>') + '</div>' +
-        '<div class="cd-em-addrow"><input id="envRepoIn" list="envRepoList" value="' + esc(f.typed || '') + '" placeholder="owner/name" autocomplete="off" spellcheck="false"><datalist id="envRepoList">' + (S.envRepoChoices || []).filter((r) => !have(r)).map((r) => '<option value="' + esc(r) + '">').join('') + '</datalist><button type="button" class="cd-em-cancel" id="envRepoAdd">Add</button></div>' +
-        foot('Save changes');
-    } else if (page === 'network') {
-      body = head('Network access', 'main') + '<div class="cd-em-opts">' + Object.keys(NET).map((k) => '<button type="button" class="cd-em-opt' + (f.mode === k ? ' on' : '') + '" data-netmode="' + k + '"><b>' + NET[k][0] + '</b><small>' + NET[k][1] + '</small>' + (f.mode === k ? '<span aria-hidden="true">✓</span>' : '') + '</button>').join('') + '</div>' +
-        (f.mode === 'limited' ? '<label class="cd-envnet"><input type="checkbox" id="envDefaults"' + (f.defaults ? ' checked' : '') + '> <span><b>Allow package managers</b><br>The default list: npm, PyPI, RubyGems, crates.io, Go, Maven, NuGet and other registries, GitHub, GitLab and Bitbucket, Docker and other container registries, and Google Cloud, Azure and AWS.</span></label><label class="cd-em-l">Allowed domains</label><div class="cd-em-list">' + (f.hosts.length ? f.hosts.map((h) => '<div class="cd-em-li"><code>' + esc(h) + '</code><button type="button" data-nethostdel="' + esc(h) + '" aria-label="Remove ' + esc(h) + '">×</button></div>').join('') : '<p class="cd-muted">No domains yet. Coder asks before adding one.</p>') + '</div>' +
-          '<div class="cd-em-addrow"><input id="envHostIn" placeholder="api.example.com or *.example.com" autocomplete="off" spellcheck="false"><button type="button" class="cd-em-cancel" id="envHostAdd">Add</button></div>' : '') +
-        // BLOCKED SITES (the reference app's sandbox.network.deniedDomains): in every setting.
-        '<label class="cd-em-l">Blocked sites</label><p class="cd-em-help">Never reached, whatever the setting above allows, and even with a saved secret.</p><div class="cd-em-list">' + ((f.denied || []).length ? f.denied.map((h) => '<div class="cd-em-li"><code>' + esc(h) + '</code><button type="button" data-netdenydel="' + esc(h) + '" aria-label="Remove ' + esc(h) + '">×</button></div>').join('') : '<p class="cd-muted">None.</p>') + '</div>' +
-        '<div class="cd-em-addrow"><input id="envDenyIn" placeholder="tracker.example.com or *.example.com" autocomplete="off" spellcheck="false"><button type="button" class="cd-em-cancel" id="envDenyAdd">Block</button></div>' +
-        foot('Save changes');
-    } else if (page === 'secrets') {
-      body = head('Network secrets', 'main') + '<div class="cd-em-list">' + ((e.secrets || []).length ? e.secrets.map((x) => '<div class="cd-em-li' + (x.notSent ? ' is-notsent' : '') + '"><span><b>' + esc(x.name || x.hosts.join(', ')) + (x.notSent ? ' <em class="cd-em-notsent">Not sent</em>' : '') + '</b><small>' + esc(x.hosts.join(', ') + (x.paths && x.paths.length ? ' · ' + x.paths.join(', ') : '') + ' · ' + x.headers.map((h) => h.name).join(', ')) + '</small>' +
-          // A KEY THAT IS NEVER SENT (the reference app: "If the list marks a secret Not sent instead, the note under it says why and
-          // what to do"; Bash docs pass 9, part F): the server's note, under the key.
-          (x.notSent ? '<small class="cd-em-why">' + esc(x.notSent) + '</small>' : '') + '</span><button type="button" data-secid="' + esc(x.id) + '" data-secname="' + esc(x.name || x.hosts.join(', ')) + '" aria-label="Remove">×</button></div>').join('') : '<p class="cd-muted">No secrets yet.</p>') + '</div>' +
-        '<button type="button" class="cd-em-cancel cd-em-plus" data-envgo="add">+ Add secret</button>' +
-        '<p class="cd-em-help">Requests to the sites you add go through a proxy that adds the secret, so Coder never sees it. Coder can also ask you for one with a card in the chat.</p>' + foot('');
-    } else if (page === 'add') {
-      const hosts = f.hosts.split(/[\s,]+/).filter(Boolean);
-      const h0 = f.headers[0] || { name: 'Authorization', prefix: 'Bearer' };
-      body = head('Add secret', 'secrets') +
-        '<p class="cd-em-help">Use a key with only the access Coder needs: it can be used for any request to these sites.</p>' +
-        '<label class="cd-em-l" for="secName">Name (optional)</label><input id="secName" class="cd-em-in" value="' + esc(f.name) + '" placeholder="Stripe test key" autocomplete="off">' +
-        '<label class="cd-em-l" for="secType">Secret type</label><select id="secType" class="cd-em-in">' + Object.keys(SECRET_TYPES).map((k) => '<option value="' + k + '"' + (f.type === k ? ' selected' : '') + '>' + SECRET_TYPES[k][0] + '</option>').join('') + '</select>' +
-        '<label class="cd-em-l" for="secHosts">Allowed websites</label><input id="secHosts" class="cd-em-in" value="' + esc(f.hosts) + '" placeholder="api.example.com" autocomplete="off" spellcheck="false">' +
-        '<p class="cd-em-help">Coder\'s proxy only sends this key to these sites. Use * at the start for every subdomain (*.example.com). Separate several with commas.</p>' +
-        '<label class="cd-em-l" for="secPaths">Path prefixes (optional)</label><input id="secPaths" class="cd-em-in" value="' + esc(f.paths) + '" placeholder="/api/v1/" autocomplete="off" spellcheck="false">' +
-        '<p class="cd-em-help">Only add the key to requests under these paths. Leave empty for the whole site.</p>' +
-        (SECRET_TYPES[f.type][1] !== 'headers'
-          ? CONFIG_FIELDS[SECRET_TYPES[f.type][1]].map(([k, label, ph, kind]) => '<label class="cd-em-l" for="cfg-' + k + '">' + label + '</label>' + (kind === 'area' ? '<textarea id="cfg-' + k + '" data-cfg="' + k + '" class="cd-em-in cd-em-area" spellcheck="false" placeholder="' + esc(ph) + '">' + esc(f.config[k] || '') + '</textarea>' : '<input id="cfg-' + k + '" data-cfg="' + k + '" class="cd-em-in"' + (kind === 'password' ? ' type="password" autocomplete="new-password"' : ' autocomplete="off"') + ' spellcheck="false" value="' + esc(f.config[k] || '') + '" placeholder="' + esc(ph) + '">')).join('') +
-            '<p class="cd-em-help">' + ({ body: 'Added to JSON and form request bodies sent to these sites.', oauth: 'Coder\'s proxy gets a token from the token URL (and a new one when it expires) and adds it as Authorization: Bearer.', gcp: 'Coder\'s proxy signs in as this service account and adds a Google access token to requests.', aws: 'Coder\'s proxy signs each request with AWS Signature Version 4.' })[SECRET_TYPES[f.type][1]] + '</p>'
-          :         '<label class="cd-em-l">Headers</label><p class="cd-em-help">Use the header name from the API\'s docs, like Authorization or X-Api-Key, and leave Prefix empty if the API takes the key alone.</p>' +
-        '<div class="cd-em-hdrs"><span>Header name</span><span>Prefix</span><span>Value</span><span></span>' + f.headers.map((h, i) => '<input data-hdr="' + i + '" data-k="name" value="' + esc(h.name) + '" autocomplete="off" spellcheck="false"><select data-hdr="' + i + '" data-k="prefix">' + ['', 'Bearer', 'Token', 'Key', 'Basic'].map((x) => '<option value="' + x + '"' + (h.prefix === x ? ' selected' : '') + '>' + (x || '(none)') + '</option>').join('') + '</select><input data-hdr="' + i + '" data-k="value" type="password" value="' + esc(h.value) + '" autocomplete="new-password" spellcheck="false" placeholder="••••••••"><button type="button" data-hdrdel="' + i + '" aria-label="Remove header"' + (f.headers.length < 2 ? ' disabled' : '') + '>×</button>').join('') + '</div>' +
-        '<button type="button" class="cd-em-cancel cd-em-plus" id="secHdrAdd">+ Add header</button>' +
-        '<details class="cd-em-curl"><summary>See resolved curl example</summary><pre>curl https://' + esc((hosts[0] || 'api.example.com').replace(/^\*\./, 'api.')) + ((f.paths.split(/[\s,]+/).filter(Boolean)[0]) || '/') + '\n  # Coder\'s proxy adds:\n' + f.headers.map((h) => '  -H "' + esc(h.name || 'Header') + ': ' + esc(h.prefix ? h.prefix + ' ' : '') + '••••••••"').join('\n') + '</pre></details>') +
-        foot('Add');
-    } else if (page === 'script') {
-      body = head('Setup script', 'main') + '<div class="cd-em-code"><div class="cd-em-codebar"><span class="cd-em-tag">Bash</span><label class="cd-em-file">⬆ Choose file<input type="file" id="envFile" hidden></label><button type="button" id="envCopy" aria-label="Copy">⧉</button></div>' +
-        '<div class="cd-sh-ed"><pre class="cd-sh-gut" id="envScriptGut" aria-hidden="true">' + shGutter(f.text) + '</pre><div class="cd-sh-body"><pre class="cd-sh-hl" id="envScriptHl" aria-hidden="true">' + shHighlight(f.text) + '\n</pre>' +
-        '<textarea id="envScriptIn" spellcheck="false" wrap="off" placeholder="#!/bin/bash&#10;npm install">' + esc(f.text) + '</textarea></div></div><div class="cd-em-codefoot">Files up to 64 KB</div></div>' +
-        '<p class="cd-em-help">Runs when a new chat starts, before Coder starts. A change reaches a chat that has already started only when its machine is made fresh: to apply it right away, run the commands in the chat or start a new chat. It can\'t read your variables or secrets.</p>' +
-        // (the reference app's docs: "keep the script's total runtime under roughly five minutes so the environment cache can build".)
-        '<p class="cd-em-help">Keep it under about 5 minutes. Then Coder saves a copy of what it set up, and new chats start from that copy without running it again. A script still running at 5 minutes is stopped, and no copy is saved.</p>' +
-        // (Where it starts, the reference app's: "The script normally starts in the directory that holds the repository checkouts, not
-        // inside one"; a script saved before 2026-11-14 still starts inside the chat's repository until it is changed. E7.)
-        '<p class="cd-em-help">It starts in the folder that holds the chat\'s repositories, not inside one: reach each one by its name, like <code>if [ -d myapp ]; then (cd myapp &amp;&amp; npm install); fi</code>.</p>' +
-        (e.scriptInRepo ? '<p class="cd-em-help cd-em-warnnote">This script was saved before 14 November, when setup scripts started inside the chat\'s repository, so it still starts there. Once you change it, it starts in the folder above.</p>' : '') +
-        '<p class="cd-em-help">The script runs as admin on Ubuntu 24.04, so <code>apt-get install -y jq</code>, sudo and other admin commands work on any line. Git, build tools, Python, Node, curl and jq are already there.</p>' + foot('Save changes');
-    } else if (page === 'vars') {
-      body = head('Environment variables', 'main') + '<textarea id="envVarsIn" class="cd-em-vars" spellcheck="false" placeholder="NODE_ENV=production&#10;GIT_AUTHOR_NAME=Your Name&#10;&#10;# Multiline values - wrap in quotes&#10;CONFIG=&quot;key1=val1&#10;key2=val2&quot;">' + esc(f.text) + '</textarea>' +
-        '<p class="cd-em-help">One KEY=value per line, in .env format. Coder and its commands can see these values, so don\'t add secrets here: use Network secrets.</p>' +
-        // NAMES COMMANDS NEVER GET (Bash docs pass 9, part F: they were dropped without a word): the saved ones, named.
-        ((e.varsDropped || []).length ? '<p class="cd-em-help cd-em-warnnote">Not given to commands: ' + esc(e.varsDropped.join(', ')) + '. Coder\'s machine keeps its own PATH, HOME, SHELL and USER, and never takes LD_…, NODE_OPTIONS, BASH_ENV, ENV, SHELLOPTS, BASHOPTS, CDPATH or OTEL_… names from here.</p>' : '') + foot('Save changes');
-    }
-    return '<div class="cd-em" id="envWrap"><div class="cd-em-box" role="dialog" aria-modal="true" aria-label="Environment">' + body + '</div></div>';
-  }
-  function envGo(page) {
-    const e = S.env || {}; S.envMsg = ''; S.envPage = page;
-    // (Saved as Trusted: Limited with Allow package managers checked and no domains of its own. Saved as Custom: Limited with
-    // its domains and its box as set.)
-    const n0 = e.network || { mode: 'trusted' };
-    S.envForm = page === 'network' ? { mode: netLevel(n0.mode), hosts: n0.mode === 'trusted' ? [] : [...(n0.hosts || [])], defaults: n0.mode === 'trusted' || n0.defaults !== false, denied: [...(n0.denied || [])] }
-      : page === 'add' ? { name: '', type: 'bearer', hosts: '', paths: '', headers: SECRET_TYPES.bearer[2].map((h) => ({ ...h })), config: {} }
-      : page === 'script' ? { text: e.script || '' } : page === 'vars' ? { text: e.varsText || '' } : page === 'name' ? { text: e.name || '' } : page === 'description' ? { text: e.description || '' } : page === 'repos' ? { repos: [...(e.repos || [])], typed: '' } : null;
-    draw();
-    if (page === 'repos' && !S.envRepoChoices) loadRepoChoices();
-  }
-  /** The owner's GitHub repositories, offered as they type one on the Repositories page (E8). */
-  async function loadRepoChoices() {
-    S.envRepoChoices = [];
-    const r = await call('/github/repos');
-    S.envRepoChoices = ((r.data && r.data.repos) || []).map((x) => x.repo).filter(Boolean);
-    if (S.showEnv && S.envPage === 'repos') draw();
-  }
-  async function envYes() {
-    const page = S.envPage, f = S.envForm;
-    if (page === 'network') return envPost({ network: { mode: netSaved(f), hosts: f.hosts, defaults: f.defaults, denied: f.denied || [] } });
-    if (page === 'script') return envPost({ script: f.text });
-    if (page === 'vars') return envPost({ varsText: f.text });
-    if (page === 'name') return envPost({ name: f.text });
-    if (page === 'description') return envPost({ description: f.text });
-    if (page === 'repos') {
-      S.envBusy = true; S.envMsg = ''; draw();
-      const r = await call('/environments/' + encodeURIComponent(S.env.envId), { method: 'POST', body: JSON.stringify({ repos: f.repos }) });
-      S.envBusy = false;
-      if (r.status === 200 && r.data && r.data.environment) { S.env.repos = r.data.environment.repos || []; S.envPage = 'main'; S.envForm = null; } else S.envMsg = (r.data && r.data.error) || 'It could not be saved.';
-      return draw();
-    }
-    if (page === 'add') {
-      S.envBusy = true; S.envMsg = ''; draw();
-      const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/secret', { method: 'POST', body: JSON.stringify({ name: f.name, kind: SECRET_TYPES[f.type][1], hosts: f.hosts.split(/[\s,]+/).filter(Boolean), paths: f.paths.split(/[\s,]+/).filter(Boolean), headers: SECRET_TYPES[f.type][1] === 'headers' ? f.headers : [], config: f.config }) });
-      S.envBusy = false;
-      if (r.status === 200) { S.env.secrets = r.data.secrets; S.envPage = 'secrets'; S.envForm = null; } else S.envMsg = (r.data && r.data.error) || 'It could not be saved.';
-      draw();
-    }
-  }
-
   function tellRemoveFailed(text) {
     const wrap = document.createElement('div'); wrap.className = 'cd-sure'; wrap.id = 'cdRemoveFailed';
     const box = document.createElement('div'); box.className = 'cd-sure-box'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true');
@@ -3046,12 +2788,9 @@
     if (r.status !== 200) { S.sendAfterOpen = null; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
     // A LOCAL CHAT (2026-11-30): its messages for the next turn; nothing of Coder's machine is asked for (it has none).
-    if (S.project.where === 'local') { S.envInfo = null; S.branches = null; S.showEnv = false; S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } deskWire(); draw(true); lprWire(); lprRefresh(); return; }
+    if (S.project.where === 'local') { S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } deskWire(); draw(true); lprWire(); lprRefresh(); return; }
     S.running = S.project.status === 'running';
     S.background = undefined; S.bgFinished = undefined; S.bgSentAt = 0; startBgWatch();
-    S.envInfo = null; loadEnvInfo();
-    S.branches = null; loadBranches();
-    loadAllRepos();
     draw(true);
     // A turn still running: its own steps come from the machine, after the saved ones.
     if (S.running) { S.next = 0; startPoll(); }
@@ -4901,36 +4640,9 @@
     S.root.querySelectorAll('[data-work-from]').forEach((n) => { n.textContent = Math.max(0, Math.floor((Date.now() - Number(n.dataset.workFrom)) / 1000)) + 's'; });
     S.root.querySelectorAll('[data-rel-at]').forEach((n) => { const t = (n.closest('.cd-meta-u') ? '✓ ' : '') + relTime(Number(n.dataset.relAt)); if (n.textContent !== t) n.textContent = t; });
   }
-  // THE RIGHT-HAND PANEL (desktop, 1100px and wider, like the reference app on the web): Environment, Context and Connectors; open
-  // unless the owner closed it (remembered on this browser).
-  // THE RIGHT PANEL IS OFF (owner, 2026-11-16: "dont put this pls, i dont like it"): its code stays, switched off here.
-  const RPANEL = false;
+  // (The cloud chats' right-hand panel, long switched off, was deleted 2026-12-03; the side panel is lprPanelHTML.)
   function rpOpen() { try { return localStorage.getItem('cd.rpanel') !== '0'; } catch (er) { return true; } }
   function rpSet(on) { try { localStorage.setItem('cd.rpanel', on ? '1' : '0'); } catch (er) { /* no storage */ } }
-  function rpConnLoad() {
-    const id = S.project && S.project.id;
-    if (!id || (S.rpConn && S.rpConn.id === id)) return;
-    S.rpConn = { id, n: null };
-    call('/projects/' + encodeURIComponent(id) + '/connectors').then((r) => {
-      if (!S.rpConn || S.rpConn.id !== id) return;
-      const list = r && r.status === 200 && r.data && Array.isArray(r.data.connectors) ? r.data.connectors : [];
-      S.rpConn.n = r && r.data && r.data.allOff === true ? 0 : list.filter((c) => c && c.on !== false).length;
-      draw();
-    });
-  }
-  function rpanelHTML() {
-    const p = S.project;
-    if (!p || GLOOPY) return '';
-    rpConnLoad();
-    const pct = p.contextPct != null && Number.isFinite(Number(p.contextPct)) ? Math.max(0, Math.min(100, Math.round(Number(p.contextPct)))) : null;
-    const n = S.rpConn && S.rpConn.id === p.id ? S.rpConn.n : null;
-    const row = (icon, text) => '<span class="cd-rp-row">' + icon + '<span class="cd-ell">' + esc(text) + '</span></span>';
-    return '<aside class="cd-rpanel" aria-label="This chat">' +
-      '<button type="button" class="cd-rp-sec" id="cdRpEnv"><span class="cd-rp-h">Environment</span>' + (S.cloudPaused ? '' : row(ICON.cloud, S.envInfo ? S.envInfo.name : 'Default')) + row(ICON.gh, p.repo) + row(ICON.branch, p.branch) + '</button>' +
-      '<div class="cd-rp-sec" id="cdRpCtx"><span class="cd-rp-h">Context</span>' + (pct === null ? '<span class="cd-rp-row cd-rp-dim">Coder keeps the conversation for you</span>' : '<span class="cd-rp-row">' + pct + '% used</span><span class="cd-rp-bar"><i style="width:' + pct + '%"></i></span>') + '</div>' +
-      '<button type="button" class="cd-rp-sec" id="cdRpConn"><span class="cd-rp-h">Connectors</span><span class="cd-rp-row">' + (n === null ? 'Loading…' : n + ' connected') + '</span></button>' +
-    '</aside>';
-  }
   // MESSAGES WAITING FOR CODER (the reference app: "Sent and queued messages show in gray until the reference app starts responding to them";
   // on the web, "To take a queued message back, click the ✕ on it"): at the end of the chat until Coder reads them.
   // What still waits (one Coder read shows once, as the owner's message).
@@ -5591,14 +5303,13 @@
       // Coder writes the title and description from the changes.
       (p && !p.readOnly && !(p.pr && p.pr.url) && Array.isArray(p.commits) && p.commits.length ? '<button type="button" class="cd-hbtn" id="cdMakePr"' + (S.running || S.sending ? ' disabled' : '') + '>Create PR</button><button type="button" class="cd-hbtn" id="cdMakeDraft"' + (S.running || S.sending ? ' disabled' : '') + '>Create draft PR</button>' : '') +
       deskHeadHTML(p) +
-      (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdEnv"' + (S.showEnv ? ' aria-pressed="true"' : '') + '>Environment</button>' : '') +
       (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') +
       // PUSH (owner, 2026-11-16, like the reference app's cloud sessions): each message's work is committed on Coder's machine; this
       // sends what GitHub does not have yet to the chat's branch.
       (p && !p.readOnly && Number(p.unpushed) > 0 ? '<button type="button" class="cd-hbtn" id="cdPush" title="Coder pushes after each turn that changes files, but this push did not go through, so the work is only on Coder\'s machine. Push sends it to the branch ' + esc(p.branch) + ' on GitHub."' + (S.running || S.sending || S.pushing ? ' disabled' : '') + '>' + (S.pushing ? 'Pushing…' : 'Push · ' + Number(p.unpushed) + ' unpushed') + '</button>' : '') +
-      (p && (RPANEL || lprHas() || deskOk(p)) ? '<button type="button" class="cd-rp-tog" id="cdRpToggle" aria-label="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" title="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" aria-pressed="' + rpOpen() + '">' + META_ICON.panel + '</button>' : '') +
+      (p && (lprHas() || deskOk(p)) ? '<button type="button" class="cd-rp-tog" id="cdRpToggle" aria-label="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" title="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" aria-pressed="' + rpOpen() + '">' + META_ICON.panel + '</button>' : '') +
     '</div>' +
-    (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') + (S.showEnv && !(p && p.where === 'local') ? envHTML() : '') +
+    (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') +
     // (A file Coder sent you, shown over the chat as Gloopy's are: Preview on its card. Batch 8, SendUserFile.)
     (S.view ? viewHTML() : '');
   }
@@ -7771,7 +7482,7 @@
     if (!card) return;
     const a = document.activeElement, t = e.target;
     if (t && t.closest && t.closest('.cd-perm')) return;
-    if (document.querySelector('.cd-sure, #cdPageView') || S.titleMenu || S.rowMenu || S.showEnv || S.modeMenu || S.reviewMenu) return;
+    if (document.querySelector('.cd-sure, #cdPageView') || S.titleMenu || S.rowMenu || S.modeMenu || S.reviewMenu) return;
     if (a && a.id === 'cdIn') { if (String(a.value || '').trim()) return; }
     else if (a && a !== document.body && a !== document.documentElement) {
       if (!S.root.contains(a)) return;
@@ -7798,7 +7509,7 @@
     if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) return false;
     if (!escCanStop()) return false;
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
-    if (document.querySelector('.cd-sure, .cx, #cdPageView, [role=dialog]') || S.titleMenu || S.rowMenu || S.showEnv || S.modeMenu || S.reviewMenu || S.ctxOpen || S.renaming || S.commenting) return false;
+    if (document.querySelector('.cd-sure, .cx, #cdPageView, [role=dialog]') || S.titleMenu || S.rowMenu || S.modeMenu || S.reviewMenu || S.ctxOpen || S.renaming || S.commenting) return false;
     if (liveCardEl() || (typeof waitsOnYou === 'function' && waitsOnYou())) return false;
     const a = document.activeElement;
     if (a && a.id === 'cdIn') { if (String(a.value || '').trim() || slashMatches().length || mentionMatches().length) return false; }
@@ -8015,25 +7726,10 @@
       '<div class="cd-shellhint" role="note">Shell mode: runs this command on Coder\'s machine, then Coder answers what it printed · Tab completes</div>') +
       pagePillHTML() +
       '<div class="cd-picks">' +
-        (S.project && !S.project.turn && S.branches && S.branches.length && !S.running && !S.sending
-          ? '<label class="cd-pick cd-pick-branch" title="Starting branch (picked before the first message)">' + ICON.branch + '<select id="cdBaseSel" aria-label="Starting branch">' + S.branches.map((b) => '<option value="' + esc(b) + '"' + (b === S.project.base ? ' selected' : '') + '>' + esc(b) + '</option>').join('') + '</select></label>'
-          : '') +
         // (While a message is on its way or Coder works, the chat's branch and environment stay shown, read only: before, they
         // vanished on a reload. The frontend audit of 2026-11-24.)
         (S.project && !GLOOPY && S.project.branch && (S.project.turn || S.running || S.sending)
           ? '<span class="cd-pick cd-pick-ro cd-pick-branch" title="Coder\'s branch for this chat">' + ICON.branch + '<span>' + esc(S.project.branch) + '</span></span>'
-          : '') +
-        (!S.cloudPaused && S.project && !GLOOPY && S.envInfo && (S.project.turn || S.running || S.sending)
-          ? '<span class="cd-pick cd-pick-ro cd-pick-env" title="This chat\'s environment">' + ICON.cloud + '<span>' + esc(S.envInfo.name || 'Default') + '</span></span>'
-          : '') +
-        (S.project && !S.running && !S.sending && !S.ending && !S.rewinding && !S.project.parked && S.allRepos && S.allRepos.length > 1 && (S.project.repos || []).length < 3 && S.project.where !== 'local'
-          ? '<label class="cd-pick cd-pick-repo" title="Add another repository to this chat (the next message opens it)">' + ICON.gh + '<select id="cdAddRepo" aria-label="Add a repository"><option value="">+ Repository</option>' + S.allRepos.filter((r) => r !== S.project.repo && !(S.project.repos || []).some((x) => x.repo === r)).map((r) => '<option value="' + esc(r) + '">' + esc(r) + '</option>').join('') + '</select></label>'
-          : '') +
-        (S.project && (S.project.repos || []).length
-          ? S.project.repos.map((x) => '<span class="cd-repo-chip" title="Also in this chat, on its branch">' + esc(x.repo) + (!S.project.turn && !S.running ? '<button type="button" data-unrepo="' + esc(x.repo) + '" aria-label="Take ' + esc(x.repo) + ' out of this chat">×</button>' : '') + '</span>').join('')
-          : '') +
-        (!S.cloudPaused && S.project && !S.project.turn && S.envInfo && !S.running && !S.sending
-          ? '<label class="cd-pick cd-pick-env" title="Environment (picked before the first message)">' + ICON.cloud + '<select id="cdEnvSel" aria-label="Environment">' + S.envInfo.environments.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === S.envInfo.envId ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '<option value="__add">+ Add environment…</option></select></label>'
           : '') +
         '<label class="cd-pick" title="Model"><select id="cdModel" aria-label="Model">' + MODELS.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === m.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' +
         '<label class="cd-pick" title="Effort"><select id="cdEffort" aria-label="Effort">' + m.efforts.map((e) => '<option value="' + e + '"' + (e === S.pick.effort ? ' selected' : '') + '>' + (EFFORT_NAME[e] || e) + '</option>').join('') + '</select></label>' +
@@ -8969,7 +8665,7 @@
     if (af.on) lprRefresh(); else clearTimeout(S.lprTimer);
   }
   // THE SESSION DETAILS PANEL OF A LOCAL CHAT (2026-12-02, the reference app's docs: "a set of cards beside the chat that show
-  // where the session runs, what it changed"): the right-hand panel (rpanelHTML, off for cloud chats) with Environment and the
+  // where the session runs, what it changed"): the right-hand panel (lprPanelHTML) with Environment and the
   // Changes card, while the chat is wide enough; the header's panel button hides or shows it.
   function lprHas() { return !!lprCardHTML(); }
   function lprPanelHTML() {
@@ -9545,7 +9241,6 @@
       if (document.querySelector('.cd-sure')) return;
       if (S.titleMenu) { S.titleMenu = false; e.preventDefault(); draw(); const b = S.root.querySelector('#cdTitleMore'); if (b) b.focus(); return; }
       if (S.rowMenu) { const id = S.rowMenu; S.rowMenu = ''; e.preventDefault(); drawSide(); const b = document.querySelector('[data-rowmenu="' + CSS.escape(id) + '"]'); if (b) b.focus(); return; }
-      if (!GLOOPY && S.showEnv) { S.showEnv = false; e.preventDefault(); draw(); return; }
       // (Gloopy's Browser panel: not while a key is being typed into its page, where Esc is the page's own.)
       if (GLOOPY && S.web && !['cdWebScreen', 'cdWebType', 'cdWebCmd'].includes((document.activeElement || {}).id || '')) { e.preventDefault(); webClose(); }
     });
@@ -9605,7 +9300,7 @@
     const askAt = askEl && askEl.closest('.cd-ask') && askEl.closest('.cd-ask-one') ? { at: askEl.closest('.cd-ask').dataset.ask, q: askEl.closest('.cd-ask-one').dataset.q, cls: askEl.classList.contains('cd-ask-note') ? 'cd-ask-note' : 'cd-ask-in', a: askEl.selectionStart, b: askEl.selectionEnd } : null;
     // (A plan being edited on its card keeps its cursor and scroll through the redraws too. 2026-11-14.)
     const planAt = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.planText ? { pid: document.activeElement.dataset.planText, a: document.activeElement.selectionStart, b: document.activeElement.selectionEnd, d: document.activeElement.selectionDirection, top: document.activeElement.scrollTop } : null;
-    const rp = S.phase !== 'chat' || GLOOPY || !S.project || !rpOpen() ? '' : RPANEL ? rpanelHTML() : lprPanelHTML();
+    const rp = S.phase !== 'chat' || GLOOPY || !S.project || !rpOpen() ? '' : lprPanelHTML();
     const pageFocus = PAGE.cur && PAGE.cur.page.contains(document.activeElement) ? document.activeElement : null, pageTop = PAGE.cur ? PAGE.cur.page.scrollTop : 0;
     root.innerHTML = '<div class="cd' + (rp ? ' rp-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>' +
       (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : '');
@@ -10346,78 +10041,6 @@
       draw();
     });
     on('#cdAutofix', 'click', async () => { const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/autofix', { method: 'POST', body: JSON.stringify({ on: S.project.autofix !== true }) }); if (r.status === 200 && r.data) { S.project = r.data.project; draw(); } });
-    on('#cdBaseSel', 'change', (e) => pickBase(e.currentTarget.value));
-    on('#cdAddRepo', 'change', (e) => { const v = e.currentTarget.value; if (v) changeRepos(v, true); });
-    on('[data-unrepo]', 'click', (e) => changeRepos(e.currentTarget.dataset.unrepo, false));
-    on('#cdEnvSel', 'change', async (e) => {
-      const v = e.currentTarget.value;
-      if (v !== '__add') return pickEnv(v);
-      const name = await askText('Add environment', 'Name it after what it is for, like a project. It starts on Limited network access with package managers allowed, with no keys and no setup script.', 'Create', S.project ? S.project.repo.split('/').pop() : '');
-      if (!name) return draw();
-      const r = await call('/environments', { method: 'POST', body: JSON.stringify({ name, repos: [S.project.repo] }) });
-      if (r.status !== 200 || !r.data || !r.data.environment) { S.error = (r.data && r.data.error) || 'The environment could not be made.'; return draw(); }
-      await pickEnv(r.data.environment.id);
-      S.showEnv = true; S.showChanges = false; loadEnv(); draw();
-    });
-    on('#envArchive', 'click', async () => {
-      const e = S.env; if (!e || !e.envId || e.isDefault) return;
-      if (S.envMsg) { S.envMsg = ''; draw(); }
-      if (!(await askSure('Archive “' + e.name + '”?', 'It leaves the list for new chats. Chats that already use it keep working. Network secrets on the environment stay attached in its running chats. Delete any you no longer want before you archive.', 'Archive'))) return;
-      const r = await call('/environments/' + encodeURIComponent(e.envId), { method: 'POST', body: JSON.stringify({ archive: true }) });
-      if (r.status !== 200) { S.envMsg = (r.data && r.data.error) || 'It could not be archived.'; return draw(); }
-      S.showEnv = false; await loadEnvInfo(); draw();
-    });
-    on('#envNameIn', 'input', (e) => { if (S.envForm) S.envForm.text = e.currentTarget.value; });
-    on('#envDescIn', 'input', (e) => { if (S.envForm) S.envForm.text = e.currentTarget.value; });
-    on('#cdEnv', 'click', () => { S.showEnv = true; S.showChanges = false; loadEnv(); draw(); });
-    // THE ENVIRONMENT WINDOW: typing only updates the form (no redraw), buttons move between pages.
-    on('#envClose', 'click', () => { S.showEnv = false; draw(); });
-    on('#envWrap', 'click', (e) => { if (e.target.id === 'envWrap') { S.showEnv = false; draw(); } });
-    on('[data-envgo]', 'click', (e) => envGo(e.currentTarget.dataset.envgo));
-    on('#envYes', 'click', () => envYes());
-    on('[data-netmode]', 'click', (e) => { S.envForm.mode = e.currentTarget.dataset.netmode; draw(); });
-    on('#envHostAdd', 'click', () => { const i = root.querySelector('#envHostIn'); const v = (i.value || '').trim().toLowerCase(); if (v && !S.envForm.hosts.includes(v)) S.envForm.hosts.push(v); draw(); });
-    on('#envHostIn', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); root.querySelector('#envHostAdd').click(); } });
-    on('[data-nethostdel]', 'click', (e) => { S.envForm.hosts = S.envForm.hosts.filter((h) => h !== e.currentTarget.dataset.nethostdel); draw(); });
-    on('#envDenyAdd', 'click', () => { const i = root.querySelector('#envDenyIn'); const v = (i.value || '').trim().toLowerCase(); if (!S.envForm.denied) S.envForm.denied = []; if (v && !S.envForm.denied.includes(v)) S.envForm.denied.push(v); draw(); });
-    on('#envDenyIn', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); root.querySelector('#envDenyAdd').click(); } });
-    on('#envRepoIn', 'input', (e) => { if (S.envForm) S.envForm.typed = e.currentTarget.value; });
-    on('#envRepoIn', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); root.querySelector('#envRepoAdd').click(); } });
-    on('#envRepoAdd', 'click', () => {
-      const v = (root.querySelector('#envRepoIn').value || '').trim();
-      if (!v) return;
-      if (!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(v)) { S.envMsg = 'Type a repository like owner/name.'; return draw(); }
-      if (!S.envForm.repos.some((x) => x.toLowerCase() === v.toLowerCase())) S.envForm.repos.push(v);
-      S.envForm.typed = ''; S.envMsg = ''; draw();
-    });
-    on('[data-envrepodel]', 'click', (e) => { S.envForm.repos = S.envForm.repos.filter((r) => r !== e.currentTarget.dataset.envrepodel); draw(); });
-    on('[data-netdenydel]', 'click', (e) => { S.envForm.denied = (S.envForm.denied || []).filter((h) => h !== e.currentTarget.dataset.netdenydel); draw(); });
-    on('[data-secid]', 'click', async (e) => {
-      const { secid, secname } = e.currentTarget.dataset;
-      if (!(await askSure('Remove “' + secname + '”?', 'Coder\'s commands will no longer get this key.', 'Remove'))) return;
-      const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/secret?id=' + encodeURIComponent(secid), { method: 'DELETE' });
-      if (r.status === 200) S.env.secrets = r.data.secrets; else S.envMsg = (r.data && r.data.error) || 'It could not be removed.';
-      draw();
-    });
-    on('#secName', 'input', (e) => { S.envForm.name = e.currentTarget.value; });
-    on('#secHosts', 'input', (e) => { S.envForm.hosts = e.currentTarget.value; });
-    on('#secPaths', 'input', (e) => { S.envForm.paths = e.currentTarget.value; });
-    on('#secType', 'change', (e) => { S.envForm.type = e.currentTarget.value; const keep = S.envForm.headers.map((h) => h.value); S.envForm.headers = (SECRET_TYPES[S.envForm.type][2] || [{ name: 'Authorization', prefix: 'Bearer', value: '' }]).map((h, i) => ({ ...h, value: keep[i] || '' })); draw(); });
-    on('[data-cfg]', 'input', (e) => { S.envForm.config[e.currentTarget.dataset.cfg] = e.currentTarget.value; });
-    on('#envDefaults', 'change', (e) => { S.envForm.defaults = e.currentTarget.checked; });
-    on('[data-hdr]', 'input', (e) => { const d = e.currentTarget.dataset; S.envForm.headers[Number(d.hdr)][d.k] = e.currentTarget.value; });
-    on('[data-hdr]', 'change', (e) => { const d = e.currentTarget.dataset; S.envForm.headers[Number(d.hdr)][d.k] = e.currentTarget.value; if (d.k !== 'value') draw(); });
-    on('[data-hdrdel]', 'click', (e) => { S.envForm.headers.splice(Number(e.currentTarget.dataset.hdrdel), 1); draw(); });
-    on('#secHdrAdd', 'click', () => { if (S.envForm.headers.length < 5) S.envForm.headers.push({ name: '', prefix: '', value: '' }); draw(); });
-    on('#envScriptIn', 'input', (e) => { S.envForm.text = e.currentTarget.value; shRedraw(e.currentTarget); });
-    on('#envScriptIn', 'scroll', (e) => shRedraw(e.currentTarget, true));
-    on('#envVarsIn', 'input', (e) => { S.envForm.text = e.currentTarget.value; });
-    on('#envCopy', 'click', () => { try { navigator.clipboard.writeText(S.envForm.text || ''); } catch { /* not allowed */ } });
-    on('#envFile', 'change', (e) => {
-      const file = e.currentTarget.files && e.currentTarget.files[0]; if (!file) return;
-      if (file.size > 65536) { S.envMsg = 'That file is over 64 KB.'; return draw(); }
-      const rd = new FileReader(); rd.onload = () => { S.envForm.text = String(rd.result || ''); draw(); }; rd.readAsText(file);
-    });
     const pickFile = () => { const f = root.querySelector('#cdFile'); if (f) f.click(); };
     on('#cdAttach', 'click', (e) => {
       if (GLOOPY || !S.project) return pickFile();
@@ -10461,8 +10084,6 @@
     on('#cdModel', 'change', (e) => { const m = MODELS.find((x) => x.id === e.target.value) || MODELS[0]; if (m.id !== S.pick.model) S.modelVia = 'picker'; S.pick = { ...S.pick, model: m.id, effort: m.efforts.includes(S.pick.effort) ? S.pick.effort : m.effort }; S.pickTouched = true; savePick(); draw(); });
     on('#cdEffort', 'change', (e) => { S.pick = { ...S.pick, effort: e.target.value }; S.pickTouched = true; savePick(); });
     on('#cdRpToggle', 'click', () => { rpSet(!rpOpen()); draw(); });
-    on('#cdRpEnv', 'click', () => { S.showEnv = true; S.showChanges = false; loadEnv(); draw(); });
-    on('#cdRpConn', 'click', () => { showChatConnectors(); });
     on('[data-copy-ev]', 'click', (e) => { const ev = S.events[Number(e.currentTarget.dataset.copyEv)]; const b = e.currentTarget; if (!ev) return; try { navigator.clipboard.writeText(String(ev.text || '')).then(() => { b.classList.add('is-done'); setTimeout(() => b.classList.remove('is-done'), 1200); }, () => {}); } catch (er) { /* not allowed */ } });
     on('[data-rate]', 'click', (e) => { const k = e.currentTarget.dataset.rateK, v = e.currentTarget.dataset.rate; S.rated = S.rated || {}; S.rated[k] = S.rated[k] === v ? '' : v; draw(); });
     on('[data-files-undo]', 'click', (e) => { rewind(Number(e.currentTarget.dataset.filesUndo), 'code', { undo: true }); });
