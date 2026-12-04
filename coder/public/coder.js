@@ -401,7 +401,7 @@
     if (PAGE.cur) PAGE.close();
     stopPoll(); S.pickMode = 'new'; S.phase = 'pick'; S.repos = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
     const r = await call('/github/repos');
-    if (r.data && r.data.connect) { S.phase = 'connect'; return draw(); }
+    // (GitHub not connected: the picker still opens, for a folder on this computer; no Connect GitHub wall. 2026-12-04.)
     S.repos = (r.data && r.data.repos) || [];
     S.reposPartial = !!(r.data && r.data.partial); S.reposSso = !!(r.data && r.data.ssoHidden);
     if (r.data && r.data.install && S.github) S.github.install = r.data.install;
@@ -1543,8 +1543,9 @@
     document.addEventListener('keydown', key);
     // (The user's repositories, for the Auto memory menu: the list the app already has, or GitHub's.)
     const loadRepos = async () => {
-      if (!S.repos) { const x = await call('/github/repos'); if (x.status === 200 && x.data && Array.isArray(x.data.repos)) S.repos = x.data.repos; }
-      repos = [...new Set([...(repo ? [repo] : []), ...(S.repos || []).map((x) => x.repo)].filter(Boolean))];
+      // (Only asked of GitHub when it is connected; otherwise the repositories the chats already name. 2026-12-04.)
+      if (!S.repos && S.github && S.github.connected) { const x = await call('/github/repos'); if (x.status === 200 && x.data && Array.isArray(x.data.repos)) S.repos = x.data.repos; }
+      repos = [...new Set([...(repo ? [repo] : []), ...(S.repos || []).map((x) => x.repo), ...(S.projects || []).map((x) => x && x.repo)].filter(Boolean))];
       if (repos.length) { const x = await call('/memory?counts=' + encodeURIComponent(repos.slice(0, 100).join(','))); if (x.status === 200 && x.data && x.data.counts) counts = x.data.counts; }
     };
     const chooseRepo = async (rp) => {
@@ -1568,7 +1569,7 @@
       return ms || '<p class="cd-mem-none">' + (st.q ? 'No memory matches.' : 'No memories yet in ' + esc(repo) + '.') + '</p>';
     };
     const repoMenu = () => '<div class="cd-mem-repo"><button type="button" class="cd-mem-sel" id="cdMemRepo" aria-haspopup="listbox" aria-expanded="' + st.menu + '"><span>Repository</span> <b>' + esc(repo || 'Pick one') + '</b><em aria-hidden="true">▾</em></button>' +
-      (st.menu ? '<div class="cd-mem-menu" role="listbox">' + (repos.length ? repos.map((x) => '<button type="button" role="option" data-repo="' + esc(x) + '"' + (x === repo ? ' aria-selected="true"' : '') + '><b>' + esc(x) + '</b><span>' + (counts[x] ? counts[x] + (counts[x] === 1 ? ' memory' : ' memories') : 'No memories yet') + '</span></button>').join('') : '<p class="cd-mem-none">No repositories yet. Connect GitHub first.</p>') + '</div>' : '') + '</div>';
+      (st.menu ? '<div class="cd-mem-menu" role="listbox">' + (repos.length ? repos.map((x) => '<button type="button" role="option" data-repo="' + esc(x) + '"' + (x === repo ? ' aria-selected="true"' : '') + '><b>' + esc(x) + '</b><span>' + (counts[x] ? counts[x] + (counts[x] === 1 ? ' memory' : ' memories') : 'No memories yet') + '</span></button>').join('') : '<p class="cd-mem-none">No repositories yet. Your personal instructions and rules work without one.</p>') + '</div>' : '') + '</div>';
     // ── the right pane: title, one info line, the text as it is ──
     const ago = (k) => { const a = memAgo(edited[k]); return a ? ' · Edited ' + a + ' ago' : ''; };
     const view = () => {
@@ -2951,7 +2952,7 @@
       S.events = S.events.slice(0, base).concat(closed);
       S.draft = text; S.pics = pics; S.attach = att;
       S.error = sendFailText(r, true);
-      if (r.data && r.data.connect) S.phase = 'connect';
+      // (A "connect GitHub" refusal stays a line under the box, never a wall over the app: GitHub is optional. 2026-12-04.)
       // (No answer at all: the message may have started a job all the same, so the chat is looked at once.)
       if (r.status === 0 && S.project) { const cid = S.project.id; setTimeout(() => { if (S.project && S.project.id === cid && !S.running && !S.sending) reloadChat(cid); }, 1500); }
       return draw();

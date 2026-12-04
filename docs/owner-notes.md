@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: nothing waits for GitHub any more
+
+- New chat no longer swaps to a "Connect your GitHub" screen when GitHub is disconnected: the new-chat screen opens and you pick a folder on your computer.
+- A message the server refuses with "connect GitHub" now shows that as a line under the box, instead of covering the whole app with the Connect GitHub screen.
+- Memory's repository menu only asks GitHub when it is connected; otherwise it lists the repositories your chats already name. With none, it says your personal instructions and rules work without one (it used to say "Connect GitHub first").
+- Already fine without GitHub: Pages, Schedule, Tools, Permission rules, Settings, Plugins, Connectors (the GitHub card there just stays hidden until GitHub is connected).
+- The server's "connect GitHub first" answers are only on GitHub-only things (repository list, code review, cloud chats, branches, cloud files and changes); local chats never reach them.
+- Tested in the browser with GitHub disconnected: `coder/test/no-github-1204.test.mjs`.
+
 ## 2026-12-04: the sidebar no longer greys out without GitHub
 
 - After Disconnect GitHub, the left sidebar went grey (an old rule from the cloud days). Coder is local now, so the sidebar works whether GitHub is connected or not.
