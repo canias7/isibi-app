@@ -122,8 +122,8 @@ test("B19 L-server-44 / M-g-19: the repository list reads every page, says when 
   assert.match(routes, /\.\.\.\(repos\.partial \? \{ partial: true \} : \{\}\), \.\.\.\(repos\.ssoHidden \? \{ ssoHidden: true \} : \{\}\)/);
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(ui, /S\.reposPartial = !!\(r\.data && r\.data\.partial\); S\.reposSso = !!\(r\.data && r\.data\.ssoHidden\);/);
-  assert.match(ui, /Your GitHub organization requires single sign-on, so some of its repositories are hidden\. Connect GitHub again and click Authorize next to your organization\./);
-  assert.match(ui, /Some repositories could not be listed\. Type owner\/name to open one\./);
+  // (The page's lines for them left with the cloud repository picker, 2026-12-04: no-cloud-1204.test.mjs.)
+  assert.doesNotMatch(ui, /Some repositories could not be listed\. Type owner\/name to open one\./);
   assert.match(ui, /on\('#cdReconnectGh', 'click', connect\);/);
 });
 

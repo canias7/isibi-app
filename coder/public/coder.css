@@ -92,11 +92,6 @@
 .cd-btn-2 { border: 1px solid #d9d4cb; background: #fff; color: #0d1b2a; border-radius: 999px; padding: 7px 16px; font: 13px Inter, system-ui, sans-serif; text-decoration: none; cursor: pointer; }
 .cd-link { border: 0; background: none; color: #6b7280; text-decoration: underline; cursor: pointer; font: 13px Inter, system-ui, sans-serif; }
 .cd-errline { color: #b42318; margin: 0; font-size: 13px; }
-.cd-repos { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 420px; max-height: 46vh; overflow-y: auto; margin: 6px 0; }
-.cd-repo { display: flex; align-items: center; gap: 9px; border: 1px solid #e6e2db; background: #fff; border-radius: 10px; padding: 10px 12px; cursor: pointer; text-align: left; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; }
-.cd-repo:hover { border-color: #0d1b2a; }
-.cd-repo span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cd-repo em { font-style: normal; font-size: 11px; color: #6b7280; border: 1px solid #e6e2db; border-radius: 999px; padding: 1px 7px; }
 
 @media (max-width: 760px) { .cd-head { margin-top: 0; } }
 @media (max-width: 640px) {
@@ -559,7 +554,6 @@
 .cd-envadd input{flex:1;min-width:0;border:1px solid #e0dbd2;border-radius:10px;padding:7px 10px;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
 .cd-envfoot{display:flex;align-items:center;gap:12px;margin-top:14px}
 
-.cd-autofix.on{background:#e8f5ef;border-color:#a7d7c2;color:#145a43}
 
 /* STEPS, option A without colours (owner, 2026-11-05): grey icon tile, dark verb, code-type target, status on the right. */
 .cd-sic{flex:none;width:26px;height:26px;border-radius:8px;background:#f1efea;color:#57534e;display:grid;place-items:center;margin-right:4px}
@@ -627,14 +621,6 @@
 
 /* SEVERAL REPOSITORIES IN ONE CHAT (2026-11-06, like the reference app): the menu to add one, and a tag for each. */
 /* A READ-ONLY REPOSITORY (owner item 5): its label, the box to open any public repository, the patch download. */
-.cd-ro { display: inline-flex; align-items: center; font-size: 11px; color: #92400e; background: #fef3c7; border: 1px solid #fde68a; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
-.cd-open { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 440px; margin: 4px 0 2px; text-align: left; }
-.cd-open label { font-size: 13px; color: #4b5563; }
-.cd-open-row { display: flex; gap: 8px; }
-.cd-open-row input { flex: 1; min-width: 0; border: 1px solid #ddd8d0; border-radius: 10px; padding: 9px 12px; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; background: #fff; }
-.cd-open-row input:focus { outline: none; border-color: #0d1b2a; }
-.cd-open-note { margin: 0; font-size: 12px; color: #6b7280; }
-.cd-patch { margin-left: 8px; }
 /* CODE REVIEW, PER REPOSITORY (owner item 11): on the Repositories screen. */
 /* NOTIFICATIONS (owner item 8): the panel from the account menu. */
 .cd-notify { max-width: 440px; }
@@ -1650,11 +1636,6 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 /* THE FRONTEND AUDIT'S FIXES (2026-11-24): a chat loading, a repository being opened, the chat's branch and environment
    read only while Coder works, a chat being removed, See changes loading, a step not run. */
 #gfApp .cd-loading-chat { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 40vh; color: #8a857d; font-size: 14px; }
-#gfApp .cd-repo.is-busy { border-color: #c9c3b8; background: #f7f5f1; cursor: progress; }
-#gfApp .cd-repo:disabled:not(.is-busy) { opacity: .55; cursor: default; }
-#gfApp .cd-repo .cd-repo-busy { font-style: normal; font-size: 12.5px; color: #6b665e; margin-left: auto; }
-#gfApp .cd-repo.is-busy .cd-spin { margin-left: auto; }
-#gfApp .cd-repo.is-busy .cd-spin + .cd-repo-busy { margin-left: 0; }
 #gfApp .cd-picks .cd-pick-ro { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; color: #6b7280; font-size: 13px; max-width: 220px; }
 #gfApp .cd-picks .cd-pick-ro span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-changes-loading { display: flex; align-items: center; gap: 8px; color: #8a857d; font-size: 13px; margin: 10px 2px; }

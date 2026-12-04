@@ -23,7 +23,9 @@ test("LM1 the page finds Local only through the desktop app's bridge", () => {
 test("LM2 the switch is on New chat only (the Repositories page left 2026-12-04)", () => {
   // (2026-12-03, "nothing from the cloud shown": the Cloud | Local switch is gone from the page; the desktop app's New chat is
   // the local one, a browser's is the repository list.)
-  assert.match(page, /playFig\(\) \+ '<b class="cd-title">New chat: pick a repository<\/b>'/);
+  // (2026-12-04: the browser's cloud repository list is gone too; outside the desktop app the page points to it.)
+  assert.doesNotMatch(page, /New chat: pick a repository/);
+  assert.match(page, /return centerHTML\(playFig\(\) \+ '<b class="cd-title">Open the desktop app to start a chat<\/b>/);
   assert.doesNotMatch(page, /playFig\(\) \+ whereHTML\(\) \+ '<b class="cd-title">/);
   assert.match(page, /if \(DESKTOP_LOCAL && !GLOOPY\) \{ if \(!S\.local\) setTimeout\(loadLocal, 0\); return newLocalHTML\(\) \+ trustHTML\(\); \}/);
 });
@@ -93,7 +95,7 @@ async function site(browser, { desktop, dark } = {}) {
   await p.click("#cdSideNew");
   // (2026-12-03: the desktop's new chat is the new-chat screen, with no Cloud | Local switch.)
   if (desktop) await p.waitForSelector("#cdNlForm", { timeout: 15000 });
-  else await p.waitForSelector(".cd-repo", { timeout: 15000 });
+  else await p.waitForSelector("#cdNeedDesktop", { timeout: 15000 });
   return { ctx, p, errors };
 }
 
@@ -129,7 +131,7 @@ test("browser: in a plain browser, New chat has no Cloud | Local switch and a ch
   try {
     const { p, errors } = await site(browser, { desktop: false });
     await p.waitForSelector(".cd-title");
-    assert.equal(await p.textContent(".cd-title"), "New chat: pick a repository");
+    assert.equal(await p.textContent(".cd-title"), "Open the desktop app to start a chat");
     assert.equal(await p.$('[data-where="local"]'), null, "no switch");
     await shot(p, "3-no-switch");
     await p.click('.gf-item[data-chat="c1"]');

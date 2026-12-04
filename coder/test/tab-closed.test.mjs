@@ -298,7 +298,7 @@ test("CD281 (tool 4, part 3) shell mode on the Worker and the page: a message st
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(page, /'<form class="cd-compose' \+ \(\/\^!\/\.test\(S\.draft \|\| ''\) \? ' is-shell' : ''\) \+ \(String\(S\.draft \|\| ''\)\.trim\(\) \? ' has-text' : ''\) \+ '" id="cdForm">'/);
   assert.match(page, /if \(form\) \{ form\.classList\.toggle\('is-shell', \/\^!\/\.test\(input\.value\)\);/);
-  assert.match(page, /Shell mode: runs this command on Coder\\'s machine, then Coder answers what it printed/);
+  assert.match(page, /Shell mode: runs this command on this computer, then Coder answers what it printed/); // (local only, 2026-12-04)
   assert.match(page, /const shellText = \/\^!\/\.test\(text\) && !pics\.length && !comments\.length && text\.replace\(\/\^!\\s\*\/, ''\) \? '! ' \+ text\.replace\(\/\^!\\s\*\/, ''\) : '';/);
   assert.match(page, /'<div class="cd-bubble' \+ \(e\.shell \? ' cd-bubble-shell' : ''\) \+ '">'/);
   // The background list above the box (part 2), each with its Stop; asked for every 20 seconds while the chat waits.

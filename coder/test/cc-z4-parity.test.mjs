@@ -74,9 +74,10 @@ test("Z4-3 /code-review --comment posts the findings on the pull request; /secur
   assert.match(ROUTES.slashTurn("/security-review").text, /^Do a security review/);
   assert.match(ROUTES.slashTurn("/team-onboarding").text, /ONBOARDING\.md[\s\S]*share_onboarding_guide/);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  for (const c of ["/rename", "/security-review", "/team-onboarding", "/autofix-pr"]) assert.ok(page.includes("['" + c + "'"), c + " in the / list");
+  for (const c of ["/rename", "/security-review", "/team-onboarding"]) assert.ok(page.includes("['" + c + "'"), c + " in the / list");
   assert.match(page, /function renameCmd/);
-  assert.match(page, /function autofixCmd/);
+  // (/autofix-pr left with the cloud chats, 2026-12-04: no-cloud-1204.test.mjs.)
+  assert.doesNotMatch(page, /function autofixCmd/);
 });
 
 // ── SENDFEEDBACK ──

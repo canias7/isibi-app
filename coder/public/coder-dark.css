@@ -121,9 +121,6 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-btn-2 { border: 1px solid #595651; background: #252525; color: #ebedef }
 .cd-link { color: #8a919d }
 .cd-errline { color: #da746c }
-.cd-repo { border: 1px solid #4e4b46; background: #252525; color: #ebedef }
-.cd-repo:hover { border-color: #e1e3e6 }
-.cd-repo em { color: #8a919d; border: 1px solid #4e4b46 }
 .cd-bubble { background: #33322f; color: #ebedef }
 .cd-cmd-row { color: #8c877f }
 .cd-cmd-row:hover:not(:disabled) { color: #abb1ba }
@@ -350,7 +347,6 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-envrow span { color: #a1a09e }
 .cd-envrow button { color: #d96e68 }
 .cd-envadd input { border: 1px solid #53514c }
-.cd-autofix.on { background: #2d312f; border-color: #5e6864; color: #b6eddb }
 .cd-sic { background: #32312e; color: #bbb7b3 }
 .cd .cd-cmd-row { color: #ecebeb }
 .cd .cd-cmd-verb { color: #ecebeb }
@@ -388,11 +384,6 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-pick-col button { border: 1px solid #4d4b46; background: #252525; color: #ecebeb }
 .cd-pick-col .cd-pick-sub { color: #8a919d }
 .cd-pick-col .cd-sure-no { color: #8a919d }
-.cd-ro { color: #e3af8f; background: #393834; border: 1px solid #64625b }
-.cd-open label { color: #abb1ba }
-.cd-open-row input { border: 1px solid #55524d; color: #ebedef; background: #252525 }
-.cd-open-row input:focus { border-color: #e1e3e6 }
-.cd-open-note { color: #8a919d }
 .cd-set-head { color: #87847f }
 .cd-set-row { color: #a1a09e }
 .cd-set-row b { color: #ecebeb }
@@ -916,8 +907,6 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-filecard-inline { border: 1px solid #4e4b46; background: #252525 }
 #gfApp .cd-mode-btn.is-default { color: #e4c394 }
 #gfApp .cd-loading-chat { color: #8c877f }
-#gfApp .cd-repo.is-busy { border-color: #67635d; background: #2e2c2a }
-#gfApp .cd-repo .cd-repo-busy { color: #aba69f }
 #gfApp .cd-picks .cd-pick-ro { color: #8a919d }
 #gfApp .cd-changes-loading { color: #8c877f }
 #gfApp .cd-st-why { color: #8c877f }

@@ -119,31 +119,7 @@ test("FA3 dark theme: made from the light style sheets and up to date", () => {
 });
 
 // ── THE PAGE ──
-test("FA4 picking a repository: busy at once, a double click makes one chat, with its name", { skip }, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { page, st, errors } = await openPage(browser, {
-      slow: { "POST /api/coder/projects": 1200 },
-      api: (m, p, body) => {
-        if (m === "GET" && p === "/api/coder/projects") return { projects: [] };
-        if (m === "POST" && p === "/api/coder/projects") return { project: { id: "n1", title: "", repo: body.repo, base: "main", branch: "coder/n1", status: "idle", mode: "default", turn: 0, at: Date.now() } };
-        if (p === "/api/coder/projects/n1") return { project: { id: "n1", title: "", repo: "ana/blog", base: "main", branch: "coder/n1", status: "idle", mode: "default", turn: 0, at: Date.now() }, events: [], queue: [] };
-      },
-    });
-    await page.waitForSelector('.cd-repo[data-repo="ana/blog"]', { timeout: 15000 });
-    await page.dblclick('.cd-repo[data-repo="ana/blog"]');
-    await page.waitForSelector('.cd-repo.is-busy[data-repo="ana/blog"]', { timeout: 2000 });
-    assert.match(await page.textContent(".cd-repo.is-busy"), /Opening…/);
-    assert.equal(await page.$eval('.cd-repo[data-repo="ana/shop"]', (b) => b.disabled), true);
-    await shot(page, "J-after-repo-busy.png", ".cd-repos");
-    await page.keyboard.press("Enter");
-    await page.waitForSelector("#cdIn", { timeout: 8000 });
-    const made = st.posts.filter((x) => x.key === "POST /api/coder/projects");
-    assert.equal(made.length, 1, "one chat");
-    assert.match(made[0].body.cid, /^n[a-z0-9]{8,}$/);
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
+// (FA4, picking a repository for a cloud chat, left with the cloud repository picker on 2026-12-04.)
 
 test("FA5 opening Coder: a neutral loading state, never 'Connect GitHub' or an empty new chat before the last chat", { skip }, async () => {
   const browser = await chromium.launch();

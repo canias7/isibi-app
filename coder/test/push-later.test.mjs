@@ -182,11 +182,9 @@ test("PL3 the Worker's routes: Push, Create PR and deleting a chat push its unpu
   r = await (await x.go("projects/" + id + "/changes")).json();
   assert.deepEqual(x.asked.map((a) => a[0]), ["/diff"]);
   assert.deepEqual([r.ok, r.local, r.unpushed, r.files[0].path], [true, true, 1, "b.txt"]);
-  // The page: a Push button with the count, next to See changes, and "Pushed to the branch" in the notes.
+  // The page: no Push button since 2026-12-04 (it pushed from Coder's cloud machine; Coder is local only).
   const page = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /id="cdPush"/);
-  assert.match(page, /'Push · ' \+ Number\(p\.unpushed\) \+ ' unpushed'/);
-  assert.match(page, /on\('#cdPush', 'click', \(\) => pushBranch\(\)\);/);
+  assert.doesNotMatch(page, /id="cdPush"|function pushBranch/);
   // Coder's tool and its one line in the system prompt.
   const A = await import("../container/coder-agent.mjs");
   assert.ok(A.CODER_TOOLS.some((t) => t.function.name === "push_branch"));

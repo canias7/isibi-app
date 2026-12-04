@@ -67,12 +67,10 @@ test("CD101 Create PR and Create draft PR, like Claude Code: buttons in the chat
   assert.equal(sent[0].draft, true);
   await openPullRequest("t", "a/b", { head: "coder/x", base: "main", title: "T", body: "B" }, fetchFn);
   assert.equal("draft" in sent[1], false, "a normal pull request is not a draft");
-  // The page: the two buttons appear once the branch has work and no pull request, and are off while Coder works.
+  // The page: no Create PR buttons since 2026-12-04 (they asked a cloud chat; Coder is local only).
   const { readFileSync } = await import("node:fs");
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /p && !p\.readOnly && !\(p\.pr && p\.pr\.url\) && Array\.isArray\(p\.commits\) && p\.commits\.length \? '<button type="button" class="cd-hbtn" id="cdMakePr"' \+ \(S\.running \|\| S\.sending \? ' disabled' : ''\) \+ '>Create PR<\/button><button type="button" class="cd-hbtn" id="cdMakeDraft"/);
-  assert.match(page, /on\('#cdMakePr', 'click', \(\) => send\(PR_ASK\)\);\n\s+on\('#cdMakeDraft', 'click', \(\) => send\(PR_ASK_DRAFT\)\);/);
-  assert.match(page, /const PR_ASK_DRAFT = 'Create a draft pull request for this branch\./);
+  assert.doesNotMatch(page, /id="cdMakePr"|id="cdMakeDraft"|PR_ASK/);
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(routes, /draft: want\.draft === true \}, fetchFn\)/);
 });
