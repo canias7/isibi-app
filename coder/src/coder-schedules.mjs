@@ -42,6 +42,8 @@ const putJson = (bucket, key, v) => bucket.put(key, JSON.stringify(v), { httpMet
 const drop = (bucket, key) => (typeof bucket.delete === "function" ? bucket.delete(key) : null);
 
 /** A chat's crons and wake-up, each checked again. */
+export const GH_EVENT_GONE = "GitHub-event tasks are no longer offered: a scheduled task runs on a time (or its web address).";
+
 export async function readCrons(bucket, uid, chat) {
   const d = await getJson(bucket, cronsKey(uid, chat), null);
   return { items: (d && Array.isArray(d.items) ? d.items : []).map(cleanCron).filter(Boolean).slice(0, 50), wake: cleanWake(d && d.wake), hour: d && typeof d.hour === "string" ? d.hour : "", runs: d && Number.isInteger(d.runs) && typeof d.hour === "string" ? d.runs : 0, ...(d && cleanLoopRun(d.loopRun) ? { loopRun: cleanLoopRun(d.loopRun) } : {}) };
@@ -457,6 +459,10 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
   const L = cronLimits(env);
   // CREATE FROM THE PAGE (routines.md, "Create from the web"): { create: { name, prompt, cron_expression | run_once_at, repo,
   // timezone?, persistent_session_id?, effort?, connectors?, enabled? } }, checked as remote_trigger's create is.
+  // GITHUB-EVENT TASKS ARE GONE (owner, 2026-12-04: "remove the github event stuff"): a new GitHub event source, from the
+  // page's add route or inside a create or update, is refused; old ones still list (as no longer running) and can be removed.
+  const ghAsk = (o) => !!(o && typeof o === "object" && (o.addGithub !== undefined || o.source === "github" || o.events !== undefined));
+  if (ghAsk(b) || ghAsk(b.create) || ghAsk(b.update)) return reply({ error: GH_EVENT_GONE }, 400);
   if (b.create && typeof b.create === "object") {
     const t = await readTriggers(bucket, uid);
     if (t.items.length >= L.triggerMax) return reply({ error: "You already have " + L.triggerMax + " cloud scheduled tasks, the most allowed." }, 409);

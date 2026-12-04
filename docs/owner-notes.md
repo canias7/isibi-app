@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: Schedule: GitHub-event tasks removed (time only)
+
+- The Schedule page now says "Tasks that start a new Coder chat on a time." The New task form's Trigger picker offers
+  Schedule and Webhook only; the GitHub event choice, its event list and the "needs a repository" rule are gone.
+- An old GitHub-event task still shows in the list as "GitHub event (no longer runs)", so you can delete it.
+- The server refuses any new GitHub event source with a clear message. Time tasks and loop wake-ups work as before.
+- Tests: coder/test/schedule-no-ghevent-1204.test.mjs (code checks, server refusal, browser check of the page and form).
+
 ## 2026-12-04: the last cloud parts removed from the page
 
 - Coder is local only, so these cloud-chat pieces are gone from gofarther.dev:

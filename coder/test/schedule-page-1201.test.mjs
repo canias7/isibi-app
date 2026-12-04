@@ -175,7 +175,7 @@ test("browser: the Schedule page draws the approved design from the backend's da
     const cards = await page.$$eval(".cd-sc-card", (l) => l.map((x) => x.textContent.replace(/\s+/g, " ")));
     assert.equal(cards.length, 5);
     assert.match(cards[0], /Review open PRs.*every weekday at 09:00.*in 14 h/);
-    assert.match(cards[1], /Label-gated backport.*On GitHub: pull_request\.labeled in canias7\/isibi-app.*on event/);
+    assert.match(cards[1], /Label-gated backport.*GitHub event \(no longer runs\).*on event/);
     assert.match(cards[3], /Monthly report.*off/);
     assert.deepEqual(await page.$$eval(".cd-sc-card", (l) => l.map((x) => x.classList.contains("is-off"))), [false, false, false, true, false]);
     assert.equal(await page.$$eval(".cd-sc-card", (l) => l[2].querySelectorAll(".cd-sc-dots i.is-bad").length), 1);
@@ -205,7 +205,7 @@ test("browser: the Schedule page draws the approved design from the backend's da
     assert.match(await txt(".cd-sc-side"), /Runs with No repository/);
     // The GitHub-event task: its trigger in Repeats; the GitHub-disconnected one: the backend's words; off says Off.
     await page.click(".cd-sc-card:nth-of-type(2)");
-    assert.match(await txt(".cd-sc-side"), /Repeats Runs on GitHub: pull_request\.labeled in canias7\/isibi-app/);
+    assert.match(await txt(".cd-sc-side"), /Repeats GitHub event \(no longer runs\)/);
     assert.equal(await txt(".cd-sc-dsub"), "Runs on event");
     await page.click(".cd-sc-card:nth-of-type(4)");
     assert.match(await txt(".cd-sc-warn"), /GitHub was disconnected for 72 hours/);
@@ -253,7 +253,7 @@ test("browser: the Schedule page draws the approved design from the backend's da
     // Edit the GitHub task: drop its kept GitHub trigger, add a webhook, Save: the hook is removed and a web address added.
     await page.click(".cd-sc-card:nth-of-type(2)");
     await page.click("[data-sc-edit]");
-    assert.match(await txt(".cd-sc-form .cd-sc-trig.is-kept"), /GitHub: pull_request\.labeled in canias7\/isibi-app/);
+    assert.match(await txt(".cd-sc-form .cd-sc-trig.is-kept"), /GitHub event \(no longer runs\)/);
     await page.click(".cd-sc-form .cd-sc-trig.is-kept [data-sc-tdel]");
     await page.click(".cd-sc-form [data-sc-tadd]");
     assert.equal(await page.inputValue(".cd-sc-form [data-sc-ttype]"), "schedule");
@@ -302,27 +302,18 @@ test("browser: the Schedule page draws the approved design from the backend's da
     await page.waitForFunction(() => !document.querySelector(".cd-sc-form") && document.querySelector(".cd-sc-right .cd-sc-h2").textContent === "Daily briefing");
     const c = posts.at(-1).body.create;
     assert.deepEqual([c.name, c.repo, c.cron_expression, c.prompt, c.effort, c.connectors], ["Daily briefing", "canias7/isibi-app", "59 14 * * 1-5", "Summarise yesterday.", "medium", ["Linear"]]);
-    // A GitHub event and a webhook (+ adds a trigger): made with no schedule, then each trigger added.
+    // A webhook (+ adds a trigger; GitHub events removed 2026-12-04): made with no schedule, then the web address added.
     await page.click("#cdScNew"); await page.click("#cdScNewMenu [data-sc-manual]");
-    await page.selectOption(".cd-sc-form [data-sc-ttype]", "github");
-    await page.click(".cd-sc-form [data-sc-tadd]");
-    await page.selectOption(".cd-sc-form [data-sc-ti='1'] [data-sc-ttype]", "webhook");
-    await page.fill("#cdScfName", "On PR");
-    await page.selectOption("#cdScfRepo", "canias7/isibi-app");
-    await page.selectOption(".cd-sc-form [data-sc-tev]", "push");
+    assert.deepEqual(await page.$$eval(".cd-sc-form [data-sc-ttype] option", (l) => l.map((o) => o.value)), ["schedule", "webhook"]);
+    await page.selectOption(".cd-sc-form [data-sc-ttype]", "webhook");
+    await page.fill("#cdScfName", "On call");
     await page.fill("#cdScfPrompt", "Look.");
     await page.click("[data-sc-fgo]");
     await page.waitForFunction(() => !document.querySelector(".cd-sc-form"));
     for (let i = 0; i < 60 && !posts.at(-1).body.addHook; i++) await page.waitForTimeout(50);
-    assert.equal(posts.at(-3).body.create.cron_expression, null);
-    assert.deepEqual(posts.at(-2).body.addGithub, { repo: "canias7/isibi-app", events: ["push"] });
+    assert.equal(posts.at(-2).body.create.cron_expression, null);
     assert.equal(posts.at(-1).body.addHook, true);
-    // A GitHub event with no repository is refused in the form.
-    await page.click("#cdScNew"); await page.click("#cdScNewMenu [data-sc-manual]");
-    await page.selectOption(".cd-sc-form [data-sc-ttype]", "github");
-    await page.click("[data-sc-fgo]");
-    assert.match(await txt(".cd-sc-form .cd-list-err"), /needs a repository/);
-    await page.click(".cd-sc-form .cd-sc-end [data-sc-fx]");
+    assert.ok(!posts.some((p) => p.body.addGithub));
     // Run now asks first.
     await page.click("[data-sc-run]");
     await page.click("body > .cd-sure .cd-sure-yes");

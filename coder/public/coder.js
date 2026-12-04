@@ -655,7 +655,6 @@
   // (Edit, ⋯, Run now, Active; its next run; the warning; History beside Instructions, Repeats, Runs with and
   // Details). "+ New task" opens the new-task form. Each chat's scheduled prompts and /loop wake-ups
   // are listed under the tasks, as before. All of it from schedulesRoute (src/coder-schedules.mjs).
-  const SC_EVENTS = [['pull_request.opened', 'A pull request is opened'], ['pull_request.labeled', 'A pull request is labeled'], ['pull_request.closed', 'A pull request is closed'], ['push', 'Code is pushed'], ['issues.opened', 'An issue is opened'], ['issue_comment.created', 'Someone comments on an issue'], ['release.published', 'A release is published'], ['workflow_run.completed', 'A workflow run finishes']];
   // The start of the chat "Create with Coder" opens: the owner describes the task after it, and Coder makes it.
   const SC_ASK = 'Create a scheduled task for me with remote_trigger. The task: ';
   const SC_PRESETS = [['hourly', 'Hourly'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['custom', 'Custom cron']];
@@ -666,10 +665,10 @@
     return n === 0 ? 'Today ' + t : n === 1 ? 'Tomorrow ' + t : n === -1 ? 'Yesterday ' + t : Math.abs(n) < 7 ? d.toLocaleDateString([], { weekday: 'short' }) + ' ' + t : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + t;
   };
   const scGh = (x) => (x.hooks || []).find((h) => h.source === 'github');
-  const scWhen = (x) => { const g = scGh(x); if (x.has_schedule || !(x.hooks || []).length) return x.schedule; return g ? 'On GitHub: ' + (g.events || []).join(', ') + ' in ' + g.repo : 'When its web address is called'; };
+  const scWhen = (x) => { const g = scGh(x); if (x.has_schedule || !(x.hooks || []).length) return x.schedule; return g ? 'GitHub event (no longer runs)' : 'When its web address is called'; };
   const scNext = (x) => !x.enabled ? 'off' : x.next_run_at ? scIn(Date.parse(x.next_run_at)) : (x.hooks || []).length ? 'on event' : 'no next run';
   const scMark = (r) => r === 'failed' || r === 'FAILED' ? '<span class="cd-sc-bad" aria-label="Failed">✗</span>' : r === 'skipped' || r === 'SKIPPED' ? '<span class="cd-sc-skip" aria-label="Skipped">–</span>' : '<span class="cd-sc-ok" aria-label="Succeeded">✓</span>';
-  const scVia = { schedule: 'on schedule', run: 'Run now', webhook: 'web address', github: 'GitHub event' };
+  const scVia = { schedule: 'on schedule', run: 'Run now', webhook: 'web address', github: 'GitHub event (old)' };
   // ── SCHEDULED TASKS ON THIS COMPUTER (2026-12-02; the reference app's local scheduled tasks) ──────────────────────────────
   // Only in the desktop app (preload's `scheduled`; desktop/scheduled.js keeps them and checks every minute while the app is
   // open). The page lists them (name, how often, next run, Active or Paused), shows one (Run now, Active, Edit, Delete,
@@ -810,28 +809,28 @@
   async function showSchedule() {
     const body = listPage('schedule', 'Schedule', 'cd-schedule-box');
     const box = body.closest('.cd-sure-box'), title = box && box.querySelector('.cd-sure-title');
-    if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Schedule</div><p class="cd-sc-sub">Tasks that start a new Coder chat on a time or a GitHub event.</p></div><span class="cd-sc-mwrap"><button type="button" class="cd-sc-new" id="cdScNew" aria-haspopup="menu" aria-expanded="false">+ New task</button><span class="cd-pgc-menu cd-sc-menu" id="cdScNewMenu" role="menu" hidden><button type="button" class="cd-pgc-mi" role="menuitem" data-sc-ask>Create with Coder</button><button type="button" class="cd-pgc-mi" role="menuitem" data-sc-manual>Set up manually</button>' + (DESKTOP_SCHED ? '<button type="button" class="cd-pgc-mi" role="menuitem" data-sc-local>On this computer</button>' : '') + '</span></span></div>' + (DESKTOP_SCHED ? '<button type="button" class="cd-list-btn cd-lsc-open" id="cdLscOpen">Scheduled on this computer →</button>' : '');
+    if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Schedule</div><p class="cd-sc-sub">Tasks that start a new Coder chat on a time.</p></div><span class="cd-sc-mwrap"><button type="button" class="cd-sc-new" id="cdScNew" aria-haspopup="menu" aria-expanded="false">+ New task</button><span class="cd-pgc-menu cd-sc-menu" id="cdScNewMenu" role="menu" hidden><button type="button" class="cd-pgc-mi" role="menuitem" data-sc-ask>Create with Coder</button><button type="button" class="cd-pgc-mi" role="menuitem" data-sc-manual>Set up manually</button>' + (DESKTOP_SCHED ? '<button type="button" class="cd-pgc-mi" role="menuitem" data-sc-local>On this computer</button>' : '') + '</span></span></div>' + (DESKTOP_SCHED ? '<button type="button" class="cd-list-btn cd-lsc-open" id="cdLscOpen">Scheduled on this computer →</button>' : '');
     let tasks = [], envs = [], chatItems = [], max = 10, filter = '', q = '', sel = '', err = '', menu = false, history = null, form = null;
     const chosen = () => tasks.find((x) => x.id === sel) || null;
     const shown = () => tasks.filter((x) => (!filter || (filter === 'on' ? x.enabled : filter === 'off' ? !x.enabled : x.last_run && x.last_run.status === 'FAILED')) && (!q || (x.name + ' ' + x.prompt + ' ' + x.repo).toLowerCase().includes(q.toLowerCase())));
     const card = (x) => '<button type="button" class="cd-sc-card' + (x.id === sel ? ' is-sel' : '') + (x.enabled ? '' : ' is-off') + '" data-sc-pick="' + esc(x.id) + '"><b>' + esc(x.name) + '</b><span class="cd-sc-when">' + esc(scWhen(x)) + '</span><span class="cd-sc-meta"><span class="cd-sc-dots">' + (x.runs || []).slice().reverse().map((r) => '<i class="' + (r.result === 'failed' ? 'is-bad' : r.result === 'skipped' ? 'is-skip' : '') + '"></i>').join('') + '</span><span>' + esc(scNext(x)) + '</span></span></button>';
     const runRowHtml = (at, result, via, why, chat) => '<div class="cd-sc-run">' + scMark(result) + '<span class="cd-sc-run-t">' + esc(scAt(at)) + (via ? ' · ' + esc(scVia[via] || via) : '') + '</span><span class="cd-sc-run-w">' + esc(why || '') + '</span>' + (chat ? '<a href="#" class="cd-sc-link" data-sc-chat="' + esc(chat) + '">Open chat</a>' : '') + '</div>';
     // THE TASK'S FORM, FOR A NEW TASK AND FOR EDIT (the owner's reference, 2026-12-01): Name; Instructions with the effort
-    // picker in its footer; Trigger (Schedule, GitHub event or Webhook; + adds one: a task has one schedule and several event
+    // picker in its footer; Trigger (Schedule or Webhook; GitHub events removed 2026-12-04, old ones listed as no longer running; + adds one: a task has one schedule and several event
     // sources, its existing ones shown as rows with ✕); Repository (None allowed); Advanced settings (connectors). "Edit" opens it filled in from the task, titled "Edit scheduled task", with Save.
     const repoChoices = (cur) => [...new Set([...(cur ? [cur] : []), ...(S.project && S.project.repo ? [S.project.repo] : []), ...(S.repos || []).map((r) => r.repo), ...tasks.map((t) => t.repo)].filter(Boolean))];
     const sel1 = (attrs, opts, v) => '<select class="cd-sc-pick" ' + attrs + '>' + opts.map(([k, n]) => '<option value="' + esc(k) + '"' + (k === v ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>';
     const trigRow = (t, i) => {
-      if (t.hook || t.type === 'once') return '<div class="cd-sc-trig is-kept" data-sc-ti="' + i + '"><span class="cd-sc-tic">' + (t.type === 'github' ? ICON.gh : SIDE_ICON.clock) + '</span><span class="cd-sc-pick cd-sc-env">' +
-        esc(t.type === 'github' ? 'GitHub: ' + (t.events || []).join(', ') + ' in ' + t.repo : t.type === 'webhook' ? 'Webhook: ' + (t.url || '') + (t.hasToken ? ' (token made)' : ' (no token yet)') : t.text) + '</span>' +
+      if (t.hook || t.type === 'once') return '<div class="cd-sc-trig is-kept" data-sc-ti="' + i + '"><span class="cd-sc-tic">' + (t.type === 'github' ? ICON.gh : t.type === 'webhook' ? ICON.hook : SIDE_ICON.clock) + '</span><span class="cd-sc-pick cd-sc-env">' +
+        esc(t.type === 'github' ? 'GitHub event (no longer runs)' : t.type === 'webhook' ? 'Webhook: ' + (t.url || '') + (t.hasToken ? ' (token made)' : ' (no token yet)') : t.text) + '</span>' +
         // A webhook's token controls (routines.md, API trigger: "Generate token"; "Turn off API access: click Delete token, the
         // trash icon next to Regenerate"; "Rotate the token: click Regenerate"; both "take effect immediately").
         (t.type === 'webhook' ? (t.hasToken ? '<button type="button" class="cd-list-btn" data-sc-tok>Regenerate</button><button type="button" class="cd-sc-more" data-sc-tokdel aria-label="Delete token" title="Delete token">🗑</button>' : '<button type="button" class="cd-list-btn" data-sc-tok>Generate token</button>') : '') +
         (t.type === 'webhook' && t.hasToken ? '' : '<button type="button" class="cd-sc-more" data-sc-tdel aria-label="Remove this trigger">✕</button>') + '</div>';
-      const types = [['schedule', 'Schedule'], ['github', 'GitHub event'], ['webhook', 'Webhook']].filter(([k]) => k !== 'schedule' || t.type === 'schedule' || !form.trigs.some((x) => x.type === 'schedule' || x.type === 'once'));
-      return '<div class="cd-sc-trig" data-sc-ti="' + i + '"><span class="cd-sc-tic">' + (t.type === 'schedule' ? SIDE_ICON.clock : ICON.gh) + '</span>' + sel1('data-sc-ttype aria-label="Trigger"', types, t.type) +
+      const types = [['schedule', 'Schedule'], ['webhook', 'Webhook']].filter(([k]) => k !== 'schedule' || t.type === 'schedule' || !form.trigs.some((x) => x.type === 'schedule' || x.type === 'once'));
+      return '<div class="cd-sc-trig" data-sc-ti="' + i + '"><span class="cd-sc-tic">' + (t.type === 'schedule' ? SIDE_ICON.clock : ICON.hook) + '</span>' + sel1('data-sc-ttype aria-label="Trigger"', types, t.type) +
         (t.type === 'schedule' ? sel1('data-sc-tpre aria-label="How often"', SC_PRESETS, t.preset) + (t.preset === 'custom' ? '<input class="cd-sc-pick cd-sc-cron" data-sc-tcron value="' + esc(t.cron) + '" placeholder="cron, such as 7 9 * * 1-5" aria-label="Cron expression">' : t.preset === 'hourly' ? '' : '<input class="cd-sc-pick" type="time" data-sc-ttime aria-label="Time" value="' + esc(t.time) + '">')
-          : t.type === 'github' ? sel1('data-sc-tev aria-label="GitHub event"', SC_EVENTS, t.event) : '<span class="cd-sc-hint">A web address; make its token after saving</span>') +
+          : '<span class="cd-sc-hint">A web address; make its token after saving</span>') +
         (i || form.trigs.length > 1 || form.id ? '<button type="button" class="cd-sc-more" data-sc-tdel aria-label="Remove this trigger">✕</button>' : '') + '</div>';
     };
     // THE TASK'S MODEL (owner, 2026-12-01: "more models are coming"): the chat's own list (MODELS, from /settings), Default
@@ -869,7 +868,7 @@
     const repeats = (x) => {
       const out = [];
       if (x.has_schedule) out.push('Runs ' + x.schedule + ' (' + x.timezone + ')');
-      for (const h of x.hooks || []) out.push(h.source === 'github' ? 'Runs on GitHub: ' + (h.events || []).join(', ') + ' in ' + h.repo : 'Runs when its web address is called');
+      for (const h of x.hooks || []) out.push(h.source === 'github' ? 'GitHub event (no longer runs)' : 'Runs when its web address is called');
       return out.length ? out : ['Only when you press Run now'];
     };
     const ri = (icon, text) => '<div class="cd-sc-ri"><i>' + icon + '</i><span>' + esc(text) + '</span></div>';
@@ -901,20 +900,20 @@
       const v = (k) => root.querySelector('#cdScf' + k);
       if (v('Name')) form.name = v('Name').value; if (v('Prompt')) form.prompt = v('Prompt').value; if (v('Model')) form.model = v('Model').value; if (v('Effort')) form.effort = v('Effort').value;
       if (v('Repo')) form.repo = v('Repo').value; if (v('Conn')) form.conn = v('Conn').value;
-      root.querySelectorAll('[data-sc-ti]').forEach((r) => { const t = form.trigs[Number(r.dataset.scTi)], q = (k) => r.querySelector('[' + k + ']'); if (q('data-sc-tpre')) t.preset = q('data-sc-tpre').value; if (q('data-sc-ttime')) t.time = q('data-sc-ttime').value; if (q('data-sc-tcron')) t.cron = q('data-sc-tcron').value; if (q('data-sc-tev')) t.event = q('data-sc-tev').value; });
+      root.querySelectorAll('[data-sc-ti]').forEach((r) => { const t = form.trigs[Number(r.dataset.scTi)], q = (k) => r.querySelector('[' + k + ']'); if (q('data-sc-tpre')) t.preset = q('data-sc-tpre').value; if (q('data-sc-ttime')) t.time = q('data-sc-ttime').value; if (q('data-sc-tcron')) t.cron = q('data-sc-tcron').value; });
     };
     const connOf = (cn) => { cn = String(cn || '').trim(); return /^all$/i.test(cn) ? null : /^none$/i.test(cn) || !cn ? [] : cn.split(',').map((x) => x.trim()).filter(Boolean); };
-    const newTrig = (type) => ({ type, preset: 'daily', time: '09:00', cron: '', event: SC_EVENTS[0][0] });
+    const newTrig = (type) => ({ type, preset: 'daily', time: '09:00', cron: '' });
     const take = (d) => { tasks = d.triggers || []; if (Array.isArray(d.environments)) envs = d.environments; if (Number(d.trigger_max) > 0) max = Number(d.trigger_max); };
     const post = async (change) => {
       const r = await call('/schedules', { method: 'POST', body: JSON.stringify(change) });
       if (r.status !== 200 || !r.data) { err = (r.data && r.data.error) || 'That could not be changed.'; paint(); return null; }
       err = ''; take(r.data); paint(); return r.data;
     };
-    // A task's new GitHub events and webhooks, added after it is made or saved; dropped ones removed.
-    const addTrigs = async (id, f, repo) => {
-      const events = f.trigs.filter((t) => t.type === 'github' && !t.hook), hooks = f.trigs.filter((t) => t.type === 'webhook' && !t.hook);
-      const steps = [...(f.dropped || []).map((h) => ({ hook: h, remove: true })), ...(events.length ? [{ addGithub: { repo, events: [...new Set(events.map((t) => t.event))] } }] : []), ...hooks.map(() => ({ addHook: true }))];
+    // A task's new webhooks, added after it is made or saved; dropped ones removed.
+    const addTrigs = async (id, f) => {
+      const hooks = f.trigs.filter((t) => t.type === 'webhook' && !t.hook);
+      const steps = [...(f.dropped || []).map((h) => ({ hook: h, remove: true })), ...hooks.map(() => ({ addHook: true }))];
       for (const s of steps) {
         const g = await call('/schedules', { method: 'POST', body: JSON.stringify({ trigger: id, ...s }) });
         if (g.status === 200 && g.data) take(g.data); else err = (g.data && g.data.error) || 'One of its triggers could not be changed.';
@@ -973,12 +972,11 @@
         if (!(await askSure('Delete the token?', 'This turns off API access: the web address and its token stop working.', 'Delete token'))) return;
         if (await post({ trigger: form.id, hook: t.hook, remove: true })) { form.trigs.splice(i, 1); paint(); }
       });
-      on('[data-sc-tadd]', () => { keepForm(); form.trigs.push(newTrig(form.trigs.some((t) => t.type === 'schedule' || t.type === 'once') ? 'github' : 'schedule')); paint(); });
+      on('[data-sc-tadd]', () => { keepForm(); form.trigs.push(newTrig(form.trigs.some((t) => t.type === 'schedule' || t.type === 'once') ? 'webhook' : 'schedule')); paint(); });
       on('[data-sc-fx]', () => { form = null; paint(); });
       on('[data-sc-fgo]', async () => {
         keepForm(); const f = form;
-        f.err = f.trigs.some((t) => t.type === 'github' && !t.hook) && !f.repo.trim() ? 'A GitHub event needs a repository.' : '';
-        if (f.err) return paint();
+        f.err = '';
         f.busy = true; paint();
         const repo = f.repo.trim(), sched = f.trigs.find((t) => t.type === 'schedule'), once = f.trigs.some((t) => t.type === 'once');
         let id = f.id, r;
@@ -994,7 +992,7 @@
         }
         if (r.status !== 200 || !r.data) { f.busy = false; f.err = (r.data && r.data.error) || (id ? 'The changes could not be saved.' : 'The task could not be made.'); return paint(); }
         err = ''; take(r.data); if (!id) { id = r.data.created; sel = id || sel; history = null; }
-        await addTrigs(id, f, repo);
+        await addTrigs(id, f);
         form = null; paint();
       });
     };

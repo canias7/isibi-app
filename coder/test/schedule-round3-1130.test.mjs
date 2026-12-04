@@ -95,17 +95,17 @@ test("the page's API: create, update, run now, run history with a status filter,
   assert.deepEqual(runRow({ at: T0, result: "skipped", why: "cap" }).status, "SKIPPED");
 });
 
-test("the page adds a GitHub event source and a web address with the chat tool's own checks", async () => {
+test("the page refuses a GitHub event source and adds web addresses with the chat tool's own checks", async () => {
   const b = fakeBucket();
   const id = (await call(b, "POST", "", { create: { name: "PRs", prompt: "Review", cron_expression: "7 3 * * *", repo: "o/r" } })).j.created;
-  const bad = await call(b, "POST", "", { trigger: id, addGithub: { repo: "o/r", events: ["push"], filters: [{ field: "author", operator: "equals", value: "x" }] } });
-  assert.equal(bad.status, 400); assert.match(bad.j.error, /pull request events only/);
-  const gh = await call(b, "POST", "", { trigger: id, addGithub: { repo: "o/r", events: ["pull_request.opened"], filters: [{ field: "is_draft", operator: "equals", value: false }] } });
-  assert.equal(gh.status, 200); assert.equal(gh.j.added.source, "github");
-  assert.equal(JSON.parse(b.m.get("coder/trigger-gh/o__r.json")).length, 1);
+  // (GitHub events removed 2026-12-04: the page's addGithub is refused.)
+  const gh = await call(b, "POST", "", { trigger: id, addGithub: { repo: "o/r", events: ["pull_request.opened"] } });
+  assert.equal(gh.status, 400); assert.match(gh.j.error, /no longer offered/);
+  assert.equal(b.m.get("coder/trigger-gh/o__r.json"), undefined);
   const hk = await call(b, "POST", "", { trigger: id, addHook: true });
   assert.equal(hk.status, 200); assert.match(hk.j.added.url, /\/api\/coder\/trigger-hook\/hook_/);
-  assert.equal((await readTriggers(b, "u1")).items[0].hooks.length, 2);
+  assert.equal((await readTriggers(b, "u1")).items[0].hooks.length, 1);
+  assert.equal((await call(b, "POST", "", { trigger: id, addHook: true })).status, 200);
   assert.equal((await call(b, "POST", "", { trigger: id, addHook: true })).status, 200);
   assert.equal((await call(b, "POST", "", { trigger: id, addHook: true })).status, 400);
   assert.equal((await call(b, "POST", "", { trigger: "trig_zzzzzzzzzzzz", addHook: true })).status, 404);
