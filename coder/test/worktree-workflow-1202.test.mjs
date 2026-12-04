@@ -69,7 +69,8 @@ test("WW2 /batch: a built-in command that plans 5 to 30 units, asks first, then 
   assert.match(b.body, /isolation "worktree" and run_in_background true/);
   assert.match(b.body, /WorktreeCreate hook/);
   assert.match(b.body, /when it can't open a pull request, report what it published instead/);
-  assert.match(b.body, /ask for approval/);
+  assert.match(b.body, /Present the plan with exit_plan_mode\*\*, so the owner sees the plan card and approves it/); // (Plan mode and its card since 2026-12-04, not a question: batch-local-1204.)
+  assert.match(b.body, /start nothing until they approve/);
   for (const t of Object.values(WORKFLOW_SKILL_TEXTS)) assert.doesNotMatch(t, VENDOR);
   assert.match(src("container/Dockerfile"), / coder-workflow-skills\.mjs /);
 });
@@ -229,7 +230,7 @@ test("WW13 the workflow-authoring skill (only while workflows are on) and /reloa
   const wa = WORKFLOW_SKILLS.find((s) => s.name === "workflow-authoring");
   assert.ok(wa);
   assert.match(wa.body, /pipeline\(/); assert.match(wa.body, /Resume/); assert.match(wa.body, /Quality patterns/); assert.match(wa.body, /Worked example/);
-  assert.deepEqual(withWorkflowSkills([], { workflowsOff: true }).map((s) => s.name), ["batch"]);
+  assert.deepEqual(withWorkflowSkills([], { workflowsOff: true }).map((s) => s.name), ["batch", "simplify"]); // (/simplify since 2026-12-04)
   assert.deepEqual(withWorkflowSkills([{ name: "batch", body: "mine" }]).map((s) => s.body)[0], "mine", "the repository's own wins");
   assert.equal(isReloadSkills("/reload-skills"), true); assert.equal(isReloadSkills("/reload-skills now"), false);
   const rep = reloadSkillsReport([{ name: "a" }, { name: "b" }], [{ name: "b" }, { name: "c" }, { name: "d" }]);

@@ -4,6 +4,28 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: /batch brought up to the reference app's, for local chats
+
+You approved building every gap found in the /batch comparison. All eleven are in, for chats on your own computer.
+
+1. Pull requests: each helper now commits, pushes with your own git and opens its pull request with `gh pr create`. Helpers get the same git and pull request steps the chat gets. No remote, no gh, or gh not signed in: the helper keeps its branch and says "PR: none" with the reason.
+2. Number of helpers: a /batch run may start up to 30 helpers (it was 10). Ordinary messages still stop at 10. The setting CODER_MAX_SUBAGENTS_TOTAL still decides when you set it. The refusal now says the real numbers.
+3. Helper time limit: on your computer a helper no longer stops at 10 minutes or 40 steps. (A helper type you made yourself keeps its own step limit.)
+4. Status table: right after starting the helpers, /batch shows a table (unit, status, PR) and shows it again each time a helper finishes. The last table has every pull request link.
+5. Plan approval: /batch now goes into Plan mode and shows you the plan card to approve, instead of a question.
+6. /simplify: a new built-in command in the / menu. It reviews the changed code for reuse, simpler code and speed, and fixes what it finds. Quality only, not bug hunting. Each /batch helper runs it before testing.
+7. One real check: while planning, /batch works out one way to prove the change works (the test command, a dev server check and so on), puts it in the plan and gives it to every helper. If it finds none, it asks you.
+8. Cleanup: at the start of a message, old helper worktrees and their branches are removed (30 days by default, or your cleanupPeriodDays). One with uncommitted work, unpushed commits, your own lock or a running helper is never removed.
+9. Fresh start: before helper worktrees are made, the default branch is fetched if the last fetch was over a day ago. No remote or no internet: skipped quietly.
+10. Fixed last line: every helper ends with `PR: <link>` or `PR: none, <reason>`. /batch reads that line for its table.
+11. Unit size: units must be about the same size, each mergeable on its own, no two touching the same file, 5 to 30 of them.
+
+- Found on the way and fixed: a helper's `gh pr create` was refused in a local chat ("use Coder's GitHub tool"), because only the chat itself was treated as local. Helpers are now treated as local too.
+- Not changed, for you to decide: the chat itself still stops at 60 steps a message, also on your computer. Helpers now have no step limit there, so a helper can run longer than the chat that started it. Each step is a paid Grok call.
+- Approving the plan card moves the chat to Accept edits, as every plan card does today.
+- Not tried on a real Mac or with real Grok yet. The tests use real git in temp folders, a stand-in `gh` and a fake model.
+- Tests: coder/test/batch-local-1204.test.mjs.
+
 ## 2026-12-04: second sweep: more cloud parts removed
 
 - The old cloud chats' browser window (Asleep, Wake, "this chat's machine") is gone. The Browser bubble and Watch now
