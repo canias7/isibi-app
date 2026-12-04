@@ -1355,6 +1355,11 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-head .cd-hbtn { border-color: transparent; background: transparent; color: #4b5563; font-weight: 500; }
 #gfApp .cd-head .cd-hbtn:hover { background: #f1eee8; color: #0d1b2a; }
 #gfApp .cd-head .cd-hbtn[aria-pressed="true"] { background: #ebe7e0; color: #0d1b2a; border-color: transparent; }
+/* The Terminal button is its icon (owner, 2026-12-04): the side-panel button's size, the bar's own hover and pressed looks. */
+#gfApp .cd-head .cd-hbtn.cd-term-btn { width: 30px; height: 30px; padding: 0; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; }
+#gfApp .cd-head .cd-hbtn.cd-term-btn svg { width: 16px; height: 16px; }
+/* The bar's menus open over a minimized terminal floating in the top corner (z-index 40), not under it. */
+#gfApp .cd-head .cd-desk-menu { z-index: 45; }
 #gfApp .cd-head #cdMakePr { background: #0d1b2a; color: #fff; font-weight: 600; margin-left: 4px; }
 #gfApp .cd-head #cdMakePr:hover { background: #24364a; }
 #gfApp .cd-head .cd-branch { color: #8a857d; }

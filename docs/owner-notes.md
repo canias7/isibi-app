@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: the Terminal button in the top bar is now just its icon
+
+You asked to drop the word and keep only the logo. In a local chat in the desktop app, the button between "Open in" and the three dots is now the small ">_" icon (the same one the page already uses for the "Local" line and for command steps), with no word.
+
+- It is the same size as the side-panel button next to it, so it is as easy to hit as before.
+- Hovering shows "Terminal (Ctrl+`)". Screen readers still read it as "Terminal".
+- It still opens and closes the terminal, and it still gets the grey pressed look while the terminal is open. Works in dark mode.
+- Nothing else moved: "Open in", the three dots and the Panes list (where the word Terminal stays) are as they were.
+- One thing outside the button, fixed with it because this change made it show: the bar is shorter now, so the three-dots menu opens a little further left. When the terminal was minimized and floating in the top-left corner, it covered that menu. The menu now opens on top of it.
+- Not tried in the real desktop app yet: tried here in a browser with the app's bridge stood in. Not merged or deployed.
+- Test: `coder/test/term-icon-1204.test.mjs` (TI1 to TI3).
+
 ## 2026-12-04: what the live test found on the page, fixed
 
 The live test of the desktop app (live-test-1204.md) listed these. Each is fixed and has a test that fails on the old code.

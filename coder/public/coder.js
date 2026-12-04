@@ -8794,7 +8794,8 @@
     const apps = D.apps || [];
     return '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn" data-desk="menu-open" id="cdOpenIn" aria-haspopup="menu" aria-expanded="' + (D.menu === 'open') + '">Open in ▾</button>' +
       (D.menu === 'open' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + (apps.length ? apps.map((a, i) => '<button type="button" role="menuitem" data-desk="open" data-desk-app="' + esc(a.id) + '">' + (i + 1 <= 9 ? '<i>' + (i + 1) + '</i>' : '') + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>' +
-      '<button type="button" class="cd-hbtn" data-desk="term" id="cdTermBtn" title="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">Terminal</button>' +
+      // THE TERMINAL BUTTON IS ITS ICON (owner, 2026-12-04: no word, "just have the logo there"); the word stays in the panes' list.
+      '<button type="button" class="cd-hbtn cd-term-btn" data-desk="term" id="cdTermBtn" aria-label="Terminal" title="Terminal (Ctrl+`)" aria-pressed="' + !!(D.term && D.term.open) + '">' + ICON.term + '</button>' +
       // ⋮ BESIDE THE BUTTONS (the docs: "If the pane has no button, select it from the ⋮ menu beside the buttons").
       '<span class="cd-desk-wrap"><button type="button" class="cd-hbtn cd-desk-more" data-desk="menu-more" id="cdDeskMore" aria-label="More panes" title="More panes" aria-haspopup="menu" aria-expanded="' + (D.menu === 'more') + '">⋮</button>' +
       (D.menu === 'more' ? '<span class="cd-title-menu cd-desk-menu" role="menu">' + deskPaneItems() + '<button type="button" role="menuitem" data-desk="rp">' + (rpOpen() ? 'Hide side panel' : 'Show side panel') + '</button></span>' : '') + '</span>' +
