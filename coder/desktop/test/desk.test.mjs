@@ -251,9 +251,12 @@ test("DK12 node-pty's spawn-helper is made runnable (a Mac's terminal fails with
   const { fixPty } = (await import("node:module")).createRequire(import.meta.url)("../fix-pty.js");
   const root = mkdtempSync(join(tmpdir(), "pty-"));
   for (const d of ["prebuilds/darwin-arm64", "build/Release"]) { mkdirSync(join(root, d), { recursive: true }); writeFileSync(join(root, d, "spawn-helper"), "x"); chmodSync(join(root, d, "spawn-helper"), 0o644); }
-  assert.equal(fixPty(root).length, 2);
-  for (const d of ["prebuilds/darwin-arm64", "build/Release"]) assert.equal(statSync(join(root, d, "spawn-helper")).mode & 0o111, 0o111);
-  assert.equal(fixPty(root).length, 0, "already runnable");
+  // (Run permission is a Mac and Linux thing: Windows has no such mode bits, and its terminal needs no spawn-helper.)
+  if (process.platform !== "win32") {
+    assert.equal(fixPty(root).length, 2);
+    for (const d of ["prebuilds/darwin-arm64", "build/Release"]) assert.equal(statSync(join(root, d, "spawn-helper")).mode & 0o111, 0o111);
+    assert.equal(fixPty(root).length, 0, "already runnable");
+  }
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.match(pkg.scripts.postinstall, /fix-pty/); assert.match(pkg.scripts["rebuild:pty"], /fix-pty/); assert.ok(pkg.build.files.includes("fix-pty.js"));
   assert.match(readFileSync(new URL("../desk.js", import.meta.url), "utf8"), /pty = loadPty/);

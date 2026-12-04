@@ -78,6 +78,7 @@
       ],
       "artifactName": "GoFarther-mac.${ext}",
       "identity": "-",
+      "x64ArchFiles": "**/node_modules/node-pty/prebuilds/**",
       "hardenedRuntime": false,
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Go Farther uses the microphone only while you dictate a message."
