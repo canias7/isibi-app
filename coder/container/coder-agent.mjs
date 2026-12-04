@@ -2048,7 +2048,68 @@ export const LOCAL_GIT_RECIPES = "\n\nCOMMITTING CHANGES WITH GIT (only when the
   "\n   gh pr create --title \"the pr title\" --body \"$(cat <<'EOF'\n   ## Summary\n   <1-3 bullet points>\n\n   ## Test plan\n   <a checklist of how to test it>\n   EOF\n   )\"" +
   "\nThen give the owner the pull request's address. To read a pull request's comments: gh api repos/OWNER/REPO/pulls/N/comments.";
 /** The cloud-only lines of Coder's instructions, by how each starts: none of them is true on the person's own computer. */
-const LOCAL_DROP_LINES = ["- Your GitHub connector", "- Git history is read-only for you", "- Pushing:", "- Pull requests:", "- After you open a pull request", "- API KEYS:", "- THIS CHAT'S ENVIRONMENT"];
+// (And, since 2026-12-04, "Stay inside the project folder. Never try to read secrets or the machine's environment": a rule for
+// Coder's cloud machine. On the owner's own computer the reference app has no such rule; it asks before it works outside
+// the project, as Coder's permission checks do.)
+const LOCAL_DROP_LINES = ["- Your GitHub connector", "- Git history is read-only for you", "- Pushing:", "- Pull requests:", "- After you open a pull request", "- API KEYS:", "- THIS CHAT'S ENVIRONMENT", "- Stay inside the project folder."];
+/**
+ * CLOUD WORDS IN CODER'S INSTRUCTIONS, SAID FOR THE OWNER'S OWN COMPUTER (2026-12-04): each pair is [what the cloud text says,
+ * what is true in a local chat]. A pair whose first part is not in the text changes nothing.
+ */
+const LOCAL_SYSTEM_WORDS = [
+  ["finding things with find, grep and rg)", "finding things with find and grep, and rg when the owner has it installed)"],
+  ["Search with find and grep (or rg) in bash.", "Search with find and grep in bash (rg when the owner has it installed)."],
+  ["take a screenshot with Playwright or Chrome and read it", "take a screenshot with your browser tools, or with a tool the project already has, and read it"],
+  [", or they reach their time limit (30 minutes; with run_in_background, the timeout you give, up to 2 hours)", " (on the owner's computer a background command has no time limit)"],
+];
+/**
+ * CLOUD WORDS IN THE TOOLS' OWN TEXTS, THE SAME WAY (2026-12-04): a string pair, or [a pattern, its replacement].
+ */
+const LOCAL_TOOL_WORDS = [
+  [/until it ends, is stopped, or reaches its time limit: [^;]*;/, "until it ends or is stopped (on the owner's computer it has no time limit, and `timeout` is not used with run_in_background);"],
+  ["Commands run with no secrets in their environment; every one has", "Commands run in the owner's own environment (their PATH, tools and logins); every one has"],
+  ["and to find files and text (find, grep, rg)", "and to find files and text (find, grep, and rg when it is installed)"],
+  ["a scratch folder for crops and conversions that is never saved to the branch)", "this chat's scratch folder for crops and conversions, outside the project)"],
+  [/\(a cloud Chrome of this chat's, not the owner's\)/g, "(the Browser pane of the desktop app, beside this chat: one tab, not the owner's own browser)"],
+  ["tabs_context_mcp, tabs_create_mcp, navigate", "tabs_context_mcp, navigate"],
+  ["read_network_requests, resize_window, upload_image", "read_network_requests, upload_image"],
+  ["(the machine's CODER_MAX_CONCURRENT_SUBAGENTS", "(the owner's CODER_MAX_CONCURRENT_SUBAGENTS"],
+  ["The script runs in the chat's sandbox, not with your tools.", "The script runs on its own, not with your tools."],
+  ["Save as personal command (kept on their account, in every repository, visible only to them)", "Save as personal command (~/.claude/workflows/<name>.js on this computer, in every project, visible only to them)"],
+  [": never write it by hand under ~/.claude/commands or ~/.claude/workflows on your machine (a file there is not kept and is not in other chats' / list)", ""],
+];
+/** The browser tools the desktop app's Browser pane cannot do: it has one tab, and its size follows the window. */
+export const LOCAL_BROWSER_OFF = Object.freeze(["tabs_create_mcp", "resize_window"]);
+const swapWords = (text, pairs) => pairs.reduce((t, [a, b]) => (typeof a === "string" ? t.split(a).join(b) : t.replace(a, b)), String(text || ""));
+/** One tool as a local chat is given it: its description (and bash's `timeout` and sandbox inputs) in the computer's words. */
+export function localTool(t) {
+  if (!t || !t.function || typeof t.function.description !== "string") return t;
+  const f = t.function, d = swapWords(f.description, LOCAL_TOOL_WORDS);
+  let params = f.parameters;
+  if (f.name === "bash" && params && params.properties) {
+    const pr = { ...params.properties };
+    if (pr.timeout && typeof pr.timeout.description === "string") pr.timeout = { ...pr.timeout, description: pr.timeout.description.replace(/\. With run_in_background: its time limit in the background \([^)]*\)/, ". Not used with run_in_background: a background command has no time limit here") };
+    if (pr.dangerouslyDisableSandbox && typeof pr.dangerouslyDisableSandbox.description === "string") pr.dangerouslyDisableSandbox = { ...pr.dangerouslyDisableSandbox, description: pr.dangerouslyDisableSandbox.description.replace("commands always run on this chat's machine", "commands run on the owner's computer") };
+    params = { ...params, properties: pr };
+  }
+  return d === f.description && params === f.parameters ? t : { ...t, function: { ...f, description: d, parameters: params } };
+}
+/** A local chat's tools: without the two the Browser pane cannot do, each in the computer's words. */
+export const localTools = (list) => (Array.isArray(list) ? list : []).filter((t) => !(t && t.function && LOCAL_BROWSER_OFF.includes(t.function.name))).map(localTool);
+/** What a helper of a local chat is told, where its own instructions still speak of the cloud machine. */
+export const localHelperText = (system) => String(system || "").replace(" (a copy is kept on this machine, so it opens whatever the chat's network allows)", "");
+/**
+ * THE COMMIT AND PULL REQUEST STEPS WITH THEIR CREDIT LINES (2026-12-04; the reference app's `attribution` setting: its steps
+ * end a commit message and a pull request's body with the credit text, and an empty one adds nothing). `credit`: { commit, pr }
+ * from the runner (server.mjs localCredit).
+ */
+export function localGitRecipes(credit) {
+  const c = credit && typeof credit === "object" ? credit : {};
+  const commit = typeof c.commit === "string" ? c.commit.trim() : "", pr = typeof c.pr === "string" ? c.pr.trim() : "";
+  return LOCAL_GIT_RECIPES +
+    (commit ? "\n\nCOMMIT CREDIT: end every commit message you create with these lines, after a blank line, exactly as written:\n" + commit : "") +
+    (pr ? "\n\nPULL REQUEST CREDIT: end the body of every pull request you create with these lines, after a blank line, exactly as written:\n" + pr : "");
+}
 /**
  * CODER'S INSTRUCTIONS IN A LOCAL CHAT (Claude Code's local sessions: it "runs on your machine with direct access to your files";
  * its prompt's environment section names the working directory, whether it is a git repository, the platform, the shell and
@@ -2062,6 +2123,7 @@ export function localSystem(system, local) {
   const kind = plat === "darwin" ? "Mac" : plat === "win32" ? "Windows computer" : plat === "linux" ? "Linux computer" : "computer";
   let s = String(system || "").replace("You also have your own Linux machine with the owner's project, so you can", "You are working on the owner's own " + kind + ", in their project folder, so you can");
   s = s.split("\n").filter((line) => !LOCAL_DROP_LINES.some((p) => line.startsWith(p))).join("\n");
+  s = swapWords(s, LOCAL_SYSTEM_WORDS);
   // (The tools line names Coder's GitHub tools, which a local chat doesn't have.)
   s = s.replace(/, pull_request \(only when asked\), pr_comments \([^)]*\), pr_read \([^)]*\), pr_update \([^)]*\)/, "");
   const env = ["Working directory: " + String(l.folder || ""), "Is directory a git repo: " + (l.git ? "Yes" : "No"), "Platform: " + (plat || "unknown"), "Shell: " + (String(l.shell || "").split(/[\\/]/).pop() || "unknown"), ...(l.os ? ["OS Version: " + String(l.os)] : [])];
@@ -2069,7 +2131,10 @@ export function localSystem(system, local) {
     "\n\nTHIS COMPUTER: this chat runs on the owner's own computer, not on a machine of Coder's. Your commands, file changes and git run there, as the owner, with their own tools, logins and settings; only your answers come from Coder's server. Nothing is copied, committed or saved anywhere for you." +
     "\n<env>\n" + env.join("\n") + "\n</env>" +
     LOCAL_SCHEDULE_NOTE +
-    "\n\nGIT: the folder is the owner's own " + (l.git ? "git checkout" : "folder") + ", and git is theirs. Look with git status, git diff and git log as you need. Only create a commit when the owner asks you to; never push unless they ask; never change the git config, and never run destructive git commands (push --force, reset --hard, checkout ., clean -f, branch -D) unless they ask for exactly that. Nothing is committed or pushed for you when you finish. There are no pull request tools here: GitHub work goes through the owner's own gh with bash, as in Claude Code (gh pr create, gh pr view, gh api), when they ask for it." + LOCAL_GIT_RECIPES;
+    "\n\nGIT: the folder is the owner's own " + (l.git ? "git checkout" : "folder") + ", and git is theirs. Look with git status, git diff and git log as you need. Only create a commit when the owner asks you to; never push unless they ask; never change the git config, and never run destructive git commands (push --force, reset --hard, checkout ., clean -f, branch -D) unless they ask for exactly that. Nothing is committed or pushed for you when you finish. There are no pull request tools here: GitHub work goes through the owner's own gh with bash (gh pr create, gh pr view, gh api), when they ask for it." +
+    // (Left out with the owner's switch for the git instructions, as the reference app leaves its commit and pull request
+    // steps out with it: server.mjs gitInstructionsOff.)
+    (l.noGitSteps === true ? "" : localGitRecipes(l.credit));
 }
 /**
  * THIS CHAT'S TOOL LIST, bash as its environment sets it: with background commands off (CODER_DISABLE_BACKGROUND_TASKS,
@@ -2603,6 +2668,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const isLocal = !!(local && typeof local === "object" && !github);
   if (isLocal && deps && !deps.localOf) deps = { ...deps, localOf: local };
   if (isLocal) system = localSystem(system, local);
+  else if (deps && deps.localChat === true && !github) system = localHelperText(system);
   // (No time limit on a local turn, 2026-12-04, as Claude Code on the owner's computer has none: the 45 minutes were for
   // Coder's cloud machines. A card answered an hour later goes on.)
   if (isLocal) maxMs = Infinity;
@@ -2730,6 +2796,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (What a command's PostToolUse hooks get beyond its output, in Claude Code's Bash output's names: backgroundTaskId,
   // backgroundedByUser, timedOutAfterMs, returnCodeInterpretation. Bash docs pass 9.)
   const bashFacts = new Map();
+  /** What a command wrote to its errors, by its call (a local chat's, when a hook is told its result). */
+  const bashErr = new Map();
+  const wantsErr = () => { try { return hookList.some((h) => h && (h.event === "PostToolUse" || h.event === "PostToolUseFailure")); } catch { return false; } };
   // (And what the other tools' PostToolUse hooks get beyond their output: their result object, factsAnswer. 2026-11-14.)
   const toolFacts = new Map();
   // THE WEB SEARCH BUDGET (the owner, 2026-11-14: "start fixing and filling in gaps on those tools"; Claude Code's "limit of
@@ -3944,7 +4013,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // Coder's own tools'), its answer as text.
     const facts = toolFacts.get(c.id);
     const response = c.name === "bash" && c.monitor ? { taskId: String((bashFacts.get(c.id) || {}).backgroundTaskId || ""), timeoutMs: Number(c.args && c.args.timeout) || 0, persistent: !!(c.args && c.args.persistent === true), keptInSandboxByCheck: false }
-      : c.name === "bash" ? { output: content, ...(Number.isInteger(res.code) ? { code: res.code } : {}), stdout: content, stderr: "", interrupted: false, isImage: false, ...(bashFacts.get(c.id) || {}), ...(c.args && c.args.dangerouslyDisableSandbox === true ? { dangerouslyDisableSandbox: true } : {}), ...(diff ? { bashEditDiff: diff } : {}) }
+      : c.name === "bash" ? { output: content, ...(Number.isInteger(res.code) ? { code: res.code } : {}), stdout: content, stderr: bashErr.get(c.id) || "", interrupted: false, isImage: false, ...(bashFacts.get(c.id) || {}), ...(c.args && c.args.dangerouslyDisableSandbox === true ? { dangerouslyDisableSandbox: true } : {}), ...(diff ? { bashEditDiff: diff } : {}) }
       : facts && typeof facts === "object" ? facts : typeof c.keepHead === "string" && content.startsWith(c.keepHead) ? content.slice(c.keepHead.length) : content;
     // (A hook's new output, checked against the tool's output shape and shown through the tool's own text: coder-hookcheck.mjs.)
     // (tool_search's: its text for a result object, and the tools that rewrite loads, `tsTaken`. 2026-11-14.)
@@ -4313,7 +4382,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // or the machine's zsh), as Claude Code's Bash description names the user's shell; `shell` is the owner's own `!` command,
   // which it had been given by mistake, so it never said zsh. The cache fix's follow-up, 2026-11-14.)
   const ownOffered = (t) => { if (t && t.function) tsCatalog.set(t.function.name, t); return !(t && t.function && (toolDenied(t.function.name) || (denyInstead === true && PROMPT_TOOLS.includes(t.function.name)))); };
-  const chatTools = [...withPs(toolsFor((github ? GITHUB_TOOLS : CODER_TOOLS).filter((t) => !(noRepo === true && NO_REPO_OFF.includes(t.function.name)) && !(isLocal && LOCAL_OFF_TOOLS.includes(t.function.name))), { noBg: noBg === true, inlineMax: Math.min(lim.inlineMax, lim.readBack), bgMaxMs: timeouts && timeouts.bgMaxMs, defaultMs: timeouts && timeouts.defaultMs, maxMs: timeouts && timeouts.maxMs, bgDefaultMs: timeouts && timeouts.bgDefaultMs, shell: cmdShell })).map((t) => (t && t.function && t.function.name === "agent" && pluginAgents ? agentToolFor(pluginAgents) : t)).map((t) => (t && t.function && t.function.name === "agent" ? agentToolForEnv(t, deps.spawnEnv) : t)).filter((t) => !(workflowsOff === true && t && t.function && t.function.name === "workflow")).map((t) => (t && t.function && t.function.name === "workflow" && workflowSize && workflowSize !== "medium" ? workflowToolFor(workflowSize) : t)).map(withHosts).filter((t) => !mainDef || !(t && t.function) || mainAgentKeeps(mainDef, t.function.name)).filter((t) => searchTools === true || searchBack || !(t && t.function && SEARCH_NAMES.has(t.function.name))).filter(ownOffered),...(mcpDeferred ? [searchTool(mcpTools)] : []), ...mcpUpfront.map((t) => asFn(t)), ...((skillList.length || nestedRoots.length) && !github && !offered && !toolDenied("skill") && (skillsListing(skillList) || nestedRoots.length || skillList.some((x) => x.model && Array.isArray(x.paths) && x.paths.length)) ? [SKILL_TOOL] : [])];
+  const chatTools = [...withPs(toolsFor((github ? GITHUB_TOOLS : CODER_TOOLS).filter((t) => !(noRepo === true && NO_REPO_OFF.includes(t.function.name)) && !(isLocal && LOCAL_OFF_TOOLS.includes(t.function.name))), { noBg: noBg === true, inlineMax: Math.min(lim.inlineMax, lim.readBack), bgMaxMs: timeouts && timeouts.bgMaxMs, defaultMs: timeouts && timeouts.defaultMs, maxMs: timeouts && timeouts.maxMs, bgDefaultMs: timeouts && timeouts.bgDefaultMs, shell: cmdShell })).map((t) => (t && t.function && t.function.name === "agent" && pluginAgents ? agentToolFor(pluginAgents) : t)).map((t) => (t && t.function && t.function.name === "agent" ? agentToolForEnv(t, deps.spawnEnv) : t)).filter((t) => !(workflowsOff === true && t && t.function && t.function.name === "workflow")).map((t) => (t && t.function && t.function.name === "workflow" && workflowSize && workflowSize !== "medium" ? workflowToolFor(workflowSize) : t)).map(withHosts).filter((t) => !mainDef || !(t && t.function) || mainAgentKeeps(mainDef, t.function.name)).filter((t) => searchTools === true || searchBack || !(t && t.function && SEARCH_NAMES.has(t.function.name))).filter((t) => !(isLocal && t && t.function && LOCAL_BROWSER_OFF.includes(t.function.name))).map((t) => (isLocal ? localTool(t) : t)).filter(ownOffered),...(mcpDeferred ? [searchTool(mcpTools)] : []), ...mcpUpfront.map((t) => asFn(t)), ...((skillList.length || nestedRoots.length) && !github && !offered && !toolDenied("skill") && (skillsListing(skillList) || nestedRoots.length || skillList.some((x) => x.model && Array.isArray(x.paths) && x.paths.length)) ? [SKILL_TOOL] : [])];
   // (WebFetch turned off, or its cache's own time: webFetchTools. 2026-11-14.)
   chatTools.splice(0, chatTools.length, ...webFetchTools(chatTools, webFetch));
   /** Whether the chat's tools include `name` (grep and glob are no longer among them: SEARCH_TOOLS). */
@@ -6213,7 +6282,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const startAhead = (x) => {
       const descIn = [x.args.description, x.args.command_description].find((d) => typeof d === "string" && d.trim());
       const desc = descIn ? scrub(visibleChars(descIn.trim().replace(/\s+/g, " "))).slice(0, 200) : "";
-      return Promise.resolve(deps.exec({ command: x.args.command, timeoutS: commandTimeoutS(x.args, timeouts), here: true, follow: true, inBg: false, sleepFirst: false, desc, limitMs: 0 })).catch((e) => ({ code: -1, output: "the command could not be run: " + String((e && e.message) || e).slice(0, 200) }));
+      return Promise.resolve(deps.exec({ command: x.args.command, timeoutS: commandTimeoutS(x.args, timeouts), here: true, follow: true, inBg: false, sleepFirst: false, desc, limitMs: 0, ...(isLocal && wantsErr() ? { errTo: true } : {}) })).catch((e) => ({ code: -1, output: "the command could not be run: " + String((e && e.message) || e).slice(0, 200) }));
     };
     // READ-ONLY CONNECTOR TOOLS SIDE BY SIDE (Claude Code: a readOnlyHint tool "runs in parallel with other read-only
     // calls"): when Coder asks for several in one round that need no question, they all start now; each answer is taken in
@@ -7143,8 +7212,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const snapId = inBg ? "" : await snapBefore(command);
         ranAt.set(c.id, now());
         // (One started at its group's start, coder-parallel.mjs: its result, for this same command.)
-        try { r = ahead.has(c.id) ? await ahead.get(c.id) : (!c.ps && !c.monitor && !inBg && (await early.take(c.id, "bash\n" + command))) || await deps.exec({ command: c.ps ? psCommand(command, { bypass: !powershell || powershell.bypass !== false }) : command, ...(c.ps ? { shown: command, ps: true } : {}), ...(hostsFor ? { hosts: hostsFor } : {}), timeoutS: inBg ? 1 : timeoutS, here: true, follow: !inBg, inBg, sleepFirst: !inBg && leadsWithSleep(command), desc, limitMs, ...(moveEarlyS(subagent, { inBg, monitor: c.monitor, sleep: leadsWithSleep(command), timeoutS }) ? { moveAfterS: BG_AGENT_MOVE_S } : {}), ...(c.monitor ? { monitor: true } : {}) }); }
+        try { r = ahead.has(c.id) ? await ahead.get(c.id) : (!c.ps && !c.monitor && !inBg && (await early.take(c.id, "bash\n" + command))) || await deps.exec({ command: c.ps ? psCommand(command, { bypass: !powershell || powershell.bypass !== false }) : command, ...(c.ps ? { shown: command, ps: true } : {}), ...(hostsFor ? { hosts: hostsFor } : {}), timeoutS: inBg ? 1 : timeoutS, here: true, follow: !inBg, inBg, sleepFirst: !inBg && leadsWithSleep(command), desc, limitMs, ...(moveEarlyS(subagent, { inBg, monitor: c.monitor, sleep: leadsWithSleep(command), timeoutS }) ? { moveAfterS: BG_AGENT_MOVE_S } : {}), ...(c.monitor ? { monitor: true } : {}), ...(isLocal && !inBg && !c.monitor && !c.ps && wantsErr() ? { errTo: true } : {}) }); }
         catch (e) { r = { code: -1, output: "the command could not be run: " + String((e && e.message) || e).slice(0, 200) }; }
+        if (r && typeof r.stderr === "string" && r.stderr) bashErr.set(c.id, scrub(r.stderr));
         const files = await snapAfter(snapId, !(r && (r.background || r.notStarted)));
         // STOPPED WHILE IT RAN (Bash docs pass 9; Claude Code's answer for such a call is its rejection followed by "Correction
         // to the text above: this call was stopped while running, not refused before it ran. …", and "Cancelling a running
@@ -7182,7 +7252,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           const sofar = sofarText ? sofarText + "\n" : "";
           const parts = [c.monitor ? monitorStarted(job || "?", monitorMs(c.args.timeout)) : inBg || byTurn ? "Command running in background with ID: " + (job || "?") + ". Output is being written to: " + r.log + "." : byUser ? "Command was manually backgrounded by user with ID: " + (job || "?") + ". Output is being written to: " + r.log + "." : Number(r.movedAfterS) > 0 ? "Command was moved to the background (ID: " + (job || "?") + ") after running for " + Number(r.movedAfterS) + "s. Output is being written to: " + r.log + "." : "Command did not complete within its " + timeoutS + "s timeout and was moved to the background (ID: " + (job || "?") + "). Output is being written to: " + r.log + "."];
           if (!byUser && !c.monitor) parts.push(BG_NOTICE);
-          if (!inBg) parts.push(movedLimit);
+          if (!inBg && !isLocal) parts.push(movedLimit);
           if (!inBg && !byUser) parts.push("It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with stop_job.");
           if (!inBg && !byUser && !byTurn && !(Number(r.size) > 0) && !sofarText) parts.push(BG_NO_OUTPUT);
           if (!byUser && !c.monitor) parts.push("To check interim output, use read on that file path.");
@@ -8346,7 +8416,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // A WRITE OR EDIT IN .git, REFUSED AT ONCE (live test, 2026-11-21: a "sensitive file" card came first, and after Yes the
         // tool refused it anyway, "the .git folder is off limits"): the tool never writes there (coder-tools.mjs), so no card is
         // shown; the same refusal comes straight away. Commands are not covered here.
-        if (guarded && gitFolderPath(pathPosix.normalize(guarded), [deps.root, ...(Array.isArray(workdirs) ? workdirs : [])])) {
+        // (IN A LOCAL CHAT THE .git FOLDER IS THE OWNER'S OWN, 2026-12-04: the reference app asks first, as for any protected
+        // path, and writes once allowed; so the card below asks, and the tool writes there: coder-tools.mjs CODER_LOCAL.)
+        if (guarded && !isLocal && gitFolderPath(pathPosix.normalize(guarded), [deps.root, ...(Array.isArray(workdirs) ? workdirs : [])])) {
           const m = "error: the .git folder is off limits";
           emit({ type: "bash", id: c.id, tool: c.name, verb: spec.verb, command: scrub(visibleChars(guarded)).slice(0, 300) });
           emit({ type: "result", id: c.id, code: 1, ran: false, output: m });

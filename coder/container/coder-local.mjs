@@ -16,6 +16,7 @@
 // (~/.coder/projects/<project>, Coder's name for ~/.claude/projects/<project>).
 import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { saveWorkflowScript } from "./coder-agents.mjs";
+import { SCRATCH } from "./coder-tools.mjs";
 import { spawnSync } from "node:child_process";
 import { homedir, release, version as osVersion } from "node:os";
 import { dirname, isAbsolute, join, delimiter, resolve, sep, basename } from "node:path";
@@ -158,6 +159,33 @@ export function userInstructions(home) {
   let names = [];
   try { names = readdirSync(join(home, ".claude", "rules")).filter((n) => /^[A-Za-z0-9_][\w.-]{0,99}\.md$/.test(n)).sort().slice(0, 200); } catch { names = []; }
   for (const n of names) { const t = text(join(home, ".claude", "rules", n)); if (typeof t === "string") out.rules[n] = t; }
+  return out;
+}
+/**
+ * THE PERSON'S PERSONAL WORKFLOWS (2026-12-04; the reference's "~/.claude/workflows/ in your home directory: available in every
+ * project, visible only to you"): "Save as personal command" wrote the file there, but nothing read it back, so its /name was
+ * not found in the next message. Each turn now carries them as the cloud's did, { name: script }: plain .js files only,
+ * never through a link, 200 KB each and 100 at most.
+ */
+export function personalWorkflowsOf(home) {
+  const out = {};
+  if (!home) return out;
+  const dir = join(home, ".claude", "workflows");
+  let names = [];
+  try { if (lstatSync(dir).isSymbolicLink()) return out; names = readdirSync(dir).filter((n) => /^[A-Za-z0-9][\w-]{0,79}\.js$/.test(n)).sort().slice(0, 100); } catch { return out; }
+  for (const n of names) {
+    try { const f = join(dir, n), st = lstatSync(f); if (st.isFile() && !st.isSymbolicLink() && st.size <= 200_000) out[n.slice(0, -3)] = readFileSync(f, "utf8"); } catch { /* skipped */ }
+  }
+  return out;
+}
+/** The chat's link, as Coder's server makes it (src/coder-routes.mjs chatLinkOf): for its commands' GOFARTHER_CODER_CHAT_URL and the commit credit line. */
+export function localChatUrl(via, chat) {
+  try { const u = new URL(String((via && via.url) || "")); return u.protocol === "https:" && CHAT_ID.test(String(chat || "")) ? u.origin + "/?chat=" + encodeURIComponent(chat) : ""; } catch { return ""; }
+}
+/** The user settings' keys the runner's turn reads itself: the commit credit and the git instructions switch. */
+export function userTurnSettings(settings) {
+  const j = settings && typeof settings === "object" ? settings : {}, out = {};
+  for (const k of ["attribution", "includeCoAuthoredBy", "includeGitInstructions"]) if (k in j) out[k] = j[k];
   return out;
 }
 /** The user settings' permission rules added to the turn's (the page's Tools page and rules first, as Coder's own). */
@@ -477,6 +505,9 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   return {
     folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, env: cmdEnv, mcp, sandbox: box,
     close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; box.close(); return mcp.close(); },
+    // (EVERY COMMAND THIS RUNNER STARTED, ENDED: when the app quits or stops this runner. Each runs in a process group of
+    // its own, so ending the runner alone left a dev server running after the app was closed. 2026-12-04.)
+    endCommands() { try { return S.endAllCommands("SIGKILL"); } catch { return 0; } },
     // A fresh sign-in token from the page (they last an hour): the same address, new headers, in memory.
     renew(m) { const v = localVia(m); if (!v || !via || v.url !== via.url) return false; Object.assign(via.headers, v.headers); return true; },
     async call(method, path, body) {
@@ -516,9 +547,12 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         await mcp.sync().catch(() => null);
         const acct = mcp.account() || {};
         info.bypass = bypassAllowed(body.allowBypass, now);
+        // (The chat's own scratch folder, there before its first command: coder-tools.mjs SCRATCH. Cleared by a restart of the
+        // computer or its own tidy-up, so made again each turn.)
+        if (process.env.CODER_SCRATCH && SCRATCH !== "/tmp/coder-scratch") { try { mkdirSync(SCRATCH, { recursive: true, mode: 0o700 }); } catch { /* the command's own mkdir says why */ } }
         // (What the person typed on Coder's pages, with this computer's files: withAccount.)
         const acc = withAccount(body.account, { settings: now, mine, prefs: body.prefs });
-        b = { ...body, repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), ownerSkills: plugins.ownerSkills, pluginHooks: plugins.pluginHooks, pluginAgents: plugins.pluginAgents, pluginFiles: plugins.pluginFiles, secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, ...(sh.shell === "powershell" ? { setup: { script: "", vars: { CODER_USE_POWERSHELL_TOOL: "1", CODER_DEFAULT_SHELL: "powershell" } } } : { setup: { script: "", vars: {} } }) };
+        b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), ownerSkills: plugins.ownerSkills, pluginHooks: plugins.pluginHooks, pluginAgents: plugins.pluginAgents, pluginFiles: plugins.pluginFiles, secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, ...(sh.shell === "powershell" ? { setup: { script: "", vars: { CODER_USE_POWERSHELL_TOOL: "1", CODER_DEFAULT_SHELL: "powershell" } } } : { setup: { script: "", vars: {} } }) };
         delete b.allowBypass; delete b.account;
         // (ITS PICTURES AND FILES: saved on this computer outside the project folder, and Coder told where. keepAttached.)
         delete b.localFiles; delete b.attached; delete b.attachedLeft;
@@ -612,6 +646,28 @@ export function checkpointCall(cpOf, p, method, path, body) {
   return { status: 200, body: r };
 }
 
+/**
+ * THE RUNNER'S END (2026-12-04): every command it started is ended at once, then its MCP servers, then the process itself, a
+ * second later at most. `getRunner()`: the runner, or null before it is made. `proc`: this process (a test's stand-in).
+ */
+export function endOnExit(getRunner, proc = process) {
+  let ending = false;
+  const endCommands = () => { const r = getRunner(); if (r && typeof r.endCommands === "function") r.endCommands(); };
+  const endNow = () => {
+    endCommands();
+    if (ending) return;
+    ending = true;
+    const r = getRunner();
+    Promise.resolve(r && r.close()).catch(() => {}).finally(() => { endCommands(); proc.exit(0); });
+    const t = setTimeout(() => { endCommands(); proc.exit(0); }, 1000);
+    if (typeof t.unref === "function") t.unref();
+  };
+  proc.on("disconnect", endNow);
+  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) proc.on(sig, endNow);
+  proc.on("exit", endCommands);
+  return endNow;
+}
+
 // RUN BY THE DESKTOP APP: told the folder and the model's address on its IPC channel, then each request.
 if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_RUNNER === "1") {
   if (typeof process.send !== "function") { console.error("coder-local: run only by the desktop app"); process.exit(2); }
@@ -634,5 +690,7 @@ if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_R
     }
   });
   // (Its MCP servers are ended first, as Claude Code stops them when a session ends.)
-  process.on("disconnect", () => { Promise.resolve(runner && runner.close()).catch(() => {}).finally(() => process.exit(0)); setTimeout(() => process.exit(0), 1500).unref(); });
+  // (AND EVERY COMMAND IT STARTED, 2026-12-04, at once and before anything that could wait: when the app's channel closes
+  // (the app quit, or crashed), and when the app asks it to end (SIGTERM from Stop or Quit; also SIGINT and SIGHUP).)
+  endOnExit(() => runner);
 }
