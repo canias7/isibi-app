@@ -1007,6 +1007,20 @@ export async function persisted(text, dir) {
 }
 
 /**
+ * ON THE OWNER'S COMPUTER, A FILE WHOSE LANGUAGE SERVER IS NOT INSTALLED (live test 1204, item 2): the answer starts with Claude
+ * Code's words for a file no server takes ("No LSP server available for file type: .js", what its tool says when no code
+ * intelligence plugin is installed for the language), then says plainly which program is missing and how to install it
+ * (the commands its typescript-lsp and pyright-lsp plugins' pages give). The cloud's machines came with both servers, so
+ * there a missing program stays an error ("Error performing hover: Executable not found in $PATH: …").
+ */
+const NOT_FOUND = /Executable not found in \$PATH: "/;
+export const LSP_INSTALL = Object.freeze({ typescript: "npm install -g typescript-language-server typescript", pyright: "npm install -g pyright (or: pip install pyright)" });
+export function notInstalledText(path) {
+  const s = serverFor(path), ext = extname(String(path || ""));
+  if (!s) return "No LSP server available for file type: " + ext;
+  return "No LSP server available for file type: " + ext + ". No language server for it is installed on this computer: its program \"" + s.command + "\" was not found on the PATH. To turn code intelligence on for these files, install it (" + LSP_INSTALL[s.name] + "), then try again; until then use grep and read.";
+}
+/**
  * THE LSP TOOL (coder-tools.mjs runs it, as the AI's user in the project): `{ text, facts }`: the answer for Grok, and Claude
  * Code's result object for the hooks ({ operation, result, filePath, resultCount, fileCount }). Its input and its file were
  * checked before the call's hooks (checkInput, fileProblem); `inside` keeps the file inside the project (Coder's own rule,
@@ -1015,7 +1029,7 @@ export async function persisted(text, dir) {
  * for the keeper (0: as long as its run may last). A check that refuses throws (Grok gets "error: …"); every other answer is a
  * result, as in Claude Code ("Error performing hover: …").
  */
-export async function runLsp(args, { root, base = root, inside = async (p) => ({ abs: resolve(base, p) }), scratch = "/tmp/coder-scratch", callMs = 0, check } = {}) {
+export async function runLsp(args, { root, base = root, inside = async (p) => ({ abs: resolve(base, p) }), scratch = "/tmp/coder-scratch", callMs = 0, check, local = process.env.CODER_LOCAL === "1" } = {}) {
   const v = checkInput(args);
   if (v.error) throw new Error(v.error.replace(/^error: /, ""));
   const a = v.args;
@@ -1035,6 +1049,7 @@ export async function runLsp(args, { root, base = root, inside = async (p) => ({
       try { got = { ok: true, ...(await lookupIn(mgr, req).catch((e) => ({ error: messageOf(e) }))) }; } finally { await mgr.shutdown(LSP_STOP_MS).catch(() => {}); }
     }
   }
+  if (local && got.error !== undefined && NOT_FOUND.test(String(got.error))) return answer(notInstalledText(abs));
   if (got.error !== undefined) return answer("Error performing " + a.operation + ": " + got.error);
   if (got.tooLarge) return answer("File too large for LSP analysis (" + got.tooLarge + "MB exceeds 10MB limit)");
   if (got.noServer) return answer("No LSP server available for file type: " + extname(abs));

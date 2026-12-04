@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: fixes from the live test, the agent's side
+
+The live test in the desktop app found four things in how Coder itself behaves. Each was compared with Claude Code first (its docs and the real program, version 2.1.336).
+
+- **No more yellow "Language server couldn't start" warning.** After Coder edited a .js file on a computer with no language server installed, a yellow warning showed. In Claude Code, code intelligence comes from a plugin you install; with none installed an edit shows nothing. Now a local chat is quiet when the server is simply not installed. If the AI asks for code intelligence anyway, it is told plainly: no language server is installed for that kind of file, and the command that installs one (`npm install -g typescript-language-server typescript`, or `npm install -g pyright` for Python). When a server is installed, its problems after an edit still show, as before. A server that is installed but broken still warns.
+- **Sleep.** `sleep 25; echo done` was refused in the test. Claude Code refuses exactly that too, with the same words ("Blocked: sleep 25 followed by: echo done. To wait for a condition, use Monitor with an until-loop…"): its rule is a command that starts with a sleep of 25 seconds or more. That stays. But Coder was stricter in one place: it also refused a lone short sleep (`sleep 3`, `sleep 20`). Claude Code runs those now, so Coder does too. The Bash tool's own text was updated to say the one rule.
+- **"What branch am I on".** The AI ran `git branch` although Coder now gives it the git status at the start. Checked: the snapshot (branch, main branch, changed files, recent commits) really is in the first message, also when the agent runs from the downloaded folder with a space in its name, and for a folder opened a moment ago. Nothing was missing; the model simply chose to check. No change.
+- **Names in the / menu.** The skill that named Claude Code belonged to the test machine. Coder's own built-in skills name no vendor; a test now keeps it that way.
+- Different from Claude Code, said plainly: Coder knows two language servers (TypeScript/JavaScript and Python) and finds them on your computer; Claude Code takes any language from a plugin. Language servers from plugins are still not started by Coder.
+- Tests: `coder/test/livefix-agent-1204.test.mjs` (the real local runner, a made-up model). Two older sleep tests were updated to the new rule.
+- Not tried live in the desktop app yet.
+
 ## 2026-12-04: today's local work put together (the merge)
 
 - Three pieces of work were made side by side today: pictures and files in a local chat, the turn that keeps going when you leave the chat (with your Settings and Memory pages, /autocompact and /loop), and the Bash tool on your own computer. They are now one.

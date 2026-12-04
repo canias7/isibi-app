@@ -79,12 +79,11 @@ test("DP4 (rows 134, 135) exit_worktree: an uncommitted file is counted; a state
   assert.match(W.exitFactsScript(), /--untracked-files=all/);
 });
 
-test("DP5 (row 434) a foreground `sleep N` alone, N of 2 or more, is refused in Claude Code's words; shorter ones run", () => {
-  assert.equal(B.sleepBlocked("sleep 20"), "Blocked: sleep 20. Run blocking commands in the background with run_in_background: true — you'll get a completion notification when done. For streaming events (watching logs, polling APIs), use the monitor tool. If you genuinely need a delay (rate limiting, deliberate pacing), keep it under 2 seconds.");
-  assert.match(B.sleepBlocked("sleep 2"), /^Blocked: sleep 2\./);
-  for (const c of ["sleep 1", "sleep 1.5", "sleep 5 && npm test", "echo a; sleep 9"]) assert.equal(B.sleepBlocked(c), "", c);
+test("DP5 (row 434) a foreground `sleep N` alone under 25 seconds runs, as in Claude Code 2.1.336 (its 2.1.300 refusal of 2 seconds or more is gone from its program; 2026-12-04, live test item 10)", () => {
+  for (const c of ["sleep 20", "sleep 2", "sleep 1", "sleep 1.5", "sleep 5 && npm test", "echo a; sleep 9"]) assert.equal(B.sleepBlocked(c), "", c);
   assert.match(B.sleepBlocked("sleep 30"), /^Blocked: standalone sleep 30\./);
-  assert.match(A.sleepBlockFor("sleep 20"), /run_in_background/);
+  assert.equal(A.sleepBlockFor("sleep 20"), "");
+  assert.match(A.sleepBlockFor("sleep 30"), /run_in_background/);
 });
 
 test("DP6 (row 376) WebFetch: a redirect to another host comes back with its URL; a same-host one is followed", async () => {

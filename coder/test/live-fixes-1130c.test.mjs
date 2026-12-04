@@ -46,7 +46,7 @@ test("LC4 Always allow on a site card names the Permission rules page", () => {
 test("LC5 a sleep of 25 s or more then a command is blocked with Claude Code's own words (Coder matches, not stricter)", () => {
   assert.match(sleepBlocked("sleep 45 && echo done"), /^Blocked: sleep 45 followed by: echo done\./);
   assert.equal(sleepBlocked("sleep 20 && echo done"), "", "under 25 s with a command after it runs");
-  assert.match(sleepBlocked("sleep 5"), /^Blocked: sleep 5\./, "a bare sleep of 2 s or more is blocked");
+  assert.equal(sleepBlocked("sleep 5"), "", "a bare sleep under 25 s runs, as in Claude Code 2.1.336 (2026-12-04)");
   assert.equal(sleepBlocked("sleep 1"), "");
 });
 
