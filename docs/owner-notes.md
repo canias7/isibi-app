@@ -4,6 +4,20 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-03: Cloud parts deleted from the screen
+
+Owner: "delete everything from the frontend related to the cloud". Deleted from the page (`coder/public`), as code, not hidden:
+- **Environments:** the environment chips by the message box, the Environment button and its window (network access,
+  secrets, setup script editor, variables, repositories, name, description, archive), and the Cloud group in the new-chat
+  environment menu. Local saved environments (This computer, + New environment) stay.
+- **Start-up steps:** "Setting up a cloud container", "Cloning repository" and the rest while a cloud chat started.
+- **The old Cloud | Local switch** and its folder list, and the cloud chats' starting-branch and "+ Repository" chips.
+- **The cloud chats' right panel** (switched off since 16 November) and dead styles for all of the above.
+- About 450 lines of the page's code and 80 style rules.
+
+Kept: Gloopy (it moves to local later), old cloud chats (still readable in Recents, with their cards), schedules, memory,
+and everything that works in local chats. Tests updated to match; the full test run passes.
+
 ## 2026-12-03: The desktop app gets new agent code without a new build (over the air)
 
 - Each deploy now also puts Coder's agent code (what runs local chats) on the site. The desktop app checks for it when it
