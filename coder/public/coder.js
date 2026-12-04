@@ -6955,6 +6955,8 @@
     const toggle = L.more ? '<button type="button" class="cd-pl-tog" data-perm-open="' + esc(e.pid) + '" aria-expanded="' + open + '">' + (open ? 'Hide ' : L.view ? 'View ' : 'Show ') + L.more + '</button>' : '';
     const detail = L.detail.length || toggle ? '<div class="cd-pl-d">' + L.detail.map((d) => '<span>' + esc(d) + '</span>').join('<i>·</i>') + toggle + '</div>' : '';
     const more = permCapsHTML(e) + (L.list || '') + (L.more && open ? '<div class="cd-pl-more">' + body + '</div>' : '');
+    // Allowed once leaves no card behind, as in Claude Code: the step below shows what ran (owner 2026-12-04: "it stays there").
+    if (!live && ans && ans.choice === 'yes' && ans.hook !== true && !ans.comment && !(e.tool === 'exit_worktree' && e.keepRemove)) return '';
     if (!live) return '<div class="cd-perm cd-pl is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + (ans ? '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>' : '') + '</div></div>';
     const opts = permOptions(e);
     const pill = ([c, label]) => {

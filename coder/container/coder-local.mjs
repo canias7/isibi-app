@@ -298,7 +298,7 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
 }
 
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
-export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null } = {}) {
+export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, parkMs = 0 } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
   const main = realpathSync(folder);
   if (!statSync(main).isDirectory()) throw new Error("not a folder");
@@ -349,7 +349,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: roots.memRoot, folder: real, chat })); } catch { return null; } }
     return cps.get(chat);
   };
-  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }), previewHub: browser });
+  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}) });
   return {
     folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, env: cmdEnv, mcp, sandbox: box,
     close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; box.close(); return mcp.close(); },

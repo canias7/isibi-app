@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: question cards wait in local chats; "Allowed once" no longer stays
+
+- Local chats: a question or permission card now waits until you answer, like Claude Code. Before, after 5 minutes the chat paused and your answer did nothing. (Reaches the desktop app on its own: restart it after the deploy.)
+- When you click Allow once, the card goes away and only the step that ran stays, like Claude Code.
+- Memory page: the repository list no longer cuts off "No memories yet".
+
 ## 2026-12-04: desktop-23 wouldn't open ("Cannot find module './scheduled'"): fixed
 
 - `scheduled.js` (scheduled tasks on this computer) was never in the list of files packed into the app, so the app stopped

@@ -233,3 +233,25 @@ test("LL8 Claude Code's commit and pull request steps are in a local chat's inst
   for (const w of ["COMMITTING CHANGES WITH GIT", "never use -uall", "create a NEW commit (never --amend", "HEREDOC", "never skip hooks (--no-verify", "CREATING PULL REQUESTS", "git diff [base-branch]...HEAD", "gh pr create --title", "## Summary", "## Test plan", "give the owner the pull request's address"]) assert.ok(s.includes(w), w);
   assert.equal("base".includes("COMMITTING"), false);
 });
+
+test("LL9 a local chat's question card waits until answered: past the old pause time it is still live, and the answer takes the turn on", async () => {
+  const c = computer();
+  try {
+    const Q = { question: "What to delete?", header: "Delete", multiSelect: false, options: [{ label: "Caches", description: "safe" }, { label: "Nothing", description: "leave it" }] };
+    const { r } = await runner(c, [callTool("ask_user", { questions: [Q] }), say("Okay, caches.")], { parkMs: 60 });
+    const project = "local-ll9";
+    const t = await r.call("POST", "/turn", { project, messages: [], rules: { allow: [] }, text: "clean my disk", mode: "default" });
+    assert.equal(t.status, 200);
+    let card = null;
+    for (let k = 0; k < 200 && !card; k++) { const st = (await r.call("GET", "/state?project=" + project + "&since=0")).body; card = st.events.find((e) => e.type === "question" && e.pid); await new Promise((ok) => setTimeout(ok, 25)); }
+    assert.ok(card, "the card shows");
+    await new Promise((ok) => setTimeout(ok, 600)); // ten times the pause time
+    let st = (await r.call("GET", "/state?project=" + project + "&since=0")).body;
+    assert.ok(!st.result, "still waiting, not paused: " + JSON.stringify(st.result || {}).slice(0, 200));
+    const a = await r.call("POST", "/answer", { project, pid: card.pid, choice: "answers", answers: [{ options: [0] }] });
+    assert.equal(a.status, 200, JSON.stringify(a.body));
+    for (let k = 0; k < 200 && !(st && st.result); k++) { st = (await r.call("GET", "/state?project=" + project + "&since=0")).body; await new Promise((ok) => setTimeout(ok, 25)); }
+    assert.equal(st.result.status, "done", JSON.stringify(st.result).slice(0, 300));
+    assert.match(JSON.stringify(st.events) + JSON.stringify(st.result), /Okay, caches/, "the turn went on");
+  } finally { c.done(); }
+});

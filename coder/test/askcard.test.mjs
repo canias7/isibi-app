@@ -54,9 +54,10 @@ async function openPage(browser, cards, { dark = false } = {}) {
 }
 const shot = async (page, name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name + ".png") }); };
 const line = (page, pid) => page.locator('.cd-pl[data-perm="' + pid + '"]');
-const answered = (page, pid) => page.waitForSelector('.cd-pl.is-done[data-perm="' + pid + '"] .cd-pl-ans', { timeout: 15000 });
+// Answered: the quiet line, or no card at all after Allow once (as in Claude Code, 2026-12-04).
+const answered = (page, pid) => page.waitForFunction((pid) => { const c = document.querySelector('.cd-pl[data-perm="' + pid + '"]'); return !c || !!c.querySelector('.is-done .cd-pl-ans, .cd-pl-ans') && c.classList.contains('is-done'); }, pid, { timeout: 15000 });
 
-test("AC1 design 16: the line, its pills and the always scope; a click on Allow answers yes and the line says Allowed once", { skip: !chromium && "playwright not installed" }, async () => {
+test("AC1 design 16: the line, its pills and the always scope; a click on Allow answers yes and the card goes", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     for (const dark of SHOTS ? [false, true] : [false]) {
@@ -73,7 +74,7 @@ test("AC1 design 16: the line, its pills and the always scope; a click on Allow 
       await l.locator('[data-perm-choice="yes"]').click();
       await answered(page, "pbash");
       assert.deepEqual(st.answers.map((a) => a.choice), ["yes"]);
-      assert.equal(await page.locator('.cd-pl[data-perm="pbash"] .cd-pl-ans').innerText(), "Allowed once");
+      await page.waitForFunction(() => !document.querySelector('.cd-pl[data-perm="pbash"]')); // allowed once: the card goes, as in Claude Code
       assert.equal(await page.locator(".cd-permhint").count(), 0);
       await shot(page, "answered-" + (dark ? "dark" : "light"));
       assert.deepEqual(errors, []);

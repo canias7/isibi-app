@@ -202,13 +202,12 @@ test("LE4 a helper's card answered after the turn goes into the chat where it wa
     await p.click('.gf-item[data-chat="local-new1"]');
     await p.waitForSelector('[data-perm="p1abc"]', { timeout: 8000 });
     await p.click('[data-perm="p1abc"] [data-perm-choice="yes"]');
-    await p.waitForFunction(() => /Allowed once/.test(document.querySelector('[data-perm="p1abc"]').textContent));
+    await p.waitForFunction(() => !document.querySelector('[data-perm="p1abc"]'));
     // The next turn: the answered card sits before it, not at the end.
     await p.fill("#cdIn", "and now say bye");
     await p.press("#cdIn", "Enter");
     await p.waitForFunction(() => document.querySelectorAll(".cd-user").length === 2 && document.body.textContent.split("Done here.").length === 3);
-    const order = await p.evaluate(() => { const card = document.querySelector('[data-perm="p1abc"]'); const users = [...document.querySelectorAll(".cd-user")]; return { cards: document.querySelectorAll('[data-perm="p1abc"]').length, before: !!(card.compareDocumentPosition(users[1]) & Node.DOCUMENT_POSITION_FOLLOWING) }; });
-    assert.deepEqual(order, { cards: 1, before: true });
+    assert.equal(await p.evaluate(() => document.querySelectorAll('[data-perm="p1abc"]').length), 0, "allowed once leaves no card, not under later turns either");
     await p.waitForTimeout(300);
     const last = saves[saves.length - 1].events;
     assert.deepEqual(last.slice(0, 2).map((e) => [e.type, e.pid]), [["permission", "p1abc"], ["permanswer", "p1abc"]], "saved with the chat, before that turn's steps");

@@ -2570,6 +2570,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (A local chat, on the owner's own computer: localSystem. 2026-12-03.)
   const isLocal = !!(local && typeof local === "object" && !github);
   if (isLocal) system = localSystem(system, local);
+  // (No time limit on a local turn, 2026-12-04, as Claude Code on the owner's computer has none: the 45 minutes were for
+  // Coder's cloud machines. A card answered an hour later goes on.)
+  if (isLocal) maxMs = Infinity;
   // (A connector's headersHelper, the environment's CODER_MCP_HEADERS_HELPER: its headers go with each connector call, and a
   // helper that fails stops the call. coder-mcphelper.mjs; 2026-11-23.)
   if (mcpHeadersHelper && typeof deps.mcp === "function" && typeof deps.exec === "function") deps = { ...deps, mcp: withHeadersHelper(deps.mcp, headersHelperFor(mcpHeadersHelper, deps.exec)) };
@@ -3052,7 +3055,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // job's time limit, as before.
   const canPark = !offered && !github && typeof deps.ask === "function";
   const parkMs = Number(deps.parkMs) > 0 ? Number(deps.parkMs) : PARK_MS;
-  const waitFor = () => (canPark ? { park: Math.min(now() + parkMs, started + maxMs) } : { until: started + maxMs });
+  // (A LOCAL CHAT'S CARD WAITS UNTIL ANSWERED, 2026-12-04: the owner answered a question after 15 minutes on their Mac and
+  // nothing happened: the job had paused at PARK_MS, and only Coder's Worker keeps a paused card for a cloud chat. On the
+  // owner's own computer nothing needs to stop, so the card waits, with no park and no time limit, as Claude Code's do.)
+  const waitFor = () => (isLocal ? {} : canPark ? { park: Math.min(now() + parkMs, started + maxMs) } : { until: started + maxMs });
   /** The owner's answer to the card of the call taken up again, for that call only and once; else null. */
   const owedTo = (callId) => { if (!taking || taking.used || !callId || callId !== taking.callId) return null; taking.used = true; return taking; };
   /** The step's job pauses here, its card left open: what the job is saved with (runCoder's catch adds the call). */
@@ -5953,7 +5959,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     }
     // A CONNECTOR CALL STILL RUNNING IN THE BACKGROUND: its answer is waited for and given to Coder before the turn ends.
     if (!calls.length && mcpBg.size) {
-      const left = Math.max(1000, maxMs - (now() - started));
+      const left = Math.min(2 ** 31 - 1, Math.max(1000, maxMs - (now() - started))); // (setTimeout past 2^31-1 ms fires at once: a local turn has no limit)
       let waitT;
       await Promise.race([Promise.race([...mcpBg.values()].map((b) => b.promise)), new Promise((r) => { waitT = setTimeout(r, left); })]);
       clearTimeout(waitT);
@@ -5980,7 +5986,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       const stale = !!said && [...agentBg.values()].some((b) => b.done);
       if (stale) draftClear();
       if (stale) { const last = convo[convo.length - 1]; if (last && last.role === "assistant" && !last.tool_calls) convo.pop(); }
-      const left = Math.max(1000, maxMs - (now() - started));
+      const left = Math.min(2 ** 31 - 1, Math.max(1000, maxMs - (now() - started))); // (setTimeout past 2^31-1 ms fires at once: a local turn has no limit)
       let waitT;
       await Promise.race([Promise.race([...agentBg.values()].map((b) => b.promise)), new Promise((r) => { waitT = setTimeout(r, left); })]);
       clearTimeout(waitT);
