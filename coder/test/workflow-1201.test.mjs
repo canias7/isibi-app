@@ -172,9 +172,15 @@ test("WF1201-8 the page: / lists the workflows, /workflows opens the run, Filter
     await pg.click("[data-wf-filter]");
     assert.equal(await pg.locator(".cd-bgp-step").count(), 1, "Failed");
     await shot("filter-failed");
-    await pg.click(".cd-bgp [data-wf-save]");
-    await pg.waitForFunction(() => /Saved to \.claude\/workflows\/audit-routes\.js/.test(document.body.textContent));
-    assert.ok(posts.some((x) => x.includes('"workflow":"wf-3"') && x.includes('"save":true')));
+    // (THE WORDS NOW, 2026-12-04: since 2026-12-02 there are two buttons, for the project and for your own workflows, and
+    // the note says where it runs, not the file's path. This test waited for the old words and a single button.)
+    assert.deepEqual(await pg.$$eval(".cd-bgp [data-wf-save]", (bs) => bs.map((b) => b.textContent + "|" + b.dataset.wfWhere)), ["Save as command|project", "Save as personal command|personal"]);
+    await pg.click('.cd-bgp [data-wf-save][data-wf-where="project"]');
+    await pg.waitForFunction(() => /Saved to this repository's workflows\. It runs as \/audit-routes in this repository\./.test(document.body.textContent));
+    assert.ok(posts.some((x) => x.includes('"workflow":"wf-3"') && x.includes('"save":true') && !x.includes('"where"')));
+    await pg.click('.cd-bgp [data-wf-save][data-wf-where="personal"]');
+    await pg.waitForFunction(() => /Saved to your personal workflows\. It runs as \/audit-routes in every project/.test(document.body.textContent));
+    assert.ok(posts.some((x) => x.includes('"workflow":"wf-3"') && x.includes('"save":true') && x.includes('"where":"personal"')));
     await shot("saved");
     const panelText = await pg.textContent(".cd-bgp");
     assert.doesNotMatch(panelText, VENDOR);

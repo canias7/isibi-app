@@ -211,7 +211,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 ### Permission rules
 
-- In the mode menu, Permission rules… lists your rules: Allow, Ask and Deny, such as Bash(npm test *) or WebFetch(domain:docs.example.com). A Deny wins over an Ask, and an Ask over an Allow.
+- In the sidebar, under More, Permission rules (or type /permissions in a chat) lists your rules: Allow, Ask and Deny, such as Bash(npm test *) or WebFetch(domain:docs.example.com). A Deny wins over an Ask, and an Ask over an Allow.
 
 - Yes, and don't ask again adds an Allow rule for you. Rules are kept per folder on your computer.
 

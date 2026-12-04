@@ -669,7 +669,20 @@ export function dirProblem(d, { local = false } = {}) {
  * only after you accept the workspace trust dialog"): on or off, kept with the repository's rules; Coder's machine then uses
  * them (repoSettings).
  */
-export async function setTrust(bucket, uid, repo, on) {
+// ONE CHANGE AT A TIME (2026-12-04): each change reads the list, changes it and writes it back. Two at the same moment (three
+// "Always allow" clicks of one turn) both read the old list, and the last to write won: one rule was kept. Changes to one
+// list now wait for each other here, so each adds to what the one before it wrote.
+const ruleLocks = new Map();
+function oneAtATime(key, fn) {
+  const before = ruleLocks.get(key) || Promise.resolve();
+  const mine = before.then(fn, fn);
+  const tail = mine.then(() => {}, () => {});
+  ruleLocks.set(key, tail);
+  tail.then(() => { if (ruleLocks.get(key) === tail) ruleLocks.delete(key); });
+  return mine;
+}
+export const setTrust = (bucket, uid, repo, on) => oneAtATime(rulesKey(uid, repo), () => setTrustNow(bucket, uid, repo, on));
+async function setTrustNow(bucket, uid, repo, on) {
   const now = await rulesOf(bucket, uid, repo);
   if (on === true) now.trust = true; else delete now.trust;
   await putJson(bucket, rulesKey(uid, repo), now);
@@ -694,7 +707,8 @@ export function sessionRulesOf(x) {
 export const customTitleOn = (meta) => (meta && meta.titleCustom === true && typeof meta.title === "string" && meta.title.trim() ? { customTitle: meta.title.slice(0, 200) } : {});
 /** What a turn's request carries of the chat's session rules (from PermissionRequest hooks): `{ sessionRules }` or nothing. */
 export const sessionRulesOn = (meta) => { const s = sessionRulesOf(meta && meta.sessionRules); return s ? { sessionRules: s } : {}; };
-export async function changeRules(bucket, uid, repo, kind, list, { remove = false, add = false } = {}) {
+export const changeRules = (bucket, uid, repo, kind, list, opts = {}) => oneAtATime(rulesKey(uid, repo), () => changeRulesNow(bucket, uid, repo, kind, list, opts));
+async function changeRulesNow(bucket, uid, repo, kind, list, { remove = false, add = false } = {}) {
   const now = await rulesOf(bucket, uid, repo);
   if (kind === "dirs") {
     const dirs = (Array.isArray(list) ? list : []).map((x) => String(x || "").trim()).filter((x) => !dirProblem(x, { local: String(repo).startsWith("local-") }));

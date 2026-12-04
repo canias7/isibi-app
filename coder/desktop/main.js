@@ -126,7 +126,7 @@ const otaOn = () => app.isPackaged || process.env.GOFARTHER_AGENT_OTA === "1";
 const runnerScript = () => (otaOn() ? ota().script().script : packedScript());
 app.whenReady().then(() => { if (!otaOn()) return; ota().check(); setInterval(() => ota().check(), 60 * 60 * 1000).unref(); });
 ipcMain.handle("local:agentVersion", allowed(() => { const s = ota().script(); return { version: s.version, from: s.from }; }));
-const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript, folders: fold(), envs: envList(), onBrowser: (o) => pane().forAgent(o), installFile: path.join(app.getPath("userData"), "desktop-install.json"), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
+const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript, holdScript: (f) => (otaOn() ? ota().hold(f) : null), folders: fold(), envs: envList(), onBrowser: (o) => pane().forAgent(o), installFile: path.join(app.getPath("userData"), "desktop-install.json"), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
 // SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): listed (the first time, up to eight made from the folders used most in the
 // last month), created or edited, deleted. On this computer only.
 let envStore = null;
@@ -224,6 +224,7 @@ ipcMain.handle("sched:remove", allowed((n) => sc().remove(String(n || ""))));
 ipcMain.handle("sched:run", allowed((n) => sc().runNow(String(n || ""))));
 ipcMain.handle("sched:started", allowed((o) => sc().started(String((o && o.id) || ""), String((o && o.chat) || ""))));
 ipcMain.handle("sched:failed", allowed((o) => sc().failed(String((o && o.id) || ""), String((o && o.why) || ""))));
+ipcMain.handle("sched:needs", allowed((o) => sc().needs(String((o && o.id) || ""), String((o && o.why) || ""))));
 ipcMain.handle("sched:ended", allowed((o) => sc().ended(String((o && o.chat) || ""))));
 ipcMain.handle("sched:ready", allowed(() => { sc().start(); return true; }));
 // AUTOMATIC UPDATES (2026-12-03; updater.js): checked on launch, every four hours and from "Check for Updates…". The page

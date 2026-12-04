@@ -91,6 +91,8 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     runNow: (name) => ipcRenderer.invoke("sched:run", String(name || "")),
     started: (o) => ipcRenderer.invoke("sched:started", { id: String((o && o.id) || ""), chat: String((o && o.chat) || "") }),
     failed: (o) => ipcRenderer.invoke("sched:failed", { id: String((o && o.id) || ""), why: String((o && o.why) || "") }),
+    // (A run stopped because it waited on an answer nobody gave: in the History as "Needs your answer". 2026-12-04.)
+    needs: (o) => ipcRenderer.invoke("sched:needs", { id: String((o && o.id) || ""), why: String((o && o.why) || "") }),
     ended: (o) => ipcRenderer.invoke("sched:ended", { chat: String((o && o.chat) || "") }),
     ready: () => ipcRenderer.invoke("sched:ready"),
     onRun: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, r) => fn(JSON.parse(JSON.stringify(r))); ipcRenderer.on("sched:due", h); return () => ipcRenderer.removeListener("sched:due", h); },

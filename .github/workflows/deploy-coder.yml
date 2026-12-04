@@ -108,8 +108,23 @@ jobs:
           fi
           echo "$(date -u +%T) done"
           command -v convert pdftotext rg || true
+      # THE PAGE'S TESTS RUN IN A REAL BROWSER (the audit, 2026-12-04): no browser was installed here, and every browser test
+      # is written to skip when there is none, so "tests pass" meant the other tests only, and three browser tests had been
+      # failing unseen. The tests load the "playwright" package (coder/ has no packages of its own, so it is installed for
+      # this run only, at a fixed version) and its Chromium, kept between deploys. Without a browser the test step below
+      # fails (CODER_TESTS_NEED_BROWSER, test/auditfix-1204.test.mjs AX9) instead of skipping quietly.
+      - name: Keep the downloaded Chromium between deploys
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-1.63.0-${{ runner.os }}
+      - name: The browser for the page's tests (Chromium)
+        timeout-minutes: 12
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
       - name: Run Coder's tests
-        run: CODER_ENABLE_PROMPT_SUGGESTION=false node --test test/*.test.mjs
+        run: CODER_TESTS_NEED_BROWSER=1 CODER_ENABLE_PROMPT_SUGGESTION=false node --test test/*.test.mjs
       # THE ROOT-ONLY TESTS RUN TOO (the audit, 2026-11-06): handing the files
       # to the AI's user and stopping its processes can only be tested as root, so
       # the step above skips them. GitHub's machines allow sudo. These tests never

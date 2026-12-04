@@ -142,7 +142,11 @@ test("LE3 permission rules for a local folder: kept by the chat's folder on its 
 test("LE4 the page: Permission rules and \"Always allow\" use the local chat's folder", () => {
   assert.match(PAGE, /const who = isLocal \? \{ chat: S\.project\.id \} : \{ repo \};/);
   assert.match(PAGE, /call\('\/permissions\?' \+ \(isLocal \? 'chat=' \+ encodeURIComponent\(who\.chat\) : 'repo=' \+ encodeURIComponent\(repo\)\)\)/);
-  assert.match(PAGE, /result\.rulesAdded\.filter\(\(x\) => typeof x === 'string'\)\.slice\(0, 20\)\) call\('\/permissions', \{ method: 'POST', body: JSON\.stringify\(\{ chat: p\.id, kind: 'allow', add: rule \}\) \}\)/);
+  // (Each rule is saved when its card is clicked, one request after the other: test/auditfix-1204.test.mjs AX1-AX3 send
+  // three in one turn, on the server, in the real runner and in a browser. This test only read the page's text, 2026-12-04.)
+  assert.match(PAGE, /if \(e && e\.type === 'rule' && typeof e\.rule === 'string'\) saveLocalRule\(p\.id, 'allow', e\.rule\);/);
+  assert.match(PAGE, /ruleChain = ruleChain\.then\(\(\) => call\('\/permissions', \{ method: 'POST', body: JSON\.stringify\(\{ chat, kind, add: rule \}\) \}\)\)/);
+  assert.equal(/slice\(0, 20\)\) call\('\/permissions'/.test(PAGE), false, "no rule is sent beside another any more");
   assert.equal(PAGE.includes("permission rules are kept for each repository"), false);
   assert.equal(PAGE.includes("Your written rules for one repository"), false);
 });

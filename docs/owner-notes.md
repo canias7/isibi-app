@@ -4,6 +4,23 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: the code check's problems fixed (local chats, scheduled tasks, the deploy's tests)
+
+- Updates of the agent's code: a chat that was already open lost its file tools after two deploys. The app now keeps every version a running chat was started from, and removes old ones only when nothing runs from them. If a chat's version is gone anyway, its next message starts it again on the current version. A version named "." or ".." (it could have wiped the app's data folder) is refused.
+- Scheduled tasks: a run now goes in the mode saved with the task (Accept edits, Auto, Plan; Bypass permissions only when Settings allows it). Before, every run went as Manual. The chat's switch names the task's mode.
+- A scheduled run that asks for something and gets no answer for 5 minutes ends by itself: the chat says so and keeps its steps, the task's History says "Needs your answer" with what it asked, and the other tasks go on. Before, it held up every other task and its own next runs for hours.
+- "Always allow": each rule is saved the moment its card is clicked, one after the other, and the server takes one change at a time. Before, three clicks in one turn kept one rule, and Stop kept none.
+- If Coder's process on your computer dies in the middle of a turn, the turn ends and says what happened; the steps so far stay. Before, the chat said "working" forever.
+- Memory: a chat in its own worktree keeps its memory with the project, where the Memory page and other chats look. Memories it saved under the worktree's own name are brought over. Two folders whose names differ only by punctuation (my-app, my/app) no longer share one memory; what they shared before is kept by both.
+- /permissions opens the Permission rules page in a local chat (it did nothing); the docs say where that page is. /rename with no name opens the name box with no error.
+- The "Trust this folder?" window now says what really happens: hooks run once trusted; the folder's allow rules and extra folders stay off until you tick "Trust this folder's settings" on the Permission rules page. (The reference app applies them at once on trust. I kept the safer way and changed the words; say if you want it the other way.)
+- The deploy now installs Chromium and runs the browser tests; without a browser the test step fails instead of skipping quietly. This adds a few minutes to a deploy, and a deploy stops if the browser can't be installed.
+- Tests that had been failing unseen, fixed: L-ops-20 (Disconnect GitHub is on the GitHub card under Connectors now), WF1201-8 (new "Save as command" words and its two buttons), the workflow mirror test (its fake machine listed no running workflow), SR15 (the test's own helper missed a file when run as the admin user), and the pull request test's timing.
+- Tests: new `coder/test/auditfix-1204.test.mjs` and `coder/desktop/test/auditfix-1204.test.mjs`; LE4, LL7 and OTA4 made stronger.
+- Needs a new desktop build to take effect: keeping a running chat's version, the "." and ".." check, "Needs your answer" in the History, and the Memory page reading a worktree's and a same-named folder's memory. The rest arrives with a deploy.
+- Not changed, waiting on you: the "Allow bypass permissions mode" switch, and a Connect GitHub button. Seen and left alone: in a local chat the Plan switch goes back to off after each turn.
+- Not tried live in the browser yet: this is a helper's branch, not deployed.
+
 ## 2026-12-04: ultracode removed (Grok doesn't have it)
 
 - You said "forget about ultracode cuz Grok doesn't have it", so it is gone from Coder everywhere you or the AI could meet it.

@@ -173,6 +173,7 @@ test("in the browser: one workflow block a run, phases and agents, Skip and Stop
   const events = [{ type: "user", text: "use a workflow to audit the routes" }, { type: "note", text: "Workflow audit-routes", workflow: "wf-3", wfView: view("running", "running") }, { type: "note", text: "Workflow audit-routes", workflow: "wf-3", wfView: view("running", "running") }];
   const projects = [{ id: "c1", title: "Audit routes", repo: "ana/shop", branch: "coder/c1", base: "main", at: Date.now() }];
   const posts = [];
+  let wfLive = true;
   const API = {
     "GET /api/coder/github": { connected: true, login: "ana" },
     "GET /api/coder/projects": { projects },
@@ -192,6 +193,10 @@ test("in the browser: one workflow block a run, phases and agents, Skip and Stop
       const u = new URL(route.request().url()), m = route.request().method();
       if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
       if (m === "POST" && u.pathname === "/api/coder/projects/c1/background") { posts.push(JSON.parse(route.request().postData() || "{}")); return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true }) }); }
+      // (THE MACHINE STILL LISTS THE RUN, 2026-12-04: since 2026-12-02 a run counts as running only while the chat works or its
+      // machine lists it, so a chat that is idle does not keep "1 running task" from old steps. This test's machine listed
+      // nothing, so the line it waits for never came; nobody saw it fail because the deploy ran no browser test.)
+      if (m === "GET" && u.pathname === "/api/coder/projects/c1/background") return route.fulfill({ contentType: "application/json", body: JSON.stringify({ background: wfLive ? [{ id: "bg1", helper: "workflow", agentId: "wf-3", desc: "Workflow · audit-routes", at: Date.now() - 6000 }] : [], finished: [] }) });
       if (u.pathname.startsWith("/api/")) return route.fulfill({ contentType: "application/json", body: JSON.stringify(API[m + " " + u.pathname] || {}) });
       const file = path.join(PUB, u.pathname === "/" || isAppPath(u.pathname) ? "index.html" : u.pathname);
       if (!file.startsWith(PUB) || !existsSync(file) || statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "" });
@@ -207,6 +212,7 @@ test("in the browser: one workflow block a run, phases and agents, Skip and Stop
     assert.equal(await page.$$eval("#gfApp .cd-hl", (x) => x.length), 1, "one line for the run's two notes");
     assert.match(await page.textContent("#gfApp .cd-hl"), /^◇Workflowaudit-routes · 4 agents· running \d+sView transcript$/);
     assert.equal(await page.$("#gfApp .cd-wf"), null);
+    await page.waitForSelector("#gfApp .cd-bgline", { timeout: 10000 });
     assert.match(await page.textContent("#gfApp .cd-bgline"), /^1 running task$/);
     assert.doesNotMatch(await page.textContent("#gfApp .cd-hl"), /Claude|Anthropic/);
     await page.click("#gfApp .cd-hl-v");
@@ -214,16 +220,21 @@ test("in the browser: one workflow block a run, phases and agents, Skip and Stop
     assert.equal((await page.textContent("#gfApp .cd-bgp-title")).trim(), "Workflow");
     assert.match(await page.textContent("#gfApp .cd-bgp-body"), /Tool calls \(4\).*src\/routes\/c\.ts \(running\)/s);
     await page.click("#gfApp [data-bg-back]");
-    await page.waitForSelector("#gfApp .cd-bgp [data-wf-stop]");
+    // (Its Stop is the machine's own row's, by that row's id: one row for the run, never a second one from the chat's steps.)
+    await page.waitForSelector('#gfApp .cd-bgp [data-bg-stop="bg1"]');
+    assert.equal(await page.$("#gfApp .cd-bgp [data-wf-stop]"), null);
+    assert.equal(await page.$$eval("#gfApp .cd-bgp .cd-bgp-stop", (x) => x.length), 1, "one row, one Stop");
     assert.match(await page.textContent("#gfApp .cd-bgp"), /Workflow · audit-routes/);
-    await page.click("#gfApp .cd-bgp [data-wf-stop]");
+    await page.click('#gfApp .cd-bgp [data-bg-stop="bg1"]');
     for (let i = 0; i < 50 && posts.length < 1; i++) await page.waitForTimeout(50);
-    assert.deepEqual(posts, [{ workflow: "wf-3", stop: true }]);
+    assert.deepEqual(posts, [{ id: "bg1" }]);
     await page.click("#gfApp .cd-bgp-x");
     events.push({ type: "note", text: "Workflow audit-routes", workflow: "wf-3", wfView: view("done", "skipped") });
+    wfLive = false;
     await page.click("#gfRecents .gf-item");
     await page.waitForFunction(() => /✓View transcript$/.test((document.querySelector("#gfApp .cd-hl") || {}).textContent || ""));
     assert.equal(await page.$("#gfApp [data-wf-stop]"), null);
+    assert.equal(await page.$("#gfApp [data-bg-stop]"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

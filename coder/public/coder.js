@@ -696,7 +696,7 @@
     const chosen = () => tasks.find((t) => t.name === sel) || null;
     const loadFolders = async () => { try { folders = (await DESKTOP_LOCAL.recent() || []).filter((f) => f && f.trusted); } catch (er) { folders = []; } };
     const card = (t) => '<button type="button" class="cd-sc-card' + (t.name === sel ? ' is-sel' : '') + (t.enabled ? '' : ' is-off') + '" data-lsc-pick="' + esc(t.name) + '"><b>' + esc(t.name) + '</b><span class="cd-sc-when">' + esc(lscWhen(t.schedule)) + '</span><span class="cd-sc-meta"><span>' + esc(t.enabled ? (t.running ? 'Running' : t.nextRunAt ? scIn(t.nextRunAt) : 'No next run') : 'Paused') + '</span></span></button>';
-    const histRow = (h) => '<div class="cd-sc-run"' + (h.why ? ' title="' + esc(h.why) + '"' : '') + '>' + scMark(h.status === 'skipped' ? 'skipped' : h.status === 'failed' ? 'failed' : 'ok') + '<span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">' + esc(h.status === 'skipped' ? 'Skipped: ' + (h.why || '') : h.status === 'failed' ? (h.why || 'Failed') : '') + '</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + '</div>';
+    const histRow = (h) => '<div class="cd-sc-run"' + (h.why ? ' title="' + esc(h.why) + '"' : '') + '>' + (h.status === 'needs' ? '<span class="cd-sc-skip" aria-label="Needs your answer">?</span>' : scMark(h.status === 'skipped' ? 'skipped' : h.status === 'failed' ? 'failed' : 'ok')) + '<span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">' + esc(h.status === 'skipped' ? 'Skipped: ' + (h.why || '') : h.status === 'failed' ? (h.why || 'Failed') : h.status === 'needs' ? (h.why || 'Needs your answer') : '') + '</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + '</div>';
     // (The cloud tasks' layout: a heading row with Edit, Delete, Run now and Active; its next run; History beside the details.)
     const sec = (h, inner) => '<div class="cd-sc-sec"><h4 class="cd-sc-h4">' + esc(h) + '</h4>' + inner + '</div>';
     const detail = (t) => '<div class="cd-sc-right"><div class="cd-sc-dh"><h2 class="cd-sc-h2">' + esc(t.name) + '</h2>' +
@@ -797,14 +797,45 @@
         await startLocalChat();
         if (!S.project || S.project.where !== 'local' || S.project.folder !== run.folder) throw new Error((S.local && S.local.error) || 'The chat could not be made.');
         S.project = { ...S.project, mode: run.mode || 'default', modeAt: Date.now(), localModeSet: true };
-        await DESKTOP_SCHED.started({ id: run.id, chat: S.project.id });
+        // (THE TASK'S MODE, kept for this chat on this computer: every turn of the run is sent in it. chatMode, 2026-12-04.)
+        devSet(SCHED_MODE_KEY + S.project.id, LSC_MODES.some((x) => x[0] === run.mode) && run.mode !== 'default' ? run.mode : '');
+        const chat = S.project.id;
+        await DESKTOP_SCHED.started({ id: run.id, chat });
         // (The task's model for this run only; the person's own pick is put back after.)
         const keep = S.pick, base = S.pick || { model: MODELS[0].id, effort: MODELS[0].effort || 'low' };
         S.pick = run.model && MODELS.some((m) => m.id === run.model) ? { ...base, model: run.model } : base;
         try { await send(run.prompt); } finally { if (keep) S.pick = keep; }
+        watchScheduled(run, chat);
       } catch (er) { await DESKTOP_SCHED.failed({ id: run.id, why: ipcWhy(er) }).catch(() => {}); }
     });
     return lscQueue;
+  }
+  // A RUN NOBODY IS THERE FOR (2026-12-04): a card of a local chat waits until it is answered, so a scheduled run that asked
+  // for something held the page's one running turn for good: the next task gave up after ten minutes ("Another chat was
+  // still running") and the task's own later runs were skipped for six hours. Now a card of a scheduled run that waits five
+  // minutes with no answer ends the run: the chat says so and keeps its steps, the task's History says "Needs your answer"
+  // with what it asked, and the other tasks go on. (The reference app leaves such a run stalled; there each run has its own
+  // session, so nothing else waits on it.)
+  const SCHED_CARD_MS = 5 * 60000;
+  const schedWaiting = () => [...S.events].reverse().find((x) => x && (x.type === 'permission' || x.type === 'question') && x.pid && !(S.permSent && S.permSent[x.pid]) && !S.events.some((y) => y && y.type === 'permanswer' && y.pid === x.pid)) || null;
+  function watchScheduled(run, chat) {
+    const waitMs = Number(DESKTOP_SCHED.cardWaitMs) > 0 ? Number(DESKTOP_SCHED.cardWaitMs) : SCHED_CARD_MS;
+    let pid = '', since = 0;
+    const look = async () => {
+      if (!S.project || S.project.id !== chat || !S.running) return;
+      const w = schedWaiting();
+      if (!w) pid = '';
+      else if (w.pid !== pid) { pid = w.pid; since = Date.now(); }
+      else if (Date.now() - since >= waitMs) {
+        const what = w.type === 'question' ? 'a question' : ((PERM_TITLE[w.tool] || 'a permission') + (w.what || w.command ? ': ' + String(w.what || w.command).replace(/\s+/g, ' ').slice(0, 120) : ''));
+        const mins = Math.max(1, Math.round(waitMs / 60000));
+        S.events = S.events.concat([{ at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on. To let the task run without you, click Run now and choose “Always allow” on its cards, or change the task’s mode.' }]);
+        await Promise.resolve(typeof DESKTOP_SCHED.needs === 'function' ? DESKTOP_SCHED.needs({ id: run.id, why: what }) : DESKTOP_SCHED.failed({ id: run.id, why: 'Needs your answer: ' + what })).catch(() => {});
+        return localStop(true);
+      }
+      setTimeout(look, 1000);
+    };
+    setTimeout(look, 1000);
   }
   // (Coder's tab only: Gloopy's tab is drawn by this same code and must not start the runs too.)
   if (DESKTOP_SCHED && !GLOOPY && typeof DESKTOP_SCHED.onRun === 'function') { DESKTOP_SCHED.onRun((run) => { runScheduled(run); }); DESKTOP_SCHED.ready().catch(() => {}); }
@@ -2511,7 +2542,7 @@
     // (Rewind or Undo still working: the message stays in the box until it is done, audit I65.)
     if (!GLOOPY && S.rewinding && text) { S.error = 'Coder is still rewinding this chat: send it once that is done.'; return draw(); }
     if (!GLOOPY && text) S.rewindAfter = false;
-    if (!GLOOPY && /^\/(permissions|allowed-tools)$/i.test(text)) { boxEmpty(); S.modeMenu = true; draw(); return; }
+    if (!GLOOPY && /^\/(permissions|allowed-tools)$/i.test(text)) { boxEmpty(); showRules(); return; }
     // /rename [name], THE REFERENCE APP'S ("Rename the current conversation", the person types it; 2026-11-23): with a name, the chat
     // is renamed at once (no AI call); alone, the name box opens in the top bar, as Rename in its menu does.
     if (!GLOOPY && /^\/rename(?:\s|$)/i.test(text)) { boxEmpty(); renameCmd(text.replace(/^\/rename\s*/i, '')); return; }
@@ -5516,7 +5547,7 @@
   async function renameCmd(arg) {
     if (!S.project) return note('Open a chat first.');
     const v = String(arg || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-    if (!v) { S.renaming = true; draw(); const i = root.querySelector('#cdTitleIn'); if (i) { i.focus(); i.select(); } return; }
+    if (!v) { S.renaming = true; draw(); const i = S.root && S.root.querySelector('#cdTitleIn'); if (i) { i.focus(); i.select(); } return; }
     const r = await call('/projects/' + encodeURIComponent(S.project.id), { method: 'POST', body: JSON.stringify({ title: v }) });
     if (r.status === 200 && r.data && r.data.project) { S.project = { ...S.project, title: r.data.project.title }; syncEntry(); drawSide(); note('Session renamed to: ' + r.data.project.title); }
     else note((r.data && r.data.error) || 'The chat could not be renamed.');
@@ -6325,11 +6356,22 @@
   /** The chat's mode as it is now: a card's switch in the running job (Auto, an approved plan) counts until the job saves it. */
   function chatMode() {
     // ONE SWITCH IN A LOCAL CHAT, MANUAL OR PLAN (owner, 2026-12-04: "we switched one time right"), not the four-mode menu.
-    if (isLocalChat()) return localChatMode() === 'plan' ? 'plan' : 'default';
+    // (A SCHEDULED TASK'S CHAT, 2026-12-04, runs in the mode saved with the task: schedModeOf. Before, its Accept edits, Auto
+    // or Bypass permissions went as Manual, and the run stopped at its first command with nobody to answer.)
+    if (isLocalChat()) return localChatMode() === 'plan' ? 'plan' : schedModeOf(S.project) || 'default';
     const m0 = chatMode0();
     // (ONE SWITCH, PLAN ON OR OFF, the owner, 2026-11-28, a deliberate difference from the reference app: a Coder chat in Auto,
     // Accept edits or Manual works with Plan off.)
     return GLOOPY ? m0 : m0 === 'plan' ? 'plan' : 'default';
+  }
+  /** The mode a scheduled task started this chat in, kept on this computer by the chat's id ('' for Manual, or none). */
+  const SCHED_MODE_KEY = 'coder.schedMode.';
+  function schedModeOf(p) {
+    const m = p && p.id && p.where === 'local' ? devGet(SCHED_MODE_KEY + p.id) : '';
+    if (!m || m === 'default' || !LSC_MODES.some((x) => x[0] === m)) return '';
+    // (Bypass permissions only where Settings allows it, as the runner checks too; Auto switched off falls to Accept edits.)
+    if (m === 'bypassPermissions' && !localBypassOn()) return '';
+    return m === 'auto' && S.autoOff ? 'acceptEdits' : m;
   }
   function chatMode0() {
     const p = S.project || {};
@@ -6349,8 +6391,10 @@
     const on = chatMode() === 'plan';
     // (A LOCAL CHAT, 2026-12-03: its turns go in Manual, Local's default, "asks before editing files or running commands";
     // the pill said Auto. It names the mode the turn is sent in.)
-    const off = S.project && S.project.where === 'local' ? 'Manual' : 'Auto';
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" aria-label="Mode: ' + off + ' or Plan" title="' + esc(off === 'Manual' ? LOCAL_PLAN_TIP : PLAN_TIP) + '">' +
+    // (A scheduled task's chat names the task's mode, the one its turns are sent in.)
+    const sm = isLocalChat() ? schedModeOf(S.project) : '', smName = sm && sm !== 'plan' ? (LSC_MODES.find((x) => x[0] === sm) || ['', ''])[1] : '';
+    const off = smName || (S.project && S.project.where === 'local' ? 'Manual' : 'Auto');
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" aria-label="Mode: ' + off + ' or Plan" title="' + esc(smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan.' : off === 'Manual' ? LOCAL_PLAN_TIP : PLAN_TIP) + '">' +
       '<span class="cd-seg' + (on ? '' : ' is-cur') + '">' + off + '</span><span class="cd-seg' + (on ? ' is-cur' : '') + '">' + ICON.plan + 'Plan</span></button></div>';
   }
   function modeHTML() {
@@ -6380,7 +6424,7 @@
     const want = S.modeWant = { id: S.project.id, mode: m, modeAt: S.project.modeAt };
     draw();
     // (A LOCAL CHAT: the mode is the page's and goes with each turn; a running turn's runner is told at once.)
-    if (S.project.where === 'local') { S.modeWant = null; if (S.running) { const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: m }) }); if (!r || r.status !== 200) { S.project = { ...S.project, ...was }; S.error = (r && r.data && r.data.error) || 'The mode could not be changed.'; } } return draw(); }
+    if (S.project.where === 'local') { S.modeWant = null; if (S.running) { const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: chatMode() }) }); if (!r || r.status !== 200) { S.project = { ...S.project, ...was }; S.error = (r && r.data && r.data.error) || 'The mode could not be changed.'; } } return draw(); }
     const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: m }) });
     if (S.modeWant === want) S.modeWant = null;
     if (!S.project || S.project.id !== want.id) return;
@@ -7611,8 +7655,11 @@
     const any = (g.allow || []).length || (g.dirs || []).length || g.mode || (g.hooks || []).length;
     const bad = (g.bad || []).length ? '<p class="cd-trust-note">' + esc(g.bad.join(', ')) + ' could not be read, so nothing in it applies.</p>' : '';
     if (!any) return bad + ((g.files || []).length ? '<p class="cd-trust-note">' + esc(g.files.join(' and ')) + ' grants nothing extra.</p>' : '');
-    return '<div class="cd-trust-grants"><p class="cd-trust-note">Once trusted, this folder’s ' + esc((g.files || []).join(' and ')) + ' also apply:</p>' +
-      list('Allowed without asking', g.allow) + list('Extra folders Coder may use', g.dirs) + (g.mode ? list('Starting mode', [g.mode]) : '') + list('Hooks that run commands', g.hooks) + '</div>' + bad;
+    // (WHAT REALLY HAPPENS, 2026-12-04: the window said all of these "also apply" once trusted. The hooks do; the allow rules
+    // and extra folders are held back until "Trust this folder’s settings" is ticked on the Permission rules page.)
+    const held = (g.allow || []).length || (g.dirs || []).length;
+    return '<div class="cd-trust-grants"><p class="cd-trust-note">This folder’s ' + esc((g.files || []).join(' and ')) + ' asks for the following.' + ((g.hooks || []).length ? ' Its hooks run once you trust the folder.' : '') + (held ? ' Its allow rules and extra folders stay off until you tick “Trust this folder’s settings” on the Permission rules page.' : '') + '</p>' +
+      list('Hooks that run commands (on once trusted)', g.hooks) + list('Allowed without asking (off until you tick the box)', g.allow) + list('Extra folders Coder may use (off until you tick the box)', g.dirs) + (g.mode ? list('Starting mode it asks for (a chat here starts in Manual)', [g.mode]) : '') + '</div>' + bad;
   }
   async function loadLocal() {
     if (!DESKTOP_LOCAL) return;
@@ -7750,7 +7797,8 @@
     }
     if (LOCAL_PAGE_CMDS.test(t)) {
       // (The cloud chat's own handling, with this chat's turn mode: the commands below never reach a Coder machine.)
-      if (/^\/(permissions|allowed-tools)$/i.test(t)) { boxEmpty(); S.modeMenu = true; draw(); return; }
+      // (The Permission rules page, 2026-12-04: it opened the mode menu, which a chat no longer has, so nothing showed.)
+      if (/^\/(permissions|allowed-tools)$/i.test(t)) { boxEmpty(); showRules(); return; }
       if (/^\/rename(?:\s|$)/i.test(t)) { boxEmpty(); renameCmd(t.replace(/^\/rename\s*/i, '')); return; }
       if (/^\/export(?:\s|$)/i.test(t)) { boxEmpty(); exportCmd(t.replace(/^\/export\s*/i, '')); return; }
       if (/^\/agents$/i.test(t)) { boxEmpty(); S.agentsView = true; draw(); return; }
@@ -8009,6 +8057,20 @@
       if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = r.data.project; syncEntry(); draw(); }
     }
   }
+  // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
+  // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
+  // others and one was kept; and a turn that was stopped saved none.
+  let ruleChain = Promise.resolve();
+  const rulesSent = new Set();
+  function saveLocalRule(chat, kind, rule) {
+    const k = chat + '\n' + kind + '\n' + rule;
+    if (typeof rule !== 'string' || !rule || !chat || rulesSent.has(k)) return ruleChain;
+    rulesSent.add(k);
+    ruleChain = ruleChain.then(() => call('/permissions', { method: 'POST', body: JSON.stringify({ chat, kind, add: rule }) })).then((r) => { if (!r || r.status !== 200) rulesSent.delete(k); }, () => { rulesSent.delete(k); });
+    return ruleChain;
+  }
+  // (The runner ended in the middle of a turn: what the chat says.)
+  const localGoneText = (why) => { const w = String(why || '').trim(); return (w && w !== 'not running' ? w.replace(/[.\s]+$/, '') + '. ' : 'Coder stopped on this computer. ') + 'It was in the middle of this turn: the steps so far are kept. Send your message again to go on.'; };
   function localPoll(text) {
     clearTimeout(S.localTimer);
     S.localTimer = setTimeout(async () => {
@@ -8019,11 +8081,15 @@
         S.events = S.events.concat(st.events); S.localNext = Number(st.next) || S.localNext;
         // (THE CHAT'S NEW NAME, as a cloud chat's look takes it (live test 2026-12-03 e: "This chat is now named …" showed, but
         // the header and Recents kept the old title): the header and Recents at once; local-save keeps it, localEnd.)
+        for (const e of st.events) if (e && e.type === 'rule' && typeof e.rule === 'string') saveLocalRule(p.id, 'allow', e.rule);
         for (const e of st.events) if (e && e.type === 'renamed' && e.text && S.project && S.project.id === p.id) { S.project = { ...S.project, title: String(e.text).slice(0, 80) }; S.localRenamed = { id: p.id, title: S.project.title, by: e.by === 'plan' ? 'plan' : 'name' }; syncEntry(); drawSide(); }
         draw(true);
       }
       if (st && st.result) return localEnd(st.result, text);
       if (st && st.running === false && !st.result) return localEnd(null, text);
+      // THE RUNNER IS GONE IN THE MIDDLE OF THE TURN (2026-12-04: a crash, out of memory, killed): the desktop app answers "not
+      // running" with why. The page kept asking for good, with its timer and Stop. The turn ends here, saying what happened.
+      if (st && st.notRunning === true && S.running && !S.localStopping) { S.events = S.events.concat([{ at: Date.now(), type: 'error', text: localGoneText(st.error) }]); return localEnd(null, text); }
       localPoll(text);
     }, 400);
   }
@@ -8046,9 +8112,10 @@
     // ("ALWAYS ALLOW" LASTS, 2026-12-04: the rules this turn's cards added are kept with the folder's rules on Coder's server,
     // as a cloud turn's were with its repository's, so the next chat in this folder doesn't ask again and the Permission
     // rules page lists them. Before, a local chat forgot them when the turn ended.)
-    if (result && Array.isArray(result.rulesAdded)) for (const rule of result.rulesAdded.filter((x) => typeof x === 'string').slice(0, 20)) call('/permissions', { method: 'POST', body: JSON.stringify({ chat: p.id, kind: 'allow', add: rule }) }).catch(() => null);
+    // (2026-12-04: each was saved when its card was clicked, saveLocalRule; here the ones with no step of their own, a helper's.)
+    if (result && Array.isArray(result.rulesAdded)) for (const rule of result.rulesAdded.filter((x) => typeof x === 'string').slice(0, 20)) saveLocalRule(p.id, 'allow', rule);
     // (And a rule a card saved as Ask or Deny, as Coder's server keeps a cloud turn's rulesSaved.)
-    for (const kind of ['ask', 'deny']) for (const rule of (result && result.rulesSaved && Array.isArray(result.rulesSaved[kind]) ? result.rulesSaved[kind] : []).filter((x) => typeof x === 'string').slice(0, 20)) call('/permissions', { method: 'POST', body: JSON.stringify({ chat: p.id, kind, add: rule }) }).catch(() => null);
+    for (const kind of ['ask', 'deny']) for (const rule of (result && result.rulesSaved && Array.isArray(result.rulesSaved[kind]) ? result.rulesSaved[kind] : []).filter((x) => typeof x === 'string').slice(0, 20)) saveLocalRule(p.id, kind, rule);
     const evs = S.events.slice(S.localTurnFrom || 0);
     // (The name the turn gave the chat goes with its steps, as Coder's server takes a cloud turn's sessionTitle and planTitle.)
     const rn = S.localRenamed && S.localRenamed.id === p.id ? S.localRenamed : null; S.localRenamed = null;
@@ -8119,13 +8186,20 @@
   }
   if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.onWake === 'function') DESKTOP_LOCAL.onWake((m) => { localWake(m && m.chat).catch(() => {}); });
   // Stop: the turn is told to stop, then the runner and every command it started are ended.
-  async function localStop() {
+  async function localStop(quiet) {
     const p = S.project; if (!p) return;
-    await localCall('POST', '/stop', {}).catch(() => null);
-    await DESKTOP_LOCAL.stop({ chat: p.id }).catch(() => null);
-    clearTimeout(S.localTimer);
-    S.events = S.events.concat([{ at: Date.now(), type: 'note', text: 'Stopped.' }]);
-    await localEnd(null, '');
+    // (A look in flight sees the stopped runner as "not running": it is not one that died. And the rules its last cards
+    // added are read once more before it goes, so a stopped turn keeps its "Always allow".)
+    S.localStopping = true;
+    try {
+      const last = await localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + (S.localNext || 0)).catch(() => null);
+      for (const e of (last && last.body && Array.isArray(last.body.events) ? last.body.events : [])) if (e && e.type === 'rule' && typeof e.rule === 'string') saveLocalRule(p.id, 'allow', e.rule);
+      await localCall('POST', '/stop', {}).catch(() => null);
+      await DESKTOP_LOCAL.stop({ chat: p.id }).catch(() => null);
+      clearTimeout(S.localTimer);
+      if (!quiet) S.events = S.events.concat([{ at: Date.now(), type: 'note', text: 'Stopped.' }]);
+      await localEnd(null, '');
+    } finally { S.localStopping = false; }
   }
   // A LOCAL CHAT'S CHANGES AND PULL REQUEST (2026-12-02, the owner's mockups): under the answer, the folder's changes ("+N −M"
   // and its files, untracked ones too), their diff with line comments (Cmd/Ctrl+Enter sends them all as one message), Create PR

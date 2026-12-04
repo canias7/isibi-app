@@ -189,6 +189,7 @@ const BRIDGE = `(() => { const F = [];
     signin: async () => ({ ok: true, computerId: '${CID}' }), start: async () => ({ ok: true }), stop: async () => ({ ok: true }),
     call: async (o) => { const p = o.path.split('?')[0]; window.__calls.push([p, o.body]);
       if (p === '/turn') { ev = [{ type: 'user', text: o.body.text }]; return { status: 200, body: { ok: true } }; }
+      if (p === '/state' && window.__hold) return { status: 200, body: { running: true, events: [], next: ev.length } };
       if (p === '/state') { ev.push({ type: 'text', text: 'Fixed. After signing in, the page now returns to the address in ?next=, and only when it is on your own site. I added a test for it.' }); return { status: 200, body: { running: false, events: ev.slice(0), next: ev.length, result: { status: 'done', messages: [] } } }; }
       if (p === '/bgstate') return { status: 200, body: { ok: true, background: [], finished: [], untold: 0, late: [], running: false } };
       if (p === '/git/changes') return { status: 200, body: { ok: true, repo: true, branch: 'main', add: 12, del: 1, files: [{ path: 'src/auth/login.js', add: 9, del: 1 }, { path: 'test/login.test.js', add: 3, del: 0, untracked: true }] } };
@@ -199,9 +200,11 @@ const BRIDGE = `(() => { const F = [];
       return { status: 200, body: { ok: true } }; } } }; })();`;
 const LOCAL = { id: "local-new1", name: "my-app", repo: "", title: "", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: NEW, mode: "default", turn: 0, at: Date.now(), status: "idle" };
 
-async function site(browser) {
+async function site(browser, { hold = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, serviceWorkers: "block" });
   await ctx.addInitScript(BRIDGE);
+  // (`hold`: the first turn keeps working until the test lets it go, window.__hold = false.)
+  if (hold) await ctx.addInitScript("window.__hold = true;");
   const errors = [];
   const st = { made: false, title: "Fix login redirect", turn: 0, events: [] };
   await ctx.route("https://gofarther.test/**", async (route) => {
@@ -245,7 +248,7 @@ const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.joi
 test("in the browser: the card in the details panel, the diff and its comments sent as one message, the gh card, the PR and its menu", skip, async () => {
   const browser = await chromium.launch();
   try {
-    const { p, errors } = await site(browser);
+    const { p, errors } = await site(browser, { hold: true });
     await p.waitForSelector(".cd-rpanel.cd-rp-local #cdLpr", { timeout: 10000 });
     assert.equal(await p.$(".cd-thread #cdLpr"), null, "not under the answer");
     assert.match(await p.textContent("#cdLpr"), /\+12\s*−1/);
@@ -264,6 +267,7 @@ test("in the browser: the card in the details panel, the diff and its comments s
     await p.press("#cdLprIn", "Control+Enter");
     await p.waitForSelector("#cdLprWait", { timeout: 5000 });
     assert.match(await p.textContent("#cdLprWait"), /sent when Coder finishes/);
+    await p.evaluate(() => { window.__hold = false; });
     await p.waitForFunction(() => window.__calls.some((c) => c[0] === "/turn" && /My line comments on the changes/.test(c[1].text)));
     const sent = await p.evaluate(() => window.__calls.filter((c) => c[0] === "/turn").pop()[1].text);
     assert.match(sent, /src\/auth\/login\.js\n> -  location\.href = '\/';\nKeep the old fallback comment\./);

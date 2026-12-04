@@ -41,7 +41,7 @@ function killTree(child, platform = process.platform, run = spawnSync) {
 // that tells Coder, as Coder's Worker does for a cloud chat (coder-local.mjs localWakeFetch, 2026-12-03).
 // `envs` (envs.js, 2026-12-02): the saved local environments; a chat started from one works in its folders with its variables
 // and its Worktree default.
-function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null }) {
+function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null, holdScript = null, exists = fs.existsSync }) {
   // (The app's own variables, for each runner: named apart from start()'s `env`, the saved environment's id. 2026-12-03.)
   const procEnv = env;
   const runners = new Map();
@@ -84,7 +84,12 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     // (A runner already starting: this start waits for it too, so nothing is sent before it is up. 2026-12-03 e.)
     if (runners.has(chat)) return runners.get(chat).ready.then((m) => ({ ok: true, again: true, folder: m.folder, shell: m.shell }));
     gone.delete(chat);
-    const child = spawn(execPath, [typeof script === "function" ? script() : script], {
+    // (The script this runner is started from: its downloaded version is kept while it runs, agent-ota.js hold. 2026-12-04.)
+    const file = typeof script === "function" ? script() : script;
+    let release = null;
+    try { release = typeof holdScript === "function" ? holdScript(file) : null; } catch { release = null; }
+    const letGo = () => { const f = release; release = null; if (typeof f === "function") { try { f(); } catch { /* kept until the app restarts */ } } };
+    const child = spawn(execPath, [file], {
       cwd: folder,
       // Its own process group (Mac, Linux), so Stop ends every command it started too.
       detached: platform !== "win32",
@@ -92,7 +97,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       stdio: ["ignore", "pipe", "pipe", "ipc"],
       env: { ...procEnv, ELECTRON_RUN_AS_NODE: "1", CODER_LOCAL_RUNNER: "1" },
     });
-    const r = { child, waiting: new Map(), n: 0, ready: null, log: "" };
+    const r = { child, waiting: new Map(), n: 0, ready: null, log: "", script: file, letGo };
     r.ready = new Promise((ok, no) => { r.ok = ok; r.no = no; });
     r.ready.catch(() => {}); // (Its failure is told to whoever waits on it: start, or a call.)
     child.stdout && child.stdout.on("data", (d) => { r.log = (r.log + d).slice(-4000); });
@@ -115,9 +120,10 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       const why = "Coder stopped on this computer" + (code != null ? " (exit " + code + ")" : signal ? " (" + signal + ")" : "") + (lastLine(r.log) ? ": " + lastLine(r.log).slice(0, 300) : ".");
       if (!gone.has(chat) || runners.get(chat) === r) gone.set(chat, why);
       if (runners.get(chat) === r) runners.delete(chat);
+      letGo();
       r.no(new Error(why)); for (const w of r.waiting.values()) w({ status: 503, body: { error: why } }); r.waiting.clear(); });
     // (It could not be started at all, e.g. the app's own program missing: said, not thrown in this process.)
-    child.on("error", (e) => { const why = "Coder could not start on this computer: " + String((e && e.message) || e).slice(0, 300); gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); });
+    child.on("error", (e) => { const why = "Coder could not start on this computer: " + String((e && e.message) || e).slice(0, 300); gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); letGo(); r.no(new Error(why)); });
     runners.set(chat, r);
     if (envs && !before) { envs.remember(chat, { env: envId, worktree: wt }); envs.used(folder); }
     if (envs) envs.opened(chat);
@@ -131,6 +137,13 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     const r = runners.get(String(chat || ""));
     if (!r) return { status: 404, body: { error: gone.get(String(chat || "")) || "not running", notRunning: true } };
     if (!PATHS.has(String(p || "").split("?")[0])) return { status: 403, body: { error: "not allowed" } };
+    // ITS CODE'S FOLDER IS GONE (2026-12-04: a version removed under a running chat left it without its file tools, which
+    // each start a small program from that folder): before a new turn, such a runner is ended and the page is told it is
+    // not running, so the page starts it again, on the current version, and sends the turn again (it holds the conversation).
+    if (String(p).split("?")[0] === "/turn" && method === "POST" && typeof r.script === "string" && !exists(r.script)) {
+      runners.delete(String(chat)); gone.delete(String(chat)); killTree(r.child, platform); r.letGo();
+      return { status: 404, body: { error: "not running", notRunning: true, updated: true } };
+    }
     try { await r.ready; } catch (e) { return { status: 503, body: { error: String((e && e.message) || e), notRunning: true } }; }
     if (token) r.child.send({ type: "token", model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } });
     const id = ++r.n;
@@ -145,7 +158,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     const r = runners.get(String(chat || ""));
     if (!r) return { ok: true, stopped: false };
     runners.delete(String(chat)); gone.delete(String(chat));
-    killTree(r.child, platform);
+    killTree(r.child, platform); r.letGo();
     return { ok: true, stopped: true };
   }
   const stopAll = () => { for (const chat of [...runners.keys()]) stop({ chat }); };

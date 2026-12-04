@@ -187,10 +187,85 @@ export function bypassAllowed(allowed, settings) {
  * memory, plans, background output and git records, kept across restarts (they were in a temporary folder before 2026-12-03).
  */
 export function projectKey(folder) { return String(folder || "").replace(/[^A-Za-z0-9]/g, "-").slice(0, 200) || "-"; }
+/**
+ * A GIT WORKTREE'S MAIN CHECKOUT (2026-12-04; Claude Code's memory docs: "The <project> path is derived from the git repository,
+ * so all worktrees ... within the same repo share one auto memory directory"): a worktree's .git is a file naming its own git
+ * folder, whose "commondir" names the repository's. Anything else (a plain folder, a repository's own checkout, a submodule)
+ * is itself. Before, a chat in its own worktree kept its memory under the worktree's name, where the Memory page and every
+ * other chat never looked. The same as the desktop app's (desktop/memory.js mainCheckout).
+ */
+export function mainCheckout(folder) {
+  try {
+    const dot = join(folder, ".git");
+    if (!lstatSync(dot).isFile()) return folder;
+    const m = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(dot, "utf8").slice(0, 4000));
+    if (!m) return folder;
+    const gitdir = resolve(folder, m[1]);
+    const common = resolve(gitdir, readFileSync(join(gitdir, "commondir"), "utf8").trim());
+    if (basename(common) !== ".git") return folder;
+    return realpathSync(dirname(common));
+  } catch { return folder; }
+}
+const MEM_NAME = /^[A-Za-z0-9_][\w.-]{0,99}\.md$/;
+const PROJECT_MARK = "project.json";
+/**
+ * WHICH LASTING FOLDER IS THIS PROJECT'S (2026-12-04): two folders whose paths differ only by punctuation (my-app, my/app)
+ * have the same name and shared one memory. The plain name's folder now says whose it is (project.json); another folder with
+ * the same name gets its own: the name with a short hash of its path (`from`: the shared one, when it held memories from
+ * before folders were told apart). `claim`: say so on disk. The same as desktop/memory.js projectBase.
+ */
+export function projectBase(home, real, { claim = false } = {}) {
+  const root = join(home, ".coder", "projects"), key = projectKey(real), first = join(root, key);
+  const own = join(root, key.slice(0, 180) + "-" + createHash("sha256").update(String(real)).digest("hex").slice(0, 10));
+  let mark = null;
+  try { mark = JSON.parse(readFileSync(join(first, PROJECT_MARK), "utf8")); } catch { mark = null; }
+  if (mark && mark.folder === real) return { base: first };
+  // (`names`: the memory files that were there when the other folder took the plain name, the ones both may have written.)
+  if (mark && typeof mark.folder === "string") return { base: own, ...(Array.isArray(mark.shared) && mark.shared.length ? { from: first, names: mark.shared.filter((n) => typeof n === "string" && MEM_NAME.test(n)) } : {}) };
+  if (existsSync(own)) return { base: own };
+  if (claim) {
+    let shared = [];
+    try { shared = readdirSync(join(first, "memory")).filter((n) => MEM_NAME.test(n)).slice(0, 100); } catch { shared = []; }
+    try { mkdirSync(first, { recursive: true, mode: 0o700 }); writeFileSync(join(first, PROJECT_MARK), JSON.stringify({ folder: real, ...(shared.length ? { shared } : {}) })); } catch { /* claimed at the next use */ }
+  }
+  return { base: first };
+}
+/**
+ * MEMORIES KEPT SOMEWHERE ELSE BEFORE (2026-12-04), brought into the project's memory folder so none is lost: a topic file
+ * that is not here yet is copied; an index (MEMORY.md) is copied, or its lines are added under the one here. Once (`once`:
+ * a note left in the old folder), never through a link, and the old files stay where they were.
+ */
+export function adoptMemories(fromDir, toDir, { once = true, only = null } = {}) {
+  let names = [];
+  try { names = readdirSync(fromDir).filter((n) => MEM_NAME.test(n) && (!only || only.includes(n))).slice(0, 100); } catch { return 0; }
+  if (!names.length || resolve(fromDir) === resolve(toDir) || (once && existsSync(join(fromDir, ".moved")))) return 0;
+  let n = 0;
+  try {
+    mkdirSync(toDir, { recursive: true, mode: 0o700 });
+    for (const name of names) {
+      const src = join(fromDir, name), dst = join(toDir, name);
+      const st = lstatSync(src);
+      if (!st.isFile() || st.size > 200_000) continue;
+      if (!existsSync(dst)) { copyFileSync(src, dst); n++; }
+      else if (name === "MEMORY.md") {
+        const have = readFileSync(dst, "utf8"), more = readFileSync(src, "utf8").split(/\r?\n/).filter((l) => l.trim() && !have.includes(l.trim()));
+        if (more.length) { writeFileSync(dst, have.replace(/\n*$/, "\n") + more.join("\n") + "\n"); n++; }
+      }
+    }
+    if (once) writeFileSync(join(fromDir, ".moved"), toDir + "\n");
+  } catch { /* what was copied stays */ }
+  return n;
+}
+/** The project's lasting folder and its parts, made. `folder`: where the session works (a worktree's is its main checkout's). */
 export function localDataRoots(home, folder) {
-  const base = join(home, ".coder", "projects", projectKey(folder));
+  const project = mainCheckout(folder);
+  const b = projectBase(home, project, { claim: true });
+  const base = b.base;
   const roots = { memRoot: base, gitRoot: join(base, "git"), bgRoot: join(base, "background") };
+  // (Its own folder's first use: what the shared one held. A worktree's own old memory folder: brought to the project's.)
+  if (b.from && !existsSync(join(base, "memory"))) adoptMemories(join(b.from, "memory"), join(base, "memory"), { once: false, only: b.names });
   for (const d of Object.values(roots)) mkdirSync(d, { recursive: true, mode: 0o700 });
+  if (project !== folder) adoptMemories(join(home, ".coder", "projects", projectKey(folder), "memory"), join(base, "memory"));
   return roots;
 }
 /** What Coder is told of this computer: its system, its version and the shell. */
