@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: today's local work put together (the merge)
+
+- Three pieces of work were made side by side today: pictures and files in a local chat, the turn that keeps going when you leave the chat (with your Settings and Memory pages, /autocompact and /loop), and the Bash tool on your own computer. They are now one.
+- A local message with a pasted picture and an attached file now also carries your Settings page's hooks and your Memory page's instructions. Before the merge each piece built the message its own way.
+- Leave a chat while Coder works and come back: the message still shows its picture. One thing was fixed here: after a few seconds away the small picture over your message was gone when you came back. It stays now.
+- What is saved on Coder's server while the turn runs never holds a picture, the same as at the end.
+- A message sent for you (a /loop round, a queued message, line comments that waited) does not take a picture that is sitting in the box.
+- No command says "isn't available in a local chat yet" any more: /autocompact works locally, and the effort Grok never had is gone.
+- A helper in a local chat is told once that it is on your computer, and runs your own gh.
+- Tests: `coder/test/merged-1204.test.mjs` runs all of it together, on the real local runner with the page. Three older tests were updated to the merged code (the PDF over-the-air check, one line each in the local commands and Bash tests).
+- Not tried live in the desktop app yet.
+
 ## 2026-12-04: PDFs read with nothing installed
 
 - Before: Coder's read needed poppler for every PDF. Without it you got "pdftoppm is not installed".

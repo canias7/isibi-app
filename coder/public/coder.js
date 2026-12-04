@@ -8196,7 +8196,10 @@
     if (!DESKTOP_LOCAL) return;
     if (LT_ENDING.has(id)) { await LT_ENDING.get(id).catch(() => {}); if (ltOn(id) && !S.running) openProject(id); return; }
     const have = () => new Set(S.events.map(evKey).filter(Boolean));
-    const show = (run) => { const k = have(); S.localTurnFrom = S.events.length; S.events = S.events.concat(run.evs.filter((e) => { const x = evKey(e); return !(x && k.has(x)); })); S.running = true; S.error = ''; stopBgWatch(); draw(true); };
+    // (A step already saved and shown from Coder's server has no small copies of its pictures: the saved steps never carry
+    // them. The turn's own record still does while this page is open, so they are put back on the step shown.)
+    const thumbsBack = (run) => { for (const e of run.evs) { if (!e || !e.thumbs) continue; const x = evKey(e), o = x && S.events.find((y) => y && !y.thumbs && evKey(y) === x); if (o) o.thumbs = e.thumbs; } };
+    const show = (run) => { const k = have(); thumbsBack(run); S.localTurnFrom = S.events.length; S.events = S.events.concat(run.evs.filter((e) => { const x = evKey(e); return !(x && k.has(x)); })); S.running = true; S.error = ''; stopBgWatch(); draw(true); };
     if (LT.has(id)) return show(LT.get(id));
     for (let i = 0; i < 20 && !(S.local && S.local.info); i++) await new Promise((ok) => setTimeout(ok, 250));
     if (!ltOn(id) || !localHere(S.project) || LT.has(id) || S.running) return;
