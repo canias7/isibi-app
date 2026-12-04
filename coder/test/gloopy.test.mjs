@@ -4055,7 +4055,7 @@ test("GL84 (2026-11-10) found by the live test on the test copy: Gloopy's browse
   const { execFileSync } = await import("node:child_process");
   // 1. Without PLAYWRIGHT_BROWSERS_PATH (as Coder's service is started), where the image keeps Chromium.
   if (existsSync("/opt/pw-browsers")) {
-    const env = { ...process.env }; delete env.PLAYWRIGHT_BROWSERS_PATH;
+    const env = { ...process.env }; delete env.PLAYWRIGHT_BROWSERS_PATH; delete env.CODER_NO_MACHINE_BROWSER;
     const out = execFileSync(process.execPath, ["-e", 'import("./container/gloopy-browser.mjs").then((m) => process.stdout.write(String(m.hasBrowser())))'], { cwd: new URL("..", import.meta.url).pathname, env }).toString();
     assert.equal(out, "true");
   }

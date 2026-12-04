@@ -123,12 +123,11 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.63.0
           npx playwright install --with-deps chromium
-      # (Chrome's own sandbox needs unprivileged user namespaces, which this runner's AppArmor restricts: without this the
-      # tests that start Coder's and Gloopy's real browser answered "the browser could not be started". 2026-12-04.)
-      - name: Let Chrome's sandbox start on this runner
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Run Coder's tests
-        run: CODER_TESTS_NEED_BROWSER=1 CODER_ENABLE_PROMPT_SUGGESTION=false node --test test/*.test.mjs
+        # (CODER_NO_MACHINE_BROWSER: the tests that start the cloud machine's own Chrome (Gloopy's and the old cloud chats')
+        # skip here, as they did before this runner had a browser: it cannot start that one, and Coder is local now. They
+        # still run wherever the suite is run on a full machine. 2026-12-04.)
+        run: CODER_TESTS_NEED_BROWSER=1 CODER_NO_MACHINE_BROWSER=1 CODER_ENABLE_PROMPT_SUGGESTION=false node --test test/*.test.mjs
       # THE ROOT-ONLY TESTS RUN TOO (the audit, 2026-11-06): handing the files
       # to the AI's user and stopping its processes can only be tested as root, so
       # the step above skips them. GitHub's machines allow sudo. These tests never

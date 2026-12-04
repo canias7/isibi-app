@@ -246,6 +246,9 @@ function loadPlaywright() {
 }
 /** Whether this machine has Playwright and its Chromium (only the full image does). */
 export function hasBrowser() {
+  // (CODER_NO_MACHINE_BROWSER=1: the deploy's test run has a browser for the page's own tests but is not a machine that can
+  // start this one, the cloud machine's Chrome, so the tests that drive it skip there as they always did. 2026-12-04.)
+  if (process.env.CODER_NO_MACHINE_BROWSER === "1") return false;
   try { const pw = loadPlaywright(); return existsSync(pw.chromium.executablePath()); } catch { return false; }
 }
 
