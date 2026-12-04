@@ -557,6 +557,27 @@ export const IDENTITY_CHECK = [
 export const baseUnresolvedText = (ref = "HEAD") => "Failed to resolve base branch \"" + ref + "\": git found no commit for it. Likely reasons: the repository has no commit yet, or " + ref + " names a branch that doesn't exist. Make a first commit, or check out an existing branch, and try again.";
 export const PARTIAL_CLONE_TEXT = "This repository is a partial clone, and git could not fetch every object the worktree's starting commit needs. Run git fetch origin in the main checkout to fetch them, then try again.";
 export const isPartialCloneFailure = (out) => /promisor|partial clone|lazy fetch|lazy-fetch|missing blob|unable to read [0-9a-f]{7,}/i.test(String(out || ""));
+/**
+ * A FRESH BASE BEFORE HELPERS' WORKTREES (2026-12-04; worktrees.md: a subagent's worktree branches from the default branch,
+ * which Claude Code fetches first when its cached copy is more than a day old). In a local chat, with the owner's own git:
+ * `git fetch origin <default branch>` when the last fetch (the git folder's FETCH_HEAD) is older than `maxAgeH` hours or
+ * never happened. Never waits for a password or a key. Prints one line: FETCHED <branch>, FRESH (fetched within the day),
+ * SKIP no-remote, SKIP no-branch, or SKIP failed (offline, no access): the worktree then starts from what is there.
+ */
+export const FRESH_FETCH_HOURS = 24;
+export function freshFetchScript(defaultBranch = "", { maxAgeH = FRESH_FETCH_HOURS } = {}) {
+  const named = /^[A-Za-z0-9._/-]{1,200}$/.test(defaultBranch) && !defaultBranch.includes("..") && !defaultBranch.startsWith("-") ? defaultBranch : "";
+  const mins = Math.max(1, Math.round((Number(maxAgeH) > 0 ? Number(maxAgeH) : FRESH_FETCH_HOURS) * 60));
+  return "(\n" + FACTS + [
+    "git -C \"$__main\" remote get-url origin >/dev/null 2>&1 || { echo \"" + MARK + " SKIP no-remote\"; exit 0; }",
+    "__d=$(git -C \"$__main\" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || true); __d=${__d#origin/}",
+    ...(named ? ["[ -n \"$__d\" ] || __d=" + shq(named)] : []),
+    "if [ -z \"$__d\" ]; then for __c in main master; do if git -C \"$__main\" rev-parse -q --verify \"refs/remotes/origin/$__c^{commit}\" >/dev/null 2>&1; then __d=$__c; break; fi; done; fi",
+    "[ -n \"$__d\" ] || { echo \"" + MARK + " SKIP no-branch\"; exit 0; }",
+    "if [ -f \"$__common/FETCH_HEAD\" ] && [ -n \"$(find \"$__common/FETCH_HEAD\" -mmin -" + mins + " 2>/dev/null)\" ]; then echo \"" + MARK + " FRESH $__d\"; exit 0; fi",
+    "if GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -oBatchMode=yes -oConnectTimeout=15' git -C \"$__main\" fetch -q --no-tags origin \"$__d\" >/dev/null 2>&1; then echo \"" + MARK + " FETCHED $__d\"; else echo \"" + MARK + " SKIP failed\"; fi",
+  ].join("\n") + "\n)";
+}
 /** The script that makes a new worktree and moves into it (or, Claude Code's "Reuse a worktree name", reopens one of that name). */
 export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch = "", pr = null } = {}) {
   const sparse = (cfg && cfg.sparsePaths) || [], links = (cfg && cfg.symlinkDirectories) || [];

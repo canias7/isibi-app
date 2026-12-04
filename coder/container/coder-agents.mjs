@@ -33,6 +33,8 @@ import { pluginPathOk } from "./coder-pluginpath.mjs";
 
 /** The caps' defaults, and the environment variables that change them. */
 export const SUBAGENTS_AT_ONCE = 20, SUBAGENTS_TOTAL = 10;
+/** A /batch run in a local chat: one agent per unit, 5 to 30 units (the owner, 2026-12-04: "build it"). */
+export const SUBAGENTS_TOTAL_BATCH = 30;
 export const AT_ONCE_VAR = "CODER_MAX_SUBAGENTS_AT_ONCE", TOTAL_VAR = "CODER_MAX_SUBAGENTS_TOTAL";
 /** A subagent's step limit and time limit; its report's length in the parent's answer. */
 export const SUBAGENT_ROUNDS = 40, SUBAGENT_MS = 10 * 60 * 1000, SUBAGENT_REPORT_MAX = 20_000;
@@ -46,10 +48,10 @@ const capOf = (v, dflt, lo, hi) => { const n = Number.parseInt(String(v ?? ""), 
 // works). The docs give a fixed default of 20, not a configurable one, so Coder's old default of 3 is gone; the 10-in-all cap
 // for one job (CODER_MAX_SUBAGENTS_TOTAL) still bounds Grok spend.)
 export const CONCURRENT_VAR = "CODER_MAX_CONCURRENT_SUBAGENTS", SUBAGENTS_AT_ONCE_MAX = Number.MAX_SAFE_INTEGER;
-export function subagentCaps(env = {}) {
+export function subagentCaps(env = {}, { batch = false } = {}) {
   const e = env && typeof env === "object" ? env : {};
   const conc = String(e[CONCURRENT_VAR] ?? "").trim() !== "" ? e[CONCURRENT_VAR] : e[AT_ONCE_VAR];
-  return { atOnce: capOf(conc, SUBAGENTS_AT_ONCE, 1, SUBAGENTS_AT_ONCE_MAX), total: capOf(env && env[TOTAL_VAR], SUBAGENTS_TOTAL, 0, 50) };
+  return { atOnce: capOf(conc, SUBAGENTS_AT_ONCE, 1, SUBAGENTS_AT_ONCE_MAX), total: capOf(env && env[TOTAL_VAR], batch === true ? SUBAGENTS_TOTAL_BATCH : SUBAGENTS_TOTAL, 0, 50) };
 }
 
 /**
@@ -152,7 +154,7 @@ export const AGENT_EFFORTS = Object.freeze(["low", "medium", "high", "xhigh", "m
 /** A custom agent's folder in the repository (Claude Code's project subagents). */
 export const AGENTS_DIR = ".claude/agents";
 
-const capsWords = "at most 20 subagents run at the same time and at most 10 in all for one job (the machine's CODER_MAX_CONCURRENT_SUBAGENTS, any positive whole number, and CODER_MAX_SUBAGENTS_TOTAL can change these); a resumed agent counts too, and a call past the cap is refused";
+const capsWords = "at most 20 subagents run at the same time and at most 10 in all for one job, 30 in all for the owner's /batch in a chat on their own computer (the machine's CODER_MAX_CONCURRENT_SUBAGENTS, any positive whole number, and CODER_MAX_SUBAGENTS_TOTAL can change these); a resumed agent counts too, and a call past the cap is refused";
 const wfCapsWords = "concurrent agent() calls are capped at min(16, available CPUs - 2) per workflow (CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS, 1 to 256, changes it), and excess calls queue and run as slots free up; total agent count across a workflow's lifetime is capped at 1000, and an agent() call past it gives null; a single parallel()/pipeline() call accepts at most 4096 items, and passing more is an explicit error";
 
 /** Claude Code's Agent tool, its inputs (AgentInput) and its description, in Coder's words. */
@@ -506,6 +508,22 @@ export function summaryOf(summary, message) {
 export function systemFor(type, def = null) {
   if (def) return (def.prompt || "You are the custom agent " + def.name + ": " + def.description) + "\n\n" + SUBAGENT_TAIL;
   return SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : "");
+}
+
+/**
+ * A HELPER IN A LOCAL CHAT (2026-12-04): git and gh are the owner's own there, and there is no pull request tool, so a helper
+ * that may run commands is told what the chat is told (coder-agent.mjs LOCAL_GIT_RECIPES, handed in as `k.localGit`): how to
+ * commit, and how to open a pull request with gh pr create. A helper can't ask the owner, so its task is the owner's word:
+ * it commits, pushes and opens a pull request only when its task says to, and when there is no remote, no gh or no sign-in
+ * it leaves its branch and ends with the line PR: none and the reason. Not for the read-only types.
+ */
+export const LOCAL_HELPER_HEAD = "\n\nGIT AND PULL REQUESTS ON THE OWNER'S COMPUTER: this chat runs on the owner's own computer, so git and gh are theirs, and there is no pull request tool: a pull request is opened with gh pr create through bash. Commit, push or open a pull request only when your task tells you to (your task is the owner's word for it; you can't ask them). Before you push, check git remote get-url origin; before gh pr create, check gh auth status. With no remote, without gh, or with gh not signed in: don't push what can't be pushed, leave your branch as it is, and end your report with the line \"PR: none, <the reason>\". When you open one, end your report with the line \"PR: <its address>\".";
+export function localGitFor(k, type, def = null) {
+  const text = k && typeof k.localGit === "string" ? k.localGit : "";
+  if (!text) return "";
+  const names = def && Array.isArray(def.tools) && def.tools.length ? def.tools.map((t) => String(t).toLowerCase()) : typeTools(type);
+  if (!names.includes("bash") || type === "Explore" || type === "Plan") return "";
+  return LOCAL_HELPER_HEAD + text;
 }
 
 /** The last line of a subagent's instructions: subagent_handback when it has that tool (auto mode: handbackFor), else its last words. */
@@ -1142,7 +1160,8 @@ export function taggedEmit(emit, tag, label, own = null) {
     else if (e.type === "permanswer") emit(e);
   };
 }
-const capNote = (k) => "error: this job's cap of subagents is reached (" + k.budget.caps.total + " in all; " + TOTAL_VAR + " changes it). Do the rest yourself.";
+// (Its numbers are the job's own: how many it started against how many it may, so a /batch run past its cap can say what is left.)
+export const capNote = (k) => "error: this job's cap of subagents is reached (" + (Number.isFinite(Number(k.budget.used)) ? k.budget.used + " started of " : "") + k.budget.caps.total + " in all; " + TOTAL_VAR + " changes it, up to 50). This agent was not started. Do the rest yourself, or tell the owner which work is left.";
 const nowOf = (k) => (typeof k.now === "function" ? k.now() : Date.now());
 
 /** The custom agents: the repository's (k.customAgents() → defs, once a job), then the plugins' (k.pluginAgents), or none. */
@@ -1286,7 +1305,7 @@ async function runAgent(entry, prompt, past, k) {
     model: entry.model, effort: entry.effort, toolNames: entry.toolNames, background: entry.background !== false, mode: entry.mode, depth: entry.depth, contextOf: entry.fork ? (c) => c : (c) => withOwnGit(subagentContext(c, entry.type, entry.def), entry.wtGit), def: entry.def,
     // (A fork: the parent's own system prompt and tools, as they are.)
     ...(entry.fork ? { fork: { tools: entry.fork.tools } } : {}),
-    system: entry.fork ? entry.fork.system : systemFor(entry.type, entry.def) + entry.startup + (context.length ? "\n\n" + context.join("\n") : "") + (entry.roster ? "\n\n" + entry.roster : ""),
+    system: entry.fork ? entry.fork.system : systemFor(entry.type, entry.def) + entry.startup + (context.length ? "\n\n" + context.join("\n") : "") + (entry.roster ? "\n\n" + entry.roster : "") + localGitFor(k, entry.type, entry.def),
     maxRounds: entry.def && entry.def.maxTurns ? entry.def.maxTurns : SUBAGENT_ROUNDS,
     cwd: wt ? wt.path : "", agentId: entry.id, stopReq: () => entry.stopReq === true, ...(fm.own.length ? { hooks: fm.own } : {}),
     ...(entry.def && entry.def.autoCompactWindow ? { compactWindow: entry.def.autoCompactWindow } : {}),
@@ -1911,7 +1930,7 @@ export async function agentToolCall(c, k) {
           const toolNames = (Number(k.depth) || 0) + 1 >= spawnDepthOf(k.env) ? tools.names.filter((x) => x !== "agent") : tools.names;
           const prompt = p.prompt + (p.schema ? "\n\nYour report (subagent_handback's message, or your final answer) must be only JSON matching this JSON Schema, with no other words:\n" + JSON.stringify(p.schema) : "");
           const label = (ph ? ph + " · " : "") + (p.label || "step " + (base + j + 1));
-          const o = { type, def, toolNames, system: systemFor(type, def), label, tag: runId + "-" + (base + j + 1) + "-", model: mdl.model || "", effort: mdl.effort || "", stallMs: stallMsOf(p.stallMs, k.env), row };
+          const o = { type, def, toolNames, system: systemFor(type, def) + localGitFor(k, type, def), label, tag: runId + "-" + (base + j + 1) + "-", model: mdl.model || "", effort: mdl.effort || "", stallMs: stallMsOf(p.stallMs, k.env), row };
           row.model = o.model || (k.chat && typeof k.chat.model === "string" ? k.chat.model : "");
           // (opts.isolation: 'worktree': "runs the agent in a fresh git worktree … the worktree is auto-removed if unchanged",
           // made and finished as the agent tool's isolated agents are. 2026-11-30.)

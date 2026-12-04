@@ -5395,7 +5395,9 @@
   // (THE BUILT-IN SKILLS BEFORE THE MACHINE HAS NAMED ANY (live test 2026-12-02: in a brand-new chat "/ba" said "No commands
   // match" until the machine had started): the ones every chat has, as container/coder-workflow-skills.mjs names them.)
   const BUILTIN_SKILLS = [
-    { name: 'batch', hint: '<instruction>', description: 'Make a large change across the codebase in parallel. Researches the codebase, splits the work into 5 to 30 independent units, and presents a plan; once approved, starts one background agent per unit in its own worktree. Each agent implements its unit, runs the tests, and opens a pull request or reports what happened.' },
+    { name: 'batch', hint: '<instruction>', description: 'Make a large change across the codebase in parallel. Researches the codebase, splits the work into 5 to 30 independent units of similar size, and presents a plan for approval; once approved, starts one background agent per unit in its own worktree. Each agent implements its unit, simplifies it, runs the tests, and opens a pull request or reports what happened.' },
+    // (/simplify, 2026-12-04: in the / menu before the machine has named any skill, as /batch is.)
+    { name: 'simplify', hint: '[what to focus on]', description: 'Review the changed code for reuse, simplification and efficiency, then apply the fixes. Quality only: it does not hunt for bugs.' },
     // (The bundled /run, /verify and /run-skill-generator, container/coder-run-skills.mjs: in the / menu before the machine is up. Live test 1203b.)
     { name: 'run', description: "Launch and drive this project's app to see a change working. Use when asked to run, start, or screenshot the app, or to confirm a change works in the real app (not just tests)." },
     { name: 'verify', description: 'Build and run the app to confirm a code change does what it should, without falling back to tests or type checks.' },
