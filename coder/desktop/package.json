@@ -13,7 +13,8 @@
     "test": "node --test --test-timeout=60000 --test-reporter=spec test/*.test.mjs",
     "dist:mac": "electron-builder --mac --publish never",
     "dist:win": "electron-builder --win --publish never",
-    "rebuild:pty": "electron-builder install-app-deps"
+    "rebuild:pty": "electron-builder install-app-deps && node fix-pty.js",
+    "postinstall": "node fix-pty.js"
   },
   "devDependencies": {
     "electron": "44.10.2",
@@ -47,6 +48,7 @@
       "folders.js",
       "local.js",
       "agent-ota.js",
+      "fix-pty.js",
       "desk.js",
       "browser-pane.js",
       "term.html",

@@ -98,7 +98,13 @@ function portBusy(port, host = "127.0.0.1", ms = 400) {
   });
 }
 
-function makeDesk({ folders, platform = process.platform, env = process.env, spawn = nodeSpawn, exists = fs.existsSync, read = fs.readFileSync, openPath = async () => "", openWindow = () => null, confirmSite = async () => false, send = () => {}, busy = portBusy, home = env.HOME || env.USERPROFILE || "", pty = () => require("node-pty") }) {
+/** node-pty, its spawn-helper made runnable first (fix-pty.js; in the packed app it is in app.asar.unpacked). */
+let ptyFixed = false;
+function loadPty() {
+  if (!ptyFixed) { ptyFixed = true; try { require("./fix-pty").fixPty(path.dirname(require.resolve("node-pty/package.json")).replace("app.asar" + path.sep, "app.asar.unpacked" + path.sep)); } catch { /* best effort */ } }
+  return require("node-pty");
+}
+function makeDesk({ folders, platform = process.platform, env = process.env, spawn = nodeSpawn, exists = fs.existsSync, read = fs.readFileSync, openPath = async () => "", openWindow = () => null, confirmSite = async () => false, send = () => {}, busy = portBusy, home = env.HOME || env.USERPROFILE || "", pty = loadPty }) {
   const P = platform === "win32" ? path.win32 : path.posix;
   const trusted = (folder) => { folder = String(folder || ""); if (!folders.isTrusted(folder)) throw new Error("Only a trusted folder can be used."); return folder; };
   const onPath = (cmd) => {

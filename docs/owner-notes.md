@@ -10,6 +10,9 @@ log (81,000 lines) is in git history.
   the user owns, GitHub's build runner included ("lost communication"). Windows uses another kill, so it built fine.
 - Fixed in the test, and in the app itself: it never sends a kill to process id 1 or lower (`desk.js`, `local.js`).
 - Test: DK11.
+- **Then the Mac terminal itself:** on a Mac it couldn't start a shell ("posix_spawnp failed") because node-pty's
+  `spawn-helper` had lost its run permission. Now made runnable after install, after the Electron rebuild, and by the app
+  before a terminal starts (`fix-pty.js`). Test: DK12.
 
 ## 2026-12-03: Cloud parts deleted from the screen
 
