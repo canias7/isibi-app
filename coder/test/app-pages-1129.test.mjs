@@ -155,7 +155,7 @@ test("pages: no Repositories in the sidebar; /repositories opens no page; New ch
     // NEW CHAT's picker is still the main-area screen, not a page.
     await page.click("#cdSideNew");
     await page.waitForSelector(".cd-center .cd-title");
-    assert.match(await page.textContent(".cd-center .cd-title"), /New chat: pick a repository/);
+    assert.match(await page.textContent(".cd-center .cd-title"), /Open the desktop app to start a chat/); // (the cloud repository picker left 2026-12-04)
     assert.equal(await page.$(".cd-page"), null);
     assert.equal(at(page), "/");
     assert.deepEqual(errors, []);

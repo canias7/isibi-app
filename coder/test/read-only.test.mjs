@@ -246,16 +246,10 @@ test("CD180 Coder is told when a repository is read-only, and its pull_request a
 
 test("CD181 the page: open any public repository by owner/name or its address; read-only shown in the list and the chat; no pull request buttons there; the patch saved through the page's one door, as a data: address; @coder on GitHub still needs push access", async () => {
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  const src = /function repoName\(v\) \{[\s\S]*?\n  \}/.exec(ui)[0];
-  const repoName = new Function(src + "; return repoName;")();
-  for (const [typed, want] of [["oss/lib", "oss/lib"], [" https://github.com/oss/lib ", "oss/lib"], ["github.com/oss/lib.git", "oss/lib"], ["https://www.github.com/oss/lib/tree/main/src", "oss/lib"], ["https://github.com/oss/lib/pull/3", "oss/lib"], ["oss", ""], ["https://evil.example/oss/lib", ""], ["a/b/c d", ""]]) assert.equal(repoName(typed), want, typed);
-  assert.match(ui, /<form class="cd-open" id="cdOpenForm"><label for="cdOpenRepo">Or open any public repository<\/label>/);
-  assert.match(ui, /\(r\.readOnly \? '<em title="You can read it but not push to it">read-only<\/em>' : ''\)/);
-  assert.match(ui, /\(p && p\.readOnly \? '<span class="cd-ro" title="You can read this repository on GitHub but not push to it/);
-  assert.match(ui, /\(p && !p\.readOnly && !\(p\.pr && p\.pr\.url\) && Array\.isArray\(p\.commits\)/);
-  assert.match(ui, /const r = await call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/patch', \{ file: 'coder\.patch' \}\);/);
-  assert.match(ui, /fr\.readAsDataURL\(r\.blob\)/);
-  assert.match(readFileSync(HERE("public/coder.css"), "utf8"), /\.cd-ro \{/);
+  // (2026-12-04, Coder is local only: the page's "open any public repository" form, the Read-only badge, the patch download
+  // and the cloud pull request buttons are gone; the Worker's list still marks read-only repositories.)
+  for (const gone of ['id="cdOpenForm"', 'class="cd-ro"', 'id="cdPatch"', "function repoName", "function downloadPatch"]) assert.equal(ui.includes(gone), false, gone);
+  assert.doesNotMatch(readFileSync(HERE("public/coder.css"), "utf8"), /\.cd-ro \{/);
   assert.match(readFileSync(HERE("src/coder-mentions.mjs"), "utf8"), /run\("projects", \{ method: "POST", body: JSON\.stringify\(\{ repo: m\.repo, needPush: true,/);
   // The repository list says which ones are read-only.
   const { listRepos } = await import("../src/coder-github.mjs");

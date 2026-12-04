@@ -192,7 +192,7 @@ test("browser: the Schedule page draws the approved design from the backend's da
     const side = await page.$$eval(".cd-sc-side .cd-sc-sec", (l) => l.map((x) => x.innerText.replace(/\s+/g, " ").trim()));
     assert.match(side[0], /^Instructions Review every open pull request/);
     assert.equal(side[1], "Repeats Runs every weekday at 09:00 (America/New_York)");
-    assert.equal(side[2], "Runs with canias7/isibi-app Supabase Default · Grok 4.7 · low effort");
+    assert.equal(side[2], "Runs with canias7/isibi-app Supabase Grok 4.7 · low effort");
     assert.match(side[3], /^Details Created by ana · /);
     for (const gone of [".cd-sc-stats", "#cdSceName", "#cdScRepo", "#cdScPrompt", "[data-sc-save]"]) assert.equal(await page.$(gone), null, gone);
     if (SHOT) await page.screenshot({ path: SHOT });
@@ -287,7 +287,7 @@ test("browser: the Schedule page draws the approved design from the backend's da
     assert.equal(await page.getAttribute("#cdScfName", "placeholder"), "Daily briefing");
     assert.equal(await page.getAttribute("#cdScfPrompt", "placeholder"), "Give instructions for how you want this task to go");
     assert.match(await txt(".cd-sc-ifoot"), /Default · low effort/);
-    assert.match(await txt(".cd-sc-form"), /Trigger.*Repository.*None.*Cloud environment ?Permissions and network are set here.*Default.*Advanced settings/);
+    assert.match(await txt(".cd-sc-form"), /Trigger.*Repository.*None.*Advanced settings/);
     assert.equal(await page.$("#cdScfConn"), null);
     await page.fill("#cdScfName", "Daily briefing");
     await page.fill("#cdScfPrompt", "Summarise yesterday.");

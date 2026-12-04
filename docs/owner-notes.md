@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: the last cloud parts removed from the page
+
+- Coder is local only, so these cloud-chat pieces are gone from gofarther.dev:
+  - In a chat's top bar: Push, Create PR / Create draft PR, the Auto-fix switch, the Read-only badge, and Download patch
+    (under See changes). The pull request link and See changes stay.
+  - The /autofix-pr command.
+  - In a plain browser, New chat's repository list and "Or open any public repository" form. It now just says to open
+    the desktop app.
+  - The Cloud environment picker on a scheduled task's form, and the environment name under "Runs with".
+- The "!" shell hints now say "on this computer" instead of "on Coder's machine".
+- Old chats, Schedule, Memory, Pages, Tools, Settings, Plugins/Connectors and Gloopy are unchanged. The Worker's routes for
+  these buttons are still there (nothing on the page calls them now).
+
 ## 2026-12-04: nothing waits for GitHub any more
 
 - New chat no longer swaps to a "Connect your GitHub" screen when GitHub is disconnected: the new-chat screen opens and you pick a folder on your computer.

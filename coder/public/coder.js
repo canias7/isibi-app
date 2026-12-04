@@ -818,8 +818,7 @@
     const runRowHtml = (at, result, via, why, chat) => '<div class="cd-sc-run">' + scMark(result) + '<span class="cd-sc-run-t">' + esc(scAt(at)) + (via ? ' · ' + esc(scVia[via] || via) : '') + '</span><span class="cd-sc-run-w">' + esc(why || '') + '</span>' + (chat ? '<a href="#" class="cd-sc-link" data-sc-chat="' + esc(chat) + '">Open chat</a>' : '') + '</div>';
     // THE TASK'S FORM, FOR A NEW TASK AND FOR EDIT (the owner's reference, 2026-12-01): Name; Instructions with the effort
     // picker in its footer; Trigger (Schedule, GitHub event or Webhook; + adds one: a task has one schedule and several event
-    // sources, its existing ones shown as rows with ✕); Repository (None allowed); Cloud environment (Default: Coder keeps no
-    // other); Advanced settings (connectors). "Edit" opens it filled in from the task, titled "Edit scheduled task", with Save.
+    // sources, its existing ones shown as rows with ✕); Repository (None allowed); Advanced settings (connectors). "Edit" opens it filled in from the task, titled "Edit scheduled task", with Save.
     const repoChoices = (cur) => [...new Set([...(cur ? [cur] : []), ...(S.project && S.project.repo ? [S.project.repo] : []), ...(S.repos || []).map((r) => r.repo), ...tasks.map((t) => t.repo)].filter(Boolean))];
     const sel1 = (attrs, opts, v) => '<select class="cd-sc-pick" ' + attrs + '>' + opts.map(([k, n]) => '<option value="' + esc(k) + '"' + (k === v ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>';
     const trigRow = (t, i) => {
@@ -835,10 +834,6 @@
           : t.type === 'github' ? sel1('data-sc-tev aria-label="GitHub event"', SC_EVENTS, t.event) : '<span class="cd-sc-hint">A web address; make its token after saving</span>') +
         (i || form.trigs.length > 1 || form.id ? '<button type="button" class="cd-sc-more" data-sc-tdel aria-label="Remove this trigger">✕</button>' : '') + '</div>';
     };
-    // THE TASK'S CLOUD ENVIRONMENT (routines.md, step 5: "pick a cloud environment for the task"; one archived or gone reads
-    // "Unavailable environment", and another is chosen there): the owner's environments, Default first.
-    const envName = (id) => { const e = envs.find((x) => x.id === (id || 'default')); return e ? e.name : id && id !== 'default' ? 'Unavailable environment' : 'Default'; };
-    const envChoices = (cur) => { const l = envs.length ? envs.map((e) => [e.isDefault ? '' : e.id, e.name]) : [['', 'Default']]; return cur && !envs.some((e) => e.id === cur) ? [[cur, 'Unavailable environment'], ...l] : l; };
     // THE TASK'S MODEL (owner, 2026-12-01: "more models are coming"): the chat's own list (MODELS, from /settings), Default
     // first; a model no longer listed reads "Unavailable model" until another is picked.
     const modelName = (id) => { const m = MODELS.find((x) => x.id === id); return m ? m.name : id ? 'Unavailable model' : (MODELS[0] ? MODELS[0].name : 'Default'); }; // Default shows the model it runs on (owner 2026-12-01)
@@ -848,7 +843,6 @@
       '<label class="cd-sc-lab" for="cdScfPrompt">Instructions</label><div class="cd-sc-ibox"><textarea class="cd-sc-ita" id="cdScfPrompt" rows="5" placeholder="Give instructions for how you want this task to go">' + esc(f.prompt) + '</textarea><div class="cd-sc-ifoot">' + sel1('id="cdScfModel" aria-label="Model"', modelChoices(f.model), f.model) + '<span class="cd-sc-idot" aria-hidden="true">·</span>' + sel1('id="cdScfEffort" aria-label="Effort"', [['', 'Default · low effort'], ['low', 'Low effort'], ['medium', 'Medium effort'], ['high', 'High effort']], f.effort) + '</div></div>' +
       '<div class="cd-sc-frow cd-sc-ftrig"><span class="cd-sc-flab">Trigger</span><div class="cd-sc-trigs">' + (f.trigs.length ? f.trigs.map(trigRow).join('') : '<span class="cd-sc-hint">None: it runs only on Run now</span>') + '</div><button type="button" class="cd-sc-more" data-sc-tadd aria-label="Add a trigger">+</button></div>' +
       '<div class="cd-sc-frow"><span class="cd-sc-flab">Repository</span>' + sel1('id="cdScfRepo" aria-label="Repository"', [['', 'None'], ...repoChoices(f.repo).map((r) => [r, r])], f.repo) + '</div>' +
-      (S.cloudPaused ? '' : '<div class="cd-sc-frow"><span class="cd-sc-flab">Cloud environment<small>Permissions and network are set here</small></span>' + sel1('id="cdScfEnv" aria-label="Cloud environment"', envChoices(f.env), f.env) + '</div>') +
       '<button type="button" class="cd-sc-frow cd-sc-adv" data-sc-adv aria-expanded="' + f.adv + '"><span class="cd-sc-flab">Advanced settings</span><span>' + (f.adv ? '⌄' : '›') + '</span></button>' +
       (f.adv ? '<label class="cd-sc-lab" for="cdScfConn">Connectors</label><input class="cd-sc-in" id="cdScfConn" value="' + esc(f.conn) + '" autocomplete="off"><span class="cd-sc-hint">All, None, or names with commas</span>' : '') +
       (f.err ? '<p class="cd-list-err">' + esc(f.err) + '</p>' : '') +
@@ -895,7 +889,7 @@
           : '<div class="cd-sc-norun">' + SIDE_ICON.clock + '<b>No runs yet</b>Run it once to check the instructions and connectors work before the first scheduled run.</div>') + '</div>' +
         '<div class="cd-sc-side"><div class="cd-sc-sec"><h4 class="cd-sc-h4">Instructions</h4><p>' + esc(x.prompt) + '</p></div>' +
         '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Repeats</h4>' + repeats(x).map((t) => '<p>' + esc(t) + '</p>').join('') + '</div>' +
-        '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Runs with</h4>' + ri(ICON.gh, x.repo || ((x.hooks || []).find((h) => h.source === 'github' && h.repo) || {}).repo || 'No repository') + (conns ? conns.map((n) => ri(PL_ICON.plug, n)).join('') : ri(PL_ICON.plug, 'All your connectors')) + ri(ICON.cloud, envName(x.environment_id) + ' · ' + modelName(x.model) + ' · ' + (x.effort || 'low') + ' effort') + '</div>' +
+        '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Runs with</h4>' + ri(ICON.gh, x.repo || ((x.hooks || []).find((h) => h.source === 'github' && h.repo) || {}).repo || 'No repository') + (conns ? conns.map((n) => ri(PL_ICON.plug, n)).join('') : ri(PL_ICON.plug, 'All your connectors')) + ri(ICON.sliders, modelName(x.model) + ' · ' + (x.effort || 'low') + ' effort') + '</div>' +
         (x.created_at ? '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Details</h4>' + ri(SIDE_ICON.clock, 'Created ' + (who ? 'by ' + who + ' · ' : '') + new Date(Date.parse(x.created_at)).toLocaleDateString([], { month: 'short', day: 'numeric' })) + '</div>' : '') +
         '</div></div></div>';
     };
@@ -906,7 +900,7 @@
       const root = body.querySelector('.cd-sc-form'); if (!root || !form) return;
       const v = (k) => root.querySelector('#cdScf' + k);
       if (v('Name')) form.name = v('Name').value; if (v('Prompt')) form.prompt = v('Prompt').value; if (v('Model')) form.model = v('Model').value; if (v('Effort')) form.effort = v('Effort').value;
-      if (v('Repo')) form.repo = v('Repo').value; if (v('Env')) form.env = v('Env').value; if (v('Conn')) form.conn = v('Conn').value;
+      if (v('Repo')) form.repo = v('Repo').value; if (v('Conn')) form.conn = v('Conn').value;
       root.querySelectorAll('[data-sc-ti]').forEach((r) => { const t = form.trigs[Number(r.dataset.scTi)], q = (k) => r.querySelector('[' + k + ']'); if (q('data-sc-tpre')) t.preset = q('data-sc-tpre').value; if (q('data-sc-ttime')) t.time = q('data-sc-ttime').value; if (q('data-sc-tcron')) t.cron = q('data-sc-tcron').value; if (q('data-sc-tev')) t.event = q('data-sc-tev').value; });
     };
     const connOf = (cn) => { cn = String(cn || '').trim(); return /^all$/i.test(cn) ? null : /^none$/i.test(cn) || !cn ? [] : cn.split(',').map((x) => x.trim()).filter(Boolean); };
@@ -1251,43 +1245,6 @@
     const r = await call('/github/start');
     if (r.data && r.data.url) location.href = r.data.url;
     else { S.error = (r.data && r.data.error) || 'GitHub could not be opened.'; draw(); }
-  }
-
-  // A NEW CHAT IS MADE ONCE, AND ONLY BY A PICK (the frontend audit of 2026-11-24: a double click, a second Enter or a redraw
-  // made two chats, and nothing showed for ~4 s after the pick): one at a time (S.adding), its row shows it is being opened,
-  // and the request carries its own name (`cid`), so the server gives back the same chat if the request is sent again.
-  async function addProject(repo) {
-    if (!repo || S.adding) return;
-    const cid = S.addingCid && S.addingCid.repo === repo ? S.addingCid.cid : 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-    S.adding = repo; S.addingCid = { repo, cid }; S.error = ''; draw();
-    let r = null;
-    try { r = await call('/projects', { method: 'POST', body: JSON.stringify({ repo, cid }) }); } finally { S.adding = ''; }
-    if (!r) r = { status: 0, data: {} };
-    // (No answer at all: the same name is kept, so a second try gets the chat the first may have made.)
-    if (r.status !== 0) S.addingCid = null;
-    if (r.status !== 200) { S.error = (r.data && r.data.error) || 'That repository could not be added.'; return draw(); }
-    S.projects = [entryOf(r.data.project), ...S.projects.filter((x) => x.id !== r.data.project.id)];
-    // ITS MACHINE STARTED NOW (owner, 2026-11-15: "start the machine when a repo is picked"), so it is up when the first
-    // message comes; not waited for. Unused, it stops after the usual quiet time.
-    call('/projects/' + encodeURIComponent(r.data.project.id) + '/warm', { method: 'POST' }).catch(() => {});
-    openProject(r.data.project.id);
-  }
-
-  // A REPOSITORY'S NAME from what was typed: owner/name, or its GitHub address (owner item 5).
-  function repoName(v) {
-    const t = String(v || '').trim();
-    const m = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:[\/?#].*)?$/.exec(t) || /^([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?$/.exec(t);
-    return m ? m[1] + '/' + m[2] : '';
-  }
-  // A READ-ONLY CHAT'S WORK AS A PATCH FILE (owner item 5): from Coder's machine, the only place it is.
-  async function downloadPatch() {
-    if (!S.project) return;
-    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/patch', { file: 'coder.patch' });
-    if (!r.blob) { S.error = (r.data && r.data.error) || 'The patch could not be made.'; return draw(); }
-    // As a data: address, like the pictures (the page's rules block blob: ones).
-    const href = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '')); fr.onerror = () => ok(''); fr.readAsDataURL(r.blob); });
-    if (!href) { S.error = 'The patch could not be saved.'; return draw(); }
-    const a = document.createElement('a'); a.href = href; a.download = r.name; document.body.appendChild(a); a.click(); a.remove();
   }
 
   // THE CHAT LIST (each chat its own session): what the sidebar shows.
@@ -2759,8 +2716,6 @@
   }
 
   // ── A MESSAGE, THEN FOLLOWING THE WORK ────────────────────────────────────
-  const PR_ASK = 'Create a pull request for this branch. Write its title and description from the changes.';
-  const PR_ASK_DRAFT = 'Create a draft pull request for this branch. Write its title and description from the changes.';
   // `opts.card`: the message only answers one of Gloopy's cards (a step the owner said no to stays refused until their own next message).
   // A RESEND OF AN UNCHANGED MESSAGE AFTER A FAILED SEND KEEPS ITS ID (the reference app's changelog: "Fixed resending an unchanged
   // message after a failed send in a cloud session sometimes running it twice"): the Worker knows the second copy by its id
@@ -2799,9 +2754,6 @@
     // repository's working folders (the permission rules' Working folders), and the chat's next message runs its DirectoryAdded
     // hooks with source "slash_command". No AI call now.
     if (!GLOOPY && /^\/add-dir(?:\s|$)/i.test(text)) { boxEmpty(); addDirCmd(text.replace(/^\/add-dir\s*/i, '')); return; }
-    // /autofix-pr [off], THE REFERENCE APP'S (Auto-fix pull requests, 2026-11-23): Coder watches this chat's pull request and fixes CI
-    // failures and review comments, as the Auto-fix switch does; "off" stops it. No AI call now.
-    if (!GLOOPY && /^\/autofix-pr(?:\s|$)/i.test(text)) { boxEmpty(); autofixCmd(text.replace(/^\/autofix-pr\s*/i, '')); return; }
     // /btw, THE REFERENCE APP'S SIDE QUESTION (round 6, 2026-11-21): answered in a panel over the chat, even while Coder works; it
     // never joins the chat or its history. Alone, it opens the last answer again.
     if (!GLOOPY && /^\/btw(?:\s|$)/i.test(text)) { boxEmpty(); btwAsk(text.replace(/^\/btw\s*/i, '')); return; }
@@ -3201,19 +3153,6 @@
     if (!S.project || S.project.id !== id || S.changesAsk !== ask || (S.compareAgainst || '') !== want) return;
     S.changes = r.status === 200 && r.data && Array.isArray(r.data.files) ? r.data : { files: [], add: 0, del: 0, error: (r.data && r.data.error) || '' };
     draw();
-  }
-  // PUSH (owner, 2026-11-16): the chat's unpushed commits go to its branch on GitHub; the chat then shows "Pushed to the branch".
-  async function pushBranch() {
-    if (!S.project || S.pushing) return;
-    const id = S.project.id;
-    S.pushing = true; draw();
-    const r = await call('/projects/' + encodeURIComponent(id) + '/push', { method: 'POST' });
-    S.pushing = false;
-    if (!S.project || S.project.id !== id) return;
-    if (r.status !== 200 || !r.data || !r.data.ok) { note((r.data && r.data.error) || 'The branch could not be pushed.'); draw(); return; }
-    if (r.data.project) S.project = { ...S.project, ...r.data.project };
-    if (S.showChanges) loadChanges();
-    return reloadChat(id);
   }
   async function loadCompareBranches() {
     if (!S.project) return;
@@ -5256,18 +5195,9 @@
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
       (p && wtNow() ? '<span class="cd-branch cd-branch-wt" title="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + (p.branch ? ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')' : wtNow().from ? ' (from ' + wtNow().from + ')' : '')) + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
         : p && p.where !== 'local' ? '<span class="cd-branch" title="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
-      // A READ-ONLY REPOSITORY (owner item 5, like the reference app: any public repository can be worked on).
-      (p && p.readOnly ? '<span class="cd-ro" title="You can read this repository on GitHub but not push to it, so Coder keeps its work on its machine (See changes shows it, and downloads it as a patch file).">Read-only</span>' : '') +
-      (p && p.pr && p.pr.url ? '<a class="cd-pr" href="' + esc(p.pr.url) + '" target="_blank" rel="noopener">Pull request #' + esc(p.pr.number) + '</a><button type="button" class="cd-hbtn cd-autofix' + (p.autofix === true ? ' on' : '') + '" id="cdAutofix" title="Auto-fix: when one of its checks fails or you review it, Coder fixes it in this chat (up to 3 tries in a row). Off until you turn it on.">Auto-fix: ' + (p.autofix === true ? 'On' : 'Off') + '</button>' : '') +
-      // CREATE PR / CREATE DRAFT PR, like the reference app's buttons (owner, 2026-11-06:
-      // "Finish all this"): once the branch has work and no pull request yet.
-      // Coder writes the title and description from the changes.
-      (p && !p.readOnly && !(p.pr && p.pr.url) && Array.isArray(p.commits) && p.commits.length ? '<button type="button" class="cd-hbtn" id="cdMakePr"' + (S.running || S.sending ? ' disabled' : '') + '>Create PR</button><button type="button" class="cd-hbtn" id="cdMakeDraft"' + (S.running || S.sending ? ' disabled' : '') + '>Create draft PR</button>' : '') +
+      (p && p.pr && p.pr.url ? '<a class="cd-pr" href="' + esc(p.pr.url) + '" target="_blank" rel="noopener">Pull request #' + esc(p.pr.number) + '</a>' : '') +
       deskHeadHTML(p) +
       (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') +
-      // PUSH (owner, 2026-11-16, like the reference app's cloud sessions): each message's work is committed on Coder's machine; this
-      // sends what GitHub does not have yet to the chat's branch.
-      (p && !p.readOnly && Number(p.unpushed) > 0 ? '<button type="button" class="cd-hbtn" id="cdPush" title="Coder pushes after each turn that changes files, but this push did not go through, so the work is only on Coder\'s machine. Push sends it to the branch ' + esc(p.branch) + ' on GitHub."' + (S.running || S.sending || S.pushing ? ' disabled' : '') + '>' + (S.pushing ? 'Pushing…' : 'Push · ' + Number(p.unpushed) + ' unpushed') + '</button>' : '') +
       (p && (lprHas() || deskOk(p)) ? '<button type="button" class="cd-rp-tog" id="cdRpToggle" aria-label="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" title="' + (rpOpen() ? 'Hide' : 'Show') + ' the side panel" aria-pressed="' + rpOpen() + '">' + META_ICON.panel + '</button>' : '') +
     '</div>' +
     (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') +
@@ -5468,10 +5398,10 @@
     if (!c) return '<div class="cd-changes">' + bar + '<p class="cd-changes-loading" role="status"><span class="cd-spin" aria-hidden="true"></span> Loading changes…</p></div>';
     if (!c.files.length) return '<div class="cd-changes">' + bar + '<p class="cd-changes-none">' + (c.error ? esc(c.error) : pick === base ? 'No changes yet.' : 'No differences from ' + esc(pick) + '.') + '</p></div>';
     // (Unpushed work comes from Coder's machine; when it could not answer, GitHub's copy is shown with a note.)
-    const unp = c.note ? '<p class="cd-changes-note">' + esc(c.note) + '</p>' : c.unpushed > 0 ? '<p class="cd-changes-note">Includes ' + c.unpushed + ' commit' + (c.unpushed === 1 ? '' : 's') + ' on Coder\'s machine not pushed to GitHub yet.</p>' : '';
+    const unp = c.note ? '<p class="cd-changes-note">' + esc(c.note) + '</p>' : '';
     return '<div class="cd-changes">' + bar + unp +
       '<div class="cd-changes-sum">' + c.files.length + ' file' + (c.files.length === 1 ? '' : 's') + ' changed <span class="cd-add">+' + c.add + '</span> <span class="cd-del">−' + c.del + '</span>' + (pick !== base ? ' <span class="cd-compare-vs">compared with ' + esc(pick) + '</span>' : '') +
-        (p.readOnly ? ' <button type="button" class="cd-hbtn cd-patch" id="cdPatch" title="This chat\'s work, from Coder\'s machine, as one patch file (git am applies it)">Download patch</button>' : '') + '</div>' +
+        '</div>' +
       c.files.map((f) => '<details class="cd-file" data-path="' + esc(f.path) + '"' + (S.openFiles[f.path] ? ' open' : '') + '><summary><code>' + esc(f.path) + '</code><span class="cd-add">+' + f.add + '</span><span class="cd-del">−' + f.del + '</span></summary>' +
         '<pre class="cd-diff">' + diffLines(f) + '</pre></details>').join('') +
     '</div>';
@@ -5692,7 +5622,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/autofix-pr', "Watch this chat's pull request and fix CI failures and review comments (off to stop)"], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
   // (THE BUILT-IN SKILLS BEFORE THE MACHINE HAS NAMED ANY (live test 2026-12-02: in a brand-new chat "/ba" said "No commands
@@ -5733,7 +5663,7 @@
     return [...SLASH, ...skillsSlash(), ...workflowsSlash()].filter(([c, , other]) => hit(c.slice(1)) || (other || []).some(hit));
   }
   // The commands Coder knows by name: its / list and their other names, the repository's skills, and those its server reads.
-  const SLASH_MORE = ['/compact', '/init', '/doctor', '/checkup', '/review', '/code-review', '/security-review', '/skill-doctor', '/team-onboarding', '/loop', '/proactive', '/rename', '/autofix-pr', '/signins', '/signout', '/pause', '/resume', '/schedules'];
+  const SLASH_MORE = ['/compact', '/init', '/doctor', '/checkup', '/review', '/code-review', '/security-review', '/skill-doctor', '/team-onboarding', '/loop', '/proactive', '/rename', '/signins', '/signout', '/pause', '/resume', '/schedules'];
   function unknownSlash(text) {
     const m = /^\/([A-Za-z][\w:-]*)(?:\s|$)/.exec(String(text || ''));
     if (!m) return null;
@@ -5824,14 +5754,6 @@
     const r = await call('/projects/' + encodeURIComponent(S.project.id), { method: 'POST', body: JSON.stringify({ title: v }) });
     if (r.status === 200 && r.data && r.data.project) { S.project = { ...S.project, title: r.data.project.title }; syncEntry(); drawSide(); note('Session renamed to: ' + r.data.project.title); }
     else note((r.data && r.data.error) || 'The chat could not be renamed.');
-  }
-  // /autofix-pr [off]: turns this chat's auto-fix on (or off) on Coder's server.
-  async function autofixCmd(arg) {
-    if (!S.project) return note('Open a chat first.');
-    const on = !/^(off|stop|false|no)$/i.test(String(arg || '').trim());
-    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/autofix', { method: 'POST', body: JSON.stringify({ on }) });
-    if (r.status === 200 && r.data && r.data.project) { S.project = r.data.project; note(on ? "Auto-fix is on: Coder watches this chat's pull request and fixes CI failures and review comments." : 'Auto-fix is off.'); }
-    else note((r.data && r.data.error) || 'Auto-fix could not be changed.');
   }
   function exportCmd(arg) {
     if (!S.project) return note('Open a chat first.');
@@ -6110,7 +6032,7 @@
   // "!" ALONE: a line saying what it does (the owner, 2026-11-15: "same for @ and !"), like the reference app's bash-mode hint.
   function bangHTML() {
     if (GLOOPY || !/^!\s*$/.test(S.draft || '')) return '';
-    return '<div class="cd-mention cd-slash cd-bang" role="note"><div class="cd-mention-i"><b>! command</b><span>Runs a command on Coder’s machine yourself, without the AI. For example: ! npm test</span></div></div>';
+    return '<div class="cd-mention cd-slash cd-bang" role="note"><div class="cd-mention-i"><b>! command</b><span>Runs a command on this computer yourself, without the AI. For example: ! npm test</span></div></div>';
   }
   function pickSlash(c) {
     S.slashSel = 0;
@@ -7684,8 +7606,7 @@
       '</form>' + voiceLine() +
       (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
       // SHELL MODE (tool 4, part 3, like the reference app's "! npm test"): the box says so while the message starts with "!".
-      (S.project && S.project.where === 'local' ? '<div class="cd-shellhint" role="note">Shell mode: runs this command on this computer, then Coder answers what it printed · Tab completes</div>' :
-      '<div class="cd-shellhint" role="note">Shell mode: runs this command on Coder\'s machine, then Coder answers what it printed · Tab completes</div>') +
+      '<div class="cd-shellhint" role="note">Shell mode: runs this command on this computer, then Coder answers what it printed · Tab completes</div>' +
       pagePillHTML() +
       '<div class="cd-picks">' +
         // (While a message is on its way or Coder works, the chat's branch and environment stay shown, read only: before, they
@@ -8036,7 +7957,7 @@
   // (2026-12-02: /clear, /compact, /context, /rewind, /tasks, /workflows and /status now work in a local chat, below; these
   // still need a Coder machine or Coder's server side: their reasons are in docs/owner-notes.md.)
   // (2026-12-03: /btw, /memory, /goal, /add-dir and /loop now too.)
-  const LOCAL_CLOUD_CMDS = /^\/(autofix-pr|autocompact|scheduled|effort\s+ultracode)(?:\s|$)/i;
+  const LOCAL_CLOUD_CMDS = /^\/(autocompact|scheduled|effort\s+ultracode)(?:\s|$)/i;
   // LOCAL CHAT COMMANDS THAT RUN ON THIS COMPUTER (2026-12-02; the commands reference): /clear (/reset, /new) "Start a new
   // conversation with empty context", /compact [instructions] "Free up context by summarizing the conversation so far",
   // /context "Visualize current context usage", /rewind (/checkpoint, /undo) "Rewind the conversation and/or code to a previous
@@ -9106,27 +9027,8 @@
   function pickHTML() {
     // (THE DESKTOP: the new-chat screen above replaces the Cloud | Local switch and the folder list, 2026-12-03.)
     if (DESKTOP_LOCAL && !GLOOPY) { if (!S.local) setTimeout(loadLocal, 0); return newLocalHTML() + trustHTML(); }
-    if (S.cloudPaused) return centerHTML(playFig() + '<b class="cd-title">Open the desktop app to start a chat</b><p class="cd-sub" id="cdNeedDesktop">Coder works in a folder on your computer. Download the desktop app for Mac or Windows, then pick a folder.</p>');
-    {
-      const install = S.github && S.github.install;
-      const repoBtn = (r) => '<button type="button" class="cd-repo' + (S.adding === r.repo ? ' is-busy' : '') + '" data-repo="' + esc(r.repo) + '"' + (S.adding ? ' disabled aria-disabled="true"' : '') + (S.adding === r.repo ? ' aria-busy="true"' : '') + '>' + ICON.gh + '<span>' + esc(r.repo) + '</span>' + (S.adding === r.repo ? '<span class="cd-spin" aria-hidden="true"></span><i class="cd-repo-busy">Opening…</i>' : '') + (r.readOnly ? '<em title="You can read it but not push to it">read-only</em>' : '') + (r.private ? '<em>private</em>' : '') + '</button>';
-      const list = S.repos === null ? '<span class="cd-spin cd-spin-lg"></span>'
-        : S.repos.length ? '<div class="cd-repos">' + S.repos.map(repoBtn).join('') + '</div>'
-        : '<p class="cd-sub">Coder can’t see any repositories yet.</p>';
-      // SOME HIDDEN (like the reference app's picker: single sign-on said even with others listed; a list GitHub cut short).
-      const hidden = S.repos === null ? '' : (S.reposSso ? '<p class="cd-sub cd-repos-sso" id="cdReposSso">Your GitHub organization requires single sign-on, so some of its repositories are hidden. Connect GitHub again and click Authorize next to your organization. <button type="button" class="cd-btn-2" id="cdReconnectGh">Connect GitHub again</button></p>' : '') +
-        (S.reposPartial ? '<p class="cd-sub cd-repos-partial" id="cdReposPartial">Some repositories could not be listed. Type owner/name to open one.</p>' : '');
-      // ANY PUBLIC REPOSITORY (owner item 5, like the reference app: "a session can clone any public repository").
-      const open = '<form class="cd-open" id="cdOpenForm"><label for="cdOpenRepo">Or open any public repository</label>' +
-        '<div class="cd-open-row"><input id="cdOpenRepo" placeholder="owner/name or its GitHub address" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200"><button type="submit" class="cd-btn-2">Open</button></div>' +
-        '<p class="cd-open-note">One you can’t push to is read-only: Coder keeps its work on its machine, and you download it as a patch.</p></form>';
-      const inner = playFig() + '<b class="cd-title">New chat: pick a repository</b>' +
-        '<p class="cd-sub">Signed in as <b>' + esc(S.github && S.github.login) + '</b>. Coder will work on its own branch and never touch your main branch.</p>' +
-        list + hidden + open +
-        (install ? '<a class="cd-btn-2" href="' + esc(install) + '" target="_blank" rel="noopener">Add repositories on GitHub</a>' : '') +
-        (S.error ? '<p class="cd-errline">' + esc(S.error) + '</p>' : '');
-      return centerHTML(inner);
-    }
+    // (CODER IS LOCAL ONLY, 2026-12-04: the cloud repository picker is gone; outside the desktop app the page points to it.)
+    return centerHTML(playFig() + '<b class="cd-title">Open the desktop app to start a chat</b><p class="cd-sub" id="cdNeedDesktop">Coder works in a folder on your computer. Download the desktop app for Mac or Windows, then pick a folder.</p>');
   }
   function chatHTML() {
     // chat
@@ -9320,7 +9222,6 @@
     on('#cdRetry', 'click', load);
     on('#cdConnect', 'click', connect);
     on('#cdReconnectGh', 'click', connect);
-    on('.cd-repo', 'click', (e) => addProject(e.currentTarget.dataset.repo));
     // THE DESKTOP'S NEW CHAT (2026-12-03): its two menus, the folder card, the plan switch and the first message.
     on('#cdNlEnv', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'env' ? '' : 'env'; S.nlEnvQ = ''; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) q.focus(); });
     on('#cdNlFolder', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'folder' ? '' : 'folder'; draw(); });
@@ -9351,13 +9252,6 @@
     on('#cdNlForm', 'submit', (e) => { e.preventDefault(); nlSend(); });
     on('#cdTrustYes', 'click', () => trustFolder(true));
     on('#cdTrustNo', 'click', () => trustFolder(false));
-    on('#cdOpenForm', 'submit', (e) => {
-      e.preventDefault();
-      const repo = repoName(root.querySelector('#cdOpenRepo').value);
-      if (!repo) { S.error = 'Write it as owner/name, or paste its GitHub address.'; return draw(); }
-      S.error = ''; addProject(repo);
-    });
-    on('#cdPatch', 'click', downloadPatch);
     on('#cdMenu', 'click', () => window.dispatchEvent(new CustomEvent('gf:side', { detail: true })));
     on('.cd-cmd-row', 'click', (e) => { const k = e.currentTarget.dataset.step; S.open[k] = !S.open[k]; draw(); });
     on('.cd-wchg-more', 'click', (e) => { const k = e.currentTarget.dataset.change; S.open[k] = !S.open[k]; draw(); });
@@ -9962,8 +9856,6 @@
     on('#cdCommentX', 'click', () => { S.commenting = null; draw(); });
     on('[data-uncomment]', 'click', (e) => { S.comments.splice(Number(e.currentTarget.dataset.uncomment), 1); draw(); });
     on('[data-rewind]', 'click', (e) => { S.rewindPick = false; rewind(Number(e.currentTarget.dataset.rewind), null, e.currentTarget.dataset.rewindQ ? { qid: e.currentTarget.dataset.rewindQ } : {}); });
-    on('#cdMakePr', 'click', () => send(PR_ASK));
-    on('#cdMakeDraft', 'click', () => send(PR_ASK_DRAFT));
     on('#cdTitleMore', 'click', () => { S.titleMenu = !S.titleMenu; draw(); });
     on('#cdRename', 'click', () => { S.titleMenu = false; S.renaming = true; draw(); const i = root.querySelector('#cdTitleIn'); if (i) { i.focus(); i.select(); } });
     on('#cdShare', 'click', () => { S.titleMenu = false; draw(); shareDialog(); });
@@ -9985,7 +9877,6 @@
       else S.error = (r.data && r.data.error) || 'The chat could not be renamed.';
       draw();
     });
-    on('#cdAutofix', 'click', async () => { const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/autofix', { method: 'POST', body: JSON.stringify({ on: S.project.autofix !== true }) }); if (r.status === 200 && r.data) { S.project = r.data.project; draw(); } });
     const pickFile = () => { const f = root.querySelector('#cdFile'); if (f) f.click(); };
     on('#cdAttach', 'click', (e) => {
       if (GLOOPY || !S.project) return pickFile();
@@ -10020,7 +9911,6 @@
     document.querySelectorAll('[data-agv-del]').forEach((b) => { b.onclick = () => agentsAsk(agentsDeletePrompt(b.dataset.agvDel)); });
     on('[data-btw-copy]', 'click', () => { try { navigator.clipboard.writeText(String((S.btw && S.btw.a) || '')); } catch { /* no clipboard */ } });
     on('.cd-mention-i', 'mousedown', (e) => { e.preventDefault(); if (e.currentTarget.dataset.slash) return; if (e.currentTarget.dataset.agent) return pickMention({ agent: e.currentTarget.dataset.agent }); const f = e.currentTarget.dataset.file; return S.mention && S.mention.shell ? pickShellPath(f) : pickMention(f); });
-    on('#cdPush', 'click', () => pushBranch());
     on('[data-bw-watch]', 'click', (e) => { e.stopPropagation(); if (S.project) openBrowserWin(S.project.id, BB && BB.isConnected ? BB.getBoundingClientRect() : null); draw(); });
     on('#cdChanges', 'click', () => { S.showChanges = !S.showChanges; if (S.showChanges) loadChanges(); draw(); });
     on('#cdCompare', 'change', (e) => { const v = e.currentTarget.value; S.compareAgainst = v === ((S.project && S.project.base) || 'main') ? '' : v; loadChanges(); });

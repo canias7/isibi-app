@@ -106,7 +106,7 @@ test("the page: Model · Effort in the Instructions footer, from MODELS; Edit fi
   assert.match(js, /if \(v\('Model'\)\) form\.model = v\('Model'\)\.value;/);
   assert.match(js, /\.\.\.\(f\.model \? \{ model: f\.model \} : \{\}\)/);
   assert.match(js, /model: f\.model \|\| null, /);
-  assert.match(js, /envName\(x\.environment_id\) \+ ' · ' \+ modelName\(x\.model\) \+ ' · '/);
+  assert.match(js, /ri\(ICON\.sliders, modelName\(x\.model\) \+ ' · '/); // (no environment since 2026-12-04)
   assert.equal((js.match(/grok-4\.7/g) || []).length, 1, "one fallback list only");
   assert.match(css, /#gfApp \.cd-sc-ifoot \.cd-sc-idot \{/);
 });

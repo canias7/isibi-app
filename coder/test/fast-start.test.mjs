@@ -121,8 +121,8 @@ test("FS4 the machine started when the owner picks the repository (/warm): a new
 
 test("FS6 the page: asks for its machine when the owner picks the repository; while a message is still being sent, an ending already saved for it (a lost job's error) is shown at once, not \"…\"; asks with early=1 and looks again at once once the answer is shown", () => {
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.ok(page.includes("call('/projects/' + encodeURIComponent(r.data.project.id) + '/warm', { method: 'POST' }).catch(() => {});"));
-  assert.ok(page.indexOf("/warm'") < page.indexOf("openProject(r.data.project.id);", page.indexOf("/warm'")), "before the chat opens");
+  // (Picking a repository for a cloud chat, which woke its machine, left with the cloud repository picker on 2026-12-04.)
+  assert.equal(page.includes("function addProject"), false);
   assert.ok(page.includes("setTimeout(() => watchSend(sent), SEND_WATCH_FIRST_MS);"));
   assert.ok(page.includes("const over = d && !d.running && p && p.status !== 'running' && (evs.some((e) => e && e.lost) || (Number(p.turn) > sent.turn && Number(p.saved) >= Number(p.turn)));"));
   assert.ok(page.includes("sent.gone = true; S.sendWatch = null;\n    S.sending = false; S.sendingFor = null; S.unsent = ''; S.running = false;"), "no longer shown as working");
