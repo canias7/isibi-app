@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { EventEmitter } from "node:events";
 import { coderSend } from "./coder-model.mjs";
+import { envCaller } from "./coder-envtools.mjs";
 import { GIT_PATHS, localGit } from "./local-git.mjs";
 import { makeLocalSandbox } from "./coder-local-sandbox.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";
@@ -349,7 +350,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: roots.memRoot, folder: real, chat })); } catch { return null; } }
     return cps.get(chat);
   };
-  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}) });
+  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}) });
   return {
     folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, env: cmdEnv, mcp, sandbox: box,
     close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; box.close(); return mcp.close(); },
@@ -427,6 +428,10 @@ export const MEMORY_FILE_MAX = 200_000;
 export function memoryFiles({ home, folder, memRoot }) {
   const list = [
     { key: "user", scope: "User", label: "~/.claude/CLAUDE.md", path: home ? join(home, ".claude", "CLAUDE.md") : "" },
+    // (CODER.md, Coder's own name for the project's instructions, 2026-12-04: it is loaded first, and /memory did not list it,
+    // so the file in use could not be seen or edited here.)
+    { key: "coder", scope: "Project", label: "CODER.md", path: join(folder, "CODER.md") },
+    { key: "coder-dot", scope: "Project", label: ".coder/CODER.md", path: join(folder, ".coder", "CODER.md") },
     { key: "project", scope: "Project", label: "CLAUDE.md", path: join(folder, "CLAUDE.md") },
     { key: "project-dot", scope: "Project", label: ".claude/CLAUDE.md", path: join(folder, ".claude", "CLAUDE.md") },
     { key: "local", scope: "Local", label: "CLAUDE.local.md", path: join(folder, "CLAUDE.local.md") },

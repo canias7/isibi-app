@@ -695,12 +695,23 @@ export function exitFactsScript() {
  * them: "<MARK> BUSY <n>". (Live 2026-11-27: a background `sleep 300` started there with a cd in the command was still running
  * and the worktree was removed; the job had been started from the main checkout, so its recorded folder was not the worktree.)
  */
-export function busyScript(top) {
+// (ON A MAC THERE IS NO /proc, 2026-12-04, the local tool check: the count was always 0 there, so a worktree could be removed
+// while something still ran in it. Without /proc the processes' folders are read with lsof (a Mac has it), and their
+// parents with ps; with neither, "BUSY ?": it cannot tell, and exit_worktree then removes nothing unless told to discard.)
+export function busyScript(top, { proc = "/proc" } = {}) {
   // (In a subshell, so the chat's shell stays where it is; the shell running this and those above it are not counted.)
   return "( cd / || exit 3\n" + [
-    "__t=" + shq(top) + "; __n=0; __up=\" \"; __q=$$",
+    "__t=" + shq(top) + "; __n=0; __up=\" \"; __q=$$; __P=" + shq(proc),
+    // (The worktree's folder by its real path too: a Mac's /tmp is a link, and a process's folder is told by its real one.)
+    "__r=$( (cd \"$__t\" 2>/dev/null && pwd -P) || true ); [ -n \"$__r\" ] || __r=$__t",
+    "if [ ! -r \"$__P/$$/status\" ]; then",
+    "  while [ -n \"$__q\" ] && [ \"$__q\" -gt 1 ] 2>/dev/null; do __up=\"$__up$__q \"; __q=$(ps -o ppid= -p \"$__q\" 2>/dev/null | tr -d ' '); done",
+    "  __n='?'",
+    "  if command -v lsof >/dev/null 2>&1; then __n=$(lsof -a -d cwd -Fpn 2>/dev/null | awk -v t=\"$__t\" -v r=\"$__r\" -v up=\"$__up\" '/^p/{p=substr($0,2); seen=1} /^n/{c=substr($0,2); if (index(up,\" \" p \" \")) next; if (c==t||index(c,t \"/\")==1||c==r||index(c,r \"/\")==1) n++} END{ if (seen) print n+0; else print \"?\" }'); [ -n \"$__n\" ] || __n='?'; fi",
+    "  echo \"" + MARK + " BUSY $__n\"; exit 0",
+    "fi",
     "while [ -n \"$__q\" ] && [ \"$__q\" -gt 1 ] 2>/dev/null; do __up=\"$__up$__q \"; __q=$(awk '/^PPid:/{print $2}' \"/proc/$__q/status\" 2>/dev/null); done",
-    "for __p in /proc/[0-9]*; do __i=${__p#/proc/}; case \"$__up\" in *\" $__i \"*) continue;; esac; __c=$(readlink \"$__p/cwd\" 2>/dev/null) || continue; case \"$__c\" in \"$__t\"|\"$__t\"/*) __n=$((__n+1));; esac; done",
+    "for __p in /proc/[0-9]*; do __i=${__p#/proc/}; case \"$__up\" in *\" $__i \"*) continue;; esac; __c=$(readlink \"$__p/cwd\" 2>/dev/null) || continue; case \"$__c\" in \"$__t\"|\"$__t\"/*|\"$__r\"|\"$__r\"/*) __n=$((__n+1));; esac; done",
     "echo \"" + MARK + " BUSY $__n\" )",
   ].join("\n");
 }
@@ -752,6 +763,8 @@ export const enterResult = (worktreePath, worktreeBranch, message) => JSON.strin
 export const exitResult = ({ action, originalCwd, worktreePath, worktreeBranch, discardedFiles, discardedCommits, message }) => JSON.stringify({ action, originalCwd, worktreePath, ...(worktreeBranch ? { worktreeBranch } : {}), ...(discardedFiles ? { discardedFiles } : {}), ...(discardedCommits ? { discardedCommits } : {}), message });
 /** exit_worktree "remove" while a background command or agent may still run in the worktree (Claude Code's refusal). */
 export const exitBusyText = (n) => "Worktree may still be in use: " + n + " background " + (n === 1 ? "task" : "tasks") + " (a command or an agent) may still be running in it. Removing it now could break " + (n === 1 ? "that task" : "those tasks") + ". Wait for " + (n === 1 ? "it" : "them") + " to finish or stop " + (n === 1 ? "it" : "them") + " with stop_job, call exit_worktree again with discard_changes: true, or use action: \"keep\".";
+/** exit_worktree's refusal when the computer cannot say what still runs in the worktree ("BUSY ?"): nothing is removed. */
+export const EXIT_BUSY_UNKNOWN = "Worktree may still be in use: this computer could not tell whether a command is still running in it (no /proc, lsof or ps). Nothing was removed. Check yourself that nothing runs there, then call exit_worktree again with discard_changes: true to remove it, or with action: \"keep\" to leave it in place.";
 export const NO_WORKTREE = "No-op: there is no active worktree session to exit. Your commands are not in a worktree under " + WORKTREE_DIR + "/, so nothing was changed.";
 
 /**

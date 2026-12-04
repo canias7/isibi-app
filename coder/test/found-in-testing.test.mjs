@@ -273,6 +273,7 @@ test("CD208 Claude Code's other reading rules (its memory, tools and errors docs
 // THE OWNER'S "Yea add all of that and go look at the docs again pls" (2026-11-08), after the second pass over Claude
 // Code's docs for read: @-mentions, the re-read after a summary, and the instruction files at the start.
 const toolsScript = new URL("../container/coder-tools.mjs", import.meta.url).pathname;
+const { TOOLS_CMD } = await import("../container/coder-agent.mjs");
 // (Edit refuses a file never read in this chat since 2026-11-24: an edit of a file the test did not read itself reads it
 // first, and the "file state is current" note that read adds (`fresh`) is left out of its answer.)
 function readFirstTool(raw, fresh) {
@@ -290,7 +291,8 @@ function readFirstTool(raw, fresh) {
 /** Coder's machine as tests run it: the file tools for real, in `dir`; any other command answered by `other`. */
 const machine = (dir, other = () => ({ code: 0, output: "ok" }), env = process.env) => async ({ command, payload }) => {
   const { execSync } = await import("node:child_process");
-  if (!command.startsWith("node --no-warnings " + toolsScript + " ")) return other(command);
+  // (Coder's own call of the tools script, since 2026-12-04: the program that runs Coder, not a bare `node`. TOOLS_CMD.)
+  if (!command.startsWith("node --no-warnings " + toolsScript + " ") && !command.startsWith(TOOLS_CMD + " ")) return other(command);
   // A big request travels in a file, as on Coder's machine (server.mjs writes `payload` and names the file).
   if (typeof payload === "string" && command.includes("@REQUEST")) {
     const { writeFileSync, mkdtempSync } = await import("node:fs");
@@ -1515,7 +1517,7 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   assert.ok(page.includes("A very long line is cut short, with <code>&hellip;</code> at its end"));
   const server = readFileSync(HERE("container/server.mjs"), "utf8");
   // (Since "Go Claude Code way", 2026-11-22, audit M-f-06: a folder's CODER.md, else Claude Code's CLAUDE.md files, else its AGENTS.md.)
-  assert.match(server, /const mine = has\("CODER\.md"\) \? \["CODER\.md"\] : CLAUDE_FILES\.filter\(/);
+  assert.match(server, /const mine = \[\.\.\.\(has\("CODER\.md"\) \? \["CODER\.md"\] : \[\]\), \.\.\.CLAUDE_FILES\.filter\(/);
   assert.match(server, /if \(\(mode === "claude-md-or-agents-md" \? !mine\.length && !found : agentsLoad\(mode, true\)\) && has\("AGENTS\.md"\)\) await one\(rel, "AGENTS\.md", true\);/);
   assert.ok(page.includes("a folder with its own <code>CODER.md</code> (or <code>CLAUDE.md</code>, or <code>AGENTS.md</code>)"));
   // Bash's, from the code too (2026-11-13): its time limits, output limits, background limits, the sleep refusal, a monitor's.

@@ -592,7 +592,8 @@ test("CD19 the repo's own rules (CODER.md; else Claude Code's CLAUDE.md; AGENTS.
   assert.deepEqual(await repoNotes(dir), [{ name: "CLAUDE.md", text: "Claude Code's rules." }], "Claude Code's CLAUDE.md without a CODER.md, and then no AGENTS.md (audit M-f-06, 2026-11-22)");
   writeFileSync(join(dir, "CODER.md"), "Run tests with npm test." + "x".repeat(NOTES_MAX));
   const notes = await repoNotes(dir);
-  assert.deepEqual(notes.map((n) => n.name), ["CODER.md"]);
+  // (CLAUDE.md beside CODER.md since 2026-12-04; here CODER.md took the whole budget, so it only says to read it.)
+  assert.deepEqual(notes.map((n) => n.name), ["CODER.md", "CLAUDE.md"]);
   assert.equal(notes[0].text.slice(0, NOTES_MAX), ("Run tests with npm test." + "x".repeat(NOTES_MAX)).slice(0, NOTES_MAX), "capped");
   assert.equal(notes[0].text.slice(NOTES_MAX), "\n[CODER.md goes on: read the rest of it with the read tool, from line 1]", "with a note to read the rest");
   const ctx = contextText(notes, "/work/.memory/p/MEMORY.md", "- tests: npm test");
@@ -995,12 +996,13 @@ test("CD36 the loop runs a file tool like a command (as dev, in the project) and
   assert.equal(r.status, "done");
   // (Its own checks first, round 6: Claude Code's Edit validateInput, made before its hooks; then the edit.)
   assert.equal(runs.length, 2);
-  assert.deepEqual(JSON.parse(Buffer.from(runs[0].command.split(" ")[3], "base64").toString()), { tool: "file_check", args: { tool: "edit", args: { path: "a.js", old_string: "1", new_string: "2" } } });
-  assert.match(runs[1].command, /^node --no-warnings \S+coder-tools\.mjs [A-Za-z0-9+/=]+$/);
+  assert.deepEqual(JSON.parse(Buffer.from(runs[0].command.split(" ").pop(), "base64").toString()), { tool: "file_check", args: { tool: "edit", args: { path: "a.js", old_string: "1", new_string: "2" } } });
+  // (The program that runs Coder itself, not a bare `node`: coder-own.mjs, 2026-12-04.)
+  assert.match(runs[1].command, /^ELECTRON_RUN_AS_NODE=1 \S+ --no-warnings \S+coder-tools\.mjs [A-Za-z0-9+/=]+$/);
   assert.equal(runs[1].tool, true);
   // Edit, as write, asks for its change for the chat and the language server's new problems (edit, tool 3, 2026-11-09), and
   // its result object for the PostToolUse hooks (Claude Code's Edit output, 2026-11-14).
-  assert.deepEqual(JSON.parse(Buffer.from(runs[1].command.split(" ")[3], "base64").toString()), { tool: "edit", args: { path: "a.js", old_string: "1", new_string: "2", show_change: true, check: true, facts: true } });
+  assert.deepEqual(JSON.parse(Buffer.from(runs[1].command.split(" ").pop(), "base64").toString()), { tool: "edit", args: { path: "a.js", old_string: "1", new_string: "2", show_change: true, check: true, facts: true } });
   const ev = events.find((e) => e.type === "bash");
   assert.deepEqual([ev.tool, ev.verb, ev.command], ["edit", "Edited", "a.js"]);
   // (Coder's checklist is Claude Code's task list since 2026-11-14: the chat shows its tasks.)
@@ -1956,7 +1958,7 @@ test("CD70 live test (2026-11-06): a blocked site never crashes the proxy; tool 
       assert.match(r, /403/);
     }
   } finally { await px.close(); }
-  assert.match(readFileSync(HERE("container/coder-agent.mjs"), "utf8"), /command: "node --no-warnings " \+ TOOLS_SCRIPT/);
+  assert.match(readFileSync(HERE("container/coder-agent.mjs"), "utf8"), /command: TOOLS_CMD \+ /);
 });
 
 test("CD71 (owner 2026-11-06) review and undo are tools Coder calls itself: review returns the diff and checklist; undo ends the turn and the app reverts the last job", async () => {

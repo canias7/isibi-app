@@ -23,6 +23,7 @@ import https from "node:https";
 import tls from "node:tls";
 import net, { isIP, BlockList } from "node:net";
 import { asText } from "./coder-text.mjs";
+import { isMain, dropOwnNodeEnv } from "./coder-own.mjs";
 import { workflowStep } from "./coder-agents.mjs";
 
 // HOW MUCH ONE READ GIVES (tool-by-tool comparison with Claude Code, 2026-11-08: Coder's read gave 400 lines and
@@ -2688,7 +2689,10 @@ async function toolWorkflowStep(args) { return JSON.stringify(await workflowStep
 export const TOOLS = { page_file: toolPageFile, save_file: toolSaveFile, save_upload: toolSaveUpload, save_at: toolSaveAt, send_file: toolSendFile, ps_parse: toolPsParse, save_picture: toolSavePicture, fit_picture: toolFitPicture, lsp: toolLsp, lsp_file: toolLspFile, lsp_take: toolLspTake, read: toolRead, write: toolWrite, edit: toolEdit, notebook_edit: toolNotebookEdit, file_check: toolFileCheck, grep: toolGrep, glob: toolGlob, web_fetch: toolWebFetch, mtimes: toolMtimes, listing: toolListing, changed: toolChanged, seen: toolSeen, snap: toolSnap, snapdiff: toolSnapDiff, http_hook: toolHttpHook, stamps: toolStamps, ws_watch: toolWsWatch, workflow_step: toolWorkflowStep, page_titles: toolPageTitles };
 
 // Run as a command: node coder-tools.mjs <base64 of {"tool": ..., "args": {...}}>
-if (process.argv[1] && import.meta.url === "file://" + process.argv[1]) {
+// (isMain: the old check, import.meta.url against "file://" + the path, never matched a path with a space, so in the
+// installed app "Go Farther" every file tool printed nothing and stopped. 2026-12-04.)
+if (isMain(import.meta.url)) {
+  dropOwnNodeEnv();
   (async () => {
     let req;
     const arg = String(process.argv[2] || "");

@@ -24,7 +24,7 @@ const say = (content, calls = []) => ({ message: { role: "assistant", content, .
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const isSub = (req) => (req.messages || []).some((m) => m.role === "system" && /You are an agent for Coder|You run as a subagent of Coder/.test(String(m.content)));
 const told = (r, id) => String((r.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content || "");
-const reqOf = (x) => { const c = String(x.command || ""); if (typeof x.payload === "string" && c.includes("@REQUEST")) return JSON.parse(x.payload); const m = /^node --no-warnings \S+ ([A-Za-z0-9+/=]+)$/.exec(c); return m ? JSON.parse(Buffer.from(m[1], "base64").toString("utf8")) : null; };
+const reqOf = (x) => { const c = String(x.command || ""); if (typeof x.payload === "string" && c.includes("@REQUEST")) return JSON.parse(x.payload); const m = /coder-tools\.mjs'? ([A-Za-z0-9+/=]+)$/.exec(c); return m ? JSON.parse(Buffer.from(m[1], "base64").toString("utf8")) : null; };
 const base = (send, extra = {}) => ({ send, exec: async () => ({ code: 0, output: "" }), emit: () => {}, here: () => ROOT, root: ROOT, home: "/home/dev", chatId: "last3", where: (p) => (p.startsWith("/") ? p : ROOT + "/" + p), toolSearch: "false", ...extra });
 
 async function isoRun({ finish }) {

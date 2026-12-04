@@ -5711,9 +5711,13 @@
     showMcp(Array.isArray(r.body.servers) ? r.body.servers : []);
   }
   function showMcp(list) {
-    const old = document.querySelector('.cd-mcp-wrap'); if (old) old.remove();
+    const old = document.querySelector('.cd-mcp-wrap'); if (old) { if (typeof old.cdClose === 'function') old.cdClose(); else old.remove(); }
     const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap';
-    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+    // (THE WINDOW STAYS UNTIL CLOSED, 2026-12-04: the page redraws the chat under the same root every few seconds in a local
+    // chat, which took the window away with it before Approve could be clicked. Put back whenever a redraw removes it.)
+    let keeper = null;
+    const close = () => { if (keeper) keeper.disconnect(); keeper = null; document.removeEventListener('keydown', key); wrap.remove(); };
+    wrap.cdClose = close;
     const key = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', key);
     const rowHtml = (x, i) => {
@@ -5744,7 +5748,9 @@
       if (r && r.body && Array.isArray(r.body.servers)) list = r.body.servers;
       paint();
     });
-    (document.getElementById('gfApp') || document.body).append(wrap);
+    const host = document.getElementById('gfApp') || document.body;
+    host.append(wrap);
+    if (typeof MutationObserver === 'function') { keeper = new MutationObserver(() => { if (keeper && !wrap.isConnected) host.append(wrap); }); keeper.observe(host, { childList: true }); }
   }
   // /goal: the condition is at most 4,000 characters, as the reference app's.
   const GOAL_MAX = 4000, GOAL_CLEAR = ['clear', 'stop', 'off', 'reset', 'none', 'cancel'];
@@ -7735,7 +7741,12 @@
   // conversation with empty context", /compact [instructions] "Free up context by summarizing the conversation so far",
   // /context "Visualize current context usage", /rewind (/checkpoint, /undo) "Rewind the conversation and/or code to a previous
   // point, or summarize from a selected message", /tasks (/bashes), /workflows and /status, as in a cloud chat.
-  const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|tasks|bashes|workflows|status|btw|memory|goal|add-dir|loop|proactive)(?:\s|$)/i;
+  // (2026-12-04, the local tool check: /mcp too. Its code sat after the line that hands a local chat's message to localSlash,
+  // so `/mcp` typed in a local chat went to the AI as words and the MCP window, the only place with Approve for a project's
+  // .mcp.json servers, never opened. And /resume (/continue), the reference's "Resume a conversation by ID or name, or open
+  // the session picker": here the chats are the list on the left, so it says that instead of going to the AI as words.)
+  const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|tasks|bashes|workflows|status|btw|memory|goal|add-dir|loop|proactive|mcp|resume|continue)(?:\s|$)/i;
+  const LOCAL_RESUME_NOTE = '/resume · Your chats are in the list on the left, newest first: pick one to go on with it.';
   function localSlash(text) {
     const t = String(text || '').trim();
     if (!/^\//.test(t)) return S.running ? localQueue(t) : localSend(t);
@@ -7746,6 +7757,8 @@
       // folder for this chat; /loop repeats a prompt while the app is open.)
       if (/^\/btw(?:\s|$)/i.test(t)) { boxEmpty(); btwAsk(t.replace(/^\/btw\s*/i, '')); return; }
       if (/^\/memory$/i.test(t)) { boxEmpty(); localMemory(); return; }
+      if (/^\/mcp(?:\s|$)/i.test(t)) { boxEmpty(); mcpCmd(t.replace(/^\/mcp\s*/i, '')); return; }
+      if (/^\/(resume|continue)(?:\s|$)/i.test(t)) { boxEmpty(); note(LOCAL_RESUME_NOTE); return; }
       if (/^\/goal(?:\s|$)/i.test(t)) { boxEmpty(); goalCmd(t.replace(/^\/goal\s*/i, '')); return; }
       if (/^\/add-dir(?:\s|$)/i.test(t)) { boxEmpty(); localAddDir(t.replace(/^\/add-dir\s*/i, '')); return; }
       if (/^\/(loop|proactive)(?:\s|$)/i.test(t)) { boxEmpty(); localLoop(t.replace(/^\/(loop|proactive)\s*/i, '')); return; }

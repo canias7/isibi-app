@@ -4,6 +4,36 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: local bugs found by the tool check, fixed
+
+Three read-only checks went through every tool in a local chat. These are the bugs from them that are now fixed.
+Not yet tried in the desktop app on a Mac: all of it was tried here with the real local runner and a pretend AI.
+
+- The space in the app's name, "Go Farther", broke every file tool in the installed app (read, edit, write, notebooks,
+  search, web fetch, lsp): the path to Coder's own tools was cut at the space. Fixed, and tested from a folder named
+  "Go Farther".
+- The file tools needed Node installed on your computer. They now use the app's own, like the rest of Coder.
+- lsp (code lookups) was stopped after 1 millisecond in every local chat. Fixed.
+- Publishing a page from a local chat still failed ("Coder's server could not be reached"): the server side was opened
+  earlier today, but the chat on your computer never made the call. It does now. The same fix makes page data, page
+  comments, connector resources and the plugin list work in a local chat.
+- /mcp typed in a local chat was sent to the AI as text. It now opens the MCP window, where a project's `.mcp.json`
+  servers can be approved. The window also used to vanish after a few seconds; it now stays until you close it.
+- /resume typed in a local chat was sent to the AI as text. It now says your chats are in the list on the left.
+  (Claude Code opens a chat picker; Coder has no picker, the list on the left is it.)
+- send_user_file was offered in a local chat and always failed. It is off there now (the file is already on your computer).
+- Helpers did not know the chat is local: a helper's `gh pr create` was refused, and it was not told it works on your
+  computer. Fixed. (A helper's step and time limits are untouched here: the /batch work changes those.)
+- Two things only worked on Linux: a plan file when the project sets `plansDirectory`, and the check for commands still
+  running in a worktree before removing it. Both now work on a Mac. When the computer cannot tell whether something
+  still runs in a worktree, nothing is removed.
+- /review and /security-review sent the AI the word "BASE_BRANCH" instead of a branch. They now review what Claude Code
+  reviews on your computer: your branch's commits ahead of its upstream plus uncommitted changes (/security-review:
+  against origin's default branch), found with git. `/review --comment` uses your own gh.
+- A folder with a CODER.md no longer loses its CLAUDE.md and CLAUDE.local.md: all are loaded (CODER.md first,
+  CLAUDE.local.md last), as Claude Code loads all of its files. /memory now lists CODER.md too.
+- Tests: coder/test/local-bugs-1204.test.mjs (with coder/test/local-bugs-harness.mjs).
+
 ## 2026-12-04: GitHub and cloud leftovers made local
 
 - Schedule: the sidebar's Schedule is now the tasks on this computer (pick a folder and a time; it starts a new local
@@ -19,7 +49,9 @@ log (81,000 lines) is in git history.
   computer, shared by that folder's chats, and "Always allow" on a card now lasts into the next chat.
 - Tools page: the cloud-only rows (scheduling tools, Undo) are hidden. The GitHub card on Connectors says chats on your
   computer use your own git and gh.
-- Pages: publishing a page from a local chat was refused by the server ("not a job's call"). It works now.
+- Pages: publishing a page from a local chat was refused by the server ("not a job's call"). The server now accepts it.
+  (Correction, same day: it still did not work, because the chat on your computer never made the call. Fixed in "local
+  bugs found by the tool check, fixed", above.)
 - Wording: "repository" became "project" or "folder" in Settings, Skills, helpers and the docs page.
 - Checked and already fine: a local chat's header (folder, no branch, no See changes), share, rename, archive, delete
   with GitHub disconnected.

@@ -31,7 +31,7 @@ test("M-f-06 a repository with Claude Code's files and no CODER.md: CLAUDE.md, .
   await put(dir, "CODER.md", "Coder's rules.");
   await put(dir, ".coder/rules/style.md", "Two spaces.");
   r = await S.repoInstructions(dir);
-  assert.deepEqual(r.notes.map((n) => n.name), ["CODER.md", ".coder/rules/style.md"], "CODER.md and .coder/rules win; Claude Code's are not read then");
+  assert.deepEqual(r.notes.map((n) => n.name), ["CODER.md", "CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", ".coder/rules/style.md"], "CODER.md first, then Claude Code's files too (2026-12-04: they were dropped when a CODER.md was there); .coder/rules win over .claude/rules");
   // Without either: AGENTS.md, also Claude Code's .claude/AGENTS.md.
   const d2 = await mkdtemp(join(tmpdir(), "coder-b4-agents-"));
   await put(d2, "AGENTS.md", "Agents' file.");

@@ -12,7 +12,7 @@ import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import * as DS from "../container/coder-design-sync.mjs";
-import { PAGE_SKILLS, withPageSkills } from "../container/coder-page-skills.mjs";
+import { PAGE_SKILLS, withPageSkills, DESIGN_SYNC_RUN } from "../container/coder-page-skills.mjs";
 import { slashSkill } from "../container/coder-skills.mjs";
 import { designSystem, normalizeDesignSystem, cleanTree } from "../src/coder-page-types/design-system.mjs";
 import * as ART from "../src/coder-artifacts.mjs";
@@ -128,8 +128,9 @@ test("DS5 /design-sync: the owner's command, step by step as Claude Code's docs 
   const run = slashSkill("/design-sync Acme DS", withPageSkills([]));
   assert.equal(run.skill.name, "design-sync"); assert.equal(run.args, "Acme DS");
   const b = run.skill.body;
-  for (const re of [/node \/app\/coder-design-sync\.mjs scan/, /ask the owner to confirm the design system's name/, /type_url "coder:type\/design-system"/, /link <the page's url>/, /can't be undone: ask the owner to confirm/, /adds, replaces and removes/, /Commit \.design-sync\/artifact\.json/, /run \/design-sync again/, /Never install anything new just for the sync/]) assert.match(b, re);
-  assert.ok(!/claude|anthropic/i.test(b + s.description));
+  for (const re of [/run: ELECTRON_RUN_AS_NODE=1 \S+ --no-warnings \S*coder-design-sync\.mjs'? scan/, /ask the owner to confirm the design system's name/, /type_url "coder:type\/design-system"/, /link <the page's url>/, /can't be undone: ask the owner to confirm/, /adds, replaces and removes/, /Commit \.design-sync\/artifact\.json/, /run \/design-sync again/, /Never install anything new just for the sync/]) assert.match(b, re);
+  // (Not counting where this code itself is on disk, which the run command names: coder-own.mjs, 2026-12-04.)
+  assert.ok(!/claude|anthropic/i.test(b.split(DESIGN_SYNC_RUN).join("") + s.description));
   const root = new URL("../", import.meta.url);
   assert.match(readFileSync(new URL("public/coder.js", root), "utf8"), /\['\/design-sync', 'Publish this repository\\'s React components as a Design System page/);
   assert.match(readFileSync(new URL("container/Dockerfile", root), "utf8"), / coder-page-skills\.mjs coder-design-sync\.mjs /);

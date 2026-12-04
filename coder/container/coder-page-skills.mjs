@@ -6,6 +6,14 @@
  * name from any of those wins.
  */
 import { skillFrom } from "./coder-skills.mjs";
+import { fileURLToPath } from "node:url";
+import { ownScript } from "./coder-own.mjs";
+
+/**
+ * HOW /design-sync'S SCRIPT IS RUN (2026-12-04): where this code really is and with the program that runs Coder itself. It
+ * was "node /app/coder-design-sync.mjs", the cloud machine's path and its Node; on the person's computer neither is there.
+ */
+export const DESIGN_SYNC_RUN = ownScript(fileURLToPath(new URL("./coder-design-sync.mjs", import.meta.url)));
 
 const PAGE_DESIGN = `---
 name: page-design
@@ -137,11 +145,11 @@ disable-model-invocation: true
 ---
 Sync this repository's design system to a Design System page. Name hint: $ARGUMENTS
 
-1. In the repository's folder, run: node /app/coder-design-sync.mjs scan --name "<the name hint, or leave --name out>"
+1. In the repository's folder, run: ${DESIGN_SYNC_RUN} scan --name "<the name hint, or leave --name out>"
    It finds the components, renders every one (each of its stories, else once), reads the color, font and corner tokens from the CSS, writes .design-sync/design-system.json and prints a report (folder, link, components, problems). It uses only the React, esbuild or TypeScript installed in the project: if the report says something isn't installed, install the project's dependencies the way the repository does (npm ci, pnpm install …) and scan again. Never install anything new just for the sync.
 2. Show the owner the report in short: how many components rendered, and each one that didn't, with its error. Fix nothing in their code unless they ask.
-3. If the report's link is null (no earlier sync): ask the owner to confirm the design system's name (the report's name is the suggestion), then publish a new page: artifact tool, action publish, type_url "coder:type/design-system", title (the name), file_path ".design-sync/design-system.json", icon "palette". Then run: node /app/coder-design-sync.mjs link <the page's url> --name "<the name>"
-4. If the report has a link (an earlier sync): read that page with the artifact tool (action read, url the link) and save what it answers to a file, then run: node /app/coder-design-sync.mjs diff <that file>
+3. If the report's link is null (no earlier sync): ask the owner to confirm the design system's name (the report's name is the suggestion), then publish a new page: artifact tool, action publish, type_url "coder:type/design-system", title (the name), file_path ".design-sync/design-system.json", icon "palette". Then run: ${DESIGN_SYNC_RUN} link <the page's url> --name "<the name>"
+4. If the report has a link (an earlier sync): read that page with the artifact tool (action read, url the link) and save what it answers to a file, then run: ${DESIGN_SYNC_RUN} diff <that file>
    Show the owner the folder, the page's link, and the components this sync adds, replaces and removes. A sync can't be undone: ask the owner to confirm before publishing. If they decline, stop.
    On yes, publish: action publish, url (the link), file_path ".design-sync/design-system.json". If the publish is refused because the page isn't theirs, is gone or can't be edited, say so and stop: never start a new page in its place without asking. Then run the link command again to record the sync's time.
 5. Commit .design-sync/artifact.json (not design-system.json, which the next scan writes again), so later syncs, and teammates', update the same page.

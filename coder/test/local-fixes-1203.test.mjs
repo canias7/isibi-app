@@ -79,7 +79,7 @@ test("LF1c + LF8 checked when chosen: the desktop app says why a folder can't be
 
 test("LF9a the server makes a local chat's /init or /review into its turn (one copy of the words); /loop stays cloud-only", () => {
   assert.equal(slashTurn("/init").label, "/init");
-  assert.match(ROUTES, /action === "local-setup"[\s\S]{0,400}searchParams\.get\("slash"\)[\s\S]{0,200}slashTurn\(typed\)/);
+  assert.match(ROUTES, /action === "local-setup"[\s\S]{0,400}searchParams\.get\("slash"\)[\s\S]{0,200}slashTurn\(typed, \{ local: true \}\)/);
   assert.match(ROUTES, /\(loop\|proactive\)/);
 });
 
