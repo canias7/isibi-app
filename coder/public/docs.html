@@ -270,11 +270,9 @@
 
         <h3 id="bash-where">Where commands run</h3>
         <ul>
-          <li>Each chat has its own computer: Ubuntu 24.04, 4 CPUs and 16 GB of memory, with a full set of developer tools, and admin rights inside a sealed sandbox. It sleeps when it's quiet and keeps its disk, so what you installed stays.</li>
-          <li>Commands run with no secrets in them. Your environment's keys are added on the way out, by Coder's server, and only for the sites they're for.</li>
-          <li>What the computer can reach on the internet is set by the chat's environment.</li>
+          <li>On your own computer, in the chat's folder, through the desktop app: with your own tools, your shell and your git.</li>
           <li>Coder sees what its tools give back as it is. Text that looks like a key is hidden only in what the chat shows you. To keep a real secret file from Coder, add a rule such as <code>Read(./.env)</code>: it stops both Coder's file tools and commands like <code>cat .env</code>.</li>
-          <li>PowerShell can be turned on for an environment with <code>CODER_USE_POWERSHELL_TOOL=1</code>.</li>
+          <li>PowerShell can be turned on with <code>CODER_USE_POWERSHELL_TOOL=1</code>.</li>
         </ul>
       </section>
 
@@ -298,7 +296,7 @@
         <ul>
           <li>The connectors button by the message box turns each connector on or off for that chat.</li>
           <li>Needs approval asks first in every mode, Auto too. In Plan, a tool that changes something asks first, even one set to Always allow.</li>
-          <li>A step shows as <code>Used DeepWiki: Read Wiki Structure</code>, with the answer under it. A job started from GitHub gets no connectors.</li>
+          <li>A step shows as <code>Used DeepWiki: Read Wiki Structure</code>, with the answer under it.</li>
         </ul>
 
         <h3 id="conn-gloopy">In Gloopy's chat</h3>
@@ -324,7 +322,7 @@
         <ul>
           <li>Coder's own <code>lsp</code>, <code>web_fetch</code>, <code>web_search</code>, <code>monitor</code> and <code>stop_job</code>, the task tools (<code>task_create</code>, <code>task_get</code>, <code>task_list</code> and <code>task_update</code>, or <code>todo_write</code>) and the plan mode tools (<code>enter_plan_mode</code> and <code>exit_plan_mode</code>), and <code>notebook_edit</code>, which changes one cell of a Jupyter notebook.</li>
           <li>Every connector tool, with no limit on how many. A connector can mark a tool to load at the start.</li>
-          <li>The rest, such as <code>bash</code>, <code>read</code>, <code>edit</code>, <code>write</code>, <code>ask_user</code> and the environment tools, load at the start.</li>
+          <li>The rest, such as <code>bash</code>, <code>read</code>, <code>edit</code>, <code>write</code>, and <code>ask_user</code>, load at the start.</li>
           <li>Coder has no separate search tools: it finds files and text with <code>find</code>, <code>grep</code> and <code>rg</code> in <code>bash</code>, so your hooks and rules see those searches as commands. Agent hooks still get their own read, grep and glob.</li>
         </ul>
 
@@ -337,7 +335,7 @@
 
         <h3 id="ts-settings">Settings</h3>
         <ul>
-          <li><code>ENABLE_TOOL_SEARCH</code>, in the chat's environment or the repository's <code>.claude/settings.json</code>: unset or <code>true</code> keeps it on; <code>false</code> gives Coder every tool at the start; <code>auto</code> turns it on once the waiting tools would take up 10% of what Grok can read at once (<code>auto:5</code> for 5%).</li>
+          <li><code>ENABLE_TOOL_SEARCH</code>, in the repository's <code>.claude/settings.json</code>: unset or <code>true</code> keeps it on; <code>false</code> gives Coder every tool at the start; <code>auto</code> turns it on once the waiting tools would take up 10% of what Grok can read at once (<code>auto:5</code> for 5%).</li>
           <li>A deny rule on <code>ToolSearch</code>, or <code>ToolSearch(*)</code>, turns it off too. With it off, a request carries at most 350 tools, Grok's limit.</li>
           <li><code>CODER_MAX_MCP_DESCRIPTION_LENGTH</code> (or <code>CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH</code> in a repository's settings) sets how much of a connector tool's description Coder gets. Without it: 4,096 characters at the start, 16,384 once loaded.</li>
         </ul>
