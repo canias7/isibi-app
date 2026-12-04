@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: to test later
+
+- Pages from a local chat: ask Coder "make me a page that says hi". It should appear under Pages with a link that opens.
+
 ## 2026-12-04: local chats: one switch, Manual or Plan
 
 - The four-option mode menu (Manual, Accept edits, Plan, Auto) is gone from local chats. There's one switch again, Manual or Plan, as before. The new-chat page has the same switch.
