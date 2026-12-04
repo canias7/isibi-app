@@ -74,9 +74,8 @@ export async function site(browser, { width = 1280, height = 860 } = {}) {
   return { p, errors, made };
 }
 export async function openLocal(p) {
+  // (2026-12-04: the sidebar's Schedule is this page itself; there is no cloud page before it.)
   await p.click("#cdSideSchedule");
-  await p.waitForSelector("#cdLscOpen");
-  await p.click("#cdLscOpen");
   await p.waitForSelector("[data-lsc-pick]");
 }
 
@@ -87,11 +86,7 @@ if (import.meta.url === "file://" + process.argv[1]) {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
-    await p.click("#cdSideSchedule"); await p.waitForSelector("#cdLscOpen");
-    await p.click("#cdScNew"); await p.waitForSelector("[data-sc-local]");
-    await p.screenshot({ path: path.join(out, "1-schedule-new-menu.png") });
-    await p.keyboard.press("Escape").catch(() => {});
-    await p.click("#cdLscOpen"); await p.waitForSelector("[data-lsc-pick]");
+    await p.click("#cdSideSchedule"); await p.waitForSelector("[data-lsc-pick]");
     await p.screenshot({ path: path.join(out, "2-local-tasks.png") });
     await p.click("#cdLscNew"); await p.waitForSelector("#cdLscName");
     await p.fill("#cdLscName", "Nightly tests"); await p.fill("#cdLscDesc", "Run the test suite");

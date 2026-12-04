@@ -277,7 +277,7 @@
       box.innerHTML = '<div class="cd-sure-title">Skills</div><div class="cd-sure-text">Saved instructions Coder loads when a task matches. Type / in the message box to run one.</div>' +
         (v.note ? '<div class="cpx-note" role="status">' + esc(v.note) + '</div>' : '') + (v.err ? '<div class="cpx-note cpx-err">' + esc(v.err) + '</div>' : '') +
         '<div class="cpx-scroll">' +
-        group('This repository', repo === null ? [] : repo.map(([n, d]) => li(n, d)), repo === null ? 'Open a chat to see its repository’s skills (.claude/skills).' : 'This chat’s repository has no skills yet.') +
+        group('This repository', repo === null ? [] : repo.map(([n, d]) => li(n, d)), repo === null ? 'Open a chat to see its repository’s skills (.claude/skills).' : 'This chat’s project has no skills yet.') +
         group('Your saved skills', v.saved.map((s) => li('/' + s.name, s.description, '<button type="button" class="cpx-btn cpx-rm" data-sk="remove" data-sk-name="' + esc(s.name) + '">Remove</button>')), 'None yet. Save one from Coder’s Proposed skills card, or add one below.') +
         group('From your plugins', v.plugin.map((s) => li(s.name, s.description + ' (' + s.source + ')')), 'None: install a plugin under Plugins.') +
         group('Skills you can add', v.catalog.filter((s) => !repoSet.has(s.name.toLowerCase())).map((s) => li(s.name, s.description, s.saved ? '<span class="cpx-on">Added</span>' : '<button type="button" class="cpx-btn" data-sk="add" data-sk-name="' + esc(s.name) + '">Add</button>')), 'Nothing more to add.') +

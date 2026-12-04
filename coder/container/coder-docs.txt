@@ -213,9 +213,9 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - In the mode menu, Permission rules… lists your rules: Allow, Ask and Deny, such as Bash(npm test *) or WebFetch(domain:docs.example.com). A Deny wins over an Ask, and an Ask over an Allow.
 
-- Yes, and don't ask again adds an Allow rule for you. Rules are kept per repository.
+- Yes, and don't ask again adds an Allow rule for you. Rules are kept per folder on your computer.
 
-- A repository's own .claude/settings.json rules count too.
+- A project's own .claude/settings.json rules count too.
 
 ### Settings and hooks
 

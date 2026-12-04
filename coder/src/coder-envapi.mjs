@@ -20,6 +20,7 @@ import { pluginsApi } from "./coder-plugins.mjs";
 import { artifactNow } from "./coder-artifacts.mjs";
 import { commentsNow } from "./coder-artifact-live.mjs";
 import { resourceCall, connectorWait } from "./coder-mcp.mjs";
+import { signedIn, desktopOk, DESKTOP_HEADER } from "./coder-local.mjs";
 import { envAnswer, envCard, sameCard, ENV_INPUT_CHECKS, ENV_CARD_TOOLS, planUpdate, planCreate, planSwitch, approvedText, envResultText } from "../container/coder-envtools.mjs";
 
 export const ENV_PATH = "/api/coder/environment";
@@ -101,6 +102,46 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
   { const p = await pluginsApi(env, bucket, uid, meta, body); if (p) return answer(p); }
   const also = [body.action === "get" ? body.environment_id : body.args && typeof body.args === "object" ? body.args.environment_id : null];
   return answer(envAnswer(await envState(env, bucket, uid, meta, also), body));
+}
+
+/**
+ * A LOCAL CHAT'S CALLS TO CODER'S SERVER (2026-12-04, Coder is local only): the same address, from the desktop app's runner on
+ * the person's computer, with their sign-in and the app's credential (as its AI and connector calls: src/coder-local.mjs)
+ * instead of a cloud job's pass. Before, every such call was refused ("not a job's call"), so a local chat could not publish
+ * a page. Only what needs no Coder machine and no GitHub: pages (artifact, page comments), connector resources, and the
+ * plugin, skill and guide lists. Pull requests are the person's own `gh` in a local chat, and it has no cloud environment.
+ */
+export const LOCAL_ENV_REFUSED = Object.freeze(["pr_read", "pull_request", "pr_update", "pr_review", "mcp_wait", "get", "list", "check"]);
+export async function handleLocalEnv(request, env, deps, { now = Date.now() } = {}) {
+  if (request.method !== "POST") return answer({ error: "method" }, 405);
+  const bucket = env && env.CODER_BUCKET;
+  if (!bucket) return answer({ error: "storage is not available" }, 503);
+  if (request.headers.get("origin") !== null) return answer({ error: "local chats run only in the desktop app" }, 403);
+  const who = await signedIn(request, env, deps);
+  if (who.res) return who.res;
+  const uid = who.user.id;
+  if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return answer({ error: "local chats run only in the desktop app" }, 403);
+  const id = String(request.headers.get("x-coder-local-chat") || "");
+  if (!/^[a-z0-9][a-z0-9-]{2,40}$/.test(id)) return answer({ error: "not a local chat" }, 403);
+  const meta = await getJson(bucket, metaKey(uid, id), null);
+  if (!meta || meta.where !== "local") return answer({ error: "not a local chat" }, 403);
+  let body = null;
+  try { body = JSON.parse((await request.text()).slice(0, 40_000_000)); } catch { body = null; }
+  if (!body || typeof body !== "object") return answer({ error: "error: Coder's server could not read that" }, 400);
+  const action = String(body.action || "");
+  if (!action || LOCAL_ENV_REFUSED.includes(action)) return answer({ error: "error: that is not available in a local chat" }, 400);
+  if (action === "artifact") return answer(await artifactNow(env, bucket, uid, meta, body, { now, chat: id }));
+  if (action === "artifact_comments") return answer(await commentsNow(env, bucket, uid, meta, body, { now, chat: id }));
+  if (action === "mcp_resources") return answer(await resourceCall(env, bucket, uid, meta, body));
+  if (action === "plugin_zip") {
+    const key = String(body.key || "");
+    if (!key.startsWith("coder/" + uid + "/plugin-zips/") || key.includes("..")) return answer({ error: "error: not one of your plugins" }, 403);
+    const o = await bucket.get(key);
+    if (!o) return answer({ error: "error: that plugin's files are gone; update or reinstall it" }, 404);
+    return new Response(o.body, { status: 200, headers: { "content-type": "application/zip", "cache-control": "no-store" } });
+  }
+  const p = await pluginsApi(env, bucket, uid, meta, body);
+  return p ? answer(p) : answer({ error: "error: that is not available in a local chat" }, 400);
 }
 
 /**

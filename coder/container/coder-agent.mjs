@@ -2004,7 +2004,11 @@ export const NO_REPO_NOTE = "\n\nNO REPOSITORY: this chat was started by a sched
  * pushes to the chat's branch, auto-fix, the undo of a pushed job) and the cloud environment's (get_environment and the rest,
  * request_secret), but not worktrees: in the person's own git checkout enter_worktree and exit_worktree work as Claude Code's do.
  */
-export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !== "enter_worktree" && n !== "exit_worktree"), ...ENV_TOOL_NAMES, "request_secret"]);
+// (And, since 2026-12-04, the scheduling tools: cron_create, cron_delete, cron_list, schedule_wakeup and remote_trigger were
+// kept by Coder's server and run on a cloud machine, and a local chat's page dropped what they asked for, so Coder said
+// "Scheduled" and nothing ever ran. A local chat's schedules are the desktop app's own: the Schedule page and /loop.)
+export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !== "enter_worktree" && n !== "exit_worktree"), ...ENV_TOOL_NAMES, "request_secret", ...CRON_TOOL_NAMES]);
+export const LOCAL_SCHEDULE_NOTE = "\n\nSCHEDULING: you have no scheduling tools in this chat. When the owner wants something to run on a schedule, tell them to make a task on the Schedule page (it starts a new chat in a folder on this computer at its time, while the desktop app is open and the computer is awake), or to type /loop in this chat to repeat a prompt while the chat is open. Never say something was scheduled.";
 /**
  * CLAUDE CODE'S COMMIT AND PULL REQUEST STEPS, IN A LOCAL CHAT (2026-12-03; Claude Code's Bash tool, "Committing changes with
  * git" and "Creating pull requests"): only when the owner asks; asking before a command stays with Coder's permission modes.
@@ -2043,6 +2047,7 @@ export function localSystem(system, local) {
   return s +
     "\n\nTHIS COMPUTER: this chat runs on the owner's own computer, not on a machine of Coder's. Your commands, file changes and git run there, as the owner, with their own tools, logins and settings; only your answers come from Coder's server. Nothing is copied, committed or saved anywhere for you." +
     "\n<env>\n" + env.join("\n") + "\n</env>" +
+    LOCAL_SCHEDULE_NOTE +
     "\n\nGIT: the folder is the owner's own " + (l.git ? "git checkout" : "folder") + ", and git is theirs. Look with git status, git diff and git log as you need. Only create a commit when the owner asks you to; never push unless they ask; never change the git config, and never run destructive git commands (push --force, reset --hard, checkout ., clean -f, branch -D) unless they ask for exactly that. Nothing is committed or pushed for you when you finish. There are no pull request tools here: GitHub work goes through the owner's own gh with bash, as in Claude Code (gh pr create, gh pr view, gh api), when they ask for it." + LOCAL_GIT_RECIPES;
 }
 /**

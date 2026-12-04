@@ -287,7 +287,7 @@ test("MISS-54 the page: Share in the chat's ▾ menu, Private or Public with Cla
     await page.click("#cdTitleMore");
     await page.click("#cdShare");
     await page.waitForSelector(".cd-share");
-    assert.match(await page.textContent(".cd-share"), /Share chat.*Private.*Only you can see this chat\..*Public.*Anyone signed in to Coder can open the link\..*Check your chat before sharing\. Chats may contain code and credentials from private GitHub repositories\./s);
+    assert.match(await page.textContent(".cd-share"), /Share chat.*Private.*Only you can see this chat\..*Public.*Anyone signed in to Coder can open the link\..*Check your chat before sharing\. Chats may contain code and credentials from your private projects\./s);
     assert.equal(await page.$("#cdShareLink"), null, "no link while private");
     await page.click('[data-share-vis="public"]');
     await page.waitForSelector("#cdShareLink");

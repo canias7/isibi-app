@@ -4,6 +4,27 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: GitHub and cloud leftovers made local
+
+- Schedule: the sidebar's Schedule is now the tasks on this computer (pick a folder and a time; it starts a new local
+  chat). The page says plainly that tasks run only while the desktop app is open and the computer is awake. The cloud
+  form with its GitHub Repository picker is gone. Old cloud tasks are still listed ("Old cloud tasks") to read and
+  delete: they could not run any more, because they started cloud chats. In a browser the page says to open the app.
+- A local chat no longer has the scheduling tools: Coder used to say "Scheduled" and nothing ran. It now sends you to
+  the Schedule page (or /loop). /scheduled opens the Schedule page.
+- Memory: shows what Coder remembers about a folder on this computer: pick the folder, open a memory, Edit it. Needs
+  the next desktop build to list any folder; until then it shows the open chat's folder. Memories saved by repository
+  before are still there to read under "Saved by repository".
+- Permission rules: the page works in a local chat (it said "which repository?"). Rules are kept per folder per
+  computer, shared by that folder's chats, and "Always allow" on a card now lasts into the next chat.
+- Tools page: the cloud-only rows (scheduling tools, Undo) are hidden. The GitHub card on Connectors says chats on your
+  computer use your own git and gh.
+- Pages: publishing a page from a local chat was refused by the server ("not a job's call"). It works now.
+- Wording: "repository" became "project" or "folder" in Settings, Skills, helpers and the docs page.
+- Checked and already fine: a local chat's header (folder, no branch, no See changes), share, rename, archive, delete
+  with GitHub disconnected.
+- Tests: coder/test/local-everything-1204.test.mjs, coder/desktop/test/memory-1204.test.mjs.
+
 ## 2026-12-04: second sweep: more cloud parts removed
 
 - The old cloud chats' browser window (Asleep, Wake, "this chat's machine") is gone. The Browser bubble and Watch now

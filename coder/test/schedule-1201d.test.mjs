@@ -70,22 +70,21 @@ test("/proactive is /loop: the same turn, fixed and self-paced", () => {
 });
 
 const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-test("the page: /proactive listed under /loop and known; Regenerate and Delete token in the Edit form; the New task menu", () => {
+// (2026-12-04, Coder is local only: the cloud task form, its webhook token controls and the New task menu (Create with Coder,
+// Set up manually) are gone from the page: a cloud task could not start any more. Tasks are made on this computer,
+// test/local-everything-1204.test.mjs LE5 and LE9.)
+test("the page: /proactive listed under /loop and known; the cloud task form's token controls and New task menu are gone", () => {
   assert.match(page, /\['\/loop', '[^']+', \['proactive'\]\]/);
   assert.match(page, /'\/loop', '\/proactive'/);
-  assert.match(page, />Regenerate<\/button><button[^>]*data-sc-tokdel aria-label="Delete token"/);
-  assert.match(page, />Generate token<\/button>/);
-  assert.match(page, /'Token generated'/);
-  assert.match(page, /data-sc-ask>Create with Coder<\/button><button[^>]*data-sc-manual>Set up manually<\/button>/);
+  for (const gone of ["data-sc-tokdel", ">Generate token<", "'Token generated'", "data-sc-ask", "data-sc-manual", "cdScNewMenu"]) assert.equal(page.includes(gone), false, gone);
   assert.doesNotMatch(page, />Create with Claude</);
-  assert.match(page, /st\.askNext && !kept/);
 });
 
 // In the browser (screenshots when SCHEDULE_1201D_SHOTS=1): the New task menu; Create with Coder opens a new chat; the Edit
 // form's webhook: Generate token, Token generated, Regenerate and Delete token.
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { try { chromium = createRequire("/opt/node-tools/")("playwright").chromium; } catch { chromium = null; } }
-test("browser: New task menu, Create with Coder, and the webhook's token controls", { skip: !chromium && "playwright not installed" }, async () => {
+test("browser: an old cloud task is listed with no New task menu, no Edit and no token controls", { skip: !chromium && "playwright not installed" }, async () => {
   const PUB = new URL("../public/", import.meta.url).pathname, SHOTS = new URL("../../docs/screens/", import.meta.url).pathname;
   const shot = (n, page) => (process.env.SCHEDULE_1201D_SHOTS === "1" ? page.screenshot({ path: SHOTS + "schedule-1201d-" + n + ".png" }) : null);
   const H = 3600e3, now = Date.now();
@@ -124,35 +123,11 @@ test("browser: New task menu, Create with Coder, and the webhook's token control
     await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
     await page.goto("https://gofarther.test/schedule", { waitUntil: "domcontentloaded" });
     await page.waitForSelector(".cd-sc-card", { timeout: 15000 });
-    // + New task: a menu, Create with Coder and Set up manually.
-    await page.click("#cdScNew");
-    assert.deepEqual(await page.$$eval("#cdScNewMenu [role=menuitem]", (l) => l.map((x) => x.textContent)), ["Create with Coder", "Set up manually"]);
-    await shot("new-menu", page);
-    await page.click("#cdScNewMenu [data-sc-manual]"); await page.waitForSelector("#cdScfName");
-    assert.equal(await page.isHidden("#cdScNewMenu"), true);
-    await page.click(".cd-sc-form [data-sc-fx]");
-    // Edit: the webhook row has Generate token; then Regenerate and the trash icon (Delete token).
-    await page.click("[data-sc-edit]"); await page.waitForSelector(".cd-sc-form");
-    await page.click("[data-sc-tok]");
-    await page.waitForSelector(".cd-sure-in");
-    assert.equal(await page.textContent(".cd-sure-box.is-text .cd-sure-title"), "Token generated");
-    assert.equal(await page.inputValue(".cd-sure-in"), "gfh_" + "1".repeat(64));
-    await shot("token-generated", page);
-    await page.click(".cd-sure-yes");
-    await page.waitForSelector("[data-sc-tokdel]");
-    assert.equal(await page.textContent("[data-sc-tok]"), "Regenerate");
-    await shot("token-controls", page);
-    await page.click("[data-sc-tok]"); await page.click(".cd-sure-yes"); // "Regenerate the token?" yes
-    await page.waitForSelector(".cd-sure-in");
-    assert.equal(await page.inputValue(".cd-sure-in"), "gfh_" + "2".repeat(64));
-    await page.click(".cd-sure-yes");
-    await page.click("[data-sc-tokdel]"); await page.click(".cd-sure-yes");
-    await page.waitForFunction(() => !document.querySelector(".cd-sc-form [data-sc-tok]"));
-    assert.deepEqual(posts.filter((p) => p.hook).map((p) => (p.token ? "token" : "remove")), ["token", "token", "remove"]);
-    await page.click(".cd-sc-form [data-sc-fx]");
-    // Create with Coder: the page closes for a new chat.
-    await page.click("#cdScNew"); await page.click("#cdScNewMenu [data-sc-ask]");
-    await page.waitForFunction(() => !document.querySelector("#cdScNewMenu"));
+    assert.match(await page.textContent(".cd-schedule-box"), /Alert triage/);
+    for (const sel of ["#cdScNew", "#cdScNewMenu", "[data-sc-edit]", "[data-sc-tok]", "[data-sc-tokdel]", ".cd-sc-form"]) assert.equal(await page.$(sel), null, sel);
+    assert.ok(await page.$("[data-sc-remove]"), "it can be deleted");
+    await shot("old-task", page);
+    assert.deepEqual(posts, []);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

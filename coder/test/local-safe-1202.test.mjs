@@ -388,10 +388,10 @@ test("SC7 the app: the page's bridge, the every-minute check started when the pa
 test("SC8 the page: Scheduled on this computer (list, Run now, Active, Edit, Delete, History, the six schedule options), each run a new local chat with its mode and model", () => {
   assert.match(PUBLIC, /async function showLocalSchedule\(opts\)/);
   assert.match(PUBLIC, /const LSC_KINDS = \[\['hourly', 'Hourly'\], \['daily', 'Daily'\], \['weekdays', 'Weekdays'\], \['weekly', 'Weekly'\], \['manual', 'Manual'\], \['custom', "Custom"\]\]/);
-  for (const k of ["data-lsc-run", "data-lsc-on", "data-lsc-edit", "data-lsc-del", "data-lsc-chat", "data-sc-local", "cdLscOpen"]) assert.ok(PUBLIC.includes(k), k);
+  for (const k of ["data-lsc-run", "data-lsc-on", "data-lsc-edit", "data-lsc-del", "data-lsc-chat", "cdLscOpen"]) assert.ok(PUBLIC.includes(k), k);
   assert.match(PUBLIC, /function runScheduled\(run\)[^]*S\.local\.pick = run\.folder;[^]*await startLocalChat\(\);[^]*mode: run\.mode \|\| 'default'[^]*DESKTOP_SCHED\.started\(\{ id: run\.id, chat: S\.project\.id \}\);[^]*await send\(run\.prompt\);/);
   assert.match(PUBLIC, /if \(DESKTOP_SCHED && p\) DESKTOP_SCHED\.ended\(\{ chat: p\.id \}\)/);
-  const block = PUBLIC.slice(PUBLIC.indexOf("SCHEDULED TASKS ON THIS COMPUTER"), PUBLIC.indexOf("async function showSchedule()"));
+  const block = PUBLIC.slice(PUBLIC.indexOf("SCHEDULED TASKS ON THIS COMPUTER"), PUBLIC.indexOf("function showSchedule()"));
   // (Nothing a user sees names the reference product: the owner's rule of 2026-11-30.)
   const shown = block.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
   assert.equal(/Claude|Anthropic/.test(shown), false);

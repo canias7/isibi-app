@@ -655,9 +655,6 @@
   // (Edit, ⋯, Run now, Active; its next run; the warning; History beside Instructions, Repeats, Runs with and
   // Details). "+ New task" opens the new-task form. Each chat's scheduled prompts and /loop wake-ups
   // are listed under the tasks, as before. All of it from schedulesRoute (src/coder-schedules.mjs).
-  // The start of the chat "Create with Coder" opens: the owner describes the task after it, and Coder makes it.
-  const SC_ASK = 'Create a scheduled task for me with remote_trigger. The task: ';
-  const SC_PRESETS = [['hourly', 'Hourly'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['custom', 'Custom cron']];
   const scIn = (ms) => { const s = Math.max(0, Math.round((ms - Date.now()) / 1000)); return s < 60 ? 'in 1 min' : s < 3600 ? 'in ' + Math.round(s / 60) + ' min' : s < 86400 ? 'in ' + Math.round(s / 3600) + ' h' : Math.round(s / 86400) === 1 ? 'in 1 day' : 'in ' + Math.round(s / 86400) + ' days'; };
   const scAt = (ms) => {
     const d = new Date(ms), t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
@@ -692,9 +689,9 @@
     return '';
   }
   async function showLocalSchedule(opts) {
-    const body = listPage('local-schedule', 'Scheduled on this computer', 'cd-schedule-box cd-lsc-box');
+    const body = listPage('schedule', 'Schedule', 'cd-schedule-box cd-lsc-box');
     const box = body.closest('.cd-sure-box'), title = box && box.querySelector('.cd-sure-title');
-    if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Scheduled on this computer</div><p class="cd-sc-sub">Local tasks start a new chat in a folder on this computer. They run only while the desktop app is open and your computer is awake.</p></div><button type="button" class="cd-sc-new" id="cdLscNew">+ New task</button></div>';
+    if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Schedule</div><p class="cd-sc-sub">Tasks start a new chat in a folder on this computer, on a time. They run only while the desktop app is open and your computer is awake; a run missed while it was closed is caught up once when you open it.</p></div><button type="button" class="cd-sc-new" id="cdLscNew">+ New task</button></div><button type="button" class="cd-list-btn cd-lsc-open" id="cdLscOld" hidden></button>';
     let tasks = [], sel = '', form = null, err = '', folders = [];
     const chosen = () => tasks.find((t) => t.name === sel) || null;
     const loadFolders = async () => { try { folders = (await DESKTOP_LOCAL.recent() || []).filter((f) => f && f.trusted); } catch (er) { folders = []; } };
@@ -779,6 +776,11 @@
     if (nb) nb.addEventListener('click', openNew);
     await load();
     if (opts && opts.create) openNew();
+    // (Tasks made for cloud chats, kept on Coder's server: a link to them when there are any, to read and delete.)
+    call('/schedules').then((r) => {
+      const n = r.status === 200 && r.data && Array.isArray(r.data.triggers) ? r.data.triggers.length : 0, old = box && box.querySelector('#cdLscOld');
+      if (n && old) { old.hidden = false; old.textContent = 'Old cloud tasks (' + n + '): they no longer run →'; old.onclick = () => showOldSchedule(); }
+    }).catch(() => {});
   }
   // A RUN THE APP HANDS THE PAGE: one at a time, a new local chat in the task's folder, with its mode and model, sent the
   // task's instructions. It waits while a turn of this page runs (up to 10 minutes), then says whether it started.
@@ -806,142 +808,78 @@
   }
   // (Coder's tab only: Gloopy's tab is drawn by this same code and must not start the runs too.)
   if (DESKTOP_SCHED && !GLOOPY && typeof DESKTOP_SCHED.onRun === 'function') { DESKTOP_SCHED.onRun((run) => { runScheduled(run); }); DESKTOP_SCHED.ready().catch(() => {}); }
-  async function showSchedule() {
-    const body = listPage('schedule', 'Schedule', 'cd-schedule-box');
+  // THE SCHEDULE PAGE (2026-12-04, Coder is local only): in the desktop app it is the tasks on this computer
+  // (showLocalSchedule: a folder, a time, a new local chat for each run); a plain browser cannot make or run one, so it says
+  // where they run. The tasks made for cloud chats are kept on Coder's server, but their runs fail since cloud chats were
+  // paused: showOldSchedule lists them, to read and delete (their form, with its GitHub Repository picker, Run now, Duplicate
+  // and the Active switch are gone).
+  function showSchedule() { return DESKTOP_SCHED ? showLocalSchedule() : showOldSchedule(); }
+  async function showOldSchedule() {
+    const oldTitle = DESKTOP_SCHED ? 'Old cloud tasks' : 'Schedule';
+    const body = listPage('schedule', oldTitle, 'cd-schedule-box');
     const box = body.closest('.cd-sure-box'), title = box && box.querySelector('.cd-sure-title');
-    if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Schedule</div><p class="cd-sc-sub">Tasks that start a new Coder chat on a time.</p></div><span class="cd-sc-mwrap"><button type="button" class="cd-sc-new" id="cdScNew" aria-haspopup="menu" aria-expanded="false">+ New task</button><span class="cd-pgc-menu cd-sc-menu" id="cdScNewMenu" role="menu" hidden><button type="button" class="cd-pgc-mi" role="menuitem" data-sc-ask>Create with Coder</button><button type="button" class="cd-pgc-mi" role="menuitem" data-sc-manual>Set up manually</button>' + (DESKTOP_SCHED ? '<button type="button" class="cd-pgc-mi" role="menuitem" data-sc-local>On this computer</button>' : '') + '</span></span></div>' + (DESKTOP_SCHED ? '<button type="button" class="cd-list-btn cd-lsc-open" id="cdLscOpen">Scheduled on this computer →</button>' : '');
-    let tasks = [], envs = [], chatItems = [], max = 10, filter = '', q = '', sel = '', err = '', menu = false, history = null, form = null;
+    if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">' + oldTitle + '</div><p class="cd-sc-sub">' + (DESKTOP_SCHED ? 'These were made for cloud chats, which are paused, so they no longer run. Delete them here, and make them again with “+ New task” on the Schedule page.' : 'Scheduled tasks run on your own computer. Open the desktop app to make one: it starts a new chat in a folder on your computer at its time, while the app is open and the computer is awake. Tasks made for cloud chats no longer run.') + '</p></div></div>' + (DESKTOP_SCHED ? '<button type="button" class="cd-list-btn cd-lsc-open" id="cdLscOpen">← Scheduled on this computer</button>' : '');
+    let tasks = [], envs = [], chatItems = [], max = 10, filter = '', q = '', sel = '', err = '', menu = false, history = null;
     const chosen = () => tasks.find((x) => x.id === sel) || null;
     const shown = () => tasks.filter((x) => (!filter || (filter === 'on' ? x.enabled : filter === 'off' ? !x.enabled : x.last_run && x.last_run.status === 'FAILED')) && (!q || (x.name + ' ' + x.prompt + ' ' + x.repo).toLowerCase().includes(q.toLowerCase())));
     const card = (x) => '<button type="button" class="cd-sc-card' + (x.id === sel ? ' is-sel' : '') + (x.enabled ? '' : ' is-off') + '" data-sc-pick="' + esc(x.id) + '"><b>' + esc(x.name) + '</b><span class="cd-sc-when">' + esc(scWhen(x)) + '</span><span class="cd-sc-meta"><span class="cd-sc-dots">' + (x.runs || []).slice().reverse().map((r) => '<i class="' + (r.result === 'failed' ? 'is-bad' : r.result === 'skipped' ? 'is-skip' : '') + '"></i>').join('') + '</span><span>' + esc(scNext(x)) + '</span></span></button>';
     const runRowHtml = (at, result, via, why, chat) => '<div class="cd-sc-run">' + scMark(result) + '<span class="cd-sc-run-t">' + esc(scAt(at)) + (via ? ' · ' + esc(scVia[via] || via) : '') + '</span><span class="cd-sc-run-w">' + esc(why || '') + '</span>' + (chat ? '<a href="#" class="cd-sc-link" data-sc-chat="' + esc(chat) + '">Open chat</a>' : '') + '</div>';
-    // THE TASK'S FORM, FOR A NEW TASK AND FOR EDIT (the owner's reference, 2026-12-01): Name; Instructions with the effort
-    // picker in its footer; Trigger (Schedule or Webhook; GitHub events removed 2026-12-04, old ones listed as no longer running; + adds one: a task has one schedule and several event
-    // sources, its existing ones shown as rows with ✕); Repository (None allowed); Advanced settings (connectors). "Edit" opens it filled in from the task, titled "Edit scheduled task", with Save.
-    const repoChoices = (cur) => [...new Set([...(cur ? [cur] : []), ...(S.project && S.project.repo ? [S.project.repo] : []), ...(S.repos || []).map((r) => r.repo), ...tasks.map((t) => t.repo)].filter(Boolean))];
-    const sel1 = (attrs, opts, v) => '<select class="cd-sc-pick" ' + attrs + '>' + opts.map(([k, n]) => '<option value="' + esc(k) + '"' + (k === v ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>';
-    const trigRow = (t, i) => {
-      if (t.hook || t.type === 'once') return '<div class="cd-sc-trig is-kept" data-sc-ti="' + i + '"><span class="cd-sc-tic">' + (t.type === 'github' ? ICON.gh : t.type === 'webhook' ? ICON.hook : SIDE_ICON.clock) + '</span><span class="cd-sc-pick cd-sc-env">' +
-        esc(t.type === 'github' ? 'GitHub event (no longer runs)' : t.type === 'webhook' ? 'Webhook: ' + (t.url || '') + (t.hasToken ? ' (token made)' : ' (no token yet)') : t.text) + '</span>' +
-        // A webhook's token controls (routines.md, API trigger: "Generate token"; "Turn off API access: click Delete token, the
-        // trash icon next to Regenerate"; "Rotate the token: click Regenerate"; both "take effect immediately").
-        (t.type === 'webhook' ? (t.hasToken ? '<button type="button" class="cd-list-btn" data-sc-tok>Regenerate</button><button type="button" class="cd-sc-more" data-sc-tokdel aria-label="Delete token" title="Delete token">🗑</button>' : '<button type="button" class="cd-list-btn" data-sc-tok>Generate token</button>') : '') +
-        (t.type === 'webhook' && t.hasToken ? '' : '<button type="button" class="cd-sc-more" data-sc-tdel aria-label="Remove this trigger">✕</button>') + '</div>';
-      const types = [['schedule', 'Schedule'], ['webhook', 'Webhook']].filter(([k]) => k !== 'schedule' || t.type === 'schedule' || !form.trigs.some((x) => x.type === 'schedule' || x.type === 'once'));
-      return '<div class="cd-sc-trig" data-sc-ti="' + i + '"><span class="cd-sc-tic">' + (t.type === 'schedule' ? SIDE_ICON.clock : ICON.hook) + '</span>' + sel1('data-sc-ttype aria-label="Trigger"', types, t.type) +
-        (t.type === 'schedule' ? sel1('data-sc-tpre aria-label="How often"', SC_PRESETS, t.preset) + (t.preset === 'custom' ? '<input class="cd-sc-pick cd-sc-cron" data-sc-tcron value="' + esc(t.cron) + '" placeholder="cron, such as 7 9 * * 1-5" aria-label="Cron expression">' : t.preset === 'hourly' ? '' : '<input class="cd-sc-pick" type="time" data-sc-ttime aria-label="Time" value="' + esc(t.time) + '">')
-          : '<span class="cd-sc-hint">A web address; make its token after saving</span>') +
-        (i || form.trigs.length > 1 || form.id ? '<button type="button" class="cd-sc-more" data-sc-tdel aria-label="Remove this trigger">✕</button>' : '') + '</div>';
-    };
     // THE TASK'S MODEL (owner, 2026-12-01: "more models are coming"): the chat's own list (MODELS, from /settings), Default
     // first; a model no longer listed reads "Unavailable model" until another is picked.
     const modelName = (id) => { const m = MODELS.find((x) => x.id === id); return m ? m.name : id ? 'Unavailable model' : (MODELS[0] ? MODELS[0].name : 'Default'); }; // Default shows the model it runs on (owner 2026-12-01)
-    const modelChoices = (cur) => { const l = [['', 'Default · ' + MODELS[0].name], ...MODELS.map((m) => [m.id, m.name])]; return cur && !MODELS.some((m) => m.id === cur) ? [[cur, 'Unavailable model'], ...l] : l; };
-    const formHtml = () => { const f = form, ed = !!f.id; return '<div class="cd-sc-form-wrap"><div class="cd-sc-form" role="dialog" aria-modal="true" aria-label="' + (ed ? 'Edit' : 'New') + ' scheduled task"><div class="cd-sc-top"><b class="cd-sc-name">' + (ed ? 'Edit' : 'New') + ' scheduled task</b><button type="button" class="cd-sc-more" data-sc-fx aria-label="Close">✕</button></div>' +
-      '<label class="cd-sc-lab" for="cdScfName">Name</label><input class="cd-sc-in" id="cdScfName" value="' + esc(f.name) + '" placeholder="Daily briefing" maxlength="80" autocomplete="off">' +
-      '<label class="cd-sc-lab" for="cdScfPrompt">Instructions</label><div class="cd-sc-ibox"><textarea class="cd-sc-ita" id="cdScfPrompt" rows="5" placeholder="Give instructions for how you want this task to go">' + esc(f.prompt) + '</textarea><div class="cd-sc-ifoot">' + sel1('id="cdScfModel" aria-label="Model"', modelChoices(f.model), f.model) + '<span class="cd-sc-idot" aria-hidden="true">·</span>' + sel1('id="cdScfEffort" aria-label="Effort"', [['', 'Default · low effort'], ['low', 'Low effort'], ['medium', 'Medium effort'], ['high', 'High effort']], f.effort) + '</div></div>' +
-      '<div class="cd-sc-frow cd-sc-ftrig"><span class="cd-sc-flab">Trigger</span><div class="cd-sc-trigs">' + (f.trigs.length ? f.trigs.map(trigRow).join('') : '<span class="cd-sc-hint">None: it runs only on Run now</span>') + '</div><button type="button" class="cd-sc-more" data-sc-tadd aria-label="Add a trigger">+</button></div>' +
-      '<div class="cd-sc-frow"><span class="cd-sc-flab">Repository</span>' + sel1('id="cdScfRepo" aria-label="Repository"', [['', 'None'], ...repoChoices(f.repo).map((r) => [r, r])], f.repo) + '</div>' +
-      '<button type="button" class="cd-sc-frow cd-sc-adv" data-sc-adv aria-expanded="' + f.adv + '"><span class="cd-sc-flab">Advanced settings</span><span>' + (f.adv ? '⌄' : '›') + '</span></button>' +
-      (f.adv ? '<label class="cd-sc-lab" for="cdScfConn">Connectors</label><input class="cd-sc-in" id="cdScfConn" value="' + esc(f.conn) + '" autocomplete="off"><span class="cd-sc-hint">All, None, or names with commas</span>' : '') +
-      (f.err ? '<p class="cd-list-err">' + esc(f.err) + '</p>' : '') +
-      '<div class="cd-sc-foot cd-sc-end"><button type="button" class="cd-list-btn" data-sc-fx>Cancel</button><button type="button" class="cd-sc-new" data-sc-fgo' + (f.busy ? ' disabled' : '') + '>' + (ed ? 'Save' : 'Create') + '</button></div></div></div>'; };
-    // A task, as the form's state: its cron read back into a "how often" and a time when it is one of the five, else Custom cron.
-    const schedOf = (cron) => {
-      const t = newTrig('schedule'), m = /^(\d{1,2}) (\*|\d{1,2}) (\*|1) \* (\*|1-5|1)$/.exec(cron || ''), hm = (h, mi) => String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
-      if (m && m[2] === '*' && m[3] === '*' && m[4] === '*') return { ...t, preset: 'hourly', time: hm(0, m[1]) };
-      if (m && m[2] !== '*') { const k = m[3] === '1' ? (m[4] === '*' ? 'monthly' : '') : m[4] === '*' ? 'daily' : m[4] === '1-5' ? 'weekdays' : 'weekly'; if (k) return { ...t, preset: k, time: hm(m[2], m[1]) }; }
-      return { ...t, preset: 'custom', cron };
-    };
-    const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
-    const newForm = () => ({ name: '', prompt: '', model: '', effort: '', repo: '', env: '', trigs: [newTrig('schedule')], conn: 'All', adv: false, tz: zone(), err: '', busy: false, dropped: [] });
-    const editForm = (x) => ({ ...newForm(), id: x.id, cron0: x.cron_expression || '', once0: !!x.run_once_at, name: x.name, prompt: x.prompt, model: x.model || '', effort: x.effort || '', repo: x.repo || '', env: x.environment_id && x.environment_id !== 'default' ? x.environment_id : '', tz: x.timezone || zone(), conn: Array.isArray(x.connectors) ? (x.connectors.length ? x.connectors.join(', ') : 'None') : 'All',
-      trigs: [...(x.cron_expression ? [schedOf(x.cron_expression)] : x.run_once_at ? [{ type: 'once', text: x.schedule }] : []), ...(x.hooks || []).map((h) => h.source === 'github' ? { type: 'github', hook: h.id, events: h.events, repo: h.repo } : { type: 'webhook', hook: h.id, url: h.url, hasToken: h.hasToken })] });
-    // THE CHOSEN TASK (the owner's approved design, 2026-12-01): its name, Edit, ⋯ (Duplicate, Delete), Run now and Active;
-    // when it runs next; the warning; then History on the left and Instructions, Repeats, Runs with and Details on the right.
-    const nextWords = (x) => {
-      if (!x.enabled) return 'Off';
-      if (!x.next_run_at) return (x.hooks || []).length ? 'Runs on event' : 'No next run';
-      const d = new Date(Date.parse(x.next_run_at)), t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), a = scAt(d.getTime());
-      return 'Next run ' + (/^Today /.test(a) ? 'today at ' + t : /^Tomorrow /.test(a) ? 'tomorrow at ' + t : a.replace(' ' + t, '') + ' at ' + t);
-    };
+    // THE CHOSEN TASK: its name and Delete; that it no longer runs; then History on the left and Instructions, Repeats, Runs
+    // with and Details on the right (the layout the owner approved on 2026-12-01, without the controls that started runs).
     const repeats = (x) => {
       const out = [];
       if (x.has_schedule) out.push('Runs ' + x.schedule + ' (' + x.timezone + ')');
       for (const h of x.hooks || []) out.push(h.source === 'github' ? 'GitHub event (no longer runs)' : 'Runs when its web address is called');
-      return out.length ? out : ['Only when you press Run now'];
+      return out.length ? out : ['It had no schedule'];
     };
     const ri = (icon, text) => '<div class="cd-sc-ri"><i>' + icon + '</i><span>' + esc(text) + '</span></div>';
     const panel = (x) => {
-      if (!x) return '<div class="cd-sc-right cd-sc-empty"><p class="cd-list-none">' + (tasks.length ? 'Choose a task.' : 'No tasks yet. Press “+ New task” to start one.') + '</p></div>';
+      if (!x) return '<div class="cd-sc-right cd-sc-empty"><p class="cd-list-none">' + (tasks.length ? 'Choose a task.' : 'No old cloud tasks.') + '</p></div>';
       const c = x.run_counts || { total: 0 }, last = (x.runs || [])[0], who = S.github && S.github.login;
       const conns = Array.isArray(x.connectors) ? x.connectors : null;
-      return '<div class="cd-sc-right" data-sc-task="' + esc(x.id) + '"><div class="cd-sc-dh"><h2 class="cd-sc-h2">' + esc(x.name) + '</h2><button type="button" class="cd-list-btn" data-sc-edit>Edit</button>' +
-        '<span class="cd-sc-mwrap"><button type="button" class="cd-sc-more" data-sc-more aria-label="More actions" aria-haspopup="menu" aria-expanded="' + menu + '">⋯</button><span class="cd-pgc-menu cd-sc-menu" role="menu"' + (menu ? '' : ' hidden') + '><button type="button" class="cd-pgc-mi" role="menuitem" data-sc-dup>Duplicate</button><button type="button" class="cd-pgc-mi is-del" role="menuitem" data-sc-remove>Delete</button></span></span>' +
-        '<button type="button" class="cd-sc-new cd-sc-runnow" data-sc-run>▷ Run now</button><span class="cd-sc-active">Active</span>' +
-        '<button type="button" class="cd-sc-tog' + (x.enabled ? ' is-on' : '') + '" role="switch" aria-checked="' + !!x.enabled + '" aria-label="Active" data-sc-tog></button></div>' +
-        '<p class="cd-sc-dsub">' + esc(nextWords(x)) + '</p>' +
+      return '<div class="cd-sc-right" data-sc-task="' + esc(x.id) + '"><div class="cd-sc-dh"><h2 class="cd-sc-h2">' + esc(x.name) + '</h2>' +
+        '<button type="button" class="cd-list-btn is-del" data-sc-remove>Delete</button><span class="cd-sc-active">No longer runs</span></div>' +
+        '<p class="cd-sc-dsub">It was made for cloud chats, which are paused. ' + (DESKTOP_SCHED ? 'Make it again on the Schedule page to run it on this computer.' : 'Make it again in the desktop app to run it on your computer.') + '</p>' +
         (x.history_warning ? '<div class="cd-sc-warn" role="note">⚠ ' + esc(x.history_warning) + (last && last.chat && last.result === 'failed' ? ' <a href="#" class="cd-sc-link" data-sc-chat="' + esc(last.chat) + '">Open chat</a>' : '') + '</div>' : '') +
         '<div class="cd-sc-cols"><div class="cd-sc-hist"><h4 class="cd-sc-h4">History</h4>' +
         (history ? history.rows.map((r) => runRowHtml(Date.parse(r.started_at), r.status, r.trigger, r.why, r.session_id)).join('') + (history.next ? '<button type="button" class="cd-sc-all" data-sc-more-runs>Show more</button>' : '')
           : (x.runs || []).length ? (x.runs || []).slice(0, 3).map((r) => runRowHtml(r.at, r.result, r.via, '', r.chat)).join('') + (c.total > 3 ? '<button type="button" class="cd-sc-all" data-sc-all>Show all ' + c.total + ' runs</button>' : '')
-          : '<div class="cd-sc-norun">' + SIDE_ICON.clock + '<b>No runs yet</b>Run it once to check the instructions and connectors work before the first scheduled run.</div>') + '</div>' +
+          : '<p class="cd-list-none">It never ran.</p>') + '</div>' +
         '<div class="cd-sc-side"><div class="cd-sc-sec"><h4 class="cd-sc-h4">Instructions</h4><p>' + esc(x.prompt) + '</p></div>' +
         '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Repeats</h4>' + repeats(x).map((t) => '<p>' + esc(t) + '</p>').join('') + '</div>' +
-        '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Runs with</h4>' + ri(ICON.gh, x.repo || ((x.hooks || []).find((h) => h.source === 'github' && h.repo) || {}).repo || 'No repository') + (conns ? conns.map((n) => ri(PL_ICON.plug, n)).join('') : ri(PL_ICON.plug, 'All your connectors')) + ri(ICON.sliders, modelName(x.model) + ' · ' + (x.effort || 'low') + ' effort') + '</div>' +
+        '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Runs with</h4>' + (x.repo ? ri(ICON.gh, x.repo) : '') + (conns ? conns.map((n) => ri(PL_ICON.plug, n)).join('') : ri(PL_ICON.plug, 'All your connectors')) + ri(ICON.sliders, modelName(x.model) + ' · ' + (x.effort || 'low') + ' effort') + '</div>' +
         (x.created_at ? '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Details</h4>' + ri(SIDE_ICON.clock, 'Created ' + (who ? 'by ' + who + ' · ' : '') + new Date(Date.parse(x.created_at)).toLocaleDateString([], { month: 'short', day: 'numeric' })) + '</div>' : '') +
         '</div></div></div>';
     };
     const chatRow = (x, i) => '<div class="cd-list-row"><span class="cd-list-ic">' + SIDE_ICON.clock + '</span><span class="cd-list-main"><b>' + esc(String(x.prompt || '').slice(0, 200)) + '</b><span>' + esc(x.when) + ' · ' + (x.next ? 'next ' + esc(whenOf(x.next)) : 'no next run') + '</span><span>' + (x.chat ? '<a href="#" class="cd-list-chat" data-sc-chat="' + esc(x.chat) + '">' + esc(x.chatTitle || 'Open the chat') + '</a>' : '') + '</span></span><button type="button" class="cd-list-btn' + (x.kind === 'wake' ? '' : ' is-del') + '" data-sc-del="' + i + '">' + (x.kind === 'wake' ? 'Stop' : 'Delete') + '</button></div>';
-    const cronOf = (t) => { const [h, m] = String(t.time || '09:00').split(':').map(Number); return { hourly: (m || 0) + ' * * * *', daily: m + ' ' + h + ' * * *', weekdays: m + ' ' + h + ' * * 1-5', weekly: m + ' ' + h + ' * * 1', monthly: m + ' ' + h + ' 1 * *', custom: String(t.cron || '').trim() }[t.preset]; };
-    // What is typed in the form, kept in its state before a redraw.
-    const keepForm = () => {
-      const root = body.querySelector('.cd-sc-form'); if (!root || !form) return;
-      const v = (k) => root.querySelector('#cdScf' + k);
-      if (v('Name')) form.name = v('Name').value; if (v('Prompt')) form.prompt = v('Prompt').value; if (v('Model')) form.model = v('Model').value; if (v('Effort')) form.effort = v('Effort').value;
-      if (v('Repo')) form.repo = v('Repo').value; if (v('Conn')) form.conn = v('Conn').value;
-      root.querySelectorAll('[data-sc-ti]').forEach((r) => { const t = form.trigs[Number(r.dataset.scTi)], q = (k) => r.querySelector('[' + k + ']'); if (q('data-sc-tpre')) t.preset = q('data-sc-tpre').value; if (q('data-sc-ttime')) t.time = q('data-sc-ttime').value; if (q('data-sc-tcron')) t.cron = q('data-sc-tcron').value; });
-    };
-    const connOf = (cn) => { cn = String(cn || '').trim(); return /^all$/i.test(cn) ? null : /^none$/i.test(cn) || !cn ? [] : cn.split(',').map((x) => x.trim()).filter(Boolean); };
-    const newTrig = (type) => ({ type, preset: 'daily', time: '09:00', cron: '' });
     const take = (d) => { tasks = d.triggers || []; if (Array.isArray(d.environments)) envs = d.environments; if (Number(d.trigger_max) > 0) max = Number(d.trigger_max); };
     const post = async (change) => {
       const r = await call('/schedules', { method: 'POST', body: JSON.stringify(change) });
       if (r.status !== 200 || !r.data) { err = (r.data && r.data.error) || 'That could not be changed.'; paint(); return null; }
       err = ''; take(r.data); paint(); return r.data;
     };
-    // A task's new webhooks, added after it is made or saved; dropped ones removed.
-    const addTrigs = async (id, f) => {
-      const hooks = f.trigs.filter((t) => t.type === 'webhook' && !t.hook);
-      const steps = [...(f.dropped || []).map((h) => ({ hook: h, remove: true })), ...hooks.map(() => ({ addHook: true }))];
-      for (const s of steps) {
-        const g = await call('/schedules', { method: 'POST', body: JSON.stringify({ trigger: id, ...s }) });
-        if (g.status === 200 && g.data) take(g.data); else err = (g.data && g.data.error) || 'One of its triggers could not be changed.';
-      }
-    };
     const paint = () => {
       if (!body.isConnected) return;
       const list = shown();
       if (!tasks.some((x) => x.id === sel)) { sel = (list[0] || tasks[0] || {}).id || ''; history = null; }
+      if (!tasks.length && !chatItems.length) { body.innerHTML = (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') + '<p class="cd-list-none">No old cloud tasks.</p>'; return; }
       body.innerHTML = (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') + '<div class="cd-sc-split"><div class="cd-sc-left">' +
         '<input class="cd-sc-in cd-sc-search" id="cdScSearch" type="search" placeholder="Search" aria-label="Search tasks" value="' + esc(q) + '">' +
         '<div class="cd-sc-filters" role="group" aria-label="Show tasks">' + [['', 'All'], ['on', 'On'], ['off', 'Off'], ['failed', 'Failed']].map(([k, n]) => '<button type="button" class="cd-sc-f' + (filter === k ? ' is-on' : '') + '" data-sc-filter="' + k + '" aria-pressed="' + (filter === k) + '">' + n + '</button>').join('') + '</div>' +
         (list.length ? list.map(card).join('') : '<p class="cd-list-none">' + (tasks.length ? 'No tasks match.' : filter ? 'No tasks here.' : 'No tasks yet.') + '</p>') +
         '<p class="cd-sc-count">' + (list.length !== tasks.length ? list.length + ' shown · ' : '') + tasks.length + ' of ' + max + ' tasks</p>' +
         (chatItems.length ? '<div class="cd-sc-lab">In your chats</div><div class="cd-list">' + chatItems.map(chatRow).join('') + '</div>' : '') + '</div>' +
-        panel(chosen()) + '</div>' + (form ? formHtml() : '');
+        panel(chosen()) + '</div>';
       const on = (s, f, ev = 'click') => body.querySelectorAll(s).forEach((b) => b.addEventListener(ev, f));
       const x = chosen();
       on('#cdScSearch', (e) => { q = e.currentTarget.value; const pos = e.currentTarget.selectionStart; paint(); const n = body.querySelector('#cdScSearch'); n.focus(); n.setSelectionRange(pos, pos); }, 'input');
       on('[data-sc-filter]', (e) => { filter = e.currentTarget.dataset.scFilter; sel = ''; paint(); });
       on('[data-sc-pick]', (e) => { sel = e.currentTarget.dataset.scPick; menu = false; history = null; paint(); });
       on('[data-sc-chat]', (e) => { e.preventDefault(); PAGE.close(); openProject(e.currentTarget.dataset.scChat); });
-      on('[data-sc-more]', (e) => { e.stopPropagation(); menu = !menu; paint(); });
-      on('[data-sc-tog]', () => post({ trigger: x.id, enabled: !x.enabled }));
-      on('[data-sc-run]', async () => { if (await askSure('Run “' + x.name + '” now?', 'It starts a new chat now, as a scheduled run would.', 'Run now')) post({ trigger: x.id, run: true }); });
-      on('[data-sc-dup]', async () => { menu = false; const d = await post({ trigger: x.id, duplicate: true }); if (d && d.created) { sel = d.created; history = null; paint(); } });
       on('[data-sc-remove]', async () => { menu = false; if (!(await askSure('Delete “' + x.name + '”?', 'The task is deleted and will not run again.', 'Delete'))) return paint(); await post({ trigger: x.id, remove: true }); });
-      on('[data-sc-edit]', () => { form = editForm(x); paint(); const n = body.querySelector('#cdScfName'); if (n) n.focus(); });
       const loadRuns = async (more) => {
         const r = await call('/schedules?trigger=' + encodeURIComponent(x.id) + '&runs=1' + (more && history && history.next ? '&cursor=' + encodeURIComponent(history.next) : ''));
         if (r.status !== 200 || !r.data) { err = (r.data && r.data.error) || 'The runs could not be read.'; return paint(); }
@@ -955,67 +893,8 @@
         if (r.status !== 200) { err = (r.data && r.data.error) || 'That could not be changed.'; return paint(); }
         load();
       });
-      // The form's controls (new and edit alike).
-      const ti = (e) => Number(e.currentTarget.closest('[data-sc-ti]').dataset.scTi);
-      on('[data-sc-adv]', () => { keepForm(); form.adv = !form.adv; paint(); });
-      on('[data-sc-ttype]', (e) => { keepForm(); form.trigs[ti(e)].type = e.currentTarget.value; paint(); }, 'change');
-      on('[data-sc-tpre]', () => { keepForm(); paint(); }, 'change');
-      on('[data-sc-tdel]', (e) => { keepForm(); const [t] = form.trigs.splice(ti(e), 1); if (t && t.hook) form.dropped.push(t.hook); paint(); });
-      on('[data-sc-tok]', async (e) => {
-        keepForm(); const t = form.trigs[ti(e)];
-        if (t.hasToken && !(await askSure('Regenerate the token?', 'The previous token stops working.', 'Regenerate'))) return;
-        const d = await post({ trigger: form.id, hook: t.hook, token: true });
-        if (d && d.token) { t.hasToken = true; paint(); await askText('Token generated', 'Copy it now: it is shown once and cannot be read again. Send it as Authorization: Bearer <token>.', 'Done', d.token, { max: 200 }); }
-      });
-      on('[data-sc-tokdel]', async (e) => {
-        keepForm(); const i = ti(e), t = form.trigs[i];
-        if (!(await askSure('Delete the token?', 'This turns off API access: the web address and its token stop working.', 'Delete token'))) return;
-        if (await post({ trigger: form.id, hook: t.hook, remove: true })) { form.trigs.splice(i, 1); paint(); }
-      });
-      on('[data-sc-tadd]', () => { keepForm(); form.trigs.push(newTrig(form.trigs.some((t) => t.type === 'schedule' || t.type === 'once') ? 'webhook' : 'schedule')); paint(); });
-      on('[data-sc-fx]', () => { form = null; paint(); });
-      on('[data-sc-fgo]', async () => {
-        keepForm(); const f = form;
-        f.err = '';
-        f.busy = true; paint();
-        const repo = f.repo.trim(), sched = f.trigs.find((t) => t.type === 'schedule'), once = f.trigs.some((t) => t.type === 'once');
-        let id = f.id, r;
-        if (!id) {
-          const create = { name: f.name, prompt: f.prompt, repo: repo || null, timezone: f.tz, cron_expression: sched ? cronOf(sched) : null, ...(f.model ? { model: f.model } : {}), ...(f.effort ? { effort: f.effort } : {}), ...(f.env ? { environment_id: f.env } : {}) };
-          if (connOf(f.conn) !== null) create.connectors = connOf(f.conn);
-          r = await call('/schedules', { method: 'POST', body: JSON.stringify({ create }) });
-        } else {
-          const u = { name: f.name, prompt: f.prompt, repo: repo || null, model: f.model || null, ...(f.effort ? { effort: f.effort } : {}), connectors: connOf(f.conn), environment_id: f.env || null };
-          if (sched && cronOf(sched) !== f.cron0) u.cron_expression = cronOf(sched);
-          else if (!sched && !once && (f.cron0 || f.once0)) u.cron_expression = null;
-          r = await call('/schedules', { method: 'POST', body: JSON.stringify({ trigger: id, update: u }) });
-        }
-        if (r.status !== 200 || !r.data) { f.busy = false; f.err = (r.data && r.data.error) || (id ? 'The changes could not be saved.' : 'The task could not be made.'); return paint(); }
-        err = ''; take(r.data); if (!id) { id = r.data.created; sel = id || sel; history = null; }
-        await addTrigs(id, f);
-        form = null; paint();
-      });
     };
-    const nb = box && box.querySelector('#cdScNew');
-    // "+ New task" OPENS A MENU (routines.md, step 1: "If a menu opens with Create with [the assistant] and Set up manually, select Set up
-    // manually to open the dialog. Create with [the assistant] lets you describe the task in a chat and have [it] create it instead."):
-    // Set up manually opens the form; Create with Coder opens a new chat to describe the task in, and Coder makes it with
-    // remote_trigger.
-    const nm = box && box.querySelector('#cdScNewMenu');
-    const newMenu = (open) => { if (!nm) return; nm.hidden = !open; nb.setAttribute('aria-expanded', String(open)); };
-    if (nb) nb.addEventListener('click', (e) => { e.stopPropagation(); newMenu(nm.hidden); });
-    if (nm) {
-      nm.querySelector('[data-sc-manual]').addEventListener('click', () => { newMenu(false); form = newForm(); paint(); const n = body.querySelector('#cdScfName'); if (n) n.focus(); });
-      // (On this computer, in the desktop app: a local scheduled task, showLocalSchedule. 2026-12-02.)
-      if (nm.querySelector('[data-sc-local]')) nm.querySelector('[data-sc-local]').addEventListener('click', () => { newMenu(false); showLocalSchedule({ create: true }); });
-      nm.querySelector('[data-sc-ask]').addEventListener('click', async () => {
-        newMenu(false); S.askNext = SC_ASK; PAGE.close(); showPicker('new');
-      });
-      document.addEventListener('click', function shut(e) { if (!nm.isConnected) return document.removeEventListener('click', shut, true); if (!nm.hidden && !(e.target.closest && e.target.closest('#cdScNewMenu, #cdScNew'))) newMenu(false); }, true);
-    }
     { const lo = box && box.querySelector('#cdLscOpen'); if (lo) lo.addEventListener('click', () => showLocalSchedule()); }
-    const closeMenu = (e) => { if (!body.isConnected) { document.removeEventListener('click', closeMenu, true); return; } if (menu && !(e.target.closest && e.target.closest('.cd-sc-mwrap'))) { menu = false; paint(); } };
-    document.addEventListener('click', closeMenu, true);
     const load = async () => {
       // (All the tasks, so "N of 50" counts them all; All, On, Off and Failed choose among them here, Failed as ?failed=true does.)
       const [r, a] = await Promise.all([call('/schedules'), call('/schedules/all')]);
@@ -1100,7 +979,7 @@
   // CODER'S OWN "ARE YOU SURE?" (not the browser's popup).
   // ── SHARING A CHAT (MISS-54), like the reference app's on a personal plan: Private or Public (here: anyone signed in to Coder), its
   // warning in the reference app's words, and the link as it is. ──
-  const SHARE_WARN = 'Check your chat before sharing. Chats may contain code and credentials from private GitHub repositories.';
+  const SHARE_WARN = 'Check your chat before sharing. Chats may contain code and credentials from your private projects.';
   const shareLink = (id) => location.origin + '/?share=' + encodeURIComponent(id);
   function shareDialog() {
     const p = S.project; if (!p || GLOOPY) return;
@@ -1240,7 +1119,7 @@
         '<label class="cd-set-row"><span><b>Question auto-continue</b><br>An unanswered question card goes on with what you picked after this long away.</span>' +
           '<select id="cdSetAskTo" aria-label="Question auto-continue timeout">' + [['never', 'Never (default)'], ['60s', '60 seconds'], ['5m', '5 minutes'], ['10m', '10 minutes']].map(([v, l]) => opt(v, l, (prefs.askTimeout || 'never') === v)).join('') + '</select></label>' +
         // PROJECT INSTRUCTIONS (2026-12-01; the memory docs' setting of that name): which of a repository's CLAUDE.md and AGENTS.md load.
-        '<label class="cd-set-row"><span><b>Project instructions</b><br>Which of a repository’s CLAUDE.md and AGENTS.md files Coder reads. CODER.md counts as a CLAUDE.md.</span>' +
+        '<label class="cd-set-row"><span><b>Project instructions</b><br>Which of a project’s CLAUDE.md and AGENTS.md files Coder reads. CODER.md counts as a CLAUDE.md.</span>' +
           '<select id="cdSetInsFiles" aria-label="Project instructions">' + [['or', 'CLAUDE.md, or AGENTS.md when there is none (default)'], ['and', 'CLAUDE.md and AGENTS.md'], ['only', 'CLAUDE.md only']].map(([v, l]) => opt(v, l, insShort(prefs.instructionFiles) === v)).join('') + '</select></label>' +
         // ADVANCED, FOLDED (the owner, 2026-11-15, Settings "ewwwww"): hooks are written as code, so they
         // sit closed under Advanced; the rest is plain.
@@ -1293,7 +1172,11 @@
   // chat, so there is one writer and no edit conflicts.
   // - Instructions / Rules: only the user's own: personal instructions (CODER.md) and personal rules (rules.json), used in
   //   every repository. A rule's "Applies to" is its `paths:` front matter, the way the machine's rule loader reads it.
-  // - Auto memory: a repository's memories (chosen at the top; starts on the chat's repository).
+  // - Auto memory: what Coder remembers about one project. Since 2026-12-04 (Coder is local only) that is a FOLDER ON THIS
+  //   COMPUTER: its memory files are on the computer (~/.coder/projects/<project>/memory/), read by the desktop app
+  //   (preload's local.memory; an app built before it: the open chat's runner, for the chat's own folder), and each can be
+  //   edited here, as /memory edits them in a local chat. It starts on the open chat's folder. Memories saved before, by
+  //   GitHub repository, are kept on Coder's server and still listed (read-only), under "Saved by repository".
   const MEM_TYPES = [['feedback', 'Feedback'], ['user', 'About you'], ['project', 'Project'], ['reference', 'Reference']];
   // (A rule's `paths:` read as the machine's rule loader reads it: one pattern, a [list], comma-separated, or "- " lines.)
   const memRuleFields = (t) => {
@@ -1322,6 +1205,23 @@
   async function showMemory() {
     const p = S.project;
     let repo = p && p.repo ? p.repo : '';
+    // (A FOLDER ON THIS COMPUTER: the open local chat's, to begin with.)
+    const memApi = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.memory === 'function' ? DESKTOP_LOCAL : null;
+    let folder = p && p.where === 'local' && p.folder && localHere(p) ? p.folder : '', folders = folder ? [folder] : [], folderWhy = '';
+    const folderName = (f) => String(f).split(/[\\/]/).filter(Boolean).pop() || f;
+    const readFolder = async (f) => {
+      if (memApi) { const x = await memApi.memory({ folder: f }).catch(() => null); return x && x.ok ? { files: x.files || {} } : { files: {}, why: (x && x.why) || 'The desktop app did not answer.' }; }
+      if (p && p.where === 'local' && p.folder === f && localHere(p)) {
+        try { await localRunner(p); const x = await localCall('GET', '/memory'); if (x && x.body && x.body.ok) { const out = {}; for (const y of x.body.files || []) if (/^auto:/.test(y.key) && y.exists) out[y.label] = y.text || ''; return { files: out }; } } catch (er) { /* said below */ }
+        return { files: {}, why: 'The memory files could not be read on this computer.' };
+      }
+      return { files: {}, why: 'Open a chat in this folder to see its memories.' };
+    };
+    const saveFolderFile = async (f, name, text) => {
+      if (memApi && typeof memApi.memorySave === 'function') { const x = await memApi.memorySave({ folder: f, name, text }).catch(() => null); return x && x.ok ? '' : (x && x.why) || 'The desktop app did not answer.'; }
+      if (p && p.where === 'local' && p.folder === f && localHere(p)) { const x = await localCall('POST', '/memory', { key: 'auto:' + name, text }).catch(() => null); return x && x.body && x.body.ok ? '' : (x && x.body && x.body.why) || 'The desktop app did not answer.'; }
+      return 'Open a chat in this folder to change its memories.';
+    };
     const r = await call('/memory' + (repo ? '?repo=' + encodeURIComponent(repo) : ''));
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Memory could not be opened.'; return draw(); }
     const d = r.data || {};
@@ -1329,6 +1229,7 @@
     const rules = d.personalRules && typeof d.personalRules === 'object' ? d.personalRules : {};
     const edited = d.edited && typeof d.edited === 'object' ? d.edited : {};
     let files = d.memoryFiles && typeof d.memoryFiles === 'object' ? d.memoryFiles : {};
+    if (folder) { const x = await readFolder(folder); files = x.files; folderWhy = x.why || ''; }
     let repos = repo ? [repo] : [], counts = {};
     const st = { tab: 'ins', q: '', open: 'personal', menu: false };
     const wrap = document.createElement('div'); wrap.className = 'cd-mempage';
@@ -1342,10 +1243,20 @@
       // (Only asked of GitHub when it is connected; otherwise the repositories the chats already name. 2026-12-04.)
       if (!S.repos && S.github && S.github.connected) { const x = await call('/github/repos'); if (x.status === 200 && x.data && Array.isArray(x.data.repos)) S.repos = x.data.repos; }
       repos = [...new Set([...(repo ? [repo] : []), ...(S.repos || []).map((x) => x.repo), ...(S.projects || []).map((x) => x && x.repo)].filter(Boolean))];
-      if (repos.length) { const x = await call('/memory?counts=' + encodeURIComponent(repos.slice(0, 100).join(','))); if (x.status === 200 && x.data && x.data.counts) counts = x.data.counts; }
+      if (repos.length) { const x = await call('/memory?counts=' + encodeURIComponent(repos.slice(0, 100).join(','))); if (x.status === 200 && x.data && x.data.counts) counts = { ...counts, ...x.data.counts }; }
+      // (The folders trusted on this computer; with the app's own reader, how many memories each has.)
+      if (DESKTOP_LOCAL) {
+        try { folders = [...new Set([...(folder ? [folder] : []), ...((await DESKTOP_LOCAL.recent()) || []).filter((x) => x && x.trusted && x.path).map((x) => x.path)])].slice(0, 30); } catch (er) { /* the chat's own folder */ }
+        if (memApi) for (const f of folders) { const x = await readFolder(f); counts['\n' + f] = Object.keys(x.files).length; }
+      }
+    };
+    const chooseFolder = async (f) => {
+      folder = f; repo = ''; st.menu = false; st.open = null;
+      const x = await readFolder(f); files = x.files; folderWhy = x.why || '';
+      counts['\n' + f] = Object.keys(files).length; paint();
     };
     const chooseRepo = async (rp) => {
-      repo = rp; st.menu = false; st.open = null;
+      repo = rp; folder = ''; folderWhy = ''; st.menu = false; st.open = null;
       const x = await call('/memory?repo=' + encodeURIComponent(rp));
       files = x.status === 200 && x.data && x.data.memoryFiles ? x.data.memoryFiles : {};
       counts[rp] = Object.keys(files).length; paint();
@@ -1360,26 +1271,31 @@
         const rs = Object.keys(rules).sort().filter((n) => hit(n, rules[n])).map((n) => { const f = memRuleFields(rules[n]); return item('rule:' + n, memTitle(n), first(f.text), f.paths.length ? f.paths.join(', ') : 'Always'); }).join('');
         return '<div class="cd-mem-group">Instructions</div>' + ins + '<div class="cd-mem-group">Rules</div>' + (rs || '<p class="cd-mem-none">' + (st.q ? 'No rule matches.' : 'No rules yet.') + '</p>');
       }
-      if (!repo) return '<p class="cd-mem-none">Pick a repository above to see what Coder remembers about it.</p>';
+      if (!repo && !folder) return '<p class="cd-mem-none">' + (DESKTOP_LOCAL ? 'Pick a folder above to see what Coder remembers about it.' : 'What Coder remembers about a project is kept on your computer, in its folder’s memory. Open the desktop app to see it.') + '</p>';
+      if (folder && folderWhy && !Object.keys(files).length) return '<p class="cd-mem-none">' + esc(folderWhy) + '</p>';
       const ms = Object.keys(files).sort().map((n) => [n, memFields(files[n], n)]).filter(([n, f]) => hit(n, f.name, f.description, f.text)).map(([n, f]) => item('mem:' + n, f.name, f.description || first(f.text), memAgo(f.modified))).join('');
-      return ms || '<p class="cd-mem-none">' + (st.q ? 'No memory matches.' : 'No memories yet in ' + esc(repo) + '.') + '</p>';
+      return ms || '<p class="cd-mem-none">' + (st.q ? 'No memory matches.' : 'No memories yet in ' + esc(folder ? folderName(folder) : repo) + '.') + '</p>';
     };
-    const repoMenu = () => '<div class="cd-mem-repo"><button type="button" class="cd-mem-sel" id="cdMemRepo" aria-haspopup="listbox" aria-expanded="' + st.menu + '"><span>Repository</span> <b>' + esc(repo || 'Pick one') + '</b><em aria-hidden="true">▾</em></button>' +
-      (st.menu ? '<div class="cd-mem-menu" role="listbox">' + (repos.length ? repos.map((x) => '<button type="button" role="option" data-repo="' + esc(x) + '"' + (x === repo ? ' aria-selected="true"' : '') + '><b>' + esc(x) + '</b><span>' + (counts[x] ? counts[x] + (counts[x] === 1 ? ' memory' : ' memories') : 'No memories yet') + '</span></button>').join('') : '<p class="cd-mem-none">No repositories yet. Your personal instructions and rules work without one.</p>') + '</div>' : '') + '</div>';
+    const memCount = (n) => (n ? n + (n === 1 ? ' memory' : ' memories') : 'No memories yet');
+    const repoMenu = () => '<div class="cd-mem-repo"><button type="button" class="cd-mem-sel" id="cdMemRepo" aria-haspopup="listbox" aria-expanded="' + st.menu + '"' + (folder ? ' title="' + esc(folder) + '"' : '') + '><span>' + (folder || (!repo && DESKTOP_LOCAL) ? 'Folder' : 'Repository') + '</span> <b>' + esc(folder ? folderName(folder) : repo || 'Pick one') + '</b><em aria-hidden="true">▾</em></button>' +
+      (st.menu ? '<div class="cd-mem-menu" role="listbox">' +
+        (folders.length ? '<div class="cd-mem-group">On this computer</div>' + folders.map((x) => '<button type="button" role="option" data-folder="' + esc(x) + '" title="' + esc(x) + '"' + (x === folder ? ' aria-selected="true"' : '') + '><b>' + esc(folderName(x)) + '</b><span>' + esc(('\n' + x) in counts ? memCount(counts['\n' + x]) : x) + '</span></button>').join('') : '') +
+        (repos.length ? '<div class="cd-mem-group">Saved by repository</div>' + repos.map((x) => '<button type="button" role="option" data-repo="' + esc(x) + '"' + (x === repo ? ' aria-selected="true"' : '') + '><b>' + esc(x) + '</b><span>' + memCount(counts[x]) + '</span></button>').join('') : '') +
+        (folders.length || repos.length ? '' : '<p class="cd-mem-none">' + (DESKTOP_LOCAL ? 'No folders yet. Start a chat in a folder on this computer; your personal instructions and rules work without one.' : 'Nothing here yet. Memories are kept on your computer: open the desktop app to see them. Your personal instructions and rules work without it.') + '</p>') + '</div>' : '') + '</div>';
     // ── the right pane: title, one info line, the text as it is ──
     const ago = (k) => { const a = memAgo(edited[k]); return a ? ' · Edited ' + a + ' ago' : ''; };
     const view = () => {
       const o = st.open;
-      if (o === 'personal') return { title: 'Personal instructions', info: 'Instructions · Used in every chat, every repository' + ago('personal') + ' · Saved in <code>CODER.md</code>', text: personal };
+      if (o === 'personal') return { title: 'Personal instructions', info: 'Instructions · Used in every chat, every project' + ago('personal') + ' · Saved in <code>CODER.md</code>', text: personal };
       if (o.startsWith('rule:')) { const f = memRuleFields(rules[o.slice(5)] || ''); return { title: memTitle(o.slice(5)), info: 'Rule · Applies to ' + esc(f.paths.length ? f.paths.join(', ') : 'every file') + ago('rule:' + o.slice(5)) + ' · Saved in <code>rules.json</code> as <code>' + esc(o.slice(5)) + '</code>', text: f.text }; }
       const f = memFields(files[o.slice(4)] || '', o.slice(4)), a = memAgo(f.modified);
-      return { title: f.name, info: esc((MEM_TYPES.find(([v]) => v === f.type) || [0, 'Memory'])[1]) + (a ? ' · Edited ' + a + ' ago' : '') + ' · Saved in <code>' + esc(o.slice(4)) + '</code>', text: f.text, desc: f.description };
+      return { title: folder && o.slice(4) === 'MEMORY.md' ? 'Memory index' : f.name, info: esc((MEM_TYPES.find(([v]) => v === f.type) || [0, 'Memory'])[1]) + (a ? ' · Edited ' + a + ' ago' : '') + ' · Saved in <code>' + esc(o.slice(4)) + '</code>' + (folder ? ' on this computer' : ''), text: f.text, desc: f.description, edit: folder ? o.slice(4) : '' };
     };
     const paneHtml = () => {
       const o = st.open;
       if (!o || (o.startsWith('rule:') && !(o.slice(5) in rules)) || (o.startsWith('mem:') && !(o.slice(4) in files))) return '<div class="cd-mem-empty">' + (st.tab === 'ins' ? 'Open your instructions or a rule.' : 'Open a memory.') + '</div>';
       const v = view();
-      return '<div class="cd-mem-head"><h2>' + esc(v.title) + '</h2></div><div class="cd-mem-info">' + v.info + '</div>' +
+      return '<div class="cd-mem-head"><h2>' + esc(v.title) + '</h2>' + (v.edit ? '<button type="button" class="cd-list-btn" id="cdMemEdit" data-file="' + esc(v.edit) + '">Edit</button>' : '') + '</div><div class="cd-mem-info">' + v.info + '</div>' +
         (v.desc ? '<p class="cd-mem-desc">' + esc(v.desc) + '</p>' : '') +
         '<div class="cd-mem-read" id="cdMemText">' + (v.text.trim() ? esc(v.text) : '<span class="cd-mem-none">Empty.</span>') + '</div>';
     };
@@ -1397,8 +1313,18 @@
     const wire = () => {
       for (const t of box.querySelectorAll('[data-tab]')) t.onclick = () => { const k = t.getAttribute('data-tab'); if (k === st.tab) return; st.tab = k; st.q = ''; st.menu = false; st.open = k === 'ins' ? 'personal' : null; paint(); };
       $('cdMemQ').oninput = (e) => { st.q = e.target.value; const l = box.querySelector('.cd-mem-list'); l.innerHTML = listHtml(); wireList(); };
-      if ($('cdMemRepo')) $('cdMemRepo').onclick = async () => { st.menu = !st.menu; paint(); if (st.menu && repos.length <= 1) { await loadRepos(); if (st.menu) paint(); } };
+      if ($('cdMemRepo')) $('cdMemRepo').onclick = async () => { st.menu = !st.menu; paint(); if (st.menu && repos.length <= 1 && folders.length <= 1) { await loadRepos(); if (st.menu) paint(); } };
       for (const b of box.querySelectorAll('[data-repo]')) b.onclick = () => chooseRepo(b.getAttribute('data-repo'));
+      for (const b of box.querySelectorAll('[data-folder]')) b.onclick = () => chooseFolder(b.getAttribute('data-folder'));
+      // (A folder's memory file, edited: its whole text, as /memory edits it in a local chat.)
+      if ($('cdMemEdit')) $('cdMemEdit').onclick = async () => {
+        const name = $('cdMemEdit').getAttribute('data-file'), f = folder;
+        const text = await askArea(name, 'Memory · ' + folderName(f) + ' on this computer', files[name] || '');
+        if (text === null) return;
+        const why = await saveFolderFile(f, name, text);
+        if (why) { S.error = 'Not saved: ' + why; return draw(); }
+        if (folder === f) { files = { ...files, [name]: text }; if (wrap.isConnected) paint(); }
+      };
       wireList();
     };
     const wireList = () => { for (const b of box.querySelectorAll('[data-mem]')) b.onclick = () => { st.open = b.getAttribute('data-mem'); paint(); }; };
@@ -1524,7 +1450,7 @@
     const ghView = () => '<div class="cx-top"><button type="button" class="cx-backb" data-act="back">' + CX_ICON.back + 'Your connectors</button><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
       '<div class="cx-ghpanel"><div class="cx-dhead"><div class="cx-name cx-dname"><span class="cx-badge cx-ghmark">' + GH_MARK(22) + '</span><span>GitHub</span></div><div class="cx-dacts">' +
       '<button type="button" class="cx-btn" data-act="ghoff">Disconnect</button></div></div>' +
-      '<p class="cx-desc">Connected with your GitHub sign-in' + (S.github && S.github.login ? ' as <b>' + esc(S.github.login) + '</b>' : '') + '. Coder only works on its own branch; it never touches your main branch. ' + gh.rows.length + ' tools. Built in: it can’t be removed, only disconnected.</p>' +
+      '<p class="cx-desc">Connected with your GitHub sign-in' + (S.github && S.github.login ? ' as <b>' + esc(S.github.login) + '</b>' : '') + '. Chats on your computer don’t use it: there Coder works with your own <code>git</code> and <code>gh</code>. These ' + gh.rows.length + ' tools were for cloud chats, which are paused. Built in: it can’t be removed, only disconnected.</p>' +
       (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
       '<div class="cx-ph">Tools</div><p class="cx-desc">For each tool: ask you first, always allow it, or never use it. Your permission rules come first: they can name these tools as <code>mcp__github__push_branch</code>, or all of them as <code>mcp__github</code>.</p>' +
       '<div class="cd-tl-card cx-ghtools">' + gh.rows.map(ghToolRow).join('') + '</div></div>';
@@ -3290,7 +3216,7 @@
   const wfTime = (a) => { const ms = a.status === 'running' && a.at ? Date.now() - Number(a.at) : Number(a.ms) || 0; const s = Math.round(ms / 1000); return !ms ? '' : s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'; };
   const WF_STATUS = { running: 'Running', done: 'Done', failed: 'Failed', skipped: 'Skipped', cached: 'Cached', stopped: 'Stopped' };
   // (The two save buttons of a workflow run and what its last save said: the panel's transcript and the run's own block.)
-  const wfSaveButtons = (run) => '<button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="project" title="Save to .claude/workflows/ in this repository: shared with everyone who clones it">Save as command</button> <button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="personal" title="Save to your personal workflows: in every repository, visible only to you">Save as personal command</button>' + (S.wfSaved && S.wfSaved[run] ? '<div class="cd-bgp-note">' + esc(S.wfSaved[run]) + '</div>' : '');
+  const wfSaveButtons = (run) => '<button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="project" title="Save to .claude/workflows/ in this project: shared with everyone who clones it">Save as command</button> <button type="button" class="cd-bgp-link" data-wf-save="' + esc(run) + '" data-wf-where="personal" title="Save to your personal workflows: in every project, visible only to you">Save as personal command</button>' + (S.wfSaved && S.wfSaved[run] ? '<div class="cd-bgp-note">' + esc(S.wfSaved[run]) + '</div>' : '');
   const wfSaveBarHTML = (run) => '<div class="cd-wf-save cd-bgp-wfbar">' + wfSaveButtons(run) + '</div>';
   function wfHTML(v) {
     if (!v) return '';
@@ -4570,7 +4496,9 @@
   }
   async function openPage(id, own) {
     // (From the Pages page, `own`: the owner's own /pages route, which answers the same with no chat open.)
-    const r = await call(own || !S.project ? '/pages' : '/projects/' + encodeURIComponent(S.project.id) + '/pages', { method: 'POST', body: JSON.stringify({ open: id }) });
+    // (And from a LOCAL chat, 2026-12-04: its pages are the owner's own on Coder's server; the chat's own route is a cloud
+    // chat's, which the page never asks for a local one, so Open said "Not available in a local chat yet.")
+    const r = await call(own || !S.project || S.project.where === 'local' ? '/pages' : '/projects/' + encodeURIComponent(S.project.id) + '/pages', { method: 'POST', body: JSON.stringify({ open: id }) });
     if (r.status !== 200 || !r.data || !r.data.url) { S.error = (r.data && r.data.error) || 'The page could not be opened.'; return draw(); }
     closePage();
     const v = document.createElement('div');
@@ -5063,13 +4991,13 @@
   // (Plugins shows only Skills and Connectors: the owner, 2026-11-29. Commands, helpers, hooks and installed plugins still work
   // as before; their pages are only off the menu, and their old addresses open Skills.)
   const SIDE_PLUGINS = [
-    ['cdSideSkills', 'Skills', 'Saved instructions Coder follows for a kind of job, from the repository or saved by you. Plugins can add their own.'],
+    ['cdSideSkills', 'Skills', 'Saved instructions Coder follows for a kind of job, from the project or saved by you. Plugins can add their own.'],
     ['cdSideConnectors', 'Connectors', 'Apps Coder can use once you connect them, like Notion or Linear. Plugins can add their own.'],
   ];
   const SIDE_MORE = [
     ['cdSideTools', 'Tools', 'For each of Coder\'s tools: ask you first, always allow it, or never use it.', 'tools'],
-    ['cdSideMemory', 'Memory', 'Your personal instructions and rules, and what Coder remembers about each repository.', 'memory'],
-    ['cdSideRules', 'Permission rules', 'Your written rules for one repository, like Bash(npm test *): allow, ask or deny. They come before the Tools page.', 'shield'],
+    ['cdSideMemory', 'Memory', 'Your personal instructions and rules, and what Coder remembers about each folder.', 'memory'],
+    ['cdSideRules', 'Permission rules', 'Your written rules for one folder, like Bash(npm test *): allow, ask or deny. They come before the Tools page.', 'shield'],
   ];
   const subNav = (id, name, tip, icon) => '<button type="button" class="gf-nav gf-subnav' + (icon ? ' gf-subnav-ic' : '') + '" id="' + id + '">' + icon + '<span class="gf-sname">' + esc(name) + '</span>' +
     '<span class="gf-sinfo" role="button" tabindex="0" aria-label="About ' + esc(name) + '">!<span class="gf-stip" role="tooltip">' + esc(tip) + '</span></span></button>';
@@ -5141,7 +5069,7 @@
     sideTips(sd.tools);
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
     on(sd.tools, '#cdSideSkills', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.skillsPanel(S.project ? skillsSlash().map(([c, d]) => [c, d]) : null) : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
-      'Skills are saved instructions in the repository’s .claude/skills folder. Type / in the message box to use one.', 'Open a chat to see its repository’s skills.', 'This chat’s repository has no skills yet.'));
+      'Skills are saved instructions in the project’s .claude/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
     on(sd.recents, '.gf-item', 'click', (e) => { if (e.target.closest('.gf-x') || e.currentTarget.classList.contains('is-removing')) return; openProject(e.currentTarget.dataset.chat); });
     on(sd.recents, '.gf-item', 'keydown', (e) => { if (e.key === 'Enter') openProject(e.currentTarget.dataset.chat); });
     on(sd.recents, '.gf-x', 'click', (e) => { e.stopPropagation(); removeChat(e.currentTarget.dataset.remove); });
@@ -5414,7 +5342,7 @@
   function agentsViewHTML() {
     if (GLOOPY || !S.agentsView) return '';
     const list = agentsViewList();
-    const groups = [['builtin', 'Built-in'], ['repo', 'This repository (.claude/agents/)'], ['plugin', 'Plugins']];
+    const groups = [['builtin', 'Built-in'], ['repo', 'This project (.claude/agents/)'], ['plugin', 'Plugins']];
     const row = (a) => '<div class="cd-agv-row" data-agv-row="' + esc(a.name) + '">' + (AGENT_COLOR_RE.test(String(a.color || '')) ? '<span class="cd-agent-dot is-' + a.color + '" aria-hidden="true"></span>' : '<span class="cd-agv-nodot"></span>') +
       '<div class="cd-agv-main"><b>' + esc(a.name) + '</b>' + (a.description ? '<span>' + esc(a.description) + '</span>' : '') +
       '<em>Tools: ' + esc(Array.isArray(a.tools) ? a.tools.join(', ') : a.tools || 'inherits the chat\'s') + ' · Model: ' + esc(a.model || 'the chat\'s') + (a.file ? ' · ' + esc(a.file) : '') + '</em></div>' +
@@ -5423,7 +5351,7 @@
       groups.map(([k, t]) => { const g = list.filter((a) => a.from === k); return g.length ? '<p class="cd-agv-g">' + esc(t) + '</p>' + g.map(row).join('') : ''; }).join('') +
       '<p class="cd-agv-tip">To add or change a helper type, ask Coder, or edit the files in .claude/agents/ yourself.</p><button type="button" class="cd-btw-copy cd-agv-new" data-agv-new="1">Create a helper type</button></div>';
   }
-  const AGENTS_NEW_PROMPT = 'Create a new helper type (a subagent) for this repository: ask me what it should do, then write it as a .md file in .claude/agents/ with name, description, tools, model and color in its frontmatter and its instructions as the body.';
+  const AGENTS_NEW_PROMPT = 'Create a new helper type (a subagent) for this project: ask me what it should do, then write it as a .md file in .claude/agents/ with name, description, tools, model and color in its frontmatter and its instructions as the body.';
   const agentsEditPrompt = (n) => 'Edit the helper type "' + n + '" in .claude/agents/: show me its current file, ask me what to change, then update it.';
   const agentsDeletePrompt = (n) => 'Delete the helper type "' + n + '": remove its file from .claude/agents/.';
   function agentsAsk(prompt) { S.agentsView = false; S.draft = prompt; draw(); const i = S.root && S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
@@ -6187,14 +6115,14 @@
   const wfFilterPass = (f, st) => !f || f === 'all' || (f === 'failed' ? ['failed', 'skipped', 'stopped'].includes(st) : f === 'done' ? ['done', 'cached'].includes(st) : st === f);
   const wfSteps = (o) => (o.helper === 'workflow' ? o.steps.filter((x) => !x.st || wfFilterPass(S.wfFilter || 'all', x.st)) : o.steps);
   // (Save as command: the project location (.claude/workflows/ in the repository, shared with everyone who clones it) or the
-  // personal one (kept on your account, in every repository, only yours). 2026-12-02.)
+  // personal one (kept on your account, in every project, only yours). 2026-12-02.)
   async function wfSave(run, btn, where) {
     const id = S.project && S.project.id;
     if (!id) return;
     const personal = where === 'personal';
     if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
     const r = await call('/projects/' + encodeURIComponent(id) + '/background', { method: 'POST', body: JSON.stringify({ workflow: run, save: true, ...(personal ? { where: 'personal' } : {}) }) });
-    S.wfSaved = { ...(S.wfSaved || {}), [run]: r.status === 200 && r.data && r.data.ok ? (personal ? 'Saved to your personal workflows. It runs as /' + r.data.name + ' in every repository (a project workflow of the same name runs instead).' : 'Saved to this repository\'s workflows. It runs as /' + r.data.name + ' in this repository.') : 'Not saved: ' + ((r.data && r.data.error) || 'Coder\'s machine could not be reached.') };
+    S.wfSaved = { ...(S.wfSaved || {}), [run]: r.status === 200 && r.data && r.data.ok ? (personal ? 'Saved to your personal workflows. It runs as /' + r.data.name + ' in every project (a project workflow of the same name runs instead).' : 'Saved to this repository\'s workflows. It runs as /' + r.data.name + ' in this repository.') : 'Not saved: ' + ((r.data && r.data.error) || 'Coder\'s machine could not be reached.') };
     if (r.status === 200 && r.data && r.data.ok) { S.wfNames = [...new Set([...(S.wfNames || []), r.data.name])]; if (personal) S.wfPersonal = [...new Set([...(S.wfPersonal || []), r.data.name])]; }
     draw();
   }
@@ -7110,7 +7038,7 @@
   /** /add-dir <path>: the folder added to this repository's working folders (as the permission rules' Working folders). */
   async function addDirCmd(arg) {
     const dir = String(arg || '').trim().replace(/^(["'])(.*)\1$/, '$2');
-    if (!S.project) return note('Open a chat first: working folders are kept for each repository.');
+    if (!S.project) return note('Open a chat first: working folders are kept for each folder.');
     if (!dir) return note('Usage: /add-dir <path> (a full path, or ~/ for Coder’s home)');
     const x = await call('/permissions', { method: 'POST', body: JSON.stringify({ repo: S.project.repo, kind: 'dirs', add: dir }) });
     if (x.status === 200) return note('Added ' + dir + ' as a working directory. Coder can work there from your next message.');
@@ -7118,12 +7046,17 @@
   }
   async function showRules() {
     S.modeMenu = false; draw();
-    if (!S.project) return note('Open a chat first: permission rules are kept for each repository.');
-    const repo = S.project.repo;
+    if (!S.project) return note('Open a chat first: permission rules are kept for each folder.');
+    // WHOSE RULES (2026-12-04, Coder is local only): a local chat's are its FOLDER's on its computer, kept by the chat's id
+    // (Coder's server names the folder, rulesScope); an older chat on a repository keeps its repository's. Before, a local
+    // chat sent an empty repository and the page said "which repository?".
+    const isLocal = S.project.where === 'local', repo = S.project.repo;
+    const who = isLocal ? { chat: S.project.id } : { repo };
+    const whose = isLocal ? (S.project.name || S.project.folder || 'this folder') + (S.project.computer ? ' on ' + S.project.computer : '') : repo;
     // (`notices`: the reference app's short warning row for a rule it keeps but warns about, "⚠ … allows any option at its * · use
     // an exact value"; `warn`: its full warning, shown when such a rule is added. Bash docs pass 5.)
     let rules = { allow: [], ask: [], deny: [], dirs: [] }, err = '', notices = {}, warn = '';
-    const r = await call('/permissions?repo=' + encodeURIComponent(repo));
+    const r = await call('/permissions?' + (isLocal ? 'chat=' + encodeURIComponent(who.chat) : 'repo=' + encodeURIComponent(repo)));
     if (r.status === 200 && r.data && r.data.rules) { rules = r.data.rules; notices = r.data.notices || {}; } else err = (r.data && r.data.error) || 'The rules could not be loaded.';
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-rules'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Permission rules');
@@ -7133,9 +7066,9 @@
     document.addEventListener('keydown', key);
     wrap.onclick = (e) => { if (e.target === wrap) close(); };
     // (And its working folders, the reference app's additionalDirectories: Coder works there as in the project.)
-    const KINDS = [['allow', 'Allow', 'runs without asking'], ['ask', 'Ask', 'always asks first, even in Auto'], ['deny', 'Deny', 'never runs'], ['dirs', 'Working folders', 'Coder works there as in the project: a full path, or ~/ for Coder’s home']];
+    const KINDS = [['allow', 'Allow', 'runs without asking'], ['ask', 'Ask', 'always asks first, even in Auto'], ['deny', 'Deny', 'never runs'], ['dirs', 'Working folders', 'Coder works there as in the project: a full path, or ~/ for ' + (isLocal ? 'your home folder' : 'Coder’s home')]];
     const change = async (body) => {
-      const x = await call('/permissions', { method: 'POST', body: JSON.stringify({ repo, ...body }) });
+      const x = await call('/permissions', { method: 'POST', body: JSON.stringify({ ...who, ...body }) });
       if (x.status === 200 && x.data && x.data.rules) { rules = x.data.rules; notices = x.data.notices || {}; warn = typeof x.data.warning === 'string' ? x.data.warning : ''; err = ''; return true; }
       warn = '';
       err = (x.data && x.data.error) || 'That rule could not be saved.';
@@ -7143,13 +7076,13 @@
     };
     const paint = () => {
       box.innerHTML = '<div class="cd-sure-title">Permission rules</div>' +
-        '<div class="cd-sure-text">For ' + esc(repo) + ', in all its chats. Deny rules come first, then ask, then allow. A rule looks like <code>Bash(npm test *)</code> (a <code>*</code> is any text), <code>Bash(git push *)</code>, or <code>WebFetch(domain:example.com)</code>. For files, <code>Read(./.env)</code> or <code>Edit(src/**)</code>, written as in a .gitignore: <code>//</code> starts at the computer\'s root, <code>~/</code> at your home folder, <code>/</code> at the project, and any other path at the folder Coder is in. Deny and ask rules with such a path also apply from the project and the working folders.</div>' +
+        '<div class="cd-sure-text">For ' + esc(whose) + ', in all its chats' + (isLocal ? ' (they apply from your next message)' : '') + '. Deny rules come first, then ask, then allow. A rule looks like <code>Bash(npm test *)</code> (a <code>*</code> is any text), <code>Bash(git push *)</code>, or <code>WebFetch(domain:example.com)</code>. For files, <code>Read(./.env)</code> or <code>Edit(src/**)</code>, written as in a .gitignore: <code>//</code> starts at the computer\'s root, <code>~/</code> at your home folder, <code>/</code> at the project, and any other path at the folder Coder is in. Deny and ask rules with such a path also apply from the project and the working folders.</div>' +
         KINDS.map(([k, name, info]) => '<div class="cd-rules-k"><div class="cd-rules-h"><b>' + name + '</b> <span>' + info + '</span></div>' + ((rules[k] || []).length ? '<ul>' + rules[k].map((x) => '<li><span class="cd-rules-r"><code>' + esc(x) + '</code>' + (notices[k + '\n' + x] ? '<span class="cd-rules-note">⚠ ' + esc(notices[k + '\n' + x]) + '</span>' : '') + '</span><button type="button" data-rule-del="' + k + '" data-rule="' + esc(x) + '" aria-label="Remove ' + esc(x) + '">×</button></li>').join('') + '</ul>' : '<p class="cd-rules-none">None yet</p>') + '</div>').join('') +
         '<form class="cd-rules-add"><select aria-label="Kind">' + KINDS.map(([k, n]) => '<option value="' + k + '">' + n + '</option>').join('') + '</select><input type="text" placeholder="Bash(npm test *)" aria-label="Rule" maxlength="300" autocomplete="off" spellcheck="false"><button type="submit">Add</button></form>' +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
         (warn ? '<p class="cd-rules-warn">⚠ ' + esc(warn) + '</p>' : '') +
         // TRUSTING THE REPOSITORY'S OWN SETTINGS (the reference app's workspace trust): its allow rules and working folders.
-        '<label class="cd-rules-trust"><input type="checkbox" data-rules-trust' + (rules.trust ? ' checked' : '') + '><span><b>Trust this repository’s settings</b>Use the allow rules and working folders in its own <code>.claude/settings.json</code>, once you trust it. Its deny and ask rules always apply.</span></label>' +
+        '<label class="cd-rules-trust"><input type="checkbox" data-rules-trust' + (rules.trust ? ' checked' : '') + '><span><b>Trust this ' + (isLocal ? 'folder' : 'repository') + '’s settings</b>Use the allow rules and working folders in its own <code>.claude/settings.json</code>, once you trust it. Its deny and ask rules always apply.</span></label>' +
         '';
       
       const trustBox = box.querySelector('[data-rules-trust]');
@@ -7796,7 +7729,8 @@
   // (2026-12-02: /clear, /compact, /context, /rewind, /tasks, /workflows and /status now work in a local chat, below; these
   // still need a Coder machine or Coder's server side: their reasons are in docs/owner-notes.md.)
   // (2026-12-03: /btw, /memory, /goal, /add-dir and /loop now too.)
-  const LOCAL_CLOUD_CMDS = /^\/(autocompact|scheduled|effort\s+ultracode)(?:\s|$)/i;
+  // (2026-12-04: /scheduled opens the Schedule page, the tasks on this computer.)
+  const LOCAL_CLOUD_CMDS = /^\/(autocompact|effort\s+ultracode)(?:\s|$)/i;
   // LOCAL CHAT COMMANDS THAT RUN ON THIS COMPUTER (2026-12-02; the commands reference): /clear (/reset, /new) "Start a new
   // conversation with empty context", /compact [instructions] "Free up context by summarizing the conversation so far",
   // /context "Visualize current context usage", /rewind (/checkpoint, /undo) "Rewind the conversation and/or code to a previous
@@ -7805,6 +7739,7 @@
   function localSlash(text) {
     const t = String(text || '').trim();
     if (!/^\//.test(t)) return S.running ? localQueue(t) : localSend(t);
+    if (/^\/(scheduled|crons|routines)$/i.test(t)) { boxEmpty(); showSchedule(); return; }
     if (LOCAL_HERE_CMDS.test(t)) {
       // (2026-12-03: /btw is answered by Coder's server from the saved conversation, as a cloud chat's; /memory opens the
       // memory files on this computer; /goal is kept on the chat and checked by each local turn; /add-dir adds a working
@@ -8117,6 +8052,12 @@
     // (What it left running, and what ended that Coder was not told of: the page looks at the list until then. 2026-12-03.)
     if (result && Array.isArray(result.background)) S.background = result.background;
     if (result) S.bgUntold = Number(result.untold) || 0;
+    // ("ALWAYS ALLOW" LASTS, 2026-12-04: the rules this turn's cards added are kept with the folder's rules on Coder's server,
+    // as a cloud turn's were with its repository's, so the next chat in this folder doesn't ask again and the Permission
+    // rules page lists them. Before, a local chat forgot them when the turn ended.)
+    if (result && Array.isArray(result.rulesAdded)) for (const rule of result.rulesAdded.filter((x) => typeof x === 'string').slice(0, 20)) call('/permissions', { method: 'POST', body: JSON.stringify({ chat: p.id, kind: 'allow', add: rule }) }).catch(() => null);
+    // (And a rule a card saved as Ask or Deny, as Coder's server keeps a cloud turn's rulesSaved.)
+    for (const kind of ['ask', 'deny']) for (const rule of (result && result.rulesSaved && Array.isArray(result.rulesSaved[kind]) ? result.rulesSaved[kind] : []).filter((x) => typeof x === 'string').slice(0, 20)) call('/permissions', { method: 'POST', body: JSON.stringify({ chat: p.id, kind, add: rule }) }).catch(() => null);
     const evs = S.events.slice(S.localTurnFrom || 0);
     // (The name the turn gave the chat goes with its steps, as Coder's server takes a cloud turn's sessionTitle and planTitle.)
     const rn = S.localRenamed && S.localRenamed.id === p.id ? S.localRenamed : null; S.localRenamed = null;

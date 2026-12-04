@@ -33,6 +33,9 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     trust: (p) => ipcRenderer.invoke("local:trust", String(p || "")),
     forget: (p) => ipcRenderer.invoke("local:forget", String(p || "")),
     inspect: (p) => ipcRenderer.invoke("local:inspect", String(p || "")),
+    // A FOLDER'S MEMORIES (2026-12-04; memory.js): what Coder remembers about a trusted folder, for the Memory page.
+    memory: (o) => ipcRenderer.invoke("local:memory", { folder: String((o && o.folder) || "") }),
+    memorySave: (o) => ipcRenderer.invoke("local:memorySave", { folder: String((o && o.folder) || ""), name: String((o && o.name) || ""), text: String((o && o.text) || "") }),
     // PHASE 2 (2026-11-30): sign the app in for Local (the credential stays in the app), start a chat's runner in a trusted
     // folder, talk to it (a turn, its steps, answers, the mode), and stop it (its whole process tree).
     signin: (o) => ipcRenderer.invoke("local:signin", { token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),

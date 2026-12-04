@@ -14,7 +14,8 @@ const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"
 const T0 = Date.UTC(2026, 11, 4, 10, 0, 0);
 
 test("NG1 the page: subtitle says time only; no GitHub-event picker, event list, event sending or repository rule", () => {
-  assert.match(page, /Tasks that start a new Coder chat on a time\./);
+  // (Later the same day: tasks are made on this computer; the cloud form is gone. test/local-everything-1204.test.mjs.)
+  assert.match(page, /Tasks start a new chat in a folder on this computer, on a time\./);
   assert.doesNotMatch(page, /on a time or a GitHub event/);
   assert.doesNotMatch(page, /SC_EVENTS/);
   assert.doesNotMatch(page, /data-sc-tev/);
@@ -57,7 +58,7 @@ const PUB = new URL("../public/", import.meta.url).pathname;
 const H = 3600e3, now = Date.now();
 const view = (x) => ({ id: x.id, name: x.name, cron_expression: x.cron || null, run_once_at: null, timezone: "America/New_York", schedule: x.schedule, has_schedule: !!x.cron, prompt: x.prompt, repo: x.repo || "", enabled: true, ended_reason: null, effort: "low", connectors: [], next_run_at: x.cron ? new Date(now + 5 * H).toISOString() : null, last_run: null, history_warning: null, created_at: new Date(now - 24 * H).toISOString(), run_counts: { total: 0, succeeded: 0, failed: 0 }, runs: [], hooks: x.hooks || [] });
 
-test("NG3 browser: the Schedule page and the New task form show no GitHub-event option; an old event task lists plainly and can be deleted", { skip: !chromium && "playwright not installed" }, async () => {
+test("NG3 browser: the Schedule page has no cloud form and no GitHub-event option; an old event task lists plainly and can be deleted", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     let tasks = [
@@ -95,7 +96,7 @@ test("NG3 browser: the Schedule page and the New task form show no GitHub-event 
     await pg.goto("https://gofarther.test/schedule", { waitUntil: "domcontentloaded" });
     await pg.waitForSelector(".cd-sc-card", { timeout: 15000 });
     const txt = (s) => pg.innerText(s).then((x) => x.replace(/\s+/g, " ").trim());
-    assert.equal(await txt(".cd-sc-sub"), "Tasks that start a new Coder chat on a time.");
+    assert.match(await txt(".cd-sc-sub"), /Tasks made for cloud chats no longer run\./);
     const cards = await pg.$$eval(".cd-sc-card", (l) => l.map((x) => x.textContent.replace(/\s+/g, " ")));
     assert.match(cards[0], /Nightly check.*every day at 23:00/);
     assert.match(cards[1], /Old PR hook.*GitHub event \(no longer runs\)/);
@@ -106,20 +107,11 @@ test("NG3 browser: the Schedule page and the New task form show no GitHub-event 
     await pg.click("[data-sc-pick='trig_bbbbbbbbbbbb']");
     assert.match(await txt(".cd-sc-right"), /GitHub event \(no longer runs\)/);
     if (process.env.NG_SHOT1) await pg.screenshot({ path: process.env.NG_SHOT1 });
-    // The New task form: Schedule and Webhook only, also after +.
-    await pg.click("#cdScNew"); await pg.click("#cdScNewMenu [data-sc-manual]");
-    await pg.waitForSelector(".cd-sc-form");
-    assert.deepEqual(await pg.$$eval(".cd-sc-form [data-sc-ttype] option", (l) => l.map((o) => o.textContent)), ["Schedule", "Webhook"]);
-    await pg.click(".cd-sc-form [data-sc-tadd]");
-    const opts = await pg.$$eval(".cd-sc-form [data-sc-ttype] option", (l) => l.map((o) => o.value));
-    assert.ok(!opts.includes("github"));
-    assert.doesNotMatch(await txt(".cd-sc-form"), /GitHub event|pull request/i);
-    assert.equal(await pg.$$eval(".cd-sc-form [data-sc-tev]", (l) => l.length), 0);
-    await pg.click(".cd-sc-form [data-sc-ti='1'] [data-sc-tdel]");
+    // No New task form here any more.
+    for (const sel of ["#cdScNew", ".cd-sc-form", "[data-sc-ttype]", "[data-sc-tev]"]) assert.equal(await pg.$(sel), null, sel);
     if (process.env.NG_SHOT2) await pg.screenshot({ path: process.env.NG_SHOT2 });
-    await pg.click(".cd-sc-form .cd-sc-end [data-sc-fx]");
     await pg.click("[data-sc-pick='trig_bbbbbbbbbbbb']");
-    await pg.click("[data-sc-more]"); await pg.click("[data-sc-remove]");
+    await pg.click("[data-sc-remove]");
     await pg.click("body > .cd-sure .cd-sure-yes");
     await pg.waitForFunction(() => document.querySelectorAll(".cd-sc-card").length === 1);
     assert.ok(posts.some((p) => p.trigger === "trig_bbbbbbbbbbbb" && p.remove === true));

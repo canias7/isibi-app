@@ -20,6 +20,7 @@ const { makeUpdater } = require("./updater");
 const { makeDesk } = require("./desk");
 const { makePane } = require("./browser-pane");
 const { makeScheduled } = require("./scheduled");
+const { makeMemory } = require("./memory");
 
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -105,6 +106,12 @@ ipcMain.handle("local:choose", allowed(async () => {
 }));
 ipcMain.handle("local:trust", allowed((p) => fold().trust(String(p || ""))));
 ipcMain.handle("local:forget", allowed((p) => fold().forget(String(p || ""))));
+// A FOLDER'S MEMORIES, FOR THE MEMORY PAGE (2026-12-04; memory.js): what Coder remembers about a trusted folder, read and
+// saved on this computer (~/.coder/projects/<project>/memory/), with no chat open.
+let mem = null;
+const memo = () => mem || (mem = makeMemory({ home: os.homedir(), isTrusted: (f) => fold().isTrusted(f) }));
+ipcMain.handle("local:memory", allowed((o) => memo().list(String((o && o.folder) || ""))));
+ipcMain.handle("local:memorySave", allowed((o) => memo().save(String((o && o.folder) || ""), String((o && o.name) || ""), o && typeof o.text === "string" ? o.text : null)));
 // (Before the trust dialog, 2026-12-03: why the folder can't be used, and what its .claude settings would grant.)
 ipcMain.handle("local:inspect", allowed((p) => { const f = String(p || ""); const g = fold().grants(f); return g ? { problem: fold().problem(f), grants: g } : null; }));
 // LOCAL MODE, PHASE 2 (2026-11-30; local.js): a Local chat's runner, Coder's agent in the trusted folder, reached only over

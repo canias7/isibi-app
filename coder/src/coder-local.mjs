@@ -50,7 +50,7 @@ export async function desktopOk(env, bucket, uid, cred) {
 }
 
 /** Who is asking, by the usual checks: `{ user }` or `{ res }` (the refusal). */
-async function signedIn(request, env, deps) {
+export async function signedIn(request, env, deps) {
   const user = await deps.authUser(request, env);
   if (user && user.down === true) return { res: err("Sign-in could not be checked. Try again in a minute.", 503) };
   if (!user || typeof user.id !== "string") return { res: err("sign in first", 401) };

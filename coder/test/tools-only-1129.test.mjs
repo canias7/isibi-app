@@ -3,13 +3,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TOOL_ROWS, SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, applyToolChoices, changeToolChoice } from "../container/coder-toolchoices.mjs";
 
-const HIDDEN = ["connector-tools", "connector-files", "install-plugin", "save-skill", "endconversation"];
-const KEPT = ["read", "write", "edit", "notebookedit", "grep", "glob", "lsp", "bash", "powershell", "monitor", "taskstop", "webfetch", "websearch", "browser", "agent", "workflow", "sendmessage", "croncreate", "schedulewakeup", "remotetrigger", "artifact", "senduserfile", "pushnotification", "enterworktree", "exitworktree", "skill", "askuserquestion", "task-list", "plan-mode", "reportfindings", "sendfeedback", "undo"];
+// (2026-12-04, Coder is local only: the scheduling tools and Undo were cloud chats' own; a local chat does not have them, so
+// their rows are hidden too. test/local-everything-1204.test.mjs LE6.)
+const HIDDEN = ["croncreate", "schedulewakeup", "remotetrigger", "connector-tools", "connector-files", "install-plugin", "save-skill", "undo", "endconversation"];
+const KEPT = ["read", "write", "edit", "notebookedit", "grep", "glob", "lsp", "bash", "powershell", "monitor", "taskstop", "webfetch", "websearch", "browser", "agent", "workflow", "sendmessage", "artifact", "senduserfile", "pushnotification", "enterworktree", "exitworktree", "skill", "askuserquestion", "task-list", "plan-mode", "reportfindings", "sendfeedback"];
 
 test("TO1 only the agent's tools are shown; the rest are hidden, not removed", () => {
   assert.deepEqual(TOOL_ROWS.filter((r) => r.hidden).map((r) => r.id), HIDDEN);
   assert.deepEqual(SHOWN_TOOL_ROWS.map((r) => r.id).sort(), [...KEPT].sort());
-  assert.deepEqual(SHOWN_TOOL_GROUPS, ["Files", "Commands", "Web", "Helpers", "Scheduling", "Sharing", "Side copies", "Skills", "Other"]);
+  assert.deepEqual(SHOWN_TOOL_GROUPS, ["Files", "Commands", "Web", "Helpers", "Sharing", "Side copies", "Skills", "Other"]);
   assert.ok(!SHOWN_TOOL_ROWS.some((r) => r.group === "GitHub" || r.connector));
 });
 

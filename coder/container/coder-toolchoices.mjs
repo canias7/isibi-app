@@ -69,9 +69,9 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "agent", "group": "Helpers", "name": "Agent", "line": "Start a helper AI", "tip": "Lets Coder start a helper AI for part of the job. Each helper uses more Grok (at most 3 at once, 10 per job).", "rules": ["Agent"], "def": "ask"},
   {"id": "workflow", "group": "Helpers", "name": "Workflow", "line": "Run several helpers from a script", "tip": "Lets Coder run several helpers from a script. Uses more Grok.", "rules": ["Workflow"], "def": "ask"},
   {"id": "sendmessage", "group": "Helpers", "name": "SendMessage", "line": "Message a running helper", "tip": "Lets Coder send a follow-up to a helper it already started.", "rules": ["SendMessage"], "def": "allow"},
-  {"id": "croncreate", "group": "Scheduling", "name": "CronCreate", "line": "Run a prompt on a timer", "tip": "Lets Coder run a prompt on a timer, like every hour. Each run uses Grok (at most 24 a day).", "rules": ["CronCreate"], "def": "ask"},
-  {"id": "schedulewakeup", "group": "Scheduling", "name": "ScheduleWakeup", "line": "Come back later on its own", "tip": "Lets Coder come back to the chat by itself later, for example to check on a long build.", "rules": ["ScheduleWakeup"], "def": "ask"},
-  {"id": "remotetrigger", "group": "Scheduling", "name": "RemoteTrigger", "line": "Scheduled tasks that start new chats", "tip": "Lets Coder set up scheduled tasks that start a new chat on their own.", "rules": ["RemoteTrigger"], "def": "ask"},
+  {"id": "croncreate", "hidden": true, "group": "Scheduling", "name": "CronCreate", "line": "Run a prompt on a timer", "tip": "Lets Coder run a prompt on a timer, like every hour. Each run uses Grok (at most 24 a day).", "rules": ["CronCreate"], "def": "ask"},
+  {"id": "schedulewakeup", "hidden": true, "group": "Scheduling", "name": "ScheduleWakeup", "line": "Come back later on its own", "tip": "Lets Coder come back to the chat by itself later, for example to check on a long build.", "rules": ["ScheduleWakeup"], "def": "ask"},
+  {"id": "remotetrigger", "hidden": true, "group": "Scheduling", "name": "RemoteTrigger", "line": "Scheduled tasks that start new chats", "tip": "Lets Coder set up scheduled tasks that start a new chat on their own.", "rules": ["RemoteTrigger"], "def": "ask"},
   {"id": "artifact", "group": "Sharing", "name": "Pages", "line": "Publish a page", "tip": "Lets Coder publish a page (HTML or Markdown) that you can open, and share with a link if you choose.", "rules": ["Artifact", "artifact"], "def": "ask"},
   {"id": "senduserfile", "group": "Sharing", "name": "SendUserFile", "line": "Send you a file", "tip": "Lets Coder send you a file to see or download.", "rules": ["SendUserFile"], "def": "allow"},
   {"id": "pushnotification", "group": "Sharing", "name": "PushNotification", "line": "Notify your phone", "tip": "Lets Coder send a notification to your phone, for example when a long job finishes.", "rules": ["PushNotification"], "def": "allow"},
@@ -87,7 +87,7 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "plan-mode", "group": "Other", "name": "Plan mode", "line": "Make a plan before changing things", "tip": "Lets Coder make a plan for you to approve before it changes anything.", "rules": ["EnterPlanMode", "ExitPlanMode"], "def": "allow"},
   {"id": "reportfindings", "group": "Other", "name": "ReportFindings", "line": "Show code review findings", "tip": "Lets Coder show code review findings as a list card.", "rules": ["ReportFindings"], "def": "allow"},
   {"id": "sendfeedback", "group": "Other", "name": "SendFeedback", "line": "Draft feedback for you", "tip": "Lets Coder draft feedback about Coder for you to review. Nothing is sent unless you press Send.", "rules": ["SendFeedback"], "def": "allow"},
-  {"id": "undo", "group": "Other", "name": "Undo", "line": "Undo the last job's changes", "tip": "Lets Coder undo the file changes from its last job.", "rules": ["undo_last_job"], "def": "ask"},
+  {"id": "undo", "hidden": true, "group": "Other", "name": "Undo", "line": "Undo the last job's changes", "tip": "Lets Coder undo the file changes from its last job.", "rules": ["undo_last_job"], "def": "ask"},
   {"id": "endconversation", "hidden": true, "group": "Other", "name": "EndConversation", "line": "End the chat", "tip": "Lets Coder end the chat. Only for abuse, or when you ask and confirm.", "rules": ["EndConversation"], "def": "deny", "note": "It can't be turned off while other tools remain."},
 ].map((r) => Object.freeze({ ...r, defText: DEF_WORDS[r.def], rules: Object.freeze(r.rules) })));
 /**
@@ -95,6 +95,9 @@ export const TOOL_ROWS = Object.freeze([
  * saving a skill, projects, EndConversation) are `hidden`: not sent to the page, but they keep their saved or starting value
  * and are applied exactly as before. The GitHub connector's rows were never on this page (Connectors page: GitHub).
  */
+// (HIDDEN SINCE 2026-12-04, Coder is local only: the scheduling tools (CronCreate, ScheduleWakeup, RemoteTrigger) and Undo were
+// cloud chats' own; a local chat does not have them (coder-agent.mjs LOCAL_OFF_TOOLS), so the Tools page no longer offers a
+// choice for them. Hidden, not removed: an old cloud chat's saved choices still read.)
 export const SHOWN_TOOL_ROWS = Object.freeze(TOOL_ROWS.filter((r) => !r.hidden));
 export const SHOWN_TOOL_GROUPS = Object.freeze(TOOL_CHOICE_GROUPS.filter((g) => SHOWN_TOOL_ROWS.some((r) => r.group === g)));
 /** Every row with a choice: the Tools page's and the GitHub connector's. */

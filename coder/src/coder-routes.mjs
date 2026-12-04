@@ -621,12 +621,25 @@ export async function toolChoicesOf(bucket, uid) { return cleanToolChoices(await
 /** What a turn is sent: every row's value, its starting one unless the owner saved another (2026-11-28); a job from GitHub,
  * where no one can answer a card, only the owner's saved choices, as before. */
 export async function toolsPageFor(bucket, uid, fromGithub = false) { const saved = await toolChoicesOf(bucket, uid); return fromGithub ? saved : { ...startingChoices(), ...saved }; }
+/**
+ * WHOSE RULES A CHAT USES (2026-12-04, Coder is local only): a repository's chat, its repository's; a LOCAL chat, its
+ * folder's on its computer ("local-<computer>/<folder's hash>": every chat in that folder on that computer shares them, as
+ * a project's rules are shared on one computer). Before, a local chat had no rules of its own: the Permission rules page
+ * said "which repository?" and "Always allow" was forgotten when the chat ended. "" when the chat has neither.
+ */
+export async function rulesScope(meta) {
+  if (!meta || typeof meta !== "object") return "";
+  if (typeof meta.repo === "string" && meta.repo) return meta.repo;
+  if (meta.where !== "local" || typeof meta.folder !== "string" || !meta.folder) return "";
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(meta.folder)));
+  return "local-" + String(meta.computerId || "").replace(/[^a-f0-9]/g, "").slice(0, 32) + "/" + [...h.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 export async function rulesOf(bucket, uid, repo) {
   const r = await getJson(bucket, rulesKey(uid, repo), {});
   const out = { allow: [], ask: [], deny: [] };
   for (const k of Object.keys(out)) out[k] = [...new Set((Array.isArray(r && r[k]) ? r[k] : []).filter((x) => typeof x === "string" && x.length <= 400 && ruleSaved(x)))].slice(0, RULES_MAX);
   // (Its working folders: Claude Code's additionalDirectories.)
-  out.dirs = [...new Set((Array.isArray(r && r.dirs) ? r.dirs : []).filter((x) => typeof x === "string" && !dirProblem(x)).map((x) => x.trim()))].slice(0, DIRS_MAX);
+  out.dirs = [...new Set((Array.isArray(r && r.dirs) ? r.dirs : []).filter((x) => typeof x === "string" && !dirProblem(x, { local: String(repo).startsWith("local-") })).map((x) => x.trim()))].slice(0, DIRS_MAX);
   // (Whether the owner trusts the repository's own settings, Claude Code's workspace trust: see setTrust.)
   if (r && r.trust === true) out.trust = true;
   return out;
@@ -637,8 +650,10 @@ export async function rulesOf(bucket, uid, repo) {
  * the project, where Coder works as in the project. A full path, or one in Coder's home (~/…); "" when it is right.
  */
 export const DIRS_MAX = 20;
-export function dirProblem(d) {
+export function dirProblem(d, { local = false } = {}) {
   const t = String(d ?? "").trim();
+  // (On the person's own computer a Windows path is a full path too: C:\\work\\notes. 2026-12-04.)
+  if (local && /^[A-Za-z]:[\\/]/.test(t) && t.length <= 400 && !/[\u0000-\u001f\u007f]/.test(t) && !t.split(/[\\/]/).includes("..")) return "";
   if (!t) return "Give the folder's path.";
   if (t.length > 400) return "That path is too long.";
   if (/[\u0000-\u001f\u007f]/.test(t)) return "That path has characters a path can't have.";
@@ -682,7 +697,7 @@ export const sessionRulesOn = (meta) => { const s = sessionRulesOf(meta && meta.
 export async function changeRules(bucket, uid, repo, kind, list, { remove = false, add = false } = {}) {
   const now = await rulesOf(bucket, uid, repo);
   if (kind === "dirs") {
-    const dirs = (Array.isArray(list) ? list : []).map((x) => String(x || "").trim()).filter((x) => !dirProblem(x));
+    const dirs = (Array.isArray(list) ? list : []).map((x) => String(x || "").trim()).filter((x) => !dirProblem(x, { local: String(repo).startsWith("local-") }));
     if (!dirs.length) return now;
     now.dirs = remove ? now.dirs.filter((x) => !dirs.includes(x)) : [...new Set([...now.dirs, ...dirs])].slice(-DIRS_MAX);
     await putJson(bucket, rulesKey(uid, repo), now);
@@ -1848,7 +1863,13 @@ export async function handleCoder(request, env, ctx, deps) {
   // THE OWNER'S PERMISSION RULES FOR A REPOSITORY (Claude Code's /permissions: "lists all permission rules", where you add
   // or remove them): GET ?repo=owner/name; POST { repo, kind: allow | ask | deny, add | remove: "Bash(npm test *)" }.
   if (parts[0] === "permissions") {
-    const repo = request.method === "GET" ? String(url.searchParams.get("repo") || "") : "";
+    // (`chat`: a local chat's id, for its folder's rules, rulesScope. 2026-12-04.)
+    const scopeOf = async (repoName, chat) => {
+      if (!chat) return { name: REPO.test(repoName) ? repoName : "", local: false };
+      const m = PROJECT_ID.test(chat) ? await getJson(bucket, keyOf(uid, chat, "meta.json"), null) : null;
+      return { name: m ? await rulesScope(m) : "", local: !!(m && m.where === "local") };
+    };
+    const repo = request.method === "GET" ? (await scopeOf(String(url.searchParams.get("repo") || ""), String(url.searchParams.get("chat") || ""))).name : "";
     // A CHANGE WHILE A JOB RUNS (Bash docs pass 8; Claude Code: rule changes take effect at the next tool call): each running
     // chat of this repository is given its new rules at once (its machine's /rules), not only its next message.
     const tellRunning = async (repoName, rules) => {
@@ -1864,11 +1885,12 @@ export async function handleCoder(request, env, ctx, deps) {
     };
     // (Claude Code's short warning row for each rule it keeps but warns about, keyed "kind\nrule": Bash docs pass 5.)
     const notices = (rules) => { const out = {}; for (const k of ["allow", "ask", "deny"]) for (const x of (rules && rules[k]) || []) { const w = ruleWarning(k, x); if (w && w.notice) out[k + "\n" + x] = w.notice; } return out; };
-    if (request.method === "GET") { if (!REPO.test(repo)) return json({ error: "which repository?" }, 400); const rules = await rulesOf(bucket, uid, repo); return json({ ok: true, repo, rules, notices: notices(rules) }); }
+    if (request.method === "GET") { if (!repo) return json({ error: "Open a chat first: rules are kept for each folder." }, 400); const rules = await rulesOf(bucket, uid, repo); return json({ ok: true, repo, rules, notices: notices(rules) }); }
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {}; try { body = await request.json(); } catch { body = {}; }
-    const r = String(body.repo || "");
-    if (!REPO.test(r)) return json({ error: "which repository?" }, 400);
+    const sc = await scopeOf(String(body.repo || ""), String(body.chat || ""));
+    const r = sc.name;
+    if (!r) return json({ error: "Open a chat first: rules are kept for each folder." }, 400);
     const kind = String(body.kind || "");
     // TRUSTING THE REPOSITORY'S OWN SETTINGS (setTrust): { kind: "trust", on }.
     if (kind === "trust") {
@@ -1880,7 +1902,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // A WORKING FOLDER (Claude Code's additionalDirectories): its path checked, then kept with the repository's rules.
     if (kind === "dirs") {
       const d = String(body.add ?? body.remove ?? "").trim();
-      if (body.add !== undefined && dirProblem(d)) return json({ error: dirProblem(d) }, 400);
+      if (body.add !== undefined && dirProblem(d, sc)) return json({ error: dirProblem(d, sc) }, 400);
       const rules = await changeRules(bucket, uid, r, "dirs", [d], { remove: body.remove !== undefined });
       // (A folder added while Coder works counts from its next step, as Claude Code's /add-dir does: audit M-r2-40.)
       await tellRunning(r, rules);
@@ -2225,7 +2247,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (action === "local-setup" && request.method === "GET") {
       const typed = String(url.searchParams.get("slash") || "").slice(0, 4000);
       const turn = typed && !/^\/(loop|proactive)\b/i.test(typed.trim()) ? slashTurn(typed) : null;
-      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), rules: await rulesOf(bucket, uid, meta.repo), mode: meta.mode || "default", ...(turn ? { turn: { label: turn.label, text: turn.text } } : {}) });
+      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", ...(turn ? { turn: { label: turn.label, text: turn.text } } : {}) });
     }
     if (LOCAL_REFUSED.has(action)) return json({ error: livesOn(meta), local: true }, 409);
   }

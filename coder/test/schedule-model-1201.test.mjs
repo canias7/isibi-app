@@ -97,15 +97,11 @@ test("a machine's update without model keeps none it cleared (applyCronTurn)", a
   assert.equal((await readTriggers(bucket, "u1")).items[0].model, undefined);
 });
 
-test("the page: Model · Effort in the Instructions footer, from MODELS; Edit fills it; save sends it; Runs with shows it", () => {
+test("the page: Runs with shows an old task's Model · Effort; the cloud form that set it is gone", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(js, /<div class="cd-sc-ifoot">' \+ sel1\('id="cdScfModel" aria-label="Model"', modelChoices\(f\.model\), f\.model\) \+ '<span class="cd-sc-idot"[^>]*>·<\/span>' \+ sel1\('id="cdScfEffort"/);
-  assert.match(js, /const modelChoices = \(cur\) => \{ const l = \[\['', 'Default · ' \+ MODELS\[0\]\.name\], \.\.\.MODELS\.map/);
-  assert.match(js, /model: x\.model \|\| '', effort: x\.effort/);
-  assert.match(js, /if \(v\('Model'\)\) form\.model = v\('Model'\)\.value;/);
-  assert.match(js, /\.\.\.\(f\.model \? \{ model: f\.model \} : \{\}\)/);
-  assert.match(js, /model: f\.model \|\| null, /);
+  // (2026-12-04, Coder is local only: the cloud task form is gone from the page; an old task's Runs with still shows its model.)
+  for (const gone of ["cdScfModel", "const modelChoices", "model: f.model || null"]) assert.equal(js.includes(gone), false, gone);
   assert.match(js, /ri\(ICON\.sliders, modelName\(x\.model\) \+ ' · '/); // (no environment since 2026-12-04)
   assert.equal((js.match(/grok-4\.7/g) || []).length, 1, "one fallback list only");
   assert.match(css, /#gfApp \.cd-sc-ifoot \.cd-sc-idot \{/);

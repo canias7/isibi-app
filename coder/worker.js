@@ -14,7 +14,7 @@ import { handleModel, MODEL_PATH } from "./src/coder-model-gate.mjs";
 import { handleLocalModel, handleLocalMcp, handleDesktopRegister, DESKTOP_PATH, DESKTOP_HEADER } from "./src/coder-local.mjs";
 import { coderAllowed, CLOUD_PAUSED } from "./src/coder-routes.mjs";
 import { handleMcp, MCP_PATH } from "./src/coder-mcp.mjs";
-import { handleEnvApi, ENV_PATH } from "./src/coder-envapi.mjs";
+import { handleEnvApi, handleLocalEnv, ENV_PATH } from "./src/coder-envapi.mjs";
 import { installationToken } from "./src/coder-mentions.mjs";
 import { runReviewJobs } from "./src/coder-review.mjs";
 import { handleWake, WAKE_PATH } from "./src/coder-watch.mjs";
@@ -73,7 +73,8 @@ export default {
     } else if (url.pathname === ENV_PATH) {
       // CLAUDE CODE'S ENVIRONMENT TOOLS (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one"): the
       // machine's get_environment and its cards' checks, with its job's pass; the environments' values stay here.
-      res = await handleEnvApi(request, env);
+      // (A LOCAL CHAT'S, 2026-12-04: from the desktop app's runner, with the person's sign-in and the app's credential: pages.)
+      res = request.headers.get(DESKTOP_HEADER) !== null ? await handleLocalEnv(request, env, { authUser: (r) => authUser(r, env), coderAllowed }) : await handleEnvApi(request, env);
     } else if (url.pathname === EGRESS_PATH) {
       // KEYS ADDED HERE, never on the machine (2026-11-06, like Claude Code): a job's pass, not a user.
       res = await handleEgress(request, env);

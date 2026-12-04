@@ -160,6 +160,9 @@ async function openApp(browser, data) {
   return { page, errors, posts };
 }
 
+// (2026-12-04, Coder is local only: a cloud task cannot start any more (it opened a cloud chat), so this page lists the old
+// ones to read and delete. The form, Edit, Duplicate, Run now and the Active switch are gone; tasks are made on this computer,
+// test/local-everything-1204.test.mjs LE9.)
 test("browser: the Schedule page draws the approved design from the backend's data, and its buttons send the backend's own POSTs", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
@@ -169,8 +172,8 @@ test("browser: the Schedule page draws the approved design from the backend's da
     const SHOTS = path.dirname(SHOT || "/x/y");
     // Header.
     assert.equal(await txt(".cd-sc-head .cd-sure-title"), "Schedule");
-    assert.match(await txt(".cd-sc-sub"), /Tasks that start a new Coder chat/);
-    assert.equal(await txt("#cdScNew"), "+ New task");
+    assert.match(await txt(".cd-sc-sub"), /Scheduled tasks run on your own computer\. Open the desktop app to make one/);
+    assert.equal(await page.$("#cdScNew"), null);
     // Left list.
     const cards = await page.$$eval(".cd-sc-card", (l) => l.map((x) => x.textContent.replace(/\s+/g, " ")));
     assert.equal(cards.length, 5);
@@ -183,9 +186,8 @@ test("browser: the Schedule page draws the approved design from the backend's da
     assert.equal(await txt(".cd-sc-count"), "5 of 50 tasks");
     // The right panel: heading row, next run, History beside Instructions, Repeats, Runs with, Details.
     assert.equal(await txt(".cd-sc-right .cd-sc-h2"), "Review open PRs");
-    assert.deepEqual(await page.$$eval(".cd-sc-dh > *", (l) => l.map((x) => x.textContent.trim().split(/\s+/)[0] || x.getAttribute("aria-label"))), ["Review", "Edit", "⋯DuplicateDelete", "▷", "Active", "Active"]);
-    assert.equal(await page.getAttribute(".cd-sc-tog", "aria-checked"), "true");
-    assert.match(await txt(".cd-sc-dsub"), /^Next run (today|tomorrow) at /);
+    assert.match(await txt(".cd-sc-dh"), /Review open PRs.*Delete.*No longer runs/);
+    for (const gone of ["[data-sc-edit]", "[data-sc-dup]", "[data-sc-run]", "[data-sc-tog]", ".cd-sc-tog"]) assert.equal(await page.$(gone), null, gone);
     assert.equal(await page.$(".cd-sc-warn"), null);
     assert.equal(await page.$$eval(".cd-sc-hist .cd-sc-run", (l) => l.length), 3);
     assert.equal(await txt(".cd-sc-all"), "Show all 23 runs");
@@ -202,17 +204,15 @@ test("browser: the Schedule page draws the approved design from the backend's da
     // A failed task with no repository: the warning, with Open chat; "No repository".
     await page.click(".cd-sc-card:nth-of-type(3)");
     assert.match(await txt(".cd-sc-warn"), /The last run failed\. Tests did not pass\. Open chat/);
-    assert.match(await txt(".cd-sc-side"), /Runs with No repository/);
+    assert.doesNotMatch(await txt(".cd-sc-side"), /No repository/);
     // The GitHub-event task: its trigger in Repeats; the GitHub-disconnected one: the backend's words; off says Off.
     await page.click(".cd-sc-card:nth-of-type(2)");
     assert.match(await txt(".cd-sc-side"), /Repeats GitHub event \(no longer runs\)/);
-    assert.equal(await txt(".cd-sc-dsub"), "Runs on event");
     await page.click(".cd-sc-card:nth-of-type(4)");
     assert.match(await txt(".cd-sc-warn"), /GitHub was disconnected for 72 hours/);
-    assert.equal(await txt(".cd-sc-dsub"), "Off");
     // A task with no runs yet: the empty History.
     await page.click(".cd-sc-card:nth-of-type(5)");
-    assert.equal(await txt(".cd-sc-norun"), "No runs yet Run it once to check the instructions and connectors work before the first scheduled run.");
+    assert.equal(await txt(".cd-sc-hist .cd-list-none"), "It never ran.");
     assert.match(await txt(".cd-sc-side"), /All your connectors/);
     if (SHOT) await page.screenshot({ path: path.join(SHOTS, "schedule-page-empty.png") });
     // Filters and search.
@@ -226,99 +226,15 @@ test("browser: the Schedule page draws the approved design from the backend's da
     await page.fill("#cdScSearch", "backport");
     assert.deepEqual(await page.$$eval(".cd-sc-card b", (l) => l.map((x) => x.textContent)), ["Label-gated backport"]);
     await page.fill("#cdScSearch", "");
-    // Active switch.
+    // Delete: asks first.
     await page.click(".cd-sc-card:nth-of-type(1)");
-    await page.click("[data-sc-tog]");
-    await page.waitForFunction(() => document.querySelector(".cd-sc-tog").getAttribute("aria-checked") === "false");
-    assert.deepEqual(posts.at(-1).body, { trigger: "trig_aaaaaaaaaaaa", enabled: false });
-    // Edit: the same form, filled in, titled "Edit scheduled task", with Save.
-    await page.click("[data-sc-edit]");
-    await page.waitForSelector(".cd-sc-form");
-    assert.equal(await txt(".cd-sc-form .cd-sc-name"), "Edit scheduled task");
-    assert.equal(await txt("[data-sc-fgo]"), "Save");
-    assert.equal(await page.inputValue("#cdScfName"), "Review open PRs");
-    assert.match(await page.inputValue("#cdScfPrompt"), /Review every open pull request/);
-    assert.equal(await page.inputValue("#cdScfEffort"), "low");
-    assert.equal(await page.inputValue(".cd-sc-form [data-sc-tpre]"), "weekdays");
-    assert.equal(await page.inputValue(".cd-sc-form [data-sc-ttime]"), "09:00");
-    assert.equal(await page.inputValue("#cdScfRepo"), "canias7/isibi-app");
-    await page.click(".cd-sc-form [data-sc-adv]");
-    assert.equal(await page.inputValue("#cdScfConn"), "Supabase");
-    await page.fill("#cdScfPrompt", "Review the PRs.");
-    await page.selectOption(".cd-sc-form [data-sc-tpre]", "daily");
-    await page.fill(".cd-sc-form [data-sc-ttime]", "08:30");
-    await page.click("[data-sc-fgo]");
-    await page.waitForFunction(() => !document.querySelector(".cd-sc-form") && /Review the PRs\./.test(document.querySelector(".cd-sc-side").textContent));
-    assert.deepEqual(posts.at(-1).body, { trigger: "trig_aaaaaaaaaaaa", update: { name: "Review open PRs", prompt: "Review the PRs.", repo: "canias7/isibi-app", model: null, effort: "low", connectors: ["Supabase"], environment_id: null, cron_expression: "30 8 * * *" } });
-    // Edit the GitHub task: drop its kept GitHub trigger, add a webhook, Save: the hook is removed and a web address added.
-    await page.click(".cd-sc-card:nth-of-type(2)");
-    await page.click("[data-sc-edit]");
-    assert.match(await txt(".cd-sc-form .cd-sc-trig.is-kept"), /GitHub event \(no longer runs\)/);
-    await page.click(".cd-sc-form .cd-sc-trig.is-kept [data-sc-tdel]");
-    await page.click(".cd-sc-form [data-sc-tadd]");
-    assert.equal(await page.inputValue(".cd-sc-form [data-sc-ttype]"), "schedule");
-    await page.selectOption(".cd-sc-form [data-sc-ttype]", "webhook");
-    const before = posts.length;
-    await page.click("[data-sc-fgo]");
-    for (let i = 0; i < 60 && posts.length < before + 3; i++) await page.waitForTimeout(50);
-    assert.equal(posts[before].body.update.cron_expression, undefined);
-    assert.deepEqual(posts[before + 1].body, { trigger: "trig_bbbbbbbbbbbb", hook: "hook_aaaaaaaaaaaaaaaa", remove: true });
-    assert.deepEqual(posts[before + 2].body, { trigger: "trig_bbbbbbbbbbbb", addHook: true });
-    // ⋯: Duplicate and Delete.
-    await page.click(".cd-sc-card:nth-of-type(1)");
-    await page.click("[data-sc-more]");
-    assert.equal(await page.isVisible(".cd-sc-right .cd-sc-menu"), true);
-    await page.click(".cd-sc-right .cd-sc-menu [data-sc-dup]");
-    await page.waitForFunction(() => document.querySelector(".cd-sc-right .cd-sc-h2").textContent === "Review open PRs (copy)");
-    assert.deepEqual(posts.at(-1).body, { trigger: "trig_aaaaaaaaaaaa", duplicate: true });
-    assert.equal(await txt(".cd-sc-count"), "6 of 50 tasks");
-    await page.click("[data-sc-more]");
-    await page.click(".cd-sc-right .cd-sc-menu [data-sc-remove]");
+    await page.click(".cd-sc-right [data-sc-remove]");
     await page.click("body > .cd-sure .cd-sure-yes");
-    await page.waitForFunction(() => document.querySelectorAll(".cd-sc-card").length === 5);
-    assert.deepEqual(posts.at(-1).body, { trigger: "trig_copycopycopy", remove: true });
+    await page.waitForFunction(() => document.querySelectorAll(".cd-sc-card").length === 4);
+    assert.deepEqual(posts.at(-1).body, { trigger: "trig_aaaaaaaaaaaa", remove: true });
     // Chat schedules are still listed under the tasks.
     assert.match(await txt(".cd-sc-left .cd-list-row"), /Run the tests.*Fix the cart total/);
-    // + New task: the owner's reference form.
-    await page.click("#cdScNew"); await page.click("#cdScNewMenu [data-sc-manual]");
-    await page.waitForSelector(".cd-sc-form");
-    assert.equal(await txt(".cd-sc-form .cd-sc-name"), "New scheduled task");
-    assert.equal(await txt("[data-sc-fgo]"), "Create");
-    assert.equal(await page.getAttribute("#cdScfName", "placeholder"), "Daily briefing");
-    assert.equal(await page.getAttribute("#cdScfPrompt", "placeholder"), "Give instructions for how you want this task to go");
-    assert.match(await txt(".cd-sc-ifoot"), /Default · low effort/);
-    assert.match(await txt(".cd-sc-form"), /Trigger.*Repository.*None.*Advanced settings/);
-    assert.equal(await page.$("#cdScfConn"), null);
-    await page.fill("#cdScfName", "Daily briefing");
-    await page.fill("#cdScfPrompt", "Summarise yesterday.");
-    await page.fill(".cd-sc-form [data-sc-ttime]", "14:59");
-    if (process.env.SCHEDULE_FORM_SHOT) await page.screenshot({ path: process.env.SCHEDULE_FORM_SHOT });
-    await page.selectOption(".cd-sc-form [data-sc-tpre]", "weekdays");
-    await page.selectOption("#cdScfRepo", "canias7/isibi-app");
-    await page.selectOption("#cdScfEffort", "medium");
-    await page.click(".cd-sc-form [data-sc-adv]");
-    await page.fill("#cdScfConn", "Linear");
-    await page.click("[data-sc-fgo]");
-    await page.waitForFunction(() => !document.querySelector(".cd-sc-form") && document.querySelector(".cd-sc-right .cd-sc-h2").textContent === "Daily briefing");
-    const c = posts.at(-1).body.create;
-    assert.deepEqual([c.name, c.repo, c.cron_expression, c.prompt, c.effort, c.connectors], ["Daily briefing", "canias7/isibi-app", "59 14 * * 1-5", "Summarise yesterday.", "medium", ["Linear"]]);
-    // A webhook (+ adds a trigger; GitHub events removed 2026-12-04): made with no schedule, then the web address added.
-    await page.click("#cdScNew"); await page.click("#cdScNewMenu [data-sc-manual]");
-    assert.deepEqual(await page.$$eval(".cd-sc-form [data-sc-ttype] option", (l) => l.map((o) => o.value)), ["schedule", "webhook"]);
-    await page.selectOption(".cd-sc-form [data-sc-ttype]", "webhook");
-    await page.fill("#cdScfName", "On call");
-    await page.fill("#cdScfPrompt", "Look.");
-    await page.click("[data-sc-fgo]");
-    await page.waitForFunction(() => !document.querySelector(".cd-sc-form"));
-    for (let i = 0; i < 60 && !posts.at(-1).body.addHook; i++) await page.waitForTimeout(50);
-    assert.equal(posts.at(-2).body.create.cron_expression, null);
-    assert.equal(posts.at(-1).body.addHook, true);
-    assert.ok(!posts.some((p) => p.body.addGithub));
-    // Run now asks first.
-    await page.click("[data-sc-run]");
-    await page.click("body > .cd-sure .cd-sure-yes");
-    for (let i = 0; i < 60 && !posts.some((p) => p.body.run === true); i++) await page.waitForTimeout(50);
-    assert.ok(posts.some((p) => p.body.run === true));
+    assert.equal(posts.some((p) => p.body.create || p.body.update || p.body.run || p.body.duplicate || "enabled" in p.body), false, "nothing is made, changed or run from here");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

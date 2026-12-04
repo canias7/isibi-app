@@ -466,7 +466,7 @@ test("EN8 Coder's server answers the machine only with the job's own pass, never
   const refusing = E.envCaller({ url: "https://x.dev/api/coder/model", headers: {} }, async () => new Response(JSON.stringify({ error: "not this job's pass" }), { status: 403 }));
   assert.deepEqual(await refusing({ action: "get" }), { error: "error: not this job's pass" });
   // Wired: the Worker's route, and the machine's deps with the job's pass.
-  assert.match(readFileSync(HERE("worker.js"), "utf8"), /url\.pathname === ENV_PATH\) \{[\s\S]{0,400}res = await handleEnvApi\(request, env\);/);
+  assert.match(readFileSync(HERE("worker.js"), "utf8"), /url\.pathname === ENV_PATH\) \{[\s\S]{0,600}: await handleEnvApi\(request, env\);/);
   assert.match(readFileSync(HERE("container/server.mjs"), "utf8"), /\.\.\.\(via \? \{ envApi: envCaller\(via\) \} : \{\}\),/);
 });
 

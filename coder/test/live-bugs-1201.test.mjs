@@ -75,8 +75,11 @@ test("LB6 the schedule count says how many are shown when a filter hides some", 
 });
 
 // H. A GitHub-event task with no repository of its own: Runs with names the event's repository.
-test("LB7 Runs with names a GitHub event's repository", () => {
-  assert.match(page, /ri\(ICON\.gh, x\.repo \|\| \(\(x\.hooks \|\| \[\]\)\.find\(\(h\) => h\.source === 'github' && h\.repo\) \|\| \{\}\)\.repo \|\| 'No repository'\)/);
+// (2026-12-04, Coder is local only: the page lists old cloud tasks only to read and delete; Runs with names a repository
+// only when the task has one, never "No repository".)
+test("LB7 an old cloud task's Runs with names its repository only when it has one", () => {
+  assert.match(page, /\(x\.repo \? ri\(ICON\.gh, x\.repo\) : ''\)/);
+  assert.equal(page.includes("'No repository'"), false);
 });
 
 // I. No empty "Running" header when nothing runs.

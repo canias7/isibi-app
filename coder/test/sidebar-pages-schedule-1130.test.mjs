@@ -221,8 +221,9 @@ test("browser: /schedule lists every chat's tasks; the chat link opens it; Stop 
     // Empty.
     data.items = [];
     await page.click("#cdSideSchedule");
-    await page.waitForSelector(".cd-schedule-box .cd-sc-left .cd-list-none");
-    assert.match(await page.textContent(".cd-schedule-box .cd-sc-left .cd-list-none"), /No tasks yet/);
+    // (2026-12-04, Coder is local only: in a browser the page lists only what is left of the cloud tasks.)
+    await page.waitForSelector(".cd-schedule-box .cd-list-none");
+    assert.match(await page.textContent(".cd-schedule-box .cd-list-none"), /No old cloud tasks\./);
     assert.equal(at(page), "/schedule");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
