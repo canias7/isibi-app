@@ -4,6 +4,22 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: ultracode removed (Grok doesn't have it)
+
+- You said "forget about ultracode cuz Grok doesn't have it", so it is gone from Coder everywhere you or the AI could meet it.
+- Gone: `/effort ultracode` and `/effort ultracode off` (typing it now gets the ordinary "Unknown effort ... Choose one of"
+  answer with the real levels, in a local chat too, instead of "isn't available in a local chat yet"); the word "ultracode"
+  in a message no longer asks for a workflow; the Worker no longer has the address that switched it on, and no longer sends
+  the flag with a chat's jobs; the agent no longer reads the flag and its two notes to the AI about it are deleted.
+- Kept: Low, Medium and High effort, and the workflow tool itself (/workflows, saved workflows as /<name>, the "Large
+  workflow" warning, which now always follows the normal rule).
+- A chat that was saved with ultracode on just runs at its normal effort: the old flag is ignored, no error.
+- Tests: new `coder/test/no-ultracode-1204.test.mjs` (the word is nowhere in the page, the Worker or the agent's code; a turn
+  that still carries the old flag sends the same requests as one without it). The workflow and local-command tests were
+  updated to expect it gone. WF1201-8 still fails where it failed before (its "Save as command" step), which is not part of
+  this change. The docs page text and the README never mentioned it, so they did not change.
+- Not tried live in the browser yet: this is a helper's branch, not deployed.
+
 ## 2026-12-04: GitHub and cloud leftovers made local
 
 - Schedule: the sidebar's Schedule is now the tasks on this computer (pick a folder and a time; it starts a new local

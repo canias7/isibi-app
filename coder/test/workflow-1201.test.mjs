@@ -1,7 +1,7 @@
 // WORKFLOWS, FULL PARITY PASS, 2026-12-01, against the reference workflows docs (https://code.claude.com/docs/en/workflows):
-// the ultracode keyword and /effort ultracode, /workflows, saved and plugin workflows as /<name> commands, saving a run's
-// script as a command (the /workflows "s" key), the agent filter by status ("f"), Workflow and Workflow(<name>) rules, and
-// no "Large workflow" warning while ultracode is on.
+// /workflows, saved and plugin workflows as /<name> commands, saving a run's script as a command (the /workflows "s" key),
+// the agent filter by status ("f"), and Workflow and Workflow(<name>) rules. (2026-12-04: the keyword and effort that asked
+// for a workflow on every task are removed, Grok doesn't have that effort: no-ultracode-1204.test.mjs.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, mkdtempSync, rmSync, existsSync, statSync, mkdirSync, writeFileSync, symlinkSync, lstatSync } from "node:fs";
@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path, { join } from "node:path";
 import { createRequire } from "node:module";
 import {
-  ultracodeAsked, ULTRACODE_NOTE, ULTRACODE_ON_NOTE, savedWorkflowNames, workflowSlash, workflowSlashNote, saveWorkflowScript,
+  savedWorkflowNames, workflowSlash, workflowSlashNote, saveWorkflowScript,
   WORKFLOW_FILTERS, workflowFilterNext, workflowFilterPass, pluginWorkflowNames, workflowRuleFor, isLargeWorkflow,
 } from "../container/coder-agents.mjs";
 
@@ -19,15 +19,9 @@ const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.u
 const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
 const VENDOR = /(?<!\.)claude|anthropic/i;
 
-test("WF1201-1 the ultracode keyword: a plain word asks for a workflow; in backticks or inside another word it doesn't", () => {
-  assert.equal(ultracodeAsked("ultracode: audit every API endpoint under src/routes/"), true);
-  assert.equal(ultracodeAsked("please ULTRACODE this migration"), true);
-  assert.equal(ultracodeAsked("find every file that mentions `ultracode`"), false, "backticks dismiss it");
-  assert.equal(ultracodeAsked("```\nultracode\n```"), false);
-  assert.equal(ultracodeAsked("the ultracoder package"), false);
-  assert.equal(ultracodeAsked("rename my-ultracode-flag"), false);
-  assert.equal(ultracodeAsked(""), false);
-  for (const n of [ULTRACODE_NOTE, ULTRACODE_ON_NOTE]) { assert.doesNotMatch(n, VENDOR); assert.match(n, /workflow tool/); }
+test("WF1201-1 the old keyword is gone: nothing exported for it (2026-12-04)", async () => {
+  const G = await import("../container/coder-agents.mjs");
+  for (const k of Object.keys(G)) assert.doesNotMatch(k, /ultra/i, k);
 });
 
 test("WF1201-2 /<workflow>: built-in, saved and plugin names; the rest is the input; unknown names don't count", () => {
@@ -87,29 +81,26 @@ test("WF1201-5 the agent filter cycles All, Running, Done, Failed; Failed holds 
   assert.equal(workflowFilterPass("running", "done"), false);
 });
 
-test("WF1201-6 Workflow and Workflow(<name>) rules; Large workflow never shows while ultracode is on", () => {
+test("WF1201-6 Workflow and Workflow(<name>) rules; the Large workflow warning", () => {
   assert.equal(workflowRuleFor({ allow: ["Workflow"] }, "allow", { script: "x" }), "Workflow");
   assert.equal(workflowRuleFor({ allow: ["Workflow(audit)"] }, "allow", { name: "audit" }), "Workflow(audit)");
   assert.equal(workflowRuleFor({ allow: ["Workflow(audit)"] }, "allow", { name: "other" }), "");
   assert.equal(workflowRuleFor({ allow: ["Workflow(audit)"] }, "allow", { script: "x" }), "", "a script Coder wrote isn't a saved workflow by name");
   assert.equal(workflowRuleFor({ deny: ["Workflow( audit )"] }, "deny", { name: "/audit" }), "Workflow( audit )");
   assert.equal(isLargeWorkflow(26, 0, ""), true);
-  assert.equal(isLargeWorkflow(500, 9e9, "ultracode"), false);
-  assert.match(agent, /workflowSize: ultracode === true \? "ultracode" : workflowSize/);
+  assert.equal(isLargeWorkflow(25, 0, ""), false);
+  assert.match(agent, /\n      workflowSize, ownerText: /);
   assert.match(agent, /c\.name === "workflow" && !!workflowRuleFor\(ownRules, "allow", c\.args\)/);
   assert.match(agent, /wfRule\("ask"\)/);
 });
 
-test("WF1201-7 the wiring: notes only for the owner's typed message; the / list; /wfsave; the Worker's /ultracode", () => {
+test("WF1201-7 the wiring: notes only for the owner's typed message; the / list; /wfsave", () => {
   assert.match(agent, /if \(!subagent && !workflowsOff && opening !== "note" && !github && !toolDenied\("workflow"\)\)/);
   assert.match(agent, /emit\(\{ type: "workflows", list: \["deep-research"/);
-  assert.match(server, /ultracode: !gloopy && body\.ultracode === true, personalWorkflows: [^\n]*?savedWorkflows:/);
+  assert.match(server, /personalWorkflows: [^\n]*?savedWorkflows:/);
   assert.match(server, /url\.pathname === "\/wfsave"/);
   assert.match(routes, /if \(body\.save === true\) \{\n[\s\S]{0,1200}?\n\s+const sv = await post\("\/wfsave"/);
-  assert.match(routes, /action === "ultracode" && request\.method === "POST"/);
-  assert.match(routes, /if \(meta\.ultracode === true && !review && body\.fromGithub !== true\) clearOn\.ultracode = true;/);
   assert.match(page, /\['\/workflows', /);
-  assert.match(page, /\/\^\\\/effort\\s\+ultracode/);
 });
 
 // ── THE PAGE IN A BROWSER (screenshots: WF_SHOTS, else docs/screens/workflow-1201-*.png) ──
@@ -118,7 +109,7 @@ try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch 
 const PUB = new URL("../public/", import.meta.url).pathname;
 const SHOTS = process.env.WF_SHOTS || new URL("../../docs/screens/", import.meta.url).pathname;
 
-test("WF1201-8 the page: / lists the workflows, /workflows opens the run, Filter cycles, Save as command, /effort ultracode", { skip: !chromium && "playwright not installed" }, async () => {
+test("WF1201-8 the page: / lists the workflows, /workflows opens the run, Filter cycles, Save as command", { skip: !chromium && "playwright not installed" }, async () => {
   const ORIGIN = "https://gofarther.test", at = Date.now();
   const project = { id: "c1", title: "Shop", repo: "ana/shop", base: "main", branch: "coder/c1", status: "idle", mode: "auto", turn: 1, at };
   const view = { runId: "wf-3", name: "audit-routes", description: "Audit every route handler", status: "done", phases: [{ title: "Audit" }], agents: [
@@ -129,11 +120,10 @@ test("WF1201-8 the page: / lists the workflows, /workflows opens the run, Filter
   const posts = [];
   const api = (m, p, body) => {
     if (m === "POST" && p === "/api/coder/projects/c1/background") { const b = JSON.parse(body); if (b.save) return { ok: true, name: "audit-routes", path: ".claude/workflows/audit-routes.js" }; return { ok: true }; }
-    if (m === "POST" && p === "/api/coder/projects/c1/ultracode") { const b = JSON.parse(body); project.ultracode = b.on || undefined; return { ok: true, project }; }
     return ({
       "GET /api/coder/github": { connected: true, login: "ana" },
       "GET /api/coder/projects": { projects: [project] },
-      "GET /api/coder/projects/c1": { project, events: [{ type: "user", text: "ultracode: audit the routes", at }, { type: "workflows", list: ["deep-research", "audit-routes", "acme:release-audit"] }, { type: "note", text: "Workflow", wfView: view, at }, { type: "text", text: "Done: 2 findings.", at }], queue: [] },
+      "GET /api/coder/projects/c1": { project, events: [{ type: "user", text: "audit the routes", at }, { type: "workflows", list: ["deep-research", "audit-routes", "acme:release-audit"] }, { type: "note", text: "Workflow", wfView: view, at }, { type: "text", text: "Done: 2 findings.", at }], queue: [] },
       "GET /api/coder/projects/c1/background": { background: [] },
       "GET /api/coder/settings": { prefs: {} },
     }[m + " " + p] || {});
@@ -190,16 +180,6 @@ test("WF1201-8 the page: / lists the workflows, /workflows opens the run, Filter
     assert.doesNotMatch(panelText, VENDOR);
     await pg.click("[data-bg-back]");
     await pg.click("button[data-bg-close]");
-    // /effort ultracode, then off.
-    await pg.fill("#cdIn", "/effort ultracode");
-    await pg.press("#cdIn", "Enter");
-    await pg.waitForFunction(() => /Ultracode on:/.test(document.body.textContent));
-    assert.ok(posts.some((x) => x.includes("/ultracode") && x.includes('"on":true')));
-    await shot("ultracode");
-    await pg.fill("#cdIn", "/effort ultracode off");
-    await pg.press("#cdIn", "Enter");
-    await pg.waitForFunction(() => /Ultracode off\./.test(document.body.textContent));
-    assert.ok(posts.some((x) => x.includes("/ultracode") && x.includes('"on":false')));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

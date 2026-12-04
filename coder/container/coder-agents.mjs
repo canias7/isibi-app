@@ -786,9 +786,7 @@ export function largeAgentsOf(size) {
   const v = typeof size === "string" ? size.trim().toLowerCase() : "";
   return v && Object.hasOwn(WORKFLOW_SIZES, v) && WORKFLOW_SIZES[v] ? WORKFLOW_SIZES[v] : LARGE_AGENTS;
 }
-// (Docs: "Sessions with ultracode on don't show the warning, because turning ultracode on already opts you in to large runs":
-// the size "ultracode" stands for that. 2026-12-01.)
-export const isLargeWorkflow = (agents, tokens, size) => size !== "ultracode" && (Number(agents) > largeAgentsOf(size) || Number(tokens) > LARGE_TOKENS);
+export const isLargeWorkflow = (agents, tokens, size) => Number(agents) > largeAgentsOf(size) || Number(tokens) > LARGE_TOKENS;
 export const stallMsOf = (callMs, env) => { const own = Number(callMs); if (Number.isFinite(own) && own > 0) return Math.min(Math.max(own, 50), 86_400_000); const e = Number(env && env.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS); return Number.isFinite(e) && e > 0 ? Math.min(Math.max(e, 50), 86_400_000) : STALL_MS; };
 
 /** A workflow script's meta block (a literal) and its body: { meta, body } or { error }. */
@@ -2136,19 +2134,6 @@ export function seedEarlier(agents, list) {
 export const earlierView = (list) => (Array.isArray(list) ? list : []).map((p) => ({ id: p.id, ...(p.agentId ? { agentId: String(p.agentId) } : {}), name: p.name || "", type: p.type || "", desc: p.description || "", prompt: String(p.prompt || "").slice(0, 2000), status: p.status || "", endedAt: Number(p.endedAt) || 0 }));
 
 // ── WORKFLOWS: FULL PARITY PASS (2026-12-01; the reference workflows docs) ──────────────────────────────────────────────
-/**
- * THE ULTRACODE KEYWORD (docs: "include the keyword `ultracode` in your prompt ... Claude writes a workflow script for the
- * task"; "put the word in backticks" to use it without asking for a workflow). True when the owner's own message has the
- * word outside backticks. Only for a message the owner typed (the caller leaves out scheduled runs, GitHub's news and
- * webhook payloads, as the docs' "Where the keyword works" does).
- */
-export function ultracodeAsked(text) {
-  const t = String(text || "").replace(/```[\s\S]*?```/g, " ").replace(/`[^`\n]*`/g, " ");
-  return /(^|[^\w-])ultracode(?![\w-])/i.test(t);
-}
-/** The note that goes with such a message, or with every message while ultracode is on in the chat (/effort ultracode). */
-export const ULTRACODE_NOTE = "(Note from Coder's app: the owner's message includes the keyword ultracode: write a workflow script for this task and run it with the workflow tool, instead of working through it turn by turn. The agents' tool calls get the same permission checks as any other.)";
-export const ULTRACODE_ON_NOTE = "(Note from Coder's app: ultracode is on in this chat: for each substantive task, plan a workflow and run it with the workflow tool instead of waiting to be asked. A single request may become several workflows in a row: one to understand the code, one to make the change, one to verify it. Answer simple questions directly.)";
 /** The saved workflows of a repository: the names of .claude/workflows/*.js (`list(dir)` → file names). */
 export function savedWorkflowNames(list, dir = ".claude/workflows") {
   let files = [];
