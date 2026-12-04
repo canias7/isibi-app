@@ -1927,6 +1927,12 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 @media (max-width: 560px) { #gfApp .cd-wf-model, #gfApp .cd-wf-tok { display: none; } }
 /* THE BACKGROUND TASKS (the owner's design, 2026-11-30): the blue link above the message box, and its panel. */
 #gfApp .cd-bgline { margin: 0 0 6px 2px; font: 14px Inter, system-ui, sans-serif; }
+/* The loop's line over the box (2026-12-04): what loops, when the next round is, how to stop it. */
+#gfApp .cd-loopline { display: flex; align-items: baseline; gap: 6px; margin: 0 0 6px 2px; font: 13px Inter, system-ui, sans-serif; color: #6b7280; }
+#gfApp .cd-loopline-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-loopline-off { flex: none; color: #8a8884; }
+#gfApp .cd-loopline-off b { font-weight: 600; color: #6b7280; }
+#gfApp .cd-set-fact { margin: 4px 0 10px; color: #6b7280; font-size: 13px; line-height: 1.45; }
 #gfApp .cd-bglink { border: 0; background: none; padding: 0; color: #2457a6; font: inherit; cursor: pointer; }
 #gfApp .cd-bglink:hover { text-decoration: underline; }
 #gfApp .cd-bgp-back { position: fixed; inset: 0; background: rgba(20, 18, 15, .35); z-index: 90; }

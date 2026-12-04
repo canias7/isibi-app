@@ -188,7 +188,7 @@ async function site(browser, { bridgeOpts = {}, events = null, storage = null } 
   // (The folder's rules on Coder's server, each change taking a moment: two at once would overlap.)
   const perms = { now: 0, most: 0, list: [] };
   let made = 0;
-  const chats = new Map([["local-shop1", chatOf("local-shop1")]]);
+  const chats = new Map([["local-shop1", chatOf("local-shop1")]]), kept = new Map();
   await ctx.route("https://gofarther.test/**", async (route) => {
     const req = route.request(), u = new URL(req.url()), m = req.method();
     if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
@@ -201,8 +201,10 @@ async function site(browser, { bridgeOpts = {}, events = null, storage = null } 
       if (pm && chats.has(pm[1])) {
         const c = chats.get(pm[1]);
         if (pm[2] === "local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" });
-        if (pm[2] === "local-save") { saved.push({ chat: pm[1], ...body }); return j({ ok: true, project: { ...c, turn: c.turn + 1 } }); }
-        if (!pm[2] && m === "GET") return j({ project: c, events: pm[1] === "local-shop1" ? events || [{ type: "user", text: "Fix the cart" }, { type: "done", text: "Fixed the cart total." }] : [], messages: [], queue: [] });
+        // (A scheduled run's chat is made and worked in the background since 2026-12-04, livefix-page-1204: what it saved is
+        // kept here, so the chat shows it when it is opened from the sidebar.)
+        if (pm[2] === "local-save") { saved.push({ chat: pm[1], ...body }); if (pm[1] !== "local-shop1" && body && Array.isArray(body.events)) kept.set(pm[1], (kept.get(pm[1]) || []).concat(body.events)); return j({ ok: true, project: { ...c, turn: c.turn + 1 } }); }
+        if (!pm[2] && m === "GET") return j({ project: c, events: pm[1] === "local-shop1" ? events || [{ type: "user", text: "Fix the cart" }, { type: "done", text: "Fixed the cart total." }] : kept.get(pm[1]) || [], messages: [], queue: [] });
         if (!pm[2] && m === "POST") { if (body && body.title) c.title = body.title; return j({ ok: true, project: c }); }
         return j({ ok: true });
       }
@@ -307,7 +309,7 @@ test("AX4 browser: the runner ends in the middle of a turn: the turn ends, says 
 
 test("AX4b browser: a runner with no reason, and Stop: Stop never shows the 'stopped on this computer' message", skip, () => withBrowser(async (browser) => {
   const runner = `
-    if (p === '/state') { if (W.stops.length || W.gone) return { status: 404, body: { error: 'not running', notRunning: true } }; return { status: 200, body: { running: true, events: W.looks === 1 ? [{ type: 'user', text: 'go' }] : [], next: 1 } }; }`;
+    if (p === '/state') { if (W.stops.length || W.gone) return { status: 404, body: { error: 'not running', notRunning: true } }; return { status: 200, body: { running: true, events: (W.mine = (W.mine || 0) + 1) === 1 ? [{ type: 'user', text: 'go' }] : [], next: 1 } }; }`;
   const { p, errors, saved } = await site(browser, { bridgeOpts: { runner } });
   await openChat(p);
   await send(p, "go");
@@ -330,6 +332,8 @@ test("AX4b browser: a runner with no reason, and Stop: Stop never shows the 'sto
 }));
 
 const fire = (p, run) => p.evaluate((r) => window.__t.runFn(r), run);
+// (A scheduled run no longer takes the screen, livefix-page-1204: its chat is opened from the sidebar to look at it.)
+const openRun = async (p, id, text) => { await p.waitForSelector(`.gf-item[data-chat="${id}"]`, { timeout: 15000 }); await p.click(`.gf-item[data-chat="${id}"]`); await p.waitForFunction(([i, t]) => { const s = window.CoderView._state; return !!(s.project && s.project.id === i && document.querySelector("#cdIn") && (!t || document.body.textContent.includes(t))); }, [id, text || ""], { timeout: 15000 }); };
 const RUN1 = { name: "nightly-tests", prompt: "Run npm test and fix what fails.", folder: FOLDER, model: "", catchUp: false, via: "schedule" };
 
 test("AX5 browser: a scheduled run's turn is sent in the mode saved with its task (it went as Manual), the pill names it, and it lasts for the chat's later turns", skip, () => withBrowser(async (browser) => {
@@ -337,11 +341,13 @@ test("AX5 browser: a scheduled run's turn is sent in the mode saved with its tas
   await openChat(p);
   // (A turn's steps are saved when it ends, and the saved chat comes back to the page: wait for that before the next click.)
   const settled = async (n) => { const end = Date.now() + 10000; while (saved.length < n && Date.now() < end) await sleep(40); await sleep(250); };
+  let runs = 0;
   const sentMode = async (mode, id) => {
     const n = await T(p, () => window.__t.turns.length);
     await fire(p, { ...RUN1, id, mode });
     await p.waitForFunction((k) => window.__t.turns.length > k && window.__t.sched.some((x) => x[0] === "ended"), n, { timeout: 15000 });
-    await p.waitForSelector("text=All done here.", { timeout: 10000 });
+    await settled(saved.length);
+    await openRun(p, "local-run" + (++runs), "All done here.");
     await T(p, () => { window.__t.sched.length = 0; });
     const t = await T(p, () => window.__t.turns.at(-1));
     assert.equal(t.text, RUN1.prompt);
@@ -356,14 +362,15 @@ test("AX5 browser: a scheduled run's turn is sent in the mode saved with its tas
   await p.waitForFunction(() => window.__t.turns.length === 2);
   assert.equal(await T(p, () => window.__t.turns[1].mode), "acceptEdits");
   await p.waitForFunction(() => !document.querySelector("#cdStop"));
-  await settled(2);
+  await settled(saved.length + 1);
   const plan = async (want) => { if ((await p.getAttribute("#cdPlanSw", "aria-checked")) !== String(want)) await p.click("#cdPlanSw"); await p.waitForFunction((w) => document.querySelector("#cdPlanSw").getAttribute("aria-checked") === String(w), want); };
   await plan(true);
   await send(p, "plan the next step");
   await p.waitForFunction(() => window.__t.turns.length === 3);
   assert.equal(await T(p, () => window.__t.turns[2].mode), "plan");
   await p.waitForFunction(() => !document.querySelector("#cdStop"));
-  await settled(3);
+  await settled(saved.length + 1);
+  // (Plan stays on for its chat after the turn, livefix-page-1204; switched off, it is the task's mode again.)
   await plan(true); await plan(false);
   assert.match(await p.textContent("#cdPlanSw .is-cur"), /Accept edits/, "Plan off is the task's mode again");
   await send(p, "go on");
@@ -394,6 +401,7 @@ test("AX5b browser: with 'Allow bypass permissions mode' on in Settings, a Bypas
   await p.waitForFunction(() => window.__t.turns.length === 1, null, { timeout: 15000 });
   const t = await T(p, () => window.__t.turns[0]);
   assert.equal(t.mode, "bypassPermissions"); assert.equal(t.allowBypass, true);
+  await openRun(p, "local-run1");
   assert.match(await p.textContent("#cdPlanSw"), /Bypass permissions/);
   assert.deepEqual(errors, []);
 }));
@@ -402,7 +410,7 @@ test("AX5c browser: the Schedule page's own check (local-safe-1202-page.mjs fire
   const { site: schedSite } = await import("./local-safe-1202-page.mjs");
   const { p, errors } = await schedSite(browser);
   await p.evaluate(() => window.__fire({ id: "r1", name: "daily-code-review", prompt: "Only review today's commits.", folder: "/Users/ana/projects/shop", mode: "acceptEdits", model: "", catchUp: true, via: "schedule" }));
-  await p.waitForFunction(() => document.body.textContent.includes("Reviewed."), null, { timeout: 15000 });
+  await p.waitForFunction(() => window.__calls.some((c) => c[0] === "call" && c[1] === "/turn") && window.__sched.some((x) => x[0] === "started"), null, { timeout: 15000 });
   const turns = (await p.evaluate(() => window.__calls)).filter((c) => c[0] === "call" && c[1] === "/turn");
   assert.deepEqual(turns, [["call", "/turn", "acceptEdits", "Only review today's commits."]]);
   assert.deepEqual((await p.evaluate(() => window.__sched)).filter((x) => x[0] === "started" || x[0] === "failed").map((x) => x[0]), ["started"]);
@@ -412,11 +420,12 @@ test("AX5c browser: the Schedule page's own check (local-safe-1202-page.mjs fire
 test("AX6 browser: a scheduled run that waits on a card nobody answers ends by itself: the chat says so, the History gets 'Needs your answer', and the next task runs", skip, () => withBrowser(async (browser) => {
   // The first run's chat (local-run1) asks before a command and waits; any other chat's turn ends at once.
   const runner = `
-    if (p === '/state' && o.chat === 'local-run1' && !W.stops.includes('local-run1')) return { status: 200, body: { running: true, events: W.looks === 1 ? [{ type: 'user', text: 'x' }, { type: 'bash', id: 's1', command: 'npm test' }, { type: 'permission', id: 's1', pid: 'p1', tool: 'bash', what: 'npm test', command: 'npm test' }] : [], next: 3 } };`;
+    if (p === '/state' && o.chat === 'local-run1' && !W.stops.includes('local-run1')) return { status: 200, body: { running: true, events: (W.mine = (W.mine || 0) + 1) === 1 ? [{ type: 'user', text: 'x' }, { type: 'bash', id: 's1', command: 'npm test' }, { type: 'permission', id: 's1', pid: 'p1', tool: 'bash', what: 'npm test', command: 'npm test' }] : [], next: 3 } };`;
   const { p, errors, saved } = await site(browser, { bridgeOpts: { runner, sched: "cardWaitMs: 1500, needs: async (o) => { W.sched.push(['needs', o]); return true; }" } });
   await openChat(p);
   await fire(p, { ...RUN1, id: "r1", mode: "default" });
-  await p.waitForSelector(".cd-perm, [data-perm]", { timeout: 15000 }).catch(() => {});
+  // (The run works in the background; its card is seen by opening its chat.)
+  await openRun(p, "local-run1");
   await p.waitForFunction(() => /npm test/.test(document.body.textContent) && !!document.querySelector("#cdStop"), null, { timeout: 15000 });
   // The second task comes due while the first waits.
   const t0 = Date.now();
@@ -430,7 +439,7 @@ test("AX6 browser: a scheduled run that waits on a card nobody answers ends by i
   // The second task's run starts, well inside its ten minutes.
   await p.waitForFunction(() => window.__t.turns.some((t) => t.text === "Check for outdated packages."), null, { timeout: 15000 });
   assert.ok(Date.now() - t0 < 12000);
-  await p.waitForSelector("text=All done here.", { timeout: 10000 });
+  await p.waitForFunction(() => window.__t.sched.some((x) => x[0] === "ended" && x[1].chat === "local-run2"), null, { timeout: 10000 });
   const after = await T(p, () => window.__t.sched);
   assert.ok(after.some((x) => x[0] === "started" && x[1].id === "r2" && x[1].chat === "local-run2"));
   assert.equal(after.some((x) => x[0] === "failed"), false, "nothing failed with 'Another chat was still running'");
@@ -448,13 +457,14 @@ test("AX6b browser: an app built before 'Needs your answer' still frees the task
     if (p === '/answer') { W.answered = true; return { status: 200, body: { ok: true } }; }
     if (p === '/state' && o.chat === 'local-run1' && !W.stops.includes('local-run1')) {
       if (W.answered) return { status: 200, body: { running: false, events: [{ type: 'permanswer', pid: 'p1', choice: 'yes' }, { type: 'done', text: 'Tests pass.' }], next: 5, result: { status: 'done', messages: [] } } };
-      return { status: 200, body: { running: true, events: W.looks === 1 ? [{ type: 'user', text: 'x' }, { type: 'bash', id: 's1', command: 'npm test' }, { type: 'permission', id: 's1', pid: 'p1', tool: 'bash', what: 'npm test', command: 'npm test' }] : [], next: 3 } }; }`;
+      return { status: 200, body: { running: true, events: (W.mine = (W.mine || 0) + 1) === 1 ? [{ type: 'user', text: 'x' }, { type: 'bash', id: 's1', command: 'npm test' }, { type: 'permission', id: 's1', pid: 'p1', tool: 'bash', what: 'npm test', command: 'npm test' }] : [], next: 3 } }; }`;
   const hist = [{ name: "nightly-tests", description: "Run the tests", prompt: RUN1.prompt, folder: FOLDER, schedule: { kind: "daily", time: "09:00" }, cron: "0 9 * * *", mode: "acceptEdits", model: "", enabled: true, createdAt: Date.now() - 86400000, nextRunAt: Date.now() + 3600000, running: false, file: "/Users/ana/.coder/scheduled-tasks/nightly-tests/SKILL.md", ended: "",
     history: [{ id: "h1", at: Date.now() - 3600000, status: "needs", why: "Needs your answer: Bash command: npm test", scheduledFor: Date.now() - 3600000, via: "schedule", chat: "local-old1" }, { id: "h0", at: Date.now() - 90000000, status: "started", scheduledFor: Date.now() - 90000000, via: "schedule", chat: "local-old0" }] }];
   // 1. Answered in time: the run goes on to its end.
   { const { p, errors } = await site(browser, { bridgeOpts: { runner, sched: "cardWaitMs: 2500, needs: async (o) => { W.sched.push(['needs', o]); return true; }", tasks: hist } });
     await openChat(p);
     await fire(p, { ...RUN1, id: "r1", mode: "default" });
+    await openRun(p, "local-run1");
     await p.waitForSelector('[data-perm-pid="p1"][data-perm-choice="yes"]', { timeout: 15000 });
     await sleep(600);
     await p.click('[data-perm-pid="p1"][data-perm-choice="yes"]');

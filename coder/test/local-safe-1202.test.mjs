@@ -389,7 +389,8 @@ test("SC8 the page: Scheduled on this computer (list, Run now, Active, Edit, Del
   assert.match(PUBLIC, /async function showLocalSchedule\(opts\)/);
   assert.match(PUBLIC, /const LSC_KINDS = \[\['hourly', 'Hourly'\], \['daily', 'Daily'\], \['weekdays', 'Weekdays'\], \['weekly', 'Weekly'\], \['manual', 'Manual'\], \['custom', "Custom"\]\]/);
   for (const k of ["data-lsc-run", "data-lsc-on", "data-lsc-edit", "data-lsc-del", "data-lsc-chat", "cdLscOpen"]) assert.ok(PUBLIC.includes(k), k);
-  assert.match(PUBLIC, /function runScheduled\(run\)[^]*S\.local\.pick = run\.folder;[^]*await startLocalChat\(\);[^]*mode: run\.mode \|\| 'default'[^]*devSet\(SCHED_MODE_KEY \+ S\.project\.id,[^]*DESKTOP_SCHED\.started\(\{ id: run\.id, chat \}\);[^]*await send\(run\.prompt\);[^]*watchScheduled\(run, chat\);/);
+  // (Since 2026-12-04 the run's chat is made and started in the background, not opened: livefix-page-1204.)
+  assert.match(PUBLIC, /function runScheduled\(run\)[^]*where: 'local', folder: run\.folder,[^]*keepChatPlan\(chat, run\.mode === 'plan'\);[^]*devSet\(SCHED_MODE_KEY \+ chat,[^]*DESKTOP_SCHED\.started\(\{ id: run\.id, chat \}\);[^]*await ltBgTurn\(chat, \{ text: run\.prompt,[^]*watchScheduled\(run, chat\);/);
   assert.match(PUBLIC, /if \(DESKTOP_SCHED && p\) DESKTOP_SCHED\.ended\(\{ chat: p\.id \}\)/);
   const block = PUBLIC.slice(PUBLIC.indexOf("SCHEDULED TASKS ON THIS COMPUTER"), PUBLIC.indexOf("function showSchedule()"));
   // (Nothing a user sees names the reference product: the owner's rule of 2026-11-30.)

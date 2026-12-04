@@ -423,7 +423,7 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   // a runner that died says so (not when Stop was pressed); a chat that is not on screen is sent in its task's mode.
   assert.match(PAGE, /for \(const e of fresh\) if \(e && e\.type === 'rule' && typeof e\.rule === 'string'\) saveLocalRule\(run\.id, 'allow', e\.rule\);/);
   assert.match(PAGE, /if \(st && st\.notRunning\) \{ if \(run\.stopping\) return; const ev = \{ at: Date\.now\(\), type: 'error', text: localGoneText\(st\.error\) \};/);
-  assert.match(PAGE, /mode: on \? chatMode\(\) : p\.mode === 'plan' \? 'plan' : schedModeOf\(p\) \|\| 'default',/);
+  assert.match(PAGE, /mode: on \? chatMode\(\) : chatPlanKept\(p\) \? 'plan' : schedModeOf\(p\) \|\| 'default',/);
   assert.match(PAGE, /return on && ltOn\(chat\) \? localStop\(true\) : ltStopAway\(chat\);/);
   for (const gone of ["function localPoll(", "function localEnd(", "S.localStopping", "S.localNext", "S.localTimer"]) assert.equal(PAGE.includes(gone), false, gone + " is not brought back");
   // The list of commands that are not ready in a local chat matches nothing now.

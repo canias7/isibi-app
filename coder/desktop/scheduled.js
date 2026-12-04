@@ -26,6 +26,8 @@ const crypto = require("node:crypto");
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const KINDS = ["hourly", "daily", "weekdays", "weekly", "manual", "custom", "once"];
 const MODES = ["default", "acceptEdits", "plan", "auto", "bypassPermissions"];
+// (The effort a task's runs use, as a chat has it under its box: kept with the task and handed to the page with each run. 2026-12-04.)
+const EFFORTS = ["low", "medium", "high", "xhigh"];
 const CATCH_UP_DAYS = 7;
 const JITTER_MAX_MS = 5 * MIN;
 /** At most this many scheduled runs at once ("other scheduled tasks were already running"): Coder's own 3 chats a person. */
@@ -158,7 +160,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     const n = nextCron(cron, Math.max(from - jitterMs(t.name), t.lastFor || 0));
     return n === null ? null : n + jitterMs(t.name);
   };
-  const view = (t) => ({ name: t.name, description: t.description, prompt: promptOf(t), folder: t.folder, schedule: t.schedule, cron: cronOf(t.schedule), mode: t.mode, model: t.model, enabled: t.enabled, createdAt: t.createdAt, nextRunAt: next(t), running: isRunning(t.name), history: t.history || [], jitterMs: jitterMs(t.name), file: skillFile(t.name), ended: t.ended || "" });
+  const view = (t) => ({ name: t.name, description: t.description, prompt: promptOf(t), folder: t.folder, schedule: t.schedule, cron: cronOf(t.schedule), mode: t.mode, model: t.model, effort: t.effort || "", enabled: t.enabled, createdAt: t.createdAt, nextRunAt: next(t), running: isRunning(t.name), history: t.history || [], jitterMs: jitterMs(t.name), file: skillFile(t.name), ended: t.ended || "" });
 
   function fields(o, old = null) {
     const description = String((o && o.description) || (old && old.description) || "").trim().slice(0, 300);
@@ -172,7 +174,9 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     if (sc.error) return sc;
     const mode = MODES.includes(o && o.mode) ? o.mode : "default";
     const model = typeof (o && o.model) === "string" ? o.model.slice(0, 100) : "";
-    return { description: description || prompt.replace(/\s+/g, " ").slice(0, 120), prompt, folder, schedule: sc.schedule, mode, model };
+    // (An edit that names no effort keeps the task's own.)
+    const effort = EFFORTS.includes(o && o.effort) ? o.effort : (o && o.effort === "") || !old ? "" : old.effort || "";
+    return { description: description || prompt.replace(/\s+/g, " ").slice(0, 120), prompt, folder, schedule: sc.schedule, mode, model, effort };
   }
 
   const api = {
@@ -185,7 +189,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       if (find(name)) return { error: "A task named " + name + " already exists. Names must be unique." };
       const f = fields(o);
       if (f.error) return f;
-      const t = { name, description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, enabled: true, createdAt: now(), lastFor: now(), history: [] };
+      const t = { name, description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort, enabled: true, createdAt: now(), lastFor: now(), history: [] };
       try { writeSkill(t, f.prompt); } catch (e) { return { error: "The task's file could not be written: " + String((e && e.message) || e).slice(0, 120) }; }
       tasks.push(t); save();
       return { ok: true, task: view(t) };
@@ -196,7 +200,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       const f = fields({ ...o, prompt: o && typeof o.prompt === "string" ? o.prompt : promptOf(t) }, t);
       if (f.error) return f;
       const changed = JSON.stringify(f.schedule) !== JSON.stringify(t.schedule);
-      Object.assign(t, { description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model });
+      Object.assign(t, { description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort });
       if (changed) { t.lastFor = now(); t.fired = false; t.ended = ""; if (t.schedule.kind === "once") t.enabled = true; }
       writeSkill(t, f.prompt); save();
       return { ok: true, task: view(t) };
@@ -229,7 +233,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     if (busy >= MAX_RUNNING) { log(t, { status: "skipped", why: SKIP_WHY.full, scheduledFor, via }); save(); return { skipped: SKIP_WHY.full }; }
     const prompt = promptOf(t);
     const id = crypto.randomBytes(8).toString("hex");
-    const run = { id, name: t.name, prompt, folder: t.folder, mode: t.mode, model: t.model, catchUp, via, scheduledFor };
+    const run = { id, name: t.name, prompt, folder: t.folder, mode: t.mode, model: t.model, effort: t.effort || "", catchUp, via, scheduledFor };
     running.set(t.name, { id, chat: "", at: now() });
     log(t, { id, status: "starting", scheduledFor, via, ...(catchUp ? { catchUp: true } : {}) });
     let took = false;
@@ -272,4 +276,4 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
   return api;
 }
 
-module.exports = { makeScheduled, kebab, parseCron, nextCron, cronTimes, tooOften, cronOf, jitterMs, checkSchedule, skillText, readSkill, SKIP_WHY, NEEDS_WHY, MODES, MAX_RUNNING, CATCH_UP_DAYS, JITTER_MAX_MS };
+module.exports = { makeScheduled, kebab, parseCron, nextCron, cronTimes, tooOften, cronOf, jitterMs, checkSchedule, skillText, readSkill, SKIP_WHY, NEEDS_WHY, MODES, EFFORTS, MAX_RUNNING, CATCH_UP_DAYS, JITTER_MAX_MS };

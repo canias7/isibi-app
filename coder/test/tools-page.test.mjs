@@ -88,7 +88,7 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     assert.equal(await page.textContent(".cd-tools .cd-sure-title"), "Tools");
     assert.deepEqual(await page.$$eval(".cd-tl-sec", (x) => x.map((y) => y.textContent)), GROUPS);
     const names = await page.$$eval(".cd-tl-row", (x) => x.map((y) => y.querySelector("b").firstChild.textContent));
-    assert.equal(names.length, 28);
+    assert.equal(names.length, 27);
     for (const n of ["Read", "Bash", "PowerShell", "WebFetch", "Browser", "Agent", "Pages", "EnterWorktree", "Skill", "Task list", "ReportFindings"]) assert.ok(names.includes(n), n);
     for (const n of ["Connector tools", "Connector files", "Projects", "Install plugin", "Save skill", "EndConversation"]) assert.ok(!names.includes(n), "not a tool, hidden (2026-11-29): " + n);
     for (const n of ["Push", "Auto-fix", "Pull request", "Review comments"]) assert.ok(!names.includes(n), "GitHub rows moved to the Connectors page: " + n);
@@ -102,7 +102,7 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     for (const r of TOOL_ROWS) assert.equal(await page.$$eval('[data-tool="' + r.id + '"] option', (o) => o.length), 3, r.id);
     assert.equal(await page.$eval('[data-tool="read"] select', (s) => s.options[s.selectedIndex].text), "Always allow");
     assert.equal(await page.$('[data-tool="bash"] option[value="default"]'), null);
-    assert.match(await page.textContent(".cd-tools .cd-sure-text"), /This page decides what Coder asks about\..*In Auto, each tool does what this page says\. In Plan, Coder only looks and plans/);
+    assert.match(await page.textContent(".cd-tools .cd-sure-text"), /This page decides what Coder asks about\..*In Manual, each tool does what this page says\. In Plan, Coder only looks and plans/);
     assert.doesNotMatch(await page.textContent(".cd-tools .cd-sure-text"), /Auto mode/);
     // Off or not in every chat: still shown, with a note.
     assert.match(await page.textContent('[data-tool="powershell"]'), /Off unless/);

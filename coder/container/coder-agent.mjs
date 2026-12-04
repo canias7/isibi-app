@@ -78,7 +78,7 @@ import { githubMcpName, browserSiteDecision } from "./coder-perms.mjs";
 import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
-import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
+import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
 // (The chat's context told in the conversation, never in the system message: coder-context.mjs, fix round 4, 2026-11-14.)
 import { piece, piecesOf, piecesText, contextNotes, eventNotes, isContextNote } from "./coder-context.mjs";
 import { fileNameOf } from "./gloopy-browser.mjs";
@@ -8840,6 +8840,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           reply(await approve(hooked, !!file && hooked !== (fromFile === null ? "" : fromFile), back, "plan"));
           continue;
         }
+        // ("Keep planning" with no note, 2026-12-04: Coder stays in plan mode and goes on, PLAN_KEPT. Before, the turn ended
+        // with no further word. Not Gloopy's, not a plan too long to show, not an answer that never came.)
+        if (!offered && a.choice === "no" && o === "no" && !tooLarge && !a.unseen && !a.denied && !a.hookDenied) { refused(); reply(PLAN_KEPT); continue; }
         if (o === "no" || (a.choice !== "auto" && a.choice !== "acceptEdits") || tooLarge) { refused(); reply(REJECTED); return noEnd(i, "the plan was not approved"); }
         // (The owner's edit on the card is their plan, saved to the plan file; with no plan file, it is the plan echoed.)
         const ownerEdit = typeof a.plan === "string" && a.plan !== shownPlan ? a.plan : null;
