@@ -302,7 +302,7 @@
   // that was not open, showed only after a reload): their titles and states are taken in, without reordering or redrawing
   // the open chat. While any listed chat works, again every 20 s.
   async function refreshProjects() {
-    if (GLOOPY || S.refreshingProjects || !(S.github && S.github.connected)) return;
+    if (GLOOPY || S.refreshingProjects) return;
     S.refreshingProjects = true;
     let r;
     try { r = await call('/projects'); } finally { S.refreshingProjects = false; }
@@ -5319,7 +5319,8 @@
     if (!S.root || S.root.hidden) return;
     if (GLOOPY) return gloopySide(sd);
     if (!sd || !sd.tools || !sd.tools.isConnected) return;
-    const ready = S.github && S.github.connected;
+    // (Signed in is enough: Coder is local, GitHub is optional. Owner 2026-12-04: the sidebar greyed out after Disconnect GitHub.)
+    const ready = true;
     // (A shared chat's page loads no chats of its own: its buttons lead back to the owner's own page, and the list says what this
     // is, not "Connect GitHub to start." Live test r11, 2026-11-23.)
     const sharedView = S.phase === 'shared';
@@ -10209,7 +10210,7 @@
       // (Opened at a page's own address, /tools: that page, once the chat or the picker under it has started showing.)
       if (first) {
         const h = PAGE.hash();
-        if (h) { let n = 0; const t = setInterval(() => { n++; const ready = GLOOPY ? S.phase === 'chat' || !!S.project : S.github && S.github.connected && (S.phase === 'chat' || S.phase === 'pick'); if ((ready && !PAGE.cur && PAGE.hash() === h && routeTo(h)) || n > 300 || PAGE.hash() !== h) clearInterval(t); }, 100); }
+        if (h) { let n = 0; const t = setInterval(() => { n++; const ready = GLOOPY ? S.phase === 'chat' || !!S.project : (S.phase === 'chat' || S.phase === 'pick'); if ((ready && !PAGE.cur && PAGE.hash() === h && routeTo(h)) || n > 300 || PAGE.hash() !== h) clearInterval(t); }, 100); }
         return load();
       }
       draw();

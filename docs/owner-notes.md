@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: the sidebar no longer greys out without GitHub
+
+- After Disconnect GitHub, the left sidebar went grey (an old rule from the cloud days). Coder is local now, so the sidebar works whether GitHub is connected or not.
+
 ## 2026-12-04: Repositories removed from the sidebar (Coder is local now)
 
 - The Repositories item is gone from the left sidebar, and so is the Repositories page it opened (its repository list,
