@@ -183,7 +183,7 @@ test("Z4-8 the role picker answers {} when approved without a pick; PushNotifica
   await CP.pluginTool("show_onboarding_role_picker", { args: {}, id: "t1", emit: () => {}, reply: (t) => out.push(t), askQuestions: async () => ({ choice: "answers", picks: [{ options: [], other: "" }] }), canAsk: () => true });
   assert.equal(out[0], "{}");
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
-  assert.match(agent, /pushSent: true, localSent: true/);
+  assert.match(agent, /pushSent: !isLocal, localSent: true/);
   assert.match(WT.ENDED_TEXT, /\(or \/clear\)/);
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(routes, /meta\.convoEnded === true && !wake && !isClearCmd\(text\)/);

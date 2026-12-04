@@ -125,6 +125,39 @@ You approved building every gap found in the /batch comparison. All eleven are i
 - Approving the plan card moves the chat to Accept edits, as every plan card does today.
 - Not tried on a real Mac or with real Grok yet. The tests use real git in temp folders, a stand-in `gh` and a fake model.
 - Tests: coder/test/batch-local-1204.test.mjs.
+## 2026-12-04: local chats: notifications, turns that survive leaving, your settings, /autocompact, no step stop, /loop
+
+Each part was checked against Claude Code's docs first (scheduled-tasks, settings, memory, model-config, permissions,
+desktop) and copies what it does on your own computer. Nothing here needs a new desktop build: the page and the agent
+both arrive with a deploy.
+
+- Notifications: a local chat now shows a desktop notification when Coder finishes, needs your approval or answer, or
+  uses its notify tool, whenever you are not looking at that chat (another chat is open, or the window is not in
+  front). Before, that code was only in the cloud chats. The notify tool tells Coder the truth locally (shown on this
+  computer, nothing sent to a phone), and the 3-per-job limit, which was for phone pushes, is gone locally.
+- Leaving mid-turn: a turn is now followed by the app, not by the chat on screen. Its steps are saved every few
+  seconds as they come. Switch to another chat, come back, or reload the page: the turn is still running, shown once,
+  and saved at its end. A turn that ended while nothing watched is saved when you open the chat. A helper or
+  background command that ends in a chat that is not on screen now wakes Coder there.
+  Not done: if you quit the whole app mid-turn, the runner stops with it. The steps so far are kept, but the turn does
+  not resume by itself when you open the app again (Claude Code resumes it).
+- Your settings reach local chats: personal instructions and rules from the Memory page, hooks typed on the Settings
+  page, "Show files commands change", the instruction-files choice, auto memory and prompt suggestions. They apply
+  together with the files on the computer. Order, lowest first: Coder's pages, then ~/.claude on the computer, then
+  the project. Instructions all apply (page first, files after). Hooks from both run. For a single on/off value
+  (disableAllHooks) or a rule file with the same name, the computer's file wins. The trust note in a local chat now
+  says "folder"; the safety is unchanged (the project's allow rules still wait for the switch).
+- /autocompact works in a local chat (it said "isn't available"). The window is kept for the chat. The cloud's "compact
+  at 92%" is no longer applied locally: a local chat compacts at the model's limit (467,000 of Grok's 500,000 tokens),
+  as Claude Code does when no window is set.
+- The 60-steps-per-turn stop no longer applies to a local chat's own turn. Helpers keep their own limits.
+- /loop: runs while the app is open, also when its chat is not on screen. `/loop 5m check the deploy` runs on a fixed
+  clock. `/loop check the deploy` is self-paced: after each round Coder picks the next wait (1 to 60 minutes) or ends
+  the loop. Bare `/loop` runs the folder's .claude/loop.md, else ~/.claude/loop.md, else the built-in upkeep prompt, as
+  the menu says. A loop ends by itself after 30 days. `/loop off` stops it. A loop is forgotten when the page reloads
+  or the app closes.
+- Tests: coder/test/local-run-1204.test.mjs (the real runner with a scripted AI, and the page in a browser with the
+  desktop app stubbed). Still to do: try each part live in the desktop app.
 
 ## 2026-12-04: GitHub and cloud leftovers made local
 

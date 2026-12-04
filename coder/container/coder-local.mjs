@@ -171,6 +171,37 @@ export function withUserRules(rules, settings) {
   if (dirs.length) r.dirs = [...list(r.dirs), ...dirs];
   return r;
 }
+/**
+ * THE ACCOUNT'S OWN SETTINGS IN A LOCAL CHAT (2026-12-04): what the person typed on Coder's pages (the Memory page's personal
+ * instructions and rules, the Settings page's hooks and choices) goes with each local turn as `account`, and applies
+ * TOGETHER WITH the files on this computer. The order follows Claude Code's settings.md "Settings precedence" (project local,
+ * shared project, user, highest first; "a key at a higher level overrides the same key anywhere below it", and "Lists merge
+ * instead of overriding"), with Coder's pages as the lowest level, under the computer's own ~/.claude files:
+ *   - instructions: the page's first, then ~/.claude/CLAUDE.md, then the project's (memory.md: "Neither set overrides the
+ *     other"; what loads later is nearer the end of what Coder reads). A rule file with the same name: the computer's.
+ *   - hooks: both run (a list, merged: the page's, then ~/.claude/settings.json's, then the project's as before).
+ *     disableAllHooks is one value: the computer's file wins when it sets it.
+ *   - choices (prefs): the page's, with what this computer set for the folder (auto memory off) over them.
+ * `account`: { personal, personalRules, hooks: { hooks, disableAllHooks }, prefs }. -> { personal, personalRules, hooks, prefs }.
+ */
+export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff"]);
+export function withAccount(account, { settings = {}, mine = { personal: "", rules: {} }, prefs = null } = {}) {
+  const a = account && typeof account === "object" && !Array.isArray(account) ? account : {};
+  const text = (x) => (typeof x === "string" ? x.slice(0, 4 * 1024 * 1024) : "");
+  const personal = [text(a.personal).trim(), text(mine.personal).trim()].filter(Boolean).join("\n\n");
+  const pageRules = {};
+  if (a.personalRules && typeof a.personalRules === "object" && !Array.isArray(a.personalRules)) for (const [n, t] of Object.entries(a.personalRules).slice(0, 200)) if (/^[A-Za-z0-9_][\w.-]{0,99}\.md$/.test(n) && typeof t === "string") pageRules[n] = t;
+  const personalRules = { ...pageRules, ...(mine.rules || {}) };
+  const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : null);
+  const ah = obj(a.hooks) || {}, pageHooks = obj(ah.hooks) || {}, fileHooks = obj(settings.hooks) || {};
+  const merged = {};
+  for (const ev of [...new Set([...Object.keys(pageHooks), ...Object.keys(fileHooks)])]) merged[ev] = [...(Array.isArray(pageHooks[ev]) ? pageHooks[ev] : []), ...(Array.isArray(fileHooks[ev]) ? fileHooks[ev] : [])];
+  const off = typeof settings.disableAllHooks === "boolean" ? settings.disableAllHooks : typeof ah.disableAllHooks === "boolean" ? ah.disableAllHooks : null;
+  const hooks = { ...(Object.keys(merged).length ? { hooks: merged } : {}), ...(off === null ? {} : { disableAllHooks: off }) };
+  const ap = obj(a.prefs) || {}, out = {};
+  for (const k of ACCOUNT_PREFS) if (ap[k] === true || (k === "instructionFiles" && typeof ap[k] === "string" && ap[k].length < 60)) out[k] = ap[k];
+  return { personal, personalRules, hooks, prefs: { ...out, ...(obj(prefs) || {}) } };
+}
 /** A saved environment's other folders added to the turn's extra folders. */
 export function withExtraDirs(rules, dirs) {
   if (!Array.isArray(dirs) || !dirs.length) return rules;
@@ -485,8 +516,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         await mcp.sync().catch(() => null);
         const acct = mcp.account() || {};
         info.bypass = bypassAllowed(body.allowBypass, now);
-        b = { ...body, repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), ownerSkills: plugins.ownerSkills, pluginHooks: plugins.pluginHooks, pluginAgents: plugins.pluginAgents, pluginFiles: plugins.pluginFiles, secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: { ...(now.hooks && typeof now.hooks === "object" ? { hooks: now.hooks } : {}), ...(typeof now.disableAllHooks === "boolean" ? { disableAllHooks: now.disableAllHooks } : {}) }, personal: mine.personal, personalRules: mine.rules, ...(sh.shell === "powershell" ? { setup: { script: "", vars: { CODER_USE_POWERSHELL_TOOL: "1", CODER_DEFAULT_SHELL: "powershell" } } } : { setup: { script: "", vars: {} } }) };
-        delete b.allowBypass;
+        // (What the person typed on Coder's pages, with this computer's files: withAccount.)
+        const acc = withAccount(body.account, { settings: now, mine, prefs: body.prefs });
+        b = { ...body, repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), ownerSkills: plugins.ownerSkills, pluginHooks: plugins.pluginHooks, pluginAgents: plugins.pluginAgents, pluginFiles: plugins.pluginFiles, secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, ...(sh.shell === "powershell" ? { setup: { script: "", vars: { CODER_USE_POWERSHELL_TOOL: "1", CODER_DEFAULT_SHELL: "powershell" } } } : { setup: { script: "", vars: {} } }) };
+        delete b.allowBypass; delete b.account;
         // (ITS PICTURES AND FILES: saved on this computer outside the project folder, and Coder told where. keepAttached.)
         delete b.localFiles; delete b.attached; delete b.attachedLeft;
         if (CHAT_ID.test(String(body.project || "")) && ((Array.isArray(body.images) && body.images.length) || (Array.isArray(body.localFiles) && body.localFiles.length))) {

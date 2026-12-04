@@ -37,7 +37,7 @@ import { transcribeRoute } from "./coder-voice.mjs";
 import { resumeAllOnMessage } from "./coder-page-pause.mjs";
 import { hookFactsFor } from "./coder-hookfacts.mjs";
 import { parseGoalCmd, goalAfter } from "../container/coder-goal.mjs";
-import { loopTurn } from "../container/coder-loop.mjs";
+import { loopTurn, localLoop } from "../container/coder-loop.mjs";
 import { pickModel, CODER_MODELS } from "../container/coder-model.mjs";
 import { recordedSystem } from "../container/coder-compact.mjs";
 import { cleanMemoryFiles, sameMemoryFiles, memorySlug, utf8Cut, mergeMemoryFiles, mergeMemoryIndex } from "../container/memory-files.mjs";
@@ -2264,7 +2264,17 @@ export async function handleCoder(request, env, ctx, deps) {
     if (action === "local-setup" && request.method === "GET") {
       const typed = String(url.searchParams.get("slash") || "").slice(0, 4000);
       const turn = typed && !/^\/(loop|proactive)\b/i.test(typed.trim()) ? slashTurn(typed, { local: true }) : null;
-      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", ...(turn ? { turn: { label: turn.label, text: turn.text } } : {}) });
+      // (/loop in a local chat, 2026-12-04: its interval, mode and each iteration's words, made here so they stay one copy
+      // (container/coder-loop.mjs localLoop); the open app keeps the loop. `?loop=<what was typed after /loop>`.)
+      const loop = url.searchParams.has("loop") ? localLoop(String(url.searchParams.get("loop") || "").slice(0, 4000)) : null;
+      // (THE ACCOUNT'S OWN SETTINGS, 2026-12-04: the Memory page's personal instructions and rules, the Settings page's hooks
+      // and its choices that apply on the person's computer, and the chat's /autocompact window, as a cloud turn is given
+      // them. The runner uses them with the files on the computer: container/coder-local.mjs withAccount.)
+      const saved = await getJson(bucket, settingsKey(uid), {});
+      const mp = machinePrefs(saved), prefs = {};
+      for (const kk of ["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff"]) if (mp[kk] !== undefined) prefs[kk] = mp[kk];
+      const account = { personal: (await readPersonal(bucket, uid)) || "", personalRules: (await readPersonalRules(bucket, uid)) || {}, hooks: machineHooks(saved), prefs };
+      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text } } : {}), ...(loop ? { loop } : {}) });
     }
     if (LOCAL_REFUSED.has(action)) return json({ error: livesOn(meta), local: true }, 409);
   }

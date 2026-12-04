@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import * as RUN from "../container/coder-local.mjs";
+import { localLoop } from "../container/coder-loop.mjs";
 import { saveLocalTurn, LOCAL_ALLOWED } from "../src/coder-local.mjs";
 
 const require = createRequire(import.meta.url);
@@ -36,7 +37,7 @@ test("LD1 /memory's files on this computer: listed with their text, written (new
 
 test("LD2 /goal and /btw reach Coder's server for a local chat; a local turn's goal check updates the goal; /clear clears it", async () => {
   assert.ok(LOCAL_ALLOWED.has("btw") && LOCAL_ALLOWED.has("goal"));
-  assert.match(PAGE, /local-save\|local-setup\|share\|archive\|title\|rename\|btw\|goal/);
+  assert.match(PAGE, /local-save\|local-setup\|share\|archive\|title\|rename\|btw\|goal\|autocompact/);
   const m = new Map();
   const b = { get: async (k) => (m.has(k) ? { text: async () => m.get(k) } : null), put: async (k, v) => { m.set(k, v); } };
   const meta = { id: "local-g1", title: "t", turn: 1, goal: { condition: "tests pass", at: 1, turns: 0, tokens: 0, reason: "" } };
@@ -89,7 +90,7 @@ async function site(browser) {
       const j = (b) => route.fulfill({ contentType: "application/json", body: JSON.stringify(b) });
       const P = "/api/coder/projects/local-shop1";
       if (m === "POST" && u.pathname === P + "/local-save") { const b = JSON.parse(req.postData() || "{}"); if (b.cleared) meta = { ...meta, goal: null }; return j({ ok: true, project: meta }); }
-      if (u.pathname === P + "/local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default" });
+      if (u.pathname === P + "/local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default", ...(u.searchParams.has("loop") ? { loop: localLoop(u.searchParams.get("loop")) } : {}) });
       if (u.pathname === P + "/btw" && m === "POST") return j({ ok: true, answer: "It was cart.js.", thread: [{ q: JSON.parse(req.postData()).question, a: "It was cart.js." }] });
       if (u.pathname === P + "/goal" && m === "POST") { const b = JSON.parse(req.postData() || "{}"); meta = { ...meta, goal: b.clear ? null : { condition: b.condition, at: Date.now(), turns: 0 } }; return j({ ok: true, project: meta, ...(b.clear ? { cleared: "x" } : {}) }); }
       if (u.pathname.startsWith(P + "/")) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "lives on", local: true }) });
@@ -144,8 +145,10 @@ test("LD3 in the browser: /btw, /add-dir, /goal and /loop in a local chat", skip
     await p.waitForFunction(() => document.body.textContent.includes("Goal cleared"));
     await send(p, "/loop 1m check the build");
     await p.waitForFunction(() => window.__calls.filter((c) => c[2] === "/turn").length === 2);
-    assert.equal((await turns(p))[1].text, "check the build");
-    assert.match(await p.textContent(".cd-thread"), /Looping every 1m while this chat is open: check the build/);
+    // (2026-12-04: the loop's words come from Coder's server, and it runs also when the chat is not on screen.)
+    assert.match((await turns(p))[1].text, /check the build/);
+    assert.equal((await turns(p))[1].shown, "/loop 1m check the build");
+    assert.match(await p.textContent(".cd-thread"), /Looping every minute: check the build\. It runs while the app is open, also when this chat is not on screen/);
     await shot(p, "3-loop");
     await send(p, "/loop off");
     await p.waitForFunction(() => document.body.textContent.includes("Loop stopped."));

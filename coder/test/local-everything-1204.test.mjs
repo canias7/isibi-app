@@ -142,7 +142,7 @@ test("LE3 permission rules for a local folder: kept by the chat's folder on its 
 test("LE4 the page: Permission rules and \"Always allow\" use the local chat's folder", () => {
   assert.match(PAGE, /const who = isLocal \? \{ chat: S\.project\.id \} : \{ repo \};/);
   assert.match(PAGE, /call\('\/permissions\?' \+ \(isLocal \? 'chat=' \+ encodeURIComponent\(who\.chat\) : 'repo=' \+ encodeURIComponent\(repo\)\)\)/);
-  assert.match(PAGE, /result\.rulesAdded\.filter\(\(x\) => typeof x === 'string'\)\.slice\(0, 20\)\) call\('\/permissions', \{ method: 'POST', body: JSON\.stringify\(\{ chat: p\.id, kind: 'allow', add: rule \}\) \}\)/);
+  assert.match(PAGE, /result\.rulesAdded\.filter\(\(x\) => typeof x === 'string'\)\.slice\(0, 20\)\) call\('\/permissions', \{ method: 'POST', body: JSON\.stringify\(\{ chat: run\.id, kind: 'allow', add: rule \}\) \}\)/);
   assert.equal(PAGE.includes("permission rules are kept for each repository"), false);
   assert.equal(PAGE.includes("Your written rules for one repository"), false);
 });
