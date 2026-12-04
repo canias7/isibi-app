@@ -31,7 +31,7 @@ test("CD157 which instruction files load at the start and which later: CODER.md 
   await put(dir, "lib/AGENTS.md", "Lib: pure functions.");
   await put(dir, "node_modules/x/CODER.md", "Someone else's.");
   r = await S.repoInstructions(dir);
-  assert.deepEqual(r.notes.map((n) => n.name), ["CODER.md", ".coder/CODER.md", ".coder/rules/testing.md"], "CODER.md replaces AGENTS.md; a rule without paths loads at the start");
+  assert.deepEqual(r.notes.map((n) => n.name), ["CODER.md", ".coder/CODER.md", "CLAUDE.md", ".coder/rules/testing.md"], "CODER.md replaces AGENTS.md, and CLAUDE.md loads beside it (2026-12-04); a rule without paths loads at the start");
   assert.deepEqual(r.later.map((x) => [x.name, x.globs || x.dir]), [
     [".coder/rules/api/ts.md", ["src/api/**/*.ts", "lib/*.ts"]],
     [".coder/rules/docs.md", ["*.md", "/docs/**"]],

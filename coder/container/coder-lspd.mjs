@@ -5,6 +5,10 @@
 // keeps it at each turn's end as it keeps those; it keeps the project's servers, answers on its socket (in $HOME/.coder-lsp,
 // socketFor, unless given), and ends when the chat's machine stops. It never runs as root: Coder's service never starts it so.
 import { serveKeeper, socketFor } from "./coder-lsp.mjs";
+import { dropOwnNodeEnv } from "./coder-own.mjs";
+
+// (Started as Node by the app's own program: the language servers it starts are not told to act as Node too.)
+dropOwnNodeEnv();
 
 const [root, given] = process.argv.slice(2);
 if (!root) process.exit(2);

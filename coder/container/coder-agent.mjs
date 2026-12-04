@@ -39,7 +39,7 @@ import { okHost, HEADER_RE, PREFIXES, listProblem } from "./coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, neverKeyWhy } from "./coder-secrets.mjs";
 import { inputCheckFor } from "./coder-inputs.mjs";
 import { worktreeCommandCheck, protectedCheckouts, sessionIsolationCheck, reenterCheckScript, notReenteredText, shq as wtShq } from "./coder-worktree.mjs";
-import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree, checkEndConversation, checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, freshFetchScript, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, worktreeAgainScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, FEEDBACK_QUEUED, FEEDBACK_MAX, ENDED_RESULT, endConversationDenied, enterResult, exitResult, feedbackQuietText } from "./coder-worktree.mjs";
+import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree, checkEndConversation, checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, freshFetchScript, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, worktreeAgainScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, FEEDBACK_QUEUED, FEEDBACK_MAX, ENDED_RESULT, endConversationDenied, enterResult, exitResult, feedbackQuietText, EXIT_BUSY_UNKNOWN } from "./coder-worktree.mjs";
 // (A reply's calls side by side, in Claude Code's groups: coder-parallel.mjs. 2026-11-14.)
 import { safeCall, groupEnd, earlyRuns, RoundClosing, closedAs, interruptedNote, SKIPPED_BY_CHECK, INTERRUPTED_TOOL_USE } from "./coder-parallel.mjs";
 import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, splitPattern, checkedAt } from "./coder-search.mjs";
@@ -85,6 +85,7 @@ import { fileNameOf } from "./gloopy-browser.mjs";
 import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
 import { cleanPermissions, permissionLabel } from "./gloopy-permissions.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
+import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
 import { agentRowOf, seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf, coderDocsFor, agentDescWarning } from "./coder-agents.mjs";
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
@@ -136,6 +137,12 @@ export const REVIEW_TEXT = {
   security: "SECURITY REVIEW CHECKLIST: injection, unsafe input handling, secrets in code, auth or permission mistakes, unsafe dependencies, path traversal, XSS, SSRF. Do NOT change any files: answer with a short list of real risks, most serious first, each with the file and line, why it matters and a one-line fix. If you find nothing serious, say so.",
 };
 export const TOOLS_SCRIPT = fileURLToPath(new URL("./coder-tools.mjs", import.meta.url));
+/**
+ * HOW THE TOOLS SCRIPT IS STARTED (2026-12-04, the local tool check): with the program that runs Coder itself, not a `node`
+ * the person may not have, and with both paths quoted when they hold a space, as they do in the installed app "Go Farther"
+ * (coder-own.mjs). Before, every file tool failed there: "Cannot find module '/Applications/Go'".
+ */
+export const TOOLS_CMD = ownScript(TOOLS_SCRIPT);
 /**
  * THE FOLDER A COMMAND ENDED IN (the owner, 2026-11-08: "lets do it the claude code way"): Coder's machine has a command
  * that may move the folder print it last, behind this mark and the command's own random part, and takes that line out
@@ -1145,7 +1152,7 @@ async function appTool(deps, tool, args, { ctx = null, timeoutS = 60 } = {}) {
   // A big request (a picture) travels in a file, not on the command line (Linux caps one argument at 128 KB).
   const big = b64.length > 100_000;
   try {
-    const r = await deps.exec({ command: "node --no-warnings " + TOOLS_SCRIPT + " " + (big ? "@REQUEST" : b64), timeoutS, tool: true, ...(big ? { payload: json } : {}) });
+    const r = await deps.exec({ command: TOOLS_CMD + " " + (big ? "@REQUEST" : b64), timeoutS, tool: true, ...(big ? { payload: json } : {}) });
     return { code: r && Number.isInteger(r.code) ? r.code : -1, output: String((r && r.output) || "") };
   } catch (e) { return { code: -1, output: "error: " + String((e && e.message) || e).slice(0, 200) }; }
 }
@@ -1174,7 +1181,7 @@ export function coderAttachNote(put, missed, left = 0) {
  */
 async function readOwnFile(deps, path, { max, outside = false } = {}) {
   let r;
-  try { r = await deps.exec({ command: "node --no-warnings " + TOOLS_SCRIPT + " " + Buffer.from(JSON.stringify({ tool: "send_file", args: { path, ...(max ? { max } : {}) }, ...(outside ? { outside: true } : {}) })).toString("base64"), timeoutS: 60, tool: true, here: true }); }
+  try { r = await deps.exec({ command: TOOLS_CMD + " " + Buffer.from(JSON.stringify({ tool: "send_file", args: { path, ...(max ? { max } : {}) }, ...(outside ? { outside: true } : {}) })).toString("base64"), timeoutS: 60, tool: true, here: true }); }
   catch (e) { r = { code: -1, output: String((e && e.message) || e) }; }
   let file = null;
   try { file = r && r.code === 0 ? JSON.parse(r.output) : null; } catch { file = null; }
@@ -2007,7 +2014,10 @@ export const NO_REPO_NOTE = "\n\nNO REPOSITORY: this chat was started by a sched
 // (And, since 2026-12-04, the scheduling tools: cron_create, cron_delete, cron_list, schedule_wakeup and remote_trigger were
 // kept by Coder's server and run on a cloud machine, and a local chat's page dropped what they asked for, so Coder said
 // "Scheduled" and nothing ever ran. A local chat's schedules are the desktop app's own: the Schedule page and /loop.)
-export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !== "enter_worktree" && n !== "exit_worktree"), ...ENV_TOOL_NAMES, "request_secret", ...CRON_TOOL_NAMES]);
+// (And send_user_file, 2026-12-04: it uploads to Coder's server with a cloud job's pass, so in a local chat it was offered
+// and always failed, "files can't be sent to the owner from this computer right now". The file is already on the owner's
+// computer; Claude Code has SendUserFile only in cloud sessions and Remote Control, not in a plain local session.)
+export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !== "enter_worktree" && n !== "exit_worktree"), ...ENV_TOOL_NAMES, "request_secret", ...CRON_TOOL_NAMES, "send_user_file"]);
 export const LOCAL_SCHEDULE_NOTE = "\n\nSCHEDULING: you have no scheduling tools in this chat. When the owner wants something to run on a schedule, tell them to make a task on the Schedule page (it starts a new chat in a folder on this computer at its time, while the desktop app is open and the computer is awake), or to type /loop in this chat to repeat a prompt while the chat is open. Never say something was scheduled.";
 /**
  * A HELPER'S LIMITS (2026-12-04). On Coder's machines: 40 steps and 10 minutes (and never past the job's own time). In a local
@@ -2310,8 +2320,8 @@ export function toolInFolder(o, cwd, mapped) {
   try {
     if (typeof o.payload === "string" && o.command.includes("@REQUEST")) out.payload = JSON.stringify(fix(JSON.parse(o.payload)));
     else {
-      const m = /^(node --no-warnings \S+ )([A-Za-z0-9+/=]+)$/.exec(o.command);
-      if (m) out.command = m[1] + Buffer.from(JSON.stringify(fix(JSON.parse(Buffer.from(m[2], "base64").toString("utf8"))))).toString("base64");
+      const m = o.command.startsWith(TOOLS_CMD + " ") ? /^([A-Za-z0-9+/=]+)$/.exec(o.command.slice(TOOLS_CMD.length + 1)) : null;
+      if (m) out.command = TOOLS_CMD + " " + Buffer.from(JSON.stringify(fix(JSON.parse(Buffer.from(m[1], "base64").toString("utf8"))))).toString("base64");
     }
   } catch { /* left as it was */ }
   return out;
@@ -2432,7 +2442,7 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
   if (!page) {
     const b64 = Buffer.from(JSON.stringify({ tool: "web_fetch", args: { url, deadline_ms: deadlineMs } })).toString("base64");
     let r;
-    try { r = await deps.exec({ command: "node --no-warnings " + TOOLS_SCRIPT + " " + b64, timeoutS: execS > 0 ? execS : Math.ceil(deadlineMs / 1000) + 30, tool: true, here: true }); }
+    try { r = await deps.exec({ command: TOOLS_CMD + " " + b64, timeoutS: Math.min(TIMER_MAX_S, execS > 0 ? execS : Math.ceil(deadlineMs / 1000) + 30), tool: true, here: true }); }
     catch (e) { r = { code: -1, output: "error: the tool could not be run: " + String((e && e.message) || e).slice(0, 200) }; }
     const code = r && Number.isInteger(r.code) ? r.code : -1;
     const raw = String((r && r.output) || "");
@@ -2584,7 +2594,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (A chat with no repository, a scheduled task's run: told so, and its GitHub tools are left out below.)
   if (noRepo === true) system = String(system || "") + NO_REPO_NOTE;
   // (A local chat, on the owner's own computer: localSystem. 2026-12-03.)
+  // (A HELPER OF A LOCAL CHAT IS LOCAL TOO, 2026-12-04, the local tool check: `local` was not handed on to a helper, so its
+  // `gh pr create` was refused with words about GitHub tools it does not have, it was never told it works on the owner's own
+  // computer, and in a chat set to Bypass permissions it did not run in Bypass. It is handed down with `deps`, which every
+  // helper of this chat is started from. A helper keeps its own time limit: `localFromChat`.)
+  const localFromChat = !local && !github && !!deps && !!deps.localOf && typeof deps.localOf === "object";
+  if (localFromChat) local = deps.localOf;
   const isLocal = !!(local && typeof local === "object" && !github);
+  if (isLocal && deps && !deps.localOf) deps = { ...deps, localOf: local };
   if (isLocal) system = localSystem(system, local);
   // (No time limit on a local turn, 2026-12-04, as Claude Code on the owner's computer has none: the 45 minutes were for
   // Coder's cloud machines. A card answered an hour later goes on.)
@@ -2734,7 +2751,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (Claude Code's titles for each link, Coder's chats only: Gloopy's stays as it was. coder-websearch.mjs withTitles.)
   const searchTitles = offered && !subagent ? null : async (urls) => {
     try {
-      const r = await deps.exec({ command: "node --no-warnings " + TOOLS_SCRIPT + " " + Buffer.from(JSON.stringify({ tool: "page_titles", args: { urls } })).toString("base64"), timeoutS: 30, tool: true, here: true });
+      const r = await deps.exec({ command: TOOLS_CMD + " " + Buffer.from(JSON.stringify({ tool: "page_titles", args: { urls } })).toString("base64"), timeoutS: 30, tool: true, here: true });
       const o = r && r.code === 0 ? JSON.parse(String(r.output || "").trim() || "{}") : {};
       return o && typeof o === "object" && !Array.isArray(o) ? o : {};
     } catch { return {}; }
@@ -3536,7 +3553,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const allowed = (Array.isArray(h.allowedEnvVars) ? h.allowedEnvVars : []).filter((v) => !Array.isArray(h.envAllowed) || h.envAllowed.includes(v));
     const limit = h.timeout || 600;
     let r;
-    try { r = await deps.exec({ command: "node --no-warnings " + TOOLS_SCRIPT + " @REQUEST", payload: JSON.stringify({ tool: "http_hook", args: { url: h.url, headers: h.headers || {}, allowed, body: JSON.stringify(input), timeoutMs: Math.round(limit * 1000) } }), timeoutS: limit + 5, tool: true, here: true, hook: true, hookGate: GATING_EVENTS.has(event) }); }
+    try { r = await deps.exec({ command: TOOLS_CMD + " @REQUEST", payload: JSON.stringify({ tool: "http_hook", args: { url: h.url, headers: h.headers || {}, allowed, body: JSON.stringify(input), timeoutMs: Math.round(limit * 1000) } }), timeoutS: limit + 5, tool: true, here: true, hook: true, hookGate: GATING_EVENTS.has(event) }); }
     catch (e) { return { http: { error: String((e && e.message) || e).slice(0, 300) } }; }
     const j = jsonOf(String((r && r.output) || "").trim());
     if ((r && r.timedOut) || (j && j.timedOut)) return { http: {}, timedOut: true };
@@ -3858,7 +3875,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const b64 = Buffer.from(JSON.stringify({ tool: "lsp_file", args: { filePath: a.filePath } })).toString("base64");
     if (b64.length > 100_000) return "";
     let r;
-    try { r = await deps.exec({ command: "node --no-warnings " + TOOLS_SCRIPT + " " + b64, timeoutS: 60, tool: true, here: true }); } catch { return ""; }
+    try { r = await deps.exec({ command: TOOLS_CMD + " " + b64, timeoutS: 60, tool: true, here: true }); } catch { return ""; }
     const out = String((r && r.output) || "");
     return r && r.code === 1 && out.startsWith("error: ") ? out.replace(/\s+$/, "") : "";
   };
@@ -4029,7 +4046,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const limitMs = monitorMs(c.args.timeout_ms);
     const req = Buffer.from(JSON.stringify({ tool: "ws_watch", args: { url, protocols: Array.isArray(ws.protocols) ? ws.protocols : [] } })).toString("base64");
     let r;
-    try { r = await deps.exec({ command: "node --no-warnings " + TOOLS_SCRIPT + " " + req, timeoutS: 1, here: true, inBg: true, desc: desc || "WebSocket " + host, limitMs, monitor: true, ws: true }); }
+    try { r = await deps.exec({ command: TOOLS_CMD + " " + req, timeoutS: 1, here: true, inBg: true, desc: desc || "WebSocket " + host, limitMs, monitor: true, ws: true }); }
     catch (e) { r = { code: -1, output: "the watch could not be started: " + String((e && e.message) || e).slice(0, 200) }; }
     let text = "";
     if (r && r.background && r.pid && r.log) {
@@ -6285,7 +6302,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       const req = { tool: "file_check", args: { tool: name, args: name === "write" ? { path: p } : name === "notebook_edit" ? { notebook_path: p, cell_id: a.cell_id, new_source: a.new_source, cell_type: a.cell_type, edit_mode: a.edit_mode } : { path: p, old_string: typeof a.old_string === "string" ? a.old_string : a.old_str, new_string: typeof a.new_string === "string" ? a.new_string : a.new_str, replace_all: a.replace_all }, ...(guard ? { guard: true } : {}) } };
       const b64 = Buffer.from(JSON.stringify(req)).toString("base64");
       let r;
-      try { r = await deps.exec({ command: "node --no-warnings " + TOOLS_SCRIPT + " " + (b64.length > 100_000 ? "@REQUEST" : b64), timeoutS: 60, tool: true, here: true, ...(b64.length > 100_000 ? { payload: JSON.stringify(req) } : {}) }); } catch { return ""; }
+      try { r = await deps.exec({ command: TOOLS_CMD + " " + (b64.length > 100_000 ? "@REQUEST" : b64), timeoutS: 60, tool: true, here: true, ...(b64.length > 100_000 ? { payload: JSON.stringify(req) } : {}) }); } catch { return ""; }
       const out = String((r && r.output) || "");
       return r && r.code === 1 && out.startsWith("error: ") ? out.replace(/\s+$/, "") : "";
     };
@@ -6296,15 +6313,17 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // server then started and stopped for it). Big requests (a long file) travel in a file, not on the command line (the
     // audit: Linux caps one argument at 128 KB). `here`: a short path counts from where Grok's commands are, and grep and
     // glob search there by default. (A lookup may take the job's time left: LSP_EXEC_MIN_S.)
+    // (A LOCAL TURN HAS NO TIME LIMIT, so "the job's time left" is Infinity there, and a timer set to Infinity fires after
+    // 1 ms: every lsp lookup in a local chat was stopped at once. Capped at the longest wait a timer takes. 2026-12-04.)
     const toolRun = async (c, req, args) => {
       if (needsKeeper(c.name, args) && deps.lsp && typeof deps.lsp.start === "function") { try { await deps.lsp.start(); } catch { /* the call goes on */ } }
       const b64 = Buffer.from(JSON.stringify(req)).toString("base64");
       const search = c.name === "grep" || c.name === "glob";
-      return deps.exec({ command: "node --no-warnings " + TOOLS_SCRIPT + " " + (b64.length > 100_000 ? "@REQUEST" : b64), timeoutS: c.name === "lsp" ? Math.max(LSP_EXEC_MIN_S, Math.ceil((maxMs - (now() - started)) / 1000)) : search ? searchExecS() : 60, tool: true, here: true, ...(c.name === "lsp" ? { kind: "lsp" } : {}), ...(b64.length > 100_000 ? { payload: JSON.stringify(req) } : {}) });
+      return deps.exec({ command: TOOLS_CMD + " " + (b64.length > 100_000 ? "@REQUEST" : b64), timeoutS: c.name === "lsp" ? Math.min(TIMER_MAX_S, Math.max(LSP_EXEC_MIN_S, Math.ceil((maxMs - (now() - started)) / 1000))) : search ? searchExecS() : 60, tool: true, here: true, ...(c.name === "lsp" ? { kind: "lsp" } : {}), ...(b64.length > 100_000 ? { payload: JSON.stringify(req) } : {}) });
     };
     // (A page fetch, Claude Code's WebFetch its own way: webFetchRun; the tools script's time: the fetch's deadline and a little
     // more; with no deadline, the job's time left.)
-    const fetchRun = (args) => webFetchRun(deps, { model, effort, args, chat: webCacheKey, settings: webFetch, ...(subagent && subagent.type === "web-fetch" ? { rawChars: WEB_FETCH_AGENT_CHARS } : {}), artifactVersion: (id) => artifactsSeen.get(id), execS: webFetch.deadlineMs > 0 ? Math.ceil(webFetch.deadlineMs / 1000) + 30 : Math.max(60, Math.ceil((maxMs - (now() - started)) / 1000)) });
+    const fetchRun = (args) => webFetchRun(deps, { model, effort, args, chat: webCacheKey, settings: webFetch, ...(subagent && subagent.type === "web-fetch" ? { rawChars: WEB_FETCH_AGENT_CHARS } : {}), artifactVersion: (id) => artifactsSeen.get(id), execS: Math.min(TIMER_MAX_S, webFetch.deadlineMs > 0 ? Math.ceil(webFetch.deadlineMs / 1000) + 30 : Math.max(60, Math.ceil((maxMs - (now() - started)) / 1000))) });
     // A REPLY'S CALLS IN CLAUDE CODE'S GROUPS (coder-parallel.mjs; recheck 2's S3 and W3, the owner, 2026-11-14: "yes pls all
     // of that"): Coder's consecutive calls of Claude Code's concurrency-safe tools (read, grep, glob, lsp, web_fetch,
     // web_search, a command that only reads, a connector's read-only tool, and the others it marks so) go together, and any
@@ -6585,6 +6604,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // GREP AND GLOB, NOT THE CHAT'S TOOLS (batch 5, M-a-32: Claude Code on Linux searches with find and grep through Bash): a
       // call to one is refused in Claude Code's words, before any check or hook, as for any tool it doesn't have.
       if (!offered && SEARCH_NAMES.has(c.name) && !chatHas(c.name)) { reply("Error: No such tool available: " + c.name); continue; }
+      // (A TOOL A LOCAL CHAT DOES NOT HAVE, called anyway, LOCAL_OFF_TOOLS: the same answer, instead of a cloud-only step that
+      // fails halfway, such as send_user_file's "files can't be sent to the owner from this computer right now". 2026-12-04.)
+      if (!offered && isLocal && LOCAL_OFF_TOOLS.includes(c.name)) { reply("Error: No such tool available: " + c.name); continue; }
       if (!c.rerun && isTaskTool(c.name)) {
         const v = checkTaskInput(c.name, c.args);
         // (A deferred tool called before tool_search loaded it: Claude Code's note after its error, tsHint.)
@@ -8015,7 +8037,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const before = args.id ? mine.find((x) => x.id === String(args.id)) || pageRequests.find((x) => x.id === String(args.id)) : null;
         if (args.id && !before) { no("error: no page has that id (page list shows them); leave id out to make a new page"); continue; }
         let r;
-        try { r = await deps.exec({ command: "node --no-warnings " + TOOLS_SCRIPT + " " + Buffer.from(JSON.stringify({ tool: "page_file", args: { path: args.path } })).toString("base64"), timeoutS: 30, tool: true, here: true }); }
+        try { r = await deps.exec({ command: TOOLS_CMD + " " + Buffer.from(JSON.stringify({ tool: "page_file", args: { path: args.path } })).toString("base64"), timeoutS: 30, tool: true, here: true }); }
         catch (e) { r = { code: -1, output: String((e && e.message) || e) }; }
         let file = null;
         try { file = r && r.code === 0 ? JSON.parse(String(r.output || "")) : null; } catch { file = null; }
@@ -9079,8 +9101,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           // discard_changes: a command started there, or any background agent.)
           // (And any process still running with its folder in the worktree, however it got there: a `cd` inside the command.)
           let busyHere = remove ? [...jobs.values()].filter((j) => jobInWorktree(j, st.top)).length + agentBg.size : 0;
-          if (remove && !busyHere && !v.args.discard_changes) { const b = markOf((await run(busyScript(st.top), "Check the worktree")).output); if (b && b.kind === "BUSY") busyHere = Number(b.rest) || 0; }
-          if (busyHere && !v.args.discard_changes) { no(exitBusyText(busyHere)); continue; }
+          if (remove && !busyHere && !v.args.discard_changes) { const b = markOf((await run(busyScript(st.top), "Check the worktree")).output); if (b && b.kind === "BUSY") busyHere = String(b.rest).trim() === "?" ? -1 : Number(b.rest) || 0; }
+          // (-1: the computer could not tell, so nothing is removed. 2026-12-04.)
+          if (busyHere && !v.args.discard_changes) { no(busyHere < 0 ? EXIT_BUSY_UNKNOWN : exitBusyText(busyHere)); continue; }
           // (THE FIRST TRY ASKS (live test 2026-12-02: "exit the worktree and remove it" with an uncommitted file was refused
           // before any card, so the owner saw no Keep/Remove and Coder asked in words). The worktrees docs: "The worktree has work
           // in it: Claude prompts you to keep or remove the worktree"; the tools reference: permission "to remove a worktree when
@@ -9385,7 +9408,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         else if (out.length > inlineMax) {
           const file = SCRATCH + "/connector-" + String(c.id).replace(/[^\w-]/g, "").slice(0, 40) + ".txt";
           let saved = false;
-          try { const w = await deps.exec({ command: "node --no-warnings " + TOOLS_SCRIPT + " @REQUEST", timeoutS: 60, tool: true, payload: JSON.stringify({ tool: "write", args: { path: file, content: out.slice(0, SAVED_RESULT_MAX) } }) }); saved = !!w && w.code === 0; } catch { saved = false; }
+          try { const w = await deps.exec({ command: TOOLS_CMD + " @REQUEST", timeoutS: 60, tool: true, payload: JSON.stringify({ tool: "write", args: { path: file, content: out.slice(0, SAVED_RESULT_MAX) } }) }); saved = !!w && w.code === 0; } catch { saved = false; }
           const cutShort = out.length > SAVED_RESULT_MAX;
           told = saved ? out.slice(0, CONNECTOR_PREVIEW) + (cutShort ? "\n…(the answer, " + out.length.toLocaleString("en-US") + " characters, passed the 1 GB a saved result may be: the saved file was cut short at 1 GB, in " + file + ")" : "\n…(the whole answer, " + out.length.toLocaleString("en-US") + " characters, is saved in " + file + ": read or grep it for the rest)")
             : out.slice(0, inlineMax) + "\n…(cut: the answer was " + out.length.toLocaleString("en-US") + " characters)";

@@ -50,7 +50,7 @@ export async function plansDirectoryFor(raw, root) {
  * refused"); a plan it cannot save there goes to the default folder under a new name, which the chat then keeps (Claude
  * Code's "The approved plan was saved to …, which this session uses from now on").
  */
-export function planStore({ dir, stateFile, uid = null, gid = null, rand = Math.random, custom = null } = {}) {
+export function planStore({ dir, stateFile, uid = null, gid = null, rand = Math.random, custom = null, procFd = "/proc/self/fd" } = {}) {
   let st = null;
   const load = () => {
     if (st) return st;
@@ -78,10 +78,17 @@ export function planStore({ dir, stateFile, uid = null, gid = null, rand = Math.
     try {
       const rootReal = await realpath(custom.root);
       fh = await open(custom.dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
-      const real = await readlink("/proc/self/fd/" + fh.fd);
+      // (ON A MAC THERE IS NO /proc, 2026-12-04, the local tool check: every plan of a project that sets plansDirectory
+      // failed there, "Could not confirm the plansDirectory folder". Without it the folder, opened above never through a
+      // link of its own, is found by its real path and used by that path: on the person's own computer Coder runs as
+      // them, so there is no other user who could swap the folder for a link in between.)
+      let real = null;
+      try { real = await readlink(procFd + "/" + fh.fd); } catch (e) { if (!e || e.code !== "ENOENT") throw e; }
+      const viaFd = real !== null;
+      if (!viaFd) real = await realpath(custom.dir);
       if (!(real === rootReal || real.startsWith(rootReal + sep))) throw new Error(PLANS_DIR_UNCONTAINED);
       const held = fh;
-      return { path: "/proc/self/fd/" + held.fd, close: async () => { await held.close().catch(() => {}); } };
+      return { path: viaFd ? procFd + "/" + held.fd : real, close: async () => { await held.close().catch(() => {}); } };
     } catch (e) {
       if (fh) await fh.close().catch(() => {});
       throw e && e.message === PLANS_DIR_UNCONTAINED ? e : new Error(PLANS_DIR_UNCONTAINED);

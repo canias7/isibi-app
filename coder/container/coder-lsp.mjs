@@ -12,6 +12,7 @@
 // waits in the keeper, and Coder's loop takes it once per step, after whatever tool ran, and with the owner's next message
 // (Claude Code's diagnostics attachment, 2026-11-14). Where no keeper runs, each lookup starts its server, asks, and stops it.
 import { spawn } from "node:child_process";
+import { shArg } from "./coder-own.mjs";
 import { open, stat, lstat, mkdir, writeFile, unlink } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
@@ -888,9 +889,10 @@ export function askKeeper(sock, req, ms) {
  * output nowhere (it prints nothing, and Coder's service holds nothing of it open). (Under node's test runner only, the keeper
  * a test's turn starts stops after 3 seconds with nothing to do, so it never outlives the test.)
  */
+// (Started with the program that runs Coder itself, never a bare `node` the person may not have: coder-own.mjs, 2026-12-04.)
 export const KEEPER_SCRIPT = fileURLToPath(new URL("./coder-lspd.mjs", import.meta.url));
 const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
-export const keeperCommand = (root) => (process.env.NODE_TEST_CONTEXT ? "CODER_LSP_IDLE_MS=3000 " : "") + "exec node --no-warnings " + shq(KEEPER_SCRIPT) + " " + shq(resolve(root)) + " </dev/null >/dev/null 2>&1";
+export const keeperCommand = (root) => (process.env.NODE_TEST_CONTEXT ? "CODER_LSP_IDLE_MS=3000 " : "") + "ELECTRON_RUN_AS_NODE=1 exec " + shArg(process.execPath) + " --no-warnings " + shq(KEEPER_SCRIPT) + " " + shq(resolve(root)) + " </dev/null >/dev/null 2>&1";
 /**
  * DOES A CALL NEED THE CHAT'S KEEPER (Coder's service starts it first, as Claude Code starts a server the first time a file it
  * handles is looked up, written or edited): a lookup, or a write or an edit, of a file one of the servers takes.

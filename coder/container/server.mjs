@@ -28,10 +28,11 @@ import { constants } from "node:fs";
 import { createWriteStream, realpathSync, readlinkSync, openSync, closeSync, readSync, writeSync, ftruncateSync, fstatSync, fchownSync, lstatSync, lchownSync, existsSync, readdirSync, mkdirSync, chownSync, chmodSync, writeFileSync, readFileSync, statfsSync, statSync, truncateSync, rmdirSync, unlinkSync } from "node:fs";
 import { join, dirname, relative, resolve, basename, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runCoder, connectorTools, connectorCaller, connectorHookCaller, MACHINE_TOOLS, MACHINE_ADMIN, CWD_MARK, CWD_WORDS, monitorMs, TOOLS_SCRIPT, hookModeName, boxDownTold, boxDownShown } from "./coder-agent.mjs";
+import { runCoder, connectorTools, connectorCaller, connectorHookCaller, MACHINE_TOOLS, MACHINE_ADMIN, CWD_MARK, CWD_WORDS, monitorMs, TOOLS_CMD, hookModeName, boxDownTold, boxDownShown } from "./coder-agent.mjs";
 // (Each chat's plan file, kept here beside its memory: Claude Code's plan mode with a disk; the owner, 2026-11-14.)
 import { planStore, plansDirectoryFor, plansDirWarning } from "./coder-plan-file.mjs";
 import { envCaller } from "./coder-envtools.mjs";
+import { TIMER_MAX_S } from "./coder-own.mjs";
 import { prFetchRefs, prFetchFailedText, prAmbiguousText, prWorktreeName, ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees, parseLockReason, repoConfigGuard, REFUSE_HEAD, baseUnresolvedText, PARTIAL_CLONE_TEXT, isPartialCloneFailure, worktreeRootOf, worktreeGoneText } from "./coder-worktree.mjs";
 import { memoryLoaded, memorySafe } from "./coder-tools.mjs";
 import { IDLE_PROMPT_MS } from "./coder-fmhooks.mjs";
@@ -1898,6 +1899,9 @@ export function execIn(dir, command, timeoutS = 120, opts = {}) {
   return execNow(dir, command, timeoutS, opts);
 }
 function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, kill = false, bgDir = BG_DIR, extraEnv = null, home = null, room = false, box = null, outMax = RAW_OUTPUT_MAX, start = null, follow = false, spillDir = null, spillAt = SPILL_AT, keep = READ_BACK_KEEP, stopAtTimeout = false, onStart = null, prefix = "", onMove = null, onProgress = null, outputKill = OUTPUT_KILL, memCg = "", shellPrefix = "", quietMs = 0, shell = "bash" , merge = false, taskMark = "", moveAfterS = 0, boxed = null} = {}) {
+  // (No command waits longer than a timer can: a time limit of Infinity, a local turn's "no limit", made setTimeout fire
+  // after 1 ms and the command was stopped at once. 2026-12-04.)
+  if (!(timeoutS <= TIMER_MAX_S)) timeoutS = TIMER_MAX_S;
   // (`shell`: the owner's CODER_SHELL for the AI's commands, shellOf; bash otherwise.)
   const sh = typeof shell === "string" && (/^(bash|\/(usr\/(local\/)?)?bin\/(bash|zsh))$/.test(shell) || (/^\/[^\s'"`$;&|<>\\]*\/(bash|zsh)[^/\s'"`$;&|<>\\]*$/.test(shell))) ? shell : "bash";
   return new Promise((done) => {
@@ -4360,8 +4364,11 @@ export async function repoInstructions(dir, { excludes = [], extra = false, with
   let found = false;
   const whole = { whole: true }, topMax = CLAUDE_MD_MAX_BYTES + 1;
   for (const f of CODER_FILES) found = now(f, await load(f, topMax, whole)) || found;
-  // (No CODER.md: Claude Code's CLAUDE.md, .claude/CLAUDE.md and CLAUDE.local.md, as it reads them. M-f-06.)
-  if (!found) for (const f of CLAUDE_FILES) found = now(f, await load(f, topMax, whole)) || found;
+  // (AND Claude Code's CLAUDE.md, .claude/CLAUDE.md and CLAUDE.local.md, as it reads them, M-f-06: memory.md, "All
+  // discovered files are concatenated into context rather than overriding each other", and "CLAUDE.local.md is appended
+  // after CLAUDE.md". Until 2026-12-04 they were read only when the folder had no CODER.md, so a folder with a CODER.md lost
+  // its CLAUDE.md and the person's own CLAUDE.local.md without a word. CODER.md is Coder's name for the same file: first.)
+  for (const f of CLAUDE_FILES) found = now(f, await load(f, topMax, whole)) || found;
   // (An added folder never loads its AGENTS.md: memory.md, "Their `AGENTS.md` doesn't load". M-f-16.)
   // (Which of them: the Project instructions setting, agentsLoad; one already loaded through an import or a link is not read
   // twice, as `load` reads each file once.)
@@ -4399,7 +4406,7 @@ export async function repoInstructions(dir, { excludes = [], extra = false, with
       // loads only on a read, laterNotes. M-f-10.)
       if (later.filter((x) => x.dir !== undefined).length < NESTED_MAX) {
         const inClaude = list0.some((e) => e.dir && e.name === ".claude") ? await list(rel + "/.claude") : [];
-        const mine = has("CODER.md") ? ["CODER.md"] : CLAUDE_FILES.filter((f) => (f.includes("/") ? inClaude.some((e) => e.file && e.name === basename(f)) : has(f)));
+        const mine = [...(has("CODER.md") ? ["CODER.md"] : []), ...CLAUDE_FILES.filter((f) => (f.includes("/") ? inClaude.some((e) => e.file && e.name === basename(f)) : has(f)))];
         for (const f of mine) await one(rel, f);
         if ((mode === "claude-md-or-agents-md" ? !mine.length && !found : agentsLoad(mode, true)) && has("AGENTS.md")) await one(rel, "AGENTS.md", true);
       }
@@ -4469,7 +4476,7 @@ export async function folderNotes(dir, path, shown, { tool = "read", found = fal
     if (!here.length) break;
     const has = (n) => here.some((e) => e.file && e.name === n);
     const inClaude = here.some((e) => e.dir && e.name === ".claude") ? await list(folder + "/.claude") : [];
-    const mine = has("CODER.md") ? ["CODER.md"] : CLAUDE_FILES.filter((f) => (f.includes("/") ? inClaude.some((e) => e.file && e.name === basename(f)) : has(f)));
+    const mine = [...(has("CODER.md") ? ["CODER.md"] : []), ...CLAUDE_FILES.filter((f) => (f.includes("/") ? inClaude.some((e) => e.file && e.name === basename(f)) : has(f)))];
     for (const f of mine) await take(folder + "/" + f);
     if ((mode === "claude-md-or-agents-md" ? !mine.length && !found : agentsLoad(mode, true)) && tool === "read" && has("AGENTS.md")) await take(folder + "/AGENTS.md");
     if (here.some((e) => e.dir && (e.name === ".coder" || e.name === ".claude"))) {
@@ -5629,7 +5636,7 @@ export function wakeStarters(jobs, { cont = (pid) => { try { process.kill(pid, "
 /** Why the gate didn't start when the environment's CODER_TEST_NETWORK_GATE_FAIL switch is on (a test of its failing closed). */
 export const GATE_TEST_FAIL = "switched off for a test: the environment sets CODER_TEST_NETWORK_GATE_FAIL";
 
-export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", localCheckpoints = null, localEnv = null, localInfo = null, localMcp = null, previewHub = null } = {}) {
+export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", localCheckpoints = null, localEnv = null, localInfo = null, localMcp = null, localServer = null, previewHub = null } = {}) {
   // LOCAL MODE (2026-11-30, docs/local-mode-plan.md, phase 2): the desktop app runner (coder-local.mjs) works in ONE folder
   // on the person own computer (its real path): every chat of the runner works there, never in root/<chat>; root is its parent.
   const LOCAL_DIR = typeof localDir === "string" && localDir && isAbsolute(localDir) ? localDir : "";
@@ -6683,7 +6690,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         ...(lm && typeof lm.hook === "function" ? { mcpHook: (x) => lm.hook(x) } : {}),
         // CLAUDE CODE'S ENVIRONMENT TOOLS (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one"):
         // get_environment and the cards' checks ask the Worker, with this job's pass (coder-envtools.mjs, src/coder-envapi.mjs).
-        ...(via ? { envApi: envCaller(via) } : {}),
+        // (A LOCAL CHAT'S, 2026-12-04: the runner's own way to Coder's server, the person's sign-in and the desktop app's
+        // credential (coder-local.mjs localVia; the Worker's handleLocalEnv). It was never given, as `via` is a cloud job's pass,
+        // so publishing a page, a page's data and comments, a connector's resources and the plugin list all answered
+        // "Coder's server could not be reached" without a request leaving the computer.)
+        ...(via ? { envApi: envCaller(via) } : LOCAL && !gloopy && typeof localServer === "function" ? { envApi: localServer } : {}),
         // PUSH NOW (push_branch, pull_request: pushMidTurn), never for a read-only chat (its work stays here).
         // WORKTREES BY ROOT (enter_worktree, exit_worktree, an agent's isolation: worktreeNow), in the chat's own repositories.
         // (Not in a local chat: there the person's own git makes and removes worktrees, by the commands' own scripts. 2026-12-03.)
@@ -7297,7 +7308,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       const mark = "<<coder-hook-stderr-" + randomUUID().replace(/-/g, "").slice(0, 10) + ">>";
       const allowed = (Array.isArray(h.allowedEnvVars) ? h.allowedEnvVars : []).filter((v) => !Array.isArray(h.envAllowed) || h.envAllowed.includes(v));
       const one = h.type === "http"
-        ? { command: "node --no-warnings " + TOOLS_SCRIPT + " @REQUEST", payload: JSON.stringify({ tool: "http_hook", args: { url: h.url, headers: h.headers || {}, allowed, body: JSON.stringify(input), timeoutMs: Math.round(h.timeout * 1000) } }) }
+        ? { command: TOOLS_CMD + " @REQUEST", payload: JSON.stringify({ tool: "http_hook", args: { url: h.url, headers: h.headers || {}, allowed, body: JSON.stringify(input), timeoutMs: Math.round(h.timeout * 1000) } }) }
         : { command: hookShell(h, mark, String(t.home0 || "")), payload: JSON.stringify(input) };
       t.box = boxAtEnd(t.box, BOX);
       await Promise.resolve(t.turnDeps.exec({ ...one, timeoutS: h.timeout, tool: true, here: true, hook: true, noPrefix: h.type === "command" && (Array.isArray(h.args) || h.shell === "powershell") })).catch(() => null);
@@ -7329,7 +7340,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         const lim = sessionEndHookLimit(h, budget, t.sessionEndMs);
         const allowed = (Array.isArray(h.allowedEnvVars) ? h.allowedEnvVars : []).filter((v) => !Array.isArray(h.envAllowed) || h.envAllowed.includes(v));
         const one = h.type === "http"
-          ? { command: "node --no-warnings " + TOOLS_SCRIPT + " @REQUEST", payload: JSON.stringify({ tool: "http_hook", args: { url: h.url, headers: h.headers || {}, allowed, body: JSON.stringify(input), timeoutMs: Math.round(lim * 1000) } }) }
+          ? { command: TOOLS_CMD + " @REQUEST", payload: JSON.stringify({ tool: "http_hook", args: { url: h.url, headers: h.headers || {}, allowed, body: JSON.stringify(input), timeoutMs: Math.round(lim * 1000) } }) }
           : h.type === "mcp_tool" ? null : { command: hookShell(h, mark, String(t.home0 || "")), payload: JSON.stringify(input) };
         // (What each did, for the record below.)
         const name = String((h.type === "http" ? h.url : h.type === "mcp_tool" ? h.server + " " + h.tool : h.command) || "").slice(0, 80);

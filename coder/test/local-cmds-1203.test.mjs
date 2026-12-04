@@ -22,7 +22,7 @@ test("LD1 /memory's files on this computer: listed with their text, written (new
     mkdirSync(join(mem, "memory")); writeFileSync(join(mem, "memory", "MEMORY.md"), "- [db](db.md)\n"); writeFileSync(join(mem, "memory", "db.md"), "postgres\n");
     const at = { home, folder: d, memRoot: mem };
     const l = RUN.memoryCall(at, "GET").body.files;
-    assert.deepEqual(l.map((f) => [f.key, f.scope, f.exists]), [["user", "User", true], ["project", "Project", false], ["project-dot", "Project", false], ["local", "Local", false], ["auto:MEMORY.md", "Auto memory", true], ["auto:db.md", "Auto memory", true]]);
+    assert.deepEqual(l.map((f) => [f.key, f.scope, f.exists]), [["user", "User", true], ["coder", "Project", false], ["coder-dot", "Project", false], ["project", "Project", false], ["project-dot", "Project", false], ["local", "Local", false], ["auto:MEMORY.md", "Auto memory", true], ["auto:db.md", "Auto memory", true]]);
     assert.equal(l[0].text, "be brief\n");
     assert.equal(RUN.memoryCall(at, "POST", { key: "project", text: "# Shop\n" }).status, 200);
     assert.equal(readFileSync(join(d, "CLAUDE.md"), "utf8"), "# Shop\n", "made when saved");

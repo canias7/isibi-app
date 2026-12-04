@@ -433,7 +433,24 @@ export function doctorTurn(more, label) {
   if (a) { const path = String(a[1] || "").trim().slice(0, 500); return { label, text: PROMPT_AUDIT_TEXT + (path ? "\n\nAudit only this file or folder instead: " + path : "") }; }
   return { label, text: DOCTOR_TEXT + (more ? "\n\nThe owner added: " + more : "") };
 }
-export function slashTurn(text) {
+/**
+ * /review AND /security-review IN A LOCAL CHAT (2026-12-04, the local tool check): the cloud's words name "this chat's
+ * branch compared with BASE_BRANCH", which the cloud turn filled in from the chat's repository; a local chat has no such
+ * record, so the AI was sent the literal word BASE_BRANCH. On the person's computer the review covers what Claude Code's
+ * does there (code-review-local: "With no target, /code-review reviews your branch's commits ahead of its upstream branch
+ * plus your uncommitted changes. If the branch has no upstream, Claude compares against main, or against the previous
+ * commit"; commands, /security-review: "Reviews the diff between your branch and origin's default branch"), found with git.
+ * --comment there is the person's own gh (a local chat has no pr_comments tool).
+ */
+export const LOCAL_REVIEW_SCOPE = "the changes on the current branch of this folder: its commits ahead of its upstream branch plus the uncommitted changes. Find them with git: git status, then git diff @{u}...HEAD when the branch has an upstream (git rev-parse --abbrev-ref @{u}); with no upstream compare against main (git diff main...HEAD), or against the previous commit; and git diff HEAD for what is not committed yet. If the folder is not a git repository, say so and review the files the owner names instead";
+export const LOCAL_SECURITY_SCOPE = "the changes on the current branch of this folder compared with origin's default branch, plus the uncommitted changes. Find them with git: the default branch is git symbolic-ref --short refs/remotes/origin/HEAD (for example origin/main), then git diff <that branch>...HEAD, and git diff HEAD for what is not committed yet. If there is no origin remote or it names no default branch, compare against main or master, and say which you used; if the folder is not a git repository, say so";
+export const LOCAL_REVIEWS = {
+  code: { label: "Review", text: REVIEWS.code.text.replace("the changes on this chat's branch compared with BASE_BRANCH (git diff BASE_BRANCH...HEAD)", LOCAL_REVIEW_SCOPE) },
+  security: { label: "Security review", text: REVIEWS.security.text.replace("the changes on this chat's branch compared with BASE_BRANCH (git diff BASE_BRANCH...HEAD)", LOCAL_SECURITY_SCOPE) },
+};
+export const LOCAL_REVIEW_COMMENT_TEXT = " Then post the findings that survived as inline comments on the pull request with the owner's own gh (the pull request the owner named, else the current branch's: gh pr view; one review with every finding at its path and line, for example through gh api repos/OWNER/REPO/pulls/NUMBER/reviews). If there is no pull request, or gh is not installed or not signed in, say so and post nothing.";
+export function slashTurn(text, { local = false } = {}) {
+  const reviews = local ? LOCAL_REVIEWS : REVIEWS;
   const t = String(text || "").trim();
   const m = /^\/(init|review|code-review|security-review|team-onboarding|loop|proactive|doctor|checkup)(?:\s+([\s\S]*))?$/i.exec(t);
   if (!m) return null;
@@ -446,10 +463,10 @@ export function slashTurn(text) {
   if (cmd === "init") return { label, text: INIT_TEXT + (more ? "\n\nThe owner added: " + more : "") };
   if (cmd === "doctor" || cmd === "checkup") return doctorTurn(more, label);
   if (cmd === "team-onboarding") return { label, text: ONBOARDING_TEXT + (more ? "\n\nThe owner added: " + more : "") };
-  if (cmd === "security-review") return { label, text: REVIEWS.security.text + (more ? "\n\nThe owner added: " + more : "") };
+  if (cmd === "security-review") return { label, text: reviews.security.text + (more ? "\n\nThe owner added: " + more : "") };
   const comment = /(?:^|\s)--comment(?=\s|$)/.test(more);
   if (comment) more = more.replace(/(?:^|\s)--comment(?=\s|$)/g, " ").trim();
-  return { label, text: REVIEWS.code.text + REPORT_WITH_FINDINGS + (comment ? REVIEW_COMMENT_TEXT : "") + (more ? "\n\nThe owner added (a level, a pull request number, a branch or a path to review instead): " + more : ""), ...(comment ? { comment: true } : {}) };
+  return { label, text: reviews.code.text + REPORT_WITH_FINDINGS + (comment ? (local ? LOCAL_REVIEW_COMMENT_TEXT : REVIEW_COMMENT_TEXT) : "") + (more ? "\n\nThe owner added (a level, a pull request number, a branch or a path to review instead): " + more : ""), ...(comment ? { comment: true } : {}) };
 }
 // THE REPO'S ENVIRONMENT (owner, 2026-11-05, "14"): a setup script and the
 // owner's own variables, per repository, sealed like the GitHub token.
@@ -2246,7 +2263,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // /loop is a scheduled task's, cloud-only for now.)
     if (action === "local-setup" && request.method === "GET") {
       const typed = String(url.searchParams.get("slash") || "").slice(0, 4000);
-      const turn = typed && !/^\/(loop|proactive)\b/i.test(typed.trim()) ? slashTurn(typed) : null;
+      const turn = typed && !/^\/(loop|proactive)\b/i.test(typed.trim()) ? slashTurn(typed, { local: true }) : null;
       return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", ...(turn ? { turn: { label: turn.label, text: turn.text } } : {}) });
     }
     if (LOCAL_REFUSED.has(action)) return json({ error: livesOn(meta), local: true }, 409);
