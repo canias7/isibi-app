@@ -6,7 +6,9 @@
 //  MG1 in the page, with the REAL local runner behind the stubbed desktop bridge and a scripted model: a message with a
 //      pasted picture and an attached file carries the Settings and Memory pages' hooks and instructions too; the chat is
 //      left mid-turn and opened again (twice, before and after the steps were saved) and still shows the message with its
-//      picture; the turn ends off screen and is saved without a picture; /autocompact is taken and goes with the next turn.
+//      picture; the turn ends off screen and is saved without a picture; /autocompact is taken and goes with the next turn;
+//      the mode a scheduled task started the chat in goes with its turns; two "Always allow" clicks in one turn are both
+//      saved, one after the other, while the turn still runs (the code check's fixes, auditfix-1204, merged third).
 //  MG2 a helper in a local chat is told it is on the owner's computer once, runs the owner's `gh`, and a background command
 //      started in the same chat has no deadline: the old 30 minutes pass and it runs on.
 //  MG3 the runner in a process of its own, a turn with all of it at once, then SIGTERM: the background command is gone.
@@ -109,6 +111,8 @@ async function site(browser, c, r) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 }, serviceWorkers: "block", userAgent: "Mozilla/5.0 GoFartherDesktop/1.0 Chrome" });
   await ctx.addInitScript(BRIDGE);
   const errors = [], api = [], calls = [];
+  // (The Permission rules on Coder's server: each request takes a moment, so two sent together would be seen together.)
+  const perms = { list: [], now: 0, most: 0 };
   const chats = { "local-shop1": { meta: metaOf("local-shop1", c.proj, { title: "Fix the cart", turn: 1 }), events: [{ at: 10, type: "user", text: "Fix the cart" }, { at: 11, type: "done", text: "Fixed the cart total." }], messages: [{ role: "user", content: "Fix the cart" }, { role: "assistant", content: "Fixed the cart total." }] },
     "local-blog1": { meta: metaOf("local-blog1", "/Users/ana/projects/blog", { title: "Write the post", turn: 1 }), events: [{ at: 20, type: "user", text: "Write the post" }, { at: 21, type: "done", text: "Wrote it." }], messages: [{ role: "user", content: "Write the post" }, { role: "assistant", content: "Wrote it." }] } };
   await ctx.exposeBinding("__runner", async (_src, o) => {
@@ -142,6 +146,12 @@ async function site(browser, c, r) {
         if (act === "autocompact" && m === "POST") { const w = /^200k$/i.test(body.value) ? 200000 : 0; ch.meta = { ...ch.meta, autoCompactWindow: w }; return j({ ok: true, window: w, project: ch.meta }); }
         return j({ error: "lives on", local: true }, 409);
       }
+      if (u.pathname === "/api/coder/permissions" && m === "POST") {
+        perms.now++; perms.most = Math.max(perms.most, perms.now);
+        await sleep(150);
+        perms.list.push([body.kind, body.add, body.chat]); perms.now--;
+        return j({ ok: true, rules: { allow: perms.list.filter((x) => x[0] === "allow").map((x) => x[1]) } });
+      }
       const API = {
         "GET /api/coder/github": { connected: false },
         "GET /api/coder/projects": { projects: Object.values(chats).map((x) => ({ id: x.meta.id, title: x.meta.title, repo: "", where: "local", computer: x.meta.computer, computerId: INSTALL, name: x.meta.name, at: x.meta.at })) },
@@ -159,7 +169,7 @@ async function site(browser, c, r) {
   const p = await ctx.newPage();
   await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
-  return { p, chats, calls, api, errors };
+  return { p, chats, calls, api, errors, perms };
 }
 const openChat = async (p, api, id, text) => { const n = () => api.filter((x) => x[0] === "GET" && x[1] === "/api/coder/projects/" + id).length, was = n(); await p.click(`.gf-item[data-chat="${id}"]`); const end = Date.now() + 2000; while (n() === was && Date.now() < end) await sleep(30); await p.waitForFunction((t) => document.body.textContent.includes(t), text); await p.waitForSelector("#cdIn"); await sleep(250); };
 const turnsOf = (calls) => calls.filter((x) => x[0] === "call" && x[1] === "local-shop1" && x[3] === "/turn").map((x) => x[4]);
@@ -173,17 +183,21 @@ const pastePicture = (p) => p.evaluate(async () => {
   document.querySelector("#cdIn").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
 });
 
-test("MG1 in the page, on the real runner: one message carries a pasted picture, an attached file and the account's hooks and instructions; the chat is left mid-turn and opened again and still shows it; it ends off screen and is saved with no picture; /autocompact is taken and goes with the next turn", skip, async () => {
+test("MG1 in the page, on the real runner: one message carries a pasted picture, an attached file and the account's hooks and instructions; the chat is left mid-turn and opened again and still shows it; it ends off screen and is saved with no picture; /autocompact is taken and goes with the next turn; a scheduled task's mode goes with the turn; two Always allow clicks in one turn are both saved", skip, async () => {
   const c = computer();
   let release = null;
   const gate = new Promise((ok) => { release = ok; });
+  let release2 = null;
+  const gate2 = new Promise((ok) => { release2 = ok; });
   // The model: a notify (a tool, so the hooks run), then it waits until the test lets it answer; the second turn is one line.
-  const s = scripted([callTool("notify", { message: "Looking at the cart." }), () => gate.then(() => say("Bonjour. Le total est faux.")), say("Deuxième réponse.")]);
+  const s = scripted([callTool("notify", { message: "Looking at the cart." }), () => gate.then(() => say("Bonjour. Le total est faux.")), say("Deuxième réponse."),
+    // (The third turn: two commands, each of which asks first in Manual; then it waits again. The fourth: one line.)
+    callTool("bash", { command: "touch made-1.txt", description: "Make a file" }, "c5"), callTool("bash", { command: "mkdir made-dir", description: "Make a folder" }, "c6"), () => gate2.then(() => say("Troisième réponse.")), say("Quatrième réponse.")]);
   const roots = ["mem", "git", "bg"].map((n) => { const d = join(c.top, n); mkdirSync(d); return d; });
   const r = await RUN.makeLocalRunner({ folder: c.proj, send: s.send, memRoot: roots[0], gitRoot: roots[1], bgRoot: roots[2], home: c.home, login: {}, env: c.env, platform: "linux" });
   const browser = await chromium.launch();
   try {
-    const { p, chats, calls, api, errors } = await site(browser, c, r);
+    const { p, chats, calls, api, errors, perms } = await site(browser, c, r);
     await openChat(p, api, "local-shop1", "Fixed the cart total.");
     await pastePicture(p);
     await p.waitForSelector(".cd-pics .cd-pic img");
@@ -275,8 +289,42 @@ test("MG1 in the page, on the real runner: one message carries a pasted picture,
     assert.equal(two.autoCompactWindow, 200000);
     assert.deepEqual(two.account, accountOf(c)); assert.equal(two.images, undefined); assert.equal(two.localFiles, undefined);
     await p.waitForFunction(() => document.body.textContent.includes("Deuxième réponse."));
+    assert.ok(await waitFor(() => savesOf(api).filter((x) => x[2].partial !== true).length === 2), "the second turn was saved");
+    await sleep(300);
+
+    // TWO "ALWAYS ALLOW" CLICKS IN ONE TURN (the code check's fix, inside the turn the app follows): each rule goes to
+    // Coder's server when its card is answered, one request after the other, while the turn still runs; both are kept.
+    await p.fill("#cdIn", "say one and two"); await p.press("#cdIn", "Enter");
+    assert.ok(await waitFor(() => turnsOf(calls).length === 3), "the third turn reached the runner");
+    assert.equal(turnsOf(calls)[2].mode, "default", "Manual: its commands ask first");
+    for (const n of [1, 2]) {
+      await p.waitForSelector('.cd-perm.is-live [data-perm-choice="always"]:not([disabled])', { timeout: 15000 });
+      await p.click('.cd-perm.is-live [data-perm-choice="always"]:not([disabled])');
+      assert.ok(await waitFor(() => perms.list.length === n), "rule " + n + " reached Coder's server as its card was answered");
+    }
+    assert.ok(await waitFor(() => s.seen.length >= 6), "both commands ran and Coder is thinking");
+    assert.equal(savesOf(api).filter((x) => x[2].partial !== true).length, 2, "the turn has not ended yet");
+    assert.equal(perms.list.length, 2); assert.equal(perms.most, 1, "never two requests at the same moment");
+    assert.deepEqual(perms.list.map((x) => [x[0], x[2]]), [["allow", "local-shop1"], ["allow", "local-shop1"]]);
+    assert.match(perms.list[0][1], /touch/); assert.match(perms.list[1][1], /mkdir/);
+    release2();
+    await p.waitForFunction(() => document.body.textContent.includes("Troisième réponse."));
+    assert.ok(await waitFor(() => savesOf(api).filter((x) => x[2].partial !== true).length === 3), "the third turn was saved");
+    await sleep(500);
+    assert.equal(perms.list.length, 2, "and neither is sent again when the turn ends");
+
+    // A SCHEDULED TASK'S MODE (the code check's fix, through the one body every local turn has): a chat a task started in
+    // Accept edits keeps that mode on this computer, and its next turn is sent in it; the switch names it.
+    await p.evaluate(() => localStorage.setItem("coder.schedMode.local-shop1", "acceptEdits"));
+    await p.fill("#cdIn", "one more"); await p.press("#cdIn", "Enter");
+    assert.ok(await waitFor(() => turnsOf(calls).length === 4), "the fourth turn reached the runner");
+    const four = turnsOf(calls)[3];
+    assert.equal(four.mode, "acceptEdits");
+    assert.deepEqual(four.account, accountOf(c)); assert.equal(four.autoCompactWindow, 200000);
+    await p.waitForFunction(() => document.body.textContent.includes("Quatrième réponse."));
+    assert.match(await p.getAttribute("#cdPlanSw", "aria-label"), /Accept edits/);
     assert.deepEqual(errors, []);
-  } finally { release(); await browser.close(); await r.close(); c.done(); }
+  } finally { release(); release2(); await browser.close(); await r.close(); c.done(); }
 });
 
 // ── MG2: A HELPER, THE OWNER'S gh, AND A BACKGROUND COMMAND, in one local chat ───────────────────────────────────────────────
@@ -371,6 +419,13 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   assert.match(PAGE, /localSend\(L\.prompt, \{ auto: true, loop: L, shown: L\.typed \}\)/);
   assert.match(PAGE, /setTimeout\(\(\) => localSend\(w, \{ auto: true \}\), 0\)/);
   assert.match(PAGE, /setTimeout\(\(\) => localSend\(left, \{ auto: true \}\), 0\)/);
+  // The code check's fixes live inside the turn the app follows: rules saved as their steps come, for the turn's own chat;
+  // a runner that died says so (not when Stop was pressed); a chat that is not on screen is sent in its task's mode.
+  assert.match(PAGE, /for \(const e of fresh\) if \(e && e\.type === 'rule' && typeof e\.rule === 'string'\) saveLocalRule\(run\.id, 'allow', e\.rule\);/);
+  assert.match(PAGE, /if \(st && st\.notRunning\) \{ if \(run\.stopping\) return; const ev = \{ at: Date\.now\(\), type: 'error', text: localGoneText\(st\.error\) \};/);
+  assert.match(PAGE, /mode: on \? chatMode\(\) : p\.mode === 'plan' \? 'plan' : schedModeOf\(p\) \|\| 'default',/);
+  assert.match(PAGE, /return on && ltOn\(chat\) \? localStop\(true\) : ltStopAway\(chat\);/);
+  for (const gone of ["function localPoll(", "function localEnd(", "S.localStopping", "S.localNext", "S.localTimer"]) assert.equal(PAGE.includes(gone), false, gone + " is not brought back");
   // The list of commands that are not ready in a local chat matches nothing now.
   const re = eval(/const LOCAL_CLOUD_CMDS = (\/.*\/i);/.exec(PAGE)[1]);
   for (const cmd of ["/autocompact", "/autocompact 200k", "/effort high", "/scheduled", "/loop 5m x", "/batch x", "/mcp", "/"]) assert.equal(re.test(cmd), false, cmd);
