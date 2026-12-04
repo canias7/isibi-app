@@ -108,5 +108,5 @@ test("MF6 the Worker keeps the topic files per repository beside the index: sent
   assert.match(server, /This file is the INDEX of your memory: one line per memory, each pointing at its own topic file/);
   assert.match(server, /`type:` \(one of user, feedback, project, reference\)/);
   assert.ok(!/add one short line to that file/.test(server));
-  assert.match(readFileSync(HERE("container/Dockerfile"), "utf8"), / memory-files\.mjs \.\//);
+  assert.match(readFileSync(HERE("container/Dockerfile"), "utf8"), / memory-files\.mjs(?: [\w.-]+)* \.\//);
 });
