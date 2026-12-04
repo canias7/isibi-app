@@ -6685,7 +6685,8 @@
   }
   /** The chat's mode as it is now: a card's switch in the running job (Auto, an approved plan) counts until the job saves it. */
   function chatMode() {
-    if (isLocalChat()) return localChatMode();
+    // ONE SWITCH IN A LOCAL CHAT, MANUAL OR PLAN (owner, 2026-12-04: "we switched one time right"), not the four-mode menu.
+    if (isLocalChat()) return localChatMode() === 'plan' ? 'plan' : 'default';
     const m0 = chatMode0();
     // (ONE SWITCH, PLAN ON OR OFF, the owner, 2026-11-28, a deliberate difference from the reference app: a Coder chat in Auto,
     // Accept edits or Manual works with Plan off.)
@@ -6715,7 +6716,7 @@
   }
   function modeHTML() {
     // (A local chat has the menu too, with its own modes and Manual first: the pill shows the mode the turn really goes in.)
-    if (!GLOOPY && !isLocalChat()) return planSwitchHTML();
+    if (!GLOOPY) return planSwitchHTML();
     const cur = [...MODE_LIST, BYPASS_MODE].find((x) => x.id === chatMode()) || (isLocalChat() ? MODE_LIST[3] : MODE_LIST[0]);
     return '<div class="cd-mode-wrap">' +
       '<button type="button" class="cd-mode-btn is-' + cur.id + '" id="cdMode" aria-haspopup="menu" aria-expanded="' + (S.modeMenu ? 'true' : 'false') + '" title="Mode (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M)">' + ICON[cur.icon] + '<span>' + esc(cur.name) + '</span>' + ICON.chev + '</button>' +

@@ -194,14 +194,10 @@ test("LL6 modes: Manual asks, Bypass permissions runs without asking only when a
   } finally { c.done(); }
 });
 
-test("LL6b the page: a local chat's mode menu (Manual, Accept edits, Plan, Auto; Bypass permissions once allowed), sent as it is", () => {
-  assert.match(PUBLIC, /const LOCAL_MODE_LIST = \[MODE_LIST\[3\], MODE_LIST\[1\], MODE_LIST\[2\], MODE_LIST\[0\]\];/, "Manual first");
-  assert.match(PUBLIC, /function chatMode\(\) \{\n    if \(isLocalChat\(\)\) return localChatMode\(\);/, "not folded into Plan or Manual");
-  assert.match(PUBLIC, /if \(!GLOOPY && !isLocalChat\(\)\) return planSwitchHTML\(\);/, "the menu, showing the real mode");
-  assert.match(PUBLIC, /localBypassOn\(\) \? \[\.\.\.LOCAL_MODE_LIST, BYPASS_MODE\] : LOCAL_MODE_LIST/, "Bypass only once allowed");
-  assert.match(PUBLIC, /id="cdSetBypass"/, "Settings: Allow bypass permissions mode");
-  assert.match(PUBLIC, /m === 'bypassPermissions' && !\(await askSure\(/, "its own confirmation");
-  assert.match(PUBLIC, /mode: chatMode\(\), allowBypass: localBypassOn\(\),/);
+test("LL6b the page: a local chat has one switch, Manual or Plan (owner 2026-12-04), not the four-mode menu", () => {
+  assert.match(PUBLIC, /if \(isLocalChat\(\)\) return localChatMode\(\) === 'plan' \? 'plan' : 'default';/);
+  assert.match(PUBLIC, /if \(!GLOOPY\) return planSwitchHTML\(\);/);
+  assert.match(PUBLIC, /id="cdNlPlan"/, "the same switch on the new chat");
   assert.equal(/Claude|Anthropic/.test(PUBLIC), false, "no vendor names on the page");
 });
 
