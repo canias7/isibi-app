@@ -68,7 +68,15 @@ export const workDirs = () => String(process.env.CODER_WORK_DIRS || "").split(":
  * which read refused): crops and conversions go there, never into the project, so nothing in it is saved to the branch.
  * Its files are named by their whole path.
  */
-export const SCRATCH = "/tmp/coder-scratch";
+// (EACH LOCAL CHAT ITS OWN, 2026-12-04: on a cloud machine one chat had the machine to itself, so one fixed folder was "the
+// chat's". On the owner's computer every chat and every project shared it. The desktop app now names a folder per chat,
+// /tmp/coder-scratch/<chat>, in CODER_SCRATCH; only a path of that exact shape is taken.)
+export const scratchFrom = (v) => (typeof v === "string" && /^\/tmp\/coder-scratch\/[a-z0-9][a-z0-9-]{2,40}$/.test(v) ? v : "/tmp/coder-scratch");
+export const SCRATCH = scratchFrom(process.env.CODER_SCRATCH);
+// (On a Mac /tmp is a link to /private/tmp, and a path may be named either way.)
+const SCRATCHES = process.platform === "darwin" ? [SCRATCH, "/private" + SCRATCH] : [SCRATCH];
+/** A local chat (CODER_LOCAL, set by the local runner for everything it starts): the folder and its .git are the owner's own. */
+const LOCAL_CHAT = process.env.CODER_LOCAL === "1";
 /** A file read does not give as text (a picture, a PDF, a notebook, a binary kind): not read again after a summary. */
 export function notTextKind(p) { const e = extname(String(p || "")).toLowerCase(); return !!(PIC_KINDS[e] || e === ".pdf" || e === ".ipynb" || binaryExt(p)); }
 /** A NULL BYTE in a path or pattern (Claude Code's errors page: "Read file_path cannot contain null bytes (\0). Remove
@@ -151,7 +159,7 @@ async function inside(p, { mustExist = false, tool = "", output = false } = {}) 
   // THE CHAT'S OTHER REPOSITORIES (2026-11-06, like Claude Code's several repos
   // in one session): their folders, next to this one, count as inside too.
   const holds = (r) => { const x = relative(r, abs); return !climbsOut(x) && !isAbsolute(x); };
-  const roots = [ROOT, SCRATCH, ...String(process.env.CODER_EXTRA_ROOTS || "").split(":").filter((x) => x && isAbsolute(x))];
+  const roots = [ROOT, ...SCRATCHES, ...String(process.env.CODER_EXTRA_ROOTS || "").split(":").filter((x) => x && isAbsolute(x))];
   // A PATH OUTSIDE THE WORKING FOLDERS THE OWNER ALLOWED ON A CARD (Claude Code asks before Read, Grep, Glob, Write or Edit
   // work outside its working directories, then does it; the spreadsheet's rows 139, 256 and 408, 2026-11-24): this one call
   // may use it, as the machine's unprivileged user. Coder's loop sets `outside` on the request only after the owner's yes.
@@ -171,7 +179,11 @@ async function inside(p, { mustExist = false, tool = "", output = false } = {}) 
   // .git (.git/HEAD, .git/config); only writes there are protected. So the read tool may look in; write, edit and every
   // other tool are still kept out. SO MAY GREP AND GLOB ("search", batch 6, M-a-33, tried on Claude Code's own tools: its Grep
   // searches a path inside .git it is given, and its Glob lists .git like any hidden folder).
+  // (IN A LOCAL CHAT a write or an edit in .git is the owner's to allow, 2026-12-04: the reference app asks first, as for any
+  // protected path, and then writes; Coder's loop asks on its card before the call comes here. On a cloud machine Coder
+  // owned the git folder, and the tools never wrote there.)
   const gitGuard = tool !== "read" && tool !== "search";
+  const gitShut = gitGuard && !LOCAL_CHAT;
   // A .git THAT IS A GITFILE (live test, 2026-11-21: read of .git/HEAD gave "no such file"): on Coder's machine the chat's
   // git folder lives outside the work tree (server.mjs gitDirFor, GIT_ROOT/<the folder's name>), and the work tree's .git is
   // a file, "gitdir: <that folder>". Read follows it, as git does, to that folder only: named by the folder's own name (never
@@ -187,19 +199,19 @@ async function inside(p, { mustExist = false, tool = "", output = false } = {}) 
       if (rest.split(sep).some((x) => /credential/i.test(x))) fail("the .git folder is off limits");
       const target = rest ? join(normalize(gd), rest) : normalize(gd);
       let real = "";
-      try { real = await realpath(target); } catch { if (mustExist) fail(missingFile(home === SCRATCH || BASE !== ROOT || !roots.includes(home) ? abs : rel)); return { abs: target, rel }; }
+      try { real = await realpath(target); } catch { if (mustExist) fail(missingFile(SCRATCHES.includes(home) || BASE !== ROOT || !roots.includes(home) ? abs : rel)); return { abs: target, rel }; }
       const gdReal = await realpath(gd).catch(() => gd);
       const r2 = relative(gdReal, real);
       if (climbsOut(r2) || isAbsolute(r2)) fail("that path leads outside the project");
-      return { abs: real, rel: home === SCRATCH || BASE !== ROOT || !roots.includes(home) ? abs : rel };
+      return { abs: real, rel: SCRATCHES.includes(home) || BASE !== ROOT || !roots.includes(home) ? abs : rel };
     }
   }
-  if (gitGuard && rel.split(sep)[0] === ".git") fail("the .git folder is off limits");
+  if (gitShut && rel.split(sep)[0] === ".git") fail("the .git folder is off limits");
   // (Never the .git folder of any of them that holds it: a working folder around the project, or inside another one.)
-  if (gitGuard && [...roots, ...work].some((r) => holds(r) && relative(r, abs).split(sep)[0] === ".git")) fail("the .git folder is off limits");
+  if (gitShut && [...roots, ...work].some((r) => holds(r) && relative(r, abs).split(sep)[0] === ".git")) fail("the .git folder is off limits");
   // How the file is named in the tool's answer: from the project's folder, or by its full path when the commands are in
   // another folder (or it is in the scratch folder, or one of the owner's working folders).
-  const shown = home === SCRATCH || BASE !== ROOT || !roots.includes(home) ? abs : rel;
+  const shown = SCRATCHES.includes(home) || BASE !== ROOT || !roots.includes(home) ? abs : rel;
   // The deepest part that exists must really be inside (no link out of the project).
   let probe = abs;
   for (;;) {
@@ -209,7 +221,7 @@ async function inside(p, { mustExist = false, tool = "", output = false } = {}) 
       const r2 = relative(rootReal, real);
       if (climbsOut(r2) || isAbsolute(r2)) fail("that path leads outside the project");
       // (Nor the .git folder reached through a link: where the path really lands counts. Audit I28.)
-      if (gitGuard && r2.split(sep)[0] === ".git") fail("the .git folder is off limits");
+      if (gitShut && r2.split(sep)[0] === ".git") fail("the .git folder is off limits");
       break;
     } catch (e) {
       if (e instanceof ToolError) throw e;

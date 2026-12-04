@@ -218,7 +218,7 @@ test("LL7 GitHub as in Claude Code on the person's computer: gh pr create runs t
     const out = st.events.filter((e) => e.type === "result").map((e) => String(e.output || "")).join("\n");
     assert.match(out, /ran-it/, "the command ran: " + out.slice(0, 300));
     assert.equal(/Use pull_request|is not run/.test(out), false, "no cloud refusal");
-    assert.match(sent[0], /GitHub work goes through the owner's own gh with bash, as in Claude Code/);
+    assert.match(sent[0], /GitHub work goes through the owner's own gh with bash \(gh pr create/);
   } finally { c.done(); }
 });
 

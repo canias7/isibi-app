@@ -446,6 +446,17 @@
     if (e) pageWinOpen(e.pageLink, e.title || 'Page');
     return !!e;
   }
+  // CTRL+B MOVES THE RUNNING COMMAND TO THE BACKGROUND (2026-12-04; the reference app's key for it): the same as the "Run in
+  // background" button on the command that is running, so it does nothing when there is none. Not in the terminal pane, which
+  // takes the key itself.
+  document.addEventListener('keydown', (e) => {
+    if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat || (e.key !== 'b' && e.key !== 'B')) return;
+    if (GLOOPY || S.phase !== 'chat' || !S.root || !S.root.isConnected || (e.target && e.target.closest && e.target.closest('.xterm'))) return;
+    const b = S.root.querySelector('[data-bg-move]:not([disabled])');
+    if (!b) return;
+    e.preventDefault();
+    b.click();
+  });
   document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === ']' && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && latestPageOpen()) e.preventDefault(); });
   function firstPublishOpen(fresh) {
     const e = (fresh || []).filter((x) => x && x.type === 'page' && x.artifact && Number(x.version) === 1 && pageLinkOk(x.pageLink)).pop();
@@ -3398,7 +3409,7 @@
       (!GLOOPY && e.tool === 'browser' && S.project && S.project.where === 'local' && DESKTOP_DESK ? '<button type="button" class="cd-bgmove cd-bw-watch" data-bw-watch="1">Watch</button>' : '') +
       // A COMMAND STILL RUNNING: how long it has run and its timeout (the reference app 2.1.23), its last lines (1.0.48), and a way to
       // move it to the background (the reference app's Ctrl+B): Coder goes on, and is told when it ends.
-      (state === 'run' && !e.tool && S.running ? '<div class="cd-run-info">' + esc(runWords(e)) + '</div>' + (S.progress && Array.isArray(S.progress.lines) && S.progress.lines.length ? '<pre class="cd-progress">' + esc(noColor(S.progress.lines.join('\n'))) + '</pre>' : '') + (e.noBg ? '' : '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends">Run in background</button>') : '') +
+      (state === 'run' && !e.tool && S.running ? '<div class="cd-run-info">' + esc(runWords(e)) + '</div>' + (S.progress && Array.isArray(S.progress.lines) && S.progress.lines.length ? '<pre class="cd-progress">' + esc(noColor(S.progress.lines.join('\n'))) + '</pre>' : '') + (e.noBg ? '' : '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>') : '') +
       // A STEP AUTO MODE'S CHECKER BLOCKED: why, under the step, without opening it (like the reference app's).
       stepAutoBlock(r) +
       (e.tool === 'agent' ? helperWtLine(e.id) : '') +
@@ -5099,7 +5110,7 @@
   async function showCommands() {
     const plug = await installedPlugins();
     const fromPlugins = plug.flatMap((p) => (Array.isArray(p.commands) ? p.commands : []).map((c) => ['/' + p.name + ':' + c, 'From the ' + p.name + ' plugin']));
-    sideList('Commands', [...SLASH.map(([c, d]) => [c, d]), ...(S.project ? skillsSlash().map(([c, d]) => [c, d]) : []), ...fromPlugins],
+    sideList('Commands', [...SLASH.map(slashLocal).map(([c, d]) => [c, d]), ...(S.project ? skillsSlash().map(([c, d]) => [c, d]) : []), ...fromPlugins],
       'Type / in the message box to use one. Plugins can add their own.', '', 'No commands yet.');
   }
   const HELPER_TYPES = [
@@ -5390,6 +5401,10 @@
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
   const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
+  // cloud chat (its repository, its branch, its modes, a shared link).
+  const SLASH_LOCAL = { '/permissions': 'Choose the mode: Manual or Plan', '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
+  const slashLocal = (row) => (S.project && S.project.where === 'local' && SLASH_LOCAL[row[0]] ? [row[0], SLASH_LOCAL[row[0]], row[2]] : row);
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
   // (THE BUILT-IN SKILLS BEFORE THE MACHINE HAS NAMED ANY (live test 2026-12-02: in a brand-new chat "/ba" said "No commands
@@ -5427,7 +5442,7 @@
     const flat = (t) => t.toLowerCase().replace(/[-_:]/g, '');
     const q = flat(S.draft.slice(1));
     const hit = (name) => flat(name).startsWith(q) || name.toLowerCase().split(/[-_:]/).slice(1).some((w) => w.startsWith(q));
-    return [...SLASH, ...skillsSlash(), ...workflowsSlash()].filter(([c, , other]) => hit(c.slice(1)) || (other || []).some(hit));
+    return [...SLASH, ...skillsSlash(), ...workflowsSlash()].filter(([c, , other]) => hit(c.slice(1)) || (other || []).some(hit)).map(slashLocal);
   }
   // The commands Coder knows by name: its / list and their other names, the repository's skills, and those its server reads.
   const SLASH_MORE = ['/compact', '/init', '/doctor', '/checkup', '/review', '/code-review', '/security-review', '/skill-doctor', '/team-onboarding', '/loop', '/proactive', '/rename', '/signins', '/signout', '/pause', '/resume', '/schedules'];

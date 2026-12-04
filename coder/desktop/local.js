@@ -27,15 +27,29 @@ function installId(file) {
   return id;
 }
 
-/** Ends a runner and everything it started: its process group on Mac and Linux, its tree on Windows. */
-function killTree(child, platform = process.platform, run = spawnSync) {
+/**
+ * Ends a runner and everything it started: its process group on Mac and Linux, its tree on Windows.
+ * (2026-12-04: the runner starts each command in a process group of its own, so ending the runner's group left those
+ * running, a dev server going on after the app quit. The runner is now ASKED to end first (SIGTERM): it ends every command
+ * it started, then itself (coder-local.mjs). Its group is killed `graceMs` later all the same, in case it could not answer.
+ * It also ends them when the app goes away without a word: its IPC channel closing tells it.)
+ */
+const KILL_GRACE_MS = 1500;
+function killTree(child, platform = process.platform, run = spawnSync, graceMs = KILL_GRACE_MS) {
   if (!child || !(Number(child.pid) > 1)) return false; // (never kill(-1): it ends every process the user owns)
+  const hard = () => { try { process.kill(-child.pid, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch { /* gone */ } } };
   try {
     if (platform === "win32") run("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
-    else process.kill(-child.pid, "SIGKILL");
-  } catch { try { child.kill("SIGKILL"); } catch { /* gone */ } }
+    else {
+      process.kill(child.pid, "SIGTERM");
+      const t = setTimeout(hard, graceMs);
+      if (typeof t.unref === "function") t.unref();
+    }
+  } catch { hard(); }
   return true;
 }
+/** A chat's own scratch folder for temporary files (coder-tools.mjs scratchFrom): none on Windows, which has no /tmp. */
+const scratchFor = (chat, platform = process.platform) => (platform !== "win32" && CHAT_ID.test(String(chat || "")) ? "/tmp/coder-scratch/" + chat : "");
 
 // `onWake({ chat })`: a runner says an idle chat has news (a background command or helper ended), so the page starts the turn
 // that tells Coder, as Coder's Worker does for a cloud chat (coder-local.mjs localWakeFetch, 2026-12-03).
@@ -90,7 +104,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       detached: platform !== "win32",
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe", "ipc"],
-      env: { ...procEnv, ELECTRON_RUN_AS_NODE: "1", CODER_LOCAL_RUNNER: "1" },
+      env: { ...procEnv, ELECTRON_RUN_AS_NODE: "1", CODER_LOCAL_RUNNER: "1", ...(scratchFor(chat, platform) ? { CODER_SCRATCH: scratchFor(chat, platform) } : {}) },
     });
     const r = { child, waiting: new Map(), n: 0, ready: null, log: "" };
     r.ready = new Promise((ok, no) => { r.ok = ok; r.no = no; });
@@ -152,4 +166,4 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
   return { signin, start, call, stop, stopAll, install, running: () => [...runners.keys()], hasCredential: () => !!credential };
 }
 
-module.exports = { makeLocal, killTree, installId, PATHS };
+module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS };

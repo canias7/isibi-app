@@ -4,6 +4,45 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: the Bash tool on your own computer, and cloud words Coder was still told
+
+Not merged, not deployed, not tried in the desktop app yet (branch `helper-bashlocal`). Needs a new desktop build for
+the quit fix and the per-chat scratch folder.
+
+- Background commands have no time limit in a local chat. They were stopped after 30 minutes (2 hours at most), a
+  cloud rule. A dev server now runs until it ends or you stop it. Monitors keep their own deadline.
+- Coder sees your git status when a local chat starts: branch, main branch, changed files, last five commits. It uses
+  your own git and only reads.
+- Quitting the app ends the commands Coder started. Before, a dev server could go on after the app closed. The app now
+  asks the runner to end first, the runner ends every command it started, and it does the same if the app crashes.
+- The switch that drops the git instructions (`CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS`, or `includeGitInstructions: false`
+  in settings) now also drops the commit and pull request steps in a local chat, not only the git status.
+- Commit credit: in a local chat Coder is told to end its commit messages with `Coder-Chat: <the chat's link>` and its
+  pull requests with "Made with Coder: <link>", the same lines its cloud commits had. The `attribution` setting in
+  `~/.claude/settings.json` or the project's settings changes or hides them. Your call if you want a different default.
+- Ctrl+B moves the running command to the background (the same as the "Run in background" button, whose tooltip now
+  says the key). No screenshot: nothing else on the page changed.
+- Low memory on a Mac: the low-memory warning and the low-memory stop read Linux files only, so on a Mac they never did
+  anything. They now read the Mac's own figures. The memory cap for commands is Linux only (as in the reference app) and
+  is skipped with a plain reason.
+- Hooks get a command's real error output (`stderr`) in a local chat. It was always empty.
+- "Yes, and don't ask again": checked, nothing changed. A local chat's rule is saved on your account for that folder on
+  that computer and comes back with every message. The reference app writes it into the project's
+  `.claude/settings.local.json` instead; Coder does not. Say if you want that.
+- Each local chat has its own scratch folder (`/tmp/coder-scratch/<chat>`). Before, every chat and project shared one.
+- Writing in a project's `.git` folder now asks you first in a local chat. It was refused outright.
+- A workflow saved as "personal" is found again: Coder reads `~/.claude/workflows/` on each message.
+- Wording in a local chat: no more "30 minutes", "no secrets in their environment", "never try to read secrets or the
+  machine's environment", "never saved to the branch", "a cloud Chrome", "screenshot with Playwright or Chrome", "the
+  chat's sandbox", "kept on their account". Search is "find and grep, rg when installed". The two browser tools the
+  Browser pane cannot do (new tab, resize) are no longer offered. The / menu's lines for /permissions, /status,
+  /doctor, /design-sync, /review, /security-review and /team-onboarding say what is true on your computer.
+- Also removed "as in Claude Code" from what the AI is told in a local chat (one sentence about gh).
+- Skipped on purpose: the sandbox, Windows (PowerShell, Git Bash path), and the parts other helpers have.
+- Not known without a real Mac: the Mac memory figures (tested with made-up `vm_stat` output), quitting the real app,
+  Ctrl+B in the real window, and `/tmp` being `/private/tmp` on a Mac.
+- Tests: coder/test/bash-local-1204.test.mjs (16, with real processes and real git).
+
 ## 2026-12-04: GitHub and cloud leftovers made local
 
 - Schedule: the sidebar's Schedule is now the tasks on this computer (pick a folder and a time; it starts a new local
