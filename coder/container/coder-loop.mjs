@@ -68,3 +68,35 @@ export function loopTurn(args, typed = "/loop") {
   const text = "The owner started a self-paced /loop" + (prompt ? "" : " with no prompt (its default prompt)") + ". Run the first iteration now:\n\n" + iter;
   return { label, text, loop: { mode: "dynamic", prompt: iter } };
 }
+
+/**
+ * /loop IN A LOCAL CHAT (2026-12-04; the same docs). The scheduling tools are not in a local chat (coder-agent.mjs
+ * LOCAL_OFF_TOOLS), so the open app keeps the loop and sends each iteration itself, between turns, as the docs' scheduler
+ * does ("A scheduled prompt fires between your turns … If Claude is busy when a task comes due, the prompt waits"):
+ *   - an interval: the prompt runs now and then on that fixed schedule (seconds rounded up to a minute; an interval that is
+ *     not a clean step rounded to the nearest one that is, and the owner told);
+ *   - no interval: self-paced. Each iteration ends with a last line the app reads, `Next check: <N>m - <reason>` (N from 1 to
+ *     60, "a delay between one minute and one hour based on what it observed") or `Loop done: <reason>` ("Claude can also end
+ *     the loop on its own once the task is complete"); an iteration that ends with neither stops the loop ("A self-paced
+ *     loop can also stop when an iteration ends without Claude scheduling the next one");
+ *   - no prompt: the folder's .claude/loop.md, else ~/.claude/loop.md, else the built-in maintenance prompt.
+ * It ends 30 days after it starts ("Recurring tasks automatically expire 30 days after creation").
+ * -> { mode: "fixed" | "dynamic", seconds, words, given, rounded, shown, prompt } (prompt: what each iteration sends).
+ */
+export const LOOP_EXPIRY_MS = 30 * 86400 * 1000;
+export const LOOP_NEXT_LINE = /^\s*(?:[*_`>]*\s*)?Next check:\s*(\d{1,4})\s*m(?:in(?:ute)?s?)?\b[^\n]*$/im;
+export const LOOP_DONE_LINE = /^\s*(?:[*_`>]*\s*)?Loop done\b[^\n]*$/im;
+export function localLoop(args) {
+  const { interval, prompt } = parseLoop(args);
+  const task = (prompt ? prompt.slice(0, 3000) : DEFAULT_LOOP_PROMPT).split("this chat's repository").join("this chat's folder");
+  const shown = prompt ? prompt.slice(0, 200) : "the default prompt (loop.md, or the built-in maintenance prompt)";
+  if (interval) return { mode: "fixed", seconds: interval.seconds, words: interval.words, given: interval.given, rounded: interval.rounded, shown, prompt: "(/loop iteration, " + interval.words + ".) " + task };
+  return { mode: "dynamic", seconds: 0, words: "self-paced", given: null, rounded: false, shown, prompt: "(Self-paced /loop iteration.) " + task + "\n\nAt the end of this iteration, choose when the next one runs: a delay between 1 and 60 minutes (short while a build is finishing or a pull request is active, longer when nothing is pending). Make the LAST line of your answer exactly `Next check: <N>m - <one-sentence reason>`. When the task is complete and nothing more will come, make the last line `Loop done: <one-sentence reason>` instead." };
+}
+/** What a self-paced iteration's answer chose: { minutes } (1 to 60), { done: true }, or null (neither: the loop stops). */
+export function loopNext(answer) {
+  const tail = String(answer || "").trim().split(/\r?\n/).slice(-4).join("\n");
+  if (LOOP_DONE_LINE.test(tail)) return { done: true };
+  const m = LOOP_NEXT_LINE.exec(tail);
+  return m ? { minutes: Math.min(60, Math.max(1, Number(m[1]) || 1)) } : null;
+}

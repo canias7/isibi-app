@@ -25,7 +25,7 @@ test("NC3 /autofix-pr is gone from the / list and its handler; the other not-yet
   assert.equal(js.includes("function autofixCmd"), false);
   const re = eval(/const LOCAL_CLOUD_CMDS = (\/.*\/i);/.exec(js)[1]);
   assert.equal(re.test("/autofix-pr"), false);
-  assert.equal(re.test("/autocompact"), true);
+  assert.equal(re.test("/autocompact"), false, "/autocompact works in a local chat (2026-12-04)");
   assert.equal(re.test("/scheduled"), false, "/scheduled opens the Schedule page (the tasks on this computer)");
 });
 

@@ -2578,6 +2578,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (No time limit on a local turn, 2026-12-04, as Claude Code on the owner's computer has none: the 45 minutes were for
   // Coder's cloud machines. A card answered an hour later goes on.)
   if (isLocal) maxMs = Infinity;
+  // (And no limit of steps on a local chat's own turn, 2026-12-04: Claude Code on the person's computer has none unless they
+  // ask for one (--max-turns). The 60 steps were for Coder's cloud machines. A helper keeps the limit it is started with.)
+  if (isLocal && !subagent && maxRounds === CODER_MAX_ROUNDS) maxRounds = Infinity;
   // (A connector's headersHelper, the environment's CODER_MCP_HEADERS_HELPER: its headers go with each connector call, and a
   // helper that fails stops the call. coder-mcphelper.mjs; 2026-11-23.)
   if (mcpHeadersHelper && typeof deps.mcp === "function" && typeof deps.exec === "function") deps = { ...deps, mcp: withHeadersHelper(deps.mcp, headersHelperFor(mcpHeadersHelper, deps.exec)) };
@@ -9117,14 +9120,17 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       } else if (c.name === "notify") {
         const message = scrub(String(c.args.message || "")).replace(/\s+/g, " ").trim().slice(0, 200);
         if (!message) { reply("error: write the message"); continue; }
-        if (notified >= 3) { reply("error: at most 3 notifications a job"); continue; }
+        // (The 3 a job is the cloud's, where each is a push to the owner's phone; a local chat has no such limit. 2026-12-04.)
+        if (!isLocal && notified >= 3) { reply("error: at most 3 notifications a job"); continue; }
         notified++;
         emit({ type: "notify", text: message });
         // (Claude Code's PushNotification result for its PostToolUse hooks, 2026-11-23: message, pushSent and sentAt.)
         // (localSent: the open page also shows it, as Claude Code's desktop notification from a local session; disabledReason is
         // set only when nothing could be sent: config_off, user_present or no_transport. Here push always goes through Coder's server.)
-        toolFacts.set(c.id, { message, pushSent: true, localSent: true, sentAt: new Date().toISOString() });
-        reply("ok: sent to the owner's devices that have notifications on.");
+        // (A LOCAL CHAT, 2026-12-04: no push leaves this computer; the desktop app shows it as a desktop notification when its
+        // notifications are on and the owner is not looking at this chat, and the chat keeps the line either way.)
+        toolFacts.set(c.id, { message, pushSent: !isLocal, localSent: true, sentAt: new Date().toISOString() });
+        reply(isLocal ? "ok: shown in the chat, and as a desktop notification on this computer when the app's notifications are on and the owner is not looking at this chat. Nothing is sent to a phone from a local chat." : "ok: sent to the owner's devices that have notifications on.");
       } else if (c.name === "auto_fix") {
         // From GitHub (strangers can write there) the owner's settings are never changed.
         if (github) { reply("error: auto-fix is turned on or off from the chat on gofarther.dev, not from GitHub; tell the owner in your answer"); continue; }

@@ -165,7 +165,8 @@ export function localChatMeta(id, body, now = Date.now()) {
 
 /** Which cloud actions a local chat refuses: all but LOCAL_ALLOWED (nothing may start or steer Coder's machine for it). */
 // (An allow list, 2026-11-30: a local chat answers only these here; anything else would reach for a Coder machine it has not.)
-export const LOCAL_ALLOWED = new Set(["", "local-save", "local-setup", "share", "archive", "title", "rename", "btw", "goal"]);
+// (And /autocompact, 2026-12-04: the chat's own auto-compact window is kept on its record and sent with each local turn.)
+export const LOCAL_ALLOWED = new Set(["", "local-save", "local-setup", "share", "archive", "title", "rename", "btw", "goal", "autocompact"]);
 export const LOCAL_REFUSED = { has: (a) => !LOCAL_ALLOWED.has(String(a || "")) };
 export const livesOn = (meta) => "This chat lives on " + (meta.computer || "another computer") + ". Open it in the desktop app there to continue.";
 
@@ -174,6 +175,15 @@ export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000,
   const k = (f) => "coder/" + uid + "/" + meta.id + "/" + f;
   // (`replace`: the chat's whole list of steps, after /rewind's Restore chat, 2026-12-02; otherwise the turn's, added at the end.)
   const replace = body.replace === true;
+  // STEPS SAVED AS THE TURN GOES (2026-12-04, `partial: true`): the page sends a running turn's new steps every few seconds,
+  // so leaving, reloading or closing the app mid-turn keeps what was done so far. Only the steps are added (and the title of
+  // a chat that has none): the conversation, the turn count and the rest wait for the turn's end.
+  if (body.partial === true && !replace) {
+    const add = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(0, 2000) : [];
+    if (add.length) { const was = await getJson(bucket, k("events.json"), []); await putJson(bucket, k("events.json"), [...(Array.isArray(was) ? was : []), ...add].slice(-maxEvents)); }
+    const t = typeof body.title === "string" && body.title.trim() && !meta.title ? body.title.trim().slice(0, 80) : meta.title;
+    return { ...meta, title: t, at: now };
+  }
   const events = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(replace ? -maxEvents : 0, replace ? undefined : 2000) : [];
   const old = replace ? [] : await getJson(bucket, k("events.json"), []);
   await putJson(bucket, k("events.json"), [...(Array.isArray(old) ? old : []), ...events].slice(-maxEvents));
@@ -191,5 +201,8 @@ export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000,
   // /goal IN A LOCAL CHAT (2026-12-03): the turn's goal check updates the chat's goal as a cloud job's end does (goalAfter);
   // a /clear clears it, as a cloud chat's /clear does.
   const goal = body.cleared === true ? { goal: null } : body.goal && typeof body.goal === "object" ? goalAfter(meta.goal, body.goal, now) : {};
-  return { ...meta, title, ...named, ...ctx, ...goal, turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
+  // (WHICH TURN OF THE RUNNER THIS SAVED, its start time: a page that opens the chat later knows a finished turn the runner
+  // still holds was already saved, and takes up one that was not. 2026-12-04.)
+  const turnAt = Number.isFinite(Number(body.turnAt)) && Number(body.turnAt) > 0 ? { localTurnAt: Math.round(Number(body.turnAt)) } : {};
+  return { ...meta, title, ...named, ...ctx, ...goal, ...turnAt, turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
 }

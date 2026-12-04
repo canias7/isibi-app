@@ -181,7 +181,7 @@ test("LLF3b the desktop app hands a runner's wake to the page, which starts the 
   assert.match(MAIN, /onWake: \(\{ chat \}\) => \{ if \(win && !win\.isDestroyed\(\)\) win\.webContents\.send\("local:wake"/);
   assert.match(PRELOAD, /onWake: \(fn\) =>[^\n]*ipcRenderer\.on\("local:wake"/);
   assert.match(PAGE, /DESKTOP_LOCAL\.onWake\(\(m\) => \{ localWake\(m && m\.chat\)/);
-  assert.match(PAGE, /localCall\('POST', '\/turn', \{ wake: true, text: ''/);
+  assert.match(PAGE, /localCall\('POST', '\/turn', ltBody\(p, st, \{ wake: true, text: ''/);
   assert.match(PAGE, /if \(S\.bgUntold > 0 && !r\.data\.running\) return localWake\(id\)/, "the page's own look wakes it too");
   assert.match(PAGE, /return localBackground\(init, new URLSearchParams/);
   assert.match(PAGE, /localCall\('GET', '\/bgstate\?project='/);

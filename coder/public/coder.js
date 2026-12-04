@@ -247,7 +247,7 @@
     // are a Coder machine's, which a local chat has not: they are not sent at all (each was answered 409 before).
     {
       const lp = /^\/projects\/([^/?]+)\/([^/?]+)/.exec(String(path || ''));
-      const lx = lp && !/^(local-save|local-setup|share|archive|title|rename|btw|goal)$/.test(lp[2]) ? decodeURIComponent(lp[1]) : '';
+      const lx = lp && !/^(local-save|local-setup|share|archive|title|rename|btw|goal|autocompact)$/.test(lp[2]) ? decodeURIComponent(lp[1]) : '';
       const lq = lx ? (S.project && S.project.id === lx ? S.project : (S.projects || []).find((x) => x.id === lx)) : null;
       if (lq && lq.where === 'local') return { status: 409, data: { error: localHere(lq) ? 'Not available in a local chat yet.' : livesOnText(lq), local: true } };
     }
@@ -2126,6 +2126,13 @@
       x.onclick = () => { try { window.focus(); if (DESKTOP_DESK) DESKTOP_DESK.focus(); } catch (e) {} x.close(); if (n.id && (!S.project || S.project.id !== n.id)) openProject(n.id); };
     } catch (e) {}
   }
+  // WHAT ONE STEP NOTIFIES (the chat's own notify, an approval, a question): a cloud chat's look and a local turn's both use it.
+  function stepNotify(e, id, name, info) {
+    if (!e) return;
+    if (e.type === 'notify' && info.decides !== false) showLocal({ id, title: GLOOPY ? 'Gloopy' : 'Coder · ' + name, body: e.text });
+    else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? 'Gloopy' : 'Coder') + '\'s plan is ready' : (GLOOPY ? 'Gloopy' : 'Coder') + ' needs your approval') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' ? 'Run: ' + String(e.desc || (e.lines || [])[0] || '').slice(0, 160) : e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?') });
+    else if (['question', 'secret', 'envchange', 'writeask', 'runask'].includes(e.type) && info.actions !== false) showLocal({ id, title: GLOOPY ? 'Gloopy needs your answer' : 'Coder needs your answer · ' + name, body: (e.text ? e.text + (Array.isArray(e.questions) && e.questions.length > 1 ? ' (and ' + (e.questions.length - 1) + ' more)' : '') : '') || e.reason || (e.type === 'writeask' ? 'Allow it to change ' + e.path + '?' : '') });
+  }
   function stopDesktopWatch() { if (S.deskWatch) clearInterval(S.deskWatch); S.deskWatch = 0; }
   async function startDesktopWatch() {
     stopDesktopWatch();
@@ -2381,7 +2388,7 @@
       return;
     }
     // (Its runner on this computer, and every command it started, end with it: 2026-12-03, it kept running.)
-    if (isLocal && DESKTOP_LOCAL) { if (S.project && S.project.id === id) clearTimeout(S.localTimer); await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null); }
+    if (isLocal && DESKTOP_LOCAL) { ltDrop(id); await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null); }
     S.projects = S.projects.filter((p) => p.id !== id);
     if (S.project && S.project.id === id) { stopPoll(); S.project = null; S.draft = ''; S.pics = []; S.comments = []; S.draftOf = null; return S.projects.length ? openProject(S.projects[0].id) : showPicker('new'); }
     delete S.drafts[id]; if (S.draftOf === id) S.draftOf = null;
@@ -2471,7 +2478,7 @@
     if (r.status !== 200) { S.sendAfterOpen = null; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
     // A LOCAL CHAT (2026-11-30): its messages for the next turn; nothing of Coder's machine is asked for (it has none).
-    if (S.project.where === 'local') { S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } deskWire(); draw(true); lprWire(); lprRefresh(); return; }
+    if (S.project.where === 'local') { S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } deskWire(); draw(true); lprWire(); lprRefresh(); localAttach(id); return; }
     S.running = S.project.status === 'running';
     S.background = undefined; S.bgFinished = undefined; S.bgSentAt = 0; startBgWatch();
     draw(true);
@@ -2834,11 +2841,7 @@
       if (DESKTOP_APP && localNotifyOn() && !document.hasFocus() && 'Notification' in window && Notification.permission === 'granted') {
         const info = S.pushInfo || { decides: true, actions: true };
         const name = S.project.title || S.project.repo;
-        for (const e of fresh) {
-          if (e.type === 'notify' && info.decides !== false) showLocal({ id, title: GLOOPY ? 'Gloopy' : 'Coder · ' + name, body: e.text });
-          else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? 'Gloopy' : 'Coder') + '\'s plan is ready' : (GLOOPY ? 'Gloopy' : 'Coder') + ' needs your approval') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' ? 'Run: ' + String(e.desc || (e.lines || [])[0] || '').slice(0, 160) : e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?') });
-          else if (['question', 'secret', 'envchange', 'writeask', 'runask'].includes(e.type) && info.actions !== false) showLocal({ id, title: GLOOPY ? 'Gloopy needs your answer' : 'Coder needs your answer · ' + name, body: (e.text ? e.text + (Array.isArray(e.questions) && e.questions.length > 1 ? ' (and ' + (e.questions.length - 1) + ' more)' : '') : '') || e.reason || (e.type === 'writeask' ? 'Allow it to change ' + e.path + '?' : '') });
-        }
+        for (const e of fresh) stepNotify(e, id, name, info);
       }
       S.next = r.data.next || S.next;
       if (r.data.project) S.project = keepWanted(r.data.project);
@@ -7730,7 +7733,8 @@
   // still need a Coder machine or Coder's server side: their reasons are in docs/owner-notes.md.)
   // (2026-12-03: /btw, /memory, /goal, /add-dir and /loop now too.)
   // (2026-12-04: /scheduled opens the Schedule page, the tasks on this computer.)
-  const LOCAL_CLOUD_CMDS = /^\/(autocompact|effort\s+ultracode)(?:\s|$)/i;
+  // (2026-12-04: /autocompact works here too; the chat's window goes with each local turn.)
+  const LOCAL_CLOUD_CMDS = /^\/(effort\s+ultracode)(?:\s|$)/i;
   // LOCAL CHAT COMMANDS THAT RUN ON THIS COMPUTER (2026-12-02; the commands reference): /clear (/reset, /new) "Start a new
   // conversation with empty context", /compact [instructions] "Free up context by summarizing the conversation so far",
   // /context "Visualize current context usage", /rewind (/checkpoint, /undo) "Rewind the conversation and/or code to a previous
@@ -7740,6 +7744,7 @@
     const t = String(text || '').trim();
     if (!/^\//.test(t)) return S.running ? localQueue(t) : localSend(t);
     if (/^\/(scheduled|crons|routines)$/i.test(t)) { boxEmpty(); showSchedule(); return; }
+    if (/^\/autocompact(?:\s|$)/i.test(t)) { boxEmpty(); autoCompactCmd(t.replace(/^\/autocompact\s*/i, '')); return; }
     if (LOCAL_HERE_CMDS.test(t)) {
       // (2026-12-03: /btw is answered by Coder's server from the saved conversation, as a cloud chat's; /memory opens the
       // memory files on this computer; /goal is kept on the chat and checked by each local turn; /add-dir adds a working
@@ -7810,8 +7815,8 @@
   // locations across user and project scopes … also lets you toggle auto memory on or off … selecting one that doesn't exist
   // yet creates it first"): the files on this computer, read and written by the chat's runner. Auto memory on or off is kept
   // for the folder on this computer and goes with each turn.
-  const autoMemKey = () => 'gf_localautomem:' + ((S.project && S.project.folder) || '');
-  const localAutoMemOff = () => devGet(autoMemKey()) === 'off';
+  const autoMemKey = (folder) => 'gf_localautomem:' + (folder || (S.project && S.project.folder) || '');
+  const localAutoMemOff = (folder) => devGet(autoMemKey(folder)) === 'off';
   async function localMemory() {
     const p = S.project;
     if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
@@ -7860,30 +7865,56 @@
     if (!now.includes(dir)) devSet(localDirsKey(p.id), JSON.stringify([...now, dir]));
     note('Added ' + dir + ' as a working directory. Coder can work there from your next message.');
   }
-  // /loop [interval] [prompt] IN A LOCAL CHAT (2026-12-03; the commands reference: "Run a prompt repeatedly while the session
-  // stays open"): the prompt runs now, then again each interval (s, m, h or d; at least a minute) while this chat is open in
-  // the app and Coder is not working. With no interval it runs every 10 minutes. /loop off stops it. Alias: /proactive.
-  const LOOP_DEFAULT_MS = 10 * 60000;
-  function localLoop(arg) {
+  // /loop [interval] [prompt] IN A LOCAL CHAT (2026-12-03, redone 2026-12-04 from the reference app's scheduled-tasks docs:
+  // "Both the interval and the prompt are optional"). With an interval, the prompt runs now and then on that fixed schedule;
+  // with none, Coder paces it (after each round it picks a wait of 1 to 60 minutes, or ends the loop); with no prompt, the
+  // folder's .claude/loop.md runs, else ~/.claude/loop.md, else the built-in maintenance prompt. The open app keeps the
+  // loop and sends each round between turns, also when the chat is not on screen; a round that comes due while Coder works
+  // waits and runs once. It ends by itself after 30 days. /loop off stops it. Alias: /proactive. Its words are made on
+  // Coder's server (container/coder-loop.mjs localLoop).
+  const LOOPS = new Map();
+  const LOOP_EXPIRY_MS = 30 * 86400000;
+  async function localLoop(arg) {
     const p = S.project, a = String(arg || '').trim();
-    if (/^(off|stop|cancel)$/i.test(a)) { const had = S.localLoop && S.localLoop.id === p.id; S.localLoop = null; clearInterval(S.localLoopT); S.localLoopT = 0; return note(had ? 'Loop stopped.' : 'No loop is running in this chat.'); }
-    const m = /^(\d+)\s*(s|m|h|d)\b\s*/i.exec(a);
-    const prompt = m ? a.slice(m[0].length).trim() : a;
-    if (!prompt) return note('Usage: /loop [interval] <prompt>, like /loop 5m check if the deploy finished. /loop off stops it.');
-    const unit = { s: 1000, m: 60000, h: 3600000, d: 86400000 }[m ? m[2].toLowerCase() : 'm'];
-    const ms = m ? Math.max(60000, Number(m[1]) * unit) : LOOP_DEFAULT_MS;
-    S.localLoop = { id: p.id, prompt, ms, next: Date.now() };
-    note('Looping every ' + (ms % 3600000 === 0 ? ms / 3600000 + 'h' : Math.round(ms / 60000) + 'm') + ' while this chat is open: ' + prompt + ' · /loop off stops it.');
-    clearInterval(S.localLoopT);
-    S.localLoopT = setInterval(localLoopTick, 5000);
+    if (/^(off|stop|cancel)$/i.test(a)) { const had = LOOPS.delete(p.id); return note(had ? 'Loop stopped.' : 'No loop is running in this chat.'); }
+    if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
+    const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-setup?loop=' + encodeURIComponent(a)).catch(() => null);
+    const L0 = r && r.status === 200 && r.data && r.data.loop;
+    if (!L0 || typeof L0.prompt !== 'string') return note('The loop could not be started.');
+    const L = { id: p.id, mode: L0.mode === 'fixed' ? 'fixed' : 'dynamic', ms: Math.max(60000, (Number(L0.seconds) || 0) * 1000), prompt: L0.prompt, typed: ('/loop' + (a ? ' ' + a : '')).slice(0, 300), next: Date.now(), until: Date.now() + LOOP_EXPIRY_MS };
+    LOOPS.set(p.id, L);
+    const tail = ' It runs while the app is open, also when this chat is not on screen, and ends by itself after 30 days. /loop off stops it.';
+    if (S.project && S.project.id === p.id) note(L.mode === 'fixed' ? 'Looping ' + L0.words + (L0.rounded ? ' (you asked for “' + L0.given + '”, rounded to the nearest clean step)' : '') + ': ' + L0.shown + '.' + tail : 'Self-paced loop: ' + L0.shown + '. After each round Coder picks the next wait, 1 to 60 minutes, or ends the loop.' + tail);
+    if (!S.localLoopT) S.localLoopT = setInterval(localLoopTick, 5000);
     localLoopTick();
   }
   function localLoopTick() {
-    const L = S.localLoop;
-    if (!L) { clearInterval(S.localLoopT); S.localLoopT = 0; return; }
-    if (!S.project || S.project.id !== L.id || S.running || S.rewinding || Date.now() < L.next) return;
-    L.next = Date.now() + L.ms;
-    localSend(L.prompt);
+    if (!LOOPS.size) { clearInterval(S.localLoopT); S.localLoopT = 0; return; }
+    const now = Date.now();
+    for (const L of [...LOOPS.values()]) {
+      if (now > L.until) { LOOPS.delete(L.id); if (ltOn(L.id)) note('The loop ended: it had run for 30 days. Type /loop again to start it again.'); continue; }
+      if (now < L.next || L.firing || LT.has(L.id)) continue;
+      const after = L.mode === 'fixed' ? now + L.ms : Infinity;
+      if (ltOn(L.id)) { if (S.running || S.rewinding || S.localWaking) continue; L.next = after; localSend(L.prompt, { loop: L, shown: L.typed }); }
+      // (Its chat is not on screen: the round runs there all the same. One that could not start is tried again in a minute.)
+      else { L.firing = true; L.next = after; ltBgTurn(L.id, { text: L.prompt, shown: L.typed, loop: L }).then((ok) => { if (!ok && LOOPS.get(L.id) === L) L.next = Date.now() + 60000; }).finally(() => { L.firing = false; }); }
+    }
+  }
+  // WHAT A SELF-PACED ROUND CHOSE, from its answer's last lines (container/coder-loop.mjs loopNext, the same reading):
+  // "Next check: 12m - why", "Loop done: why", or neither (the loop stops, as the reference's does when a round ends without
+  // scheduling the next one). A fixed loop goes on by its clock, also after a Stop, as the reference's does.
+  function loopNextOf(answer) {
+    const tail = String(answer || '').trim().split(/\r?\n/).slice(-4).join('\n');
+    if (/^\s*(?:[*_`>]*\s*)?Loop done\b/im.test(tail)) return { done: true };
+    const m = /^\s*(?:[*_`>]*\s*)?Next check:\s*(\d{1,4})\s*m(?:in(?:ute)?s?)?\b/im.exec(tail);
+    return m ? { minutes: Math.min(60, Math.max(1, Number(m[1]) || 1)) } : null;
+  }
+  function ltLoopAfter(L, result) {
+    if (!L || L.mode !== 'dynamic' || LOOPS.get(L.id) !== L) return;
+    const n = result ? loopNextOf(result.summary) : null;
+    if (n && n.minutes) { L.next = Date.now() + n.minutes * 60000; return; }
+    LOOPS.delete(L.id);
+    if (ltOn(L.id)) note(n && n.done ? 'Loop finished: Coder ended it.' : result ? 'Loop stopped: the round ended without choosing the next wait. Type /loop again to restart it.' : 'Loop stopped.');
   }
   // /resume (previous session) AFTER /clear (2026-12-03; the checkpointing docs: "If you ran /clear earlier … the rewind menu
   // shows an additional entry at the top of the list … Select it to resume the conversation that was active before /clear
@@ -7996,7 +8027,8 @@
       const turn = opts && opts.slash && st.turn && typeof st.turn.text === 'string' ? st.turn : null;
       if (opts && opts.slash && !turn) throw new Error(text.split(/\s/)[0] + ' could not be started.');
       // (THE MODE THE PILL SHOWS, 2026-12-03: the chat's own, Manual until Plan is switched on.)
-      const body = { text: turn ? turn.text : text, ...(turn ? { shown: turn.label } : {}), messages: part || S.localMsgs || [], mode: chatMode(), allowBypass: localBypassOn(), rules: { ...(st.rules || { allow: [] }), ...(localDirs(p.id).length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...localDirs(p.id)] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff() ? { prefs: { autoMemoryOff: true } } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(S.localCleared === p.id ? { cleared: true } : {}) };
+      const shown = turn ? turn.label : opts && typeof opts.shown === 'string' && opts.shown ? opts.shown : '';
+      const body = ltBody(p, st, { text: turn ? turn.text : text, ...(shown ? { shown } : {}), messages: part || S.localMsgs || [], cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(S.localCleared === p.id ? { cleared: true } : {}) });
       let r = await localCall('POST', '/turn', body);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
       // between its start and the turn. A runner found gone is started again once and the turn sent again; if it is still
@@ -8004,8 +8036,9 @@
       if (r && r.body && r.body.notRunning) { await localRunner(p); r = await localCall('POST', '/turn', body); }
       if (!r || r.status !== 200) throw new Error((r && r.body && r.body.error) || 'Coder could not start on this computer.');
       if (S.localCleared === p.id) S.localCleared = '';
-      S.localNext = 0; localPoll(text);
+      ltStart(p, shown || text, { head: settled, sum: S.localSum, msgs: S.localMsgs || [], loop: opts && opts.loop });
     } catch (er) {
+      if (opts && opts.loop) ltLoopAfter(opts.loop, null);
       // A START THAT FAILED (2026-12-03: the first message vanished and left an empty chat that was never listed): the message
       // stays in the chat with its error, and both are saved, so the chat is listed and shows what happened.
       const why = ipcWhy(er);
@@ -8018,56 +8051,175 @@
       if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = r.data.project; syncEntry(); draw(); }
     }
   }
-  function localPoll(text) {
-    clearTimeout(S.localTimer);
-    S.localTimer = setTimeout(async () => {
-      const p = S.project; if (!p || p.where !== 'local') return;
-      const r = await localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + (S.localNext || 0)).catch(() => null);
-      const st = r && r.body;
+  // A LOCAL TURN IS FOLLOWED BY THE APP, NOT BY THE CHAT ON SCREEN (2026-12-04; before, the open chat's page followed it, and
+  // leaving the chat, reloading or closing the window mid-turn lost its steps). Each running turn has a record here by chat
+  // (LT): its steps are read from the runner every 400 ms whether or not the chat is on screen, saved on Coder's server
+  // every few seconds as they come (local-save `partial`), and at the end with the conversation. A chat opened while its
+  // turn runs shows it and goes on (localAttach); after a reload, the turn the runner still holds is taken up the same way
+  // (the runners live in the desktop app, not in the page), and a turn that ended while no page watched is saved then.
+  const LT = new Map();
+  const LT_ENDING = new Map();
+  const LT_SAVE_MS = 3000;
+  const ltOn = (id) => !!(S.project && S.project.id === id && S.project.where === 'local');
+  const ltViewing = (id) => ltOn(id) && document.visibilityState === 'visible' && document.hasFocus();
+  const ltCanNotify = () => !!DESKTOP_APP && localNotifyOn() && 'Notification' in window && Notification.permission === 'granted';
+  const ltName = (run) => { const e = (S.projects || []).find((x) => x.id === run.id); return (ltOn(run.id) ? S.project.title || S.project.name : (e && (e.title || e.name)) || run.p.title || run.p.name) || 'Local chat'; };
+  async function ltCall(id, method, path, body) { const a = await authPair(); return DESKTOP_LOCAL.call({ chat: id, method, path, body: body ? { project: id, ...body } : null, ...a }); }
+  function ltDrop(id) { const run = LT.get(id); if (run) { clearTimeout(run.timer); LT.delete(id); } LOOPS.delete(id); }
+  // WHAT EVERY LOCAL TURN CARRIES: the chat's mode, the rules, the account's own settings from Coder's pages (the runner uses
+  // them with the files on the computer), the chat's /autocompact window, the model and effort.
+  function ltBody(p, st, more) {
+    const dirs = localDirs(p.id), on = ltOn(p.id);
+    const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
+    return { mode: on ? chatMode() : p.mode === 'plan' ? 'plan' : 'default', allowBypass: localBypassOn(), rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, ...more };
+  }
+  function ltStart(p, text, o) {
+    o = o || {};
+    const run = { id: p.id, p, text: text || '', evs: Array.isArray(o.head) ? o.head.slice() : [], done: new Set(), keys: o.keys || null, next: 0, started: 0, sum: o.sum || null, msgs0: o.msgs || [], loop: o.loop || null, renamed: null, saving: false, savedAt: Date.now(), timer: 0 };
+    LT.set(p.id, run); ltPoll(run);
+    return run;
+  }
+  function ltPoll(run) {
+    clearTimeout(run.timer);
+    run.timer = setTimeout(async () => {
+      if (LT.get(run.id) !== run) return;
+      const r = await ltCall(run.id, 'GET', '/state?project=' + encodeURIComponent(run.id) + '&since=' + run.next).catch(() => null);
+      if (LT.get(run.id) !== run) return;
+      const st = r && r.body, on = ltOn(run.id);
       if (st && Array.isArray(st.events)) {
-        S.events = S.events.concat(st.events); S.localNext = Number(st.next) || S.localNext;
+        run.next = Number(st.next) || run.next;
+        if (Number(st.started) > 0) run.started = Number(st.started);
+        // (A turn taken up after a reload: the steps already saved are not drawn or saved twice. `keys`: theirs.)
+        const fresh = run.keys ? st.events.filter((e) => { const k = evKey(e); return !(k && run.keys.has(k)); }) : st.events;
+        run.evs.push(...fresh);
+        if (on) S.events = S.events.concat(fresh);
         // (THE CHAT'S NEW NAME, as a cloud chat's look takes it (live test 2026-12-03 e: "This chat is now named …" showed, but
-        // the header and Recents kept the old title): the header and Recents at once; local-save keeps it, localEnd.)
-        for (const e of st.events) if (e && e.type === 'renamed' && e.text && S.project && S.project.id === p.id) { S.project = { ...S.project, title: String(e.text).slice(0, 80) }; S.localRenamed = { id: p.id, title: S.project.title, by: e.by === 'plan' ? 'plan' : 'name' }; syncEntry(); drawSide(); }
-        draw(true);
+        // the header and Recents kept the old title): the header and Recents at once; local-save keeps it, ltEnd.)
+        for (const e of fresh) if (e && e.type === 'renamed' && e.text) {
+          const title = String(e.text).slice(0, 80);
+          run.renamed = { title, by: e.by === 'plan' ? 'plan' : 'name' };
+          if (on) { S.project = { ...S.project, title }; syncEntry(); } else S.projects = (S.projects || []).map((x) => (x.id === run.id ? { ...x, title } : x));
+          drawSide();
+        }
+        // (THE DESKTOP NOTIFICATION, 2026-12-04, as a cloud chat's: Coder's own notify, an approval or a question, when you are
+        // not looking at this chat: another chat is on screen, or the window is not in front.)
+        if (fresh.length && ltCanNotify() && !ltViewing(run.id)) { const info = S.pushInfo || { decides: true, actions: true }, name = ltName(run); for (const e of fresh) stepNotify(e, run.id, name, info); }
+        if (on) draw(true);
+        ltSave(run);
       }
-      if (st && st.result) return localEnd(st.result, text);
-      if (st && st.running === false && !st.result) return localEnd(null, text);
-      localPoll(text);
+      if (st && st.result) return ltEnd(run, st.result);
+      if (st && st.running === false && !st.result) return ltEnd(run, null);
+      // (Its runner is gone: the app was told why. The turn ends here with that, not waited on for ever.)
+      if (st && st.notRunning) { const ev = { at: Date.now(), type: 'error', text: String(st.error || 'Coder stopped on this computer.') }; run.evs.push(ev); if (on) S.events = S.events.concat([ev]); return ltEnd(run, null); }
+      ltPoll(run);
     }, 400);
   }
+  // The steps so far, saved as they come: at most every LT_SAVE_MS, one save at a time.
+  async function ltSave(run) {
+    if (run.saving || Date.now() - run.savedAt < LT_SAVE_MS) return;
+    const part = run.evs.filter((e) => e && !e.local && !run.done.has(e));
+    if (!part.length) return;
+    run.saving = true; run.savedAt = Date.now();
+    const r = await call('/projects/' + encodeURIComponent(run.id) + '/local-save', { method: 'POST', body: JSON.stringify({ partial: true, events: part, title: run.text }) }).catch(() => null);
+    if (r && r.status === 200) for (const e of part) run.done.add(e);
+    run.saving = false;
+  }
+  // A CHAT OPENED WHILE ITS TURN RUNS: the turn this page follows is shown from where it is; else the runner is asked (it
+  // is not started for this) and a turn it still runs, or one that ended and was never saved, is taken up.
+  async function localAttach(id) {
+    if (!DESKTOP_LOCAL) return;
+    if (LT_ENDING.has(id)) { await LT_ENDING.get(id).catch(() => {}); if (ltOn(id) && !S.running) openProject(id); return; }
+    const have = () => new Set(S.events.map(evKey).filter(Boolean));
+    const show = (run) => { const k = have(); S.localTurnFrom = S.events.length; S.events = S.events.concat(run.evs.filter((e) => { const x = evKey(e); return !(x && k.has(x)); })); S.running = true; S.error = ''; stopBgWatch(); draw(true); };
+    if (LT.has(id)) return show(LT.get(id));
+    for (let i = 0; i < 20 && !(S.local && S.local.info); i++) await new Promise((ok) => setTimeout(ok, 250));
+    if (!ltOn(id) || !localHere(S.project) || LT.has(id) || S.running) return;
+    const r = await ltCall(id, 'GET', '/state?project=' + encodeURIComponent(id) + '&since=0').catch(() => null);
+    const st = r && r.status === 200 ? r.body : null;
+    if (!st || !Array.isArray(st.events) || !(Number(st.started) > 0)) return;
+    if (!ltOn(id) || S.running) return;
+    if (LT.has(id)) return show(LT.get(id));
+    if (st.running !== true && !(st.result && Number(S.project.localTurnAt) !== Number(st.started))) return;
+    const run = ltStart(S.project, '', { keys: have(), msgs: S.localMsgs || [] });
+    show(run);
+  }
+  // A TURN IN A CHAT THAT IS NOT ON SCREEN (2026-12-04): a background command or helper that ended there (the wake), a /loop
+  // round, or a message that waited. The chat's conversation is read from Coder's server, its runner started if need be, and
+  // the turn followed and saved like any other. -> whether it started.
+  async function ltBgTurn(id, o) {
+    if (!DESKTOP_LOCAL || !id || LT.has(id) || LT_ENDING.has(id)) return false;
+    S.ltBusy = S.ltBusy || new Set();
+    if (S.ltBusy.has(id)) return false;
+    S.ltBusy.add(id);
+    try {
+      const g = await call('/projects/' + encodeURIComponent(id));
+      const p = g.status === 200 && g.data ? g.data.project : null;
+      if (!p || p.where !== 'local' || !localHere(p) || ltOn(id) || LT.has(id)) return false;
+      const a = await authPair();
+      await DESKTOP_LOCAL.start({ chat: id, folder: p.folder, ...a });
+      const setup = await call('/projects/' + encodeURIComponent(id) + '/local-setup');
+      const st = setup.status === 200 && setup.data ? setup.data : {};
+      const msgs = Array.isArray(g.data.messages) ? g.data.messages : [];
+      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: o.text, ...(o.shown ? { shown: o.shown } : {}), messages: msgs, cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
+      if (ltOn(id) || LT.has(id)) return false;
+      const r = await ltCall(id, 'POST', '/turn', body);
+      if (!r || r.status !== 200) return false;
+      const run = ltStart(p, o.shown || o.text || '', { msgs, loop: o.loop });
+      // (Opened just as it started: shown there.)
+      if (ltOn(id)) { S.localTurnFrom = S.events.length; S.running = true; stopBgWatch(); draw(true); }
+      return !!run;
+    } catch (er) { return false; } finally { S.ltBusy.delete(id); }
+  }
   // The turn's steps, saved on the server as a cloud chat's are (so every device lists and shows it).
-  async function localEnd(result, text) {
-    const p = S.project;
-    S.running = false; draw(true);
-    if (S.lpr && S.lpr.waiting) { const w = S.lpr.waiting; S.lpr.waiting = ''; setTimeout(() => localSend(w), 0); }
+  function ltEnd(run, result) {
+    if (LT.get(run.id) !== run) return Promise.resolve();
+    LT.delete(run.id); clearTimeout(run.timer);
+    const done = ltEnd0(run, result).catch(() => {}).finally(() => { if (LT_ENDING.get(run.id) === done) LT_ENDING.delete(run.id); });
+    LT_ENDING.set(run.id, done);
+    return done;
+  }
+  async function ltEnd0(run, result) {
+    const on = ltOn(run.id), p = on ? S.project : run.p;
+    if (on) { S.running = false; draw(true); }
+    if (on && S.lpr && S.lpr.waiting) { const w = S.lpr.waiting; S.lpr.waiting = ''; setTimeout(() => localSend(w), 0); }
     // (A scheduled run's chat finished its turn: the app may start the task's next run. 2026-12-02.)
-    if (DESKTOP_SCHED && p) DESKTOP_SCHED.ended({ chat: p.id }).catch(() => {});
+    if (DESKTOP_SCHED) DESKTOP_SCHED.ended({ chat: run.id }).catch(() => {});
     // (A /compact or a Rewind summary: the summary in place of the part it summarized; the checkpoints' places in the
     // conversation no longer hold, so their Restore chat goes, Restore code stays. 2026-12-02.)
-    const sum = S.localSum; S.localSum = null;
+    const sum = run.sum, base = on ? S.localMsgs || [] : run.msgs0 || [];
+    if (on) S.localSum = null;
     const compacted = !!(result && result.compact && result.compact.done === true);
-    if (result && Array.isArray(result.messages)) S.localMsgs = sum && compacted ? [...sum.before, ...result.messages, ...sum.after] : sum && !compacted ? S.localMsgs : result.messages;
-    if (compacted) localCall('POST', '/rewind', { compacted: true }).catch(() => null);
+    const msgs = result && Array.isArray(result.messages) ? (sum && compacted ? [...sum.before, ...result.messages, ...sum.after] : sum && !compacted ? base : result.messages) : null;
+    if (on && msgs) S.localMsgs = msgs;
+    if (compacted) ltCall(run.id, 'POST', '/rewind', { compacted: true }).catch(() => null);
     // (What it left running, and what ended that Coder was not told of: the page looks at the list until then. 2026-12-03.)
-    if (result && Array.isArray(result.background)) S.background = result.background;
-    if (result) S.bgUntold = Number(result.untold) || 0;
+    if (on && result && Array.isArray(result.background)) S.background = result.background;
+    if (on && result) S.bgUntold = Number(result.untold) || 0;
     // ("ALWAYS ALLOW" LASTS, 2026-12-04: the rules this turn's cards added are kept with the folder's rules on Coder's server,
     // as a cloud turn's were with its repository's, so the next chat in this folder doesn't ask again and the Permission
     // rules page lists them. Before, a local chat forgot them when the turn ended.)
-    if (result && Array.isArray(result.rulesAdded)) for (const rule of result.rulesAdded.filter((x) => typeof x === 'string').slice(0, 20)) call('/permissions', { method: 'POST', body: JSON.stringify({ chat: p.id, kind: 'allow', add: rule }) }).catch(() => null);
+    if (result && Array.isArray(result.rulesAdded)) for (const rule of result.rulesAdded.filter((x) => typeof x === 'string').slice(0, 20)) call('/permissions', { method: 'POST', body: JSON.stringify({ chat: run.id, kind: 'allow', add: rule }) }).catch(() => null);
     // (And a rule a card saved as Ask or Deny, as Coder's server keeps a cloud turn's rulesSaved.)
-    for (const kind of ['ask', 'deny']) for (const rule of (result && result.rulesSaved && Array.isArray(result.rulesSaved[kind]) ? result.rulesSaved[kind] : []).filter((x) => typeof x === 'string').slice(0, 20)) call('/permissions', { method: 'POST', body: JSON.stringify({ chat: p.id, kind, add: rule }) }).catch(() => null);
-    const evs = S.events.slice(S.localTurnFrom || 0);
+    for (const kind of ['ask', 'deny']) for (const rule of (result && result.rulesSaved && Array.isArray(result.rulesSaved[kind]) ? result.rulesSaved[kind] : []).filter((x) => typeof x === 'string').slice(0, 20)) call('/permissions', { method: 'POST', body: JSON.stringify({ chat: run.id, kind, add: rule }) }).catch(() => null);
+    // (The steps to save: on screen, the chat's own from where the turn began, the page's notes among them; else the turn's.)
+    const all = on ? S.events.slice(S.localTurnFrom || 0) : run.evs.slice();
     // (The name the turn gave the chat goes with its steps, as Coder's server takes a cloud turn's sessionTitle and planTitle.)
-    const rn = S.localRenamed && S.localRenamed.id === p.id ? S.localRenamed : null; S.localRenamed = null;
+    const rn = run.renamed;
     const names = { ...(result && typeof result.sessionTitle === 'string' && result.sessionTitle.trim() ? { sessionTitle: result.sessionTitle } : rn && rn.by === 'name' ? { sessionTitle: rn.title } : {}), ...(result && typeof result.planTitle === 'string' && result.planTitle.trim() ? { planTitle: result.planTitle } : rn && rn.by === 'plan' ? { planTitle: rn.title } : {}), ...(result && result.context && typeof result.context === 'object' ? { context: result.context } : {}), ...(result && result.goal && typeof result.goal === 'object' ? { goal: result.goal } : {}) };
-    const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: S.localMsgs || [], title: text, ...names }) }).catch(() => null);
-    if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = { ...r.data.project, ...(Array.isArray(S.project.lateCards) ? { lateCards: S.project.lateCards } : {}) }; syncEntry(); draw(); }
-    startBgWatch();
-    lprRefresh();
+    while (run.saving) await new Promise((ok) => setTimeout(ok, 50));
+    const evs = all.filter((e) => !run.done.has(e));
+    const r = await call('/projects/' + encodeURIComponent(run.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, ...(msgs || on ? { messages: msgs || base } : {}), title: run.text, ...(run.started ? { turnAt: run.started } : {}), ...names }) }).catch(() => null);
+    const saved = r && r.status === 200 && r.data && r.data.project ? r.data.project : null;
+    if (saved && on && ltOn(run.id)) { S.project = { ...saved, ...(Array.isArray(S.project.lateCards) ? { lateCards: S.project.lateCards } : {}) }; syncEntry(); draw(); }
+    else if (saved) { S.projects = (S.projects || []).map((x) => (x.id === run.id ? { ...x, ...entryOf(saved) } : x)); drawSide(); }
+    // CODER FINISHED, and you aren't looking at this chat (2026-12-02, the reference app's desktop docs: "an OS notification
+    // when a Code session finishes a task and you aren't currently viewing that session"; 2026-12-04: it now shows, the
+    // code was in the cloud chats' look only).
+    if (result && ltCanNotify() && !ltViewing(run.id) && (S.pushInfo || {}).decides !== false) showLocal({ id: run.id, title: 'Coder finished · ' + ((saved && (saved.title || saved.name)) || p.title || p.name || 'Local chat'), body: 'Open the chat to see what it did.' });
+    if (on && ltOn(run.id)) { startBgWatch(); lprRefresh(); }
     // (A message typed while it worked that it never read: the next message now. 2026-12-03.)
-    { const left = localQueueLeft(p.id); if (left && S.project && S.project.id === p.id) setTimeout(() => localSend(left), 0); }
+    { const left = localQueueLeft(run.id); if (left) { if (ltOn(run.id)) setTimeout(() => localSend(left), 0); else ltBgTurn(run.id, { text: left }); } }
+    if (run.loop) ltLoopAfter(run.loop, result);
   }
   // THE BACKGROUND LIST OF A LOCAL CHAT, from its runner, in the shape Coder's server gives a cloud chat's (src/coder-routes.mjs
   // "background"): its rows, finished ones, how many ended that Coder was not told of, and its helpers' cards shown after the
@@ -8112,29 +8264,33 @@
   // page's own look at the background list finds news (bgTick), and the page starts it, as it holds the conversation. No
   // message of the owner's: the runner refuses it when there is nothing to tell (another turn told it).
   async function localWake(id) {
+    // (A chat that is not on screen is woken all the same, 2026-12-04: before, its helper's news waited until it was opened.)
+    if (id && !(S.project && S.project.id === id)) { await ltBgTurn(id, { wake: true }); return; }
     const p = S.project;
-    if (!p || p.where !== 'local' || (id && p.id !== id) || S.running || S.localWaking || !localHere(p)) return;
+    if (!p || p.where !== 'local' || S.running || S.localWaking || LT.has(p.id) || !localHere(p)) return;
     S.localWaking = true;
     try {
       await localRunner(p);
       const setup = await call('/projects/' + encodeURIComponent(p.id) + '/local-setup');
       const st = setup.status === 200 && setup.data ? setup.data : {};
       if (S.running || !S.project || S.project.id !== p.id) return;
-      S.running = true; S.error = ''; S.localTurnFrom = S.events.length; S.events = S.events.concat(settleLateCards()); stopBgWatch(); draw(true);
-      const r = await localCall('POST', '/turn', { wake: true, text: '', messages: S.localMsgs || [], mode: chatMode(), allowBypass: localBypassOn(), rules: st.rules || { allow: [] }, toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort });
+      const settled = settleLateCards();
+      S.running = true; S.error = ''; S.localTurnFrom = S.events.length; S.events = S.events.concat(settled); stopBgWatch(); draw(true);
+      const r = await localCall('POST', '/turn', ltBody(p, st, { wake: true, text: '', messages: S.localMsgs || [] }));
       if (!r || r.status !== 200) { S.running = false; draw(); return startBgWatch(); }
-      S.localNext = 0; localPoll('');
+      ltStart(p, '', { head: settled, msgs: S.localMsgs || [] });
     } catch (er) { S.running = false; draw(); } finally { S.localWaking = false; }
   }
-  if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.onWake === 'function') DESKTOP_LOCAL.onWake((m) => { localWake(m && m.chat).catch(() => {}); });
+  if (!GLOOPY && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.onWake === 'function') DESKTOP_LOCAL.onWake((m) => { localWake(m && m.chat).catch(() => {}); });
   // Stop: the turn is told to stop, then the runner and every command it started are ended.
   async function localStop() {
     const p = S.project; if (!p) return;
     await localCall('POST', '/stop', {}).catch(() => null);
     await DESKTOP_LOCAL.stop({ chat: p.id }).catch(() => null);
-    clearTimeout(S.localTimer);
     S.events = S.events.concat([{ at: Date.now(), type: 'note', text: 'Stopped.' }]);
-    await localEnd(null, '');
+    const run = LT.get(p.id);
+    if (run) return ltEnd(run, null);
+    S.running = false; draw(true);
   }
   // A LOCAL CHAT'S CHANGES AND PULL REQUEST (2026-12-02, the owner's mockups): under the answer, the folder's changes ("+N −M"
   // and its files, untracked ones too), their diff with line comments (Cmd/Ctrl+Enter sends them all as one message), Create PR
