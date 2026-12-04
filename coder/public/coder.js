@@ -242,6 +242,19 @@
         return localBackground(init, new URLSearchParams(lb[2] || ''));
       }
     }
+    // A LOCAL CHAT'S @ LIST is its folder's files, from its runner (2026-12-04; it asked Coder's server, which has none, so the
+    // list was empty). Asked as /state?files=1, which every installed desktop app passes on. An app whose runner is older
+    // answers without a list: the page then has none, as before.
+    {
+      const lf = /^\/projects\/([^/?]+)\/files$/.exec(String(path || ''));
+      if (lf && (!init || !init.method || init.method === 'GET') && S.project && S.project.where === 'local' && S.project.id === decodeURIComponent(lf[1])) {
+        if (!localHere(S.project) || !DESKTOP_LOCAL) return { status: 409, data: { error: livesOnText(S.project), local: true } };
+        const ask = () => localCall('GET', '/state?files=1&project=' + encodeURIComponent(S.project.id)).catch(() => null);
+        let r = await ask();
+        if (r && r.body && r.body.notRunning) { try { await localRunner(S.project); r = await ask(); } catch (er) { r = null; } }
+        return r && r.status === 200 && r.body && Array.isArray(r.body.files) ? { status: 200, data: { ok: true, files: r.body.files } } : { status: 503, data: { error: 'The file list could not be read on this computer.' } };
+      }
+    }
     // A LOCAL CHAT ASKS CODER'S SERVER ONLY FOR WHAT IT HAS (2026-12-03): its record, local-save, local-setup, share, archive,
     // rename and delete (src/coder-local.mjs LOCAL_ALLOWED). Changes, branches, environment, background, browser and the rest
     // are a Coder machine's, which a local chat has not: they are not sent at all (each was answered 409 before).
@@ -3779,7 +3792,7 @@
       if (e.type === 'text' && e.quiet === true) return;
       flush();
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
-      if (e.type === 'user') out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '" title="Download">' + ICON.doc + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(sizeWords(Number(f.size) || 0)) + '</small></button>').join('') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
+      if (e.type === 'user') out.push('<div class="cd-user">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' title="Rewind to before this message">Rewind</button>' : '') + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '" title="Download">' : '<span class="cd-file-chip">') + ICON.doc + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>')).join('') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(e.text) + '</div>') + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs) { group.push(hs); flush(); } }
       else if (e.type === 'github') out.push('<div class="cd-gh">' + ICON.gh + '<span>' + prose(e.text).replace(/^<p>|<\/p>$/g, '') + '</span></div>');
@@ -5250,6 +5263,14 @@
       if (f.size > 25 * 1048576) { note(f.name + ' is over 25 MB.'); continue; }
       const chip = { name: f.name, size: f.size, up: true };
       S.attach = [...(S.attach || []), chip]; draw();
+      // (A LOCAL CHAT, 2026-12-04: the file never goes to Coder's storage. It is read here and handed to the chat's runner
+      // with the message, through the desktop app; the runner saves it on this computer, outside the project folder.)
+      if (S.project && S.project.where === 'local') {
+        const data = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '').replace(/^[^,]*,/, '')); fr.onerror = () => ok(null); fr.readAsDataURL(f); });
+        S.attach = (S.attach || []).filter((x) => x !== chip);
+        if (data === null) note(f.name + ' could not be read.'); else S.attach = [...S.attach, { name: f.name, size: f.size, data }];
+        draw(); continue;
+      }
       const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/files', { method: 'PUT', raw: f });
       S.attach = (S.attach || []).filter((x) => x !== chip);
       if (r.status !== 200 || !r.data || !r.data.file) note((r.data && r.data.error) || f.name + ' could not be attached.');
@@ -7729,7 +7750,11 @@
   const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|tasks|bashes|workflows|status|btw|memory|goal|add-dir|loop|proactive)(?:\s|$)/i;
   function localSlash(text) {
     const t = String(text || '').trim();
-    if (!/^\//.test(t)) return S.running ? localQueue(t) : localSend(t);
+    // (Pictures and files go with a message that starts a turn, not with one that waits in line: said, as in a cloud chat.)
+    if (!/^\//.test(t)) {
+      if (S.running && ((S.pics || []).length || (S.attach || []).length)) { S.error = (S.attach || []).length ? 'Coder is still working: send files once it is done.' : 'Coder is still working: send pictures once it is done.'; return draw(); }
+      return S.running ? localQueue(t) : localSend(t);
+    }
     if (/^\/(scheduled|crons|routines)$/i.test(t)) { boxEmpty(); showSchedule(); return; }
     if (LOCAL_HERE_CMDS.test(t)) {
       // (2026-12-03: /btw is answered by Coder's server from the saved conversation, as a cloud chat's; /memory opens the
@@ -7874,7 +7899,7 @@
     if (!L) { clearInterval(S.localLoopT); S.localLoopT = 0; return; }
     if (!S.project || S.project.id !== L.id || S.running || S.rewinding || Date.now() < L.next) return;
     L.next = Date.now() + L.ms;
-    localSend(L.prompt);
+    localSend(L.prompt, { auto: true });
   }
   // /resume (previous session) AFTER /clear (2026-12-03; the checkpointing docs: "If you ran /clear earlier … the rewind menu
   // shows an additional entry at the top of the list … Select it to resume the conversation that was active before /clear
@@ -7955,7 +7980,7 @@
       for (let i = 0; i < S.events.length; i++) if (S.events[i] && S.events[i].type === 'user' && ++n === c.users) { at = i; break; }
       S.events = S.events.slice(0, at);
       if (c.text && !S.draft) S.draft = c.text;
-      const s = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ replace: true, events: S.events.filter((e) => e && !e.local), messages: S.localMsgs, context: null }) }).catch(() => null);
+      const s = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ replace: true, events: localEvsKept(S.events.filter((e) => e && !e.local)), messages: localMsgsKept(S.localMsgs), context: null }) }).catch(() => null);
       if (s && s.status === 200 && s.data && s.data.project && S.project && S.project.id === p.id) { S.project = s.data.project; syncEntry(); }
     }
     const sk = Array.isArray(r.body.skipped) ? r.body.skipped : [];
@@ -7966,8 +7991,17 @@
   async function localSend(text, opts) {
     const p = S.project;
     if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
+    // ITS PICTURES AND FILES GO WITH IT (2026-12-04; a local message carried text only, so a pasted picture stayed in the box
+    // and was never sent): the pictures as Coder sees them, the files for its runner to save on this computer. Not with a
+    // slash command's turn, a summary, or a message sent for you (a queued one, a scheduled one).
+    const own = !(opts && (opts.slash || typeof opts.compact === 'string' || opts.auto));
+    const pics = own ? (S.pics || []).slice(0, 4) : [], att = own ? (S.attach || []).filter((f) => typeof f.data === 'string') : [];
+    if (own && (S.attach || []).some((f) => f.up)) return note('Wait for the file to finish attaching.');
+    if (!text && (pics.length || att.length)) text = att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : '(see the picture' + (pics.length > 1 ? 's' : '') + ')';
     if (!text || S.running) return;
     boxEmpty();
+    if (pics.length || att.length) { S.pics = []; S.attach = []; }
+    S.localThumbs = pics.length ? { id: p.id, urls: pics.map((x) => x.url) } : null;
     S.running = true; S.error = ''; S.localTurnFrom = S.events.length;
     const settled = settleLateCards(); S.events = S.events.concat(settled);
     // (Where this message is in the chat, for its checkpoint: how many messages of yours come before it. 2026-12-02.)
@@ -7987,7 +8021,7 @@
       const turn = opts && opts.slash && st.turn && typeof st.turn.text === 'string' ? st.turn : null;
       if (opts && opts.slash && !turn) throw new Error(text.split(/\s/)[0] + ' could not be started.');
       // (THE MODE THE PILL SHOWS, 2026-12-03: the chat's own, Manual until Plan is switched on.)
-      const body = { text: turn ? turn.text : text, ...(turn ? { shown: turn.label } : {}), messages: part || S.localMsgs || [], mode: chatMode(), allowBypass: localBypassOn(), rules: { ...(st.rules || { allow: [] }), ...(localDirs(p.id).length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...localDirs(p.id)] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff() ? { prefs: { autoMemoryOff: true } } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(S.localCleared === p.id ? { cleared: true } : {}) };
+      const body = { text: turn ? turn.text : text, ...(turn ? { shown: turn.label } : {}), messages: part || S.localMsgs || [], mode: chatMode(), allowBypass: localBypassOn(), rules: { ...(st.rules || { allow: [] }), ...(localDirs(p.id).length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...localDirs(p.id)] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff() ? { prefs: { autoMemoryOff: true } } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(S.localCleared === p.id ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}) };
       let r = await localCall('POST', '/turn', body);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
       // between its start and the turn. A runner found gone is started again once and the turn sent again; if it is still
@@ -8002,10 +8036,13 @@
       const why = ipcWhy(er);
       S.running = false; S.error = why;
       if (DESKTOP_SCHED && p) DESKTOP_SCHED.ended({ chat: p.id }).catch(() => {});
-      const evs = [...settled, { at: Date.now(), type: 'user', text }, { at: Date.now(), type: 'error', text: why }];
+      const evs = [...settled, { at: Date.now(), type: 'user', text, ...(pics.length ? { images: pics.length } : {}), ...(att.length ? { files: att.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }, { at: Date.now(), type: 'error', text: why }];
       S.events = S.events.slice(0, S.localTurnFrom).concat(evs);
+      // (What it carried goes back in the box, to send again.)
+      if (pics.length || att.length) { S.pics = pics; S.attach = att; }
+      S.localThumbs = null;
       draw(true);
-      const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: S.localMsgs || [], title: text }) }).catch(() => null);
+      const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: localMsgsKept(S.localMsgs || []), title: text }) }).catch(() => null);
       if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = r.data.project; syncEntry(); draw(); }
     }
   }
@@ -8016,6 +8053,8 @@
       const r = await localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + (S.localNext || 0)).catch(() => null);
       const st = r && r.body;
       if (st && Array.isArray(st.events)) {
+        // (The message's pictures show as small copies over it, as in a cloud chat: this page still has them.)
+        if (S.localThumbs && S.localThumbs.id === p.id) { const u = st.events.find((e) => e && e.type === 'user' && e.images && !e.thumbs); if (u) { u.thumbs = S.localThumbs.urls; S.localThumbs = null; } }
         S.events = S.events.concat(st.events); S.localNext = Number(st.next) || S.localNext;
         // (THE CHAT'S NEW NAME, as a cloud chat's look takes it (live test 2026-12-03 e: "This chat is now named …" showed, but
         // the header and Recents kept the old title): the header and Recents at once; local-save keeps it, localEnd.)
@@ -8027,11 +8066,16 @@
       localPoll(text);
     }, 400);
   }
+  // WHAT OF A LOCAL CHAT IS SAVED ON CODER'S SERVER NEVER CARRIES A PICTURE ITSELF (2026-12-04): the conversation keeps its
+  // pictures while this page is open; the saved copy says they are no longer attached (the message already names the file
+  // each was saved as on this computer, to read again), and the saved steps keep only how many there were.
+  const localMsgsKept = (msgs) => (Array.isArray(msgs) ? msgs : []).map((m) => { if (!m || !Array.isArray(m.images) || !m.images.length) return m; const { images, ...rest } = m; return { ...rest, content: String(m.content || '') + ' [No longer attached: read the file again to see it.]' }; });
+  const localEvsKept = (evs) => (Array.isArray(evs) ? evs : []).map((e) => { if (!e || !e.thumbs) return e; const { thumbs, ...rest } = e; return rest; });
   // The turn's steps, saved on the server as a cloud chat's are (so every device lists and shows it).
   async function localEnd(result, text) {
     const p = S.project;
     S.running = false; draw(true);
-    if (S.lpr && S.lpr.waiting) { const w = S.lpr.waiting; S.lpr.waiting = ''; setTimeout(() => localSend(w), 0); }
+    if (S.lpr && S.lpr.waiting) { const w = S.lpr.waiting; S.lpr.waiting = ''; setTimeout(() => localSend(w, { auto: true }), 0); }
     // (A scheduled run's chat finished its turn: the app may start the task's next run. 2026-12-02.)
     if (DESKTOP_SCHED && p) DESKTOP_SCHED.ended({ chat: p.id }).catch(() => {});
     // (A /compact or a Rewind summary: the summary in place of the part it summarized; the checkpoints' places in the
@@ -8053,12 +8097,12 @@
     // (The name the turn gave the chat goes with its steps, as Coder's server takes a cloud turn's sessionTitle and planTitle.)
     const rn = S.localRenamed && S.localRenamed.id === p.id ? S.localRenamed : null; S.localRenamed = null;
     const names = { ...(result && typeof result.sessionTitle === 'string' && result.sessionTitle.trim() ? { sessionTitle: result.sessionTitle } : rn && rn.by === 'name' ? { sessionTitle: rn.title } : {}), ...(result && typeof result.planTitle === 'string' && result.planTitle.trim() ? { planTitle: result.planTitle } : rn && rn.by === 'plan' ? { planTitle: rn.title } : {}), ...(result && result.context && typeof result.context === 'object' ? { context: result.context } : {}), ...(result && result.goal && typeof result.goal === 'object' ? { goal: result.goal } : {}) };
-    const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: S.localMsgs || [], title: text, ...names }) }).catch(() => null);
+    const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: localEvsKept(evs), messages: localMsgsKept(S.localMsgs || []), title: text, ...names }) }).catch(() => null);
     if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = { ...r.data.project, ...(Array.isArray(S.project.lateCards) ? { lateCards: S.project.lateCards } : {}) }; syncEntry(); draw(); }
     startBgWatch();
     lprRefresh();
     // (A message typed while it worked that it never read: the next message now. 2026-12-03.)
-    { const left = localQueueLeft(p.id); if (left && S.project && S.project.id === p.id) setTimeout(() => localSend(left), 0); }
+    { const left = localQueueLeft(p.id); if (left && S.project && S.project.id === p.id) setTimeout(() => localSend(left, { auto: true }), 0); }
   }
   // THE BACKGROUND LIST OF A LOCAL CHAT, from its runner, in the shape Coder's server gives a cloud chat's (src/coder-routes.mjs
   // "background"): its rows, finished ones, how many ended that Coder was not told of, and its helpers' cards shown after the
@@ -8189,7 +8233,7 @@
     const next = fails.concat(af.fbBase ? fb : []).find((x) => !af.seen.includes(x.key));
     if (!next) return false;
     af.seen = af.seen.concat([next.key]).slice(-300); lprAfSave(p.id, af);
-    localSend(next.text);
+    localSend(next.text, { auto: true });
     return true;
   }
   // (While Auto-fix is on and the pull request is open, its status is looked at again every minute.)
@@ -9758,6 +9802,8 @@
         if (had || mentionMatches().length || slashHTML() || bangHTML()) { const pos = input.selectionStart; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
       });
       input.addEventListener('paste', (e) => { const files = [...(e.clipboardData && e.clipboardData.files || [])]; if (files.length) { e.preventDefault(); addPics(files); } });
+      // (DROPPED ON THE BOX, 2026-12-04, as the reference app's "drag and drop files directly into the prompt": pictures and files, as the 📎 takes them.)
+      { const form = input.closest('form'); if (form && !GLOOPY) { form.addEventListener('dragover', (e) => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); }); form.addEventListener('drop', (e) => { const files = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (files.length) { e.preventDefault(); addPics(files); } }); } }
       input.addEventListener('keyup', (e) => voiceKeyUp(e));
       input.addEventListener('keydown', (e) => {
         if (voiceKey(e, input)) return;

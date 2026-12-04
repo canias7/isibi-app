@@ -60,7 +60,7 @@ test("LE2b a plan's name is the chat's, unless it has a name of its own; a /rena
 
 test("LE2c the page takes a 'renamed' step of a local turn into the header and Recents, and saves it", () => {
   assert.match(PAGE, /for \(const e of st\.events\) if \(e && e\.type === 'renamed' && e\.text && S\.project && S\.project\.id === p\.id\) \{ S\.project = \{ \.\.\.S\.project, title: String\(e\.text\)\.slice\(0, 80\) \};/);
-  assert.match(PAGE, /body: JSON\.stringify\(\{ events: evs, messages: S\.localMsgs \|\| \[\], title: text, \.\.\.names \}\)/);
+  assert.match(PAGE, /body: JSON\.stringify\(\{ events: localEvsKept\(evs\), messages: localMsgsKept\(S\.localMsgs \|\| \[\]\), title: text, \.\.\.names \}\)/);
 });
 
 // ── 1 and 4 in Chromium, the desktop bridge stubbed ───────────────────────────────────────────────────────────────────────

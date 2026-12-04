@@ -396,29 +396,76 @@ export function picMinFit(w, h) {
 }
 
 /**
+ * HOW TO GET A PROGRAM THIS COMPUTER LACKS (2026-12-04, local chats: the messages named what was missing and
+ * stopped there). Poppler's in the reference app's own words (its Read: "install it with `brew install poppler` on macOS or
+ * `apt-get install poppler-utils` on Debian and Ubuntu. On Windows and other platforms, install a poppler build that puts
+ * `pdftoppm` on your `PATH`").
+ */
+export function installHint(what, platform = process.platform) {
+  if (what === "poppler") return platform === "darwin" ? "install it with `brew install poppler`" : platform === "win32" ? "install a poppler build that puts `pdftoppm` on your PATH" : "install it with `apt-get install poppler-utils`";
+  return platform === "darwin" ? "install it with `brew install imagemagick`" : platform === "win32" ? "install it with `winget install ImageMagick.ImageMagick`" : "install it with `apt-get install imagemagick`";
+}
+/**
+ * PICTURES WITHOUT ANYTHING TO INSTALL (2026-12-04; the reference app "resizes and recompresses large images" itself). ImageMagick
+ * when the computer has it: `convert`, or version 7's `magick` (the only name tried on Windows, where `convert` is a disk
+ * tool). Without it, on a Mac, the system's own `sips` (in every macOS), through files in a temporary folder of the read's own.
+ * `{ code: -2 }` when the computer has neither.
+ */
+const NO_PROG = () => ({ code: -2, out: Buffer.alloc(0), err: "" });
+export async function magick(args, opts = {}, { run = runProg, platform = process.platform } = {}) {
+  for (const cmd of platform === "win32" ? ["magick"] : ["convert", "magick"]) { const r = await run(cmd, args, opts); if (r.code !== -2) return r; }
+  return NO_PROG();
+}
+export async function sips(buf, kind, ops, to, { run = runProg, platform = process.platform, quality = 85, timeoutMs = 40_000 } = {}) {
+  if (platform !== "darwin") return NO_PROG();
+  const dir = await mkdtemp(join(tmpdir(), "coder-pic-"));
+  try {
+    const src = join(dir, "in." + (kind === "jpeg" ? "jpg" : kind)), out = join(dir, "out." + (to === "jpeg" ? "jpg" : "png"));
+    await writeFile(src, buf);
+    const r = await run("/usr/bin/sips", ["-s", "format", to, ...(to === "jpeg" ? ["-s", "formatOptions", String(quality)] : []), ...ops, src, "--out", out], { timeoutMs });
+    if (r.code !== 0) return { code: r.code, out: Buffer.alloc(0), err: r.err || "" };
+    return { code: 0, out: await readFile(out).catch(() => Buffer.alloc(0)), err: "" };
+  } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
+}
+/** A picture made at most `side` on its longest side, as `to` (png or jpeg): ImageMagick, else a Mac's sips. */
+async function picShrink(buf, kind, side, to, o) {
+  const first = kind === "gif" || kind === "tiff" ? "[0]" : "";
+  const r = await magick([kind + ":-" + first, "-auto-orient", "-colorspace", "sRGB", "-resize", side + "x" + side + ">", "-strip", ...(to === "jpeg" ? ["-background", "white", "-flatten", "-quality", "85"] : []), to + ":-"], { input: buf }, o);
+  if (r.code !== -2) return r;
+  // (sips -Z makes a smaller picture bigger too, so it is asked only for one that is over the side.)
+  const s = picSize(buf);
+  return sips(buf, kind, !s || Math.max(s.w, s.h) > side ? ["-Z", String(side)] : [], to, o);
+}
+/** A picture smaller than Grok takes, enlarged as picMinFit says (sips smooths where ImageMagick makes blocks). */
+async function picEnlarge(buf, kind, s, fit, to, o) {
+  const e = await magick([kind + ":-" + (kind === "gif" ? "[0]" : ""), "-scale", fit.scale * 100 + "%", "-background", "white", "-gravity", "center", "-extent", fit.w + "x" + fit.h, ...(to === "jpeg" ? ["-quality", "85"] : []), to + ":-"], { input: buf }, o);
+  if (e.code !== -2) return e;
+  return sips(buf, kind, ["-z", String(s.h * fit.scale), String(s.w * fit.scale), "-p", String(fit.h), String(fit.w), "--padColor", "FFFFFF"], to, o);
+}
+/**
  * A PICTURE AS GROK TAKES IT: { type, data (base64), w, h, bytes } within `budget` base64 characters, or { why }.
  * Through ImageMagick, from stdin with its kind named (never a file name it could read more into); without
  * ImageMagick, a PNG or JPEG as it is when it fits. One smaller than Grok takes is enlarged (picMinFit), or, without
  * ImageMagick, not shown, with why.
  */
-export async function asPicture(buf, kind, budget = PICS_BUDGET) {
+export async function asPicture(buf, kind, budget = PICS_BUDGET, o = {}) {
+  const hint = installHint("imagemagick", o.platform);
   const done = (type, b) => ({ type, data: b.toString("base64"), ...(picSize(b) || {}), bytes: b.length });
   const tiny = (s) => "it is " + s.w + "×" + s.h + " pixels, smaller than Grok takes (at least " + PIC_MIN_SIDE + " a side and " + PIC_MIN_PIXELS + " in all)";
-  const first = kind === "gif" || kind === "tiff" ? "[0]" : "";
   for (const side of PIC_SIDES) {
     for (const to of kind === "jpeg" ? ["jpeg"] : ["png", "jpeg"]) {
-      const r = await runProg("convert", [kind + ":-" + first, "-auto-orient", "-colorspace", "sRGB", "-resize", side + "x" + side + ">", "-strip", ...(to === "jpeg" ? ["-background", "white", "-flatten", "-quality", "85"] : []), to + ":-"], { input: buf });
+      const r = await picShrink(buf, kind, side, to, o);
       if (r.code === -2) {
         const s = picSize(buf);
-        if (s && picMinFit(s.w, s.h)) return { why: tiny(s) + ", and this machine has no ImageMagick to enlarge it" };
+        if (s && picMinFit(s.w, s.h)) return { why: tiny(s) + ", and this computer has no ImageMagick to enlarge it (" + hint + ")" };
         if ((kind === "png" || kind === "jpeg") && Math.ceil(buf.length / 3) * 4 <= budget) return done("image/" + kind, buf);
-        return { why: kind === "png" || kind === "jpeg" ? "it is too big to show without ImageMagick" : "this machine cannot turn a " + kind.toUpperCase() + " into a PNG (no ImageMagick)" };
+        return { why: (kind === "png" || kind === "jpeg" ? "it is too big to show as it is, and this computer has no ImageMagick to make it smaller" : "this computer has no ImageMagick to turn a " + kind.toUpperCase() + " into a PNG") + " (" + hint + ")" };
       }
       if (r.code !== 0 || !r.out.length) return { why: "it could not be opened as a picture" + (r.err ? " (" + r.err + ")" : "") };
       let out = r.out;
       const s = picSize(out), fit = s && picMinFit(s.w, s.h);
       if (fit) {
-        const e = await runProg("convert", [to + ":-", "-scale", fit.scale * 100 + "%", "-background", "white", "-gravity", "center", "-extent", fit.w + "x" + fit.h, ...(to === "jpeg" ? ["-quality", "85"] : []), to + ":-"], { input: out });
+        const e = await picEnlarge(out, to, s, fit, to, o);
         if (e.code !== 0 || !e.out.length) return { why: tiny(s) + ", and it could not be enlarged" };
         out = e.out;
       }
@@ -445,8 +492,10 @@ async function thumbsOf(pictures) {
   for (const p of pictures.slice(0, STEP_THUMBS)) { const t = await thumbOf(Buffer.from(p.data, "base64"), p.type === "image/png" ? "png" : "jpeg"); if (t) out.push(t); }
   return out;
 }
-async function thumbOf(buf, kind) {
-  const r = await runProg("convert", [kind + ":-" + (kind === "gif" || kind === "tiff" ? "[0]" : ""), "-auto-orient", "-colorspace", "sRGB", "-thumbnail", THUMB_SIDE + "x" + THUMB_SIDE + ">", "-strip", "-background", "white", "-flatten", "-quality", "70", "jpeg:-"], { input: buf, timeoutMs: 20_000, max: THUMB_MAX });
+export async function thumbOf(buf, kind, o = {}) {
+  let r = await magick([kind + ":-" + (kind === "gif" || kind === "tiff" ? "[0]" : ""), "-auto-orient", "-colorspace", "sRGB", "-thumbnail", THUMB_SIDE + "x" + THUMB_SIDE + ">", "-strip", "-background", "white", "-flatten", "-quality", "70", "jpeg:-"], { input: buf, timeoutMs: 20_000, max: THUMB_MAX }, o);
+  // (No ImageMagick: a Mac's own sips. 2026-12-04.)
+  if (r.code === -2) { const s = picSize(buf); r = await sips(buf, kind, !s || Math.max(s.w, s.h) > THUMB_SIDE ? ["-Z", String(THUMB_SIDE)] : [], "jpeg", { ...o, quality: 70, timeoutMs: 20_000 }); }
   const u = r.code === 0 && r.out.length ? "data:image/jpeg;base64," + r.out.toString("base64") : "";
   return u.length <= THUMB_MAX ? u : "";
 }
@@ -554,7 +603,9 @@ const PDF_PAGES_PY = [
 async function readPdf(abs, rel, pages, facts = false) {
   await fileSize(abs, rel, READ_MAX_BYTES);
   const info = await runProg("pdfinfo", [abs]);
-  if (info.code === -2) fail("this machine has no PDF reader (poppler); use bash");
+  // (No poppler, 2026-12-04: said with how to get it, in the reference app's words for a page read without it, "pdftoppm is not
+  // installed". Its short PDFs go to its model whole; Grok is given pictures and text only, so here every PDF needs poppler.)
+  if (info.code === -2) fail("pdftoppm is not installed: this computer has no PDF reader (poppler), which reading " + rel + " needs; " + installHint("poppler") + ", then read it again, or tell the owner");
   if (/incorrect password|encrypted/i.test(info.err || "")) fail(rel + " is password protected; it cannot be read without its password");
   let total = info.code === 0 ? Number((/^Pages:\s+(\d+)/m.exec(info.out.toString("utf8")) || [])[1]) || 0 : 0;
   const dir = await mkdtemp(join(tmpdir(), "coder-pdf-"));
@@ -2200,8 +2251,8 @@ export async function toolFitPicture({ type, data }) {
   const s = picSize(buf), fit = s && picMinFit(s.w, s.h);
   if (!fit) return JSON.stringify({ same: true, ...(s || {}) });
   const to = kind === "jpeg" ? "jpeg" : "png";
-  const e = await runProg("convert", [kind + ":-" + (kind === "gif" ? "[0]" : ""), "-scale", fit.scale * 100 + "%", "-background", "white", "-gravity", "center", "-extent", fit.w + "x" + fit.h, ...(to === "jpeg" ? ["-quality", "85"] : []), to + ":-"], { input: buf });
-  if (e.code === -2) return JSON.stringify({ why: "this machine has no ImageMagick to enlarge it", from: s });
+  const e = await picEnlarge(buf, kind, s, fit, to);
+  if (e.code === -2) return JSON.stringify({ why: "this computer has no ImageMagick to enlarge it (" + installHint("imagemagick") + ")", from: s });
   if (e.code !== 0 || !e.out.length) return JSON.stringify({ why: "it could not be enlarged", from: s });
   const got = picSize(e.out) || { w: fit.w, h: fit.h };
   return JSON.stringify({ type: "image/" + to, data: e.out.toString("base64"), w: got.w, h: got.h, from: s });
