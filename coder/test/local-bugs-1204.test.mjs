@@ -245,7 +245,8 @@ test("LB7 a helper in a local chat is told it works on the owner's computer, and
   const A = src("container/coder-agent.mjs");
   assert.match(A, /const localFromChat = !local && !github && !!deps && !!deps\.localOf && typeof deps\.localOf === "object";\n  if \(localFromChat\) local = deps\.localOf;/);
   assert.match(A, /if \(isLocal && deps && !deps\.localOf\) deps = \{ \.\.\.deps, localOf: local \};/);
-  assert.match(A, /if \(isLocal && !localFromChat\) maxMs = Infinity;/);
+  // (Since the /batch work of the same day a local chat's helpers have no time limit either: helperLimits.)
+  assert.match(A, /if \(isLocal\) maxMs = Infinity;/);
 });
 
 // ── 8. NO /proc ON A MAC ───────────────────────────────────────────────────────────────────────────────────────────────────────
