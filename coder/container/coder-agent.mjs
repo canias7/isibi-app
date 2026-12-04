@@ -4675,7 +4675,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // THE OWNER'S PICTURES, SAVED AS FILES CODER CAN OPEN AGAIN (the owner, 2026-11-08: "Fix those 3"; Claude Code 2.1.275:
   // pasted and attached images "are now saved where Claude can open them as files"): in the project's .coder-pictures
   // folder, never saved to the branch; Coder is told where, in the owner's message. Not in a job from GitHub.
-  if (pics.length && !github && convo[jobStart] && convo[jobStart].role === "user") {
+  // (A local chat's are saved by its runner, outside the project folder, and said there: coder-local.mjs keepAttached. 2026-12-04.)
+  if (pics.length && !github && !isLocal && convo[jobStart] && convo[jobStart].role === "user") {
     const stamp = new Date(now()).toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");
     const saved = [];
     for (const [n, x] of pics.entries()) {

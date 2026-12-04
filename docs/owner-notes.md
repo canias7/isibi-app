@@ -4,6 +4,31 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: pictures, files and the @ list in a local chat
+
+- Pictures: a picture you paste, drop on the box or attach now goes with your message in a local chat (before, it
+  stayed in the box and was never sent). It shows small over your message, as in a cloud chat.
+- Files: attaching a file works in a local chat (it said "Not available in a local chat yet"). The file never goes to
+  Coder's storage: the page hands it to the chat on your computer, through the desktop app, and Coder can read it.
+- Where they are saved: on your computer, outside the project folder (in Coder's own folder for the chat, under
+  ~/.coder/projects/). So your git never sees them, and nothing is added to your project. This is what Claude Code
+  does on your own computer (its pictures go to a folder of the session, not the project). Coder is told the path.
+- The @ list: typing @ in a local chat now lists the folder's files (it was empty). It leaves out what .gitignore
+  names, as Claude Code's @ picker does by default.
+- You can also drop files on the box now (Claude Code's desktop app: "drag and drop files directly into the prompt").
+- Reading pictures: on a Mac with no ImageMagick, Coder now uses the Mac's own picture tool (sips), so big
+  screenshots, GIF and WebP show. On Windows only "magick" is tried ("convert" there is a disk tool). When nothing can
+  shrink a picture, the message says how to install ImageMagick.
+- Reading PDFs: still needs poppler. Without it the message now says so and how to install it (on a Mac:
+  brew install poppler). Claude Code reads a short PDF with nothing installed because it sends the PDF itself to its
+  model; Grok's path here takes pictures and text only, so this part is not matched yet.
+- Limits kept: 4 pictures and 20 files a message (as before), 25 MB a file (it passes through the app's memory).
+  Pictures and files go with a message that starts a turn, not with one typed while Coder is working.
+- No new desktop build needed: it works with the installed app once the agent's code updates itself. The saved chat on
+  Coder's server never holds a picture, only how many there were and the files' names.
+- Not tried on a real Mac yet: the sips step is tested with a stand-in. Needs the live browser test in the app.
+- Tests: coder/test/local-attach-1204.test.mjs.
+
 ## 2026-12-04: GitHub and cloud leftovers made local
 
 - Schedule: the sidebar's Schedule is now the tasks on this computer (pick a folder and a time; it starts a new local

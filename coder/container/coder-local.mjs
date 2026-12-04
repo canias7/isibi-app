@@ -14,7 +14,7 @@
 // is on), the person's user-level files are read from their real home (~/.claude/settings.json, CLAUDE.md, rules, skills,
 // agents), and a chat's memory, plans and background output are kept in a lasting folder for the project
 // (~/.coder/projects/<project>, Coder's name for ~/.claude/projects/<project>).
-import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync, writeFileSync } from "node:fs";
+import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { saveWorkflowScript } from "./coder-agents.mjs";
 import { spawnSync } from "node:child_process";
 import { homedir, release, version as osVersion } from "node:os";
@@ -45,7 +45,7 @@ export const LOCAL_ON = Object.freeze({ checker: true });
 // 2026-12-03, where a workflow's step waited on a card after the turn ended and the page, which could not read the list, said
 // "No background tasks".)
 // (And /mcp: the chat's MCP servers and connectors, and /mcp's Approve, Reject, Enable, Disable and Reconnect. 2026-12-02.)
-export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", ...GIT_PATHS]);
+export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", ...GIT_PATHS]);
 /** A local chat's own checkpoint paths (/rewind, 2026-12-02): answered by the runner itself, local-checkpoints.mjs. */
 export const CHECKPOINT_PATHS = Object.freeze(["/checkpoints", "/rewind"]);
 /** How often the runner looks for news of an idle chat (a background command or helper that ended): the cloud's own look. */
@@ -192,6 +192,98 @@ export function localDataRoots(home, folder) {
   const roots = { memRoot: base, gitRoot: join(base, "git"), bgRoot: join(base, "background") };
   for (const d of Object.values(roots)) mkdirSync(d, { recursive: true, mode: 0o700 });
   return roots;
+}
+/**
+ * THE @ LIST OF A LOCAL CHAT (2026-12-04; it asked Coder's server, which has no files for a folder on a person's computer):
+ * the folder's files, as the reference app's `@` file picker lists them, leaving out "files that match `.gitignore` patterns"
+ * (its respectGitignore, on by default; its desktop app "builds its own file list" and reads no setting for it, so neither
+ * does this). In a git folder, git's own answer (tracked files and new ones, never an ignored one); elsewhere a walk that
+ * skips .git and node_modules. Paths from the folder, "/" between the parts, FILE_LIST_MAX at most. `run`: spawnSync.
+ */
+export const FILE_LIST_MAX = 20000;
+export function localFileList(folder, { run = spawnSync, env = process.env, max = FILE_LIST_MAX } = {}) {
+  let r = null;
+  try { r = run("git", ["-c", "core.quotepath=off", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: folder, env, encoding: "utf8", timeout: 15_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true }); } catch { r = null; }
+  if (r && r.status === 0 && typeof r.stdout === "string") {
+    // (A file git still lists but that is gone from the folder, deleted and not yet committed, is left out.)
+    const gone = new Set();
+    try { const d = run("git", ["-c", "core.quotepath=off", "ls-files", "-z", "--deleted"], { cwd: folder, env, encoding: "utf8", timeout: 15_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true }); if (d && d.status === 0) for (const x of String(d.stdout || "").split("\0")) if (x) gone.add(x); } catch { /* listed as they are */ }
+    const all = r.stdout.split("\0").filter((x) => x && !gone.has(x));
+    return { files: all.slice(0, max), ...(all.length > max ? { cut: true } : {}) };
+  }
+  const out = [];
+  const walk = (dir, rel, depth) => {
+    if (out.length > max || depth > 16) return;
+    let list = [];
+    try { list = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    list.sort((a, b) => (a.name < b.name ? -1 : 1));
+    for (const e of list) {
+      if (out.length > max) return;
+      if (e.name === ".git" || e.name === "node_modules" || e.name === ".DS_Store") continue;
+      if (e.isDirectory()) walk(join(dir, e.name), rel + e.name + "/", depth + 1);
+      else if (e.isFile()) out.push(rel + e.name);
+    }
+  };
+  walk(folder, "", 0);
+  return { files: out.slice(0, max), ...(out.length > max ? { cut: true } : {}) };
+}
+/**
+ * PICTURES AND FILES SENT WITH A LOCAL MESSAGE (2026-12-04; the page sent text only, and a file was refused). The page hands
+ * them over with the turn, through the desktop app (never Coder's storage), and they are saved on this computer OUTSIDE the
+ * project folder, so the person's git never sees them: in the chat's own output folder (the project's lasting folder,
+ * `<chat>.out/attached`), which the read tool may open without asking. The reference app does the same on your computer: "pasted
+ * and attached images … are now saved where [it] can open them as files without a permission prompt", "in an `images/`
+ * directory for each session", outside the project. Coder is told where, in the owner's message.
+ * `images`: [{ type, data }] (the first 4, as a message takes); `files`: [{ name, size, data }] (base64), the first
+ * ATTACH_MAX, each at most ATTACH_FILE_MAX (it travels through the app's memory). → { pics, put, missed, left, shown }.
+ */
+export const ATTACH_MAX = 20, ATTACH_FILE_MAX = 25 * 1024 * 1024, ATTACH_PICS_KEEP = 50;
+const PIC_EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+const B64 = /^[A-Za-z0-9+/]*=*$/;
+const sizeSaid = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+/** An attached file's name as it is kept: its last part, nothing unseen, never a dot name or a reserved one. */
+export function attachName(name) {
+  let n = String(name || "").split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g, "_").trim().slice(-120).replace(/^\.+/, "").replace(/[. ]+$/, "");
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n)) n = "_" + n;
+  return n || "file";
+}
+export function keepAttached(dir, { images = [], files = [], now = Date.now() } = {}) {
+  const pics = [], put = [], missed = [], shown = [];
+  const list = Array.isArray(files) ? files.filter((f) => f && typeof f === "object") : [];
+  const imgs = (Array.isArray(images) ? images : []).filter((x) => x && PIC_EXT[x.type] && typeof x.data === "string" && x.data && B64.test(x.data)).slice(0, 4);
+  if (!imgs.length && !list.length) return { pics, put, missed, left: 0, shown };
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const stamp = new Date(now).toISOString().replace(/[-:]/g, "").replace(/\..*$/, "").replace("T", "-");
+  for (const [n, x] of imgs.entries()) {
+    const f = join(dir, "picture-" + stamp + "-" + (n + 1) + "." + PIC_EXT[x.type]);
+    try { writeFileSync(f, Buffer.from(x.data, "base64"), { mode: 0o600 }); pics.push(f); } catch { /* the picture itself still goes to Coder */ }
+  }
+  // (The newest ATTACH_PICS_KEEP pictures stay, as in a cloud chat's pictures folder.)
+  try { const old = readdirSync(dir).filter((f) => /^picture-\d{8}-\d{6}-\d\.(png|jpg|webp|gif)$/.test(f)).sort(); for (const f of old.slice(0, Math.max(0, old.length - ATTACH_PICS_KEEP))) unlinkSync(join(dir, f)); } catch { /* kept */ }
+  for (const f of list.slice(0, ATTACH_MAX)) {
+    const name = attachName(f.name);
+    const data = typeof f.data === "string" && B64.test(f.data) ? f.data : null;
+    if (data === null) { missed.push(name + " (it did not arrive)"); continue; }
+    const bytes = Buffer.from(data, "base64");
+    if (bytes.length > ATTACH_FILE_MAX) { missed.push(name + " (it is over " + ATTACH_FILE_MAX / 1048576 + " MB)"); continue; }
+    const dot = name.lastIndexOf("."), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : "";
+    let done = "", why = "";
+    for (let k = 1; k < 100 && !done; k++) {
+      const at = join(dir, k === 1 ? name : stem + " (" + k + ")" + ext);
+      try { writeFileSync(at, bytes, { flag: "wx", mode: 0o600 }); done = at; } catch (e) { if (e && e.code === "EEXIST") continue; why = e && e.code === "ENOSPC" ? " (the disk is full)" : ""; break; }
+    }
+    if (done) { put.push(done + " (" + sizeSaid(bytes.length) + ")"); shown.push({ id: "", name, size: bytes.length }); } else missed.push(name + why);
+  }
+  return { pics, put, missed, left: Math.max(0, list.length - ATTACH_MAX), shown };
+}
+/** What Coder is told of them, after the owner's own words ("" when there is nothing to say). */
+export function attachedNote({ pics = [], put = [], missed = [], left = 0 } = {}) {
+  const parts = [], how = (one) => "Read " + (one ? "it" : "them") + " with the read tool when you need to, or copy " + (one ? "it" : "them") + " where the work needs " + (one ? "it" : "them") + ".";
+  if (pics.length) parts.push("the owner's picture" + (pics.length === 1 ? " is" : "s are") + " also saved as " + (pics.length === 1 ? "a file" : "files") + " on this computer, outside the project folder: " + pics.join(", ") + ". " + how(pics.length === 1).replace(/^Read (it|them) with/, "Read $1 again with"));
+  if (put.length) parts.push("the owner attached " + (put.length === 1 ? "a file" : put.length + " files") + ", saved on this computer, outside the project folder: " + put.join(", ") + ". " + how(put.length === 1));
+  if (missed.length) parts.push((missed.length === 1 ? "This file" : "These files") + " the owner attached could not be saved: " + missed.join(", ") + "; tell the owner.");
+  if (left > 0) parts.push(left + " more file" + (left === 1 ? " was" : "s were") + " attached to this message and left out: a message takes the first " + ATTACH_MAX + ".");
+  return parts.length ? "\n\n(Note from Coder's app: " + parts.join(" ") + ")" : "";
 }
 /** What Coder is told of this computer: its system, its version and the shell. */
 export function computerInfo(platform = process.platform, shell = "") {
@@ -372,6 +464,9 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         return { status: 200, body: r.error ? { ok: false, why: r.error } : { ok: true, name: r.name, path: r.path, personal: true } };
       }
       if (p === "/memory") return memoryCall({ home: realHome, folder: real, memRoot: roots.memRoot }, method, body);
+      // (THE @ LIST: the folder's files. Also asked as /state?files=1, which the desktop apps installed before 2026-12-04
+      // pass on: their list of allowed paths has no /files.)
+      if (p === "/files" || (p === "/state" && /[?&]files=1(?:&|$)/.test(String(path || "")))) return { status: 200, body: { ok: true, ...localFileList(real, { env: cmdEnv }) } };
       // (/mcp: GET the servers' status, read again first; POST { action, server } one of /mcp's choices. 2026-12-02.)
       if (p === "/mcp") {
         readPlugins();
@@ -391,6 +486,15 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         info.bypass = bypassAllowed(body.allowBypass, now);
         b = { ...body, repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), ownerSkills: plugins.ownerSkills, pluginHooks: plugins.pluginHooks, pluginAgents: plugins.pluginAgents, pluginFiles: plugins.pluginFiles, secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: { ...(now.hooks && typeof now.hooks === "object" ? { hooks: now.hooks } : {}), ...(typeof now.disableAllHooks === "boolean" ? { disableAllHooks: now.disableAllHooks } : {}) }, personal: mine.personal, personalRules: mine.rules, ...(sh.shell === "powershell" ? { setup: { script: "", vars: { CODER_USE_POWERSHELL_TOOL: "1", CODER_DEFAULT_SHELL: "powershell" } } } : { setup: { script: "", vars: {} } }) };
         delete b.allowBypass;
+        // (ITS PICTURES AND FILES: saved on this computer outside the project folder, and Coder told where. keepAttached.)
+        delete b.localFiles; delete b.attached; delete b.attachedLeft;
+        if (CHAT_ID.test(String(body.project || "")) && ((Array.isArray(body.images) && body.images.length) || (Array.isArray(body.localFiles) && body.localFiles.length))) {
+          let kept = null;
+          try { kept = keepAttached(join(roots.memRoot, String(body.project) + ".out", "attached"), { images: body.images, files: body.localFiles }); } catch { kept = { pics: [], put: [], missed: (Array.isArray(body.localFiles) ? body.localFiles : []).map((f) => attachName(f && f.name)), left: 0, shown: [] }; }
+          const said = attachedNote(kept);
+          if (said) { b.shown = typeof body.shown === "string" && body.shown ? body.shown : String(body.text || ""); b.text = String(body.text || "") + said; }
+          if (kept.shown.length) b.attached = kept.shown;
+        }
         // (The chat's wake from now on: its news is handed to the page through the desktop app, localWakeFetch.)
         // (A PROMPT THAT STARTS A TURN MAKES A CHECKPOINT, the reference app's "Every prompt you send that starts a turn creates
         // a new checkpoint": not a /compact, a summary or a wake. `cpUsers`: where its message is in the page's chat.)

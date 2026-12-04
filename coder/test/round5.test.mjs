@@ -78,9 +78,9 @@ test("CD525 a picture the owner attaches that is smaller than Grok takes is enla
   assert.deepEqual(r.send, [{ type: "image/png", data: "QUJD" }, big]);
   assert.equal(r.notes.length, 1);
   assert.match(r.notes[0], /^the owner's picture 1 \(1×1 pixels\) is smaller than Grok takes \(at least 8 pixels a side and 512 in all\), so you get it enlarged to 23×23: each pixel became a block, with a white margin where a side was still short\.$/);
-  r = await A.fitOwnerPics([{ type: "image/png", data: head(4, 4) }], async () => JSON.stringify({ why: "this machine has no ImageMagick to enlarge it" }));
+  r = await A.fitOwnerPics([{ type: "image/png", data: head(4, 4) }], async () => JSON.stringify({ why: "this computer has no ImageMagick to enlarge it" }));
   assert.deepEqual(r.send, [], "one that can't be enlarged is not sent to Grok");
-  assert.match(r.notes[0], /^the owner's picture \(4×4 pixels\) is smaller than Grok takes .* and this machine has no ImageMagick to enlarge it, so it is not attached for you\.$/);
+  assert.match(r.notes[0], /^the owner's picture \(4×4 pixels\) is smaller than Grok takes .* and this computer has no ImageMagick to enlarge it, so it is not attached for you\.$/);
   r = await A.fitOwnerPics([{ type: "image/png", data: head(4, 4) }], async () => { throw new Error("no machine"); });
   assert.deepEqual(r.send, [], "the machine not answering: left out, not the turn ended");
   assert.match(r.notes[0], / and could not be enlarged, so it is not attached for you\.$/);
