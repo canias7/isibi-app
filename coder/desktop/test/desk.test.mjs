@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -260,4 +260,17 @@ test("DK12 node-pty's spawn-helper is made runnable (a Mac's terminal fails with
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.match(pkg.scripts.postinstall, /fix-pty/); assert.match(pkg.scripts["rebuild:pty"], /fix-pty/); assert.ok(pkg.build.files.includes("fix-pty.js"));
   assert.match(readFileSync(new URL("../desk.js", import.meta.url), "utf8"), /pty = loadPty/);
+});
+
+test("DK13 every file the app's own code loads (require('./x')) is packed into the app (desktop-23 opened with \"Cannot find module './scheduled'\")", () => {
+  const files = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).build.files;
+  const dir = new URL("../", import.meta.url);
+  const missing = [];
+  for (const f of readdirSync(dir).filter((n) => n.endsWith(".js") && files.includes(n))) {
+    for (const m of readFileSync(new URL(f, dir), "utf8").matchAll(/require\("\.\/([^"]+)"\)/g)) {
+      const want = m[1].endsWith(".js") || m[1].endsWith(".json") ? m[1] : m[1] + ".js";
+      if (!files.includes(want)) missing.push(f + " → " + want);
+    }
+  }
+  assert.deepEqual(missing, []);
 });

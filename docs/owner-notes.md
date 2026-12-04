@@ -4,6 +4,11 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: desktop-23 wouldn't open ("Cannot find module './scheduled'"): fixed
+
+- `scheduled.js` (scheduled tasks on this computer) was never in the list of files packed into the app, so the app stopped
+  at launch. Added, and a new test (DK13) fails the build whenever a file the app loads isn't packed.
+
 ## 2026-12-04: Why the Mac build kept dying: a test killed every process on the build machine
 
 - A desktop test used a pretend dev server with process id 1. Stopping it ran `kill -1`, which on a Mac ends every process

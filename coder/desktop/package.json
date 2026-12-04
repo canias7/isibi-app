@@ -56,6 +56,7 @@
       "vendor/**",
       "term-preload.js",
       "envs.js",
+      "scheduled.js",
       "offline.html",
       "updater.js",
       "package.json"
