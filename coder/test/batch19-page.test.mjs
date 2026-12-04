@@ -84,26 +84,4 @@ test("B19 I37 a permission card that comes while the Rename box is being typed i
   } finally { await browser.close(); }
 });
 
-test("B19 M-g-26 a refused Archive of an environment shows the server's words inside the dialog", { skip: !chromium && "playwright not installed" }, async () => {
-  const browser = await chromium.launch();
-  try {
-    for (const [archive, words] of [[[409, { error: "A running chat still uses it." }], "A running chat still uses it."], [[500, {}], "It could not be archived."]]) {
-      const { page, st, errors } = await openPage(browser, { archive });
-      await page.waitForSelector("#cdEnv", { timeout: 15000 });
-      await page.click("#cdEnv");
-      await page.waitForSelector("#envArchive", { timeout: 10000 });
-      await page.click("#envArchive");
-      await page.click(".cd-sure-yes");
-      await page.waitForSelector(".cd-em-archive-err", { timeout: 5000 });
-      assert.equal(st.archives, 1);
-      assert.equal((await page.textContent(".cd-em-archive-err")).trim(), words);
-      assert.equal(await page.isVisible("#envArchive"), true, "the dialog stays open");
-      // Pressing Archive again clears the old words.
-      await page.click("#envArchive");
-      assert.equal(await page.$(".cd-em-archive-err"), null);
-      await page.click(".cd-sure-no");
-      assert.deepEqual(errors, []);
-      await page.context().close();
-    }
-  } finally { await browser.close(); }
-});
+// (B19 M-g-26: removed 2026-12-03 with the cloud parts of the page it tested.)

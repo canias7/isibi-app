@@ -76,21 +76,4 @@ test("L-server-42: GitHub login renewal: two at once renew once; a failed renewa
   assert.equal(await G.userToken(env, b, "u3", { fetchFn: down }), null);
 });
 
-test("M-g-23: the setup script box is a Bash editor: line numbers and coloured comments, strings, variables, keywords and commands, all escaped", async () => {
-  const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  const esc = src.match(/  const esc = [^\n]*\n/)[0];
-  const block = src.slice(src.indexOf("  const SH_WORDS"), src.indexOf("  function shRedraw"));
-  const { shHighlight, shGutter } = new Function(esc + block + "return { shHighlight, shGutter };")();
-  const script = "#!/bin/bash\n# install\nif [ -n \"$HOME\" ]; then\n  npm install '<x>' ${CI}\nfi";
-  assert.equal(shGutter(script), "1\n2\n3\n4\n5");
-  const h = shHighlight(script);
-  assert.match(h, /<span class="sh-com"># install<\/span>/);
-  assert.match(h, /<span class="sh-kw">if<\/span>/);
-  assert.match(h, /<span class="sh-str">&quot;<span|<span class="sh-str">&quot;\$HOME&quot;<\/span>/);
-  assert.match(h, /<span class="sh-cmd">npm<\/span>/);
-  assert.match(h, /<span class="sh-str">&#39;&lt;x&gt;&#39;<\/span>/);
-  assert.match(h, /<span class="sh-var">\$\{CI\}<\/span>/);
-  assert.doesNotMatch(h, /<x>/);
-  assert.match(src, /id="envScriptGut"[\s\S]*id="envScriptHl"[\s\S]*id="envScriptIn"/);
-});
+// (M-g-23:: removed 2026-12-03 with the cloud parts of the page it tested.)

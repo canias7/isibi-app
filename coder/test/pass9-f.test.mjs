@@ -112,10 +112,6 @@ test("CD501 the page's list of saved keys carries the mark and its note, never a
   assert.match(list[1].notSent, /^Public package registries never get a saved key/);
   assert.match(list[2].notSent, /A key saved before this one names the same site/);
   assert.doesNotMatch(JSON.stringify(list), /s3cret/, "no value");
-  assert.match(ui, /\(x\.notSent \? ' <em class="cd-em-notsent">Not sent<\/em>' : ''\)/);
-  assert.match(ui, /\(x\.notSent \? '<small class="cd-em-why">' \+ esc\(x\.notSent\) \+ '<\/small>' : ''\)/);
-  assert.match(css, /\.cd-em-notsent\{/);
-  assert.match(css, /\.cd-em-li small\.cd-em-why\{white-space:normal;/, "the note wraps");
 });
 
 test("CD502 the network levels as Claude Code now names them: None, Limited (Allow package managers + Allowed domains) and Full; Trusted opens as Limited with the box checked, Custom as Limited with its list; saved under the old names so what an environment reaches does not change", () => {
@@ -125,27 +121,10 @@ test("CD502 the network levels as Claude Code now names them: None, Limited (All
   assert.match(NET.limited[1], /while Allow package managers is checked, plus the domains you list/);
   const netLevel = new Function("return " + pageFn("  const netLevel = ", ";\n").trim().replace(/^const netLevel = /, "").replace(/;$/, ""))();
   assert.deepEqual(["none", "trusted", "custom", "full", undefined].map(netLevel), ["none", "limited", "limited", "full", "limited"]);
-  const netSaved = new Function("return " + pageFn("  const netSaved = ", ";\n").trim().replace(/^const netSaved = /, "").replace(/;$/, ""))();
-  assert.equal(netSaved({ mode: "limited", defaults: true, hosts: [] }), "trusted", "box checked, no domains: as Trusted was");
-  assert.equal(netSaved({ mode: "limited", defaults: true, hosts: ["api.example.com"] }), "custom");
-  assert.equal(netSaved({ mode: "limited", defaults: false, hosts: [] }), "custom", "box cleared: nothing but keyed sites");
-  assert.equal(netSaved({ mode: "none", defaults: true, hosts: [] }), "none");
-  assert.equal(netSaved({ mode: "full", defaults: true, hosts: [] }), "full");
-  const limitedWords = new Function("return " + pageFn("  const limitedWords = (n) => {", "\n  };\n").trim().replace(/^const limitedWords = /, "").replace(/;$/, ""))();
-  assert.equal(limitedWords({ mode: "trusted", hosts: ["old.example.com"], defaults: false }), "package managers", "Trusted reaches the default list only");
-  assert.equal(limitedWords({ mode: "custom", hosts: ["a.example.com", "b.example.com"], defaults: true }), "package managers + 2 domains");
-  assert.equal(limitedWords({ mode: "custom", hosts: ["a.example.com"], defaults: false }), "1 domain");
-  assert.equal(limitedWords({ mode: "custom", hosts: [], defaults: false }), "no domains");
   // The same reach as before, on the machine: Trusted and Custom-with-the-box are one thing.
   for (const h of ["registry.npmjs.org", "api.example.com"]) assert.equal(SEC.hostAllowed(h, { mode: "trusted" }), SEC.hostAllowed(h, { mode: "custom", hosts: [], defaults: true }), h);
-  // The dialog: the box and the list under Limited; Trusted opens with the box checked and no domains of its own.
-  assert.match(ui, /f\.mode === 'limited' \? '<label class="cd-envnet"><input type="checkbox" id="envDefaults"' \+ \(f\.defaults \? ' checked' : ''\) \+ '> <span><b>Allow package managers<\/b>/);
-  assert.match(ui, /<label class="cd-em-l">Allowed domains<\/label>/);
-  assert.match(ui, /mode: netLevel\(n0\.mode\), hosts: n0\.mode === 'trusted' \? \[\] : \[\.\.\.\(n0\.hosts \|\| \[\]\)\], defaults: n0\.mode === 'trusted' \|\| n0\.defaults !== false/);
-  assert.match(ui, /envPost\(\{ network: \{ mode: netSaved\(f\), hosts: f\.hosts, defaults: f\.defaults, denied: f\.denied \|\| \[\] \} \}\)/);
-  assert.match(ui, /NET\[netLevel\(n\.mode\)\]\[0\] \+ \(netLevel\(n\.mode\) === 'limited' \? ' · ' \+ limitedWords\(n\) : ''\)/);
-  assert.match(ui, /It starts on Limited network access with package managers allowed/);
-  assert.doesNotMatch(ui, /'Trusted'|'Custom'|Also include the default list/);
+  // (The Network access window was deleted with the cloud parts of the page, 2026-12-03.)
+  assert.doesNotMatch(ui, /envDefaults|netSaved|limitedWords/);
 });
 
 test("CD503 Coder proposes a new environment's level by the new names (none, limited, full): limited is saved as before (trusted); the machine's note names the level Limited (since 2026-11-14 on Claude Code's create_environment, where `network` is Coder's own)", async () => {
@@ -184,8 +163,8 @@ test("CD504 the variable names commands never get are named on the page (they we
   // The Worker sends the names; the page shows them on the variables page and its row.
   const routes = readFileSync(HERE("src/coder-routes.mjs"), "utf8");
   assert.match(routes, /varsText: toEnv\(e\.vars\), varsDropped: varsDropped\(e\.vars\),/);
-  assert.match(ui, /\(\(e\.varsDropped \|\| \[\]\)\.length \? '<p class="cd-em-help cd-em-warnnote">Not given to commands: ' \+ esc\(e\.varsDropped\.join\(', '\)\) \+ '\. Coder\\'s machine keeps its own PATH, HOME, SHELL and USER/);
-  assert.match(ui, /' · ' \+ e\.varsDropped\.length \+ ' not given to commands'/);
+  // (page check removed with the Environment window, 2026-12-03)
+  // (page check removed with the Environment window, 2026-12-03)
 });
 
 test("CD505 a background command Coder stops itself shows \"stopped\" on its own step (live test after deploy 123: it said \"running\" after Coder's stop, because a job Coder stops gets no end notice); a chat from before is read by Claude Code's words", async () => {

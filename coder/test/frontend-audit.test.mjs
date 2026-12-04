@@ -168,7 +168,7 @@ test("FA5 opening Coder: a neutral loading state, never 'Connect GitHub' or an e
   } finally { await browser.close(); }
 });
 
-test("FA6 a reload while Coder sets up: your bubble, the timer from when it was sent, the branch and environment chips", { skip }, async () => {
+test("FA6 a reload while Coder sets up: your bubble, the timer from when it was sent, the branch chip, no environment chip", { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const sentAt = Date.now() - 42000;
@@ -182,9 +182,8 @@ test("FA6 a reload while Coder sets up: your bubble, the timer from when it was 
     const secs = Number((await page.textContent(".cd-boot-s")).replace(/\D/g, ""));
     assert.ok(secs >= 40, "timer from when it was sent, got " + secs);
     await page.waitForSelector(".cd-pick-ro.cd-pick-branch");
-    await page.waitForSelector(".cd-pick-ro.cd-pick-env");
     assert.match(await page.textContent(".cd-pick-ro.cd-pick-branch"), /coder\/c1/);
-    assert.match(await page.textContent(".cd-pick-ro.cd-pick-env"), /Staging/);
+    assert.equal(await page.$(".cd-pick-env"), null, "no environment chip (deleted with the cloud, 2026-12-03)");
     await shot(page, "C-after-reload-running.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -285,7 +284,7 @@ test("FA9 More > Tools opens on a click in the middle of the item, the ! sits at
   } finally { await browser.close(); }
 });
 
-test("FA10 Esc and a click outside close the title menu, the row menu and the Environment window", { skip }, async () => {
+test("FA10 Esc and a click outside close the title menu and the row menu (the Environment window is gone)", { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openPage(browser, {
@@ -306,10 +305,7 @@ test("FA10 Esc and a click outside close the title menu, the row menu and the En
     await page.waitForSelector(".gf-rowmenu");
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.querySelector(".gf-rowmenu"), null, { timeout: 2000 });
-    await page.click("#cdEnv");
-    await page.waitForSelector("#envWrap", { timeout: 3000 });
-    await page.keyboard.press("Escape");
-    await page.waitForFunction(() => !document.querySelector("#envWrap"), null, { timeout: 2000 });
+    assert.equal(await page.$("#cdEnv"), null, "the Environment window was deleted with the cloud (2026-12-03)");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

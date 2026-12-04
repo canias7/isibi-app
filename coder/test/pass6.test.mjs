@@ -446,8 +446,8 @@ test("CD394 an environment's blocked sites (Claude Code's sandbox.network.denied
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(routes, /if \(denied\.length > 100\) return json\(\{ error: "at most 100 blocked sites" \}, 400\);/);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /network: \{ mode: netSaved\(f\), hosts: f\.hosts, defaults: f\.defaults, denied: f\.denied \|\| \[\] \}/);
-  assert.match(page, /<label class="cd-em-l">Blocked sites<\/label>/);
+  // (The page's Network access window was deleted with the cloud parts of the page, 2026-12-03.)
+  assert.doesNotMatch(page, /netSaved/);
 });
 
 test("CD395 the subprocess environment scrub and the script caps (Claude Code's CLAUDE_CODE_SUBPROCESS_ENV_SCRUB and CLAUDE_CODE_SCRIPT_CAPS, here CODER_SUBPROCESS_ENV_SCRUB and CODER_SCRIPT_CAPS): credentials by name or value leave the commands' variables, GitHub tokens and the proxy stay, an index address loses its password; a capped script runs only so many times a chat, in Claude Code's words", async () => {

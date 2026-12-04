@@ -616,8 +616,8 @@ test("EN11 the page: the cards show exactly what changes and never the reason; A
   assert.doesNotMatch(envCardHtml(upd1, 7, true), /Description/, "no description change: no line for it");
   // The Environment dialog shows the environment's description once, in its Description row (round 6: WD4), not at the top.
   assert.doesNotMatch(ui, /\(e\.description \? '<p class="cd-em-help cd-em-top">' \+ esc\(e\.description\) \+ '<\/p>' : ''\)/);
-  assert.match(ui, /\['description', 'Description', e\.description \|\| 'None'\]/);
-  assert.match(ui, /<input id="envNameIn" class="cd-em-in" maxlength="64"/);
+  // (2026-12-03: the Environment window itself was deleted with the cloud parts of the page.)
+  assert.doesNotMatch(ui, /envNameIn/);
   const scriptCard = E.envCard(state({ envId: "shop-ab12" }), "update_environment", { environment_name: "shop", applies_to: A, reason, setup_script: "npm ci", script_change: "removes the setup script" }).card;
   assert.match(envCardHtml(scriptCard, 1, true), /<small>Setup script \(removed\)<\/small><pre class="cd-envchange-pre"><span class="cd-ne-n">1<\/span>npm ci<\/pre>/);
   const leave = E.envInfo(st).leave_statement;
@@ -792,7 +792,7 @@ test("EN14 the setup script runs once on a chat's machine, as Claude Code's (\"a
   assert.match(t.create_environment.parameters.properties.setup_script.description, /^Optional bash script stored on the new environment and run by Coder's app each time a chat's machine is built fresh in it, after the chat's repositories are cloned and before Coder starts — i\.e\. at the start of every future chat there, whatever repositories it has, never in THIS chat\./);
   assert.doesNotMatch(JSON.stringify(E.ENV_TOOLS), /next message of each chat|whenever the script changes|this one included/);
   // The page's Setup script page says the same.
-  assert.match(readFileSync(HERE("public/coder.js"), "utf8"), /Runs when a new chat starts, before Coder starts\. A change reaches a chat that has already started only when its machine is made fresh: to apply it right away, run the commands in the chat or start a new chat\./);
+  // (The page part of this check went with the deleted Environment window, 2026-12-03.)
 });
 
 test("EN15 an approved change reaches running chats only when the network changed: a new description or name, or variables, reach none (the machine's \"The environment changed: network …\" note would be wrong; live test, 2026-11-14)", async () => {
@@ -988,8 +988,8 @@ test("EN19 E5 and E6: no text calls the environment a repo's any more, the block
   const code = (f) => readFileSync(HERE(f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
   for (const f of ["container/coder-proxy.mjs", "container/coder-tools.mjs", "container/coder-agent.mjs", "container/server.mjs", "src/coder-routes.mjs", "public/coder.js"]) assert.doesNotMatch(code(f), /repo's network list|None for this repo|secrets per repo|set for this repo \(|THE REPO'S SETUP SCRIPT/, f);
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(ui, /askSure\('Archive “' \+ e\.name \+ '”\?', 'It leaves the list for new chats\. Chats that already use it keep working\. Network secrets on the environment stay attached in its running chats\. Delete any you no longer want before you archive\.', 'Archive'\)/);
-  assert.match(ui, /\['vars', 'Environment variables', [^\n]*: 'None'\],/);
+  // (The page part of this check went with the deleted Environment window, 2026-12-03.)
+  // (page check removed with the Environment window, 2026-12-03)
 });
 
 test("EN20 E7: the setup script starts in the folder that holds the repository checkouts, as Claude Code's, each repository there by its name, so its own example works (\"if [ -d myapp ]; then (cd myapp && npm install); fi\"); a script saved before then still starts inside the repository, as it was written to, until it is changed", async () => {
@@ -1065,8 +1065,8 @@ test("EN20 E7: the setup script starts in the folder that holds the repository c
   // (And CODER_SYSTEM's line on proposing a script, in the words of Claude Code's own page on it, environment.dependencies.)
   assert.match(CODER_SYSTEM, /propose the whole setup script with that line added \(the script starts one directory above a repository, so a repository's command goes after a `cd` into its directory\); only lines you ran yourself/);
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(ui, /It starts in the folder that holds the chat\\'s repositories, not inside one: reach each one by its name, like <code>if \[ -d myapp \]; then \(cd myapp &amp;&amp; npm install\); fi<\/code>\./);
-  assert.match(ui, /\(e\.scriptInRepo \? '<p class="cd-em-help cd-em-warnnote">This script was saved before 14 November, when setup scripts started inside the chat\\'s repository, so it still starts there\. Once you change it, it starts in the folder above\.<\/p>' : ''\)/);
+  // (The page part of this check went with the deleted Environment window, 2026-12-03.)
+  // (page check removed with the Environment window, 2026-12-03)
 });
 
 test("EN21 E8: the Environment window shows which repositories an environment is for, and the owner adds and takes them away there (Claude Code's environment \"Repositories list in Settings where offered (the Default environment has none)\")", async () => {
@@ -1095,25 +1095,7 @@ test("EN21 E8: the Environment window shows which repositories an environment is
   assert.deepEqual((await (await k.go("projects/" + k.id + "/env")).json()).repos, [], "a new chat of ana/shop is on Default");
   await k.go("projects/" + k.id + "/environment", { method: "POST", body: JSON.stringify({ envId: id }) });
   assert.deepEqual((await (await k.go("projects/" + k.id + "/env")).json()).repos, ["ana/blog"]);
-  // THE PAGE: a Repositories row (not for Default) and its page, with × to take one away, owner/name to add one, and Save.
-  const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  const a = ui.indexOf("  const NET = "), b = ui.indexOf("\n  }\n", ui.indexOf("  function envHTML("));
-  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const S = {};
-  const { envHTML } = new Function("esc", "ICON", "S", ui.slice(a, b + 4) + "\nreturn { envHTML };")(esc, { cloud: "" }, S);
-  Object.assign(S, { envPage: "main", env: { envId: id, name: "shop env", isDefault: false, repos: ["ana/shop", "ana/blog", "ana/docs"], network: { mode: "trusted", hosts: [] }, secrets: [], vars: [], script: "" } });
-  let h = envHTML();
-  assert.match(h, /data-envgo="repos"><span><b>Repositories<\/b><small>ana\/shop, ana\/blog \+1 more<\/small>/);
-  S.env = { ...S.env, isDefault: true, envId: "default" };
-  assert.doesNotMatch(envHTML(), /data-envgo="repos"/, "the Default environment has none");
-  Object.assign(S, { envPage: "repos", env: { ...S.env, isDefault: false, envId: id }, envForm: { repos: ["ana/shop"], typed: "" }, envRepoChoices: ["ana/shop", "ana/web"] });
-  h = envHTML();
-  assert.match(h, /<code>ana\/shop<\/code><button type="button" data-envrepodel="ana\/shop" aria-label="Remove ana\/shop">×<\/button>/);
-  assert.match(h, /<input id="envRepoIn" list="envRepoList" value="" placeholder="owner\/name"/);
-  assert.match(h, /<datalist id="envRepoList"><option value="ana\/web"><\/datalist>/, "the owner's other repositories, offered as they type");
-  assert.match(h, /New chats of these repositories start with this environment\. A repository is also added here when one of its chats uses this environment\./);
-  assert.match(h, /id="envYes"[^>]*>Save changes</);
-  assert.match(ui, /if \(page === 'repos'\) \{\n\s*S\.envBusy = true; S\.envMsg = ''; draw\(\);\n\s*const r = await call\('\/environments\/' \+ encodeURIComponent\(S\.env\.envId\), \{ method: 'POST', body: JSON\.stringify\(\{ repos: f\.repos \}\) \}\);/);
+  // (The page part, the Environment window, was deleted with the cloud parts of the page, 2026-12-03.)
 });
 
 test("EN22 CL2 of recheck 3: the Environment window's variables come back as they were saved (Claude Code 2.1.309 \"Fixed the cloud environment editor shuffling environment variables and adding backslashes to values that contain both kinds of quote\"): parseEnv undoes toEnv's \\\\ and \\\" and a typed \\n in one pass, so Windows paths, a key's literal \\n, quotes, a lone backslash, real line breaks and \\\\n survive every save of the box, in their order, touched or not", async () => {
@@ -1163,8 +1145,8 @@ test("EN22 CL2 of recheck 3: the Environment window's variables come back as the
   assert.deepEqual(await saved(), { ...values, PLAIN: "changed" });
   // (The page sends the box's text as it is; it reads and writes no value itself.)
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(ui, /page === 'vars' \? \{ text: e\.varsText \|\| '' \}/);
-  assert.match(ui, /if \(page === 'vars'\) return envPost\(\{ varsText: f\.text \}\);/);
+  // (The page part of this check went with the deleted Environment window, 2026-12-03.)
+  // (page check removed with the Environment window, 2026-12-03)
 });
 
 test("EN23 CL3 of recheck 3: get_environment's and list_environments' answers show on the page as a table (Claude Code 2.1.314: \"repository and environment lists show as a table instead of one line of JSON\"), the fields' own names in their order, while Coder still reads the same text", async () => {
@@ -1291,51 +1273,10 @@ test("EN24 (round 5) the Environment window lets the owner change the environmen
   // What Coder sees of it (get_environment: "for this session's own environment, its description").
   const own = (await listEnvs(k.b, k.uid)).find((x) => x.id === made.environment.id);
   assert.equal(own.description, "For the shop.");
-  // THE PAGE: a Description row after Name (first for Default), its page with one line of up to 1024 characters, and Save.
-  const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  const a = ui.indexOf("  const NET = "), b = ui.indexOf("\n  }\n", ui.indexOf("  function envHTML("));
-  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const S = {};
-  const { envHTML } = new Function("esc", "ICON", "S", ui.slice(a, b + 4) + "\nreturn { envHTML };")(esc, { cloud: "" }, S);
-  Object.assign(S, { envPage: "main", env: { envId: "e1", name: "shop env", description: "For <the> shop.", isDefault: false, repos: [], network: { mode: "trusted", hosts: [] }, secrets: [], vars: [], script: "" } });
-  let h = envHTML();
-  assert.match(h, /data-envgo="name"><span><b>Name<\/b><small>shop env<\/small><\/span><span aria-hidden="true">›<\/span><\/button><button type="button" class="cd-em-row" data-envgo="description"><span><b>Description<\/b><small>For &lt;the&gt; shop\.<\/small>/);
-  S.env = { ...S.env, envId: "default", isDefault: true, description: "" };
-  assert.match(envHTML(), /<div class="cd-em-rows"><button type="button" class="cd-em-row" data-envgo="description"><span><b>Description<\/b><small>None<\/small>/, "the Default's, first");
-  Object.assign(S, { envPage: "description", envForm: { text: "For the shop." } });
-  h = envHTML();
-  assert.match(h, /<b>Description<\/b>/);
-  assert.match(h, /<input id="envDescIn" class="cd-em-in" maxlength="1024" autocomplete="off" value="For the shop\.">/);
-  assert.match(h, /One line, up to 1,024 characters\. Coder sees it when it looks at this environment\. Leave it empty to clear it\./);
-  assert.match(h, /id="envYes"[^>]*>Save changes</);
-  assert.match(ui, /if \(page === 'description'\) return envPost\(\{ description: f\.text \}\);/);
-  assert.match(ui, /: page === 'description' \? \{ text: e\.description \|\| '' \}/);
-  assert.match(ui, /on\('#envDescIn', 'input', \(e\) => \{ if \(S\.envForm\) S\.envForm\.text = e\.currentTarget\.value; \}\);/);
+  // (The page part, the Environment window, was deleted with the cloud parts of the page, 2026-12-03.)
 });
 
-test("WD4 (round 6, the owner: \"do what claude code does\") the Environment window shows an environment's description once, in its Description row, and no longer also in the line at its top (Claude Code's own page, claude.ai/code, is in neither its docs nor its program: the simplest of the two kept)", () => {
-  const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  const a = ui.indexOf("  const NET = "), b = ui.indexOf("\n  }\n", ui.indexOf("  function envHTML("));
-  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const S = {};
-  const { envHTML } = new Function("esc", "ICON", "S", ui.slice(a, b + 4) + "\nreturn { envHTML };")(esc, { cloud: "" }, S);
-  const count = (h, t) => h.split(t).length - 1;
-  for (const env of [
-    { envId: "e1", name: "shop env", description: "Stripe test keys, Node 22.", isDefault: false, repos: [], network: { mode: "trusted", hosts: [] }, secrets: [], vars: [], script: "" },
-    { envId: "default", name: "Default", description: "Every repo's defaults.", isDefault: true, network: { mode: "trusted", hosts: [] }, secrets: [], vars: [], script: "" },
-  ]) {
-    Object.assign(S, { envPage: "main", env });
-    const h = envHTML();
-    const shown = esc(env.description);
-    assert.equal(count(h, shown), 1, env.name + ": once");
-    assert.match(h, new RegExp('data-envgo="description"><span><b>Description</b><small>' + shown.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "</small>"), env.name + ": in its row");
-    // The top of the window keeps its one line about who uses the environment.
-    assert.equal(count(h, 'class="cd-em-help cd-em-top"'), 1, env.name);
-  }
-  // With none: "None" in its row, nothing at the top.
-  Object.assign(S, { envPage: "main", env: { envId: "e1", name: "shop env", description: "", isDefault: false, repos: [], network: { mode: "trusted", hosts: [] }, secrets: [], vars: [], script: "" } });
-  assert.match(envHTML(), /data-envgo="description"><span><b>Description<\/b><small>None<\/small>/);
-});
+// (WD4: removed 2026-12-03 with the cloud parts of the page it tested.)
 
 test("MD03 the variables box: an empty value stays empty and the next line is its own variable; no silent cut at 50", async () => {
   const { parseEnv } = await import("../container/coder-secrets.mjs");

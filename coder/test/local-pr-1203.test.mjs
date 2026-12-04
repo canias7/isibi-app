@@ -152,7 +152,7 @@ test("the page: the card in the details panel, the diff with comments, the gh ca
   const css = readFileSync(join(here, "../public/coder.css"), "utf8");
   // (2026-12-02: the card is in the session details panel, not under the answer.)
   assert.match(js, /'<div class="cd-thread">' \+ stepsHTML\(\) \+ '<\/div>'/);
-  assert.match(js, /RPANEL \? rpanelHTML\(\) : lprPanelHTML\(\)/);
+  assert.match(js, /: lprPanelHTML\(\);/);
   assert.match(js, /<aside class="cd-rpanel cd-rp-local" aria-label="Session details">/);
   assert.match(js, /devSet\('coder\.lprAutofix:' \+ id, JSON\.stringify\(v\)\)/);
   assert.match(js, /if \(af\.on\) lprRefresh\(\); else clearTimeout\(S\.lprTimer\);/);

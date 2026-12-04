@@ -149,11 +149,10 @@ test("CD103 the starting branch, like Claude Code: the repo's branches are liste
   const key = "coder/" + uid + "/" + id + "/meta.json";
   await bucket.put(key, JSON.stringify({ ...JSON.parse(bucket.m.get(key)), turn: 1 }));
   assert.equal((await go("projects/" + id + "/base", { method: "POST", body: JSON.stringify({ base: "main" }) })).status, 409);
-  // The page: the picker shows before the first message only, next to the environment.
+  // The page: the cloud chats' branch picker was deleted with the cloud (2026-12-03).
   const { readFileSync } = await import("node:fs");
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /S\.project && !S\.project\.turn && S\.branches && S\.branches\.length && !S\.running && !S\.sending\n\s+\? '<label class="cd-pick cd-pick-branch"/);
-  assert.match(page, /on\('#cdBaseSel', 'change', \(e\) => pickBase\(e\.currentTarget\.value\)\);/);
+  assert.doesNotMatch(page, /cdBaseSel|pickBase/);
 });
 
 test("CD104 review findings as comments on the pull request's lines, like Claude Code's /code-review --comment: only when asked, never from GitHub jobs", async () => {
@@ -444,6 +443,6 @@ test("CD111 several repositories in one chat, like Claude Code: up to 3 more, ad
   assert.match(routes, /post\("\/turn", \{ start: claim\.id, secrets, egress, live, model: modelNow, (?:personalRefused: [^,\n]+, )?(?:noRepo: isNoRepo\(meta\), )?extra: extraFor\(meta\),/);
   assert.match(routes, /post\("\/push", \{ project: id, repo: meta\.repo, branch: meta\.branch, git: await gitAccess\(env, uid, id, meta\.turn\), message: turnTitle\(s\.result\), chatUrl: chatLink, coAuthor: await coAuthorFor\(env, bucket, uid, fetchFn\), extra: extraFor\(meta\), \.\.\.\(meta\.readOnly \? \{ noPush: true \} : pushNow \? \{\} : \{ commitOnly: true \}\) \}\)/);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /on\('#cdAddRepo', 'change', \(e\) => \{ const v = e\.currentTarget\.value; if \(v\) changeRepos\(v, true\); \}\);/);
-  assert.match(page, /data-unrepo="' \+ esc\(x\.repo\)/);
+  // (The page's + Repository chip was cloud-only, deleted 2026-12-03.)
+  assert.doesNotMatch(page, /cdAddRepo|data-unrepo/);
 });
