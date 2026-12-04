@@ -478,7 +478,7 @@ test("CD212 the file tools refuse a null byte in a path or a pattern as Claude C
   for (const [name, args, what] of [["read", { path: "a.txt\0.png" }, "Read file_path"], ["write", { path: "b\0.txt", content: "x" }, "Write file_path"], ["edit", { path: "a.txt\0", old_string: "hi", new_string: "yo" }, "Edit file_path"], ["grep", { pattern: "h\0i" }, "Grep pattern"], ["glob", { pattern: "*\0.txt" }, "Glob pattern"]]) {
     assert.equal(await tool(name, args), "error: " + what + " cannot contain null bytes (\\0). Remove the null byte and try again.", name);
   }
-  assert.match(await tool("read", { path: "fake.pdf" }), POPPLER ? /^error: fake\.pdf is not a valid PDF; it could not be opened.*\. If it should be one, try its text with bash \(pdftotext\)$/s : /^error: pdftoppm is not installed: this computer has no PDF reader \(poppler\)/);
+  assert.match(await tool("read", { path: "fake.pdf" }), POPPLER ? /^error: fake\.pdf is not a valid PDF; it could not be opened.*\. If it should be one, try its text with bash \(pdftotext\)$/s : /^error: fake\.pdf is not a valid PDF; it could not be opened/);
 });
 
 test("CD213 a command that changes a file Coder read says so in its result, as Claude Code's do (\"This command modified 1 file you've previously read … Call Read before editing\"); a file changed any other way (a command in the background, or between messages) gets no note, as the owner's two tests in Claude Code showed, and is never put down to Coder's next command; Coder's own edits are no news; only on a machine that follows the files", async () => {

@@ -4,6 +4,35 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: PDFs read with nothing installed
+
+- Before: Coder's read needed poppler for every PDF. Without it you got "pdftoppm is not installed".
+- Now: with no poppler, Coder reads the PDF anyway, as text, page by page. A PDF reader (Mozilla's pdf.js, free,
+  Apache licence) now comes with Coder's own code, in coder/container/vendor/pdfjs. Nothing to install, nothing
+  downloaded when it runs. It arrives with the agent's code over the air, so no new desktop build is needed.
+- Scanned pages: a page with little or no text is named in the answer ("likely scanned or drawn"), with how to get
+  poppler (on a Mac: brew install poppler). When that page is a stored picture (a scan, a photo), Coder shows that
+  picture to Grok, made smaller if needed, with no other program.
+- What still needs poppler: seeing a page as it is drawn (charts made of lines, the layout, a page with text and
+  pictures together). Without poppler those pages come as text only. With poppler nothing changed: every page is
+  still drawn as a picture too.
+- On a Mac, page 1 only is also tried with the Mac's own tool (sips). No Mac program draws a later page without
+  something installed. NOT tried on a real Mac: tested with a stand-in. If sips gives nothing, the read goes on.
+- Same rules as Claude Code's Read (its tools reference): short PDFs read whole, past 10 pages you give pages
+  (like "1-5"), at most 20 pages at a time. The 20 MB size limit stays (its docs give no number for PDFs).
+- Where Coder differs from Claude Code: Claude Code sends a short PDF itself to its model, so its model sees every
+  page; Grok here takes text and pictures only, so without poppler Coder gives text (and scans). And Claude Code
+  refuses a page range without poppler; Coder reads the range as text instead.
+- A PDF locked with a password, or a file that is not really a PDF, gives a clear message.
+- Safety: the PDF is opened in a separate small process that gets none of Coder's keys and is stopped if it takes
+  too long.
+- Attached PDFs in a local chat read the same way.
+- Size: the agent's code sent over the air goes from 2.2 MB to 4.1 MB (the app allows 30 MB). About 1.1 MB of that
+  is the tables for Chinese, Japanese and Korean PDFs.
+- Seen while testing, not changed here: started as a script from a folder with a space in its name, coder-tools.mjs
+  does not notice it is the script and answers nothing (its last lines compare the path as text).
+- Tests: coder/test/pdf-nopoppler-1204.test.mjs. Needs the live test in the desktop app on a Mac without poppler.
+
 ## 2026-12-04: pictures, files and the @ list in a local chat
 
 - Pictures: a picture you paste, drop on the box or attach now goes with your message in a local chat (before, it

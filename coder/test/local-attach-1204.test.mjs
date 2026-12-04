@@ -204,15 +204,20 @@ test("LA5 a picture read with what the computer has: ImageMagick first; without 
   for (const old of ["this machine has no ImageMagick", "too big to show without ImageMagick", "this machine has no PDF reader"]) assert.equal(readFileSync(new URL("../container/coder-tools.mjs", import.meta.url), "utf8").includes(old), false, old);
 });
 
-test("LA6 a PDF on a computer without poppler: the read says so, with how to install it", () => {
+test("LA6 a PDF on a computer without poppler: read as text all the same (pdf-nopoppler-1204), and the read says how to install poppler to see its pages", () => {
   const d = tmp("pdf"), bin = tmp("bin");
   try {
-    writeFileSync(join(d, "doc.pdf"), "%PDF-1.4\n");
+    const body = "BT /F1 18 Tf 72 720 Td (Read with nothing installed) Tj ET";
+    const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>", "<< /Length " + body.length + " >>\nstream\n" + body + "\nendstream", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+    let pdf = "%PDF-1.4\n"; const offs = objs.map((o, i) => { const at = pdf.length; pdf += i + 1 + " 0 obj\n" + o + "\nendobj\n"; return at; });
+    const xref = pdf.length;
+    pdf += "xref\n0 6\n0000000000 65535 f \n" + offs.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("") + "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
+    writeFileSync(join(d, "doc.pdf"), pdf, "latin1");
     // The real read tool, as Coder's runner starts it, on a PATH that has no pdfinfo.
     const req = Buffer.from(JSON.stringify({ tool: "read", args: { path: "doc.pdf" } })).toString("base64");
     const r = spawnSync(process.execPath, ["--no-warnings", new URL("../container/coder-tools.mjs", import.meta.url).pathname, req], { cwd: d, env: { ...process.env, PATH: bin, CODER_ROOT: d }, encoding: "utf8" });
     const out = r.stdout + r.stderr;
-    assert.match(out, /pdftoppm is not installed: this computer has no PDF reader \(poppler\), which reading doc\.pdf needs; install (it with `(brew install poppler|apt-get install poppler-utils)`|a poppler build that puts `pdftoppm` on your PATH), then read it again, or tell the owner/);
+    assert.match(out, /^doc\.pdf: PDF, 1 page; read as text: this computer has no poppler to draw the pages as pictures \(install (it with `(brew install poppler|apt-get install poppler-utils)`|a poppler build that puts `pdftoppm` on your PATH) to see every page\)\n\n--- Page 1 ---\nRead with nothing installed$/);
   } finally { rmSync(d, { recursive: true, force: true }); rmSync(bin, { recursive: true, force: true }); }
 });
 

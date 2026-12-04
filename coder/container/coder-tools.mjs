@@ -603,9 +603,8 @@ const PDF_PAGES_PY = [
 async function readPdf(abs, rel, pages, facts = false) {
   await fileSize(abs, rel, READ_MAX_BYTES);
   const info = await runProg("pdfinfo", [abs]);
-  // (No poppler, 2026-12-04: said with how to get it, in the reference app's words for a page read without it, "pdftoppm is not
-  // installed". Its short PDFs go to its model whole; Grok is given pictures and text only, so here every PDF needs poppler.)
-  if (info.code === -2) fail("pdftoppm is not installed: this computer has no PDF reader (poppler), which reading " + rel + " needs; " + installHint("poppler") + ", then read it again, or tell the owner");
+  // (No poppler, 2026-12-04: the PDF is read all the same, by the PDF reader that comes with Coder: readPdfPlain.)
+  if (info.code === -2) return readPdfPlain(abs, rel, pages, facts);
   if (/incorrect password|encrypted/i.test(info.err || "")) fail(rel + " is password protected; it cannot be read without its password");
   let total = info.code === 0 ? Number((/^Pages:\s+(\d+)/m.exec(info.out.toString("utf8")) || [])[1]) || 0 : 0;
   const dir = await mkdtemp(join(tmpdir(), "coder-pdf-"));
@@ -651,6 +650,78 @@ async function readPdf(abs, rel, pages, facts = false) {
     let outputDir = "";
     try { outputDir = join(SCRATCH, "read-pages-" + randomBytes(4).toString("hex")); await mkdir(outputDir, { recursive: true }); for (const [k, p] of pictures.entries()) await writeFile(join(outputDir, "page-" + (range[0] + k) + "." + (p.type === "image/jpeg" ? "jpg" : "png")), Buffer.from(p.data, "base64")); } catch { outputDir = ""; }
     return { text: answer, facts: pdfFacts({ abs, size, asked: true, count: pictures.length, outputDir, firstPage: range[0] }) };
+  } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
+}
+
+/**
+ * PAGE 1 OF A PDF AS A MAC DRAWS IT (2026-12-04): macOS's own `sips` turns a PDF into a picture, its FIRST page only (no
+ * system program draws a later page without something installed), so this is tried for page 1 alone. NOT TRIED ON A REAL
+ * MAC (Coder's tests run on Linux; they give it a stand-in sips): null whenever sips gives nothing, and the read goes on.
+ */
+export async function pdfFirstPageMac(abs, budget = PIC_ONE_MAX, o = {}) {
+  if ((o.platform || process.platform) !== "darwin") return null;
+  const r = await sips(await readFile(abs), "pdf", ["-Z", "1400"], "png", o);
+  if (r.code !== 0 || !r.out.length || !picSize(r.out)) return null;
+  const p = await asPicture(r.out, "png", budget, o);
+  return p.why ? null : p;
+}
+/**
+ * A PDF READ WITH NOTHING INSTALLED (2026-12-04; owner: "what about this?"). The reference app "reads short .pdf files
+ * whole" without poppler; Coder's read needed poppler for every PDF. Without poppler now: each page's text, from the PDF
+ * reader that comes with Coder (coder-pdf.mjs: pdf.js, in a process of its own), under the same rules (`pages` past
+ * PDF_PAGES_FREE pages, at most PDF_PAGES_MAX at a time, the same size limit). Pages cannot be DRAWN without poppler, so a
+ * page with little or no text (a scan, a drawing) is named, with how to get poppler; where such a page holds a stored
+ * picture (a scan is one), that picture is shown, and on a Mac page 1 is tried with the system's own sips.
+ */
+async function readPdfPlain(abs, rel, pages, facts = false) {
+  const { pdfPages, PDF_LITTLE_TEXT } = await import("./coder-pdf.mjs");
+  const asked = String(pages == null ? "" : pages).trim();
+  const m = /^\s*(\d{1,5})\s*(?:[-–]\s*(\d{1,5})\s*)?$/.exec(asked);
+  const count = m ? Math.max(1, Math.min(PDF_PAGES_MAX, Number(m[2] || m[1]) - Number(m[1]) + 1)) : PDF_PAGES_FREE;
+  const share = Math.min(PIC_ONE_MAX, Math.floor(PICS_BUDGET / count));
+  const dir = await mkdtemp(join(tmpdir(), "coder-pdf-"));
+  try {
+    const got = await pdfPages({ file: abs, first: m ? Number(m[1]) : 0, last: m ? Number(m[2] || m[1]) : 0, asked: !!asked, free: PDF_PAGES_FREE, max: PDF_PAGES_MAX, dir, cap: Math.floor((share * 3) / 4) });
+    if (!got.ok) {
+      if (got.why === "password") fail(rel + " is password protected; it cannot be read without its password");
+      if (got.why === "invalid") fail(rel + " is not a valid PDF; it could not be opened" + (got.detail ? " (" + got.detail + ")" : ""));
+      if (got.why === "slow") fail(rel + " took too long to read; read fewer pages at a time (pages, e.g. \"1-5\")");
+      fail(rel + " could not be read" + (got.detail ? " (" + got.detail + ")" : ""));
+    }
+    const total = got.total;
+    if (!total) fail(rel + " is not a valid PDF; it has no pages");
+    if (!asked && total > PDF_PAGES_FREE) fail(rel + " has " + total + " pages: give pages, e.g. \"1-5\" (at most " + PDF_PAGES_MAX + " at a time)");
+    const range = asked ? pageRange(asked, total) : [1, total];
+    if (!range) fail("pages must be one page or a range like \"1-5\", within the PDF's " + total + " page" + (total === 1 ? "" : "s"));
+    if (range[1] - range[0] + 1 > PDF_PAGES_MAX || !got.pages) fail("at most " + PDF_PAGES_MAX + " pages at a time: ask for fewer (e.g. \"" + range[0] + "-" + (range[0] + PDF_PAGES_MAX - 1) + "\")");
+    const pictures = [], body = [], thin = [];
+    const letters = (t) => (String(t).match(/[\p{L}\p{N}]/gu) || []).length;
+    for (const pg of got.pages) {
+      const text = String(pg.text || "");
+      if (pg.error) { body.push("--- Page " + pg.n + " (it could not be read: " + pg.error + ") ---"); continue; }
+      const little = letters(text) < PDF_LITTLE_TEXT, note = text ? "little text" : "no text";
+      if (little) thin.push(pg.n);
+      let pic = null, how = "";
+      if (pg.pic) {
+        const png = await readFile(join(dir, pg.pic)).catch(() => null), s = png && picSize(png);
+        if (s && !picMinFit(s.w, s.h) && Math.ceil(png.length / 3) * 4 <= share) { pic = { type: "image/png", data: png.toString("base64"), ...s, bytes: png.length }; how = "the picture stored on this page" + (pg.rotate ? ", which the page turns " + pg.rotate + "°" : ""); }
+      }
+      if (!pic && pg.n === 1) { pic = await pdfFirstPageMac(abs, share); if (pic) how = "the page as this Mac draws it"; }
+      if (pic) pictures.push(pic);
+      const says = [pic ? "picture " + pictures.length + ": " + how : "", little ? note + (pic ? "" : "; not shown as a picture") : ""].filter(Boolean).join("; ");
+      body.push("--- Page " + pg.n + (says ? " (" + says + ")" : "") + " ---" + (text ? "\n" + text : ""));
+    }
+    const head = rel + ": PDF, " + total + " page" + (total === 1 ? "" : "s") + (asked ? ", pages " + range[0] + "-" + range[1] : "") + "; read as text: this computer has no poppler to draw the pages as pictures (" + installHint("poppler") + " to see every page)" +
+      (thin.length ? ". Little or no text, so likely scanned or drawn: page" + (thin.length === 1 ? " " : "s ") + thin.join(", ") : "") +
+      (pictures.length ? ". The picture" + (pictures.length === 1 ? "" : "s") + " named below " + (pictures.length === 1 ? "is" : "are") + " shown to you after these results, in order" : "");
+    let text = [head, ...body].join("\n\n");
+    if (text.length > READ_TEXT_MAX) text = text.slice(0, READ_TEXT_MAX) + "\n[cut: the rest of these pages did not fit; read fewer pages at a time]";
+    const thumbs = await thumbsOf(pictures);
+    const answer = withPics(text, pictures, thumbs.length ? { thumbs } : {});
+    if (!facts) return answer;
+    const size = (await stat(abs)).size;
+    if (!asked && size <= PDF_FACTS_MAX) return { text: answer, facts: pdfFacts({ abs, bytes: await readFile(abs), size }) };
+    return { text: answer, facts: pdfFacts({ abs, size, asked: true, count: pictures.length, outputDir: "", firstPage: range[0] }) };
   } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }
 
