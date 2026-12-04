@@ -29,7 +29,7 @@ function installId(file) {
 
 /** Ends a runner and everything it started: its process group on Mac and Linux, its tree on Windows. */
 function killTree(child, platform = process.platform, run = spawnSync) {
-  if (!child || !child.pid) return false;
+  if (!child || !(Number(child.pid) > 1)) return false; // (never kill(-1): it ends every process the user owns)
   try {
     if (platform === "win32") run("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
     else process.kill(-child.pid, "SIGKILL");

@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: Why the Mac build kept dying: a test killed every process on the build machine
+
+- A desktop test used a pretend dev server with process id 1. Stopping it ran `kill -1`, which on a Mac ends every process
+  the user owns, GitHub's build runner included ("lost communication"). Windows uses another kill, so it built fine.
+- Fixed in the test, and in the app itself: it never sends a kill to process id 1 or lower (`desk.js`, `local.js`).
+- Test: DK11.
+
 ## 2026-12-03: Cloud parts deleted from the screen
 
 Owner: "delete everything from the frontend related to the cloud". Deleted from the page (`coder/public`), as code, not hidden:

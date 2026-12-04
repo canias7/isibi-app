@@ -156,7 +156,7 @@ test("DK9 port conflicts as the docs say: unset autoPort with a port hard-coded 
   writeFileSync(join(d, "package.json"), JSON.stringify({ scripts: { dev: "vite --port 5173", start: "node server.js" } }));
   writeFileSync(join(d, ".claude", "launch.json"), JSON.stringify({ configurations: [{ name: "hard", runtimeExecutable: "npm", runtimeArgs: ["run", "dev"], port: 5173 }, { name: "nos", runtimeExecutable: "npm", runtimeArgs: ["run", "nothere"], port: 5173 }, { name: "args", runtimeExecutable: "npm", runtimeArgs: ["run", "dev", "--", "--port", "5173"], port: 5173 }, { name: "auto", runtimeExecutable: "npm", runtimeArgs: ["run", "dev"], port: 5173, autoPort: true }] }));
   const runs = [];
-  const desk = makeDesk({ folders: folders(d), busy: async (p) => p === 5173 || (runs.length > 0 && p === 5174), spawn: (cmd, args) => { runs.push([cmd, args]); return { on() {}, stdout: null, stderr: null, pid: 1 }; }, openWindow: () => {} });
+  const desk = makeDesk({ folders: folders(d), busy: async (p) => p === 5173 || (runs.length > 0 && p === 5174), spawn: (cmd, args) => { runs.push([cmd, args]); return { on() {}, stdout: null, stderr: null, pid: 0, kill() {} }; }, openWindow: () => {} });
   await assert.rejects(desk.previewStart({ folder: d, name: "hard" }), /has that port hard-coded, so it stays stopped\. Free the port, remove the hard-coded value, or change port/);
   await assert.rejects(desk.previewStart({ folder: d, name: "nos" }), /could not be read, so it stays stopped/);
   assert.deepEqual(runs, []);
@@ -235,4 +235,11 @@ test("DK12 the outline the pane reads: roles, names and refs, never a password's
     assert.match(t, /- button "Pay" \[ref=e\d+\]/);
     assert.match(t, /- combobox ".*" \[ref=e\d+\]/);
   } finally { await b.close(); }
+});
+
+test("DK11 stopping a server never sends a kill to pid 1 or lower (kill(-1) would end every process the user owns)", async () => {
+  const src = readFileSync(new URL("../desk.js", import.meta.url), "utf8");
+  assert.match(src, /function kill\(child\) \{ if \(!child \|\| !\(Number\(child\.pid\) > 1\)\) return;/);
+  const { killTree } = (await import("node:module")).createRequire(import.meta.url)("../local.js");
+  for (const pid of [1, 0, -5, undefined]) assert.equal(killTree({ pid, kill() { throw new Error("must not be called"); } }, "linux"), false, String(pid));
 });

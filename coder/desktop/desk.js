@@ -173,7 +173,7 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     return { ok: true };
   }
   function termBuffer({ id }) { const t = terms.get(String(id || "")); return { ok: !!t, buffer: t ? t.buf : "" }; }
-  function kill(child) { try { if (platform === "win32") spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }); else process.kill(-child.pid, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch { /* gone */ } } }
+  function kill(child) { if (!child || !(Number(child.pid) > 1)) return; /* never -1 or -0: kill(-1) on a Mac or Linux ends every process the user owns (found 2026-12-04: a test's pid 1 ended the build machine) */ try { if (platform === "win32") spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }); else process.kill(-child.pid, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch { /* gone */ } } }
   function termStop({ id }) { const t = terms.get(String(id || "")); if (!t) return { ok: true, stopped: false }; terms.delete(String(id)); try { t.p.kill(); } catch { /* gone */ } return { ok: true, stopped: true }; }
 
   // PREVIEW: the dev servers of .claude/launch.json, one per folder and name.
