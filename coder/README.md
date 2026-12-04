@@ -85,7 +85,9 @@ code in **each user's own GitHub**.
    in what the machine passes on), through ImageMagick fed on stdin with the kind
    named, never a file name; a PDF gives each page's text (poppler's `pdftotext`)
    and draws every page (`pdftoppm`, 1400 on its longest side) as a picture too,
-   like Claude Code's Read, the pages sharing the read's room (`PICS_BUDGET`, 6 MB;
+   like Claude Code's Read (on a computer without poppler, each page's text from
+   pdf.js, kept in `container/vendor/pdfjs`, and the stored picture of a page with
+   little or no text: `container/coder-pdf.mjs`), the pages sharing the read's room (`PICS_BUDGET`, 6 MB;
    one picture at most `PIC_ONE_MAX`), which Coder's machine passes on for a file
    tool (`TOOL_OUTPUT_MAX`, 8 MB; a command's output keeps 1 MB); a notebook gives its
    cells, printed text, results, errors and plots. The pictures follow a mark
