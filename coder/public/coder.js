@@ -2559,9 +2559,6 @@
     // session has only one run, /workflows skips the list and opens that run"): the Background tasks panel, or the one run's
     // progress. No AI call. 2026-12-01.
     if (!GLOOPY && /^\/workflows\s*$/i.test(text)) { boxEmpty(); const runs = [...wfLatest().view.keys()].filter(Boolean); if (!runs.length) note('No workflows in this chat yet.'); else openBgPanel(runs.length === 1 ? 'wv:' + runs[0] : undefined); return; }
-    // /effort ultracode [off] (the reference app's: "turns on automatic workflow orchestration for the session, at whichever effort
-    // level the session runs at"; "Turn it off with /effort ultracode off"): the chat's flag, kept by the Worker. 2026-12-01.
-    if (!GLOOPY && /^\/effort\s+ultracode(?:\s+(on|off))?\s*$/i.test(text)) { boxEmpty(); ultracodeCmd(!/\soff\s*$/i.test(text)); return; }
     if (!GLOOPY && /^\/(model|effort)(?:\s|$)/i.test(text)) { boxEmpty(); const r = pickCmd(text, MODELS, S.pick); if (r.pick) { if (r.pick.model !== (S.pick && S.pick.model)) S.modelVia = 'command'; S.pick = r.pick; S.pickTouched = true; savePick(); } note(r.text); return; }
     // AN UNKNOWN COMMAND, AS IN THE REFERENCE APP (its docs: "Enter submits your text as typed and reports Unknown command"): the box
     // empties and the chat says "Unknown command: /name", with a "Did you mean" when one is close; nothing goes to the AI.
@@ -5757,14 +5754,6 @@
     if (d && d.state === 'met') return 'No goal set. Achieved earlier: ' + d.condition + '\n' + goalAge(Number(d.ms) || 0) + ' · ' + (Number(d.turns) || 0) + ' turns · ' + (Number(d.tokens) || 0).toLocaleString('en-US') + ' tokens';
     return 'No goal set';
   }
-  async function ultracodeCmd(on) {
-    if (!S.project) return;
-    const id = S.project.id;
-    const r = await call('/projects/' + encodeURIComponent(id) + '/ultracode', { method: 'POST', body: JSON.stringify({ on }) });
-    if (r.status !== 200) return note((r.data && r.data.error) || 'Ultracode could not be changed.');
-    if (S.project && S.project.id === id && r.data.project) S.project = r.data.project;
-    note(on ? 'Ultracode on: Coder plans a workflow for each substantive task in this chat, which uses more of your usage. Turn it off with /effort ultracode off.' : 'Ultracode off.');
-  }
   async function goalCmd(arg) {
     if (!S.project) return;
     const id = S.project.id, a = arg.trim();
@@ -7726,13 +7715,13 @@
   // Coder machine run here as in a cloud chat; the ones that start a turn (/init, /review, /security-review, /doctor,
   // /team-onboarding) are turned into their turn by Coder's server (local-setup) and run on this computer; a skill's name goes
   // as typed (the runner reads the folder's skills); the ones only a Coder machine has say so; an unknown one says so.
-  const LOCAL_PAGE_CMDS = /^\/(permissions|allowed-tools|rename|export|model|agents)(?:\s|$)|^\/effort(?!\s+ultracode)(?:\s|$)/i;
+  const LOCAL_PAGE_CMDS = /^\/(permissions|allowed-tools|rename|export|model|agents)(?:\s|$)|^\/effort(?:\s|$)/i;
   const LOCAL_TURN_CMDS = /^\/(init|review|code-review|security-review|team-onboarding|doctor|checkup)(?:\s|$)/i;
   // (2026-12-02: /clear, /compact, /context, /rewind, /tasks, /workflows and /status now work in a local chat, below; these
   // still need a Coder machine or Coder's server side: their reasons are in docs/owner-notes.md.)
   // (2026-12-03: /btw, /memory, /goal, /add-dir and /loop now too.)
   // (2026-12-04: /scheduled opens the Schedule page, the tasks on this computer.)
-  const LOCAL_CLOUD_CMDS = /^\/(autocompact|effort\s+ultracode)(?:\s|$)/i;
+  const LOCAL_CLOUD_CMDS = /^\/(autocompact)(?:\s|$)/i;
   // LOCAL CHAT COMMANDS THAT RUN ON THIS COMPUTER (2026-12-02; the commands reference): /clear (/reset, /new) "Start a new
   // conversation with empty context", /compact [instructions] "Free up context by summarizing the conversation so far",
   // /context "Visualize current context usage", /rewind (/checkpoint, /undo) "Rewind the conversation and/or code to a previous
