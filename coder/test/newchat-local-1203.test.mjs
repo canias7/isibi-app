@@ -239,6 +239,8 @@ test("NC8 dark mode: the card and the menus are dark", skip, async () => {
   try {
     const { p, errors } = await site(browser, { dark: true });
     await p.waitForSelector("#cdNlCard");
+    // (The dark stylesheet may land a moment after the card on a slow machine: the deploy's runner, 2026-12-04.)
+    await p.waitForFunction(() => getComputedStyle(document.querySelector("#cdNlCard")).backgroundColor === "rgb(38, 38, 36)", null, { timeout: 15000 }).catch(() => {});
     assert.equal(await p.$eval("#cdNlCard", (b) => getComputedStyle(b).backgroundColor), "rgb(38, 38, 36)");
     await p.click("#cdNlEnv");
     assert.equal(await p.$eval("#cdNlEnvMenu", (b) => getComputedStyle(b).backgroundColor), "rgb(38, 38, 36)");
