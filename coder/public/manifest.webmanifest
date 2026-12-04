@@ -1,7 +1,7 @@
 {
   "name": "Go Farther",
   "short_name": "Go Farther",
-  "description": "Coder works on your code in your own GitHub, like a developer at a terminal.",
+  "description": "Coder works on your code on your own computer, like a developer at a terminal.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

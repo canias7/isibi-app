@@ -225,15 +225,11 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 ### Where commands run
 
-- Each chat has its own computer: Ubuntu 24.04, 4 CPUs and 16 GB of memory, with a full set of developer tools, and admin rights inside a sealed sandbox. It sleeps when it's quiet and keeps its disk, so what you installed stays.
-
-- Commands run with no secrets in them. Your environment's keys are added on the way out, by Coder's server, and only for the sites they're for.
-
-- What the computer can reach on the internet is set by the chat's environment.
+- On your own computer, in the chat's folder, through the desktop app: with your own tools, your shell and your git.
 
 - Coder sees what its tools give back as it is. Text that looks like a key is hidden only in what the chat shows you. To keep a real secret file from Coder, add a rule such as Read(./.env): it stops both Coder's file tools and commands like cat .env.
 
-- PowerShell can be turned on for an environment with CODER_USE_POWERSHELL_TOOL=1.
+- PowerShell can be turned on with CODER_USE_POWERSHELL_TOOL=1.
 
 ## Connectors
 
@@ -257,7 +253,7 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - Needs approval asks first in every mode, Auto too. In Plan, a tool that changes something asks first, even one set to Always allow.
 
-- A step shows as Used DeepWiki: Read Wiki Structure, with the answer under it. A job started from GitHub gets no connectors.
+- A step shows as Used DeepWiki: Read Wiki Structure, with the answer under it.
 
 ### In Gloopy's chat
 
@@ -285,7 +281,7 @@ Coder doesn't get every tool's full instructions at the start of a chat. Some to
 
 - Every connector tool, with no limit on how many. A connector can mark a tool to load at the start.
 
-- The rest, such as bash, read, edit, write, ask_user and the environment tools, load at the start.
+- The rest, such as bash, read, edit, write, and ask_user, load at the start.
 
 - Coder has no separate search tools: it finds files and text with find, grep and rg in bash, so your hooks and rules see those searches as commands. Agent hooks still get their own read, grep and glob.
 
@@ -299,7 +295,7 @@ Coder doesn't get every tool's full instructions at the start of a chat. Some to
 
 ### Settings
 
-- ENABLE_TOOL_SEARCH, in the chat's environment or the repository's .claude/settings.json: unset or true keeps it on; false gives Coder every tool at the start; auto turns it on once the waiting tools would take up 10% of what Grok can read at once (auto:5 for 5%).
+- ENABLE_TOOL_SEARCH, in the repository's .claude/settings.json: unset or true keeps it on; false gives Coder every tool at the start; auto turns it on once the waiting tools would take up 10% of what Grok can read at once (auto:5 for 5%).
 
 - A deny rule on ToolSearch, or ToolSearch(*), turns it off too. With it off, a request carries at most 350 tools, Grok's limit.
 

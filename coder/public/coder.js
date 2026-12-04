@@ -1027,42 +1027,27 @@
     await load();
   }
 
-  // CODER'S BROWSER, A FLOATING WINDOW IN THE CHAT (owner, 2026-11-30: "like a regular browser window"; Gloopy's live view
-  // pieces, .cd-web): opened by Browser in the chat's bar or Watch on a browser step. Small at the bottom right, above the
-  // message box, dragged by its title bar and kept inside the chat; ⤢ (or a double-click on the title bar) fills the chat
-  // area, and again restores; a phone opens it filled. It looks about twice a second only while open and the tab is
-  // visible; a sleeping machine is never woken for a look (Wake instead). Take over sends your clicks, scrolling, typing,
-  // keys, Back, Forward, Reload and an address to that browser; Coder's browser tools are refused until Hand back.
-  const BROWSER_LOOK_MS = 600;
-  const BROWSER_KEYS = ['Enter', 'Backspace', 'Delete', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'];
+  // CODER'S BROWSER WINDOW'S SIZE (owner, 2026-11-30: "like a regular browser window"): the desktop app's browser pane and
+  // Gloopy's window use it. (The cloud chats' browser window, which looked at a Coder machine's browser, was removed
+  // 2026-12-04 with the rest of the cloud: only a local chat in the desktop app has a browser now.)
   const BW_W = 440, BW_H = 330;
-  let BW = null;
   const bwPhone = () => typeof window !== 'undefined' && window.innerWidth <= 640;
-  function closeBrowserWin() {
-    if (!BW) return;
-    const b = BW; BW = null;
-    b.closed = true; clearTimeout(b.timer);
-    if (b.el.isConnected) b.el.remove();
-    if (BB && S.root) drawBubble(S.root);
-  }
   // THE BROWSER BUBBLE (owner, 2026-11-30): a round 🌐 button floating over the page, dragged anywhere (kept inside the
   // window, its place not kept); a click, not a drag, opens or closes the browser window near it. Green dot: live.
   // (Positions are never kept: a reload puts the button back, and a window opened again starts at its own place. Owner, 2026-11-30.)
   const BB_SIZE = 52, BB_H = 72;
   let BB = null;
   function browserLive() {
-    if (BW && BW.state === 'on') return true;
     if (!S.running) return false;
     for (let i = S.events.length - 1; i >= 0; i--) { const e = S.events[i]; if (e.type === 'user') return false; if (e.type === 'bash') return e.tool === 'browser'; }
     return false;
   }
   function drawBubble(root) {
     const want = !GLOOPY && S.phase === 'chat' && S.project;
-    // (Not on a local chat: Coder's browser is a cloud machine's. 2026-12-03.)
-    // (A local chat in the desktop app has the same bubble and window, the app's web view inside it. Owner, 2026-12-03:
-    // "didnt we use the same one that we had on the cloud ?". In a plain browser a local chat has no browser.)
+    // (Only a local chat in the desktop app has a browser: the app's web view. Owner, 2026-12-03: "didnt we use the same one
+    // that we had on the cloud ?". An old cloud chat, or a plain browser, has none: no bubble. 2026-12-04.)
     const localBr = want && S.project.where === 'local' && DESKTOP_DESK && deskOk(S.project);
-    if (!want || (S.project.where === 'local' && !localBr)) { if (BB && BB.isConnected) BB.remove(); return; }
+    if (!localBr) { if (BB && BB.isConnected) BB.remove(); return; }
     if (!BB) {
       BB = document.createElement('button');
       BB.type = 'button'; BB.className = 'cd-bb'; BB.setAttribute('aria-label', 'Coder’s browser');
@@ -1085,158 +1070,14 @@
       });
       BB.addEventListener('click', () => {
         if (moved) { moved = false; return; }
-        if (S.project && S.project.where === 'local') { deskBrowser(); return drawBubble(S.root); }
-        if (BW && S.project && BW.chat === S.project.id) closeBrowserWin(); else if (S.project) openBrowserWin(S.project.id, BB.getBoundingClientRect());
-        drawBubble(S.root);
+        deskBrowser(); drawBubble(S.root);
       });
     }
-    const brOpen = localBr ? !!(S.desk && S.desk.br && S.desk.br.open) : !!BW;
-    BB.classList.toggle('is-live', localBr ? !!(S.desk && S.desk.br && S.desk.br.url) || browserLive() : browserLive());
+    const brOpen = !!(S.desk && S.desk.br && S.desk.br.open);
+    BB.classList.toggle('is-live', !!(S.desk && S.desk.br && S.desk.br.url) || browserLive());
     BB.classList.toggle('is-open', brOpen);
     BB.setAttribute('aria-pressed', brOpen ? 'true' : 'false');
     if (!BB.isConnected || BB.parentNode !== root) root.append(BB);
-  }
-  function openBrowserWin(chatId, near) {
-    const chat = S.projects.find((x) => x.id === chatId) || (S.project && S.project.id === chatId ? S.project : null);
-    if (!chat || !S.root) return;
-    if (BW && BW.chat === chatId) { if (!BW.el.isConnected) S.root.append(BW.el); return; }
-    closeBrowserWin();
-    const B = BW = { chat: chatId, hash: '', shot: '', w: 1280, h: 800, control: false, state: '', url: '', title: '', working: false, busy: false, msg: '', big: bwPhone(), timer: 0, closed: false };
-    const path = '/projects/' + encodeURIComponent(chatId) + '/browser';
-    const el = B.el = document.createElement('div');
-    el.className = 'cd-bw' + (B.big ? ' is-big' : '');
-    el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Coder’s browser');
-    S.root.append(el);
-    // (Where it was in this tab, else bottom right above the message box.)
-    const area = () => ({ w: S.root.clientWidth, h: S.root.clientHeight });
-    const fit = (x, y) => { const a = area(); return { x: Math.max(0, Math.min(a.w - BW_W, x)), y: Math.max(0, Math.min(a.h - BW_H, y)) }; };
-    let pos = null;
-    if (near) { const r = S.root.getBoundingClientRect(); pos = { x: near.left - r.left + near.width - BW_W, y: near.bottom - r.top + 8 }; if (pos.y + BW_H > r.height) pos.y = near.top - r.top - BW_H - 8; }
-    if (!pos) { const a = area(); pos = { x: a.w - BW_W - 20, y: a.h - BW_H - 130 }; }
-    const place = () => { if (B.big) { el.style.left = el.style.top = ''; return; } const p = fit(pos.x, pos.y); el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; };
-    const html = () => {
-      const live = B.state === 'on' && B.shot;
-      const tag = B.control ? ['is-you', 'You are driving'] : B.working ? ['is-work', 'Live'] : live ? ['is-work', 'Live'] : B.state === 'asleep' ? ['', 'Asleep'] : ['', 'Closed'];
-      const empty = B.state === 'asleep' ? 'This chat’s machine is asleep. Looking doesn’t wake it.'
-        : B.state === 'none' ? 'This chat’s machine has no browser.'
-        : B.state === 'closed' ? 'Coder hasn’t opened a browser in this chat yet.'
-        : B.state === 'error' ? 'Coder’s machine could not be reached.' : !live ? 'Opening…' : '';
-      return '<div class="cd-web cd-bw-web">' +
-        '<div class="cd-web-bar cd-bw-title"><span class="cd-bw-name">' + SIDE_ICON.globe + 'Browser</span><span class="cd-web-st ' + tag[0] + '"><i></i>' + tag[1] + '</span><span class="cd-web-addr"></span>' +
-          (B.state === 'asleep' ? '<button type="button" class="cd-web-mini" data-br="wake">Wake</button>' : '') +
-          '<button type="button" class="cd-web-mini cd-br-take" data-br="take"' + (live || B.control ? '' : ' disabled') + '>' + (B.control ? 'Hand back' : 'Take over') + '</button>' +
-          '<button type="button" class="cd-web-x cd-bw-size" data-br="size" aria-label="' + (B.big ? 'Restore' : 'Expand') + '" title="' + (B.big ? 'Restore' : 'Expand') + '">⤢</button>' +
-          '<button type="button" class="cd-web-x" data-br="close" aria-label="Close the browser">✕</button></div>' +
-        '<div class="cd-web-tools cd-web-nav"><button type="button" data-br="back"' + (B.control ? '' : ' disabled') + ' aria-label="Back">‹</button><button type="button" data-br="forward"' + (B.control ? '' : ' disabled') + ' aria-label="Forward">›</button><button type="button" data-br="reload"' + (B.control ? '' : ' disabled') + ' aria-label="Reload">↻</button>' +
-          '<input class="cd-web-in cd-br-url" type="text" inputmode="url" aria-label="Address" autocomplete="off" autocapitalize="off" spellcheck="false"' + (B.control ? '' : ' readonly') + ' placeholder="No page yet"></div>' +
-        '<div class="cd-web-screen' + (B.control ? ' is-you' : '') + '"' + (B.control ? ' tabindex="0" aria-label="Coder’s browser: click to use it, type to type into it"' : '') + '>' +
-          (empty ? '<p class="cd-web-empty">' + esc(empty) + '</p>' : '<span class="cd-web-pic"><img class="cd-br-shot" src="data:image/jpeg;base64,' + B.shot + '" alt="Coder’s browser" draggable="false"></span>') + '</div>' +
-        (B.msg ? '<div class="cd-web-foot"><p class="cd-web-err">' + esc(B.msg) + '</p></div>' : '') +
-      '</div>';
-    };
-    const paint = () => {
-      if (B.closed) return;
-      const a = document.activeElement, keep = a && el.contains(a) ? (a.classList.contains('cd-br-url') ? '.cd-br-url' : a.classList.contains('cd-web-screen') ? '.cd-web-screen' : '') : '';
-      const u0 = el.querySelector('.cd-br-url'), typing = u0 && keep === '.cd-br-url' ? u0.value : null;
-      el.className = 'cd-bw' + (B.big ? ' is-big' : '') + (B.control ? ' is-you' : '');
-      el.innerHTML = html();
-      const u = el.querySelector('.cd-br-url'); u.value = typing !== null ? typing : B.url;
-      if (keep) { const k = el.querySelector(keep); if (k) k.focus(); }
-      place();
-    };
-    const sig = () => [B.state, B.control, B.working, B.url, B.msg, B.big].join('|');
-    let drawn = '';
-    const got = (d) => {
-      if (!d) { if (!B.state) B.state = 'error'; }
-      else {
-        if (typeof d.control === 'boolean') B.control = d.control;
-        if (typeof d.working === 'boolean') B.working = d.working;
-        if (d.asleep) B.state = 'asleep';
-        else if (d.none) B.state = 'none';
-        else if (d.closed) B.state = 'closed';
-        else if (d.shot || d.same) {
-          B.state = 'on';
-          if (typeof d.url === 'string') B.url = d.url;
-          if (typeof d.title === 'string') B.title = d.title;
-          if (d.shot) { B.shot = d.shot; B.hash = d.hash || ''; B.w = Number(d.w) || B.w; B.h = Number(d.h) || B.h; }
-        }
-      }
-      if (BB) BB.classList.toggle('is-live', browserLive());
-      const s = sig(), img = el.querySelector('.cd-br-shot');
-      if (s === drawn && img && B.shot) { if (img.getAttribute('src').slice(23) !== B.shot) img.src = 'data:image/jpeg;base64,' + B.shot; return; }
-      drawn = s; paint();
-    };
-    const send = async (x) => {
-      B.msg = '';
-      const r = await call(path, { method: 'POST', body: JSON.stringify(x) });
-      if (B.closed) return r;
-      if (r.status !== 200) B.msg = (r.data && r.data.error) || 'That did not reach the browser.';
-      const d = r.data || {};
-      if (typeof d.control === 'boolean') B.control = d.control;
-      got(d.shot || d.closed || d.none || d.same || d.asleep ? d : B.state ? {} : null);
-      return r;
-    };
-    const input = (i) => { if (B.control) send({ input: i }); };
-    const look = async () => {
-      if (B.closed) return;
-      if (document.visibilityState === 'visible' && !B.busy) {
-        B.busy = true;
-        const r = await call(path + (B.hash ? '?since=' + encodeURIComponent(B.hash) : '')).catch(() => null);
-        B.busy = false;
-        if (B.closed) return;
-        got(r && r.status === 200 ? r.data : null);
-      }
-      B.timer = setTimeout(look, B.state === 'asleep' || B.state === 'none' ? 4000 : BROWSER_LOOK_MS);
-    };
-    const size = () => { B.big = !B.big; paint(); };
-    el.addEventListener('click', async (e) => {
-      const b = e.target.closest('button');
-      const k = b && b.dataset.br;
-      if (k === 'close') return closeBrowserWin();
-      if (k === 'size') return size();
-      if (k === 'take') { b.disabled = true; const r = await send({ take: !B.control }); if (r.status === 200 && B.control) { const sc = el.querySelector('.cd-web-screen'); if (sc) sc.focus(); } return; }
-      if (k === 'wake') { b.disabled = true; b.textContent = 'Waking…'; send({ wake: true }); return; }
-      if (k === 'back' || k === 'forward' || k === 'reload') return input({ kind: k });
-      // (Where you clicked on the picture, in the browser's own pixels.)
-      const img = e.target.closest('.cd-br-shot');
-      if (img && B.control) {
-        const r = img.getBoundingClientRect();
-        img.closest('.cd-web-screen').focus();
-        // (In the page's own pixels, its size as the machine says it: resize_window can change it. 2026-11-30.)
-        const at = (v, of) => Math.max(0, Math.min(of - 1, Math.round(v * of)));
-        input({ kind: 'click', x: at((e.clientX - r.left) / r.width, B.w), y: at((e.clientY - r.top) / r.height, B.h) });
-      }
-    });
-    el.addEventListener('dblclick', (e) => { if (e.target.closest('.cd-bw-title') && !e.target.closest('button')) size(); });
-    // DRAGGED BY ITS TITLE BAR, inside the chat area.
-    el.addEventListener('pointerdown', (e) => {
-      const bar = e.target.closest('.cd-bw-title');
-      if (!bar || e.target.closest('button') || B.big || e.button !== 0) return;
-      e.preventDefault();
-      const sx = e.clientX, sy = e.clientY, p0 = fit(pos.x, pos.y);
-      const mv = (m) => { pos = fit(p0.x + m.clientX - sx, p0.y + m.clientY - sy); place(); };
-      const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
-      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
-    });
-    let wheel = 0, wheelT = 0;
-    el.addEventListener('wheel', (e) => { if (!B.control || !e.target.closest('.cd-web-screen')) return; e.preventDefault(); wheel += e.deltaY; if (!wheelT) wheelT = setTimeout(() => { const dy = Math.max(-3000, Math.min(3000, Math.round(wheel))); wheel = 0; wheelT = 0; if (dy) input({ kind: 'scroll', dy }); }, 120); }, { passive: false });
-    let typed = '', typeT = 0;
-    const flush = () => { clearTimeout(typeT); typeT = 0; if (typed) { const t = typed; typed = ''; input({ kind: 'type', text: t }); } };
-    el.addEventListener('keydown', (e) => {
-      if (e.target.classList.contains('cd-br-url')) {
-        if (e.key !== 'Enter' || !B.control) return;
-        e.preventDefault();
-        let u = e.target.value.trim(); if (!u) return;
-        if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u;
-        e.target.blur(); B.url = u; input({ kind: 'open', url: u });
-        return;
-      }
-      if (!B.control || !e.target.closest('.cd-web-screen') || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key.length === 1) { e.preventDefault(); typed += e.key; clearTimeout(typeT); typeT = setTimeout(flush, 250); return; }
-      if (BROWSER_KEYS.includes(e.key)) { e.preventDefault(); flush(); input({ kind: 'key', key: e.key }); }
-    });
-    paint();
-    look();
   }
 
   async function connect() {
@@ -1394,7 +1235,7 @@
         // in the desktop app only, for this computer's local chats; kept on this device.)
         (DESKTOP_LOCAL ? '<label class="cd-notify-sw"><input type="checkbox" id="cdSetBypass"' + (localBypassOn() ? ' checked' : '') + '><span><b>Allow bypass permissions mode</b><br>On this computer only. Adds Bypass permissions to a local chat\'s modes: Coder runs without permission prompts. Only use this in sandboxed containers or VMs.</span></label>' : '') +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetSuggest"' + (prefs.suggestOff ? '' : ' checked') + '><span><b>Prompt suggestions</b><br>After Coder answers, a suggested next message shows in grey in the message box. Tab or → takes it; typing hides it.</span></label>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b> (bashEditDiffEnabled)<br>In every mode, the files a command changed show under its step. Off, only in Auto and Bypass permissions.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b> (bashEditDiffEnabled)<br>On, the files a command changed show under its step in every mode, Manual and Plan too. Off, only in Bypass permissions.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
         '<label class="cd-set-row"><span><b>Question auto-continue</b><br>An unanswered question card goes on with what you picked after this long away.</span>' +
           '<select id="cdSetAskTo" aria-label="Question auto-continue timeout">' + [['never', 'Never (default)'], ['60s', '60 seconds'], ['5m', '5 minutes'], ['10m', '10 minutes']].map(([v, l]) => opt(v, l, (prefs.askTimeout || 'never') === v)).join('') + '</select></label>' +
@@ -1412,7 +1253,7 @@
         '<details class="cd-set-adv" id="cdSetAdv"' + (advOpen ? ' open' : '') + '><summary>Advanced</summary>' +
         // HOOKS (the owner, 2026-11-10: "yea do all 4"): their own, as in the reference app's settings.
         '<div class="cd-set-head">Hooks</div>' +
-        '<div class="cd-set-hint">Your own checks that run at points in Coder’s work, written in settings format: <code>PreToolUse</code>, <code>PostToolUse</code>, <code>UserPromptSubmit</code>, <code>Stop</code>, <code>SessionStart</code>, <code>FileChanged</code> and more. A <code>command</code> hook runs on Coder’s machine like its commands, with the details on stdin; an <code>http</code> hook posts them to a web address; a <code>prompt</code> or <code>agent</code> hook asks Coder’s model (Grok, low effort). <code>"async": true</code> runs one in the background. The repository’s own hooks in <code>.claude/settings.json</code> run too (not in a chat with several repositories); <code>"disableAllHooks": true</code> turns them all off.</div>' +
+        '<div class="cd-set-hint">Your own checks that run at points in Coder’s work, written in settings format: <code>PreToolUse</code>, <code>PostToolUse</code>, <code>UserPromptSubmit</code>, <code>Stop</code>, <code>SessionStart</code>, <code>FileChanged</code> and more. A <code>command</code> hook runs on this computer like Coder’s commands, with the details on stdin; an <code>http</code> hook posts them to a web address; a <code>prompt</code> or <code>agent</code> hook asks Coder’s model (Grok, low effort). <code>"async": true</code> runs one in the background. The repository’s own hooks in <code>.claude/settings.json</code> run too (not in a chat with several repositories); <code>"disableAllHooks": true</code> turns them all off.</div>' +
         '<textarea id="cdSetHooks" class="cd-set-hooks" spellcheck="false" autocomplete="off" aria-label="Your hooks (JSON)" placeholder="' + esc('{ "hooks": { "PostToolUse": [ { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "npx prettier --write \"$(jq -r .tool_input.file_path)\"" } ] } ] } }') + '">' + esc(hooksDraft) + '</textarea>' +
         '<div class="cd-set-hint">Saved when you click outside the box.</div>' +
         '</details>' +
@@ -1627,7 +1468,7 @@
       const soon = st.tab === 'discover' ? later.filter(match).map((k) => '<div class="cx-row cx-soon"><div class="cx-name">' + cxBadge(k.name) + '<span><span>' + esc(k.name) + '</span><span class="cx-about">' + esc(k.group) + ' · ' + esc(k.why) + '</span></span></div><div class="cx-tcol"></div><div class="cx-scol"><span class="cx-pill">Coming later</span></div></div>').join('') : '';
       const empty = st.tab === 'yours' ? (list.length || ghOn() ? 'No connector matches.' : 'No connectors yet. Pick one in Discover, or press + Add for any MCP server.') : 'Nothing more to add here. + Add takes any MCP server’s address.';
       return '<div class="cx-top"><div class="cx-h">Connectors</div><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
-        '<div class="cx-sub">Connect apps and services through MCP. They work in every chat, for Coder and Gloopy. Your sign-ins stay on our server, never on Coder’s machine.</div>' +
+        '<div class="cx-sub">Connect apps and services through MCP. They work in every chat, for Coder and Gloopy. Your sign-ins are kept encrypted on our server.</div>' +
         // EVERY CONNECTOR OFF AT ONCE (the reference app's deny rule "mcp__*").
         (list.length ? '<label class="cx-alloff"><input type="checkbox" id="cxAllOff"' + (st.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b> · Coder uses none of them in any chat until you turn this off.</span></label>' : '') +
         '<div class="cx-bar"><div class="cx-seg"><button type="button" data-tab="yours"' + (st.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" data-tab="discover"' + (st.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
@@ -1771,7 +1612,7 @@
     const keyForm = (k) => {
       const wrap = document.createElement('div'); wrap.className = 'cd-sure';
       const box = document.createElement('form'); box.className = 'cd-sure-box cx-addbox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
-      box.innerHTML = '<div class="cd-sure-title">Connect ' + esc(k.name) + '</div><div class="cd-sure-text">' + esc(k.keyHelp || 'Paste its API key.') + ' It is kept encrypted on our server, never shown again and never on Coder’s machine.</div>' +
+      box.innerHTML = '<div class="cd-sure-title">Connect ' + esc(k.name) + '</div><div class="cd-sure-text">' + esc(k.keyHelp || 'Paste its API key.') + ' It is kept encrypted on our server and never shown again.</div>' +
         '<input class="cd-sure-in" id="cxKey" type="password" placeholder="API key" required autocomplete="off">' +
         '<div class="cx-addnote"></div><div class="cd-sure-row"><button type="button" class="cd-sure-no">Cancel</button><button type="submit" class="cx-btn cx-btn-dark">Connect</button></div>';
       wrap.append(box); document.body.append(wrap);
@@ -3050,7 +2891,7 @@
     // AFTER ERRORS THE PAGE ASKS LESS OFTEN (the audit), and says so after a few.
     if (r.status !== 200) {
       S.fails = (S.fails || 0) + 1;
-      if (S.fails === 5) { S.events = S.events.concat([{ at: Date.now(), type: 'error', text: GLOOPY ? "Gloopy's computer is not answering. Still trying…" : "Coder's machine is not answering. Still trying…" }]); draw(true); }
+      if (S.fails === 5) { S.events = S.events.concat([{ at: Date.now(), type: 'error', text: GLOOPY ? "Gloopy's computer is not answering. Still trying…" : "Coder is not answering. Still trying…" }]); draw(true); }
       if (S.running) S.poll = setTimeout(tick, Math.min(POLL_MS * Math.pow(2, S.fails), 30000));
       return false;
     }
@@ -3627,8 +3468,8 @@
         (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" title="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + esc(what.split('\n')[0]) + '</code>')) +
         changeCounts(r) + tail +
       '</button>' +
-      // (WATCH, on a step of Coder's own browser: opens its floating window. The owner, 2026-11-30.)
-      (!GLOOPY && e.tool === 'browser' ? '<button type="button" class="cd-bgmove cd-bw-watch" data-bw-watch="1">Watch</button>' : '') +
+      // (WATCH, on a step of Coder's own browser: opens its window, the desktop app's browser. The owner, 2026-11-30.)
+      (!GLOOPY && e.tool === 'browser' && S.project && S.project.where === 'local' && DESKTOP_DESK ? '<button type="button" class="cd-bgmove cd-bw-watch" data-bw-watch="1">Watch</button>' : '') +
       // A COMMAND STILL RUNNING: how long it has run and its timeout (the reference app 2.1.23), its last lines (1.0.48), and a way to
       // move it to the background (the reference app's Ctrl+B): Coder goes on, and is told when it ends.
       (state === 'run' && !e.tool && S.running ? '<div class="cd-run-info">' + esc(runWords(e)) + '</div>' + (S.progress && Array.isArray(S.progress.lines) && S.progress.lines.length ? '<pre class="cd-progress">' + esc(noColor(S.progress.lines.join('\n'))) + '</pre>' : '') + (e.noBg ? '' : '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends">Run in background</button>') : '') +
@@ -5620,7 +5461,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch (--comment posts the findings on the pull request)', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
   // (THE BUILT-IN SKILLS BEFORE THE MACHINE HAS NAMED ANY (live test 2026-12-02: in a brand-new chat "/ba" said "No commands
@@ -7302,7 +7143,7 @@
     };
     const paint = () => {
       box.innerHTML = '<div class="cd-sure-title">Permission rules</div>' +
-        '<div class="cd-sure-text">For ' + esc(repo) + ', in all its chats. Deny rules come first, then ask, then allow. A rule looks like <code>Bash(npm test *)</code> (a <code>*</code> is any text), <code>Bash(git push *)</code>, or <code>WebFetch(domain:example.com)</code>. For files, <code>Read(./.env)</code> or <code>Edit(src/**)</code>, written as in a .gitignore: <code>//</code> starts at the machine\'s root, <code>~/</code> at Coder\'s home, <code>/</code> at the project, and any other path at the folder Coder is in. Deny and ask rules with such a path also apply from the project and the working folders.</div>' +
+        '<div class="cd-sure-text">For ' + esc(repo) + ', in all its chats. Deny rules come first, then ask, then allow. A rule looks like <code>Bash(npm test *)</code> (a <code>*</code> is any text), <code>Bash(git push *)</code>, or <code>WebFetch(domain:example.com)</code>. For files, <code>Read(./.env)</code> or <code>Edit(src/**)</code>, written as in a .gitignore: <code>//</code> starts at the computer\'s root, <code>~/</code> at your home folder, <code>/</code> at the project, and any other path at the folder Coder is in. Deny and ask rules with such a path also apply from the project and the working folders.</div>' +
         KINDS.map(([k, name, info]) => '<div class="cd-rules-k"><div class="cd-rules-h"><b>' + name + '</b> <span>' + info + '</span></div>' + ((rules[k] || []).length ? '<ul>' + rules[k].map((x) => '<li><span class="cd-rules-r"><code>' + esc(x) + '</code>' + (notices[k + '\n' + x] ? '<span class="cd-rules-note">⚠ ' + esc(notices[k + '\n' + x]) + '</span>' : '') + '</span><button type="button" data-rule-del="' + k + '" data-rule="' + esc(x) + '" aria-label="Remove ' + esc(x) + '">×</button></li>').join('') + '</ul>' : '<p class="cd-rules-none">None yet</p>') + '</div>').join('') +
         '<form class="cd-rules-add"><select aria-label="Kind">' + KINDS.map(([k, n]) => '<option value="' + k + '">' + n + '</option>').join('') + '</select><input type="text" placeholder="Bash(npm test *)" aria-label="Rule" maxlength="300" autocomplete="off" spellcheck="false"><button type="submit">Add</button></form>' +
         (err ? '<p class="cd-secret-err">' + esc(err) + '</p>' : '') +
@@ -8834,8 +8675,8 @@
   function deskBrowserPane() {
     let pane = document.getElementById('cdBrowser') || S.deskBrEl;
     if (pane) return pane;
-    // THE CLOUD BROWSER'S WINDOW (owner, 2026-12-03): the same floating window, title bar and buttons as a cloud chat's
-    // (openBrowserWin); the app's own web view fills its page area. Dev servers are in its ⋮ menu.
+    // THE BROWSER'S WINDOW (owner, 2026-12-03): a floating window with a title bar and buttons; the app's own web view
+    // fills its page area. Dev servers are in its ⋮ menu.
     pane = document.createElement('div'); pane.id = 'cdBrowser'; pane.className = 'cd-bw cd-bw-local'; pane.setAttribute('role', 'dialog'); pane.setAttribute('aria-label', 'Coder’s browser');
     pane.innerHTML = '<div class="cd-web cd-bw-web">' +
       '<div class="cd-web-bar cd-bw-title"><span class="cd-bw-name">' + SIDE_ICON.globe + 'Browser</span><span class="cd-web-st" id="cdBrwSt"><i></i>Closed</span><span class="cd-web-addr"></span>' +
@@ -9155,8 +8996,6 @@
       (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : '');
     if (GLOOPY) { gbPlace(); gwPlace(); }
     // (An open page stays over the chat when the chat is drawn again under it.)
-    if (BW && (GLOOPY || S.phase !== 'chat' || !S.project || S.project.id !== BW.chat)) closeBrowserWin();
-    else if (BW && !BW.el.isConnected) root.append(BW.el);
     { const lb = document.getElementById('cdBrowser') || (S.deskBrEl || null); if (lb) { S.deskBrEl = lb; if (!lb.hidden && lb.parentNode !== root) { root.append(lb); lb.place && lb.place(); } } }
     drawBubble(root);
     if (PAGE.cur && PAGE.cur.where === root && !PAGE.cur.page.isConnected) { root.append(PAGE.cur.page); PAGE.cur.page.scrollTop = pageTop; if (pageFocus) try { pageFocus.focus({ preventScroll: true }); } catch (e) {} }
@@ -9909,7 +9748,7 @@
     document.querySelectorAll('[data-agv-del]').forEach((b) => { b.onclick = () => agentsAsk(agentsDeletePrompt(b.dataset.agvDel)); });
     on('[data-btw-copy]', 'click', () => { try { navigator.clipboard.writeText(String((S.btw && S.btw.a) || '')); } catch { /* no clipboard */ } });
     on('.cd-mention-i', 'mousedown', (e) => { e.preventDefault(); if (e.currentTarget.dataset.slash) return; if (e.currentTarget.dataset.agent) return pickMention({ agent: e.currentTarget.dataset.agent }); const f = e.currentTarget.dataset.file; return S.mention && S.mention.shell ? pickShellPath(f) : pickMention(f); });
-    on('[data-bw-watch]', 'click', (e) => { e.stopPropagation(); if (S.project) openBrowserWin(S.project.id, BB && BB.isConnected ? BB.getBoundingClientRect() : null); draw(); });
+    on('[data-bw-watch]', 'click', (e) => { e.stopPropagation(); deskBrowser(true); draw(); });
     on('#cdChanges', 'click', () => { S.showChanges = !S.showChanges; if (S.showChanges) loadChanges(); draw(); });
     on('#cdCompare', 'change', (e) => { const v = e.currentTarget.value; S.compareAgainst = v === ((S.project && S.project.base) || 'main') ? '' : v; loadChanges(); });
     // (The pick keeps its other parts, the mode new chats start in too: before, changing the model dropped it, and the

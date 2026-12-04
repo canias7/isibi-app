@@ -227,7 +227,7 @@ test("CD382e the page: a card for a read or a search a rule asks about shows its
   assert.equal(shown("Bash(npm test *)"), "npm test *");
   // (Where a path counts from, as it is since round 4: a relative one from the folder Coder is in, and for a deny or ask rule
   // from the project and the working folders too. Round 5.)
-  assert.match(src, /For files, <code>Read\(\.\/\.env\)<\/code> or <code>Edit\(src\/\*\*\)<\/code>, written as in a \.gitignore: <code>\/\/<\/code> starts at the machine\\'s root, <code>~\/<\/code> at Coder\\'s home, <code>\/<\/code> at the project, and any other path at the folder Coder is in\. Deny and ask rules with such a path also apply from the project and the working folders\./);
+  assert.match(src, /For files, <code>Read\(\.\/\.env\)<\/code> or <code>Edit\(src\/\*\*\)<\/code>, written as in a \.gitignore: <code>\/\/<\/code> starts at the computer\\'s root, <code>~\/<\/code> at your home folder, <code>\/<\/code> at the project, and any other path at the folder Coder is in\. Deny and ask rules with such a path also apply from the project and the working folders\./);
   assert.doesNotMatch(src, /any other path at the project/);
   // The machine's image has the new module.
   assert.match(read("container/Dockerfile"), / coder-perms\.mjs coder-filerules\.mjs coder-hooks\.mjs /);

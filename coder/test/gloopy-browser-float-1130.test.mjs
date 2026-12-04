@@ -130,13 +130,13 @@ test("GF2 browser: Gloopy's globe button, its floating window with Gloopy's live
     await page.click("#cdWebGive");
     await page.waitForFunction(() => document.querySelector("#cdWebTopTake").textContent === "Take over");
     assert.ok(!/Claude|Anthropic/.test(await page.textContent("#gfGloopyApp .cd-bw")));
-    // Coder's tab: its own bubble, and no Gloopy window there.
+    // Coder's tab: no Gloopy window there (and an old cloud chat has no browser bubble since 2026-12-04).
     await page.click('.gf-tab[data-agent="coder"]');
     await page.click("#gfRecents [data-chat='c1']");
-    await page.waitForSelector("#gfApp .cd-bb");
+    await page.waitForTimeout(500);
     assert.equal(await page.$("#gfApp #cdWebWin"), null);
     assert.equal(await page.$("#gfApp #cdWeb"), null);
-    assert.equal(await page.getAttribute("#gfApp .cd-bb", "aria-label"), "Coder’s browser");
+    assert.equal(await page.$("#gfApp .cd-bb"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

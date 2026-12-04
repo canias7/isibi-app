@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: second sweep: more cloud parts removed
+
+- The old cloud chats' browser window (Asleep, Wake, "this chat's machine") is gone. The Browser bubble and Watch now
+  show only in a local chat in the desktop app.
+- Wording that talked about Coder's cloud machine now talks about your computer: Settings (hooks), the Tools page (Bash,
+  PowerShell), Permission rules help, Connectors, the "not answering" error, the sign-in tagline ("on your own computer").
+- The Docs page's "Where commands run" says commands run on your own computer, not on a cloud computer that sleeps.
+- /review in the / menu no longer promises pull request comments. Every other / command works locally or may come
+  to local chats later (/autocompact, /scheduled), so they stay.
+- Settings' "Show files commands change" now names the local modes (Manual, Plan, Bypass), not Auto.
+- Tests: coder/test/no-cloud-1204b.test.mjs.
+
 ## 2026-12-04: Schedule: GitHub-event tasks removed (time only)
 
 - The Schedule page now says "Tasks that start a new Coder chat on a time." The New task form's Trigger picker offers
