@@ -33,7 +33,8 @@ test("M-r2-02 a repository you have not trusted cannot switch off the owner's ho
 test("M-d-47 who can comment @coder review, said right: the Repositories page and the bot's and fork's tips name Coder users with write access; a commenter who is not a Coder user gets Claude Code's tip (not on their own pull request)", async () => {
   const { readFileSync } = await import("node:fs");
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(ui, /People who use Coder and have write access can also comment <code>@coder review<\/code>\./);
+  // (The Repositories page that said this left 2026-12-04: Coder is local now.)
+  assert.doesNotMatch(ui, /cd-review-note/);
   assert.doesNotMatch(ui, /Anyone with write access can also comment/);
   const R = await import("../src/coder-review.mjs");
   assert.equal(R.WHO_CAN_REVIEW("ana/shop"), "Someone who uses Coder and has write access to ana/shop can comment `@coder review`.");

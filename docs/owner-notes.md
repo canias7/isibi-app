@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: Repositories removed from the sidebar (Coder is local now)
+
+- The Repositories item is gone from the left sidebar, and so is the Repositories page it opened (its repository list,
+  Code review settings per repository, and its Disconnect button; Disconnect is still in Settings).
+- The old address gofarther.dev/repositories now just goes back to the chat. Pages and Schedule sit right under New chat.
+- The Memory page's repository picker, New chat and local chats are unchanged.
+
 ## 2026-12-04: to test later
 
 - Pages from a local chat: ask Coder "make me a page that says hi". It should appear under Pages with a link that opens.

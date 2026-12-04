@@ -20,12 +20,12 @@ test("LM1 the page finds Local only through the desktop app's bridge", () => {
   assert.doesNotMatch(page, /whereNow|data-where/);
 });
 
-test("LM2 the switch is on New chat only, never on the Repositories page", () => {
+test("LM2 the switch is on New chat only (the Repositories page left 2026-12-04)", () => {
   // (2026-12-03, "nothing from the cloud shown": the Cloud | Local switch is gone from the page; the desktop app's New chat is
   // the local one, a browser's is the repository list.)
   assert.match(page, /playFig\(\) \+ '<b class="cd-title">New chat: pick a repository<\/b>'/);
   assert.doesNotMatch(page, /playFig\(\) \+ whereHTML\(\) \+ '<b class="cd-title">/);
-  assert.match(page, /if \(mode !== 'repos' && DESKTOP_LOCAL && !GLOOPY\) \{ if \(!S\.local\) setTimeout\(loadLocal, 0\); return newLocalHTML\(\) \+ trustHTML\(\); \}/);
+  assert.match(page, /if \(DESKTOP_LOCAL && !GLOOPY\) \{ if \(!S\.local\) setTimeout\(loadLocal, 0\); return newLocalHTML\(\) \+ trustHTML\(\); \}/);
 });
 
 test("LM3 the wording: trust dialog, desktop app open; no Claude names; the old folder list and Start are gone", () => {

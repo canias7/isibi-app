@@ -255,7 +255,7 @@ test("CD185 what starts a review: the repository's Review runs (After every push
   assert.match(R.reviewBody([{ severity: "nit", path: "a.js", line: 0, title: "t" }], [{ severity: "nit", path: "a.js", line: 0, title: "t" }]), /\n\n### Additional findings\n\n- /);
 });
 
-test("CD186 the every-minute check runs queued reviews (three at most), once each, and lets a newer one stay; the owner's setting needs push access where Coder's app is installed; the Repositories screen has it", async () => {
+test("CD186 the every-minute check runs queued reviews (three at most), once each, and lets a newer one stay; the owner's setting needs push access where Coder's app is installed; the page no longer shows it (Repositories left 2026-12-04)", async () => {
   const bucket = fakeBucket();
   const env = { CODER_BUCKET: bucket };
   const gh = fakeGithub({ files: FILES });
@@ -279,12 +279,9 @@ test("CD186 the every-minute check runs queued reviews (three at most), once eac
   assert.equal((await save({ repo: "ana/shop", runs: "sometimes" })).status, 400);
   await save({ repo: "ana/shop", runs: "off" });
   assert.equal(bucket.m.has(R.repoReviewKey("ana/shop")), false, "off: no record");
-  // THE PAGE: Repositories shows the setting for each repository you can push to.
+  // THE PAGE: the Repositories screen left 2026-12-04 (Coder is local now), so the page no longer shows the setting.
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(ui, /const RUNS = \[\['off', 'Off'\], \['push', 'After every push'\], \['open', 'Once after PR creation'\], \['manual', 'Manual \(@coder review\)'\]\];/);
-  assert.match(ui, /const LEVELS = \[\['quick', 'Quick'\], \['standard', 'Standard'\], \['deep', 'Deep'\]\];/);
-  assert.match(ui, /S\.repos\.map\(\(r\) => \(mode === 'repos' \? reviewRow\(r\) : repoBtn\(r\)\)\)/);
-  assert.match(ui, /const rs = await call\('\/review\/settings'\); S\.reviews = /);
+  assert.doesNotMatch(ui, /reviewRow|saveReview|data-review-runs/);
 });
 
 // ── Batch 20 (Claude Code's Code Review): Re-run, stop, tips, retry once, failed titles, big files, refused comments, resolved threads.
