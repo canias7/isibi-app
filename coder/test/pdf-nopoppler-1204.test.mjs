@@ -194,11 +194,11 @@ test("PN5 the PDF reader travels with the agent's code over the air: in the bund
     assert.ok(tools.includes(" ") && existsSync(tools));
     const proj = join(home, "My Project"); mkdirSync(proj);
     writeFileSync(join(proj, "my doc.pdf"), makePdf(["Read from a folder with a space", { image: [120, 90] }]));
-    // The unpacked read tool itself, from that folder, on a PATH with nothing on it. (Called as a function: started as a
-    // script from a path with a space, coder-tools.mjs does not yet see that it is the script; that is the tools' own
-    // start, outside this change.)
-    const code = "import { pathToFileURL } from 'node:url'; const M = await import(pathToFileURL(process.argv[1]).href); const r = await M.toolRead({ path: 'my doc.pdf' }); process.stdout.write(r, () => process.exit(0));";
-    const run = spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", code, tools], { cwd: proj, env: { ...process.env, PATH: NOBIN, CODER_ROOT: proj }, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+    // The unpacked read tool itself, from that folder, on a PATH with nothing on it. (Called as a function. Its path goes in
+    // a variable, not as the first argument: since the same day's fix the tools see when they are the started script, also
+    // from a path with a space (isMain), and would then run as a command and stop.)
+    const code = "import { pathToFileURL } from 'node:url'; const M = await import(pathToFileURL(process.env.PN5_TOOLS).href); const r = await M.toolRead({ path: 'my doc.pdf' }); process.stdout.write(r, () => process.exit(0));";
+    const run = spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", code], { cwd: proj, env: { ...process.env, PATH: NOBIN, CODER_ROOT: proj, PN5_TOOLS: tools }, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
     assert.equal(run.status, 0, run.stderr);
     assert.ok(run.stdout.startsWith(T.PICS_MARK), run.stdout.slice(0, 300) + run.stderr.slice(0, 300));
     const r = JSON.parse(run.stdout.slice(T.PICS_MARK.length));
