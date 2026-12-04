@@ -13,7 +13,9 @@ log (81,000 lines) is in git history.
 - A message sent for you (a /loop round, a queued message, line comments that waited) does not take a picture that is sitting in the box.
 - No command says "isn't available in a local chat yet" any more: /autocompact works locally, and the effort Grok never had is gone.
 - A helper in a local chat is told once that it is on your computer, and runs your own gh.
-- Tests: `coder/test/merged-1204.test.mjs` runs all of it together, on the real local runner with the page. Three older tests were updated to the merged code (the PDF over-the-air check, one line each in the local commands and Bash tests).
+- The code check's fixes were merged third, into the new way a local turn is followed: "Always allow" is saved as each card is clicked (also when the chat is not on screen), a runner that dies mid-turn ends the turn with a plain message (not when you press Stop), and a scheduled task's chat keeps the task's mode, on screen or not.
+- One thing added while merging: a scheduled run that waits five minutes on a card is now also stopped when its chat is not the one on screen. Before the merge that check only looked at the chat on screen.
+- Tests: `coder/test/merged-1204.test.mjs` runs all of it together, on the real local runner with the page. Older tests were updated to the merged code (the PDF over-the-air check, the image's file list in two tests, a line or two in the local commands, Bash and local-everything tests).
 - Not tried live in the desktop app yet.
 
 ## 2026-12-04: PDFs read with nothing installed
@@ -99,6 +101,22 @@ Not yet tried in the desktop app on a Mac: all of it was tried here with the rea
   Coder's server never holds a picture, only how many there were and the files' names.
 - Not tried on a real Mac yet: the sips step is tested with a stand-in. Needs the live browser test in the app.
 - Tests: coder/test/local-attach-1204.test.mjs.
+## 2026-12-04: the code check's problems fixed (local chats, scheduled tasks, the deploy's tests)
+
+- Updates of the agent's code: a chat that was already open lost its file tools after two deploys. The app now keeps every version a running chat was started from, and removes old ones only when nothing runs from them. If a chat's version is gone anyway, its next message starts it again on the current version. A version named "." or ".." (it could have wiped the app's data folder) is refused.
+- Scheduled tasks: a run now goes in the mode saved with the task (Accept edits, Auto, Plan; Bypass permissions only when Settings allows it). Before, every run went as Manual. The chat's switch names the task's mode.
+- A scheduled run that asks for something and gets no answer for 5 minutes ends by itself: the chat says so and keeps its steps, the task's History says "Needs your answer" with what it asked, and the other tasks go on. Before, it held up every other task and its own next runs for hours.
+- "Always allow": each rule is saved the moment its card is clicked, one after the other, and the server takes one change at a time. Before, three clicks in one turn kept one rule, and Stop kept none.
+- If Coder's process on your computer dies in the middle of a turn, the turn ends and says what happened; the steps so far stay. Before, the chat said "working" forever.
+- Memory: a chat in its own worktree keeps its memory with the project, where the Memory page and other chats look. Memories it saved under the worktree's own name are brought over. Two folders whose names differ only by punctuation (my-app, my/app) no longer share one memory; what they shared before is kept by both.
+- /permissions opens the Permission rules page in a local chat (it did nothing); the docs say where that page is. /rename with no name opens the name box with no error.
+- The "Trust this folder?" window now says what really happens: hooks run once trusted; the folder's allow rules and extra folders stay off until you tick "Trust this folder's settings" on the Permission rules page. (The reference app applies them at once on trust. I kept the safer way and changed the words; say if you want it the other way.)
+- The deploy now installs Chromium and runs the browser tests; without a browser the test step fails instead of skipping quietly. This adds a few minutes to a deploy, and a deploy stops if the browser can't be installed.
+- Tests that had been failing unseen, fixed: L-ops-20 (Disconnect GitHub is on the GitHub card under Connectors now), WF1201-8 (new "Save as command" words and its two buttons), the workflow mirror test (its fake machine listed no running workflow), SR15 (the test's own helper missed a file when run as the admin user), and the pull request test's timing.
+- Tests: new `coder/test/auditfix-1204.test.mjs` and `coder/desktop/test/auditfix-1204.test.mjs`; LE4, LL7 and OTA4 made stronger.
+- Needs a new desktop build to take effect: keeping a running chat's version, the "." and ".." check, "Needs your answer" in the History, and the Memory page reading a worktree's and a same-named folder's memory. The rest arrives with a deploy.
+- Not changed, waiting on you: the "Allow bypass permissions mode" switch, and a Connect GitHub button. Seen and left alone: in a local chat the Plan switch goes back to off after each turn.
+- Not tried live in the browser yet: this is a helper's branch, not deployed.
 
 ## 2026-12-04: ultracode removed (Grok doesn't have it)
 

@@ -28,6 +28,8 @@ async function openPage(browser) {
       "GET /api/coder/review/settings": { repos: {} },
       "GET /api/coder/projects": { projects: [project()] },
       "GET /api/coder/projects/c1": { project: project(), events, queue: [] },
+      "GET /api/coder/connectors": { connectors: [] },
+      "GET /api/coder/tool-choices": { github: [{ id: "pull_request", name: "Create pull request", tip: "Opens a pull request.", tool: "create_pull_request", def: "ask" }], choices: {} },
       "GET /api/coder/settings": { prefs: {} },
     }[method + " " + p] || {};
   };
@@ -69,10 +71,17 @@ test("L-ops-20: Disconnect GitHub asks first, says the sign-in stays valid on Gi
   const browser = await chromium.launch();
   try {
     const { page, st, errors } = await openPage(browser);
-    await page.waitForSelector("#cdSideRepos", { timeout: 15000, state: "attached" });
-    await page.evaluate(() => document.querySelector("#cdSideRepos").click());
-    await page.waitForSelector("#cdDisconnectGh", { timeout: 10000 });
-    await page.click("#cdDisconnectGh");
+    // (WHERE IT IS NOW, 2026-12-04: the Repositories page and its #cdDisconnectGh button were removed when Coder became
+    // local only; Disconnect is on the GitHub card of the Connectors page. This test waited for the removed button, and
+    // nobody saw it fail because the deploy ran no browser test.)
+    const OFF = '.cx-ghpanel [data-act="ghoff"]';
+    await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
+    await page.click("#cdSidePlugins"); await page.click("#cdSideConnectors .gf-sname");
+    await page.waitForSelector('[data-row="github"]', { timeout: 10000 });
+    await page.click('[data-row="github"]');
+    await page.waitForSelector(OFF, { timeout: 10000 });
+    assert.match(await page.textContent(".cx-ghpanel"), /Connected with your GitHub sign-in as ana/);
+    await page.click(OFF);
     await page.waitForSelector(".cd-sure:not(.cd-in-page) .cd-sure-box", { timeout: 5000 });
     const text = await page.textContent(".cd-sure:not(.cd-in-page) .cd-sure-box");
     assert.match(text, /Disconnect GitHub\?/);
@@ -81,10 +90,18 @@ test("L-ops-20: Disconnect GitHub asks first, says the sign-in stays valid on Gi
     // Cancel does nothing.
     await page.click(".cd-sure-no");
     assert.equal(st.posts.length, 0);
-    await page.click("#cdDisconnectGh");
+    await page.click(OFF);
     await page.click(".cd-sure-yes");
-    await page.waitForSelector("#cdConnect", { timeout: 10000 });
+    await page.waitForSelector(".cx-ghpanel", { state: "detached", timeout: 10000 });
     assert.deepEqual(st.posts, ["/api/coder/github/disconnect"]);
+    // Coder's copy is forgotten, and the page goes on working: local chats need no GitHub (no Connect screen, the sidebar live).
+    await page.waitForSelector("#cdSideNew:not([disabled])", { timeout: 10000 });
+    assert.equal(await page.$("#cdConnect"), null);
+    // The Connectors page no longer lists GitHub.
+    if (!(await page.$("#cdSideConnectors"))) await page.click("#cdSidePlugins");
+    await page.click("#cdSideConnectors .gf-sname");
+    await page.waitForSelector(".cx-top", { timeout: 10000 });
+    assert.equal(await page.$('[data-row="github"]'), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

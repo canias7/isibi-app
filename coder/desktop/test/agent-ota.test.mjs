@@ -92,7 +92,7 @@ test("OTA3 anything off keeps what is here: offline, a wrong hash, a wrong size,
   assert.equal((await o.check()).updated, true); assert.equal(o.script().version, "v1");
 });
 
-test("OTA4 a version folder that went missing falls back to the packed copy; only the two newest versions are kept", async () => {
+test("OTA4 a version folder that went missing falls back to the packed copy; with no chat running from them, only the two newest versions are kept (one a chat runs from always is: auditfix-1204.test.mjs AF1, AF2)", async () => {
   const { dir, bundled } = setup();
   const b = {}; for (const v of ["v1", "v2", "v3"]) b[v] = makeBundle(src(v), v);
   const s = site(b);
@@ -100,6 +100,15 @@ test("OTA4 a version folder that went missing falls back to the packed copy; onl
   for (const v of ["v1", "v2", "v3"]) { s.use(v); await o.check(); await new Promise((r) => setTimeout(r, 15)); }
   assert.equal(existsSync(join(dir, "v1")), false, "the oldest removed");
   assert.ok(existsSync(join(dir, "v2")) && existsSync(join(dir, "v3")));
+  // (The same three deploys with a chat started from the first: it is kept, whole. This test only checked the removal,
+  // which is what broke a running chat's file tools: the audit, 2026-12-04.)
+  const two = setup(), o2 = makeAgentOta({ dir: two.dir, bundled: two.bundled, server: "https://x.dev", fetchFn: s.fetchFn });
+  s.use("v1"); await o2.check();
+  const release = o2.hold(o2.script().script);
+  for (const v of ["v2", "v3"]) { s.use(v); await o2.check(); await new Promise((r) => setTimeout(r, 15)); }
+  assert.ok(existsSync(join(two.dir, "v1", "tools", "x.sh")), "kept while a chat runs from it");
+  release();
+  assert.equal(existsSync(join(two.dir, "v1")), false, "removed when that chat's runner ended");
   rmSync(join(dir, "v3"), { recursive: true });
   assert.equal(o.script().from, "bundled");
 });

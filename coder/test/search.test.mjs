@@ -539,9 +539,14 @@ function asOtherUser(cwd, tool, args) {
     const text = readFileSync(join(import.meta.dirname, "../container", f), "utf8");
     writeFileSync(join(mods, f), text);
     chmodSync(join(mods, f), 0o644);
-    for (const m of text.matchAll(/^import [^;]*?from "\.\/([^"]+)";/gm)) todo.push(m[1]);
+    // (Every form that loads another file: import … from, export … from (coder-perms.mjs's of coder-plan.mjs was missed,
+    // so as root the tool could not start and SR15 failed with an empty answer: 2026-12-04), and a bare import.)
+    for (const m of text.matchAll(/^(?:import|export) [^;]*?from "\.\/([^"]+)";/gm)) todo.push(m[1]);
+    for (const m of text.matchAll(/^import "\.\/([^"]+)";/gm)) todo.push(m[1]);
   }
   const r = spawnSync(process.execPath, ["--no-warnings", join(mods, "coder-tools.mjs"), req], { cwd, encoding: "utf8", uid: 65534, gid: 65534, env: { PATH: process.env.PATH, HOME: "/tmp", TMPDIR: "/tmp" } });
+  // (The tool itself not starting is said, not taken as the tool's empty answer.)
+  assert.ok(r.status === 0 || r.stdout, "the tool did not start as another user: " + String(r.stderr || (r.error && r.error.message) || "").split("\n").filter((l) => /Error/.test(l)).slice(0, 2).join(" "));
   return strip(r.stdout);
 }
 test("SR15 a folder Coder can't enter or can't read, and a file it can't read, are refused in Claude Code's own words before ripgrep runs (2.1.325's gPo: \"Cannot search …: the directory is not traversable (no execute permission).\", \"Refusing to search …: it could not be opened (EACCES) — it is unreadable, or is being replaced concurrently.\"); Coder had said \"No files found\" for a folder it could read but not enter, though its file held the word", { skip: !hasRg || process.platform !== "linux" }, () => {

@@ -195,7 +195,7 @@ test("LL6 modes: Manual asks, Bypass permissions runs without asking only when a
 });
 
 test("LL6b the page: a local chat has one switch, Manual or Plan (owner 2026-12-04), not the four-mode menu", () => {
-  assert.match(PUBLIC, /if \(isLocalChat\(\)\) return localChatMode\(\) === 'plan' \? 'plan' : 'default';/);
+  assert.match(PUBLIC, /if \(isLocalChat\(\)\) return localChatMode\(\) === 'plan' \? 'plan' : schedModeOf\(S\.project\) \|\| 'default';/);
   assert.match(PUBLIC, /if \(!GLOOPY\) return planSwitchHTML\(\);/);
   assert.match(PUBLIC, /id="cdNlPlan"/, "the same switch on the new chat");
   assert.equal(/Claude|Anthropic/.test(PUBLIC), false, "no vendor names on the page");
@@ -219,6 +219,21 @@ test("LL7 GitHub as in Claude Code on the person's computer: gh pr create runs t
     assert.match(out, /ran-it/, "the command ran: " + out.slice(0, 300));
     assert.equal(/Use pull_request|is not run/.test(out), false, "no cloud refusal");
     assert.match(sent[0], /GitHub work goes through the owner's own gh with bash \(gh pr create/);
+    // IN MANUAL, the mode a local chat is really in (the turn above is Auto, which only a scheduled task's chat can be: the
+    // audit, 2026-12-04): the same command asks first, nothing runs before the answer, and after Yes it runs through bash,
+    // still not refused.
+    const { r: r2 } = await runner(c, [callTool("bash", { command: "echo ran-manual; gh pr create --title T --body B 2>/dev/null; true" }), say("Done.")]);
+    const waiting = await turn(r2, { project: "local-ll7m", text: "open a pr", mode: "default" }, { until: (s) => s && (s.result || (s.events || []).some((e) => e.type === "permission")) });
+    const card = waiting.events.find((e) => e.type === "permission");
+    assert.ok(card, "Manual asks before gh pr create");
+    assert.match(JSON.stringify(card), /gh pr create/);
+    assert.equal(waiting.events.some((e) => e.type === "result"), false, "nothing ran before the answer");
+    assert.equal((await r2.call("POST", "/answer", { project: "local-ll7m", pid: card.pid, choice: "yes" })).status, 200);
+    let st2 = null;
+    for (let k = 0; k < 400 && !(st2 && st2.result); k++) { st2 = (await r2.call("GET", "/state?project=local-ll7m&since=0")).body; await new Promise((ok) => setTimeout(ok, 25)); }
+    const out2 = st2.events.filter((e) => e.type === "result").map((e) => String(e.output || "")).join("\n");
+    assert.match(out2, /ran-manual/, "after Yes it ran: " + out2.slice(0, 300));
+    assert.equal(/Use pull_request|is not run/.test(out2), false, "no cloud refusal in Manual either");
   } finally { c.done(); }
 });
 

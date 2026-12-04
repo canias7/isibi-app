@@ -33,6 +33,7 @@ const MAX_RUNNING = 3;
 /** A run the page never said ended is taken as ended after this long. */
 const RUN_STALE_MS = 6 * HOUR;
 const HISTORY_KEEP = 200;
+const NEEDS_WHY = "Needs your answer";
 const SKIP_WHY = { asleep: "Your computer was asleep or the app was closed", busy: "The previous run was still in progress", full: "Other scheduled tasks were already running", page: "The app's window was not ready to start it" };
 
 /** "Desktop converts it to lowercase kebab-case and uses it as the task's folder name on disk". */
@@ -208,6 +209,11 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     /** The page started a run's chat, or could not. */
     started(id, chat) { for (const [name, r] of running) if (r.id === id) { r.chat = String(chat || ""); const t = find(name); const h = t && (t.history || []).find((x) => x.id === id); if (h) { h.chat = r.chat; h.status = "started"; save(); } return true; } return false; },
     failed(id, why) { for (const [name, r] of running) if (r.id === id) { running.delete(name); const t = find(name); const h = t && (t.history || []).find((x) => x.id === id); if (h) { h.status = "failed"; h.why = String(why || "").slice(0, 300); save(); } return true; } return false; },
+    /**
+     * THE RUN WAITED ON AN ANSWER NOBODY GAVE (2026-12-04): the page stopped it. It is in the History as "Needs your answer",
+     * with what it asked, and the task is free for its next run (before, it counted as running for six hours).
+     */
+    needs(id, why) { for (const [name, r] of running) if (r.id === id || (r.chat && r.chat === id)) { running.delete(name); const t = find(name); const h = t && (t.history || []).find((x) => x.id === r.id); if (h) { h.status = "needs"; h.why = NEEDS_WHY + (why ? ": " + String(why).replace(/\s+/g, " ").trim().slice(0, 200) : ""); save(); } return true; } return false; },
     /** The run's chat finished its turn. */
     ended(chat) { for (const [name, r] of running) if (r.chat && r.chat === String(chat || "")) { running.delete(name); return true; } return false; },
     tick,
@@ -266,4 +272,4 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
   return api;
 }
 
-module.exports = { makeScheduled, kebab, parseCron, nextCron, cronTimes, tooOften, cronOf, jitterMs, checkSchedule, skillText, readSkill, SKIP_WHY, MAX_RUNNING, CATCH_UP_DAYS, JITTER_MAX_MS };
+module.exports = { makeScheduled, kebab, parseCron, nextCron, cronTimes, tooOften, cronOf, jitterMs, checkSchedule, skillText, readSkill, SKIP_WHY, NEEDS_WHY, MODES, MAX_RUNNING, CATCH_UP_DAYS, JITTER_MAX_MS };
