@@ -272,9 +272,9 @@ test("R2-B1 in Chromium: the page card (version, comments, preview, Copy link an
     await page.waitForSelector("#cdPageWin .cd-pwin-frame");
     assert.equal(await page.getAttribute("#cdPageWin .cd-pwin-frame", "src"), LINK);
     assert.equal(await page.textContent("#cdPageWin .cd-pwin-t"), "Weekly numbers");
-    const b0 = await page.$eval("#cdPageWin", (w) => w.getBoundingClientRect().toJSON());
+    const b0 = await page.evaluate(([s_, a_]) => ((w) => w.getBoundingClientRect().toJSON())(document.querySelector(s_), a_), ["#cdPageWin", null]);
     await page.mouse.move(b0.x + 60, b0.y + 20); await page.mouse.down(); await page.mouse.move(b0.x - 240, b0.y + 180, { steps: 6 }); await page.mouse.up();
-    const b1 = await page.$eval("#cdPageWin", (w) => w.getBoundingClientRect().toJSON());
+    const b1 = await page.evaluate(([s_, a_]) => ((w) => w.getBoundingClientRect().toJSON())(document.querySelector(s_), a_), ["#cdPageWin", null]);
     assert.ok(Math.abs(b1.x - (b0.x - 300)) < 3 && Math.abs(b1.y - (b0.y + 160)) < 3, "dragged");
     await page.click("#cdPageWin [data-pwin-size]");
     assert.ok(await page.$eval("#cdPageWin", (w) => w.classList.contains("is-big")));
@@ -285,7 +285,7 @@ test("R2-B1 in Chromium: the page card (version, comments, preview, Copy link an
     assert.equal(await page.$("#cdPageWin"), null);
     // Opened again, it is back at the top right (its place is not remembered); the backdrop closes the big one.
     await page.click(".cd-pagecard [data-page-win]");
-    const b2 = await page.$eval("#cdPageWin", (w) => w.getBoundingClientRect().toJSON());
+    const b2 = await page.evaluate(([s_, a_]) => ((w) => w.getBoundingClientRect().toJSON())(document.querySelector(s_), a_), ["#cdPageWin", null]);
     assert.ok(Math.abs(b2.x - b0.x) < 2 && Math.abs(b2.y - b0.y) < 2, "reset");
     await page.click("#cdPageWin [data-pwin-size]");
     await page.mouse.click(10, 10);

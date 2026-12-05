@@ -179,13 +179,13 @@ test("tools page: phone width, the ! opens on a tap; dark mode", { skip: !chromi
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("gf:side", { detail: true })));
     await page.waitForTimeout(200);
     await openTools(page);
-    const box = await page.$eval(".cd-tools", (b) => { const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, sw: b.scrollWidth, cw: b.clientWidth }; });
+    const box = await page.evaluate(([s_, a_]) => ((b) => { const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, sw: b.scrollWidth, cw: b.clientWidth }; })(document.querySelector(s_), a_), [".cd-tools", null]);
     assert.ok(box.l >= 0 && box.r <= 390, JSON.stringify(box));
     assert.ok(box.sw <= box.cw + 1, "no sideways scroll");
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "tools-phone.png") });
     await page.tap('[data-tool="agent"] .cd-ti');
     assert.equal(await page.isVisible('[data-tool="agent"] .cd-ti-tip'), true);
-    const t = await page.$eval('[data-tool="agent"] .cd-ti-tip', (x) => { const r = x.getBoundingClientRect(); return { l: r.left, r: r.right }; });
+    const t = await page.evaluate(([s_, a_]) => ((x) => { const r = x.getBoundingClientRect(); return { l: r.left, r: r.right }; })(document.querySelector(s_), a_), ['[data-tool="agent"] .cd-ti-tip', null]);
     assert.ok(t.l >= 0 && t.r <= 390, "the tip fits the phone: " + JSON.stringify(t));
     if (SHOTS) { await page.$eval('[data-tool="agent"]', (x) => x.scrollIntoView({ block: "center" })); await page.screenshot({ path: path.join(SHOTS, "tools-phone-tooltip.png") }); }
     await page.tap('[data-tool="agent"] .cd-ti');
@@ -198,7 +198,7 @@ test("tools page: phone width, the ! opens on a tap; dark mode", { skip: !chromi
     const { page, errors } = await open(b2, { choices: { bash: "deny", read: "ask" }, posts: [] }, { dark: true });
     await openTools(page);
     // (A page since 2026-11-29: the Tools page is dark as a whole; its box has no colour of its own.)
-    const bg = await page.$eval(".cd-page", (b) => getComputedStyle(b).backgroundColor);
+    const bg = await page.evaluate(([s_, a_]) => ((b) => getComputedStyle(b).backgroundColor)(document.querySelector(s_), a_), [".cd-page", null]);
     assert.equal(bg, "rgb(43, 42, 39)");
     await page.hover('[data-tool="read"] .cd-ti');
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "tools-dark.png") });

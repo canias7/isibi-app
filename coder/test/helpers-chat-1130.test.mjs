@@ -166,7 +166,7 @@ test("HC6 the page: a running helper's line says running; the panel lists it wit
     const { page, errors } = await openChat(browser, project, evs);
     await page.waitForSelector(".cd-hl", { timeout: 15000 });
     assert.match(await page.textContent(".cd-hl"), /^◇HelperCheck the uploads · 4 tool uses· running 2\ds/);
-    const from = await page.$eval(".cd-perm-from", (n) => [n.textContent, getComputedStyle(n).color]);
+    const from = await page.evaluate(([s_, a_]) => ((n) => [n.textContent, getComputedStyle(n).color])(document.querySelector(s_), a_), [".cd-perm-from", null]);
     assert.equal(from[0], "From helper uploads"); assert.equal(from[1], "rgb(107, 114, 128)");
     assert.equal(await page.$(".cd-perm .cd-agent-dot"), null, "no color");
     await page.click("[data-bg-panel]");

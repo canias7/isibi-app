@@ -151,9 +151,9 @@ test("GL4 in Chromium, Gloopy's tab: Copy link and Open in chat; the window show
     assert.equal(await page.textContent("#cdPageWin .cd-pwin-t"), "Flights to Paris");
     await page.waitForTimeout(500);
     if (process.env.PWIN_SHOTS) await page.screenshot({ path: path.join(SHOTS, "page-window-1130-gloopy-normal.png") });
-    const b0 = await page.$eval("#cdPageWin", (w) => w.getBoundingClientRect().toJSON());
+    const b0 = await page.evaluate(([s_, a_]) => ((w) => w.getBoundingClientRect().toJSON())(document.querySelector(s_), a_), ["#cdPageWin", null]);
     await page.mouse.move(b0.x + 60, b0.y + 20); await page.mouse.down(); await page.mouse.move(b0.x - 200, b0.y + 120, { steps: 6 }); await page.mouse.up();
-    const b1 = await page.$eval("#cdPageWin", (w) => w.getBoundingClientRect().toJSON());
+    const b1 = await page.evaluate(([s_, a_]) => ((w) => w.getBoundingClientRect().toJSON())(document.querySelector(s_), a_), ["#cdPageWin", null]);
     assert.ok(Math.abs(b1.x - (b0.x - 260)) < 3 && Math.abs(b1.y - (b0.y + 100)) < 3, "dragged");
     await page.click("#cdPageWin [data-pwin-size]");
     assert.ok(await page.$eval("#cdPageWin", (w) => w.classList.contains("is-big")));

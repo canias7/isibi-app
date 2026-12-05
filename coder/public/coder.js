@@ -365,6 +365,10 @@
     // A NOTIFICATION'S CHAT (owner item 8): /?chat=<id> opens it.
     const want = new URLSearchParams(location.search).get('chat');
     if (want) { try { history.replaceState(history.state, '', location.pathname); } catch (e) {} }
+    // (A PAGE OPENED WHILE THE APP WAS STILL LOADING STAYS OPEN, 2026-12-05: the sidebar's buttons work from the first moment
+    // since 2026-12-04, and Pages, Schedule or Settings clicked before the chats had loaded was closed again here, by the
+    // first chat opening by itself. The chat still opens, under the page.)
+    S.keepPageOnce = !!PAGE.cur;
     if (want && S.projects.some((x) => x.id === want)) return openProject(want);
     { const first = S.projects.find((x) => !x.empty && !x.archived); if (first) return openProject(first.id); }
     return showPicker('new');
@@ -418,7 +422,8 @@
   const desktopRouteKick = () => { if (DESKTOP_ROUTE) DESKTOP_ROUTE.kick().catch(() => {}); };
 
   async function showPicker(mode) {
-    if (PAGE.cur) PAGE.close();
+    if (PAGE.cur && !S.keepPageOnce) PAGE.close();
+    S.keepPageOnce = false;
     stopPoll(); S.pickMode = 'new'; S.phase = 'pick'; S.repos = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
     // (GITHUB IS ONLY ASKED WHEN IT IS CONNECTED, 2026-12-04: disconnected, the request could only answer 409, a red line
     // in the console at every New chat. The picker opens all the same, for a folder on this computer.)
@@ -2566,7 +2571,8 @@
   async function openProject(id) {
     stopPoll();
     keepDraft(S, id);
-    if (PAGE.cur) PAGE.close();
+    if (PAGE.cur && !S.keepPageOnce) PAGE.close();
+    S.keepPageOnce = false;
     S.opening = id;
     stopBgWatch(); stopBgOut(); S.bgOut = null; S.bgUntold = 0;
     S.phase = 'chat'; S.project = null; S.events = []; S.next = 0; S.showEarlier = false; S.error = (S.sendFailed && S.sendFailed[id]) || ''; if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();

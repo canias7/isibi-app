@@ -73,7 +73,7 @@ test("browser: the grid, the previews, the ⋯ menu's actions and a card click",
     await page.waitForSelector(".cd-pages-box .cd-pgc-grid .cd-pgc", { timeout: 15000 });
 
     // The grid: 3 a row on desktop, the shared one as a card too.
-    const cols = await page.$eval(".cd-pages-box .cd-pgc-grid", (g) => getComputedStyle(g).gridTemplateColumns.split(" ").length);
+    const cols = await page.evaluate(([s_, a_]) => ((g) => getComputedStyle(g).gridTemplateColumns.split(" ").length)(document.querySelector(s_), a_), [".cd-pages-box .cd-pgc-grid", null]);
     assert.equal(cols, 3);
     assert.deepEqual(await page.$$eval(".cd-pages-box .cd-pgc-name", (l) => l.map((b) => b.textContent)), ["Q4 dashboard", "Launch deck", "Canias", "Team roadmap"]);
     const metas = await page.$$eval(".cd-pages-box .cd-pgc-meta", (l) => l.map((b) => b.textContent));
@@ -82,7 +82,7 @@ test("browser: the grid, the previews, the ⋯ menu's actions and a card click",
     assert.match(metas[2], /^Page · Private · Updated /);
     assert.match(metas[3], /^Can view · From bo@test.dev · Updated /);
     // Each preview is the page's own link, sandboxed, lazy and not clickable.
-    const frames = await page.$$eval(".cd-pgc-frame", (l) => l.map((f) => [f.getAttribute("src"), f.getAttribute("sandbox"), f.getAttribute("loading"), getComputedStyle(f).pointerEvents]));
+    const frames = await page.evaluate(([s_, a_]) => ((l) => l.map((f) => [f.getAttribute("src"), f.getAttribute("sandbox"), f.getAttribute("loading"), getComputedStyle(f).pointerEvents]))([...document.querySelectorAll(s_)], a_), [".cd-pgc-frame", null]);
     assert.deepEqual(frames, [[L("b"), null, "lazy", "none"], [L("c"), null, "lazy", "none"], [L("a"), null, "lazy", "none"], [L("d"), null, "lazy", "none"]]); // 2026-12-01: no outer sandbox, like Claude Code (the page link sandboxes its own content)
     // The menu is hidden until ⋯ is pressed.
     assert.equal(await page.isVisible('[data-pg-del="pcanias00001"]'), false);
@@ -92,7 +92,7 @@ test("browser: the grid, the previews, the ⋯ menu's actions and a card click",
     await page.click('[data-pg-more="pcanias00001"]');
     const items = await page.$$eval(".cd-pgc[data-pg='pcanias00001'] .cd-pgc-menu:not([hidden]) .cd-pgc-mi", (l) => l.map((b) => b.textContent));
     assert.deepEqual(items, ["Share", "Copy link", "Open in new tab", "Pin", "Versions", "Pause replies", "Delete"]);
-    assert.equal(await page.$eval('[data-pg-del="pcanias00001"]', (b) => getComputedStyle(b).color), "rgb(180, 35, 24)");
+    assert.equal(await page.evaluate(([s_, a_]) => ((b) => getComputedStyle(b).color)(document.querySelector(s_), a_), ['[data-pg-del="pcanias00001"]', null]), "rgb(180, 35, 24)");
     await page.screenshot({ path: path.join(SHOTS, "pages-grid-1130-menu.png") });
     // Escape closes it.
     await page.keyboard.press("Escape");
@@ -149,9 +149,9 @@ test("browser: the grid, the previews, the ⋯ menu's actions and a card click",
 
     // Tablet 2 a row, phone 1.
     await page.setViewportSize({ width: 900, height: 900 });
-    assert.equal(await page.$eval(".cd-pages-box .cd-pgc-grid", (g) => getComputedStyle(g).gridTemplateColumns.split(" ").length), 2);
+    assert.equal(await page.evaluate(([s_, a_]) => ((g) => getComputedStyle(g).gridTemplateColumns.split(" ").length)(document.querySelector(s_), a_), [".cd-pages-box .cd-pgc-grid", null]), 2);
     await page.setViewportSize({ width: 390, height: 800 });
-    assert.equal(await page.$eval(".cd-pages-box .cd-pgc-grid", (g) => getComputedStyle(g).gridTemplateColumns.split(" ").length), 1);
+    assert.equal(await page.evaluate(([s_, a_]) => ((g) => getComputedStyle(g).gridTemplateColumns.split(" ").length)(document.querySelector(s_), a_), [".cd-pages-box .cd-pgc-grid", null]), 1);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "no sideways scroll on a phone");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

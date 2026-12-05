@@ -7491,7 +7491,13 @@ test("GL140 (2026-11-13) the Vault's cards and contact info on Coder's Worker (o
   assert.equal((await post("cards", { edit: { id: "cnope", nickname: "x" } })).status, 404);
   const sealed = [...bucket.m.entries()].filter(([k]) => k.endsWith("cards.json"));
   assert.equal(sealed.length, 1);
-  assert.ok(!sealed[0][1].includes("4242") && !sealed[0][1].includes("777"), "kept sealed");
+  // (Kept sealed: the stored text is the sealed box alone, and neither it nor its bytes hold a card's number or the code as
+  // typed. It used to look for "4242" and "777" anywhere in the stored text, which is random letters and digits with the time it was saved: about one
+  // run in a few hundred has "777" in it by chance, as the deploy's run of 2026-12-05 did.)
+  const box = JSON.parse(sealed[0][1]);
+  assert.deepEqual([Object.keys(box).sort(), Object.keys(box.box).sort()], [["at", "box"], ["ct", "iv", "v"]], "kept sealed: only the sealed box, and when, are stored");
+  const inside = Buffer.from(String(box.box.ct), "base64").toString("latin1");
+  for (const plain of ["4242424242424242", "4242 4242 4242 4242", "5555555555554444", "\"777\""]) assert.ok(!sealed[0][1].includes(plain) && !inside.includes(plain), "kept sealed");
   const page = JSON.stringify(await (await go("gloopy")).json()) + JSON.stringify(await (await go("projects/" + GLOOPY_ID + "/cards")).json());
   // (The code alone, never inside a longer number: the page's timestamps can hold "777" by chance.)
   assert.ok(!page.includes("424242424242") && !page.includes("555555555555") && !/(?<![0-9])777(?![0-9])/.test(page), "the page never gets a number or a code");

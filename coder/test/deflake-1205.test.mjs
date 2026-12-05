@@ -46,8 +46,8 @@ const CHATS = { "local-dfa1": chat("local-dfa1", "First chat"), "local-dfb1": ch
 const gate = () => { let open; const wait = new Promise((ok) => { open = ok; }); return { wait, open, waiting: 0 }; };
 const until = async (f, ms = 30000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await f()) return true; await new Promise((ok) => setTimeout(ok, 40)); } return false; };
 
-/** The page with two local chats in the sidebar; `hold[id]`: a gate that chat's own load waits on. */
-async function site(browser, hold = {}) {
+/** The page with two local chats in the sidebar; `hold[id]`: a gate that chat's own load waits on (`hold.projects`: the list's). */
+async function site(browser, hold = {}, { fresh = true } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
   await ctx.addInitScript(BRIDGE);
   const errors = [];
@@ -64,7 +64,9 @@ async function site(browser, hold = {}) {
         if (!one[2]) { if (hold[c.id]) { hold[c.id].waiting++; await hold[c.id].wait; } return j({ project: c, events: [{ at: 1, type: "user", text: "Earlier" }, { at: 2, type: "done", text: "Loaded " + c.title + "." }], messages: [], queue: [] }); }
         return j({});
       }
+      if (m === "GET" && u.pathname === "/api/coder/projects" && hold.projects) { hold.projects.waiting++; await hold.projects.wait; }
       const A = {
+        "GET /api/coder/pages": { ok: true, pages: [{ id: "pweekly000001", title: "Weekly numbers", version: 1, at: Date.now(), updated: Date.now() }], shared: [], types: [] },
         "GET /api/coder/github": { connected: false },
         "GET /api/coder/projects": { projects: Object.values(CHATS).map((c) => ({ id: c.id, title: c.title, repo: "", where: "local", computer: c.computer, computerId: CID, at: c.at })) },
         "GET /api/coder/settings": { prefs: {} },
@@ -81,6 +83,7 @@ async function site(browser, hold = {}) {
   const p = await ctx.newPage();
   await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#cdSideNew:not([disabled])");
+  if (!fresh) return { p, errors };
   await p.click("#cdSideNew");
   await p.waitForSelector(".cd-local-conn:has-text('Connected')");
   return { p, errors };
@@ -170,4 +173,51 @@ test("DF5 a press on the sidebar's More, and on a chat's row, with the sidebar d
     await p.waitForSelector("text=Loaded Second chat.");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+// ── A PAGE OPENED WHILE THE APP IS STILL LOADING ─────────────────────────────────────────────────────────────────────────────
+// The sidebar's buttons work from the first moment (2026-12-04). Pages clicked before the list of chats had arrived opened,
+// and was closed a moment later by the first chat opening by itself: back on the chat, the address "/" again. On a slow
+// machine the tests clicked in that gap ("/pages lists the pages": 30 seconds waiting for a list that had been closed).
+test("DF6 the page's source: the app's own first chat (or new-chat screen) leaves a page that is already open", () => {
+  assert.match(PAGE, /S\.keepPageOnce = !!PAGE\.cur;\n    if \(want && S\.projects\.some/);
+  assert.equal(PAGE.split("if (PAGE.cur && !S.keepPageOnce) PAGE.close();\n    S.keepPageOnce = false;").length, 3, "in openProject and in showPicker");
+});
+
+test("DF7 Pages clicked before the chats have loaded stays open when they arrive; Back to chat shows the first chat; a chat clicked later still closes a page", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const g = gate();
+    const { p, errors } = await site(browser, { projects: g }, { fresh: false });
+    assert.ok(await until(() => g.waiting >= 1), "the list of chats was asked for and waits");
+    await p.click("#cdSidePages");
+    await p.waitForSelector(".cd-page .cd-pages-box .cd-pgc");
+    assert.equal(new URL(p.url()).pathname, "/pages");
+    // The chats arrive: the first opens by itself, under the page.
+    g.open();
+    await p.waitForSelector(".gf-item[data-chat='local-dfa1']");
+    await p.waitForFunction(() => document.body.textContent.includes("Loaded First chat."));
+    assert.equal(await p.isVisible(".cd-page .cd-pages-box .cd-pgc"), true, "the page is still open");
+    assert.match(await p.textContent(".cd-page .cd-pages-box"), /Weekly numbers/);
+    assert.equal(new URL(p.url()).pathname, "/pages");
+    await p.click(".cd-page-back");
+    await p.waitForFunction(() => !document.querySelector(".cd-page"));
+    assert.ok(await p.isVisible("text=Loaded First chat."));
+    // As before: a chat clicked while a page is open closes the page.
+    await p.click("#cdSidePages");
+    await p.waitForSelector(".cd-page .cd-pages-box .cd-pgc");
+    await p.click(".gf-item[data-chat='local-dfb1']");
+    await p.waitForSelector("text=Loaded Second chat.");
+    assert.equal(await p.$(".cd-page"), null);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+// ── THE DEPLOY'S TEST STEP HAS A TIME LIMIT ──────────────────────────────────────────────────────────────────────────────────
+test("DF8 the deploy's test step stops by itself: a test file that never ends fails the deploy with its log after 30 minutes", () => {
+  const wf = readFileSync(new URL("../../.github/workflows/deploy-coder.yml", import.meta.url), "utf8");
+  const step = wf.split(/\n      - /).find((x) => /^name: Run Coder's tests\n/.test(x));
+  assert.ok(step, "the step is there");
+  assert.match(step, /\n        timeout-minutes: 30\n/);
+  assert.equal(/continue-on-error/.test(step), false);
 });
