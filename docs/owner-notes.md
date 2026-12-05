@@ -4,6 +4,36 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: Coder picks the shell for its commands the way Claude Code does
+
+Not merged or deployed. Not tried in the real desktop app yet: tested here with pretend shells (files named zsh, bash and fish in temp folders) through the real local runner.
+
+Claude Code's rule (its environment variables page, read today): you can set a path to a bash or a zsh; if that is not a working bash or zsh it is ignored. Otherwise it uses your `$SHELL` when that is bash or zsh, and otherwise the first working zsh, then bash, it finds on your PATH and in the usual folders. fish and other shells are not supported.
+
+What Coder did before, on your own computer:
+- `$SHELL` is zsh or bash (any path): used, as long as the file was there. It was never tried first. Same as now when it works.
+- `$SHELL` is fish: plain `bash`, even on a Mac that has zsh. Wrong: Claude Code uses zsh there.
+- `$SHELL` not set: `/bin/bash` (the runner filled it in). Wrong: Claude Code looks for zsh first.
+- A zsh or bash that is there but broken: used anyway, and every command failed.
+- `CODER_SHELL` could only be set in a project's settings in a local chat, not in your own environment. Set to fish or to a missing path: plain `bash`, without looking at `$SHELL`.
+- Looked for zsh only in /usr/bin, /bin and /usr/local/bin: not on your PATH, not in /opt/homebrew/bin.
+- `bash` was sometimes run by its bare name, so whichever `bash` came first on the PATH ran.
+
+What Coder does now (Mac and Linux; Windows is untouched):
+- `CODER_SHELL` (or `CLAUDE_CODE_SHELL`), from your environment, your settings or the project's settings: a full path to a bash or zsh that works is used. The bare names `bash` and `zsh` still work. Anything else (fish, a missing file, a file that can't run) is passed over, with a note in the chat saying which shell is used instead.
+- Then `$SHELL`, when it is a bash or zsh that works.
+- Then the first zsh that works, then the first bash that works: your PATH first, then /bin, /usr/bin, /usr/local/bin, /opt/homebrew/bin.
+- "Works" means: the file can be run, runs one tiny command, and ends without an error.
+- The exact file found is the one that runs, by its full path. It also reads your startup file (`~/.zshrc` for zsh, `~/.bashrc` for bash).
+- No working zsh or bash at all: the command is not started, and the message lists everything that was tried.
+
+Still different from Claude Code:
+- Coder reads your startup file by starting the shell as an interactive one. Claude Code starts a non-interactive shell and reads the file into it. A startup file that behaves differently when interactive could differ.
+- A shell whose path has a space or a quote in it is passed over.
+- Windows: not looked at here (Git Bash, else PowerShell, as before).
+
+Tests: `coder/test/shell-order-1205.test.mjs` (SO0–SO18).
+
 ## 2026-12-05: no more worktree choices on the page
 
 You said: "I don't think we should have the worktree at the frontend."

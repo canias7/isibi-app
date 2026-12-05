@@ -303,7 +303,7 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
         runEnv.CODER_SANDBOX = "1";
         return runEnv;
       };
-      const sh = shell && /(^|\/)(bash|zsh)$/.test(shell) ? shell : "bash";
+      const sh = shell && /(^|\/)(bash|zsh)[^/\s]*$/.test(shell) ? shell : "bash";
       const at = cwd || folder;
       // (`build(cmd)`: the final command, with whatever the runner put before it, inside the sandbox.)
       const build = (cmd, e = null) => {

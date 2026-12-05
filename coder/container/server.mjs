@@ -25,7 +25,7 @@ import { spawn, spawnSync, execFile } from "node:child_process";
 import { createHash, randomUUID, randomBytes, randomInt } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile, stat, chown, open, unlink, rm, lstat, realpath, lchown, chmod, rename, rmdir, symlink } from "node:fs/promises";
 import { constants } from "node:fs";
-import { createWriteStream, realpathSync, readlinkSync, openSync, closeSync, readSync, writeSync, ftruncateSync, fstatSync, fchownSync, lstatSync, lchownSync, existsSync, readdirSync, mkdirSync, chownSync, chmodSync, writeFileSync, readFileSync, statfsSync, statSync, truncateSync, rmdirSync, unlinkSync } from "node:fs";
+import { createWriteStream, realpathSync, readlinkSync, openSync, closeSync, readSync, writeSync, ftruncateSync, fstatSync, accessSync, fchownSync, lstatSync, lchownSync, existsSync, readdirSync, mkdirSync, chownSync, chmodSync, writeFileSync, readFileSync, statfsSync, statSync, truncateSync, rmdirSync, unlinkSync } from "node:fs";
 import { join, dirname, relative, resolve, basename, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCoder, connectorTools, connectorCaller, connectorHookCaller, MACHINE_TOOLS, MACHINE_ADMIN, CWD_MARK, CWD_WORDS, monitorMs, TOOLS_CMD, hookModeName, boxDownTold, boxDownShown } from "./coder-agent.mjs";
@@ -249,7 +249,7 @@ export function snapshotDue(taken, { home, shell, setupRan = false, exists = tru
 }
 /** The startup file the shell Coder's commands run in reads: ~/.zshrc for zsh ($ZDOTDIR's when set), ~/.bashrc for bash. */
 export function startupFileOf(home, shell, zdotdir = process.env.ZDOTDIR) {
-  return /(^|\/)zsh$/.test(String(shell || "")) ? join(zdotdir || home, ".zshrc") : join(home, ".bashrc");
+  return /(^|\/)zsh[^/]*$/.test(String(shell || "")) ? join(zdotdir || home, ".zshrc") : join(home, ".bashrc");
 }
 /** That file's stamp (size and change time), "" when it is not there: a changed stamp takes the snapshot again. */
 export function startupStamp(file) {
@@ -325,7 +325,52 @@ export function shellOf(value, { exists = (p) => existsSync(p) } = {}) {
   for (const d of ["/usr/bin", "/bin", "/usr/local/bin"]) if (exists(d + "/" + name)) return name === "bash" ? "bash" : d + "/" + name;
   return "bash";
 }
-const isZsh = (shell) => /(^|\/)zsh$/.test(String(shell || ""));
+const isZsh = (shell) => /(^|\/)zsh[^/]*$/.test(String(shell || ""));
+/**
+ * THE SHELL OF A LOCAL CHAT'S COMMANDS, PICKED AS CLAUDE CODE PICKS IT (2026-12-05; its environment variables page, read that
+ * day, CLAUDE_CODE_SHELL: "Accepts a path to a `bash` or `zsh` binary, for example `/opt/homebrew/bin/bash`. Other shells
+ * such as `fish` are not supported. If the value is not a working `bash` or `zsh` path, Claude Code ignores it and falls back
+ * to auto-detection. Auto-detection uses your `$SHELL` when it points to `bash` or `zsh`, otherwise it picks the first working
+ * `zsh` then `bash` found on your `PATH` and standard install locations"). On Mac and Linux only: Windows keeps shellOf.
+ */
+export const SHELL_PLACES = ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"];
+/** "zsh" or "bash" for a path whose file is named so (bash, zsh, zsh-5.9), "" for any other (fish, sh, a path Coder can't quote). */
+export const shellKind = (path) => { const p = String(path || ""); if (/[\s'"`$;&|<>\\]/.test(p)) return ""; const n = p.split("/").pop(); return /^zsh/.test(n) ? "zsh" : /^bash/.test(n) ? "bash" : ""; };
+const SHELL_OK_MARK = "CODER_SHELL_OK";
+const SHELL_WORKED = new Map();
+/** Whether the file at `path` is a shell that works: a file this user may run, which runs one small command and ends well. */
+export function shellWorks(path, { env = process.env, run = spawnSync } = {}) {
+  let stamp = "";
+  try { const st = statSync(path); if (!st.isFile()) return false; accessSync(path, constants.X_OK); stamp = st.ino + ":" + st.size + ":" + st.mtimeMs; } catch { return false; }
+  if (SHELL_WORKED.get(path) === stamp) return true;
+  let r = null;
+  try { r = run(path, ["-c", "echo " + SHELL_OK_MARK], { env, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }); } catch { return false; }
+  const ok = !!r && r.status === 0 && String(r.stdout || "").includes(SHELL_OK_MARK);
+  if (ok) SHELL_WORKED.set(path, stamp);
+  return ok;
+}
+/**
+ * The pick: `{ shell, from, ignored, error }`. `shell` is the full path of the file that will run ("" when none works, with
+ * `error` saying what was tried); `from` is "CODER_SHELL", "SHELL" or "found"; `ignored` is a CODER_SHELL that was set but
+ * is no working bash or zsh. `override` may be a bare `bash` or `zsh` too, as Coder always took: the first working one of
+ * that name.
+ */
+export function pickLocalShell({ override = "", shell = "", path = "", works = shellWorks, places = SHELL_PLACES } = {}) {
+  const dirs = [...new Set([...String(path || "").split(":"), ...places].map((d) => d.replace(/\/+$/, "")).filter((d) => d.startsWith("/")))];
+  const good = (p) => p.startsWith("/") && !!shellKind(p) && works(p) === true;
+  const find = (name) => { for (const d of dirs) if (good(d + "/" + name)) return d + "/" + name; return ""; };
+  const o = String(override ?? "").trim(), s = String(shell ?? "").trim();
+  if (o) {
+    const p = o === "bash" || o === "zsh" ? find(o) : good(o) ? o : "";
+    if (p) return { shell: p, from: "CODER_SHELL", ignored: "", error: "" };
+  }
+  if (good(s)) return { shell: s, from: "SHELL", ignored: o, error: "" };
+  for (const name of ["zsh", "bash"]) { const p = find(name); if (p) return { shell: p, from: "found", ignored: o, error: "" }; }
+  const why = (v) => (!v.startsWith("/") && v !== "bash" && v !== "zsh" ? "not a full path" : !shellKind(v) ? "not a bash or a zsh" : "it does not work");
+  return { shell: "", from: "", ignored: o, error: "Coder found no working zsh or bash on this computer, so the command was not started. It tried" + (o ? " CODER_SHELL (" + o + ": " + why(o) + ")," : "") + (s ? " $SHELL (" + s + ": " + why(s) + ")," : " $SHELL (not set),") + " then zsh and bash in " + (dirs.join(", ") || "no folder") + ". Install zsh or bash, or set CODER_SHELL to the full path of one that works." };
+}
+/** The snapshot's script with the picked shell's own file in place of the bare `bash` or `zsh` (a local chat's). */
+export const snapshotTakeFor = (shell) => (isZsh(shell) ? SNAPSHOT_TAKE_ZSH.replace("&& zsh -i -c '", () => "&& " + shellWord(shell) + " -i -c '") : SNAPSHOT_TAKE.replace("&& bash -i -c '", () => "&& " + shellWord(shell) + " -i -c '"));
 /**
  * BASH'S EXTENDED PATTERNS OFF, IN EVERY COMMAND (Bash docs pass 5; Claude Code 2.1.321 puts `shopt -u extglob` before each
  * command, after the shell snapshot): `!(…)`, `@(…)` and the like stay a syntax error, so a command runs the way Coder's
@@ -5778,7 +5823,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   if (LOCAL_DIR) setLocalHome(home || "");
   // (The names the local chat's environment started with: a project's `env` never replaces one. repoSettings' `launch`.)
   LOCAL_LAUNCH = LOCAL_DIR && Array.isArray(localLaunch) ? new Set(localLaunch.filter((k) => typeof k === "string")) : null;
-  const LOCAL = LOCAL_DIR ? { folder: LOCAL_DIR, home: home || "", platform: String((localInfo && localInfo.platform) || process.platform), os: String((localInfo && localInfo.os) || ""), shell: String((localInfo && localInfo.shell) || (localEnv && localEnv.SHELL) || "") } : null;
+  const LOCAL = LOCAL_DIR ? { folder: LOCAL_DIR, home: home || "", platform: String((localInfo && localInfo.platform) || process.platform), os: String((localInfo && localInfo.os) || ""), shell: String((localInfo && localInfo.shell) || (localEnv && localEnv.SHELL) || ""), shellUnset: !!(localInfo && localInfo.shellUnset === true) } : null;
   // (A turn's mode: Coder's four, and in a local chat Bypass permissions too when the runner was told it may be offered (the
   // person's opt-in, and no disableBypassPermissionsMode in their settings). Claude Code: "Bypass permissions isn't available in
   // cloud sessions".)
@@ -6244,6 +6289,15 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (A local chat's, unset: the person's own shell, $SHELL, when it is a bash or a zsh: Claude Code "sources ~/.zshrc,
     // ~/.bashrc, or ~/.profile depending on your shell". 2026-12-03.)
     t.shell = shellOf(rawVars.CODER_SHELL || (LOCAL && LOCAL_ENV ? LOCAL_ENV.SHELL || "" : ""));
+    // (A LOCAL CHAT'S, ON MAC AND LINUX, PICKED AS CLAUDE CODE PICKS IT: pickLocalShell, 2026-12-05. The file found is the one
+    // run, by its full path; a CODER_SHELL that is no working bash or zsh is said and passed over; none at all, the AI's
+    // commands are not started and say what was tried. Windows keeps the line above.)
+    t.shellError = "";
+    if (LOCAL && LOCAL_ENV && LOCAL.platform !== "win32") {
+      const pick = pickLocalShell({ override: rawVars.CODER_SHELL || LOCAL_ENV.CODER_SHELL || LOCAL_ENV.CLAUDE_CODE_SHELL || "", shell: LOCAL.shellUnset ? "" : LOCAL_ENV.SHELL || "", path: LOCAL_ENV.PATH || "", works: (p) => shellWorks(p, { env: LOCAL_ENV }) });
+      t.shell = pick.shell; t.shellError = pick.error;
+      if (pick.ignored && pick.shell) t.events.push({ at: Date.now(), type: "note", text: "CODER_SHELL is set to " + pick.ignored.slice(0, 200) + ", which is not a working bash or zsh, so Coder runs commands in " + pick.shell + " instead." });
+    }
     // (A local chat's env file, unset in the chat's variables: the one the person's own environment names, CODER_ENV_FILE, else
     // Claude Code's CLAUDE_ENV_FILE, "a shell script whose contents Claude Code runs before each Bash command". 2026-12-03.)
     const envFileVar = rawVars.CODER_ENV_FILE || (LOCAL && LOCAL_ENV ? LOCAL_ENV.CODER_ENV_FILE || LOCAL_ENV.CLAUDE_ENV_FILE || "" : "");
@@ -6551,8 +6605,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (Once per machine start, like Claude Code's "at session start"; again after the setup ran, a shell switch, or when the
     // file is gone: L-ops-29.)
     const rcNow = home ? startupStamp(startupFileOf(home, t.shell)) : "";
-    if (home && snapshotDue(SNAPSHOT_TAKEN, { home, shell: isZsh(t.shell) ? "zsh" : "bash", setupRan, exists: existsSync(join(home, isZsh(t.shell) ? SNAPSHOT_FILE.replace(/\.sh$/, ".zsh") : SNAPSHOT_FILE)), rc: rcNow, rcTaken: SNAPSHOT_RC })) {
-      try { await execIn(dir, isZsh(t.shell) ? SNAPSHOT_TAKE_ZSH : SNAPSHOT_TAKE, 20, { bgDir, kill: true, home, room: t.room, box: t.box, onStart: (pid) => t.fg.add(pid) }); SNAPSHOT_TAKEN.set(home, isZsh(t.shell) ? "zsh" : "bash"); SNAPSHOT_RC.set(home, rcNow); } catch { /* commands run without it */ }
+    // (A local chat's snapshot is taken by the very shell picked, by its full path: pickLocalShell. None picked, none taken.)
+    const localShell = !!(LOCAL && LOCAL_ENV && LOCAL.platform !== "win32");
+    if (home && !(localShell && !t.shell) && snapshotDue(SNAPSHOT_TAKEN, { home, shell: localShell ? t.shell : isZsh(t.shell) ? "zsh" : "bash", setupRan, exists: existsSync(join(home, isZsh(t.shell) ? SNAPSHOT_FILE.replace(/\.sh$/, ".zsh") : SNAPSHOT_FILE)), rc: rcNow, rcTaken: SNAPSHOT_RC })) {
+      try { await execIn(dir, localShell ? snapshotTakeFor(t.shell) : isZsh(t.shell) ? SNAPSHOT_TAKE_ZSH : SNAPSHOT_TAKE, 20, { bgDir, kill: true, home, room: t.room, box: t.box, onStart: (pid) => t.fg.add(pid), ...(localShell ? { shell: t.shell } : {}) }); SNAPSHOT_TAKEN.set(home, localShell ? t.shell : isZsh(t.shell) ? "zsh" : "bash"); SNAPSHOT_RC.set(home, rcNow); } catch { /* commands run without it */ }
     }
     // ITS BACKGROUND COMMANDS THAT ENDED SINCE CODER'S LAST ANSWER (Claude Code tells Claude when one ends): told when the job
     // begins, once. And those this machine no longer knows (Claude Code's cloud docs: when the machine goes, "Claude Code tells
@@ -7069,6 +7125,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // background, a monitor, a PowerShell command, or one inside the sandbox.)
           let errFile = "";
           if (errTo === true && LOCAL && !tool && !hook && !ps && !inBg && !monitor) { try { mkdirSync(outDir, { recursive: true, mode: 0o700 }); errFile = join(outDir, "err-" + newMark() + ".txt"); } catch { errFile = ""; } }
+          // (A local chat with no working zsh or bash: the AI's command is not started, and says what was tried. pickLocalShell.)
+          if (t.shellError && !tool && !hook && !ps) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); return { code: -1, notStarted: true, output: t.shellError }; }
           if (LOCAL_SANDBOX && !tool && !hook && !ps) {
             const w = await LOCAL_SANDBOX.wrap(command, { shell: t.shell || "bash", cwd: t.cwd }).catch((e) => ({ refused: "The sandbox could not start: " + String((e && e.message) || e).slice(0, 200) + ". The command was not started." }));
             if (w.refused) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); return { code: -1, notStarted: true, output: w.refused }; }

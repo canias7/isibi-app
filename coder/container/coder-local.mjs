@@ -573,7 +573,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const runEnv = { ...env, PATH: sh.path, CODER_LOCAL: "1" };
   delete runEnv.CODER_CONTROL_KEY; delete runEnv.XAI_API_KEY;
   const roots = memRoot && gitRoot && bgRoot ? { memRoot, gitRoot, bgRoot } : localDataRoots(realHome, real);
-  const info = { ...computerInfo(platform, cmdEnv.SHELL || ""), bypass: false };
+  // (`shellUnset`: nothing gave a $SHELL, so the /bin/bash the commands' environment gets is Coder's stand-in, not the
+  // person's choice: the shell is then looked for, zsh first. server.mjs's pickLocalShell, 2026-12-05.)
+  const shellUnset = ![env.SHELL, loginVars.SHELL, settings.env && settings.env.SHELL, vars && vars.SHELL].some((v) => typeof v === "string" && v);
+  const info = { ...computerInfo(platform, cmdEnv.SHELL || ""), bypass: false, shellUnset };
   const S = await import("./server.mjs");
   const { createApp } = S;
   // THE PERSON'S PLUGINS AND MCP SERVERS (2026-12-02): read before each message (plugins), and the servers kept running for
