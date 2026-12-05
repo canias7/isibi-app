@@ -4,6 +4,36 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: four small faults of a local chat's page, from today's live check
+
+Not merged or deployed. Branch `helper-page-faults`. Only the page changed (`coder/public/coder.js` and its two style files), so no new desktop build is needed.
+
+**1. The `/memory` row no longer stays above the empty message box.**
+- What you saw: after `/memory` + Enter, the `/` list's `/memory` row stayed on screen, behind the Memory box and still there after "Open the Memory page" and "Back to chat".
+- Why: when a command is run, the page empties the message box itself. The list above the box was only taken away by typing or by the whole chat being drawn again. `/memory` opens a small box over the chat and draws nothing again, so its row was left behind.
+- Now: emptying the box takes the `/`, `@` and `!` lists away with the text, for every command. I checked the others that send nothing to the AI (`/sandbox`, `/mcp`, `/tasks`, `/status`, `/context`, `/permissions`, `/agents`, `/scheduled`): they were already fine, because each draws the chat again; they are now covered by a test too.
+
+**2. The Changes card follows files changed outside Coder.**
+- What you saw: a file edited from a terminal, and the card kept its old numbers until you switched chats, while the diff showed the new ones.
+- Why: the card only asked again when a chat opened, after a turn or a command, and when the window went from hidden to shown. Typing in another window and coming back does not count as "hidden to shown".
+- Now it also asks: when the window gets the keyboard back, when the diff is opened or closed, and every 5 seconds while the chat is on screen (not while a page such as Settings is over it, not while the window is hidden, not while Coder works: a turn already refreshes it when it ends).
+- These looks are light: they never start the chat's runner and never wait. When the answer is the same as last time, nothing on the page is touched. When it differs, only the card is replaced: the message box is not drawn again, so your text, cursor and focus stay.
+- I found nothing in the reference app's docs on how often its own diff numbers are refreshed, so the 5 seconds is my choice. Say if you want it slower or gone.
+
+**3. The round Browser button no longer sits on the open diff.**
+- It sat on the diff's top right corner, beside "File 1 of 5 ×" and over the first lines.
+- The earlier fix today (the folder's path under Environment) shortened the rows under the button. The diff is a whole panel, so there is no row to shorten: while the diff is open the button stays just to its left, also if you drag it at the diff, and goes back to where it was when the diff closes. In a narrow window, where the diff takes everything, the button is hidden until the diff closes.
+
+**4. An unsent line comment can be cancelled.**
+- Escape did already drop the box, but nothing said so, there was no Cancel, and the keyboard was left on nothing afterwards.
+- Now the box says "Enter to add · Ctrl+Enter to send all · Esc to cancel" and has a small grey **Cancel** at its right. After either, the diff stays open and keeps the keyboard, so Escape again closes the diff, as before. Comments you already added stay.
+
+**Tests.** New file `coder/test/page-faults-1205.test.mjs`, in a real browser with a stand-in computer whose git answers the test changes. Each test of a fault fails on the page as it was before.
+
+Pictures at 2x of 3 and 4 are in the session's `page-faults` folder.
+
+**Not done.** Not tried in the desktop app yet: that needs a deploy.
+
 ## 2026-12-05: Create PR is off the Changes card, and `/memory` no longer edits a file
 
 Not merged or deployed. Branch `helper-no-pr`. The page changed (`coder/public/coder.js`, its two style files) and the runner on your computer (`coder/container/local-git.mjs`). The desktop app's own files were not touched, so no new desktop build is needed. You decided both today.

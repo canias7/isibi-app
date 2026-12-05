@@ -1755,6 +1755,8 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-bw .cd-web-empty, #gfGloopyApp .cd-bw .cd-web-empty { padding: 20px; }
 #gfApp .cd-bw-watch, #gfGloopyApp .cd-bw-watch { margin-left: 8px; }
 #gfApp .cd-bb, #gfGloopyApp .cd-bb { position: fixed; z-index: 45; width: 52px; height: 72px; border: 0; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: grab; touch-action: none; }
+/* (Out of sight while the diff takes the whole window: 2026-12-05.) */
+#gfApp .cd-bb[hidden] { display: none; }
 #gfApp .cd-bb-c, #gfGloopyApp .cd-bb-c { position: relative; width: 52px; height: 52px; box-sizing: border-box; border-radius: 50%; background: #fff; border: 1px solid #e3dfd7; box-shadow: 0 5px 16px #00000024; display: flex; align-items: center; justify-content: center; color: #1f1e1d; }
 #gfApp .cd-bb.is-open .cd-bb-c, #gfGloopyApp .cd-bb.is-open .cd-bb-c { border-color: #1f1e1d; }
 #gfApp .cd-bb-t, #gfGloopyApp .cd-bb-t { font: 12px Inter, system-ui, sans-serif; color: #57534e; line-height: 16px; }
@@ -2210,6 +2212,10 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-lpr-cbox textarea { width: 100%; border: 0; outline: 0; resize: vertical; font: 13px Inter, system-ui, sans-serif; color: #0d1b2a; background: transparent; }
 #gfApp .cd-lpr-cbox .hint { color: #8a857d; font-size: 12px; margin-top: 6px; display: flex; justify-content: space-between; }
 #gfApp .cd-lpr-cbox.done { background: #faf9f7; padding-right: 28px; }
+/* (Cancel on an unsent line comment, 2026-12-05: small and grey, beside the comment count.) */
+#gfApp .cd-lpr-cancel { border: 0; background: none; padding: 0 2px; font: inherit; color: #6b7280; cursor: pointer; text-decoration: underline; }
+#gfApp .cd-lpr-cancel:hover { color: #0d1b2a; }
+#gfApp .cd-lpr-diff:focus { outline: 0; }
 #gfApp .cd-lpr-cx { position: absolute; right: 6px; top: 4px; border: 0; background: none; color: #6b7280; cursor: pointer; font-size: 16px; }
 @media (max-width: 700px) { #gfApp .cd-lpr-diff { width: 100vw; } }
 

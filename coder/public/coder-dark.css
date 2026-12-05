@@ -1192,6 +1192,8 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-lpr-cbox textarea { color: #ebedef }
 #gfApp .cd-lpr-cbox .hint { color: #8c877f }
 #gfApp .cd-lpr-cbox.done { background: #2b2a27 }
+#gfApp .cd-lpr-cancel { color: #8a919d }
+#gfApp .cd-lpr-cancel:hover { color: #ebedef }
 #gfApp .cd-lpr-cx { color: #8a919d }
 #gfApp .cd-desk-menu i { color: #918a80 }
 #gfApp .cd-desk-card { border: 1px solid #53514c; background: #252525 }

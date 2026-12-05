@@ -1113,7 +1113,18 @@
         const a = sec.getBoundingClientRect(), b = BB.getBoundingClientRect();
         if (a.width && b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top && b.left - a.left > 60) sec.style.paddingRight = Math.ceil(a.right - b.left + 8) + 'px';
       };
-      const put = () => { const p = keep(at || home()); BB.style.left = p.x + 'px'; BB.style.top = p.y + 'px'; BB.clear(); };
+      // (NEVER OVER THE OPEN DIFF EITHER, 2026-12-05: it sat on the diff's top right corner, beside "File 1 of 5 ×" and over
+      // its lines. The diff is a whole panel, so there is no row to shorten: while it is open the button stays to its left,
+      // wherever it was put or dragged, and goes back when the diff closes. With no room left of the diff (a narrow
+      // window, where the diff takes it all) the button waits out of sight until the diff closes.)
+      const put = () => {
+        const p = keep(at || home());
+        const d = S.root && S.root.querySelector('#cdLprDiff'), dr = d ? d.getBoundingClientRect() : null;
+        let gone = false;
+        if (dr && dr.width && p.x + BB_SIZE > dr.left - 8 && p.y < dr.bottom && p.y + BB_H > dr.top) { p.x = Math.floor(dr.left - BB_SIZE - 12); gone = p.x < Math.max(0, S.root.getBoundingClientRect().left); }
+        BB.hidden = gone;
+        BB.style.left = p.x + 'px'; BB.style.top = p.y + 'px'; BB.clear();
+      };
       put(); BB.put = put;
       window.addEventListener('resize', put);
       let moved = false;
@@ -1135,7 +1146,8 @@
     BB.classList.toggle('is-open', brOpen);
     BB.setAttribute('aria-pressed', brOpen ? 'true' : 'false');
     if (!BB.isConnected || BB.parentNode !== root) root.append(BB);
-    BB.clear();
+    // (Placed again at each draw: the diff may have opened or closed.)
+    BB.put();
   }
 
   // THE CHAT LIST (each chat its own session): what the sidebar shows.
@@ -2640,7 +2652,16 @@
   }
   // THE BOX EMPTIED WHEN A MESSAGE GOES OUT, its text and the box on the page both (live test, 2026-11-21: after an unknown
   // slash command the box still held it, and a second Enter sent it again). A message that fails goes back in (S.draft = text).
-  function boxEmpty() { S.draft = ''; const box = document.getElementById('cdIn'); if (box) box.value = ''; bangHintGone(); }
+  // (AND THE / , @ AND ! LISTS ABOVE IT GO WITH ITS TEXT, 2026-12-05: emptying the box from here fires no "input", so a list
+  // drawn for the old text stayed until something else redrew the chat. /memory opens a box over the chat and redraws
+  // nothing, so its row stayed above the empty box, also after the Memory page and back. Taken out in place, no redraw.)
+  function boxEmpty() { S.draft = ''; const box = document.getElementById('cdIn'); if (box) box.value = ''; listsGone(box); bangHintGone(); }
+  function listsGone(box) {
+    S.mention = null; S.slashSel = 0;
+    const wrap = box && box.closest ? box.closest('.cd-composewrap') : null, form = box && box.closest ? box.closest('form') : null;
+    if (wrap) for (const m of wrap.querySelectorAll(':scope > .cd-mention')) m.remove();
+    if (form) form.classList.remove('is-shell', 'has-text');
+  }
   // "Write a command after !" IS ABOUT WHAT IS IN THE BOX (2026-12-05; live test: the red line stayed after the box was
   // emptied, and showed behind the /sandbox panel). It goes as soon as the box changes or is emptied, when the next message
   // or command is sent, and when anything outside the message box is clicked (a panel or a page being opened).
@@ -8971,19 +8992,40 @@
   // NO GITHUB ON THE CARD (owner, 2026-12-05): Create PR, the pull request's row with its checks, its ⋮ menu (Auto-fix, Merge
   // when ready) and the box about the GitHub command-line tool are gone. Coder itself may still use git and gh in a command
   // when the person asks it to.
-  async function lprRefresh() {
-    const p = S.project;
+  // FILES CHANGED OUTSIDE CODER (2026-12-05; live test: a file edited from a terminal, and the card kept its old counts
+  // until the chat was switched, while the diff showed the new ones). The card was only asked for again when a chat opened,
+  // after a turn or a command, and when the window went from hidden to shown, which typing in another window never does.
+  // Now it also looks (lprLook) when the window gets the keyboard back, when the diff is opened or closed, and every
+  // LPR_EVERY while the chat is on screen. A look starts no runner and waits for nothing; when the answer is the same as
+  // the last one nothing on the page is touched, and when it differs only the card is put in again (lprPut): the message
+  // box, its text, the cursor and the focus stay as they are.
+  const LPR_EVERY = 5000;
+  const lprOnScreen = () => document.visibilityState === 'visible' && isLocalChat() && !GLOOPY && S.phase === 'chat' && !!(S.root && S.root.isConnected && S.root.getClientRects().length) && !(PAGE.cur && PAGE.cur.page.isConnected);
+  function lprLook() { if (lprOnScreen() && !S.running) lprRefresh({ look: true }); }
+  /** The new answer on the page. True when it could be put in without drawing the chat again. */
+  function lprPut() {
+    const old = S.root && S.root.querySelector('#cdLpr'), html = lprCardHTML();
+    if (!old || !html) return false;
+    const top = old.querySelector('.cd-lpr-files') ? old.querySelector('.cd-lpr-files').scrollTop : 0;
+    old.insertAdjacentHTML('afterend', html);
+    const now = old.nextElementSibling; old.remove();
+    if (top && now.querySelector('.cd-lpr-files')) now.querySelector('.cd-lpr-files').scrollTop = top;
+    return true;
+  }
+  async function lprRefresh(o) {
+    const p = S.project, look = !!(o && o.look);
     if (!p || p.where !== 'local' || GLOOPY || !DESKTOP_LOCAL) return;
+    if (look) { if (S.lprLooking || !(S.local && S.local.info)) return; S.lprLooking = true; }
     // (The desktop app's own details come a moment after the chat opens: loadLocal.)
-    for (let i = 0; i < 20 && !(S.local && S.local.info); i++) await new Promise((ok) => setTimeout(ok, 250));
-    if (!localHere(p) || !S.project || S.project.id !== p.id) return;
+    for (let i = 0; !look && i < 20 && !(S.local && S.local.info); i++) await new Promise((ok) => setTimeout(ok, 250));
+    if (!localHere(p) || !S.project || S.project.id !== p.id) { if (look) S.lprLooking = false; return; }
     try {
       // AN OLD CHAT OPENED (2026-12-02): its runner is started here when it is not running yet, so the card shows without a
       // new message (the runner only answers git in the chat's folder until a message is sent).
       const ask = () => localCall('GET', '/git/changes');
       let c = await ask();
       if (c && c.body && c.body.notRunning) {
-        if (!S.project || S.project.id !== p.id || S.running) return;
+        if (look || !S.project || S.project.id !== p.id || S.running) return;
         await localRunner(p);
         c = await ask();
         // (Its runner is up now: the chat's "Sandboxed" mark, which could not be asked for as the chat opened. sbxOpen.)
@@ -8991,9 +9033,18 @@
       }
       if (!S.project || S.project.id !== p.id) return;
       const ch = c && c.body && c.body.ok ? c.body : null;
-      S.lpr = { ...(S.lpr && S.lpr.id === p.id ? S.lpr : {}), id: p.id, changes: ch };
-      draw();
+      // (A look that could not be answered leaves the card as it is.)
+      if (look && !ch) return;
+      const had = !!(S.lpr && S.lpr.id === p.id);
+      const same = had && 'changes' in S.lpr && JSON.stringify(S.lpr.changes) === JSON.stringify(ch);
+      // (The same object is kept: the open diff, its comments and a comment being typed hang on it.)
+      if (had) S.lpr.changes = ch; else S.lpr = { id: p.id, changes: ch };
+      // (The same answer as last time: nothing on the page is touched.)
+      if (same) return;
+      // (The card coming or going changes the chat's layout, so the chat is drawn; not under a comment being typed.)
+      if (!lprPut() && !(look && S.lpr.open)) draw();
     } catch (er) { /* the card waits for the next turn */ }
+    finally { if (look) S.lprLooking = false; }
   }
   const lprNum = (a, d) => (a ? '<span class="cd-add">+' + a + '</span>' : '') + (a && d ? ' ' : '') + (d ? '<span class="cd-del">−' + d + '</span>' : '') + (!a && !d ? '<span class="cd-lpr-z">0</span>' : '');
   function lprCardHTML() {
@@ -9021,7 +9072,7 @@
       const open = L.open && L.open.file === f.path && L.open.idx === i;
       return '<div class="cd-lpr-dl' + cls + '" data-lpr="line" data-lpr-file="' + esc(f.path) + '" data-lpr-idx="' + i + '" data-lpr-line="' + line + '" title="Comment on this line"><span class="cd-lpr-ln"><span class="cd-lpr-plus">+</span>' + (line || '') + '</span><span class="cd-lpr-code">' + esc(l) + '</span></div>' +
         mine.map((c) => '<div class="cd-lpr-cbox done"><div class="t">' + esc(c.text) + '</div><button type="button" class="cd-lpr-cx" data-lpr="uncomment" data-lpr-c="' + all.indexOf(c) + '" aria-label="Remove comment">×</button></div>').join('') +
-        (open ? '<div class="cd-lpr-cbox"><textarea id="cdLprIn" rows="2" maxlength="1000" placeholder="Comment for Coder…"></textarea><div class="hint"><span>Enter to add · ' + (/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+') + 'Enter to send all</span><span>' + (all.length ? all.length + ' comment' + (all.length === 1 ? '' : 's') : '') + '</span></div></div>' : '');
+        (open ? '<div class="cd-lpr-cbox"><textarea id="cdLprIn" rows="2" maxlength="1000" placeholder="Comment for Coder…"></textarea><div class="hint"><span>Enter to add · ' + (/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+') + 'Enter to send all · Esc to cancel</span><span>' + (all.length ? all.length + ' comment' + (all.length === 1 ? '' : 's') + ' ' : '') + '<button type="button" class="cd-lpr-cancel" data-lpr="cancel">Cancel</button></span></div></div>' : '');
     }).join('');
   }
   function lprDiffHTML() {
@@ -9030,7 +9081,7 @@
     const files = L.diff || null;
     const cur = files && files.length ? files.find((f) => f.path === L.file) || files[0] : null;
     const n = (L.comments || []).length;
-    return '<div class="cd-lpr-diff" id="cdLprDiff" role="dialog" aria-label="Changes">' +
+    return '<div class="cd-lpr-diff" id="cdLprDiff" role="dialog" aria-label="Changes" tabindex="-1">' +
       '<div class="cd-lpr-tabs">' + (files ? files.map((f) => '<button type="button" class="cd-lpr-tab' + (cur && f.path === cur.path ? ' on' : '') + '" data-lpr="tab" data-lpr-file="' + esc(f.path) + '" title="' + esc(f.path) + '">' + esc(f.path.split('/').pop()) + '</button>').join('') : '') +
         '<span class="cd-lpr-sp"></span>' + (files && cur ? '<span class="cd-lpr-of">File ' + (files.indexOf(cur) + 1) + ' of ' + files.length + '</span>' : '') +
         (n ? '<button type="button" class="cd-lpr-send" data-lpr="send">Send ' + n + ' comment' + (n === 1 ? '' : 's') + '</button>' : '') +
@@ -9044,6 +9095,7 @@
     const L = S.lpr; if (!L) return;
     L.diffOpen = true; L.file = file || L.file || ''; L.diff = null; draw();
     const r = await localCall('GET', '/git/diff').catch(() => null);
+    lprLook();
     L.diff = r && r.body && r.body.ok ? r.body.files || [] : [];
     if (!L.file && L.diff.length) L.file = L.diff[0].path;
     draw();
@@ -9507,6 +9559,9 @@
     if (S.lprWired) return; S.lprWired = true;
     // (Coming back to the window looks at the changes again.)
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && isLocalChat() && !S.running) lprRefresh(); });
+    // (And when the window gets the keyboard back, and now and then while the chat is on screen: lprLook.)
+    window.addEventListener('focus', lprLook);
+    setInterval(lprLook, LPR_EVERY);
     document.addEventListener('click', (e) => {
       const t = e.target && e.target.closest ? e.target.closest('[data-lpr]') : null;
       const L = S.lpr;
@@ -9515,7 +9570,8 @@
       e.preventDefault();
       if (a === 'diff') return lprOpenDiff(t.dataset.lprFile || '');
       if (a === 'tab') { L.file = t.dataset.lprFile; L.open = null; return draw(); }
-      if (a === 'close') { L.diffOpen = false; L.open = null; return draw(); }
+      if (a === 'close') { L.diffOpen = false; L.open = null; draw(); return lprLook(); }
+      if (a === 'cancel') return lprDropBox();
       if (a === 'line') { if (L.open && L.open.file === t.dataset.lprFile && L.open.idx === Number(t.dataset.lprIdx)) return; const code = t.querySelector('.cd-lpr-code'); L.open = { file: t.dataset.lprFile, idx: Number(t.dataset.lprIdx), line: Number(t.dataset.lprLine), quote: code ? code.textContent : '' }; draw(); const i = document.getElementById('cdLprIn'); if (i) i.focus(); return; }
       if (a === 'uncomment') { L.comments.splice(Number(t.dataset.lprC), 1); return draw(); }
       if (a === 'send') return lprSendComments();
@@ -9530,7 +9586,21 @@
       if (e.metaKey || e.ctrlKey) return lprSendComments();
       draw();
     }, true);
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.lpr && S.lpr.diffOpen) { if (S.lpr.open) S.lpr.open = null; else S.lpr.diffOpen = false; draw(); } });
+    // ESCAPE DROPS AN UNSENT COMMENT BOX; with none open it closes the diff, as before. (2026-12-05: Escape did
+    // drop the box already, but nothing said so, there was no Cancel to press, and the keyboard was left on nothing. Now the
+    // box says "Esc to cancel", has Cancel, and the diff keeps the keyboard. Heard first, so the key goes no further.)
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.isComposing || !S.lpr || !S.lpr.diffOpen || !S.root || !S.root.querySelector('#cdLprDiff')) return;
+      if (S.lpr.open) { e.preventDefault(); e.stopPropagation(); return lprDropBox(); }
+      S.lpr.diffOpen = false; draw(); lprLook();
+    }, true);
+  }
+  /** The unsent comment box goes, its words with it; the diff stays and keeps the keyboard (Escape again closes it). */
+  function lprDropBox() {
+    const L = S.lpr; if (!L) return;
+    L.open = null; draw();
+    const d = S.root && S.root.querySelector('#cdLprDiff');
+    if (d) try { d.focus({ preventScroll: true }); } catch (er) { /* older browsers */ }
   }
   function pickHTML() {
     // (THE DESKTOP: the new-chat screen above replaces the Cloud | Local switch and the folder list, 2026-12-03.)

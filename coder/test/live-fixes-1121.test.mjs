@@ -128,7 +128,10 @@ test("LF-D1 sending empties the box on the page as well as the draft, before the
   const box = { value: "/nosuchcommand" };
   const S = { draft: "/nosuchcommand" };
   // (2026-12-05: emptying the box also takes away the "Write a command after !" line, bangHintGone.)
-  new Function("S", "document", "bangHintGone", fn + "; boxEmpty();")(S, { getElementById: (id) => (id === "cdIn" ? box : null) }, () => {});
+  // (And the / , @ and ! lists above the box, listsGone: test/page-faults-1205.test.mjs.)
+  let lists = null;
+  new Function("S", "document", "bangHintGone", "listsGone", fn + "; boxEmpty();")(S, { getElementById: (id) => (id === "cdIn" ? box : null) }, () => {}, (b) => { lists = b; });
+  assert.equal(lists, box, "the lists above the box go with its text");
   assert.equal(S.draft, "");
   assert.equal(box.value, "");
   const send = src.slice(src.indexOf("async function send(text, opts) {"), src.indexOf("function startPoll()"));
