@@ -2120,7 +2120,11 @@ export function localGitRecipes(credit) {
   const commit = typeof c.commit === "string" ? c.commit.trim() : "", pr = typeof c.pr === "string" ? c.pr.trim() : "";
   return LOCAL_GIT_RECIPES +
     (commit ? "\n\nCOMMIT CREDIT: end every commit message you create with these lines, after a blank line, exactly as written:\n" + commit : "") +
-    (pr ? "\n\nPULL REQUEST CREDIT: end the body of every pull request you create with these lines, after a blank line, exactly as written:\n" + pr : "");
+    (pr ? "\n\nPULL REQUEST CREDIT: end the body of every pull request you create with these lines, after a blank line, exactly as written:\n" + pr : "") +
+    // (Once each, and only on what Coder itself creates; and, as the reference app tells its model, the owner's own
+    // instructions about these lines come first. A helper of the chat is told the same: its instructions go through
+    // localSystem too. 2026-12-05.)
+    (commit || pr ? "\n\nCREDIT RULES: these lines go only on commits and pull requests you create yourself, once each: never add a line that is already there, and never rewrite a commit or pull request the owner made to add them. In a commit message they are the last lines, kept together. The owner's own instructions about credit lines (in CODER.md, CLAUDE.md, AGENTS.md or their memory) come before these." : "");
 }
 /**
  * CODER'S INSTRUCTIONS IN A LOCAL CHAT (Claude Code's local sessions: it "runs on your machine with direct access to your files";
