@@ -39,7 +39,8 @@ test("AX1 the server: rules sent at the same moment are all kept (three at once 
   const three = ["Bash(npm test *)", "Bash(npm run build *)", "Bash(git status *)"];
   const rs = await Promise.all(three.map((rule) => go("permissions", post({ chat: "local-abc1", kind: "allow", add: rule }))));
   for (const r of rs) assert.equal(r.status, 200);
-  assert.deepEqual((await go("permissions?chat=local-abc1")).data.rules.allow, three, "all three, in the order sent");
+  // (Sent at the same moment, they reach the server in any order: what matters is that none is lost. The deploy's runner, 2026-12-05.)
+  assert.deepEqual([...(await go("permissions?chat=local-abc1")).data.rules.allow].sort(), [...three].sort(), "all three are kept");
   // Every kind at once, with the trust box and a removal.
   await Promise.all([
     go("permissions", post({ chat: "local-abc1", kind: "ask", add: "Bash(git push *)" })),

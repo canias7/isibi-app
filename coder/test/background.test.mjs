@@ -51,7 +51,7 @@ test("CD200 on Coder's machine: a real background command runs on, is stopped fo
   // The child's process number, from the job's output file (read by the test as Coder reads it: the file, not the old monitor).
   const steps = [
     say("", [call("bash", { command: "node -e \"setInterval(() => {}, 1000)\" & node -e \"console.log('child', process.pid); setInterval(() => {}, 1000)\"", run_in_background: true }, "b1")]),
-    say("", [call("bash", { command: "sleep 1.5", description: "Wait for it to start" }, "w1")]),
+    say("", [call("bash", { command: "sleep 4", description: "Wait for it to start" }, "w1")]), // (4 s: 1.5 s was too short on the deploy's runner, 2026-12-05)
     say("", [call("stop_job", { job: "job1" }, "s1")]),
     say("", [call("stop_job", { job: "job1" }, "s2")]),
     say("Done.", []),
