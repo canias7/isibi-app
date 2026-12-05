@@ -714,8 +714,10 @@ test("LS12 the keeper: in a folder only its user may open, named for the project
       assert.deepEqual(await L.askKeeper(sock, { op: "sync", file: join(p.dir, "a.py"), text: "BAD 5\n" }, 5000), { ok: true });
       assert.ok(Date.now() - t0 < 1000, "not waiting for the server's start or report");
       assert.deepEqual(await L.askKeeper(sock, { op: "take" }, 5000), { ok: true, pending: [], notices: [] }, "nothing yet");
-      await sleep(2200);
-      const taken = await L.askKeeper(sock, { op: "take" }, 5000);
+      // (The report is asked for until it is there, not once after a fixed 2.2 seconds: the server starts 1.5 seconds late
+      // here by design, and on a slow machine its report came after the one look.)
+      let taken = { pending: [] };
+      for (let i = 0; i < 300 && !taken.pending.length; i++) { await sleep(100); taken = await L.askKeeper(sock, { op: "take" }, 5000); }
       assert.equal(taken.pending[0].files[0].diagnostics[0].message, "bad thing: BAD 5");
     } finally { await k5.close(0); }
   });

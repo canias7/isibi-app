@@ -1111,7 +1111,8 @@ test("CD39 background jobs: bash with run_in_background gives a job; a monitor's
     // The page: the monitor's step, its events, and its end on that step (exit 0, a ✓); its end is not told again as a
     // background command's, and stop_job's own stop is no news.
     const notesSeen = st.events.filter((e) => e.type === "note");
-    assert.ok(notesSeen.some((e) => e.monitor && e.monitor.job === "job2" && e.monitor.lines.includes("ready")));
+    // (Lines read together are one event, so on a slow machine "ready" and "done" can come as one: either way the page has it.)
+    assert.ok(notesSeen.some((e) => e.monitor && e.monitor.job === "job2" && e.monitor.lines.some((l) => l.split("\n").includes("ready"))), JSON.stringify(notesSeen));
     assert.ok(notesSeen.some((e) => e.job === "job2" && e.end && e.end.ok === true));
     assert.equal(notesSeen.filter((e) => /^Background command/.test(e.text)).length, 0, notesSeen.map((e) => e.text).join(" | "));
     assert.ok(st.events.some((e) => e.type === "bash" && e.id === "m1" && e.monitor === true && e.desc === "Two lines"));

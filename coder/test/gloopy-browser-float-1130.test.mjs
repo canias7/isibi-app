@@ -77,7 +77,7 @@ test("GF2 browser: Gloopy's globe button, its floating window with Gloopy's live
     const { page, errors, posts } = await openGloopy(browser, data);
     assert.equal(await page.$("#gfGloopyApp .cd-head #cdWeb"), null, "no Browser button in Gloopy's bar");
     await page.waitForSelector("#gfGloopyApp .cd-bb");
-    assert.deepEqual(await page.$eval("#gfGloopyApp .cd-bb-c", (b) => { const c = getComputedStyle(b); return [c.width, c.backgroundColor, c.borderTopColor, c.boxShadow, !!b.querySelector("svg circle")]; }), ["52px", "rgb(255, 255, 255)", "rgb(227, 223, 215)", "rgba(0, 0, 0, 0.14) 0px 5px 16px 0px", true]);
+    assert.deepEqual(await page.evaluate(([s_, a_]) => ((b) => { const c = getComputedStyle(b); return [c.width, c.backgroundColor, c.borderTopColor, c.boxShadow, !!b.querySelector("svg circle")]; })(document.querySelector(s_), a_), ["#gfGloopyApp .cd-bb-c", null]), ["52px", "rgb(255, 255, 255)", "rgb(227, 223, 215)", "rgba(0, 0, 0, 0.14) 0px 5px 16px 0px", true]);
     assert.equal((await page.textContent("#gfGloopyApp .cd-bb-t")).trim(), "Browser");
     const app = await page.locator("#gfGloopyApp").boundingBox();
     let bb = await page.locator("#gfGloopyApp .cd-bb").boundingBox();

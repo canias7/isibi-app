@@ -362,14 +362,14 @@ test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugi
     await page.click('.cpx-panel [data-pp-tab="catalog"]');
     await page.waitForSelector('.cpx-panel [data-pp="install"][data-pp-name="frontend"]');
     // (A page since 2026-11-29: the panel sits on the dark page, not in a dark box.)
-    assert.equal(await page.$eval(".cd-page", (el) => getComputedStyle(el).backgroundColor), "rgb(43, 42, 39)");
-    assert.equal(await page.$eval(".cpx-panel .cpx-btn", (el) => getComputedStyle(el).backgroundColor), "rgb(47, 46, 43)");
+    assert.equal(await page.evaluate(([s_, a_]) => ((el) => getComputedStyle(el).backgroundColor)(document.querySelector(s_), a_), [".cd-page", null]), "rgb(43, 42, 39)");
+    assert.equal(await page.evaluate(([s_, a_]) => ((el) => getComputedStyle(el).backgroundColor)(document.querySelector(s_), a_), [".cpx-panel .cpx-btn", null]), "rgb(47, 46, 43)");
     if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "p2-panel-plugins-dark.png") });
     await page.click('.cd-page-back');
     await page.click("#cdSideSkills .gf-sname");
     await page.waitForSelector(".cpx-panel [data-sk='add']");
     // (A page since 2026-11-29: the panel sits on the dark page, not in a dark box.)
-    assert.equal(await page.$eval(".cd-page", (el) => getComputedStyle(el).backgroundColor), "rgb(43, 42, 39)");
+    assert.equal(await page.evaluate(([s_, a_]) => ((el) => getComputedStyle(el).backgroundColor)(document.querySelector(s_), a_), [".cd-page", null]), "rgb(43, 42, 39)");
     if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "p2-panel-skills-dark.png") });
     await page.click(".cd-page-back");
     assert.deepEqual(errors, []);

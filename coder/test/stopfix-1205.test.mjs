@@ -247,9 +247,14 @@ for (const [k, what, where] of WINDOWS) {
       if (where === "setup") srv.setup = g; else D.hold[where] = g;
       const { p, errors, saved, chats } = await site(browser, { runner: D.runner, hold: srv });
       await first(p);
+      // (AN OPENED CHAT STARTS ITS RUNNER BY ITSELF, for its changes card, a moment after it opens: lprRefresh. With the start
+      // held, that one is waited for first, so the message's own start is the second to wait. Before, the test counted on the
+      // message getting there first; on a slow machine the chat's own start was already waiting, and "one waits" was two.)
+      const mine = where === "start" ? 2 : 1;
+      if (where === "start") assert.ok(await waitFor(() => g.waiting === 1, 20000), "the opened chat's own start waits (waiting: " + g.waiting + ")");
       await send(p, "Run the tests once and write the notes file");
       await p.waitForSelector("#cdStop", { timeout: 15000 });
-      assert.ok(await waitFor(() => g.waiting === 1), "the send waits where the test holds it");
+      assert.ok(await waitFor(() => g.waiting === mine, 20000), "the send waits where the test holds it (waiting: " + g.waiting + "; " + JSON.stringify(D.log.slice(-8)) + ")");
       if (where === "turn") assert.equal(D.alive.has("local-shop1"), true);
 
       // STOP, in the first moments.
@@ -407,7 +412,7 @@ test("SF3 a scheduled run is in the sidebar the moment it starts, with its worki
   R.held.add("local-run1");
   await p.evaluate((x) => { window.__runFn(x); }, RUN1);
   // AT ONCE: Coder's server has not answered yet.
-  await p.waitForSelector(".gf-item.is-starting", { timeout: 3000 });
+  await p.waitForSelector(".gf-item.is-starting", { timeout: 15000 });
   assert.ok(await waitFor(() => g.waiting === 1));
   assert.equal(state.made, 0, "the chat is not made yet");
   assert.match(await p.textContent(".gf-item.is-starting"), /nightly-tests/);
@@ -428,9 +433,14 @@ test("SF3 a scheduled run is in the sidebar the moment it starts, with its worki
   R.held.delete("local-run1");
   await p.waitForFunction(() => !document.querySelector('.gf-item[data-chat="local-run1"] .gf-dot'), null, { timeout: 15000 });
   // A RUN THAT COULD NOT START: its row goes.
-  state.makeFails = true;
+  // (Its failure is held back until the row has been seen: the server's "no" used to come at once, and on a slow machine the
+  // row could come and go between two looks at the page.)
+  const g2 = gate();
+  state.makeFails = true; state.hold.make = g2;
   await p.evaluate((x) => { window.__runFn(x); }, { ...RUN1, id: "r2", name: "weekly-report" });
-  await p.waitForSelector(".gf-item.is-starting", { timeout: 3000 });
+  await p.waitForSelector(".gf-item.is-starting", { timeout: 15000 });
+  assert.match(await p.textContent(".gf-item.is-starting"), /weekly-report/);
+  g2.open(); delete state.hold.make;
   assert.ok(await waitFor(() => sched.some((x) => x[0] === "failed" && x[1] && x[1].id === "r2")), "the app is told it failed");
   await p.waitForFunction(() => !document.querySelector(".gf-item.is-starting"), null, { timeout: 10000 });
   assert.equal(await p.locator(".gf-item", { hasText: "weekly-report" }).count(), 0);

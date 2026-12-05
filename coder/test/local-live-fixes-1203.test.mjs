@@ -144,12 +144,17 @@ test("LLF3 a background command that ends brings Coder back: the runner wakes th
   try {
     const sent = [];
     let n = 0;
-    const send = async (req) => { const t = JSON.stringify(req); sent.push(t); n++; if (n === 1) return callTool("bash", { command: "sleep 1; echo done-8812", run_in_background: true }, "b1"); return say(t.includes("done-8812") ? "It finished: done-8812." : "Started."); };
+    // (The command ends when the test says so, after the turn: it used to be "sleep 1", and on a slow machine the turn was
+    // still going when it ended, so Coder was told inside the turn and, rightly, no wake followed.)
+    const go = join(c.top, "go-8812");
+    const send = async (req) => { const t = JSON.stringify(req); sent.push(t); n++; if (n === 1) return callTool("bash", { command: "until [ -f " + go + " ]; do sleep 0.05; done; echo done-8812", run_in_background: true }, "b1"); return say(t.includes("done-8812") ? "It finished: done-8812." : "Started."); };
     const r = await runner(c, send, { wake: (chat) => { wakes.push(chat); return true; }, wakeMs: 100 });
     try {
       assert.equal((await r.call("POST", "/turn", turnBody("local-bg1"))).status, 200);
       await follow(r, "local-bg1", (x) => x && x.result);
-      for (let k = 0; k < 400 && !wakes.includes("local-bg1"); k++) await sleep(25);
+      assert.deepEqual(wakes, [], "nothing to wake for while the command runs");
+      writeFileSync(go, "");
+      for (let k = 0; k < 1200 && !wakes.includes("local-bg1"); k++) await sleep(25);
       assert.deepEqual(wakes.filter((x) => x === "local-bg1"), ["local-bg1"], "woken without a new message");
       await sleep(400);
       assert.equal(wakes.filter((x) => x === "local-bg1").length, 1, "once for that news");

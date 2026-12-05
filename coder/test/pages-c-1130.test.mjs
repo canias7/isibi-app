@@ -295,7 +295,7 @@ test("PC11 in Chromium: Slides — arrow keys, the counter, presenter notes, the
     assert.equal(await page.evaluate(() => location.hash), "#2");
     await page.keyboard.press("End");
     assert.equal(await page.textContent("#count"), "5 / 5");
-    const box = await page.$eval("#stage", (e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
+    const box = await page.evaluate(([s_, a_]) => ((e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; })(document.querySelector(s_), a_), ["#stage", null]);
     assert.ok(Math.abs(box[0] / box[1] - 16 / 9) < 0.01, "16:9");
     assert.deepEqual(errors, []);
     await page.close();

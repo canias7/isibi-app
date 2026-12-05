@@ -519,7 +519,9 @@ test("RT4 the open Schedule page follows a run without being opened again: 'Runn
   await p.waitForFunction(() => { const h = (document.querySelector(".cd-sc-hist") || {}).textContent || ""; return !/Running now/.test(h) && /on schedule/.test(h); }, null, { timeout: 10000 });
   assert.equal(await p.locator(".cd-sc-hist .cd-sc-ok").count(), 1);
   assert.equal(await p.isDisabled("[data-lsc-run]"), false);
-  assert.match(await p.textContent('[data-lsc-pick="nightly-tests"]'), /in 1 day/);
+  // (The next run is a day after this one started: read half a second later that is "in 1 day", read more than half a second
+  // later it is 23 h 59 min and the page says "in 24 h". Both are the new next run; "in 4 min" was the old one.)
+  assert.match(await p.textContent('[data-lsc-pick="nightly-tests"]'), /in 1 day|in 24 h/);
   assert.match(await p.textContent(".cd-sc-right"), /Next run Tomorrow/);
   await shot(p, "4b-schedule-run-ended");
   // SOMETHING IT WAS NOT TOLD OF (a run the app skipped): shown by its regular look.

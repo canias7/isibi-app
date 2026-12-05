@@ -292,16 +292,20 @@ test("F4H7 the card's Notification hook ('permission_prompt') is timed from the 
   const steps = [say("", [call("bash", { command: "npm install left-pad", description: "Install" }, "b1")]), say("ok")];
   const NOTE = { Notification: [{ matcher: "permission_prompt", hooks: [{ type: "command", command: "note.sh" }] }] };
   const order = [];
-  let t = await loop(steps, { hooks: { ...PR(), ...NOTE }, ask: machineAsk({ after: 200 }), deps: { promptNotifyMs: 20 }, hookRun: async (i) => { order.push("start " + i.hook_event_name); if (i.hook_event_name === "PermissionRequest") { await wait(100); order.push("end PermissionRequest"); } return {}; } });
+  // (The same order of things with more room between them, 2026-12-05: the notification 20 ms after the card, the hook's end
+  // 800 ms after (it was 100) and the owner's answer at 1.6 s (it was 200 ms); a machine that paused for a tenth of a second
+  // had the hook end before the notification. Below likewise: the notification is due 600 ms after the card (it was 60), and
+  // the hook's later answer comes after a second (it was 100 ms against the owner's 10).)
+  let t = await loop(steps, { hooks: { ...PR(), ...NOTE }, ask: machineAsk({ after: 1600 }), deps: { promptNotifyMs: 20 }, hookRun: async (i) => { order.push("start " + i.hook_event_name); if (i.hook_event_name === "PermissionRequest") { await wait(800); order.push("end PermissionRequest"); } return {}; } });
   assert.deepEqual(order, ["start PermissionRequest", "start Notification", "end PermissionRequest"], "the notification came while the hook still ran");
-  t = await loop(steps, { hooks: { ...PR(), ...NOTE }, ask: machineAsk({ after: 400 }), deps: { promptNotifyMs: 60 }, hookRun: (i) => (i.hook_event_name === "PermissionRequest" ? allowPR() : {}) });
-  await wait(100);
+  t = await loop(steps, { hooks: { ...PR(), ...NOTE }, ask: machineAsk({ after: 1500 }), deps: { promptNotifyMs: 600 }, hookRun: (i) => (i.hook_event_name === "PermissionRequest" ? allowPR() : {}) });
+  await wait(900);
   assert.ok(!t.hookCalls.some((h) => h.input.hook_event_name === "Notification"), "a hook answered sooner");
   // THE QUESTION CARD: the owner first; the hook's answers that come later dropped.
   const DB = { question: "Which database?", header: "Database", options: [{ label: "Postgres", description: "Already here." }, { label: "SQLite", description: "One file." }] };
   const q = [say("", [call("ask_user", { questions: [DB] }, "q1")]), say("ok")];
   const QH = { PermissionRequest: [{ matcher: "AskUserQuestion", hooks: [{ type: "command", command: "q.sh" }] }] };
-  t = await loop(q, { hooks: QH, mode: "auto", ask: machineAsk({ after: 10, answer: { choice: "answers", picks: [{ options: [0] }] } }), hookRun: async () => { await wait(100); return allowPR({ updatedInput: { questions: [DB], answers: { "Which database?": "SQLite" } } }); } });
+  t = await loop(q, { hooks: QH, mode: "auto", ask: machineAsk({ after: 10, answer: { choice: "answers", picks: [{ options: [0] }] } }), hookRun: async () => { await wait(1000); return allowPR({ updatedInput: { questions: [DB], answers: { "Which database?": "SQLite" } } }); } });
   assert.match(t.told("q1"), /"Which database\?"="Postgres"/);
   assert.deepEqual(t.events.filter((e) => e.type === "permanswer").map((e) => [e.choice, e.hook]), [["answers", undefined]]);
   // A hook first: the card closed with its answers.

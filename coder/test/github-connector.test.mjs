@@ -199,7 +199,7 @@ test("GH6 page: dark mode; the Tools page has no GitHub group; a step reads GitH
     await openConnectors(page);
     await page.click('.cx-row[data-row="github"]');
     await page.waitForSelector(".cx-ghtools .cd-tl-row");
-    const bg = await page.$eval(".cx-ghtools", (x) => getComputedStyle(x).backgroundColor);
+    const bg = await page.evaluate(([s_, a_]) => ((x) => getComputedStyle(x).backgroundColor)(document.querySelector(s_), a_), [".cx-ghtools", null]);
     assert.notEqual(bg, "rgb(255, 255, 255)", "dark card");
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "3-github-panel-dark.png"), fullPage: true });
     assert.deepEqual(errors, []);

@@ -102,11 +102,13 @@ test("batch 14: Coder's own downloads stop only when git goes quiet, not at a fi
   const root = await mkdtemp(join(tmpdir(), "coder-root-")), dir = join(root, "shop-b14s");
   await mkdir(dir, { recursive: true });
   const bin = join(await mkdtemp(join(tmpdir(), "coder-fakegit-")), "git");
-  // A stand-in git: "Receiving objects" every 100 ms for 1.2 s, then done.
-  await writeFile(bin, "#!/bin/sh\nfor i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo \"Receiving objects: $i%\" >&2; sleep 0.1; done\necho fetched\n", { mode: 0o755 });
+  // A stand-in git: "Receiving objects" every 100 ms for 2.4 s, then done.
+  // (2.4 s of lines against a 1.5 s quiet limit, 2026-12-05: it was 1.2 s against 0.5 s, and on a slow machine two lines came
+  // more than half a second apart, so the moving download was taken for a stalled one. Still longer than the quiet limit.)
+  await writeFile(bin, "#!/bin/sh\nfor i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do echo \"Receiving objects: $i%\" >&2; sleep 0.1; done\necho fetched\n", { mode: 0o755 });
   const o = { gitDir: join(root, "g"), root, bin };
   assert.equal((await gitIn(dir, ["fetch", "x"], { ...o, timeoutS: 0.5 })).code, -1, "a fixed limit cuts a moving download off");
-  const r = await gitIn(dir, ["fetch", "x"], { ...o, timeoutS: 30, stallS: 0.5, progress: true });
+  const r = await gitIn(dir, ["fetch", "x"], { ...o, timeoutS: 30, stallS: 1.5, progress: true });
   assert.equal(r.code, 0, "a moving download runs to its end");
   assert.doesNotMatch(r.output, /Receiving objects/, "progress lines are left out of git's answer");
   const quiet = join(await mkdtemp(join(tmpdir(), "coder-fakegit-")), "git");

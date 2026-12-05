@@ -222,7 +222,13 @@ test("LC8 in the browser: /context, /compact, /context again, /status and /clear
     assert.equal(turn.cpUsers, 2);
     await p.waitForFunction(() => window.__calls.some((c) => c[2] === "/rewind" && c[3] && c[3].compacted === true));
     await shot(p, "1-compact");
-    await send(p, "/context");
+    // (/context shows the numbers of Coder's last answer, which the page has once that turn's save has been answered. Typed
+    // before that, it rightly says "No context usage yet", which is what a slow machine got here; so it is asked again until
+    // the numbers are there.)
+    for (let i = 0; i < 20; i++) {
+      await send(p, "/context");
+      if (await p.waitForFunction(() => document.body.textContent.includes("Context Usage"), null, { timeout: 1500 }).then(() => true, () => false)) break;
+    }
     await p.waitForFunction(() => document.body.textContent.includes("Context Usage"));
     await shot(p, "2-context");
     await send(p, "/status");

@@ -365,6 +365,10 @@
     // A NOTIFICATION'S CHAT (owner item 8): /?chat=<id> opens it.
     const want = new URLSearchParams(location.search).get('chat');
     if (want) { try { history.replaceState(history.state, '', location.pathname); } catch (e) {} }
+    // (A PAGE OPENED WHILE THE APP WAS STILL LOADING STAYS OPEN, 2026-12-05: the sidebar's buttons work from the first moment
+    // since 2026-12-04, and Pages, Schedule or Settings clicked before the chats had loaded was closed again here, by the
+    // first chat opening by itself. The chat still opens, under the page.)
+    S.keepPageOnce = !!PAGE.cur;
     if (want && S.projects.some((x) => x.id === want)) return openProject(want);
     { const first = S.projects.find((x) => !x.empty && !x.archived); if (first) return openProject(first.id); }
     return showPicker('new');
@@ -418,7 +422,8 @@
   const desktopRouteKick = () => { if (DESKTOP_ROUTE) DESKTOP_ROUTE.kick().catch(() => {}); };
 
   async function showPicker(mode) {
-    if (PAGE.cur) PAGE.close();
+    if (PAGE.cur && !S.keepPageOnce) PAGE.close();
+    S.keepPageOnce = false;
     stopPoll(); S.pickMode = 'new'; S.phase = 'pick'; S.repos = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
     // (GITHUB IS ONLY ASKED WHEN IT IS CONNECTED, 2026-12-04: disconnected, the request could only answer 409, a red line
     // in the console at every New chat. The picker opens all the same, for a folder on this computer.)
@@ -2566,7 +2571,8 @@
   async function openProject(id) {
     stopPoll();
     keepDraft(S, id);
-    if (PAGE.cur) PAGE.close();
+    if (PAGE.cur && !S.keepPageOnce) PAGE.close();
+    S.keepPageOnce = false;
     S.opening = id;
     stopBgWatch(); stopBgOut(); S.bgOut = null; S.bgUntold = 0;
     S.phase = 'chat'; S.project = null; S.events = []; S.next = 0; S.showEarlier = false; S.error = (S.sendFailed && S.sendFailed[id]) || ''; if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
@@ -2583,7 +2589,12 @@
     if (r.status !== 200) { S.sendAfterOpen = null; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards);
     // A LOCAL CHAT (2026-11-30): its messages for the next turn; nothing of Coder's machine is asked for (it has none).
-    if (S.project.where === 'local') { S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } deskWire(); draw(true); lprWire(); lprRefresh(); localAttach(id); return; }
+    if (S.project.where === 'local') { S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } deskWire(); draw(true); lprWire(); lprRefresh();
+      // (A MESSAGE SENT WHILE A LOCAL CHAT WAS STILL LOADING goes out too, 2026-12-05: this branch left before the line below
+      // that sends it, so Enter pressed in a local chat just clicked stayed in the box and nothing was sent. After the look for
+      // a turn already running there, so it waits in line behind one.)
+      localAttach(id).catch(() => {}).then(() => { if (after && S.sendAfterOpen === after && S.project && S.project.id === id) { S.sendAfterOpen = null; send(after.text, after.opts); } });
+      return; }
     S.running = S.project.status === 'running';
     S.background = undefined; S.bgFinished = undefined; S.bgSentAt = 0; startBgWatch();
     draw(true);
@@ -2693,6 +2704,8 @@
     // (And while the job paused on a permission card: the message closes it and goes out, live test 1202c B1.)
     if (!text && opts && opts.now && S.project && (S.running || (S.project.parked && S.project.parked.kind === 'permission')) && queuedNow().length) return sendQueuedNow(queuedNow()[0].qid);
     if ((!text && !comments.length && !pics.length && !att.length) || !S.project || S.queueSending) return;
+    // (A message that goes out now is the newest word: one still held from before the chat loaded is not sent after it.)
+    S.sendAfterOpen = null;
     // A MESSAGE SENT WHILE THE FIRST IS STILL ON ITS WAY (the frontend audit of 2026-11-24: Send stayed greyed out, with no
     // Stop, for the 5-40 s a message's start takes, the machine's setup too): it waits for Coder as one sent while it works
     // does (the reference app: Enter queues while the reference app works). The Worker has already marked the chat as starting.
@@ -9305,16 +9318,20 @@
     if (S.pressRepair) return;
     S.pressRepair = true;
     let down = null;
-    const btnOf = (t) => (t && t.closest ? t.closest('button') : null);
+    // (THE SIDEBAR'S TOO, 2026-12-05: its buttons and its chat rows are drawn afresh whenever the list changes, a chat loads or
+    // a turn starts or ends, and a press on New chat, More or a chat's row cut in two by that did nothing.)
+    const inSide = (b) => !!(S.side && ((S.side.tools && S.side.tools.contains(b)) || (S.side.recents && S.side.recents.contains(b))));
+    const mine = (b) => !!b && ((S.root && S.root.contains(b)) || inSide(b));
+    const btnOf = (t) => { const b = t && t.closest ? t.closest('button') : null; if (b) return b; const row = t && t.closest ? t.closest('.gf-item[data-chat]') : null; return row && inSide(row) ? row : null; };
     document.addEventListener('pointerdown', (e) => {
       const b = e.button === 0 ? btnOf(e.target) : null;
-      down = b && S.root && S.root.contains(b) ? { el: b, html: b.outerHTML } : null;
+      down = mine(b) ? { el: b, html: b.outerHTML } : null;
     }, true);
     document.addEventListener('pointerup', (e) => {
       const d = down; down = null;
       if (!d || e.button !== 0 || d.el.isConnected) return;
       const b = btnOf(e.target);
-      if (b && b !== d.el && !b.disabled && S.root && S.root.contains(b) && b.outerHTML === d.html) b.click();
+      if (b && b !== d.el && !b.disabled && mine(b) && b.outerHTML === d.html) b.click();
     }, true);
   }
   // An editable field outside a permission card (and not the message box, kept on its own) that has the keyboard now, with

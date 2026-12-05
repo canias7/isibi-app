@@ -146,7 +146,7 @@ test("LC3 in Chromium: Open in chat's window is outside the chat's root, so a re
     await p.evaluate(() => { const r = document.getElementById("gfApp"); r.innerHTML = r.innerHTML; });
     assert.ok(await p.isVisible("#cdPageWin"), "still open after the redraw");
     assert.equal(await p.getAttribute("#cdPageWin .cd-pwin-frame", "src"), LINK, "the card's own link, no fetch");
-    assert.equal(await p.$eval("#cdPageWin", (w) => getComputedStyle(w).position), "fixed", "its styles still apply");
+    assert.equal(await p.evaluate(([s_, a_]) => ((w) => getComputedStyle(w).position)(document.querySelector(s_), a_), ["#cdPageWin", null]), "fixed", "its styles still apply");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
