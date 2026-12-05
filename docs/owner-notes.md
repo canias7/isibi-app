@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+
+## 2026-12-05: The sandbox's words, four small fixes from the live test
+
+- **Strict mode.** When Coder asked to run a command outside the sandbox and Strict was on, the step showed a line written for the AI, in amber under "The sandbox blocked:" (it named an internal setting, said "the owner" and "Do not ask again"). Now the person sees one plain grey line under the command: "Strict sandbox mode is on, so this ran inside the sandbox." Nothing is listed as blocked, because nothing was. The AI still reads its own instruction in the command's result, word for word as before. Older chats that saved the old line show the new one in its place.
+- **One name for the third mode.** Settings said "On, run without asking"; the /sandbox panel said "On, run sandboxed commands without asking". Both now use the panel's words. It fits in the Settings dropdown.
+- **Settings no longer contradicts itself.** The top line said "For all your chats" above a Sandbox section that is for one folder. In the desktop app the top line is now "For all your chats, except the Sandbox section, which is for this chat's folder only. Changes save on their own." and the section's heading is "Sandbox, for this chat's folder only".
+- **No empty leftovers in the settings file.** Removing the last allowed site left an empty `"network": {"allowedDomains": []}` in `.claude/settings.local.json`. The empty list is now dropped, and `network` with it when that was all it held. Anything else in the file stays as written.
+- Looked at the other sandbox lines a person sees (the cards, the panel, the mark, the "Saved: …" lines, the settings problems): none speaks to the AI or names an internal input. One thing left as it is, for the owner to decide: a blocked site reads "The sandbox blocked: The connection to example.org:443 was blocked: …", which says "blocked" twice.
+- Tests: SF3d and SF7b (runner, scripted model), SC11c (the file), SP5b and SP6 (browser). Not deployed, not tried live yet.
+
 ## 2026-12-05: the `/` list no longer pushes the whole window up
 
 Not merged or deployed. Branch `helper-slash-height`. Only the page changed (`coder/public/coder.css`, `coder/public/coder.js`), so no new desktop build is needed.

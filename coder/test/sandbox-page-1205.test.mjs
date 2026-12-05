@@ -80,6 +80,11 @@ const bridge = (o) => `(() => { window.__calls = []; const O = ${JSON.stringify(
       if (stage === 0) { push({ type: 'bash', id: B('b1'), command: 'npm install -g pnpm', desc: 'Install pnpm', sandboxed: true, outside: '' }, { type: 'result', id: B('b1'), code: 1, output: 'npm ERR! EPERM: operation not permitted, mkdir /usr/local/lib/node_modules/pnpm', violations: ['file-write-create /usr/local/lib/node_modules/pnpm (Operation not permitted)'] },
         { type: 'permission', pid: P('p2'), id: B('b2'), tool: 'bash', outside: 'retry', desc: 'Install pnpm for this Mac', lines: ['npm install -g pnpm'], rules: ['Bash(npm install *)'] }); stage = 1; }
       else if (ans[P('p2')]) { ans.p2 = ans[P('p2')]; push({ type: 'permanswer', pid: P('p2'), choice: ans.p2 }); if (ans.p2 === 'yes') push({ type: 'bash', id: B('b2'), command: 'npm install -g pnpm', desc: 'Install pnpm for this Mac', sandboxed: false, outside: 'retry' }, { type: 'result', id: B('b2'), code: 0, output: 'added 1 package in 2s' }); push({ type: 'done', text: ans.p2 === 'yes' ? 'pnpm is installed.' : 'pnpm was not installed.' }); done = true; }
+    } else if (script === 'strict' || script === 'strictold') {
+      const told = 'dangerouslyDisableSandbox was ignored: the owner turned off running commands outside the sandbox (strict sandbox mode), so this command ran inside it. Do not ask again; the owner can change what the sandbox allows with /sandbox.';
+      push({ type: 'bash', id: B('b1'), command: 'touch ~/strict-outside-test.txt', desc: 'Create test file in home directory', sandboxed: true, outside: '' }, { type: 'result', id: B('b1'), code: 1, output: 'Exit code 1\\ntouch: cannot touch /Users/ana/strict-outside-test.txt: Read-only file system' },
+        { type: 'bash', id: B('b2'), command: 'touch ~/strict-outside-test.txt', desc: 'Retry touch outside the sandbox', sandboxed: true, outside: '' }, Object.assign({ type: 'result', id: B('b2'), code: 1, output: 'Exit code 1\\ntouch: cannot touch /Users/ana/strict-outside-test.txt: Read-only file system' }, script === 'strict' ? { sandboxNote: 'Strict sandbox mode is on, so this ran inside the sandbox.' } : { violations: [told, 'file-write-create /Users/ana/strict-outside-test.txt'] }),
+        { type: 'done', text: 'The touch failed both times.' }); done = true;
     } else if (script === 'outside') {
       push({ type: 'bash', id: B('b1'), command: 'npm test', desc: 'Run the tests', sandboxed: true, outside: '' }, { type: 'result', id: B('b1'), code: 0, output: '12 passing' }, { type: 'text', text: 'The tests pass. Checking the containers.' },
         { type: 'bash', id: B('b2'), command: 'docker ps', sandboxed: false, outside: 'excluded' }, { type: 'result', id: B('b2'), code: 0, output: 'CONTAINER ID   IMAGE' }, { type: 'done', text: 'Both ran.' }); done = true;
@@ -368,13 +373,54 @@ test("SP5 in the chat: the Sandboxed mark from the runner's event, \"outside the
   } finally { await browser.close(); }
 });
 
+test("SP5b Strict: a command the AI asked to run outside shows the person a plain grey note, not the AI's line and not under \"The sandbox blocked:\"; a result saved before the note shows the same", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors, shot } = await site(browser, { cfg: { enabled: true, allowUnsandboxed: false } });
+    const NOTE = "Strict sandbox mode is on, so this ran inside the sandbox.";
+    /** The open step rows of the newest turn: each row's note, what it lists as blocked, and its tag. */
+    const rows = (want) => until(p, (n) => {
+      const all = [...document.querySelectorAll(".cd-cmd, .cd-step")].filter((x) => /strict-outside-test/.test(x.textContent));
+      const notes = [...document.querySelectorAll(".cd-sbx-note")];
+      return notes.length >= n ? { notes: notes.map((x) => x.textContent), viol: [...document.querySelectorAll(".cd-sbx-viol > div")].map((x) => x.textContent), out: document.querySelectorAll(".cd-sbx-out").length, rows: all.length, text: document.querySelector("#cdLog, .cd-log, main").textContent } : false;
+    }, want);
+    await send(p, "strict");
+    await until(p, () => /The touch failed both times\./.test(document.body.textContent));
+    let r = await rows(1);
+    assert.deepEqual(r.notes, [NOTE], "once, under the command that was kept inside");
+    assert.deepEqual(r.viol, [], "nothing was blocked, so nothing is listed as blocked");
+    assert.equal(r.out, 0, "and no \"outside the sandbox\" tag: it ran inside");
+    assert.doesNotMatch(r.text, /dangerouslyDisableSandbox|the owner|Do not ask again|The sandbox blocked/);
+    // A note, not a fault: the grey of the step's other small lines, not the amber of what the sandbox blocked.
+    const look = await p.evaluate(() => { const n = document.querySelector(".cd-sbx-note"), probe = document.createElement("div"); probe.className = "cd-notrun cd-sbx-viol"; n.parentNode.appendChild(probe); const amber = getComputedStyle(probe).color; probe.className = "cd-notrun"; const grey = getComputedStyle(probe).color; probe.remove(); return { is: getComputedStyle(n).color, amber, grey, shown: n.getBoundingClientRect().height > 0 }; });
+    assert.equal(look.shown, true); assert.equal(look.is, look.grey); assert.notEqual(look.is, look.amber);
+    await p.$eval(".cd-sbx-note", (x) => x.scrollIntoView({ block: "center" }));
+    await shot("15-strict-note-under-the-step");
+    // A result saved before the runner sent the note still holds the AI's line among `violations`: the page shows the
+    // plain note in its place, and what the sandbox really blocked stays listed.
+    await send(p, "strictold");
+    r = await rows(2);
+    assert.deepEqual(r.notes, [NOTE, NOTE]);
+    assert.deepEqual(r.viol, ["The sandbox blocked: file-write-create /Users/ana/strict-outside-test.txt"]);
+    assert.doesNotMatch(r.text, /dangerouslyDisableSandbox|the owner|Do not ask again/);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test("SP6 the same switches in Settings, and the Tools page's Bash row says when sandboxed commands run without asking", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors, shot } = await site(browser, { cfg: { enabled: true, autoAllow: false } });
     await p.evaluate(() => window.dispatchEvent(new Event("gf:settings")));
     assert.deepEqual(await until(p, () => { const m = document.querySelector("#cdSetSbxMode"), x = document.querySelector("#cdSetSbxStrict"); return m && x && !m.disabled ? [m.value, [...m.options].map((o) => o.textContent), x.checked, x.disabled, document.querySelector("#cdSetSbxFact").textContent] : false; }),
-      ["regular", ["Off (default)", "On, ask as usual", "On, run without asking"], false, false, "For shop, the folder of the open chat. Allowed sites and what is locked: type /sandbox in the chat."]);
+      ["regular", ["Off (default)", "On, ask as usual", "On, run sandboxed commands without asking"], false, false, "For shop, the folder of the open chat. Allowed sites and what is locked: type /sandbox in the chat."]);
+    // THE PAGE DOES NOT CONTRADICT ITSELF (the live test, 2026-12-05): the top line said "For all your chats" over a section
+    // that is one folder's. The top line names the exception and the section's heading says whose it is.
+    assert.deepEqual(await p.evaluate(() => [document.querySelector("#cdSetTop").textContent, document.querySelector("#cdSetSbxHead").textContent]),
+      ["For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.", "Sandbox, for this chat’s folder only"]);
+    assert.equal(await p.evaluate(() => { const top = document.querySelector("#cdSetTop"), head = document.querySelector("#cdSetSbxHead"), fact = document.querySelector("#cdSetSbxFact"); return head.nextElementSibling === fact && !!(top.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING); }), true, "the heading sits right over the section's own first line");
+    // The select shows the whole name of the third choice, not cut off.
+    assert.equal(await p.evaluate(() => { const m = document.querySelector("#cdSetSbxMode"), was = m.value; m.value = "auto"; const fits = m.scrollWidth <= m.clientWidth + 1 && m.getBoundingClientRect().right <= m.closest(".cd-settings, .cd-sure, body").getBoundingClientRect().right; m.value = was; return fits; }), true);
     await p.selectOption("#cdSetSbxMode", "auto");
     await p.waitForFunction(() => { const m = document.querySelector("#cdSetSbxMode"); return !!m && !m.disabled && m.value === "auto" && /Saved\. The next command uses it\./.test(document.querySelector(".cd-settings").textContent); });
     assert.deepEqual((await calls(p, "POST", "/sandbox")).map((b) => [b.enabled, b.autoAllow]), [[true, true]]);
@@ -383,6 +429,9 @@ test("SP6 the same switches in Settings, and the Tools page's Bash row says when
     assert.deepEqual((await calls(p, "POST", "/sandbox")).slice(-1).map((b) => b.allowUnsandboxed), [false]);
     await p.$eval("#cdSetSbxMode", (x) => x.closest("label").scrollIntoView({ block: "center" }));
     await shot("11-settings-rows");
+    await p.evaluate(() => { for (let x = document.querySelector("#cdSetTop"); x; x = x.parentElement) x.scrollTop = 0; });
+    await p.waitForFunction(() => { const r = document.querySelector(".cd-settings .cd-sure-title").getBoundingClientRect(), at = document.elementFromPoint(r.left + 4, r.top + r.height / 2); return !!at && !!at.closest(".cd-sure-title"); });
+    await shot("11b-settings-top-line");
     await p.click(".cd-page-back");
     await p.waitForFunction(() => !document.querySelector(".cd-settings"));
     assert.equal(await until(p, () => (document.querySelector("#cdSbxChip") || {}).textContent || false), "Sandboxed", "the chat is marked from the Settings change too");

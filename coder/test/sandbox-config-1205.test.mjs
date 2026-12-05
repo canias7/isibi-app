@@ -471,6 +471,32 @@ test("SC11 a switch is saved to the project's .claude/settings.local.json, the r
   assert.deepEqual(save({ allowUnsandboxed: true }), { ok: false, said: "Sandbox settings can't be changed here. Higher-priority settings override them." });
   assert.equal(save({ allowUnsandboxed: false }).ok, true, "tightening is always possible");
 }));
+test("SC11c removing the last allowed site leaves no empty key behind; everything else in the file stays as the person wrote it", () => withC({}, (c) => {
+  const file = join(c.proj, ".claude", "settings.local.json");
+  const save = (choice) => C.saveSandboxChoice({ folder: c.proj, home: c.home, choice, env: { PATH: process.env.PATH } });
+  const read = () => JSON.parse(readFileSync(file, "utf8"));
+  // The live test's case (2026-12-05): one site added, then removed. `network` held only the list, so it goes too.
+  c.local({ sandbox: { enabled: true, autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: true } });
+  assert.equal(save({ allowedDomains: ["example.org"] }).ok, true);
+  assert.deepEqual(read().sandbox.network, { allowedDomains: ["example.org"] });
+  assert.equal(save({ allowedDomains: [] }).ok, true);
+  assert.deepEqual(read(), { sandbox: { enabled: true, autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: true } });
+  assert.doesNotMatch(readFileSync(file, "utf8"), /network|allowedDomains/);
+  assert.deepEqual(c.cfg().allowedDomains, [], "and it reads back as no sites");
+  // `network` holds something else of the person's: only the empty list goes.
+  c.local({ model: "x", permissions: { allow: ["Bash(ls *)"] }, sandbox: { enabled: true, excludedCommands: ["docker *"], network: { deniedDomains: ["a.example.com"], allowedDomains: ["old.example.com"], allowLocalBinding: true }, filesystem: { allowWrite: [] } } });
+  assert.equal(save({ allowedDomains: [] }).ok, true);
+  assert.deepEqual(read(), { model: "x", permissions: { allow: ["Bash(ls *)"] }, sandbox: { enabled: true, excludedCommands: ["docker *"], network: { deniedDomains: ["a.example.com"], allowLocalBinding: true }, filesystem: { allowWrite: [] } } }, "an empty list the person wrote elsewhere is theirs and stays");
+  assert.deepEqual(Object.keys(read().sandbox), ["enabled", "excludedCommands", "network", "filesystem"], "in the order they wrote them");
+  // A save that is not about the sites touches no list: an empty one the person wrote stays.
+  c.local({ sandbox: { network: { allowedDomains: [] } } });
+  assert.equal(save({ enabled: true }).ok, true);
+  assert.deepEqual(read(), { sandbox: { network: { allowedDomains: [] }, enabled: true } });
+  // No file yet and no sites: no `network` is made.
+  rmSync(file);
+  assert.equal(save({ allowedDomains: [] }).ok, true);
+  assert.deepEqual(read(), { sandbox: {} });
+}));
 test("SC11b saving in a git repository keeps the local file out of commits: the line goes in the person's global git ignore file, once", () => withC({}, (c) => {
   const env = { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1" };
   const save = (o = {}) => C.saveSandboxChoice({ folder: c.proj, home: c.home, choice: { enabled: true }, env, ...o });

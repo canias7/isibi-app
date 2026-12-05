@@ -2887,9 +2887,14 @@ in `public/coder.js`):
   only tab when the sandbox cannot start.
 
 Settings has a Sandbox section with the same mode and Strict switches, for the
-open chat's folder. A choice is saved in that folder's
+open chat's folder. The third mode has the same name in both places, *On, run
+sandboxed commands without asking*. The section is headed "Sandbox, for this
+chat's folder only", and the page's top line says so too ("For all your
+chats, except the Sandbox section, which is for this chat's folder only."),
+since the rest of the page is for every chat. A choice is saved in that folder's
 **`.claude/settings.local.json`** (`saveSandboxChoice`: the rest of the file
-is kept, and the file is added to the person's global git ignore list when
+is kept, an allowed-sites list that ends up empty is dropped, with `network`
+when that was all it held, and the file is added to the person's global git ignore list when
 the folder is a git repository that does not ignore it already). The settings
 are read again for each command, so the next command uses the change. When
 the file is broken or cannot be written nothing is changed and the reason is
@@ -2900,7 +2905,9 @@ override them."
 While a chat's commands run inside the sandbox it carries a small
 **Sandboxed** mark beside the model and the Manual | Plan switch. A "Ran a
 command" line that ran outside says **outside the sandbox**, and what the
-sandbox blocked is listed under the command.
+sandbox blocked is listed under the command ("The sandbox blocked: …", the
+result's `violations`). A note that is not about something blocked is the
+result's `sandboxNote`, drawn in grey under the command (`sbxNoteLine`).
 
 **"Run without asking"** (the third mode) skips the card only for a command
 that will really run inside the sandbox, and only the Tools page's Ask for
@@ -2932,7 +2939,11 @@ Both have Allow and Deny only.
    input). It goes through the usual permission path: Bash on Ask shows the
    card; Always allow, or a rule that approves the command, runs it with no
    card; Never refuses it. Strict mode ignores the input: the command stays
-   inside and Coder is told so. The same card title is used for a command the
+   inside. Two readers get two lines: the AI reads its own at the end of the
+   command's result (`SANDBOX_STRICT_TOLD` in `container/server.mjs`, never
+   sent to the page), and the person sees "Strict sandbox mode is on, so this
+   ran inside the sandbox." under the command (`SANDBOX_STRICT_NOTE`, the
+   result's `sandboxNote`). The same card title is used for a command the
    settings list to run outside, when it asks.
 
 `sandbox.excludedCommands` takes a Bash call out of the sandbox only when the

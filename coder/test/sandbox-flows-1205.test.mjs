@@ -391,11 +391,18 @@ test("SF3d strict mode (allowUnsandboxedCommands: false) blocks the retry: the i
     const x = await boxedRunner(c, { allowUnsandboxed: false }, (req, n) => (n === 1 ? callTool("bash", { command: WHERE, dangerouslyDisableSandbox: true }) : say("Done.")));
     const a = await turn(x.r, "local-sf3d", { rules: page("allow") });
     assert.match(a.out, /where=1/, "it ran inside the sandbox");
-    assert.match(a.out, /dangerouslyDisableSandbox was ignored: the owner turned off running commands outside the sandbox/);
     assert.equal(x.box.calls.some((k) => k.o.outside === true), false, "the engine was never asked for a run outside");
     assert.deepEqual([a.ran[0].sandboxed, a.ran[0].outside], [true, ""]);
+    // TWO READERS, TWO LINES (the live test, 2026-12-05): the AI reads its instruction at the end of the command's result...
     const told = x.sent[1].messages.filter((m) => m.role === "tool").map((m) => String(m.content)).join("\n");
-    assert.match(told, /dangerouslyDisableSandbox was ignored/, "the AI reads it in the command's result");
+    assert.match(told, /where=1\n\[sandbox\] dangerouslyDisableSandbox was ignored: the owner turned off running commands outside the sandbox \(strict sandbox mode\), so this command ran inside it\. Do not ask again; the owner can change what the sandbox allows with \/sandbox\.$/, "the AI reads it in the command's result, as before");
+    // ...and the person gets a plain line of their own, as a note: nothing was blocked, so nothing is among `violations`.
+    const res = a.events.find((e) => e.type === "result");
+    assert.equal(res.sandboxNote, "Strict sandbox mode is on, so this ran inside the sandbox.");
+    assert.equal(res.sandboxNote, S.SANDBOX_STRICT_NOTE);
+    assert.equal(res.violations, undefined, "not filed under what the sandbox blocked");
+    assert.doesNotMatch(JSON.stringify(a.events), /dangerouslyDisableSandbox|the owner|Do not ask again/, "nothing the page is sent holds the AI's line, its input's name or \"the owner\"");
+    assert.doesNotMatch(S.SANDBOX_STRICT_NOTE, /dangerously|owner|Do not|Claude|Anthropic/i);
     assert.match(toldIn(x.sent[0]), /Running outside the sandbox is turned off by the owner \(strict sandbox mode\)/);
     assert.equal(a.events.find((e) => e.type === "sandbox").strict, true);
     // With Ask on the Tools page it is an ordinary sandboxed command's card, not a retry's.
@@ -606,7 +613,8 @@ test("SF7b real bubblewrap: the same write as a retry outside asks first, and af
     const a = await turn(r, "local-sf7b1", { rules: page("allow") });
     assert.equal(existsSync(out), false, "strict: the input is ignored and the sandbox holds the write");
     assert.match(a.out, /kind=1/);
-    assert.match(a.out, /dangerouslyDisableSandbox was ignored/);
+    assert.doesNotMatch(a.out, /dangerouslyDisableSandbox/, "the AI's line is not the page's");
+    assert.equal(a.events.find((e) => e.type === "result").sandboxNote, "Strict sandbox mode is on, so this ran inside the sandbox.");
     S.setLocalSandbox(realWith(r.sandbox, { autoAllow: true }));
     const b = await turn(r, "local-sf7b2", { rules: page("ask") });
     assert.equal(b.cards.length, 1, "auto-allow does not cover a run outside");
