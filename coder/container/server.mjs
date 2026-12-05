@@ -535,7 +535,9 @@ export function bashTimeouts(vars = {}, prefs = {}) {
   // (BASH_MAX_TIMEOUT_MS above 7,200,000 raises the 2-hour maximum, and so does BASH_DEFAULT_TIMEOUT_MS above it, as in Claude
   // Code; neither shortens it. Up to Coder's 24-hour cap, BG_MAX_CAP_MS. The 2026-11-23 sheet rows.)
   const bgMaxMs = Math.min(BG_MAX_CAP_MS, Math.max(prefsIn(prefs).bgMaxMs, m > BG_LIMIT_MAX_MS ? m : 0, d > BG_LIMIT_MAX_MS ? d : 0));
-  return { defaultMs, maxMs, bgDefaultMs: Math.min(bgMaxMs, Math.max(BG_LIMIT_MS, d)), bgMaxMs };
+  // (BASH_DEFAULT_BACKGROUND_TIMEOUT_MS, Claude Code's changelog: it lengthens the background default, "leaving foreground
+  // timeouts alone"; never shortens it. 2026-12-05.)
+  return { defaultMs, maxMs, bgDefaultMs: Math.min(bgMaxMs, Math.max(BG_LIMIT_MS, d, num(vars && vars.BASH_DEFAULT_BACKGROUND_TIMEOUT_MS))), bgMaxMs };
 }
 /**
  * THE OWNER'S SETTINGS FOR THIS CHAT'S MACHINE (Settings, from the gear's menu; the Worker sends them with each message):
@@ -1395,7 +1397,11 @@ export const REPO_OWN_ENV = { BASH_DEFAULT_TIMEOUT_MS: "BASH_DEFAULT_TIMEOUT_MS"
   // (The instruction files and memory switches, Claude Code's CLAUDE_CODE_DISABLE_CLAUDE_MDS and CLAUDE_CODE_DISABLE_AUTO_MEMORY,
   // neither on its list of names project settings can't set: batch 6, MISS-69. With autoMemoryEnabled below: instructionsOn,
   // memoryOn.)
-  CLAUDE_CODE_DISABLE_CLAUDE_MDS: "CODER_DISABLE_CODER_MDS", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "CODER_DISABLE_AUTO_MEMORY" };
+  CLAUDE_CODE_DISABLE_CLAUDE_MDS: "CODER_DISABLE_CODER_MDS", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "CODER_DISABLE_AUTO_MEMORY",
+  // (The background default's own variable, in Claude Code's changelog: "Added BASH_DEFAULT_BACKGROUND_TIMEOUT_MS to lengthen
+  // the default time limit of background shell commands in Agent SDK and cloud sessions, leaving foreground timeouts alone".
+  // Read by bashTimeouts; a local chat's background commands have no time limit, so it changes nothing there. 2026-12-05.)
+  BASH_DEFAULT_BACKGROUND_TIMEOUT_MS: "BASH_DEFAULT_BACKGROUND_TIMEOUT_MS" };
 /**
  * THE SCRUB AND ITS CAPS from the owner's variables and the repository's settings (batch 26): on with the owner's switch on,
  * in a GitHub job unless the owner turned it off, or when the repository turns it on (a repository can never turn it off).
@@ -1438,6 +1444,103 @@ export function memoryOn(raw) {
  * settings (the environment's own value of a name first, as for the other settings: withRepoOwn).
  */
 export const checkpointsOn = (raw) => !(varOn(raw && raw.CODER_DISABLE_FILE_CHECKPOINTING) || varOff(raw && raw.CODER_FILE_CHECKPOINTING_ENABLED));
+/**
+ * THE PERSON'S OWN PLACES FOR CODER'S SWITCHES, IN A LOCAL CHAT (2026-12-05). Before, a switch such as BASH_DEFAULT_TIMEOUT_MS
+ * worked only from the project's .claude/settings.json: the same line in the person's environment or in their
+ * ~/.claude/settings.json did nothing, and said nothing. Claude Code's env-vars docs: "Set the variable before launching
+ * `claude`", or "Add variables under the `env` key in a `settings.json` file … `~/.claude/settings.json`: You, in every
+ * project"; its settings docs, "Settings precedence": project local, shared project, user, highest first, and "An `env` block
+ * inside a settings file is an ordinary key and follows the levels above"; and for the desktop app, settings-reference "How
+ * `env` values interact with your shell": "the launch environment it builds takes precedence instead. Claude Code ignores an
+ * `env` value from a settings file for a variable that environment already sets".
+ * So, highest first: what the chat started with (the desktop app's environment, the person's login shell's, a saved
+ * environment's variables: `launch`), then the project's two files (repoSettings' `own`), then the person's own file
+ * (`user`: its `env`, and its bashOutputMaxChars, defaultShell and respondToBashCommands keys). Each switch under Claude
+ * Code's name and under Coder's own, Coder's first where both are set in one place.
+ * `env`: the chat's environment (LOCAL_ENV); `launch`: the names it started with (a Set; a name outside it came from the
+ * person's settings file when the runner started); `settings`: their ~/.claude/settings.json as it is now (the turn's
+ * userSettings). An empty value counts as not set ("Claude Code treats the empty value as unset").
+ * → { launch: { CODER_NAME: value }, user: { … }, names: { CODER_NAME: the name typed at launch }, userNames: { … } }.
+ * NOT from here yet: the instruction files and memory switches (OWN_NOT_PERSON), which a turn reads on another path.
+ */
+export const OWN_NOT_PERSON = Object.freeze(["CODER_DISABLE_CODER_MDS", "CODER_DISABLE_AUTO_MEMORY", "CODER_AUTO_MEMORY_ENABLED"]);
+/** Switches only the person's own places may set (Claude Code's CLAUDE_CODE_TMPDIR: "Set it in your shell, user settings, or managed settings. Ignored in project and local settings"). */
+export const PERSON_ONLY_ENV = { CLAUDE_CODE_TMPDIR: "CODER_TMPDIR" };
+export function personOwn({ env = null, launch = null, settings = null } = {}) {
+  const out = { launch: {}, user: {}, names: {}, userNames: {} };
+  const pairs = new Map();
+  for (const [cc, c] of [...Object.entries(REPO_OWN_ENV), ...Object.entries(OWNER_CC_NAMES), ...Object.entries(PERSON_ONLY_ENV)]) if (!OWN_NOT_PERSON.includes(c)) pairs.set(c, [...new Set([c, ...(pairs.get(c) || []), cc])]);
+  for (const c of Object.values(REPO_OWN_KEYS)) if (!OWN_NOT_PERSON.includes(c) && !pairs.has(c)) pairs.set(c, [c]);
+  const val = (v) => (["string", "number", "boolean"].includes(typeof v) && String(v).trim() !== "" ? String(v).slice(0, 4000) : null);
+  const e = env && typeof env === "object" ? env : {}, atLaunch = launch instanceof Set ? (k) => launch.has(k) : () => true;
+  const j = settings && typeof settings === "object" && !Array.isArray(settings) ? settings : {};
+  const se = j.env && typeof j.env === "object" && !Array.isArray(j.env) ? j.env : {};
+  for (const [c, names] of pairs) {
+    for (const n of names) { const v = Object.hasOwn(e, n) && atLaunch(n) ? val(e[n]) : null; if (v !== null) { out.launch[c] = v; out.names[c] = n; break; } }
+    // (The file as it is now; else what the runner took from it when it started.)
+    for (const n of names) { const v = Object.hasOwn(se, n) ? val(se[n]) : Object.hasOwn(e, n) && !atLaunch(n) ? val(e[n]) : null; if (v !== null) { out.user[c] = v; out.userNames[c] = n; break; } }
+  }
+  // (A key, where no variable of the file's `env` set the same thing: the variable beats the key, as in repoSettings.)
+  for (const [k, c] of Object.entries(REPO_OWN_KEYS)) if (!OWN_NOT_PERSON.includes(c) && !Object.hasOwn(out.user, c) && val(j[k]) !== null) { out.user[c] = val(j[k]).slice(0, 100); out.userNames[c] = k; }
+  return out;
+}
+/**
+ * A SWITCH WHOSE VALUE IS REFUSED OR OUT OF RANGE (2026-12-05): said once in the chat, where before it was passed over in
+ * silence (Claude Code lists such values in its `doctor`; Coder has no such command, so the chat says it, as it does for a
+ * CODER_SHELL that is no working shell). `raw`: the switches as the turn reads them, by Coder's names. `memWhy`: why the
+ * memory cap could not be set up, when it could not. → [{ name, said }], `said` ending the sentence "NAME is set to V in PLACE, …".
+ */
+export function switchProblems(raw, { platform = process.platform, memWhy = "", isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } } } = {}) {
+  const r = raw && typeof raw === "object" ? raw : {}, out = [];
+  const set = (n) => r[n] !== undefined && r[n] !== null && String(r[n]).trim() !== "";
+  const add = (name, said) => out.push({ name, said });
+  for (const n of ["BASH_DEFAULT_TIMEOUT_MS", "BASH_MAX_TIMEOUT_MS"]) {
+    if (!set(n)) continue;
+    const x = envNumber(r[n]);
+    if (Number.isNaN(x) || x <= 0) add(n, "which is not a number of milliseconds above 0, so it is ignored (" + (n === "BASH_DEFAULT_TIMEOUT_MS" ? "a command gets the usual 2 minutes" : "the most stays 10 minutes") + ").");
+    else if (x > FG_CAP_MS) add(n, "which is more than the 40 minutes Coder lets a command run in the foreground, so " + FG_CAP_MS + " (40 minutes) is used.");
+    else if (n === "BASH_DEFAULT_TIMEOUT_MS" && x < 1000) add(n, "which is under 1 second, so 1000 (1 second) is used.");
+  }
+  if (set("BASH_DEFAULT_BACKGROUND_TIMEOUT_MS")) { const x = envNumber(r.BASH_DEFAULT_BACKGROUND_TIMEOUT_MS); if (Number.isNaN(x) || x <= 0) add("BASH_DEFAULT_BACKGROUND_TIMEOUT_MS", "which is not a number of milliseconds above 0, so it is ignored."); }
+  const chars = set("CODER_BASH_OUTPUT_MAX_CHARS") ? envNumber(r.CODER_BASH_OUTPUT_MAX_CHARS) : null;
+  if (chars !== null) {
+    if (!Number.isSafeInteger(chars) || chars <= 0) add("CODER_BASH_OUTPUT_MAX_CHARS", "which is not a number of characters above 0, so it is ignored (the usual " + OUT_INLINE.toLocaleString("en-US") + " stay).");
+    else if (chars < OUT_CHARS_MIN || chars > OUT_CHARS_MAX) add("CODER_BASH_OUTPUT_MAX_CHARS", "which is outside " + OUT_CHARS_MIN.toLocaleString("en-US") + " to " + OUT_CHARS_MAX.toLocaleString("en-US") + ", so " + (chars < OUT_CHARS_MIN ? OUT_CHARS_MIN : OUT_CHARS_MAX).toLocaleString("en-US") + " is used.");
+  }
+  if (set("BASH_MAX_OUTPUT_LENGTH") && !(Number.isSafeInteger(chars) && chars > 0)) {
+    const x = envNumber(r.BASH_MAX_OUTPUT_LENGTH);
+    if (!Number.isSafeInteger(x) || x <= 0) add("BASH_MAX_OUTPUT_LENGTH", "which is not a number of characters above 0, so it is ignored (the usual " + OUT_INLINE.toLocaleString("en-US") + " stay).");
+    else if (x > OUT_READ_BACK_MAX) add("BASH_MAX_OUTPUT_LENGTH", "which is over the most, so " + OUT_READ_BACK_MAX.toLocaleString("en-US") + " is used.");
+  }
+  for (const n of ["CODER_USE_POWERSHELL_TOOL", "CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR", "CODER_DISABLE_BACKGROUND_TASKS", "CODER_DISABLE_BG_SHELL_PRESSURE_REAP", "CODER_SUBPROCESS_ENV_SCRUB", "CODER_RESPOND_TO_BASH_COMMANDS"]) {
+    if (set(n) && !varOn(r[n]) && !varOff(r[n])) add(n, "which is neither on (1 or true) nor off (0 or false), so it is ignored.");
+  }
+  if (set("CODER_DEFAULT_SHELL") && !["bash", "powershell"].includes(String(r.CODER_DEFAULT_SHELL).trim().toLowerCase())) add("CODER_DEFAULT_SHELL", "which is neither bash nor powershell, so it is ignored.");
+  if (set("CODER_SHELL_PREFIX") && !shellPrefixOf(r.CODER_SHELL_PREFIX)) add("CODER_SHELL_PREFIX", "which is longer than 1,000 characters or more than one line, so it is ignored.");
+  if (set("CODER_ENV_FILE") && (String(r.CODER_ENV_FILE).trim().length > 1000 || /[\0\n\r]/.test(String(r.CODER_ENV_FILE).trim()))) add("CODER_ENV_FILE", "which is longer than 1,000 characters or more than one line, so it is ignored.");
+  if (set("CODER_TOOL_MEMORY_LIMIT")) {
+    const size = memorySize(r.CODER_TOOL_MEMORY_LIMIT);
+    if (!size) add("CODER_TOOL_MEMORY_LIMIT", "which is not a size such as 4G, so commands run without a memory cap.");
+    else if (size.bytes && platform !== "linux") add("CODER_TOOL_MEMORY_LIMIT", "but the memory cap works on Linux only, so commands run without one on this computer.");
+    else if (size.bytes && memWhy && memWhy !== "off") add("CODER_TOOL_MEMORY_LIMIT", "but the memory cap could not be set up on this computer (" + String(memWhy).slice(0, 120) + "), so commands run without one.");
+  }
+  if (set("CODER_TMPDIR")) { const p = String(r.CODER_TMPDIR).trim(); if (!isAbsolute(p) || !isDir(p)) add("CODER_TMPDIR", "which is not the full path of a folder that exists, so it is ignored."); }
+  return out;
+}
+/** What each chat was already told about its switches, while this runner lives: said once, and again only when it changes. */
+const SWITCH_TOLD = new Map();
+/**
+ * THE TEMP FOLDER A LOCAL CHAT'S COMMANDS GET WHEN THEIR SHELL HAS NONE (2026-12-05; Claude Code's sandboxing docs, "Temporary
+ * directories": "If your shell leaves `$TMPDIR` unset or empty, an unsandboxed command that references `$TMPDIR` receives your
+ * CLAUDE_CODE_TMPDIR override, or the operating system's temp directory when you haven't set one … so the variable doesn't
+ * expand to an empty string"; "Unsandboxed commands inherit your shell's `$TMPDIR` when it is set"): "" when the environment
+ * has one, else the person's CODER_TMPDIR (or Claude Code's name) when it is a folder that exists, else the system's.
+ */
+export function localTmpdirFor(env, own, { sys = os.tmpdir(), isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } } } = {}) {
+  if (String((env && env.TMPDIR) || "").trim()) return "";
+  const p = String(own ?? "").trim();
+  return p && isAbsolute(p) && isDir(p) ? p : sys;
+}
 /** Coder's name → the name the repository's file gives it (for what Coder is told). */
 export const REPO_OWN_FROM = Object.fromEntries([...Object.entries(REPO_OWN_ENV), ...Object.entries(REPO_OWN_KEYS)].map(([k, v]) => [v, k]));
 /** The chat's auto-compact settings, as coder-compact.mjs compactSettings reads them (Coder's names). */
@@ -5508,6 +5611,12 @@ export async function ignoreNew(dir, gitRoot = GIT_ROOT, remote = DEFAULT_REMOTE
  * and the chat's own link from Coder's Worker (the page opens it). The setup script gets GOFARTHER_CODER=1 only (its saved
  * copy serves other chats too).
  */
+/**
+ * THE APP'S OWN PROCESS NUMBER, in a local chat's commands (2026-12-05; Claude Code's CLAUDE_PID: "Claude Code sets this to its
+ * own process ID in the subprocesses it spawns: Bash and PowerShell tool commands … Read it from your own scripts to identify
+ * or signal the parent Claude Code process deliberately"): under that name, since scripts look for it, and Coder's own.
+ */
+export const pidMarks = (pid) => (Number.isInteger(pid) && pid > 0 ? { GOFARTHER_CODER_PID: String(pid), CLAUDE_PID: String(pid) } : {});
 export function coderMarks(project, chatUrl, effort = "", { local = false } = {}) {
   const url = typeof chatUrl === "string" && /^https:\/\/[A-Za-z0-9.-]{1,100}(:\d{1,5})?\/\?chat=[A-Za-z0-9%._~-]{1,100}$/.test(chatUrl) ? chatUrl : "";
   // THE EFFORT LEVEL (Claude Code's CLAUDE_EFFORT: "Set automatically in Bash tool subprocesses … to the effort level setting
@@ -6233,8 +6342,13 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // THE SUBPROCESS ENVIRONMENT SCRUB (Bash docs pass 6; coder-scrub.mjs, Claude Code's CLAUDE_CODE_SUBPROCESS_ENV_SCRUB): with the
     // environment's CODER_SUBPROCESS_ENV_SCRUB on, or in a job started from GitHub unless it is off (Claude Code's scrub is on
     // in GitHub Actions unless the variable says otherwise), credentials leave the variables the commands and hooks get.
+    // (A LOCAL CHAT, 2026-12-05: the switches the person set themselves, in the environment the chat started with and in
+    // their ~/.claude/settings.json: personOwn. What the chat started with goes over the project's files, their own file
+    // under them: `underOwn`.)
+    const mine = LOCAL && LOCAL_ENV && !gloopy ? personOwn({ env: LOCAL_ENV, launch: LOCAL_LAUNCH, settings: body.userSettings }) : { launch: {}, user: {}, names: {}, userNames: {} };
+    const underOwn = (own) => withRepoOwn(own, mine.user);
     const varsGiven = ownerCoderVars(body.setup && body.setup.vars && typeof body.setup.vars === "object" ? body.setup.vars : {});
-    const scrubGot = scrubFrom(varsGiven, repoSet.own, body.github);
+    const scrubGot = scrubFrom({ ...mine.launch, ...varsGiven }, underOwn(repoSet.own), body.github);
     const scrubOn = scrubGot.on;
     if (scrubOn) { scrubVars(repoSet.env); scrubVars(ownerVars); }
     // THE SCRIPT CAPS, with the scrub on (Claude Code's CLAUDE_CODE_SCRIPT_CAPS, here CODER_SCRIPT_CAPS): each one's count kept
@@ -6252,6 +6366,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // CODER'S OWN MARKS IN EVERY COMMAND (see coderMarks, AGENT_MARK): after the owner's, so one of theirs cannot hide them.
     // (A local chat: no cloud session marks, CLAUDE_CODE_REMOTE and CLAUDE_CODE_REMOTE_SESSION_ID, which say "a cloud session". 2026-12-03.)
     Object.assign(extraEnv, coderMarks(project, body.chatUrl, body.model ? pickModel(body.model, body.effort).effort : "", { local: !!LOCAL }), AGENT_MARK, LOCAL ? {} : REMOTE_MARK);
+    if (LOCAL) Object.assign(extraEnv, pidMarks(process.pid));
     t.extraEnv = extraEnv; // a network change during the job adds the proxy here (/network)
     // WHERE THE COMMANDS ARE (the owner, 2026-11-08: "lets do it the claude code way"): where the chat's last command left
     // them (body.cwd, kept by the Worker), while that is still the project's folder, one of the other repositories', or a
@@ -6270,12 +6385,19 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // commands, see safeVars.)
     // (And under them the repository's own command settings, by Claude Code's names: withRepoOwn, Bash docs pass 8.)
     const ownerTyped = body.setup && body.setup.vars && typeof body.setup.vars === "object" ? body.setup.vars : {};
-    const ownerRaw = ownerCoderVars(ownerTyped);
-    const rawVars = withRepoOwn(ownerRaw, repoSet.own);
+    // (A local chat: what the chat started with counts as the owner's own, over the project's files; the person's
+    // ~/.claude/settings.json under them. personOwn, 2026-12-05.)
+    const typedRaw = ownerCoderVars(ownerTyped);
+    const ownerRaw = { ...mine.launch, ...typedRaw };
+    const rawVars = withRepoOwn(ownerRaw, underOwn(repoSet.own));
     // (With the chat's own /autocompact window over the repository's: withChatWindow. A fresh object of this job's.)
     if (!gloopy) Object.assign(rawVars, withChatWindow(rawVars, ownerRaw, Number(body.autoCompactWindow)));
     const fromRepo = (n) => !Object.hasOwn(ownerRaw, n) && Object.hasOwn(repoSet.own, n);
-    const setBy = (n) => (fromRepo(n) ? "this repository's .claude/settings.json sets " + REPO_OWN_FROM[n] : "this chat's environment sets " + ownerNameFor(ownerTyped, n));
+    const fromUser = (n) => !Object.hasOwn(ownerRaw, n) && !Object.hasOwn(repoSet.own, n) && Object.hasOwn(mine.user, n);
+    const fromLaunch = (n) => !Object.hasOwn(typedRaw, n) && Object.hasOwn(mine.launch, n);
+    const setBy = (n) => (fromRepo(n) ? "this repository's .claude/settings.json sets " + REPO_OWN_FROM[n] : fromUser(n) ? "the owner's ~/.claude/settings.json sets " + mine.userNames[n] : fromLaunch(n) ? "the owner's own environment sets " + mine.names[n] : "this chat's environment sets " + ownerNameFor(ownerTyped, n));
+    // (Where a switch was set and under which name, in the owner's words, for a note in the chat: switchProblems.)
+    const switchAt = (n) => (fromRepo(n) ? { name: REPO_OWN_FROM[n], place: "this project's .claude/settings.json" } : fromUser(n) ? { name: mine.userNames[n], place: "your ~/.claude/settings.json" } : fromLaunch(n) ? { name: mine.names[n], place: "your computer's environment" } : { name: ownerNameFor(ownerTyped, n), place: "this chat's environment" });
     // THE POWERSHELL TOOL (coder-ps.mjs; Claude Code's CLAUDE_CODE_USE_POWERSHELL_TOOL, opt-in on Linux), on a machine with pwsh;
     // without one, the owner is told (Claude Code: "the tool requires PowerShell 7 or later: install pwsh").
     const psWanted = varOn(rawVars.CODER_USE_POWERSHELL_TOOL);
@@ -6335,6 +6457,21 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     t.memCg = cgSet.dir;
     if (cgSet.dir) console.log("tool cgroup: " + cgSet.dir + " limit=" + cgSet.bytes);
     else if (cgSet.why && cgSet.why !== "off") console.log("tool cgroup: disabled (" + cgSet.why + ")");
+    if (LOCAL && LOCAL_ENV && !gloopy) {
+      // A SWITCH WITH A VALUE CODER CAN'T USE IS SAID IN THE CHAT, ONCE (switchProblems, 2026-12-05), wherever it was set.
+      const told = SWITCH_TOLD.get(project) || new Set(), now = new Set();
+      for (const p of switchProblems(rawVars, { platform: LOCAL.platform, memWhy: cgSet.dir ? "" : cgSet.why })) {
+        const at = switchAt(p.name);
+        const text = at.name + " is set to " + JSON.stringify(String(rawVars[p.name]).slice(0, 200)) + " in " + at.place + ", " + p.said;
+        now.add(text);
+        if (!told.has(text)) t.events.push({ at: Date.now(), type: "note", text });
+      }
+      SWITCH_TOLD.set(project, now);
+      while (SWITCH_TOLD.size > 500) SWITCH_TOLD.delete(SWITCH_TOLD.keys().next().value);
+      // THE COMMANDS' TEMP FOLDER when their shell has none (localTmpdirFor): never an empty $TMPDIR.
+      const tmpFor = localTmpdirFor(LOCAL_ENV, rawVars.CODER_TMPDIR);
+      if (tmpFor && !String(extraEnv.TMPDIR || "").trim()) extraEnv.TMPDIR = tmpFor;
+    }
     t.memCgNow = () => {
       if (t.memCg && !existsSync(t.memCg)) { const again = toolMemoryCgroup(project, memVar); console.log(again.dir ? "tool cgroup: " + again.dir + " vanished; re-created" : "tool cgroup: disabled (dir vanished: " + again.why + ")"); t.memCg = again.dir; }
       return t.memCg;
@@ -6829,7 +6966,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       for (const h of rs.held) t.events.push({ at: Date.now(), type: "note", text: heldNote(h, !!LOCAL) });
       // (Its variables and the command settings from them apply now too, as Claude Code's do: repoEnvMidJob, ownMidJob.)
       if (t.extraEnv) repoEnvMidJob({ was: was.env, now: rs.env, ownerVars, scrubOn, target: t.extraEnv });
-      if (JSON.stringify(was.own || {}) !== JSON.stringify(rs.own || {})) ownMidJob(t, ownerRaw, rs.own, usePrefs(body.prefs));
+      if (JSON.stringify(was.own || {}) !== JSON.stringify(rs.own || {})) ownMidJob(t, ownerRaw, underOwn(rs.own), usePrefs(body.prefs));
     };
     t.readBlockOn = !!repoSet.blockReads;
     // THE OWNER'S PLUGINS IN THIS CHAT (2026-11-28, coder-pluginfiles.mjs): the repository's enabledPlugins over the owner's

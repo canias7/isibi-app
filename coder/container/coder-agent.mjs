@@ -2058,6 +2058,10 @@ const LOCAL_SYSTEM_WORDS = [
  * CLOUD WORDS IN THE TOOLS' OWN TEXTS, THE SAME WAY (2026-12-04): a string pair, or [a pattern, its replacement].
  */
 const LOCAL_TOOL_WORDS = [
+  // (The PowerShell tool's own sentence, 2026-12-05: the fix above covered bash only, so a local chat's PowerShell text still
+  // said "default 30 minutes, max 2 hours … it is stopped". The reference app: a local session "has no time limit on
+  // background commands".)
+  [/ With `run_in_background` the timeout is instead how long the command may run in the background \([^)]*\); at that limit it is stopped and you are notified\./, " On the owner's computer a background command has no time limit, and the timeout is not used with `run_in_background`."],
   [/until it ends, is stopped, or reaches its time limit: [^;]*;/, "until it ends or is stopped (on the owner's computer it has no time limit, and `timeout` is not used with run_in_background);"],
   ["Commands run with no secrets in their environment; every one has", "Commands run in the owner's own environment (their PATH, tools and logins); every one has"],
   ["and to find files and text (find, grep, rg)", "and to find files and text (find, grep, and rg when it is installed)"],

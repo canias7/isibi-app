@@ -348,7 +348,9 @@ test("CD414 a repository's .claude/settings.json sets Coder's own command settin
   assert.deepEqual([SV.REPO_OWN_FROM.CODER_SHELL, SV.REPO_OWN_FROM.CODER_DISABLE_BACKGROUND_TASKS, SV.REPO_OWN_FROM.CODER_BASH_OUTPUT_MAX_CHARS, SV.REPO_OWN_FROM.BASH_MAX_OUTPUT_LENGTH], ["CLAUDE_CODE_SHELL", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "bashOutputMaxChars", "BASH_MAX_OUTPUT_LENGTH"]);
   // Wired: every one of Coder's settings is read from them, after the repository's file is.
   const src = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(src, /const ownerRaw = ownerCoderVars\(ownerTyped\);\n\s+const rawVars = withRepoOwn\(ownerRaw, repoSet\.own\);/);
+  // (Since 2026-12-05 a local chat's own places join in: what it started with over the owner's line, the person's own file
+  // under the repository's. own-settings-1205.test.mjs.)
+  assert.match(src, /const typedRaw = ownerCoderVars\(ownerTyped\);\n\s+const ownerRaw = \{ \.\.\.mine\.launch, \.\.\.typedRaw \};\n\s+const rawVars = withRepoOwn\(ownerRaw, underOwn\(repoSet\.own\)\);/);
   assert.ok(src.indexOf("const repoSet = repoSettings(dir") < src.indexOf("const rawVars = withRepoOwn("));
   assert.match(src, /"Every command starts there \(" \+ \(fromRepo\("CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR"\) \? "this repository's \.claude\/settings\.json sets CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR" : "the owner's variables set CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR"\)/);
 });

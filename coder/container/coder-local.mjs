@@ -183,9 +183,15 @@ export function localChatUrl(via, chat) {
   try { const u = new URL(String((via && via.url) || "")); return u.protocol === "https:" && CHAT_ID.test(String(chat || "")) ? u.origin + "/?chat=" + encodeURIComponent(chat) : ""; } catch { return ""; }
 }
 /** The user settings' keys the runner's turn reads itself: the commit credit and the git instructions switch. */
+const USER_SWITCH_NAME = /^(BASH_[A-Z0-9_]+|CLAUDE_[A-Z0-9_]+|CODER_[A-Z0-9_]+|ENABLE_TOOL_SEARCH|DISABLE_COMPACT|DISABLE_AUTO_COMPACT)$/;
 export function userTurnSettings(settings) {
   const j = settings && typeof settings === "object" ? settings : {}, out = {};
-  for (const k of ["attribution", "includeCoAuthoredBy", "includeGitInstructions"]) if (k in j) out[k] = j[k];
+  // (And, 2026-12-05, what sets the commands' switches from the person's own file: its `env` block and the three command
+  // keys, read again with every message. server.mjs personOwn picks the names it knows and their order.)
+  for (const k of ["attribution", "includeCoAuthoredBy", "includeGitInstructions", "bashOutputMaxChars", "defaultShell", "respondToBashCommands"]) if (k in j) out[k] = j[k];
+  // (Only the names that can be a switch: the rest of the block is for the commands, which have it already.)
+  const sw = j.env && typeof j.env === "object" && !Array.isArray(j.env) ? Object.fromEntries(Object.entries(j.env).filter(([k]) => USER_SWITCH_NAME.test(k)).slice(0, 200)) : {};
+  if (Object.keys(sw).length) out.env = sw;
   return out;
 }
 /** The user settings' permission rules added to the turn's (the page's Tools page and rules first, as Coder's own). */

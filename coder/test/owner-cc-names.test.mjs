@@ -17,5 +17,5 @@ test("batch 14: Claude Code's names in the Environment window set Coder's switch
   // Wired where the job reads its settings.
   const src = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(src, /const varsGiven = ownerCoderVars\(/);
-  assert.match(src, /const ownerRaw = ownerCoderVars\(ownerTyped\)/);
+  assert.match(src, /const typedRaw = ownerCoderVars\(ownerTyped\)/);
 });

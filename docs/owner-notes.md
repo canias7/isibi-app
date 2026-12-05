@@ -4,6 +4,68 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: Your own settings now reach Coder's switches for commands
+
+Not merged or deployed. Not tried in the real desktop app yet: tested here through the real local runner with a pretend AI, on Linux.
+
+The problem: a switch such as `BASH_DEFAULT_TIMEOUT_MS` only worked when it was written in the project's `.claude/settings.json`. The same line in your own environment, or in your own `~/.claude/settings.json`, did nothing and said nothing.
+
+What Claude Code's docs say (read today):
+- You can set a variable "before launching", or "under the `env` key in a `settings.json` file", and `~/.claude/settings.json` is for "You, in every project".
+- Between files, highest first: project local, shared project, user. "An `env` block inside a settings file is an ordinary key and follows the levels above."
+- In the desktop app, what the app started with wins over every file: "Claude Code ignores an `env` value from a settings file for a variable that environment already sets."
+
+What Coder does now, in a local chat. Highest first:
+1. What the chat started with: the desktop app's environment, your login shell's variables, a saved environment's variables.
+2. The project's `.claude/settings.local.json`.
+3. The project's `.claude/settings.json`.
+4. Your own `~/.claude/settings.json` (its `env` block, and the keys `bashOutputMaxChars`, `defaultShell`, `respondToBashCommands`). Read again with every message.
+
+Each switch works under Claude Code's name and under Coder's own name. Where both are set in the same place, Coder's name wins.
+
+The switches, before and after ("project only" means only the project's settings files worked):
+
+| Switch | Before | Now |
+|---|---|---|
+| `BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS` | project only | all three places |
+| `BASH_MAX_OUTPUT_LENGTH` | project only | all three places |
+| `bashOutputMaxChars` (a settings key) | project only | the project and your own file |
+| `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS` | not read at all | read from all three places. It changes nothing in a local chat, because a background command has no time limit there. |
+| `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR` | project only | all three places |
+| `CLAUDE_ENV_FILE` | your environment and the project; your own file only as it was when the app started | all three places, your file read again each message |
+| `CLAUDE_CODE_USE_POWERSHELL_TOOL` | project only | all three places |
+| `CLAUDE_CODE_SHELL` | all three already, but the project beat your environment | all three; your environment now beats the project |
+| `CLAUDE_CODE_SHELL_PREFIX` | project only | all three places |
+| `defaultShell`, `respondToBashCommands` (settings keys) | project only | the project and your own file |
+| `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`, `CLAUDE_AUTO_BACKGROUND_TASKS`, `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP` | project only | all three places |
+| `CLAUDE_CODE_TOOL_MEMORY_LIMIT`, `CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE` | project only | all three places. The cap itself is Linux only, as in Claude Code. |
+| `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, `CLAUDE_CODE_SCRIPT_CAPS` | project only | all three places |
+| `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` | project only | all three places |
+| The four "dangerous rm" switches, `CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY`, `CLAUDE_CODE_BASH_EDIT_DIFF`, `CLAUDE_CODE_DISABLE_WORKFLOWS`, `CLAUDE_CODE_LOOP_KEEPALIVE`, `CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS` | nowhere in a local chat (they were read only from the cloud's Environment window) | your environment and your own file. Still not from a project's file. |
+| The other tools' switches in the same list (search, web search, web fetch, read size, task list, tool search, auto-compact, retries, file checkpoints) | project only | all three places. Same code path; only the command switches were tried one by one. |
+| The git instructions switch, the commit credit setting | all three already | unchanged |
+| `CLAUDE_CODE_DISABLE_CLAUDE_MDS`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY`, `autoMemoryEnabled` | project only | NOT changed. Still project only. They are read on a different path, and are not about commands. |
+| `CLAUDE_CODE_TMPDIR` | not read | your environment and your own file (never a project's file, as in Claude Code) |
+
+Also in this change:
+- **A value Coder can't use is said in the chat, once.** For example `BASH_DEFAULT_TIMEOUT_MS is set to "soon" in your ~/.claude/settings.json, which is not a number of milliseconds above 0, so it is ignored`. It names the place: your computer's environment, your own file, or the project's file. Covered: the two timeouts, the two output sizes, on/off switches set to something else, `defaultShell`, the command wrapper, the env file, the memory cap (bad size, not Linux, or could not be set up), the temp folder. The note comes back only if the value changes.
+- **The Tools page tip for PowerShell** now reads: "Off unless CODER_USE_POWERSHELL_TOOL=1 is set on your computer: in its environment, or in the env block of your own settings file or the project's. Needs PowerShell 7 installed." It does not spell out the file's path, because the path has the word "claude" in it and nothing on the page may.
+- **`$TMPDIR` is never empty in a command.** When your shell has none, a command gets your `CLAUDE_CODE_TMPDIR` (or `CODER_TMPDIR`) folder if it exists, else the system's temp folder. When your shell has one, it is left alone.
+- **`CLAUDE_PID`** is given to every command in a local chat (the runner's process number), also as `GOFARTHER_CODER_PID`.
+- **The PowerShell tool's text** in a local chat no longer says "30 minutes, max 2 hours". It says a background command has no time limit there.
+
+Still different from Claude Code:
+- Claude Code lists bad values in its `doctor` command. Coder has no such command, so it says them in the chat.
+- Coder keeps a foreground command to 40 minutes at most. Claude Code has no such cap. A bigger value now gets a note.
+- Your own file is read again at each message, not the moment you save it.
+- Company-managed settings and the `--settings` command line flag are not levels in Coder.
+- The memory and instruction-file switches still work only from the project's file.
+- Claude Code skips a `CLAUDE_CODE_TMPDIR` that is "a long path". Coder does not check the length.
+- `CLAUDE_PID` in hook commands: not checked.
+- On Windows, `CLAUDE_CODE_USE_POWERSHELL_TOOL=0` in your environment does not yet turn PowerShell off where Coder switched it on by itself. That belongs to the Windows PowerShell work going on now.
+
+Tests: `coder/test/own-settings-1205.test.mjs` (OS1 to OS9).
+
 ## 2026-12-05: Coder picks the shell for its commands the way Claude Code does
 
 Not merged or deployed. Not tried in the real desktop app yet: tested here with pretend shells (files named zsh, bash and fish in temp folders) through the real local runner.
