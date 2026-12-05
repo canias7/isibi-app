@@ -174,7 +174,7 @@ test("EX4 git writing a tree somewhere else stays inside: a clone, init, worktre
 
 test("EX5 the sandbox's wrap(): an excluded command alone runs outside; the same command with anything more is wrapped; a PowerShell line is never excluded", async () => {
   const read = (cfg) => (f) => (f.endsWith(join(".claude", "settings.json")) && f.includes("home") ? { sandbox: cfg } : null);
-  const box = SB.makeLocalSandbox({ folder: "/proj", home: "/home/x", platform: "linux", env: { PATH: "/b" }, read: read({ enabled: true, excludedCommands: D }), exists: (p) => p === "/b/bwrap" });
+  const box = SB.makeLocalSandbox({ folder: "/proj", home: "/home/x", platform: "linux", env: { PATH: "/b" }, read: read({ enabled: true, excludedCommands: D }), exists: (p) => p === "/b/bwrap", probe: () => ({ status: 0, stdout: "", stderr: "" }) });
   const one = await box.wrap("docker ps");
   assert.equal(one.sandboxed, false); assert.equal(one.excluded, true);
   assert.equal((await box.wrap("docker ps && docker compose up -d")).excluded, true);

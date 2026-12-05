@@ -30,7 +30,7 @@ import { lookup } from "node:dns/promises";
 import { tmpdir, homedir } from "node:os";
 import { join, resolve, isAbsolute, dirname, delimiter, sep } from "node:path";
 import { excludedCall } from "./coder-perms.mjs";
-import { sandboxConfig, sandboxPath } from "./coder-sandbox-config.mjs";
+import { sandboxConfig, sandboxPath, sandboxContext } from "./coder-sandbox-config.mjs";
 
 const list = (x, n = 200) => (Array.isArray(x) ? x.filter((y) => typeof y === "string" && y && y.length < 1000).slice(0, n) : []);
 const jsonFile = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 1_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : null; } catch { return null; } };
@@ -619,8 +619,12 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
   const dirsNow = (more) => [...plain(typeof extraDirs === "function" ? extraDirs() : extraDirs), ...plain(more)];
   const rulesNow = () => (typeof rules === "function" ? rules() : rules);
   const cfgNow = (more = null) => {
-    const dirs = dirsNow(more);
-    const raw = typeof config === "function" ? config({ home, folder, extraDirs: dirs, rules: rulesNow(), read, platform }) : sandboxSettings({ home, folder, read, extraDirs: dirs, rules: rulesNow(), platform });
+    // (The chat's own part, set by the runner at the start of each turn (setSandboxContext): its added folders join this
+    // engine's, and its rules are used unless this engine was given its own.)
+    const ctx = sandboxContext(folder), r = rulesNow();
+    const dirs = [...new Set([...dirsNow(more), ...plain(ctx && ctx.extraDirs)])];
+    const own = r ? { rules: r } : {};
+    const raw = typeof config === "function" ? config({ home, folder, extraDirs: dirs, rules: r, read, platform }) : sandboxSettings({ home, folder, read, extraDirs: dirs, ...own, platform });
     return fullConfig(raw, dirs);
   };
   const kindNow = () => sandboxKind({ platform, env, exists });
