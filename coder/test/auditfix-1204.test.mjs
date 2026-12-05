@@ -51,11 +51,12 @@ test("AX1 the server: rules sent at the same moment are all kept (three at once 
     go("permissions", post({ chat: "local-abc1", kind: "dirs", add: "/Users/ana/notes" })),
   ]);
   const got = (await go("permissions?chat=local-abc1")).data.rules;
-  assert.deepEqual(got, { allow: ["Bash(npm test *)", "Bash(npm run build *)", "Bash(ls *)"], ask: ["Bash(git push *)"], deny: ["Bash(rm -rf *)"], dirs: ["/Users/ana/notes"], trust: true });
+  // (The order of the allow list follows the order the three first requests reached the server: only what is in it is checked.)
+  assert.deepEqual({ ...got, allow: [...got.allow].sort() }, { allow: ["Bash(npm test *)", "Bash(npm run build *)", "Bash(ls *)"].sort(), ask: ["Bash(git push *)"], deny: ["Bash(rm -rf *)"], dirs: ["/Users/ana/notes"], trust: true });
   // Twenty at once.
   const many = Array.from({ length: 20 }, (_, i) => "Bash(tool" + i + " *)");
   await Promise.all(many.map((rule) => R.changeRules(bucket, uid, "ana/shop", "allow", [rule], { add: true })));
-  assert.deepEqual((await R.rulesOf(bucket, uid, "ana/shop")).allow, many);
+  assert.deepEqual([...(await R.rulesOf(bucket, uid, "ana/shop")).allow].sort(), [...many].sort());
   // A change that fails does not hold up the next one.
   const broken = { ...bucket, put: async () => { throw new Error("storage down"); } };
   await assert.rejects(R.changeRules(broken, uid, "ana/shop", "allow", ["Bash(x *)"]));
