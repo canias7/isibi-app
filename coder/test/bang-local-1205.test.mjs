@@ -361,12 +361,94 @@ test("BL10 in the browser: \"!\" alone shows the popup with the new words above 
     assert.match(under, /^Shell mode: runs this command on this computer, then Coder answers what it printed/);
     assert.ok(!/without the AI/.test(await p.evaluate(() => document.body.textContent)), "nothing on the page says the AI stays out of it");
     if (process.env.BANG_HINT_SHOT) await p.screenshot({ path: process.env.BANG_HINT_SHOT });
-    // A command after the "!": the line under the box stays. (The popup stays too until the page is next drawn: seen while
-    // writing this test, an older fault outside this wording fix, reported to the owner and not pinned here.)
+    // A command after the "!": the line under the box stays. (The popup goes: BL11.)
     await p.click("#cdIn"); await p.keyboard.type(" npm test");
     await p.waitForFunction(() => { const h = document.querySelector(".cd-shellhint"); return document.querySelector("#cdIn").value === "! npm test" && !!h && h.getBoundingClientRect().height > 0; });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+// ── The "!" popup goes when a command follows the "!" (2026-12-05, the owner: "Ok fix") ──────────────────────────────
+// It stayed on screen over "! npm test" until the page was next drawn: the box's input handler asked "was a popup showing?"
+// with the NEW text already in S.draft, so the answer was no and nothing was redrawn. Claude Code's bash mode shows its hint
+// for the bare "!" only. Now the popup is put in and taken out in place, and the box itself is never replaced under the typing.
+//   BANG_POPUP_SHOTS=<folder>  also saves the two pictures (2x): the bare "!" with the popup, "! npm test" without it.
+test("BL11 in the browser: the \"!\" popup is there for a bare \"!\", goes as soon as a command is typed after it and comes back when it is deleted; the box is the same box throughout, with its focus, caret and every character", skip, async () => {
+  const browser = await chromium.launch();
+  const shots = process.env.BANG_POPUP_SHOTS || "";
+  if (shots) mkdirSync(shots, { recursive: true });
+  try {
+    const { p, errors } = await site(browser);
+    const popup = (on) => p.waitForFunction((want) => { const b = document.querySelector(".cd-composewrap > .cd-bang"); return (!!b && b.getBoundingClientRect().height > 0) === want && document.querySelectorAll(".cd-bang").length === (want ? 1 : 0); }, on, { timeout: 5000 });
+    const box = () => p.evaluate(() => { const i = document.querySelector("#cdIn"), h = document.querySelector(".cd-shellhint"); return { value: i.value, same: window.__swapped === 0, focused: document.activeElement === i, caret: [i.selectionStart, i.selectionEnd], shell: !!h && getComputedStyle(h).display !== "none" && h.getBoundingClientRect().height > 0 }; });
+    await p.click("#cdIn");
+    // (Asked right after the box's own handler has run for each change: is the box still the one that was typed in? The page
+    // also redraws on its own, when a chat's pull-request state arrives for one, and that is not what is being held here.)
+    await p.evaluate(() => { window.__swapped = 0; document.addEventListener("input", (e) => { if (e.target.id === "cdIn" && document.querySelector("#cdIn") !== e.target) window.__swapped++; }); });
+    // The bare "!": the popup, in its place straight above the box.
+    await p.keyboard.type("!");
+    await popup(true);
+    assert.deepEqual(await box(), { value: "!", same: true, focused: true, caret: [1, 1], shell: true });
+    assert.equal(await p.evaluate(() => { const b = document.querySelector(".cd-bang"); return b.textContent + "|" + (b.nextElementSibling && b.nextElementSibling.id); }), "! command" + BANG_POPUP + "|cdForm");
+    if (shots) await p.screenshot({ path: join(shots, "1-bare-bang-with-popup.png") });
+    // A space alone is still the bare "!".
+    await p.keyboard.type(" ");
+    await popup(true);
+    // The command: the popup goes with its first letter, and every letter typed is in the box.
+    await p.keyboard.type("n");
+    await popup(false);
+    assert.deepEqual(await box(), { value: "! n", same: true, focused: true, caret: [3, 3], shell: true });
+    await p.keyboard.type("pm test");
+    await popup(false);
+    assert.deepEqual(await box(), { value: "! npm test", same: true, focused: true, caret: [10, 10], shell: true }, "the line under the box stays");
+    if (shots) await p.screenshot({ path: join(shots, "2-command-typed-no-popup.png") });
+    // The caret in the middle stays where it is while typing there.
+    for (let i = 0; i < 4; i++) await p.keyboard.press("ArrowLeft");
+    await p.keyboard.type("x");
+    assert.deepEqual(await box(), { value: "! npm xtest", same: true, focused: true, caret: [7, 7], shell: true });
+    await popup(false);
+    // Deleted back to the bare "!": the popup is back, once.
+    await p.keyboard.press("End");
+    for (let i = 0; i < "npm xtest".length; i++) await p.keyboard.press("Backspace");
+    await popup(true);
+    assert.deepEqual(await box(), { value: "! ", same: true, focused: true, caret: [2, 2], shell: true });
+    await p.keyboard.press("Backspace");
+    await popup(true);
+    // Typed straight after the "!", with no space.
+    await p.keyboard.type("ls");
+    await popup(false);
+    assert.deepEqual(await box(), { value: "!ls", same: true, focused: true, caret: [3, 3], shell: true });
+    // The box emptied: no popup, no shell line.
+    for (let i = 0; i < 3; i++) await p.keyboard.press("Backspace");
+    await popup(false);
+    assert.deepEqual(await box(), { value: "", same: true, focused: true, caret: [0, 0], shell: false });
+    // Pasted whole: no popup for a command, the popup for a pasted "!".
+    await p.evaluate(() => { const i = document.querySelector("#cdIn"); i.value = "! git status"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+    await popup(false);
+    await p.evaluate(() => { const i = document.querySelector("#cdIn"); i.value = "!"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+    await popup(true);
+    // After the page is drawn again the popup is still there once, in the same place.
+    await p.keyboard.press("Enter");
+    await p.waitForFunction(() => document.body.textContent.includes("Write a command after !"));
+    await popup(true);
+    assert.equal(await p.evaluate(() => document.querySelector(".cd-bang").nextElementSibling.id), "cdForm");
+    assert.deepEqual(await turns(p), [], "a bare \"!\" ran nothing");
+    // The same fault, the same line, for "/": the list of commands went on showing over "/compact now". It goes now too.
+    await p.fill("#cdIn", "");
+    await popup(false);
+    await p.click("#cdIn"); await p.keyboard.type("/comp");
+    await p.waitForFunction(() => !!document.querySelector('.cd-composewrap > .cd-slash [data-slash="/compact"]'));
+    await p.keyboard.type("act now");
+    await p.waitForFunction(() => !document.querySelector(".cd-slash") && document.querySelector("#cdIn").value === "/compact now");
+    assert.deepEqual(await p.evaluate(() => { const i = document.querySelector("#cdIn"); return [document.activeElement === i, i.selectionStart]; }), [true, 12]);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+test("BL12 the page's code: the box's input handler asks what is on screen, and the popup is put in and taken out in place", () => {
+  const js = readFileSync(join(PUB, "coder.js"), "utf8");
+  assert.match(js, /function bangSync\(wrap\) \{/);
+  assert.match(js, /const wrap = input\.closest\('\.cd-composewrap'\); bangSync\(wrap\);/);
+  assert.doesNotMatch(js, /const had = [^\n]*bangHTML\(\)/, "never asked of the new text again");
 });
 
 // ── The owner's screenshots (only with BANG_SHOTS) ───────────────────────────────────────────────────────────────

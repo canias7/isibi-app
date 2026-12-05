@@ -4,6 +4,28 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: the `!` popup goes away once you type the command
+
+Not merged or deployed. Branch `helper-bang-popup`. Only the page (`coder/public/coder.js`) changed, so no new desktop build is needed. You said "Ok fix" to the fault written at the end of the entry below.
+
+**What was wrong.** Type `!` and the popup shows ("Runs a command on this computer yourself; Coder then answers what it printed. For example: ! npm test"). Go on typing ` npm test` and the popup stayed over the box until the page was next drawn.
+
+**Why.** After each key the box asks "was a popup showing just now?" to decide whether to redraw. It asked that question about the new text, not about what was on screen. With `! n` in the box the answer was "no popup", so nothing was redrawn and the old popup stayed.
+
+**Now.**
+- The popup shows for a bare `!` (a space after it still counts).
+- It goes with the first letter of the command, and comes back if you delete back to the bare `!`.
+- The line under the box ("Shell mode: runs this command on this computer, then Coder answers what it printed · Tab completes") stays the whole time, as before.
+- The popup is put in and taken out on its own. The message box is not redrawn while you type after a `!`, so the cursor, the focus and every typed letter stay where they are. (Before, typing the bare `!` redrew the whole box.)
+
+This is how Claude Code's `!` mode does it: its hint is for the bare `!`.
+
+**The same fault in the `/` list, fixed by the same line.** Type `/compact` and then ` now`: the list of commands stayed over the box. It was the same question asked the same wrong way, so the one fix covers it. Now the list goes. The `@` file list was not affected. This goes a little past the `!` popup; say so if you want it taken back out.
+
+Tests (`coder/test/bang-local-1205.test.mjs`): BL11 types in the real page in a browser: `!`, a command, the cursor in the middle, deleting back, pasting, and `/compact now`. It fails on the page as it was. BL12 holds the fix in the page's code.
+
+Pictures: the bare `!` with its popup, and `! npm test` with no popup and the line under the box still there.
+
 ## 2026-12-05: the two hints for `!` now say the same thing
 
 Not merged or deployed. Branch `helper-bang-hint`. Only the page (`coder/public/coder.js`) changed, so no new desktop build is needed.
@@ -18,7 +40,7 @@ Now the popup says: **"Runs a command on this computer yourself; Coder then answ
 
 Tests (`coder/test/bang-local-1205.test.mjs`): BL9 holds the popup's new words in the page's code, and BL10 types `!` in the real page in a browser and reads both hints off the screen.
 
-**Seen while testing, not fixed (outside this wording fix): the popup stays on screen after you go on typing.** Type `!` and the popup shows; type ` npm test` after it and the popup should go away, but it stays until the page is next drawn. It is an older fault in how the box decides to redraw. Say the word and I will fix it.
+**Seen while testing, not fixed (outside this wording fix): the popup stays on screen after you go on typing.** Type `!` and the popup shows; type ` npm test` after it and the popup should go away, but it stays until the page is next drawn. It is an older fault in how the box decides to redraw. Say the word and I will fix it. (Fixed the same day: the entry above.)
 
 ## 2026-12-05: the "Sandboxed" mark now tells the truth, and four smaller things from the live test
 

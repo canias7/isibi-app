@@ -6218,6 +6218,15 @@
     if (GLOOPY || !/^!\s*$/.test(S.draft || '')) return '';
     return '<div class="cd-mention cd-slash cd-bang" role="note"><div class="cd-mention-i"><b>! command</b><span>Runs a command on this computer yourself; Coder then answers what it printed. For example: ! npm test</span></div></div>';
   }
+  // THE "!" POPUP FOLLOWS THE BOX AS IT IS TYPED IN (2026-12-05): there for a bare "!", gone as soon as a command follows it,
+  // back when the command is deleted again. Put in and taken out in place, so the box is never redrawn under the typing
+  // (the caret, the focus and a half-composed character stay). The line under the box ("Shell mode: …") is the form's own.
+  function bangSync(wrap) {
+    if (!wrap) return;
+    const now = wrap.querySelector(':scope > .cd-bang'), html = bangHTML();
+    if (now && !html) now.remove();
+    else if (!now && html) { const at = wrap.querySelector(':scope > .cd-chips, :scope > .cd-pics, :scope > .cd-attach-list, :scope > #cdForm'); if (at) at.insertAdjacentHTML('beforebegin', html); }
+  }
   function pickSlash(c) {
     S.slashSel = 0;
     if (c !== '/compact' && skillsSlash().some(([n]) => n === c)) { S.draft = c + ' '; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
@@ -10577,17 +10586,20 @@
       grow(input);
       input.addEventListener('input', async () => {
         S.draft = input.value; grow(input); voiceOnInput(); bangHintGone();
+        const wrap = input.closest('.cd-composewrap'); bangSync(wrap);
         if (input.dataset.suggest && input.value) { S.suggestGone = S.project.id + '|' + input.dataset.suggest; delete input.dataset.suggest; input.classList.remove('has-suggest'); input.placeholder = 'Ask Coder to build, fix or explain something · @ for a file'; }
         if (form) { form.classList.toggle('is-shell', /^!/.test(input.value)); form.classList.toggle('has-text', !!input.value.trim()); }
         const before = input.value.slice(0, input.selectionStart);
         const m = GLOOPY ? null : /(^|\s)@([\w./-]*)$/.exec(before);
         // In the ! box, a word with a / in it lists the paths that fit (the reference app's "live file path autocomplete").
         const sp = !m && /^!/.test(input.value) ? /(^!\s*|\s)([\w.~@+-]*\/[\w./~@+-]*)$/.exec(before) : null;
-        const had = mentionMatches().length + (slashHTML() ? 1 : 0) + (bangHTML() ? 1 : 0);
+        // (WHAT IS ON SCREEN, not what the new text would draw: S.draft is already the new text here, so asking slashHTML()
+        // or bangHTML() said "nothing was showing" just when a popup had to go, and it stayed until the next redraw. 2026-12-05.)
+        const had = mentionMatches().length + (wrap && wrap.querySelector(':scope > .cd-mention:not(.cd-bang)') ? 1 : 0);
         S.slashOff = false; S.slashSel = 0;
         S.mention = m ? { at: before.length - m[2].length - 1, q: m[2] } : sp ? { at: before.length - sp[2].length, q: sp[2], shell: true } : null; S.mentionSel = 0;
         if (S.mention) await loadFiles();
-        if (had || mentionMatches().length || slashHTML() || bangHTML()) { const pos = input.selectionStart; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
+        if (had || mentionMatches().length || slashHTML()) { const pos = input.selectionStart; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
       });
       input.addEventListener('paste', (e) => { const files = [...(e.clipboardData && e.clipboardData.files || [])]; if (files.length) { e.preventDefault(); addPics(files); } });
       // (DROPPED ON THE BOX, 2026-12-04, as the reference app's "drag and drop files directly into the prompt": pictures and files, as the 📎 takes them.)
