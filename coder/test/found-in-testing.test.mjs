@@ -1977,8 +1977,10 @@ test("CD259 after each write or edit of a file a language server takes, its new 
     await writeFile(join(dir, "app.py"), "y = 2\nBAD one\nBAD two\nWARN\nINFO\n");
     assert.equal(await syncAfterWrite({ abs: join(dir, "app.py"), text: "y = 2\nBAD one\nBAD two\nWARN\nINFO\n" }, { root: dir }), true);
     assert.equal(await syncAfterWrite({ abs: join(dir, "a.go"), text: "x" }, { root: dir }), false, "no server takes it");
-    await wait(600);
-    const got = await takeNews(dir);
+    // (The report is waited for until it is there, not for a fixed 0.6 seconds: the language server is a process of its own,
+    // and on a slow machine its report came later than that, so the one look found nothing.)
+    const news = async () => { let g = null; for (let i = 0; i < 300; i++) { g = await takeNews(dir); if (g && g.note) return g; await wait(100); } return g; };
+    const got = await news();
     assert.equal(got.note, "<new-diagnostics>The following new diagnostic issues were detected:\n\napp.py:\n  ✘ [Line 2:1] bad thing: BAD one [fake-bad] (Fake)\n  ✘ [Line 3:1] bad thing: BAD two [fake-bad] (Fake)\n  ⚠ [Line 4:1] a warning (Fake)\n  ℹ [Line 5:1] an info</new-diagnostics>");
     assert.deepEqual(got.shown.files[0].problems.map((p) => p.severity), ["error", "error", "warning", "info"]);
     assert.equal(diagnosticsNote([{ uri: "/w/x.py", diagnostics: [{ message: "m", severity: "Hint", range: { start: { line: 0, character: 2 } }, code: "7" }] }]), "<new-diagnostics>The following new diagnostic issues were detected:\n\nx.py:\n  ★ [Line 1:3] m [7]</new-diagnostics>");
@@ -1988,15 +1990,16 @@ test("CD259 after each write or edit of a file a language server takes, its new 
     await writeFile(join(dir, "w.py"), "ok = 1\n");
     assert.match(await write({ path: "w.py", content: "ok = 1\nBAD here\n", check: true }), /^The file w\.py has been updated successfully\. \(file state is current in your context — no need to Read it back\)$/);
     assert.match(await write({ path: "notes.md", content: "BAD\n", check: true }), /^File created successfully at: notes\.md \(file state[^\n]*\)$/, "no server for Markdown");
-    await wait(600);
-    assert.match((await takeNews(dir)).note, /^<new-diagnostics>The following new diagnostic issues were detected:\n\nw\.py:\n {2}✘ \[Line 2:1\] bad thing: BAD here \[fake-bad\] \(Fake\)<\/new-diagnostics>$/);
+    assert.match((await news()).note, /^<new-diagnostics>The following new diagnostic issues were detected:\n\nw\.py:\n {2}✘ \[Line 2:1\] bad thing: BAD here \[fake-bad\] \(Fake\)<\/new-diagnostics>$/);
     // Through Coder's app: the note at the step after the report came in (its report comes 0.9 seconds after the text: the
     // step after the next one), the chat's row, and the owner's values hidden when saved.
+    // (The stand-in command between the two steps takes 3.5 seconds, not 1.2: the report is due at 0.9, and on a slow machine
+    // it came later than 1.2, so the step after had no note yet.)
     await writeFile(scriptFile, JSON.stringify({ slowReport: 900 }));
     const { runCoder } = await import("../container/coder-agent.mjs");
     const events = [];
     let k = 0;
-    const out = await runCoder({ exec: machine(dir, async (command) => { if (/^sleep /.test(command)) await wait(1200); return { code: 0, output: "" }; }, env), emit: (e) => events.push(e), lsp: { start: async () => true, alive: () => keeper.exitCode === null }, send: async () => (++k === 1 ? say("", [call("write", { path: "job.py", content: "BAD sk-secret-123\n" }, "w1")]) : k === 2 ? say("", [call("bash", { command: "sleep 1.2", description: "Wait" }, "b1")]) : say("Done.")) }, { text: "write job.py" });
+    const out = await runCoder({ exec: machine(dir, async (command) => { if (/^sleep /.test(command)) await wait(3500); return { code: 0, output: "" }; }, env), emit: (e) => events.push(e), lsp: { start: async () => true, alive: () => keeper.exitCode === null }, send: async () => (++k === 1 ? say("", [call("write", { path: "job.py", content: "BAD sk-secret-123\n" }, "w1")]) : k === 2 ? say("", [call("bash", { command: "sleep 1.2", description: "Wait" }, "b1")]) : say("Done.")) }, { text: "write job.py" });
     const at = out.messages.findIndex((m) => m.role === "tool" && m.tool_call_id === "w1");
     assert.doesNotMatch(out.messages[at].content, /new-diagnostics/, "not in the write's answer");
     const note = out.messages.find((m) => m.role === "user" && /new-diagnostics/.test(String(m.content)));

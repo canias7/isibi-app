@@ -22,11 +22,16 @@ test("CD354 pgrep, pkill and pidwait leave the command's own shells out (Claude 
   const { PROC_WRAPPERS } = await import("../container/coder-checks.mjs");
   for (const n of ["pkill", "pgrep", "pidwait"]) assert.match(PROC_WRAPPERS, new RegExp("function " + n + " \\{[\\s\\S]*\\*--ignore-ancestors\\*\\) set -- --ignore-ancestors \\$\\{1\\+\"\\$@\"\\} ;;[\\s\\S]*command " + n + " \\$\\{1\\+\"\\$@\"\\}"));
   // As Coder runs a command, `bash -c "<the command>"`: before, its own shell matched.
-  assert.equal(bash("pgrep -f coder-pass5-nothing-xyz >/dev/null; echo $?").out.trim(), "0", "without: pgrep finds its own shell");
-  assert.equal(bash(pre + "pgrep -f coder-pass5-nothing-xyz >/dev/null; echo $?").out.trim(), "1", "with: nothing found");
-  const before = bash("sleep 31 & sleep 0.3; pkill -f 'sleep 31'; echo after");
+  // (A word of this run's own, like the sleep's length below: pgrep looks at every process on the machine.)
+  const word = "coder-pass5-nothing-" + process.pid + "-xyz";
+  assert.equal(bash("pgrep -f " + word + " >/dev/null; echo $?").out.trim(), "0", "without: pgrep finds its own shell");
+  assert.equal(bash(pre + "pgrep -f " + word + " >/dev/null; echo $?").out.trim(), "1", "with: nothing found");
+  // (A length of this run's own: `pkill -f` looks at every process on the machine, and another run of these tests at the same
+  // moment ended this one's command with its own "sleep 31". 2026-12-05.)
+  const nap = "sleep 31." + (process.pid % 100000);
+  const before = bash(nap + " & sleep 0.3; pkill -f '" + nap + "'; echo after");
   assert.ok(before.code !== 0 && !/after/.test(before.out), "without: pkill ends the very command that ran it");
-  const after = bash(pre + "sleep 31 & sleep 0.3; pkill -f 'sleep 31'; echo after=$?");
+  const after = bash(pre + nap + " & sleep 0.3; pkill -f '" + nap + "'; echo after=$?");
   assert.equal(after.code, 0);
   assert.match(after.out, /after=0/, "with: the command goes on, and the sleep was ended");
   // (Coder's old refusal, from before the commands' own sandbox: gone, as Claude Code refuses only a pattern that matches

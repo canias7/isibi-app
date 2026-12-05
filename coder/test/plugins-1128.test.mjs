@@ -360,6 +360,8 @@ test("P9 page: Installed shows the switch, Update and Settings (sensitive fields
     if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "plugins-trust-warning.png") });
     await page.click('[data-pp="trust-yes"]');
     await page.waitForFunction(() => !document.querySelector(".cpx-trust"));
+    // (The install's own request is waited for: the warning closes the moment Yes is pressed, before the request has reached the server.)
+    for (let i = 0; i < 300 && posts.length < 4; i++) await new Promise((ok) => setTimeout(ok, 50));
     assert.deepEqual(posts.map(([p]) => p), ["/api/coder/plugins/deploy%40acme-tools/config", "/api/coder/plugins/deploy%40acme-tools/update", "/api/coder/plugins/deploy%40acme-tools/enabled", "/api/coder/plugins"]);
     assert.deepEqual(posts[0][1], { values: { api_token: "", region: "eu" } });
     assert.deepEqual(posts[2][1], { enabled: false });

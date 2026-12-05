@@ -5893,7 +5893,10 @@ test("GL117 (2026-11-11) live test: when the link to the owner's computer ends, 
   {
     const { ROUTE_DEAD_MS, ROUTE_KEEP_MS } = await import("../container/gloopy-route.mjs");
     assert.ok(ROUTE_DEAD_MS > 2 * ROUTE_KEEP_MS, "more than two keepalives");
-    const quiet = makeTunnel({ keepMs: 40, deadMs: 150 });
+    // (Let go after 1.5 seconds of nothing here, not 0.15: a machine that paused this test for a sixth of a second made the
+    // talking link look quiet. And the 30 ms keepalive is always stopped, also when a check fails: left running, it kept this
+    // file's process alive for ever, and the whole run of the tests with it. 2026-12-05.)
+    const quiet = makeTunnel({ keepMs: 40, deadMs: 1500 });
     const m2 = http.createServer((q, r) => r.end());
     m2.on("upgrade", (req, socket, head) => { const ws = wsAccept(req, socket, head); if (ws) quiet.attach(ws); });
     const P2 = Number(new URL(await listen(m2)).port);
@@ -5904,21 +5907,21 @@ test("GL117 (2026-11-11) live test: when the link to the owner's computer ends, 
       c.on("data", onData);
     });
     const keepFrame = Buffer.concat([Buffer.from([0x82, 0x80 | 5]), mask, Buffer.from([9, 0, 0, 0, 0]).map((b, i) => b ^ mask[i & 3])]);
+    let talker = null, beat = null;
     try {
-      // Talking (a keepalive every 30 ms): it stays.
-      const talker = await linkQuiet();
-      const beat = setInterval(() => talker.write(keepFrame), 30);
+      // Talking (a keepalive every 30 ms): it stays, for longer than a quiet link would.
+      talker = await linkQuiet();
+      beat = setInterval(() => talker.write(keepFrame), 30);
       assert.ok(await until(() => quiet.connected));
-      await new Promise((ok) => setTimeout(ok, 400));
+      await new Promise((ok) => setTimeout(ok, 2200));
       assert.equal(quiet.connected, true, "a link that keeps talking stays");
-      clearInterval(beat);
+      clearInterval(beat); beat = null;
       // Silent from now on: let go, and why.
       const t0 = Date.now();
-      assert.ok(await until(() => !quiet.connected, 2000), "a quiet link is let go");
-      assert.ok(Date.now() - t0 >= 100, "not before its time");
+      assert.ok(await until(() => !quiet.connected, 15000), "a quiet link is let go");
+      assert.ok(Date.now() - t0 >= 1000, "not before its time");
       assert.equal(quiet.status().cut.why, "the owner's computer stopped answering");
-      talker.destroy();
-    } finally { quiet.close(); m2.close(); }
+    } finally { if (beat) clearInterval(beat); if (talker) talker.destroy(); quiet.close(); m2.close(); }
   }
   // The link (and each time it comes again) is no use of Gloopy's computer: the clock that puts it to sleep after 10
   // quiet minutes is not started over by it (found live: with the app open, the machine never slept).

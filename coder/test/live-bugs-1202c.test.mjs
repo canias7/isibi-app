@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import http from "node:http";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -73,13 +73,18 @@ test("LB2c-B2 a message queued behind a background wake that the machine refuses
 
 test("LB2c-B2b a message sent while a background wake turn really starts is read by it or goes out right after", async () => {
   const r = await rig();
-  r.steps = [say("", [call("bash", { command: "sleep 1; echo hi", run_in_background: true }, "b1")]), say("Started."), say("It ended."), say("Hello back.")];
+  // (The background command ends when the test says so, after the turn that started it: it was `sleep 1; echo hi` and a fixed
+  // 1.5 second wait. On a slow machine it either had not ended by then, or ended while the turn was still going, and Coder was
+  // then told inside the turn, so nothing was left to tell. 2026-12-05.)
+  const go = join(await mkdtemp(join(tmpdir(), "lb2c-go-")), "go");
+  r.steps = [say("", [call("bash", { command: "until [ -f " + go + " ]; do sleep 0.05; done; echo hi", run_in_background: true }, "b1")]), say("Started."), say("It ended."), say("Hello back.")];
   try {
     await r.post("/message", { text: "start it", mid: "m-aaaaaaaa1" });
     const st = await r.until((s) => s.events.some((e) => e.type === "permission"));
     await r.post("/answer", { pid: st.events.find((e) => e.type === "permission").pid, choice: "yes" });
     await r.until();
-    await sleep(1500);
+    await writeFile(go, "");
+    for (let i = 0; i < 300 && (await r.go("/background")).data.untold !== 1; i++) await sleep(50);
     assert.equal((await r.go("/background")).data.untold, 1, "the command ended: Coder is to be told");
     r.slow = { "/turn": 800, "/queue": 100 };
     const [w, u] = await Promise.all([r.post("/message", { fromBackground: true }), sleep(150).then(() => r.post("/message", { text: "hello", mid: "m-bbbbbbbb2" }))]);

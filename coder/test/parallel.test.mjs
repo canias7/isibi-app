@@ -444,14 +444,17 @@ test("PA17 (round 5) a call of the group refused at its start (a deny rule, the 
   const verdict = (a) => (/cat \.env/.test(a) ? '{"decision":"block","rule":"Credential Exploration","reason":"reads a secrets file"}' : '{"decision":"allow"}');
   const steps = [say("Checking.", [call("read", { path: "ask.txt" }, "r1"), call("bash", { command: "cat .env" }, "b1"), call("bash", { command: "ls src" }, "b2"), call("read", { path: "secret.txt" }, "r2")]), say("Checked.")];
   const opts = { mode: "auto", checker: true, verdict, checkMs: 30, rules, ms: () => 10 };
-  const no = await job(steps, { ...opts, answer: async () => { await wait(120); return { choice: "no" }; } });
+  // (The card is answered once the others' two verdicts have come and "ls src" has started, then 120 ms more: it used to be
+  // a fixed 120 ms from the card, which a slow machine could use up before the verdicts came, so the answer landed first.)
+  const calm = (choice) => { let judged = 0, ran = 0; return { verdict: (a) => { judged++; return verdict(a); }, ms: () => { ran++; return 10; }, answer: async () => { for (let i = 0; i < 400 && !(judged >= 2 && ran >= 1); i++) await wait(25); await wait(120); return { choice }; } }; };
+  const no = await job(steps, { ...opts, ...calm("no") });
   assert.equal(no.told("r1"), REJECTED);
   assert.match(no.told("b1"), /^Permission for this action was denied by the Coder auto mode classifier\. Reason: \[Credential Exploration\]/);
   assert.equal(no.told("b2"), "ran ls src");
   assert.equal(no.told("r2"), "File is in a directory that is denied by your permission settings.");
   assert.equal(no.checks.length, 2);
   // Paused instead: all three are answered before the pause; taken up again, the checker is asked nothing more.
-  const first = await job(steps, { ...opts, answer: async () => { await wait(120); return { choice: "park" }; } });
+  const first = await job(steps, { ...opts, ...calm("park") });
   assert.equal(first.r.status, "parked");
   assert.deepEqual(first.r.parked.rest, []);
   assert.deepEqual(["b1", "b2", "r2"].map((id) => typeof first.told(id)), ["string", "string", "string"]);

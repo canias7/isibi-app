@@ -298,7 +298,8 @@ test("R2-8 page: the site card's Always allow, the high-risk card, the warning n
     assert.doesNotMatch(await page.locator("#gfApp").textContent(), /Claude|Anthropic/);
     if (SHOTS) await page.locator("#gfApp").screenshot({ path: path.join(SHOTS, "browser-r2-1130-cards.png") });
     await site.locator("[data-perm-choice='forever']").click();
-    await new Promise((ok) => setTimeout(ok, 400));
+    // (Waited for until the answer has reached the server, not a fixed 400 ms: too short on a slow machine.)
+    for (let i = 0; i < 300 && !answers.some((a) => a.pid === "pa1site"); i++) await new Promise((ok) => setTimeout(ok, 50));
     assert.ok(answers.some((a) => a.pid === "pa1site" && a.choice === "forever"), JSON.stringify(answers));
     // The setting, inside the existing Settings window.
     await page.evaluate(() => window.dispatchEvent(new Event("gf:settings")));

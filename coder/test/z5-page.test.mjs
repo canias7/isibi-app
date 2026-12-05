@@ -60,8 +60,13 @@ test("Z5-P1 the question card goes on by itself after askUserQuestionTimeout awa
     await page.waitForSelector("#cdIn", { timeout: 15000 });
     await openChat(page);
     await page.waitForSelector(".cd-ask.is-live", { timeout: 10000 });
-    await page.clock.runFor(45_000);
-    assert.match(await page.textContent(".cd-ask-wait"), /^Continuing without you in (1[0-9]|20)s · press any key to wait$/);
+    // (The page's clock is moved on 39 seconds, then a second at a time until the countdown shows: the 60 seconds start when
+    // the saved setting has arrived, and on a slow machine that was after the card was on screen, so one jump of 45 seconds
+    // from the card landed before the countdown. It first shows with 20 seconds to go.)
+    await page.clock.runFor(39_000);
+    for (let k = 0; k < 60 && !/^Continuing/.test(await page.textContent(".cd-ask-wait")); k++) await page.clock.runFor(1_000);
+    // (Any of its 20 seconds: the page's clock also moves on by itself while the test works, more on a slow machine.)
+    assert.match(await page.textContent(".cd-ask-wait"), /^Continuing without you in ([1-9]|1[0-9]|20)s · press any key to wait$/);
     if (SHOTS) await page.screenshot({ path: SHOTS + "/z5-question-countdown.png" });
     // A key restarts the timer.
     await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true })));

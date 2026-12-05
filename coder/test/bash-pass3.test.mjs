@@ -150,12 +150,16 @@ test("CD345 a stop ends what the command started outside its process group too (
     for (let i = 0; i < 100 && !ready(); i++) await wait(100);
     assert.equal(marked(mark).length, 5);
     // The old stop, its process group only: what left it (setsid, timeout and its child) goes on.
+    // (Waited for, not a fixed 300 ms: a killed process stays listed a moment longer on a busy machine. The three that left
+    // the group go on however long this waits, so the count cannot pass 3 by waiting.)
+    const until = async (n) => { for (let i = 0; i < 100 && marked(mark).length !== n; i++) await wait(100); };
     process.kill(-job.pid, "SIGKILL");
+    await until(3);
     await wait(300);
     assert.equal(marked(mark).length, 3);
     // The new one: every process carrying the mark, and nothing else.
     assert.equal(S.endMarked(mark, "SIGKILL", { look: mine }), 3);
-    await wait(300);
+    await until(0);
     assert.equal(marked(mark).length, 0);
     assert.equal(marked(other).length, 2);
     // No mark, or not one of Coder's: nothing is signalled.

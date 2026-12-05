@@ -51,7 +51,9 @@ test("AX1 the server: rules sent at the same moment are all kept (three at once 
     go("permissions", post({ chat: "local-abc1", kind: "dirs", add: "/Users/ana/notes" })),
   ]);
   const got = (await go("permissions?chat=local-abc1")).data.rules;
-  assert.deepEqual(got, { allow: ["Bash(npm test *)", "Bash(npm run build *)", "Bash(ls *)"], ask: ["Bash(git push *)"], deny: ["Bash(rm -rf *)"], dirs: ["/Users/ana/notes"], trust: true });
+  // (The allow list in any order here too: the three above reached the server in any order, and so do these. What is checked
+  // is that each change is there and none is lost. Seen under load, 2026-12-05: "npm run build" kept ahead of "npm test".)
+  assert.deepEqual({ ...got, allow: [...got.allow].sort() }, { allow: ["Bash(npm test *)", "Bash(npm run build *)", "Bash(ls *)"].sort(), ask: ["Bash(git push *)"], deny: ["Bash(rm -rf *)"], dirs: ["/Users/ana/notes"], trust: true });
   // Twenty at once.
   const many = Array.from({ length: 20 }, (_, i) => "Bash(tool" + i + " *)");
   await Promise.all(many.map((rule) => R.changeRules(bucket, uid, "ana/shop", "allow", [rule], { add: true })));
@@ -422,7 +424,9 @@ test("AX6 browser: a scheduled run that waits on a card nobody answers ends by i
   // The first run's chat (local-run1) asks before a command and waits; any other chat's turn ends at once.
   const runner = `
     if (p === '/state' && o.chat === 'local-run1' && !W.stops.includes('local-run1')) return { status: 200, body: { running: true, events: (W.mine = (W.mine || 0) + 1) === 1 ? [{ type: 'user', text: 'x' }, { type: 'bash', id: 's1', command: 'npm test' }, { type: 'permission', id: 's1', pid: 'p1', tool: 'bash', what: 'npm test', command: 'npm test' }] : [], next: 3 } };`;
-  const { p, errors, saved } = await site(browser, { bridgeOpts: { runner, sched: "cardWaitMs: 1500, needs: async (o) => { W.sched.push(['needs', o]); return true; }" } });
+  // (The card waits 6 seconds here, not 1.5: the test has to open the run's chat and see its card before the wait is over,
+  // and on a slow machine 1.5 seconds had passed before the chat was on screen.)
+  const { p, errors, saved } = await site(browser, { bridgeOpts: { runner, sched: "cardWaitMs: 6000, needs: async (o) => { W.sched.push(['needs', o]); return true; }" } });
   await openChat(p);
   await fire(p, { ...RUN1, id: "r1", mode: "default" });
   // (The run works in the background; its card is seen by opening its chat.)
@@ -431,22 +435,26 @@ test("AX6 browser: a scheduled run that waits on a card nobody answers ends by i
   // The second task comes due while the first waits.
   const t0 = Date.now();
   await fire(p, { ...RUN1, id: "r2", name: "weekly-audit", prompt: "Check for outdated packages.", mode: "default" });
-  await p.waitForFunction(() => window.__t.sched.some((x) => x[0] === "needs"), null, { timeout: 15000 });
+  await p.waitForFunction(() => window.__t.sched.some((x) => x[0] === "needs"), null, { timeout: 30000 });
   const sched = await T(p, () => window.__t.sched);
   const needs = sched.find((x) => x[0] === "needs")[1];
   assert.equal(needs.id, "r1"); assert.match(needs.why, /Bash command: npm test/);
   assert.equal(sched.some((x) => x[0] === "failed"), false);
   assert.deepEqual(await T(p, () => window.__t.stops), ["local-run1"], "the waiting run was stopped");
   // The second task's run starts, well inside its ten minutes.
-  await p.waitForFunction(() => window.__t.turns.some((t) => t.text === "Check for outdated packages."), null, { timeout: 15000 });
-  assert.ok(Date.now() - t0 < 12000);
+  await p.waitForFunction(() => window.__t.turns.some((t) => t.text === "Check for outdated packages."), null, { timeout: 30000 });
+  assert.ok(Date.now() - t0 < 60000);
   await p.waitForFunction(() => window.__t.sched.some((x) => x[0] === "ended" && x[1].chat === "local-run2"), null, { timeout: 10000 });
   const after = await T(p, () => window.__t.sched);
   assert.ok(after.some((x) => x[0] === "started" && x[1].id === "r2" && x[1].chat === "local-run2"));
   assert.equal(after.some((x) => x[0] === "failed"), false, "nothing failed with 'Another chat was still running'");
   // The first run's chat was saved with its steps and what happened.
-  const s1 = saved.find((s) => s.chat === "local-run1");
-  assert.ok(s1, "saved");
+  // (Everything saved for it, once its last save has come: its steps are saved as they come, so on a slow machine the first
+  // save held only the message, and the test read that one before the save with what happened had arrived.)
+  const mine = () => saved.filter((s) => s.chat === "local-run1").flatMap((s) => (Array.isArray(s.events) ? s.events : []));
+  for (let i = 0; i < 300 && !mine().some((e) => /This scheduled run stopped/.test(e.text || "")); i++) await sleep(50);
+  const s1 = { events: mine() };
+  assert.ok(s1.events.length, "saved");
   assert.ok(s1.events.some((e) => e.type === "permission"), "its steps are kept");
   assert.match(s1.events.map((e) => e.text || "").join("\n"), /This scheduled run stopped: it needed your answer \(Bash command: npm test\) and waited 1 minute\. Send a message here to go on\./);
   assert.equal(s1.events.some((e) => e.type === "note" && e.text === "Stopped."), false);
@@ -462,7 +470,8 @@ test("AX6b browser: an app built before 'Needs your answer' still frees the task
   const hist = [{ name: "nightly-tests", description: "Run the tests", prompt: RUN1.prompt, folder: FOLDER, schedule: { kind: "daily", time: "09:00" }, cron: "0 9 * * *", mode: "acceptEdits", model: "", enabled: true, createdAt: Date.now() - 86400000, nextRunAt: Date.now() + 3600000, running: false, file: "/Users/ana/.coder/scheduled-tasks/nightly-tests/SKILL.md", ended: "",
     history: [{ id: "h1", at: Date.now() - 3600000, status: "needs", why: "Needs your answer: Bash command: npm test", scheduledFor: Date.now() - 3600000, via: "schedule", chat: "local-old1" }, { id: "h0", at: Date.now() - 90000000, status: "started", scheduledFor: Date.now() - 90000000, via: "schedule", chat: "local-old0" }] }];
   // 1. Answered in time: the run goes on to its end.
-  { const { p, errors } = await site(browser, { bridgeOpts: { runner, sched: "cardWaitMs: 2500, needs: async (o) => { W.sched.push(['needs', o]); return true; }", tasks: hist } });
+  // (The card waits 6 seconds, not 2.5, so a slow machine still answers it in time; the look afterwards waits past that.)
+  { const { p, errors } = await site(browser, { bridgeOpts: { runner, sched: "cardWaitMs: 6000, needs: async (o) => { W.sched.push(['needs', o]); return true; }", tasks: hist } });
     await openChat(p);
     await fire(p, { ...RUN1, id: "r1", mode: "default" });
     await openRun(p, "local-run1");
@@ -470,7 +479,7 @@ test("AX6b browser: an app built before 'Needs your answer' still frees the task
     await sleep(600);
     await p.click('[data-perm-pid="p1"][data-perm-choice="yes"]');
     await p.waitForSelector("text=Tests pass.", { timeout: 10000 });
-    await sleep(3000);
+    await sleep(6500);
     assert.equal((await T(p, () => window.__t.sched)).some((x) => x[0] === "needs" || x[0] === "failed"), false, "a card that was answered ends nothing");
     assert.deepEqual(await T(p, () => window.__t.stops), []);
     // The History row of an earlier run that waited.

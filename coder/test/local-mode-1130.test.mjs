@@ -106,6 +106,8 @@ test("browser: in the desktop app, Local lists folders, asks to trust a new one,
     // (2026-12-03: no Cloud | Local switch and no folder list; the new-chat screen's chips instead.)
     assert.equal(await p.$("[data-where]"), null);
     assert.equal(await p.$(".cd-repo"), null);
+    // (Waited for: the line says "Connecting to this computer…" until the desktop app has answered.)
+    await p.waitForSelector(".cd-local-conn:has-text('Connected')");
     assert.match(await p.textContent(".cd-local-conn"), /Connected: Ana’s MacBook · desktop app open/);
     await shot(p, "2-local-desktop");
     // Open folder…: the app's dialog gives a new one, which asks; Cancel leaves it untrusted.
