@@ -76,7 +76,7 @@ try {
   const tmp = (x) => mkdtempSync(join(tmpdir(), "lbh-" + x + "-"));
   const env = { ...process.env, CODER_ENABLE_PROMPT_SUGGESTION: "false", ...(spec.env || {}) };
   const model = { url: "http://127.0.0.1:" + port + "/api/coder/model", token: "signed-in-token", proof: "p", desktop: worker ? worker.credential : "d".repeat(8), chat: CHAT };
-  const r = await RUN.makeLocalRunner({ folder: spec.folder, home: spec.home, login: {}, chat: CHAT, model, memRoot: tmp("m"), gitRoot: tmp("g"), bgRoot: tmp("b"), env, ...(spec.platform ? { platform: spec.platform } : {}) });
+  const r = await RUN.makeLocalRunner({ folder: spec.folder, home: spec.home, login: {}, chat: CHAT, model, memRoot: tmp("m"), gitRoot: tmp("g"), bgRoot: tmp("b"), env, ...(spec.vars ? { vars: spec.vars } : {}), ...(spec.platform ? { platform: spec.platform } : {}) });
   const sub = (v) => JSON.parse(JSON.stringify(v).replaceAll("__PORT__", String(port)));
   for (const c of calls) c.args = sub(c.args || {});
   const turn = { project: CHAT, text: spec.text || "go", messages: [], mode: spec.mode || "bypassPermissions", allowBypass: true, rules: spec.rules || { allow: [] }, ...(spec.turn || {}) };

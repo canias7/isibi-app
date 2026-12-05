@@ -2,7 +2,8 @@
 // the environment selector that records where Claude runs, so you can start later sessions there. A local or SSH environment
 // also holds the folders Claude works in." Each one here: a name, its folders (trusted folders from the folder list), its
 // environment variables ("one KEY=value per line"; "Only sessions you start from that environment get the variables") and
-// its Worktree default. Kept on this computer only (userData/local-envs.json), never on Coder's server.
+// its Worktree default. Kept on this computer only (userData/local-envs.json), never on Coder's server; the variables
+// encrypted with the system's keychain (see makeEnvs).
 //
 // "Environments that Desktop creates for you": the first time the list is read, up to eight are made from the local folders
 // used most in the last month. Only Local: the Cloud tab is paused and there is no SSH or WSL here.
@@ -43,18 +44,59 @@ function parseVars(text) {
   return { vars, skipped };
 }
 
-function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = spawnSync }) {
+/**
+ * THE VARIABLES ARE KEPT ENCRYPTED (2026-12-05; the desktop docs: "Variables you save here are stored encrypted on your
+ * machine"). `safe` is Electron's safeStorage (the system's own keychain: Keychain on macOS, DPAPI on Windows, the desktop's
+ * secret store on Linux). In the file an environment has `varsEnc` (base64 of the encrypted text) and no `vars`; they are
+ * decrypted only here, in the app's main process: when a chat's runner starts (raw) and when the form opens them to edit
+ * (vars). A file written before this is rewritten encrypted the first time it is read. With no keychain the app can use
+ * (Linux with no secret store, or its "basic_text" fallback, which is no protection), they stay as plain text, as before, and
+ * the form says so. Values are never logged.
+ */
+function safeOk(safe) {
+  try {
+    if (!safe || typeof safe.isEncryptionAvailable !== "function" || !safe.isEncryptionAvailable()) return false;
+    if (typeof safe.getSelectedStorageBackend === "function" && safe.getSelectedStorageBackend() === "basic_text") return false;
+    return true;
+  } catch { return false; }
+}
+function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = spawnSync, safe = null }) {
+  const canSeal = () => safeOk(safe);
+  const seal = (text) => safe.encryptString(String(text)).toString("base64");
+  /** An environment's variables as text: { text, ok } (ok false: kept encrypted, and this computer can't open them now). */
+  const open = (e) => {
+    if (!e || typeof e.varsEnc !== "string" || !e.varsEnc) return { text: e && typeof e.vars === "string" ? e.vars : "", ok: true };
+    try { if (!canSeal()) return { text: "", ok: false }; return { text: String(safe.decryptString(Buffer.from(e.varsEnc, "base64"))), ok: true }; } catch { return { text: "", ok: false }; }
+  };
+  /** Puts the text on the record, encrypted when it can be. Empty: nothing kept at all. */
+  const put = (e, text) => {
+    delete e.vars; delete e.varsEnc; delete e.varNames;
+    const t = String(text || "");
+    if (!t) return;
+    if (canSeal()) { try { e.varsEnc = seal(t); e.varNames = Object.keys(parseVars(t).vars); return; } catch { /* kept as before, below */ } }
+    e.vars = t;
+  };
+  const namesOf = (e) => (typeof e.varsEnc === "string" && e.varsEnc ? (Array.isArray(e.varNames) ? e.varNames.filter((k) => typeof k === "string" && ENV_NAME.test(k)) : []) : Object.keys(parseVars(e.vars).vars));
   const blank = () => ({ seeded: false, envs: [], uses: [], chats: {}, settings: {} });
   const read = () => {
     try {
       const v = JSON.parse(fs.readFileSync(file, "utf8"));
       if (!v || typeof v !== "object") return blank();
-      return { seeded: v.seeded === true, envs: Array.isArray(v.envs) ? v.envs.filter((e) => e && ENV_ID.test(e.id)) : [], uses: Array.isArray(v.uses) ? v.uses.filter((u) => u && typeof u.path === "string") : [], chats: v.chats && typeof v.chats === "object" ? v.chats : {}, settings: v.settings && typeof v.settings === "object" ? v.settings : {} };
+      const s = { seeded: v.seeded === true, envs: Array.isArray(v.envs) ? v.envs.filter((e) => e && ENV_ID.test(e.id)) : [], uses: Array.isArray(v.uses) ? v.uses.filter((u) => u && typeof u.path === "string") : [], chats: v.chats && typeof v.chats === "object" ? v.chats : {}, settings: v.settings && typeof v.settings === "object" ? v.settings : {} };
+      // (A file from before 2026-12-05, or one saved while there was no keychain: its plain variables are encrypted now and the
+      // file written again, so nothing stays in plain text. Not written: they stay as they are, and nothing is lost.)
+      if (canSeal() && s.envs.some((e) => typeof e.vars === "string" && e.vars)) {
+        let moved = 0;
+        for (const e of s.envs) if (typeof e.vars === "string" && e.vars && !e.varsEnc) { const t = e.vars; put(e, t); if (e.varsEnc) moved++; }
+        if (moved) write(s);
+      }
+      return s;
     } catch { return blank(); }
   };
-  const write = (s) => { try { fs.mkdirSync(paths.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(s)); } catch { /* not kept */ } };
+  // (Written beside the file and moved over it, so a crash mid-write never leaves half a file.)
+  const write = (s) => { try { fs.mkdirSync(paths.dirname(file), { recursive: true }); const t = file + ".tmp"; fs.writeFileSync(t, JSON.stringify(s), { mode: 0o600 }); fs.renameSync(t, file); return true; } catch { return false; } };
   const newId = () => "env-" + crypto.randomBytes(6).toString("hex");
-  const view = (e) => ({ id: e.id, name: e.name, folders: e.folders.map((p) => ({ path: p, label: folders.show(p), name: paths.basename(p) || p, trusted: folders.isTrusted(p) })), vars: e.vars || "", worktree: !!e.worktree, auto: !!e.auto });
+  const view = (e) => ({ id: e.id, name: e.name, folders: e.folders.map((p) => ({ path: p, label: folders.show(p), name: paths.basename(p) || p, trusted: folders.isTrusted(p) })), varNames: namesOf(e), worktree: !!e.worktree, auto: !!e.auto });
 
   // "The first time you open the Code tab … Desktop creates up to eight environments. The environments come from the local …
   // folders you used most in the last month." Counted from the chats started here, and the folder list's own dates.
@@ -63,7 +105,7 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
     for (const u of s.uses) if (u.at >= since) count.set(u.path, (count.get(u.path) || 0) + 1);
     for (const f of folders.recent()) if (f.trusted && !count.has(f.path) && typeof f.at === "number" && f.at >= since) count.set(f.path, 0);
     const top = [...count.entries()].filter(([p]) => folders.isTrusted(p)).sort((a, b) => b[1] - a[1]).slice(0, AUTO_MAX);
-    for (const [p] of top) s.envs.push({ id: newId(), name: (paths.basename(p) || p).slice(0, 80), folders: [p], vars: "", worktree: false, auto: true });
+    for (const [p] of top) s.envs.push({ id: newId(), name: (paths.basename(p) || p).slice(0, 80), folders: [p], worktree: false, auto: true });
     s.seeded = true;
   }
 
@@ -74,7 +116,8 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
     const fs2 = [...new Set(list)].slice(0, 20);
     if (!fs2.length) throw new Error("Add a folder for Coder to work in.");
     for (const p of fs2) if (!folders.isTrusted(p)) throw new Error("Only a trusted folder can be used.");
-    const vars = String((o && o.vars) || "").slice(0, 64_000);
+    // (`vars` not a string: the form never opened them, so an edit leaves them exactly as they are.)
+    const vars = typeof o.vars === "string" ? o.vars.slice(0, 64_000) : null;
     return { name, folders: fs2, vars, worktree: o.worktree === true };
   }
 
@@ -96,11 +139,15 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
       if (o && o.id) {
         const e = s.envs.find((x) => x.id === o.id);
         if (!e) throw new Error("That environment is gone.");
-        Object.assign(e, c, { auto: false });
+        const { vars, ...rest } = c;
+        Object.assign(e, rest, { auto: false });
+        if (vars !== null) put(e, vars);
         write(s); return view(e);
       }
       if (s.envs.length >= MAX_ENVS) throw new Error("You have too many environments. Delete one first.");
-      const e = { id: newId(), ...c, auto: false };
+      const { vars, ...rest } = c;
+      const e = { id: newId(), ...rest, auto: false };
+      put(e, vars || "");
       s.envs.push(e); s.seeded = true; write(s); return view(e);
     },
     remove(id) { const s = read(); const n = s.envs.length; s.envs = s.envs.filter((x) => x.id !== id); write(s); return s.envs.length < n; },
@@ -143,7 +190,15 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
       return n;
     },
     chat(chat) { const c = read().chats[String(chat || "")]; return c && typeof c === "object" ? { env: String(c.env || ""), worktree: c.worktree === true } : null; },
-    raw(id) { const e = read().envs.find((x) => x.id === id); return e ? { ...e, folders: [...e.folders] } : null; },
+    // (For the runner's start, in the main process only: the variables decrypted. `locked`: they could not be opened.)
+    raw(id) { const e = read().envs.find((x) => x.id === id); if (!e) return null; const v = open(e); const { varsEnc, varNames, ...rest } = e; void varsEnc; void varNames; return { ...rest, folders: [...e.folders], vars: v.text, ...(v.ok ? {} : { locked: true }) }; },
+    // THE FORM'S (the one place the page gets values, as it did before: the edit form's own box): the variables of one
+    // environment as text, and how this computer keeps them. `id` "": a new environment, only how they will be kept.
+    vars(id) {
+      const e = id ? read().envs.find((x) => x.id === id) : null;
+      const v = e ? open(e) : { text: "", ok: true };
+      return { vars: v.text, encrypted: canSeal(), ...(v.ok ? {} : { locked: true }) };
+    },
   };
 }
 

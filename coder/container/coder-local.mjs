@@ -540,6 +540,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const loginVars = login && typeof login === "object" ? login : loginShellEnv({ shell: env.SHELL || "", platform, home: realHome, env });
   const sh = localShell(platform, { ...env, ...loginVars });
   const cmdEnv = withEnvVars(localUserEnv({ env, login: loginVars, settingsEnv: settings.env, home: realHome, platform, shellPath: sh.path }), vars);
+  // (WHAT THE CHAT STARTED WITH, by name: the app's environment, the login shell's and the saved environment's variables, not
+  // the ones only ~/.claude/settings.json gives. The project's own `env` goes over the user's settings and under these:
+  // server.mjs repoSettings' `launch`. 2026-12-05.)
+  const launchNames = Object.keys(withEnvVars(localUserEnv({ env, login: loginVars, settingsEnv: null, home: realHome, platform, shellPath: sh.path }), vars));
   // (Worktree on: the session works in its own worktree of the project; not a Git repository, in the folder itself.)
   const wt = worktree === true ? localWorktree(main, chat || "", { env: cmdEnv, location: worktreeLocation, prefix: branchPrefix }) : null;
   const real = wt ? wt.path : main;
@@ -576,7 +580,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: roots.memRoot, folder: real, chat })); } catch { return null; } }
     return cps.get(chat);
   };
-  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}) });
+  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...roots, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}) });
   return {
     folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, env: cmdEnv, mcp, sandbox: box,
     close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; box.close(); return mcp.close(); },

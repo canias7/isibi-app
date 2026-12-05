@@ -7693,9 +7693,21 @@
   function openEnvDialog(id) {
     const e = id ? savedEnvs().find((x) => x.id === id) : null;
     S.nlMenu = '';
-    S.envDlg = e ? { id: e.id, name: e.name, folders: e.folders.map((f) => ({ path: f.path, label: f.label || f.path })), vars: e.vars || '', worktree: !!e.worktree } : { id: '', name: '', folders: [], vars: '', worktree: false };
+    // (THE VARIABLES, 2026-12-05: the list carries only their names; their text comes from the app for this form alone, with
+    // how this computer keeps them. An app from before that sends them with the list, as it did. `vars` null: not opened, so a
+    // save leaves them as they are.)
+    const names = e && Array.isArray(e.varNames) ? e.varNames : null;
+    const d = S.envDlg = e ? { id: e.id, name: e.name, folders: e.folders.map((f) => ({ path: f.path, label: f.label || f.path })), vars: typeof e.vars === 'string' ? e.vars : null, nVars: names ? names.length : null, worktree: !!e.worktree } : { id: '', name: '', folders: [], vars: '', worktree: false };
     draw();
     const n = S.root && S.root.querySelector('#cdEnvName'); if (n) n.focus();
+    if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.envVars === 'function') {
+      Promise.resolve().then(() => DESKTOP_LOCAL.envVars(d.id)).then((r) => {
+        if (S.envDlg !== d || !r) return;
+        d.kept = r.encrypted ? 'encrypted' : 'plain';
+        if (r.locked) d.locked = true; else if (d.vars === null) d.vars = String(r.vars || '');
+        if (d.varsOpen) draw();
+      }).catch(() => { if (S.envDlg === d && d.vars === null) d.locked = true; });
+    } else if (d.vars === null) d.vars = '';
   }
   function envDialogHTML() {
     const d = S.envDlg;
@@ -7704,11 +7716,13 @@
     if (d.varsOpen) return '<div class="cd-sure cd-envdlg-wrap" id="cdEnvDlg"><div class="cd-sure-box cd-envdlg" role="dialog" aria-modal="true" aria-labelledby="cdEnvVarsT">' +
       '<div class="cd-sure-title" id="cdEnvVarsT">Environment variables</div>' +
       '<p class="cd-envdlg-note">One <code>KEY=value</code> per line. Only chats you start from this environment get them.</p>' +
-      '<textarea id="cdEnvVars" class="cd-envdlg-vars" rows="8" spellcheck="false" autocomplete="off" aria-label="Environment variables" placeholder="API_URL=http://localhost:3000">' + esc(d.vars || '') + '</textarea>' +
+      '<textarea id="cdEnvVars" class="cd-envdlg-vars" rows="8" spellcheck="false" autocomplete="off" aria-label="Environment variables" placeholder="API_URL=http://localhost:3000"' + (d.vars === null && !d.locked ? ' disabled' : '') + '>' + esc(d.vars || '') + '</textarea>' +
       '<p class="cd-envdlg-note">PATH and the variables the app sets itself are not taken from here.</p>' +
+      (d.locked && d.vars === null ? '<p class="cd-envdlg-note" id="cdEnvLocked">The saved variables could not be unlocked on this computer. Type them again to replace them.</p>' : '') +
+      (d.kept === 'encrypted' ? '<p class="cd-envdlg-note" id="cdEnvKept">Saved encrypted on this computer.</p>' : d.kept === 'plain' ? '<p class="cd-envdlg-note" id="cdEnvKept">This computer has no keychain the app can use, so these are saved as plain text on this computer.</p>' : '') +
       '<div class="cd-sure-row"><button type="button" class="cd-trust-yes" id="cdEnvVarsDone">Done</button></div>' +
     '</div></div>';
-    const nVars = String(d.vars || '').split(/\r?\n/).filter((l) => /^\s*[A-Za-z_][A-Za-z0-9_]*\s*=/.test(l)).length;
+    const nVars = d.vars === null && Number.isInteger(d.nVars) ? d.nVars : String(d.vars || '').split(/\r?\n/).filter((l) => /^\s*[A-Za-z_][A-Za-z0-9_]*\s*=/.test(l)).length;
     return '<div class="cd-sure cd-envdlg-wrap" id="cdEnvDlg"><div class="cd-sure-box cd-envdlg" role="dialog" aria-modal="true" aria-labelledby="cdEnvT">' +
       '<div class="cd-sure-title" id="cdEnvT">' + (edit ? 'Edit environment' : 'New environment') + '</div>' +
       '<div class="cd-envdlg-tabs" role="tablist"><span class="cd-envdlg-tab is-on" role="tab" aria-selected="true">' + MONITOR_IC + 'Local</span></div>' +
@@ -7746,7 +7760,7 @@
     if (!d.folders.length) { d.error = 'Add a folder for Coder to work in.'; return draw(); }
     d.busy = true; d.error = ''; draw();
     try {
-      const e = await DESKTOP_LOCAL.envSave({ id: d.id, name: d.name.trim(), folders: d.folders.map((f) => f.path), vars: d.vars || '', worktree: !!d.worktree });
+      const e = await DESKTOP_LOCAL.envSave({ id: d.id, name: d.name.trim(), folders: d.folders.map((f) => f.path), ...(typeof d.vars === 'string' ? { vars: d.vars } : {}), worktree: !!d.worktree });
       S.envDlg = null;
       await loadLocal();
       if (e && e.id) { S.nlEnvId = e.id; S.nlWorktree = null; }

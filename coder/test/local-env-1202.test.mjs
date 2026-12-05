@@ -78,7 +78,7 @@ test("E2 up to eight environments made for you from the folders used most in the
   const envs = makeEnvs({ file, folders, now: () => now });
   const list = envs.list();
   assert.deepEqual(list.map((x) => x.name), ["f0", "f1", "f2", "f3", "f4", "f5", "f6"], "most used first; not one older than a month");
-  assert.ok(list.every((x) => x.auto && x.folders.length === 1 && !x.worktree && x.vars === ""));
+  assert.ok(list.every((x) => x.auto && x.folders.length === 1 && !x.worktree && !("vars" in x) && x.varNames.length === 0));
   // Made once: a deleted one does not come back.
   envs.remove(list[0].id);
   assert.equal(envs.list().length, 6);
