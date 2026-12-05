@@ -115,39 +115,12 @@ test("CD501 the page's list of saved keys carries the mark and its note, never a
 });
 
 test("CD502 the network levels as Claude Code now names them: None, Limited (Allow package managers + Allowed domains) and Full; Trusted opens as Limited with the box checked, Custom as Limited with its list; saved under the old names so what an environment reaches does not change", () => {
-  const NET = new Function("return " + pageFn("  const NET = {", "};\n").trim().replace(/^const NET = /, "").replace(/;$/, ""))();
-  assert.deepEqual(Object.keys(NET), ["none", "limited", "full"]);
-  assert.deepEqual(Object.values(NET).map((x) => x[0]), ["None", "Limited", "Full"]);
-  assert.match(NET.limited[1], /while Allow package managers is checked, plus the domains you list/);
-  const netLevel = new Function("return " + pageFn("  const netLevel = ", ";\n").trim().replace(/^const netLevel = /, "").replace(/;$/, ""))();
-  assert.deepEqual(["none", "trusted", "custom", "full", undefined].map(netLevel), ["none", "limited", "limited", "full", "limited"]);
+  // (The page's names for the levels, on the old cloud chats' environment cards, went with those cards, 2026-12-05.)
+  assert.doesNotMatch(ui, /const NET = |const netLevel = /);
   // The same reach as before, on the machine: Trusted and Custom-with-the-box are one thing.
   for (const h of ["registry.npmjs.org", "api.example.com"]) assert.equal(SEC.hostAllowed(h, { mode: "trusted" }), SEC.hostAllowed(h, { mode: "custom", hosts: [], defaults: true }), h);
   // (The Network access window was deleted with the cloud parts of the page, 2026-12-03.)
   assert.doesNotMatch(ui, /envDefaults|netSaved|limitedWords/);
-});
-
-test("CD503 Coder proposes a new environment's level by the new names (none, limited, full): limited is saved as before (trusted); the machine's note names the level Limited (since 2026-11-14 on Claude Code's create_environment, where `network` is Coder's own)", async () => {
-  const tool = A.CODER_TOOLS.find((x) => x.function.name === "create_environment");
-  assert.deepEqual(tool.function.parameters.properties.network.enum, ["none", "limited", "full"]);
-  const E = await import("../container/coder-envtools.mjs");
-  const st = { envId: "default", list: [{ id: "default", name: "Default", repos: [] }], data: {}, repos: ["ana/shop"] };
-  const ran = [{ role: "assistant", content: "", tool_calls: [call("bash", { command: "mkdir -p cache" }, "m1")] }, { role: "tool", tool_call_id: "m1", content: "exit code 0\n" }];
-  const card = async (network) => {
-    const args = { name: "blog", scope: "personal", reason: "r", switch_session: "none", setup_script: "mkdir -p cache", ...(network ? { network } : {}) };
-    const t = await job([say("", [call("create_environment", args, "p1")])], { messages: ran, opts: {}, envApi: async (body) => E.envAnswer(st, body) });
-    const e = t.events.find((x) => x.type === "envchange");
-    return [E.planCreate(st, E.checkCreateInput(args).args).data.network.mode, e && e.network];
-  };
-  assert.deepEqual(await card("limited"), ["trusted", "Limited: package managers"]);
-  assert.deepEqual(await card(undefined), ["trusted", "Limited: package managers"]);
-  assert.deepEqual(await card("trusted"), ["trusted", "Limited: package managers"], "the old name still works");
-  assert.deepEqual(await card("none"), ["none", "None (no internet)"]);
-  assert.deepEqual(await card("full"), ["full", "Unrestricted (any public host)"]);
-  assert.deepEqual(await card("custom"), ["trusted", "Limited: package managers"], "anything else: the default");
-  const server = readFileSync(HERE("container/server.mjs"), "utf8");
-  assert.match(server, /\{ none: "None", trusted: "Limited", full: "Full", custom: "Limited" \}\[nn && nn\.mode\]/);
-  assert.match(ui, /esc\(NET\[netLevel\(e\.network\)\]\[0\]\)/, "an older chat's card shows the new name");
 });
 
 test("CD504 the variable names commands never get are named on the page (they were dropped without a word): one list for the machine and the page", () => {
@@ -160,9 +133,7 @@ test("CD504 the variable names commands never get are named on the page (they we
   assert.deepEqual(Object.keys(kept), ["NODE_ENV", "USER_POOL_ID"]);
   const server = readFileSync(HERE("container/server.mjs"), "utf8");
   assert.match(server, /VAR_DROPPED_RE\.test\(k\) \|\| \/\^CODER_\/i\.test\(k\)/);
-  // The Worker sends the names; the page shows them on the variables page and its row.
-  const routes = readFileSync(HERE("src/coder-routes.mjs"), "utf8");
-  assert.match(routes, /varsText: toEnv\(e\.vars\), varsDropped: varsDropped\(e\.vars\),/);
+  // (The Worker's route that sent the names to the Environment window went with the cloud environments, 2026-12-05.)
   // (page check removed with the Environment window, 2026-12-03)
   // (page check removed with the Environment window, 2026-12-03)
 });

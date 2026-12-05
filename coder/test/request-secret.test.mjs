@@ -24,10 +24,11 @@ const CC_INPUTS = {
   prefix: "Optional. The word the API expects before the key in the header: one of Bearer, Token, Key, ApiKey, Api-Key, Bot, SSWS, Splunk or GenieKey, in any letter case. With the Authorization header it defaults to Bearer; with any other header_name it defaults to none, so pass prefix whenever the documentation shows a word before the key, Bearer included. The form cannot save a key with any other word before it: for an API that expects one, the user adds the key in the environment's settings. Not used with suggested_type \"basic\". Never put a key's value in this or any other field.",
   suggested_type: "Optional hint for the form's default: \"bearer\" for a token or API key sent in a header (Authorization: Bearer unless header_name and prefix say otherwise), \"basic\" for username and password.",
 };
-/** Claude Code's words with Coder's: the owner for the user, a chat for a session (its environment tools have Claude Code's
- * names since 2026-11-14: get_environment and the allowed hosts are said as Claude Code says them; its proxy's block too since
- * E5 of recheck 2, as Coder's proxy now answers in Claude Code's words). */
+/** Claude Code's words with Coder's: the owner for the user, a chat for a session (its proxy's block too since E5 of recheck 2,
+ * as Coder's proxy now answers in Claude Code's words). Left out since 2026-12-05: its sentences about get_environment and
+ * moving the session to another environment, as Coder's cloud environment tools were deleted. */
 const asCoder = (s) => s
+  .replace(" If get_environment is among your tools, first make the move its description calls for, unless the user asked for the credential here. If the credential will be saved on the user's Default all the same, because the session has no repository or could not be moved, say so in your message, then call this tool, and do not propose a move for a credential again in this session. If the user declined the move, call this tool only if they then ask for the credential.", "")
   .replace("from every session in that environment, including other people's sessions when the environment is shared: this session usually within a few seconds, and later sessions", "from every chat in that environment: this chat usually within a few seconds, and later chats")
   .replace("GitHub (use the repository tools)", "GitHub (git and gh reach it through Coder's GitHub proxy)")
   .replace(/\bthe user\b/g, "the owner").replace(/\bthe user's\b/g, "the owner's").replace(/\bThe user\b/g, "The owner")
@@ -381,7 +382,7 @@ function cardOf(GLOOPY, S) {
 
 test("RS12 the card, as Claude Code's form: the name, the secret type (Token, or Username and password), the header and the word before the key can be changed; Coder's card is live while its step waits, Gloopy's until the owner's next message", () => {
   const ev = { type: "secret", pid: "p1abc123", host: "api.stripe.com", reason: "The balance check got 401.", name: "Stripe test key", header: "Authorization", prefix: "Bearer", kind: "bearer" };
-  const S = { running: true, events: [{ type: "user", text: "go" }, ev], envInfo: { name: "Default" } };
+  const S = { running: true, events: [{ type: "user", text: "go" }, ev] };
   const C = cardOf(false, S);
   assert.equal(C.KEY_ID, "cdKey");
   let h = C.keyCardHTML(ev, 1);
@@ -389,7 +390,7 @@ test("RS12 the card, as Claude Code's form: the name, the secret type (Token, or
   assert.match(h, /<b class="cd-secret-t">Coder needs a secret for api\.stripe\.com<\/b>/);
   assert.match(h, /<p class="cd-secret-why">The balance check got 401\.<\/p>/);
   assert.match(h, /<p class="cd-secret-how">Sent as <code>Authorization: Bearer &lt;your key&gt;<\/code><\/p>/);
-  assert.match(h, /This secret is saved on the environment Default: every chat that uses it can reach api\.stripe\.com with it\./);
+  assert.match(h, /This secret is saved on the environment of this chat: every chat that uses it can reach api\.stripe\.com with it\./);
   assert.match(h, /<label class="cd-secret-l" for="cdKeyName">Name \(optional\)<\/label><input id="cdKeyName" class="cd-secret-in" type="text" value="Stripe test key" maxlength="60"/);
   assert.match(h, /<select id="cdKeyType" class="cd-secret-in"><option value="token" selected>Token<\/option><option value="basic">Username and password<\/option><\/select>/);
   assert.match(h, /<input id="cdKeyHeader" class="cd-secret-in" type="text" value="Authorization" maxlength="40"/);

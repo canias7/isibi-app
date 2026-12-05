@@ -71,7 +71,7 @@ test("LF2 worktreeNow refuses a folder that is not the chat's, a link on the way
 });
 
 test("LF3 search_plugins and suggest_plugin_install through envCaller: the Worker's { ok, plugins } reaches the tool (built-in catalog plus a marketplace), and the install card shows", async () => {
-  const { envCaller } = await import("../container/coder-envtools.mjs");
+  const { envCaller } = await import("../container/coder-servercall.mjs");
   const { pluginsApi, PLUGIN_CATALOG } = await import("../src/coder-plugins.mjs");
   const { pluginTool } = await import("../container/coder-plugins.mjs");
   const store = new Map([["coder/u1/marketplaces.json", JSON.stringify([{ name: "acme", plugins: [{ name: "lintfix", description: "Lint and format code" }] }])]]);

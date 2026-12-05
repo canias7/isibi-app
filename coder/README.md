@@ -499,27 +499,21 @@ code in **each user's own GitHub**.
    - *request_secret*: Claude Code's request_credential, its description and inputs
      word for word; the card waits in the turn ("saved", and Coder retries; a
      decline is "Denied by owner"). Tests: `test/request-secret.test.mjs`.
-   - *get_environment, update_environment, create_environment, switch_environment,
-     list_environments* (`coder-envtools.mjs`; Coder's server side in
-     `src/coder-envapi.mjs`) in place of `propose_env`: Claude Code's cloud environment
-     tools. Each call is checked after the PreToolUse hooks (they are an MCP server's
-     tools in Claude Code), then against the environment as it is now; the card shows
-     exactly what changes and waits in the turn: Approve has Coder's server check the
-     change again and make it, and Coder is told what changed; Decline is "Denied by
-     owner" (the owner's word, 2026-11-14). Environments have a description (shown in
-     the dialog; `new_description`; a new one's reason), names of 1 to 64 characters,
-     and no two with one name. The setup script runs once on a chat's machine (a new
-     chat, or a fresh machine), as Claude Code's, and (round 3) starts in the folder
-     above the repositories, with a link per repository; a script saved before then
-     (`scriptIn: "repo"`) starts in the repository until it is edited. Hooks and rules
-     see these tools by Claude Code's names (`mcp__claude-code-remote__…`, its three
-     server names) with `mcp_server`; after a move Coder is told whether the machine
-     took the network; the Environment window lists each environment's repositories.
-     Round 4: a lookup's answer shows in its opened step as a table (`envTable`), and the
-     Environment window's variables round-trip exactly (`parseEnv`). Tests:
-     `test/env-tools.test.mjs`.
+   - *The cloud environment tools* (get_environment, update_environment,
+     create_environment, switch_environment, list_environments), their approval cards,
+     the Worker's `/environments`, `/projects/:id/env`, `/projects/:id/environment`
+     and `/projects/:id/envchange` routes and the Environment window's code were
+     **deleted on 2026-12-05** (the owner: "delete the cloud stuff. Delete it."; Coder
+     is local only). What is left: the settings store (`src/coder-environments.mjs`),
+     read by Gloopy's keys, the key card's route and the paused cloud turn;
+     `request_secret` (Gloopy uses it), still seen by hooks and rules as
+     `mcp__claude-code-remote__request_credential`; the runner's calls to Coder's
+     server (`container/coder-servercall.mjs`, `src/coder-envapi.mjs`), which a local
+     chat uses to publish a page. An old cloud chat's environment steps show as a
+     plain past line. No stored data was deleted. Tests:
+     `test/no-cloud-env-1205.test.mjs`.
    - *Cards stay open until answered* (`coder-park.mjs`; Claude Code: "Questions stay
-     open until you answer them"): a permission, plan, question, key or environment
+     open until you answer them"): a permission, plan, question or key
      card that has waited 5 minutes (the owner: "5 is fine") pauses the job, saved with
      the call it waits on (`parked.json`); the owner's answer, whenever it comes,
      starts a job that takes the turn up at that call; messages sent while the job still

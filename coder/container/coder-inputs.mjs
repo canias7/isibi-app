@@ -19,8 +19,8 @@ import { checkInput as checkWebSearchInput } from "./coder-websearch.mjs";
 import { checkAskUserInput } from "./coder-askuser.mjs";
 // (And tool_search, Claude Code's ToolSearch: its query and max_results, refused quietly. 2026-11-14; coder-toolsearch.mjs.)
 import { checkToolSearchInput } from "./coder-toolsearch.mjs";
-// (Not Claude Code's environment tools: they are its MCP server's, whose input Claude Code takes as any object and its server
-// checks when called, after the PreToolUse hooks, as request_secret's. Coder's loop checks theirs then: coder-envtools.mjs.)
+// (Not request_secret: in Claude Code it is its MCP server's tool, whose input Claude Code takes as any object and its server
+// checks when called, after the PreToolUse hooks. Coder's loop checks it then.)
 
 /**
  * LSP'S CHECKS (coder-lsp.mjs; "Fix base on Claude Code docs, please", 2026-11-14): its input, then its file ("File does not

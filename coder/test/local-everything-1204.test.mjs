@@ -18,7 +18,7 @@ import { createRequire } from "node:module";
 import * as L from "../src/coder-local.mjs";
 import * as R from "../src/coder-routes.mjs";
 import { handleEnvApi, handleLocalEnv, LOCAL_ENV_REFUSED, ENV_PATH } from "../src/coder-envapi.mjs";
-import { envCaller } from "../container/coder-envtools.mjs";
+import { envCaller } from "../container/coder-servercall.mjs";
 import { localVia, projectKey as runnerKey } from "../container/coder-local.mjs";
 import { LOCAL_OFF_TOOLS, localSystem, CODER_TOOLS } from "../container/coder-agent.mjs";
 import { CRON_TOOL_NAMES } from "../container/coder-schedule.mjs";
@@ -52,7 +52,7 @@ test("LE1 pages: a local chat's publish reaches Coder's server with the person's
   // HOW IT BEHAVED: the same call, answered by the cloud job's handler, was refused.
   const old = envCaller(via, async (url, init) => handleEnvApi(new Request(url, init), env));
   assert.match((await old({ action: "artifact", op: "publish", html: "<title>Hi</title><h1>hi</h1>" })).error, /not a job's call/);
-  // NOW: the runner's real caller (container/coder-envtools.mjs envCaller), through the Worker's handler for a local chat.
+  // NOW: the runner's real caller (container/coder-servercall.mjs envCaller), through the Worker's handler for a local chat.
   let asked = "";
   const ask = envCaller(via, async (url, init) => { asked = new URL(url).pathname; return handleLocalEnv(new Request(url, init), env, deps()); });
   const r = await ask({ action: "artifact", op: "publish", html: "<title>Hi there</title><h1>hi</h1>", title: "Hi there" });
@@ -87,7 +87,9 @@ test("LE2 pages: the local route is only the desktop app's, for a local chat of 
   await bucket.put("coder/" + uid + "/cloud-chat1/meta.json", JSON.stringify({ id: "cloud-chat1", repo: "a/b" }));
   assert.equal(await st(req({ "x-coder-local-chat": "cloud-chat1" })), 403, "a cloud chat");
   for (const action of LOCAL_ENV_REFUSED) assert.equal(await st(req({}, { action })), 400, action);
-  for (const a of ["pull_request", "pr_read", "pr_update", "pr_review", "get", "check"]) assert.ok(LOCAL_ENV_REFUSED.includes(a), a);
+  for (const a of ["pull_request", "pr_read", "pr_update", "pr_review"]) assert.ok(LOCAL_ENV_REFUSED.includes(a), a);
+  // (The cloud environment lookups are gone for every chat, 2026-12-05: refused as any action Coder's server does not have.)
+  for (const action of ["get", "list", "check"]) assert.equal(await st(req({}, { action })), 400, action);
   assert.equal(await st(req({}, { action: "made-up" })), 400);
   assert.match(WORKER, /url\.pathname === ENV_PATH[\s\S]{0,400}request\.headers\.get\(DESKTOP_HEADER\) !== null \? await handleLocalEnv\(request, env, \{ authUser: \(r\) => authUser\(r, env\), coderAllowed \}\) : await handleEnvApi\(request, env\)/);
   // The page: a local chat's page card opens from the owner's own pages (its chat route is a cloud chat's).

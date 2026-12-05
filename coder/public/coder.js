@@ -2256,7 +2256,7 @@
       if (!b || b.status !== 'running' || c.status === 'running') continue;
       if (o.openId === c.id && o.focused) continue;
       const name = c.title || c.repo;
-      if (c.waiting) { if (o.actions) out.push({ id: c.id, title: 'Coder needs your answer · ' + name, body: c.waiting === 'secret' ? 'Coder needs a key to go on.' : c.waiting === 'envchange' ? 'Coder asks to change the environment.' : c.waiting === 'writeask' ? 'Coder asks to change a protected file.' : c.waiting === 'runask' ? 'Coder asks to run a command.' : c.waiting === 'permission' ? 'Coder needs your approval.' : 'Coder asked you something.' }); }
+      if (c.waiting) { if (o.actions) out.push({ id: c.id, title: 'Coder needs your answer · ' + name, body: c.waiting === 'secret' ? 'Coder needs a key to go on.' : c.waiting === 'writeask' ? 'Coder asks to change a protected file.' : c.waiting === 'runask' ? 'Coder asks to run a command.' : c.waiting === 'permission' ? 'Coder needs your approval.' : 'Coder asked you something.' }); }
       else if (c.status === 'failed') { if (o.decides) out.push({ id: c.id, title: 'Coder stopped · ' + name, body: 'Auto mode stopped the job. Open the chat to try again.' }); }
       else if (o.decides && Number(c.ran) >= 3 * 60000) out.push({ id: c.id, title: 'Coder finished · ' + name, body: 'Open the chat to see what it did.' });
     }
@@ -2273,7 +2273,7 @@
     if (!e) return;
     if (e.type === 'notify' && info.decides !== false) showLocal({ id, title: GLOOPY ? 'Gloopy' : 'Coder · ' + name, body: e.text });
     else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? 'Gloopy' : 'Coder') + '\'s plan is ready' : (GLOOPY ? 'Gloopy' : 'Coder') + ' needs your approval') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' ? 'Run: ' + String(e.desc || (e.lines || [])[0] || '').slice(0, 160) : e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?') });
-    else if (['question', 'secret', 'envchange', 'writeask', 'runask'].includes(e.type) && info.actions !== false) showLocal({ id, title: GLOOPY ? 'Gloopy needs your answer' : 'Coder needs your answer · ' + name, body: (e.text ? e.text + (Array.isArray(e.questions) && e.questions.length > 1 ? ' (and ' + (e.questions.length - 1) + ' more)' : '') : '') || e.reason || (e.type === 'writeask' ? 'Allow it to change ' + e.path + '?' : '') });
+    else if (['question', 'secret', 'writeask', 'runask'].includes(e.type) && info.actions !== false) showLocal({ id, title: GLOOPY ? 'Gloopy needs your answer' : 'Coder needs your answer · ' + name, body: (e.text ? e.text + (Array.isArray(e.questions) && e.questions.length > 1 ? ' (and ' + (e.questions.length - 1) + ' more)' : '') : '') || e.reason || (e.type === 'writeask' ? 'Allow it to change ' + e.path + '?' : '') });
   }
   function stopDesktopWatch() { if (S.deskWatch) clearInterval(S.deskWatch); S.deskWatch = 0; }
   async function startDesktopWatch() {
@@ -2406,7 +2406,7 @@
     } else S.error = (r.data && r.data.error) || 'Could not rewind.';
     syncEntry(); draw();
   }
-  // CODER'S OWN BOX WITH A TEXT FIELD (a new environment's name).
+  // CODER'S OWN BOX WITH A TEXT FIELD.
   // `o.optional`: an empty answer is an answer (""), not a Cancel; `o.max`: the longest answer.
   function askText(title, text, yes, value, o = {}) {
     return new Promise((done) => {
@@ -2429,64 +2429,6 @@
   // UNDO THE LAST JOB (owner, 2026-11-05): Coder's own "are you sure?", then the server reverts it.
   // REVIEW (owner, 2026-11-05): the server writes the review request; Coder only reads and reports.
 
-  // THE NETWORK LEVELS, AS THE REFERENCE APP NOW NAMES THEM (Bash docs pass 9, part F; its cloud docs: None, Limited — "The default
-  // allowlist of package registries, GitHub, and cloud SDKs while Allow package managers is checked, plus any domains you
-  // list" — and Full; "Saved as Trusted: opens as Limited with Allow package managers checked"; "Saved as Custom: opens as
-  // Limited with its Allowed domains list and Allow package managers as you set them"). The server keeps the saved names
-  // (trusted, custom), so what an environment reaches does not change: netLevel reads them.
-  const NET = { none: ['None', 'Coder\'s commands can\'t reach the internet (sites with a saved secret still work).'], limited: ['Limited', 'Package registries, GitHub and cloud tools while Allow package managers is checked, plus the domains you list.'], full: ['Full', 'Coder\'s commands can reach any public site.'] };
-  const netLevel = (mode) => (mode === 'none' || mode === 'full' ? mode : 'limited');
-  // THE REFERENCE APP'S ENVIRONMENT TOOLS' CARDS (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one"):
-  // update_environment, create_environment and switch_environment (container/coder-envtools.mjs) show exactly what changes,
-  // as the reference app's approval prompt does (an edit: the exact change and who it affects; a new environment: its exact name,
-  // scope, hosts, variable values and setup script; a move: the target's name and network, and the hosts of both
-  // environments' network secrets), never Coder's reason ("The approval prompt does not show your `reason`").
-  const ENV_CARD_KINDS = ['update', 'create', 'switch'];
-  const envQuote = (n) => '"' + String(n || '') + '"';
-  /** The owner's answer when they decline (the same words as coder-envtools.mjs's declinedText). */
-  const envDeclined = (x) => x.kind === 'update' ? 'I declined the change to the environment ' + envQuote(x.name) + '.' : x.kind === 'create' ? 'I declined the new environment ' + envQuote(x.name) + '.' : 'I declined moving this chat to the environment ' + envQuote(x.name) + '.';
-  /** How a card a step waited on ended (its pid; A5 of the recheck, 2026-11-14): what Coder's server did, or the owner's no. */
-  const envDone = (e, ans) => ans.choice === 'approved' ? '<span class="cd-perm-ok">✓ ' + (e.kind === 'create' ? 'Created' : e.kind === 'switch' ? 'Moved' : 'Approved') + '</span>'
-    : ans.choice === 'refused' ? '<span class="cd-perm-no">✕ Not changed</span>' + (ans.why ? ': ' + esc(ans.why) : '')
-    : ans.choice === 'no' ? '<span class="cd-perm-no">✕ ' + (e.kind === 'create' ? 'Denied' : 'Declined') + '</span>'
-    : '<span class="cd-perm-no">' + (ans.choice === 'stop' ? 'Stopped' : 'No answer') + '</span>';
-  function envCardHtml(e, i, live, ans) {
-    const sec = (label, body) => body ? '<div class="cd-ne-sec"><small>' + esc(label) + '</small>' + body + '</div>' : '';
-    const plus = (t) => '<div><span class="cd-ne-plus">+</span>' + t + '</div>';
-    const minus = (t) => '<div><span class="cd-ne-minus">−</span>' + t + '</div>';
-    const line = (t) => '<div>' + t + '</div>';
-    const box = (text) => '<pre class="cd-envchange-pre">' + String(text || '').split('\n').map((l, k) => '<span class="cd-ne-n">' + (k + 1) + '</span>' + esc(l)).join('\n') + '</pre>';
-    const vars = (o) => Object.keys(o || {}).map((k) => plus('<code>' + esc(k) + '=' + esc(o[k]) + '</code>')).join('');
-    let title, body = '', note = '', yes = 'Approve', no = 'Decline';
-    if (e.kind === 'update') {
-      const c = e.change || {};
-      title = 'Change the environment ' + esc(envQuote(e.name)) + '?';
-      body += sec('Applies to', line(esc(e.appliesTo || '')));
-      if (c.rename) body += sec('Name', plus(esc(c.rename)));
-      // (A new description, the reference app's new_description; "" clears it.)
-      if (typeof c.description === 'string') body += sec('Description', c.description ? plus(esc(c.description)) : line('Cleared'));
-      if (c.network) body += sec('Network access', (c.level ? line(esc(c.network.from) + ' → ' + esc(c.network.to)) : '') + (c.add || []).map((h) => plus(esc(h))).join('') + (c.remove || []).map((h) => minus(esc(h))).join('') + (!c.level && c.packageManagers !== null && c.packageManagers !== undefined ? (c.packageManagers ? plus('package managers') : minus('package managers')) : ''));
-      body += sec('Environment variables', vars(c.set) + (c.unset || []).map((k) => minus('<code>' + esc(k) + '</code>')).join(''));
-      if (c.script) body += sec(c.script.change === 'removes the setup script' ? 'Setup script (removed)' : c.script.change === 'adds a setup script' ? 'Setup script (added)' : 'Setup script (replaced)', c.script.change === 'removes the setup script' ? box((e.args && e.args.setup_script) || '') : box(c.script.text));
-    } else if (e.kind === 'create') {
-      title = 'Create new environment?'; yes = 'Create environment'; no = 'Deny';
-      body += sec('Network access', line(esc(e.network || '')));
-      body += sec('Environment variables', vars(e.vars));
-      body += sec('Repositories', (e.repos || []).map((r) => plus('For <code>' + esc(r) + '</code>')).join(''));
-      if (String(e.script || '').trim()) body += sec('Setup script', box(e.script));
-      if (e.leave) body += sec('Network secrets', minus(esc(e.leave)));
-      const repos = e.repos || [];
-      note = e.moves ? 'This chat moves to it once you approve: its network at once, its variables from the next message; its setup script does not run on this chat\'s machine.' : 'This chat stays on ' + envQuote(e.from) + (e.stayWhy ? ' (' + e.stayWhy + ')' : '') + '.' + (repos.length ? ' New chats of ' + (repos.length === 1 ? repos[0] : 'these repositories') + ' start with the new one.' : '');
-    } else {
-      title = 'Move this chat to ' + esc(envQuote(e.name)) + '?'; yes = 'Move chat';
-      body += sec('What changes', line(esc(e.statement || '')));
-      body += sec('Network secrets', (e.arriving || []).map((h) => plus(esc(h))).join('') + (e.leaving || []).map((h) => minus(esc(h) + ' (from ' + esc(envQuote(e.from)) + ')')).join(''));
-    }
-    return '<div class="cd-secret cd-envchange cd-newenv"><div class="cd-secret-icon">' + ICON.cloud.replace('width="15" height="15"', 'width="26" height="26"') + '</div><b class="cd-secret-t">' + title + '</b>' +
-      '<div class="cd-ne"><div class="cd-ne-head"><b>' + esc(e.name) + '</b><span>Personal</span></div>' + body + '</div>' +
-      (note ? '<p class="cd-secret-p">' + esc(note) + '</p>' : '') +
-      (live ? (S.envChangeMsg ? '<p class="cd-secret-err">' + esc(S.envChangeMsg) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-secret-no" data-envchange-no="' + i + '">' + no + '</button><button type="button" class="cd-secret-save" data-envchange-ok="' + i + '">' + yes + '</button></div>' : ans ? '<div class="cd-perm-done">' + envDone(e, ans) + '</div>' : '') + '</div>';
-  }
   function tellRemoveFailed(text) {
     const wrap = document.createElement('div'); wrap.className = 'cd-sure'; wrap.id = 'cdRemoveFailed';
     const box = document.createElement('div'); box.className = 'cd-sure-box'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true');
@@ -3447,50 +3389,6 @@
     if (hb) return '<div class="cd-autoblock"><div class="cd-autoblock-head">Blocked by your hook</div><div class="cd-autoblock-why cd-hookblock-why">' + esc(hb.event) + ' hook error: ' + esc(hb.why) + '</div></div>';
     return why ? '<div class="cd-autoblock"><div class="cd-autoblock-head">Blocked by auto mode</div><div class="cd-autoblock-why">Auto mode: ' + esc(why) + '</div></div>' : '';
   }
-  // AN ENVIRONMENT LOOKUP'S ANSWER AS A TABLE (CL3 of recheck 3, 2026-11-14, the owner said yes to a table; the reference app 2.1.314:
-  // "[Cloud sessions] Improved cloud session transcripts: … repository and environment lists show as a table instead of one
-  // line of JSON"), in the opened step: list_environments' list one row for each environment, get_environment one row for each
-  // field, a list of rows in it (network_secrets, saved_for_session_repositories) as a table of its own under its name; the
-  // fields' own names and values, as Coder read them. More than ENVT_ROWS rows fold behind "Show N more rows". Only text, never
-  // markup.
-  const ENVT_ROWS = 10;
-  const envtObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-  const envtIsRows = (v) => Array.isArray(v) && v.length > 0 && v.every(envtObj);
-  /** The answer to draw: the step's table (coder-envtools.mjs envTable), or for a step from before, its output when it is whole. */
-  function envTableOf(e, r) {
-    if (!r || r.code !== 0) return null;
-    if (envtObj(r.envTable)) return r.envTable;
-    if (!e || e.tool !== 'environment' || !/^(Listed|Looked up)$/.test(String(e.verb || ''))) return null;
-    try { const v = JSON.parse(String(r.output || '')); return envtObj(v) ? v : null; } catch { return null; }
-  }
-  const envtKey = (k) => esc(k).replace(/_/g, '_<wbr>');
-  function envtCell(v, k) {
-    if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return '<span class="cd-envt-none">—</span>';
-    if (typeof v === 'string') return v.includes('\n') ? '<pre class="cd-envt-pre">' + esc(v) + '</pre>' : esc(v);
-    if (typeof v !== 'object') return esc(String(v));
-    if (envtIsRows(v)) return '<div class="cd-envt-sub">' + envtRows(v, k) + '</div>';
-    if (!Array.isArray(v)) return envtPairs(v, k);
-    return esc(v.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : String(x))).join(', '));
-  }
-  function envtPairs(o, k) {
-    return '<table class="cd-envt-pairs"><colgroup><col class="cd-envt-kcol"><col></colgroup><tbody>' + Object.keys(o).map((f) => envtIsRows(o[f])
-      ? '<tr class="cd-envt-caprow"><th scope="row" colspan="2">' + envtKey(f) + '</th></tr><tr class="cd-envt-widerow"><td colspan="2">' + envtCell(o[f], k + '.' + f) + '</td></tr>'
-      : '<tr><th scope="row">' + envtKey(f) + '</th><td>' + envtCell(o[f], k + '.' + f) + '</td></tr>').join('') + '</tbody></table>';
-  }
-  function envtRows(list, k) {
-    const cols = [];
-    for (const o of list) for (const f of Object.keys(o)) if (!cols.includes(f)) cols.push(f);
-    const all = !!S.open[k], shown = all ? list : list.slice(0, ENVT_ROWS), more = list.length - shown.length;
-    return '<table class="cd-envt-rows"><thead><tr>' + cols.map((f) => '<th scope="col">' + envtKey(f) + '</th>').join('') + '</tr></thead><tbody>' +
-      shown.map((o, i) => '<tr>' + cols.map((f) => '<td data-k="' + esc(f) + '">' + envtCell(o[f], k + '.' + i + '.' + f) + '</td>').join('') + '</tr>').join('') + '</tbody></table>' +
-      (more ? '<button type="button" class="cd-wchg-more cd-envt-more" data-change="' + esc(k) + '">Show ' + more + ' more row' + (more === 1 ? '' : 's') + '</button>'
-        : all && list.length > ENVT_ROWS ? '<button type="button" class="cd-wchg-more cd-envt-more" data-change="' + esc(k) + '">Show less</button>' : '');
-  }
-  /** The table: a list's answer ({ environments: […] }) as its rows, any other answer as its fields. */
-  function envTableHtml(d, key) {
-    const f = Object.keys(d), k = key + ':envt';
-    return '<div class="cd-envt">' + (f.length === 1 && envtIsRows(d[f[0]]) ? envtRows(d[f[0]], k) : envtPairs(d, k)) + '</div>';
-  }
   // A STEP NOT (YET) RUN SAYS SO IN ITS VERB (the reference app's changelog: "Fixed collapsed tool lines reading "Ran" or "Called"
   // while still asking permission"): one waiting for your yes, or one that never ran, reads "Run …", "Write …", "Edit …",
   // never the past "Ran", "Wrote", "Edited". 2026-11-20.
@@ -3530,7 +3428,6 @@
     // A COMMAND'S DESCRIPTION (tool 4, like the reference app's app: "Run the test suite" in place of the command); the command
     // itself when the step is opened. A step with none (from before, or Grok gave none) shows its command as before.
     const desc = !e.tool && typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : '';
-    const table = open && r ? envTableOf(e, r) : null;
     return '<div class="cd-cmd is-' + state + (open ? ' is-open' : '') + '">' +
       '<button type="button" class="cd-cmd-row" data-step="' + esc(key) + '"' + (r || lost ? '' : ' disabled') + '>' +
         (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" title="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + esc(what.split('\n')[0]) + '</code>')) +
@@ -3556,7 +3453,7 @@
       // THE NEW PROBLEMS IT MADE, by the language server (the reference app: "Found N new diagnostic issues in M files").
       stepProblems(r, key) +
       (open && lost ? '<pre class="cd-cmd-in">' + esc(String(e.command || '')) + '</pre>' : '') +
-      (open && r ? (desc ? '<pre class="cd-cmd-in">$ ' + esc(e.command) + '</pre>' : '') + (table ? envTableHtml(table, key) : '<pre class="cd-out">' + esc(noColor(r.output) || '(no output)') + '</pre>') : '') +
+      (open && r ? (desc ? '<pre class="cd-cmd-in">$ ' + esc(e.command) + '</pre>' : '') + '<pre class="cd-out">' + esc(noColor(r.output) || '(no output)') + '</pre>' : '') +
     '</div>';
   }
   /**
@@ -3998,30 +3895,11 @@
         '</div>');
       }
       else if (e.type === 'envchange') {
-        // AN ENVIRONMENT CHANGE CODER PROPOSES (owner, 2026-11-06, like the reference app): shown exactly, approved here.
-        // (One a step of Coder's waits on, its pid (A5 of the recheck, 2026-11-14): live while that step waits, in the job
-        // running now or one paused on it; once answered, how it ended. Older cards as before, until the owner's next message.)
-        const ans = (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null);
-        const live = e.pid ? (S.running || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans : !S.running && !S.events.slice(i + 1).some((x) => x.type === 'user');
-        const host = e.kind === 'allow_host', made = e.kind === 'new_environment';
-        const envName = S.envInfo ? S.envInfo.name : 'this chat\'s environment';
-        if (ENV_CARD_KINDS.includes(e.kind)) out.push(envCardHtml(e, i, live, ans));
-        else if (made) {
-          // A NEW ENVIRONMENT, LIKE THE REFERENCE APP'S "Create new environment?" (owner, 2026-11-06).
-          out.push('<div class="cd-secret cd-envchange cd-newenv"><div class="cd-secret-icon">' + ICON.cloud.replace('width="15" height="15"', 'width="26" height="26"') + '</div><b class="cd-secret-t">Create new environment?</b>' +
-            (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
-            '<div class="cd-ne"><div class="cd-ne-head"><b>' + esc(e.name) + '</b><span>Personal</span></div>' +
-              '<div class="cd-ne-sec"><small>Network access</small><div><span class="cd-ne-plus">+</span>' + esc(NET[netLevel(e.network)][0]) + '</div></div>' +
-              '<div class="cd-ne-sec"><small>Repositories</small><div><span class="cd-ne-plus">+</span>For <code>' + esc(S.project ? S.project.repo : '') + '</code></div></div>' +
-              '<div class="cd-ne-sec"><small>Setup script</small><pre class="cd-envchange-pre">' + String(e.script || '').split('\n').map((l, k) => '<span class="cd-ne-n">' + (k + 1) + '</span>' + esc(l)).join('\n') + '</pre></div></div>' +
-            '<p class="cd-secret-p">This chat keeps its environment (picked before its first message). New chats of this repo start with the new one.</p>' +
-            (live ? (S.envChangeMsg ? '<p class="cd-secret-err">' + esc(S.envChangeMsg) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-secret-no" data-envchange-no="' + i + '">Deny</button><button type="button" class="cd-secret-save" data-envchange-ok="' + i + '">Create environment</button></div>' : '') + '</div>');
-        } else
-        out.push('<div class="cd-secret cd-envchange"><div class="cd-secret-icon">' + (host ? ICON.globe : ICON.term) + '</div><b class="cd-secret-t">' + (host ? 'Allow Coder to reach ' + esc(e.host) + '?' : 'Update the setup script of ' + esc(envName) + '?') + '</b>' +
-          (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
-          (host ? '<p class="cd-secret-p">Adds ' + esc(e.host) + ' to the sites Coder may reach in the environment ' + esc(envName) + ', for every chat that uses it. You can remove it in Environment.</p>'
-            : '<p class="cd-secret-p">The whole new script, run on Coder\'s machine before it starts, in every chat that uses ' + esc(envName) + ' (it cannot read your variables or keys):</p><pre class="cd-envchange-pre">' + esc(e.script) + '</pre>') +
-          (live ? (S.envChangeMsg ? '<p class="cd-secret-err">' + esc(S.envChangeMsg) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-secret-no" data-envchange-no="' + i + '">Decline</button><button type="button" class="cd-secret-save" data-envchange-ok="' + i + '">Approve</button></div>' : '') + '</div>');
+        // A CLOUD ENVIRONMENT CHANGE IN AN OLD CLOUD CHAT (cloud environments were deleted on 2026-12-05, the owner: "delete the
+        // cloud stuff. Delete it."): a plain past step, so the old chat still reads; no card, no buttons.
+        const nm = e.name ? ' "' + String(e.name) + '"' : '';
+        const what = e.kind === 'create' || e.kind === 'new_environment' ? 'a new environment' + nm : e.kind === 'switch' ? 'moving this chat to' + (nm || ' another environment') : e.kind === 'allow_host' ? 'allowing ' + String(e.host || 'a site') : e.kind === 'update' ? 'a change to' + (nm || ' the environment') : 'a new setup script';
+        out.push('<div class="cd-localnote cd-envpast">Environment change (cloud, no longer available): ' + esc(what) + '</div>');
       }
       else if (e.type === 'approval' && e.order && typeof e.order === 'object') {
         // THE ORDER CARD (owner, 2026-11-13: "yes if dots and bot have it do it pls"; Grok Bot's "an order card with the store,
@@ -6696,7 +6574,7 @@
       (e.reason ? '<p class="cd-secret-why">' + esc(e.reason) + '</p>' : '') +
       '<p class="cd-secret-how">Sent as <code>' + esc(keySentAs(basic, header, prefix)) + '</code></p>' +
       (GLOOPY ? '<p class="cd-secret-p">It’s kept sealed for Gloopy and only sent to ' + esc(e.host) + ': it is added to Gloopy’s requests to ' + esc(e.host) + ' after they leave its computer, so Gloopy never sees it.</p>'
-        : '<p class="cd-secret-p">This secret is saved on the environment ' + esc(S.envInfo ? S.envInfo.name : 'of this chat') + ': every chat that uses it can reach ' + esc(e.host) + ' with it. It\'s kept secure: Coder never sees it, and it\'s only sent to ' + esc(e.host) + '.</p>') +
+        : '<p class="cd-secret-p">This secret is saved on the environment of this chat: every chat that uses it can reach ' + esc(e.host) + ' with it. It\'s kept secure: Coder never sees it, and it\'s only sent to ' + esc(e.host) + '.</p>') +
       (live ? field('Name', 'Name (optional)', text('Name', e.name, 60)) +
         field('Type', 'Secret type', '<select id="' + KEY_ID + 'Type" class="cd-secret-in"><option value="token"' + (basic ? '' : ' selected') + '>Token</option><option value="basic"' + (basic ? ' selected' : '') + '>Username and password</option></select>') +
         '<div class="cd-secret-tok"' + (basic ? ' hidden' : '') + '><div class="cd-secret-row">' + field('Header', 'Header', text('Header', header, 40)) +
@@ -9562,55 +9440,6 @@
     on('[data-hook-token]', 'click', (e) => { const [trigger, hook] = e.currentTarget.dataset.hookToken.split(' '); scheduledCmd({ trigger, hook, token: true }, schedAt(e)); });
     on('[data-hook-del]', 'click', (e) => { const [trigger, hook] = e.currentTarget.dataset.hookDel.split(' '); scheduledCmd({ trigger, hook, remove: true }, schedAt(e)); });
     on('[data-ask-skip]', 'click', () => { const w = askWaiting(); if (w) { askAnswer(w.pid, 'skip'); return; } const many = S.ask && S.ask.qs && S.ask.qs.length > 1; S.ask = null; send(many ? 'I skipped your questions. Decide for yourself and go on.' : 'I skipped your question. Decide for yourself and go on.'); });
-    on('[data-envchange-no]', 'click', async (e) => {
-      const x = S.events[Number(e.currentTarget.dataset.envchangeNo)];
-      S.envChangeMsg = '';
-      // (A card a step waits on, its pid: Decline answers that step, the reference app's denial of the call. A5 of the recheck.)
-      if (x && x.pid && ENV_CARD_KINDS.includes(x.kind) && S.project) {
-        e.currentTarget.disabled = true;
-        const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid: x.pid, choice: 'no' }) });
-        if (r.status !== 200) { S.envChangeMsg = (r.data && r.data.error) || 'Your answer could not be sent. Try again.'; return draw(); }
-        if (!followTakenUp(r)) draw();
-        return;
-      }
-      send(x && ENV_CARD_KINDS.includes(x.kind) ? envDeclined(x) : x && x.kind === 'allow_host' ? 'I declined allowing ' + x.host + '.' : x && x.kind === 'new_environment' ? 'I declined the new environment.' : 'I declined the new setup script.');
-    });
-    on('[data-envchange-ok]', 'click', async (e) => {
-      const x = S.events[Number(e.currentTarget.dataset.envchangeOk)];
-      if (!x || !S.project) return;
-      e.currentTarget.disabled = true;
-      // (A card a step waits on, its pid: Coder's server checks the call again, makes the change and tells that step what it
-      // did, or why it refused, as the call's result in the same turn. A5 of the recheck, 2026-11-14.)
-      if (x.pid && ENV_CARD_KINDS.includes(x.kind)) {
-        const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/envchange', { method: 'POST', body: JSON.stringify({ tool: x.tool, args: x.args, shown: x, pid: x.pid }) });
-        if (r.status !== 200 || !r.data) { S.envChangeMsg = (r.data && r.data.error) || 'Your answer could not be sent. Try again.'; e.currentTarget.disabled = false; return draw(); }
-        S.envChangeMsg = ''; S.env = null;
-        if (S.envInfo && r.data.envId) S.envInfo = { ...S.envInfo, envId: r.data.envId, name: r.data.name || S.envInfo.name, isDefault: r.data.envId === 'default', environments: r.data.environments || S.envInfo.environments };
-        if (!followTakenUp(r)) draw();
-        return;
-      }
-      // THE REFERENCE APP'S ENVIRONMENT TOOLS (2026-11-14): Coder's server checks the call again on the environment as it is now and
-      // makes the change; its answer is the owner's next message. A refusal goes to Coder as the reference app's tool result does.
-      if (ENV_CARD_KINDS.includes(x.kind)) {
-        const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/envchange', { method: 'POST', body: JSON.stringify({ tool: x.tool, args: x.args, shown: x }) });
-        if (r.status === 409 && r.data && r.data.error) { S.envChangeMsg = ''; return send('I approved it, but Coder\'s server refused it: ' + r.data.error); }
-        if (r.status !== 200 || !r.data || !r.data.said) { S.envChangeMsg = (r.data && r.data.error) || 'It could not be saved.'; e.currentTarget.disabled = false; return draw(); }
-        S.envChangeMsg = ''; S.env = null;
-        if (S.envInfo) S.envInfo = { ...S.envInfo, envId: r.data.envId || S.envInfo.envId, name: r.data.name || S.envInfo.name, isDefault: (r.data.envId || S.envInfo.envId) === 'default', environments: r.data.environments || S.envInfo.environments };
-        return send(r.data.said);
-      }
-      if (x.kind === 'new_environment') {
-        const r = await call('/environments', { method: 'POST', body: JSON.stringify({ name: x.name, script: x.script, network: { mode: x.network || 'trusted' }, repos: [S.project.repo] }) });
-        if (r.status !== 200 || !r.data || !r.data.environment) { S.envChangeMsg = (r.data && r.data.error) || 'It could not be made.'; return draw(); }
-        S.envChangeMsg = '';
-        return send('I created the environment "' + r.data.environment.name + '".');
-      }
-      const body = x.kind === 'allow_host' ? { network: { add: [x.host] } } : { script: x.script };
-      const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/env', { method: 'POST', body: JSON.stringify(body) });
-      if (r.status !== 200) { S.envChangeMsg = (r.data && r.data.error) || 'It could not be saved.'; return draw(); }
-      S.envChangeMsg = ''; if (S.env) S.env = r.data;
-      send(x.kind === 'allow_host' ? 'I allowed ' + x.host + '.' : 'I approved the new setup script.');
-    });
     on('[data-writeask-ok]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.writeaskOk)]; if (x && x.path) { e.currentTarget.disabled = true; send('I allowed Coder to change ' + x.path + '.'); } });
     on('[data-writeask-no]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.writeaskNo)]; if (x && x.path) { e.currentTarget.disabled = true; send('Don\'t change ' + x.path + '.'); } });
     // A COMMAND'S CARD: Allow sends the words Coder's app gave it (one "I allowed Coder to change …" line a file, or the

@@ -141,23 +141,6 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-probs-list { border: 1px solid #5e5b55; background: #292826; color: #e7b09e }
 .cd-result-pics img { border: 1px solid #4a4743; background: #252525 }
 .cd-cmd .cd-out { border: 1px solid #4a4743; background: #252525; color: #abb1ba }
-.cd-envt { border: 1px solid #4a4743; background: #252525 }
-.cd-envt table { color: #ecebeb }
-.cd-envt th, .cd-envt td { border-bottom: 1px solid #45433f }
-.cd-envt th { color: #a3a29e }
-.cd-envt thead th { background: #2e2c2a; color: #c3c2bf }
-.cd-envt-pairs > tbody > tr > th { background: #2b2a27 }
-.cd-envt-pairs > tbody > tr.cd-envt-widerow > td { background: #2b2a27 }
-.cd-envt-none { color: #888177 }
-.cd-envt-pre { background: #2b2a27 }
-.cd-envt-sub { border: 1px solid #45433f; background: #252525 }
-}
-@media (prefers-color-scheme: dark) and (max-width: 640px) {
-.cd-envt-pairs > tbody > tr { border-bottom: 1px solid #45433f }
-.cd-envt-sub tr { border-bottom: 1px solid #45433f }
-.cd-envt-sub td::before { color: #8c877f }
-}
-@media (prefers-color-scheme: dark) {
 .cd-group-head { color: #8c877f }
 .cd-group-head:hover { color: #abb1ba }
 .cd-earlier { border: 1px solid #4e4b46; background: #252525; color: #aba69f }
@@ -371,15 +354,6 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-sure-in { border: 1px solid #57554f; color: #ecebeb }
 .cd-sure-in:focus { border-color: #e2e1e0 }
 .cd-sure-box.is-text .cd-sure-row .cd-sure-yes { background: #e1e0df; border-color: #e2e1e0 }
-.cd-ne { border: 1px solid #4d4b46; background: #252525 }
-.cd-ne-head { border-bottom: 1px solid #45433e }
-.cd-ne-head b { color: #ecebeb }
-.cd-ne-head span { color: #a3a29e }
-.cd-ne-sec small { color: #a3a29e }
-.cd-ne-sec > div { color: #ecebeb }
-.cd-ne-plus { color: #95e4ac }
-.cd-ne-minus { color: #d8646c }
-.cd-ne-n { color: #85827a }
 .cd-rewind { color: #8a919d }
 .cd-pick-col button { border: 1px solid #4d4b46; background: #252525; color: #ecebeb }
 .cd-pick-col .cd-pick-sub { color: #8a919d }

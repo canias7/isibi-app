@@ -83,7 +83,7 @@ test("undo: a file the job had made is said as removed", () => {
 });
 
 test("the machine keeps the server's ok, so a pr_update or pr_comments that worked shows ✓, not ✕ (live, 2026-11-17)", async () => {
-  const { envCaller } = await import("../container/coder-envtools.mjs");
+  const { envCaller } = await import("../container/coder-servercall.mjs");
   const fetchFn = async () => new Response(JSON.stringify({ ok: true, text: "Pull request #30 is now ready for review." }), { status: 200 });
   const call = envCaller({ url: "https://x/api/coder/model", headers: {} }, fetchFn);
   assert.deepEqual(await call({ action: "pr_update", op: "ready" }), { ok: true, text: "Pull request #30 is now ready for review." });

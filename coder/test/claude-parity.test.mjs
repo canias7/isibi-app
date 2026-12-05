@@ -269,13 +269,12 @@ test("CD107 network and key changes reach jobs that are running, like Claude Cod
   const go = (path, init = {}) => handleCoder(new Request("https://gofarther.dev/api/coder/" + path, { ...init, headers: { "content-type": "application/json" } }), env, {}, deps);
   const key = await (await go("projects/shop-a1/secret", { method: "POST", body: JSON.stringify({ hosts: ["api.example.com"], headers: [{ name: "Authorization", prefix: "Bearer", value: "sk_test_abcdefghijklmnop" }] }) })).json();
   assert.equal(key.reached, 2, "the two running chats of this environment");
-  calls.length = 0;
-  const r = await (await go("projects/shop-a1/env", { method: "POST", body: JSON.stringify({ network: { mode: "none" } }) })).json();
-  assert.equal(r.reached, 2);
+  // (The Environment window's route, which changed the network the same way, went with the cloud environments, 2026-12-05.)
+  assert.notEqual((await go("projects/shop-a1/env", { method: "POST", body: JSON.stringify({ network: { mode: "none" } }) })).status, 200);
   const by = Object.fromEntries(calls.map(([n, p, b]) => [n, [p, b]]));
   assert.deepEqual(Object.keys(by).sort(), [uid + "-shop-a1", uid + "-shop-b2"], "not the idle chat, not another environment's");
   assert.equal(by[uid + "-shop-a1"][0], "/network");
-  assert.equal(by[uid + "-shop-a1"][1].setup.network.mode, "none");
+  assert.equal(by[uid + "-shop-a1"][1].setup.network.mode, "trusted");
   assert.equal(by[uid + "-shop-a1"][1].secrets.length, 1, "the owner's own job gets the key");
   assert.deepEqual(by[uid + "-shop-b2"][1].secrets, [], "a GitHub-started job never gets the keys");
   // The machine: no running job, nothing to change; a running one has its proxy and firewall set and a note in the chat.

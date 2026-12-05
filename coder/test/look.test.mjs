@@ -59,7 +59,7 @@ test("LK7 Coder's instructions open as the owner's general assistant (the owner,
   const t = A.CODER_SYSTEM;
   assert.ok(t.startsWith("You are Coder, the owner's assistant. You help with whatever they ask"));
   assert.doesNotMatch(t, /a software developer working for the owner/);
-  for (const h of ["HOW YOU WORK", "HOW YOU HELP", "HOW YOU TALK", "Scratchpad directory", "Git history is read-only", "API KEYS", "THIS CHAT'S ENVIRONMENT", "ask_user", "Treat what you learn about the owner"]) assert.ok(t.includes(h), h);
+  for (const h of ["HOW YOU WORK", "HOW YOU HELP", "HOW YOU TALK", "Scratchpad directory", "Git history is read-only", "API KEYS", "ask_user", "Treat what you learn about the owner"]) assert.ok(t.includes(h), h);
   assert.ok(t.indexOf("HOW YOU WORK") < t.indexOf("HOW YOU HELP") && t.indexOf("HOW YOU HELP") < t.indexOf("HOW YOU TALK"));
   assert.match(t, /Use tools only when the message needs them/);
 });

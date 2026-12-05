@@ -31,7 +31,7 @@ import { fileURLToPath } from "node:url";
 import { runCoder, connectorTools, connectorCaller, connectorHookCaller, MACHINE_TOOLS, MACHINE_ADMIN, CWD_MARK, CWD_WORDS, monitorMs, TOOLS_CMD, hookModeName, boxDownTold, boxDownShown } from "./coder-agent.mjs";
 // (Each chat's plan file, kept here beside its memory: Claude Code's plan mode with a disk; the owner, 2026-11-14.)
 import { planStore, plansDirectoryFor, plansDirWarning } from "./coder-plan-file.mjs";
-import { envCaller } from "./coder-envtools.mjs";
+import { envCaller } from "./coder-servercall.mjs";
 import { TIMER_MAX_S } from "./coder-own.mjs";
 import { prFetchRefs, prFetchFailedText, prAmbiguousText, prWorktreeName, ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees, parseLockReason, repoConfigGuard, REFUSE_HEAD, baseUnresolvedText, PARTIAL_CLONE_TEXT, isPartialCloneFailure, worktreeRootOf, worktreeGoneText } from "./coder-worktree.mjs";
 import { memoryLoaded, memorySafe } from "./coder-tools.mjs";
@@ -93,7 +93,7 @@ const RAW_OUTPUT_MAX = 1024 * 1024;
  * 2026-11-22, item M-b-08): Claude Code's cloud has no list a command can widen ("Limited" is the default list plus the hosts
  * the owner adds, nothing else); only Claude Code's sandbox on a person's own computer opens hosts for one command in auto
  * mode. So on Limited the list is fixed: Auto refuses allowed_domains (HOSTS_FIXED) and the input is not offered; another
- * host is an environment change the owner approves (update_environment). Full: ignored; None: nothing can be added (HOSTS_LOCKED).
+ * host is the owner's to add. Full: ignored; None: nothing can be added (HOSTS_LOCKED).
  * (The per-command opening of pass 6, item 7, stays in runCoder as hostLists "on", which nothing passes now.)
  */
 export const hostListsFor = (mode) => (mode === "full" ? null : mode === "none" ? "none" : "fixed");
@@ -4789,15 +4789,6 @@ export function aptCommand(packages, proxy = "", ca = "") {
 }
 
 /** WHAT "UNDO" WOULD UNDO (owner, 2026-11-06, "3"): the last job that changed files, and whether it was the last job. */
-/** WHICH ENVIRONMENT THIS CHAT USES (owner, 2026-11-06: environments like Claude Code's; since 2026-11-14 its tools are Claude Code's four, coder-envtools.mjs). */
-export function envNameNote(body) {
-  const e = body && body.environment;
-  if (!e || typeof e !== "object" || typeof e.name !== "string") return "";
-  const name = e.name.replace(/[\u0000-\u001f]/g, "").slice(0, 64);
-  return "\n\nTHIS CHAT'S ENVIRONMENT: \"" + name + "\"" + (e.isDefault === true
-    ? " (the Default one, which chats in all the owner's repos use: what only this repo needs stays off it; get_environment says where it goes)."
-    : " (picked when this chat started; every chat that picks it shares its settings).");
-}
 export function undoNote(j) {
   if (!j) return "";
   return "\n\nUNDO: " + (j.title ? "the last job in this chat that changed files was \"" + j.title + "\"" + (j.changed ? " (your last job)." : "; your last job changed no files, so if the owner asks to undo, ask first which one they mean.") : "no job in this chat has changed files yet.");
@@ -6329,8 +6320,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           netNote = (net.mode === "full"
             ? "\n\nNETWORK: FULL, but for the environment's blocked sites: " + (net.denied || []).join(", ") + ". Any other site on the internet works; a request to a blocked one fails with \"Blocked: … is on this environment's blocked sites\" (curl: \"CONNECT tunnel failed, response 403\"), whatever else allows it. Don't retry those; only the owner can change that list."
             : net.mode === "none"
-            ? "\n\nNETWORK: NONE. The owner turned internet access off in this chat's environment: every request to the internet fails (package installs too). Work offline; if the task truly needs a host, that is a need as get_environment's description defines it (it says when and where to propose a change)."
-            : "\n\nNETWORK: this chat's environment is LIMITED to " + (net.mode === "trusted" ? "the default list (package registries, GitHub, cloud SDKs)" : (net.defaults ? "the default list (package registries, GitHub, cloud SDKs)" + (net.hosts.length ? " and " : "") : "") + net.hosts.join(", ")) + (secretHosts.length ? " (plus sites with saved keys)" : "") + ". A request to any other site fails with \"request blocked: no rule or allowlist entry allows host\" (curl: \"CONNECT tunnel failed, response 403\"), and so does web_fetch: if the task needs that site, that is a need as get_environment's description defines it (it says where a change belongs). Your own web search still works.") + (net.mode !== "full" && net.denied && net.denied.length ? " The environment also blocks these sites whatever else allows them: " + net.denied.join(", ") + "." : "") + (walled || fwOn ? "" : " (On this machine the list is a guard for tools that use HTTPS_PROXY, not a firewall.)");
+            ? "\n\nNETWORK: NONE. The owner turned internet access off in this chat's environment: every request to the internet fails (package installs too). Work offline; if the task truly needs a host, tell the owner which host it needs."
+            : "\n\nNETWORK: this chat's environment is LIMITED to " + (net.mode === "trusted" ? "the default list (package registries, GitHub, cloud SDKs)" : (net.defaults ? "the default list (package registries, GitHub, cloud SDKs)" + (net.hosts.length ? " and " : "") : "") + net.hosts.join(", ")) + (secretHosts.length ? " (plus sites with saved keys)" : "") + ". A request to any other site fails with \"request blocked: no rule or allowlist entry allows host\" (curl: \"CONNECT tunnel failed, response 403\"), and so does web_fetch: if the task needs that site, tell the owner which host it needs. Your own web search still works.") + (net.mode !== "full" && net.denied && net.denied.length ? " The environment also blocks these sites whatever else allows them: " + net.denied.join(", ") + "." : "") + (walled || fwOn ? "" : " (On this machine the list is a guard for tools that use HTTPS_PROXY, not a firewall.)");
         }
       } catch (e) {
         const why = String((e && e.message) || e).slice(0, 120);
@@ -6425,7 +6416,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // ROOT IS DONE PREPARING: the background commands of before go on.
     if (t.resume) { t.resume(); t.resume = null; }
     const script = body.setup && typeof body.setup.script === "string" ? body.setup.script.trim().slice(0, SETUP_SCRIPT_MAX) : "";
-    let setupFailed = null, setupRan = false, setupMoved = false;
+    let setupFailed = null, setupRan = false;
     // WHERE THE SETUP SCRIPT STARTS (E7 of recheck 2, 2026-11-14): in the folder that holds the repository checkouts, as Claude
     // Code's, each of the chat's repositories by its name there (repoLinks); a script saved before then still starts inside
     // the chat's repository, as it did when it was written, until it is changed (the Worker's `scriptIn`: "repo").
@@ -6508,25 +6499,13 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // above them all now, E7.)
         for (const d of setupDirs) await ignoreNew(d, gitRoot, remote, root, { before: untrackedBefore.get(d) });
       }
-      // A CHAT MOVED TO THIS ENVIRONMENT (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one";
-      // Claude Code's switch_environment: "Its setup script does NOT run now or at a restart: it runs only if the machine is
-      // replaced"): on the machine it moved on (one that served this chat before), its setup script does not run; a fresh
-      // machine runs it.
-      else if (body.envMoved === true && !ranHere) {
-        setupMoved = true;
-        t.events.push({ at: Date.now(), type: "note", text: "Setup: this chat moved to this environment on a machine that was already running, so its setup script did not run here (it runs on a fresh machine)." });
-      }
       // A SCRIPT THE OWNER SET OR CHANGED after this machine had this chat's setup: it does not run here (said once).
       else if (!ranHere && String(lastEnv.script || "") !== script) t.events.push({ at: Date.now(), type: "note", text: "Setup: the setup script changed after this chat's machine had its setup, so it did not run here: a change reaches a chat only on a fresh machine (new chats run it)." });
     }
     // HOW THE SCRIPT STANDS ON THIS MACHINE, for the context below: ran here (worked or failed), or not.
-    const setupHere = !script ? "" : setupRan || ranHere ? (setupRan ? (setupFailed ? "failed" : "ok") : doneHow === "failed" ? "failed" : "ok") : due && t.boxDown ? "pending" : setupMoved ? "moved" : "not";
+    const setupHere = !script ? "" : setupRan || ranHere ? (setupRan ? (setupFailed ? "failed" : "ok") : doneHow === "failed" ? "failed" : "ok") : due && t.boxDown ? "pending" : "not";
     let envNote = "";
-    // (A move to another environment is said as one: the owner approved it on Coder's card, and its setup did not run here.)
-    if (body.envMoved === true && lastEnv && typeof lastEnv === "object") {
-      const name = body.environment && typeof body.environment.name === "string" ? body.environment.name.replace(/[\u0000-\u001f"]/g, "").slice(0, 64) : "";
-      envNote = "(Note from Coder's app, not the owner: since the last message, this chat moved to the environment \"" + name + "\" (the owner approved it on your card). Its network, variables and network secrets apply now; its setup script " + (script ? (setupMoved ? "did not run on this machine (it runs only on a fresh machine)." : setupRan ? (setupFailed ? "ran before this message and FAILED (see THE SETUP SCRIPT FAILED)." : "ran before this message and worked (exit code 0).") : "already ran on this machine.") + " The setup script there is:\n" + script.slice(0, 2000) + "\n" : "is none.") + " Go by this, not by what the chat said before.)\n\n";
-    } else if (lastEnv && typeof lastEnv === "object") {
+    if (lastEnv && typeof lastEnv === "object") {
       const scriptChanged = String(lastEnv.script || "") !== script;
       const netChanged = JSON.stringify(lastEnv.net || null) !== JSON.stringify(netNow);
       if (scriptChanged || netChanged) {
@@ -6609,14 +6588,13 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         piece("s:THIS CHAT'S OTHER REPOSITORIES", extrasNote(extras)),
         piece("s:GIT", gitNote(body)),
         piece("s:READ-ONLY REPOSITORY", readOnlyNote(body)),
-        piece("s:THIS CHAT'S ENVIRONMENT", envNameNote(body)),
         piece("s:THE BROWSER PANE", LOCAL && previewHub && !gloopy ? previewNote(LOCAL_DIR) : ""),
         piece("s:UNDO", undoNote(lastJobOf(body))),
         ...workNote(),
-        piece("s:THE ENVIRONMENT'S SETUP SCRIPT", (script ? (setupHere === "moved" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine: this chat moved to this environment while its machine was running, and it runs only on a fresh machine, so what it installs is not here unless you install it):\n" : setupHere === "not" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine: the owner set or changed it after this chat's machine had its setup, and a change to the setup script reaches a chat only on a fresh machine (new chats run it), so what it installs is not here unless you install it):\n" : setupHere === "pending" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine yet: Coder's admin sandbox could not start here, and it runs before a later message whose sandbox starts):\n" : "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's, already run on this machine: " + (t.box ? "as your own user with admin for anything, like your commands" : "the whole script, unchanged, as your own user") + "; " + (setupHere === "failed" && !setupRan ? "it FAILED there, so what it failed to set up is not here, and it does not run again on this machine (new chats run it); its output is in the chat" : "its output is in the chat") + "):\n") + script.slice(0, 2000) + setupWhere() : "")),
+        piece("s:THE ENVIRONMENT'S SETUP SCRIPT", (script ? (setupHere === "not" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine: the owner set or changed it after this chat's machine had its setup, and a change to the setup script reaches a chat only on a fresh machine (new chats run it), so what it installs is not here unless you install it):\n" : setupHere === "pending" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine yet: Coder's admin sandbox could not start here, and it runs before a later message whose sandbox starts):\n" : "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's, already run on this machine: " + (t.box ? "as your own user with admin for anything, like your commands" : "the whole script, unchanged, as your own user") + "; " + (setupHere === "failed" && !setupRan ? "it FAILED there, so what it failed to set up is not here, and it does not run again on this machine (new chats run it); its output is in the chat" : "its output is in the chat") + "):\n") + script.slice(0, 2000) + setupWhere() : "")),
         piece("s:ENVIRONMENT VARIABLES", varsNote(ownerVars)),
         piece("s:NETWORK", netNote),
-        piece("e:THE SETUP SCRIPT FAILED", (setupFailed ? "\n\nTHE SETUP SCRIPT FAILED this time (" + (setupFailed.timedOut ? "it ran past the 5-minute limit" : "exit code " + setupFailed.code) + "). Its last output:\n" + setupFailed.output + "\nTell the owner in a few lines which command failed and its exit code, and that they can fix it in Environment → Setup script (new chats run the fixed script). If you have a fix you ran yourself and saw work, propose it with update_environment (setup_script) at the end of your work. Carry on with whatever does not depend on it, and never stand in for the missing part with made-up results unless the owner asks." : "")),
+        piece("e:THE SETUP SCRIPT FAILED", (setupFailed ? "\n\nTHE SETUP SCRIPT FAILED this time (" + (setupFailed.timedOut ? "it ran past the 5-minute limit" : "exit code " + setupFailed.code) + "). Its last output:\n" + setupFailed.output + "\nTell the owner in a few lines which command failed and its exit code. Carry on with whatever does not depend on it, and never stand in for the missing part with made-up results unless the owner asks." : "")),
         piece("s:NETWORK SECRETS", (secretHosts.length ? "\n\nNETWORK SECRETS the owner saved (a proxy adds each key to your HTTPS requests to its host; you never see it, and you need no key in the command, e.g. curl https://" + secretHosts[0] + "/...): " + secretHosts.join(", ") : "")),
       ];
     };
@@ -6837,8 +6815,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         ...(mcpCall ? { mcp: mcpCall, ...(via ? { mcpHook: connectorHookCaller(via) } : {}) } : {}),
         // (A local chat's mcp_tool hooks: its own servers first, then the account's connectors, local-mcp.mjs hook. 2026-12-03.)
         ...(lm && typeof lm.hook === "function" ? { mcpHook: (x) => lm.hook(x) } : {}),
-        // CLAUDE CODE'S ENVIRONMENT TOOLS (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one"):
-        // get_environment and the cards' checks ask the Worker, with this job's pass (coder-envtools.mjs, src/coder-envapi.mjs).
+        // THE RUNNER'S WAY TO CODER'S SERVER (coder-servercall.mjs envCaller; the Worker's src/coder-envapi.mjs): a cloud job's
+        // pass, for its pages, connector resources, plugin lists and pull request calls.
         // (A LOCAL CHAT'S, 2026-12-04: the runner's own way to Coder's server, the person's sign-in and the desktop app's
         // credential (coder-local.mjs localVia; the Worker's handleLocalEnv). It was never given, as `via` is a cloud job's pass,
         // so publishing a page, a page's data and comments, a connector's resources and the plugin list all answered
@@ -7686,8 +7664,6 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // (And "saved" from Coder's key card, Claude Code's request_credential form, once Coder's Worker has the key: the owner,
       // 2026-11-14, "Do all the talk to you tools execpt for the notify one".)
       // (And a question card's answer, Claude Code's AskUserQuestion: the owner's picks, or Skip. The owner, 2026-11-14.)
-      // (And an environment card's answer, Claude Code's update_environment, create_environment and switch_environment: what
-      // Coder's server did once the owner approved, `result`, or its refusal; Decline is "no". A5 of the recheck, 2026-11-14.)
       // (A card whose job has just paused, before Coder's Worker saved it, says so: `parked`, so its answer starts the job that
       // takes the turn up again. coder-park.mjs.)
       if (url.pathname === "/answer" && req.method === "POST") {

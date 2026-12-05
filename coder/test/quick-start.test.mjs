@@ -51,7 +51,7 @@ test("QS1 the message's start reads Coder's storage together, not one read after
   assert.ok(t.egress.pass && t.live.pass && t.model && t.emailMark, "the job's passes as before");
   assert.equal(w.read("shop-q1", "meta.json").status, "running");
   const src = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  for (const s of ["const t = await tokenP;", "const running = await runningP;", "const read0 = await read0P;", "const { envId, list: envList, setup } = await envP;", "const memory = await memoryP;"]) assert.ok(src.includes(s), s);
+  for (const s of ["const t = await tokenP;", "const running = await runningP;", "const read0 = await read0P;", "const { envId, setup } = await envP;", "const memory = await memoryP;"]) assert.ok(src.includes(s), s);
 });
 
 test("QS2 a message sent while the turn is being saved (the answer already shown) waits in line and goes out after the save, by itself, once", async () => {

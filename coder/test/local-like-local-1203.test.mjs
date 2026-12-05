@@ -145,7 +145,7 @@ test("LL3b localSystem: the person's computer, its system and shell, git as thei
   assert.match(localSystem(CODER_SYSTEM, { platform: "win32", git: false }), /owner's own Windows computer[\s\S]*Is directory a git repo: No/);
   // Only the cloud-only tools are off; NO_REPO_OFF (a scheduled task with no repository) is unchanged.
   assert.ok(!LOCAL_OFF_TOOLS.includes("enter_worktree") && NO_REPO_OFF.includes("enter_worktree"));
-  for (const n of ["pull_request", "push_branch", "pr_read", "undo_last_job", "get_environment", "update_environment", "request_secret"]) assert.ok(LOCAL_OFF_TOOLS.includes(n), n);
+  for (const n of ["pull_request", "push_branch", "pr_read", "undo_last_job", "request_secret"]) assert.ok(LOCAL_OFF_TOOLS.includes(n), n);
 });
 
 test("LL4b user-level rules, agents and hook marks", () => {

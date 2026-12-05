@@ -12,7 +12,7 @@ import { pwshRun, PS_TERM } from "./coder-ps.mjs";
 import { ifRuleMatches, GITHUB_CONNECTOR, GITHUB_CONNECTOR_TOOLS, githubMcpName } from "./coder-perms.mjs";
 import { bashResultText } from "./coder-checks.mjs";
 import { checkRewrite, bashOutputText } from "./coder-zod.mjs";
-import { REMOTE_TOOL_NAMES, REMOTE_SERVER, REMOTE_SOURCE, remoteAliases } from "./coder-envtools.mjs";
+import { REMOTE_TOOL_NAMES, REMOTE_SERVER, REMOTE_SOURCE, remoteAliases } from "./coder-servercall.mjs";
 import { CRON_TOOL_CC } from "./coder-schedule.mjs";
 
 /** The events Coder has (Claude Code's names), and the ones about a tool call. */
@@ -1058,7 +1058,7 @@ export function splitHookOut(out, mark) {
  * mcp_server, an object with the server's name and a source that says where the server's definition came from", on PreToolUse,
  * PermissionRequest, PostToolUse, PostToolUseFailure and PermissionDenied; the Agent SDK's McpServerProvenance: "Both omit it
  * for tools that don't come from an MCP server"). The environment tools' and request_secret's: { name: "claude-code-remote",
- * source: "dynamic" } (coder-envtools.mjs REMOTE_SOURCE). A connector's: its name as the owner gave it, and "claudeai", the
+ * source: "dynamic" } (coder-servercall.mjs REMOTE_SOURCE). A connector's: its name as the owner gave it, and "claudeai", the
  * source 2.1.325 gives the connectors it has from claude.ai (their config: type "claudeai-proxy", scope "claudeai"; its O2r()
  * reports the scope). `server`: the connector's name, or a function from the tool's name to it (asked only for a connector).
  */

@@ -17,16 +17,22 @@ import { execIn, createApp, prepareRepo, pushRepo, gitIn } from "../container/se
 import { handleCoder, projectIdFor, commitTitle } from "../src/coder-routes.mjs";
 import { makeState, readState, seal, unseal, saveConnection, userToken, signInUrl } from "../src/coder-github.mjs";
 import { coderModel, coderSend } from "../container/coder-model.mjs";
-import { envAnswer, APPLIES_TO } from "../container/coder-envtools.mjs";
+import { readEnvData, writeEnvData, envIdOf } from "../src/coder-environments.mjs";
 
 const call = (name, args, id = name + Math.random().toString(36).slice(2, 7)) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
 const scripted = (steps) => { let i = 0; const seen = []; return { seen, send: async (req) => { seen.push(req); return steps[Math.min(i++, steps.length - 1)]; } }; };
-// CLAUDE CODE'S ENVIRONMENT TOOLS (2026-11-14, coder-envtools.mjs): Coder's server answers them; here the same answers on a
-// made-up state, this chat on "Default" with `script` as its setup script.
-const envApi = (script = "", more = {}) => async (body) => envAnswer({ envId: "default", list: [{ id: "default", name: "Default", repos: [] }], data: { default: { script, vars: {}, secrets: [], network: { mode: "trusted", hosts: [], defaults: true } } }, repos: ["ana/shop"], ...more }, body);
-/** update_environment's input for a new setup script on this chat's "Default" (`current`: the script there now). */
-const setupArgs = (script, current = "", reason = "r") => ({ environment_name: "Default", applies_to: APPLIES_TO, reason, setup_script: script, script_change: String(current).trim() ? "replaces the existing setup script" : "adds a setup script" });
+/**
+ * A CLOUD CHAT'S STORED SETTINGS, SET IN THE STORE (src/coder-environments.mjs, which is kept): the Environment window's
+ * routes that wrote them were deleted with the cloud environments (2026-12-05), and the paused cloud turn still reads them.
+ */
+async function seedEnv(env, bucket, uid, id, patch) {
+  const meta = JSON.parse(bucket.m.get("coder/" + uid + "/" + id + "/meta.json"));
+  const eid = await envIdOf(bucket, uid, meta);
+  const cur = await readEnvData(env, bucket, uid, eid);
+  await writeEnvData(env, bucket, uid, eid, { ...cur, ...patch });
+  return eid;
+}
 
 // ── THE CHECKS ───────────────────────────────────────────────────────────────
 test("CD1 dangerous commands are refused with the reason; ordinary ones run", async () => {
@@ -91,9 +97,9 @@ test("CD4 the loop: Coder writes a file with a heredoc, reads it, runs it, and f
   assert.deepEqual(events.map((e) => e.type), ["user", "text", "bash", "result", "bash", "result", "done"]);
   assert.equal(s.seen[0].messages[0].role, "system");
   // (web_search after web_fetch since it became a tool like Claude Code's WebSearch, 2026-11-14: coder-websearch.mjs.)
-  // (and Claude Code's four environment tools in place of propose_env, 2026-11-14: coder-envtools.mjs; and its list_environments.)
+  // (Claude Code's environment tools, here from 2026-11-14, were deleted with the cloud environments on 2026-12-05.)
   // (and enter_plan_mode, Claude Code's EnterPlanMode, after ask_user, 2026-11-14: coder-plan.mjs.)
-  const all = ["read", "edit", "notebook_edit", "write", "grep", "glob", "lsp", "web_fetch", "web_search", "monitor", "stop_job", "request_secret", "get_environment", "update_environment", "create_environment", "switch_environment", "list_environments", "review", "pr_comments", "pr_read", "pr_update", "suggest_connectors", "undo_last_job", "ask_user", "enter_plan_mode", "task_create", "task_get", "task_list", "task_update", "bash", "pull_request", "push_branch", "notify", "send_user_file", "artifact", "page_comments", "page_data", "auto_fix", "reply_review", "rename_chat", "schedule_wakeup", "cron_create", "cron_delete", "cron_list", "remote_trigger", "report_findings", "enter_worktree", "exit_worktree", "send_feedback", "end_conversation", "agent", "subagent_handback", "list_agents", "send_message", "workflow", "search_plugins", "suggest_plugin_install", "suggest_skills", "show_onboarding_role_picker", "list_plugins", "list_skills", "search_skills", "propose_skills", "share_onboarding_guide", "tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "resize_window", "file_upload", "upload_image", "update_plan", "gif_creator", "browser_batch"];
+  const all = ["read", "edit", "notebook_edit", "write", "grep", "glob", "lsp", "web_fetch", "web_search", "monitor", "stop_job", "request_secret", "review", "pr_comments", "pr_read", "pr_update", "suggest_connectors", "undo_last_job", "ask_user", "enter_plan_mode", "task_create", "task_get", "task_list", "task_update", "bash", "pull_request", "push_branch", "notify", "send_user_file", "artifact", "page_comments", "page_data", "auto_fix", "reply_review", "rename_chat", "schedule_wakeup", "cron_create", "cron_delete", "cron_list", "remote_trigger", "report_findings", "enter_worktree", "exit_worktree", "send_feedback", "end_conversation", "agent", "subagent_handback", "list_agents", "send_message", "workflow", "search_plugins", "suggest_plugin_install", "suggest_skills", "show_onboarding_role_picker", "list_plugins", "list_skills", "search_skills", "propose_skills", "share_onboarding_guide", "tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "resize_window", "file_upload", "upload_image", "update_plan", "gif_creator", "browser_batch"];
   const { CODER_TOOLS } = await import("../container/coder-agent.mjs");
   assert.deepEqual(CODER_TOOLS.map((t) => t.function.name), all);
   // (Since 2026-11-14, Claude Code's tool search: the tools it defers are named in a note and sent once loaded, and tool_search
@@ -120,7 +126,7 @@ test("CD6 there is no ask or done tool (the owner removed them): a call to eithe
   const r = await runCoder({ send: s.send, exec: async () => ({ code: 0, output: "" }) }, { text: "make a page" });
   assert.equal(r.status, "done");
   assert.equal("ask" in r, false);
-  assert.ok(s.seen[1].messages.some((m) => m.role === "tool" && /No such tool available: ask \(the tools are bash, read, edit, write, notebook_edit, lsp, web_fetch, web_search, monitor, stop_job, ask_user, enter_plan_mode, request_secret, get_environment, update_environment, create_environment, switch_environment, list_environments, review, pr_comments, pr_read, pr_update, suggest_connectors, undo_last_job, task_create, task_get, task_list, task_update, notify, rename_chat, report_findings, enter_worktree, exit_worktree, send_feedback, end_conversation, push_branch and pull_request; to finish, answer in words\)/.test(m.content)));
+  assert.ok(s.seen[1].messages.some((m) => m.role === "tool" && /No such tool available: ask \(the tools are bash, read, edit, write, notebook_edit, lsp, web_fetch, web_search, monitor, stop_job, ask_user, enter_plan_mode, request_secret, review, pr_comments, pr_read, pr_update, suggest_connectors, undo_last_job, task_create, task_get, task_list, task_update, notify, rename_chat, report_findings, enter_worktree, exit_worktree, send_feedback, end_conversation, push_branch and pull_request; to finish, answer in words\)/.test(m.content)));
   const s2 = scripted([say("", [call("done", { summary: "x" })]), say("All set.", [])]);
   const r2 = await runCoder({ send: s2.send, exec: async () => ({ code: 0, output: "" }) }, { text: "go" });
   assert.equal(r2.status, "done");
@@ -481,7 +487,7 @@ test("CD16 the model picker: Grok 4.7 with its effort levels, sent to Grok as re
   // (2026-11-09: in Gloopy's chat, the files attached go with it too, by their ids.)
   assert.match(ui, /body: JSON\.stringify\(\{ mid, text, comments, images: pics\.map\(\(x\) => \(\{ type: x\.type, data: x\.data \}\)\), \.\.\.\(att\.length \? \{ files: att\.map\(\(f\) => f\.id\) \} : \{\}\), model: S\.pick\.model, effort: S\.pick\.effort, \.\.\.\(!GLOOPY && S\.modelVia \? \{ modelVia: S\.modelVia \} : \{\}\), \.\.\.\(GLOOPY \? \{\} : \{ mode: chatMode\(\) \}\), \.\.\.\(opts && opts\.card \? \{ card: true \} : \{\}\), \.\.\.\(opts && opts\.marked \? \{ marked: opts\.marked \} : \{\}\), \.\.\.\(opts && opts\.taught \? \{ taught: opts\.taught \} : \{\}\), tz: deviceZone\(\) \}\)/);
   // The pick's effort goes along; `model` carries the Grok pass, and with one model the machine takes Grok 4.7 (CD145).
-  assert.match(readFileSync(HERE("src/coder-routes.mjs"), "utf8"), /const pick = pickModel\(body\.model \|\| saved\.model, body\.effort \|\| savedEffort\(saved\)\);[\s\S]{0,14000}?r = await post\("\/turn", \{ start: claim\.id, secrets, egress, live, model: modelNow, [^}]*git: await gitAccess\(env, uid, id, meta\.turn \+ 1\), fetch: fetchWanted\(meta, \{ fromGithub: body\.fromGithub === true, autofix: body\.autofix === true, review \}\), \.\.\.\(meta\.readOnly \? \{ readOnly: true \} : \{\}\), effort: pick\.effort, prefs: machinePrefs\(saved\), hooks: machineHooks\(saved\), autoMode: machineAutoMode\(saved\), memory, memoryFiles, setup, github: body\.fromGithub === true, away: [^}]*, lastJob: lastJobFor\(meta\), environment, envMoved: meta\.envMoved === true, \.\.\.\(next\.jobReplyTo \? \{ replyTo: next\.jobReplyTo \} : \{\}\) \}\);/);
+  assert.match(readFileSync(HERE("src/coder-routes.mjs"), "utf8"), /const pick = pickModel\(body\.model \|\| saved\.model, body\.effort \|\| savedEffort\(saved\)\);[\s\S]{0,14000}?r = await post\("\/turn", \{ start: claim\.id, secrets, egress, live, model: modelNow, [^}]*git: await gitAccess\(env, uid, id, meta\.turn \+ 1\), fetch: fetchWanted\(meta, \{ fromGithub: body\.fromGithub === true, autofix: body\.autofix === true, review \}\), \.\.\.\(meta\.readOnly \? \{ readOnly: true \} : \{\}\), effort: pick\.effort, prefs: machinePrefs\(saved\), hooks: machineHooks\(saved\), autoMode: machineAutoMode\(saved\), memory, memoryFiles, setup, github: body\.fromGithub === true, away: [^}]*, lastJob: lastJobFor\(meta\), \.\.\.\(next\.jobReplyTo \? \{ replyTo: next\.jobReplyTo \} : \{\}\) \}\);/);
 });
 
 test("CD17 chats: each is its own session (two on one repo get their own id and branch), titled by the first message, listed with status and pull request; See changes reads GitHub; a chat can be removed", async () => {
@@ -1342,11 +1348,10 @@ test("CD47 the repo's environment: setup script runs once per machine (not again
   const go = (path, init = {}) => handleCoder(new Request("https://gofarther.dev/api/coder/" + path, { ...init, headers: { "content-type": "application/json" } }), env, {}, deps);
   await connectGithub(go, env, deps);
   const id = (await (await go("projects", { method: "POST", body: JSON.stringify({ repo: "ana/shop" }) })).json()).project.id;
-  const saved = await (await go("projects/" + id + "/env", { method: "POST", body: JSON.stringify({ script: "cd shop && echo set up > ready.txt", vars: { API_KEY: "sk-secret-123" } }) })).json();
-  assert.deepEqual([saved.script, saved.vars], ["cd shop && echo set up > ready.txt", ["API_KEY"]]);
+  await seedEnv(env, bucket, "user-env", id, { script: "cd shop && echo set up > ready.txt", vars: { API_KEY: "sk-secret-123" } });
   assert.doesNotMatch(bucket.m.get("coder/user-env/environments/default.json"), /sk-secret-123/, "sealed (on the chat's environment: Default)");
-  assert.deepEqual((await (await go("projects/" + id + "/env")).json()).vars, ["API_KEY"], "names only");
-  assert.equal((await go("projects/" + id + "/env", { method: "POST", body: JSON.stringify({ vars: { "bad-name": "x" } }) })).status, 400);
+  // (The Environment window's routes are gone with the cloud environments, 2026-12-05.)
+  for (const [path, method] of [["projects/" + id + "/env", "GET"], ["projects/" + id + "/env", "POST"], ["projects/" + id + "/envchange", "POST"], ["projects/" + id + "/environment", "POST"]]) assert.notEqual((await go(path, { method, ...(method === "POST" ? { body: "{}" } : {}) })).status, 200, method + " " + path);
   await go("projects/" + id + "/message", { method: "POST", body: JSON.stringify({ text: "go" }) });
   assert.deepEqual(sent[0].setup, { script: "cd shop && echo set up > ready.txt", vars: { API_KEY: "sk-secret-123" }, network: { mode: "trusted", hosts: [], defaults: true } });
   // THE MACHINE: the script runs once, the variable reaches commands.
@@ -1391,9 +1396,8 @@ test("CD149 the whole setup script runs, up to the 64 KB Environment takes (live
   await connectGithub(go, env, deps);
   const id = (await (await go("projects", { method: "POST", body: JSON.stringify({ repo: "ana/shop" }) })).json()).project.id;
   const big = "# " + "x".repeat(40000) + "\ncd shop && echo the-last-line > last.txt";
-  assert.equal((await go("projects/" + id + "/env", { method: "POST", body: JSON.stringify({ script: "#".repeat(SETUP_SCRIPT_MAX) }) })).status, 200, "64 KB is taken");
-  assert.equal((await go("projects/" + id + "/env", { method: "POST", body: JSON.stringify({ script: "#".repeat(SETUP_SCRIPT_MAX + 1) }) })).status, 413, "more is refused");
-  assert.equal((await go("projects/" + id + "/env", { method: "POST", body: JSON.stringify({ script: big }) })).status, 200);
+  // (Set in the store: the Environment window's route, with its 64 KB limit, went with the cloud environments, 2026-12-05.)
+  await seedEnv(env, bucket, "user-big", id, { script: big });
   await go("projects/" + id + "/message", { method: "POST", body: JSON.stringify({ text: "go" }) });
   assert.equal(sent[0].setup.script, big, "sent to the machine whole");
   // THE MACHINE RUNS ALL OF IT: its last line, 40,000 characters in, leaves its mark.
@@ -1549,7 +1553,7 @@ test("CD53 GitHub-started jobs get no owner variables; variable values never sta
   const go = (path, init = {}) => handleCoder(new Request("https://gofarther.dev/api/coder/" + path, { ...init, headers: { "content-type": "application/json" } }), env, {}, deps);
   await connectGithub(go, env, deps);
   const id = (await (await go("projects", { method: "POST", body: JSON.stringify({ repo: "ana/shop" }) })).json()).project.id;
-  await go("projects/" + id + "/env", { method: "POST", body: JSON.stringify({ script: "npm ci", vars: { DB_URL: "postgres://secret-pass@db" } }) });
+  await seedEnv(env, bucket, "user-sec", id, { script: "npm ci", vars: { DB_URL: "postgres://secret-pass@db" } });
   await go("projects/" + id + "/message", { method: "POST", body: JSON.stringify({ text: "from github", fromGithub: true }) });
   assert.deepEqual(sent[0].setup, { script: "npm ci", vars: {}, network: { mode: "trusted", hosts: [], defaults: true } });
   state = { running: false, result: { status: "done", messages: [], summary: "x" }, events: [{ type: "done", text: "the url is postgres://secret-pass@db" }], next: 1 };
@@ -1753,7 +1757,7 @@ test("CD63 request_secret: Coder asks for a key for one host; bad hosts are refu
   const { CODER_SYSTEM } = await import("../container/coder-agent.mjs");
   // (Since 2026-11-14 as request_secret's description says: "as soon as you know the work needs a key", after "the move its
   // description calls for", not "RIGHT AWAY".)
-  assert.match(CODER_SYSTEM, /ask with request_secret for that exact host \(e\.g\. api\.stripe\.com, prefix Bearer\) as soon as you know the work needs it, as its description says: first make the move get_environment's description calls for\. Do not tell the owner to export a variable/, "Grok asks with the card, not with instructions (live test)");
+  assert.match(CODER_SYSTEM, /ask with request_secret for that exact host \(e\.g\. api\.stripe\.com, prefix Bearer\) as soon as you know the work needs it, as its description says\. Do not tell the owner to export a variable/, "Grok asks with the card, not with instructions (live test)");
 });
 
 test("CD64 the secret route: sealed, never shown back, sent only to the machine's proxy, not for GitHub jobs, hidden in the chat", async () => {
@@ -1771,11 +1775,9 @@ test("CD64 the secret route: sealed, never shown back, sent only to the machine'
   assert.equal(JSON.stringify(saved).includes("sk_test_ABCDEF"), false);
   assert.equal(saved.secrets[0].host, "api.stripe.com");
   assert.doesNotMatch(bucket.m.get("coder/user-sec/environments/default.json"), /sk_test_ABCDEF/, "sealed (on the chat's environment: Default)");
-  // Saving the environment keeps the secret; its GET shows the host only.
-  await go("projects/" + id + "/env", { method: "POST", body: JSON.stringify({ script: "echo hi", vars: { A: "b" } }) });
-  const e = await (await go("projects/" + id + "/env")).json();
-  assert.deepEqual(e.secrets.map((x) => x.host), ["api.stripe.com"]);
-  assert.equal(JSON.stringify(e).includes("sk_test_ABCDEF"), false);
+  // The store keeps the secret beside the script and the variables.
+  const eid = await seedEnv(env, bucket, "user-sec", id, { script: "echo hi", vars: { A: "b" } });
+  assert.deepEqual((await readEnvData(env, bucket, "user-sec", eid)).secrets.map((x) => x.hosts), [["api.stripe.com"]]);
   await go("projects/" + id + "/message", { method: "POST", body: JSON.stringify({ text: "go" }) });
   // The machine learns where the key applies, never its value (2026-11-06, like Claude Code): the Worker adds it.
   assert.deepEqual(sent[0].secrets, [{ kind: "headers", hosts: ["api.stripe.com"], paths: [], egress: true }]);
@@ -1870,7 +1872,7 @@ test("CD67 (owner '1', like Claude Code) the setup script cannot read the owner'
   try {
     const bad = await f.run({ setup: { script: "echo starting; npm-nope ci" } });
     assert.ok(bad.events.some((e) => e.type === "result" && e.code !== 0), "the failure shows");
-    assert.match(JSON.stringify(f.seen[0].messages), /THE SETUP SCRIPT FAILED this time \(exit code 127\)[\s\S]*update_environment \(setup_script\)/);
+    assert.match(JSON.stringify(f.seen[0].messages), /THE SETUP SCRIPT FAILED this time \(exit code 127\)[\s\S]*Tell the owner in a few lines which command failed and its exit code\. Carry on/);
     // Not again at the next message (Claude Code: "After you fix the cause, start a new session so the script runs again"):
     // Coder is told it failed on this machine.
     const next = await f.run({ setup: { script: "echo starting; npm-nope ci" } });
@@ -1878,30 +1880,6 @@ test("CD67 (owner '1', like Claude Code) the setup script cannot read the owner'
     assert.match(JSON.stringify(f.seen[0].messages), /THE ENVIRONMENT'S SETUP SCRIPT \(the owner's, already run on this machine: [^;]*; it FAILED there, so what it failed to set up is not here, and it does not run again on this machine \(new chats run it\); its output is in the chat\)/);
     assert.doesNotMatch(JSON.stringify(f.seen[0].messages), /THE SETUP SCRIPT FAILED this time/);
   } finally { await f.close(); }
-});
-
-test("CD68 (owner '2' '3' '5'; since 2026-11-14 Claude Code's update_environment in place of propose_env) a setup script or a host, shown on a card the call waits on (A5 of the recheck, 2026-11-14: its answer is the call's result); bad input refused; never from GitHub", async () => {
-  const turns = [say("", [call("update_environment", { environment_name: "Default", applies_to: APPLIES_TO, reason: "r", add_allowed_hosts: ["https://x"] })]), say("", [call("update_environment", setupArgs("npm ci\n", "", "The tests need the packages.")), call("bash", { command: "echo after" })]), say("You declined it.")];
-  let n = 0; const seen = []; const events = [];
-  const ranNpm = [{ role: "assistant", content: "", tool_calls: [{ id: "n1", type: "function", function: { name: "bash", arguments: JSON.stringify({ command: "npm ci" }) } }] }, { role: "tool", tool_call_id: "n1", content: "exit code 0\nadded 1 package" }];
-  const r = await runCoder({ send: async (q) => { seen.push(q); return turns[n++]; }, exec: async () => ({ code: 0, output: "ran" }), emit: (e) => events.push(e), envApi: envApi(), ask: async () => ({ choice: "no" }) }, { messages: ranNpm, text: "set it up" });
-  assert.equal(r.status, "done");
-  const { at, pid, ...card } = events.find((e) => e.type === "envchange");
-  assert.ok(events.some((e) => e.type === "permanswer" && e.pid === pid && e.choice === "no"), "the call waited on its card");
-  assert.deepEqual([card.kind, card.tool, card.name, card.appliesTo, card.change.script], ["update", "update_environment", "Default", APPLIES_TO, { change: "adds a setup script", text: "npm ci\n" }]);
-  assert.equal(card.args.reason, "The tests need the packages.", "the reason stays with the call; the card never shows it");
-  assert.match(JSON.stringify(seen[1].messages), /is not an exact lowercase host name/);
-  assert.equal(seen[2].messages.find((m) => m.role === "tool" && m.content === "error: Denied by owner") !== undefined, true, "declined: Claude Code's denial, and the turn goes on");
-  const ev2 = []; let k = 0;
-  const t2 = [say("", [call("update_environment", { environment_name: "Default", applies_to: APPLIES_TO, reason: "r", add_allowed_hosts: ["api.example.com"] })]), say("ok", [])];
-  await runCoder({ send: async () => t2[k++], exec: async () => ({ code: 0, output: "" }), emit: (e) => ev2.push(e), envApi: envApi() }, { text: "x", github: true });
-  assert.equal(ev2.some((e) => e.type === "envchange"), false, "not from GitHub");
-  const { CODER_SYSTEM } = await import("../container/coder-agent.mjs");
-  assert.match(CODER_SYSTEM, /changed only with update_environment, create_environment or switch_environment[\s\S]*npm ci[\s\S]*THE SETUP SCRIPT FAILED[\s\S]*request blocked: no rule or allowlist entry allows host/);
-  const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(ui, /e\.type === 'envchange'/);
-  assert.match(ui, /network: \{ add: \[x\.host\] \}/, "an older chat's card still works");
-  assert.match(ui, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/envchange', \{ method: 'POST', body: JSON\.stringify\(\{ tool: x\.tool, args: x\.args, shown: x \}\) \}\)/);
 });
 
 test("CD69 (owner '4') the network list: saved per repo, sent to the machine; the proxy blocks other sites when limited and lets listed, package and keyed sites through", async () => {
@@ -1920,13 +1898,8 @@ test("CD69 (owner '4') the network list: saved per repo, sent to the machine; th
   const go = (path, init = {}) => handleCoder(new Request("https://gofarther.dev/api/coder/" + path, { ...init, headers: { "content-type": "application/json" } }), env, {}, deps);
   await connectGithub(go, env, deps);
   const id = (await (await go("projects", { method: "POST", body: JSON.stringify({ repo: "ana/shop" }) })).json()).project.id;
-  assert.equal((await go("projects/" + id + "/env", { method: "POST", body: JSON.stringify({ network: { add: ["x .com"] } }) })).status, 400);
-  let e = await (await go("projects/" + id + "/env", { method: "POST", body: JSON.stringify({ network: { limited: true, add: ["API.X.com", "api.y.com"] } }) })).json();
-  assert.deepEqual(e.network, { mode: "custom", hosts: ["api.x.com", "api.y.com"], defaults: true });
-  e = await (await go("projects/" + id + "/env", { method: "POST", body: JSON.stringify({ network: { remove: ["api.y.com"] } }) })).json();
-  assert.deepEqual(e.network, { mode: "custom", hosts: ["api.x.com"], defaults: true });
-  await go("projects/" + id + "/env", { method: "POST", body: JSON.stringify({ script: "echo hi" }) });
-  assert.deepEqual((await (await go("projects/" + id + "/env")).json()).network, { mode: "custom", hosts: ["api.x.com"], defaults: true }, "kept when the script is saved");
+  // (Set in the store: the Environment window's route went with the cloud environments, 2026-12-05.)
+  await seedEnv(env, bucket, "user-net", id, { script: "echo hi", network: { mode: "custom", hosts: ["api.x.com"], defaults: true } });
   await go("projects/" + id + "/message", { method: "POST", body: JSON.stringify({ text: "go" }) });
   assert.deepEqual(sent[0].setup.network, { mode: "custom", hosts: ["api.x.com"], defaults: true });
   // THE PROXY
@@ -2003,36 +1976,6 @@ test("CD72 (owner 2026-11-06) answers are formatted: lists, headings, links, sou
   assert.doesNotMatch(bad, /<img|href="javascript|"onmouseover/);
 });
 
-test("CD73 (owner '2', live test; Claude Code's rule since 2026-11-13) after an install this job ran and saw work, when this chat's environment has no setup script, Coder is reminded once to offer it on the card; not when the environment has a setup script (Claude Code offers one only when there is none), nor for an install that was refused or failed", async () => {
-  let n = 0; const seen = []; const events = [];
-  const turns = [say("", [call("bash", { command: "cd app && npm install && node check.js" })]), say("Done: it prints true then false.", []), say("", [call("update_environment", setupArgs("npm install", "", "New chats need the packages."))]), say("Proposed; you declined.")];
-  const r = await runCoder({ send: async (q) => { seen.push(q); return turns[n++]; }, exec: async () => ({ code: 0, output: "true\nfalse" }), emit: (e) => events.push(e), envApi: envApi(), ask: async () => ({ choice: "no" }) }, { text: "use is-number", setupScript: "" });
-  assert.match(JSON.stringify(seen[2].messages), /this job ran `npm install` and it worked, and this chat's environment has no setup script/);
-  assert.ok(events.some((e) => e.type === "text" && /prints true then false/.test(e.text)), "its answer is still shown");
-  assert.ok(events.some((e) => e.type === "envchange"));
-  assert.equal(r.status, "done");
-  // A setup script already there (with the install or without it), from GitHub, or no install: no reminder.
-  for (const opts of [{ setupScript: "npm install" }, { setupScript: "echo ok" }, { setupScript: "", github: true }]) {
-    let k = 0; const s2 = [];
-    const t2 = [say("", [call("bash", { command: "npm install" })]), say("Done.", [])];
-    await runCoder({ send: async (q) => { s2.push(q); return t2[k++]; }, exec: async () => ({ code: 0, output: "" }) }, { text: "x", ...opts });
-    assert.equal(s2.length, 2, JSON.stringify(opts));
-  }
-  // An install that never ran (the owner said no, with a note, so Coder went on) or that failed: no reminder (live test,
-  // 2026-11-13: the note said "this job ran `npm install`" after a refused one).
-  for (const [label, answer, code] of [["refused", { choice: "no", comment: "use pnpm" }, 0], ["failed", { choice: "yes" }, 1]]) {
-    let k = 0; const s4 = []; const ran = [];
-    const t4 = [say("", [call("bash", { command: "npm install left-pad" })]), say("Done.", [])];
-    await runCoder({ send: async (q) => { s4.push(q); return t4[Math.min(k++, t4.length - 1)]; }, exec: async (x) => { ran.push(x.command); return { code, output: code ? "npm ERR! failed" : "" }; }, ask: async () => answer }, { text: "x", mode: "acceptEdits", setupScript: "" });
-    assert.equal(s4.length, 2, label + ": no reminder");
-    assert.doesNotMatch(JSON.stringify(s4.map((q) => q.messages)), /this job ran `npm install/, label);
-  }
-  let k = 0; const s3 = [];
-  const t3 = [say("", [call("bash", { command: "echo npm install is a nice command" })]), say("Done.", [])];
-  await runCoder({ send: async (q) => { s3.push(q); return t3[k++]; }, exec: async () => ({ code: 0, output: "" }) }, { text: "x" });
-  assert.equal(s3.length, 3, "even an echo of it counts (cheap, harmless): one reminder only");
-});
-
 test("CD74 live test (2026-11-06): installed packages and caches are never committed; two answer parts stay two paragraphs; a card-ending job keeps its words as the commit title", async () => {
   const { remote, bare } = await fakeRemote();
   const { gitRoot } = await roots();
@@ -2054,9 +1997,9 @@ test("CD74 live test (2026-11-06): installed packages and caches are never commi
   const a = await send({ model: "grok-4.7", messages: [], tools: [] });
   assert.equal(a.message.content, "I'll look it up.\n\n- Keep it short");
   // the words said before a card are the summary (the commit title) of a job that pauses on it (coder-park.mjs)
-  let n = 0; const t = [say("Added check.js; it prints true then false.", [call("update_environment", setupArgs("npm install"))])];
+  let n = 0; const t = [say("Added check.js; it prints true then false.", [call("request_secret", { host: "api.stripe.com", reason: "the checkout test calls Stripe" })])];
   const ranInstall = [{ role: "assistant", content: "", tool_calls: [{ id: "i1", type: "function", function: { name: "bash", arguments: JSON.stringify({ command: "npm install" }) } }] }, { role: "tool", tool_call_id: "i1", content: "exit code 0\nadded 1 package" }];
-  const r = await runCoder({ send: async () => t[n++], exec: async () => ({ code: 0, output: "" }), envApi: envApi(), ask: async () => ({ choice: "park" }) }, { messages: ranInstall, text: "x" });
+  const r = await runCoder({ send: async () => t[n++], exec: async () => ({ code: 0, output: "" }), ask: async () => ({ choice: "park" }) }, { messages: ranInstall, text: "x" });
   assert.equal(r.status, "parked");
   assert.equal(r.summary, "Added check.js; it prints true then false.");
 });
@@ -2078,10 +2021,8 @@ test("CD75 (owner 2026-11-06: environment like Claude Code's) network none/limit
   const go = (path, init = {}) => handleCoder(new Request("https://gofarther.dev/api/coder/" + path, { ...init, headers: { "content-type": "application/json" } }), env, {}, deps);
   await connectGithub(go, env, deps);
   const id = (await (await go("projects", { method: "POST", body: JSON.stringify({ repo: "ana/shop" }) })).json()).project.id;
-  let e = await (await go("projects/" + id + "/env", { method: "POST", body: JSON.stringify({ varsText: "NODE_ENV=test\nNAME=\"Ana B\"", network: { mode: "none" } }) })).json();
-  assert.equal(e.varsText, 'NODE_ENV=test\nNAME="Ana B"'); assert.deepEqual(e.network, { mode: "none", hosts: [], defaults: true });
-  e = await (await go("projects/" + id + "/env", { method: "POST", body: JSON.stringify({ network: { mode: "custom", hosts: ["*.example.com", "api.x.com"], defaults: true } }) })).json();
-  assert.deepEqual(e.network, { mode: "custom", hosts: ["*.example.com", "api.x.com"], defaults: true });
+  // (Set in the store: the Environment window's route went with the cloud environments, 2026-12-05.)
+  await seedEnv(env, bucket, "user-env2", id, { vars: parseEnv("NODE_ENV=test\nNAME=\"Ana B\""), network: { mode: "custom", hosts: ["*.example.com", "api.x.com"], defaults: true } });
   assert.equal((await go("projects/" + id + "/secret", { method: "POST", body: JSON.stringify({ hosts: ["api.a.com"], paths: ["v1"], headers: [{ name: "Authorization", prefix: "Bearer", value: "k1234567" }] }) })).status, 400, "a path starts with /");
   assert.equal((await go("projects/" + id + "/secret", { method: "POST", body: JSON.stringify({ hosts: ["api.a.com"], headers: [{ name: "Origin", prefix: "", value: "k1234567" }] }) })).status, 400);
   const s = await (await go("projects/" + id + "/secret", { method: "POST", body: JSON.stringify({ name: "Two keys", hosts: ["api.a.com", "*.b.com"], paths: ["/v1/"], headers: [{ name: "Authorization", prefix: "Bearer", value: "tok_AAAA1111" }, { name: "X-Api-Key", prefix: "", value: "key_BBBB2222" }] }) })).json();
@@ -2220,36 +2161,20 @@ test("CD79 (owner 2026-11-06: the phone apps) the page clears the status bar and
 });
 
 test("CD80 live test (2026-11-06): Coder knows which setup lines get admin; a failed setup is raised like Claude Code; Coder is told the repo's main branch", async () => {
-  const { NEEDS_ROOT_RE, CODER_SYSTEM, CODER_TOOLS } = await import("../container/coder-agent.mjs");
   const { gitNote } = await import("../container/server.mjs");
-  for (const bad of ["sudo systemctl restart x", "apt-get install -y jq", "echo ok\napt install jq", "apk add jq", "dnf install -y jq", "(sudo make install)"]) assert.ok(NEEDS_ROOT_RE.test(bad), bad);
-  for (const ok of ["echo \"setup ok\" > setup-ran.txt", "npm ci", "python3 -m venv .venv && .venv/bin/pip install -r requirements.txt", "echo adapter capture apt-ish", "pip install -e ."]) assert.ok(!NEEDS_ROOT_RE.test(ok), ok);
-  // Told up front: which lines get admin, Claude Code's tried-lines rule, and its way of handling a failed setup.
-  const tool = JSON.stringify(CODER_TOOLS.find((t) => t.function.name === "update_environment"));
-  assert.match(tool, /plain lines like `apt-get install -y jq` \(Coder's app installs those as admin\)/);
-  assert.match(tool, /Lines you add must be commands you ran yourself in this chat and saw work/);
-  assert.match(CODER_SYSTEM, /when THE SETUP SCRIPT FAILED, tell the owner in a few lines which command failed and its exit code, and that they can fix it in Environment → Setup script/);
-  assert.match(CODER_SYSTEM, /carry on with whatever does not depend on it, and never stand in for the missing part with made-up results/);
-  // Another admin command is refused with the way that works; the plain package line then goes on the card.
-  let n = 0; const seen = []; const events = [];
-  const was = "echo \"setup ok\" > setup-ran.txt";
-  const turns = [say("", [call("update_environment", setupArgs(was + "\nsudo systemctl restart postgresql", was, "pg"))]), say("", [call("update_environment", setupArgs(was + "\nsudo apt-get update && sudo apt-get install -y jq", was, "jq for every chat"))])];
-  await runCoder({ send: async (q) => { seen.push(q); return turns[n++]; }, exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), envApi: envApi(was), ask: async () => ({ choice: "park" }) }, { text: "add jq to the setup script", setupScript: was });
-  assert.match(JSON.stringify(seen[1].messages), /only plain lines like `apt-get install -y jq`[\s\S]*Coder's app runs those as admin[\s\S]*other sudo or admin commands/);
-  const cards = events.filter((e) => e.type === "envchange");
-  assert.equal(cards.length, 1); assert.match(cards[0].change.script.text, /sudo apt-get install -y jq/);
   // A failed setup: Coder answered "Hi" as if nothing happened (live). Now it is reminded once, the way Claude Code is told, with the output; no card is forced.
   let k = 0; const s2 = []; const ev2 = [];
   const failing = "echo \"setup ok\" > setup-ran.txt\nnonexistent-tool-xyz --install";
-  const t2 = [say("Hi. What do you want to work on?", []), say("", [call("update_environment", setupArgs("echo \"setup ok\" > setup-ran.txt", failing, "nonexistent-tool-xyz is not installed (exit 127): its line is dropped"))])];
-  const r2 = await runCoder({ send: async (q) => { s2.push(q); return t2[k++]; }, exec: async () => ({ code: 0, output: "" }), emit: (e) => ev2.push(e), envApi: envApi(failing), ask: async () => ({ choice: "park" }) }, { text: "hi", setupScript: failing, setupFailed: { code: 127, timedOut: false, output: "bash: line 2: nonexistent-tool-xyz: command not found" } });
+  const t2 = [say("Hi. What do you want to work on?", []), say("The setup script failed: nonexistent-tool-xyz is not installed (exit code 127).", [])];
+  const r2 = await runCoder({ send: async (q) => { s2.push(q); return t2[k++]; }, exec: async () => ({ code: 0, output: "" }), emit: (e) => ev2.push(e) }, { text: "hi", setupScript: failing, setupFailed: { code: 127, timedOut: false, output: "bash: line 2: nonexistent-tool-xyz: command not found" } });
   assert.equal(s2.length, 2);
   const note = JSON.stringify(s2[1].messages);
   assert.match(note, /the repo's setup script FAILED before this job \(exit code 127\)[\s\S]*nonexistent-tool-xyz: command not found/);
-  assert.match(note, /tell the owner in a few lines which command failed and its exit code, and that they can fix it in Environment → Setup script[\s\S]*If you have a fix you ran yourself and saw work, propose[\s\S]*if not, don't propose one/);
-  assert.doesNotMatch(note, /Call (propose_env|update_environment) now/);
+  assert.match(note, /tell the owner in a few lines which command failed and its exit code\. Never stand in/);
+  // (No environment tool is named any more: they were deleted with the cloud environments, 2026-12-05.)
+  assert.doesNotMatch(note, /propose_env|update_environment|Environment → Setup script/);
   assert.ok(ev2.some((e) => e.type === "text" && /What do you want/.test(e.text)), "its first words are still shown");
-  assert.ok(ev2.some((e) => e.type === "envchange"), "dropping the broken line adds nothing new: no need to run it first"); assert.equal(r2.status, "parked", "the card waits (coder-park.mjs)");
+  assert.equal(ev2.some((e) => e.type === "envchange"), false, "no environment card"); assert.equal(r2.status, "done");
   // Once only; not when Coder already said it; never in GitHub jobs (no cards there); a timeout is named as one.
   for (const [opts, first, sends] of [[{ setupFailed: { code: 1, output: "x" } }, "Done.", 2], [{ setupFailed: { code: 1, output: "x" } }, "The setup script failed (exit 1) on npm ci; fix it in Environment → Setup script. Done otherwise.", 1], [{ setupFailed: { code: 1, output: "x" }, github: true }, "Done.", 1], [{}, "Done.", 1]]) {
     let j = 0; const s3 = [];
@@ -2281,7 +2206,6 @@ test("CD80 live test (2026-11-06): Coder knows which setup lines get admin; a fa
 test("CD81 (owner: 'do the 3 of them', like Claude Code) the setup script runs whole and unchanged (no apt lines taken out); only lines Coder ran and saw work are proposed", async () => {
   const { splitSetup, APT_NAME_RE } = await import("../container/coder-checks.mjs");
   const { aptCommand } = await import("../container/server.mjs");
-  const { triedCommands, newSetupLines } = await import("../container/coder-agent.mjs");
   // 1. Which lines are package lines: only plain apt update/install lines, with or without sudo; the rest is kept exactly as written.
   assert.deepEqual(splitSetup("sudo apt-get update && sudo apt-get install -y jq"), { packages: ["jq"], script: "" });
   assert.deepEqual(splitSetup("echo ok > a.txt\napt install -y postgresql-client redis-tools\nnpm ci"), { packages: ["postgresql-client", "redis-tools"], script: "echo ok > a.txt\nnpm ci" });
@@ -2329,37 +2253,12 @@ test("CD81 (owner: 'do the 3 of them', like Claude Code) the setup script runs w
     { role: "tool", tool_call_id: "a1", content: "exit code 0\nadded 3 packages" },
     { role: "tool", tool_call_id: "a2", content: "exit code 1\nerror" },
   ];
-  assert.deepEqual(triedCommands(convo), ["cd app && npm ci"]);
-  assert.deepEqual(newSetupLines("echo ok\n# note\n\nnpm ci\ncd app", "echo ok"), ["npm ci", "cd app"]);
-  const propose = async (script, { tried = [], current = "", output = "" } = {}) => {
-    let n = 0; const seen2 = []; const ev = [];
-    const ran = tried.map((c, i) => [{ role: "assistant", content: "", tool_calls: [{ id: "t" + i, type: "function", function: { name: "bash", arguments: JSON.stringify({ command: c }) } }] }, { role: "tool", tool_call_id: "t" + i, content: "exit code 0\nok" }]).flat();
-    const turns = [say("", [call("update_environment", setupArgs(script, current))]), say("I could not.", [])];
-    await runCoder({ send: async (q) => { seen2.push(q); return turns[n++]; }, exec: async () => ({ code: 0, output }), emit: (e) => ev.push(e), envApi: envApi(current), ask: async () => ({ choice: "park" }) }, { messages: ran, text: "x", setupScript: current });
-    return { card: ev.some((e) => e.type === "envchange"), said: JSON.stringify(seen2[1] ? seen2[1].messages : []) };
-  };
-  let r = await propose("echo ok\nnpm ci", { current: "echo ok" });
-  assert.equal(r.card, false); assert.match(r.said, /only add setup lines you ran yourself in this chat and saw work \(exit code 0\)\. Not run yet: `npm ci`/);
-  r = await propose("echo ok\nnpm ci", { current: "echo ok", tried: ["cd app && npm ci && npm test"] });
-  assert.equal(r.card, true, "run in an earlier command of this chat (it worked): fine");
-  r = await propose("echo ok\napt-get install -y jq nosuchpkg", { current: "echo ok", output: "missing:nosuchpkg\n" });
-  assert.equal(r.card, false); assert.match(r.said, /no such system package: nosuchpkg/);
-  r = await propose("echo ok\napt-get install -y jq", { current: "echo ok" });
-  assert.equal(r.card, true, "a package line needs no run (Coder cannot install it itself), only the name check");
   // The image keeps the package lists for that check; the Environment window says which lines get admin.
   const docker = readFileSync(HERE("container/Dockerfile"), "utf8");
   assert.doesNotMatch(docker, /rm -rf \/var\/lib\/apt\/lists/);
   // (The page's setup-script editor was a cloud environment's and is gone, 2026-12-03: cloud parts deleted from the screen.)
   const page = readFileSync(HERE("public/coder.js"), "utf8");
   assert.equal(page.includes("The script runs as admin on Ubuntu"), false);
-});
-
-test("L-ops-56 (2026-11-20): on a machine with the admin sandbox, a proposed setup script with a sudo line outside a package line is not refused (it runs as admin, like Claude Code's)", async () => {
-  let n = 0; const seen = []; const events = [];
-  const was = "echo \"setup ok\" > setup-ran.txt";
-  const turns = [say("", [call("update_environment", setupArgs(was + "\nsudo systemctl restart postgresql", was, "pg"))]), say("done", [])];
-  await runCoder({ send: async (q) => { seen.push(q); return turns[n++] || say("done", []); }, exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), envApi: envApi(was), ask: async () => ({ choice: "park" }) }, { text: "restart postgres in the setup script", setupScript: was, box: true });
-  assert.doesNotMatch(JSON.stringify(seen.slice(1).map((q) => q.messages)), /other sudo or admin commands/);
 });
 
 test("CD82 (owner 2026-11-06) the chat's top bar stays on one line on a computer: a long branch or title is shortened with … and shown whole on hover", () => {
@@ -2442,7 +2341,7 @@ test("CD84 (owner '2', '3', '4', like Claude Code) the question card has explana
   assert.deepEqual(lastJobFor({ turn: 5, commits: [{ turn: 3, title: "Add a.txt" }, { turn: 5, title: "Add one.txt" }] }), { title: "Add one.txt", changed: true });
   assert.deepEqual(lastJobFor({ turn: 6, commits: [{ turn: 5, title: "Add one.txt" }] }), { title: "Add one.txt", changed: false }, "the last job was a review: it changed nothing");
   assert.deepEqual(lastJobFor({ turn: 2, commits: [] }), { title: "", changed: false });
-  assert.match(readFileSync(HERE("src/coder-routes.mjs"), "utf8"), /: 0, (?:personal: personal \|\| undefined, )?(?:personalRules: Object\.keys\(personalRules\)\.length \? personalRules : undefined, )?lastJob: lastJobFor\(meta\), environment, envMoved: meta\.envMoved === true, \.\.\.\(next\.jobReplyTo \? \{ replyTo: next\.jobReplyTo \} : \{\}\) \}\);/);
+  assert.match(readFileSync(HERE("src/coder-routes.mjs"), "utf8"), /: 0, (?:personal: personal \|\| undefined, )?(?:personalRules: Object\.keys\(personalRules\)\.length \? personalRules : undefined, )?lastJob: lastJobFor\(meta\), \.\.\.\(next\.jobReplyTo \? \{ replyTo: next\.jobReplyTo \} : \{\}\) \}\);/);
   assert.deepEqual(lastJobOf({ lastJob: { title: "Add  one.txt\n", changed: true } }), { title: "Add one.txt", changed: true });
   assert.equal(lastJobOf({}), null);
   assert.match(undoNote({ title: "Add one.txt", changed: false }), /UNDO: the last job in this chat that changed files was "Add one\.txt"; your last job changed no files, so if the owner asks to undo, ask first which one they mean\./);
@@ -2468,93 +2367,61 @@ test("CD84 (owner '2', '3', '4', like Claude Code) the question card has explana
   assert.match(CODER_SYSTEM, /After the owner saves a key on the card and you have used it, tell them in one line that it is saved on this chat's environment \(every chat using it gets it\) and only sent to that host, and that they can remove it in Environment → Network secrets\./);
 });
 
-test("CD85 (owner: 'make it like claude code') environments: named, Default made for you, picked before a chat's first message, shared by every chat that picks it; old per-repo settings move into one; Coder can propose a new one", async () => {
+test("CD85 the cloud settings store that is left (2026-12-05: the environment routes, tools and cards are deleted): Default made for you, an old repo's settings move into one, a chat keeps its own, its turn gets them; no route lists, makes or changes one", async () => {
+  const { listEnvs } = await import("../src/coder-environments.mjs");
   const bucket = fakeBucket();
   const env = { ...GH_ENV, CODER_BUCKET: bucket };
   const gf = fakeGithub();
   const fetchFn = async (u, init = {}) => (String(u) === "https://api.github.com/repos/ana/blog" ? new Response(JSON.stringify({ default_branch: "main", permissions: { push: true } }), { status: 200, headers: { "content-type": "application/json" } }) : gf.fetchFn(u, init));
   const sent = [];
   const deps = { fetchFn, authUser: async () => ({ id: "user-envs", email: "me@x.y" }), container: () => ({ fetch: async (req) => { if (new URL(req.url).pathname === "/turn") sent.push(JSON.parse(await req.text())); return new Response(JSON.stringify({ ok: true })); } }) };
-  const go = async (path, init = {}) => { const r = await handleCoder(new Request("https://gofarther.dev/api/coder/" + path, { ...init, headers: { "content-type": "application/json" } }), env, {}, deps); return { status: r.status, data: await r.json() }; };
+  const go = async (path, init = {}) => { const r = await handleCoder(new Request("https://gofarther.dev/api/coder/" + path, { ...init, headers: { "content-type": "application/json" } }), env, {}, deps); return { status: r.status, data: await r.json().catch(() => ({})) }; };
   await connectGithub((p, i) => handleCoder(new Request("https://gofarther.dev/api/coder/" + p, { ...(i || {}), headers: { "content-type": "application/json" } }), env, {}, deps), env, deps);
   // An old repo's settings (from before environments), sealed where they were.
   await bucket.put("coder/user-envs/env/ana__shop.json", JSON.stringify({ at: 1, box: await seal(env, { script: "echo old > old.txt", vars: { OLD: "1" }, secrets: [], network: { mode: "full", hosts: [], defaults: true } }) }));
   // Default is made for you.
-  let l = await go("environments");
-  assert.deepEqual(l.data.environments, [{ id: "default", name: "Default", isDefault: true }]);
+  assert.deepEqual((await listEnvs(bucket, "user-envs")).map((e) => [e.id, e.name]), [["default", "Default"]]);
   // A new chat on the old repo: its settings moved into an environment named after it (nothing lost), and the chat uses it.
   const a = (await go("projects", { method: "POST", body: JSON.stringify({ repo: "ana/shop" }) })).data.project;
-  const ea = (await go("projects/" + a.id + "/env")).data;
-  assert.equal(ea.name, "shop"); assert.equal(ea.script, "echo old > old.txt"); assert.deepEqual(ea.vars, ["OLD"]); assert.equal(ea.network.mode, "full");
-  assert.equal(ea.isDefault, false); assert.equal(ea.locked, false);
+  const shop = (await listEnvs(bucket, "user-envs")).find((e) => e.id === a.envId);
+  assert.equal(shop.name, "shop");
+  const ea = await readEnvData(env, bucket, "user-envs", a.envId);
+  assert.deepEqual([ea.script, ea.vars, ea.network.mode], ["echo old > old.txt", { OLD: "1" }, "full"]);
   assert.ok(bucket.m.has("coder/user-envs/env/ana__shop.json"), "the old file stays where it was");
-  assert.doesNotMatch(bucket.m.get("coder/user-envs/environments/" + ea.envId + ".json"), /echo old/, "still sealed");
-  // A chat in another repo starts on Default; it can pick the shop environment before its first message: both then share it.
-  const b = (await go("projects", { method: "POST", body: JSON.stringify({ repo: "ana/blog" }) })).data.project;
-  assert.equal((await go("projects/" + b.id + "/env")).data.name, "Default");
-  assert.equal((await go("projects/" + b.id + "/environment", { method: "POST", body: JSON.stringify({ envId: ea.envId }) })).status, 200);
-  await go("projects/" + b.id + "/env", { method: "POST", body: JSON.stringify({ script: "echo shared > s.txt" }) });
-  assert.equal((await go("projects/" + a.id + "/env")).data.script, "echo shared > s.txt", "one environment, every chat that picks it");
-  await go("projects/" + b.id + "/secret", { method: "POST", body: JSON.stringify({ host: "api.stripe.com", value: "sk_test_SHAREDKEY123", header: "Authorization", prefix: "Bearer" }) });
-  assert.deepEqual((await go("projects/" + a.id + "/env")).data.secrets.map((x) => x.host), ["api.stripe.com"], "a key saved from one chat reaches every chat on that environment (names only)");
-  // The turn gets that environment's settings and its name; then the pick is fixed.
+  assert.doesNotMatch(bucket.m.get("coder/user-envs/environments/" + a.envId + ".json"), /echo old/, "still sealed");
+  // A chat in another repo starts on Default, or on the one asked for when it is made: both chats then share it.
+  assert.equal((await go("projects", { method: "POST", body: JSON.stringify({ repo: "ana/blog" }) })).data.project.envId, "default");
+  const b = (await go("projects", { method: "POST", body: JSON.stringify({ repo: "ana/blog", envId: a.envId }) })).data.project;
+  assert.equal(b.envId, a.envId);
+  await seedEnv(env, bucket, "user-envs", b.id, { script: "echo shared > s.txt" });
+  assert.equal((await readEnvData(env, bucket, "user-envs", a.envId)).script, "echo shared > s.txt", "one environment, every chat that uses it");
+  assert.equal((await go("projects/" + b.id + "/secret", { method: "POST", body: JSON.stringify({ host: "api.stripe.com", value: "sk_test_SHAREDKEY123", header: "Authorization", prefix: "Bearer" }) })).status, 200);
+  assert.deepEqual((await readEnvData(env, bucket, "user-envs", a.envId)).secrets.map((x) => x.hosts[0]), ["api.stripe.com"], "a key saved from one chat is on that environment");
+  // The turn gets that environment's settings (its name is no longer sent: no environment tool reads it).
   await go("projects/" + b.id + "/message", { method: "POST", body: JSON.stringify({ text: "go" }) });
   const t = sent.pop();
-  assert.equal(t.setup.script, "echo shared > s.txt"); assert.deepEqual(t.environment, { name: "shop", isDefault: false });
-  assert.equal(t.secrets[0].hosts[0], "api.stripe.com");
-  assert.equal((await go("projects/" + b.id + "/environment", { method: "POST", body: JSON.stringify({ envId: "default" }) })).status, 409, "picked before the first message, like Claude Code");
-  assert.equal((await go("projects/" + b.id + "/env")).data.locked, true);
-  // Your own environments: add one (made for a repo: that repo's next chat starts with it), rename, archive; Default keeps its name and is never archived.
-  const made = await go("environments", { method: "POST", body: JSON.stringify({ name: "testing2", script: "mkdir -p cache", network: { mode: "trusted" }, repos: ["ana/blog"] }) });
-  assert.equal(made.status, 200); const t2 = made.data.environment.id;
-  const c = (await go("projects", { method: "POST", body: JSON.stringify({ repo: "ana/blog" }) })).data.project;
-  assert.equal(c.envId, t2, "the newest environment for this repo is offered first");
-  assert.equal((await go("projects", { method: "POST", body: JSON.stringify({ repo: "ana/blog", envId: "default" }) })).data.project.envId, "default", "or the one you pick");
-  // A NAME ANOTHER LISTED ENVIRONMENT HAS: refused, not numbered (Claude Code 2.1.311: "they now refuse a name another listed
-  // environment already has"), in any letter case, when made or renamed; names of 1 to 64 characters, Claude Code's.
-  for (const name of ["testing2", "Testing2 "]) { const dup = await go("environments", { method: "POST", body: JSON.stringify({ name }) }); assert.deepEqual([dup.status, dup.data.error], [409, "another environment is already named “testing2”: pick another name"], name); }
-  assert.equal((await go("environments", { method: "POST", body: JSON.stringify({ name: "n".repeat(65) }) })).data.error, "give it a name (up to 64 characters)");
-  const long = await go("environments", { method: "POST", body: JSON.stringify({ name: "n".repeat(64) }) });
-  assert.equal(long.data.environment.name, "n".repeat(64));
-  assert.deepEqual([(await go("environments/" + long.data.environment.id, { method: "POST", body: JSON.stringify({ name: "TESTING2" }) })).status, (await go("projects/" + b.id + "/env", { method: "POST", body: JSON.stringify({ name: "testing2" }) })).status], [409, 409], "renamed to another's name: refused");
-  assert.equal((await go("environments/" + long.data.environment.id, { method: "POST", body: JSON.stringify({ archive: true }) })).status, 200);
-  assert.equal((await go("environments/" + t2, { method: "POST", body: JSON.stringify({ name: "Testing2" }) })).data.environment.name, "Testing2", "its own name, in other letters");
-  assert.equal((await go("environments/" + t2, { method: "POST", body: JSON.stringify({ name: "blog env" }) })).data.environment.name, "blog env");
-  assert.equal((await go("environments/default", { method: "POST", body: JSON.stringify({ name: "x" }) })).status, 400);
-  assert.equal((await go("environments/default", { method: "POST", body: JSON.stringify({ archive: true }) })).status, 400);
-  assert.equal((await go("environments", { method: "POST", body: JSON.stringify({ name: "" }) })).status, 400);
-  assert.equal((await go("environments/" + t2, { method: "POST", body: JSON.stringify({ archive: true }) })).status, 200);
-  l = await go("environments");
-  assert.ok(!l.data.environments.some((x) => x.id === t2), "archived: gone from the list for new chats");
-  assert.equal((await go("projects/" + c.id + "/env")).data.script, "mkdir -p cache", "a chat that uses it keeps working");
-  // An older chat (no environment saved yet) gets its repo's and keeps it.
+  assert.equal(t.setup.script, "echo shared > s.txt"); assert.equal(t.secrets[0].hosts[0], "api.stripe.com");
+  assert.equal("environment" in t, false); assert.equal("envMoved" in t, false);
+  // An older chat (no environment saved yet) gets its repo's.
   const old = JSON.parse(bucket.m.get("coder/user-envs/" + a.id + "/meta.json")); delete old.envId; bucket.m.set("coder/user-envs/" + a.id + "/meta.json", JSON.stringify(old));
-  assert.equal((await go("projects/" + a.id + "/env")).data.envId, ea.envId);
-  assert.equal(JSON.parse(bucket.m.get("coder/user-envs/" + a.id + "/meta.json")).envId, ea.envId);
-  // CODER: told the chat's environment; on Default, what only this repo needs goes in a new environment (its own card).
-  const { envNameNote } = await import("../container/server.mjs");
-  assert.match(envNameNote({ environment: { name: "Default", isDefault: true } }), /THIS CHAT'S ENVIRONMENT: "Default" \(the Default one, which chats in all the owner's repos use: what only this repo needs stays off it; get_environment says where it goes\)/);
-  assert.match(envNameNote({ environment: { name: "shop", isDefault: false } }), /"shop" \(picked when this chat started; every chat that picks it shares its settings\)/);
-  assert.equal(envNameNote({}), "");
+  assert.equal(await envIdOf(bucket, "user-envs", old), a.envId);
+  // NO ROUTE lists, makes, renames, archives, picks or changes an environment any more, and nothing was written by asking.
+  const before = JSON.stringify([...bucket.m.entries()].filter(([k]) => /environments/.test(k)));
+  for (const [path, method, body] of [["environments", "GET"], ["environments", "POST", { name: "testing2" }], ["environments/" + a.envId, "POST", { archive: true }], ["projects/" + b.id + "/env", "GET"], ["projects/" + b.id + "/env", "POST", { script: "x" }], ["projects/" + b.id + "/environment", "POST", { envId: "default" }], ["projects/" + b.id + "/envchange", "POST", { tool: "update_environment", args: {} }]]) {
+    const r = await go(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+    assert.ok(r.status >= 400, method + " " + path + " → " + r.status);
+  }
+  assert.equal(JSON.stringify([...bucket.m.entries()].filter(([k]) => /environments/.test(k))), before, "the stored environments are as they were");
+  // CODER: no environment tools, no environment lines in its instructions.
+  const server = await import("../container/server.mjs");
+  assert.equal(server.envNameNote, undefined);
   const { CODER_SYSTEM, CODER_TOOLS } = await import("../container/coder-agent.mjs");
-  assert.match(CODER_SYSTEM, /THIS CHAT'S ENVIRONMENT \(named, picked before the chat's first message, used by every chat that picks it[\s\S]*changed only with update_environment, create_environment or switch_environment[\s\S]*get_environment looks it up/);
-  // (Since 2026-11-14 Claude Code's four tools in place of propose_env: the Default rule is get_environment's, test/env-tools.test.mjs.)
-  for (const n of ["get_environment", "update_environment", "create_environment", "switch_environment"]) assert.ok(CODER_TOOLS.some((x) => x.function.name === n), n);
-  const ran = [{ role: "assistant", content: "", tool_calls: [{ id: "m1", type: "function", function: { name: "bash", arguments: JSON.stringify({ command: "mkdir -p cache" }) } }] }, { role: "tool", tool_call_id: "m1", content: "exit code 0\n" }];
-  let n = 0; const seen = []; const ev = [];
-  const turns = [say("", [call("create_environment", { scope: "personal", switch_session: "none", setup_script: "mkdir -p cache", reason: "r" })]), say("", [call("create_environment", { name: "blog", scope: "personal", network: "full", setup_script: "mkdir -p cache", repositories: ["ana/shop"], switch_session: "none", reason: "Only this repo needs the cache folder." })])];
-  await runCoder({ send: async (q) => { seen.push(q); return turns[n++]; }, exec: async () => ({ code: 0, output: "" }), emit: (e) => ev.push(e), envApi: envApi(), ask: async () => ({ choice: "park" }) }, { messages: ran, text: "add a cache folder to the setup" });
-  assert.match(JSON.stringify(seen[1].messages), /error: name is required/);
-  const card = ev.find((e) => e.type === "envchange");
-  assert.deepEqual([card.kind, card.tool, card.name, card.scope, card.network, card.script, card.repos, card.moves], ["create", "create_environment", "blog", "personal", "Unrestricted (any public host)", "mkdir -p cache", ["ana/shop"], false]);
-  // THE PAGE: the picker under the box and the Environment window were cloud chats' and are gone (2026-12-03, cloud parts
-  // deleted from the screen); the cards a cloud chat's transcript holds still read.
+  assert.doesNotMatch(CODER_SYSTEM, /THIS CHAT'S ENVIRONMENT|update_environment|create_environment|switch_environment|get_environment/);
+  for (const n of ["get_environment", "update_environment", "create_environment", "switch_environment", "list_environments"]) assert.equal(CODER_TOOLS.some((x) => x.function.name === n), false, n);
+  // THE PAGE: no environment card, no call to the deleted routes; the key card's words stay.
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  for (const gone of ["cdEnvSel", "askText('Add environment'", "head('Environment: '", "Archive this environment"]) assert.equal(ui.includes(gone), false, gone);
-  assert.match(ui, /<b class="cd-secret-t">Create new environment\?<\/b>[\s\S]*<span>Personal<\/span>[\s\S]*<small>Network access<\/small>[\s\S]*<small>Repositories<\/small>[\s\S]*<small>Setup script<\/small>[\s\S]*>Deny<\/button>[\s\S]*>Create environment<\/button>/);
-  assert.match(ui, /call\('\/environments', \{ method: 'POST', body: JSON\.stringify\(\{ name: x\.name, script: x\.script, network: \{ mode: x\.network \|\| 'trusted' \}, repos: \[S\.project\.repo\] \}\) \}\)/);
-  assert.match(ui, /'Update the setup script of ' \+ esc\(envName\) \+ '\?'/);
-  assert.match(ui, /This secret is saved on the environment ' \+ esc\(S\.envInfo \? S\.envInfo\.name : 'of this chat'\)/);
+  for (const gone of ["cdEnvSel", "askText('Add environment'", "head('Environment: '", "Archive this environment", "Create new environment?", "call('/environments'", "/envchange'", "Update the setup script of", "S.envInfo"]) assert.equal(ui.includes(gone), false, gone);
+  assert.match(ui, /This secret is saved on the environment of this chat/);
 });
 
 test("CD-F9 the @ file list: GitHub failing to list the tree is an error (not an empty list), so the page asks again; an empty repository (409) is an empty list", async () => {
