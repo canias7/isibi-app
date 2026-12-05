@@ -189,7 +189,8 @@ test("EX5 the sandbox's wrap(): an excluded command alone runs outside; the same
   // not read by the Bash parser, so it is never taken out.
   const ps = await box.wrap("docker ps", { ps: true });
   assert.equal(ps.sandboxed, true);
-  assert.match(SERVER, /LOCAL_SANDBOX\.wrap\(ps \? asked : command, \{ shell: t\.shell \|\| "bash", cwd: t\.cwd, ps: !!ps \}\)/, "the runner says which lines are PowerShell");
+  // (Since the flows piece, 2026-12-05, the same call also says when it is an approved run outside: `outside`.)
+  assert.match(SERVER, /LOCAL_SANDBOX\.wrap\(ps \? asked : command, \{ shell: t\.shell \|\| "bash", cwd: t\.cwd, ps: !!ps, /, "the runner says which lines are PowerShell");
   // One matcher, the permission rules' parser: the sandbox has no pattern test of its own left.
   assert.match(BOX, /import \{ excludedCall \} from "\.\/coder-perms\.mjs"/);
   assert.equal(/new RegExp\("\^" \+ p\.trim\(\)\.split\("\*"\)/.test(BOX), false, "the whole-line pattern test is gone");

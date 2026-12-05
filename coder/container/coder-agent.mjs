@@ -74,7 +74,7 @@ import { readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, skil
 import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs";
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
-import { githubMcpName, browserSiteDecision } from "./coder-perms.mjs";
+import { githubMcpName, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD } from "./coder-perms.mjs";
 import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
@@ -2078,6 +2078,12 @@ const LOCAL_TOOL_WORDS = [
 /** The browser tools the desktop app's Browser pane cannot do: it has one tab, and its size follows the window. */
 export const LOCAL_BROWSER_OFF = Object.freeze(["tabs_create_mcp", "resize_window"]);
 const swapWords = (text, pairs) => pairs.reduce((t, [a, b]) => (typeof a === "string" ? t.split(a).join(b) : t.replace(a, b)), String(text || ""));
+/** What a local chat's bash tool says of dangerouslyDisableSandbox (the cloud's says it changes nothing there). */
+export const LOCAL_UNSANDBOXED_DESC = "Run this one command outside the owner's sandbox. It only matters while the sandbox is on (your instructions then have a part named THE SANDBOX); otherwise commands already run on the owner's computer and it changes nothing. Set it to true only when a command has just failed because of the sandbox, or when the owner asks for it. The command then goes through the usual permission check, and the owner may be asked to approve it. It is ignored when the owner has turned off running outside the sandbox";
+/** How long a site's card waits when the machine names no limit (server.mjs SBX_HOST_WAIT_MS). */
+const SANDBOX_HOST_WAIT_MS = 5 * 60_000;
+/** The card's line for a site a sandboxed command reaches for that is not on the owner's list. */
+export const SANDBOX_HOST_WHY = "A sandboxed command wants to reach a site that is not on your allowed sites.";
 /** One tool as a local chat is given it: its description (and bash's `timeout` and sandbox inputs) in the computer's words. */
 export function localTool(t) {
   if (!t || !t.function || typeof t.function.description !== "string") return t;
@@ -2086,7 +2092,11 @@ export function localTool(t) {
   if (f.name === "bash" && params && params.properties) {
     const pr = { ...params.properties };
     if (pr.timeout && typeof pr.timeout.description === "string") pr.timeout = { ...pr.timeout, description: pr.timeout.description.replace(/\. With run_in_background: its time limit in the background \([^)]*\)/, ". Not used with run_in_background: a background command has no time limit here") };
-    if (pr.dangerouslyDisableSandbox && typeof pr.dangerouslyDisableSandbox.description === "string") pr.dangerouslyDisableSandbox = { ...pr.dangerouslyDisableSandbox, description: pr.dangerouslyDisableSandbox.description.replace("commands always run on this chat's machine", "commands run on the owner's computer") };
+    // (In a local chat the input is real since 2026-12-05: with the owner's sandbox on, it asks for one run outside it, through
+    // the usual permission check; Claude Code's sandboxing.md, "Claude analyzes the failure and may retry the command with the
+    // dangerouslyDisableSandbox parameter", and "With the retry disabled, Claude Code ignores the dangerouslyDisableSandbox
+    // parameter". The rest is in the chat's instructions, THE SANDBOX, when it is on: server.mjs sandboxNote.)
+    if (pr.dangerouslyDisableSandbox && typeof pr.dangerouslyDisableSandbox.description === "string") pr.dangerouslyDisableSandbox = { ...pr.dangerouslyDisableSandbox, description: LOCAL_UNSANDBOXED_DESC };
     params = { ...params, properties: pr };
   }
   return d === f.description && params === f.parameters ? t : { ...t, function: { ...f, description: d, parameters: params } };
@@ -3360,6 +3370,24 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     emit({ type: "permanswer", pid, choice, ...(comment ? { comment } : {}), ...(planEdit !== undefined ? { plan: planEdit } : {}) });
     return { choice, comment, ...(planEdit !== undefined ? { plan: planEdit } : {}), ...(hookInput && choice === "yes" ? { updatedInput: hookInput } : {}) };
   };
+  // A SANDBOXED COMMAND REACHES FOR A SITE THAT IS NOT ON THE OWNER'S LIST (2026-12-05; Claude Code's sandboxing.md, "Hosts
+  // outside your allowed domains": "the command stays in the sandbox and waits for a decision"; "Manual mode, acceptEdits
+  // mode, and plan mode otherwise: You get a prompt"). The owner's decision: a card, Allow (for this chat) or Deny, with no
+  // third button; the lasting list is edited in the /sandbox panel. The machine calls this while the command runs (server.mjs
+  // sandboxHostAsk) and remembers an Allow for the chat. The card always shows, in every mode a local chat has (`blockAt`
+  // keeps it from being answered for the owner), and waits at most the machine's limit: no answer by then, the turn's end, a
+  // Stop, or "refuse instead of asking" in Settings (Claude Code's dontAsk: "Refused") all refuse the connection. Its
+  // PermissionRequest hooks are not run: it is no tool call (the docs say nothing of hooks here; a hook cannot open a site).
+  if (isLocal && !subagent && typeof deps.sandboxAsker === "function") {
+    let siteCards = 0;
+    deps.sandboxAsker(async ({ host, port, what } = {}) => {
+      try {
+        const waitMs = Number(deps.sandboxWaitMs) > 0 ? Number(deps.sandboxWaitMs) : SANDBOX_HOST_WAIT_MS;
+        const a = await askOwner({ tool: "sandbox_host", id: "site" + (++siteCards) + "-" + Math.random().toString(36).slice(2, 8), host: scrub(String(host || "")).slice(0, 255), ...(Number(port) > 0 ? { port: Number(port) } : {}), what: scrub(String(what || "")).slice(0, 300), why: SANDBOX_HOST_WHY, blockAt: now() + waitMs }, { hooks: false });
+        return a && a.choice === "yes" ? "allow" : "deny";
+      } catch { return "deny"; }
+    });
+  }
   /** The question card's PermissionRequest hooks (cardHooks' answer for it, or null; `denied`: the words of a no without any). */
   const questionHooks = async (hookIn, denied) => {
     const tool = ccTool("ask_user");
@@ -4602,7 +4630,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // pass 9; it had waited 10 minutes.)
     const ownS = commandTimeoutS({}, timeouts);
     const ownWhere0 = typeof deps.here === "function" ? String(deps.here() || "") : "";
-    try { r = await deps.exec({ command: psOwn ? psCommand(command, { bypass: powershell.bypass !== false, exe: powershell.exe || "" }) : command, ...(psOwn ? { shown: command, ps: true } : {}), timeoutS: ownS, here: true, follow: true, desc: "! " + command.split("\n")[0].slice(0, 120) }); }
+    try { r = await deps.exec({ command: psOwn ? psCommand(command, { bypass: powershell.bypass !== false, exe: powershell.exe || "" }) : command, ...(psOwn ? { shown: command, ps: true } : {}), timeoutS: ownS, here: true, follow: true, own: true, desc: "! " + command.split("\n")[0].slice(0, 120) }); }
     catch (e) { r = { code: -1, output: "the command could not be run: " + String((e && e.message) || e).slice(0, 200) }; }
     const ownEnd = now();
     const code = r && Number.isInteger(r.code) ? r.code : -1;
@@ -6275,6 +6303,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       if (deps.scriptCaps && deps.scriptCaps.caps) return false;
       const cmd = typeof x.args.command === "string" ? x.args.command : "";
       if (!cmd.trim() || x.args.run_in_background === true || x.args.run_in_background === "true" || x.args.allowed_domains !== undefined) return false;
+      // (Not a local chat's retry outside the sandbox: it goes through its permission check in its turn. 2026-12-05.)
+      if (typeof deps.sandboxPlan === "function" && (x.args.dangerouslyDisableSandbox === true || x.args.dangerouslyDisableSandbox === "true")) return false;
       if (commandProblem(cmd) || leadsWithSleep(cmd) || sleepBlockFor(cmd, false, "") || !wholeReadOnly(cmd)) return false;
       if (movesFolder(x)) return false;
       const here = typeof deps.here === "function" ? String(deps.here() || "") : "";
@@ -6925,7 +6955,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (With background commands off, run_in_background is no input of bash's: one given anyway runs in the foreground.)
         const inBg = c.monitor === true || (noBg !== true && (c.args.run_in_background === true || c.args.run_in_background === "true"));
         // (Its timeout goes with it: the page shows it beside the time it has run, as Claude Code 2.1.23 does.)
-        emit({ type: "bash", id: c.id, command: scrub(command).slice(0, 2000), ...(c.ps ? { shell: "powershell" } : {}), ...(desc ? { desc } : {}), ...(inBg ? {} : { timeoutS: commandTimeoutS(c.args, timeouts) }), ...(noBg === true ? { noBg: true } : {}), ...(c.monitor ? { monitor: true } : {}) });
+        // WHERE IT WILL RUN, in a local chat with the owner's sandbox on (2026-12-05; server.mjs sandboxPlan): inside it; outside
+        // because the owner's excludedCommands cover the whole call; or outside as the retry it asks for with
+        // dangerouslyDisableSandbox (Bash only), unless the owner turned that off. The page marks a command that runs outside.
+        const wantsOutside = !c.ps && !c.monitor && (c.args.dangerouslyDisableSandbox === true || c.args.dangerouslyDisableSandbox === "true");
+        const sbx = isLocal && !github && typeof deps.sandboxPlan === "function" ? await Promise.resolve().then(() => deps.sandboxPlan(command, { ps: !!c.ps, outside: wantsOutside })).catch(() => null) : null;
+        emit({ type: "bash", id: c.id, command: scrub(command).slice(0, 2000), ...(c.ps ? { shell: "powershell" } : {}), ...(desc ? { desc } : {}), ...(inBg ? {} : { timeoutS: commandTimeoutS(c.args, timeouts) }), ...(noBg === true ? { noBg: true } : {}), ...(c.monitor ? { monitor: true } : {}), ...(sbx && sbx.on ? { sandboxed: !!sbx.sandboxed, outside: sbx.outside || "" } : {}) });
         const refuse = (m) => { emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); };
         const why = cmdProblem(command, { powershell: !!c.ps });
         if (why) { refuse(why); continue; }
@@ -6999,7 +7034,23 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // THE TOOLS PAGE'S ASK FOR BASH OR POWERSHELL (coder-toolchoices.mjs): every command asks, read-only ones too, in every
         // mode, as Claude Code's ask rule on the whole tool does (the owner, 2026-11-28: the page said Ask and `pwd && ls` ran
         // with no card; "what the page shows must be exactly what happens"). Its default, no choice, still lets reads run.
-        { const sh = c.ps ? "PowerShell" : "Bash"; if (!github && !(dec.verdict === "ask" && dec.byRule) && picked.ask.has(sh)) dec = { verdict: "ask", why: toolChoiceAskWhy(sh), told: askedWhy(sh), suggest: null, byRule: true }; }
+        // THE SANDBOX'S AUTO-ALLOW (2026-12-05; Claude Code's sandboxing.md, "Auto-allow mode": "Claude Code approves a command
+        // automatically, with no prompt, when the command runs inside the sandbox"; the owner: one switch, off by default). With
+        // it on, a command that WILL run inside the sandbox skips the Tools page's Ask, a whole-tool ask rule and the mode's own
+        // ask. Never: a command that runs outside it (excluded, a retry, no sandbox on this computer), Plan, a monitor, a
+        // PowerShell command, the forms the docs keep on the usual path (a variable set in front, make VAR=…, eval), an ask
+        // rule that names the command, a deny rule (refused above), or what asks in every mode below (protected files, risky
+        // removals, a hook's ask). Always allow and Never are as before. coder-perms.mjs sandboxAutoAllow.
+        const sbxAuto = !!sbx && !tooLongToRead && sandboxAutoAllow({ sandboxed: sbx.sandboxed === true, autoAllow: sbx.autoAllow === true, mode: modeB, monitor: !!c.monitor, ps: !!c.ps, command, dec }).skip;
+        if (sbxAuto && dec.verdict === "ask") dec = { verdict: "allow", why: "", suggest: null };
+        { const sh = c.ps ? "PowerShell" : "Bash"; if (!sbxAuto && !github && !(dec.verdict === "ask" && dec.byRule) && picked.ask.has(sh)) dec = { verdict: "ask", why: toolChoiceAskWhy(sh), told: askedWhy(sh), suggest: null, byRule: true }; }
+        // A RETRY OUTSIDE THE SANDBOX GOES THROUGH THE USUAL PERMISSION PATH (the owner's decision 3; sandboxing.md, "The
+        // unsandboxed retry escape hatch": "Manual mode and acceptEdits mode: you get a prompt titled "Bash command
+        // (unsandboxed)""; "A matching allow rule ... also approves the retry, so the command runs outside the sandbox with no
+        // prompt"; an ask rule on Bash(dangerouslyDisableSandbox:true) asks, read above with the call's inputs). So what the
+        // Tools page and the rules say decides: Ask shows the card, Always allow or a rule that approves the command runs it,
+        // Never refused it above. A command only the mode would have let run (one that only reads) asks: no rule approved it.
+        if (sbx && sbx.outside === "retry" && dec.verdict === "allow" && !retryAllowedByRules(command, ownRules)) dec = { verdict: "ask", why: RETRY_OUTSIDE_WHY, told: RETRY_OUTSIDE_TOLD, suggest: null, byRule: true };
         // A PRETOOLUSE HOOK'S ALLOW OR ASK (Claude Code: "allow skips the permission prompt"; "ask prompts the user to confirm";
         // "Deny and ask rules are still evaluated regardless of what the hook returns"): its ask asks, in Auto too; its allow
         // skips the mode's question and the auto mode checker, never an ask rule or one of Coder's own safety checks.
@@ -7170,7 +7221,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           // (`told`: Claude Code's message for a rule's or a hook's ask, or at the limit of blocks, where it differs from the card's
           // line: round 6.)
           const told = rmWhy || ask ? "" : limitCard ? limitCard.told : dec.told || "";
-          const card = { tool: c.ps ? "powershell" : "bash", id: c.id, ...cardLines(command), ...(hostsFor ? { hosts: hostsFor.slice() } : {}), ...(desc ? { desc: scrub(desc) } : {}), why: scrub(String((rmWhy && rmCardReason(rmWhy)) || rmWhy || (ask ? ask.why : limitCard ? limitCard.why : dec.why))).slice(0, 800), ...(!once && suggested ? { rules: suggested } : {}), ...(ownModes && !once && !limitCard && !c.ps && modeB === "acceptEdits" && autoOff !== true ? { toAuto: true } : {}),  ...(told ? { told: scrub(String(told)).slice(0, 800) } : {}), ...(secretCmd ? { secret: true } : {}) };
+          const card = { tool: c.ps ? "powershell" : "bash", id: c.id, ...cardLines(command), ...(hostsFor ? { hosts: hostsFor.slice() } : {}), ...(desc ? { desc: scrub(desc) } : {}), why: scrub(String((rmWhy && rmCardReason(rmWhy)) || rmWhy || (ask ? ask.why : limitCard ? limitCard.why : dec.why))).slice(0, 800), ...(!once && suggested ? { rules: suggested } : {}), ...(ownModes && !once && !limitCard && !c.ps && modeB === "acceptEdits" && autoOff !== true ? { toAuto: true } : {}),  ...(told ? { told: scrub(String(told)).slice(0, 800) } : {}), ...(secretCmd ? { secret: true } : {}), ...(sbx && sbx.outside ? { outside: sbx.outside } : {}) };
           approval = hookAnswer || await askOwner(card, { hooks: !c.rerun });
           const o = answerOutcome(approval);
           if (o === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return stopNow(reply); }
@@ -7215,7 +7266,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const snapId = inBg ? "" : await snapBefore(command);
         ranAt.set(c.id, now());
         // (One started at its group's start, coder-parallel.mjs: its result, for this same command.)
-        try { r = ahead.has(c.id) ? await ahead.get(c.id) : (!c.ps && !c.monitor && !inBg && (await early.take(c.id, "bash\n" + command))) || await deps.exec({ command: c.ps ? psCommand(command, { bypass: !powershell || powershell.bypass !== false, exe: (powershell && powershell.exe) || "" }) : command, ...(c.ps ? { shown: command, ps: true } : {}), ...(hostsFor ? { hosts: hostsFor } : {}), timeoutS: inBg ? 1 : timeoutS, here: true, follow: !inBg, inBg, sleepFirst: !inBg && leadsWithSleep(command), desc, limitMs, ...(moveEarlyS(subagent, { inBg, monitor: c.monitor, sleep: leadsWithSleep(command), timeoutS }) ? { moveAfterS: BG_AGENT_MOVE_S } : {}), ...(c.monitor ? { monitor: true } : {}), ...(isLocal && !inBg && !c.monitor && !c.ps && wantsErr() ? { errTo: true } : {}) }); }
+        try { r = ahead.has(c.id) ? await ahead.get(c.id) : (!c.ps && !c.monitor && !inBg && (await early.take(c.id, "bash\n" + command))) || await deps.exec({ command: c.ps ? psCommand(command, { bypass: !powershell || powershell.bypass !== false, exe: (powershell && powershell.exe) || "" }) : command, ...(c.ps ? { shown: command, ps: true } : {}), ...(hostsFor ? { hosts: hostsFor } : {}), timeoutS: inBg ? 1 : timeoutS, here: true, follow: !inBg, inBg, sleepFirst: !inBg && leadsWithSleep(command), desc, limitMs, ...(moveEarlyS(subagent, { inBg, monitor: c.monitor, sleep: leadsWithSleep(command), timeoutS }) ? { moveAfterS: BG_AGENT_MOVE_S } : {}), ...(c.monitor ? { monitor: true } : {}), ...(isLocal && !inBg && !c.monitor && !c.ps && wantsErr() ? { errTo: true } : {}), ...(sbx && sbx.outside === "retry" ? { outside: true } : sbx && sbx.retryIgnored ? { outside: "ignored" } : {}) }); }
         catch (e) { r = { code: -1, output: "the command could not be run: " + String((e && e.message) || e).slice(0, 200) }; }
         if (r && typeof r.stderr === "string" && r.stderr) bashErr.set(c.id, scrub(r.stderr));
         const files = await snapAfter(snapId, !(r && (r.background || r.notStarted)));
@@ -7296,7 +7347,13 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           ...(!bg && noOutputExpected(command) ? { noOutputExpected: true } : {}),
           ...(r && typeof r.file === "string" && r.file ? { rawOutputPath: r.file } : {}),
           ...(() => { const g = !bg ? gitOperationOf(command, r && r.output, code) : null; return g ? { gitOperation: g } : {}; })() });
-        emit({ type: "result", id: c.id, code, output: capOutput(text), ...(bg ? { background: true, ...(job ? { job } : {}) } : r && r.timedOut ? { timedOut: true } : {}), ...(r && r.notStarted ? { notStarted: true } : {}), ...(!bg && !isError && code !== 0 ? { ok: true } : {}), ...(thumbs.length ? { thumbs } : {}), ...(files ? { files } : {}) });
+        // WHAT THE SANDBOX DID TO IT (2026-12-05; server.mjs sandboxResultLines): the sites it was refused, the engine's other
+        // violations, and a retry input that strict mode ignored. The page gets them as the result's `violations` and draws
+        // them itself; the AI reads each line after the output (sandboxing.md: "Claude Code names the denied host in the
+        // command's result, so Claude sees what was blocked").
+        const sbxSaid = r && Array.isArray(r.sandboxSaid) ? r.sandboxSaid.map((x) => scrub(String(x)).slice(0, 600)).filter(Boolean).slice(0, 25) : [];
+        emit({ type: "result", id: c.id, code, output: capOutput(text), ...(bg ? { background: true, ...(job ? { job } : {}) } : r && r.timedOut ? { timedOut: true } : {}), ...(r && r.notStarted ? { notStarted: true } : {}), ...(!bg && !isError && code !== 0 ? { ok: true } : {}), ...(thumbs.length ? { thumbs } : {}), ...(files ? { files } : {}), ...(sbxSaid.length ? { violations: sbxSaid.map((x) => x.replace(/^\[sandbox\]\s*/, "")) } : {}) });
+        if (sbxSaid.length) text = text.trimEnd() + "\n" + sbxSaid.join("\n");
         // A COMMAND THAT VIEWED ONE FILE counts as reading it (like Claude Code's): that file's folder instructions load.
         // Its path counts from where the command ran (such a command never changes folders).
         let viewed = "";

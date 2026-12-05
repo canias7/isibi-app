@@ -1290,7 +1290,9 @@ export function wsProblem(args) {
  * against the literal input Claude sends, before any normalization"; "Whitespace around the colon is ignored"). Coder's bash
  * takes these besides its command.
  */
-export const BASH_SETTINGS = ["description", "timeout", "run_in_background"];
+// (dangerouslyDisableSandbox, 2026-12-05: Claude Code's sandboxing.md, "add an ask rule for Bash(dangerouslyDisableSandbox:true)
+// to be prompted on Bash retries".)
+export const BASH_SETTINGS = ["description", "timeout", "run_in_background", "dangerouslyDisableSandbox"];
 // (A monitor's own: Claude Code's Monitor(timeout_ms:*) is on the monitor's input, never Bash's; Bash docs pass 9.)
 export const MONITOR_SETTINGS = ["description", "timeout_ms", "ws"];
 /** A Bash (or Monitor) rule's specifier read as a rule on a setting, `{ name, value }`, or null when it is a command pattern. */
@@ -1783,6 +1785,99 @@ function gitTreeElsewhere(w) {
   if (!(at("clone") >= 0 || at("init") >= 0 || after("worktree", ["add", "move"]) || after("bundle", ["create"]))) return false;
   const away = (p) => p.startsWith("/") || p.startsWith("~") || p.split("/").includes("..");
   return args.some((x) => x.expand || x.subst || x.glob || away(x.text) || (x.text.startsWith("-") && x.text.includes("=") && away(x.text.slice(x.text.indexOf("=") + 1))));
+}
+// ── THE SANDBOX'S FLOWS (2026-12-05, piece C of the sandbox job) ─────────────
+/**
+ * WHY A SANDBOXED COMMAND STILL GOES THROUGH THE USUAL PERMISSION PATH WITH AUTO-ALLOW ON, "" when it does not (Claude Code's
+ * sandboxing.md, "Auto-allow mode": "Some sandboxed commands also go through the regular permission flow instead of being
+ * approved automatically. This happens with commands such as `FOO=bar npm test`, where a variable set in front of a command
+ * can change which program runs, and with `make CC=clang` or `eval "ls"`."). Read with the permission rules' own parser, every
+ * part of the call, nested ones too. A line the parser cannot read through, or one over 10,000 characters, is kept on the
+ * usual path as well (the docs name no such case: the safer choice).
+ */
+export function sandboxAutoAllowWhy(command) {
+  const text = String(command ?? "");
+  if (!text.trim()) return "it is empty";
+  if (text.length > EXCLUDED_MAX || text.includes("\u0000")) return "it is too long to read";
+  const r = readCommand(text);
+  if (!r.ok || r.tooLong || !r.cmds.length) return "it cannot be read through";
+  for (const c of r.cmds) {
+    const words = c.words || [];
+    const lead = leadWords(words);
+    if (lead.length !== words.length) return "it sets a variable in front of a command";
+    // (`env NAME=value program` sets one in front of a command just the same.)
+    if (lead[0] && basename(lead[0].text) === "env" && lead.slice(1).some((w) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(String(w.raw || w.text || "")))) return "it sets a variable in front of a command";
+    const heads = [lead[0], (readWords(words, { wrappers: true }) || [])[0], unwrapped(words)[0]].filter(Boolean);
+    if (heads.some((h) => basename(h.text) === "eval")) return "it uses eval";
+    const prog = unwrapped(words);
+    if (prog[0] && basename(prog[0].text) === "make" && prog.slice(1).some((w) => /^[A-Za-z_][A-Za-z0-9_]*\+?=/.test(String(w.raw || w.text || "")))) return "it sets a variable for make";
+  }
+  return "";
+}
+/** A rule on the whole Bash tool: `Bash`, or "the equivalent `Bash(*)` form". */
+const wholeBashRule = (text) => { const x = typeof text === "string" ? parseRule(text) : null; return !!x && x.tool === "Bash" && !x.glob && (x.spec === null || String(x.spec).trim() === "*"); };
+/**
+ * WHETHER AUTO-ALLOW RUNS THIS COMMAND WITH NO CARD (Claude Code's sandboxing.md and permissions.md; the owner, 2026-12-05:
+ * "mirror Claude Code's docs", with Coder's Tools page). "Claude Code approves a command automatically, with no prompt, when
+ * the command runs inside the sandbox", and only then:
+ *   - `sandboxed`: it WILL run inside the sandbox. Never an excluded command, an unsandboxed retry, or a computer where the
+ *     sandbox cannot run ("A command goes through the regular permission flow when it runs outside the sandbox").
+ *   - `autoAllow`: sandbox.autoAllowBashIfSandboxed, "Default: false".
+ *   - not in Plan ("In plan mode, auto-allow doesn't widen approvals"); not a Monitor command ("Monitor tool commands aren't
+ *     approved automatically, though they still run in the sandbox"); not a PowerShell command (the key and its docs name Bash
+ *     only: kept on the usual path, the safer choice).
+ *   - not one of the forms sandboxAutoAllowWhy names.
+ *   - `dec`, what the rules and the mode said of it (bashDecision), before the Tools page's Ask: a deny refuses as ever ("A
+ *     command in a form that a Bash deny rule matches is still blocked"); an ask a rule made stays unless the rule is on the
+ *     whole tool ("Content-scoped ask rules like Bash(git push *) still force a prompt even for sandboxed commands"; "A bare
+ *     Bash ask rule, or the equivalent Bash(*) form, is skipped for commands that run sandboxed"); one of Coder's safety asks
+ *     (`safety`) stays.
+ * What it replaces, then: the Tools page's Ask for Bash (its whole-tool ask), a whole-tool ask rule, and the mode's own ask.
+ * Always allow needs nothing replaced, and Never is a deny. -> { skip, why }: `why`, in a few words, when it does not apply.
+ */
+export function sandboxAutoAllow({ sandboxed = false, autoAllow = false, mode = "default", monitor = false, ps = false, command = "", dec = null } = {}) {
+  if (!sandboxed) return { skip: false, why: "the command does not run inside the sandbox" };
+  if (autoAllow !== true) return { skip: false, why: "auto-allow is off" };
+  if (normMode(mode) === "plan") return { skip: false, why: "Plan only plans" };
+  if (monitor) return { skip: false, why: "a monitor's command asks as usual" };
+  if (ps) return { skip: false, why: "a PowerShell command asks as usual" };
+  const form = sandboxAutoAllowWhy(command);
+  if (form) return { skip: false, why: form };
+  const d = dec && typeof dec === "object" ? dec : { verdict: "allow" };
+  if (d.verdict === "deny") return { skip: false, why: "a rule denies it" };
+  if (d.verdict === "ask" && d.safety) return { skip: false, why: "one of Coder's safety checks asks" };
+  if (d.verdict === "ask" && d.byRule && !wholeBashRule(d.rule)) return { skip: false, why: "a rule that names it asks" };
+  return { skip: true, why: "" };
+}
+/**
+ * WHETHER THE OWNER'S ALLOW RULES APPROVE A RETRY OUTSIDE THE SANDBOX (sandboxing.md, "The unsandboxed retry escape hatch":
+ * "A matching allow rule: if an allow rule such as Bash(curl *) matches the command, it also approves the retry, so the
+ * command runs outside the sandbox with no prompt"): the Tools page's Always allow for Bash (its whole-tool allow rule), a
+ * written whole-tool allow rule, or rules that approve every part of the call. A command the mode alone would run (one that
+ * only reads) is not approved by a rule, so its retry asks ("Manual mode and acceptEdits mode: you get a prompt").
+ */
+export function retryAllowedByRules(command, rules) {
+  if (pageAllows(rules, "Bash")) return true;
+  const own = onlyOwnPageRules(rules, "Bash");
+  if (wholeRule(own, "allow", "Bash")) return true;
+  try { return partsAllowedByRules(command, own); } catch { return false; }
+}
+/** The card's line, and what Coder is told, for a command asked about because it would run outside the sandbox. */
+export const RETRY_OUTSIDE_WHY = "Coder wants to run this command outside the sandbox.";
+export const RETRY_OUTSIDE_TOLD = "Running this command outside the sandbox requires the owner's approval";
+/**
+ * SANDBOX VIOLATIONS THE OWNER ASKED NOT TO HEAR ABOUT (settings-reference.md#sandbox-ignoreviolations: "Keys are substrings
+ * to match against the command, with * matching every command, and values are substrings of the violation to ignore for that
+ * command, such as a filesystem path." "The sandbox still blocks the access; only the report is suppressed."): the
+ * violations left to report.
+ */
+export function keptViolations(violations, command, ignore) {
+  const list = (Array.isArray(violations) ? violations : []).filter((v) => typeof v === "string" && v.trim());
+  if (!ignore || typeof ignore !== "object" || Array.isArray(ignore)) return list;
+  const cmd = String(command ?? "");
+  const quiet = [];
+  for (const [k, v] of Object.entries(ignore)) if (typeof k === "string" && k && (k === "*" || cmd.includes(k)) && Array.isArray(v)) for (const t of v) if (typeof t === "string" && t) quiet.push(t);
+  return quiet.length ? list.filter((x) => !quiet.some((t) => x.includes(t))) : list;
 }
 /** The rules a list holds for one tool: `[{ text, spec }]` (with `globs`, a deny or ask list: its tool-name wildcards too). */
 function rulesFor(list, tool, globs = false) {
