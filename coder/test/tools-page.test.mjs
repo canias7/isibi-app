@@ -220,7 +220,7 @@ test("side menu: Plugins holds only Skills and Connectors (owner, 2026-11-29); t
     assert.equal(await page.isVisible("#cdSideSkills .gf-stip"), true);
     for (const p of ["/plugins", "/plugins/commands", "/plugins/hooks"]) {
       await page.goto("https://gofarther.test" + p, { waitUntil: "domcontentloaded" });
-      await page.waitForSelector(".cd-page .cpx-panel, .cd-page .gf-sidelist", { timeout: 15000 });
+      await page.waitForSelector(".cd-page .sk, .cd-page .gf-sidelist", { timeout: 15000 });
       assert.match(await page.textContent(".cd-page"), /Skills/, p);
     }
     assert.deepEqual(errors, []);

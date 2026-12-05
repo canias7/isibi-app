@@ -734,6 +734,14 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
     const r = await saveSkill(bucket, uid, fromCatalog || b);
     return json(r, r.ok ? 200 : 400);
   }
+  // (One skill's text, read-only, for the Skills page's detail view: a saved one, else a catalog one. 2026-12-05.)
+  if (parts.length === 2 && m === "GET") {
+    const want = decodeURIComponent(parts[1]).toLowerCase();
+    const own = (await readSavedSkills(bucket, uid)).find((s) => s.name.toLowerCase() === want);
+    const cat = own ? null : SKILL_CATALOG.find((s) => s.name.toLowerCase() === want);
+    const hit = own || cat;
+    return hit ? json({ ok: true, skill: { name: hit.name, description: hit.description || "", body: String(hit.body || ""), source: own ? "saved" : "catalog" } }) : json({ error: "no such skill" }, 404);
+  }
   if (parts.length === 2 && m === "DELETE") { const r = await removeSkill(bucket, uid, decodeURIComponent(parts[1])); return json(r, r.ok ? 200 : 404); }
   return json({ error: "method" }, 405);
 }

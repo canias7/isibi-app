@@ -178,7 +178,7 @@ test("S9 argument-hint goes to the page's / menu; the page shows it and takes ne
   const sk = { ...skill("---\ndescription: Fix\nargument-hint: [issue-number]\n---\nFix $0", "fix-issue") };
   const t = await job([say("done")], { skills: [sk] });
   const ev = t.events.find((e) => e.type === "skills");
-  assert.deepEqual(ev.list[0], { name: "fix-issue", description: "Fix", hint: "[issue-number]" });
+  assert.deepEqual(ev.list[0], { name: "fix-issue", description: "Fix", hint: "[issue-number]", source: "folder", file: ".claude/skills/fix-issue/SKILL.md", text: "Fix $0" });
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(page, /x\.hint \? String\(x\.hint\)\.slice\(0, 100\) \+ ' · ' : ''/);
 });

@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: the Skills page redone like Connectors
+
+Not merged or deployed (pictures first). Branch `helper-skills-page`.
+
+- **Skills now looks like Connectors:** the same title row, **Yours** and **Discover** tabs, a search box and + Add (it opens Discover).
+- **Yours** lists every skill the chat can use as a row: an icon, `/name`, one line of description (cut with "…", never mid-word), and a grey tag saying where it comes from: the folder's name (e.g. "shop4") for the folder's own skills, "Yours" for your saved ones, "Plugin", "Built in". The "THIS REPOSITORY" heading is gone, and hints like `<instruction> ·` are no longer at the start of the line.
+- **Click a skill** (or Enter) to see it: full description, how to run it (with its hint), where its file is, and its instructions, read-only. Your saved skills have Remove there. "All skills" goes back.
+- **Discover** lists the skills you can add, each with Add; once added it moves to Yours.
+- The "From your plugins … install a plugin under Plugins" line, which pointed at a page that no longer exists, is gone; the page now says plugin skills come with the plugins you install from a chat's Suggested plugins card.
+- The sidebar's "!" marks next to Skills, Connectors and the More pages are now "i": they are info, not warnings.
+- The Connectors page no longer shifts sideways when you switch between Yours and Discover (the scrollbar's space is kept).
+- To know where each skill comes from, Coder's machine now sends each skill's source, its file and (for the folder's and plugins' skills) the start of its text with the chat's skill list. Older chats show sources worked out on the page.
+
 ## 2026-12-05: four small faults of a local chat's page, from today's live check
 
 Not merged or deployed. Branch `helper-page-faults`. Only the page changed (`coder/public/coder.js` and its two style files), so no new desktop build is needed.

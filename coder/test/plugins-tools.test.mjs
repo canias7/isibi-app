@@ -348,14 +348,17 @@ test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugi
     await page.click('.cd-page-back');
     // Skills: the repository's, saved, plugins' and ones to add.
     await page.click("#cdSideSkills .gf-sname");
-    await page.waitForSelector(".cpx-panel [data-sk='add']");
-    const txt = await page.textContent(".cpx-panel");
-    assert.match(txt, /This repository[\s\S]*\/deploy[\s\S]*How we deploy the shop[\s\S]*Your saved skills[\s\S]*From your plugins[\s\S]*docs-writer:changelog[\s\S]*Skills you can add[\s\S]*commit-messages/);
-    if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "panel-skills.png") });
-    await page.click(".cpx-panel [data-sk='add'][data-sk-name='security-check']");
-    await page.waitForFunction(() => /security-check is added/.test(document.querySelector(".cpx-panel").textContent));
+    // (The Skills page like Connectors since 2026-12-05: Yours with each skill's source, Discover with Add.)
+    await page.waitForSelector(".sk [data-sk-open='docs-writer:changelog']");
+    const txt = await page.textContent(".sk");
+    assert.match(txt, /\/deploy[\s\S]*How we deploy the shop[\s\S]*\/docs-writer:changelog[\s\S]*Plugin/);
+    assert.doesNotMatch(txt, /This repository|From your plugins|install a plugin under Plugins/);
+    if (SHOTS) await page.locator(".sk").screenshot({ path: path.join(SHOTS, "panel-skills.png") });
+    await page.click(".sk [data-tab='discover']");
+    await page.click(".sk [data-sk='add'][data-sk-name='security-check']");
+    await page.waitForFunction(() => /security-check is added/.test(document.querySelector(".sk").textContent));
     await page.click(".cd-page-back");
-    assert.equal(await page.$(".cpx-panel"), null);
+    assert.equal(await page.$(".sk"), null);
     // DARK (2026-11-23, second pass): both panels take the chat cards' dark colours.
     await page.emulateMedia({ colorScheme: "dark" });
     await page.evaluate(() => window.CoderPluginsUI.pluginsPanel());
@@ -367,10 +370,10 @@ test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugi
     if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "p2-panel-plugins-dark.png") });
     await page.click('.cd-page-back');
     await page.click("#cdSideSkills .gf-sname");
-    await page.waitForSelector(".cpx-panel [data-sk='add']");
+    await page.waitForSelector(".sk [data-sk-open]");
     // (A page since 2026-11-29: the panel sits on the dark page, not in a dark box.)
     assert.equal(await page.evaluate(([s_, a_]) => ((el) => getComputedStyle(el).backgroundColor)(document.querySelector(s_), a_), [".cd-page", null]), "rgb(43, 42, 39)");
-    if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "p2-panel-skills-dark.png") });
+    if (SHOTS) await page.locator(".sk").screenshot({ path: path.join(SHOTS, "p2-panel-skills-dark.png") });
     await page.click(".cd-page-back");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

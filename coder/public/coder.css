@@ -680,6 +680,22 @@
 .cx-perms button.on { background: #fff; color: #1f1e1d; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
 .cx-alloff { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; font-size: 13px; color: #6b6a68; line-height: 1.4; cursor: pointer; }
 .cx-alloff b { color: #1f1e1d; font-weight: 600; }
+/* THE SKILLS PAGE, LIKE CONNECTORS (owner, 2026-12-05): the same rows; each skill's line on one line ending in "…" when cut; a
+   small grey tag for where it comes from; the read-only detail view. */
+.sk .cx-row { grid-template-columns: minmax(0, 1fr) 150px minmax(28px, auto); }
+.sk .cx-name > span:last-child { overflow: hidden; }
+.sk .sk-n { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk .sk-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk .sk-ic { background: #efede8; color: #6b6a68; }
+.sk-tag { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: #6b6a68; background: #f1eee9; border: 1px solid #e5e3dd; border-radius: 999px; padding: 1px 8px; }
+.sk .sk-go { color: #a3a09a; justify-content: flex-end; }
+.sk .cx-dname { flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
+.sk .cx-dname .sk-tag { font-size: 12px; font-weight: 400; }
+.sk .cx-desc code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background: #f1eee9; border-radius: 5px; padding: 1px 5px; }
+.sk .sk-where { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.sk-text { margin: 10px 0 0; max-height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.55; color: #3d3c3a; background: #fff; border: 1px solid #e5e3dd; border-radius: 10px; padding: 12px 14px; }
+.sk-text:focus-visible, .sk .cx-click:focus-visible, .sk .cx-seg button:focus-visible { outline: 2px solid #2783f2; outline-offset: -2px; }
+@media (max-width: 600px) { .sk .cx-row { grid-template-columns: minmax(0, 1fr) auto; } .sk .cx-tcol, .sk .cx-head .cx-tcol { display: flex; } .sk .sk-go { display: none; } .sk-tag { max-width: 120px; } }
 .cx-alloff input { margin-top: 3px; }
 .cx-pill-warn { border-color: #f0c36d; color: #92400e; background: #fff8e6; margin-left: 6px; }
 .cx-warnbox { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: #78350f; background: #fff8e6; border: 1px solid #f3dca5; border-radius: 10px; padding: 10px 12px; }
@@ -1659,7 +1675,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
    Projects and the rest open in the main area, where the chat is, the sidebar still showing (coder.js PAGE). The panel's own
    box is laid out as a page: no dim, no shadow, the width used up to a reading measure, its title at the top. */
 #gfApp, #gfGloopyApp { position: relative; }
-#gfApp .cd-page, #gfGloopyApp .cd-page { position: absolute; inset: 0; z-index: 60; background: #faf9f7; overflow-y: auto; color: #1f1e1d; font: 14px/1.5 Inter, -apple-system, system-ui, sans-serif; }
+#gfApp .cd-page, #gfGloopyApp .cd-page { position: absolute; inset: 0; z-index: 60; background: #faf9f7; overflow-y: auto; scrollbar-gutter: stable; color: #1f1e1d; font: 14px/1.5 Inter, -apple-system, system-ui, sans-serif; }
 #gfApp .cd-page-bar, #gfGloopyApp .cd-page-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; padding: 10px 24px; background: #faf9f7; border-bottom: 1px solid #ece9e3; }
 #gfApp .cd-page-back, #gfGloopyApp .cd-page-back { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; font: inherit; font-size: 13.5px; color: #4a4741; padding: 6px 10px 6px 6px; border-radius: 8px; cursor: pointer; }
 #gfApp .cd-page-back:hover, #gfGloopyApp .cd-page-back:hover { background: #efede8; color: #1f1e1d; }

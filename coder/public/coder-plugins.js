@@ -260,35 +260,139 @@
     await load();
     paint();
   }
-  /** THE SKILLS LIST (the sidebar's Plugins ▸ Skills): the repository's, the owner's saved ones (Remove), plugins', and ones to add. */
-  async function skillsPanel(repoSkills) {
-    const { box, close } = modal('Skills', 'gf-sidelist');
-    const v = { saved: [], plugin: [], catalog: [], err: '', note: '' };
+  /** THE SKILLS PAGE (the sidebar's Plugins ▸ Skills), redone like the Connectors page (owner, 2026-12-05: "similar to the
+   * connectors"): the same title row, Yours and Discover, a search and the same rows. Yours: every skill this chat can use, each
+   * with where it comes from (the folder's name, Yours, Plugin, Built in); a row opens the skill, read-only. Discover: the skills
+   * that can be added (Add moves one to Yours). `chat` is { skills: [{ name, description, hint, source, file, text, cut, plugin }],
+   * folder, builtin: [names] }, or null with no chat open. */
+  const SK_ICON = {
+    close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>',
+    search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>',
+    chev: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+  };
+  /** A skill's one line: its argument hint taken off the front, and a cut description ending in "…" at a word, never mid-word. */
+  function skillLine(d, max) {
+    let t = String(d || '').replace(/\s+/g, ' ').trim().replace(/^(?:<[^>]{1,80}>|\[[^\]]{1,80}\])(?:\s+(?:<[^>]{1,80}>|\[[^\]]{1,80}\]))*\s*·\s*/, '');
+    const cap = max || 200;
+    if (t.length >= cap - 1 && !/[.!?…]$/.test(t)) { t = t.slice(0, cap); const sp = t.lastIndexOf(' '); t = (sp > 40 ? t.slice(0, sp) : t).replace(/[\s,;:·-]+$/, '') + '…'; }
+    return t;
+  }
+  const SK_TAG = { saved: 'Yours', builtin: 'Built in', plugin: 'Plugin', connector: 'Connector' };
+  async function skillsPanel(chat) {
+    const page = document.createElement('div'); page.className = 'cx sk'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true'); page.setAttribute('aria-label', 'Skills');
+    const close = () => { document.removeEventListener('keydown', key); page.remove(); };
+    const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.cd-sure')) { if (v.open) { v.open = ''; paint(); } else close(); } };
+    if (window.CoderPage) window.CoderPage.mount(page, 'skills', () => close()); else document.body.append(page);
+    const v = { saved: [], plugin: [], catalog: [], err: '', note: '', tab: 'yours', q: '', open: '', text: {}, busy: '', loaded: false };
+    document.addEventListener('keydown', key);
     const load = async () => {
       const r = await X.call('/owner-skills');
       if (r && r.status === 200 && r.data) { v.saved = r.data.saved || []; v.plugin = r.data.plugin || []; v.catalog = r.data.catalog || []; v.err = ''; }
       else v.err = (r && r.data && r.data.error) || 'Your skills could not be loaded.';
+      v.loaded = true;
     };
-    const li = (n, d, btn) => '<li><div class="cpx-li"><b>' + esc(n) + '</b><small>' + esc(d) + '</small></div>' + (btn || '') + '</li>';
-    const group = (title, items, none) => '<div class="cpx-gh">' + esc(title) + '</div>' + (items.length ? '<ul class="gf-sidelist-ul cpx-sl">' + items.join('') + '</ul>' : '<p class="gf-none cpx-empty">' + esc(none) + '</p>');
-    const repoSet = new Set((repoSkills || []).map(([n]) => String(n).replace(/^\//, '').toLowerCase()));
+    const folder = chat && chat.folder ? String(chat.folder) : '';
+    const low = (n) => String(n || '').replace(/^\//, '').toLowerCase();
+    /** Every skill this chat can use, one per name: the chat's own list first, then your saved and plugin ones it hasn't named. */
+    const yours = () => {
+      const builtin = new Set(((chat && chat.builtin) || []).map(low));
+      const savedSet = new Set(v.saved.map((s) => low(s.name)));
+      const plugSet = new Set(v.plugin.map((s) => low(s.name)));
+      const out = [], seen = new Set();
+      const put = (s, src) => { const k = low(s.name); if (!k || seen.has(k)) return; seen.add(k); out.push({ ...s, name: String(s.name).replace(/^\//, ''), source: src }); };
+      for (const s of (chat && chat.skills) || []) {
+        const k = low(s.name);
+        put(s, s.source && s.source !== 'folder' ? s.source : s.source === 'folder' ? 'folder' : savedSet.has(k) ? 'saved' : plugSet.has(k) || k.includes(':') ? 'plugin' : builtin.has(k) ? 'builtin' : 'folder');
+      }
+      for (const s of v.saved) put(s, 'saved');
+      for (const s of v.plugin) put({ ...s, plugin: String(s.source || '').replace(/^plugin\s*/, '') }, 'plugin');
+      const rank = { folder: 0, saved: 1, plugin: 2, connector: 3, builtin: 4 };
+      return out.map((s, i) => [s, i]).sort((a, b) => ((rank[a[0].source] || 0) - (rank[b[0].source] || 0)) || a[1] - b[1]).map(([s]) => s);
+    };
+    const tagOf = (s) => s.source === 'folder' ? (folder || 'This folder') : SK_TAG[s.source] || 'Skill';
+    const match = (s) => !v.q || (s.name + ' ' + (s.description || '')).toLowerCase().includes(v.q.toLowerCase());
+    const badge = '<span class="cx-badge sk-ic">' + ICON.skill + '</span>';
+    const nameCell = (s) => '<div class="cx-name">' + badge + '<span><span class="sk-n">/' + esc(s.name) + '</span><span class="cx-about sk-line">' + esc(skillLine(s.description) || 'No description.') + '</span></span></div>';
+    const topRow = (title) => '<div class="cx-top"><div class="cx-h">' + title + '</div><button type="button" class="cx-x" data-sk="close" aria-label="Close">' + SK_ICON.close + '</button></div>';
+    const listView = () => {
+      const all = yours();
+      const have = new Set(all.map((s) => low(s.name)));
+      const rows = v.tab === 'yours'
+        ? all.filter(match).map((s) => '<div class="cx-row cx-click sk-row" data-sk-open="' + esc(s.name) + '" tabindex="0" role="button" aria-label="/' + esc(s.name) + ', open">' + nameCell(s) + '<div class="cx-tcol"><span class="sk-tag" data-src="' + esc(s.source) + '">' + esc(tagOf(s)) + '</span></div><div class="cx-scol sk-go">' + SK_ICON.chev + '</div></div>').join('')
+        : v.catalog.filter((s) => !have.has(low(s.name)) && match(s)).map((s) => '<div class="cx-row sk-row" data-sk-row="' + esc(s.name) + '">' + nameCell(s) + '<div class="cx-tcol"><span class="sk-tag">Coder</span></div><div class="cx-scol"><button type="button" class="cx-btn cx-btn-dark" data-sk="add" data-sk-name="' + esc(s.name) + '"' + (v.busy ? ' disabled' : '') + '>' + (v.busy === s.name ? 'Adding…' : 'Add') + '</button></div></div>').join('');
+      const none = v.tab === 'yours'
+        ? (v.q && all.length ? 'No skill matches.' : 'No skills yet. Add one in Discover, or put a SKILL.md in your folder’s .claude/skills.')
+        : (v.q ? 'No skill matches.' : 'Nothing more to add here. Every skill in Discover is in Yours.');
+      return topRow('Skills') +
+        '<div class="cx-sub">Saved instructions Coder loads when a task matches. Type / in the message box to run one. Plugin skills come with the plugins you install from a chat’s Suggested plugins card.</div>' +
+        '<div class="cx-bar"><div class="cx-seg" role="tablist"><button type="button" role="tab" aria-selected="' + (v.tab === 'yours') + '" data-tab="yours"' + (v.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" role="tab" aria-selected="' + (v.tab === 'discover') + '" data-tab="discover"' + (v.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
+        '<label class="cx-search">' + SK_ICON.search + '<input id="skQ" placeholder="Search" aria-label="Search skills" value="' + esc(v.q) + '" autocomplete="off"></label>' +
+        '<button type="button" class="cx-btn cx-add" data-sk="discover">+ Add</button></div>' +
+        (v.note ? '<div class="cx-note" role="status">' + esc(v.note) + '</div>' : '') + (v.err ? '<div class="cx-note cpx-err">' + esc(v.err) + '</div>' : '') +
+        (v.tab === 'yours' && (!chat || chat.noChat) ? '<div class="cx-note">Open a chat to see its folder’s own skills too.</div>' : '') +
+        '<div class="cx-table"><div class="cx-row cx-head"><div class="cx-name">Skill</div><div class="cx-tcol">From</div><div class="cx-scol"></div></div>' + (rows || (v.loaded ? '<div class="cx-empty sk-empty">' + esc(none) + '</div>' : '<div class="cx-empty">Loading…</div>')) + '</div>';
+    };
+    const detailView = (s) => {
+      const t = v.text[low(s.name)];
+      const where = s.source === 'folder' ? (s.file ? (folder ? folder + '/' : '') + s.file : 'In ' + (folder || 'this folder') + '’s .claude folder')
+        : s.source === 'saved' ? 'Saved in your Coder account, for all your chats'
+        : s.source === 'builtin' ? 'Built into Coder'
+        : s.source === 'plugin' ? 'From the plugin ' + (s.plugin || String(s.name).split(':')[0]) + (s.file ? ' · ' + s.file : '')
+        : s.source === 'connector' ? 'From a connector' : '';
+      const body = typeof t === 'string' ? t : s.text || '';
+      return '<div class="cx-top"><button type="button" class="cx-backb" data-sk="back">' + SK_ICON.back + 'All skills</button><button type="button" class="cx-x" data-sk="close" aria-label="Close">' + SK_ICON.close + '</button></div>' +
+        '<div class="cx-dhead"><div class="cx-name cx-dname">' + badge + '<span class="sk-dn">/' + esc(s.name) + '</span><span class="sk-tag">' + esc(tagOf(s)) + '</span></div><div class="cx-dacts">' +
+        (s.source === 'saved' ? '<button type="button" class="cx-btn" data-sk="remove" data-sk-name="' + esc(s.name) + '">Remove</button>' : '') + '</div></div>' +
+        (v.note ? '<div class="cx-note" role="status">' + esc(v.note) + '</div>' : '') +
+        '<p class="cx-desc sk-full">' + esc(String(s.description || 'No description.')) + '</p>' +
+        '<div class="cx-ph">How to run it</div><p class="cx-desc sk-how">Type <code>/' + esc(s.name) + '</code> in the message box' + (s.hint ? ', then what it asks for: <code>/' + esc(s.name) + ' ' + esc(s.hint) + '</code>' : '') + '. Coder also loads it by itself when a task matches.</p>' +
+        (where ? '<div class="cx-ph">Where it lives</div><p class="cx-desc sk-where">' + esc(where) + '</p>' : '') +
+        '<div class="cx-ph">Its instructions</div>' + (body ? '<pre class="sk-text" tabindex="0" aria-label="The skill’s instructions, read-only">' + esc(body) + (s.cut ? '\n…' : '') + '</pre>' + (s.cut ? '<p class="cx-desc">The first part is shown. The whole text is in its file.</p>' : '')
+          : '<p class="cx-desc">' + (t === null ? 'Loading…' : s.source === 'builtin' ? 'One of Coder’s own skills: its text is part of Coder and isn’t shown here.' : 'Its text shows here once a chat in this folder has started.') + '</p>');
+    };
     const paint = () => {
-      const repo = repoSkills === null ? null : (repoSkills || []).filter(([n]) => { const k = String(n).replace(/^\//, '').toLowerCase(); return !v.saved.some((s) => s.name.toLowerCase() === k) && !v.plugin.some((s) => s.name.toLowerCase() === k); });
-      box.innerHTML = '<div class="cd-sure-title">Skills</div><div class="cd-sure-text">Saved instructions Coder loads when a task matches. Type / in the message box to run one.</div>' +
-        (v.note ? '<div class="cpx-note" role="status">' + esc(v.note) + '</div>' : '') + (v.err ? '<div class="cpx-note cpx-err">' + esc(v.err) + '</div>' : '') +
-        '<div class="cpx-scroll">' +
-        group('This repository', repo === null ? [] : repo.map(([n, d]) => li(n, d)), repo === null ? 'Open a chat to see its repository’s skills (.claude/skills).' : 'This chat’s project has no skills yet.') +
-        group('Your saved skills', v.saved.map((s) => li('/' + s.name, s.description, '<button type="button" class="cpx-btn cpx-rm" data-sk="remove" data-sk-name="' + esc(s.name) + '">Remove</button>')), 'None yet. Save one from Coder’s Proposed skills card, or add one below.') +
-        group('From your plugins', v.plugin.map((s) => li(s.name, s.description + ' (' + s.source + ')')), 'None: install a plugin under Plugins.') +
-        group('Skills you can add', v.catalog.filter((s) => !repoSet.has(s.name.toLowerCase())).map((s) => li(s.name, s.description, s.saved ? '<span class="cpx-on">Added</span>' : '<button type="button" class="cpx-btn" data-sk="add" data-sk-name="' + esc(s.name) + '">Add</button>')), 'Nothing more to add.') +
-        '</div>';
-      box.querySelectorAll('[data-sk]').forEach((b) => { b.onclick = async () => {
-        if (b.dataset.sk === 'done') return close();
-        const name = b.dataset.skName; b.disabled = true;
-        const r = b.dataset.sk === 'add' ? await X.call('/owner-skills', { method: 'POST', body: JSON.stringify({ name }) }) : await X.call('/owner-skills/' + encodeURIComponent(name), { method: 'DELETE' });
-        v.note = r && r.status === 200 ? name + (b.dataset.sk === 'add' ? ' is added.' : ' is removed.') : (r && r.data && r.data.error) || 'That did not work.';
-        await load(); paint();
-      }; });
+      const s = v.open && yours().find((x) => low(x.name) === low(v.open));
+      if (v.open && !s) v.open = '';
+      const qFocus = document.activeElement && document.activeElement.id === 'skQ';
+      page.innerHTML = '<div class="cx-in">' + (s ? detailView(s) : listView()) + '</div>';
+      const q = page.querySelector('#skQ');
+      if (q) { q.oninput = () => { v.q = q.value; paint(); }; if (qFocus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+      page.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { v.tab = b.dataset.tab; v.note = ''; paint(); const t = page.querySelector('[data-tab="' + v.tab + '"]'); if (t) t.focus(); }; });
+      page.querySelectorAll('[data-sk-open]').forEach((r) => { const go = () => openSkill(r.dataset.skOpen); r.onclick = go; r.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
+      page.querySelectorAll('[data-sk]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); act(b); }; });
+    };
+    const toTop = () => { page.scrollTop = 0; const pg = page.closest('.cd-page'); if (pg) pg.scrollTop = 0; };
+    const openSkill = async (name) => {
+      v.open = name; v.note = ''; paint(); toTop();
+      const back = page.querySelector('[data-sk="back"]'); if (back) back.focus();
+      const s = yours().find((x) => low(x.name) === low(name));
+      if (s && s.source === 'saved' && !s.text && v.text[low(name)] === undefined) {
+        v.text[low(name)] = null; paint();
+        const r = await X.call('/owner-skills/' + encodeURIComponent(s.name));
+        v.text[low(name)] = r && r.status === 200 && r.data && r.data.skill ? String(r.data.skill.body || '') : '';
+        if (v.open === name) paint();
+      }
+    };
+    const act = async (b) => {
+      const a = b.dataset.sk;
+      if (a === 'close') return close();
+      if (a === 'back') { const was = v.open; v.open = ''; v.note = ''; paint(); const r = Array.from(page.querySelectorAll('[data-sk-open]')).find((x) => x.dataset.skOpen === was); if (r) r.focus(); return; }
+      if (a === 'discover') { v.tab = 'discover'; v.note = ''; paint(); const q = page.querySelector('#skQ'); if (q) q.focus(); return; }
+      const name = b.dataset.skName;
+      if (a === 'add') {
+        v.busy = name; paint();
+        const r = await X.call('/owner-skills', { method: 'POST', body: JSON.stringify({ name }) });
+        v.busy = '';
+        v.note = r && r.status === 200 ? '/' + name + ' is added: it is in Yours, and Coder can use it from your next message.' : (r && r.data && r.data.error) || '/' + name + ' could not be added.';
+        await load(); return paint();
+      }
+      if (a === 'remove') {
+        b.disabled = true;
+        const r = await X.call('/owner-skills/' + encodeURIComponent(name), { method: 'DELETE' });
+        if (r && r.status === 200) { v.open = ''; v.note = '/' + name + ' is removed.'; } else v.note = (r && r.data && r.data.error) || 'That did not work.';
+        await load(); return paint();
+      }
     };
     paint();
     await load();
@@ -301,6 +405,7 @@
     roleHTML,
     pluginsPanel,
     skillsPanel,
+    skillLine,
     _state: st,
   };
 })();

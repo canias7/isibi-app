@@ -422,6 +422,11 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cx-perms button.on { background: #252525; color: #ecebeb; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1) }
 .cx-alloff { color: #a1a09e }
 .cx-alloff b { color: #ecebeb }
+.sk .sk-ic { background: #33322f; color: #a1a09e }
+.sk-tag { color: #a1a09e; background: #32312e; border: 1px solid #4d4b46 }
+.sk .sk-go { color: #85817a }
+.sk .cx-desc code { background: #32312e }
+.sk-text { color: #cfcecc; background: #252525; border: 1px solid #4d4b46 }
 .cx-pill-warn { color: #e3af8f; background: #2f2e2b }
 .cx-warnbox { color: #e8bca3; background: #2f2e2b; border: 1px solid #5e5b55 }
 .cx-warnbox code { background: #3a3936 }

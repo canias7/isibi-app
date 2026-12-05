@@ -5134,7 +5134,7 @@
     ['cdSideRules', 'Permission rules', 'Your written rules for one folder, like Bash(npm test *): allow, ask or deny. They come before the Tools page.', 'shield'],
   ];
   const subNav = (id, name, tip, icon) => '<button type="button" class="gf-nav gf-subnav' + (icon ? ' gf-subnav-ic' : '') + '" id="' + id + '">' + icon + '<span class="gf-sname">' + esc(name) + '</span>' +
-    '<span class="gf-sinfo" role="button" tabindex="0" aria-label="About ' + esc(name) + '">!<span class="gf-stip" role="tooltip">' + esc(tip) + '</span></span></button>';
+    '<span class="gf-sinfo" role="button" tabindex="0" aria-label="About ' + esc(name) + '">i<span class="gf-stip" role="tooltip">' + esc(tip) + '</span></span></button>';
   // (The "!" of a side menu item: hover, a tap or keyboard focus shows its note beside the sidebar, never opening the item.)
   function sideTips(root) {
     const place = (i) => { const t = i.querySelector('.gf-stip'), r = i.getBoundingClientRect(); const w = Math.min(280, window.innerWidth - 24); t.style.width = w + 'px'; t.style.left = Math.max(12, Math.min(r.right + 10, window.innerWidth - w - 12)) + 'px'; t.style.top = (r.right + 10 + w > window.innerWidth ? r.bottom + 8 : r.top - 6) + 'px'; };
@@ -5204,7 +5204,7 @@
     on(sd.tools, '#cdSideMemory', 'click', () => showMemory());
     sideTips(sd.tools);
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
-    on(sd.tools, '#cdSideSkills', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.skillsPanel(S.project ? skillsSlash().map(([c, d]) => [c, d]) : null) : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
+    on(sd.tools, '#cdSideSkills', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.skillsPanel(skillsPage()) : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
       'Skills are saved instructions in the project’s .claude/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
     on(sd.recents, '.gf-item[data-chat]', 'click', (e) => { if (e.target.closest('.gf-x') || e.currentTarget.classList.contains('is-removing')) return; openProject(e.currentTarget.dataset.chat); });
     on(sd.recents, '.gf-item[data-chat]', 'keydown', (e) => { if (e.key === 'Enter') openProject(e.currentTarget.dataset.chat); });
@@ -5552,6 +5552,15 @@
     { name: 'run-skill-generator', description: 'Teach /run and /verify how to build and launch this project, by recording a working recipe as a project skill.' },
     { name: 'workflow-authoring', description: 'The reference for writing workflow scripts for the workflow tool: the script API, resume behavior, quality patterns and worked examples. Load it before writing a workflow script, and before editing a saved one.' },
   ];
+  // THE SKILLS PAGE'S LIST (2026-12-05): the chat's skills as the machine names them (with where each comes from), or the
+  // built-in ones before it has; the folder's name for the folder's own skills' tag.
+  function skillsPage() {
+    const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'skills' && Array.isArray(e.list));
+    const ok = (x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && !SLASH.some(([c]) => c === '/' + x.name);
+    const list = (ev ? ev.list : BUILTIN_SKILLS.map((x) => ({ ...x, source: 'builtin' }))).filter(ok).slice(0, 200);
+    const f = S.project && S.project.folder ? String(S.project.folder).split(/[\\/]/).filter(Boolean).pop() || '' : '';
+    return { skills: list, folder: f, builtin: [...BUILTIN_SKILLS.map((x) => x.name), 'page-design', 'page-diagramming', 'page-capabilities'], noChat: !S.project };
+  }
   function skillsSlash() {
     const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'skills' && Array.isArray(e.list));
     return (ev ? ev.list : BUILTIN_SKILLS).filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && !SLASH.some(([c]) => c === '/' + x.name)).slice(0, 80).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
@@ -10606,7 +10615,7 @@
       // (/repositories, an old address: the Repositories page left 2026-12-04, so it goes back to the chat.)
       repositories: () => { try { history.replaceState(null, '', '/' + location.search); } catch (e) {} },
       pages: showPagesList, schedule: showSchedule,
-      skills: () => { const sk = S.project ? skillsSlash().map(([c, d]) => [c, d]) : null; if (window.CoderPluginsUI) window.CoderPluginsUI.skillsPanel(sk); },
+      skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.skillsPanel(skillsPage()); },
     };
     // (/plugins and the pages taken off the menu open Skills: the owner, 2026-11-29.)
     if (!GLOOPY && ['plugins', 'commands', 'helpers', 'hooks'].includes(h)) h = 'skills';

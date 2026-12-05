@@ -72,9 +72,10 @@ test("sidebar: Pages and Schedule sit under New chat (no Repositories); Plugins 
     await page.click('.gf-item[data-chat="c1"]');
     await page.waitForSelector(".cd-filecard");
     await page.click("#cdSideSkills .gf-sname");
-    assert.match(await page.textContent(".gf-sidelist"), /\/deploy[\s\S]*How we deploy the shop/);
+    await page.waitForSelector(".sk [data-sk-open='deploy']");
+    assert.match(await page.textContent(".sk"), /\/deploy[\s\S]*How we deploy the shop/);
     await page.click(".cd-page-back");
-    assert.equal(await page.$(".gf-sidelist"), null);
+    assert.equal(await page.$(".sk"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
