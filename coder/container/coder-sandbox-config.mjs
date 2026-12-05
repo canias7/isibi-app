@@ -506,7 +506,12 @@ export function saveSandboxChoice({ folder, home = homedir(), choice, env = proc
   if (j.sandbox !== undefined && !isObj(j.sandbox)) return no("Invalid JSON syntax in settings file: \"sandbox\" is not a block of settings", "Correct that file, then try again.");
   const sb = { ...(j.sandbox || {}) };
   for (const [k, name] of Object.entries(keys)) if (choice[k] !== undefined) sb[name] = choice[k];
-  if (sites) { if (sb.network !== undefined && !isObj(sb.network)) return no("Invalid JSON syntax in settings file: \"sandbox.network\" is not a block of settings", "Correct that file, then try again."); sb.network = { ...(sb.network || {}), allowedDomains: sites }; }
+  if (sites) { if (sb.network !== undefined && !isObj(sb.network)) return no("Invalid JSON syntax in settings file: \"sandbox.network\" is not a block of settings", "Correct that file, then try again."); sb.network = { ...(sb.network || {}), allowedDomains: sites };
+    // (NOTHING EMPTY LEFT BEHIND, 2026-12-05: removing the last allowed site left `"network": {"allowedDomains": []}` in the
+    // file. An empty list is dropped, and `network` with it when the list was all it held; whatever else the person wrote
+    // there stays.)
+    if (!sites.length) { delete sb.network.allowedDomains; if (!Object.keys(sb.network).length) delete sb.network; }
+  }
   const tmpFile = file + ".coder-" + process.pid + "-" + Date.now() + ".tmp";
   try {
     mkdirSync(dirname(file), { recursive: true });

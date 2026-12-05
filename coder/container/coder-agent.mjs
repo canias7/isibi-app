@@ -7362,9 +7362,13 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // violations, and a retry input that strict mode ignored. The page gets them as the result's `violations` and draws
         // them itself; the AI reads each line after the output (sandboxing.md: "Claude Code names the denied host in the
         // command's result, so Claude sees what was blocked").
+        // (A retry input that strict mode ignored: the AI's line, `sandboxTold`, is only for the AI; the page gets the person's
+        // own plain line as the result's `sandboxNote`, a note, not something blocked.)
+        const sbxTold = r && Array.isArray(r.sandboxTold) ? r.sandboxTold.map((x) => scrub(String(x)).slice(0, 600)).filter(Boolean).slice(0, 5) : [];
+        const sbxNote = r && typeof r.sandboxNote === "string" ? scrub(r.sandboxNote).slice(0, 300) : "";
         const sbxSaid = r && Array.isArray(r.sandboxSaid) ? r.sandboxSaid.map((x) => scrub(String(x)).slice(0, 600)).filter(Boolean).slice(0, 25) : [];
-        emit({ type: "result", id: c.id, code, output: capOutput(text), ...(bg ? { background: true, ...(job ? { job } : {}) } : r && r.timedOut ? { timedOut: true } : {}), ...(r && r.notStarted ? { notStarted: true } : {}), ...(!bg && !isError && code !== 0 ? { ok: true } : {}), ...(thumbs.length ? { thumbs } : {}), ...(files ? { files } : {}), ...(sbxSaid.length ? { violations: sbxSaid.map((x) => x.replace(/^\[sandbox\]\s*/, "")) } : {}) });
-        if (sbxSaid.length) text = text.trimEnd() + "\n" + sbxSaid.join("\n");
+        emit({ type: "result", id: c.id, code, output: capOutput(text), ...(bg ? { background: true, ...(job ? { job } : {}) } : r && r.timedOut ? { timedOut: true } : {}), ...(r && r.notStarted ? { notStarted: true } : {}), ...(!bg && !isError && code !== 0 ? { ok: true } : {}), ...(thumbs.length ? { thumbs } : {}), ...(files ? { files } : {}), ...(sbxSaid.length ? { violations: sbxSaid.map((x) => x.replace(/^\[sandbox\]\s*/, "")) } : {}), ...(sbxNote ? { sandboxNote: sbxNote } : {}) });
+        if (sbxSaid.length || sbxTold.length) text = text.trimEnd() + "\n" + [...sbxSaid, ...sbxTold].join("\n");
         // A COMMAND THAT VIEWED ONE FILE counts as reading it (like Claude Code's): that file's folder instructions load.
         // Its path counts from where the command ran (such a command never changes folders).
         let viewed = "";

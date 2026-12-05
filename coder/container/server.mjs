@@ -2651,6 +2651,9 @@ async function sandboxHostAsk(q) {
   blocked("it is not on the allowed sites, and it was not allowed", run.project);
   return "deny";
 }
+/** Strict sandbox mode ignored the AI's request to run a command outside: what the AI reads at the end of the result, and what the person sees under the step. */
+export const SANDBOX_STRICT_TOLD = "[sandbox] dangerouslyDisableSandbox was ignored: the owner turned off running commands outside the sandbox (strict sandbox mode), so this command ran inside it. Do not ask again; the owner can change what the sandbox allows with /sandbox.";
+export const SANDBOX_STRICT_NOTE = "Strict sandbox mode is on, so this ran inside the sandbox.";
 /** The lines a sandboxed command's result ends with: the sites the sandbox blocked for it, and its other violations. */
 // (EACH BLOCKED SITE IS SAID ONCE, 2026-12-05: a site refused on its card was named twice, once from the answer kept here
 // (`blocked`) and once more from the engine's own report of the same refused connection, "Network: connection to <site> was
@@ -7643,10 +7646,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             if (sbxAfter && !(r && r.background)) { try { const a = await sbxAfter(); viol = a && Array.isArray(a.violations) ? a.violations : []; } catch { viol = []; } }
             const lines = sandboxResultLines({ blocked: sbxRun.blocked, violations: keptViolations(viol, String(asked), sbxIgnore) });
             // (Strict sandbox mode: the AI asked for a run outside and is told the input was ignored.)
-            if (outside === "ignored" || (sbxFacts && sbxFacts.retryIgnored)) lines.push("[sandbox] dangerouslyDisableSandbox was ignored: the owner turned off running commands outside the sandbox (strict sandbox mode), so this command ran inside it. Do not ask again; the owner can change what the sandbox allows with /sandbox.");
-            // (Kept beside the output, not in it: the agent tells the AI each line after the output, and the page gets them as the
-            // result's `violations`, which it draws itself.)
+            // (TWO READERS, TWO LINES, 2026-12-05: the AI's line names its own input and tells it not to ask again; it went to
+            // the page too, in red under "The sandbox blocked:", though nothing was blocked. The AI's line now goes only into
+            // the result it reads (`sandboxTold`), and the person gets a plain one of their own (`sandboxNote`).)
+            const ignored = outside === "ignored" || !!(sbxFacts && sbxFacts.retryIgnored);
+            // (Kept beside the output, not in it: the agent tells the AI each line after the output, and the page gets the
+            // sandbox's own lines as the result's `violations`, which it draws itself.)
             if (lines.length && r && typeof r === "object") r.sandboxSaid = lines;
+            if (ignored && r && typeof r === "object") { r.sandboxTold = [SANDBOX_STRICT_TOLD]; r.sandboxNote = SANDBOX_STRICT_NOTE; }
           }
           if (sbxFacts && r && typeof r === "object") r.sandbox = sbxFacts;
           if (cutW) cutW.end();

@@ -1291,15 +1291,16 @@
       const fact = sbxNot || (!sbx ? (sbxAsked ? 'The sandbox could not be read: the desktop app did not answer.' : 'Reading this folder’s sandbox…') : cantStart ? 'The sandbox cannot start on this computer' + (why ? ': ' + why : '') + '. Commands run without it.' : 'For ' + ((S.project && (S.project.name || S.project.folder)) || 'this folder') + ', the folder of the open chat. Allowed sites and what is locked: type /sandbox in the chat.');
       const off = !!sbxNot || !sbx || cantStart || sbxBusy, mode = !cfg.enabled ? 'off' : cfg.autoAllow ? 'auto' : 'regular';
       const strict = cfg.allowUnsandboxed === false, locked = strict && sources.allowUnsandboxed === 'user';
-      return '<div class="cd-set-head">Sandbox</div>' +
+      return '<div class="cd-set-head" id="cdSetSbxHead">Sandbox, for this chat’s folder only</div>' +
         '<p class="cd-set-fact" id="cdSetSbxFact">' + esc(fact) + '</p>' +
         '<label class="cd-set-row"><span><b>Sandbox</b><br>A fence around the commands Coder runs: they change files only in the folder and reach only the sites you allow.</span>' +
-          '<select id="cdSetSbxMode" aria-label="Sandbox"' + (off ? ' disabled' : '') + '>' + opt('off', 'Off (default)', mode === 'off') + opt('regular', 'On, ask as usual', mode === 'regular') + opt('auto', 'On, run without asking', mode === 'auto') + '</select></label>' +
+          '<select id="cdSetSbxMode" aria-label="Sandbox"' + (off ? ' disabled' : '') + '>' + opt('off', 'Off (default)', mode === 'off') + opt('regular', 'On, ask as usual', mode === 'regular') + opt('auto', SBX_AUTO_NAME, mode === 'auto') + '</select></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetSbxStrict"' + (strict ? ' checked' : '') + (off || locked ? ' disabled' : '') + '><span><b>Strict sandbox mode</b><br>No retry outside the sandbox: Coder’s commands stay inside it, unless your settings list them to run outside.' + (locked ? ' ' + esc(SBX_CANT_CHANGE) : '') + '</span></label>';
     };
     const paint = () => {
       box.innerHTML = '<div class="cd-sure-title">Settings</div>' +
-        '<div class="cd-sure-text">For all your chats. Changes save on their own.</div>' +
+        // (THE SANDBOX SECTION IS ONE FOLDER'S, 2026-12-05: the top line said "For all your chats" over a section that is not.)
+        '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
         // app quits. The "2 hours (default)" limit was a Coder machine's, so the desktop app does not show it.)
@@ -3543,6 +3544,7 @@
       stepProblems(r, key) +
       // WHAT THE SANDBOX STOPPED IT FROM DOING (2026-12-05), under its step.
       sbxViolations(r) +
+      sbxNoteLine(r) +
       (open && lost ? '<pre class="cd-cmd-in">' + esc(String(e.command || '')) + '</pre>' : '') +
       (open && r ? (desc ? '<pre class="cd-cmd-in">$ ' + esc(e.command) + '</pre>' : '') + '<pre class="cd-out">' + esc(noColor(r.output) || '(no output)') + '</pre>' : '') +
     '</div>';
@@ -5981,12 +5983,26 @@
     if (o !== 'retry' && o !== 'excluded') return '';
     return '<span class="cd-sbx-out" title="' + (o === 'retry' ? 'It failed inside the sandbox and ran again outside it' : 'Your settings list this command to run outside the sandbox') + '">outside the sandbox</span>';
   }
+  /** The third mode's name, the same words on the Settings page and in the /sandbox panel. */
+  const SBX_AUTO_NAME = 'On, run sandboxed commands without asking';
+  // (A NOTE FOR THE PERSON, NOT THE AI'S LINE, 2026-12-05: with Strict on, a command the AI asked to run outside the sandbox
+  // showed the AI's own instruction in red under "The sandbox blocked:", though nothing was blocked. The runner now sends the
+  // person a plain line of their own, the result's `sandboxNote`, drawn here in grey. A result saved before that still holds
+  // the AI's line among its `violations`: it is left out there and the plain line is shown in its place.)
+  const SBX_TOLD_AI = /^dangerouslyDisableSandbox was ignored\b/;
+  const SBX_STRICT_NOTE = 'Strict sandbox mode is on, so this ran inside the sandbox.';
+  function sbxNoteLine(r) {
+    const said = r && typeof r.sandboxNote === 'string' ? r.sandboxNote.trim() : '';
+    const old = !said && r && Array.isArray(r.violations) && r.violations.some((x) => typeof x === 'string' && SBX_TOLD_AI.test(x.trim()));
+    const text = said || (old ? SBX_STRICT_NOTE : '');
+    return text ? '<div class="cd-notrun cd-sbx-note">' + esc(noColor(text)) + '</div>' : '';
+  }
   /** What the sandbox stopped a command from doing, under its step. */
   // (EACH REASON ONCE, 2026-12-05: a refused site was said twice, in the runner's words and in the engine's, "Network:
   // connection to <site> was blocked: …". A line said already is left out, and so is the engine's line for a site the
   // runner's own line names. The runner no longer sends both; this is for a result saved before that.)
   function sbxViolations(r) {
-    const all = r && Array.isArray(r.violations) ? r.violations.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()) : [];
+    const all = r && Array.isArray(r.violations) ? r.violations.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()).filter((x) => !SBX_TOLD_AI.test(x)) : [];
     const siteOf = (x, re) => { const m = re.exec(x); return m ? m[1].toLowerCase().replace(/:\d+$/, '') : ''; };
     const named = new Set(all.map((x) => siteOf(x, /^The connection to (\S+) was blocked\b/)).filter(Boolean));
     const v = all.filter((x, i) => all.indexOf(x) === i && !named.has(siteOf(x, /^Network: connection to (\S+) was blocked\b/) || '\n'));
@@ -6088,7 +6104,7 @@
       if (tab === 'mode') body =
         sw('radio', 'name="cdSbxMode" value="off"', mode === 'off', off, 'Off', 'Commands run on this computer without the sandbox.') +
         sw('radio', 'name="cdSbxMode" value="regular"', mode === 'regular', off, 'On, ask as usual', 'Commands run inside the sandbox. Coder still asks before each one your Tools page sets to Ask.') +
-        sw('radio', 'name="cdSbxMode" value="auto"', mode === 'auto', off, 'On, run sandboxed commands without asking', 'A command that runs inside the sandbox runs with no card. A command that runs outside it, a rule of yours that names a command, and Plan still ask.') +
+        sw('radio', 'name="cdSbxMode" value="auto"', mode === 'auto', off, SBX_AUTO_NAME, 'A command that runs inside the sandbox runs with no card. A command that runs outside it, a rule of yours that names a command, and Plan still ask.') +
         '<p class="cd-set-hint">Saved for this folder in <code>.claude/settings.local.json</code>; the next command uses it. Type <code>/sandbox test</code> to check the sandbox on this computer.</p>';
       else if (tab === 'over') body =
         '<p class="cd-set-fact">When a command fails inside the sandbox, Coder may ask to run it again outside it. You get a card first, unless Bash is set to Always allow on your Tools page or one of your rules allows the command.</p>' +
