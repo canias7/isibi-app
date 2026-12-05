@@ -618,7 +618,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (typeof wakeTimer.unref === "function") wakeTimer.unref();
   }
   // (The optional sandbox for the AI's shell commands, off unless the person's settings turn it on: coder-local-sandbox.mjs.)
-  const box = makeLocalSandbox({ folder: real, home: realHome, platform, env: cmdEnv, cmdEnv });
+  // (The chat's own added folders are writable inside it: "any directories you've added with `--add-dir`, `/add-dir`". 2026-12-05.)
+  const box = makeLocalSandbox({ folder: real, home: realHome, platform, env: cmdEnv, cmdEnv, extraDirs });
   S.setLocalSandbox(box);
   // (Auto mode's checker is told it judges actions on the person's own computer: coder-checker.mjs.)
   setCheckerLocal(true);
