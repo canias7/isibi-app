@@ -974,6 +974,11 @@ export const BG_SIZE_NOTE = "Command killed: output file exceeded 5GB (exit code
 export const withDiskNote = (out, r) => (r && typeof r.diskNote === "string" && r.diskNote ? (String(out).trim() ? r.diskNote + "\n\n" + out : r.diskNote) : out);
 export const BG_MEMORY_NOTE ="This is not a failure of the command. Coder's machine stopped it because the system was critically low on memory while the chat was idle, which says nothing about the command or its own memory use, so there is nothing in it to debug. Do not start it again on your own, even if the work seems to need it: memory may still be short. Report what was stopped and why, and start it again only when asked. The owner can turn this behavior off with CODER_DISABLE_BG_SHELL_PRESSURE_REAP=1 in the environment's variables; setting it from a shell command has no effect.";
 /** Claude Code's answer for a call the owner stopped while it ran: its rejection, then its correction (2.1.322). */
+/** The person's own "!" command as they typed it ("!ls", "! ls"), when `shown` is that very command; else "! command". */
+export function shellTyped(shown, command) {
+  const s = typeof shown === "string" ? shown.trim() : "", c = String(command || "").trim();
+  return /^!/.test(s) && s.replace(/^!\s*/, "").trim() === c ? s : "! " + c;
+}
 export const STOPPED_RUNNING = REJECTED + " Correction to the text above: this call was stopped while running, not refused before it ran. It may have run in part or in full, and its changes may have been written. No permission prompt was involved. Work it started elsewhere (a remote command, a background process) may still be running, so check before starting the same work again. The instruction to stop and wait still stands.";
 /** The same, with this chat's longest timeout in the background. */
 const bgDeadline = (maxMs) => BG_DEADLINE.replace("7200000 ms (120 minutes)", Math.round(maxMs) + " ms (" + Math.round(maxMs / 60000) + " minutes)");
@@ -4619,7 +4624,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   if (typeof shell === "string" && shell.trim()) {
     const command = shell.trim();
     const sid = "own" + Math.random().toString(36).slice(2, 8);
-    emit({ type: "user", text: "! " + command, shell: true });
+    // (SHOWN AS TYPED, 2026-12-05: "!echo x" showed as "! echo x". What the person typed comes as `shown`; it is used only
+    // when it is this very command behind its "!", so nothing else can be put in the bubble.)
+    emit({ type: "user", text: shellTyped(shown, command), shell: true });
     emit({ type: "bash", id: sid, command: scrub(command).slice(0, 2000), verb: "You ran", by: "owner", ...(noBg === true ? { noBg: true } : {}) });
     let r;
     const snapId = await snapBefore(command);

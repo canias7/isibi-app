@@ -2652,12 +2652,23 @@ async function sandboxHostAsk(q) {
   return "deny";
 }
 /** The lines a sandboxed command's result ends with: the sites the sandbox blocked for it, and its other violations. */
+// (EACH BLOCKED SITE IS SAID ONCE, 2026-12-05: a site refused on its card was named twice, once from the answer kept here
+// (`blocked`) and once more from the engine's own report of the same refused connection, "Network: connection to <site> was
+// blocked: …". The engine's line for a site already named is left out; so is any line said already.)
 export function sandboxResultLines({ blocked = null, violations = [] } = {}) {
-  const L = [];
-  for (const [site, why] of blocked instanceof Map ? blocked : []) L.push("[sandbox] The connection to " + site + " was blocked: " + why + ".");
-  for (const v of Array.isArray(violations) ? violations.slice(0, 20) : []) { const s = String(v || "").trim().slice(0, 500); if (s && !L.some((x) => x.includes(s))) L.push(/^\[sandbox\]/.test(s) ? s : "[sandbox] " + s); }
+  const L = [], sites = new Set();
+  for (const [site, why] of blocked instanceof Map ? blocked : []) { L.push("[sandbox] The connection to " + site + " was blocked: " + why + "."); sites.add(sandboxSiteName(site)); }
+  for (const v of Array.isArray(violations) ? violations.slice(0, 20) : []) {
+    const s = String(v || "").trim().slice(0, 500);
+    const net = /^(?:\[sandbox\] )?Network: connection to (\S+) was blocked\b/.exec(s);
+    if (net && sites.has(sandboxSiteName(net[1]))) continue;
+    const line = /^\[sandbox\]/.test(s) ? s : "[sandbox] " + s;
+    if (s && !L.some((x) => x.includes(s)) && !L.includes(line)) L.push(line);
+  }
   return L;
 }
+/** A site as either report names it ("example.org:443", "example.org", "[::1]:8080"): its name alone, lower case. */
+function sandboxSiteName(site) { return String(site || "").trim().toLowerCase().replace(/:\d+$/, "").replace(/^\[|\]$/g, ""); }
 export function markLocalDir(dir) { if (typeof dir === "string" && isAbsolute(dir)) LOCAL_TOPS.add(dir); }
 /** Why a local chat may not work in its folder ("" when it may). It only looks. */
 export async function localDirProblem(dir) {

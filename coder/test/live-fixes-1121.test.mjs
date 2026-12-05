@@ -127,7 +127,8 @@ test("LF-D1 sending empties the box on the page as well as the draft, before the
   const fn = src.slice(src.indexOf("function boxEmpty() {"), src.indexOf("\n", src.indexOf("function boxEmpty() {")));
   const box = { value: "/nosuchcommand" };
   const S = { draft: "/nosuchcommand" };
-  new Function("S", "document", fn + "; boxEmpty();")(S, { getElementById: (id) => (id === "cdIn" ? box : null) });
+  // (2026-12-05: emptying the box also takes away the "Write a command after !" line, bangHintGone.)
+  new Function("S", "document", "bangHintGone", fn + "; boxEmpty();")(S, { getElementById: (id) => (id === "cdIn" ? box : null) }, () => {});
   assert.equal(S.draft, "");
   assert.equal(box.value, "");
   const send = src.slice(src.indexOf("async function send(text, opts) {"), src.indexOf("function startPoll()"));

@@ -51,7 +51,9 @@ export const LOCAL_ON = Object.freeze({ checker: true });
 export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", ...GIT_PATHS]);
 /**
  * THE SANDBOX PANEL'S ROUTES (2026-12-05, piece C of the sandbox job; the page's /sandbox panel calls them):
- *   GET  /sandbox       -> { ok, status, check, cfg, sources, problems, protected: [paths], platform }
+ *   GET  /sandbox       -> { ok, status, check, cfg, sources, problems, protected: [paths], platform, folder }
+ *                       (`folder`, 2026-12-05: the folder the setting is kept for, a worktree chat's own; the page keeps
+ *                       one "Sandboxed" mark for all the chats of a folder by it)
  *   POST /sandbox       { enabled?, autoAllow?, allowUnsandboxed?, allowedDomains? } -> { ok: true, ...the same view } or
  *                       { ok: false, said }. Written to the project's .claude/settings.local.json by the settings module's
  *                       saveSandboxChoice (Claude Code's /sandbox "saves it to your project's local settings at
@@ -69,7 +71,7 @@ export async function sandboxCall({ box = null, home = "", folder = "", platform
     let check = { ok: !!(st && st.kind), kind: (st && st.kind) || "", why: (st && st.why) || "", deps: [] };
     if (box && typeof box.check === "function") { try { const c = await box.check(); if (c && typeof c === "object") check = { ok: c.ok === true, kind: c.kind || "", why: String(c.why || ""), deps: Array.isArray(c.deps) ? c.deps : [] }; } catch (e) { check = { ok: false, kind: "", why: String((e && e.message) || e).slice(0, 200), deps: [] }; } }
     let prot = []; try { prot = protectedPaths(folder, home); } catch { prot = []; }
-    return { status: { enabled: !!(st && st.enabled), kind: (st && st.kind) || "", why: (st && st.why) || "" }, check, cfg, sources: cfg.sources && typeof cfg.sources === "object" ? cfg.sources : {}, problems: Array.isArray(cfg.problems) ? cfg.problems : [], protected: prot, platform };
+    return { status: { enabled: !!(st && st.enabled), kind: (st && st.kind) || "", why: (st && st.why) || "" }, check, cfg, sources: cfg.sources && typeof cfg.sources === "object" ? cfg.sources : {}, problems: Array.isArray(cfg.problems) ? cfg.problems : [], protected: prot, platform, folder: String(folder || "") };
   };
   if (p === "/sandbox/test") {
     if (m !== "POST") return { status: 405, body: { ok: false, said: "The self-test is started with POST." } };

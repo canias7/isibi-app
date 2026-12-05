@@ -4,6 +4,38 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: the "Sandboxed" mark now tells the truth, and four smaller things from the live test
+
+Not merged or deployed. Branch `helper-sbx-polish`. Nothing under `coder/desktop/` changed, so no new desktop build is needed: the page (`coder/public/`) and the agent's code (`coder/container/`) carry all of it.
+
+**1. The "Sandboxed" mark (the main one).** An older chat on a folder still said "Sandboxed" after you turned the sandbox off for that folder in another chat. It showed at launch and after switching chats.
+
+Two causes:
+- The page remembered the sandbox per chat. The setting belongs to the folder, so a change made in one chat never reached the folder's other chats.
+- A chat the page knew nothing about read the last sandbox step saved in its conversation. That step says how things were at its last message, not how they are now.
+
+Now:
+- The page keeps one answer per folder. Turn it on or off in one chat and every chat on that folder follows.
+- When you open a local chat, the page asks that chat's runner how the folder is set right now. A change made by hand in the settings file shows the next time a chat is opened.
+- The mark is never drawn from a saved step. Until the runner has answered there is no mark.
+- A sandbox that is switched on but cannot start is not marked, as before.
+
+Nothing new is started for this: when a chat's runner is not running, the Changes card starts it as it always did on opening a chat, and the mark is asked for right after.
+
+**2. Deny on "Run outside the sandbox?" ends the turn with no closing words. Not changed; it already matches an ordinary Deny.** I checked both with the real runner. That card is the ordinary Bash card with "outside the sandbox" on it. A Deny on any Bash card ends the turn at "not run, you said no." and the model is not asked again. That is your decision of 2026-11-14 ("do what claude code does": its No interrupts the turn). A test now holds the two endings equal. If you want closing words after a Deny, it is a change to every Bash card, and it moves away from Claude Code: say so and I will do it.
+
+(In the live test the model did answer after the *site* card's Deny. That one is different: the command runs and fails, so the model sees a failed command and carries on.)
+
+**3. A denied site was said twice.** The runner keeps the refusal you gave on the card, and the sandbox engine reports the same refused connection again in its own words. Both went into the result. Now the engine's line is left out when the site is already named, and the same line is never said twice. The page does the same for results saved before today.
+
+**4. The red line "Write a command after !" stayed.** It was an ordinary error line, and only the next turn cleared it, so it stayed after the box was emptied and showed behind the `/sandbox` panel. Now it goes when you change or empty the box, when you send the next message or command, and when you click anything outside the message box.
+
+**5. `!echo x` showed as `! echo x`.** The page and the runner both rebuilt the bubble as "! " plus the command. Now the bubble shows what you typed, with or without the space. A command that waits while Coder works shows as typed too, and comes back as typed when you take it back with the ✕.
+
+Tests: `coder/test/sandbox-polish-1205.test.mjs` (8 tests: the runner with a made-up model, no paid call; the page in the browser with three chats on two folders). Two older tests were updated for the new behaviour: the `!` bubble as typed, and the mark showing as a chat opens.
+
+Not tried live on gofarther.dev yet: that needs a deploy.
+
 ## 2026-12-05: a `!` command now runs in a local chat, and three smaller fixes from the live test
 
 Not merged or deployed. Branch `helper-bang`. Nothing under `coder/desktop/` changed, so no new desktop build is needed: the page (`coder/public/`) carries all of it.

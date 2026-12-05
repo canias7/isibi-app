@@ -28,7 +28,7 @@ test("SP1 the page's own words and wiring: /sandbox in the / list and both comma
   assert.ok(names.indexOf("/sandbox") > names.indexOf("/rewind") && names.indexOf("/sandbox") < names.indexOf("/scheduled"), "in its place in the alphabet");
   assert.equal((PAGE.match(/sandboxCmd\((?:text|t)\.replace\(/g) || []).length, 2, "typed in a local chat and anywhere else");
   assert.match(PAGE, /LOCAL_HERE_CMDS = [^\n]*\|sandbox\|/);
-  assert.match(PAGE, /localCall\('GET', '\/sandbox'\)/); assert.match(PAGE, /localCall\('POST', '\/sandbox', body\)/); assert.match(PAGE, /localCall\('POST', '\/sandbox\/test', \{\}\)/);
+  assert.match(PAGE, /ltCall\(p\.id, 'GET', '\/sandbox'\)/); assert.match(PAGE, /localCall\('POST', '\/sandbox', body\)/); assert.match(PAGE, /localCall\('POST', '\/sandbox\/test', \{\}\)/);
   assert.match(PAGE, /Sandbox settings can’t be changed here\. Higher-priority settings override them\./);
   assert.match(PAGE, /'Sandbox settings not changed: '/);
   assert.match(PAGE, /The sandbox is not available on Windows\. Commands run without it\./);
@@ -312,7 +312,9 @@ test("SP5 in the chat: the Sandboxed mark from the runner's event, \"outside the
   const browser = await chromium.launch();
   try {
     const { p, errors, shot } = await site(browser, { cfg: { enabled: true, excludedCommands: ["docker *"] } });
-    assert.equal(await p.evaluate(() => !!document.querySelector("#cdSbxChip")), false, "not known until the runner says");
+    // (The chat's runner is asked as the chat opens, 2026-12-05: the mark is there before any message, from how the folder
+    // is set now; sandbox-polish-1205.test.mjs.)
+    assert.equal(await until(p, () => (document.querySelector("#cdSbxChip") || {}).textContent || false), "Sandboxed");
     // A turn: the runner's `sandbox` event marks the chat; one command ran inside, one outside (the settings exclude it).
     await send(p, "outside");
     await until(p, () => /Both ran\./.test(document.body.textContent) && !!document.querySelector("#cdSbxChip"));

@@ -79,6 +79,7 @@
   const BG_POLL_MS = 20000;
   // How often a background command's output, opened from its row, is looked at again.
   const BG_OUT_POLL_MS = 3000;
+  const BANG_EMPTY = 'Write a command after !';
   const SHELL_TAKEBACK = 'A ! command comes back only when the message box is empty and nothing else is waiting. Otherwise it runs when Coder is done.';
   // THE MODEL LIST AND THE USER'S PICK come from the server
   // (2026-11-05: "put it server side"); the page only shows them.
@@ -1274,13 +1275,13 @@
     // THE SANDBOX'S SWITCHES (2026-12-05), the same as /sandbox's Mode and Overrides, for the open chat's folder: in the
     // desktop app only. On Windows they are shown and cannot be turned on. Each saves through the chat's runner.
     const sbxNot = DESKTOP_LOCAL ? sbxNotHere() : '';
-    const sbxChat = S.project && S.project.id;
+    const sbxProj = S.project, sbxChat = sbxProj && sbxProj.id;
     let sbx = null, sbxAsked = false, sbxBusy = false;
     const sbxSet = async (body, took) => {
       sbxBusy = true; paint();
       const said = await sbxSave(body);
       if (said) { err = said; note = ''; }
-      else { const fresh = await sbxGet(); if (fresh) sbx = fresh; if (fresh && took && !took(fresh.cfg || {})) { err = SBX_CANT_CHANGE; note = ''; } else { note = 'Saved. The next command uses it.'; err = ''; } sbxSee(sbxChat, sbxFrom(sbx)); if (S.project && S.project.id === sbxChat) draw(); }
+      else { const fresh = await sbxGet(sbxProj); if (fresh) sbx = fresh; if (fresh && took && !took(fresh.cfg || {})) { err = SBX_CANT_CHANGE; note = ''; } else { note = 'Saved. The next command uses it.'; err = ''; } sbxSee(sbxChat, sbxFrom(sbx)); if (S.project && S.project.id === sbxChat) draw(); }
       sbxBusy = false; paint();
     };
     const sbxRows = () => {
@@ -1359,7 +1360,7 @@
     };
     paint();
     { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
-    if (DESKTOP_LOCAL && !sbxNot) sbxGet().then((d) => { sbx = d; sbxAsked = true; if (d) sbxSee(sbxChat, sbxFrom(d)); if (wrap.isConnected) paint(); }, () => { sbxAsked = true; if (wrap.isConnected) paint(); });
+    if (DESKTOP_LOCAL && !sbxNot) sbxGet(sbxProj).then((d) => { sbx = d; sbxAsked = true; if (d) sbxSee(sbxChat, sbxFrom(d)); if (wrap.isConnected) paint(); }, () => { sbxAsked = true; if (wrap.isConnected) paint(); });
   }
   // /memory, THE MEMORY PAGE, VIEW ONLY (owner, 2026-12-02): a list on the left (two tabs, a search, the items) and the
   // open item on the right, its text as plain read-only text. All adding, changing and deleting happens through Coder in a
@@ -2634,6 +2635,8 @@
       // that sends it, so Enter pressed in a local chat just clicked stayed in the box and nothing was sent. After the look for
       // a turn already running there, so it waits in line behind one.)
       localAttach(id).catch(() => {}).then(() => { if (after && S.sendAfterOpen === after && S.project && S.project.id === id) { S.sendAfterOpen = null; send(after.text, after.opts); } });
+      // (ITS "Sandboxed" MARK, from how the folder's sandbox is set now: sbxOpen.)
+      if (!GLOOPY) sbxOpen(S.project, false).catch(() => {});
       return; }
     S.running = S.project.status === 'running';
     S.background = undefined; S.bgFinished = undefined; S.bgSentAt = 0; startBgWatch();
@@ -2657,9 +2660,19 @@
   }
   // THE BOX EMPTIED WHEN A MESSAGE GOES OUT, its text and the box on the page both (live test, 2026-11-21: after an unknown
   // slash command the box still held it, and a second Enter sent it again). A message that fails goes back in (S.draft = text).
-  function boxEmpty() { S.draft = ''; const box = document.getElementById('cdIn'); if (box) box.value = ''; }
+  function boxEmpty() { S.draft = ''; const box = document.getElementById('cdIn'); if (box) box.value = ''; bangHintGone(); }
+  // "Write a command after !" IS ABOUT WHAT IS IN THE BOX (2026-12-05; live test: the red line stayed after the box was
+  // emptied, and showed behind the /sandbox panel). It goes as soon as the box changes or is emptied, when the next message
+  // or command is sent, and when anything outside the message box is clicked (a panel or a page being opened).
+  function bangHintGone() {
+    if (S.error !== BANG_EMPTY) return;
+    S.error = '';
+    for (const x of document.querySelectorAll('.cd-errbar')) if (x.textContent === BANG_EMPTY) x.remove();
+  }
+  document.addEventListener('click', (e) => { if (S.error === BANG_EMPTY && !(e.target && e.target.closest && e.target.closest('#cdForm'))) bangHintGone(); }, true);
   async function send(text, opts) {
     text = String(text || '').trim();
+    bangHintGone();
     // (THE /agents VIEW CLOSES when the next message or command is sent: live test 2026-12-02, it stayed open over the chat.)
     if (text && S.agentsView) S.agentsView = false;
     // /voice [hold|tap|off], THE REFERENCE APP'S (2026-12-01): turns dictation on (with a microphone check) or off; in both tabs.
@@ -5912,13 +5925,32 @@
   }
   /** What the chat's runner last said about its sandbox (the `sandbox` event, or the panel's own read), one shape. */
   const sbxShape = (v) => ({ on: v.on === true, kind: String(v.kind || ''), mode: v.mode === 'auto' ? 'auto' : 'regular', strict: v.strict === true, available: v.available !== false, why: typeof v.why === 'string' ? v.why : '' });
-  function sbxSee(chat, v) { if (chat && v && typeof v === 'object') S.sbxSeen = { ...(S.sbxSeen || {}), [chat]: sbxShape(v) }; }
+  // THE MARK FOLLOWS THE FOLDER'S SETTING AS IT IS NOW (2026-12-05; live test: an older chat on a folder still said
+  // "Sandboxed" after the sandbox was turned off for that folder in another chat). Two causes. What was known was kept per
+  // chat, though the setting is the folder's (.claude/settings.local.json): a change saved in one chat never reached the
+  // folder's other chats. And a chat with nothing known fell back to the last `sandbox` step saved in its conversation,
+  // which says how things were at its last message, not how they are. Now what is known is kept per folder (the folder the
+  // chat's runner names in its answer; a chat whose runner has not said yet is kept by itself), a chat's runner is asked
+  // when the chat is opened (sbxOpen), and a saved step is never read for the mark: until the runner has answered there
+  // is no mark, and the chat never says "Sandboxed" from old news. (No runner is started for it: one that is not running
+  // is asked right after the chat's Changes card has started it, as that card does on every open, lprRefresh.)
+  const sbxKey = (chat) => { const f = S.sbxWhere && S.sbxWhere[chat]; return f ? 'f:' + f : 'c:' + chat; };
+  function sbxSee(chat, v) { if (chat && v && typeof v === 'object') S.sbxSeen = { ...(S.sbxSeen || {}), [sbxKey(chat)]: sbxShape(v) }; }
   function sbxNow() {
     const id = S.project && S.project.id;
     if (!id || !isLocalChat()) return null;
-    if (S.sbxSeen && S.sbxSeen[id]) return S.sbxSeen[id];
-    for (let i = S.events.length - 1; i >= 0; i--) if (S.events[i] && S.events[i].type === 'sandbox') return sbxShape(S.events[i]);
-    return null;
+    return (S.sbxSeen && S.sbxSeen[sbxKey(id)]) || null;
+  }
+  /** A local chat was opened: its runner is asked how the folder's sandbox is set now, and the mark is drawn from that. */
+  async function sbxOpen(p, start) {
+    if (!DESKTOP_LOCAL || GLOOPY || !p || p.where !== 'local') return;
+    // (The desktop app's own details come a moment after the chat opens: loadLocal.)
+    for (let i = 0; i < 20 && !(S.local && S.local.info); i++) await new Promise((ok) => setTimeout(ok, 250));
+    if (!localHere(p) || sbxPlatform() === 'win32') return;
+    const was = JSON.stringify(S.project && S.project.id === p.id ? sbxNow() : null);
+    const d = await sbxGet(p, start === true);
+    if (d) sbxSee(p.id, sbxFrom(d));
+    if (S.project && S.project.id === p.id && JSON.stringify(sbxNow()) !== was) draw();
   }
   /** The panel's answer as the same shape. */
   function sbxFrom(d) {
@@ -5950,14 +5982,27 @@
     return '<span class="cd-sbx-out" title="' + (o === 'retry' ? 'It failed inside the sandbox and ran again outside it' : 'Your settings list this command to run outside the sandbox') + '">outside the sandbox</span>';
   }
   /** What the sandbox stopped a command from doing, under its step. */
+  // (EACH REASON ONCE, 2026-12-05: a refused site was said twice, in the runner's words and in the engine's, "Network:
+  // connection to <site> was blocked: …". A line said already is left out, and so is the engine's line for a site the
+  // runner's own line names. The runner no longer sends both; this is for a result saved before that.)
   function sbxViolations(r) {
-    const v = r && Array.isArray(r.violations) ? r.violations.filter((x) => typeof x === 'string' && x.trim()) : [];
+    const all = r && Array.isArray(r.violations) ? r.violations.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()) : [];
+    const siteOf = (x, re) => { const m = re.exec(x); return m ? m[1].toLowerCase().replace(/:\d+$/, '') : ''; };
+    const named = new Set(all.map((x) => siteOf(x, /^The connection to (\S+) was blocked\b/)).filter(Boolean));
+    const v = all.filter((x, i) => all.indexOf(x) === i && !named.has(siteOf(x, /^Network: connection to (\S+) was blocked\b/) || '\n'));
     return v.length ? '<div class="cd-notrun cd-sbx-viol">' + v.slice(0, 8).map((x) => '<div>The sandbox blocked: ' + esc(noColor(x)) + '</div>').join('') + (v.length > 8 ? '<div>and ' + (v.length - 8) + ' more</div>' : '') + '</div>' : '';
   }
-  async function sbxGet() {
-    let r = await localCall('GET', '/sandbox').catch(() => null);
-    if (r && r.body && r.body.notRunning) { try { await localRunner(S.project); r = await localCall('GET', '/sandbox').catch(() => null); } catch (er) { r = null; } }
-    return r && r.status === 200 && r.body && typeof r.body === 'object' && r.body.ok !== false ? r.body : null;
+  // (`p`: the chat asked, the open one when not given. Its runner is started when it is not running, unless `start` is
+  // false. The folder it names is kept: sbxKey.)
+  async function sbxGet(p, start) {
+    p = p || S.project;
+    if (!p || !p.id) return null;
+    const ask = () => ltCall(p.id, 'GET', '/sandbox').catch(() => null);
+    let r = await ask();
+    if (r && r.body && r.body.notRunning) { if (start === false) return null; try { await localRunner(p); r = await ask(); } catch (er) { r = null; } }
+    const d = r && r.status === 200 && r.body && typeof r.body === 'object' && r.body.ok !== false ? r.body : null;
+    if (d && typeof d.folder === 'string' && d.folder) S.sbxWhere = { ...(S.sbxWhere || {}), [p.id]: d.folder };
+    return d;
   }
   /** Saves a choice for the folder; '' when saved, or the sentence to show. */
   async function sbxSave(body) {
@@ -5999,7 +6044,7 @@
   function showSandbox(d, not) {
     const old = document.querySelector('.cd-sbx-wrap'); if (old) { if (typeof old.cdClose === 'function') old.cdClose(); else old.remove(); }
     const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap cd-sbx-wrap';
-    const chat = S.project && S.project.id, here = !not && !!chat;
+    const proj = S.project, chat = proj && proj.id, here = !not && !!chat;
     // (The window stays until closed, as /mcp's: a local chat's redraws put it back.)
     let keeper = null, tab = 'mode', err = '', saved = '', busy = false;
     const close = () => { if (keeper) keeper.disconnect(); keeper = null; document.removeEventListener('keydown', key); wrap.remove(); };
@@ -6087,11 +6132,12 @@
       const said = await sbxSave(body);
       if (said) err = said;
       else {
-        const fresh = await sbxGet();
+        const fresh = await sbxGet(proj);
         if (fresh) d = fresh;
         if (fresh && took && !took(fresh.cfg || {})) err = SBX_CANT_CHANGE; else saved = what;
+        // (Kept for the folder, so every chat of the folder shows it: the open one now, the others when they are opened.)
         sbxSee(chat, sbxFrom(d));
-        if (S.project && S.project.id === chat) draw();
+        if (S.project && S.project.where === 'local') draw();
       }
       busy = false; paint();
     };
@@ -8210,7 +8256,7 @@
       if (S.running && ((S.pics || []).length || (S.attach || []).length)) { S.error = (S.attach || []).length ? 'Coder is still working: send files once it is done.' : 'Coder is still working: send pictures once it is done.'; return draw(); }
       // YOUR OWN COMMAND, "! npm test" (2026-12-05; before, a local chat sent it to the AI as words and nothing ran): it runs
       // on this computer without the AI (localBang). Nothing after the "!": said, and the box is kept.
-      if (localBang(t) === '') { S.error = 'Write a command after !'; return draw(); }
+      if (localBang(t) === '') { S.error = BANG_EMPTY; return draw(); }
       return S.running ? localQueue(t) : localSend(t, { typed: true });
     }
     if (/^\/(scheduled|crons|routines)$/i.test(t)) { boxEmpty(); showSchedule(); return; }
@@ -8283,7 +8329,8 @@
     if (!text || !localHere(p)) return;
     // (A "!" command typed while Coder works is never handed to the running turn, which would read it as words: it waits
     // and runs by itself when the turn ends, as the reference app's queued commands "run one at a time".)
-    if (localBang(text)) { boxEmpty(); S.localQ = [...(S.localQ || []), { id: p.id, qid: '', lid: 'lb' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: '! ' + localBang(text), shell: true }]; return draw(true); }
+    // (Kept and shown as typed, "!ls" or "! ls": 2026-12-05.)
+    if (localBang(text)) { boxEmpty(); S.localQ = [...(S.localQ || []), { id: p.id, qid: '', lid: 'lb' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: String(text).trim(), shell: true }]; return draw(true); }
     const qid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     boxEmpty(); draw();
     const r = await localCall('POST', '/queue', { qid, text }).catch(() => null);
@@ -8515,9 +8562,11 @@
     if (own && (S.attach || []).some((f) => f.up)) return note('Wait for the file to finish attaching.');
     if (!text && (pics.length || att.length)) text = att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : '(see the picture' + (pics.length > 1 ? 's' : '') + ')';
     if (!text || S.running) return;
-    // (YOUR OWN "!" COMMAND, localBang: only a message you typed or queued, with no picture or file. Shown as "! command".)
+    // (YOUR OWN "!" COMMAND, localBang: only a message you typed or queued, with no picture or file. SHOWN AS TYPED,
+    // 2026-12-05: "!echo x" showed as "! echo x", a space added. The runner is given what was typed as `shown`, beside the
+    // command, and shows that.)
     const bang = opts && opts.typed === true && !pics.length && !att.length ? localBang(text) || '' : '';
-    if (bang) { text = '! ' + bang; rememberShell(bang); }
+    if (bang) { text = String(text).trim(); rememberShell(bang); }
     boxEmpty();
     if (pics.length || att.length) { S.pics = []; S.attach = []; }
     S.localThumbs = pics.length ? { id: p.id, urls: pics.map((x) => x.url) } : null;
@@ -8553,7 +8602,7 @@
       const turn = opts && opts.slash && st.turn && typeof st.turn.text === 'string' ? st.turn : null;
       if (opts && opts.slash && !turn) throw new Error(text.split(/\s/)[0] + ' could not be started.');
       // (THE MODE THE PILL SHOWS, 2026-12-03: the chat's own, Manual until Plan is switched on.)
-      const shown = turn ? turn.label : opts && typeof opts.shown === 'string' && opts.shown ? opts.shown : '';
+      const shown = turn ? turn.label : opts && typeof opts.shown === 'string' && opts.shown ? opts.shown : bang ? text : '';
       if (shown) me.shown = shown;
       const body = ltBody(p, st, { text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || S.localMsgs || [], cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(S.localCleared === p.id ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}) });
       me.sent = true;
@@ -8778,7 +8827,7 @@
       const st = setup.status === 200 && setup.data ? setup.data : {};
       const msgs = Array.isArray(g.data.messages) ? g.data.messages : [];
       const bang = !o.wake && o.typed === true ? localBang(o.text) || '' : '';
-      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), messages: msgs, cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
+      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), messages: msgs, cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
       if (ltOn(id) || LT.has(id)) return false;
       const r = await ltCall(id, 'POST', '/turn', body);
       if (!r || r.status !== 200) return false;
@@ -8967,6 +9016,8 @@
         if (!S.project || S.project.id !== p.id || S.running) return;
         await localRunner(p);
         [c, s] = await ask();
+        // (Its runner is up now: the chat's "Sandboxed" mark, which could not be asked for as the chat opened. sbxOpen.)
+        sbxOpen(p, false).catch(() => {});
       }
       if (!S.project || S.project.id !== p.id) return;
       const ch = c && c.body && c.body.ok ? c.body : null;
@@ -10523,7 +10574,7 @@
     if (input) {
       grow(input);
       input.addEventListener('input', async () => {
-        S.draft = input.value; grow(input); voiceOnInput();
+        S.draft = input.value; grow(input); voiceOnInput(); bangHintGone();
         if (input.dataset.suggest && input.value) { S.suggestGone = S.project.id + '|' + input.dataset.suggest; delete input.dataset.suggest; input.classList.remove('has-suggest'); input.placeholder = 'Ask Coder to build, fix or explain something · @ for a file'; }
         if (form) { form.classList.toggle('is-shell', /^!/.test(input.value)); form.classList.toggle('has-text', !!input.value.trim()); }
         const before = input.value.slice(0, input.selectionStart);

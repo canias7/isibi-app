@@ -139,7 +139,7 @@ const bridge = () => `(() => { window.__calls = []; window.__go = false;
     start: async () => ({ ok: true }), stop: async () => ({ ok: true }),
     call: async (q) => { const path = q.path.split('?')[0]; window.__calls.push([q.method, path, q.body]);
       if (path === '/sandbox' && q.method === 'GET') return { status: 200, body: { ok: true, status: { enabled: true, kind: 'bwrap', why: '', cfg }, check, cfg, sources: {}, problems: [], protected: ${JSON.stringify(PROTECTED)} } };
-      if (path === '/turn') { last = q.body; kind = typeof q.body.shell === 'string' && q.body.shell ? 'shell' : String(q.body.text || '').trim(); stage = 0; ans = {}; done = false; ev = []; turn++; push(kind === 'shell' ? { type: 'user', text: '! ' + q.body.shell, shell: true } : { type: 'user', text: q.body.shown || q.body.text }); return { status: 200, body: { ok: true } }; }
+      if (path === '/turn') { last = q.body; kind = typeof q.body.shell === 'string' && q.body.shell ? 'shell' : String(q.body.text || '').trim(); stage = 0; ans = {}; done = false; ev = []; turn++; push(kind === 'shell' ? { type: 'user', text: q.body.shown || '! ' + q.body.shell, shell: true } : { type: 'user', text: q.body.shown || q.body.text }); return { status: 200, body: { ok: true } }; }
       if (path === '/queue') { if (!last || done) return { status: 200, body: { ok: false, notRunning: true } }; push({ type: 'user', text: q.body.text, qid: q.body.qid }); return { status: 200, body: { ok: true } }; }
       if (path === '/answer') { ans[q.body.pid] = q.body.choice; return { status: 200, body: { ok: true } }; }
       if (path === '/bgstate') return { status: 200, body: { ok: true, background: [], finished: [], untold: 0, late: [], running: false } };
@@ -206,7 +206,7 @@ test("BL4 in a local chat: \"!cmd\" and \"! cmd\" go to the runner as the turn's
     await send(p, "!echo bang-ok");
     await idle(p, 1, "It printed bang-ok.");
     assert.deepEqual(await turns(p), [{ text: "", shell: "echo bang-ok", mode: "default" }]);
-    assert.equal(await until(p, () => { const b = [...document.querySelectorAll(".cd-bubble-shell")].pop(); return b ? b.textContent : false; }), "! echo bang-ok", "the message shows as the command, in the shell look");
+    assert.equal(await until(p, () => { const b = [...document.querySelectorAll(".cd-bubble-shell")].pop(); return b ? b.textContent : false; }), "!echo bang-ok", "the message shows as the command, as it was typed (no space added, 2026-12-05), in the shell look");
     // Its step, folded like any finished step; opened, it says who ran it and what it printed.
     await p.click('.cd-group-head[data-group="fown1"]');
     assert.equal(await until(p, () => { const r = document.querySelector('.cd-cmd-row[data-step="own1"]'); return r ? r.querySelector(".cd-cmd-verb").textContent + "|" + r.querySelector(".cd-cmd-text").textContent : false; }), "You ran|echo bang-ok");
@@ -235,7 +235,7 @@ test("BL4 in a local chat: \"!cmd\" and \"! cmd\" go to the runner as the turn's
     await send(p, "also check the footer");
     await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/queue"));
     await send(p, "!echo queued-one");
-    assert.equal(await until(p, () => { const w = document.querySelector("[data-local-bang]"); return w ? w.querySelector(".cd-queued-label").textContent.trim().replace(/\s*✕$/, "") + "|" + w.querySelector(".cd-bubble-shell").textContent : false; }), "Runs when Coder is done|! echo queued-one");
+    assert.equal(await until(p, () => { const w = document.querySelector("[data-local-bang]"); return w ? w.querySelector(".cd-queued-label").textContent.trim().replace(/\s*✕$/, "") + "|" + w.querySelector(".cd-bubble-shell").textContent : false; }), "Runs when Coder is done|!echo queued-one");
     await send(p, "! echo queued-two");
     await p.waitForFunction(() => document.querySelectorAll("[data-local-bang]").length === 2);
     assert.deepEqual(await queued(p), ["also check the footer"], "the commands were never handed to the running turn");
@@ -252,7 +252,7 @@ test("BL4 in a local chat: \"!cmd\" and \"! cmd\" go to the runner as the turn's
     await send(p, "!rm -rf build");
     await p.waitForFunction(() => !!document.querySelector("[data-local-bang] [data-unqueue-local]"));
     await p.click("[data-local-bang] [data-unqueue-local]");
-    assert.equal(await until(p, () => (!document.querySelector("[data-local-bang]") && document.querySelector("#cdIn").value) || false), "! rm -rf build");
+    assert.equal(await until(p, () => (!document.querySelector("[data-local-bang]") && document.querySelector("#cdIn").value) || false), "!rm -rf build");
     await p.fill("#cdIn", "");
     await p.evaluate(() => { window.__go = true; });
     await idle(p, 7, "The slow turn is over.");
