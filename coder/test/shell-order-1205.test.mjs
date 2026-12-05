@@ -22,6 +22,8 @@ const say = (text) => ({ message: { role: "assistant", content: text }, usage: {
 const callTool = (name, args, id = "c1") => ({ message: { role: "assistant", content: "", tool_calls: [{ id, type: "function", function: { name, arguments: JSON.stringify(args) } }] }, usage: { in: 1, out: 1 } });
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
+/** This machine's own working zsh, if it has one (on its PATH, then the standard folders): the pick's first choice after $SHELL. */
+const hostZsh = () => { for (const d of [...String(process.env.PATH || "").split(":"), ...S.SHELL_PLACES]) { const p = d && join(d, "zsh"); if (p && existsSync(p) && S.shellWorks(p)) return p; } return ""; };
 /** A person's computer in a temp folder: a home, a project, and folders of stand-in shells. */
 function computer() {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "so1205-")));
@@ -191,7 +193,8 @@ test("SO11 $SHELL unset and no zsh: the first working bash, by its full path (a 
     c.shell("c", "bash", "fail");
     const bash = c.shell("d", "bash");
     const r = await runOne(c, { env: { SHELL: "", PATH: [c.dir("c"), c.dir("d"), process.env.PATH].join(":") } });
-    assert.equal(r.ran, bash, "run by its path: by its bare name the failing one would have run. " + r.out);
+    // (On a machine with a real zsh, that zsh comes first, as it should: the test is about bash only where there is none.)
+    assert.equal(r.ran, hostZsh() || bash, "run by its path: by its bare name the failing one would have run. " + r.out);
   } finally { c.done(); }
 });
 test("SO12 $SHELL a zsh that does not work: auto-detection goes on to the next", async () => {
@@ -200,7 +203,7 @@ test("SO12 $SHELL a zsh that does not work: auto-detection goes on to the next",
     const bad = c.shell("c", "zsh", "fail");
     const bash = c.shell("d", "bash");
     const r = await runOne(c, { env: { SHELL: bad, PATH: [c.dir("d"), process.env.PATH].join(":") } });
-    assert.equal(r.ran, bash, r.out);
+    assert.equal(r.ran, hostZsh() || bash, r.out);
   } finally { c.done(); }
 });
 test("SO13 CODER_SHELL set to the path of a bash: it wins over $SHELL (in the person's environment under either name, or the project's settings)", async () => {
