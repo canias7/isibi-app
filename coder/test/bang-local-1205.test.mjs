@@ -38,9 +38,10 @@ test("BL1 the page's wiring: a typed \"!\" becomes the turn's shell field; only 
   assert.match(PAGE, /return S\.running \? localQueue\(t\) : localSend\(t, \{ typed: true \}\);/, "the message box's own path says it was typed");
   assert.match(PAGE, /const bang = opts && opts\.typed === true && !pics\.length && !att\.length \? localBang\(text\) \|\| '' : '';/, "never with a picture or a file, never unless typed");
   assert.match(PAGE, /text: bang \? '' : turn \? turn\.text : text, \.\.\.\(bang \? \{ shell: bang \} : \{\}\)/, "the runner gets `shell`, and no words for the AI");
-  // What is sent for you is never a command: a pull request's failing checks and comments (strangers write those), a /loop
-  // round, a held batch of line comments.
-  assert.match(PAGE, /localSend\(next\.text, \{ auto: true \}\);/);
+  // What is sent for you is never a command: a /loop round, a held batch of line comments. (A pull request's failing checks
+  // and comments, which strangers write, are no longer sent at all: the card's Auto-fix was removed on 2026-12-05.)
+  assert.equal(PAGE.includes("localSend(next.text"), false);
+  assert.match(PAGE, /setTimeout\(\(\) => localSend\(w, \{ auto: true \}\), 0\);/);
   assert.match(PAGE, /localSend\(L\.prompt, \{ auto: true, loop: L, shown: L\.typed \}\)/);
   assert.match(PAGE, /setTimeout\(\(\) => localSend\(w, \{ auto: true \}\), 0\)/);
   assert.equal((PAGE.match(/typed: true/g) || []).length, 4, "the box, the two queue ends, and a queued one in a chat not on screen");

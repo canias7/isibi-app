@@ -1363,8 +1363,8 @@
   //   every repository. A rule's "Applies to" is its `paths:` front matter, the way the machine's rule loader reads it.
   // - Auto memory: what Coder remembers about one project. Since 2026-12-04 (Coder is local only) that is a FOLDER ON THIS
   //   COMPUTER: its memory files are on the computer (~/.coder/projects/<project>/memory/), read by the desktop app
-  //   (preload's local.memory; an app built before it: the open chat's runner, for the chat's own folder), and each can be
-  //   edited here, as /memory edits them in a local chat. It starts on the open chat's folder. Memories saved before, by
+  //   (preload's local.memory; an app built before it: the open chat's runner, for the chat's own folder), shown here as
+  //   plain text, never edited. It starts on the open chat's folder. Memories saved before, by
   //   GitHub repository, are kept on Coder's server and still listed (read-only), under "Saved by repository".
   const MEM_TYPES = [['feedback', 'Feedback'], ['user', 'About you'], ['project', 'Project'], ['reference', 'Reference']];
   // (A rule's `paths:` read as the machine's rule loader reads it: one pattern, a [list], comma-separated, or "- " lines.)
@@ -5512,7 +5512,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/permissions': 'Choose the mode: Manual or Plan', '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
@@ -8257,8 +8257,8 @@
     if (/^\/(scheduled|crons|routines)$/i.test(t)) { boxEmpty(); showSchedule(); return; }
     if (/^\/autocompact(?:\s|$)/i.test(t)) { boxEmpty(); autoCompactCmd(t.replace(/^\/autocompact\s*/i, '')); return; }
     if (LOCAL_HERE_CMDS.test(t)) {
-      // (2026-12-03: /btw is answered by Coder's server from the saved conversation, as a cloud chat's; /memory opens the
-      // memory files on this computer; /goal is kept on the chat and checked by each local turn; /add-dir adds a working
+      // (2026-12-03: /btw is answered by Coder's server from the saved conversation, as a cloud chat's; /memory shows the
+      // auto memory switch and opens the view-only Memory page; /goal is kept on the chat and checked by each local turn; /add-dir adds a working
       // folder for this chat; /loop repeats a prompt while the app is open.)
       if (/^\/btw(?:\s|$)/i.test(t)) { boxEmpty(); btwAsk(t.replace(/^\/btw\s*/i, '')); return; }
       if (/^\/memory$/i.test(t)) { boxEmpty(); localMemory(); return; }
@@ -8344,46 +8344,20 @@
   }
   // (A queued "!" command still waiting: its grey line at the end of the chat, with ✕ to drop it.)
   const localBangsWaiting = () => (S.project && S.project.where === 'local' ? (S.localQ || []).filter((q) => q.id === S.project.id && q.shell) : []);
-  // /memory IN A LOCAL CHAT (2026-12-03; the memory docs: "lists your CLAUDE.md, CLAUDE.local.md, and other memory file
-  // locations across user and project scopes … also lets you toggle auto memory on or off … selecting one that doesn't exist
-  // yet creates it first"): the files on this computer, read and written by the chat's runner. Auto memory on or off is kept
-  // for the folder on this computer and goes with each turn.
+  // /memory IN A LOCAL CHAT, VIEW ONLY (owner, 2026-12-05: memory is view only everywhere on the page, as the Memory page
+  // is): a small box with the folder's auto memory switch (on or off, kept for the folder on this computer and sent with
+  // each turn) and the way to the Memory page. Nothing here opens a file to edit or writes one; a memory is added, changed
+  // or removed by asking Coder in a chat. (Before, 2026-12-03, it listed this computer's files and opened one to edit.)
   const autoMemKey = (folder) => 'gf_localautomem:' + (folder || (S.project && S.project.folder) || '');
   const localAutoMemOff = (folder) => devGet(autoMemKey(folder)) === 'off';
   async function localMemory() {
     const p = S.project;
     if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
-    let r = null;
-    try { await localRunner(p); r = await localCall('GET', '/memory'); } catch (er) { r = null; }
-    const files = r && r.body && r.body.ok && Array.isArray(r.body.files) ? r.body.files : null;
-    if (!files) return note('The memory files could not be read on this computer.');
     const off = localAutoMemOff();
-    const pick = await askPick('Memory', 'Your instruction and memory files on this computer.', [['auto', 'Auto memory: ' + (off ? 'off' : 'on'), off ? 'Turn it on' : 'Turn it off'], ...files.map((f) => ['f:' + f.key, f.label, f.scope + (f.exists ? '' : ' · new: made when you save')])]);
+    const pick = await askPick('Memory', 'What Coder remembers is view only here. To add, change or remove a memory, ask Coder in a chat.', [['auto', 'Auto memory: ' + (off ? 'off' : 'on'), off ? 'Turn it on' : 'Turn it off'], ['page', 'Open the Memory page', 'Your instructions and this folder\'s memories, view only']]);
     if (!pick || !S.project || S.project.id !== p.id) return;
     if (pick === 'auto') { devSet(autoMemKey(), off ? '' : 'off'); return note('Auto memory is now ' + (off ? 'on' : 'off') + ' for this folder on this computer.'); }
-    const f = files.find((x) => 'f:' + x.key === pick);
-    const text = await askArea(f.label, f.scope + ' · ' + f.path, f.text || '');
-    if (text === null) return;
-    const w = await localCall('POST', '/memory', { key: f.key, text }).catch(() => null);
-    note(w && w.body && w.body.ok ? 'Saved ' + f.label + '.' : 'Not saved: ' + ((w && w.body && w.body.why) || 'the desktop app did not answer.'));
-  }
-  // A BOX WITH A BIG TEXT FIELD (a memory file's text): Save or Cancel; null on Cancel.
-  function askArea(title, text, value) {
-    return new Promise((done) => {
-      const wrap = document.createElement('div'); wrap.className = 'cd-sure';
-      const box = document.createElement('div'); box.className = 'cd-sure-box is-text cd-memedit'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
-      const h = document.createElement('div'); h.className = 'cd-sure-title'; h.textContent = title;
-      const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
-      const ta = document.createElement('textarea'); ta.className = 'cd-sure-in cd-memedit-in'; ta.value = value || ''; ta.rows = 14; ta.setAttribute('aria-label', title);
-      const row = document.createElement('div'); row.className = 'cd-sure-row';
-      const no = document.createElement('button'); no.type = 'button'; no.className = 'cd-sure-no'; no.textContent = 'Cancel';
-      const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'cd-sure-yes'; ok.textContent = 'Save';
-      row.append(no, ok); box.append(h, p, ta, row); wrap.append(box); document.body.append(wrap);
-      const end = (v) => { wrap.remove(); done(v); };
-      no.onclick = () => end(null); ok.onclick = () => end(ta.value);
-      ta.onkeydown = (e) => { if (e.key === 'Escape') end(null); };
-      ta.focus();
-    });
+    showMemory();
   }
   // /add-dir <path> IN A LOCAL CHAT (2026-12-03; the commands reference: "Add a working directory for file access"): kept for
   // this chat on this computer and sent with each turn as a working folder (the permission rules' additionalDirectories).
@@ -8989,13 +8963,14 @@
     if (run) return ltEnd(run, null);
     S.running = false; draw(true);
   }
-  // A LOCAL CHAT'S CHANGES AND PULL REQUEST (2026-12-02, the owner's mockups): under the answer, the folder's changes ("+N −M"
-  // and its files, untracked ones too), their diff with line comments (Cmd/Ctrl+Enter sends them all as one message), Create PR
-  // and, once there is one, its checks with a ⋮ menu (Auto-fix, Merge when ready). All with the person's own git and GitHub
-  // command-line tool on this computer, through the chat's runner (container/local-git.mjs).
-  const LPR_GH_URL = 'https://cli.github.com';
-  // (2026-12-02, the reference app's docs, "Review changes with diff view" and "Monitor pull request status": the card is in the
-  // session details panel, its +N −M opens the diff view, and Auto-fix and Merge when ready are switches that stay on.)
+  // A LOCAL CHAT'S CHANGES (2026-12-02, the owner's mockups): in the details panel, the folder's changes ("+N −M" and its
+  // files, untracked ones too) and their diff with line comments (Cmd/Ctrl+Enter sends them all to Coder as one message).
+  // With the person's own git on this computer, through the chat's runner (container/local-git.mjs).
+  // (2026-12-02, the reference app's docs, "Review changes with diff view": the card is in the session details panel and its
+  // +N −M opens the diff view.)
+  // NO GITHUB ON THE CARD (owner, 2026-12-05): Create PR, the pull request's row with its checks, its ⋮ menu (Auto-fix, Merge
+  // when ready) and the box about the GitHub command-line tool are gone. Coder itself may still use git and gh in a command
+  // when the person asks it to.
   async function lprRefresh() {
     const p = S.project;
     if (!p || p.where !== 'local' || GLOOPY || !DESKTOP_LOCAL) return;
@@ -9005,89 +8980,31 @@
     try {
       // AN OLD CHAT OPENED (2026-12-02): its runner is started here when it is not running yet, so the card shows without a
       // new message (the runner only answers git in the chat's folder until a message is sent).
-      const ask = () => Promise.all([localCall('GET', '/git/changes'), localCall('GET', '/git/prstatus', lprAf(p.id).on ? { feedback: true } : null)]);
-      let [c, s] = await ask();
-      if ((c && c.body && c.body.notRunning) || (s && s.body && s.body.notRunning)) {
+      const ask = () => localCall('GET', '/git/changes');
+      let c = await ask();
+      if (c && c.body && c.body.notRunning) {
         if (!S.project || S.project.id !== p.id || S.running) return;
         await localRunner(p);
-        [c, s] = await ask();
+        c = await ask();
         // (Its runner is up now: the chat's "Sandboxed" mark, which could not be asked for as the chat opened. sbxOpen.)
         sbxOpen(p, false).catch(() => {});
       }
       if (!S.project || S.project.id !== p.id) return;
       const ch = c && c.body && c.body.ok ? c.body : null;
-      const pr = s && s.body && s.body.ok ? s.body.pr : null;
-      S.lpr = { ...(S.lpr && S.lpr.id === p.id ? S.lpr : {}), id: p.id, changes: ch, pr };
+      S.lpr = { ...(S.lpr && S.lpr.id === p.id ? S.lpr : {}), id: p.id, changes: ch };
       draw();
-      lprAutofixCheck();
-      lprTick();
     } catch (er) { /* the card waits for the next turn */ }
-  }
-  // AUTO-FIX, A SWITCH KEPT FOR THE CHAT (on this computer): while on, after each turn and each status look, a check that newly
-  // failed (its name at the branch's newest commit) or a new review comment by someone else (local-git.mjs reviewFeedback) gets
-  // one fix request, one at a time, and never again for the same one. Comments already there when it was switched on are not new.
-  function lprAf(id) {
-    S.lprAfMem = S.lprAfMem || {};
-    let v = S.lprAfMem[id];
-    if (!v) { try { v = JSON.parse(devGet('coder.lprAutofix:' + id) || 'null'); } catch (er) { v = null; } }
-    v = v && typeof v === 'object' ? v : {};
-    v = { on: !!v.on, seen: Array.isArray(v.seen) ? v.seen.slice(-300) : [], fbBase: !!v.fbBase };
-    S.lprAfMem[id] = v;
-    return v;
-  }
-  function lprAfSave(id, v) { S.lprAfMem = S.lprAfMem || {}; S.lprAfMem[id] = v; devSet('coder.lprAutofix:' + id, JSON.stringify(v)); }
-  function lprAutofixItems(pr) {
-    const k = (pr && pr.checks) || {};
-    const fails = (Array.isArray(k.failing) ? k.failing : []).map((n) => ({ key: 'check:' + n + '@' + (pr.head || ''), text: 'The check “' + n + '” failed on the pull request ' + pr.url + '. Find out why (gh pr checks, gh run view --log-failed), fix it here, then commit and push to the same branch.' }));
-    const fb = (Array.isArray(pr && pr.feedback) ? pr.feedback : []).map((c) => ({ key: 'fb:' + c.id, text: 'New review comment on the pull request ' + pr.url + ' from ' + c.author + (c.path ? ' on ' + c.path + (c.line ? ':' + c.line : '') : '') + ':\n\n' + c.body + '\n\nAddress it here, then commit and push to the same branch.' }));
-    return { fails, fb };
-  }
-  function lprAutofixCheck() {
-    const L = S.lpr, p = S.project;
-    if (!L || !p || L.id !== p.id || !L.pr || L.pr.state !== 'OPEN' || S.running || L.busy) return false;
-    const af = lprAf(p.id);
-    if (!af.on) return false;
-    const { fails, fb } = lprAutofixItems(L.pr);
-    // (The comments there when Auto-fix was switched on are its starting point.)
-    if (!af.fbBase && Array.isArray(L.pr.feedback)) { af.seen = af.seen.concat(fb.map((x) => x.key)); af.fbBase = true; lprAfSave(p.id, af); }
-    const next = fails.concat(af.fbBase ? fb : []).find((x) => !af.seen.includes(x.key));
-    if (!next) return false;
-    af.seen = af.seen.concat([next.key]).slice(-300); lprAfSave(p.id, af);
-    localSend(next.text, { auto: true });
-    return true;
-  }
-  // (While Auto-fix is on and the pull request is open, its status is looked at again every minute.)
-  function lprTick() {
-    clearTimeout(S.lprTimer);
-    const p = S.project, L = S.lpr;
-    if (!p || !L || L.id !== p.id || !L.pr || L.pr.state !== 'OPEN' || !lprAf(p.id).on) return;
-    S.lprTimer = setTimeout(() => { if (S.project && S.project.id === p.id && !S.running) lprRefresh(); else lprTick(); }, 60000);
   }
   const lprNum = (a, d) => (a ? '<span class="cd-add">+' + a + '</span>' : '') + (a && d ? ' ' : '') + (d ? '<span class="cd-del">−' + d + '</span>' : '') + (!a && !d ? '<span class="cd-lpr-z">0</span>' : '');
   function lprCardHTML() {
     const L = S.lpr;
     if (!isLocalChat() || !L || !S.project || L.id !== S.project.id || !L.changes || !L.changes.repo) return '';
-    const c = L.changes, pr = L.pr && L.pr.url ? L.pr : null;
-    if (!c.files.length && !pr) return '';
-    const open = pr && pr.state === 'OPEN';
-    const k = pr && pr.checks ? pr.checks : null;
-    const dot = !k || !k.total ? '#9ca3af' : k.failed ? '#b42318' : k.pending ? '#d97706' : '#0f7a3d';
-    const af = lprAf(L.id).on, merged = !!(pr && (pr.autoMerge || L.mergeOn));
-    const ktext = !k || !k.total ? 'No checks' : k.failed ? k.failed + ' of ' + k.total + ' checks failed' : k.pending ? 'Checks running · ' + k.passed + ' of ' + k.total + ' passed' : 'All ' + k.total + ' checks passed';
+    const c = L.changes;
+    if (!c.files.length) return '';
     return '<div class="cd-lpr" id="cdLpr">' +
-      '<div class="cd-lpr-h"><span>Changes</span><button type="button" class="cd-lpr-counts" data-lpr="diff" title="See the changes">' + lprNum(c.add, c.del) + '</button><span class="cd-lpr-sp"></span>' +
-        (c.files.length && !open ? '<button type="button" class="cd-lpr-pr" data-lpr="create"' + (L.busy || S.running ? ' disabled' : '') + '>' + (L.busy === 'create' ? 'Creating PR…' : 'Create PR') + '</button>' : '') + '</div>' +
-      (c.files.length ? '<ul class="cd-lpr-files">' + c.files.slice(0, 50).map((f) => '<li><button type="button" data-lpr="diff" data-lpr-file="' + esc(f.path) + '"><code>' + esc(f.path) + '</code></button><span>' + lprNum(f.add, f.del) + '</span></li>').join('') + (c.files.length > 50 ? '<li class="cd-lpr-more">and ' + (c.files.length - 50) + ' more</li>' : '') + '</ul>' : '<p class="cd-lpr-none">Nothing changed since the pull request.</p>') +
-      (L.why ? '<p class="cd-lpr-why" role="alert">' + esc(L.why) + '</p>' : '') +
+      '<div class="cd-lpr-h"><span>Changes</span><button type="button" class="cd-lpr-counts" data-lpr="diff" title="See the changes">' + lprNum(c.add, c.del) + '</button></div>' +
+      '<ul class="cd-lpr-files">' + c.files.slice(0, 50).map((f) => '<li><button type="button" data-lpr="diff" data-lpr-file="' + esc(f.path) + '"><code>' + esc(f.path) + '</code></button><span>' + lprNum(f.add, f.del) + '</span></li>').join('') + (c.files.length > 50 ? '<li class="cd-lpr-more">and ' + (c.files.length - 50) + ' more</li>' : '') + '</ul>' +
       (L.waiting ? '<p class="cd-lpr-wait" id="cdLprWait" role="status">Your comments will be sent when Coder finishes.</p>' : '') +
-      (pr ? '<div class="cd-lpr-prrow"><div class="cd-lpr-prt"><span class="cd-lpr-ic" aria-hidden="true">⇄</span><a href="' + esc(pr.url) + '" target="_blank" rel="noopener">#' + esc(pr.number) + ' ' + esc(pr.title) + '</a>' +
-        (!open ? '<span class="cd-lpr-state">' + esc(pr.state.toLowerCase()) + '</span>' : '<button type="button" class="cd-lpr-dots" data-lpr="menu" aria-label="Pull request menu" aria-expanded="' + (L.menu ? 'true' : 'false') + '">⋮</button>') + '</div>' +
-        (open ? '<div class="cd-lpr-check"><span class="cd-lpr-dot" style="background:' + dot + '"></span>' + esc(ktext) + '</div>' : '') +
-        (open && (af || merged) ? '<div class="cd-lpr-ons">' + (af ? '<span>Auto-fix on</span>' : '') + (merged ? '<span>Merge when ready on</span>' : '') + '</div>' : '') +
-        (L.menu && open ? '<div class="cd-lpr-menu" role="menu">' +
-          '<button type="button" role="menuitem" class="cd-lpr-mi" data-lpr="autofix" aria-checked="' + af + '"><span>Auto-fix<small>Fix failing checks and new review comments</small></span><span class="cd-lpr-tog' + (af ? ' on' : '') + '"></span></button>' +
-          '<button type="button" role="menuitem" class="cd-lpr-mi" data-lpr="merge" aria-checked="' + merged + '"' + (merged || L.busy ? ' disabled' : '') + '><span>Merge when ready<small>Squash merge once checks pass</small></span><span class="cd-lpr-tog' + (merged ? ' on' : '') + '"></span></button></div>' : '') +
-      '</div>' : '') +
     '</div>';
   }
   function lprDiffLines(f) {
@@ -9123,16 +9040,6 @@
         : '<div class="cd-lpr-fhead"><code>' + esc(cur.path) + '</code>' + lprNum(cur.add, cur.del) + (cur.untracked ? '<span class="cd-lpr-new">new</span>' : '') + '</div><div class="cd-lpr-body">' + (cur.patch ? lprDiffLines(cur) : '<p class="cd-lpr-load">Too large, or not text, to show here.</p>') + '</div>') +
     '</div>';
   }
-  function lprGhHTML() {
-    const L = S.lpr;
-    if (!isLocalChat() || !L || !L.need || !S.project || L.id !== S.project.id) return '';
-    const inst = L.need === 'install';
-    return '<div class="cd-lpr-over" data-lpr="ghx"><div class="cd-lpr-dlg" role="dialog" aria-label="GitHub command-line tool">' +
-      '<h3>' + (inst ? 'Install the GitHub command-line tool' : 'Sign in to the GitHub command-line tool') + '</h3>' +
-      (inst ? '<p>Create PR uses the <code>gh</code> tool on your computer to open the pull request. It isn’t installed yet.</p><p>Install it, then sign in once with <code>gh auth login</code>.</p>'
-        : '<p>Create PR uses the <code>gh</code> tool on your computer to open the pull request. It isn’t signed in yet.</p><p>Run this once in a terminal, then try again:</p><pre class="cd-lpr-cmd">gh auth login</pre>') +
-      '<div class="cd-lpr-btns"><button type="button" class="cd-lpr-b2" data-lpr="ghx">Cancel</button>' + (inst ? '<a class="cd-lpr-pr" href="' + LPR_GH_URL + '" target="_blank" rel="noopener">Install gh</a>' : '<button type="button" class="cd-lpr-pr" data-lpr="create">Try again</button>') + '</div></div></div>';
-  }
   async function lprOpenDiff(file) {
     const L = S.lpr; if (!L) return;
     L.diffOpen = true; L.file = file || L.file || ''; L.diff = null; draw();
@@ -9152,34 +9059,6 @@
     // (Sent while Coder works: held, then sent when the turn ends, as the reference app does. 2026-12-03.)
     if (S.running) { L.waiting = L.waiting ? L.waiting + '\n\n' + text.replace(/^My line comments on the changes:\n\n/, '') : text; return draw(); }
     localSend(text);
-  }
-  async function lprCreate() {
-    const L = S.lpr; if (!L || L.busy) return;
-    L.busy = 'create'; L.why = ''; L.need = ''; draw();
-    const r = await localCall('POST', '/git/pr', { title: (S.project && S.project.title) || '' }).catch(() => null);
-    const b = (r && r.body) || {};
-    L.busy = '';
-    if (b.need) L.need = b.need;
-    else if (!b.ok) L.why = b.why ? 'Create PR stopped at the ' + (b.step || 'last') + ' step: ' + b.why : 'The pull request could not be created.';
-    draw();
-    if (b.ok) lprRefresh();
-  }
-  async function lprMerge() {
-    const L = S.lpr; if (!L || L.busy) return;
-    L.busy = 'merge'; L.why = ''; draw();
-    const r = await localCall('POST', '/git/merge', {}).catch(() => null);
-    const b = (r && r.body) || {};
-    L.busy = ''; L.menu = false;
-    if (b.need) L.need = b.need; else if (!b.ok) L.why = b.why || 'Merge when ready could not be turned on.'; else L.mergeOn = true;
-    draw(); lprRefresh();
-  }
-  // (The switch: on asks for the status with review comments at once, and fixes what is failing; off stops it.)
-  function lprAutofix() {
-    const L = S.lpr; if (!L || !L.pr) return;
-    const af = lprAf(L.id);
-    af.on = !af.on; if (af.on) af.fbBase = false;
-    lprAfSave(L.id, af); L.menu = false; draw();
-    if (af.on) lprRefresh(); else clearTimeout(S.lprTimer);
   }
   // THE SESSION DETAILS PANEL OF A LOCAL CHAT (2026-12-02, the reference app's docs: "a set of cards beside the chat that show
   // where the session runs, what it changed"): the right-hand panel (lprPanelHTML) with Environment and the
@@ -9626,15 +9505,13 @@
   }
   function lprWire() {
     if (S.lprWired) return; S.lprWired = true;
-    // (Coming back to the window looks at the changes and the pull request again.)
+    // (Coming back to the window looks at the changes again.)
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && isLocalChat() && !S.running) lprRefresh(); });
     document.addEventListener('click', (e) => {
       const t = e.target && e.target.closest ? e.target.closest('[data-lpr]') : null;
       const L = S.lpr;
-      if (L && L.menu && !(e.target.closest && e.target.closest('.cd-lpr-menu, [data-lpr="menu"]'))) { L.menu = false; if (!t) draw(); }
       if (!t || !L || !S.root || !S.root.contains(t)) return;
       const a = t.dataset.lpr;
-      if (a === 'ghx' && t.classList.contains('cd-lpr-over') && e.target !== t) return;
       e.preventDefault();
       if (a === 'diff') return lprOpenDiff(t.dataset.lprFile || '');
       if (a === 'tab') { L.file = t.dataset.lprFile; L.open = null; return draw(); }
@@ -9642,11 +9519,6 @@
       if (a === 'line') { if (L.open && L.open.file === t.dataset.lprFile && L.open.idx === Number(t.dataset.lprIdx)) return; const code = t.querySelector('.cd-lpr-code'); L.open = { file: t.dataset.lprFile, idx: Number(t.dataset.lprIdx), line: Number(t.dataset.lprLine), quote: code ? code.textContent : '' }; draw(); const i = document.getElementById('cdLprIn'); if (i) i.focus(); return; }
       if (a === 'uncomment') { L.comments.splice(Number(t.dataset.lprC), 1); return draw(); }
       if (a === 'send') return lprSendComments();
-      if (a === 'create') return lprCreate();
-      if (a === 'menu') { L.menu = !L.menu; return draw(); }
-      if (a === 'merge') return lprMerge();
-      if (a === 'autofix') return lprAutofix();
-      if (a === 'ghx') { L.need = ''; return draw(); }
     }, true);
     document.addEventListener('keydown', (e) => {
       const L = S.lpr;
@@ -9658,7 +9530,7 @@
       if (e.metaKey || e.ctrlKey) return lprSendComments();
       draw();
     }, true);
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.lpr && (S.lpr.need || S.lpr.diffOpen)) { if (S.lpr.need) S.lpr.need = ''; else if (S.lpr.open) S.lpr.open = null; else S.lpr.diffOpen = false; draw(); } });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.lpr && S.lpr.diffOpen) { if (S.lpr.open) S.lpr.open = null; else S.lpr.diffOpen = false; draw(); } });
   }
   function pickHTML() {
     // (THE DESKTOP: the new-chat screen above replaces the Cloud | Local switch and the folder list, 2026-12-03.)
@@ -9683,7 +9555,7 @@
         '<div class="cd-thread">' + stepsHTML() + '</div>' +
       '</div>' +
       (S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : '') +
-      composerHTML() + (GLOOPY ? '' : lprDiffHTML() + lprGhHTML());
+      composerHTML() + (GLOOPY ? '' : lprDiffHTML());
   }
 
   // A PRESS THAT A REDRAW CUT IN TWO (live test, 2026-11-16: while Coder works the page redraws every 300 ms to 1 s, and a

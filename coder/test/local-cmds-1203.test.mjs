@@ -31,7 +31,7 @@ test("LD1 /memory's files on this computer: listed with their text, written (new
     symlinkSync(join(home, ".claude", "CLAUDE.md"), join(d, "CLAUDE.local.md"));
     assert.equal(RUN.memoryCall(at, "POST", { key: "local", text: "x" }).status, 409, "never through a link");
     assert.equal(readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8"), "be brief\n");
-    assert.ok(RUN.LOCAL_PATHS.has("/memory") && PATHS.has("/memory") && PATHS.size === RUN.LOCAL_PATHS.size);
+    assert.ok(RUN.LOCAL_PATHS.has("/memory") && PATHS.has("/memory") && PATHS.size === RUN.LOCAL_PATHS.size + 3, "the app's list still names the three removed pull request paths until its next build");
   } finally { for (const x of [home, d, mem]) rmSync(x, { recursive: true, force: true }); }
 });
 
@@ -157,23 +157,32 @@ test("LD3 in the browser: /btw, /add-dir, /goal and /loop in a local chat", skip
   } finally { await browser.close(); }
 });
 
-test("LD4 in the browser: /memory lists this computer's files and saves one; auto memory off goes with the turn", skip, async () => {
+test("LD4 in the browser: /memory is view only (2026-12-05): the auto memory switch and the Memory page, no file to edit; auto memory off goes with the turn", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await send(p, "/memory");
     await p.waitForSelector(".cd-pick-col button");
     const rows = await p.$$eval(".cd-pick-col button", (b) => b.map((x) => x.textContent));
-    assert.deepEqual(rows, ["Auto memory: onTurn it off", "~/.claude/CLAUDE.mdUser", "CLAUDE.mdProject · new: made when you save", "MEMORY.mdAuto memory", "Never mind"]);
+    // (Before 2026-12-05 this listed the computer's files, "CLAUDE.md · new: made when you save", and opened one to edit.)
+    assert.deepEqual(rows, ["Auto memory: onTurn it off", "Open the Memory pageYour instructions and this folder's memories, view only", "Never mind"]);
+    assert.match(await p.textContent(".cd-sure-box"), /What Coder remembers is view only here\. To add, change or remove a memory, ask Coder in a chat\./);
     await shot(p, "4-memory");
-    await p.click(".cd-pick-col button:nth-child(3)");
-    await p.waitForSelector(".cd-memedit-in");
-    await p.fill(".cd-memedit-in", "# Shop\nUse pnpm.\n");
-    await shot(p, "5-memory-edit");
-    await p.click(".cd-sure-yes");
-    await p.waitForFunction(() => document.body.textContent.includes("Saved CLAUDE.md."));
-    const w = await p.evaluate(() => window.__calls.find((c) => c[2] === "/memory" && c[1] === "POST")[3]);
-    assert.deepEqual([w.key, w.text], ["project", "# Shop\nUse pnpm.\n"]);
+    // The Memory page opens, on this folder's memories: plain text, nothing to press or type in, nothing saved.
+    await p.click(".cd-pick-col button:nth-child(2)");
+    await p.waitForSelector(".cd-memory [data-tab=auto]");
+    assert.equal(await p.$(".cd-sure"), null, "the box closed");
+    await p.click(".cd-memory [data-tab=auto]");
+    await p.waitForSelector(".cd-memory [data-mem='mem:MEMORY.md']");
+    await p.click(".cd-memory [data-mem='mem:MEMORY.md']");
+    await p.waitForFunction(() => /Memory index/.test((document.querySelector(".cd-mem-pane h2") || {}).textContent || ""));
+    assert.equal(await p.$$eval(".cd-mem-pane button, .cd-mem-pane textarea, .cd-mem-pane input, .cd-mem-pane select, .cd-mem-pane [contenteditable]", (xs) => xs.length), 0);
+    assert.equal(await p.$$eval(".cd-memory textarea, .cd-sure textarea, .cd-memedit, .cd-memedit-in, #cdMemEdit", (xs) => xs.length), 0, "no box to edit a file in");
+    assert.doesNotMatch(await p.textContent(".cd-memory"), /\bSave\b|\bEdit\b(?! \d|ed )|made when you save/);
+    await shot(p, "5-memory-page");
+    assert.deepEqual(await p.evaluate(() => window.__calls.filter((c) => c[2] === "/memory" && c[1] !== "GET")), [], "nothing written through the runner");
+    await p.keyboard.press("Escape");
+    await p.waitForSelector("#cdIn");
     await send(p, "/memory");
     await p.waitForSelector(".cd-pick-col button");
     await p.click(".cd-pick-col button:nth-child(1)");

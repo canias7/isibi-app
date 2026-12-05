@@ -59,7 +59,7 @@ test("PO1 each blocked site is said once in a command's result; a \"!\" command 
   const now = /function sbxNow\(\) \{[\s\S]*?\n  \}/.exec(PAGE)[0];
   assert.equal(/S\.events/.test(now), false, "the mark never reads a step saved in the conversation");
   assert.match(PAGE, /if \(!GLOOPY\) sbxOpen\(S\.project, false\)\.catch\(\(\) => \{\}\);/, "asked when a local chat is opened");
-  assert.match(PAGE, /await localRunner\(p\);\n        \[c, s\] = await ask\(\);\n[^\n]*\n        sbxOpen\(p, false\)\.catch\(\(\) => \{\}\);/, "and again once the Changes card has started a runner that was not running; the mark starts none itself");
+  assert.match(PAGE, /await localRunner\(p\);\n        c = await ask\(\);\n[^\n]*\n        sbxOpen\(p, false\)\.catch\(\(\) => \{\}\);/, "and again once the Changes card has started a runner that was not running; the mark starts none itself");
   assert.match(PAGE, /if \(localBang\(t\) === ''\) \{ S\.error = BANG_EMPTY; return draw\(\); \}/);
   assert.match(PAGE, /function boxEmpty\(\) \{[^\n]*bangHintGone\(\); \}/);
   assert.match(PAGE, /S\.draft = input\.value; grow\(input\); voiceOnInput\(\); bangHintGone\(\);/);

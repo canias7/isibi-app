@@ -1247,7 +1247,8 @@ them"). Tests: `test/pass6.test.mjs` (CD387 to CD398).
   `includeCoAuthoredBy: false`, in `~/.claude/settings.json`, the project's
   `.claude/settings.json` or `.claude/settings.local.json`, the later file over
   the earlier, read again with every message. The person's own `!` commands get
-  nothing, and the Create PR button's own commit neither. Tests:
+  nothing. (The Changes card's Create PR button, whose own commit got nothing
+  either, was removed on 2026-12-05.) Tests:
   `test/credit-local-1205.test.mjs`.
 - *Instruction files* follow `@path` imports (four hops, not in code, never
   outside the project: `importTokens`, `importTarget`), and a file a Read deny

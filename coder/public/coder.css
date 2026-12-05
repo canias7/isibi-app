@@ -561,8 +561,6 @@
 .cd-pick-branch select { max-width: 160px; text-overflow: ellipsis; }
 .cd-sure-in { display: block; width: 100%; box-sizing: border-box; margin-top: 12px; font: inherit; font-size: 14px; border: 1px solid #d9d6cf; border-radius: 10px; padding: 9px 12px; color: #1f1e1d; }
 .cd-sure-in:focus { outline: none; border-color: #1f1e1d; }
-.cd-memedit { width: min(720px, calc(100vw - 32px)); }
-.cd-memedit-in { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.5; resize: vertical; min-height: 260px; }
 .cd-sure-box.is-text .cd-sure-row .cd-sure-yes { background: #1f1e1d; border-color: #1f1e1d; }
 
 /* REWIND (2026-11-06, like the reference app): a small button on your messages, and its three choices. */
@@ -2184,32 +2182,12 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-lpr .cd-add, #gfApp .cd-lpr .cd-del, #gfApp .cd-lpr-diff .cd-add, #gfApp .cd-lpr-diff .cd-del { margin-left: 0; }
 #gfApp .cd-lpr-counts { font: 600 13px "Geist Mono", ui-monospace, Menlo, monospace; border: 1px solid #e6e2db; border-radius: 7px; padding: 2px 8px; background: #faf9f7; cursor: pointer; text-transform: none; letter-spacing: 0; }
 #gfApp .cd-lpr-z { color: #6b7280; }
-#gfApp .cd-lpr-pr { background: #0d1b2a; color: #fff; font: 600 13px Inter, system-ui, sans-serif; border-radius: 9px; padding: 6px 13px; border: 0; cursor: pointer; text-transform: none; letter-spacing: 0; text-decoration: none; display: inline-block; }
-#gfApp .cd-lpr-pr:disabled { opacity: .6; cursor: default; }
 #gfApp .cd-lpr-files { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12.5px; }
 #gfApp .cd-lpr-files li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; }
 #gfApp .cd-lpr-files li button { border: 0; background: none; padding: 0; cursor: pointer; min-width: 0; text-align: left; }
 #gfApp .cd-lpr-files code { color: #374151; font-family: "Geist Mono", ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
 #gfApp .cd-lpr-files li button:hover code { text-decoration: underline; }
-#gfApp .cd-lpr-more, #gfApp .cd-lpr-none { color: #6b7280; font-size: 12.5px; margin: 6px 0 0; }
-#gfApp .cd-lpr-why { color: #b42318; font-size: 12.5px; margin: 8px 0 0; white-space: pre-wrap; }
-#gfApp .cd-lpr-prrow { margin-top: 10px; border-top: 1px solid #efece7; padding-top: 10px; position: relative; }
-#gfApp .cd-lpr-prt { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
-#gfApp .cd-lpr-ic { color: #0f766e; }
-#gfApp .cd-lpr-prt a { color: #0f766e; text-decoration: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#gfApp .cd-lpr-state { font-size: 12px; color: #6b7280; font-weight: 500; }
-#gfApp .cd-lpr-dots { border: 1px solid #e6e2db; background: #fff; border-radius: 7px; width: 26px; height: 24px; line-height: 18px; text-align: center; color: #374151; cursor: pointer; padding: 0; }
-#gfApp .cd-lpr-check { font-size: 12.5px; color: #6b7280; display: flex; align-items: center; gap: 6px; margin-top: 5px; }
-#gfApp .cd-lpr-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-#gfApp .cd-lpr-menu { position: absolute; right: 0; top: 46px; width: 250px; background: #fff; border: 1px solid #e0dbd2; border-radius: 10px; box-shadow: 0 8px 24px rgba(13,27,42,.12); padding: 6px; z-index: 5; }
-#gfApp .cd-lpr-mi { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 7px; font: 13.5px Inter, system-ui, sans-serif; border: 0; background: none; text-align: left; cursor: pointer; color: #0d1b2a; }
-#gfApp .cd-lpr-mi:hover:not(:disabled) { background: #f5f3ee; }
-#gfApp .cd-lpr-mi:disabled { cursor: default; opacity: .75; }
-#gfApp .cd-lpr-mi small { display: block; color: #6b7280; font-size: 12px; }
-#gfApp .cd-lpr-tog { width: 30px; height: 18px; border-radius: 9px; background: #d6d2ca; position: relative; flex: none; }
-#gfApp .cd-lpr-tog::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%; background: #fff; top: 2px; left: 2px; }
-#gfApp .cd-lpr-tog.on { background: #0f766e; }
-#gfApp .cd-lpr-tog.on::after { left: 14px; }
+#gfApp .cd-lpr-more { color: #6b7280; font-size: 12.5px; margin: 6px 0 0; }
 #gfApp .cd-lpr-diff { position: fixed; top: 56px; right: 0; bottom: 0; width: min(760px, 58vw); background: #fff; border-left: 1px solid #ece8e1; display: flex; flex-direction: column; z-index: 40; box-shadow: -8px 0 24px rgba(13,27,42,.06); }
 #gfApp .cd-lpr-tabs { display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid #ece8e1; font-size: 13px; align-items: center; flex-wrap: wrap; }
 #gfApp .cd-lpr-tab { padding: 4px 10px; border-radius: 7px; color: #4b5563; border: 0; background: none; font: inherit; cursor: pointer; }
@@ -2233,14 +2211,6 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-lpr-cbox .hint { color: #8a857d; font-size: 12px; margin-top: 6px; display: flex; justify-content: space-between; }
 #gfApp .cd-lpr-cbox.done { background: #faf9f7; padding-right: 28px; }
 #gfApp .cd-lpr-cx { position: absolute; right: 6px; top: 4px; border: 0; background: none; color: #6b7280; cursor: pointer; font-size: 16px; }
-#gfApp .cd-lpr-over { position: fixed; inset: 0; background: rgba(13,27,42,.28); display: flex; align-items: center; justify-content: center; z-index: 60; }
-#gfApp .cd-lpr-dlg { width: min(420px, calc(100vw - 32px)); background: #fff; border-radius: 14px; padding: 20px 22px; box-shadow: 0 20px 50px rgba(0,0,0,.2); color: #0d1b2a; }
-#gfApp .cd-lpr-dlg h3 { margin: 0 0 8px; font-size: 16px; }
-#gfApp .cd-lpr-dlg p { margin: 0 0 12px; color: #4b5563; font-size: 13.5px; }
-#gfApp .cd-lpr-dlg code, #gfApp .cd-lpr-cmd { font-family: "Geist Mono", ui-monospace, Menlo, monospace; background: #f0ede7; border-radius: 5px; padding: 1px 5px; font-size: 12.5px; }
-#gfApp .cd-lpr-cmd { display: block; padding: 8px 10px; margin: 0 0 4px; }
-#gfApp .cd-lpr-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-#gfApp .cd-lpr-b2 { border: 1px solid #e0dbd2; background: #fff; border-radius: 9px; padding: 7px 13px; font: 13px Inter, system-ui; cursor: pointer; color: #0d1b2a; }
 @media (max-width: 700px) { #gfApp .cd-lpr-diff { width: 100vw; } }
 
 /* THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02, 2026-12-03): Open in, the server cards, the terminal pane and the
@@ -2402,11 +2372,7 @@ body:has(#gfApp) .cd-brw-empty { position: absolute; inset: 0; display: grid; pl
 #gfApp .cd-rp-ch .cd-lpr { border: 0; background: transparent; padding: 0; margin: 0; max-width: none; }
 #gfApp .cd-rp-ch .cd-lpr-h { text-transform: none; letter-spacing: 0; font: 600 12px Inter, system-ui, sans-serif; }
 #gfApp .cd-rp-ch .cd-lpr-counts { font-size: 12.5px; }
-#gfApp .cd-rp-ch .cd-lpr-pr { font-size: 12.5px; padding: 5px 11px; }
 #gfApp .cd-rp-ch .cd-lpr-files li span { flex: none; }
-#gfApp .cd-rp-ch .cd-lpr-menu { width: 244px; top: 100%; margin-top: 4px; }
-#gfApp .cd-lpr-ons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
-#gfApp .cd-lpr-ons span { font-size: 11.5px; color: #0f766e; background: #e8f4f1; border-radius: 6px; padding: 1px 7px; }
 /* Line comments held while Coder works (2026-12-03). */
 #gfApp .cd-lpr-wait { margin: 6px 0 0; font-size: 12px; color: var(--cd-muted, #6b6b6b); }
 
