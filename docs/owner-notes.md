@@ -4,6 +4,35 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: three leftovers taken off the page (bypass switch, Connect GitHub, Memory's Edit)
+
+Not merged or deployed. Branch `helper-leftovers`. Only the page changed (`coder/public/coder.js`), so no new desktop build is needed. You said yes to all three today.
+
+**1. Settings: the "Allow bypass permissions mode" switch is gone.**
+- A local chat has one switch, Manual or Plan, and what Coder asks before using is set per tool on the Tools page (Ask, Always allow, Never). The switch added a mode that no menu offers any more.
+- Gone with it: the "Use Bypass permissions in this chat?" box, the mode itself in the page, and the flag the page sent with every message.
+- "Show files commands change" said "Off, only in Bypass permissions". It now says: "On, the files a command changed show under its step, in Manual and in Plan. Off, they are not shown."
+- **One thing the switch did still do:** a scheduled task saved with "Bypass permissions" before 2026-12-04 ran in that mode when the switch was on. Such a task now runs in Manual, and its form shows Manual. If you have one, set the tools it needs to Always allow on the Tools page.
+- Kept: the runner on your computer still knows the mode and still refuses it unless a message carries the flag. The page never sends the flag now, so it can't be reached from the app. I left the runner alone because about 20 tests use that mode to run commands without cards. The old saved choice on a computer (`coder.allowBypass`) is read by nothing.
+
+**2. Connect GitHub: nothing on the page asks for it.**
+- What I found: on `main` the button was already unreachable. Since 2026-12-04 the page never switches to the "Connect your GitHub" screen, and after Disconnect the app carries on with no button. I checked it in a browser before changing anything. If you saw the button today, it was in a copy from before that deploy.
+- Removed all the same, so it can't come back: the "Connect your GitHub" screen and its button, the wiring of the old "Connect GitHub again" button, and the page's call that starts GitHub's sign-in.
+- Kept: Disconnect on the GitHub card (Plugins, Connectors, GitHub). It is the only way to disconnect.
+- Two lines of words changed, because they promised a way back that isn't there. The "Disconnect GitHub?" box said "chats lose GitHub access until you connect again"; it now says "Chats on your computer don't use it, and it can't be connected again from here." The card said "it can't be removed, only disconnected"; it now says "Once disconnected it leaves this list."
+- **So Disconnect is one-way on the page now.** Nothing on the server was touched: the sign-in routes, the stored tokens and the return from GitHub's sign-in are all still there, so a button can come back later.
+- Kept, and not the same thing: Create PR in a local chat still says "Sign in to the GitHub command-line tool" when `gh` on your computer isn't signed in. That only shows after you press Create PR. Say if you want that gone too.
+
+**3. Memory page: the Edit button is gone. The page is view only**, as you decided on 2026-12-02. The button came back on 2026-12-04 for a folder's memories. Nothing else on the page changed (the two tabs, search, the Folder menu, "Saved by repository"). There were no delete or forget buttons to keep.
+- Kept: `/memory` typed in a local chat still opens a file to edit, and Coder still changes memories when you ask in a chat. Say if `/memory`'s editing should go too.
+- The desktop app still has its "save a memory" part. Nothing calls it now. Taking it out needs a new desktop build, so I left it.
+
+**Tests.** New: `coder/test/leftovers-1205.test.mjs` (8 checks; 5 in a real browser, and they fail on the page as it was): Settings on a computer that had the switch on, a message with no bypass flag, Disconnect and then every place a button could be, and the Memory page with the app's reader and through the chat's runner. Updated for the new page: AX5 and AX5b (`auditfix-1204`), NC8 (`no-cloud-1204b`), L-ops-20 (`m10-page`), `batch19`, LE11 and LE12 (`local-everything-1204`), MP1 (`memory-page-1201`).
+
+Before and after pictures at 2x are in the session's `leftovers` folder.
+
+**Not done.** Not tried in the desktop app yet: that needs a deploy. Three small style rules for the removed GitHub screen are still in `coder.css` and draw nothing.
+
 ## 2026-12-05: the `/` list no longer pushes the whole window up
 
 Not merged or deployed. Branch `helper-slash-height`. Only the page changed (`coder/public/coder.css`, `coder/public/coder.js`), so no new desktop build is needed.

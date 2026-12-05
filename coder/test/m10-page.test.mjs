@@ -85,7 +85,8 @@ test("L-ops-20: Disconnect GitHub asks first, says the sign-in stays valid on Gi
     await page.waitForSelector(".cd-sure:not(.cd-in-page) .cd-sure-box", { timeout: 5000 });
     const text = await page.textContent(".cd-sure:not(.cd-in-page) .cd-sure-box");
     assert.match(text, /Disconnect GitHub\?/);
-    assert.match(text, /chats lose GitHub access until you connect again/);
+    // (2026-12-05: the page has no way to connect GitHub again, so the box no longer says "until you connect again".)
+    assert.match(text, /Chats on your computer don't use it, and it can't be connected again from here\./);
     assert.match(text, /stays valid on GitHub: to cancel it there, remove Coder under GitHub's Settings > Applications > Authorized GitHub Apps/);
     // Cancel does nothing.
     await page.click(".cd-sure-no");

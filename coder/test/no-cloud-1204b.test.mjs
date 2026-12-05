@@ -55,7 +55,9 @@ test("NC7 sign-in tagline, PowerShell row and permission rules help use local wo
 
 test("NC8 Settings' 'Show files commands change' names the local modes, not Auto", () => {
   assert.ok(!js.includes("Off, only in Auto and Bypass permissions"));
-  assert.ok(js.includes("in every mode, Manual and Plan too. Off, only in Bypass permissions."));
+  // (2026-12-05: the bypass mode left the page with its Settings switch, so the line names Manual and Plan only.)
+  assert.ok(!js.includes("only in Bypass permissions"));
+  assert.ok(js.includes("show under its step, in Manual and in Plan. Off, they are not shown."));
 });
 
 test("NC6 nothing names the AI company in the page", () => {
