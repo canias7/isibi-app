@@ -241,10 +241,10 @@ test("SB7 failIfUnavailable with no sandbox on this computer: the command is not
   try {
     const { r } = await runner(c, (req, n) => (n === 1 ? callTool("bash", { command: "touch should-not-exist" }) : say("Done.")), { path: "/nonexistent-dir:/usr/bin:/bin" });
     const st = await turn(r, { text: "run it", mode: "bypassPermissions", allowBypass: true, project: "local-sb7" });
+    r.close();
     if (existsSync("/usr/bin/bwrap") || existsSync("/bin/bwrap")) return; // (a machine with bubblewrap installed would sandbox it)
     assert.equal(existsSync(join(c.proj, "should-not-exist")), false);
     assert.ok(st.events.some((e) => /Sandbox is required[^]*not started/.test(String(e.output || ""))));
-    r.close();
   } finally { c.done(); }
 });
 

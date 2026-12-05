@@ -642,7 +642,7 @@ real("ER8 network: no way out without a proxy; an allowed site through the gatek
   } finally { c.done(); await s.close(); }
 });
 
-real("ER9 a site not on the list waits for the answer: Allow lets the fetch complete and keeps the site for this chat; Deny refuses; strict mode never asks", async () => {
+real("ER9 a site not on the list waits for the answer: Allow lets the fetch complete (the runner keeps the site for the chat); Deny refuses; strict mode never asks", async () => {
   const s = await site();
   const c = computer({}, { lookupFn: lookupLocal });
   try {
@@ -656,11 +656,16 @@ real("ER9 a site not on the list waits for the answer: Allow lets the fetch comp
     decide("allow");
     const r = await run;
     assert.match(r.out, /status=200 body=hello from \/first/, r.all);
-    // Allowed for this chat: not asked again.
+    // The engine does not keep the Allow itself: one engine serves every chat in the folder, so the runner, which keeps each
+    // chat's own sites, is asked again and answers (sandbox-flows-1205.test.mjs).
     decide = null;
-    assert.match((await inside(c, CLIENT("http://new.test:" + s.port + "/second"))).out, /status=200/);
-    assert.equal(asked.length, 1); assert.deepEqual(c.box.allowedHosts(), ["new.test"]);
+    const again = inside(c, CLIENT("http://new.test:" + s.port + "/second"));
+    for (let i = 0; i < 100 && !decide; i++) await sleep(50);
+    decide("allow");
+    assert.match((await again).out, /status=200/);
+    assert.equal(asked.length, 2); assert.deepEqual(c.box.allowedHosts(), []);
     // Deny.
+    decide = null;
     const d = inside(c, CLIENT("http://nope.test:" + s.port + "/x"));
     for (let i = 0; i < 100 && !decide; i++) await sleep(50);
     decide("deny");

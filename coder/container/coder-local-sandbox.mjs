@@ -751,7 +751,8 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
           proxy = startProxy(() => cfgNow(), {
             dir: real((mkdirSync(dir, { recursive: true, mode: 0o700 }), dir)), lookupFn, waitMs: () => box.hostWaitMs,
             allowed: (h) => sessionHosts.has(h),
-            ask: async (q) => { if (typeof box.onHost !== "function") return "unasked"; const a = await box.onHost(q); if (a === "allow") sessionHosts.add(q.host); return a === "allow" ? "allow" : "deny"; },
+            // (An Allow is not kept here: one engine serves every chat in the folder, and the runner keeps each chat's own sites and is asked each time.)
+            ask: async (q) => { if (typeof box.onHost !== "function") return "unasked"; const a = await box.onHost(q); return a === "allow" ? "allow" : "deny"; },
             note: (b) => { blocked.push(b); if (blocked.length > 200) blocked.shift(); },
           });
           await proxy.ready;

@@ -229,7 +229,8 @@ test("EX6 a local chat with a stand-in sandbox program: `docker ps` alone is not
   try {
     // A stand-in bwrap first on PATH: it records that it was used and the line it was given, then runs it.
     const rec = join(c.top, "wrapped.txt");
-    writeFileSync(join(c.bin, "bwrap"), "#!/bin/bash\nprintf '%s\\n' \"$@\" > " + JSON.stringify(rec) + "\nwhile [ \"$1\" != \"--\" ]; do shift; done; shift; exec \"$@\"\n");
+    // (The engine's start-up check, `--help` and a run of `true`, is answered without being recorded.)
+    writeFileSync(join(c.bin, "bwrap"), "#!/bin/bash\n[ \"$1\" = --help ] && exit 0\n[ \"${@: -1}\" = true ] && exit 0\nprintf '%s\\n' \"$@\" > " + JSON.stringify(rec) + "\nwhile [ \"$1\" != \"--\" ]; do shift; done; shift; exec \"$@\"\n");
     chmodSync(join(c.bin, "bwrap"), 0o755);
     const path = c.bin + ":/usr/bin:/bin";
     const wrapped = () => { const yes = existsSync(rec); const text = yes ? readFileSync(rec, "utf8") : ""; if (yes) rmSync(rec); return { yes, text }; };
