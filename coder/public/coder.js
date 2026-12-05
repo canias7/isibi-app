@@ -6212,9 +6212,11 @@
     return '<div class="cd-mention cd-slash" role="listbox">' + list.map(([c, d], i) => '<button type="button" class="cd-mention-i' + (i === sel ? ' on' : '') + '" data-slash="' + esc(c) + '" role="option"><b>' + esc(c) + '</b><span>' + esc(d) + '</span></button>').join('') + '</div>';
   }
   // "!" ALONE: a line saying what it does (the owner, 2026-11-15: "same for @ and !"), like the reference app's bash-mode hint.
+  // (2026-12-05: it said "without the AI", while the line under the box said "then Coder answers what it printed". The second is
+  // what happens: no Allow card, outside the sandbox, then the AI answers with the output. Both say that now.)
   function bangHTML() {
     if (GLOOPY || !/^!\s*$/.test(S.draft || '')) return '';
-    return '<div class="cd-mention cd-slash cd-bang" role="note"><div class="cd-mention-i"><b>! command</b><span>Runs a command on this computer yourself, without the AI. For example: ! npm test</span></div></div>';
+    return '<div class="cd-mention cd-slash cd-bang" role="note"><div class="cd-mention-i"><b>! command</b><span>Runs a command on this computer yourself; Coder then answers what it printed. For example: ! npm test</span></div></div>';
   }
   function pickSlash(c) {
     S.slashSel = 0;
@@ -8255,7 +8257,7 @@
     if (!/^\//.test(t)) {
       if (S.running && ((S.pics || []).length || (S.attach || []).length)) { S.error = (S.attach || []).length ? 'Coder is still working: send files once it is done.' : 'Coder is still working: send pictures once it is done.'; return draw(); }
       // YOUR OWN COMMAND, "! npm test" (2026-12-05; before, a local chat sent it to the AI as words and nothing ran): it runs
-      // on this computer without the AI (localBang). Nothing after the "!": said, and the box is kept.
+      // on this computer with no Allow card and outside the sandbox, then the AI answers what it printed (localBang). Nothing after the "!": said, and the box is kept.
       if (localBang(t) === '') { S.error = BANG_EMPTY; return draw(); }
       return S.running ? localQueue(t) : localSend(t, { typed: true });
     }

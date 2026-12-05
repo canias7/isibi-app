@@ -340,6 +340,35 @@ test("BL7 the round Browser button never covers the folder's path under Environm
   } finally { await browser.close(); }
 });
 
+// ── The two hints for "!" say the same thing (2026-12-05) ────────────────────────────────────────────────────────
+// The popup said "without the AI"; the line under the box said "then Coder answers what it printed", which is what happens.
+//   BANG_HINT_SHOT=<file.png>  also saves the popup's picture (2x).
+const BANG_POPUP = "Runs a command on this computer yourself; Coder then answers what it printed. For example: ! npm test";
+test("BL9 the page's words: the \"!\" popup and the line under the box agree, and the old \"without the AI\" is gone", () => {
+  const js = readFileSync(join(PUB, "coder.js"), "utf8");
+  assert.ok(js.includes('<b>! command</b><span>' + BANG_POPUP + '</span>'), "the popup's words");
+  assert.match(js, /Shell mode: runs this command on this computer, then Coder answers what it printed/);
+  assert.doesNotMatch(js, /yourself, without the AI/);
+});
+test("BL10 in the browser: \"!\" alone shows the popup with the new words above the same promise under the box; with a command after it the line under the box stays", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors } = await site(browser);
+    await p.fill("#cdIn", "!");
+    assert.equal(await until(p, () => { const b = document.querySelector(".cd-bang[role=note] .cd-mention-i"); return b && b.getBoundingClientRect().height > 0 ? b.querySelector("b").textContent + "|" + b.querySelector("span").textContent : false; }), "! command|" + BANG_POPUP);
+    // The line under the box, shown at the same time, promises the same thing.
+    const under = await until(p, () => { const h = document.querySelector(".cd-shellhint"); return h && getComputedStyle(h).display !== "none" && h.getBoundingClientRect().height > 0 ? h.textContent : false; });
+    assert.match(under, /^Shell mode: runs this command on this computer, then Coder answers what it printed/);
+    assert.ok(!/without the AI/.test(await p.evaluate(() => document.body.textContent)), "nothing on the page says the AI stays out of it");
+    if (process.env.BANG_HINT_SHOT) await p.screenshot({ path: process.env.BANG_HINT_SHOT });
+    // A command after the "!": the line under the box stays. (The popup stays too until the page is next drawn: seen while
+    // writing this test, an older fault outside this wording fix, reported to the owner and not pinned here.)
+    await p.click("#cdIn"); await p.keyboard.type(" npm test");
+    await p.waitForFunction(() => { const h = document.querySelector(".cd-shellhint"); return document.querySelector("#cdIn").value === "! npm test" && !!h && h.getBoundingClientRect().height > 0; });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 // ── The owner's screenshots (only with BANG_SHOTS) ───────────────────────────────────────────────────────────────
 test("BL8 screenshots of the three changes, for the owner", { skip: !SHOTS ? "set BANG_SHOTS to take them" : !chromium ? "playwright not installed" : false }, async () => {
   const browser = await chromium.launch();

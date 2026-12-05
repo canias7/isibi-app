@@ -4,6 +4,22 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: the two hints for `!` now say the same thing
+
+Not merged or deployed. Branch `helper-bang-hint`. Only the page (`coder/public/coder.js`) changed, so no new desktop build is needed.
+
+With `!` typed in the message box, two hints disagreed:
+- The popup above the box said "Runs a command on this computer yourself, without the AI."
+- The line under the box said "Shell mode: runs this command on this computer, then Coder answers what it printed".
+
+The second is what happens: your command runs with no Allow card and outside the sandbox, and then Coder answers with what it printed in front of it.
+
+Now the popup says: **"Runs a command on this computer yourself; Coder then answers what it printed. For example: ! npm test"**. The line under the box is unchanged. The sandbox panel's line ("A command you type yourself with ! runs outside the sandbox") is unchanged too. The old words were nowhere else: not in the README, not in the paused cloud path.
+
+Tests (`coder/test/bang-local-1205.test.mjs`): BL9 holds the popup's new words in the page's code, and BL10 types `!` in the real page in a browser and reads both hints off the screen.
+
+**Seen while testing, not fixed (outside this wording fix): the popup stays on screen after you go on typing.** Type `!` and the popup shows; type ` npm test` after it and the popup should go away, but it stays until the page is next drawn. It is an older fault in how the box decides to redraw. Say the word and I will fix it.
+
 ## 2026-12-05: the "Sandboxed" mark now tells the truth, and four smaller things from the live test
 
 Not merged or deployed. Branch `helper-sbx-polish`. Nothing under `coder/desktop/` changed, so no new desktop build is needed: the page (`coder/public/`) and the agent's code (`coder/container/`) carry all of it.
