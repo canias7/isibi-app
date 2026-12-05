@@ -384,9 +384,9 @@ test("AX5 browser: a scheduled run's turn is sent in the mode saved with its tas
   assert.equal((await sentMode("plan", "r3")).mode, "plan");
   assert.equal((await sentMode("default", "r4")).mode, "default");
   assert.match(await p.textContent("#cdPlanSw"), /Manual/);
-  // Bypass permissions only where Settings allows it (the runner checks the same): without it, Manual, and the pill says so.
+  // A task saved with the bypass mode earlier goes as Manual, and the pill says so (its Settings switch left on 2026-12-05).
   const b = await sentMode("bypassPermissions", "r5");
-  assert.equal(b.mode, "default"); assert.equal(b.allowBypass, false);
+  assert.equal(b.mode, "default"); assert.equal("allowBypass" in b, false);
   assert.match(await p.textContent("#cdPlanSw"), /Manual/);
   // An ordinary local chat is as before: Manual.
   await p.click("text=Fix the cart"); await openChat(p);
@@ -396,15 +396,18 @@ test("AX5 browser: a scheduled run's turn is sent in the mode saved with its tas
   assert.deepEqual(errors, []);
 }));
 
-test("AX5b browser: with 'Allow bypass permissions mode' on in Settings, a Bypass permissions task runs in it", skip, () => withBrowser(async (browser) => {
+// (2026-12-05, the owner: the "Allow bypass permissions mode" switch is gone from Settings. This test held that a task ran in
+// the bypass mode with the switch on; it now holds that the switch's old saved choice changes nothing.)
+test("AX5b browser: a computer that had 'Allow bypass permissions mode' on runs an old bypass task in Manual all the same", skip, () => withBrowser(async (browser) => {
   const { p, errors } = await site(browser, { storage: { "coder.allowBypass": "1" } });
   await openChat(p);
   await fire(p, { ...RUN1, id: "r9", mode: "bypassPermissions" });
   await p.waitForFunction(() => window.__t.turns.length === 1, null, { timeout: 15000 });
   const t = await T(p, () => window.__t.turns[0]);
-  assert.equal(t.mode, "bypassPermissions"); assert.equal(t.allowBypass, true);
+  assert.equal(t.mode, "default"); assert.equal("allowBypass" in t, false);
   await openRun(p, "local-run1");
-  assert.match(await p.textContent("#cdPlanSw"), /Bypass permissions/);
+  assert.match(await p.textContent("#cdPlanSw"), /Manual/);
+  assert.doesNotMatch(await p.textContent("#cdPlanSw"), /Bypass/);
   assert.deepEqual(errors, []);
 }));
 

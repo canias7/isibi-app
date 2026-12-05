@@ -157,7 +157,7 @@
   // ONE STATE for the whole screen, kept across redraws: chat.js redraws the
   // right-hand area often, and the screen must come back where it was.
   const S = {
-    phase: 'loading', // loading | off | connect | pick | chat | error
+    phase: 'loading', // loading | off | pick | chat | error
     error: '',
     github: null,     // { connected, login, install }
     repos: null,      // [{ repo, branch, private }]
@@ -310,7 +310,7 @@
 
   // DISCONNECT GITHUB (like the reference app's, under its connectors): Coder forgets its copy of the sign-in; it is not cancelled
   // on GitHub (the reference app: "the token remains valid on GitHub. To invalidate the token itself, revoke it on GitHub").
-  const GH_OFF_TEXT = 'Coder forgets its copy of your GitHub sign-in, so chats lose GitHub access until you connect again. The sign-in itself stays valid on GitHub: to cancel it there, remove Coder under GitHub\'s Settings > Applications > Authorized GitHub Apps.';
+  const GH_OFF_TEXT = 'Coder forgets its copy of your GitHub sign-in. Chats on your computer don\'t use it, and it can\'t be connected again from here. The sign-in itself stays valid on GitHub: to cancel it there, remove Coder under GitHub\'s Settings > Applications > Authorized GitHub Apps.';
   async function disconnectGithub() {
     if (!(await askSure('Disconnect GitHub?', GH_OFF_TEXT, 'Disconnect'))) return;
     const r = await call('/github/disconnect', { method: 'POST' });
@@ -718,7 +718,8 @@
   const DESKTOP_SCHED = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.scheduled ? window.gofartherDesktop.scheduled : null;
   const LSC_KINDS = [['hourly', 'Hourly'], ['daily', 'Daily'], ['weekdays', 'Weekdays'], ['weekly', 'Weekly'], ['manual', 'Manual'], ['custom', "Custom"]];
   const LSC_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const LSC_MODES = [['default', 'Manual'], ['acceptEdits', 'Accept edits'], ['plan', 'Plan'], ['auto', 'Auto'], ['bypassPermissions', 'Bypass permissions']];
+  // (No bypass mode, owner 2026-12-05: its Settings switch is gone, so a task saved with it earlier reads and runs as Manual.)
+  const LSC_MODES = [['default', 'Manual'], ['acceptEdits', 'Accept edits'], ['plan', 'Plan'], ['auto', 'Auto']];
   // WHAT THE FORM OFFERS (2026-12-04, the live test: it still listed five modes): a local chat is Manual or Plan, so a task
   // is too. A task saved earlier with another mode keeps it, and its runs still go in it (LSC_MODES names it); the form
   // shows that one as "saved earlier". And the effort, as a chat has it under its box, sent with the run.
@@ -1137,12 +1138,6 @@
     BB.clear();
   }
 
-  async function connect() {
-    const r = await call('/github/start');
-    if (r.data && r.data.url) location.href = r.data.url;
-    else { S.error = (r.data && r.data.error) || 'GitHub could not be opened.'; draw(); }
-  }
-
   // THE CHAT LIST (each chat its own session): what the sidebar shows.
   const entryOf = (m) => ({ id: m.id, repo: m.repo, title: m.title || '', status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), ...(m.where === 'local' ? { where: 'local', computer: m.computer || '', computerId: m.computerId || '', name: m.name || '' } : {}), empty: emptyOf(m) });
   // AN EMPTY CHAT (owner, 2026-11-29, the reference app's way): no message sent yet, so it stays out of Recents. A list entry says so
@@ -1317,11 +1312,10 @@
         sbxRows() +
         '<div class="cd-set-head">Permissions</div>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetDeny"' + (prefs.denyInstead ? ' checked' : '') + '><span><b>Refuse instead of asking</b><br>Anything that would ask you is refused, and Coder carries on without it.</span></label>' +
-        // (ALLOW BYPASS PERMISSIONS MODE, 2026-12-03: the reference app's desktop Settings toggle, "Allow bypass permissions mode";
-        // in the desktop app only, for this computer's local chats; kept on this device.)
-        (DESKTOP_LOCAL ? '<label class="cd-notify-sw"><input type="checkbox" id="cdSetBypass"' + (localBypassOn() ? ' checked' : '') + '><span><b>Allow bypass permissions mode</b><br>On this computer only. Adds Bypass permissions to a local chat\'s modes: Coder runs without permission prompts. Only use this in sandboxed containers or VMs.</span></label>' : '') +
+        // (NO SWITCH FOR THE BYPASS MODE HERE, owner 2026-12-05: a local chat is Manual or Plan, and what Coder asks before
+        // using is set per tool on the Tools page; the switch of 2026-12-03 changed nothing a person could reach.)
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetSuggest"' + (prefs.suggestOff ? '' : ' checked') + '><span><b>Prompt suggestions</b><br>After Coder answers, a suggested next message shows in grey in the message box. Tab or → takes it; typing hides it.</span></label>' +
-        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b> (bashEditDiffEnabled)<br>On, the files a command changed show under its step in every mode, Manual and Plan too. Off, only in Bypass permissions.</span></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b> (bashEditDiffEnabled)<br>On, the files a command changed show under its step, in Manual and in Plan. Off, they are not shown.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
         '<label class="cd-set-row"><span><b>Question auto-continue</b><br>An unanswered question card goes on with what you picked after this long away.</span>' +
           '<select id="cdSetAskTo" aria-label="Question auto-continue timeout">' + [['never', 'Never (default)'], ['60s', '60 seconds'], ['5m', '5 minutes'], ['10m', '10 minutes']].map(([v, l]) => opt(v, l, (prefs.askTimeout || 'never') === v)).join('') + '</select></label>' +
@@ -1350,7 +1344,6 @@
       $('cdSetHooks').oninput = (e) => { hooksDraft = e.currentTarget.value; };
       $('cdSetHooks').onchange = () => save('hooks', hooksDraft);
       $('cdSetDeny').onchange = (e) => save('denyInstead', e.currentTarget.checked);
-      if ($('cdSetBypass')) $('cdSetBypass').onchange = (e) => { setLocalBypass(e.currentTarget.checked); note = e.currentTarget.checked ? 'Bypass permissions is now in a local chat\'s modes on this computer.' : 'Bypass permissions is off on this computer.'; err = ''; };
       if ($('cdSetSbxMode')) $('cdSetSbxMode').onchange = (e) => { const m = e.currentTarget.value; sbxSet({ enabled: m !== 'off', autoAllow: m === 'auto' }, (c) => (!c.enabled ? 'off' : c.autoAllow ? 'auto' : 'regular') === m); };
       if ($('cdSetSbxStrict')) $('cdSetSbxStrict').onchange = (e) => { const on = e.currentTarget.checked; sbxSet({ allowUnsandboxed: !on }, (c) => (c.allowUnsandboxed === false) === on); };
       $('cdSetSuggest').onchange = (e) => save('suggestOff', !e.currentTarget.checked);
@@ -1412,11 +1405,6 @@
         return { files: {}, why: 'The memory files could not be read on this computer.' };
       }
       return { files: {}, why: 'Open a chat in this folder to see its memories.' };
-    };
-    const saveFolderFile = async (f, name, text) => {
-      if (memApi && typeof memApi.memorySave === 'function') { const x = await memApi.memorySave({ folder: f, name, text }).catch(() => null); return x && x.ok ? '' : (x && x.why) || 'The desktop app did not answer.'; }
-      if (p && p.where === 'local' && p.folder === f && localHere(p)) { const x = await localCall('POST', '/memory', { key: 'auto:' + name, text }).catch(() => null); return x && x.body && x.body.ok ? '' : (x && x.body && x.body.why) || 'The desktop app did not answer.'; }
-      return 'Open a chat in this folder to change its memories.';
     };
     const r = await call('/memory' + (repo ? '?repo=' + encodeURIComponent(repo) : ''));
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Memory could not be opened.'; return draw(); }
@@ -1485,13 +1473,13 @@
       if (o === 'personal') return { title: 'Personal instructions', info: 'Instructions · Used in every chat, every project' + ago('personal') + ' · Saved in <code>CODER.md</code>', text: personal };
       if (o.startsWith('rule:')) { const f = memRuleFields(rules[o.slice(5)] || ''); return { title: memTitle(o.slice(5)), info: 'Rule · Applies to ' + esc(f.paths.length ? f.paths.join(', ') : 'every file') + ago('rule:' + o.slice(5)) + ' · Saved in <code>rules.json</code> as <code>' + esc(o.slice(5)) + '</code>', text: f.text }; }
       const f = memFields(files[o.slice(4)] || '', o.slice(4)), a = memAgo(f.modified);
-      return { title: folder && o.slice(4) === 'MEMORY.md' ? 'Memory index' : f.name, info: esc((MEM_TYPES.find(([v]) => v === f.type) || [0, 'Memory'])[1]) + (a ? ' · Edited ' + a + ' ago' : '') + ' · Saved in <code>' + esc(o.slice(4)) + '</code>' + (folder ? ' on this computer' : ''), text: f.text, desc: f.description, edit: folder ? o.slice(4) : '' };
+      return { title: folder && o.slice(4) === 'MEMORY.md' ? 'Memory index' : f.name, info: esc((MEM_TYPES.find(([v]) => v === f.type) || [0, 'Memory'])[1]) + (a ? ' · Edited ' + a + ' ago' : '') + ' · Saved in <code>' + esc(o.slice(4)) + '</code>' + (folder ? ' on this computer' : ''), text: f.text, desc: f.description };
     };
     const paneHtml = () => {
       const o = st.open;
       if (!o || (o.startsWith('rule:') && !(o.slice(5) in rules)) || (o.startsWith('mem:') && !(o.slice(4) in files))) return '<div class="cd-mem-empty">' + (st.tab === 'ins' ? 'Open your instructions or a rule.' : 'Open a memory.') + '</div>';
       const v = view();
-      return '<div class="cd-mem-head"><h2>' + esc(v.title) + '</h2>' + (v.edit ? '<button type="button" class="cd-list-btn" id="cdMemEdit" data-file="' + esc(v.edit) + '">Edit</button>' : '') + '</div><div class="cd-mem-info">' + v.info + '</div>' +
+      return '<div class="cd-mem-head"><h2>' + esc(v.title) + '</h2>' + '</div><div class="cd-mem-info">' + v.info + '</div>' +
         (v.desc ? '<p class="cd-mem-desc">' + esc(v.desc) + '</p>' : '') +
         '<div class="cd-mem-read" id="cdMemText">' + (v.text.trim() ? esc(v.text) : '<span class="cd-mem-none">Empty.</span>') + '</div>';
     };
@@ -1512,15 +1500,6 @@
       if ($('cdMemRepo')) $('cdMemRepo').onclick = async () => { st.menu = !st.menu; paint(); if (st.menu && repos.length <= 1 && folders.length <= 1) { await loadRepos(); if (st.menu) paint(); } };
       for (const b of box.querySelectorAll('[data-repo]')) b.onclick = () => chooseRepo(b.getAttribute('data-repo'));
       for (const b of box.querySelectorAll('[data-folder]')) b.onclick = () => chooseFolder(b.getAttribute('data-folder'));
-      // (A folder's memory file, edited: its whole text, as /memory edits it in a local chat.)
-      if ($('cdMemEdit')) $('cdMemEdit').onclick = async () => {
-        const name = $('cdMemEdit').getAttribute('data-file'), f = folder;
-        const text = await askArea(name, 'Memory · ' + folderName(f) + ' on this computer', files[name] || '');
-        if (text === null) return;
-        const why = await saveFolderFile(f, name, text);
-        if (why) { S.error = 'Not saved: ' + why; return draw(); }
-        if (folder === f) { files = { ...files, [name]: text }; if (wrap.isConnected) paint(); }
-      };
       wireList();
     };
     const wireList = () => { for (const b of box.querySelectorAll('[data-mem]')) b.onclick = () => { st.open = b.getAttribute('data-mem'); paint(); }; };
@@ -1646,7 +1625,7 @@
     const ghView = () => '<div class="cx-top"><button type="button" class="cx-backb" data-act="back">' + CX_ICON.back + 'Your connectors</button><button type="button" class="cx-x" data-act="close" aria-label="Close">' + CX_ICON.close + '</button></div>' +
       '<div class="cx-ghpanel"><div class="cx-dhead"><div class="cx-name cx-dname"><span class="cx-badge cx-ghmark">' + GH_MARK(22) + '</span><span>GitHub</span></div><div class="cx-dacts">' +
       '<button type="button" class="cx-btn" data-act="ghoff">Disconnect</button></div></div>' +
-      '<p class="cx-desc">Connected with your GitHub sign-in' + (S.github && S.github.login ? ' as <b>' + esc(S.github.login) + '</b>' : '') + '. Chats on your computer don’t use it: there Coder works with your own <code>git</code> and <code>gh</code>. These ' + gh.rows.length + ' tools were for cloud chats, which are paused. Built in: it can’t be removed, only disconnected.</p>' +
+      '<p class="cx-desc">Connected with your GitHub sign-in' + (S.github && S.github.login ? ' as <b>' + esc(S.github.login) + '</b>' : '') + '. Chats on your computer don’t use it: there Coder works with your own <code>git</code> and <code>gh</code>. These ' + gh.rows.length + ' tools were for cloud chats, which are paused. Built in. Once disconnected it leaves this list.</p>' +
       (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
       '<div class="cx-ph">Tools</div><p class="cx-desc">For each tool: ask you first, always allow it, or never use it. Your permission rules come first: they can name these tools as <code>mcp__github__push_branch</code>, or all of them as <code>mcp__github</code>.</p>' +
       '<div class="cd-tl-card cx-ghtools">' + gh.rows.map(ghToolRow).join('') + '</div></div>';
@@ -5190,7 +5169,7 @@
     const live = S.projects.filter((x) => !x.archived && !x.empty), kept = S.projects.filter((x) => x.archived);
     // (A scheduled run that is starting: its row is there before its chat is made, runScheduled. 2026-12-05.)
     const starting = (S.schedStarting || []).map((x) => '<div class="gf-item is-starting" data-starting="' + esc(x.id) + '" aria-disabled="true" title="' + esc(x.title + ' · starting') + '"><span class="gf-item-t">' + esc(x.title) + '</span><i class="gf-dot" title="Coder is working"></i></div>').join('');
-    sd.recents.innerHTML = starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'connect' && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
+    sd.recents.innerHTML = starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
       (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : '');
     const on = (el, sel, ev, fn) => el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
@@ -6758,19 +6737,15 @@
   ];
   /** The modes offered: all three, or without Auto when Settings turn it off (the reference app's disableAutoMode). */
   const modeList = () => (isLocalChat() ? localModeList() : MODE_LIST).filter((x) => !(S.autoOff && x.id === 'auto'));
-  // ── A LOCAL CHAT'S MODES (2026-12-03): the reference app's local sessions, "Manual, Accept edits, Plan, and Auto. Bypass
-  // permissions appears in the mode selector once enabled" (Settings: Allow bypass permissions mode, kept on this device).
+  // ── A LOCAL CHAT'S MODES (2026-12-03): the reference app's local sessions, "Manual, Accept edits, Plan, and Auto".
   // A mode picked in a local chat is remembered for its folder, as the reference app's is ("remembered per folder"); Plan only
-  // for the chat. ──
-  const BYPASS_MODE = { id: 'bypassPermissions', name: 'Bypass permissions', info: 'Run without permission prompts', icon: 'auto' };
+  // for the chat. (No bypass mode: its Settings switch left on 2026-12-05, the owner's word.) ──
   const LOCAL_MODE_LIST = [MODE_LIST[3], MODE_LIST[1], MODE_LIST[2], MODE_LIST[0]];
   const isLocalChat = () => !!(S.project && S.project.where === 'local' && !GLOOPY);
   // (Kept on this computer, as the local chats themselves are: the device's own storage, read and written only here.)
   function devGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
   function devSet(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* this device can't keep it */ } }
-  const localBypassOn = () => devGet('coder.allowBypass') === '1';
-  const setLocalBypass = (on) => devSet('coder.allowBypass', on ? '1' : '');
-  const localModeList = () => (localBypassOn() ? [...LOCAL_MODE_LIST, BYPASS_MODE] : LOCAL_MODE_LIST);
+  const localModeList = () => LOCAL_MODE_LIST;
   const folderModeKey = () => 'coder.localMode:' + String((S.project && S.project.folder) || '');
   const folderMode = () => devGet(folderModeKey());
   // PLAN STAYS ON FOR ITS CHAT (2026-12-04, the live test: the switch went back to Manual a few seconds after each turn, as
@@ -6793,8 +6768,8 @@
   /** The chat's mode as it is now: a card's switch in the running job (Auto, an approved plan) counts until the job saves it. */
   function chatMode() {
     // ONE SWITCH IN A LOCAL CHAT, MANUAL OR PLAN (owner, 2026-12-04: "we switched one time right"), not the four-mode menu.
-    // (A SCHEDULED TASK'S CHAT, 2026-12-04, runs in the mode saved with the task: schedModeOf. Before, its Accept edits, Auto
-    // or Bypass permissions went as Manual, and the run stopped at its first command with nobody to answer.)
+    // (A SCHEDULED TASK'S CHAT, 2026-12-04, runs in the mode saved with the task: schedModeOf. Before, its Accept edits or
+    // Auto went as Manual, and the run stopped at its first command with nobody to answer.)
     if (isLocalChat()) return localChatMode() === 'plan' ? 'plan' : schedModeOf(S.project) || 'default';
     const m0 = chatMode0();
     // (ONE SWITCH, PLAN ON OR OFF, the owner, 2026-11-28, a deliberate difference from the reference app: a Coder chat in Auto,
@@ -6806,8 +6781,7 @@
   function schedModeOf(p) {
     const m = p && p.id && p.where === 'local' ? devGet(SCHED_MODE_KEY + p.id) : '';
     if (!m || m === 'default' || m === 'plan' || !LSC_MODES.some((x) => x[0] === m)) return '';
-    // (Bypass permissions only where Settings allows it, as the runner checks too; Auto switched off falls to Accept edits.)
-    if (m === 'bypassPermissions' && !localBypassOn()) return '';
+    // (Auto switched off falls to Accept edits. The bypass mode is not in LSC_MODES any more, so it went as Manual above.)
     return m === 'auto' && S.autoOff ? 'acceptEdits' : m;
   }
   function chatMode0() {
@@ -6837,7 +6811,7 @@
   function modeHTML() {
     // (A local chat has the menu too, with its own modes and Manual first: the pill shows the mode the turn really goes in.)
     if (!GLOOPY) return planSwitchHTML();
-    const cur = [...MODE_LIST, BYPASS_MODE].find((x) => x.id === chatMode()) || (isLocalChat() ? MODE_LIST[3] : MODE_LIST[0]);
+    const cur = MODE_LIST.find((x) => x.id === chatMode()) || (isLocalChat() ? MODE_LIST[3] : MODE_LIST[0]);
     return '<div class="cd-mode-wrap">' +
       '<button type="button" class="cd-mode-btn is-' + cur.id + '" id="cdMode" aria-haspopup="menu" aria-expanded="' + (S.modeMenu ? 'true' : 'false') + '" title="Mode (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M)">' + ICON[cur.icon] + '<span>' + esc(cur.name) + '</span>' + ICON.chev + '</button>' +
       (S.modeMenu ? '<div class="cd-modes" role="menu" aria-label="Mode">' + modeList().map((x, k) =>
@@ -6850,12 +6824,10 @@
   async function setChatMode(m) {
     S.modeMenu = false;
     if (!S.project || !(GLOOPY || isLocalChat() ? modeList().some((x) => x.id === m) : m === 'plan' || m === 'default') || m === chatMode()) return draw();
-    // (Bypass permissions asks first, each time it is picked: the reference app's "own confirmation for Bypass permissions mode".)
-    if (m === 'bypassPermissions' && !(await askSure('Use Bypass permissions in this chat?', 'Coder will run commands and change files on this computer without asking you first, except where a deny rule or an ask rule says otherwise. Only use this in sandboxed containers or VMs.', 'Use Bypass permissions'))) return draw();
     const was = { mode: S.project.mode, modeAt: S.project.modeAt, localModeSet: S.project.localModeSet };
     S.project = { ...S.project, mode: m, modeAt: Date.now(), ...(isLocalChat() ? { localModeSet: true } : {}) }; // shown at once
-    // (A local chat's mode is remembered for its folder, except Plan and Bypass permissions, which are for this chat only.)
-    if (isLocalChat() && m !== 'plan' && m !== 'bypassPermissions') devSet(folderModeKey(), m);
+    // (A local chat's mode is remembered for its folder, except Plan, which is for this chat only.)
+    if (isLocalChat() && m !== 'plan') devSet(folderModeKey(), m);
     if (isLocalChat()) keepChatPlan(S.project.id, m === 'plan');
     // (Kept over the chat's looks until the server has it: a look answered meanwhile carried the old mode, and the menu
     // jumped back. The frontend audit of 2026-11-24.)
@@ -7920,12 +7892,8 @@
     if (S.phase === 'shared') return sharedHTML();
     if (S.phase === 'off') return centerHTML('<b class="cd-title">' + (GLOOPY ? 'Gloopy is not switched on yet.' : 'Coder is not switched on yet.') + '</b>');
     if (S.phase === 'error') return centerHTML('<b class="cd-title">' + esc(S.error) + '</b><button type="button" class="cd-btn-2" id="cdRetry">Try again</button>');
-    if (S.phase === 'connect') return centerHTML(
-      '<div class="cd-mark">' + ICON.gh.replace('width="16" height="16"', 'width="40" height="40"') + '</div>' +
-      '<b class="cd-title">Connect your GitHub</b>' +
-      '<p class="cd-sub">Coder works on your code in your own GitHub. You choose which repositories it can use, and it saves its work to its own branch. Ask it for a pull request when you are ready.</p>' +
-      '<button type="button" class="cd-btn" id="cdConnect">' + ICON.gh + ' Connect GitHub</button>' +
-      (S.error ? '<p class="cd-errline">' + esc(S.error) + '</p>' : ''));
+    // (NO SCREEN THAT ASKS FOR GITHUB, owner 2026-12-05: Coder is local and never asks for it. The screen, its button and
+    // the page's way to start GitHub's sign-in are gone; nothing stored on the server was touched.)
     if (S.phase === 'pick') return pickHTML('new');
     return chatHTML();
   }
@@ -8719,7 +8687,7 @@
   function ltBody(p, st, more) {
     const dirs = localDirs(p.id), on = ltOn(p.id);
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
-    return { mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', allowBypass: localBypassOn(), rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), ...more };
+    return { mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), ...more };
   }
   // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
   // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
@@ -9922,8 +9890,6 @@
   function wire(root) {
     const on = (sel, ev, fn) => root.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, fn));
     on('#cdRetry', 'click', load);
-    on('#cdConnect', 'click', connect);
-    on('#cdReconnectGh', 'click', connect);
     // THE DESKTOP'S NEW CHAT (2026-12-03): its two menus, the folder card, the plan switch and the first message.
     on('#cdNlEnv', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'env' ? '' : 'env'; S.nlEnvQ = ''; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) q.focus(); });
     on('#cdNlFolder', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'folder' ? '' : 'folder'; draw(); });

@@ -410,7 +410,9 @@ test("LE10 browser, no desktop app: Schedule says tasks run on your computer in 
   } finally { await browser.close(); }
 });
 
-test("LE11 browser: Memory lists, opens and edits the chat folder's memories from the computer; old repository memories still open (read-only)", skip, async () => {
+// (2026-12-05, the owner: the Memory page is view only again. The Edit button of 2026-12-04 is gone; a folder's memory is
+// changed from a chat, with /memory or by asking Coder. leftovers-1205.test.mjs holds the removal.)
+test("LE11 browser: Memory lists and opens the chat folder's memories from the computer, view only; old repository memories still open", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -425,16 +427,9 @@ test("LE11 browser: Memory lists, opens and edits the chat folder's memories fro
     await p.click(".cd-memory [data-mem='mem:tests.md']");
     assert.match(await p.textContent(".cd-mem-pane"), /How to run the tests[\s\S]*Saved in tests\.md on this computer[\s\S]*The cart tests need the fake payment key\./);
     await shot(p, "memory-folder");
-    // Edit: the file's whole text, saved on the computer.
-    await p.click("#cdMemEdit");
-    await p.waitForSelector(".cd-memedit-in");
-    assert.match(await p.inputValue(".cd-memedit-in"), /^---\nname: How to run the tests/);
-    await p.fill(".cd-memedit-in", "---\nname: How to run the tests\ndescription: npm test from the shop folder\ntype: project\n---\nRun npm run test:all.\n");
-    await p.click(".cd-memedit .cd-sure-row button:last-child");
-    await p.waitForFunction(() => window.__memSaved.length === 1);
-    const saved = await p.evaluate(() => window.__memSaved[0]);
-    assert.equal(saved.folder, FOLDER); assert.equal(saved.name, "tests.md"); assert.match(saved.text, /test:all/);
-    await p.waitForFunction(() => /Run npm run test:all\./.test(document.querySelector(".cd-mem-pane").textContent));
+    // View only: no Edit button, nothing to press or type in the open memory, nothing saved.
+    assert.equal(await p.$("#cdMemEdit"), null);
+    assert.equal(await p.$$eval(".cd-mem-pane button, .cd-mem-pane textarea, .cd-mem-pane input", (xs) => xs.length), 0);
     // The menu: folders on this computer, then what was saved by repository before.
     await p.click("#cdMemRepo");
     await p.waitForFunction(() => /Saved by repository/.test((document.querySelector(".cd-mem-menu") || {}).textContent || ""), null, { timeout: 10000 });
@@ -447,6 +442,7 @@ test("LE11 browser: Memory lists, opens and edits the chat folder's memories fro
     await p.click(".cd-memory [data-mem='mem:deploys.md']");
     assert.match(await p.textContent(".cd-mem-pane"), /Deploy with the button\./);
     assert.equal(await p.$("#cdMemEdit"), null, "a repository's saved memories are read-only");
+    assert.deepEqual(await p.evaluate(() => window.__memSaved), []);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -461,11 +457,9 @@ test("LE12 browser: an app built before the Memory reader still shows the open c
     await p.click(".cd-memory [data-tab=auto]");
     await p.waitForSelector(".cd-memory [data-mem='mem:tests.md']");
     await p.click(".cd-memory [data-mem='mem:tests.md']");
-    await p.click("#cdMemEdit"); await p.waitForSelector(".cd-memedit-in");
-    await p.fill(".cd-memedit-in", "new text"); await p.click(".cd-memedit .cd-sure-row button:last-child");
-    await p.waitForFunction(() => window.__memSaved.length === 1);
-    const saved = await p.evaluate(() => window.__memSaved[0]);
-    assert.equal(saved.key, "auto:tests.md"); assert.equal(saved.text, "new text");
+    await p.waitForFunction(() => /The cart tests need the fake payment key\./.test(document.querySelector(".cd-mem-pane").textContent));
+    assert.equal(await p.$("#cdMemEdit"), null, "view only (2026-12-05)");
+    assert.deepEqual(await p.evaluate(() => window.__memSaved), []);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

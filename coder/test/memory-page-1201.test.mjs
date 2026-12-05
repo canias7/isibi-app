@@ -14,11 +14,12 @@ const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8"
 const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
 const fn = page.slice(page.indexOf("  // /memory, THE MEMORY PAGE"), page.indexOf("// CONNECTORS (MCP), ONE LIST PER PERSON"));
 
-// (2026-12-04, Coder is local only: a FOLDER's memory on this computer has one Edit button (cdMemEdit; test/local-everything-1204);
-// the instructions, the rules and a repository's saved memories stay view only.)
-test("MP1 the page's source: view only (but a local folder's memory, which has Edit), no inputs, counters, picker, hint or repository CODER.md line", () => {
+// (2026-12-04, Coder is local only: a FOLDER's memory on this computer got one Edit button. 2026-12-05, the owner: gone again,
+// the whole page is view only (test/leftovers-1205).
+// The instructions, the rules, a folder's memories and a repository's saved memories: all view only.)
+test("MP1 the page's source: view only, a local folder's memory too, no Edit, no inputs, counters, picker, hint or repository CODER.md line", () => {
   for (const w of ["Instructions / Rules", "Auto memory", "Repository", "No memories yet", "cd-mem-read", "Saved in <code>CODER.md</code>", "Saved in <code>rules.json</code>"]) assert.ok(fn.includes(w), w);
-  for (const bad of [/<textarea/, /<input(?! class="cd-mem-search")/, /<select/, /cdMemSave|cdMemCancel|cdMemDel|cdMemNew|cdMemPick/, /Not saved(?!: )/, /New rule|New memory/, /Choose files/, /\/ 40,000|characters'\)/, /memory\/tree|memory\/repofile/, /View on GitHub|cdMemRepoFile|This repository/, /method: 'POST'/, /in a chat|ask Coder|Ask Coder/]) assert.doesNotMatch(fn, bad, String(bad));
+  for (const bad of [/<textarea/, /<input(?! class="cd-mem-search")/, /<select/, /cdMemSave|cdMemCancel|cdMemDel|cdMemNew|cdMemPick|cdMemEdit/, /Not saved(?!: )/, /New rule|New memory/, /Choose files/, /\/ 40,000|characters'\)/, /memory\/tree|memory\/repofile/, /View on GitHub|cdMemRepoFile|This repository/, /method: 'POST'/, /in a chat|ask Coder|Ask Coder/]) assert.doesNotMatch(fn, bad, String(bad));
   assert.doesNotMatch(fn, /Claude|Anthropic/);
   assert.match(css, /\.cd-mem-read \{ white-space: pre-wrap;/, "line breaks kept");
 });

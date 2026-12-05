@@ -124,7 +124,8 @@ test("B19 L-server-44 / M-g-19: the repository list reads every page, says when 
   assert.match(ui, /S\.reposPartial = !!\(r\.data && r\.data\.partial\); S\.reposSso = !!\(r\.data && r\.data\.ssoHidden\);/);
   // (The page's lines for them left with the cloud repository picker, 2026-12-04: no-cloud-1204.test.mjs.)
   assert.doesNotMatch(ui, /Some repositories could not be listed\. Type owner\/name to open one\./);
-  assert.match(ui, /on\('#cdReconnectGh', 'click', connect\);/);
+  // (The "connect GitHub again" button's wiring left too, 2026-12-05: nothing on the page asks for GitHub. leftovers-1205.test.mjs.)
+  assert.doesNotMatch(ui, /cdReconnectGh/);
 });
 
 test("B19 M-r2-07 after the machine stops mid-step, the round is kept: finished steps keep their results, the running one is marked outcome unknown", async () => {
