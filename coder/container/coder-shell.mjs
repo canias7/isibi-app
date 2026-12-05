@@ -132,6 +132,10 @@ export function parseShell(source, { scriptDepth = 0, nest = 0 } = {}) {
   // for Claude Code's permission checks (see readCommand in coder-perms.mjs).
   const loopVars = [];
   let dangling = false;
+  // A CONTROL-FLOW BLOCK OR A GROUP (`if`, `while`, `until`, `for`, `select`, `case`, `{ … }`, `coproc`, and their closing
+  // words), for the sandbox's excluded commands: Claude Code keeps a call with "a control-flow block such as if or for"
+  // sandboxed (excludedCall in coder-perms.mjs). Not `!` or `time`, which only stand before one command.
+  let flow = false;
   // A `&` THAT SENDS A COMMAND TO THE BACKGROUND (Claude Code asks for one in a command it would otherwise allow: "defers
   // execution past approval-time safety checks"; Bash docs pass 9).
   let background = false;
@@ -161,7 +165,7 @@ export function parseShell(source, { scriptDepth = 0, nest = 0 } = {}) {
     if (nest >= NEST_MAX) { fail(); return; }
     const r = parseShell(text, { scriptDepth, nest: nest + 1 });
     if (!r.ok) fail();
-    loopVars.push(...r.loopVars);
+    loopVars.push(...r.loopVars); if (r.flow) flow = true;
     for (const why of r.complex) noteComplex(why);
     if (r.dangling) dangling = true;
     if (r.background) background = true;
@@ -175,7 +179,7 @@ export function parseShell(source, { scriptDepth = 0, nest = 0 } = {}) {
     if (nest >= NEST_MAX) { fail(); return 0; }
     const r = parseShell(": " + text, { scriptDepth, nest: nest + 1 });
     if (!r.ok) fail();
-    loopVars.push(...r.loopVars);
+    loopVars.push(...r.loopVars); if (r.flow) flow = true;
     for (const why of r.complex) noteComplex(why);
     if (r.background) background = true;
     const id = ++groupSeq;
@@ -433,9 +437,10 @@ export function parseShell(source, { scriptDepth = 0, nest = 0 } = {}) {
       // Reserved words that only open or close a compound are not the command.
       // (bash's `time` keyword takes `-p`, and `--`, before the command: `time -p git push` runs `git push`. Pass 8: the -p
       // was left as the command, so a deny rule on `git push` missed it.)
-      while (words.length && RESERVED_LEAD.has(words[0].text) && !words[0].quoted) { const lead = words[0].text; words = words.slice(1); if (lead === "{") noteComplex(GROUP_BRACES); if (lead === "time") while (words.length && !words[0].quoted && (words[0].text === "-p" || words[0].text === "--")) words = words.slice(1); }
-      while (words.length && RESERVED_END.has(words[words.length - 1].text) && !words[words.length - 1].quoted && words.length === 1) words = [];
+      while (words.length && RESERVED_LEAD.has(words[0].text) && !words[0].quoted) { const lead = words[0].text; words = words.slice(1); if (lead !== "!" && lead !== "time") flow = true; if (lead === "{") noteComplex(GROUP_BRACES); if (lead === "time") while (words.length && !words[0].quoted && (words[0].text === "-p" || words[0].text === "--")) words = words.slice(1); }
+      while (words.length && RESERVED_END.has(words[words.length - 1].text) && !words[words.length - 1].quoted && words.length === 1) { words = []; flow = true; }
       if (c.compoundSkip) {
+        flow = true;
         // `for NAME in WORDS` / `case WORD in`: only words, no command; the body follows after `do` / the patterns.
         if (words[0] && words[0].text === "case") readCase(depth);
         if (words[0] && (words[0].text === "for" || words[0].text === "select") && words[1] && !words[1].quoted && NAME.test(words[1].text)) loopVars.push(words[1].text);
@@ -537,7 +542,7 @@ export function parseShell(source, { scriptDepth = 0, nest = 0 } = {}) {
       if (!script) continue;
       const r = parseShell(script.text, { scriptDepth: scriptDepth + 1, nest: nest + 1 });
       if (!r.ok) ok = false;
-      loopVars.push(...r.loopVars);
+      loopVars.push(...r.loopVars); if (r.flow) flow = true;
       for (const why of r.complex) noteComplex(why);
       if (r.dangling) dangling = true;
       if (r.background) background = true;
@@ -549,7 +554,7 @@ export function parseShell(source, { scriptDepth = 0, nest = 0 } = {}) {
   if (sawAnsiC) noteComplex(ESCAPE_CODES);
   if (operators) noteComplex(SHELL_OPERATORS);
   complex.sort((a, b) => (LATE.get(a) || 0) - (LATE.get(b) || 0));
-  return { ok, commands: out, loopVars, dangling, complex, background };
+  return { ok, commands: out, loopVars, dangling, complex, background, flow };
 }
 
 /** The words a command really runs, past leading `NAME=value` assignments. */

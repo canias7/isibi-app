@@ -7421,11 +7421,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           if (t.shellError && !tool && !hook && !ps && !direct) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); return { code: -1, notStarted: true, output: t.shellError }; }
           // (A POWERSHELL COMMAND GOES INSIDE THE SANDBOX TOO, 2026-12-05; sandboxing.md: "the limits apply to Bash, PowerShell,
           // and Monitor commands and the processes they start". On Mac and Linux it runs through the chat's shell, so the same
-          // wrap holds it; the exclusion list is matched against the PowerShell command as written. On Windows nothing is
+          // wrap holds it; the exclusion list is for Bash calls, so a PowerShell command is never taken out (`ps`). On Windows nothing is
           // sandboxed: "On Windows, sandboxing is not supported".)
           let psBoxed = false;
           if (LOCAL_SANDBOX && !tool && !hook && !direct) {
-            const w = await LOCAL_SANDBOX.wrap(ps ? asked : command, { shell: t.shell || "bash", cwd: t.cwd }).catch((e) => ({ refused: "The sandbox could not start: " + String((e && e.message) || e).slice(0, 200) + ". The command was not started." }));
+            const w = await LOCAL_SANDBOX.wrap(ps ? asked : command, { shell: t.shell || "bash", cwd: t.cwd, ps: !!ps }).catch((e) => ({ refused: "The sandbox could not start: " + String((e && e.message) || e).slice(0, 200) + ". The command was not started." }));
             if (w.refused) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); return { code: -1, notStarted: true, output: w.refused }; }
             if (w.sandboxed) { boxed = w.build; errFile = ""; psBoxed = !!ps; }
           }

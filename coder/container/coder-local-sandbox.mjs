@@ -26,6 +26,7 @@ import { request as httpRequest } from "node:http";
 import { lookup } from "node:dns/promises";
 import { tmpdir, homedir } from "node:os";
 import { join, resolve, isAbsolute, dirname, delimiter, sep } from "node:path";
+import { excludedCall } from "./coder-perms.mjs";
 
 const list = (x, n = 200) => (Array.isArray(x) ? x.filter((y) => typeof y === "string" && y && y.length < 1000).slice(0, n) : []);
 const jsonFile = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 1_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : null; } catch { return null; } };
@@ -82,14 +83,13 @@ export function sandboxSettings({ home = homedir(), folder, read = jsonFile } = 
   return out;
 }
 
-/** Whether a command matches an excludedCommands pattern ("docker compose *": `*` any text; otherwise the whole command). */
-export function excluded(command, patterns) {
-  const c = String(command || "").trim();
-  return list(patterns).some((p) => {
-    const rx = new RegExp("^" + p.trim().split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$", "s");
-    return rx.test(c) || (p.trim().endsWith(" *") && c === p.trim().slice(0, -2));
-  });
-}
+/**
+ * Whether a Bash call is taken out of the sandbox by excludedCommands: only when the entries cover EVERY command in it, and
+ * never a call with a redirect to a file, a cd, a $(…), a subshell and the other shapes Claude Code keeps sandboxed. The
+ * rule is excludedCall in coder-perms.mjs, on the parser the permission rules use. (Before 2026-12-05 this tested the whole
+ * line against the pattern, so `docker ps && rm -rf ~` left the sandbox whole.)
+ */
+export function excluded(command, patterns) { return excludedCall(command, list(patterns)); }
 
 /**
  * PROTECTED PATHS (sandboxing.md): write-denied even inside a writable folder. In the working folder and the folders above it
@@ -284,10 +284,12 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
   return {
     status,
     close() { if (proxy) proxy.close(); proxy = null; },
-    async wrap(command, { shell = "bash", cwd = "" } = {}) {
+    async wrap(command, { shell = "bash", cwd = "", ps = false } = {}) {
       const { enabled, kind, why, cfg } = status();
       if (!enabled) return { sandboxed: false };
-      if (excluded(command, cfg.excludedCommands)) return { sandboxed: false, excluded: true };
+      // (`ps`: a PowerShell line. The list is for Bash calls, "Claude Code checks your entries against each Bash and Monitor
+      // call", and the Bash parser cannot read PowerShell, so such a line is never taken out.)
+      if (!ps && excluded(command, cfg.excludedCommands)) return { sandboxed: false, excluded: true };
       if (!kind) return cfg.failIfUnavailable ? { refused: "The sandbox is required (sandbox.failIfUnavailable) but cannot run on this computer: " + why + ". The command was not started." } : { sandboxed: false, unavailable: why };
       let socket = "";
       if (cfg.allowedDomains.length) {

@@ -4,6 +4,22 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: sandbox security fix: an "excluded" command can no longer carry a second command out with it
+
+Not merged or deployed. This is the first piece of the bigger sandbox job.
+
+**The hole.** The sandbox lets you list commands that run outside it (`sandbox.excludedCommands`, for tools like `docker` that can't work inside). Coder checked the whole line against the entry. So with `docker *` listed, `docker ps && rm -rf ~` counted as "a docker command" and the whole line ran outside the sandbox, with your full access. The same for `;`, a pipe, a second line, `> file`, `$(…)`, backticks, `&`, a variable in front, and more. Confirmed by running it: the second command made a file in the home folder.
+
+**The fix, the reference app's rule.** A line leaves the sandbox only when every command in it matches an entry. Its docs: "Your entries take a Bash call out of the sandbox only when they cover every command in it", and "A `docker *` entry alone doesn't take `npm ci && docker build .` out of the sandbox". Some lines always stay inside, whatever is listed. Its list: a command starting with `sudo`, `eval` or `xargs`; a `cd`, `pushd` or `popd` anywhere; a `$(…)`, a subshell, an `if` or `for` block; a redirect to a file or a heredoc (`2>&1` is fine); a command name that comes from a variable; `git clone`/`init`/`worktree add`/`worktree move`/`bundle create` to a path that is absolute, starts with `~` or has `..`; anything starting with `unshare`.
+
+Coder now reads the line with the same reader the permission rules use (no second reader), so an entry matches the way an allow rule does: `docker ps`, `docker compose up -d`, `docker ps && docker images`, `timeout 30 docker ps` and `NODE_ENV=test docker ps` still run outside. `FOO=1 docker ps` stays inside (an allow rule does not look past an unknown variable; `PATH=… docker ps` would otherwise run any program).
+
+**Where Coder is stricter than what the docs spell out.** Their list ends "among others", so for these I chose inside: a `&` that sends part of the line to the background, `<(…)`, a function, a `{ … }` group, an expansion that is more than a plain `$NAME` (some of them run code, like `${X@P}`), a line that can't be read or is over 10,000 characters. And a PowerShell line is never excluded: the docs say the list is checked "against each Bash and Monitor call", and before this Coder matched the entry against the PowerShell text. Say if you want any of these changed.
+
+Nothing changes on the page. The entry format is the same (`docker *`, or an exact command).
+
+Tests: `coder/test/sandbox-excluded-1205.test.mjs` (7 tests, all failed on the old code): the rule with 59 ways around it; a real local chat with a stand-in sandbox program that records whether the line was wrapped; and one with **real bubblewrap on this Linux machine**: `docker ps && touch ~/escaped` does not make the file ("Read-only file system"), while `docker ps` alone still runs outside. Not tried on a Mac, and not in the browser (there is nothing on the page for the sandbox yet).
+
 ## 2026-12-05: the first run on real Windows: the commands worked, two tests were wrong
 
 Not merged or deployed. The fixes below were not run on Windows yet: press "Test on Windows" again.

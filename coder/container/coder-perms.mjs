@@ -946,7 +946,7 @@ export function readCommand(command, { cwd = "/", home = "" , vars = false } = {
   // `loopVars`: each loop's own variable (`for NAME in …`); `dangling`: an operator with nothing after it (coder-shell.mjs).
   // (`complex`: Claude Code's reasons a command is too complex to check, coder-shell.mjs; `background`: a `&` that sends
   // part of it to the background.)
-  return { ok: r.ok, tooLong: !!known.long, cmds: r.commands, writes, reads, cdAway, unsureDir, loopVars: r.loopVars || [], dangling: !!r.dangling, complex: r.complex || [], background: !!r.background };
+  return { ok: r.ok, tooLong: !!known.long, cmds: r.commands, writes, reads, cdAway, unsureDir, loopVars: r.loopVars || [], dangling: !!r.dangling, complex: r.complex || [], background: !!r.background, flow: !!r.flow };
 }
 
 // ── RULES ────────────────────────────────────────────────────────────────────
@@ -1717,6 +1717,72 @@ function ruleApproves(c, x, t) { return (x.spec === null || !x.spec.includes("*"
 export function allowRuleCovers(cmd, rules) {
   const allow = rulesFor(rules && rules.allow, "Bash");
   return allowTexts(cmd).some((t) => allow.some((x) => ruleApproves(cmd, x, t)));
+}
+
+// ── THE SANDBOX'S EXCLUDED COMMANDS ──────────────────────────────────────────
+/**
+ * WHETHER A WHOLE BASH CALL IS TAKEN OUT OF THE SANDBOX BY `sandbox.excludedCommands` (2026-12-05; Claude Code's
+ * sandboxing.md and settings-reference.md#sandbox-excludedcommands). `patterns`: the entries, each "the same syntax as the
+ * content of a Bash(...) permission rule: an exact command, a prefix such as docker *, or a wildcard pattern. A pattern with
+ * no wildcard is an exact match".
+ *   - "A call is the whole command line Claude sends, which can chain several commands." "Your entries take a Bash call out
+ *     of the sandbox only when they cover every command in it": each simple command, read by the permission rules' own
+ *     parser (readCommand), must match an entry the way an allow rule would approve it (allowTexts: past the known-safe
+ *     variables in front and the fixed wrappers, never past another variable; an exec wrapper only by an exact entry).
+ *   - "Claude Code keeps a Bash call sandboxed when it has one of these shapes, among others: A command starting with sudo,
+ *     eval, or xargs; A cd, pushd, or popd, wherever it appears in the call; A command substitution, a subshell, or a
+ *     control-flow block such as if or for; A redirection, such as docker build . > build.log or a <<EOF heredoc, other
+ *     than one that only duplicates a file descriptor, as 2>&1 does; A command name that comes from a variable; A git
+ *     clone, git init, git worktree add, git worktree move, or git bundle create with a path argument that is absolute,
+ *     starts with ~, or contains a .. segment". And "A command that begins with unshare stays sandboxed whatever
+ *     excludedCommands pattern you list".
+ *   - Kept inside as well, where the reference app's list says only "among others" (when in doubt, a call stays inside): a
+ *     process substitution, a function definition, a group in braces, a `&` that sends part of the call to the background,
+ *     an operator with nothing after it, an expansion that is more than a plain $NAME or ${NAME}, a line the parser cannot
+ *     read through or one over 10,000 characters.
+ * Before 2026-12-05 the sandbox tested the whole line against the pattern, so `docker ps && rm -rf ~` left the sandbox whole.
+ */
+const EXCLUDED_NEVER = new Set(["sudo", "eval", "xargs", "unshare", "cd", "pushd", "popd", "chdir"]);
+export const EXCLUDED_MAX = 10000;
+export function excludedCall(command, patterns) {
+  const pats = (Array.isArray(patterns) ? patterns : []).filter((p) => typeof p === "string" && p.trim()).map((p) => p.trim());
+  const text = String(command ?? "");
+  if (!pats.length || !text.trim() || text.length > EXCLUDED_MAX || text.includes("\u0000")) return false;
+  const r = readCommand(text);
+  if (!r.ok || r.tooLong || r.dangling || r.background || r.flow || r.complex.length || !r.cmds.length) return false;
+  return r.cmds.every((c) => excludedPart(c, pats));
+}
+/** A redirection "that only duplicates a file descriptor, as 2>&1 does". */
+const onlyDupsFd = (x) => !x.heredoc && (x.op === ">&" || x.op === "<&") && !!x.target && !x.target.expand && !x.target.subst && /^\d+$/.test(x.target.text);
+/**
+ * An expansion that is more than a plain `$NAME` or `${NAME}`: some run code when the shell expands them (bash's `${X@P}`,
+ * zsh's `${(e)X}`, arithmetic, a subscript), so a call that holds one stays inside.
+ */
+function oddExpansion(w) {
+  const raw = String((w && w.raw) || "").replace(/'[^']*'/g, "").replace(/\\[\s\S]/g, "");
+  return /\$[A-Za-z_][A-Za-z0-9_]*\[/.test(raw) || raw.replace(/\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*/g, "").includes("$");
+}
+function excludedPart(c, pats) {
+  // (Inside a $(…), backticks, a <(…) or a subshell, or a script given to a shell: never.)
+  if ((c.groups && c.groups.length) || c.inSubst || c.inScript || c.top < 0 || c.depth > 0) return false;
+  if ((c.redirects || []).some((x) => !onlyDupsFd(x))) return false;
+  const words = c.words || [];
+  if (!words.length || words.some((w) => w.subst || oddExpansion(w))) return false;
+  // The program as written past the settings in front, and the one the wrappers run: no name from a variable, a glob or a
+  // quoted-code form, and none of the programs that keep a call inside.
+  const heads = [leadWords(words)[0], (readWords(words, { wrappers: true }) || [])[0], unwrapped(words)[0]].filter(Boolean);
+  if (!heads.length || heads.some((h) => h.expand || h.subst || h.glob || h.ansiC || h.locale || EXCLUDED_NEVER.has(basename(h.text)))) return false;
+  if (gitTreeElsewhere(unwrapped(words))) return false;
+  return allowTexts(c).some((t) => pats.some((p) => ruleApproves(c, { spec: p }, t)));
+}
+/** git making a tree of files at a path that is absolute, starts with ~, holds a `..` part, or is worked out when it runs. */
+function gitTreeElsewhere(w) {
+  if (!w[0] || basename(w[0].text) !== "git") return false;
+  const args = w.slice(1), at = (name) => args.findIndex((x) => x.text === name);
+  const after = (a, b) => at(a) >= 0 && args.slice(at(a) + 1).some((x) => b.includes(x.text));
+  if (!(at("clone") >= 0 || at("init") >= 0 || after("worktree", ["add", "move"]) || after("bundle", ["create"]))) return false;
+  const away = (p) => p.startsWith("/") || p.startsWith("~") || p.split("/").includes("..");
+  return args.some((x) => x.expand || x.subst || x.glob || away(x.text) || (x.text.startsWith("-") && x.text.includes("=") && away(x.text.slice(x.text.indexOf("=") + 1))));
 }
 /** The rules a list holds for one tool: `[{ text, spec }]` (with `globs`, a deny or ask list: its tool-name wildcards too). */
 function rulesFor(list, tool, globs = false) {
