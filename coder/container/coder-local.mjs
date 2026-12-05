@@ -19,7 +19,8 @@ import { saveWorkflowScript } from "./coder-agents.mjs";
 import { SCRATCH } from "./coder-tools.mjs";
 import { spawnSync } from "node:child_process";
 import { homedir, release, version as osVersion } from "node:os";
-import { dirname, isAbsolute, join, delimiter, resolve, sep, basename } from "node:path";
+import { dirname, isAbsolute, join, delimiter, resolve, sep, basename, win32 } from "node:path";
+import { findGitBash, findPowerShell } from "./coder-winshell.mjs";
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { EventEmitter } from "node:events";
@@ -68,15 +69,29 @@ export function localVia(m) {
   return { url: u.href, headers: { authorization: "Bearer " + token, "x-coder-proof": String(m.proof || ""), "x-coder-desktop": desktop, "x-coder-local-chat": chat } };
 }
 
-/** The shell for commands: bash on Mac and Linux; on Windows Git Bash when found (its folder first on PATH), else PowerShell. */
-export function localShell(platform = process.platform, env = process.env, exists = (p) => { try { return statSync(p).isFile(); } catch { return false; } }) {
-  if (platform !== "win32") return { shell: "bash", path: env.PATH || "" };
-  const roots = [env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA && join(env.LOCALAPPDATA, "Programs")].filter(Boolean);
-  for (const r of roots) {
-    const bin = join(r, "Git", "bin");
-    if (exists(join(bin, "bash.exe"))) return { shell: "bash", path: bin + delimiter + (env.PATH || env.Path || "") };
-  }
-  return { shell: "powershell", path: env.PATH || env.Path || "" };
+/** Whether a file is there: a plain file, or what Windows calls an app alias (the Microsoft Store's pwsh.exe, which only lstat can see). */
+export const fileThere = (p) => { try { return statSync(p).isFile(); } catch { try { const l = lstatSync(p); return l.isFile() || l.isSymbolicLink(); } catch { return false; } } };
+/**
+ * The shell for commands: bash on Mac and Linux; on Windows Git Bash when found (its folder first on PATH), else PowerShell.
+ * (2026-12-05: Git Bash is found the reference app's way, coder-winshell.mjs findGitBash: the path the person set, the
+ * default install folders, then the `git` on PATH. `bash`: its full path. `cwd`: the folder the app was started from.)
+ */
+export function localShell(platform = process.platform, env = process.env, exists = fileThere, { cwd = "", P, delim } = {}) {
+  if (platform !== "win32") return { shell: "bash", path: env.PATH || "", bash: "", warning: "" };
+  const g = findGitBash({ env, exists, cwd, P, delim });
+  const sepOf = delim || (P ? delimiter : ";");
+  if (g.path) return { shell: "bash", path: (P || win32).dirname(g.path) + sepOf + (env.PATH || env.Path || ""), bash: g.path, warning: g.warning };
+  return { shell: "powershell", path: env.PATH || env.Path || "", bash: "", warning: g.warning };
+}
+/**
+ * WHAT THIS COMPUTER HAS TO RUN COMMANDS WITH (2026-12-05), looked up once when the runner starts, as the reference app
+ * looks at its own start: `{ bash, ps: { path, edition } | null, noBash, gitBashWarning }`. `noBash`: Windows without Git Bash,
+ * where PowerShell is started directly and runs everything that needs a shell.
+ */
+export function localShells(platform = process.platform, env = process.env, exists = fileThere, { cwd = "", sh = null, P, delim } = {}) {
+  const s = sh || localShell(platform, env, exists, { cwd, P, delim });
+  const ps = findPowerShell({ platform, env, exists, P, delim });
+  return { bash: platform === "win32" ? s.bash : "", ps, noBash: platform === "win32" && !s.bash, gitBashWarning: s.warning || "" };
 }
 
 /** One request handed to the agent's handler in this process (no server): `{ status, body }`. */
@@ -136,7 +151,8 @@ export function localUserEnv({ env = process.env, login = {}, settingsEnv = null
   if (settingsEnv && typeof settingsEnv === "object" && !Array.isArray(settingsEnv)) for (const [k, v] of Object.entries(settingsEnv)) if (ENV_NAME.test(k) && !(k in out) && (typeof v === "string" || typeof v === "number" || typeof v === "boolean")) out[k] = String(v);
   for (const k of LOCAL_ENV_DROP) delete out[k];
   if (platform !== "win32") { out.HOME = home; if (!out.SHELL) out.SHELL = "/bin/bash"; }
-  if (shellPath) out.PATH = shellPath;
+  // (Windows names it Path: one name only, so the list set here is the one a command gets. 2026-12-05.)
+  if (shellPath) { if (platform === "win32") for (const k of Object.keys(out)) if (k !== "PATH" && k.toUpperCase() === "PATH") delete out[k]; out.PATH = shellPath; }
   out.CODER_LOCAL = "1";
   return out;
 }
@@ -183,9 +199,15 @@ export function localChatUrl(via, chat) {
   try { const u = new URL(String((via && via.url) || "")); return u.protocol === "https:" && CHAT_ID.test(String(chat || "")) ? u.origin + "/?chat=" + encodeURIComponent(chat) : ""; } catch { return ""; }
 }
 /** The user settings' keys the runner's turn reads itself: the commit credit and the git instructions switch. */
+const USER_SWITCH_NAME = /^(BASH_[A-Z0-9_]+|CLAUDE_[A-Z0-9_]+|CODER_[A-Z0-9_]+|ENABLE_TOOL_SEARCH|DISABLE_COMPACT|DISABLE_AUTO_COMPACT)$/;
 export function userTurnSettings(settings) {
   const j = settings && typeof settings === "object" ? settings : {}, out = {};
-  for (const k of ["attribution", "includeCoAuthoredBy", "includeGitInstructions"]) if (k in j) out[k] = j[k];
+  // (And, 2026-12-05, what sets the commands' switches from the person's own file: its `env` block and the three command
+  // keys, read again with every message. server.mjs personOwn picks the names it knows and their order.)
+  for (const k of ["attribution", "includeCoAuthoredBy", "includeGitInstructions", "bashOutputMaxChars", "defaultShell", "respondToBashCommands"]) if (k in j) out[k] = j[k];
+  // (Only the names that can be a switch: the rest of the block is for the commands, which have it already.)
+  const sw = j.env && typeof j.env === "object" && !Array.isArray(j.env) ? Object.fromEntries(Object.entries(j.env).filter(([k]) => USER_SWITCH_NAME.test(k)).slice(0, 200)) : {};
+  if (Object.keys(sw).length) out.env = sw;
   return out;
 }
 /** The user settings' permission rules added to the turn's (the page's Tools page and rules first, as Coder's own). */
@@ -547,7 +569,7 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
 }
 
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
-export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, parkMs = 0 } = {}) {
+export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, parkMs = 0, shells = null, fileExists = fileThere } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
   const main = realpathSync(folder);
   if (!statSync(main).isDirectory()) throw new Error("not a folder");
@@ -560,7 +582,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const settings = userSettings(realHome);
   // (Their login shell's variables, read once: `login` is given by a test; null reads them.)
   const loginVars = login && typeof login === "object" ? login : loginShellEnv({ shell: env.SHELL || "", platform, home: realHome, env });
-  const sh = localShell(platform, { ...env, ...loginVars });
+  // (`fileExists`: how the shells are looked for, the real disk unless a test hides part of it.)
+  const sh = localShell(platform, { ...env, ...loginVars }, fileExists, { cwd: process.cwd() });
   const cmdEnv = withEnvVars(localUserEnv({ env, login: loginVars, settingsEnv: settings.env, home: realHome, platform, shellPath: sh.path }), vars);
   // (WHAT THE CHAT STARTED WITH, by name: the app's environment, the login shell's and the saved environment's variables, not
   // the ones only ~/.claude/settings.json gives. The project's own `env` goes over the user's settings and under these:
@@ -576,7 +599,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // (`shellUnset`: nothing gave a $SHELL, so the /bin/bash the commands' environment gets is Coder's stand-in, not the
   // person's choice: the shell is then looked for, zsh first. server.mjs's pickLocalShell, 2026-12-05.)
   const shellUnset = ![env.SHELL, loginVars.SHELL, settings.env && settings.env.SHELL, vars && vars.SHELL].some((v) => typeof v === "string" && v);
-  const info = { ...computerInfo(platform, cmdEnv.SHELL || ""), bypass: false, shellUnset };
+  // (`shells`, a test's stand-in for what was found; else looked up here, once. coder-winshell.mjs.)
+  const info = { ...computerInfo(platform, cmdEnv.SHELL || ""), bypass: false, shellUnset, shells: shells && typeof shells === "object" ? shells : localShells(platform, cmdEnv, fileExists, { sh }) };
   const S = await import("./server.mjs");
   const { createApp } = S;
   // THE PERSON'S PLUGINS AND MCP SERVERS (2026-12-02): read before each message (plugins), and the servers kept running for
@@ -656,7 +680,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         if (process.env.CODER_SCRATCH && SCRATCH !== "/tmp/coder-scratch") { try { mkdirSync(SCRATCH, { recursive: true, mode: 0o700 }); } catch { /* the command's own mkdir says why */ } }
         // (What the person typed on Coder's pages, with this computer's files: withAccount.)
         const acc = withAccount(body.account, { settings: now, mine, prefs: body.prefs });
-        b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), ownerSkills: plugins.ownerSkills, pluginHooks: plugins.pluginHooks, pluginAgents: plugins.pluginAgents, pluginFiles: plugins.pluginFiles, secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, ...(sh.shell === "powershell" ? { setup: { script: "", vars: { CODER_USE_POWERSHELL_TOOL: "1", CODER_DEFAULT_SHELL: "powershell" } } } : { setup: { script: "", vars: {} } }) };
+        b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), ownerSkills: plugins.ownerSkills, pluginHooks: plugins.pluginHooks, pluginAgents: plugins.pluginAgents, pluginFiles: plugins.pluginFiles, secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, setup: { script: "", vars: {} } };
         delete b.allowBypass; delete b.account;
         // (ITS PICTURES AND FILES: saved on this computer outside the project folder, and Coder told where. keepAttached.)
         delete b.localFiles; delete b.attached; delete b.attachedLeft;

@@ -26,17 +26,19 @@ import { createHash, randomUUID, randomBytes, randomInt } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile, stat, chown, open, unlink, rm, lstat, realpath, lchown, chmod, rename, rmdir, symlink } from "node:fs/promises";
 import { constants } from "node:fs";
 import { createWriteStream, realpathSync, readlinkSync, openSync, closeSync, readSync, writeSync, ftruncateSync, fstatSync, accessSync, fchownSync, lstatSync, lchownSync, existsSync, readdirSync, mkdirSync, chownSync, chmodSync, writeFileSync, readFileSync, statfsSync, statSync, truncateSync, rmdirSync, unlinkSync } from "node:fs";
-import { join, dirname, relative, resolve, basename, isAbsolute } from "node:path";
+import { join, dirname, relative, resolve, basename, isAbsolute, sep, delimiter } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCoder, connectorTools, connectorCaller, connectorHookCaller, MACHINE_TOOLS, MACHINE_ADMIN, CWD_MARK, CWD_WORDS, monitorMs, TOOLS_CMD, hookModeName, boxDownTold, boxDownShown } from "./coder-agent.mjs";
 // (Each chat's plan file, kept here beside its memory: Claude Code's plan mode with a disk; the owner, 2026-11-14.)
 import { planStore, plansDirectoryFor, plansDirWarning } from "./coder-plan-file.mjs";
 import { envCaller } from "./coder-servercall.mjs";
-import { TIMER_MAX_S } from "./coder-own.mjs";
+import { TIMER_MAX_S, ownDirect, shArg } from "./coder-own.mjs";
+import { shellPlan, switchOf, bashDenyOf, psDirectArgs, PS_ARG_MAX, psFileRun, msysToWin } from "./coder-winshell.mjs";
+import { psScript as psScriptOf } from "./coder-ps.mjs";
 import { prFetchRefs, prFetchFailedText, prAmbiguousText, prWorktreeName, ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees, parseLockReason, repoConfigGuard, REFUSE_HEAD, baseUnresolvedText, PARTIAL_CLONE_TEXT, isPartialCloneFailure, worktreeRootOf, worktreeGoneText } from "./coder-worktree.mjs";
 import { memoryLoaded, memorySafe } from "./coder-tools.mjs";
 import { IDLE_PROMPT_MS } from "./coder-fmhooks.mjs";
-import { hooksFrom, hooksFor, hookInput, transcriptLines, hookShell, splitHookOut, asyncHookTexts, sessionEndBudget, sessionEndHookLimit, httpUrlAllowed, runMcpToolHook, stopCapOf } from "./coder-hooks.mjs";
+import { hooksFrom, hooksFor, hookInput, transcriptLines, hookShell, hookDirect, setHooksNoGitBash, splitHookOut, asyncHookTexts, sessionEndBudget, sessionEndHookLimit, httpUrlAllowed, runMcpToolHook, stopCapOf } from "./coder-hooks.mjs";
 import { autoModeSetting } from "./coder-checker.mjs";
 /** The owner's auto mode rules as the Worker sent them, checked again here (autoModeSetting), or null. */
 export const autoModeIn = (v) => { if (!v || typeof v !== "object" || Array.isArray(v)) return null; const a = autoModeSetting(JSON.stringify(v)); return a.ok && a.value ? a.value : null; };
@@ -211,6 +213,23 @@ const shellWord = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
  * `stopAtTimeout` (a command that starts with `sleep`: Claude Code moves a command to the background at its timeout
  * "unless the command starts with sleep"): stopped at the limit, "Command timed out after Ns", exit code 143.
  */
+/** Whether this process is on Windows (how processes are started and ended; never the pretend platform of a test). */
+const WIN = process.platform === "win32";
+/**
+ * A COMMAND AND EVERYTHING IT STARTED, SIGNALLED (2026-12-05). On Mac and Linux each command leads a process group, and the
+ * group is signalled, as before (it throws when the group is gone, as process.kill does). Windows has no process groups to
+ * signal, so there the whole tree under the command is ended with `taskkill /T /F` (the desktop app's own way, local.js);
+ * before, the call failed quietly there and a stopped or timed-out command went on running.
+ */
+export function killGroup(pid, signal = "SIGKILL", { platform = process.platform, run = spawn, kill = (p, s) => process.kill(p, s) } = {}) {
+  if (!(Number(pid) > 1)) return false;
+  if (platform === "win32") {
+    try { const k = run("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }); if (k && typeof k.on === "function") k.on("error", () => { /* no taskkill: nothing more to try */ }); if (k && typeof k.unref === "function") k.unref(); } catch { /* gone */ }
+    return true;
+  }
+  kill(-pid, signal);
+  return true;
+}
 /** Claude Code's words when a command's output file was swapped for a link or its folder moved. */
 export const OUTPUT_SWAP_REFUSED = "task output swap refused";
 /** Whether an output file or its folder is no longer the one made (a link now, or another file or folder in its place). */
@@ -450,6 +469,36 @@ export function psEnvLine(paths) {
   return "__coderPsEnv=1; for __coderF in " + list.join(" ") + "; do if [ -r \"$__coderF\" ] && LC_ALL=C grep -qvE " + q + " \"$__coderF\"; then __coderPsEnv=0; fi; done; " +
     "if [ \"$__coderPsEnv\" = 1 ]; then set -a; for __coderF in " + list.join(" ") + "; do if [ -r \"$__coderF\" ]; then . \"$__coderF\"; fi; done; set +a; fi; unset __coderPsEnv __coderF\n";
 }
+/**
+ * THE SAME FILES BY THEIR REAL PATHS, AND THEIR PLAIN ASSIGNMENTS READ HERE (2026-12-05: a PowerShell command started with
+ * no bash to read them for it; hooks.md, "Persisted variables in PowerShell commands": "PowerShell never runs the file.
+ * Claude Code reads the assignments out of it and copies them into the PowerShell command's environment … only when every
+ * line is" blank, a comment or one plain assignment; "If any line is of another kind … PowerShell commands receive none of
+ * the variables" / "On Windows, PowerShell commands also don't receive a variable whose value contains `/` or `\`, because
+ * Git Bash and Windows write paths differently.").
+ */
+export function envFileList(value, project, home, hookProject) {
+  const out = [], v = String(value ?? "").trim();
+  if (v && v.length <= 1000 && !/[\0\n\r]/.test(v)) out.push(v.startsWith("~/") ? join(home || "", v.slice(2)) : isAbsolute(v) ? v : join(project, v));
+  if (hookProject && home) for (const x of [".sh", ".cwd.sh"]) out.push(join(home, ".coder-hook-env", String(hookProject) + x));
+  return out;
+}
+const PS_ENV_LINE = /^(?:export\s+|declare\s+-x\s+)?([A-Za-z_][A-Za-z0-9_]*)=((?:[A-Za-z0-9_@%+=:,.\/-]|'[^']*'|"(?:[^"\\$`]|\\.)*")*)\s*$/;
+export function psEnvFromFiles(files, { windows = false, read = (p) => readFileSync(p, "utf8") } = {}) {
+  const got = {};
+  for (const file of Array.isArray(files) ? files : []) {
+    let text = "";
+    try { text = read(file); } catch { continue; }
+    for (const line of String(text).split(/\r?\n/)) {
+      if (!line.trim() || /^\s*#/.test(line)) continue;
+      const m = PS_ENV_LINE.exec(line.replace(/^\s+/, ""));
+      if (!m) return {};
+      got[m[1]] = m[2].replace(/'([^']*)'|"((?:[^"\\$`]|\\.)*)"/g, (all, a, b) => (a !== undefined ? a : b.replace(/\\(.)/g, "$1")));
+    }
+  }
+  if (windows) for (const k of Object.keys(got)) if (/[\\/]/.test(got[k])) delete got[k];
+  return got;
+}
 /** The shell words of the env files, for psEnvLine (the owner's CODER_ENV_FILE, then the chat's hook env file). */
 export function envFilePaths(value, project, hookProject) {
   const out = [], v = String(value ?? "").trim();
@@ -535,7 +584,9 @@ export function bashTimeouts(vars = {}, prefs = {}) {
   // (BASH_MAX_TIMEOUT_MS above 7,200,000 raises the 2-hour maximum, and so does BASH_DEFAULT_TIMEOUT_MS above it, as in Claude
   // Code; neither shortens it. Up to Coder's 24-hour cap, BG_MAX_CAP_MS. The 2026-11-23 sheet rows.)
   const bgMaxMs = Math.min(BG_MAX_CAP_MS, Math.max(prefsIn(prefs).bgMaxMs, m > BG_LIMIT_MAX_MS ? m : 0, d > BG_LIMIT_MAX_MS ? d : 0));
-  return { defaultMs, maxMs, bgDefaultMs: Math.min(bgMaxMs, Math.max(BG_LIMIT_MS, d)), bgMaxMs };
+  // (BASH_DEFAULT_BACKGROUND_TIMEOUT_MS, Claude Code's changelog: it lengthens the background default, "leaving foreground
+  // timeouts alone"; never shortens it. 2026-12-05.)
+  return { defaultMs, maxMs, bgDefaultMs: Math.min(bgMaxMs, Math.max(BG_LIMIT_MS, d, num(vars && vars.BASH_DEFAULT_BACKGROUND_TIMEOUT_MS))), bgMaxMs };
 }
 /**
  * THE OWNER'S SETTINGS FOR THIS CHAT'S MACHINE (Settings, from the gear's menu; the Worker sends them with each message):
@@ -1274,7 +1325,7 @@ export function hooksForTurn(root, account, { github = false, several = false, t
   // outside all of them: Bash docs pass 8.)
   if (!github && !several && root) {
     let inside = false;
-    try { const rr = realpathSync(root), cd = realpathSync(join(root, ".claude")); inside = cd.startsWith(rr + "/"); } catch { inside = false; }
+    try { const rr = realpathSync(root), cd = realpathSync(join(root, ".claude")); inside = cd.startsWith(rr + sep); } catch { inside = false; }
     for (const f of inside ? ["settings.json", "settings.local.json"] : []) {
       let fd = null;
       try {
@@ -1322,7 +1373,7 @@ export function repoSettingsFiles(root) {
   const out = [];
   if (!root) return out;
   let inside = false;
-  try { const rr = realpathSync(root), cd = realpathSync(join(root, ".claude")); inside = cd.startsWith(rr + "/"); } catch { inside = false; }
+  try { const rr = realpathSync(root), cd = realpathSync(join(root, ".claude")); inside = cd.startsWith(rr + sep); } catch { inside = false; }
   for (const f of inside ? ["settings.json", "settings.local.json"] : []) {
     let fd = null;
     try {
@@ -1395,7 +1446,11 @@ export const REPO_OWN_ENV = { BASH_DEFAULT_TIMEOUT_MS: "BASH_DEFAULT_TIMEOUT_MS"
   // (The instruction files and memory switches, Claude Code's CLAUDE_CODE_DISABLE_CLAUDE_MDS and CLAUDE_CODE_DISABLE_AUTO_MEMORY,
   // neither on its list of names project settings can't set: batch 6, MISS-69. With autoMemoryEnabled below: instructionsOn,
   // memoryOn.)
-  CLAUDE_CODE_DISABLE_CLAUDE_MDS: "CODER_DISABLE_CODER_MDS", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "CODER_DISABLE_AUTO_MEMORY" };
+  CLAUDE_CODE_DISABLE_CLAUDE_MDS: "CODER_DISABLE_CODER_MDS", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "CODER_DISABLE_AUTO_MEMORY",
+  // (The background default's own variable, in Claude Code's changelog: "Added BASH_DEFAULT_BACKGROUND_TIMEOUT_MS to lengthen
+  // the default time limit of background shell commands in Agent SDK and cloud sessions, leaving foreground timeouts alone".
+  // Read by bashTimeouts; a local chat's background commands have no time limit, so it changes nothing there. 2026-12-05.)
+  BASH_DEFAULT_BACKGROUND_TIMEOUT_MS: "BASH_DEFAULT_BACKGROUND_TIMEOUT_MS" };
 /**
  * THE SCRUB AND ITS CAPS from the owner's variables and the repository's settings (batch 26): on with the owner's switch on,
  * in a GitHub job unless the owner turned it off, or when the repository turns it on (a repository can never turn it off).
@@ -1438,6 +1493,103 @@ export function memoryOn(raw) {
  * settings (the environment's own value of a name first, as for the other settings: withRepoOwn).
  */
 export const checkpointsOn = (raw) => !(varOn(raw && raw.CODER_DISABLE_FILE_CHECKPOINTING) || varOff(raw && raw.CODER_FILE_CHECKPOINTING_ENABLED));
+/**
+ * THE PERSON'S OWN PLACES FOR CODER'S SWITCHES, IN A LOCAL CHAT (2026-12-05). Before, a switch such as BASH_DEFAULT_TIMEOUT_MS
+ * worked only from the project's .claude/settings.json: the same line in the person's environment or in their
+ * ~/.claude/settings.json did nothing, and said nothing. Claude Code's env-vars docs: "Set the variable before launching
+ * `claude`", or "Add variables under the `env` key in a `settings.json` file … `~/.claude/settings.json`: You, in every
+ * project"; its settings docs, "Settings precedence": project local, shared project, user, highest first, and "An `env` block
+ * inside a settings file is an ordinary key and follows the levels above"; and for the desktop app, settings-reference "How
+ * `env` values interact with your shell": "the launch environment it builds takes precedence instead. Claude Code ignores an
+ * `env` value from a settings file for a variable that environment already sets".
+ * So, highest first: what the chat started with (the desktop app's environment, the person's login shell's, a saved
+ * environment's variables: `launch`), then the project's two files (repoSettings' `own`), then the person's own file
+ * (`user`: its `env`, and its bashOutputMaxChars, defaultShell and respondToBashCommands keys). Each switch under Claude
+ * Code's name and under Coder's own, Coder's first where both are set in one place.
+ * `env`: the chat's environment (LOCAL_ENV); `launch`: the names it started with (a Set; a name outside it came from the
+ * person's settings file when the runner started); `settings`: their ~/.claude/settings.json as it is now (the turn's
+ * userSettings). An empty value counts as not set ("Claude Code treats the empty value as unset").
+ * → { launch: { CODER_NAME: value }, user: { … }, names: { CODER_NAME: the name typed at launch }, userNames: { … } }.
+ * NOT from here yet: the instruction files and memory switches (OWN_NOT_PERSON), which a turn reads on another path.
+ */
+export const OWN_NOT_PERSON = Object.freeze(["CODER_DISABLE_CODER_MDS", "CODER_DISABLE_AUTO_MEMORY", "CODER_AUTO_MEMORY_ENABLED"]);
+/** Switches only the person's own places may set (Claude Code's CLAUDE_CODE_TMPDIR: "Set it in your shell, user settings, or managed settings. Ignored in project and local settings"). */
+export const PERSON_ONLY_ENV = { CLAUDE_CODE_TMPDIR: "CODER_TMPDIR" };
+export function personOwn({ env = null, launch = null, settings = null } = {}) {
+  const out = { launch: {}, user: {}, names: {}, userNames: {} };
+  const pairs = new Map();
+  for (const [cc, c] of [...Object.entries(REPO_OWN_ENV), ...Object.entries(OWNER_CC_NAMES), ...Object.entries(PERSON_ONLY_ENV)]) if (!OWN_NOT_PERSON.includes(c)) pairs.set(c, [...new Set([c, ...(pairs.get(c) || []), cc])]);
+  for (const c of Object.values(REPO_OWN_KEYS)) if (!OWN_NOT_PERSON.includes(c) && !pairs.has(c)) pairs.set(c, [c]);
+  const val = (v) => (["string", "number", "boolean"].includes(typeof v) && String(v).trim() !== "" ? String(v).slice(0, 4000) : null);
+  const e = env && typeof env === "object" ? env : {}, atLaunch = launch instanceof Set ? (k) => launch.has(k) : () => true;
+  const j = settings && typeof settings === "object" && !Array.isArray(settings) ? settings : {};
+  const se = j.env && typeof j.env === "object" && !Array.isArray(j.env) ? j.env : {};
+  for (const [c, names] of pairs) {
+    for (const n of names) { const v = Object.hasOwn(e, n) && atLaunch(n) ? val(e[n]) : null; if (v !== null) { out.launch[c] = v; out.names[c] = n; break; } }
+    // (The file as it is now; else what the runner took from it when it started.)
+    for (const n of names) { const v = Object.hasOwn(se, n) ? val(se[n]) : Object.hasOwn(e, n) && !atLaunch(n) ? val(e[n]) : null; if (v !== null) { out.user[c] = v; out.userNames[c] = n; break; } }
+  }
+  // (A key, where no variable of the file's `env` set the same thing: the variable beats the key, as in repoSettings.)
+  for (const [k, c] of Object.entries(REPO_OWN_KEYS)) if (!OWN_NOT_PERSON.includes(c) && !Object.hasOwn(out.user, c) && val(j[k]) !== null) { out.user[c] = val(j[k]).slice(0, 100); out.userNames[c] = k; }
+  return out;
+}
+/**
+ * A SWITCH WHOSE VALUE IS REFUSED OR OUT OF RANGE (2026-12-05): said once in the chat, where before it was passed over in
+ * silence (Claude Code lists such values in its `doctor`; Coder has no such command, so the chat says it, as it does for a
+ * CODER_SHELL that is no working shell). `raw`: the switches as the turn reads them, by Coder's names. `memWhy`: why the
+ * memory cap could not be set up, when it could not. → [{ name, said }], `said` ending the sentence "NAME is set to V in PLACE, …".
+ */
+export function switchProblems(raw, { platform = process.platform, memWhy = "", isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } } } = {}) {
+  const r = raw && typeof raw === "object" ? raw : {}, out = [];
+  const set = (n) => r[n] !== undefined && r[n] !== null && String(r[n]).trim() !== "";
+  const add = (name, said) => out.push({ name, said });
+  for (const n of ["BASH_DEFAULT_TIMEOUT_MS", "BASH_MAX_TIMEOUT_MS"]) {
+    if (!set(n)) continue;
+    const x = envNumber(r[n]);
+    if (Number.isNaN(x) || x <= 0) add(n, "which is not a number of milliseconds above 0, so it is ignored (" + (n === "BASH_DEFAULT_TIMEOUT_MS" ? "a command gets the usual 2 minutes" : "the most stays 10 minutes") + ").");
+    else if (x > FG_CAP_MS) add(n, "which is more than the 40 minutes Coder lets a command run in the foreground, so " + FG_CAP_MS + " (40 minutes) is used.");
+    else if (n === "BASH_DEFAULT_TIMEOUT_MS" && x < 1000) add(n, "which is under 1 second, so 1000 (1 second) is used.");
+  }
+  if (set("BASH_DEFAULT_BACKGROUND_TIMEOUT_MS")) { const x = envNumber(r.BASH_DEFAULT_BACKGROUND_TIMEOUT_MS); if (Number.isNaN(x) || x <= 0) add("BASH_DEFAULT_BACKGROUND_TIMEOUT_MS", "which is not a number of milliseconds above 0, so it is ignored."); }
+  const chars = set("CODER_BASH_OUTPUT_MAX_CHARS") ? envNumber(r.CODER_BASH_OUTPUT_MAX_CHARS) : null;
+  if (chars !== null) {
+    if (!Number.isSafeInteger(chars) || chars <= 0) add("CODER_BASH_OUTPUT_MAX_CHARS", "which is not a number of characters above 0, so it is ignored (the usual " + OUT_INLINE.toLocaleString("en-US") + " stay).");
+    else if (chars < OUT_CHARS_MIN || chars > OUT_CHARS_MAX) add("CODER_BASH_OUTPUT_MAX_CHARS", "which is outside " + OUT_CHARS_MIN.toLocaleString("en-US") + " to " + OUT_CHARS_MAX.toLocaleString("en-US") + ", so " + (chars < OUT_CHARS_MIN ? OUT_CHARS_MIN : OUT_CHARS_MAX).toLocaleString("en-US") + " is used.");
+  }
+  if (set("BASH_MAX_OUTPUT_LENGTH") && !(Number.isSafeInteger(chars) && chars > 0)) {
+    const x = envNumber(r.BASH_MAX_OUTPUT_LENGTH);
+    if (!Number.isSafeInteger(x) || x <= 0) add("BASH_MAX_OUTPUT_LENGTH", "which is not a number of characters above 0, so it is ignored (the usual " + OUT_INLINE.toLocaleString("en-US") + " stay).");
+    else if (x > OUT_READ_BACK_MAX) add("BASH_MAX_OUTPUT_LENGTH", "which is over the most, so " + OUT_READ_BACK_MAX.toLocaleString("en-US") + " is used.");
+  }
+  for (const n of ["CODER_USE_POWERSHELL_TOOL", "CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR", "CODER_DISABLE_BACKGROUND_TASKS", "CODER_DISABLE_BG_SHELL_PRESSURE_REAP", "CODER_SUBPROCESS_ENV_SCRUB", "CODER_RESPOND_TO_BASH_COMMANDS"]) {
+    if (set(n) && !varOn(r[n]) && !varOff(r[n])) add(n, "which is neither on (1 or true) nor off (0 or false), so it is ignored.");
+  }
+  if (set("CODER_DEFAULT_SHELL") && !["bash", "powershell"].includes(String(r.CODER_DEFAULT_SHELL).trim().toLowerCase())) add("CODER_DEFAULT_SHELL", "which is neither bash nor powershell, so it is ignored.");
+  if (set("CODER_SHELL_PREFIX") && !shellPrefixOf(r.CODER_SHELL_PREFIX)) add("CODER_SHELL_PREFIX", "which is longer than 1,000 characters or more than one line, so it is ignored.");
+  if (set("CODER_ENV_FILE") && (String(r.CODER_ENV_FILE).trim().length > 1000 || /[\0\n\r]/.test(String(r.CODER_ENV_FILE).trim()))) add("CODER_ENV_FILE", "which is longer than 1,000 characters or more than one line, so it is ignored.");
+  if (set("CODER_TOOL_MEMORY_LIMIT")) {
+    const size = memorySize(r.CODER_TOOL_MEMORY_LIMIT);
+    if (!size) add("CODER_TOOL_MEMORY_LIMIT", "which is not a size such as 4G, so commands run without a memory cap.");
+    else if (size.bytes && platform !== "linux") add("CODER_TOOL_MEMORY_LIMIT", "but the memory cap works on Linux only, so commands run without one on this computer.");
+    else if (size.bytes && memWhy && memWhy !== "off") add("CODER_TOOL_MEMORY_LIMIT", "but the memory cap could not be set up on this computer (" + String(memWhy).slice(0, 120) + "), so commands run without one.");
+  }
+  if (set("CODER_TMPDIR")) { const p = String(r.CODER_TMPDIR).trim(); if (!isAbsolute(p) || !isDir(p)) add("CODER_TMPDIR", "which is not the full path of a folder that exists, so it is ignored."); }
+  return out;
+}
+/** What each chat was already told about its switches, while this runner lives: said once, and again only when it changes. */
+const SWITCH_TOLD = new Map();
+/**
+ * THE TEMP FOLDER A LOCAL CHAT'S COMMANDS GET WHEN THEIR SHELL HAS NONE (2026-12-05; Claude Code's sandboxing docs, "Temporary
+ * directories": "If your shell leaves `$TMPDIR` unset or empty, an unsandboxed command that references `$TMPDIR` receives your
+ * CLAUDE_CODE_TMPDIR override, or the operating system's temp directory when you haven't set one … so the variable doesn't
+ * expand to an empty string"; "Unsandboxed commands inherit your shell's `$TMPDIR` when it is set"): "" when the environment
+ * has one, else the person's CODER_TMPDIR (or Claude Code's name) when it is a folder that exists, else the system's.
+ */
+export function localTmpdirFor(env, own, { sys = os.tmpdir(), isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } } } = {}) {
+  if (String((env && env.TMPDIR) || "").trim()) return "";
+  const p = String(own ?? "").trim();
+  return p && isAbsolute(p) && isDir(p) ? p : sys;
+}
 /** Coder's name → the name the repository's file gives it (for what Coder is told). */
 export const REPO_OWN_FROM = Object.fromEntries([...Object.entries(REPO_OWN_ENV), ...Object.entries(REPO_OWN_KEYS)].map(([k, v]) => [v, k]));
 /** The chat's auto-compact settings, as coder-compact.mjs compactSettings reads them (Coder's names). */
@@ -1701,10 +1853,10 @@ export function stopJob(j, why, { hard = false } = {}) {
   // mark is kept, so the sweep before Coder's next save leaves those processes too.)
   const keep = PREFS.endDetached === false;
   if (keep && typeof j.mark === "string" && j.mark) { KEPT_MARKS.add(j.mark); while (KEPT_MARKS.size > 50) KEPT_MARKS.delete(KEPT_MARKS.values().next().value); }
-  try { process.kill(-j.pid, hard ? "SIGKILL" : "SIGTERM"); } catch { /* gone */ }
+  try { killGroup(j.pid, hard ? "SIGKILL" : "SIGTERM"); } catch { /* gone */ }
   if (!keep) endMarked(j.mark, hard ? "SIGKILL" : "SIGTERM", { skipGroup: j.pid });
   setTimeout(() => {
-    try { process.kill(-j.pid, "SIGKILL"); } catch { /* gone */ }
+    try { killGroup(j.pid, "SIGKILL"); } catch { /* gone */ }
     if (!keep) endMarked(j.mark, "SIGKILL");
     setTimeout(() => { if (!j.end && !groupAlive(j.pid)) jobEnded(j.pid, BG_EXITS.has(j.pid) ? BG_EXITS.get(j.pid) : null); sweepIfIdle(); }, 500).unref?.();
   }, hard ? 0 : 1500).unref?.();
@@ -2012,7 +2164,7 @@ export function endAllCommands(signal = "SIGKILL") {
   for (const j of JOBS.values()) if (!j.end && Number.isInteger(j.pid) && j.pid > 1) groups.add(j.pid);
   for (const k of LSP_KEEPERS.values()) if (k && Number.isInteger(k.pid) && k.pid > 1) groups.add(k.pid);
   let n = 0;
-  for (const pid of groups) { if (!(pid > 1)) continue; try { process.kill(-pid, signal); n++; } catch { /* already gone */ } }
+  for (const pid of groups) { if (!(pid > 1)) continue; try { killGroup(pid, signal); n++; } catch { /* already gone */ } }
   // (And what one started in a session of its own, by its mark, where this system can look: endMarked.)
   for (const j of JOBS.values()) if (!j.end && typeof j.mark === "string" && j.mark) { try { endMarked(j.mark, signal); } catch { /* none */ } }
   if (signal === "SIGKILL") SPAWNED.clear();
@@ -2022,12 +2174,13 @@ export function execIn(dir, command, timeoutS = 120, opts = {}) {
   if (PAUSED && !(opts && opts.uid === null)) return PAUSED.done.then(() => execIn(dir, command, timeoutS, opts));
   return execNow(dir, command, timeoutS, opts);
 }
-function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, kill = false, bgDir = BG_DIR, extraEnv = null, home = null, room = false, box = null, outMax = RAW_OUTPUT_MAX, start = null, follow = false, spillDir = null, spillAt = SPILL_AT, keep = READ_BACK_KEEP, stopAtTimeout = false, onStart = null, prefix = "", onMove = null, onProgress = null, outputKill = OUTPUT_KILL, memCg = "", shellPrefix = "", quietMs = 0, shell = "bash" , merge = false, taskMark = "", moveAfterS = 0, boxed = null, errFile = ""} = {}) {
+function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, kill = false, bgDir = BG_DIR, extraEnv = null, home = null, room = false, box = null, outMax = RAW_OUTPUT_MAX, start = null, follow = false, spillDir = null, spillAt = SPILL_AT, keep = READ_BACK_KEEP, stopAtTimeout = false, onStart = null, prefix = "", onMove = null, onProgress = null, outputKill = OUTPUT_KILL, memCg = "", shellPrefix = "", quietMs = 0, shell = "bash" , merge = false, taskMark = "", moveAfterS = 0, boxed = null, errFile = "", direct = null} = {}) {
   // (No command waits longer than a timer can: a time limit of Infinity, a local turn's "no limit", made setTimeout fire
   // after 1 ms and the command was stopped at once. 2026-12-04.)
   if (!(timeoutS <= TIMER_MAX_S)) timeoutS = TIMER_MAX_S;
   // (`shell`: the owner's CODER_SHELL for the AI's commands, shellOf; bash otherwise.)
-  const sh = typeof shell === "string" && (/^(bash|\/(usr\/(local\/)?)?bin\/(bash|zsh))$/.test(shell) || (/^\/[^\s'"`$;&|<>\\]*\/(bash|zsh)[^/\s'"`$;&|<>\\]*$/.test(shell))) ? shell : "bash";
+  // (On Windows, Git Bash by its full path, as it was found: `C:\Program Files\Git\bin\bash.exe`. 2026-12-05.)
+  const sh = typeof shell === "string" && (/^(bash|\/(usr\/(local\/)?)?bin\/(bash|zsh))$/.test(shell) || (/^\/[^\s'"`$;&|<>\\]*\/(bash|zsh)[^/\s'"`$;&|<>\\]*$/.test(shell)) || (WIN && /^[A-Za-z]:[\\/][^'"`$;&|<>]*[\\/](bash|sh)(\.exe)?$/i.test(shell))) ? shell : "bash";
   return new Promise((done) => {
     let out = "", cut = false, timedOut = false, tail = "", bytes = 0, killedForSize = false;
     // (Each stream's letters decoded whole: one split between two reads is joined, never shown as "\ufffd\ufffd"; and the last
@@ -2055,7 +2208,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
     const env = uid === null ? { ...(extraEnv || {}), ...pre, ...(box ? { CODER_SANDBOX: "1" } : {}) } : { ...pre, ...(extraEnv || {}), PATH: pre.PATH, HOME: pre.HOME, ...(box ? { CODER_SANDBOX: "1" } : {}) };
     // (Enabled plugins' bin/ folders, after the PATH's own entries, so a plugin can't shadow git or ls: Claude Code's "Plugin
     // bin/ directories come after the user's own PATH entries". 2026-11-28.)
-    if (PLUGIN_BINS.length && typeof env.PATH === "string") env.PATH += ":" + PLUGIN_BINS.join(":");
+    if (PLUGIN_BINS.length && typeof env.PATH === "string") env.PATH += delimiter + PLUGIN_BINS.join(delimiter);
     const g = Number.isInteger(gid) ? gid : uid;
     const nonce = follow ? randomUUID().replace(/-/g, "").slice(0, 16) : "";
     // The command's own shell goes to its folder first, and follows where it ends.
@@ -2076,7 +2229,17 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
     // the command becomes the AI's user (setpriv does that here, as in the room, instead of the spawn's own uid). Whatever
     // root starts here is named in full (NSENTER, SETPRIV): `env` holds the AI's PATH, which the AI's user can write to.
     const cg = typeof memCg === "string" && memCg.startsWith("/sys/fs/cgroup/") ? memCg : "";
-    const run = (file, args, o) => (cg ? spawn("/bin/sh", ["-c", CG_WRAP, cg, file, ...args], o) : spawn(file, args, o));
+    // (On Windows: no window for the command or for what it starts, and no process group of its own, which there would
+    // leave it without a console, so every program it started would open a window. Its tree is ended by killGroup.)
+    const run = (file, args, o) => (cg ? spawn("/bin/sh", ["-c", CG_WRAP, cg, file, ...args], o) : spawn(file, args, WIN ? { ...o, detached: false, windowsHide: true } : o));
+    // STARTED WITH NO SHELL (`direct`, 2026-12-05: Windows without Git Bash, where PowerShell runs the commands and there is
+    // no bash to wrap anything in): the program and its arguments as given, in the folder the command starts in, its stdin
+    // the null device or a file (`stdinFile`, a hook's event). `cwdFile`: where its script writes the folder it ended in.
+    // `splitMark`: a hook, whose errors are kept apart and come after its output and that mark, as the bash wrapper prints them.
+    let directIn = null;
+    if (direct && typeof direct.stdinFile === "string" && direct.stdinFile) { try { directIn = openSync(direct.stdinFile, "r"); } catch { directIn = null; } }
+    const startDirect = () => run(direct.file, Array.isArray(direct.args) ? direct.args : [], { cwd: typeof start === "string" && start ? start : dir, env: { ...env, ...(direct.env || {}) }, detached: true, stdio: [directIn === null ? "ignore" : directIn, "pipe", "pipe"] });
+    const startInShell = () => {
     const p = box && uid !== null
       ? run(NSENTER, sandboxArgs(box.pid, dir, command, sh === "bash" ? {} : { shell: sh }), { cwd: "/", env, detached: true, stdio: ["ignore", "pipe", "pipe"] })
       : room && Number.isInteger(uid)
@@ -2085,6 +2248,10 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
       ? run(SETPRIV, ["--reuid=" + uid, "--regid=" + g, "--clear-groups", "--", sh, "-c", command], { cwd: dir, env, detached: true, stdio: ["ignore", "pipe", "pipe"] })
       : typeof boxed === "function" ? (() => { const b = boxed(command, env); return run(b.file, b.args, { cwd: dir, env: b.env, detached: true, stdio: ["ignore", "pipe", "pipe"] }); })()
       : run(sh, ["-c", command], { cwd: dir, env, detached: true, stdio: ["ignore", "pipe", "pipe"], ...(Number.isInteger(uid) ? { uid, gid: g } : {}) });
+      return p;
+    };
+    const p = direct && typeof direct.file === "string" ? startDirect() : startInShell();
+    if (directIn !== null) { try { closeSync(directIn); } catch { /* closed */ } }
     // Its leader's end, as a shell says it (a background command's notice needs it even when its output stays open).
     let exited = null;
     p.once("exit", (code, signal) => { exited = exitOf(code, signal); });
@@ -2119,7 +2286,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
       lastBytes = b.length >= MOVED_KEEP ? Buffer.from(b.subarray(b.length - MOVED_KEEP)) : Buffer.concat([lastBytes, b]).subarray(-MOVED_KEEP);
       if (feedProgress) feedProgress(str);
       // THE 5 GB STOP (SIZE_KILLED), first: for every command, with an output file or not (the setup script has none).
-      if (bytes > outputKill && !killedForSize) { killedForSize = true; try { process.kill(-p.pid, "SIGKILL"); } catch { /* gone */ } }
+      if (bytes > outputKill && !killedForSize) { killedForSize = true; try { killGroup(p.pid, "SIGKILL"); } catch { /* gone */ } }
       if (follow) tail = (tail + str).slice(-8192);
       if (!spillDir) { if (out.length < outMax) out += str; else cut = true; return; }
       if (out.length < keep) out += str;
@@ -2140,7 +2307,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
       } else if (spill) {
         toSpill(b);
         const now = Date.now();
-        if (!swapped && now - swapAt >= 1000) { swapAt = now; if (spillSwapped()) { swapped = true; try { process.kill(-p.pid, "SIGKILL"); } catch { /* gone */ } } }
+        if (!swapped && now - swapAt >= 1000) { swapAt = now; if (spillSwapped()) { swapped = true; try { killGroup(p.pid, "SIGKILL"); } catch { /* gone */ } } }
       }
     };
     // ITS LAST LINES WHILE IT RUNS (Claude Code 1.0.48: "progress messages … based on the last 5 lines of command output"), each
@@ -2157,9 +2324,12 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
       }, 1000);
       if (typeof progTimer.unref === "function") progTimer.unref();
     }
-    p.stdout.on("data", (b) => take(b, "out")); p.stderr.on("data", (b) => take(b, "err"));
+    let directErr = "";
+    const splitMark = direct && typeof direct.splitMark === "string" ? direct.splitMark : "";
+    p.stdout.on("data", (b) => take(b, "out")); p.stderr.on("data", (b) => { if (splitMark) { if (directErr.length < 1_000_000) directErr += b.toString("utf8"); } else take(b, "err"); });
+    const directTidy = () => { for (const x of (direct && Array.isArray(direct.tidy) ? direct.tidy : [])) { try { unlinkSync(x); } catch { /* none */ } } };
     let answered = false;
-    const answer = (r) => { if (progTimer) { clearInterval(progTimer); progTimer = null; } if (!answered) { answered = true; done(r); } };
+    const answer = (r) => { if (progTimer) { clearInterval(progTimer); progTimer = null; } if (!answered) { answered = true; if (!(r && r.background)) directTidy(); done(r); } };
     // Into the background: at its timeout, or when the owner asks (`byUser`: the page's "Run in background", Claude Code's
     // Ctrl+B), or as the turn ends (`byUser` "turn": the auto mode check's denial that ended it, as Claude Code's Bash moves at
     // its turn's abort, its backgroundedByTurnAbort; round 6). The rest of its output goes to a log the AI can read (its output
@@ -2185,7 +2355,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
           if ((bytes += b.length) <= outputKill || killedForSize) return;
           killedForSize = true;
           const j = JOBS.get(p.pid);
-          if (j) stopJob(j, "size", { hard: true }); else { try { process.kill(-p.pid, "SIGKILL"); } catch { /* gone */ } }
+          if (j) stopJob(j, "size", { hard: true }); else { try { killGroup(p.pid, "SIGKILL"); } catch { /* gone */ } }
         };
         p.stdout.on("data", count); p.stderr.on("data", count);
         const ended = (c) => { BG_EXITS.set(p.pid, c); if (BG_EXITS.size > 500) BG_EXITS.delete(BG_EXITS.keys().next().value); };
@@ -2209,10 +2379,10 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
         // something still holds its output open 2 seconds after the group's end, it is answered anyway: Claude Code's
         // "Command timed out".)
         const tmark = extraEnv && typeof extraEnv[TASK_MARK] === "string" ? extraEnv[TASK_MARK] : "";
-        try { process.kill(-p.pid, stopAtTimeout ? "SIGTERM" : "SIGKILL"); } catch { /* already gone */ }
+        try { killGroup(p.pid, stopAtTimeout ? "SIGTERM" : "SIGKILL"); } catch { /* already gone */ }
         if (tmark) endMarked(tmark, stopAtTimeout ? "SIGTERM" : "SIGKILL", { skipGroup: p.pid });
         setTimeout(() => {
-          try { process.kill(-p.pid, "SIGKILL"); } catch { /* gone */ }
+          try { killGroup(p.pid, "SIGKILL"); } catch { /* gone */ }
           if (tmark) endMarked(tmark, "SIGKILL");
           setTimeout(() => {
             if (answered) return;
@@ -2243,6 +2413,13 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
         if (stop >= 0) ended = tail.slice(at + mark.length, stop);
         if (ended !== null) { const line = mark + ended + "\n", k = text.lastIndexOf(line); markBytes = Buffer.byteLength(line); markLine = line; if (k >= 0) text = text.slice(0, k) + text.slice(k + line.length); }
         if (ended !== null && ended.startsWith("b64:")) ended = /^[A-Za-z0-9+/]*={0,2}$/.test(ended.slice(4)) ? Buffer.from(ended.slice(4), "base64").toString("utf8") : "";
+        // (Git Bash names a folder its own way, /c/Users/me: as Windows names it, so the next command can start there.)
+        if (WIN && ended) ended = msysToWin(ended);
+      }
+      // (A command started with no shell: the folder its script wrote down, and a hook's errors after its mark.)
+      if (direct) {
+        if (follow && typeof direct.cwdFile === "string" && direct.cwdFile) { try { ended = readFileSync(direct.cwdFile, "utf8").replace(/^\uFEFF/, "").trim(); } catch { ended = null; } }
+        if (splitMark) text = text + "\n" + splitMark + "\n" + directErr;
       }
       let file = "";
       if (spill) {
@@ -2334,7 +2511,7 @@ export function homeImportText(token, max = 4 * 1024 * 1024) {
   const t = String(token || "").replace(/[),;:!?\]]+$/, "").replace(/\.$/, "");
   if (!t.startsWith("~/") || t.includes("\0")) return null;
   const f = resolve(LOCAL_HOME, t.slice(2));
-  if (f !== LOCAL_HOME && !f.startsWith(LOCAL_HOME + "/")) return null;
+  if (f !== LOCAL_HOME && !f.startsWith(LOCAL_HOME + sep)) return null;
   try { const st = statSync(f); if (!st.isFile() || st.size > max) return null; return { file: f, text: readFileSync(f, "utf8") }; } catch { return null; }
 }
 /** Marks `dir` (a real path) as a local chat's trusted folder in this process (createApp's `localDir`). */
@@ -4712,7 +4889,7 @@ export async function cwdInside(p, roots, { seen = null } = {}) {
     if (!st || !st.isDirectory()) return "";
   }
   if (!real) return "";
-  return roots.some((r) => real === r || real.startsWith(r + "/")) ? real : "";
+  return roots.some((r) => real === r || real.startsWith(r + sep)) ? real : "";
 }
 /** A tool's path inside the project (`dir`), relative to it; "" when outside it. */
 export function projectRel(dir, path) {
@@ -5508,6 +5685,12 @@ export async function ignoreNew(dir, gitRoot = GIT_ROOT, remote = DEFAULT_REMOTE
  * and the chat's own link from Coder's Worker (the page opens it). The setup script gets GOFARTHER_CODER=1 only (its saved
  * copy serves other chats too).
  */
+/**
+ * THE APP'S OWN PROCESS NUMBER, in a local chat's commands (2026-12-05; Claude Code's CLAUDE_PID: "Claude Code sets this to its
+ * own process ID in the subprocesses it spawns: Bash and PowerShell tool commands … Read it from your own scripts to identify
+ * or signal the parent Claude Code process deliberately"): under that name, since scripts look for it, and Coder's own.
+ */
+export const pidMarks = (pid) => (Number.isInteger(pid) && pid > 0 ? { GOFARTHER_CODER_PID: String(pid), CLAUDE_PID: String(pid) } : {});
 export function coderMarks(project, chatUrl, effort = "", { local = false } = {}) {
   const url = typeof chatUrl === "string" && /^https:\/\/[A-Za-z0-9.-]{1,100}(:\d{1,5})?\/\?chat=[A-Za-z0-9%._~-]{1,100}$/.test(chatUrl) ? chatUrl : "";
   // THE EFFORT LEVEL (Claude Code's CLAUDE_EFFORT: "Set automatically in Bash tool subprocesses … to the effort level setting
@@ -5622,7 +5805,8 @@ export function treeAlive(tree, { list = procTable } = {}) {
   return tree.pids.some((p) => live.has(p));
 }
 function groupAlive(pid) {
-  try { process.kill(-pid, 0); return true; } catch (e) { return !!(e && e.code === "EPERM"); }
+  // (Windows has no groups: the command's own process is looked at.)
+  try { process.kill(WIN ? pid : -pid, 0); return true; } catch (e) { return !!(e && e.code === "EPERM"); }
 }
 /**
  * THE CHATS' LANGUAGE-SERVER KEEPERS (coder-lsp.mjs, coder-lspd.mjs; "Fix base on Claude Code docs, please", 2026-11-14:
@@ -5648,7 +5832,7 @@ export function keeperAlive(project) {
  * mark are killed. `leaderOf()`: the command's pid once started. → { end() } to stop looking (the command returned).
  */
 export const CUT_POLL_MS = 500;
-export function cutWatch(cut, leaderOf, mark, { every = CUT_POLL_MS, kill = (pid) => process.kill(-pid, "SIGKILL"), endMark = (m) => endMarked(m, "SIGKILL") } = {}) {
+export function cutWatch(cut, leaderOf, mark, { every = CUT_POLL_MS, kill = (pid) => killGroup(pid, "SIGKILL"), endMark = (m) => endMarked(m, "SIGKILL") } = {}) {
   if (typeof cut !== "function") return null;
   let busy = false, done = false, fired = false;
   const timer = setInterval(async () => {
@@ -5668,7 +5852,7 @@ export function cutWatch(cut, leaderOf, mark, { every = CUT_POLL_MS, kill = (pid
 }
 /** THE TURN'S OWN COMMANDS still running (not its background ones), each with everything it started: ended (the owner's Stop). */
 function endForeground(t) {
-  for (const pid of t.fg || []) { try { process.kill(-pid, "SIGKILL"); } catch { /* already gone */ } }
+  for (const pid of t.fg || []) { try { killGroup(pid, "SIGKILL"); } catch { /* already gone */ } }
   // (2026-11-19: and what they started under setsid, by their marks.)
   for (const m of t.fgMarks || []) endMarked(m, "SIGKILL");
   if (t.fg) t.fg.clear();
@@ -5750,7 +5934,7 @@ export async function quietly({ keep = true, midTurn = false, uid = RUN_UID, gid
   // The chats' language-server keepers (LSP_KEEPERS): kept by their process group, as a running background command is.
   const keepers = keep ? [...LSP_KEEPERS.keys()].filter((k) => keeperAlive(k)).map((k) => LSP_KEEPERS.get(k)) : [];
   const endAll = (why) => {
-    for (const j of JOBS.values()) if (!j.end) { j.stopping ||= why; try { process.kill(-j.pid, "SIGKILL"); } catch { /* gone */ } }
+    for (const j of JOBS.values()) if (!j.end) { j.stopping ||= why; try { killGroup(j.pid, "SIGKILL"); } catch { /* gone */ } }
     const ok = (deps.kill || killUser)(uid, gid);
     for (const j of JOBS.values()) if (!j.end) jobEnded(j.pid, null);
     return ok;
@@ -5823,7 +6007,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   if (LOCAL_DIR) setLocalHome(home || "");
   // (The names the local chat's environment started with: a project's `env` never replaces one. repoSettings' `launch`.)
   LOCAL_LAUNCH = LOCAL_DIR && Array.isArray(localLaunch) ? new Set(localLaunch.filter((k) => typeof k === "string")) : null;
-  const LOCAL = LOCAL_DIR ? { folder: LOCAL_DIR, home: home || "", platform: String((localInfo && localInfo.platform) || process.platform), os: String((localInfo && localInfo.os) || ""), shell: String((localInfo && localInfo.shell) || (localEnv && localEnv.SHELL) || ""), shellUnset: !!(localInfo && localInfo.shellUnset === true) } : null;
+  const LOCAL = LOCAL_DIR ? { folder: LOCAL_DIR, home: home || "", platform: String((localInfo && localInfo.platform) || process.platform), os: String((localInfo && localInfo.os) || ""), shell: String((localInfo && localInfo.shell) || (localEnv && localEnv.SHELL) || ""), shellUnset: !!(localInfo && localInfo.shellUnset === true), shells: localInfo && localInfo.shells && typeof localInfo.shells === "object" ? localInfo.shells : null } : null;
+  // (WINDOWS WITHOUT GIT BASH, 2026-12-05: the runner looked once, at its start. Hooks are judged the reference app's way
+  // there: coder-hooks.mjs NO_BASH_FAIL.)
+  setHooksNoGitBash(!!(LOCAL && LOCAL.shells && LOCAL.shells.noBash === true));
+  let shellsSaid = false;
   // (A turn's mode: Coder's four, and in a local chat Bypass permissions too when the runner was told it may be offered (the
   // person's opt-in, and no disableBypassPermissionsMode in their settings). Claude Code: "Bypass permissions isn't available in
   // cloud sessions".)
@@ -6233,8 +6421,13 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // THE SUBPROCESS ENVIRONMENT SCRUB (Bash docs pass 6; coder-scrub.mjs, Claude Code's CLAUDE_CODE_SUBPROCESS_ENV_SCRUB): with the
     // environment's CODER_SUBPROCESS_ENV_SCRUB on, or in a job started from GitHub unless it is off (Claude Code's scrub is on
     // in GitHub Actions unless the variable says otherwise), credentials leave the variables the commands and hooks get.
+    // (A LOCAL CHAT, 2026-12-05: the switches the person set themselves, in the environment the chat started with and in
+    // their ~/.claude/settings.json: personOwn. What the chat started with goes over the project's files, their own file
+    // under them: `underOwn`.)
+    const mine = LOCAL && LOCAL_ENV && !gloopy ? personOwn({ env: LOCAL_ENV, launch: LOCAL_LAUNCH, settings: body.userSettings }) : { launch: {}, user: {}, names: {}, userNames: {} };
+    const underOwn = (own) => withRepoOwn(own, mine.user);
     const varsGiven = ownerCoderVars(body.setup && body.setup.vars && typeof body.setup.vars === "object" ? body.setup.vars : {});
-    const scrubGot = scrubFrom(varsGiven, repoSet.own, body.github);
+    const scrubGot = scrubFrom({ ...mine.launch, ...varsGiven }, underOwn(repoSet.own), body.github);
     const scrubOn = scrubGot.on;
     if (scrubOn) { scrubVars(repoSet.env); scrubVars(ownerVars); }
     // THE SCRIPT CAPS, with the scrub on (Claude Code's CLAUDE_CODE_SCRIPT_CAPS, here CODER_SCRIPT_CAPS): each one's count kept
@@ -6248,10 +6441,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // --amend`, `git rebase --continue` keep the message git prepared, where before they failed ("Terminal is dumb, but EDITOR
     // unset"). (After the owner's and the repository's variables, as Claude Code puts it after the session's own: its
     // `{...os(), SHELL, GIT_EDITOR:"true", …}`; Bash docs pass 9.)
-    const extraEnv = { ...withoutOtel(repoSet.env), ...withoutOtel(ownerVars), GIT_EDITOR: "true", ...(extras.length ? { CODER_EXTRA_ROOTS: extras.map((x) => x.dir).join(":") } : {}) };
+    const extraEnv = { ...withoutOtel(repoSet.env), ...withoutOtel(ownerVars), GIT_EDITOR: "true", ...(extras.length ? { CODER_EXTRA_ROOTS: extras.map((x) => x.dir).join(delimiter) } : {}) };
     // CODER'S OWN MARKS IN EVERY COMMAND (see coderMarks, AGENT_MARK): after the owner's, so one of theirs cannot hide them.
     // (A local chat: no cloud session marks, CLAUDE_CODE_REMOTE and CLAUDE_CODE_REMOTE_SESSION_ID, which say "a cloud session". 2026-12-03.)
     Object.assign(extraEnv, coderMarks(project, body.chatUrl, body.model ? pickModel(body.model, body.effort).effort : "", { local: !!LOCAL }), AGENT_MARK, LOCAL ? {} : REMOTE_MARK);
+    if (LOCAL) Object.assign(extraEnv, pidMarks(process.pid));
     t.extraEnv = extraEnv; // a network change during the job adds the proxy here (/network)
     // WHERE THE COMMANDS ARE (the owner, 2026-11-08: "lets do it the claude code way"): where the chat's last command left
     // them (body.cwd, kept by the Worker), while that is still the project's folder, one of the other repositories', or a
@@ -6270,18 +6464,68 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // commands, see safeVars.)
     // (And under them the repository's own command settings, by Claude Code's names: withRepoOwn, Bash docs pass 8.)
     const ownerTyped = body.setup && body.setup.vars && typeof body.setup.vars === "object" ? body.setup.vars : {};
-    const ownerRaw = ownerCoderVars(ownerTyped);
-    const rawVars = withRepoOwn(ownerRaw, repoSet.own);
+    // (A local chat: what the chat started with counts as the owner's own, over the project's files; the person's
+    // ~/.claude/settings.json under them. personOwn, 2026-12-05.)
+    const typedRaw = ownerCoderVars(ownerTyped);
+    const ownerRaw = { ...mine.launch, ...typedRaw };
+    const rawVars = withRepoOwn(ownerRaw, underOwn(repoSet.own));
     // (With the chat's own /autocompact window over the repository's: withChatWindow. A fresh object of this job's.)
     if (!gloopy) Object.assign(rawVars, withChatWindow(rawVars, ownerRaw, Number(body.autoCompactWindow)));
     const fromRepo = (n) => !Object.hasOwn(ownerRaw, n) && Object.hasOwn(repoSet.own, n);
-    const setBy = (n) => (fromRepo(n) ? "this repository's .claude/settings.json sets " + REPO_OWN_FROM[n] : "this chat's environment sets " + ownerNameFor(ownerTyped, n));
+    const fromUser = (n) => !Object.hasOwn(ownerRaw, n) && !Object.hasOwn(repoSet.own, n) && Object.hasOwn(mine.user, n);
+    const fromLaunch = (n) => !Object.hasOwn(typedRaw, n) && Object.hasOwn(mine.launch, n);
+    const setBy = (n) => (fromRepo(n) ? "this repository's .claude/settings.json sets " + REPO_OWN_FROM[n] : fromUser(n) ? "the owner's ~/.claude/settings.json sets " + mine.userNames[n] : fromLaunch(n) ? "the owner's own environment sets " + mine.names[n] : "this chat's environment sets " + ownerNameFor(ownerTyped, n));
+    // (Where a switch was set and under which name, in the owner's words, for a note in the chat: switchProblems.)
+    const switchAt = (n) => (fromRepo(n) ? { name: REPO_OWN_FROM[n], place: "this project's .claude/settings.json" } : fromUser(n) ? { name: mine.userNames[n], place: "your ~/.claude/settings.json" } : fromLaunch(n) ? { name: mine.names[n], place: "your computer's environment" } : { name: ownerNameFor(ownerTyped, n), place: "this chat's environment" });
     // THE POWERSHELL TOOL (coder-ps.mjs; Claude Code's CLAUDE_CODE_USE_POWERSHELL_TOOL, opt-in on Linux), on a machine with pwsh;
     // without one, the owner is told (Claude Code: "the tool requires PowerShell 7 or later: install pwsh").
     const psWanted = varOn(rawVars.CODER_USE_POWERSHELL_TOOL);
-    const psOn = psWanted && PWSH_PATHS.some((p) => existsSync(p));
-    if (psWanted && !psOn) t.events.push({ at: Date.now(), type: "note", text: (fromRepo("CODER_USE_POWERSHELL_TOOL") ? "This repository's .claude/settings.json turns CLAUDE_CODE_USE_POWERSHELL_TOOL on" : "CODER_USE_POWERSHELL_TOOL is on") + ", but this machine has no PowerShell 7 (pwsh), so Coder has no PowerShell tool here." });
+    // A LOCAL CHAT'S SHELLS (2026-12-05, coder-winshell.mjs, the reference app's docs quoted there). What the runner found on
+    // this computer at its start (`LOCAL.shells`: Git Bash on Windows, PowerShell 7 or Windows PowerShell 5.1), the switch
+    // (on, off, unset) and the chat's Bash deny rules give the plan: Windows with Git Bash, both tools, PowerShell first;
+    // Windows without it, PowerShell alone, started directly, and it runs everything that needs a shell (`t.direct`); neither,
+    // no command starts and the person is told what to install. Mac and Linux: bash, and PowerShell when switched on and found.
+    const shells = LOCAL && LOCAL.shells ? LOCAL.shells : null;
+    const plan = shells ? shellPlan({ platform: LOCAL.platform, bash: LOCAL.platform === "win32" ? String(shells.bash || "") : "sh", ps: shells.ps || null, usePs: switchOf(rawVars.CODER_USE_POWERSHELL_TOOL), deny: bashDenyOf(withRepoRules(body.rules, repoSet)) }) : null;
+    const psOn = plan ? plan.tools.powershell : psWanted && PWSH_PATHS.some((p) => existsSync(p));
+    t.direct = !!(plan && plan.noBash);
+    t.psExe = shells && shells.ps ? shells.ps : null;
+    // (ON WINDOWS POWERSHELL IS ALWAYS STARTED DIRECTLY, with Git Bash installed or not: the tool's commands, a hook with
+    // `shell: "powershell"` ("hooks spawn PowerShell directly") and your own ! commands. Through Git Bash its arguments
+    // would be rewritten on the way, as Git Bash rewrites what looks like a path. Mac and Linux keep the chat's shell.)
+    t.psDirect = !!(plan && LOCAL.platform === "win32" && t.psExe);
+    t.plan = plan;
+    if (plan) for (const n of plan.notes) t.events.push({ at: Date.now(), type: "note", text: n });
+    if (shells && !shellsSaid) {
+      shellsSaid = true;
+      if (shells.gitBashWarning) t.events.push({ at: Date.now(), type: "note", text: String(shells.gitBashWarning).slice(0, 600) });
+      if (plan && plan.error) t.events.push({ at: Date.now(), type: "note", text: plan.error });
+      // (sandboxing.md: "On native Windows, Claude Code runs commands unsandboxed"; tools-reference.md: "On Windows,
+      // sandboxing is not supported".)
+      if (LOCAL.platform === "win32" && LOCAL_SANDBOX && typeof LOCAL_SANDBOX.status === "function") { try { if (LOCAL_SANDBOX.status().enabled) t.events.push({ at: Date.now(), type: "note", text: "The sandbox is switched on in your settings, but it does not run on Windows: PowerShell and bash commands run outside it here." }); } catch { /* no settings to read */ } }
+    }
+    if (psWanted && !psOn && !(plan && LOCAL.platform === "win32")) t.events.push({ at: Date.now(), type: "note", text: (fromRepo("CODER_USE_POWERSHELL_TOOL") ? "This repository's .claude/settings.json turns CLAUDE_CODE_USE_POWERSHELL_TOOL on" : "CODER_USE_POWERSHELL_TOOL is on") + ", but this machine has no PowerShell 7 (pwsh), so Coder has no PowerShell tool here." });
     const keepHome = /^(1|true|yes|on)$/i.test(String(rawVars.CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR ?? "").trim());
+    // A POWERSHELL COMMAND STARTED DIRECTLY (2026-12-05, Windows without Git Bash): the program that was found (pwsh.exe, else
+    // powershell.exe), the reference app's flags, the command in its script (coder-ps.mjs psScript, with Windows' output line),
+    // the tool's own variables (PS_TOOL_ENV's two, as the bash start sets them), the hooks' saved variables read out of the
+    // env files (psEnvFromFiles), and a file of the chat's own where the script writes the folder it ended in. A script too
+    // long for a Windows command line goes in a file, run in the same scope.
+    t.psBypass = !varOn(rawVars.CODER_POWERSHELL_RESPECT_EXECUTION_POLICY);
+    const psDirectFor = (cmd, { follow = false } = {}) => {
+      const base = LOCAL_ENV || process.env;
+      const tidy = [];
+      let cwdFile = "";
+      try { mkdirSync(bgDir, { recursive: true }); } catch { /* the command says why */ }
+      if (follow) { cwdFile = join(bgDir, "ps-cwd-" + newMark() + ".txt"); tidy.push(cwdFile); }
+      let script = psScriptOf(cmd, { windows: WIN });
+      if (script.length > PS_ARG_MAX) { const sf = join(bgDir, "ps-" + newMark() + ".ps1"); try { writeFileSync(sf, "\uFEFF" + script, { mode: 0o600 }); tidy.push(sf); script = psFileRun(sf); } catch { /* given on the command line, as far as it goes */ } }
+      const env = { ...psEnvFromFiles(t.psEnvFiles || [], { windows: LOCAL.platform === "win32" }), ...(cwdFile ? { CODER_PS_CWD: cwdFile } : {}) };
+      if (base.PYTHONIOENCODING === undefined) env.PYTHONIOENCODING = "utf-8:surrogateescape";
+      if (base.NO_COLOR === undefined && base.FORCE_COLOR === undefined) env.NO_COLOR = "1";
+      if (!WIN && (!base.TERM || base.TERM === "linux" || base.TERM === "dumb")) env.TERM = "xterm-256color";
+      return { file: t.psExe.path, args: psDirectArgs(script, { bypass: t.psBypass }), env, cwdFile, tidy };
+    };
     // What every command of Coder's reads first (tool 4, docs pass 2 and 5): see commandPrefix.
     // (And the chat's hook env file, which SessionStart, CwdChanged and FileChanged hooks write: Claude Code's "Persist
     // environment variables", "Each Bash command runs the file's contents as shell code before the command itself".)
@@ -6293,6 +6537,13 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // run, by its full path; a CODER_SHELL that is no working bash or zsh is said and passed over; none at all, the AI's
     // commands are not started and say what was tried. Windows keeps the line above.)
     t.shellError = "";
+    // (WINDOWS, 2026-12-05: Git Bash by the full path it was found at; none, and a bash command is not started, with the
+    // reason: neither shell on this computer, or only PowerShell.)
+    if (plan && LOCAL.platform === "win32") {
+      if (WIN && shells.bash) t.shell = String(shells.bash);
+      if (plan.error) t.shellError = plan.error;
+      else if (plan.noBash) t.shellError = "Git Bash was not found on this computer, so there is no bash here and the command was not started. " + (plan.tools.powershell ? "Run it with the powershell tool instead (in PowerShell's own syntax)." : "Install Git for Windows, or take CODER_USE_POWERSHELL_TOOL=0 away to use PowerShell.");
+    }
     if (LOCAL && LOCAL_ENV && LOCAL.platform !== "win32") {
       const pick = pickLocalShell({ override: rawVars.CODER_SHELL || LOCAL_ENV.CODER_SHELL || LOCAL_ENV.CLAUDE_CODE_SHELL || "", shell: LOCAL.shellUnset ? "" : LOCAL_ENV.SHELL || "", path: LOCAL_ENV.PATH || "", works: (p) => shellWorks(p, { env: LOCAL_ENV }) });
       t.shell = pick.shell; t.shellError = pick.error;
@@ -6304,6 +6555,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     t.prefix = commandPrefix(home, pythonEnvLine(rawVars.CODER_PYTHON_ENV, home0) + envFileLine(envFileVar, home0) + (home ? hookEnvLine(project) : ""), t.shell, !!shellPrefixOf(rawVars.CODER_SHELL_PREFIX));
     // (A PowerShell command's: the same, its env files read Claude Code's way, psEnvLine.)
     t.psPrefix = commandPrefix(home, psEnvLine(envFilePaths(envFileVar, home0, home ? project : "")), t.shell);
+    // (A sandboxed PowerShell command's: hooks.md, "A sandboxed PowerShell command receives none of the variables".)
+    t.psPrefixBare = commandPrefix(home, "", t.shell);
+    t.psEnvFiles = envFileList(envFileVar, home0, home, home ? project : "");
     // THE COMMANDS' TIMEOUTS from the environment's BASH_DEFAULT_TIMEOUT_MS and BASH_MAX_TIMEOUT_MS (see bashTimeouts).
     t.tmo = bashTimeouts(rawVars, usePrefs(body.prefs));
     // (NO TIME LIMIT ON A BACKGROUND COMMAND IN A LOCAL CHAT, 2026-12-04: the 30 minutes and 2 hours are the cloud's, where a
@@ -6335,6 +6589,21 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     t.memCg = cgSet.dir;
     if (cgSet.dir) console.log("tool cgroup: " + cgSet.dir + " limit=" + cgSet.bytes);
     else if (cgSet.why && cgSet.why !== "off") console.log("tool cgroup: disabled (" + cgSet.why + ")");
+    if (LOCAL && LOCAL_ENV && !gloopy) {
+      // A SWITCH WITH A VALUE CODER CAN'T USE IS SAID IN THE CHAT, ONCE (switchProblems, 2026-12-05), wherever it was set.
+      const told = SWITCH_TOLD.get(project) || new Set(), now = new Set();
+      for (const p of switchProblems(rawVars, { platform: LOCAL.platform, memWhy: cgSet.dir ? "" : cgSet.why })) {
+        const at = switchAt(p.name);
+        const text = at.name + " is set to " + JSON.stringify(String(rawVars[p.name]).slice(0, 200)) + " in " + at.place + ", " + p.said;
+        now.add(text);
+        if (!told.has(text)) t.events.push({ at: Date.now(), type: "note", text });
+      }
+      SWITCH_TOLD.set(project, now);
+      while (SWITCH_TOLD.size > 500) SWITCH_TOLD.delete(SWITCH_TOLD.keys().next().value);
+      // THE COMMANDS' TEMP FOLDER when their shell has none (localTmpdirFor): never an empty $TMPDIR.
+      const tmpFor = localTmpdirFor(LOCAL_ENV, rawVars.CODER_TMPDIR);
+      if (tmpFor && !String(extraEnv.TMPDIR || "").trim()) extraEnv.TMPDIR = tmpFor;
+    }
     t.memCgNow = () => {
       if (t.memCg && !existsSync(t.memCg)) { const again = toolMemoryCgroup(project, memVar); console.log(again.dir ? "tool cgroup: " + again.dir + " vanished; re-created" : "tool cgroup: disabled (dir vanished: " + again.why + ")"); t.memCg = again.dir; }
       return t.memCg;
@@ -6829,7 +7098,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       for (const h of rs.held) t.events.push({ at: Date.now(), type: "note", text: heldNote(h, !!LOCAL) });
       // (Its variables and the command settings from them apply now too, as Claude Code's do: repoEnvMidJob, ownMidJob.)
       if (t.extraEnv) repoEnvMidJob({ was: was.env, now: rs.env, ownerVars, scrubOn, target: t.extraEnv });
-      if (JSON.stringify(was.own || {}) !== JSON.stringify(rs.own || {})) ownMidJob(t, ownerRaw, rs.own, usePrefs(body.prefs));
+      if (JSON.stringify(was.own || {}) !== JSON.stringify(rs.own || {})) ownMidJob(t, ownerRaw, underOwn(rs.own), usePrefs(body.prefs));
     };
     t.readBlockOn = !!repoSet.blockReads;
     // THE OWNER'S PLUGINS IN THIS CHAT (2026-11-28, coder-pluginfiles.mjs): the repository's enabledPlugins over the owner's
@@ -7000,6 +7269,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           const env = { ...pre, ...(net.limited ? proxyEnv : {}), ...(extra || {}), PATH: pre.PATH, HOME: pre.HOME, ...(t.box ? { CODER_SANDBOX: "1" } : {}) };
           const o = { cwd: t.box ? "/" : dir, env, detached: true, stdio: ["pipe", "pipe", "ignore"] };
           // (A local chat's: as the person, on their computer, with no other user to run as. 2026-12-02.)
+          // (On Windows: Git Bash when it was found, else cmd, which is always there. 2026-12-05.)
+          if (LOCAL && WIN) return t.direct ? spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "\"" + line + "\""], { ...o, detached: false, windowsHide: true, windowsVerbatimArguments: true }) : spawn(t.shell || "bash", ["-c", "exec " + line], { ...o, detached: false, windowsHide: true });
           if (LOCAL) return spawn("bash", ["-c", "exec " + line], o);
           return t.box ? spawn(NSENTER, sandboxArgs(t.box.pid, dir, "exec " + line), o)
             : t.room ? spawn(NSENTER, roomArgs(RUN_UID, RUN_GID, "exec " + line), o)
@@ -7017,7 +7288,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             return t.lspStarting;
           },
         },
-        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, moveAfterS = 0, toolCwd = "", addRoot = "", cut = null }) => {
+        // (How a chat with no bash runs a PowerShell tool: coder-agent.mjs asks before it words the tool.)
+        shellsNow: () => ({ direct: !!t.direct, plan: t.plan || null, ps: t.psExe || null }),
+        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, moveAfterS = 0, toolCwd = "", addRoot = "", cut = null }) => {
           // (A worktree a WorktreeCreate hook made, entered now: one of the job's working folders from here on.)
           if (typeof addRoot === "string" && addRoot.startsWith("/")) { const rp = await realpath(addRoot).catch(() => addRoot); if (!workRoots.includes(rp)) workRoots.push(rp); }
           // NOT WITHOUT THE ADMIN SANDBOX (fix 7): a command, the AI's or the owner's `!`, is not started; Coder's own helpers
@@ -7029,6 +7302,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // stops the command. Otherwise diskNoteAfter says the rest after a command that failed. (2026-11-24.)
           if (!tool && !hook) { const full = diskFullBefore(outDir); if (full) return { code: -1, notStarted: true, output: full }; }
           // A big tool request is written to a new file in this project's own folder (never through a link), then read by the tool.
+          let requestFile = "";
           if (typeof payload === "string" && command.includes("@REQUEST")) {
             // (The folder is made again when it is gone: a job's end removes it when no background command keeps it (tidyBg), and
             // the chat's SessionEnd hooks run after that, when its machine is stopped. Round 6's retest, 2026-11-12: the hook
@@ -7037,7 +7311,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             const f = join(bgDir, "req-" + randomUUID() + ".json");
             const fh = await open(f, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o644);
             try { await fh.writeFile(payload); } finally { await fh.close(); }
-            command = command.replace("@REQUEST", "@" + f);
+            // (As one word of the shell: on a Windows computer the path holds backslashes, which bash would take away, and often
+            // a space, the person's name. Inside a hook's own quotes it goes as it is. 2026-12-05.)
+            command = command.includes("'@REQUEST'") ? command.replace("@REQUEST", "@" + f) : command.replace("@REQUEST", shArg("@" + (WIN ? f.replace(/\\/g, "/") : f)));
+            requestFile = f;
           }
           // THE FOLDER IT STARTS IN, checked again first: one that is gone (a rewind, a command in the background) or is
           // no longer inside the project sends the command back to the project's folder, and its answer says so.
@@ -7088,6 +7365,21 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           const errLog = monitor && !tool && home ? join(home, ".coder-monitors", mark + ".err") : "";
           // (A PowerShell command runs inside its pwsh wrapper; it is listed as written.)
           const asked = typeof shown === "string" && shown ? shown : command;
+          // WITH NO BASH ON THIS COMPUTER (`t.direct`, Windows without Git Bash; 2026-12-05): a PowerShell command, a hook and
+          // one of Coder's own scripts (the file tools) are started directly; anything else was written for bash and is not
+          // started, with the reason (Coder's own helper steps written in bash say so to Coder, never to the person).
+          let direct = null;
+          const notStartedHere = (r) => { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); if (pass && px) px.closeFor(pass); return r; };
+          const psHook = !!(hook && hookSpec && typeof hookSpec === "object" && hookSpec.type !== "http" && hookSpec.shell === "powershell" && !Array.isArray(hookSpec.args));
+          if (ps && t.psDirect) direct = psDirectFor(asked, { follow: !!(follow && !tool && !keepHome) });
+          else if (t.direct || (psHook && t.psDirect)) {
+            if (hook && hookSpec && typeof hookSpec === "object" && hookSpec.type !== "http") {
+              const hd = hookDirect(hookSpec, String(hookMark || ""), String(t.home0 || home0), { ps: t.psExe, psArgs: (s) => psDirectArgs(s, { bypass: t.psBypass !== false }), local: true });
+              if (hd.fail) return notStartedHere({ code: 1, output: "\n" + String(hookMark || "") + "\n" + hd.fail });
+              direct = { ...hd, ...(requestFile ? { stdinFile: requestFile } : {}) };
+            } else direct = ownDirect(command);
+            if (!direct) return notStartedHere({ code: 127, notStarted: true, output: tool ? "this step needs bash, which this computer does not have (Git for Windows is not installed)" : t.shellError || "this computer has no bash" });
+          }
           if (errLog) command = "mkdir -p \"$HOME/.coder-monitors\" 2>/dev/null; exec 2>>\"$HOME/.coder-monitors/" + mark + ".err\"\n" + command;
           // A file or web tool is ended at its time limit, never sent to the background.
           // A HOOK (coder-hooks.mjs) runs as a tool does, with Claude Code's own for hooks: its answer once its own process has
@@ -7106,7 +7398,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // background limit (Claude Code "doesn't enforce timeout on it"). One done in its first second answers at once.
           if (hook && hookAsync && typeof hookAsync === "object") {
             const hmark = newMark();
-            const r = await execIn(dir, command, 1, { bgDir, kill: false, home, room: t.room, box: t.box, onStart, prefix: "", ...(capped ? { memCg: t.memCgNow() } : {}), shellPrefix: noPrefix ? "" : t.shellPrefix || "", extraEnv: { ...(extraEnv || {}), CODER_MEMORY_FILE: memOn ? memFile : "", CODER_OUTPUT_DIRS: bgDir + ":" + outDir + ":" + AGENT_OUTPUT_DIR, [TASK_MARK]: hmark, ...(moved ? { CODER_CWD: t.cwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) }, ...(moved ? { start: t.cwd } : {}) });
+            const r = await execIn(dir, command, 1, { bgDir, kill: false, home, room: t.room, box: t.box, onStart, prefix: "", ...(capped ? { memCg: t.memCgNow() } : {}), shellPrefix: noPrefix ? "" : t.shellPrefix || "", extraEnv: { ...(extraEnv || {}), CODER_MEMORY_FILE: memOn ? memFile : "", CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), [TASK_MARK]: hmark, ...(moved ? { CODER_CWD: t.cwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) }, ...(moved ? { start: t.cwd } : {}), ...(direct ? { direct } : {}) });
             if (leader) t.fg.delete(leader);
             if (mark) t.fgMarks.delete(mark);
             if (r && r.background && r.pid) {
@@ -7126,13 +7418,18 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           let errFile = "";
           if (errTo === true && LOCAL && !tool && !hook && !ps && !inBg && !monitor) { try { mkdirSync(outDir, { recursive: true, mode: 0o700 }); errFile = join(outDir, "err-" + newMark() + ".txt"); } catch { errFile = ""; } }
           // (A local chat with no working zsh or bash: the AI's command is not started, and says what was tried. pickLocalShell.)
-          if (t.shellError && !tool && !hook && !ps) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); return { code: -1, notStarted: true, output: t.shellError }; }
-          if (LOCAL_SANDBOX && !tool && !hook && !ps) {
-            const w = await LOCAL_SANDBOX.wrap(command, { shell: t.shell || "bash", cwd: t.cwd }).catch((e) => ({ refused: "The sandbox could not start: " + String((e && e.message) || e).slice(0, 200) + ". The command was not started." }));
+          if (t.shellError && !tool && !hook && !ps && !direct) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); return { code: -1, notStarted: true, output: t.shellError }; }
+          // (A POWERSHELL COMMAND GOES INSIDE THE SANDBOX TOO, 2026-12-05; sandboxing.md: "the limits apply to Bash, PowerShell,
+          // and Monitor commands and the processes they start". On Mac and Linux it runs through the chat's shell, so the same
+          // wrap holds it; the exclusion list is matched against the PowerShell command as written. On Windows nothing is
+          // sandboxed: "On Windows, sandboxing is not supported".)
+          let psBoxed = false;
+          if (LOCAL_SANDBOX && !tool && !hook && !direct) {
+            const w = await LOCAL_SANDBOX.wrap(ps ? asked : command, { shell: t.shell || "bash", cwd: t.cwd }).catch((e) => ({ refused: "The sandbox could not start: " + String((e && e.message) || e).slice(0, 200) + ". The command was not started." }));
             if (w.refused) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); return { code: -1, notStarted: true, output: w.refused }; }
-            if (w.sandboxed) { boxed = w.build; errFile = ""; }
+            if (w.sandboxed) { boxed = w.build; errFile = ""; psBoxed = !!ps; }
           }
-          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? t.psPrefix : t.prefix, ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: bgDir + ":" + outDir + ":" + AGENT_OUTPUT_DIR, ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(":") } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(typeof toolCwd === "string" && toolCwd.startsWith(dir + "/") ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) });
+          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(typeof toolCwd === "string" && toolCwd.startsWith(dir + "/") ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) });
           if (cutW) cutW.end();
           // (What it wrote to its errors, up to 30,000 characters; the file goes once read. One moved to the background keeps it.)
           if (errFile && r && !r.background) { try { r.stderr = readFileSync(errFile, "utf8").slice(0, 30_000); } catch { r.stderr = ""; } try { unlinkSync(errFile); } catch { /* none was made */ } }
@@ -7419,7 +7716,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         return { status: "error", messages, crashed: true, summary: why };
       };
       const earlierBox = gloopy ? null : { list: readEarlier(earlierFileOf(memRoot, project), project), agents: null };
-      picsIn(Array.isArray(body.messages) ? body.messages : [], picsTo).then((msgsIn) => runCoder(turnDeps, { earlier: earlierBox, notices, helperNotes: takeHelperNews(project), lost, stalls, ...(takeUp ? { takeUp: { ...takeUp, ...(envNote ? { note: envNote } : {}) } } : {}), timeouts: t.tmo, outLimits: t.outLimits, cmdShell: t.shell, compactVars: compactVarsFor(rawVars), ...(LOCAL ? { compactVars: compactVarsLocal(rawVars) } : {}), autoBg: t.autoBg === true, noBg: t.noBg, diskWarnGib: warnGibFrom(body.setup && body.setup.vars, "DISK", PREFS.diskWarnGib), memWarnGib: warnGibFrom(body.setup && body.setup.vars, "MEMORY", PREFS.memWarnGib), searchLimits: t.searchLimits, hooks: turnHooks, autoMode: autoModeIn(body.autoMode), denyInstead: PREFS.denyInstead === true, browserDefault: !gloopy && PREFS.browserDefault === true, tasksOff: varOff(rawVars.CODER_ENABLE_TASKS) || !taskToolsAvailable({ cloud: true, optIn: varOn(rawVars.CLAUDE_CODE_ENABLE_TODO_TOOLS) }), refreshTools: !gloopy && varOn(rawVars.CODER_ENABLE_REFRESH_MCP_TOOLS), mcpHeadersHelper: !gloopy && typeof rawVars.CODER_MCP_HEADERS_HELPER === "string" ? rawVars.CODER_MCP_HEADERS_HELPER : "", mentionsOff: varOn(rawVars.CODER_DISABLE_FILE_MENTIONS), stopCap: stopCapOf(rawVars.CODER_STOP_HOOK_BLOCK_CAP), box: !!t.box, autoOff: PREFS.autoOff === true || repoSet.autoOff, suggest: !gloopy && PREFS.suggestOff !== true && process.env.CODER_ENABLE_PROMPT_SUGGESTION !== "false", fileEdits: repoSet.defaultMode === "acceptEdits", startMode: repoSet.defaultMode, resumed, lastAt: Number(body.lastAt) || 0, hostLists: hostListsFor(nn.mode), rmChecksOff: { subst: varOn(rawVars.CODER_DISABLE_SUBSTITUTION_RM_PROMPT), inline: varOn(rawVars.CODER_DISABLE_INLINE_SHELL_RM_PROMPT), mounted: varOn(rawVars.CODER_DISABLE_MOUNTED_DRIVE_RM_PROMPT), timeout: varOn(rawVars.CODER_DISABLE_DANGEROUS_RM_TIMEOUT) }, powershell: psOn ? { bypass: !varOn(rawVars.CODER_POWERSHELL_RESPECT_EXECUTION_POLICY), defaultShell: String(rawVars.CODER_DEFAULT_SHELL || "").trim().toLowerCase() === "powershell", parseMs: Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS) > 0 ? Math.min(Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS), 60000) : 0 } : null, planExit: body.prePlanMode === "acceptEdits" ? "acceptEdits" : "auto", respondToBash: !varOff(rawVars.CODER_RESPOND_TO_BASH_COMMANDS), promptNotify: !varOn(rawVars.CODER_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS), readBlock: varOn(rawVars.CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES) || repoSet.blockReads, writeBlock: varOn(rawVars.CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES) || repoSet.blockWrites, connectors: mcpCall ? connectors : [], connectorNotes: mcpCall && Array.isArray(body.connectorNotes) ? body.connectorNotes.slice(0, 10) : [], connectorsWaiting: Array.isArray(body.connectorsWaiting) ? body.connectorsWaiting.map(String).slice(0, 20) : [], connectorsFailed: Array.isArray(body.connectorsFailed) ? body.connectorsFailed.slice(0, 20) : [], connectorsGone: body.connectorsGone && typeof body.connectorsGone === "object" && !Array.isArray(body.connectorsGone) ? body.connectorsGone : null, checker, checkerInPlan: !varOff(rawVars.CODER_USE_AUTO_MODE_DURING_PLAN), checkWhere: { key: project, repo: String(body.repo || ""), branch: String(body.branch || (body.repo ? "coder/" + project : "")) }, emailMark: typeof body.emailMark === "string" && /^\d{1,3}:[0-9a-f]{64}(?:,\d{1,3}:[0-9a-f]{64})?$/.test(body.emailMark) ? body.emailMark : "", editDiff: bashEditDiffOn({ vars: rawVars, prefs: PREFS, repoOff: repoSet.editDiffOff, mode: t.mode }), checkpoints: checkpointsOn(rawVars), searchTools: body.searchTools === true, cleared: !gloopy && body.cleared === true, hookFacts: !gloopy && body.hookFacts && typeof body.hookFacts === "object" ? body.hookFacts : null, schedule: !gloopy && body.schedule && typeof body.schedule === "object" ? { ...body.schedule, keepalive: loopKeepaliveOn(rawVars) } : null, noRepo: !gloopy && !LOCAL && !body.repo && body.noRepo === true, local: LOCAL && !gloopy ? { folder: LOCAL.folder, platform: LOCAL.platform, os: LOCAL.os, shell: t.shell || LOCAL.shell, git: gitAbove(dir), noGitSteps: gitOff, credit } : null, goal: !gloopy && body.goal && typeof body.goal.condition === "string" ? { condition: body.goal.condition.slice(0, 4000) } : null, mode: t.mode, rules: withRepoRules(body.rules, repoSet), sessionRules: body.sessionRules && typeof body.sessionRules === "object" ? body.sessionRules : null, language: gloopy ? "" : repoSet.language, cleanupDays: gloopy ? 0 : Number(repoSet.cleanupDays) || 0, customTitle: !gloopy && typeof body.customTitle === "string" ? body.customTitle.slice(0, 200) : "", shell: typeof body.shell === "string" ? body.shell.slice(0, 100_000) : "", messages: msgsIn, text: (envNote && String(body.text || "").trim() ? envNote : "") + String(body.text || ""), ...(body.compact && typeof body.compact === "object" ? { compact: { focus: String(body.compact.focus || "").slice(0, 300) } } : {}), shown: typeof body.shown === "string" ? body.shown : envNote ? String(body.text || "") : undefined, images: Array.isArray(body.images) ? body.images.slice(0, 4) : [], context, github: body.github === true, readOnly: { main: body.readOnly === true, extra: extras.filter((x) => x.readOnly).map((x) => x.repo.toLowerCase()) }, base: String(body.base || ""), setupScript: script, setupFailed, lastJob: lastJobOf(body), replyTo: body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null, ...effortFor(body, repoSet, env, t) , skills: gloopy || body.github === true ? [] : (() => { try { return withSkillSettings(withWorkflowSkills(withPageSkills(withMcpSkills(withOwnerSkills(withHomeSkills(readSkills(dir)), body.ownerSkills), body.connectorSkills)), { workflowsOff: workflowsOffFor(rawVars, repoSet), local: !!LOCAL }), repoSet, rawVars); } catch { return []; } })(), skillSet: { fraction: repoSet.listFraction ?? null, chars: charBudgetOf(rawVars.CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET) }, pluginAgents: gloopy || body.github === true ? [] : pluginAgentsFrom(body.pluginAgents), repoTrusted: !!(body.rules && body.rules.trust === true), skillShellOff: repoSet.skillShellOff === true, worktreeSet: repoSet.worktree || null, workflowsOff: workflowsOffFor(rawVars, repoSet), workflowSize: repoSet.workflowSize || "", personalWorkflows: gloopy || body.github === true ? null : body.personalWorkflows, wfRuns: gloopy ? [] : cleanWfRuns(body.wfRuns), savedWorkflows: gloopy || body.github === true ? [] : savedWorkflowNames((d) => { const f = join(dir, d); return existsSync(f) ? readdirSync(f) : []; }).concat(gloopy || body.github === true ? [] : pluginWorkflowNames(pluginWorkflowRoots(body.pluginFiles), { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) })), mainAgent: gloopy || body.github === true ? "" : repoSet.agent || "", pluginWorkflows: gloopy || body.github === true ? [] : pluginWorkflowRoots(body.pluginFiles), pluginFs: { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) }, ...(!gloopy && body.github !== true && Array.isArray(body.attached) ? { attached: body.attached.filter((x) => x && typeof x.id === "string").slice(0, 20), attachedLeft: Math.max(0, Math.min(1000, Number(body.attachedLeft) || 0)) } : {}), ...gloopyOpts }))
+      picsIn(Array.isArray(body.messages) ? body.messages : [], picsTo).then((msgsIn) => runCoder(turnDeps, { earlier: earlierBox, notices, helperNotes: takeHelperNews(project), lost, stalls, ...(takeUp ? { takeUp: { ...takeUp, ...(envNote ? { note: envNote } : {}) } } : {}), timeouts: t.tmo, outLimits: t.outLimits, cmdShell: t.shell, compactVars: compactVarsFor(rawVars), ...(LOCAL ? { compactVars: compactVarsLocal(rawVars) } : {}), autoBg: t.autoBg === true, noBg: t.noBg, diskWarnGib: warnGibFrom(body.setup && body.setup.vars, "DISK", PREFS.diskWarnGib), memWarnGib: warnGibFrom(body.setup && body.setup.vars, "MEMORY", PREFS.memWarnGib), searchLimits: t.searchLimits, hooks: turnHooks, autoMode: autoModeIn(body.autoMode), denyInstead: PREFS.denyInstead === true, browserDefault: !gloopy && PREFS.browserDefault === true, tasksOff: varOff(rawVars.CODER_ENABLE_TASKS) || !taskToolsAvailable({ cloud: true, optIn: varOn(rawVars.CLAUDE_CODE_ENABLE_TODO_TOOLS) }), refreshTools: !gloopy && varOn(rawVars.CODER_ENABLE_REFRESH_MCP_TOOLS), mcpHeadersHelper: !gloopy && typeof rawVars.CODER_MCP_HEADERS_HELPER === "string" ? rawVars.CODER_MCP_HEADERS_HELPER : "", mentionsOff: varOn(rawVars.CODER_DISABLE_FILE_MENTIONS), stopCap: stopCapOf(rawVars.CODER_STOP_HOOK_BLOCK_CAP), box: !!t.box, autoOff: PREFS.autoOff === true || repoSet.autoOff, suggest: !gloopy && PREFS.suggestOff !== true && process.env.CODER_ENABLE_PROMPT_SUGGESTION !== "false", fileEdits: repoSet.defaultMode === "acceptEdits", startMode: repoSet.defaultMode, resumed, lastAt: Number(body.lastAt) || 0, hostLists: hostListsFor(nn.mode), rmChecksOff: { subst: varOn(rawVars.CODER_DISABLE_SUBSTITUTION_RM_PROMPT), inline: varOn(rawVars.CODER_DISABLE_INLINE_SHELL_RM_PROMPT), mounted: varOn(rawVars.CODER_DISABLE_MOUNTED_DRIVE_RM_PROMPT), timeout: varOn(rawVars.CODER_DISABLE_DANGEROUS_RM_TIMEOUT) }, psInfo: psOn ? { edition: (plan && t.psExe && t.psExe.edition) || "core", exe: plan && t.psExe && !t.psDirect ? String(t.psExe.path) : "", direct: !!t.direct, primary: !!(plan && plan.primary === "powershell"), bashOff: !!(plan && !plan.tools.bash), cmdRmOff: !!(LOCAL_LAUNCH && LOCAL_ENV && ["CODER_DISABLE_POWERSHELL_CMD_RM_DENY", "CLAUDE_CODE_DISABLE_POWERSHELL_CMD_RM_DENY"].some((n) => LOCAL_LAUNCH.has(n) && varOn(LOCAL_ENV[n]))), defaultShell: !!t.direct } : null, powershell: psOn ? { bypass: !varOn(rawVars.CODER_POWERSHELL_RESPECT_EXECUTION_POLICY), defaultShell: String(rawVars.CODER_DEFAULT_SHELL || "").trim().toLowerCase() === "powershell", parseMs: Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS) > 0 ? Math.min(Number(rawVars.CODER_PWSH_PARSE_TIMEOUT_MS), 60000) : 0 } : null, planExit: body.prePlanMode === "acceptEdits" ? "acceptEdits" : "auto", respondToBash: !varOff(rawVars.CODER_RESPOND_TO_BASH_COMMANDS), promptNotify: !varOn(rawVars.CODER_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS), readBlock: varOn(rawVars.CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES) || repoSet.blockReads, writeBlock: varOn(rawVars.CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES) || repoSet.blockWrites, connectors: mcpCall ? connectors : [], connectorNotes: mcpCall && Array.isArray(body.connectorNotes) ? body.connectorNotes.slice(0, 10) : [], connectorsWaiting: Array.isArray(body.connectorsWaiting) ? body.connectorsWaiting.map(String).slice(0, 20) : [], connectorsFailed: Array.isArray(body.connectorsFailed) ? body.connectorsFailed.slice(0, 20) : [], connectorsGone: body.connectorsGone && typeof body.connectorsGone === "object" && !Array.isArray(body.connectorsGone) ? body.connectorsGone : null, checker, checkerInPlan: !varOff(rawVars.CODER_USE_AUTO_MODE_DURING_PLAN), checkWhere: { key: project, repo: String(body.repo || ""), branch: String(body.branch || (body.repo ? "coder/" + project : "")) }, emailMark: typeof body.emailMark === "string" && /^\d{1,3}:[0-9a-f]{64}(?:,\d{1,3}:[0-9a-f]{64})?$/.test(body.emailMark) ? body.emailMark : "", editDiff: bashEditDiffOn({ vars: rawVars, prefs: PREFS, repoOff: repoSet.editDiffOff, mode: t.mode }), checkpoints: checkpointsOn(rawVars), searchTools: body.searchTools === true, cleared: !gloopy && body.cleared === true, hookFacts: !gloopy && body.hookFacts && typeof body.hookFacts === "object" ? body.hookFacts : null, schedule: !gloopy && body.schedule && typeof body.schedule === "object" ? { ...body.schedule, keepalive: loopKeepaliveOn(rawVars) } : null, noRepo: !gloopy && !LOCAL && !body.repo && body.noRepo === true, local: LOCAL && !gloopy ? { folder: LOCAL.folder, home: LOCAL.home, platform: LOCAL.platform, os: LOCAL.os, shell: t.shell || LOCAL.shell, ...(plan ? { noBash: !plan.tools.bash, psPrimary: plan.primary === "powershell", shellError: t.shellError || "" } : {}), git: gitAbove(dir), noGitSteps: gitOff, credit } : null, goal: !gloopy && body.goal && typeof body.goal.condition === "string" ? { condition: body.goal.condition.slice(0, 4000) } : null, mode: t.mode, rules: withRepoRules(body.rules, repoSet), sessionRules: body.sessionRules && typeof body.sessionRules === "object" ? body.sessionRules : null, language: gloopy ? "" : repoSet.language, cleanupDays: gloopy ? 0 : Number(repoSet.cleanupDays) || 0, customTitle: !gloopy && typeof body.customTitle === "string" ? body.customTitle.slice(0, 200) : "", shell: typeof body.shell === "string" ? body.shell.slice(0, 100_000) : "", messages: msgsIn, text: (envNote && String(body.text || "").trim() ? envNote : "") + String(body.text || ""), ...(body.compact && typeof body.compact === "object" ? { compact: { focus: String(body.compact.focus || "").slice(0, 300) } } : {}), shown: typeof body.shown === "string" ? body.shown : envNote ? String(body.text || "") : undefined, images: Array.isArray(body.images) ? body.images.slice(0, 4) : [], context, github: body.github === true, readOnly: { main: body.readOnly === true, extra: extras.filter((x) => x.readOnly).map((x) => x.repo.toLowerCase()) }, base: String(body.base || ""), setupScript: script, setupFailed, lastJob: lastJobOf(body), replyTo: body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null, ...effortFor(body, repoSet, env, t) , skills: gloopy || body.github === true ? [] : (() => { try { return withSkillSettings(withWorkflowSkills(withPageSkills(withMcpSkills(withOwnerSkills(withHomeSkills(readSkills(dir)), body.ownerSkills), body.connectorSkills)), { workflowsOff: workflowsOffFor(rawVars, repoSet), local: !!LOCAL }), repoSet, rawVars); } catch { return []; } })(), skillSet: { fraction: repoSet.listFraction ?? null, chars: charBudgetOf(rawVars.CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET) }, pluginAgents: gloopy || body.github === true ? [] : pluginAgentsFrom(body.pluginAgents), repoTrusted: !!(body.rules && body.rules.trust === true), skillShellOff: repoSet.skillShellOff === true, worktreeSet: repoSet.worktree || null, workflowsOff: workflowsOffFor(rawVars, repoSet), workflowSize: repoSet.workflowSize || "", personalWorkflows: gloopy || body.github === true ? null : body.personalWorkflows, wfRuns: gloopy ? [] : cleanWfRuns(body.wfRuns), savedWorkflows: gloopy || body.github === true ? [] : savedWorkflowNames((d) => { const f = join(dir, d); return existsSync(f) ? readdirSync(f) : []; }).concat(gloopy || body.github === true ? [] : pluginWorkflowNames(pluginWorkflowRoots(body.pluginFiles), { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) })), mainAgent: gloopy || body.github === true ? "" : repoSet.agent || "", pluginWorkflows: gloopy || body.github === true ? [] : pluginWorkflowRoots(body.pluginFiles), pluginFs: { read: (f) => readFileSync(f, "utf8"), list: (d) => (existsSync(d) ? readdirSync(d) : []) }, ...(!gloopy && body.github !== true && Array.isArray(body.attached) ? { attached: body.attached.filter((x) => x && typeof x.id === "string").slice(0, 20), attachedLeft: Math.max(0, Math.min(1000, Number(body.attachedLeft) || 0)) } : {}), ...gloopyOpts }))
         // (Its job is over: a connector's question still waiting closes, coder-elicit.mjs.)
         // (A BACKGROUND HELPER'S CARD STILL OPEN WHEN CODER ANSWERS keeps the turn open until it is answered: live test
         // 2026-12-01, two helpers' Bash cards ended "No answer" ~9 s in, when the reply ended, the owner still answering.
@@ -7514,7 +7811,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         ? { command: TOOLS_CMD + " @REQUEST", payload: JSON.stringify({ tool: "http_hook", args: { url: h.url, headers: h.headers || {}, allowed, body: JSON.stringify(input), timeoutMs: Math.round(h.timeout * 1000) } }) }
         : { command: hookShell(h, mark, String(t.home0 || "")), payload: JSON.stringify(input) };
       t.box = boxAtEnd(t.box, BOX);
-      await Promise.resolve(t.turnDeps.exec({ ...one, timeoutS: h.timeout, tool: true, here: true, hook: true, noPrefix: h.type === "command" && (Array.isArray(h.args) || h.shell === "powershell") })).catch(() => null);
+      await Promise.resolve(t.turnDeps.exec({ ...one, hookSpec: h, hookMark: mark, timeoutS: h.timeout, tool: true, here: true, hook: true, noPrefix: h.type === "command" && (Array.isArray(h.args) || h.shell === "powershell") })).catch(() => null);
       n++;
     }
     return n;
@@ -7548,7 +7845,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // (What each did, for the record below.)
         const name = String((h.type === "http" ? h.url : h.type === "mcp_tool" ? h.server + " " + h.tool : h.command) || "").slice(0, 80);
         let over = false;
-        const ran = Promise.resolve(one ? t.turnDeps.exec({ ...one, timeoutS: lim, tool: true, here: true, hook: true, noPrefix: h.type === "command" && (Array.isArray(h.args) || h.shell === "powershell") }) : runMcpToolHook({ ...h, timeout: budget }, input, { call: typeof t.turnDeps.mcpHook === "function" ? t.turnDeps.mcpHook : null }).then((m) => ({ code: m.code, ...(m.timedOut ? { timedOut: true } : {}), output: m.stdout || m.stderr }))).then(
+        const ran = Promise.resolve(one ? t.turnDeps.exec({ ...one, hookSpec: h, hookMark: mark, timeoutS: lim, tool: true, here: true, hook: true, noPrefix: h.type === "command" && (Array.isArray(h.args) || h.shell === "powershell") }) : runMcpToolHook({ ...h, timeout: budget }, input, { call: typeof t.turnDeps.mcpHook === "function" ? t.turnDeps.mcpHook : null }).then((m) => ({ code: m.code, ...(m.timedOut ? { timedOut: true } : {}), output: m.stdout || m.stderr }))).then(
           (r) => { over = true; said.push({ chat: project, hook: name, ms: Date.now() - t0, code: r && typeof r.code === "number" ? r.code : null, ...(r && r.timedOut ? { timedOut: true } : {}), out: scrub(String((r && r.output) || "")).slice(0, 300) }); },
           (e) => { over = true; said.push({ chat: project, hook: name, ms: Date.now() - t0, error: scrub(String((e && e.message) || e)).slice(0, 200) }); });
         runs.push(Promise.race([ran, new Promise((ok) => { const w = setTimeout(() => { if (!over) said.push({ chat: project, hook: name, ms: Date.now() - t0, late: true }); ok(); }, Math.round(budget * 1000) + 250); if (typeof w.unref === "function") w.unref(); })]));

@@ -3,6 +3,7 @@
 // memory folder under ~/.coder/projects/.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +11,8 @@ import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
 const { makeMemory, memoryDir, projectKey, FILE_MAX } = require("../memory.js");
-const here = new URL(".", import.meta.url).pathname;
+// (As a path, not a web address's: on Windows `.pathname` is "/D:/a/…", which joined to a drive gave "D:\\D:\\a\\…". 2026-12-05.)
+const here = fileURLToPath(new URL(".", import.meta.url));
 const tmp = (n) => realpathSync.native(mkdtempSync(join(tmpdir(), "coder-" + n + "-")));
 
 test("MM1 lists a trusted folder's memory files, and nothing else's", () => {

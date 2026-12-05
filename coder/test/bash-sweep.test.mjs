@@ -249,7 +249,7 @@ test("CD296 (docs check: Claude Code's CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, \"r
   assert.match(src, /stopAtTimeout: !!sleepFirst \|\| \(t\.noBg && !monitor\)/, "(a monitor still runs: Claude Code's Monitor does, CD381)");
   assert.match(src, /if \(t && t\.noBg\) return send\(200, \{ ok: false, why: "background commands are off in this chat's environment \(CODER_DISABLE_BACKGROUND_TASKS\)" \}\);/);
   assert.match(src, /BACKGROUND COMMANDS ARE OFF \(" \+ setBy\("CODER_DISABLE_BACKGROUND_TASKS"\) \+ "\)/);
-  assert.match(src, /const setBy = \(n\) => \(fromRepo\(n\) \? "this repository's \.claude\/settings\.json sets " \+ REPO_OWN_FROM\[n\] : "this chat's environment sets " \+ ownerNameFor\(ownerTyped, n\)\);/);
+  assert.match(src, /const setBy = \(n\) => \(fromRepo\(n\) \? "this repository's \.claude\/settings\.json sets " \+ REPO_OWN_FROM\[n\] : fromUser\(n\) \? [^;]+ : fromLaunch\(n\) \? [^;]+ : "this chat's environment sets " \+ ownerNameFor\(ownerTyped, n\)\);/);
   const S = await import("../container/server.mjs");
   for (const v of ["1", "true", "YES", "on"]) assert.equal(S.varOn(v), true, v);
   for (const v of ["", "0", "false", undefined]) assert.equal(S.varOn(v), false, String(v));
@@ -352,7 +352,8 @@ test("CD302 (the live test after deploy 75) read and grep open the chat's own co
   assert.match(run("toolRead", { path: join(bg, "bg-2.log") }), /that path leads outside the project/, "never through a link out");
   assert.match(run("toolRead", { path: join(other, "secret.txt") }), /that path is outside the project/, "nothing else outside the project");
   assert.match(run("toolWrite", { path: join(bg, "bg-9.log"), content: "x" }), /outside the project/, "no tool writes there");
-  assert.match(serverSrc(), /CODER_OUTPUT_DIRS: bgDir \+ ":" \+ outDir/, "the machine names the chat's two folders to its file tools");
+  // (2026-12-05: joined with the platform's own separator, ";" on Windows, where a path holds a ":".)
+  assert.match(serverSrc(), /CODER_OUTPUT_DIRS: \[bgDir, outDir, AGENT_OUTPUT_DIR\]\.join\(delimiter\)/, "the machine names the chat's two folders to its file tools");
 });
 
 test("CD303 (the live test after deploy 75) after a pause, Coder's machine wakes each kept background command's own starter too (tried for real in the admin sandbox in CD301)", async () => {

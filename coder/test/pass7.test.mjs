@@ -86,7 +86,8 @@ test("CD399 PowerShell read by PowerShell itself (Claude Code's parse script, wo
   // (30 seconds a try here: deploy 136's test step failed when GitHub's machine took over 3 seconds, twice, to start pwsh.)
   const out = JSON.parse(await TOOLS.ps_parse({ command: "Get-ChildItem", timeoutMs: 30_000 }));
   assert.ok(out.noPwsh === true || out.code === 0, "no pwsh here, or a real parse");
-  assert.match(read("container/coder-tools.mjs"), /spawn\("pwsh", req\.args, \{ stdio: \["pipe", "pipe", "pipe"\], cwd: tmpdir\(\) \}\)/);
+  // (2026-12-05: the PowerShell the runner found, by its path, when there is one: pwsh.exe or Windows PowerShell 5.1.)
+  assert.match(read("container/coder-tools.mjs"), /spawn\(process\.env\.CODER_PWSH \|\| "pwsh", req\.args, \{ stdio: \["pipe", "pipe", "pipe"\], cwd: tmpdir\(\), windowsHide: true \}\)/);
   assert.match(read("container/Dockerfile"), / coder-psparse\.mjs /);
   // Commands at every depth, their kinds, and the flags.
   const s = subParse();
@@ -354,7 +355,8 @@ test("CD405 PowerShell's own exit codes and env-file variables: exit 1 is a norm
   } finally { rmSync(d, { recursive: true, force: true }); }
   assert.deepEqual(S.envFilePaths("~/.env.sh", "/home/dev", "shop"), ['"$HOME"/\'.env.sh\'', '"$HOME"/.coder-hook-env/\'shop.sh\'', '"$HOME"/.coder-hook-env/\'shop.cwd.sh\'']);
   assert.match(read("container/server.mjs"), /t\.psPrefix = commandPrefix\(home, psEnvLine\(envFilePaths\(envFileVar, home0, home \? project : ""\)\), t\.shell\);/);
-  assert.match(read("container/server.mjs"), /prefix: tool \? "" : ps && t\.psPrefix !== undefined \? t\.psPrefix : t\.prefix, /);
+  // (2026-12-05: a sandboxed PowerShell command gets none of them, as the reference app's: t.psPrefixBare.)
+  assert.match(read("container/server.mjs"), /prefix: tool \? "" : ps && t\.psPrefix !== undefined \? \(psBoxed \? t\.psPrefixBare : t\.psPrefix\) : t\.prefix, /);
   // PowerShell's runs say so to the machine.
   const t2 = await job(ps("Get-ChildItem"), { mode: "acceptEdits", extra: PS_ON });
   assert.ok(t2.execs.some((x) => x.ps === true && x.shown === "Get-ChildItem"));

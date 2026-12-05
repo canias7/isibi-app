@@ -174,7 +174,9 @@ export function hooksFrom(settings, source = "settings") {
         if (!ALL_TYPES.includes(type)) { out.problems.push(event + ": a hook's type is command, http, mcp_tool, prompt or agent (not " + (type || "no type") + ")"); continue; }
         if (!typesFor(event).includes(type)) { out.problems.push(event + " doesn't take " + type + " hooks"); continue; }
         const base = { event, matcher, type, timeout: timeoutFor(event, h.timeout, type), ...(Number.isFinite(Number(h.timeout)) && Number(h.timeout) > 0 ? { ownTimeout: true } : {}), ...(typeof h.if === "string" && h.if.trim() ? { if: h.if.trim() } : {}), ...(typeof h.statusMessage === "string" && h.statusMessage.trim() ? { statusMessage: h.statusMessage.trim().slice(0, 200) } : {}), source, ...(source === "skill" && h.once === true ? { once: true } : {}) };
-        const onFailure = h.onFailure === "block" ? { onFailure: "block" } : {};
+        // ("continue" is kept as written too: on Windows without Git Bash a hook with onFailure unset blocks when it fails,
+        // one that says "continue" does not. 2026-12-05.)
+        const onFailure = h.onFailure === "block" ? { onFailure: "block" } : h.onFailure === "continue" ? { onFailure: "continue" } : {};
         if (type === "command") {
           if (typeof h.command !== "string" || !h.command.trim()) { out.problems.push(event + ": a command hook needs its command"); continue; }
           // (`shell`: bash, or powershell, Claude Code's: "runs that hook in PowerShell. Hooks spawn PowerShell directly, so this
@@ -548,6 +550,23 @@ export function hookNoteText(n, max = 600) {
 }
 const cap = (s) => { const t = String(s ?? ""); return t.length > HOOK_TEXT_MAX ? t.slice(0, 2000) + "\n… (" + (t.length - 2000).toLocaleString("en-US") + " more characters left out)" : t; };
 const BLOCK_FAIL = 'blocking because onFailure is "block"';
+/**
+ * WINDOWS WITHOUT GIT BASH (2026-12-05; hooks.md, "Failed hooks on Windows without Git Bash": "a command hook on
+ * `PreToolUse`, `PermissionRequest`, or `PreSkillShellCommand` failed or timed out and blocked it: `blocking because Git
+ * Bash wasn't found, so only exit code 0 or 2 counts as this hook's verdict.`" / "Without Git Bash, any exit code other
+ * than 0 or 2 from that hook counts as a failure, even when it prints JSON that doesn't deny the call." / "If the error also
+ * says `PowerShell started no program`": "a `command` that is only quoted strings … which PowerShell prints instead of
+ * running"). Shell-form command hooks with `onFailure` unset only (the docs' line 952). The local runner says once, at its
+ * start, whether this computer is such a one (setHooksNoGitBash).
+ */
+export const NO_BASH_FAIL = "blocking because Git Bash wasn't found, so only exit code 0 or 2 counts as this hook's verdict.";
+export const PS_NO_PROGRAM = "PowerShell started no program";
+const NO_BASH_EVENTS = new Set(["PreToolUse", "PermissionRequest", "PreSkillShellCommand"]);
+let HOOKS_NO_GIT_BASH = false;
+export function setHooksNoGitBash(on) { HOOKS_NO_GIT_BASH = on === true; }
+export const hooksNoGitBash = () => HOOKS_NO_GIT_BASH;
+/** A command that is only quoted strings, which PowerShell prints instead of running. */
+export const psOnlyQuoted = (command) => /^\s*(?:"[^"]*"|'[^']*')(?:\s+(?:"[^"]*"|'[^']*'))*\s*$/.test(String(command ?? ""));
 
 /**
  * Stdout as Claude Code reads it: one JSON object "with nothing around it but whitespace", else plain text (or a parse
@@ -655,8 +674,10 @@ export function hookResultSafe(event, run, hook = {}) {
   }
 }
 export function hookResult(event, run, hook = {}) {
-  const blocks = hook.onFailure === "block" && event !== "Stop" && event !== "SubagentStop" && event !== "TaskCompleted" && !hook.async && !hook.asyncRewake;
-  const fail = (what, more = "") => blocks ? { kind: "block", json: null, text: "", reason: cap(what + "; " + BLOCK_FAIL + (more ? "\n" + more : "")), notice: "", failBlock: true } : null;
+  const noBash = HOOKS_NO_GIT_BASH && NO_BASH_EVENTS.has(event) && hook.type === "command" && !Array.isArray(hook.args) && hook.onFailure === undefined && !hook.async && !hook.asyncRewake;
+  const blocks = (hook.onFailure === "block" && event !== "Stop" && event !== "SubagentStop" && event !== "TaskCompleted" && !hook.async && !hook.asyncRewake) || noBash;
+  const failWhy = hook.onFailure === "block" ? BLOCK_FAIL : NO_BASH_FAIL + (psOnlyQuoted(hook.command) ? " " + PS_NO_PROGRAM + "." : "");
+  const fail = (what, more = "") => blocks ? { kind: "block", json: null, text: "", reason: cap(what + "; " + failWhy + (more ? "\n" + more : "")), notice: "", failBlock: true } : null;
   // A hook that was not run (an HTTP hook to an address allowedHttpHookUrls leaves out).
   if (run && typeof run.notRun === "string") return { kind: "error", json: null, text: "", reason: "", notice: run.notRun };
   // A prompt or agent hook: its model's answer.
@@ -1044,6 +1065,36 @@ export function hookShell(h, mark, root) {
   if (plug && !Array.isArray(h.args) && /\$\{user_config\./.test(String(h.command))) h = { ...h, command: "echo " + shq("Plugin command references ${user_config.*} in a shell-form hook command: use exec form with args, or read CLAUDE_PLUGIN_OPTION_<KEY> from the environment") + " >&2; exit 1" };
   const cmd = Array.isArray(h.args) ? [put(h.command), ...h.args.map(put)].map(shq).join(" ") : h.shell === "powershell" ? PS_TERM + pwshRun(String(h.command).split("${CLAUDE_PROJECT_DIR}").join("${env:CLAUDE_PROJECT_DIR}") + (h.event === "PermissionRequest" ? "" : PS_HOOK_EXIT2)) : "sh -c " + shq(String(h.command));
   return HOOK_SCRATCH_MAKE + "__in='@REQUEST'; __in=\"${__in#@}\"; __err=\"$(mktemp 2>/dev/null || echo /tmp/coder-hook-$$)\"; if [ -n \"${CLAUDE_ENV_FILE:-}\" ]; then mkdir -p \"${CLAUDE_ENV_FILE%/*}\" 2>/dev/null; fi; export CLAUDE_PROJECT_DIR=" + shq(root) + " CODER_PROJECT_DIR=" + shq(root) + " CLAUDE_CODE_REMOTE=true" + plugEnv + "; if [ \"${CODER_LOCAL:-}\" = 1 ]; then unset CLAUDE_CODE_REMOTE; fi; (\n" + cmd + "\n) < \"$__in\" 2>\"$__err\"; __code=$?; printf '\\n%s\\n' '" + mark + "'; cat \"$__err\" 2>/dev/null; rm -f \"$__err\"; exit $__code";
+}
+/**
+ * A COMMAND HOOK STARTED WITH NO SHELL IN BETWEEN (2026-12-05: Windows without Git Bash; hooks.md, `shell`: "Defaults to
+ * `"bash"`, or to `"powershell"` on Windows when Git Bash isn't installed"; "Shell form … `sh -c` on macOS and Linux, Git
+ * Bash on Windows, or PowerShell when Git Bash isn't installed"; "hooks spawn PowerShell directly"; exec form "spawns the
+ * program directly, with no shell"). `ps`: the PowerShell found ({ path }), `psArgs(script)`: its arguments for a script.
+ * -> { file, args, env, splitMark } to start, or { fail } with what to say when it cannot be started.
+ */
+export function hookDirect(h, mark, root, { ps = null, psArgs = null, local = true } = {}) {
+  const plug = typeof h.pluginRoot === "string" && h.pluginRoot ? h : null;
+  const opts = plug && h.pluginOptions && typeof h.pluginOptions === "object" ? h.pluginOptions : {};
+  const optText = (v) => (Array.isArray(v) ? v.join(",") : String(v));
+  const put = (x) => {
+    let y = String(x).split("${CLAUDE_PROJECT_DIR}").join(String(root));
+    if (plug) y = y.split("${CLAUDE_PLUGIN_ROOT}").join(plug.pluginRoot).split("${CLAUDE_PLUGIN_DATA}").join(String(plug.pluginData || "")).replace(/\$\{user_config\.([A-Za-z_][A-Za-z0-9_]*)\}/g, (m, k) => (k in opts ? optText(opts[k]) : ""));
+    return y;
+  };
+  const env = { CLAUDE_PROJECT_DIR: String(root), CODER_PROJECT_DIR: String(root), ...(local ? {} : { CLAUDE_CODE_REMOTE: "true" }) };
+  if (plug) {
+    env.CLAUDE_PLUGIN_ROOT = plug.pluginRoot; env.CLAUDE_PLUGIN_DATA = String(plug.pluginData || "");
+    for (const [k, v] of Object.entries(opts)) if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) env["CLAUDE_PLUGIN_OPTION_" + k.toUpperCase()] = optText(v);
+  }
+  if (Array.isArray(h.args)) return { file: put(h.command), args: h.args.map(put), env, splitMark: mark };
+  if (plug && /\$\{user_config\./.test(String(h.command))) return { fail: "Plugin command references ${user_config.*} in a shell-form hook command: use exec form with args, or read CLAUDE_PLUGIN_OPTION_<KEY> from the environment" };
+  if (!ps || !ps.path || typeof psArgs !== "function") return { fail: "This hook needs a shell, and neither Git Bash nor PowerShell was found on this computer." };
+  // (The path placeholders, in PowerShell's own form: "rewrites the ${CLAUDE_PROJECT_DIR}, ${CLAUDE_PLUGIN_ROOT}, and
+  // ${CLAUDE_PLUGIN_DATA} placeholders in a PowerShell shell-form command to PowerShell's ${env:NAME} form".)
+  let script = String(h.command);
+  for (const n of ["CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA"]) script = script.split("${" + n + "}").join("${env:" + n + "}");
+  return { file: ps.path, args: psArgs(script + (h.event === "PermissionRequest" ? "" : PS_HOOK_EXIT2)), env, splitMark: mark, powershell: true };
 }
 /** A command hook's output split at its `mark`: `{ stdout, stderr }` (a background one's file ends with Coder's own line). */
 export function splitHookOut(out, mark) {

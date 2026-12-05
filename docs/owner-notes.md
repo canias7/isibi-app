@@ -4,6 +4,137 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: the first run on real Windows: the commands worked, two tests were wrong
+
+Not merged or deployed. The fixes below were not run on Windows yet: press "Test on Windows" again.
+
+"Test on Windows" was run on a real Windows machine (Windows Server 2025, Node 22). All four jobs went red. What the logs show:
+
+- **Coder's Windows support worked.** In all three set-ups (Git Bash present; Git Bash hidden with PowerShell 7; Windows PowerShell 5.1 only) the real commands ran: echo, a pipeline, a file written and read back, a file named in another alphabet, exit code 7, the folder carrying over, the project's and your own settings, `&&` in 7 and its 5.1 form, `>` writing UTF-8. The file tools, a background command stopped with what it started, the hook that blocks, your own `!` command, bash in Git Bash and the time-limit stop all passed too.
+- **The three command jobs failed on one check, and the check was wrong, not Coder.** The test read "the last message" to find a command's result. After nine commands Coder's app adds a reminder note there, so the test read the note. Fixed in the test: a result is now found by its own command.
+- **The desktop job failed on one test (MM3), and the test was wrong, not the app.** It built a file path from a web-style address, which on Windows gave `D:\D:\a\...`. Fixed in the test (and in one more desktop test written the same way).
+
+Nothing in Coder itself was changed in this round.
+
+Also checked, because two changes met here: `CODER_USE_POWERSHELL_TOOL` from your own environment or your own `~/.claude/settings.json` works with the Windows rules. `0` turns PowerShell off. `1` keeps it on beside a Bash deny rule. New test W21.
+
+The Windows button now prints more, so one press is enough to read a failure: every PowerShell, git and bash on the machine, their versions, the PATH, and for a failed test every command with its whole result, the chat's notes and how the turn ended. The real-command step now runs even when the step before it failed.
+
+What I expect from the next press: all four jobs green. If the one command the wrong check hid (PowerShell reading an empty input) really fails, that single check will be red and its output will say why.
+
+Tests: `coder/test/win-real-1205.wintest.mjs`, `coder/test/win-powershell-1205.test.mjs` (W21), `coder/desktop/test/memory-1204.test.mjs`, `coder/desktop/test/desk.test.mjs`.
+
+## 2026-12-05: Windows: Coder finds Git Bash and PowerShell, and runs PowerShell by itself
+
+Not merged or deployed. **Not tried on a real Windows PC yet.** It was written on Linux. What was run for real here: PowerShell 7 for Linux, started the new way (no bash in between), through the real local runner. Everything Windows-only was tried with stand-ins (a made-up Program Files folder, pretend `pwsh.exe` and `powershell.exe` files). The new button "Test on Windows" (`.github/workflows/test-windows.yml`) runs it on a real Windows machine. It has not been pressed.
+
+Before: on a Windows PC without Git for Windows, Coder had no working shell at all. It switched PowerShell on, looked for it in Linux folders, found nothing, and still offered a bash that was not there. Every command failed.
+
+What a Windows user gets now (as the reference app's docs describe it, read today):
+- **With Git for Windows installed:** the bash tool (Git Bash) and the PowerShell tool, PowerShell first.
+- **Without Git for Windows:** PowerShell alone. There is no bash tool. PowerShell runs everything that needs a shell: Coder's commands, your own `!` commands, your hooks, and skills' commands.
+- **PowerShell is started directly on Windows**, never through bash, with or without Git for Windows.
+- **Neither found:** no command runs, and the chat says to install Git for Windows or PowerShell, with the links.
+- **PowerShell 7 or Windows PowerShell 5.1:** `pwsh.exe` (7) is used when installed. Otherwise the Windows PowerShell 5.1 every PC has. Coder is told which one it has, because 5.1 has no `&&`.
+- **Finding Git Bash:** the path you set (`CODER_GIT_BASH_PATH`, or `CLAUDE_CODE_GIT_BASH_PATH`), then `C:\Program Files\Git` and `C:\Program Files (x86)\Git`, then the `git` on your PATH. A path that does not exist, or a file not named `bash.exe` or `sh.exe`, is passed over with a note in the chat.
+- **Finding PowerShell:** `pwsh.exe` on your PATH, then PowerShell 7's usual folders (the installer's, the Microsoft Store's, the .NET tool's), then Windows' own `powershell.exe` in System32, then one on your PATH.
+- **Turning it off:** `CODER_USE_POWERSHELL_TOOL=0` in the project's settings turns the PowerShell tool off.
+- **A Bash deny rule** (Windows with Git Bash): denying Bash also turns PowerShell off for that chat, as in the reference app. Denying all of Bash shows "Denying Bash also turns off the PowerShell tool, so Coder has neither." Setting the switch to 1, or adding a PowerShell rule such as `PowerShell(git push *)`, keeps PowerShell on.
+- **Hooks without Git Bash:** a hook with no `shell` set runs in PowerShell. If such a hook on PreToolUse, PermissionRequest or PreSkillShellCommand fails, the step is blocked, with the reference app's words ("blocking because Git Bash wasn't found, so only exit code 0 or 2 counts as this hook's verdict.").
+- **`cmd /c rd`, `rmdir`, `del`, `erase` on a system folder** (a drive, `C:\Users`, your home) is refused in the PowerShell tool. `CODER_DISABLE_POWERSHELL_CMD_RM_DENY=1`, set where the app is started, turns that off.
+- **Stopping a command** on Windows ends everything it started (`taskkill`). Before, a stop did nothing there.
+- **Other alphabets:** what PowerShell prints comes back as UTF-8, and `>` writes UTF-8 files in 5.1.
+- **Windows paths:** the project's `.claude/settings.json`, your own `~/.claude` files, Coder's file tools (read, write, edit) and the folder a `cd` ends in now work with `C:\...` paths. Before, the project's settings were never read on Windows.
+
+What changes on a Mac or Linux computer:
+- The opt-in PowerShell tool finds `pwsh` anywhere on your PATH and in `/opt/homebrew/bin`, not only in three fixed folders.
+- With the sandbox on, a PowerShell command now runs inside it. Before it ran outside. (Tried with real PowerShell and a stand-in for the sandbox program, not with the real one.)
+- The PowerShell tool's text no longer says "30 minutes, 2 hours" or names glob and grep tools a local chat does not have.
+- Nothing else. Bash and zsh are picked and started as before.
+
+Different from the reference app, on purpose or not built:
+- **The `cmd.exe` launcher.** The reference app starts PowerShell through `cmd.exe` so a background command survives when its window is put in the background. Coder has no such background sessions, so it always starts PowerShell directly. The switch `CODER_DISABLE_WINDOWS_SHELL_LAUNCHER` is not read: it would change nothing. Your call if you want the launcher anyway.
+- **The 5.1 tool text** is the reference app's as I know it from its program, not from its docs (the docs do not print it). I could not compare it with today's version.
+- **`%LOCALAPPDATA%\Programs\Git`** (Git installed for one user) is still looked at, last. The reference app's docs do not list it. Coder always looked there.
+- **One line is Coder's own:** on Windows it tells PowerShell to print UTF-8. Without it other alphabets came back as question marks.
+- **The Tools page's PowerShell tip and the docs page's line** were reworded (one sentence each). No layout change, so no pictures.
+
+What a Windows user would still hit:
+- **Without Git Bash, Coder's own helper steps written in bash do not run:** the list of changed files after a turn, finding your custom agents and saved workflows on disk, worktrees, code lookups (the language servers' keeper), the setup script, the Monitor tool. They are skipped there, without a message to you. Commands, the file tools, hooks and `!` work.
+- **Long commands in Git Bash** (the reference app splits them; setting `disableWindowsBashCommandSplit`): not built, untested.
+- **A PowerShell 5.1 command that only writes to its error stream** may be reported as failed when it worked. Untested.
+- **Errors come back with colour codes** in PowerShell 7 (the same on Linux today, not new).
+- **The scratch folder** is `/tmp/coder-scratch`, which on Windows is `C:\tmp\coder-scratch` for Coder's file tools and Git Bash's own `/tmp` for commands. Untested.
+- **Read and Edit rules, and many of Coder's own path checks, only know `/`.** The ones needed to run a command, use the file tools and read settings were fixed. The rest (permission rules on paths, worktrees, plugins, the git snapshot's edges) were not looked at one by one.
+- **The switch in your own settings or environment** (`CODER_USE_POWERSHELL_TOOL` outside the project's settings) is another piece of work, not in this change.
+- **No sandbox on Windows**, as in the reference app. If you switch the sandbox on, the chat says once that commands run outside it.
+
+How to try it on real Windows: Actions, "Test on Windows", Run workflow, type the branch (`helper-winps`). It runs three set-ups (Git Bash present; Git Bash hidden with PowerShell 7; Windows PowerShell 5.1 only) and the desktop app's unit tests. It deploys nothing and makes no AI call.
+
+Tests: `coder/test/win-powershell-1205.test.mjs` (W1 to W20; W14, W15, W16, W19 and W20 need a real `pwsh` and are skipped without one), and `coder/test/win-real-1205.wintest.mjs` (R0 to R7, real Windows only). Seven older tests that matched changed lines of the code word for word were updated (bash-pass3, bash-sweep, file-rules, local-safe-1202, plugins-1128, pass6, pass7).
+
+## 2026-12-05: Your own settings now reach Coder's switches for commands
+
+Not merged or deployed. Not tried in the real desktop app yet: tested here through the real local runner with a pretend AI, on Linux.
+
+The problem: a switch such as `BASH_DEFAULT_TIMEOUT_MS` only worked when it was written in the project's `.claude/settings.json`. The same line in your own environment, or in your own `~/.claude/settings.json`, did nothing and said nothing.
+
+What Claude Code's docs say (read today):
+- You can set a variable "before launching", or "under the `env` key in a `settings.json` file", and `~/.claude/settings.json` is for "You, in every project".
+- Between files, highest first: project local, shared project, user. "An `env` block inside a settings file is an ordinary key and follows the levels above."
+- In the desktop app, what the app started with wins over every file: "Claude Code ignores an `env` value from a settings file for a variable that environment already sets."
+
+What Coder does now, in a local chat. Highest first:
+1. What the chat started with: the desktop app's environment, your login shell's variables, a saved environment's variables.
+2. The project's `.claude/settings.local.json`.
+3. The project's `.claude/settings.json`.
+4. Your own `~/.claude/settings.json` (its `env` block, and the keys `bashOutputMaxChars`, `defaultShell`, `respondToBashCommands`). Read again with every message.
+
+Each switch works under Claude Code's name and under Coder's own name. Where both are set in the same place, Coder's name wins.
+
+The switches, before and after ("project only" means only the project's settings files worked):
+
+| Switch | Before | Now |
+|---|---|---|
+| `BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS` | project only | all three places |
+| `BASH_MAX_OUTPUT_LENGTH` | project only | all three places |
+| `bashOutputMaxChars` (a settings key) | project only | the project and your own file |
+| `BASH_DEFAULT_BACKGROUND_TIMEOUT_MS` | not read at all | read from all three places. It changes nothing in a local chat, because a background command has no time limit there. |
+| `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR` | project only | all three places |
+| `CLAUDE_ENV_FILE` | your environment and the project; your own file only as it was when the app started | all three places, your file read again each message |
+| `CLAUDE_CODE_USE_POWERSHELL_TOOL` | project only | all three places |
+| `CLAUDE_CODE_SHELL` | all three already, but the project beat your environment | all three; your environment now beats the project |
+| `CLAUDE_CODE_SHELL_PREFIX` | project only | all three places |
+| `defaultShell`, `respondToBashCommands` (settings keys) | project only | the project and your own file |
+| `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`, `CLAUDE_AUTO_BACKGROUND_TASKS`, `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP` | project only | all three places |
+| `CLAUDE_CODE_TOOL_MEMORY_LIMIT`, `CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE` | project only | all three places. The cap itself is Linux only, as in Claude Code. |
+| `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`, `CLAUDE_CODE_SCRIPT_CAPS` | project only | all three places |
+| `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` | project only | all three places |
+| The four "dangerous rm" switches, `CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY`, `CLAUDE_CODE_BASH_EDIT_DIFF`, `CLAUDE_CODE_DISABLE_WORKFLOWS`, `CLAUDE_CODE_LOOP_KEEPALIVE`, `CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS` | nowhere in a local chat (they were read only from the cloud's Environment window) | your environment and your own file. Still not from a project's file. |
+| The other tools' switches in the same list (search, web search, web fetch, read size, task list, tool search, auto-compact, retries, file checkpoints) | project only | all three places. Same code path; only the command switches were tried one by one. |
+| The git instructions switch, the commit credit setting | all three already | unchanged |
+| `CLAUDE_CODE_DISABLE_CLAUDE_MDS`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY`, `autoMemoryEnabled` | project only | NOT changed. Still project only. They are read on a different path, and are not about commands. |
+| `CLAUDE_CODE_TMPDIR` | not read | your environment and your own file (never a project's file, as in Claude Code) |
+
+Also in this change:
+- **A value Coder can't use is said in the chat, once.** For example `BASH_DEFAULT_TIMEOUT_MS is set to "soon" in your ~/.claude/settings.json, which is not a number of milliseconds above 0, so it is ignored`. It names the place: your computer's environment, your own file, or the project's file. Covered: the two timeouts, the two output sizes, on/off switches set to something else, `defaultShell`, the command wrapper, the env file, the memory cap (bad size, not Linux, or could not be set up), the temp folder. The note comes back only if the value changes.
+- **The Tools page tip for PowerShell** now reads: "Off unless CODER_USE_POWERSHELL_TOOL=1 is set on your computer: in its environment, or in the env block of your own settings file or the project's. Needs PowerShell 7 installed." It does not spell out the file's path, because the path has the word "claude" in it and nothing on the page may.
+- **`$TMPDIR` is never empty in a command.** When your shell has none, a command gets your `CLAUDE_CODE_TMPDIR` (or `CODER_TMPDIR`) folder if it exists, else the system's temp folder. When your shell has one, it is left alone.
+- **`CLAUDE_PID`** is given to every command in a local chat (the runner's process number), also as `GOFARTHER_CODER_PID`.
+- **The PowerShell tool's text** in a local chat no longer says "30 minutes, max 2 hours". It says a background command has no time limit there.
+
+Still different from Claude Code:
+- Claude Code lists bad values in its `doctor` command. Coder has no such command, so it says them in the chat.
+- Coder keeps a foreground command to 40 minutes at most. Claude Code has no such cap. A bigger value now gets a note.
+- Your own file is read again at each message, not the moment you save it.
+- Company-managed settings and the `--settings` command line flag are not levels in Coder.
+- The memory and instruction-file switches still work only from the project's file.
+- Claude Code skips a `CLAUDE_CODE_TMPDIR` that is "a long path". Coder does not check the length.
+- `CLAUDE_PID` in hook commands: not checked.
+- On Windows, `CLAUDE_CODE_USE_POWERSHELL_TOOL=0` in your environment does not yet turn PowerShell off where Coder switched it on by itself. That belongs to the Windows PowerShell work going on now.
+
+Tests: `coder/test/own-settings-1205.test.mjs` (OS1 to OS9).
+
 ## 2026-12-05: Coder picks the shell for its commands the way Claude Code does
 
 Not merged or deployed. Not tried in the real desktop app yet: tested here with pretend shells (files named zsh, bash and fish in temp folders) through the real local runner.
