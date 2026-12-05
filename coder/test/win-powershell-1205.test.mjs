@@ -519,8 +519,9 @@ test("W20 on a Linux computer with the sandbox on, a PowerShell command is start
   const c = computer();
   const bin = join(c.top, "bin"), log = join(c.top, "bwrap.log");
   mkdirSync(bin, { recursive: true });
+  // (The engine's start-up check, `--help` and a run of `true`, is answered without being written down.)
   // The stand-in: writes down that it was called, drops its own flags up to `--`, and runs what follows.
-  writeFileSync(join(bin, "bwrap"), "#!/bin/sh\necho called >> '" + log + "'\nwhile [ $# -gt 0 ] && [ \"$1\" != \"--\" ]; do shift; done\nshift\nexec \"$@\"\n");
+  writeFileSync(join(bin, "bwrap"), "#!/bin/sh\n[ \"$1\" = --help ] && exit 0\nfor last; do :; done\n[ \"$last\" = true ] && exit 0\necho called >> '" + log + "'\nwhile [ $# -gt 0 ] && [ \"$1\" != \"--\" ]; do shift; done\nshift\nexec \"$@\"\n");
   chmodSync(join(bin, "bwrap"), 0o755);
   writeFileSync(join(c.home, ".claude", "settings.json"), JSON.stringify({ sandbox: { enabled: true }, env: { CLAUDE_CODE_USE_POWERSHELL_TOOL: "1" } }));
   mkdirSync(join(c.proj, ".claude"), { recursive: true });

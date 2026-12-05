@@ -305,7 +305,7 @@ test("EC2 the start-up check really starts the engine once: what is missing, Ubu
 });
 
 test("EC3 wrap's answers: off, excluded, outside (refused in strict mode), unavailable (refused when the sandbox is required)", async () => {
-  const mk = (cfg, o = {}) => SB.makeLocalSandbox({ folder: "/proj", home: "/home/x", platform: "linux", env: { PATH: "/usr/bin" }, exists: (p) => p === "/usr/bin/bwrap", config: () => SB.fullConfig(cfg), probe: () => ({ status: 0, stdout: "--disable-userns", stderr: "" }), osRelease: () => "", ...o });
+  const mk = (cfg, o = {}) => SB.makeLocalSandbox({ folder: "/proj", home: "/home/x", platform: "linux", env: { PATH: "/usr/bin" }, exists: (p) => p === "/usr/bin/bwrap", config: () => SB.fullConfig(cfg), probe: () => ({ status: 0, stdout: "--disable-userns", stderr: "" }), osRelease: () => "", appArmor: () => false, ...o });
   assert.deepEqual(await mk({}).wrap("ls"), { sandboxed: false, why: "off", detail: "" });
   assert.deepEqual(await mk({}).wrap("ls", { outside: true }), { sandboxed: false, why: "off", detail: "" });
   const ex = await mk({ enabled: true, excludedCommands: ["docker *"] }).wrap("docker ps");

@@ -33,7 +33,7 @@ function computer({ user = null, project = null, local = null } = {}) {
 }
 const withC = (o, fn) => { const c = computer(o); try { return fn(c); } finally { c.done(); } };
 const keysOf = (list) => list.map((x) => x.key);
-const git = (dir, home, ...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, HOME: home, GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" } });
+const git = (dir, home, ...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" } });
 
 // ── SC1: DEFAULTS ─────────────────────────────────────────────────────────────────────────────────────────────────────
 test("SC1 with no settings file every key has the reference app's default, and the object has the contract's shape", () => withC({}, (c) => {
