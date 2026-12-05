@@ -4,6 +4,55 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: Windows: Coder finds Git Bash and PowerShell, and runs PowerShell by itself
+
+Not merged or deployed. **Not tried on a real Windows PC yet.** It was written on Linux. What was run for real here: PowerShell 7 for Linux, started the new way (no bash in between), through the real local runner. Everything Windows-only was tried with stand-ins (a made-up Program Files folder, pretend `pwsh.exe` and `powershell.exe` files). The new button "Test on Windows" (`.github/workflows/test-windows.yml`) runs it on a real Windows machine. It has not been pressed.
+
+Before: on a Windows PC without Git for Windows, Coder had no working shell at all. It switched PowerShell on, looked for it in Linux folders, found nothing, and still offered a bash that was not there. Every command failed.
+
+What a Windows user gets now (as the reference app's docs describe it, read today):
+- **With Git for Windows installed:** the bash tool (Git Bash) and the PowerShell tool, PowerShell first.
+- **Without Git for Windows:** PowerShell alone. There is no bash tool. PowerShell runs everything that needs a shell: Coder's commands, your own `!` commands, your hooks, and skills' commands.
+- **PowerShell is started directly on Windows**, never through bash, with or without Git for Windows.
+- **Neither found:** no command runs, and the chat says to install Git for Windows or PowerShell, with the links.
+- **PowerShell 7 or Windows PowerShell 5.1:** `pwsh.exe` (7) is used when installed. Otherwise the Windows PowerShell 5.1 every PC has. Coder is told which one it has, because 5.1 has no `&&`.
+- **Finding Git Bash:** the path you set (`CODER_GIT_BASH_PATH`, or `CLAUDE_CODE_GIT_BASH_PATH`), then `C:\Program Files\Git` and `C:\Program Files (x86)\Git`, then the `git` on your PATH. A path that does not exist, or a file not named `bash.exe` or `sh.exe`, is passed over with a note in the chat.
+- **Finding PowerShell:** `pwsh.exe` on your PATH, then PowerShell 7's usual folders (the installer's, the Microsoft Store's, the .NET tool's), then Windows' own `powershell.exe` in System32, then one on your PATH.
+- **Turning it off:** `CODER_USE_POWERSHELL_TOOL=0` in the project's settings turns the PowerShell tool off.
+- **A Bash deny rule** (Windows with Git Bash): denying Bash also turns PowerShell off for that chat, as in the reference app. Denying all of Bash shows "Denying Bash also turns off the PowerShell tool, so Coder has neither." Setting the switch to 1, or adding a PowerShell rule such as `PowerShell(git push *)`, keeps PowerShell on.
+- **Hooks without Git Bash:** a hook with no `shell` set runs in PowerShell. If such a hook on PreToolUse, PermissionRequest or PreSkillShellCommand fails, the step is blocked, with the reference app's words ("blocking because Git Bash wasn't found, so only exit code 0 or 2 counts as this hook's verdict.").
+- **`cmd /c rd`, `rmdir`, `del`, `erase` on a system folder** (a drive, `C:\Users`, your home) is refused in the PowerShell tool. `CODER_DISABLE_POWERSHELL_CMD_RM_DENY=1`, set where the app is started, turns that off.
+- **Stopping a command** on Windows ends everything it started (`taskkill`). Before, a stop did nothing there.
+- **Other alphabets:** what PowerShell prints comes back as UTF-8, and `>` writes UTF-8 files in 5.1.
+- **Windows paths:** the project's `.claude/settings.json`, your own `~/.claude` files, Coder's file tools (read, write, edit) and the folder a `cd` ends in now work with `C:\...` paths. Before, the project's settings were never read on Windows.
+
+What changes on a Mac or Linux computer:
+- The opt-in PowerShell tool finds `pwsh` anywhere on your PATH and in `/opt/homebrew/bin`, not only in three fixed folders.
+- With the sandbox on, a PowerShell command now runs inside it. Before it ran outside. (Tried with real PowerShell and a stand-in for the sandbox program, not with the real one.)
+- The PowerShell tool's text no longer says "30 minutes, 2 hours" or names glob and grep tools a local chat does not have.
+- Nothing else. Bash and zsh are picked and started as before.
+
+Different from the reference app, on purpose or not built:
+- **The `cmd.exe` launcher.** The reference app starts PowerShell through `cmd.exe` so a background command survives when its window is put in the background. Coder has no such background sessions, so it always starts PowerShell directly. The switch `CODER_DISABLE_WINDOWS_SHELL_LAUNCHER` is not read: it would change nothing. Your call if you want the launcher anyway.
+- **The 5.1 tool text** is the reference app's as I know it from its program, not from its docs (the docs do not print it). I could not compare it with today's version.
+- **`%LOCALAPPDATA%\Programs\Git`** (Git installed for one user) is still looked at, last. The reference app's docs do not list it. Coder always looked there.
+- **One line is Coder's own:** on Windows it tells PowerShell to print UTF-8. Without it other alphabets came back as question marks.
+- **The Tools page's PowerShell tip and the docs page's line** were reworded (one sentence each). No layout change, so no pictures.
+
+What a Windows user would still hit:
+- **Without Git Bash, Coder's own helper steps written in bash do not run:** the list of changed files after a turn, finding your custom agents and saved workflows on disk, worktrees, code lookups (the language servers' keeper), the setup script, the Monitor tool. They are skipped there, without a message to you. Commands, the file tools, hooks and `!` work.
+- **Long commands in Git Bash** (the reference app splits them; setting `disableWindowsBashCommandSplit`): not built, untested.
+- **A PowerShell 5.1 command that only writes to its error stream** may be reported as failed when it worked. Untested.
+- **Errors come back with colour codes** in PowerShell 7 (the same on Linux today, not new).
+- **The scratch folder** is `/tmp/coder-scratch`, which on Windows is `C:\tmp\coder-scratch` for Coder's file tools and Git Bash's own `/tmp` for commands. Untested.
+- **Read and Edit rules, and many of Coder's own path checks, only know `/`.** The ones needed to run a command, use the file tools and read settings were fixed. The rest (permission rules on paths, worktrees, plugins, the git snapshot's edges) were not looked at one by one.
+- **The switch in your own settings or environment** (`CODER_USE_POWERSHELL_TOOL` outside the project's settings) is another piece of work, not in this change.
+- **No sandbox on Windows**, as in the reference app. If you switch the sandbox on, the chat says once that commands run outside it.
+
+How to try it on real Windows: Actions, "Test on Windows", Run workflow, type the branch (`helper-winps`). It runs three set-ups (Git Bash present; Git Bash hidden with PowerShell 7; Windows PowerShell 5.1 only) and the desktop app's unit tests. It deploys nothing and makes no AI call.
+
+Tests: `coder/test/win-powershell-1205.test.mjs` (W1 to W20; W14, W15, W16, W19 and W20 need a real `pwsh` and are skipped without one), and `coder/test/win-real-1205.wintest.mjs` (R0 to R7, real Windows only). Seven older tests that matched changed lines of the code word for word were updated (bash-pass3, bash-sweep, file-rules, local-safe-1202, plugins-1128, pass6, pass7).
+
 ## 2026-12-05: Coder picks the shell for its commands the way Claude Code does
 
 Not merged or deployed. Not tried in the real desktop app yet: tested here with pretend shells (files named zsh, bash and fish in temp folders) through the real local runner.

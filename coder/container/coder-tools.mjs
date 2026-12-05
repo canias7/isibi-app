@@ -11,7 +11,7 @@ import { isMemoryPath, stampModified } from "./memory-files.mjs";
 import { readFile, writeFile, mkdir, realpath, stat, lstat, unlink, open as openFile, mkdtemp, rm, readdir, rename, chmod, chown } from "node:fs/promises";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { isUtf8 } from "node:buffer";
-import { resolve, dirname, relative, isAbsolute, sep, extname, join, normalize, basename } from "node:path";
+import { resolve, dirname, relative, isAbsolute, sep, extname, join, normalize, basename, delimiter } from "node:path";
 import { tmpdir, homedir } from "node:os";
 import { spawn } from "node:child_process";
 import { psParseRequest, PS_PARSE_TIMEOUT_MS, PS_PARSE_TRIES } from "./coder-psparse.mjs";
@@ -61,7 +61,7 @@ const BASE = (() => { const c = process.env.CODER_CWD; return c && isAbsolute(c)
 class ToolError extends Error {}
 const fail = (m) => { throw new ToolError(m); };
 /** The owner's additional working folders, as Coder's machine names them (CODER_WORK_DIRS, full paths, ":" between). */
-export const workDirs = () => String(process.env.CODER_WORK_DIRS || "").split(":").filter((x) => x && isAbsolute(x) && !x.includes("\0")).map((x) => resolve(x));
+export const workDirs = () => String(process.env.CODER_WORK_DIRS || "").split(delimiter).filter((x) => x && isAbsolute(x) && !x.includes("\0")).map((x) => resolve(x));
 
 /** A path inside the project, or an error. Links that lead outside are refused too. */
 /**
@@ -147,7 +147,7 @@ async function inside(p, { mustExist = false, tool = "", output = false } = {}) 
   // read refused them as outside the project. read and grep (`output`) may open what is in those folders (Coder's machine
   // names them in CODER_OUTPUT_DIRS), never through a link out of them; no tool writes there.
   if (output) {
-    for (const d of String(process.env.CODER_OUTPUT_DIRS || "").split(":").filter((x) => x && isAbsolute(x))) {
+    for (const d of String(process.env.CODER_OUTPUT_DIRS || "").split(delimiter).filter((x) => x && isAbsolute(x))) {
       const x = relative(d, abs);
       if (!x || climbsOut(x) || isAbsolute(x)) continue;
       let real = "";
@@ -160,7 +160,7 @@ async function inside(p, { mustExist = false, tool = "", output = false } = {}) 
   // THE CHAT'S OTHER REPOSITORIES (2026-11-06, like Claude Code's several repos
   // in one session): their folders, next to this one, count as inside too.
   const holds = (r) => { const x = relative(r, abs); return !climbsOut(x) && !isAbsolute(x); };
-  const roots = [ROOT, ...SCRATCHES, ...String(process.env.CODER_EXTRA_ROOTS || "").split(":").filter((x) => x && isAbsolute(x))];
+  const roots = [ROOT, ...SCRATCHES, ...String(process.env.CODER_EXTRA_ROOTS || "").split(delimiter).filter((x) => x && isAbsolute(x))];
   // A PATH OUTSIDE THE WORKING FOLDERS THE OWNER ALLOWED ON A CARD (Claude Code asks before Read, Grep, Glob, Write or Edit
   // work outside its working directories, then does it; the spreadsheet's rows 139, 256 and 408, 2026-11-24): this one call
   // may use it, as the machine's unprivileged user. Coder's loop sets `outside` on the request only after the owner's yes.
@@ -352,7 +352,9 @@ async function toolPsParse({ command = "", timeoutMs = 0 } = {}) {
   for (let i = 0; i < PS_PARSE_TRIES; i++) {
     last = await new Promise((done) => {
       let p, timedOut = false, size = 0;
-      try { p = spawn("pwsh", req.args, { stdio: ["pipe", "pipe", "pipe"], cwd: tmpdir() }); } catch (e) { return done({ spawnError: String((e && e.message) || e) }); }
+      // (The PowerShell this computer has, by its full path when the runner found one: pwsh.exe, or Windows PowerShell 5.1's
+      // powershell.exe, whose parser reads the same script. 2026-12-05.)
+      try { p = spawn(process.env.CODER_PWSH || "pwsh", req.args, { stdio: ["pipe", "pipe", "pipe"], cwd: tmpdir(), windowsHide: true }); } catch (e) { return done({ spawnError: String((e && e.message) || e) }); }
       const out = [], err = [];
       const timer = setTimeout(() => { timedOut = true; try { p.kill("SIGKILL"); } catch { /* gone */ } }, t);
       p.stdout.on("data", (b) => { size += b.length; if (size <= 16 * 1024 * 1024) out.push(b); });
@@ -2383,7 +2385,7 @@ function snapGit(args, { cwd, env }) {
 }
 /** A repository folder the commands may work in: the project's, or one of the chat's other repositories (CODER_EXTRA_ROOTS). */
 function snapRoot(root) {
-  const roots = [ROOT, ...String(process.env.CODER_EXTRA_ROOTS || "").split(":").filter((x) => x && isAbsolute(x))].map((x) => resolve(x));
+  const roots = [ROOT, ...String(process.env.CODER_EXTRA_ROOTS || "").split(delimiter).filter((x) => x && isAbsolute(x))].map((x) => resolve(x));
   const r = typeof root === "string" && isAbsolute(root) && !root.includes("\0") ? resolve(root) : "";
   if (!r || !roots.includes(r)) fail("not one of the chat's repositories");
   return r;

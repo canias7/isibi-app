@@ -272,7 +272,8 @@
         <ul>
           <li>On your own computer, in the chat's folder, through the desktop app: with your own tools, your shell and your git.</li>
           <li>Coder sees what its tools give back as it is. Text that looks like a key is hidden only in what the chat shows you. To keep a real secret file from Coder, add a rule such as <code>Read(./.env)</code>: it stops both Coder's file tools and commands like <code>cat .env</code>.</li>
-          <li>PowerShell can be turned on with <code>CODER_USE_POWERSHELL_TOOL=1</code>.</li>
+          <li>On Windows, Coder uses PowerShell by itself (PowerShell 7 when it is installed, else the Windows PowerShell every PC has). With Git for Windows installed it has bash too. <code>CODER_USE_POWERSHELL_TOOL=0</code> turns PowerShell off. If Git is installed somewhere unusual, set <code>CODER_GIT_BASH_PATH</code> to its <code>bin\bash.exe</code>.</li>
+          <li>On a Mac or Linux computer, PowerShell can be turned on with <code>CODER_USE_POWERSHELL_TOOL=1</code> when PowerShell 7 (<code>pwsh</code>) is installed.</li>
         </ul>
       </section>
 

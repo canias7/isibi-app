@@ -1,0 +1,82 @@
+# THE WINDOWS TEST BUTTON (2026-12-05). Coder's Windows support (Git Bash, PowerShell 7, Windows PowerShell 5.1) was
+# written on Linux, where it could only be tried with stand-ins. This runs it on a real Windows machine.
+#
+# It never starts by itself: press "Run workflow" on the Actions page and type the branch to test.
+# It deploys nothing, changes nothing and makes no AI call (the model in these tests is a script).
+#
+# Three set-ups, each running real commands through the real local runner
+# (coder/test/win-real-1205.wintest.mjs):
+#   gitbash    Git for Windows present, as the machine comes: the bash tool and the PowerShell tool
+#   nogitbash  Git Bash hidden (off PATH, and the override pointing nowhere): PowerShell 7 alone
+#   ps51       Git Bash and PowerShell 7 hidden: Windows PowerShell 5.1 alone
+# In each: echo, a pipeline, a file written and read back, a file named in another alphabet, a failing command's exit
+# code, the folder carrying over, a background command stopped, Coder's file tools, the project's and your own settings.
+# Then the desktop app's own unit tests, on Windows.
+name: Test on Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "The branch to test"
+        required: true
+        default: "main"
+
+permissions:
+  contents: read
+
+jobs:
+  shells:
+    name: "Commands on Windows (${{ matrix.setup }})"
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        setup: [gitbash, nogitbash, ps51]
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: coder
+    env:
+      WIN_SETUP: ${{ matrix.setup }}
+      CODER_ENABLE_PROMPT_SUGGESTION: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: What this machine has
+        run: |
+          node --version
+          Write-Output "pwsh: $((Get-Command pwsh -ErrorAction SilentlyContinue).Source)"
+          Write-Output "powershell: $((Get-Command powershell -ErrorAction SilentlyContinue).Source)"
+          Write-Output "git: $((Get-Command git -ErrorAction SilentlyContinue).Source)"
+          Write-Output "bash: $((Get-Command bash -ErrorAction SilentlyContinue).Source)"
+          Write-Output "Git Bash: $(Test-Path 'C:\Program Files\Git\bin\bash.exe')"
+      - name: The Windows logic (the tests that also run on Linux)
+        run: node --test --test-reporter=spec test/win-powershell-1205.test.mjs
+      - name: Real commands through the real local runner
+        run: node --test --test-reporter=spec --test-timeout=600000 test/win-real-1205.wintest.mjs
+
+  desktop:
+    name: "The desktop app's unit tests on Windows"
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: coder/desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Unit tests
+        run: npm test

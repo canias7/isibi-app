@@ -149,6 +149,12 @@ export function psSleepWhat(command, min = 25) {
  */
 export const PS_PREAMBLE = "try { $PSDefaultParameterValues['Out-File:Encoding'] = 'utf8' } catch {}; if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') { try { $OutputEncoding = [System.Text.UTF8Encoding]::new() } catch {}; if ($null -ne $PSStyle) { try { $PSStyle.OutputRendering = 'PlainText' } catch {} } }; ";
 /**
+ * ON WINDOWS, WHAT POWERSHELL PRINTS IS UTF-8 TOO (2026-12-05; Coder's own line, before the reference app's): both Windows
+ * PowerShell 5.1 and PowerShell 7 write to a pipe in the console's old code page there, so a file named in another alphabet
+ * came back as question marks. Coder reads every command's output as UTF-8.
+ */
+export const PS_WIN_OUTPUT = "try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false) } catch {}; ";
+/**
  * A COMMAND THAT MUST OPEN ITS SCRIPT, so it gets no line before it (Claude Code 2.1.323 leaves its own out for these): `using`,
  * `param(`, an attribute such as `[CmdletBinding()]` (not a type like `[Math]::`), or a begin, process, end, clean or
  * dynamicparam block, after blank space, `;` and comments.
@@ -172,13 +178,15 @@ export function psMustLead(command) {
  * only in restricted language mode): an `exit` stopped PowerShell before it had printed a table (live test, 2026-11-13: Coder's
  * `Get-ChildItem` gave "(PowerShell completed with no output)", and `| Out-String` only the "Directory:" heading).
  */
-export function psScript(command) {
+export function psScript(command, { windows = false } = {}) {
   const c = String(command ?? "");
   return [
-    (psMustLead(c) ? "" : PS_PREAMBLE) + c,
+    (psMustLead(c) ? "" : (windows ? PS_WIN_OUTPUT : "") + PS_PREAMBLE) + c,
     "$__coderOk = $?",
     "$__coderCode = if (-not $__coderOk) { if ($LASTEXITCODE -is [int] -and $LASTEXITCODE -ne 0) { $LASTEXITCODE } else { 1 } } else { 0 }",
-    "if ($env:CODER_PS_CWD) { try { (Get-Location).ProviderPath | Set-Content -NoNewline -LiteralPath $env:CODER_PS_CWD } catch {} }",
+    // (On Windows through .NET, which writes UTF-8 in both editions: Windows PowerShell 5.1's Set-Content writes the old
+    // code page, and a folder named in another alphabet was lost.)
+    windows ? "if ($env:CODER_PS_CWD) { try { [System.IO.File]::WriteAllText($env:CODER_PS_CWD, (Get-Location).ProviderPath) } catch {} }" : "if ($env:CODER_PS_CWD) { try { (Get-Location).ProviderPath | Set-Content -NoNewline -LiteralPath $env:CODER_PS_CWD } catch {} }",
     "if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') { $host.SetShouldExit($__coderCode) } else { exit $__coderCode }",
   ].join("\n");
 }
@@ -190,8 +198,9 @@ export const psShellWord = (s) => "'" + String(s ?? "").replace(/'/g, "'\\''") +
  * (Coder gave the script as -EncodedCommand, which Claude Code uses only inside its sandbox; with it, pwsh wrote its errors
  * as CLIXML, `#< CLIXML <Objs Version="1.1.0.1" …><S S="Error">…`: live test, 2026-11-13.)
  */
-export function pwshRun(script, { bypass = true } = {}) {
-  return "pwsh -NoProfile -NonInteractive" + (bypass ? " -ExecutionPolicy Bypass" : "") + " -Command " + psShellWord(script);
+export function pwshRun(script, { bypass = true, exe = "" } = {}) {
+  // (`exe`: the pwsh that was found, by its full path, when it is not the plain `pwsh` on PATH: Homebrew's on a Mac. 2026-12-05.)
+  return (exe && exe !== "pwsh" ? psShellWord(exe) : "pwsh") + " -NoProfile -NonInteractive" + (bypass ? " -ExecutionPolicy Bypass" : "") + " -Command " + psShellWord(script);
 }
 /**
  * A WIDTH FOR PWSH'S TABLES (live test, 2026-11-13). With no terminal, pwsh takes its width from the description of the
@@ -211,8 +220,8 @@ export const PS_TOOL_ENV = "[ -n \"${PYTHONIOENCODING+x}\" ] || export PYTHONIOE
  * in a subshell of its own (its variables go no further), pwsh started as Claude Code starts it, stdin from /dev/null; then the
  * shell moves to where it ended.
  */
-export function psCommand(command, { bypass = true } = {}) {
-  return "export CODER_PS_CWD=\"$(mktemp 2>/dev/null || echo /tmp/coder-ps-cwd-$$)\"; (" + PS_TERM + PS_TOOL_ENV + "exec " + pwshRun(psScript(command), { bypass }) +
+export function psCommand(command, { bypass = true, exe = "" } = {}) {
+  return "export CODER_PS_CWD=\"$(mktemp 2>/dev/null || echo /tmp/coder-ps-cwd-$$)\"; (" + PS_TERM + PS_TOOL_ENV + "exec " + pwshRun(psScript(command), { bypass, exe }) +
     " </dev/null); __coderPs=$?; __coderTo=\"$(cat \"$CODER_PS_CWD\" 2>/dev/null)\"; rm -f \"$CODER_PS_CWD\"; unset CODER_PS_CWD; " +
     "if [ -n \"$__coderTo\" ] && [ -d \"$__coderTo\" ]; then cd \"$__coderTo\"; fi; (exit $__coderPs)";
 }
@@ -223,12 +232,26 @@ export function psCommand(command, { bypass = true } = {}) {
  * session, where a background command is kept after the answer and its end is told, with the background time limit's sentence
  * (`bgDefaultMs`, `bgMaxMs`: the environment's, as bash's description says them). 2026-11-14, round 3.)
  */
-export function psDescription({ defaultMs = 120000, maxMs = 600000, outMax = 30000, background = true, bgDefaultMs = 1800000, bgMaxMs = 7200000 } = {}) {
+/**
+ * THE EDITION'S OWN PART OF THE DESCRIPTION (2026-12-05; the reference app: "Improved PowerShell tool prompt with
+ * version-appropriate syntax guidance (5.1 vs 7+)"): PowerShell 7 ("core"), Windows PowerShell 5.1 ("desktop": no `&&`, no
+ * ternary, UTF-16 files by default), or neither known ("unknown"), where the model is told to write for 5.1.
+ */
+export function psEditionText(edition) {
+  if (edition === "desktop") return "PowerShell edition: Windows PowerShell 5.1 (powershell.exe)\n   - Pipeline chain operators `&&` and `||` are NOT available \u2014 they cause a parser error. To run B only if A succeeds: `A; if ($?) { B }`. To chain unconditionally: `A; B`.\n   - Ternary (`?:`), null-coalescing (`??`), and null-conditional (`?.`) operators are NOT available. Use `if/else` and explicit `$null -eq` checks instead.\n   - Avoid `2>&1` on native executables. In 5.1, redirecting a native command's stderr inside PowerShell wraps each line in an ErrorRecord (NativeCommandError) and sets `$?` to `$false` even when the exe returned exit code 0. stderr is already captured for you \u2014 don't redirect it.\n   - Default file encoding is UTF-16 LE (with BOM). When writing files other tools will read, pass `-Encoding utf8` to `Out-File`/`Set-Content`.\n   - `ConvertFrom-Json` returns a PSCustomObject, not a hashtable. `-AsHashtable` is not available.\n\n";
+  if (edition === "unknown") return "PowerShell edition: unknown \u2014 assume Windows PowerShell 5.1 for compatibility\n   - Do NOT use `&&`, `||`, ternary `?:`, null-coalescing `??`, or null-conditional `?.`. These are PowerShell 7+ only and parser-error on 5.1.\n   - To chain commands conditionally: `A; if ($?) { B }`. Unconditionally: `A; B`.\n\n";
+  return "PowerShell edition: PowerShell 7+ (pwsh)\n   - Pipeline chain operators `&&` and `||` ARE available and work like bash. Prefer `cmd1 && cmd2` over `cmd1; cmd2` when cmd2 should only run if cmd1 succeeds.\n   - Ternary (`$cond ? $a : $b`), null-coalescing (`??`), and null-conditional (`?.`) operators are available.\n   - Default file encoding is UTF-8 without BOM.\n\n";
+}
+/**
+ * (`edition`: psEditionText. `local`: a chat on the person's own computer, where a background command has no time limit and
+ * there are no glob and grep tools to name: 2026-12-05, gaps P20 and P28.)
+ */
+export function psDescription({ defaultMs = 120000, maxMs = 600000, outMax = 30000, background = true, bgDefaultMs = 1800000, bgMaxMs = 7200000, edition = "core", local = false } = {}) {
   const bgDef = Number(bgDefaultMs) > 0 ? Math.round(Number(bgDefaultMs)) : 1800000;
   const bgMax = Number(bgMaxMs) > 7200000 ? Math.round(Number(bgMaxMs)) : 7200000;
   return "Executes a given PowerShell command with optional timeout. Working directory persists between commands; shell state (variables, functions) does not.\n\n" +
     "IMPORTANT: This tool is for terminal operations via PowerShell: git, npm, docker, and PS cmdlets. DO NOT use it for file operations (reading, writing, editing, searching, finding files) - use the specialized tools for this instead.\n\n" +
-    "PowerShell edition: PowerShell 7+ (pwsh)\n   - Pipeline chain operators `&&` and `||` ARE available and work like bash. Prefer `cmd1 && cmd2` over `cmd1; cmd2` when cmd2 should only run if cmd1 succeeds.\n   - Ternary (`$cond ? $a : $b`), null-coalescing (`??`), and null-conditional (`?.`) operators are available.\n   - Default file encoding is UTF-8 without BOM.\n\n" +
+    psEditionText(edition) +
     "Before executing the command, please follow these steps:\n\n1. Directory Verification:\n   - If the command will create new directories or files, first use `Get-ChildItem` (or `ls`) to verify the parent directory exists and is the correct location\n\n2. Command Execution:\n   - Always quote file paths that contain spaces with double quotes\n   - Capture the output of the command.\n\n" +
     "PowerShell Syntax Notes:\n   - Variables use $ prefix: $myVar = \"value\"\n   - Escape character is backtick (`), not backslash\n   - Use Verb-Noun cmdlet naming: Get-ChildItem, Set-Location, New-Item, Remove-Item\n   - Common aliases: ls (Get-ChildItem), cd (Set-Location), cat (Get-Content), rm (Remove-Item)\n   - Pipe operator | works similarly to bash but passes objects, not text\n   - Use Select-Object, Where-Object, ForEach-Object for filtering and transformation\n   - String interpolation: \"Hello $name\" or \"Hello $($obj.Property)\"\n   - Registry access uses PSDrive prefixes: `HKLM:\\SOFTWARE\\...`, `HKCU:\\...` \u2014 NOT raw `HKEY_LOCAL_MACHINE\\...`\n   - Environment variables: read with `$env:NAME`, set with `$env:NAME = \"value\"` (NOT `Set-Variable` or bash `export`)\n   - Call native exe with spaces in path via call operator: `& \"C:\\Program Files\\App\\app.exe\" arg1 arg2`\n\n" +
     "Unix commands that DO NOT exist in PowerShell \u2014 use the equivalent instead:\n   - head / tail \u2192 `Get-Content file -TotalCount N` / `-Tail N`; piped: `| Select-Object -First N` / `-Last N`\n   - which \u2192 `(Get-Command name).Source`\n   - touch \u2192 `if (-not (Test-Path path)) { New-Item -ItemType File path }` (NEVER use `New-Item -Force` on a file \u2014 it truncates existing content)\n   - wc -l \u2192 `(Get-Content file | Measure-Object -Line).Lines`\n   - mkdir -p \u2192 `New-Item -ItemType Directory -Force path` (`-p` is not a PowerShell flag)\n   - rm -rf \u2192 `Remove-Item -Recurse -Force path`\n   - ln -s \u2192 `New-Item -ItemType SymbolicLink -Path link -Target target`\n   - chmod / chown \u2192 not applicable on Windows; use `icacls` only if ACL changes are required\n   - 2>/dev/null \u2192 `2>$null` (but stderr is captured for you \u2014 usually unnecessary)\n   - VAR=x cmd \u2192 `$env:VAR = 'x'; cmd` (PowerShell has no inline env-var prefix)\n   - Bash control flow (`if [ -f x ]`, `for x in *`, backtick ``cmd`` substitution) is a parser error \u2014 use `if (Test-Path x)`, `foreach ($x in ...)`, `$(cmd)`\n\n" +
@@ -236,8 +259,8 @@ export function psDescription({ defaultMs = 120000, maxMs = 600000, outMax = 300
     "Interactive and blocking commands (this tool runs with -NonInteractive and stdin attached to the null device — console prompts read EOF or error immediately; GUI prompts can still block until timeout):\n   - NEVER use `Read-Host`, `Get-Credential`, `Out-GridView`, `$Host.UI.PromptForChoice`, or `pause`\n   - Destructive cmdlets (`Remove-Item`, `Stop-Process`, `Clear-Content`, etc.) may prompt for confirmation. Add `-Confirm:$false` when you intend the action to proceed. Use `-Force` for read-only/hidden items.\n   - Never use `git rebase -i`, `git add -i`, or other commands that open an interactive editor\n\n" +
     "Passing multiline strings (commit messages, file content) to native executables:\n   - Use a single-quoted here-string so PowerShell does not expand `$` or backticks inside. The closing `'@` MUST be at column 0 (no leading whitespace) on its own line — indenting it is a parse error:\n<example>\ngit commit -m @'\nCommit message here.\nSecond line with $literal dollar signs.\n'@\n</example>\n   - Use `@'...'@` (single-quoted, literal) not `@\"...\"@` (double-quoted, interpolated) unless you need variable expansion\n   - For arguments containing `-`, `@`, or other characters PowerShell parses as operators, use the stop-parsing token: `git log --% --format=%H`\n\n" +
     "Usage notes:\n  - The command argument is required.\n  - You can specify an optional timeout in milliseconds (up to " + maxMs + "ms / " + maxMs / 60000 + " minutes for a foreground command). If not specified, commands will timeout after " + defaultMs + "ms (" + defaultMs / 60000 + " minutes).\n  - It is very helpful if you write a clear, concise description of what this command does.\n  - If the output exceeds " + outMax + " characters, output will be truncated before being returned to you.\n" +
-    (background ? "  - You can use the `run_in_background` parameter to run the command in the background. Only use this if you don't need the result immediately and are OK being notified when the command completes later. You do not need to check the output right away - you'll be notified when it finishes. With `run_in_background` the timeout is instead how long the command may run in the background (default " + bgDef + "ms / " + Math.round(bgDef / 60000) + " minutes, max " + bgMax + "ms / " + Math.round(bgMax / 3600000) + " hours); at that limit it is stopped and you are notified.\n" : "") +
-    "  - Avoid using PowerShell to run commands that have dedicated tools, unless explicitly instructed:\n    - File search: Use glob (NOT Get-ChildItem -Recurse)\n    - Content search: Use grep (NOT Select-String)\n    - Read files: Use read (NOT Get-Content)\n    - Edit files: Use edit\n    - Write files: Use write (NOT Set-Content/Out-File)\n    - Communication: Output text directly (NOT Write-Output/Write-Host)\n" +
+    (background ? "  - You can use the `run_in_background` parameter to run the command in the background. Only use this if you don't need the result immediately and are OK being notified when the command completes later. You do not need to check the output right away - you'll be notified when it finishes. " + (local ? "On the owner's computer a background command has no time limit, and `timeout` is not used with `run_in_background`." : "With `run_in_background` the timeout is instead how long the command may run in the background (default " + bgDef + "ms / " + Math.round(bgDef / 60000) + " minutes, max " + bgMax + "ms / " + Math.round(bgMax / 3600000) + " hours); at that limit it is stopped and you are notified.") + "\n" : "") +
+    "  - Avoid using PowerShell to run commands that have dedicated tools, unless explicitly instructed:\n" + (local ? "" : "    - File search: Use glob (NOT Get-ChildItem -Recurse)\n    - Content search: Use grep (NOT Select-String)\n") + "    - Read files: Use read (NOT Get-Content)\n    - Edit files: Use edit\n    - Write files: Use write (NOT Set-Content/Out-File)\n    - Communication: Output text directly (NOT Write-Output/Write-Host)\n" +
     "  - When issuing multiple commands:\n    - If the commands are independent and can run in parallel, make multiple powershell tool calls in a single message.\n    - If the commands depend on each other and must run sequentially, chain them in a single powershell call (see edition-specific chaining syntax above).\n    - Use `;` only when you need to run commands sequentially but don't care if earlier commands fail.\n    - DO NOT use newlines to separate commands (newlines are ok in quoted strings and here-strings)\n" +
     "  - Do NOT prefix commands with `cd` or `Set-Location` -- the working directory is already set to the correct project directory automatically.\n" +
     (background ? "  - Avoid unnecessary `Start-Sleep` commands:\n    - Do not sleep between commands that can run immediately \u2014 just run them.\n    - If your command is long running and you would like to be notified when it finishes \u2014 simply run your command using `run_in_background`. There is no need to sleep in this case.\n    - Do not retry failing commands in a sleep loop \u2014 diagnose the root cause or consider an alternative approach.\n    - If waiting for a background task you started with `run_in_background`, you will be notified when it completes \u2014 do not poll.\n    - If you must poll an external process, use a check command rather than sleeping first.\n    - If you must sleep, keep the duration short to avoid blocking the owner.\n" : "") +
