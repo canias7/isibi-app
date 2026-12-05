@@ -2102,6 +2102,13 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-sc-runnow { padding: 7px 14px; }
 #gfApp .cd-sc-active { color: #8a8884; font-size: 14px; }
 #gfApp .cd-sc-dsub { margin: 14px 0 0; padding-bottom: 20px; border-bottom: 1px solid #eeebe5; color: #8a8884; font-size: 14px; }
+/* (2026-12-04: the task's own delay said under its next run; a run going on now, in the History; "(optional)".) */
+#gfApp .cd-sc-dsub:has(+ .cd-sc-delaywhy) { padding-bottom: 0; border-bottom: 0; }
+#gfApp .cd-sc-delaywhy { margin-top: 6px; font-size: 13px; line-height: 1.45; }
+#gfApp .cd-sc-delay { color: #8a8884; }
+#gfApp .cd-sc-opt { font-weight: 400; opacity: .8; }
+#gfApp .cd-sc-run.is-now .cd-sc-run-w { color: #b45309; }
+#gfApp .cd-sc-nowdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #e08a2e; }
 #gfApp .cd-sc-cols { display: flex; gap: 26px; margin-top: 20px; }
 #gfApp .cd-sc-hist { flex: 1.4; min-width: 0; }
 #gfApp .cd-sc-side { flex: 1; min-width: 0; }

@@ -109,11 +109,18 @@
     const x = S.ask && S.events ? S.events[S.ask.at] : null;
     // (A card whose job paused to wait for it, `parked`, counts down too: the live test of 2026-11-24 kept "Needs your input"
     // for 150 seconds because only a running job's card counted.)
-    if (!ms || GLOOPY || !x || x.type !== 'question' || !x.pid || !askWaitsOn(x.pid) || (S.permSent && S.permSent[x.pid]) || S.events.some((y) => y.type === 'permanswer' && y.pid === x.pid)) { S.askIdleAt = null; return null; }
+    if (!ms || GLOOPY || !x || x.type !== 'question' || !x.pid || !askWaitsOn(x.pid) || (S.permSent && S.permSent[x.pid]) || (typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null)) { S.askIdleAt = null; return null; }
     if (!S.askIdleAt || S.askIdleAt.pid !== x.pid || focused) S.askIdleAt = { pid: x.pid, at: now };
     return { pid: x.pid, left: Math.max(0, ms - (now - S.askIdleAt.at)), ms };
   }
   /** Whether Coder waits on the question card `pid`: its job runs, or paused to wait for it. */
+  // A CARD'S ANSWER (2026-12-04, the re-test: Stop was pressed while an Allow / Deny card waited; the card kept its buttons and
+  // "Waiting for your approval" as soon as the next turn ran, and clicking Allow did nothing). A card waits only in its own
+  // turn: one with no answer that a later message of the owner's follows was left behind by a turn that was stopped or whose
+  // runner died, so it reads as stopped, with no buttons. (A local turn's end also writes that answer into the chat, so it is
+  // saved: ltCloseCards. A helper's card is the helper's own, and may still wait after the turn: not these.)
+  const cardLeft = (e) => { if (!e || !e.pid || e.late || e.agent || (S.project && S.project.parked && S.project.parked.pid === e.pid)) return false; const i = S.events.indexOf(e); return i >= 0 && S.events.slice(i + 1).some((x) => x && x.type === 'user'); };
+  const cardAns = (e) => (e && e.pid ? S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid) || (cardLeft(e) ? { type: 'permanswer', pid: e.pid, choice: 'stop' } : null) : null);
   const askWaitsOn = (pid) => !!(S.running || (S.project && S.project.parked && S.project.parked.pid === pid));
   /** The card's "Needs your input" line, or its countdown in the last 20 seconds (kept across redraws). */
   function askWaitLabel(pid) {
@@ -732,15 +739,31 @@
     if (s.kind === 'once') return 'Once, ' + scAt(s.at);
     return '';
   }
+  // WHEN A RUN REALLY STARTS (2026-12-04, the re-test: a task set for 11:08 PM said "Every day at 11:08 PM" in one place and
+  // "Next run 11:11 PM" in another, and started at 11:11). The delay is on purpose and is the reference app's: "Each task
+  // gets a small delay of a few minutes after the scheduled time ... The delay is deterministic: the same task always
+  // starts at the same offset", and the app looks at the schedule once a minute. The page now says so wherever it names
+  // the time: the task's own delay, from the app (jitterMs).
+  const lscDelayMin = (t) => (t && Number(t.jitterMs) > 0 ? Math.round(Number(t.jitterMs) / 60000) : 0);
+  const lscDelay = (t) => (!t || !t.schedule || t.schedule.kind === 'manual' || !(Number(t.jitterMs) >= 0) || t.jitterMs === undefined ? '' : lscDelayMin(t) < 1 ? 'starts within a minute of its time' : 'starts about ' + lscDelayMin(t) + ' min after its time');
+  const LSC_DELAY_WHY = 'Each task starts a few minutes after the time you set, always by the same amount for that task, so that tasks don’t all start at the same moment. The app looks at the schedule once a minute.';
+  // THE OPEN SCHEDULE PAGE IS KEPT UP TO DATE (2026-12-04, the re-test: it kept saying "No runs yet" and "in 4 min" while the
+  // run went on, until it was opened again): it reads the tasks again when a run starts, when it ends or fails, and every
+  // 15 seconds while it is open. lscRefresh: the open page's own, or null.
+  const lscDescOf = (prompt) => (String(prompt || '').split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim()).find(Boolean) || '').slice(0, 120);
+  let lscRefresh = null;
+  const LSC_LOOK_MS = (typeof window !== 'undefined' && Number(window.__lscLookMs) > 0) ? Number(window.__lscLookMs) : 15000;
+  const lscChanged = () => { if (typeof lscRefresh === 'function') lscRefresh(); };
   async function showLocalSchedule(opts) {
     const body = listPage('schedule', 'Schedule', 'cd-schedule-box cd-lsc-box');
     const box = body.closest('.cd-sure-box'), title = box && box.querySelector('.cd-sure-title');
     if (title) title.outerHTML = '<div class="cd-sc-head"><div><div class="cd-sure-title">Schedule</div><p class="cd-sc-sub">Tasks start a new chat in a folder on this computer, on a time. They run only while the desktop app is open and your computer is awake; a run missed while it was closed is caught up once when you open it.</p></div><button type="button" class="cd-sc-new" id="cdLscNew">+ New task</button></div><button type="button" class="cd-list-btn cd-lsc-open" id="cdLscOld" hidden></button>';
-    let tasks = [], sel = '', form = null, err = '', folders = [];
+    let tasks = [], sel = '', form = null, err = '', folders = [], painted = null;
     const chosen = () => tasks.find((t) => t.name === sel) || null;
     const loadFolders = async () => { try { folders = (await DESKTOP_LOCAL.recent() || []).filter((f) => f && f.trusted); } catch (er) { folders = []; } };
-    const card = (t) => '<button type="button" class="cd-sc-card' + (t.name === sel ? ' is-sel' : '') + (t.enabled ? '' : ' is-off') + '" data-lsc-pick="' + esc(t.name) + '"><b>' + esc(t.name) + '</b><span class="cd-sc-when">' + esc(lscWhen(t.schedule)) + '</span><span class="cd-sc-meta"><span>' + esc(t.enabled ? (t.running ? 'Running' : t.nextRunAt ? scIn(t.nextRunAt) : 'No next run') : 'Paused') + '</span></span></button>';
-    const histRow = (h) => '<div class="cd-sc-run"' + (h.why ? ' title="' + esc(h.why) + '"' : '') + '>' + (h.status === 'needs' ? '<span class="cd-sc-skip" aria-label="Needs your answer">?</span>' : scMark(h.status === 'skipped' ? 'skipped' : h.status === 'failed' ? 'failed' : 'ok')) + '<span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">' + esc(h.status === 'skipped' ? 'Skipped: ' + (h.why || '') : h.status === 'failed' ? (h.why || 'Failed') : h.status === 'needs' ? (h.why || 'Needs your answer') : '') + '</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + '</div>';
+    const card = (t) => '<button type="button" class="cd-sc-card' + (t.name === sel ? ' is-sel' : '') + (t.enabled ? '' : ' is-off') + '" data-lsc-pick="' + esc(t.name) + '"><b>' + esc(t.name) + '</b><span class="cd-sc-when">' + esc(lscWhen(t.schedule)) + '</span>' + (lscDelay(t) ? '<span class="cd-sc-when cd-sc-delay">' + esc(lscDelay(t)) + '</span>' : '') + '<span class="cd-sc-meta"><span>' + esc(t.enabled ? (t.running ? 'Running' : t.nextRunAt ? scIn(t.nextRunAt) : 'No next run') : 'Paused') + '</span></span></button>';
+    const histRow = (h, now) => now === true ? '<div class="cd-sc-run is-now"><span class="cd-sc-nowdot" aria-hidden="true"></span><span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">Running now</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + '</div>'
+      : '<div class="cd-sc-run"' + (h.why ? ' title="' + esc(h.why) + '"' : '') + '>' + (h.status === 'needs' ? '<span class="cd-sc-skip" aria-label="Needs your answer">?</span>' : scMark(h.status === 'skipped' ? 'skipped' : h.status === 'failed' ? 'failed' : 'ok')) + '<span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">' + esc(h.status === 'skipped' ? 'Skipped: ' + (h.why || '') : h.status === 'failed' ? (h.why || 'Failed') : h.status === 'needs' ? (h.why || 'Needs your answer') : '') + '</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + '</div>';
     // (The cloud tasks' layout: a heading row with Edit, Delete, Run now and Active; its next run; History beside the details.)
     const sec = (h, inner) => '<div class="cd-sc-sec"><h4 class="cd-sc-h4">' + esc(h) + '</h4>' + inner + '</div>';
     const detail = (t) => '<div class="cd-sc-right"><div class="cd-sc-dh"><h2 class="cd-sc-h2">' + esc(t.name) + '</h2>' +
@@ -749,14 +772,15 @@
         '<button type="button" class="cd-sc-new cd-sc-runnow" data-lsc-run' + (t.running ? ' disabled' : '') + '>' + (t.running ? 'Running…' : '▷ Run now') + '</button><span class="cd-sc-active">' + (t.enabled ? 'Active' : 'Paused') + '</span>' +
         '<button type="button" class="cd-sc-tog' + (t.enabled ? ' is-on' : '') + '" role="switch" aria-checked="' + !!t.enabled + '" aria-label="Active" data-lsc-on></button></div>' +
       '<p class="cd-sc-dsub">' + esc(t.enabled ? (t.nextRunAt ? 'Next run ' + scAt(t.nextRunAt) : 'No next run') : t.ended ? 'Done: it ' + t.ended : 'Paused: scheduled runs are off') + ' · on this computer</p>' +
-      '<div class="cd-sc-cols"><div class="cd-sc-hist"><h4 class="cd-sc-h4">History</h4>' + ((t.history || []).length ? t.history.slice(0, 30).map(histRow).join('') : '<p class="cd-list-none">No runs yet. Click Run now to try it and answer any permission prompts.</p>') + '</div>' +
-      '<div class="cd-sc-side">' + sec('Instructions', '<p>' + esc(t.prompt) + '</p>') + sec('Repeats', '<p>' + esc(lscWhen(t.schedule)) + '</p>') +
+      (t.enabled && t.nextRunAt && lscDelay(t) ? '<p class="cd-sc-dsub cd-sc-delaywhy">' + esc(lscWhen(t.schedule)) + ': it ' + esc(lscDelay(t)) + '. ' + esc(LSC_DELAY_WHY) + '</p>' : '') +
+      '<div class="cd-sc-cols"><div class="cd-sc-hist"><h4 class="cd-sc-h4">History</h4>' + ((t.history || []).length ? t.history.slice(0, 30).map((h, k) => histRow(h, k === 0 && !!t.running && (h.status === 'starting' || h.status === 'started'))).join('') : '<p class="cd-list-none">No runs yet. Click Run now to try it and answer any permission prompts.</p>') + '</div>' +
+      '<div class="cd-sc-side">' + sec('Instructions', '<p>' + esc(t.prompt) + '</p>') + sec('Repeats', '<p>' + esc(lscWhen(t.schedule)) + (lscDelay(t) ? ' · ' + esc(lscDelay(t)) : '') + '</p>') +
         sec('Runs with', '<p>' + esc((LSC_MODES.find((m) => m[0] === t.mode) || LSC_MODES[0])[1]) + ' · ' + esc((MODELS.find((m) => m.id === t.model) || { name: 'Default · ' + MODELS[0].name }).name) + (lscEffortOf(t) ? ' · ' + esc(EFFORT_NAME[lscEffortOf(t)]) + ' effort' : '') + '</p>') +
         sec('Details', '<p>Folder: <code>' + esc(t.folder) + '</code></p><p>Task file: <code>' + esc(t.file) + '</code></p>') + '</div></div></div>';
     const sel1 = (attrs, opts2, v) => '<select class="cd-sc-pick" ' + attrs + '>' + opts2.map(([k, n]) => '<option value="' + esc(k) + '"' + (String(k) === String(v) ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>';
     const formHtml = () => { const f = form, ed = !!f.old, s = f.schedule; return '<div class="cd-sc-form-wrap"><div class="cd-sc-form" role="dialog" aria-modal="true" aria-label="' + (ed ? 'Edit' : 'New') + ' local scheduled task"><div class="cd-sc-top"><b class="cd-sc-name">' + (ed ? 'Edit' : 'New local') + ' scheduled task</b><button type="button" class="cd-sc-more" data-lsc-fx aria-label="Close">✕</button></div>' +
       '<label class="cd-sc-lab" for="cdLscName">Name</label><input class="cd-sc-in" id="cdLscName" value="' + esc(f.name) + '" placeholder="daily-code-review" maxlength="60" autocomplete="off"' + (ed ? ' disabled' : '') + '>' +
-      '<label class="cd-sc-lab" for="cdLscDesc">Description</label><input class="cd-sc-in" id="cdLscDesc" value="' + esc(f.description) + '" placeholder="Review yesterday’s commits" maxlength="300" autocomplete="off">' +
+      '<label class="cd-sc-lab" for="cdLscDesc">Description <span class="cd-sc-opt">(optional)</span></label><input class="cd-sc-in" id="cdLscDesc" value="' + esc(f.description) + '" placeholder="Left empty, it is filled in from the instructions" maxlength="300" autocomplete="off">' +
       '<label class="cd-sc-lab" for="cdLscPrompt">Instructions</label><div class="cd-sc-ibox"><textarea class="cd-sc-ita" id="cdLscPrompt" rows="5" placeholder="What Coder should do when the task runs">' + esc(f.prompt) + '</textarea><div class="cd-sc-ifoot">' + sel1('id="cdLscMode" aria-label="Permission mode"', lscModeOpts(f.mode), f.mode) + '<span class="cd-sc-idot" aria-hidden="true">·</span>' + sel1('id="cdLscModel" aria-label="Model"', [['', 'Default · ' + MODELS[0].name], ...MODELS.map((m) => [m.id, m.name])], f.model) + '<span class="cd-sc-idot" aria-hidden="true">·</span>' + sel1('id="cdLscEffort" aria-label="Effort"', lscEfforts(f.model).map(([k, n]) => [k, n + ' effort']), f.effort) + '</div></div>' +
       '<span class="cd-sc-hint" id="cdLscModeHint">' + esc(lscModeHint(f.mode)) + '</span>' +
       '<div class="cd-sc-frow"><span class="cd-sc-flab">Folder</span>' + sel1('id="cdLscFolder" aria-label="Folder"', [['', folders.length ? 'Choose a folder' : 'No trusted folder yet'], ...folders.map((x) => [x.path, x.path])], f.folder) + '<button type="button" class="cd-list-btn" data-lsc-choose>Choose…</button></div>' +
@@ -765,9 +789,10 @@
         (s.kind === 'weekly' ? sel1('id="cdLscDay" aria-label="Day"', LSC_DAYS.map((d, i) => [i, d]), s.day === undefined ? 1 : s.day) : '') +
         (s.kind === 'custom' ? '<input class="cd-sc-pick cd-sc-cron" id="cdLscCron" value="' + esc(s.cron || '') + '" placeholder="0 9 * * *" aria-label="Cron expression">' : '') +
       '</span></div>' +
+      (s.kind !== 'manual' ? '<span class="cd-sc-hint" id="cdLscDelayHint">A run starts a few minutes after its time, always by the same amount for a task; the task’s page shows when.</span>' : '') +
       (s.kind === 'custom' ? '<span class="cd-sc-hint">In your local time. Days and months as numbers; Sunday is 0. At most once an hour.</span>' : '') +
       (f.err ? '<p class="cd-list-err" role="alert">' + esc(f.err) + '</p>' : '') +
-      '<div class="cd-sc-foot cd-sc-end"><button type="button" class="cd-list-btn" data-lsc-fx>Cancel</button><button type="button" class="cd-sc-new" data-lsc-fgo' + (f.busy ? ' disabled' : '') + (!f.folder || !String(f.prompt).trim() || (!ed && !String(f.name).trim()) || (!ed && !String(f.description).trim()) ? ' title="Needs a name, a description, instructions and a folder"' : '') + '>' + (ed ? 'Save' : 'Create') + '</button></div></div></div>'; };
+      '<div class="cd-sc-foot cd-sc-end"><button type="button" class="cd-list-btn" data-lsc-fx>Cancel</button><button type="button" class="cd-sc-new" data-lsc-fgo' + (f.busy ? ' disabled' : '') + (!f.folder || !String(f.prompt).trim() || (!ed && !String(f.name).trim()) ? ' title="Needs a name, instructions and a folder"' : '') + '>' + (ed ? 'Save' : 'Create') + '</button></div></div></div>'; };
     const keepForm = () => {
       if (!form) return;
       const v = (id) => { const el = body.querySelector('#' + id); return el ? el.value : undefined; };
@@ -784,9 +809,12 @@
     };
     const paint = () => {
       const t = chosen();
-      body.innerHTML = (err ? '<p class="cd-list-err" role="alert">' + esc(err) + '</p>' : '') +
+      // (Drawn again only when what it shows changed: a look every few seconds must not move what you are reading or typing.)
+      const html = (err ? '<p class="cd-list-err" role="alert">' + esc(err) + '</p>' : '') +
         '<div class="cd-sc-split"><div class="cd-sc-left">' + (tasks.length ? tasks.map(card).join('') : '<p class="cd-list-none">No local tasks yet.</p>') + '</div>' + (t ? detail(t) : '<div class="cd-sc-right cd-sc-empty"><p class="cd-list-none">' + (tasks.length ? 'Choose a task.' : 'No tasks yet. Press “+ New task” to start one.') + '</p></div>') + '</div>' +
         (form ? formHtml() : '');
+      if (html === painted && body.firstChild) return;
+      painted = html; body.innerHTML = html;
       const on = (q, ev, f) => body.querySelectorAll(q).forEach((el) => el.addEventListener(ev, f));
       on('[data-lsc-pick]', 'click', (e) => { sel = e.currentTarget.getAttribute('data-lsc-pick'); paint(); });
       on('[data-lsc-chat]', 'click', (e) => { e.preventDefault(); PAGE.close(); openProject(e.currentTarget.getAttribute('data-lsc-chat')); });
@@ -809,10 +837,13 @@
       on('[data-lsc-fgo]', 'click', async () => {
         keepForm();
         if (!form.old && !String(form.name).trim()) { form.err = 'Give the task a name.'; return paint(); }
-        if (!form.old && !String(form.description).trim()) { form.err = 'Write a description.'; return paint(); }
         if (!String(form.prompt).trim()) { form.err = 'Write the instructions.'; return paint(); }
         if (!form.folder) { form.err = 'Choose a folder.'; return paint(); }
         form.busy = true; form.err = ''; paint();
+        // (THE DESCRIPTION IS OPTIONAL, 2026-12-04, the re-test: an empty one gave "Write a description." though nothing said
+        // it was needed. The reference app's own dialog has no Description box: it fills it in "from your instructions",
+        // to change later in Edit. Left empty here, it is the first line of the instructions.)
+        if (!String(form.description).trim()) form.description = lscDescOf(form.prompt);
         const o = { name: form.name, description: form.description, prompt: form.prompt, mode: form.mode, model: form.model, effort: form.effort, folder: form.folder, schedule: form.schedule };
         const r = await (form.old ? DESKTOP_SCHED.edit({ name: form.old, ...o }) : DESKTOP_SCHED.create(o)).catch((er) => ({ error: ipcWhy(er) }));
         if (!r || r.error) { form.busy = false; form.err = (r && r.error) || 'It could not be saved.'; return paint(); }
@@ -821,6 +852,16 @@
       });
     };
     const load = async () => { try { tasks = await DESKTOP_SCHED.list(); } catch (er) { tasks = []; err = 'The desktop app did not answer.'; } if (!sel && tasks[0]) sel = tasks[0].name; paint(); };
+    // (The look that keeps it up to date. While the form is open the tasks are read but the page is not drawn again.)
+    const fresh = async () => {
+      if (!body.isConnected) { if (lscRefresh === fresh) lscRefresh = null; clearInterval(every); return; }
+      let now = null; try { now = await DESKTOP_SCHED.list(); } catch (er) { now = null; }
+      if (!Array.isArray(now) || !body.isConnected) return;
+      tasks = now; if (sel && !tasks.some((t) => t.name === sel)) sel = tasks[0] ? tasks[0].name : '';
+      if (!form) paint();
+    };
+    const every = setInterval(fresh, LSC_LOOK_MS);
+    lscRefresh = fresh;
     const nb = box && box.querySelector('#cdLscNew');
     const openNew = async () => { await loadFolders(); form = { name: '', description: '', prompt: '', mode: 'default', model: '', effort: MODELS[0].effort || 'low', folder: (S.project && S.project.where === 'local' && S.project.folder) || '', schedule: { kind: 'daily', time: '09:00', day: 1 }, err: '', busy: false }; paint(); const n = body.querySelector('#cdLscName'); if (n) n.focus(); };
     if (nb) nb.addEventListener('click', openNew);
@@ -860,6 +901,7 @@
         S.projects = [{ ...entryOf(p), empty: false, title: p.title || String(run.name || run.prompt || '').slice(0, 80) }, ...(S.projects || []).filter((x) => x.id !== chat)];
         drawSide();
         await DESKTOP_SCHED.started({ id: run.id, chat });
+        lscChanged();
         // (The task's model and effort for this run only; the person's own pick under the box is not touched.)
         const model = run.model && MODELS.some((m) => m.id === run.model) ? run.model : '';
         const effort = lscEffortOf(run);
@@ -867,7 +909,7 @@
         if (!ok) throw new Error('The run could not be started on this computer.');
         drawSide();
         watchScheduled(run, chat);
-      } catch (er) { await DESKTOP_SCHED.failed({ id: run.id, why: ipcWhy(er) }).catch(() => {}); }
+      } catch (er) { await DESKTOP_SCHED.failed({ id: run.id, why: ipcWhy(er) }).catch(() => {}); lscChanged(); }
     });
     return lscQueue;
   }
@@ -896,6 +938,7 @@
         const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on. To let the task run without you, set the tools it needs to Always allow on the Tools page (More, then Tools).' };
         if (on) S.events = S.events.concat([said]); else lt.evs.push(said);
         await Promise.resolve(typeof DESKTOP_SCHED.needs === 'function' ? DESKTOP_SCHED.needs({ id: run.id, why: what }) : DESKTOP_SCHED.failed({ id: run.id, why: 'Needs your answer: ' + what })).catch(() => {});
+        lscChanged();
         return on && ltOn(chat) ? localStop(true) : ltStopAway(chat);
       }
       setTimeout(look, 1000);
@@ -903,7 +946,7 @@
     setTimeout(look, 1000);
   }
   // (Coder's tab only: Gloopy's tab is drawn by this same code and must not start the runs too.)
-  if (DESKTOP_SCHED && !GLOOPY && typeof DESKTOP_SCHED.onRun === 'function') { DESKTOP_SCHED.onRun((run) => { runScheduled(run); }); DESKTOP_SCHED.ready().catch(() => {}); }
+  if (DESKTOP_SCHED && !GLOOPY && typeof DESKTOP_SCHED.onRun === 'function') { DESKTOP_SCHED.onRun((run) => { lscChanged(); runScheduled(run); }); DESKTOP_SCHED.ready().catch(() => {}); }
   // THE SCHEDULE PAGE (2026-12-04, Coder is local only): in the desktop app it is the tasks on this computer
   // (showLocalSchedule: a folder, a time, a new local chat for each run); a plain browser cannot make or run one, so it says
   // where they run. The tasks made for cloud chats are kept on Coder's server, but their runs fail since cloud chats were
@@ -3888,7 +3931,7 @@
       else if (e.type === 'error') out.push('<div class="cd-err">' + esc(noColor(e.text)) + '</div>');
       // (the reference app's plugin and skill cards, and its role picker: coder-plugins.js, 2026-11-23.)
       else if (!GLOOPY && window.CoderPluginsUI && (e.type === 'plugins_suggest' || e.type === 'skills_suggest' || e.type === 'skills_propose' || e.type === 'guide_shared')) out.push(window.CoderPluginsUI.cardHTML(e));
-      else if (!GLOOPY && window.CoderPluginsUI && e.type === 'question' && e.kind === 'role_picker') { const ans = S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid); out.push(window.CoderPluginsUI.roleHTML(e, (S.running || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans, ans)); }
+      else if (!GLOOPY && window.CoderPluginsUI && e.type === 'question' && e.kind === 'role_picker') { const ans = (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null); out.push(window.CoderPluginsUI.roleHTML(e, (S.running || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans, ans)); }
       else if (e.type === 'question') {
         // CODER'S QUESTIONS, LIKE THE REFERENCE APP'S (owner, 2026-11-06, "2"; up to 4 in one card, owner pick 4,
         // 2026-11-08): each with its header chip and its choices with their explanations, the recommended
@@ -3898,7 +3941,7 @@
         // the talk to you tools execpt for the notify one"): live while the job runs and it is unanswered; Submit and Skip go
         // to the waiting step (/answer), not as a message, and a message sent meanwhile is the reply. Once answered, it shows
         // what was chosen, and how it ended under it.
-        const ans = e.pid ? S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid) : null;
+        const ans = (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null);
         const live = e.pid ? (S.running || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans : !S.running && !S.events.slice(i + 1).some((x) => x.type === 'user');
         const sent = !!(e.pid && S.permSent && S.permSent[e.pid]);
         const qs = askQuestions(e);
@@ -3958,7 +4001,7 @@
         // AN ENVIRONMENT CHANGE CODER PROPOSES (owner, 2026-11-06, like the reference app): shown exactly, approved here.
         // (One a step of Coder's waits on, its pid (A5 of the recheck, 2026-11-14): live while that step waits, in the job
         // running now or one paused on it; once answered, how it ended. Older cards as before, until the owner's next message.)
-        const ans = e.pid ? S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid) : null;
+        const ans = (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null);
         const live = e.pid ? (S.running || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans : !S.running && !S.events.slice(i + 1).some((x) => x.type === 'user');
         const host = e.kind === 'allow_host', made = e.kind === 'new_environment';
         const envName = S.envInfo ? S.envInfo.name : 'this chat\'s environment';
@@ -4196,7 +4239,7 @@
         // by the browser (a CORS error in the console at every redraw) and the preview stayed blank. The wrapper is Coder's
         // own page; the published page inside it stays in the wrapper's own sandboxed frame.)
         // (Not while Coder works: the chat is drawn again every second or so then, and each time the frame would load anew.)
-        const thumb = own && !later && !gone && !S.running ? '<span class="cd-pagecard-thumb" aria-hidden="true"><iframe src="' + esc(own) + '" tabindex="-1" loading="lazy" referrerpolicy="no-referrer" title=""></iframe></span>' : '';
+        const thumb = own && !later && !gone && pageKnown(e) && !S.running ? '<span class="cd-pagecard-thumb" aria-hidden="true"><iframe src="' + esc(own) + '" tabindex="-1" loading="lazy" referrerpolicy="no-referrer" title=""></iframe></span>' : '';
         out.push('<div class="cd-pagecard">' + (thumb || '<span class="cd-pagecard-ic">' + ICON.page + '</span>') + '<span class="cd-pagecard-txt"><b>' + esc(e.title || kind) + '</b><span>' + esc(gone ? 'Deleted · its link no longer works' : sub) + '</span>' + (facts ? '<span class="cd-pagecard-facts">' + esc(facts) + '</span>' : '') + '</span>' + (gone ? '' : pubLink + btns) + '</div>');
       }
       else if (e.type === 'quickstart') {
@@ -4531,6 +4574,9 @@
   // A page published after the list was read is not in it yet, and is not called gone.
   function pagesSeen(list) { if (Array.isArray(list)) S.pagesHave = { ids: new Set(list.map((x) => x && x.id).filter(Boolean)), at: Date.now() }; }
   // (Only in a local chat: its pages are the account's own, the list read here. An old cloud chat's were kept by the chat.)
+  // (THE PREVIEW WAITS FOR THE LIST OF PAGES, 2026-12-04, the re-test: a 404 in the console on a deleted page's link each time
+  // the app started. The card framed the page before the list of pages had come, so before it was known to be deleted.)
+  const pageKnown = (e) => GLOOPY || !(e && e.artifact && S.project && S.project.where === 'local') || !!S.pagesHave;
   const pageGone = (e) => !GLOOPY && !!e && !!e.artifact && !!(S.project && S.project.where === 'local') && !!S.pagesHave && !S.pagesHave.ids.has(e.id) && Number(e.at) > 0 && Number(e.at) < S.pagesHave.at;
   function pagePillHTML() {
     if (!S.project) return '';
@@ -5646,7 +5692,7 @@
     const v = String(arg || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (!v) { S.renaming = true; draw(); const i = S.root && S.root.querySelector('#cdTitleIn'); if (i) { i.focus(); i.select(); } return; }
     const r = await call('/projects/' + encodeURIComponent(S.project.id), { method: 'POST', body: JSON.stringify({ title: v }) });
-    if (r.status === 200 && r.data && r.data.project) { S.project = { ...S.project, title: r.data.project.title }; syncEntry(); drawSide(); note('Session renamed to: ' + r.data.project.title); }
+    if (r.status === 200 && r.data && r.data.project) { S.project = { ...S.project, title: r.data.project.title, titleCustom: true }; syncEntry(); drawSide(); note('Session renamed to: ' + r.data.project.title); }
     else note((r.data && r.data.error) || 'The chat could not be renamed.');
   }
   function exportCmd(arg) {
@@ -6638,7 +6684,7 @@
   const keySentAs = (basic, header, prefix) => (basic ? 'Authorization: Basic <your username and password>' : (header || 'Authorization') + ': ' + (prefix ? prefix + ' ' : '') + '<your key>');
   function keyCardHTML(e, i) {
     const asks = !!e.pid;
-    const live = asks ? (S.running || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !S.events.some((x) => x.type === 'permanswer' && x.pid === e.pid) : !S.running && !S.events.slice(i + 1).some((x) => x.type === 'user');
+    const live = asks ? (S.running || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !(typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null) : !S.running && !S.events.slice(i + 1).some((x) => x.type === 'user');
     const header = e.header || 'Authorization', prefix = e.prefix == null ? 'Bearer' : e.prefix;
     // (An older card's "Basic" sent the key as the user name: a username and password now.)
     const basic = e.kind === 'basic' || prefix === 'Basic';
@@ -6808,7 +6854,7 @@
   }
   function permHTML(e) {
     const lateAns = e.late && S.lateDone && S.lateDone[e.pid] && S.lateDone[e.pid].choice ? { type: 'permanswer', pid: e.pid, choice: S.lateDone[e.pid].choice } : null;
-    const ans = lateAns || S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid) || (S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null);
+    const ans = lateAns || (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null) || (S.permGone && S.permGone[e.pid] ? { choice: 'gone' } : null);
     const live = (S.running || !!e.late || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans;
     const sent = S.permSent && S.permSent[e.pid];
     // (A CARD THAT IS NO LONGER WAITING, S.permGone above (live test 2026-12-02: a helper's card said so, and its Allow, Always
@@ -7002,7 +7048,7 @@
     sgLoad(true);
   }
   function elicitHTML(e, i) {
-    const ans = S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid);
+    const ans = (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null);
     // (Live while its step waits: the job runs, the card is unanswered and the job that showed it has not ended.)
     const live = !!e.pid && S.running && !ans && !S.events.slice(i + 1).some((x) => x.type === 'done' || x.type === 'stopped');
     const url = e.mode === 'url', who = String(e.connector || 'the connector');
@@ -7291,13 +7337,13 @@
     if (GLOOPY || S.ending) return false;
     if (!S.running) return !!(S.project && S.project.parked && S.project.parked.kind === 'question' && !S.sending);
     const last = [...S.events].reverse().find((e) => e && !(e.type === 'user' && e.local));
-    return !!(last && last.type === 'question' && last.pid && !S.events.some((x) => x.type === 'permanswer' && x.pid === last.pid));
+    return !!(last && last.type === 'question' && last.pid && !(typeof cardAns === 'function' ? cardAns(last) : last && last.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === last.pid) || null : null));
   }
   // AN APPROVAL LINE WAITING ON YOU (design 16): the first one still open in Coder's chat. A reply typed in the box answers it
   // as Deny, with the reply as what Coder should do instead.
   function permWaiting() {
     if (GLOOPY || !S.project || !Array.isArray(S.events)) return null;
-    return [...S.events].reverse().find((x) => x && x.type === 'permission' && x.tool !== 'plan' && x.pid && !(S.permSent && S.permSent[x.pid]) && (S.running || !!(S.project.parked && S.project.parked.pid === x.pid)) && !S.events.some((y) => y.type === 'permanswer' && y.pid === x.pid)) || null;
+    return [...S.events].reverse().find((x) => x && x.type === 'permission' && x.tool !== 'plan' && x.pid && !(S.permSent && S.permSent[x.pid]) && (S.running || !!(S.project.parked && S.project.parked.pid === x.pid)) && !(typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null)) || null;
   }
   /** The newest waiting approval line on the page, or null. */
   function liveCardEl() {
@@ -8285,10 +8331,18 @@
   // WHAT EVERY LOCAL TURN CARRIES: the chat's mode, the rules, the account's own settings from Coder's pages (the runner uses
   // them with the files on the computer), the chat's /autocompact window, the model and effort. (The mode of a chat that is
   // not on screen: Plan if it is in Plan, else the mode a scheduled task started it in, else Manual; as chatMode gives it.)
+  // A NAME THE OWNER GAVE THE CHAT BY HAND IS NEVER REPLACED BY CODER (2026-12-04, the re-test: approving a plan renamed a
+  // chat the owner had named, in the chat's own words and its header, while the sidebar kept the owner's name). The reference
+  // app: "Accepting a plan also gives the session a generated title based on the plan, unless you've already named the
+  // session." The chat's record says it was named by hand (titleCustom, set by Rename and /rename); it goes with each local
+  // turn as a cloud turn's did (customTitle), so Coder's plan step leaves the name alone, and a "renamed after its plan"
+  // step that comes all the same is dropped (planRenameKept).
+  const namedByHand = (p) => (p && p.titleCustom === true && typeof p.title === 'string' && p.title.trim() ? { customTitle: p.title.slice(0, 200) } : {});
+  const planRenameKept = (run, e) => !(e && e.type === 'renamed' && e.by === 'plan' && ((ltOn(run.id) ? S.project : run.p) || {}).titleCustom === true);
   function ltBody(p, st, more) {
     const dirs = localDirs(p.id), on = ltOn(p.id);
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
-    return { mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', allowBypass: localBypassOn(), rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, ...more };
+    return { mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', allowBypass: localBypassOn(), rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), ...more };
   }
   // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
   // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
@@ -8334,7 +8388,7 @@
         run.next = Number(st.next) || run.next;
         if (Number(st.started) > 0) run.started = Number(st.started);
         // (A turn taken up after a reload: the steps already saved are not drawn or saved twice. `keys`: theirs.)
-        const fresh = run.keys ? st.events.filter((e) => { const k = evKey(e); return !(k && run.keys.has(k)); }) : st.events;
+        const fresh = (run.keys ? st.events.filter((e) => { const k = evKey(e); return !(k && run.keys.has(k)); }) : st.events).filter((e) => planRenameKept(run, e));
         // (The message's pictures show as small copies over it, as in a cloud chat: this page still has them. On the turn's
         // own record, so they are still there when the chat is left and opened again mid-turn; never saved: localEvsKept.)
         if (S.localThumbs && S.localThumbs.id === run.id) { const u = fresh.find((e) => e && e.type === 'user' && e.images && !e.thumbs); if (u) { u.thumbs = S.localThumbs.urls; S.localThumbs = null; } }
@@ -8443,7 +8497,7 @@
     if (on) { S.running = false; draw(true); }
     if (on && S.lpr && S.lpr.waiting) { const w = S.lpr.waiting; S.lpr.waiting = ''; setTimeout(() => localSend(w, { auto: true }), 0); }
     // (A scheduled run's chat finished its turn: the app may start the task's next run. 2026-12-02.)
-    if (DESKTOP_SCHED) DESKTOP_SCHED.ended({ chat: run.id }).catch(() => {});
+    if (DESKTOP_SCHED) DESKTOP_SCHED.ended({ chat: run.id }).catch(() => {}).then(lscChanged);
     // (A /compact or a Rewind summary: the summary in place of the part it summarized; the checkpoints' places in the
     // conversation no longer hold, so their Restore chat goes, Restore code stays. 2026-12-02.)
     const sum = run.sum, base = on ? S.localMsgs || [] : run.msgs0 || [];
@@ -8462,6 +8516,15 @@
     if (result && Array.isArray(result.rulesAdded)) for (const rule of result.rulesAdded.filter((x) => typeof x === 'string').slice(0, 20)) saveLocalRule(run.id, 'allow', rule);
     // (And a rule a card saved as Ask or Deny, as Coder's server keeps a cloud turn's rulesSaved.)
     for (const kind of ['ask', 'deny']) for (const rule of (result && result.rulesSaved && Array.isArray(result.rulesSaved[kind]) ? result.rulesSaved[kind] : []).filter((x) => typeof x === 'string').slice(0, 20)) saveLocalRule(run.id, kind, rule);
+    // THE CARDS THE TURN LEFT WAITING ARE CLOSED (2026-12-04, the re-test: Stop was pressed while an Allow / Deny card waited
+    // and the card stayed as it was): Stop, a runner that died or a turn that ended any other way answers each of Coder's own
+    // cards that still waited, as "Stopped" (or "No longer waiting" when the turn ended by itself), here and in the saved
+    // chat. A helper's card is its own: it may still wait after the turn (lateCards).
+    {
+      const evs = on ? S.events : run.evs, closed = [];
+      for (const e of evs) if (e && typeof e.pid === 'string' && e.pid && e.type !== 'permanswer' && !e.agent && !e.late && !evs.some((x) => x && x.type === 'permanswer' && x.pid === e.pid)) closed.push({ at: Date.now(), type: 'permanswer', pid: e.pid, choice: result ? 'gone' : 'stop' });
+      if (closed.length) { if (on) { S.events = S.events.concat(closed); draw(true); } else run.evs.push(...closed); }
+    }
     // (The steps to save: on screen, the chat's own from where the turn began, the page's notes among them; else the turn's.)
     const all = on ? S.events.slice(S.localTurnFrom || 0) : run.evs.slice();
     // (The name the turn gave the chat goes with its steps, as Coder's server takes a cloud turn's sessionTitle and planTitle.)
@@ -10081,7 +10144,7 @@
       S.renaming = false;
       if (!v || v === (S.project.title || '')) return draw();
       const r = await call('/projects/' + encodeURIComponent(S.project.id), { method: 'POST', body: JSON.stringify({ title: v.slice(0, 80) }) });
-      if (r.status === 200 && r.data && r.data.project) { S.project = { ...S.project, title: r.data.project.title }; syncEntry(); drawSide(); }
+      if (r.status === 200 && r.data && r.data.project) { S.project = { ...S.project, title: r.data.project.title, titleCustom: true }; syncEntry(); drawSide(); }
       else S.error = (r.data && r.data.error) || 'The chat could not be renamed.';
       draw();
     });
