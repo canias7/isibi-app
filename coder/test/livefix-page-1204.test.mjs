@@ -612,7 +612,9 @@ test("LP8 no console noise: the page card's small preview loads (it was refused 
   for (let k = 0; k < 3; k++) await p.evaluate(() => window.GloopyView.attention());
   assert.equal(briefs(), b0, "not asked again once paused");
   assert.deepEqual(consoleErrors.filter((t) => /CORS|page-link|409|github/i.test(t)), [], "nothing red in the console");
-  assert.deepEqual(failed.filter((t) => /page-link|github/.test(t)), []);
+  // (A preview still loading when the chat redraws is cancelled by the browser, net::ERR_ABORTED: that is no refusal. Seen
+  // on the deploy's slower runner, 2026-12-05.)
+  assert.deepEqual(failed.filter((t) => /page-link|github/.test(t) && !/ERR_ABORTED/.test(t)), []);
   assert.deepEqual(corsRefused, [], "no request from a frame with no origin");
   assert.ok(asked.filter((x) => x[1].startsWith("/api/coder/page-link/")).length <= 3, "the preview is not loaded anew at every redraw of a working chat");
   assert.deepEqual(errors, []);
