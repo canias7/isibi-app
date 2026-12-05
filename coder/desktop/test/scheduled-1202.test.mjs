@@ -30,3 +30,27 @@ test("DS2 the forms' rules and the task file's shape", () => {
   assert.deepEqual(readSkill(skillText({ name: "a", description: "b", prompt: "c" })), { name: "a", description: "b", prompt: "c" });
   for (const k of ["sched:list", "sched:create", "sched:due", "sched:ready"]) assert.ok(PRELOAD.includes(k), k);
 });
+
+// THE CHECK IS ON THE WHOLE MINUTE (2026-12-05, the second re-test: due at 12:42:35, shown as 12:42, started at 12:43:03;
+// the full set is coder/test/stopfix-1205.test.mjs SF2). Here every 300 ms, so it is quick.
+test("DS3 the schedule is looked at on the whole mark of the clock, whenever the app was opened, and stop() ends it", async () => {
+  const d = realpathSync(mkdtempSync(join(tmpdir(), "ds-"))), folder = join(d, "p");
+  mkdirSync(folder);
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const at = []; let seeing = false;
+  try {
+    const s = makeScheduled({ dataFile: join(d, "t.json"), home: join(d, "h"), deliver: () => true, now: () => { const v = Date.now(); if (seeing) at.push(v); return v; } });
+    s.create({ name: "any", prompt: "hi", folder, schedule: { kind: "daily", time: "09:00" } });
+    await sleep((500 - (Date.now() % 300)) % 300 || 300); // (opened 200 ms after a mark)
+    s.start(300);
+    await sleep(60); seeing = true;
+    await sleep(1300);
+    s.stop(); seeing = false;
+    const checks = at.filter((v, k) => k === 0 || v - at[k - 1] > 100);
+    assert.ok(checks.length >= 3, "it checked several times: " + checks.length);
+    assert.ok(checks.filter((v) => v % 300 < 150).length >= checks.length - 1, "each right after a whole mark: " + checks.map((v) => v % 300).join(","));
+    const n = at.length; seeing = true;
+    await sleep(450);
+    assert.equal(at.length, n, "stopped: no more checks");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});

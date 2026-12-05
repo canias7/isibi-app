@@ -744,7 +744,12 @@
   // gets a small delay of a few minutes after the scheduled time ... The delay is deterministic: the same task always
   // starts at the same offset", and the app looks at the schedule once a minute. The page now says so wherever it names
   // the time: the task's own delay, from the app (jitterMs).
-  const lscDelayMin = (t) => (t && Number(t.jitterMs) > 0 ? Math.round(Number(t.jitterMs) / 60000) : 0);
+  // THE TIME SHOWN IS THE TIME IT REALLY STARTS (2026-12-05, the second re-test: set for 12:40 AM, it said "about 3 min
+  // after", "Next run 12:42 AM", and started at 12:43:03). The app looks at the schedule once a minute, on the minute, so
+  // a run starts at the first whole minute at or after its time plus its delay (12:40 + 2 min 35 s is 12:43). Both the
+  // delay and the next run are counted up to that minute, so the three agree.
+  const lscDelayMin = (t) => (t && Number(t.jitterMs) > 0 ? Math.ceil(Number(t.jitterMs) / 60000) : 0);
+  const lscNext = (t) => (t && Number(t.nextRunAt) > 0 ? Math.ceil(Number(t.nextRunAt) / 60000) * 60000 : 0);
   const lscDelay = (t) => (!t || !t.schedule || t.schedule.kind === 'manual' || !(Number(t.jitterMs) >= 0) || t.jitterMs === undefined ? '' : lscDelayMin(t) < 1 ? 'starts within a minute of its time' : 'starts about ' + lscDelayMin(t) + ' min after its time');
   const LSC_DELAY_WHY = 'Each task starts a few minutes after the time you set, always by the same amount for that task, so that tasks don’t all start at the same moment. The app looks at the schedule once a minute.';
   // THE OPEN SCHEDULE PAGE IS KEPT UP TO DATE (2026-12-04, the re-test: it kept saying "No runs yet" and "in 4 min" while the
@@ -761,7 +766,7 @@
     let tasks = [], sel = '', form = null, err = '', folders = [], painted = null;
     const chosen = () => tasks.find((t) => t.name === sel) || null;
     const loadFolders = async () => { try { folders = (await DESKTOP_LOCAL.recent() || []).filter((f) => f && f.trusted); } catch (er) { folders = []; } };
-    const card = (t) => '<button type="button" class="cd-sc-card' + (t.name === sel ? ' is-sel' : '') + (t.enabled ? '' : ' is-off') + '" data-lsc-pick="' + esc(t.name) + '"><b>' + esc(t.name) + '</b><span class="cd-sc-when">' + esc(lscWhen(t.schedule)) + '</span>' + (lscDelay(t) ? '<span class="cd-sc-when cd-sc-delay">' + esc(lscDelay(t)) + '</span>' : '') + '<span class="cd-sc-meta"><span>' + esc(t.enabled ? (t.running ? 'Running' : t.nextRunAt ? scIn(t.nextRunAt) : 'No next run') : 'Paused') + '</span></span></button>';
+    const card = (t) => '<button type="button" class="cd-sc-card' + (t.name === sel ? ' is-sel' : '') + (t.enabled ? '' : ' is-off') + '" data-lsc-pick="' + esc(t.name) + '"><b>' + esc(t.name) + '</b><span class="cd-sc-when">' + esc(lscWhen(t.schedule)) + '</span>' + (lscDelay(t) ? '<span class="cd-sc-when cd-sc-delay">' + esc(lscDelay(t)) + '</span>' : '') + '<span class="cd-sc-meta"><span>' + esc(t.enabled ? (t.running ? 'Running' : t.nextRunAt ? scIn(lscNext(t)) : 'No next run') : 'Paused') + '</span></span></button>';
     const histRow = (h, now) => now === true ? '<div class="cd-sc-run is-now"><span class="cd-sc-nowdot" aria-hidden="true"></span><span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">Running now</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + '</div>'
       : '<div class="cd-sc-run"' + (h.why ? ' title="' + esc(h.why) + '"' : '') + '>' + (h.status === 'needs' ? '<span class="cd-sc-skip" aria-label="Needs your answer">?</span>' : scMark(h.status === 'skipped' ? 'skipped' : h.status === 'failed' ? 'failed' : 'ok')) + '<span class="cd-sc-run-t">' + esc(scAt(h.scheduledFor || h.at)) + ' · ' + esc(h.via === 'run' ? 'Run now' : h.catchUp ? 'catch-up run' : 'on schedule') + '</span><span class="cd-sc-run-w">' + esc(h.status === 'skipped' ? 'Skipped: ' + (h.why || '') : h.status === 'failed' ? (h.why || 'Failed') : h.status === 'needs' ? (h.why || 'Needs your answer') : '') + '</span>' + (h.chat ? '<a href="#" class="cd-sc-link" data-lsc-chat="' + esc(h.chat) + '">Open chat</a>' : '') + '</div>';
     // (The cloud tasks' layout: a heading row with Edit, Delete, Run now and Active; its next run; History beside the details.)
@@ -771,7 +776,7 @@
         '<button type="button" class="cd-list-btn" data-lsc-del>Delete</button>' +
         '<button type="button" class="cd-sc-new cd-sc-runnow" data-lsc-run' + (t.running ? ' disabled' : '') + '>' + (t.running ? 'Running…' : '▷ Run now') + '</button><span class="cd-sc-active">' + (t.enabled ? 'Active' : 'Paused') + '</span>' +
         '<button type="button" class="cd-sc-tog' + (t.enabled ? ' is-on' : '') + '" role="switch" aria-checked="' + !!t.enabled + '" aria-label="Active" data-lsc-on></button></div>' +
-      '<p class="cd-sc-dsub">' + esc(t.enabled ? (t.nextRunAt ? 'Next run ' + scAt(t.nextRunAt) : 'No next run') : t.ended ? 'Done: it ' + t.ended : 'Paused: scheduled runs are off') + ' · on this computer</p>' +
+      '<p class="cd-sc-dsub">' + esc(t.enabled ? (t.nextRunAt ? 'Next run ' + scAt(lscNext(t)) : 'No next run') : t.ended ? 'Done: it ' + t.ended : 'Paused: scheduled runs are off') + ' · on this computer</p>' +
       (t.enabled && t.nextRunAt && lscDelay(t) ? '<p class="cd-sc-dsub cd-sc-delaywhy">' + esc(lscWhen(t.schedule)) + ': it ' + esc(lscDelay(t)) + '. ' + esc(LSC_DELAY_WHY) + '</p>' : '') +
       '<div class="cd-sc-cols"><div class="cd-sc-hist"><h4 class="cd-sc-h4">History</h4>' + ((t.history || []).length ? t.history.slice(0, 30).map((h, k) => histRow(h, k === 0 && !!t.running && (h.status === 'starting' || h.status === 'started'))).join('') : '<p class="cd-list-none">No runs yet. Click Run now to try it and answer any permission prompts.</p>') + '</div>' +
       '<div class="cd-sc-side">' + sec('Instructions', '<p>' + esc(t.prompt) + '</p>') + sec('Repeats', '<p>' + esc(lscWhen(t.schedule)) + (lscDelay(t) ? ' · ' + esc(lscDelay(t)) : '') + '</p>') +
@@ -828,7 +833,16 @@
         const x = chosen(); if (!x) return;
         if (!(await askSure('Delete ' + x.name + '?', 'Its chats are archived, not deleted. Its folder stays on disk at ' + x.file.replace(/[\\/]SKILL\.md$/, '') + '; delete that yourself to remove it.', 'Delete'))) return;
         const r = await DESKTOP_SCHED.remove(x.name).catch(() => null);
-        for (const c of (r && r.chats) || []) await call('/projects/' + encodeURIComponent(c) + '/archive', { method: 'POST', body: JSON.stringify({ archived: true }) }).catch(() => null);
+        // (ONLY THE CHATS THAT ARE STILL THERE, 2026-12-05: a run's chat removed earlier has nothing to archive, and asking
+        // for it gave a 404 in the console. One archived already is left as it is. The sidebar shows them archived at once.)
+        const done = [];
+        for (const c of (r && r.chats) || []) {
+          const have = (S.projects || []).find((q) => q.id === c);
+          if (!have || have.archived || have.removing) continue;
+          const a = await call('/projects/' + encodeURIComponent(c) + '/archive', { method: 'POST', body: JSON.stringify({ archived: true }) }).catch(() => null);
+          if (a && a.status === 200) done.push(c);
+        }
+        if (done.length) { S.projects = (S.projects || []).map((q) => (done.includes(q.id) ? { ...q, archived: true } : q)); drawSide(); }
         sel = ''; await load();
       });
       on('[data-lsc-fx]', 'click', () => { form = null; paint(); });
@@ -879,8 +893,15 @@
   // and its turn started without opening it. It shows in the sidebar with its working dot, its cards and its end notify as
   // any chat's do when you are not looking at it, and you stay where you are. It no longer waits for the chat on screen to
   // finish its turn either: each chat has its own runner.
+  // IN THE SIDEBAR THE MOMENT THE RUN STARTS (2026-12-05, the second re-test: the Schedule page already said "Running" and
+  // the chat showed in the sidebar a few seconds later, once Coder's server had made its record): a row with the task's
+  // name and the working dot at once (S.schedStarting); the chat's own row takes its place when the chat is made, and it
+  // goes if the run could not start. It opens nothing until then.
   let lscQueue = Promise.resolve();
   function runScheduled(run) {
+    const startingOff = () => { S.schedStarting = (S.schedStarting || []).filter((x) => x.id !== run.id); };
+    S.schedStarting = [...(S.schedStarting || []).filter((x) => x.id !== run.id), { id: run.id, title: String(run.name || run.prompt || 'Scheduled run').slice(0, 80) }];
+    drawSide();
     lscQueue = lscQueue.then(async () => {
       try {
         S.local = S.local || {};
@@ -899,6 +920,7 @@
         devSet(SCHED_MODE_KEY + chat, LSC_MODES.some((x) => x[0] === run.mode) && run.mode !== 'default' && run.mode !== 'plan' ? run.mode : '');
         // (In the sidebar now, named after the task until its first words name it.)
         S.projects = [{ ...entryOf(p), empty: false, title: p.title || String(run.name || run.prompt || '').slice(0, 80) }, ...(S.projects || []).filter((x) => x.id !== chat)];
+        startingOff();
         drawSide();
         await DESKTOP_SCHED.started({ id: run.id, chat });
         lscChanged();
@@ -909,7 +931,7 @@
         if (!ok) throw new Error('The run could not be started on this computer.');
         drawSide();
         watchScheduled(run, chat);
-      } catch (er) { await DESKTOP_SCHED.failed({ id: run.id, why: ipcWhy(er) }).catch(() => {}); lscChanged(); }
+      } catch (er) { startingOff(); drawSide(); await DESKTOP_SCHED.failed({ id: run.id, why: ipcWhy(er) }).catch(() => {}); lscChanged(); }
     });
     return lscQueue;
   }
@@ -5213,7 +5235,9 @@
     // EMPTY CHATS STAY OUT OF RECENTS (owner, 2026-11-29, the reference app's way): a chat joins the list once its first message
     // is sent; this tab still holds it while it is open. (The server marks them `empty`; a sent one is no longer.)
     const live = S.projects.filter((x) => !x.archived && !x.empty), kept = S.projects.filter((x) => x.archived);
-    sd.recents.innerHTML = (live.length ? live.map(row).join('') : '<p class="gf-none">' + (sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'connect' && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
+    // (A scheduled run that is starting: its row is there before its chat is made, runScheduled. 2026-12-05.)
+    const starting = (S.schedStarting || []).map((x) => '<div class="gf-item is-starting" data-starting="' + esc(x.id) + '" aria-disabled="true" title="' + esc(x.title + ' · starting') + '"><span class="gf-item-t">' + esc(x.title) + '</span><i class="gf-dot" title="Coder is working"></i></div>').join('');
+    sd.recents.innerHTML = starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : !ready ? (S.github === null && S.phase !== 'connect' && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
       (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : '');
     const on = (el, sel, ev, fn) => el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn));
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
@@ -5229,8 +5253,8 @@
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
     on(sd.tools, '#cdSideSkills', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.skillsPanel(S.project ? skillsSlash().map(([c, d]) => [c, d]) : null) : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
       'Skills are saved instructions in the project’s .claude/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
-    on(sd.recents, '.gf-item', 'click', (e) => { if (e.target.closest('.gf-x') || e.currentTarget.classList.contains('is-removing')) return; openProject(e.currentTarget.dataset.chat); });
-    on(sd.recents, '.gf-item', 'keydown', (e) => { if (e.key === 'Enter') openProject(e.currentTarget.dataset.chat); });
+    on(sd.recents, '.gf-item[data-chat]', 'click', (e) => { if (e.target.closest('.gf-x') || e.currentTarget.classList.contains('is-removing')) return; openProject(e.currentTarget.dataset.chat); });
+    on(sd.recents, '.gf-item[data-chat]', 'keydown', (e) => { if (e.key === 'Enter') openProject(e.currentTarget.dataset.chat); });
     on(sd.recents, '.gf-x', 'click', (e) => { e.stopPropagation(); removeChat(e.currentTarget.dataset.remove); });
     on(sd.recents, '[data-rowmenu]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.rowmenu; S.rowMenu = S.rowMenu === id ? '' : id; drawSide(); });
     on(sd.recents, '[data-archive]', 'click', (e) => { e.stopPropagation(); archiveChat(e.currentTarget.dataset.archive, true); });
@@ -8278,25 +8302,52 @@
     S.localSum = cmp !== null ? { before: (opts && opts.before) || [], after: (opts && opts.after) || [] } : null;
     // (Sent: the chat joins Recents now, as a cloud chat does. 2026-12-03: a new local chat showed only after a reload.)
     S.projects = (S.projects || []).map((x) => (x.id === p.id ? { ...x, empty: false, title: x.title || text.slice(0, 80) } : x));
+    // STOP WORKS FROM THE MOMENT THE MESSAGE IS SENT (2026-12-05, the second re-test: Stop pressed in the first seconds of a
+    // new chat said "Stopped." and the turn ran all the same; the next message got a red "busy"). The turn reaches the
+    // runner only after the runner is started, Coder's server is asked for the chat's setup and the turn is handed over,
+    // which takes seconds in a new chat. Stop in that time ended the runner, and this send then took the missing runner
+    // for one that had died: it started it again and sent the turn. Now each send has a record (LT_SENDING) that Stop
+    // marks: a send that was stopped never hands its turn over, and never starts the runner again (localStop,
+    // localSendStopped).
+    const me = { id: p.id, stop: false, quiet: false, sent: false, over: false, at: Date.now(), text, shown: (opts && typeof opts.shown === 'string' && opts.shown) || text, head: settled, pics: pics.length, files: att.map((f) => ({ id: '', name: f.name, size: f.size })), loop: (opts && opts.loop) || null };
+    LT_SENDING.set(p.id, me);
     draw(true);
     try {
+      // (A message stopped just before this one is saved first: the saved chat keeps the order they were sent in.)
+      if (LT_STOPSAVE.has(p.id)) await LT_STOPSAVE.get(p.id);
       await localRunner(p);
+      if (me.stop) return localSendStopped(me);
       const setup = await call('/projects/' + encodeURIComponent(p.id) + '/local-setup' + (opts && opts.slash ? '?slash=' + encodeURIComponent(text) : ''));
+      if (me.stop) return localSendStopped(me);
       const st = setup.status === 200 && setup.data ? setup.data : {};
       const turn = opts && opts.slash && st.turn && typeof st.turn.text === 'string' ? st.turn : null;
       if (opts && opts.slash && !turn) throw new Error(text.split(/\s/)[0] + ' could not be started.');
       // (THE MODE THE PILL SHOWS, 2026-12-03: the chat's own, Manual until Plan is switched on.)
       const shown = turn ? turn.label : opts && typeof opts.shown === 'string' && opts.shown ? opts.shown : '';
+      if (shown) me.shown = shown;
       const body = ltBody(p, st, { text: turn ? turn.text : text, ...(shown ? { shown } : {}), messages: part || S.localMsgs || [], cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(S.localCleared === p.id ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}) });
+      me.sent = true;
       let r = await localCall('POST', '/turn', body);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
       // between its start and the turn. A runner found gone is started again once and the turn sent again; if it is still
       // gone, the desktop app's reason shows: its start's error, or what it printed as it stopped.)
-      if (r && r.body && r.body.notRunning) { await localRunner(p); r = await localCall('POST', '/turn', body); }
+      // (Not when Stop was pressed: the runner is gone because Stop ended it.)
+      if (!me.stop && r && r.body && r.body.notRunning) { await localRunner(p); if (!me.stop) r = await localCall('POST', '/turn', body); }
+      // (Stop pressed while the turn was on its way: Stop ended the runner, and the turn with it.)
+      if (me.stop) return localSendStopped(me);
+      // THE RUNNER IS STILL IN A TURN THIS PAGE NO LONGER FOLLOWS ("busy", 2026-12-05): not a red line and a lost message.
+      // The turn it is in is followed again, and this message waits for it as one typed while Coder works does.
+      if (r && r.status === 409 && r.body && r.body.error === 'busy' && own && !pics.length && !att.length && !(opts && opts.loop)) {
+        S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text }];
+        ltStart(p, '', { head: settled, keys: new Set(S.events.map(evKey).filter(Boolean)), msgs: S.localMsgs || [] });
+        return draw(true);
+      }
       if (!r || r.status !== 200) throw new Error((r && r.body && r.body.error) || 'Coder could not start on this computer.');
       if (S.localCleared === p.id) S.localCleared = '';
       ltStart(p, shown || text, { head: settled, sum: S.localSum, msgs: S.localMsgs || [], loop: opts && opts.loop });
     } catch (er) {
+      // (Stop ended the runner while it was starting: the message was stopped, it did not fail.)
+      if (me.stop) return localSendStopped(me);
       if (opts && opts.loop) ltLoopAfter(opts.loop, null);
       // A START THAT FAILED (2026-12-03: the first message vanished and left an empty chat that was never listed): the message
       // stays in the chat with its error, and both are saved, so the chat is listed and shows what happened.
@@ -8311,7 +8362,27 @@
       draw(true);
       const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: evs, messages: localMsgsKept(S.localMsgs || []), title: text }) }).catch(() => null);
       if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === p.id) { S.project = r.data.project; syncEntry(); draw(); }
-    }
+    } finally { if (LT_SENDING.get(p.id) === me) LT_SENDING.delete(p.id); }
+  }
+  // A MESSAGE STOPPED BEFORE THE RUNNER HAD ITS TURN (2026-12-05): nothing of it ran. The message stays in the chat with
+  // "Stopped." under it, both are saved (so the chat is listed and reads the same after leaving and coming back), and the
+  // box is free for the next message at once. A message typed meanwhile goes out next, as after any stopped turn.
+  const LT_SENDING = new Map(), LT_STOPSAVE = new Map();
+  function localSendStopped(me) {
+    if (me.over) return;
+    me.over = true;
+    if (LT_SENDING.get(me.id) === me) LT_SENDING.delete(me.id);
+    const on = ltOn(me.id);
+    const evs = [...me.head, { at: me.at, type: 'user', text: me.shown, ...(me.pics ? { images: me.pics } : {}), ...(me.files.length ? { files: me.files } : {}) }, ...(me.quiet ? [] : [{ at: Date.now(), type: 'note', text: 'Stopped.' }])];
+    if (on) { S.events = S.events.slice(0, S.localTurnFrom).concat(evs); S.running = false; S.localThumbs = null; S.localSum = null; draw(true); }
+    if (DESKTOP_SCHED) DESKTOP_SCHED.ended({ chat: me.id }).catch(() => {});
+    if (me.loop) ltLoopAfter(me.loop, null);
+    const save = call('/projects/' + encodeURIComponent(me.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: localEvsKept(evs), ...(on ? { messages: localMsgsKept(S.localMsgs || []) } : {}), title: me.text }) }).catch(() => null).then((r) => {
+      if (LT_STOPSAVE.get(me.id) === save) LT_STOPSAVE.delete(me.id);
+      if (r && r.status === 200 && r.data && r.data.project && ltOn(me.id)) { S.project = r.data.project; syncEntry(); draw(); }
+    });
+    LT_STOPSAVE.set(me.id, save);
+    { const left = localQueueLeft(me.id); if (left && on) setTimeout(() => localSend(left, { auto: true }), 0); }
   }
   // A LOCAL TURN IS FOLLOWED BY THE APP, NOT BY THE CHAT ON SCREEN (2026-12-04; before, the open chat's page followed it, and
   // leaving the chat, reloading or closing the window mid-turn lost its steps). Each running turn has a record here by chat
@@ -8620,6 +8691,18 @@
     // (A look in flight sees the stopped runner as "not running": it is not one that died, `stopping`. And the rules its
     // last cards added are read once more before it goes, so a stopped turn keeps its "Always allow".)
     const run = LT.get(p.id);
+    // (THE MESSAGE IS STILL ON ITS WAY TO THE RUNNER, 2026-12-05: its send is marked, so it never hands the turn over; the
+    // runner is ended, as Stop always ends it, and the chat says "Stopped." once nothing of the turn can run: at once when
+    // the turn was not handed over yet, else when the ended runner has answered for it. localSend, localSendStopped.)
+    const snd = run ? null : LT_SENDING.get(p.id);
+    if (snd) {
+      if (snd.stop) return;
+      const sent = snd.sent;
+      snd.stop = true; snd.quiet = !!quiet;
+      await DESKTOP_LOCAL.stop({ chat: p.id }).catch(() => null);
+      if (!sent) localSendStopped(snd);
+      return;
+    }
     if (run) run.stopping = true;
     const last = await localCall('GET', '/state?project=' + encodeURIComponent(p.id) + '&since=' + (run ? run.next : 0)).catch(() => null);
     for (const e of (last && last.body && Array.isArray(last.body.events) ? last.body.events : [])) if (e && e.type === 'rule' && typeof e.rule === 'string') saveLocalRule(p.id, 'allow', e.rule);

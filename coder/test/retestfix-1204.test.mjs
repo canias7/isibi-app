@@ -446,11 +446,13 @@ test("RT3 the Schedule page says a task starts a few minutes after its time, by 
   await p.click("#cdSideSchedule");
   await p.waitForSelector('[data-lsc-pick="nightly-tests"]');
   const card = await p.textContent('[data-lsc-pick="nightly-tests"]');
-  assert.match(card, /Every day at 11:08 PM/); assert.match(card, /starts about 3 min after its time/, "the list says the delay beside the time");
+  // (2026-12-05: the delay of 3 min 7 s is counted up to the whole minute the run really starts at, 11:12 PM; before, the
+  // page said "about 3 min" and "11:11 PM" and the run started at 11:12. stopfix-1205.test.mjs SF2.)
+  assert.match(card, /Every day at 11:08 PM/); assert.match(card, /starts about 4 min after its time/, "the list says the delay beside the time");
   const right = await p.textContent(".cd-sc-right");
-  assert.match(right, /Next run (Today|Tomorrow) 11:11 PM/);
-  assert.match(right, /Every day at 11:08 PM: it starts about 3 min after its time\. Each task starts a few minutes after the time you set, always by the same amount for that task/);
-  assert.match(right, /Repeats\s*Every day at 11:08 PM · starts about 3 min after its time/);
+  assert.match(right, /Next run (Today|Tomorrow) 11:12 PM/);
+  assert.match(right, /Every day at 11:08 PM: it starts about 4 min after its time\. Each task starts a few minutes after the time you set, always by the same amount for that task/);
+  assert.match(right, /Repeats\s*Every day at 11:08 PM · starts about 4 min after its time/);
   await shot(p, "3a-schedule-delay-said");
   // A Manual task has no time, so no delay to explain.
   assert.doesNotMatch(await p.textContent('[data-lsc-pick="by-hand"]'), /after its time/);
@@ -489,7 +491,7 @@ test("RT3b the desktop app's delay is what the page says: a task's next run is i
 const RUN1 = { id: "r1", name: "nightly-tests", prompt: "Run npm test and fix what fails.", folder: FOLDER, mode: "default", model: "", effort: "low", catchUp: false, via: "schedule" };
 test("RT4 the open Schedule page follows a run without being opened again: 'Running now' in the History when it starts, the finished run and the new next run when it ends; a change it was not told of shows within its regular look; what is being typed in the form is not touched", skip, () => withBrowser(async (browser) => {
   const R = stubRunner();
-  const { p, errors, state } = await site(browser, { runner: R.handler, tasks: [TASK({ nextRunAt: Date.now() + 4 * 60000 })], scale: SCALE, init: "window.__lscLookMs = 400;" });
+  const { p, errors, state } = await site(browser, { runner: R.handler, tasks: [TASK({ nextRunAt: Date.now() + 4 * 60000 - 31000 })], scale: SCALE, init: "window.__lscLookMs = 400;" }); // (2026-12-05: counted up to the whole minute it starts at, so between 3.5 and 4.5 min from now)
   // The desktop app's scheduler, as far as the page sees it: a run that starts is in the History and "running"; ended, it is not.
   const task = () => state.tasks.find((t) => t.name === "nightly-tests");
   state.onSched = (op, o) => {

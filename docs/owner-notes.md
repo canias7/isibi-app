@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: Stop in the first seconds of a chat now really stops it, and three small Schedule things
+
+The second re-test in the desktop app (live-retest2-1204.md) passed all 5 checks and found one real bug and three small things. Each is fixed and has a test that fails on the old code (coder/test/stopfix-1205.test.mjs, SF1 to SF4).
+Not tried in the real desktop app yet: tried here in a browser with the app's bridge stood in, and Stop on the real local runner with a pretend AI. Not merged or deployed.
+Almost all of it is in the page, so it goes out with a deploy. One part needs a new desktop build: the app's once-a-minute schedule check now runs on the whole minute (see the second line).
+
+- Stop pressed right after sending a message now stops it. Before, in the first seconds of a new chat the chat said "Stopped." but Coder kept going, the next message got a red "busy", and after leaving and coming back the two messages were in the wrong order. Why it happened: a message takes a few seconds to reach Coder on your computer (Coder is started, then the chat's settings are fetched, then the message is handed over). Stop in that time ended Coder, and the message, still on its way, took that for a crash, started Coder again and ran. Now a message you stopped is never handed over and never starts Coder again. The message stays in the chat with "Stopped." under it, the next message is answered normally, and the saved chat keeps the order you sent them in. It covers Stop while Coder is still being started (also the first time, or while a new version of it is being fetched), while the settings are fetched, and while the message is being handed over. And if Coder ever does answer "busy", the page now follows the turn it is busy with and sends your message after it, with no red line.
+- The Schedule page now shows the time a run really starts. A task set for 12:40 AM said "starts about 3 min after its time" and "Next run 12:42 AM", and started at 12:43:03. Its own delay was 2 min 35 s, and the app only looks once a minute. The page now counts both up to the whole minute: "about 3 min" and "Next run 12:43 AM". In the desktop app the check now runs exactly on the minute, so the run starts at 12:43:00 and not some seconds later. The page part works with the app you have installed (the start can still be off by some seconds there); the exact start needs a new desktop build.
+- A scheduled run is in the sidebar the moment it starts, with its working dot and the task's name. Before, the Schedule page said "Running" a few seconds before the chat showed up, because the page waited for Coder's server to make the chat first. The row opens nothing for that moment; then the chat's own row takes its place. If the run could not start, the row goes away.
+- Deleting a task no longer asks to archive a chat you already removed (that gave a harmless 404 in the console). Only chats that are still there are archived, and they move to Archived in the sidebar at once.
+- One older test changed with this: it expected "about 3 min" and "11:11 PM" for a delay of 3 min 7 s; the right answer is now "about 4 min" and "11:12 PM", the minute it starts.
+
 ## 2026-12-04: what the re-test found, fixed
 
 The re-test in the desktop app (live-retest-1204.md) passed all 8 fixes and saw six new small things. Each is fixed and has a test that fails on the old code (coder/test/retestfix-1204.test.mjs).

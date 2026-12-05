@@ -36,6 +36,8 @@ const MAX_RUNNING = 3;
 const RUN_STALE_MS = 6 * HOUR;
 const HISTORY_KEEP = 200;
 const NEEDS_WHY = "Needs your answer";
+/** How long after the whole minute the check runs: a timer may fire a moment early, and a check just before the minute would miss it. */
+const TICK_PAD_MS = 25;
 const SKIP_WHY = { asleep: "Your computer was asleep or the app was closed", busy: "The previous run was still in progress", full: "Other scheduled tasks were already running", page: "The app's window was not ready to start it" };
 
 /** "Desktop converts it to lowercase kebab-case and uses it as the task's folder name on disk". */
@@ -221,8 +223,19 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     /** The run's chat finished its turn. */
     ended(chat) { for (const [name, r] of running) if (r.chat && r.chat === String(chat || "")) { running.delete(name); return true; } return false; },
     tick,
-    start(everyMs = MIN) { if (timer) return; tick({ wake: true }); timer = setInterval(() => tick(), everyMs); if (timer.unref) timer.unref(); },
-    stop() { if (timer) clearInterval(timer); timer = null; },
+    /**
+     * THE CHECK IS ON THE MINUTE (2026-12-05, the second re-test: a task due at 12:42:35 was shown as "12:42" and started
+     * at 12:43:03, since the checks ran a minute apart from whenever the app was opened). Each check is now set for the
+     * next whole minute of the clock, so a run starts at the first whole minute at or after its time plus its delay,
+     * which is the time the page shows. (Set again after each one, so it does not drift.)
+     */
+    start(everyMs = MIN) {
+      if (timer) return;
+      tick({ wake: true });
+      const again = () => { timer = setTimeout(() => { try { tick(); } catch { /* the next check */ } if (timer) again(); }, everyMs - (now() % everyMs) + TICK_PAD_MS); if (timer.unref) timer.unref(); };
+      again();
+    },
+    stop() { if (timer) clearTimeout(timer); timer = null; },
     /** The computer woke: missed runs are looked for, as at the start. */
     woke: () => tick({ wake: true }),
   };
@@ -276,4 +289,4 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
   return api;
 }
 
-module.exports = { makeScheduled, kebab, parseCron, nextCron, cronTimes, tooOften, cronOf, jitterMs, checkSchedule, skillText, readSkill, SKIP_WHY, NEEDS_WHY, MODES, EFFORTS, MAX_RUNNING, CATCH_UP_DAYS, JITTER_MAX_MS };
+module.exports = { makeScheduled, kebab, parseCron, nextCron, cronTimes, tooOften, cronOf, jitterMs, checkSchedule, skillText, readSkill, SKIP_WHY, NEEDS_WHY, MODES, EFFORTS, MAX_RUNNING, CATCH_UP_DAYS, JITTER_MAX_MS, TICK_PAD_MS };
