@@ -27,7 +27,7 @@ import { EventEmitter } from "node:events";
 import { coderSend } from "./coder-model.mjs";
 import { envCaller } from "./coder-servercall.mjs";
 import { GIT_PATHS, localGit } from "./local-git.mjs";
-import { makeLocalSandbox } from "./coder-local-sandbox.mjs";
+import { makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";
 import { makeCheckpoints } from "./local-checkpoints.mjs";
 import { makeLocalMcp, accountConnectors } from "./local-mcp.mjs";
@@ -48,7 +48,53 @@ export const LOCAL_ON = Object.freeze({ checker: true });
 // 2026-12-03, where a workflow's step waited on a card after the turn ended and the page, which could not read the list, said
 // "No background tasks".)
 // (And /mcp: the chat's MCP servers and connectors, and /mcp's Approve, Reject, Enable, Disable and Reconnect. 2026-12-02.)
-export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", ...GIT_PATHS]);
+export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", ...GIT_PATHS]);
+/**
+ * THE SANDBOX PANEL'S ROUTES (2026-12-05, piece C of the sandbox job; the page's /sandbox panel calls them):
+ *   GET  /sandbox       -> { ok, status, check, cfg, sources, problems, protected: [paths], platform }
+ *   POST /sandbox       { enabled?, autoAllow?, allowUnsandboxed?, allowedDomains? } -> { ok: true, ...the same view } or
+ *                       { ok: false, said }. Written to the project's .claude/settings.local.json by the settings module's
+ *                       saveSandboxChoice (Claude Code's /sandbox "saves it to your project's local settings at
+ *                       .claude/settings.local.json"); its own words when nothing was changed ("Sandbox settings not
+ *                       changed: …").
+ *   POST /sandbox/test  -> { ok, lines: ["PASS 01 …", …] }: the engine's self-test, no AI call.
+ * `config`: the settings module (coder-sandbox-config.mjs), or a test's stand-in; looked up when not given.
+ */
+const SANDBOX_CONFIG_FILE = "./coder-sandbox-config.mjs";
+export async function sandboxCall({ box = null, home = "", folder = "", platform = process.platform, config = undefined } = {}, method = "GET", p = "/sandbox", body = null) {
+  const m = String(method || "GET").toUpperCase();
+  const view = async () => {
+    let st = null; try { st = box && typeof box.status === "function" ? box.status() : null; } catch { st = null; }
+    const cfg = st && st.cfg && typeof st.cfg === "object" ? st.cfg : {};
+    let check = { ok: !!(st && st.kind), kind: (st && st.kind) || "", why: (st && st.why) || "", deps: [] };
+    if (box && typeof box.check === "function") { try { const c = await box.check(); if (c && typeof c === "object") check = { ok: c.ok === true, kind: c.kind || "", why: String(c.why || ""), deps: Array.isArray(c.deps) ? c.deps : [] }; } catch (e) { check = { ok: false, kind: "", why: String((e && e.message) || e).slice(0, 200), deps: [] }; } }
+    let prot = []; try { prot = protectedPaths(folder, home); } catch { prot = []; }
+    return { status: { enabled: !!(st && st.enabled), kind: (st && st.kind) || "", why: (st && st.why) || "" }, check, cfg, sources: cfg.sources && typeof cfg.sources === "object" ? cfg.sources : {}, problems: Array.isArray(cfg.problems) ? cfg.problems : [], protected: prot, platform };
+  };
+  if (p === "/sandbox/test") {
+    if (m !== "POST") return { status: 405, body: { ok: false, said: "The self-test is started with POST." } };
+    if (!box || typeof box.selfTest !== "function") return { status: 200, body: { ok: false, said: "The sandbox self-test is not in this version of Coder yet.", lines: [] } };
+    const lines = [];
+    const emit = (x) => { const t = typeof x === "string" ? x : x && typeof x.text === "string" ? x.text : ""; for (const l of String(t).split("\n")) if (l.trim() && lines.length < 200) lines.push(l.slice(0, 400)); };
+    try { await box.selfTest({ emit }); return { status: 200, body: { ok: true, lines } }; }
+    catch (e) { return { status: 200, body: { ok: false, said: "The self-test could not run: " + String((e && e.message) || e).slice(0, 200), lines } }; }
+  }
+  if (m === "GET") return { status: 200, body: { ok: true, ...(await view()) } };
+  if (m !== "POST") return { status: 405, body: { ok: false, said: "Not a way to ask this." } };
+  const b = body && typeof body === "object" && !Array.isArray(body) ? body : {};
+  const choice = {};
+  for (const k of ["enabled", "autoAllow", "allowUnsandboxed"]) if (typeof b[k] === "boolean") choice[k] = b[k];
+  if (Array.isArray(b.allowedDomains)) choice.allowedDomains = [...new Set(b.allowedDomains.filter((d) => typeof d === "string" && d.trim() && d.length <= 255).map((d) => d.trim().toLowerCase()))].slice(0, 200);
+  if (!Object.keys(choice).length) return { status: 200, body: { ok: false, said: "Sandbox settings not changed: nothing to change was sent." } };
+  // ("On native Windows, Claude Code runs commands unsandboxed": the switch cannot be turned on there.)
+  if (platform === "win32" && choice.enabled === true) return { status: 200, body: { ok: false, said: "The sandbox is not available on Windows. Commands run without it." } };
+  const mod = config === undefined ? await import(SANDBOX_CONFIG_FILE).catch(() => null) : config;
+  if (!mod || typeof mod.saveSandboxChoice !== "function") return { status: 200, body: { ok: false, said: "Sandbox settings not changed: this version of Coder cannot save them yet." } };
+  let r = null;
+  try { r = await mod.saveSandboxChoice({ home, folder, choice }); } catch (e) { r = { ok: false, said: "Sandbox settings not changed: " + String((e && e.message) || e).slice(0, 200) }; }
+  if (!r || r.ok === false || r.error) return { status: 200, body: { ok: false, said: String((r && (r.said || r.why || r.error)) || "Sandbox settings not changed.").slice(0, 600) } };
+  return { status: 200, body: { ok: true, ...(await view()) } };
+}
 /** A local chat's own checkpoint paths (/rewind, 2026-12-02): answered by the runner itself, local-checkpoints.mjs. */
 export const CHECKPOINT_PATHS = Object.freeze(["/checkpoints", "/rewind"]);
 /** How often the runner looks for news of an idle chat (a background command or helper that ended): the cloud's own look. */
@@ -659,6 +705,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       // (THE @ LIST: the folder's files. Also asked as /state?files=1, which the desktop apps installed before 2026-12-04
       // pass on: their list of allowed paths has no /files.)
       if (p === "/files" || (p === "/state" && /[?&]files=1(?:&|$)/.test(String(path || "")))) return { status: 200, body: { ok: true, ...localFileList(real, { env: cmdEnv }) } };
+      // (THE SANDBOX PANEL'S THREE ROUTES, 2026-12-05: sandboxCall. Also asked as /state?sandbox=1, =save and =test, which a
+      // desktop app installed before that day passes on: its own list of allowed paths has no /sandbox.)
+      { const sq = p === "/state" ? /[?&]sandbox=(1|save|test)(?:&|$)/.exec(String(path || "")) : null;
+        if (p === "/sandbox" || p === "/sandbox/test" || sq) return sandboxCall({ box, home: realHome, folder: real, platform }, sq && sq[1] !== "1" ? "POST" : method, sq ? (sq[1] === "test" ? "/sandbox/test" : "/sandbox") : p, body); }
       // (/mcp: GET the servers' status, read again first; POST { action, server } one of /mcp's choices. 2026-12-02.)
       if (p === "/mcp") {
         readPlugins();

@@ -42,7 +42,7 @@ import { hooksFrom, hooksFor, hookInput, transcriptLines, hookShell, hookDirect,
 import { autoModeSetting } from "./coder-checker.mjs";
 /** The owner's auto mode rules as the Worker sent them, checked again here (autoModeSetting), or null. */
 export const autoModeIn = (v) => { if (!v || typeof v !== "object" || Array.isArray(v)) return null; const a = autoModeSetting(JSON.stringify(v)); return a.ok && a.value ? a.value : null; };
-import { normMode, MODES, ruleSaved, gitRepoTop, setRepoOf, fileToolDecision } from "./coder-perms.mjs";
+import { normMode, MODES, ruleSaved, gitRepoTop, setRepoOf, fileToolDecision, excludedCall, keptViolations } from "./coder-perms.mjs";
 // (Read-only git asks in a repository that is not the project's: git's folder found on this machine. 2026-11-19.)
 setRepoOf((d) => gitRepoTop(d, existsSync));
 import { webFetchSettings } from "./coder-webfetch.mjs";
@@ -2519,7 +2519,145 @@ export function homeImportText(token, max = 4 * 1024 * 1024) {
 // A LOCAL CHAT'S OPTIONAL SANDBOX (2026-12-02, coder-local-sandbox.mjs; Claude Code's sandboxing.md): set by the runner on the
 // person's computer; each of the AI's own shell commands (not hooks, not Coder's own helpers) is asked about it first.
 let LOCAL_SANDBOX = null;
-export function setLocalSandbox(s) { LOCAL_SANDBOX = s && typeof s.wrap === "function" ? s : null; }
+export function setLocalSandbox(s) {
+  LOCAL_SANDBOX = s && typeof s.wrap === "function" ? s : null;
+  SBX_RUNNING.clear(); SBX_CHAT_HOSTS.clear(); SBX_ASKING.clear(); SBX_SAID.clear();
+  // (The engine holds a connection to a site that is not on the list and asks here: sandboxHostAsk.)
+  if (LOCAL_SANDBOX) { try { LOCAL_SANDBOX.onHost = sandboxHostAsk; } catch { /* an engine that takes no asker refuses such a site */ } }
+}
+// ── THE SANDBOX'S FLOWS (2026-12-05, piece C of the sandbox job; Claude Code's sandboxing.md) ───────────────────────────────
+// What runs inside it: the AI's Bash, PowerShell and Monitor commands ("the limits apply to Bash, PowerShell, and Monitor
+// commands and the processes they start"). What runs outside it: Coder's file and web tools, hooks, MCP servers and Coder's
+// own helper commands ("run with your full access"), the person's own `!` commands ("a command you enter at the ! shell-mode
+// prompt runs unsandboxed"), excluded commands, and an approved retry.
+/** The sandboxed commands running now: { t, project, command, denied: Set(host), blocked: Map(host -> why), pid }. */
+const SBX_RUNNING = new Set();
+/** The sites each chat's owner allowed on a card, for that chat ("allows the host for the rest of the current session"). */
+const SBX_CHAT_HOSTS = new Map();
+/** A site's card that is open now, so two connections to one site make one card: "<chat>\n<host>" -> its answer to come. */
+const SBX_ASKING = new Map();
+/** What each chat was last told about the sandbox (the `sandbox` event, and "cannot start", said once). */
+const SBX_SAID = new Map();
+/** How long a command's connection is held for the owner's answer about a site (the docs give no limit; then it is refused). */
+export const SBX_HOST_WAIT_MS = 5 * 60_000;
+const sbxCfg = (box) => { try { const st = box && typeof box.status === "function" ? box.status() : null; return st && typeof st === "object" ? st : null; } catch { return null; } };
+/** Whether the sandbox can really start here: the engine's own check when it has one (it starts it once), else its kind. */
+async function sbxAvailable(box, st) {
+  if (box && typeof box.check === "function") { try { const c = await box.check(); if (c && typeof c === "object") return { ok: c.ok === true, why: String(c.why || ""), deps: Array.isArray(c.deps) ? c.deps : [] }; } catch (e) { return { ok: false, why: String((e && e.message) || e).slice(0, 200), deps: [] }; } }
+  return { ok: !!(st && st.kind), why: String((st && st.why) || ""), deps: [] };
+}
+/**
+ * WHERE ONE OF THE AI'S COMMANDS WILL RUN, worked out before it is asked about and again when it starts:
+ *   { on, sandboxed, outside: "" | "excluded" | "retry", autoAllow, strict, kind, why, detail, required, retryIgnored }.
+ * - Off ("The sandbox is off by default"): as before, nothing else applies.
+ * - An excluded command ("commands that match excludedCommands run unsandboxed"; never a PowerShell line, the list is for
+ *   Bash calls): outside, and it asks as usual.
+ * - A computer where it cannot start: outside ("Claude Code runs commands without sandboxing"), or not started at all with
+ *   failIfUnavailable (`required`), a retry too ("Claude Code ignores the dangerouslyDisableSandbox parameter and refuses the
+ *   retry too").
+ * - `outside`, the AI's dangerouslyDisableSandbox: a retry outside it, unless `allowUnsandboxedCommands: false` ("Claude Code
+ *   ignores the dangerouslyDisableSandbox parameter"; `retryIgnored`), when the command stays inside.
+ * - `autoAllow`: sandbox.autoAllowBashIfSandboxed, off with the subprocess scrub on ("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB turns
+ *   auto-allow off"; `scrub`).
+ */
+export async function sandboxPlan(box, command, { ps = false, outside = false, scrub = false } = {}) {
+  const off = { on: false, sandboxed: false, outside: "", autoAllow: false, strict: false, kind: "", why: "off", detail: "", required: false, retryIgnored: "" };
+  const st = sbxCfg(box);
+  if (!st || !st.enabled) return off;
+  const cfg = st.cfg && typeof st.cfg === "object" ? st.cfg : {};
+  const base = { ...off, on: true, kind: String(st.kind || ""), why: "", strict: cfg.allowUnsandboxed === false, autoAllow: cfg.autoAllow === true && !scrub, required: cfg.failIfUnavailable === true };
+  if (!ps && excludedCall(command, Array.isArray(cfg.excludedCommands) ? cfg.excludedCommands : [])) return { ...base, outside: "excluded", why: "excluded" };
+  const can = await sbxAvailable(box, st);
+  if (!can.ok) return { ...base, why: "unavailable", detail: can.why };
+  if (outside === true) return base.strict ? { ...base, sandboxed: true, retryIgnored: "strict" } : { ...base, outside: "retry", why: "outside" };
+  return { ...base, sandboxed: true };
+}
+/** The `sandbox` event the page draws: { on, kind, mode: "regular" | "auto", strict, available, why, problems }. */
+export async function sandboxEvent(box, { scrub = false } = {}) {
+  const st = sbxCfg(box);
+  if (!st) return { on: false, kind: "", mode: "regular", strict: false, available: false, why: "", problems: [] };
+  const cfg = st.cfg && typeof st.cfg === "object" ? st.cfg : {};
+  const can = st.enabled ? await sbxAvailable(box, st) : { ok: !!st.kind, why: String(st.why || "") };
+  // (`problems`: the settings reader's own list, each { key, said }, a plain sentence for the chat and the panel.)
+  const problems = (Array.isArray(cfg.problems) ? cfg.problems : []).map((p) => (p && typeof p === "object" ? { key: String(p.key || ""), said: String(p.said || "") } : { key: "", said: String(p || "") })).filter((p) => p.said).slice(0, 20);
+  return { on: !!st.enabled, kind: String(st.kind || ""), mode: cfg.autoAllow === true && !scrub ? "auto" : "regular", strict: cfg.allowUnsandboxed === false, available: can.ok, why: can.ok ? "" : can.why, problems, ...(cfg.failIfUnavailable === true ? { required: true } : {}) };
+}
+/** Claude Code's words for a command refused because the sandbox is required and cannot start (its "Sandbox is required" section). */
+export const sandboxRequiredTold = (why) => "Sandbox is required but failed to initialize: " + (String(why || "").replace(/\.\s*$/, "") || "it could not start") + ". Fix the sandbox settings to retry. (The sandbox is required by sandbox.failIfUnavailable, so the command was not started, and it is not run outside the sandbox.)";
+const sbxList = (x, n = 12) => { const l = (Array.isArray(x) ? x : []).map((y) => (typeof y === "string" ? y : y && typeof y.glob === "string" ? y.glob : "")).filter(Boolean); return l.length > n ? l.slice(0, n).join(", ") + " and " + (l.length - n) + " more" : l.join(", "); };
+/**
+ * WHAT THE AI IS TOLD ABOUT THE SANDBOX in a local chat where it is on and can start: what its commands may write, read and
+ * reach, where temporary files go, which of its tools are not inside it, and when to ask for a run outside it (or that it may
+ * not, in strict mode). Claude Code tells its model the same in its Bash tool's guidance (sandboxing.md: "The Bash tool
+ * guidance tells Claude to create scratch directories with mktemp -d"; "Claude analyzes the failure and may retry the command
+ * with the dangerouslyDisableSandbox parameter"), here in Coder's words and names.
+ */
+export function sandboxNote(plan, cfg, { folder = "", ps = false } = {}) {
+  if (!plan || !plan.on || !plan.available) return "";
+  const c = cfg && typeof cfg === "object" ? cfg : {};
+  const sites = sbxList(c.allowedDomains), extra = sbxList([...(Array.isArray(c.dirs) ? c.dirs : []), ...(Array.isArray(c.allowWrite) ? c.allowWrite : [])]), hidden = sbxList(c.denyRead), outside = sbxList(c.excludedCommands);
+  const L = ["\n\nTHE SANDBOX: the owner turned on a sandbox for your shell commands on this computer. Each bash" + (ps ? ", PowerShell" : "") + " and monitor command, and what it starts, runs inside it. Your file tools (read, write, edit, grep, glob) and web tools are not inside it: they follow the owner's permission settings as before."];
+  L.push(c.fsDisabled === true
+    ? "Files: the sandbox does not limit files in this chat (the owner turned its file layer off); only the network is limited."
+    : "Files: a command may change files only in the project folder" + (folder ? " (" + folder + ")" : "") + ", in its temporary folder" + (extra ? ", and in " + extra : "") + ". Everywhere else is read-only for it. Even inside the project it cannot change the project's settings, skills, hooks and connector files (.mcp.json and the like), shell startup files (.bashrc, .zshrc), or .git/hooks and .git/config." + (hidden ? " It cannot read: " + hidden + "." : ""));
+  if (c.fsDisabled !== true) L.push("Temporary files: use $TMPDIR, which is set to a folder the sandbox lets commands write to (for a scratch folder: mktemp -d). Do not write to /tmp directly.");
+  L.push("Network: a command has no direct way out. " + (sites ? "It reaches these sites without asking: " + sites + "." : "No site is allowed yet.") + (c.strictAllowlist === true ? " Any other site is refused." : " When a command reaches for another site, it waits while the owner is asked on a card; if they say no, the connection fails and the command's result names the site.") + " UDP and ping do not leave the sandbox, and a server a command starts is not reachable from outside it.");
+  if (outside) L.push("These commands run outside the sandbox, with the usual permission check: " + outside + " (only when every command in the call matches).");
+  L.push(plan.strict
+    ? "Running outside the sandbox is turned off by the owner (strict sandbox mode): the bash tool's dangerouslyDisableSandbox input is ignored, and every command stays inside. When a command fails because of the sandbox, say what was blocked and tell the owner they can change what is allowed with /sandbox; do not look for a way around it."
+    : "Always run commands inside the sandbox first. Set the bash tool's dangerouslyDisableSandbox to true only when the owner asks you to run something outside the sandbox, or when a command has just failed and its result shows the sandbox caused it: \"Operation not permitted\" or \"Read-only file system\" on a path outside the folders above, a site named as blocked, \"Could not resolve host\", or a refused socket. A command can fail for many other reasons (a missing file, wrong arguments, a network that is down): those are not a reason to leave the sandbox. When the sandbox did cause it, run the same command again with dangerouslyDisableSandbox: true and say in a few words what was blocked; the owner may be asked to approve it, and they can change what is allowed with /sandbox. Decide for each command on its own: one run outside the sandbox does not mean the next one should be.");
+  L.push("Do not suggest adding private places such as ~/.ssh, shell startup files or files that hold passwords and keys to what the sandbox allows.");
+  if (plan.mode === "auto") L.push("The owner also chose to let sandboxed commands run without a card. A command that runs outside the sandbox, one in Plan mode, and one a permission rule names still ask as usual.");
+  return L.join(" ");
+}
+/** A site as the sandbox's lists name it: lower case, no brackets, no trailing dot. */
+const sbxHost = (h) => String(h || "").trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+/**
+ * A SANDBOXED COMMAND REACHES FOR A SITE THAT IS NOT ON THE LIST (sandboxing.md, "Hosts outside your allowed domains": "the
+ * command stays in the sandbox and waits for a decision"; "Manual mode, acceptEdits mode, and plan mode otherwise: You get a
+ * prompt"). The owner's decision, 2026-12-05: a card with Allow (for this chat) and Deny, no third button; the lasting list is
+ * edited in the /sandbox panel. Asked through the chat whose command is running (its turn's `sandboxAsk`, coder-agent.mjs).
+ *   - strictAllowlist: refused, not asked ("the built-in sandbox proxy refuses the connection in every permission mode"). The
+ *     engine refuses these itself; checked here too.
+ *   - A site this chat's owner allowed on a card earlier: allowed again without a card. With commands of several chats
+ *     running at once the engine cannot say whose connection it is, so that holds only when every one of those chats allowed it.
+ *   - No command of a live turn to ask through (a background command after its turn ended, a card no one can see), no answer
+ *     within SBX_HOST_WAIT_MS, or the owner's No: refused, and the command's result names the site.
+ *   - A No is remembered for as long as that chat's running commands run, so a program that tries again does not ask again.
+ * -> "allow" | "deny".
+ */
+async function sandboxHostAsk(q) {
+  const host = sbxHost(q && q.host), port = Number(q && q.port) || 0;
+  if (!host) return "deny";
+  for (const r of [...SBX_RUNNING]) if (r.pid && !groupAlive(r.pid)) SBX_RUNNING.delete(r);
+  const runs = [...SBX_RUNNING];
+  const blocked = (why, only = null) => { for (const r of runs) if (!only || r.project === only) r.blocked.set(host + (port ? ":" + port : ""), why); };
+  const st = sbxCfg(LOCAL_SANDBOX), cfg = (st && st.cfg) || {};
+  if (cfg.strictAllowlist === true) { blocked("it is not on the allowed sites, and the owner's settings refuse other sites without asking"); return "deny"; }
+  const allowedIn = (chat) => { const s = SBX_CHAT_HOSTS.get(chat); return !!s && s.has(host); };
+  if (runs.length && runs.every((r) => allowedIn(r.project))) return "allow";
+  const run = [...runs].reverse().find((r) => !allowedIn(r.project)) || null;
+  if (!run || !run.t || typeof run.t.sandboxAsk !== "function") { blocked("it is not on the allowed sites, and no one could be asked"); return "deny"; }
+  if (run.denied.has(host)) { blocked("it is not on the allowed sites, and the owner said no", run.project); return "deny"; }
+  const key = run.project + "\n" + host;
+  let asking = SBX_ASKING.get(key);
+  if (!asking) {
+    asking = Promise.resolve().then(() => run.t.sandboxAsk({ host, port, what: run.command })).then((a) => (a === "allow" ? "allow" : "deny"), () => "deny").finally(() => SBX_ASKING.delete(key));
+    SBX_ASKING.set(key, asking);
+  }
+  const a = await asking;
+  if (a === "allow") { if (!SBX_CHAT_HOSTS.has(run.project)) SBX_CHAT_HOSTS.set(run.project, new Set()); SBX_CHAT_HOSTS.get(run.project).add(host); return "allow"; }
+  for (const r of SBX_RUNNING) if (r.project === run.project) r.denied.add(host);
+  blocked("it is not on the allowed sites, and it was not allowed", run.project);
+  return "deny";
+}
+/** The lines a sandboxed command's result ends with: the sites the sandbox blocked for it, and its other violations. */
+export function sandboxResultLines({ blocked = null, violations = [] } = {}) {
+  const L = [];
+  for (const [site, why] of blocked instanceof Map ? blocked : []) L.push("[sandbox] The connection to " + site + " was blocked: " + why + ".");
+  for (const v of Array.isArray(violations) ? violations.slice(0, 20) : []) { const s = String(v || "").trim().slice(0, 500); if (s && !L.some((x) => x.includes(s))) L.push(/^\[sandbox\]/.test(s) ? s : "[sandbox] " + s); }
+  return L;
+}
 export function markLocalDir(dir) { if (typeof dir === "string" && isAbsolute(dir)) LOCAL_TOPS.add(dir); }
 /** Why a local chat may not work in its folder ("" when it may). It only looks. */
 export async function localDirProblem(dir) {
@@ -6505,6 +6643,20 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // sandboxing is not supported".)
       if (LOCAL.platform === "win32" && LOCAL_SANDBOX && typeof LOCAL_SANDBOX.status === "function") { try { if (LOCAL_SANDBOX.status().enabled) t.events.push({ at: Date.now(), type: "note", text: "The sandbox is switched on in your settings, but it does not run on Windows: PowerShell and bash commands run outside it here." }); } catch { /* no settings to read */ } }
     }
+    // THE SANDBOX, AS THE PAGE AND THE AI ARE TOLD (piece C of the sandbox job, 2026-12-05). The `sandbox` event, for the
+    // chat's mark, with each message while it is on (and once more when it was turned off). When it is on but cannot start
+    // here, that is said once per chat and reason (sandboxing.md: "when the platform doesn't support the sandbox or the
+    // dependency check at startup fails, Claude Code runs commands without sandboxing"; Windows has its own note above). The
+    // AI's instructions about it: sandboxNote, only while it is on and can start.
+    t.sbxNote = ""; t.sbxScrub = !!scrubOn; t.sandboxAsk = null;
+    if (LOCAL && LOCAL_SANDBOX) {
+      const ev = await sandboxEvent(LOCAL_SANDBOX, { scrub: !!scrubOn }).catch(() => null);
+      const was = SBX_SAID.get(project) || null;
+      if (ev && (ev.on || (was && was.on))) t.events.push({ at: Date.now(), type: "sandbox", ...ev });
+      if (ev && ev.on && !ev.available && LOCAL.platform !== "win32" && !(was && was.said === ev.why)) t.events.push({ at: Date.now(), type: "note", text: "The sandbox is switched on in your settings, but it cannot start on this computer" + (ev.why ? ": " + String(ev.why).replace(/\.\s*$/, "") : "") + ". " + (ev.required ? "Your settings require it, so Coder's commands are not started until it can." : "Coder's commands run without it.") });
+      if (ev) SBX_SAID.set(project, { on: ev.on, said: ev.on && !ev.available ? ev.why : null });
+      if (ev && ev.on && ev.available) { const st = sbxCfg(LOCAL_SANDBOX); t.sbxNote = sandboxNote(ev, st && st.cfg, { folder: LOCAL_DIR || "", ps: !!psOn }); }
+    }
     if (psWanted && !psOn && !(plan && LOCAL.platform === "win32")) t.events.push({ at: Date.now(), type: "note", text: (fromRepo("CODER_USE_POWERSHELL_TOOL") ? "This repository's .claude/settings.json turns CLAUDE_CODE_USE_POWERSHELL_TOOL on" : "CODER_USE_POWERSHELL_TOOL is on") + ", but this machine has no PowerShell 7 (pwsh), so Coder has no PowerShell tool here." });
     const keepHome = /^(1|true|yes|on)$/i.test(String(rawVars.CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR ?? "").trim());
     // A POWERSHELL COMMAND STARTED DIRECTLY (2026-12-05, Windows without Git Bash): the program that was found (pwsh.exe, else
@@ -6869,6 +7021,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const workNote = () => [
       piece("s:THE OWNER'S ADDITIONAL WORKING DIRECTORIES", addDirs.length ? "\n\nTHE OWNER'S ADDITIONAL WORKING DIRECTORIES: " + addDirs.join(", ") + ". Work in them as in the project: read and change files there as the task needs." : ""),
       piece("s:YOUR SHELL", isZsh(t.shell) ? "\n\nYOUR SHELL: your commands run in zsh (" + t.shell + "), the owner's CODER_SHELL, not bash: write them for zsh (its arrays start at 1)." : ""),
+      // (A local chat with its sandbox on: what its commands may reach, and when to ask for a run outside it. sandboxNote.)
+      piece("s:THE SANDBOX", t.sbxNote || ""),
       piece("s:WHERE YOUR COMMANDS RUN", "\n\nWHERE YOUR COMMANDS RUN: the project is in " + home0 + ". "),
       piece("s:WHERE YOUR NEXT COMMAND STARTS", keepHome
         ? "Every command starts there (" + (fromRepo("CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR") ? "this repository's .claude/settings.json sets CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR" : "the owner's variables set CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR") + "): a cd lasts for that one command only."
@@ -7192,6 +7346,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         ...(body.readOnly === true || LOCAL ? {} : { pushNow: (message) => pushMidTurn({ body, project, root, gitRoot, gitVia, remote, message }), dirtyNow: () => treeDirty([dir, ...extras.map((x) => x.dir)], gitRoot, root), pushAtEnd: process.env.CODER_PUSH_IN_TURN === "1" }),
         // (The admin sandbox could not start on a machine made for one: no command runs. Fix 7.)
         boxDown: t.boxDown || "",
+        // A LOCAL CHAT'S SANDBOX, FOR THE AGENT (piece C, 2026-12-05): where a command will run, asked before its permission
+        // check (sandboxPlan), and the turn's way to ask the owner about a site a sandboxed command reaches for (sandboxHostAsk).
+        ...(LOCAL && LOCAL_SANDBOX ? { sandboxPlan: (command, o) => sandboxPlan(LOCAL_SANDBOX, command, { ...(o || {}), scrub: !!t.sbxScrub }), sandboxAsker: (fn) => { t.sandboxAsk = typeof fn === "function" ? fn : null; }, sandboxWaitMs: SBX_HOST_WAIT_MS } : {}),
         // BACKGROUND HOOKS' NEWS (hookNews), and the files FileChanged hooks watch, kept between messages.
         hookNews: () => hookNews(project),
         // (The files FileChanged hooks watch, looked at every second while the job runs: fileWatchOnce in coder-agent.mjs.)
@@ -7296,7 +7453,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         },
         // (How a chat with no bash runs a PowerShell tool: coder-agent.mjs asks before it words the tool.)
         shellsNow: () => ({ direct: !!t.direct, plan: t.plan || null, ps: t.psExe || null }),
-        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, moveAfterS = 0, toolCwd = "", addRoot = "", cut = null }) => {
+        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, toolCwd = "", addRoot = "", cut = null }) => {
           // (A worktree a WorktreeCreate hook made, entered now: one of the job's working folders from here on.)
           if (typeof addRoot === "string" && addRoot.startsWith("/")) { const rp = await realpath(addRoot).catch(() => addRoot); if (!workRoots.includes(rp)) workRoots.push(rp); }
           // NOT WITHOUT THE ADMIN SANDBOX (fix 7): a command, the AI's or the owner's `!`, is not started; Coder's own helpers
@@ -7429,13 +7586,49 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // and Monitor commands and the processes they start". On Mac and Linux it runs through the chat's shell, so the same
           // wrap holds it; the exclusion list is for Bash calls, so a PowerShell command is never taken out (`ps`). On Windows nothing is
           // sandboxed: "On Windows, sandboxing is not supported".)
-          let psBoxed = false;
-          if (LOCAL_SANDBOX && !tool && !hook && !direct) {
-            const w = await LOCAL_SANDBOX.wrap(ps ? asked : command, { shell: t.shell || "bash", cwd: t.cwd, ps: !!ps }).catch((e) => ({ refused: "The sandbox could not start: " + String((e && e.message) || e).slice(0, 200) + ". The command was not started." }));
-            if (w.refused) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); return { code: -1, notStarted: true, output: w.refused }; }
-            if (w.sandboxed) { boxed = w.build; errFile = ""; psBoxed = !!ps; }
+          // (THE PERSON'S OWN `!` COMMAND RUNS OUTSIDE IT, `own`, 2026-12-05; sandboxing.md, "Commands you type yourself: a
+          // command you enter at the ! shell-mode prompt runs unsandboxed in most sessions", and with failIfUnavailable they
+          // "keep running outside the sandbox". Before, it was wrapped like the AI's.)
+          // (AN APPROVED RETRY OUTSIDE IT, `outside`: the AI's dangerouslyDisableSandbox, after the usual permission path in
+          // coder-agent.mjs. Worked out again here (sandboxPlan), so strict mode and a required sandbox hold whatever was sent:
+          // "Claude Code ignores the dangerouslyDisableSandbox parameter". The engine is told too, `outside: true`.)
+          let psBoxed = false, sbxRun = null, sbxAfter = null, sbxFacts = null, sbxIgnore = null;
+          if (LOCAL_SANDBOX && !tool && !hook && !direct && !own) {
+            const sp = await sandboxPlan(LOCAL_SANDBOX, ps ? asked : command, { ps: !!ps, outside: outside === true, scrub: !!t.sbxScrub }).catch(() => null);
+            const goOut = !!sp && sp.outside === "retry";
+            const w = await LOCAL_SANDBOX.wrap(ps ? asked : command, { shell: t.shell || "bash", cwd: t.cwd, ps: !!ps, ...(goOut ? { outside: true } : {}) }).catch((e) => ({ refused: "The sandbox could not start: " + String((e && e.message) || e).slice(0, 200) + ". The command was not started." }));
+            // (Required and not able to start: Claude Code's words, "Sandbox is required but failed to initialize: <reason>".)
+            if (w.refused) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); return { code: -1, notStarted: true, output: sp && sp.on && sp.why === "unavailable" && sp.required ? sandboxRequiredTold(sp.detail) : w.refused, sandbox: { on: true, sandboxed: false, outside: "", refused: true } }; }
+            const inside = !!w.sandboxed && !goOut && typeof w.build === "function";
+            if (inside) {
+              boxed = w.build; errFile = ""; psBoxed = !!ps;
+              sbxAfter = typeof w.after === "function" ? w.after : null;
+              sbxRun = { t, project, command: String(asked), denied: new Set(), blocked: new Map(), pid: 0 };
+              SBX_RUNNING.add(sbxRun);
+              { const st = sbxCfg(LOCAL_SANDBOX); sbxIgnore = st && st.cfg ? st.cfg.ignoreViolations || null : null; }
+            }
+            const whyOut = goOut ? "retry" : inside ? "" : w.why === "excluded" || w.excluded === true || (sp && sp.outside === "excluded") ? "excluded" : "";
+            if (sp && sp.on) sbxFacts = { on: true, sandboxed: inside, outside: whyOut, ...(sp.retryIgnored ? { retryIgnored: sp.retryIgnored } : {}), ...(!inside && !whyOut ? { unavailable: String(w.detail || w.unavailable || sp.detail || "") } : {}) };
           }
-          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(typeof toolCwd === "string" && toolCwd.startsWith(dir + "/") ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) });
+          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(typeof toolCwd === "string" && toolCwd.startsWith(dir + "/") ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
+          // WHAT THE SANDBOX DID TO IT, IN ITS RESULT (sandboxing.md: "When the sandbox blocks a network connection, Claude Code
+          // names the denied host in the command's result, so Claude sees what was blocked"; settings-reference.md,
+          // sandbox.ignoreViolations: "so those denials don't show up as violations or in what Claude sees"): the sites
+          // refused while it ran, then the engine's own report (`after()`), less what the owner asked not to hear about.
+          // (One still running in the background stays on the list until its processes are gone, so a site it reaches for
+          // later can still be asked about; the engine's tidy-up is left for when it ends.)
+          if (sbxRun) {
+            if (r && r.background && r.pid) { sbxRun.pid = r.pid; SBX_RUNNING.add(sbxRun); }
+            let viol = [];
+            if (sbxAfter && !(r && r.background)) { try { const a = await sbxAfter(); viol = a && Array.isArray(a.violations) ? a.violations : []; } catch { viol = []; } }
+            const lines = sandboxResultLines({ blocked: sbxRun.blocked, violations: keptViolations(viol, String(asked), sbxIgnore) });
+            // (Strict sandbox mode: the AI asked for a run outside and is told the input was ignored.)
+            if (outside === "ignored" || (sbxFacts && sbxFacts.retryIgnored)) lines.push("[sandbox] dangerouslyDisableSandbox was ignored: the owner turned off running commands outside the sandbox (strict sandbox mode), so this command ran inside it. Do not ask again; the owner can change what the sandbox allows with /sandbox.");
+            // (Kept beside the output, not in it: the agent tells the AI each line after the output, and the page gets them as the
+            // result's `violations`, which it draws itself.)
+            if (lines.length && r && typeof r === "object") r.sandboxSaid = lines;
+          }
+          if (sbxFacts && r && typeof r === "object") r.sandbox = sbxFacts;
           if (cutW) cutW.end();
           // (What it wrote to its errors, up to 30,000 characters; the file goes once read. One moved to the background keeps it.)
           if (errFile && r && !r.background) { try { r.stderr = readFileSync(errFile, "utf8").slice(0, 30_000); } catch { r.stderr = ""; } try { unlinkSync(errFile); } catch { /* none was made */ } }

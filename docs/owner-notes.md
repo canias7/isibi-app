@@ -4,6 +4,47 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: sandbox, piece C: how commands, cards and the AI behave with the sandbox on
+
+Not merged or deployed. Branch `helper-sbx-c`. The sandbox is still off unless you turn it on. This piece is the "flows": what happens around a command when the sandbox is on. The settings (piece A), the engine (piece B) and the page (piece D) are separate pieces.
+
+**Your five decisions, as built.**
+
+1. **A command wants a site that is not on your list.** The command waits and a card asks you: Allow (for this chat) or Deny. No third button. Allow lasts for that chat; the lasting list is edited in the `/sandbox` panel. Deny makes that one connection fail, and the command's result names the site so Coder can tell you. The card shows in every mode a local chat has, and waits at most 5 minutes (then the connection is refused). With `strictAllowlist` in your own settings, other sites are refused with no card. Reference docs: "the command stays in the sandbox and waits for a decision".
+2. **"Run without asking when sandboxed"** (`sandbox.autoAllowBashIfSandboxed`), off by default. With it on and Bash on Ask on the Tools page, a command that will run inside the sandbox runs with no card. It never covers a command that runs outside the sandbox (an excluded command, a retry, a computer where the sandbox cannot start). Always allow and Never are unchanged. A permission rule that names the command still asks or denies. Plan still only plans. These still ask too, as the reference docs list them: a variable set in front of the command (`FOO=bar npm test`), `make CC=clang`, `eval`, a Monitor command.
+3. **"Try again outside the sandbox"** is real now. When a command fails because of the sandbox, Coder may ask to run it once outside (the `dangerouslyDisableSandbox` input, which did nothing before). That retry goes through the normal permission path: Bash on Ask shows the card, marked as running outside; Always allow, or a rule that approves the command, runs it with no card (the reference docs: "it also approves the retry"); Never refuses it. Strict mode (`allowUnsandboxedCommands: false`) turns the retry off: the command stays inside the sandbox and Coder is told so.
+4. **Commands you type yourself with `!`** now run outside the sandbox, as in the reference app. Before, they were put inside it.
+5. **Off by default; no secret masking.** Nothing changes for a chat with the sandbox off.
+
+**Also in this piece.**
+
+- What is inside the sandbox: Coder's bash, PowerShell (Mac and Linux) and monitor commands. What is outside: Coder's file and web tools, hooks, MCP servers and your `!` commands. Same as the reference docs.
+- Coder is told about the sandbox when it is on: what its commands may change, read and reach, to use `$TMPDIR` for temporary files, and when it may ask for a run outside (or that it may not, in strict mode).
+- What the sandbox blocked is added to the command's result (sites refused, and the engine's own reports), minus anything listed in `sandbox.ignoreViolations`.
+- The chat is told once when the sandbox is on but cannot start. When your settings require it (`failIfUnavailable`), Coder's commands are refused with the reference app's words: "Sandbox is required but failed to initialize: …".
+- Three routes for the page's `/sandbox` panel: read the state, save a choice, run the self-test. Saving and the self-test need pieces A and B; without them the routes say so.
+- The Tools page's tip for Bash gained one sentence about "run without asking".
+
+**Where I chose the safer behaviour (the docs say nothing).**
+
+- A PowerShell command is never run without a card by auto-allow (the setting's name and docs say Bash only).
+- A command the checker cannot read through, or over 10,000 characters, is never auto-allowed. `env X=1 program` counts as a variable set in front.
+- A retry of a command that only reads (like `ls`) still asks when no rule approves it.
+- A site card that nobody can answer (the turn ended, a background command) is treated as Deny.
+- A Deny is remembered while that chat's commands are still running, so a program that retries does not ask again and again.
+- Hooks do not answer the site card.
+- Coder's safety cards (protected files, risky deletes, a hook's ask) still show with auto-allow on.
+
+**Differences from the reference app, on purpose.**
+
+- The site card has two buttons, not three (your card rule). No "don't ask again" on the card.
+- The site card always asks. In the reference app's bypass mode new sites pass with no card.
+- Allow is kept per chat. Two chats in one folder are asked separately.
+
+**Tests.** `coder/test/sandbox-flows-1205.test.mjs`, 22 tests, through the real local runner with a made-up model (no paid call). Three of them use the real bubblewrap on Linux: auto-allow with no card and the write held inside the folder; the retry asking first and then landing outside, and strict mode holding it inside; your `!` command not held. The site card is tested with a stand-in engine, because the real engine that holds a connection is piece B.
+
+**Not done here.** Nothing was tried on a Mac. Nothing was tried in the browser yet: that needs pieces A, B and D merged.
+
 ## 2026-12-05: The sandbox on the page (piece D of the sandbox job; not live yet)
 
 What you will see once the other pieces are merged and it is deployed. Nothing is live: this is on its own branch, waiting for your look at the screenshots.

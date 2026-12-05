@@ -251,7 +251,8 @@ test("SB7 failIfUnavailable with no sandbox on this computer: the command is not
 test("SB8 the runner's hook: only the AI's own commands, not hooks or Coder's own tools", () => {
   // (2026-12-05: a PowerShell command goes inside the sandbox too, as the reference app's "the limits apply to Bash,
   // PowerShell, and Monitor commands"; only one started with no shell, on Windows where nothing is sandboxed, stays out.)
-  assert.match(SERVER, /if \(LOCAL_SANDBOX && !tool && !hook && !direct\)/);
+  // (And not the person's own ! command, `own`: sandbox-flows-1205.test.mjs SF1.)
+  assert.match(SERVER, /if \(LOCAL_SANDBOX && !tool && !hook && !direct && !own\)/);
   assert.match(SERVER, /typeof boxed === "function" \? \(\(\) => \{ const b = boxed\(command, env\)/);
 });
 

@@ -582,7 +582,8 @@ test("W17 the low-level start: a program with no shell, its stdin a file, its er
 });
 
 test("W18 the sandbox covers a PowerShell command on Mac and Linux; on Windows the person is told it does not run there", () => {
-  assert.match(SERVER, /if \(LOCAL_SANDBOX && !tool && !hook && !direct\) \{\n\s+const w = await LOCAL_SANDBOX\.wrap\(ps \? asked : command, \{ shell: t\.shell \|\| "bash", cwd: t\.cwd, ps: !!ps \}\)/);
+  // (Since the flows piece, 2026-12-05: not the person's own ! command, `own`, and the call also carries `outside`.)
+  assert.match(SERVER, /if \(LOCAL_SANDBOX && !tool && !hook && !direct && !own\) \{[^]{0,400}const w = await LOCAL_SANDBOX\.wrap\(ps \? asked : command, \{ shell: t\.shell \|\| "bash", cwd: t\.cwd, ps: !!ps, /);
   assert.match(SERVER, /prefix: tool \? "" : ps && t\.psPrefix !== undefined \? \(psBoxed \? t\.psPrefixBare : t\.psPrefix\) : t\.prefix/, "a sandboxed PowerShell command gets none of the hooks' saved variables");
   assert.ok(SERVER.includes("The sandbox is switched on in your settings, but it does not run on Windows: PowerShell and bash commands run outside it here."));
   // Nothing a person sees names the reference app.
