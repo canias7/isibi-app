@@ -122,7 +122,10 @@ test("SB1 off by default; turned on by sandbox.enabled in a settings file; proje
     assert.deepEqual(s.allowedDomains, ["github.com", "*.npmjs.org"]);
     assert.deepEqual(s.excludedCommands, ["docker compose *"]);
     writeFileSync(join(c.proj, ".claude", "settings.json"), JSON.stringify({ sandbox: { enabled: false } }));
-    assert.equal(SB.sandboxSettings({ home: c.home, folder: c.proj }).enabled, false, "the project's settings turn it off for the project");
+    // (2026-12-05: a project's shared file turns it off only once the folder's settings are trusted; until then it can only
+    // tighten. The whole of this is test/sandbox-config-1205.test.mjs.)
+    assert.equal(SB.sandboxSettings({ home: c.home, folder: c.proj, trust: true }).enabled, false, "the project's settings turn it off for the project");
+    assert.equal(SB.sandboxSettings({ home: c.home, folder: c.proj }).enabled, true, "not while its settings are untrusted");
   } finally { c.done(); }
 });
 

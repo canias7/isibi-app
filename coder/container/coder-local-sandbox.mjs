@@ -27,61 +27,17 @@ import { lookup } from "node:dns/promises";
 import { tmpdir, homedir } from "node:os";
 import { join, resolve, isAbsolute, dirname, delimiter, sep } from "node:path";
 import { excludedCall } from "./coder-perms.mjs";
+import { sandboxConfig, sandboxPath } from "./coder-sandbox-config.mjs";
 
 const list = (x, n = 200) => (Array.isArray(x) ? x.filter((y) => typeof y === "string" && y && y.length < 1000).slice(0, n) : []);
 const jsonFile = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 1_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : null; } catch { return null; } };
 
-/**
- * A SANDBOX PATH (Claude Code's prefix rules): "~/" is the home folder, "/" an absolute path, and a relative path (or "./")
- * is from the settings file's own place: the project's folder for the project's files, ~/.claude for the user's.
- */
-export function sandboxPath(p, { home, base }) {
-  const s = String(p || "");
-  if (!s) return "";
-  if (s === "~" || s === "~/") return home;
-  if (s.startsWith("~/")) return resolve(home, s.slice(2));
-  if (isAbsolute(s)) return resolve(s);
-  return resolve(base, s);
-}
-
-/**
- * THE SANDBOX'S SETTINGS for a local chat: the user's ~/.claude/settings.json, then the project's .claude/settings.json and
- * .claude/settings.local.json over it (a later file's value wins for a single value; lists are joined, and a deny "only ever
- * narrows access, so any scope can add one"). Paths resolved here, each against its own file's place.
- */
-export function sandboxSettings({ home = homedir(), folder, read = jsonFile } = {}) {
-  const files = [
-    { f: join(home, ".claude", "settings.json"), base: join(home, ".claude") },
-    { f: join(folder, ".claude", "settings.json"), base: folder },
-    { f: join(folder, ".claude", "settings.local.json"), base: folder },
-  ];
-  const out = { enabled: false, failIfUnavailable: false, excludedCommands: [], fsDisabled: false, allowWrite: [], denyWrite: [], denyRead: [], allowRead: [], allowedDomains: [], deniedDomains: [], denyEnv: [], dirs: [] };
-  for (const { f, base } of files) {
-    const j = read(f);
-    const sb = j && j.sandbox && typeof j.sandbox === "object" && !Array.isArray(j.sandbox) ? j.sandbox : null;
-    const perms = j && j.permissions && typeof j.permissions === "object" ? j.permissions : null;
-    if (perms) for (const d of list(perms.additionalDirectories)) out.dirs.push(sandboxPath(d, { home, base: folder }));
-    if (!sb) continue;
-    const at = (p) => sandboxPath(p, { home, base });
-    if (typeof sb.enabled === "boolean") out.enabled = sb.enabled;
-    if (typeof sb.failIfUnavailable === "boolean") out.failIfUnavailable = sb.failIfUnavailable;
-    out.excludedCommands.push(...list(sb.excludedCommands));
-    const fs = sb.filesystem && typeof sb.filesystem === "object" ? sb.filesystem : {};
-    if (typeof fs.disabled === "boolean") out.fsDisabled = fs.disabled;
-    out.allowWrite.push(...list(fs.allowWrite).map(at));
-    out.denyWrite.push(...list(fs.denyWrite).map(at));
-    out.denyRead.push(...list(fs.denyRead).map(at));
-    out.allowRead.push(...list(fs.allowRead).map(at));
-    const net = sb.network && typeof sb.network === "object" ? sb.network : {};
-    out.allowedDomains.push(...list(net.allowedDomains).map((d) => d.toLowerCase()));
-    out.deniedDomains.push(...list(net.deniedDomains).map((d) => d.toLowerCase()));
-    const cr = sb.credentials && typeof sb.credentials === "object" ? sb.credentials : {};
-    for (const e of Array.isArray(cr.files) ? cr.files : []) if (e && e.mode === "deny" && typeof e.path === "string") out.denyRead.push(at(e.path));
-    for (const e of Array.isArray(cr.envVars) ? cr.envVars : []) if (e && e.mode === "deny" && typeof e.name === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(e.name)) out.denyEnv.push(e.name);
-  }
-  for (const k of ["excludedCommands", "allowWrite", "denyWrite", "denyRead", "allowRead", "allowedDomains", "deniedDomains", "denyEnv", "dirs"]) out[k] = [...new Set(out[k])];
-  return out;
-}
+// THE SETTINGS ARE READ IN coder-sandbox-config.mjs (2026-12-05: every `sandbox` key, which file wins, which keys a project's
+// file may not set, path spelling and wildcards, permission rules and the chat's added folders joined in). The old names stay
+// here, so what uses them is as it was.
+export { sandboxPath };
+/** The sandbox's settings for a local chat: sandboxConfig (coder-sandbox-config.mjs), under its first name. */
+export const sandboxSettings = (o = {}) => sandboxConfig({ ...o, ...(o.read === jsonFile ? { read: null } : {}) });
 
 /**
  * Whether a Bash call is taken out of the sandbox by excludedCommands: only when the entries cover EVERY command in it, and

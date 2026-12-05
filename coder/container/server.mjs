@@ -47,6 +47,7 @@ import { normMode, MODES, ruleSaved, gitRepoTop, setRepoOf, fileToolDecision } f
 setRepoOf((d) => gitRepoTop(d, existsSync));
 import { webFetchSettings } from "./coder-webfetch.mjs";
 import { scrubVars, scriptCapsIn } from "./coder-scrub.mjs";
+import { sandboxConfig, sandboxNotes, setSandboxContext } from "./coder-sandbox-config.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE } from "./gloopy-browser.mjs";
 import { closeChromeTabs } from "./coder-chrome.mjs";
@@ -6598,6 +6599,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         now.add(text);
         if (!told.has(text)) t.events.push({ at: Date.now(), type: "note", text });
       }
+      // (THE SANDBOX'S SETTINGS, 2026-12-05, coder-sandbox-config.mjs: what this chat adds to them is given first, its rules,
+      // its added folders as they are at each command, and whether the folder's settings are trusted; then a value Coder
+      // can't use is said the same way, once.)
+      setSandboxContext(LOCAL.folder, { trust: !!(body.rules && body.rules.trust === true), rules: [body.rules, body.sessionRules], extraDirs: addDirs, scrub: varOn(rawVars.CODER_SUBPROCESS_ENV_SCRUB) });
+      try { for (const text of sandboxNotes(sandboxConfig({ home: LOCAL.home, folder: LOCAL.folder, platform: LOCAL.platform }))) { now.add(text); if (!told.has(text)) t.events.push({ at: Date.now(), type: "note", text }); } } catch { /* no settings to read */ }
       SWITCH_TOLD.set(project, now);
       while (SWITCH_TOLD.size > 500) SWITCH_TOLD.delete(SWITCH_TOLD.keys().next().value);
       // THE COMMANDS' TEMP FOLDER when their shell has none (localTmpdirFor): never an empty $TMPDIR.

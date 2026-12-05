@@ -4,6 +4,30 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: the sandbox, piece A: its settings are all read now (nothing to see on the page yet)
+
+Not merged or deployed. This is the settings part of the sandbox job (piece A of five). The fence itself, the cards and the `/sandbox` panel are other pieces. Nothing changes for a chat with the sandbox off, which is still the default.
+
+What Coder does now, following Claude Code's docs:
+
+- **Every sandbox setting is read**, with Claude Code's defaults: on or off, "run fenced commands without asking", "may retry outside the fence", the lists of folders and sites, the Mac-only and Linux-only switches. Before, only about half were read.
+- **Three files, in Claude Code's order.** The project's `.claude/settings.local.json` wins, then the project's `.claude/settings.json`, then your own `~/.claude/settings.json`. Lists from all three are joined.
+- **A project cannot loosen what only you may loosen.** A project's file cannot turn the file fence off, cannot switch off "refuse unknown sites", cannot allow Apple Events or nested namespaces. If you set "no retry outside the fence" in your own file, a project cannot turn the retry back on.
+- **An untrusted folder can only tighten.** Until you tick "Trust this folder's settings", the folder's shared settings file can add blocks and turn the sandbox on, but cannot turn it off, open folders or sites, or take commands out of it. Your own local file (`settings.local.json`) counts without the tick, unless git tracks it. This is new: before, any project file could switch the sandbox off.
+- **Paths are spelled Claude Code's way**: `/tmp/build`, `//tmp/build`, `~/.kube`, `./out`. Wildcards (`*`, `?`, `**`) work in all four folder lists on Mac. On Linux they work only where Claude Code's do, and Coder says so when one does nothing.
+- **Your permission rules join in.** An `Edit(...)` allow rule makes that folder writable inside the fence, an `Edit(...)` or `Read(...)` deny rule blocks it, and `WebFetch(domain:...)` rules add to the allowed and blocked sites. Folders you add to a chat are writable inside the fence too (before, they were not).
+- **Site lists are tidied**: capitals, a trailing dot, ports, IPv6 addresses. An unclear entry never opens more than you wrote.
+- **A wrong value is said once in the chat**, in plain words, for example: `Sandbox settings: sandbox.autoAllowBashIfSandboxed is set to "yes" in your ~/.claude/settings.json, which is neither true nor false, so it is ignored.` Only while the sandbox is on.
+- **Saving a switch** (for the panel that comes later) writes the project's `.claude/settings.local.json`, keeps the rest of that file, and adds the file to your global git ignore list, as Claude Code does. If the file is broken or cannot be written, nothing is changed and the reason is given.
+
+Not done here, on purpose (your decisions): company-managed settings, and hiding secrets while still letting commands use them ("mask"). A `mask` entry is not applied, and the chat says so, so you are not left thinking a secret is hidden.
+
+Different from Claude Code, to confirm: the "only tightens until trusted" rule follows Coder's own trust tick. Claude Code asks about trust once, when the folder is opened, and then reads all of the project's settings.
+
+Not tried in the browser: there is nothing on the page for this piece. Tried through the real local runner (a real chat turn with a made-up model answer): an `Edit` rule's folder and an added folder reached the fenced command, the project's own entry waited for the trust tick, and the note was said once.
+
+Code: new `coder/container/coder-sandbox-config.mjs`; `coder/container/coder-local-sandbox.mjs` (the old reader now passes through); `coder/container/server.mjs` (three lines). Tests: `coder/test/sandbox-config-1205.test.mjs` (14), `coder/test/local-safe-1202.test.mjs` (SB1).
+
 ## 2026-12-05: sandbox security fix: an "excluded" command can no longer carry a second command out with it
 
 Not merged or deployed. This is the first piece of the bigger sandbox job.
