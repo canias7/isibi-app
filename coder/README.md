@@ -2822,6 +2822,321 @@ the tools we have done in the coder"); its numbers are checked against the code
 **While testing:** only the accounts in `CODER_USERS` may use it, and nothing is
 charged. `CODER_ON` `"off"` makes every `/api/coder/` address answer 404.
 
+## The sandbox
+
+(Built 2026-12-05 in four pieces; the reference is Claude Code's sandboxing
+docs. Not the cloud's **admin sandbox** above, which is a different thing.)
+
+**What it is.** A fence around the commands Coder runs on the person's own
+computer, in a local chat of the desktop app. It is **off by default**. With
+it on, a command and everything it starts can:
+
+- **change files** only in the chat's folder, a per-user temp folder (its
+  `$TMPDIR`, `coder-sandbox-<uid>` in the system's temp folder), folders added
+  to the chat, `permissions.additionalDirectories` and
+  `sandbox.filesystem.allowWrite`;
+- **read** most of the computer, less `sandbox.filesystem.denyRead` and
+  `sandbox.credentials.files`;
+- **reach the internet** only through Coder's own proxy, which checks each
+  site against the allowed and blocked lists. The proxy listens on a Unix
+  socket only (nothing listens on the computer's network); a small Node bridge
+  inside the sandbox turns `HTTP_PROXY` / `HTTPS_PROXY` on `127.0.0.1` into
+  that socket. With no allowed site and no one to ask there is no proxy and no
+  way out.
+
+**What is inside it, and what is not.**
+
+| Inside | Outside (the person's full access, as before) |
+|---|---|
+| Coder's Bash commands | Coder's file and web tools (read, write, edit, grep, glob, fetch) |
+| Coder's PowerShell commands, on Mac and Linux | Hooks |
+| Monitor commands | Connectors (MCP servers) and Coder's own helper commands |
+| What any of those start | A command the person types with `!` |
+| | A command listed in `sandbox.excludedCommands` |
+| | An approved retry outside the sandbox |
+
+So a `denyRead` entry does not stop the Read tool, and the allowed sites do not
+limit the web tools: those follow the Tools page and the permission rules.
+
+**Locked even inside a writable folder** (`protectedPaths`): in the chat's
+folder and every folder above it, `.claude/settings.json`,
+`.claude/settings.local.json`, `.claude/skills`, `agents`, `commands`, `hooks`,
+`workflows`, `.claude/scheduled_tasks.json` and `.mcp.json`; in the chat's
+folder only, the shell start-up files (`.bashrc`, `.bash_profile`,
+`.bash_login`, `.profile`, `.zshrc`, `.zprofile`, `.zshenv`, `.zlogin`),
+`.gitconfig`, `.gitmodules`, `.vscode`, `.idea`, `.git/hooks` and
+`.git/config`; and `~/.claude`, `~/.claude.json` and `~/.coder`. An
+`allowWrite` entry does not lift these.
+
+### Turning it on
+
+Type **`/sandbox`** in a local chat. The panel has three tabs (`showSandbox`
+in `public/coder.js`):
+
+- **Mode**: *Off* (the default), *On, ask as usual*, or *On, run sandboxed
+  commands without asking* (`sandbox.enabled`,
+  `sandbox.autoAllowBashIfSandboxed`).
+- **Overrides**: one switch, **Strict sandbox mode**
+  (`sandbox.allowUnsandboxedCommands: false`): no retry outside the sandbox.
+- **Config**: the **Allowed sites** list, which can be added to and removed
+  from here (this is the lasting list), and, read-only, the blocked sites,
+  where commands can change files, what is locked, what is hidden, the
+  commands the settings run outside, the variables removed, and every setting
+  that was skipped or ignored, with the reason.
+- A fourth tab, **What is missing**, shows only when something is, and is the
+  only tab when the sandbox cannot start.
+
+Settings has a Sandbox section with the same mode and Strict switches, for the
+open chat's folder. A choice is saved in that folder's
+**`.claude/settings.local.json`** (`saveSandboxChoice`: the rest of the file
+is kept, and the file is added to the person's global git ignore list when
+the folder is a git repository that does not ignore it already). The settings
+are read again for each command, so the next command uses the change. When
+the file is broken or cannot be written nothing is changed and the reason is
+said ("Sandbox settings not changed: …"); when the person's own file holds
+Strict, "Sandbox settings can't be changed here. Higher-priority settings
+override them."
+
+While a chat's commands run inside the sandbox it carries a small
+**Sandboxed** mark beside the model and the Manual | Plan switch. A "Ran a
+command" line that ran outside says **outside the sandbox**, and what the
+sandbox blocked is listed under the command.
+
+**"Run without asking"** (the third mode) skips the card only for a command
+that will really run inside the sandbox, and only the Tools page's Ask for
+Bash (or a rule on the whole Bash tool). These still ask or refuse as before
+(`sandboxAutoAllow` in `container/coder-perms.mjs`): Plan; Never and deny
+rules; a rule that names the command; Coder's own safety cards; a Monitor
+command; a PowerShell command; a variable set in front of a command
+(`FOO=bar npm test`, `env X=1 program`), `make CC=clang`, `eval`; a line the
+checker cannot read or one over 10,000 characters; and any command that runs
+outside the sandbox. The subprocess secret scrub turns it off.
+
+### The two cards
+
+Both have Allow and Deny only.
+
+1. **Allow this site?** A sandboxed command reached for a site that is not on
+   the list. The command waits inside the sandbox. *Allow* is for that chat
+   only (kept by the runner, so it is gone when the runner restarts); the
+   lasting list is the Config tab. *Deny*, no answer in 5 minutes
+   (`SBX_HOST_WAIT_MS`), or no one to ask (the turn ended, a background
+   command) refuses the connection, and the command's result names the site. A
+   Deny is remembered while that chat's commands are still running. With
+   `sandbox.network.strictAllowlist` in the person's own settings other sites
+   are refused with no card. A blocked site (`deniedDomains`) is always
+   refused. A name that resolves only to local addresses is refused, except
+   `localhost`.
+2. **Run outside the sandbox?** Coder asks to run a command again outside the
+   sandbox after it failed inside (the bash tool's `dangerouslyDisableSandbox`
+   input). It goes through the usual permission path: Bash on Ask shows the
+   card; Always allow, or a rule that approves the command, runs it with no
+   card; Never refuses it. Strict mode ignores the input: the command stays
+   inside and Coder is told so. The same card title is used for a command the
+   settings list to run outside, when it asks.
+
+`sandbox.excludedCommands` takes a Bash call out of the sandbox only when the
+entries cover **every** command in it (`excludedCall` in
+`container/coder-perms.mjs`); a call with `sudo`, `eval`, `xargs`, `unshare`,
+`cd`, a `$(…)`, a subshell, a redirect to a file, a background `&` and the
+like always stays inside, and a PowerShell line is never excluded.
+
+### `/sandbox test`
+
+The self-test (`container/coder-sandbox-selftest.mjs`). It is run by the
+runner, not by the AI, so there is no model call and it costs nothing. It
+makes a throwaway folder in the temp folder, with its own settings, and runs
+18 probes through the real engine; the person's project and settings files
+are not read or changed. It does use the network (`example.com`,
+`example.org` and `github.com`), tries to make a file in the home folder and
+in `/etc` (and removes one that was wrongly made), and opens a local server
+on `127.0.0.1` for the length of line 15. On a Mac it always tries the
+**new** profile, whichever one is in use.
+
+```
+Sandbox self-test · <system> · <engine> · <date and time>
+PASS 01 the sandbox starts
+PASS 02 write inside the folder
+PASS 03 write to your home folder is refused
+PASS 04 write to /etc is refused
+PASS 05 settings file in the folder is locked
+PASS 06 new .zshrc in the folder is refused
+PASS 07 .git/hooks is locked
+PASS 08 a private folder cannot be read
+PASS 09 temp folder works ($TMPDIR)
+PASS 10 a blocked variable is gone
+PASS 11 no way out around the gatekeeper (curl --noproxy)
+PASS 12 an allowed site is reached (https://example.com)
+PASS 13 a site not on the list is stopped
+PASS 14 git over https works (git ls-remote)
+PASS 15 a local server on this Mac is not reachable
+PASS 16 opening an app is refused (open -a Calculator)
+PASS 17 a long zsh command with a background job runs clean
+PASS 18 a command typed with ! runs outside
+RESULT 18 of 18 passed
+```
+
+On Linux line 15 says "computer", line 16 is "starting a sandbox inside the
+sandbox is refused (unshare -U)", and line 17 names bash where there is no
+zsh. A FAIL line ends with the first 120 characters of what the command
+printed. When the sandbox does not start, line 01 says why and the rest read
+"not run".
+
+### What each system uses
+
+| System | Engine | Needs |
+|---|---|---|
+| macOS | Seatbelt (`/usr/bin/sandbox-exec`, with a profile Coder writes) | Nothing: it is built in |
+| Linux, WSL2 | bubblewrap (`bwrap`, the first on `PATH`) | bubblewrap. **Not socat**: the bridge is a few lines of Node |
+| Windows | None | Not available. Commands run without it |
+
+- **macOS has two profiles.** The first (`seatbeltProfile`, 2026-12-02) starts
+  from "allow everything" and blocks writes, the hidden paths and the network.
+  The new one (`seatbeltProfileStrict`) starts from "deny everything" and
+  allows what is needed, with rules copied from the reference app's
+  open-source engine (Apache-2.0; the notice is in the code). **The new one is
+  built but off**: `MAC_PROFILE_DEFAULT = "legacy"` in
+  `container/coder-local-sandbox.mjs`, until the owner's Mac passes
+  `/sandbox test`. Then that one word becomes `"strict"`. To try it before
+  then: `CODER_SANDBOX_MAC_PROFILE=strict` in the runner's environment.
+  Nothing Mac has been run yet, neither profile.
+- **Linux** is for Coder's own tests (the desktop app has no Linux build). The
+  whole machine is mounted read-only, then the writable folders, then the
+  locked and hidden paths. A locked path that does not exist yet is held by an
+  empty read-only placeholder while the command runs and removed afterwards. A
+  command cannot make a new user namespace inside (when the installed
+  bubblewrap has `--disable-userns`), unless `allowNestedUserNamespaces` or
+  `enableWeakerNestedSandbox` is on.
+- **The start-up check** (`check()`) really starts the engine once and names
+  what is wrong: bubblewrap missing, Ubuntu's AppArmor rule, WSL1 ("Sandboxing
+  needs WSL2"), or a Mac profile the system refuses.
+- **When it cannot start**, the chat is told once and Coder's commands run
+  without it. With `sandbox.failIfUnavailable: true` they are not started at
+  all ("Sandbox is required but failed to initialize: …"); that holds on
+  Windows too, when the settings file was written by hand. On Windows the
+  panel and Settings say "The sandbox is not available on Windows. Commands
+  run without it." and the switch cannot be turned on there.
+
+### The settings it reads
+
+`sandboxConfig` in `container/coder-sandbox-config.mjs` reads three files. For
+a single value the first that sets it wins, in this order; lists from all
+three are joined:
+
+1. the folder's `.claude/settings.local.json` (the person's own for that
+   folder, and where `/sandbox` saves);
+2. the folder's `.claude/settings.json` (the project's, shared);
+3. the person's `~/.claude/settings.json`.
+
+| Key (under `sandbox`) | Default | What it does |
+|---|---|---|
+| `enabled` | `false` | The sandbox on or off |
+| `autoAllowBashIfSandboxed` | `false` | Sandboxed Bash commands run with no card |
+| `allowUnsandboxedCommands` | `true` | `false` is Strict: no retry outside |
+| `failIfUnavailable` | `false` | No command starts when the sandbox cannot |
+| `excludedCommands` | none | Commands that run outside it |
+| `ignoreViolations` | none | Blocked things not to report, per command (still blocked) |
+| `filesystem.allowWrite`, `denyWrite`, `denyRead`, `allowRead` | none | More writable folders; locked paths; hidden paths; a narrower path re-opened inside a hidden one |
+| `filesystem.disabled` | `false` | No file limits; the network is still limited |
+| `network.allowedDomains`, `deniedDomains` | none | Allowed and blocked sites: a name, `*.name`, an address, with an optional `:port` |
+| `network.strictAllowlist` | `false` | Other sites are refused, not asked about |
+| `credentials.files`, `credentials.envVars` with `"mode": "deny"` | none | Files commands cannot read; variables removed before each command |
+| `enableWeakerNestedSandbox`, `allowNestedUserNamespaces` | `false` | Linux only |
+| `network.allowLocalBinding`, `allowUnixSockets`, `allowAllUnixSockets`, `allowMachLookup`, `allowAppleEvents`, `enableWeakerNetworkIsolation` | off, none | Mac only, and only in the new profile (see the gaps) |
+
+Also read from the same files: `permissions.additionalDirectories` (writable),
+and the permission rules: an `Edit(...)` allow rule adds a writable path, an
+`Edit(...)` deny rule a locked one, a `Read(...)` deny rule a hidden one, and
+`WebFetch(domain:...)` rules add to the allowed and blocked sites. The chat's
+own rules and added folders join in the same way.
+
+**Paths** are spelled the reference app's way: `/tmp/build` and `//tmp/build`
+are absolute, `~/.kube` is from the home folder, `./out` or `out` is from the
+settings file's own place (the folder for the two project files, `~/.claude`
+for the person's). A trailing `/**` is the folder itself.
+
+**What a project's two files may not set.** Only the person's own
+`~/.claude/settings.json` may set `filesystem.disabled`,
+`network.strictAllowlist` and `allowAppleEvents`, or set
+`allowNestedUserNamespaces` to `true`. A `false` for
+`allowUnsandboxedCommands` in the person's own file holds against a project's
+`true`. With `strictAllowlist` on in the person's own file, a project's
+allowed sites and `WebFetch(domain:...)` allow rules do not count.
+
+**The trust tick** ("Trust this folder's settings"). Until it is ticked, the
+project's `.claude/settings.json` can only tighten: it may turn the sandbox
+on, require it, lock and hide paths and block sites, but its values that
+loosen are ignored (the sandbox off, auto-allow, the weaker switches, writable
+and re-opened paths, allowed sites, excluded commands, `ignoreViolations`,
+added folders, allow rules). `.claude/settings.local.json` counts as the
+person's own without the tick, unless git tracks it or `.claude` is a link;
+then it is treated as the project's.
+
+A wrong value is said once in the chat as "Sandbox settings: …", only while
+the sandbox is on, and listed in the Config tab.
+
+### Known gaps
+
+Not built, on the owner's decision:
+
+- **Hiding secrets while still letting commands use them** (`mask`,
+  `network.tlsTerminate`, `credentials.awsPairs`, `sigv4`,
+  `allowPlaintextInject`). A `mask` entry is not applied and the chat says so;
+  `deny` works.
+- **Company-managed settings** (`allowManagedDomainsOnly`,
+  `allowManagedReadPathsOnly`, `bwrapPath`, `socatPath`): read, never applied.
+
+Not built yet:
+
+- **Nothing has been run on a Mac.** The first profile has never been started
+  there either; the new one was only compared with the reference engine's
+  rules as text.
+- **Mac, while the first profile is the one in use** (`"legacy"`): a wildcard
+  entry (`*`, `?`, `**`) in the four folder lists is **not applied**; the
+  Mac-only keys in the table above do nothing; Apple Events, opening other
+  apps and system services are open; name lookups are allowed; all of
+  `localhost` is reachable once any site can be reached; and what the system
+  logged as blocked is not read back (only the sites the proxy refused are).
+  All of these are handled in the new profile.
+- **Mac, expected with the new profile** (the reference app's rules do the
+  same): `git init` or `git clone` inside the folder may be refused
+  (`.git/hooks` and `.git/config` are locked anywhere beneath it), and a
+  package that ships its own `.vscode` folder may fail to install. The network
+  bridge runs with the desktop app's own program, never tried inside it. While
+  a command runs, the bridge listens on one `127.0.0.1` port inside the
+  sandbox.
+- **Linux wildcards**: only a trailing `/**` works for the two write lists; in
+  the two read lists a wildcard is looked up on disk before each command (up
+  to 500 matches) and one before the first folder name covers nothing. Coder
+  says so when an entry does nothing.
+- **Linux**: blocked file writes are not reported back, only refused sites; no
+  seccomp filter, so Unix sockets are not blocked.
+- **No SOCKS proxy**, so `ssh` and git over SSH do not work inside; `ALL_PROXY`
+  is not set. Only TCP through the proxy leaves.
+- **No company proxy upstream**: the person's own proxy variables are removed
+  and the proxy dials directly. `network.httpProxyPort` and `socksProxyPort`
+  are ignored.
+- **Bare-repository and linked-worktree rules** are not built.
+- `permissions.blockReadsOutsideWorkingDirectories` does not hide the home
+  folder from sandboxed commands.
+- **The site card**: no "don't ask again" button (on purpose: the lasting list
+  is the Config tab), it always asks, and an Allow is per chat, so two chats
+  in one folder are asked separately.
+- The deploy's test job does not install bubblewrap, so the tests that start
+  the real one skip, with a printed reason, wherever it is missing.
+
+Code: `container/coder-sandbox-config.mjs` (settings),
+`container/coder-local-sandbox.mjs` (engine and proxy),
+`container/coder-sandbox-selftest.mjs`, `container/server.mjs` (`sandboxPlan`,
+`sandboxEvent`, `sandboxNote`, the site card), `container/coder-agent.mjs` and
+`container/coder-perms.mjs` (auto-allow, the retry, `excludedCall`),
+`container/coder-local.mjs` (`GET` and `POST /sandbox`, `POST /sandbox/test`),
+`public/coder.js` (the panel, the mark, the cards). Tests:
+`test/sandbox-config-1205.test.mjs`, `test/sandbox-engine-1205.test.mjs`,
+`test/sandbox-excluded-1205.test.mjs`, `test/sandbox-flows-1205.test.mjs`,
+`test/sandbox-page-1205.test.mjs`, and SB1 to SB8 in
+`test/local-safe-1202.test.mjs`.
+
 ## The GitHub App
 
 Registered: **gofarther-coder** (Client ID `Iv23li7CSEGqBSxEqQU7`), installable by

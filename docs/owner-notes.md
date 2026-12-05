@@ -4,6 +4,33 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: the sandbox is written up in coder/README.md (piece E of five)
+
+Not merged or deployed. Branch `helper-sbx-e`. Words only: no code was changed, so nothing behaves differently.
+
+`coder/README.md` has a new section, "The sandbox", that says in one place:
+
+- what it is (a fence around the commands Coder runs on your computer: Bash, PowerShell on Mac and Linux, Monitor) and what is outside it (file and web tools, hooks, connectors, your `!` commands);
+- how to turn it on: `/sandbox`, the three modes, Strict, the Config tab, and that the choice is saved in the folder's `.claude/settings.local.json`;
+- the two cards (allow a site; run outside the sandbox);
+- `/sandbox test` and its 18 lines;
+- what each system uses: Mac built in, Linux needs bubblewrap, Windows has none;
+- every setting it reads, from which file, what a project's file may not set, and what the trust tick changes;
+- the known gaps.
+
+`CLAUDE.md`'s table got a few words pointing to it.
+
+Each claim was checked against the code. Four things in the code are not as the earlier notes or the plan say, and the README says what the code does:
+
+1. **Linux does not need socat.** The plan lists it; the engine uses a few lines of Node as the relay, and its start-up check looks for bubblewrap only.
+2. **Wildcards do not work on a Mac today.** Piece A's note says they work in all four folder lists on Mac. That is true only in the new Mac fence, which is still off. With the first fence, the one in use, a wildcard entry is skipped with nothing said. So `"denyRead": ["~/secrets/*.pem"]` hides nothing on a Mac until the switch-over.
+3. **Six Mac-only settings do nothing today**, for the same reason: `allowLocalBinding`, `allowUnixSockets`, `allowAllUnixSockets`, `allowMachLookup`, `allowAppleEvents`, `enableWeakerNetworkIsolation`. With the first fence, Apple Events and opening apps are open, and all of localhost is reachable once any site can be reached. And what the Mac's own log says was blocked is read back only with the new fence.
+4. **"Commands run without it" on Windows has one exception.** If a settings file written by hand has both `enabled` and `failIfUnavailable`, Coder's commands are refused on Windows, because the sandbox can never start there. The panel cannot make this happen (it will not turn the sandbox on there).
+
+Also worth knowing: the self-test does use the internet (example.com, example.org, github.com) and tries to make a file in your home folder and in `/etc` (it removes one that was wrongly made). It does not read or change your project or settings.
+
+Tests: none added (no code changed). No test reads the README or `CLAUDE.md`. `coder/test/look.test.mjs` was run.
+
 ## 2026-12-05: sandbox, piece C: how commands, cards and the AI behave with the sandbox on
 
 Not merged or deployed. Branch `helper-sbx-c`. The sandbox is still off unless you turn it on. This piece is the "flows": what happens around a command when the sandbox is on. The settings (piece A), the engine (piece B) and the page (piece D) are separate pieces.
