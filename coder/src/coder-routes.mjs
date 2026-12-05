@@ -216,7 +216,7 @@ import { listEnvs, readEnvData, writeEnvData, envForRepo, envIdOf, markUsed, GLO
 import { parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, stoppedEvents, closedEvents, CARD_CLOSED, CLOSED_BY_MESSAGE } from "../container/coder-park.mjs";
 import { makeRouteTicket, readRouteTicket, ROUTE_TICKET_MS } from "./coder-auth.mjs";
 // CODER'S SCHEDULED PROMPTS AND CLOUD SCHEDULED TASKS (2026-11-23; Claude Code's CronCreate … RemoteTrigger).
-import { cronTurnOn, applyCronTurn, runTriggersNow, triggerHookCall, schedulesRoute, allSchedules } from "./coder-schedules.mjs";
+import { cronTurnOn, applyCronTurn, runTriggersNow, triggerHookCall, schedulesRoute, allSchedules, cloudTasksStopped } from "./coder-schedules.mjs";
 import { readSchedules, writeSchedules, schedulesForTurn, addSchedule, addFromTurn, runsLeft, queueEvent, setPaused, pauseAll, editSchedule, logRun, endRun, testText, LATE_MS } from "./gloopy-schedules.mjs";
 import { FILE_IN_MAX, FILE_OUT_MAX, ATTACH_MAX, readFiles, keepFile, removeFile, fileOf, filesForTurn, fileDownload, fileViewAddress, serveFileView, PREVIEW_TYPES, extOf, canPreview } from "./gloopy-files.mjs";
 import { ATTACH_FILE_MAX, keepAttach, attachOf, attachedFor } from "./coder-attach.mjs";
@@ -1639,9 +1639,15 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "gloopy-vault" && parts.length === 1 && request.method === "POST") return gloopyVaultAsk(request, env, bucket);
   // ── A CALL TO ONE OF GLOOPY'S WEBHOOKS (2026-11-09; src/gloopy-webhooks.mjs): from any service, with the webhook's key
   // (or its signature); it starts a Gloopy run with the webhook's task and what the call carried, as data. ──
+  // (STOPPED, owner 2026-12-05: with no cloud machines the call is refused before anything is read or written; before, it was
+  // answered "queued" and added to Gloopy's stored queue, which nothing runs. Stored webhooks and schedules stay as they are.)
+  if (parts[0] === "gloopy-hook" && parts.length === 2 && request.method === "POST" && deps.cloudPaused === true) return pausedAnswer(true);
   if (parts[0] === "gloopy-hook" && parts.length === 2 && request.method === "POST") return gloopyHookCall(request, env, ctx, deps, bucket, parts[1]);
   // ── A CALL TO A CODER CLOUD SCHEDULED TASK'S WEB ADDRESS (2026-11-23; remote_trigger create_webhook_trigger,
   // src/coder-schedules.mjs): with the token the owner made on the page; it starts one run, within the same caps. ──
+  // (STOPPED, owner 2026-12-05: "stop them". With no cloud machines a call is refused before anything is read or written;
+  // before, each call tried to open a cloud chat, failed, and wrote a failed run into the task's stored record.)
+  if (parts[0] === "trigger-hook" && parts.length === 2 && request.method === "POST" && deps.cloudPaused === true) return cloudTasksStopped();
   if (parts[0] === "trigger-hook" && parts.length === 2 && request.method === "POST") return triggerHookCall(request, env, { coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) }, parts[1]);
   // ── THE LINK FROM THE OWNER'S DESKTOP APP (2026-11-11): a WebSocket, with the ticket the app was given, to Gloopy's
   // computer only while it is awake (a link never wakes it); Gloopy's browser then goes through the owner's computer. ──
@@ -1692,7 +1698,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // ── @CODER IN GITHUB COMMENTS: GitHub's signed notification (coder-mentions.mjs).
   // The job then runs as the person who connected that GitHub account. ──
   if (parts[0] === "github" && parts[1] === "webhook" && request.method === "POST") {
-    return handleWebhook(request, env, ctx, { fetchFn, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
+    return handleWebhook(request, env, ctx, { fetchFn, cloudPaused: deps.cloudPaused === true, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
   }
 
   const user = await deps.authUser(request);
@@ -1715,7 +1721,7 @@ export async function handleCoder(request, env, ctx, deps) {
 
   // CODER'S SCHEDULES ON THE PAGE (2026-11-23; src/coder-schedules.mjs): a chat's crons and wake-up and the owner's cloud
   // scheduled tasks, to see and cancel; a task's web address token is made here and shown once.
-  if (parts[0] === "schedules" && parts.length === 1) return schedulesRoute(request, env, uid, user.email, url, Date.now(), { coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
+  if (parts[0] === "schedules" && parts.length === 1) return schedulesRoute(request, env, uid, user.email, url, Date.now(), { cloudPaused: deps.cloudPaused === true, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
   // THE SIDEBAR'S SCHEDULE AND PAGES (owner, 2026-11-30): every chat's scheduled tasks and the cloud ones, on one page; and the
   // owner's pages (Coder's artifacts), listed, opened and deleted outside a chat.
   if (parts[0] === "schedules" && parts[1] === "all" && parts.length === 2 && request.method === "GET") return json(await allSchedules(bucket, uid, await listChats(bucket, uid)));

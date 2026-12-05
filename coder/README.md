@@ -2539,6 +2539,17 @@ never through a link, at most 5 MB) and handed with the job's pass to the Worker
 size and caption, Download, and Preview for a picture (the page's rules show pictures, not PDFs, from data: addresses) unless `display` is
 `attach`; `proactive` also sends a notification.
 
+STOPPED (owner, 2026-12-05; `test/stop-cloud-tasks-1205.test.mjs`): everything below about
+runs is how it worked while there were cloud machines. The live Worker always passes
+`cloudPaused`, and with it no cloud scheduled task is run or attempted: `scheduled` in
+`worker.js` runs only code review's jobs (it has not called `runCoderCrons` since
+2026-12-03), `POST /api/coder/trigger-hook/<hook>` and `gloopy-hook/<id>` answer 503 before
+reading anything, a GitHub event skips `githubTriggerEvent`, and `schedules` refuses run,
+create, duplicate, turn on, edit, a new web address and a new token (list, runs, turn off
+and Delete still work). The stored records are kept as they are: `coder/<uid>/triggers.json`,
+`coder/trigger-due/`, `coder/trigger-hooks/`, `coder/trigger-gh/`, and each chat's
+`crons.json` with `coder/cron-due/`. Scheduling now is the desktop app's (`desktop/scheduled.js`).
+
 SCHEDULING (2026-11-23): Claude Code's CronCreate, CronDelete, CronList, ScheduleWakeup
 and RemoteTrigger as `cron_create`, `cron_delete`, `cron_list`, `schedule_wakeup` (upfront)
 and `remote_trigger` (the other four held back for `tool_search`); hooks and rules see

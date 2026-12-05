@@ -4,6 +4,45 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: the old cloud scheduled tasks are stopped (not deleted)
+
+Not merged or deployed. Branch `helper-stop-cloud-tasks`. Only the server changed, so no new desktop build is needed; the deploy button applies it by itself (no setting, no secret, nothing to press after).
+
+You said yes to stopping the scheduled tasks made for cloud chats before 2026-12-03, the ones an earlier check called "still ticking on the server".
+
+**What "ticking" really was.** I read the code before changing it.
+- The server's every-minute timer had already stopped running these tasks on 2026-12-03, the day the cloud machines went. Since then it only looks for code reviews GitHub asked for. So no task was being started every minute, no chat was opened, the model was not called and nothing was spent.
+- Three side doors were still open, though. Each one tried to start an old task, failed because there is no machine, and then wrote a "failed" run into the task's stored record:
+  1. **The task's web address.** A task could have a web address with a token. Any outside service still calling it got "The run could not start", and a failed run was added to the record each time.
+  2. **A GitHub event.** Old tasks set to run on a pull request or a push were still looked up on every piece of GitHub news for their repository, tried and marked failed.
+  3. **The server's own Schedule route.** "Run now", make, copy, turn on, edit and "make a token" still worked for anyone calling the server directly. The page has had no buttons for them since 2026-12-03.
+- Gloopy's old web addresses had the same fault: a call was answered "queued" and added to Gloopy's stored waiting list, which nothing ever runs.
+- The stored tasks also still say "on" with a next run time. That is only what is written down; nothing reads it to run them.
+
+**Now.**
+- All four doors answer at once that cloud tasks no longer run ("Cloud scheduled tasks no longer run. Use Schedule in the desktop app: its tasks run on this computer."). They do it before reading or writing anything.
+- The every-minute timer is as before: it never reads the old tasks. A test now holds that in place.
+
+**Kept, untouched.** Nothing was deleted and no record was changed.
+- Your old cloud tasks, with their names, instructions, times and run history. Schedule → "Old cloud tasks (N): they no longer run →" still lists them.
+- Their web addresses and tokens, their GitHub event lists, the "next run" markers.
+- Each cloud chat's scheduled prompts and loop wake-ups, and Gloopy's schedules and web addresses.
+- Turning an old task off and Delete in that list still work, because those are your own clicks.
+
+**Still running on the server, on purpose.**
+- The every-minute timer stays for code review: when GitHub says a pull request was opened on a repository with review switched on, the review runs on the server. It needs no machine. It does call Grok. Tell me if you want that stopped too.
+- "Scheduled on this computer" is the desktop app's own. Its tasks are kept in a file on your computer and never on the server, so this change cannot touch them. Each run is a new local chat, which works as before (tested).
+
+**Found on the way, not changed (outside this job).** A comment with @coder on GitHub is still answered by Coder's app with "Coder could not open … Cloud chats are paused". Say the word and I'll make it stay quiet.
+
+**If you ever want the old records deleted.** Not built and not run; it needs your word. Two ways:
+- One task at a time: Schedule → Old cloud tasks → Delete. That removes the task and its web addresses.
+- Everything at once: a button like "delete cloud chats" would have to be made for it. It would remove, for each account, `triggers.json` (the tasks and their run history), and the small markers under `coder/trigger-due/`, `coder/trigger-hooks/`, `coder/trigger-gh/` and `coder/cron-due/`. The scheduled prompts inside cloud chats (`crons.json`) go when those chats are deleted with the existing "delete cloud chats" button.
+
+**What I could not tell from the code.** How many old tasks there are, whether any has a web address or a GitHub event, and whether anything outside was still calling them. That is in the live storage, which I did not read.
+
+**Tests.** `coder/test/stop-cloud-tasks-1205.test.mjs`, 8 checks. Each one compares the whole storage before and after: the every-minute timer with an overdue task, a call to a web address with its right token, a signed GitHub event, every refused action on the Schedule route, Gloopy's web address, that listing, turning off and Delete still work, and that a local chat is still made. Three of them also show the old behaviour on a copy first (the task would have run, or a failed run would have been written).
+
 ## 2026-12-05: the `/` list no longer pushes the whole window up
 
 Not merged or deployed. Branch `helper-slash-height`. Only the page changed (`coder/public/coder.css`, `coder/public/coder.js`), so no new desktop build is needed.

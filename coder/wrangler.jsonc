@@ -34,7 +34,8 @@
     // as gofarther-coder[bot]. Secrets: CODER_GITHUB_APP_PRIVATE_KEY, CODER_GITHUB_WEBHOOK_SECRET.
     "CODER_GITHUB_APP_ID": "5620754"
   },
-  // Every minute: @coder jobs that ended get their answer posted on GitHub.
+  // Every minute: only the code reviews GitHub asked for (src/coder-review.mjs; no machine needed). Cloud scheduled tasks,
+  // @coder jobs, Gloopy's schedules and page wakes are NOT run by it (stopped: 2026-12-03 and 2026-12-05, worker.js).
   "triggers": { "crons": ["* * * * *"] },
   // The page (public/): sign-in, then Coder.
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },

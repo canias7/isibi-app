@@ -176,7 +176,8 @@ export async function handleWebhook(request, env, ctx, deps) {
   let p; try { p = JSON.parse(body); } catch { return new Response("bad body", { status: 400 }); }
   // CLOUD SCHEDULED TASKS WITH A GITHUB EVENT SOURCE (remote_trigger's create_webhook_trigger, source "github"; 2026-11-23):
   // any matching task starts its run, besides what follows (reviews, auto-fix, @coder).
-  if (deps && typeof deps.coder === "function") {
+  // (STOPPED, owner 2026-12-05: with no cloud machines, `cloudPaused`, no task is looked up or started, and none is written to.)
+  if (deps && typeof deps.coder === "function" && deps.cloudPaused !== true) {
     const fire = githubTriggerEvent(env, deps, event, p).catch((e) => console.log("coder github trigger failed: " + String((e && e.message) || e).slice(0, 200)));
     if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(fire); else await fire;
   }

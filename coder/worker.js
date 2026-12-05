@@ -34,10 +34,10 @@ export function machinesFor() {
 }
 
 export default {
-  // EVERY MINUTE: @coder jobs started from GitHub comments get their answer
-  // posted back when they end (coder-mentions.mjs), and every running job is
-  // kept awake and saved when it ends, with or without an open tab, like
-  // Claude Code (coder-watch.mjs).
+  // EVERY MINUTE: only code review's jobs. OLD CLOUD SCHEDULED TASKS ARE STOPPED (owner, 2026-12-05: "stop them", not
+  // delete): this check never reads or runs them (src/coder-schedules.mjs runCoderCrons is not called), so their stored
+  // records (coder/<uid>/triggers.json, coder/<uid>/<chat>/crons.json, coder/trigger-due/, coder/cron-due/) stay as they are.
+  // test/stop-cloud-tasks-1205.test.mjs holds this.
   async scheduled(event, env, ctx) {
     if (env.CODER_ON !== "on") return;
     // (CLOUD CHATS PAUSED, 2026-12-03: the @coder jobs, watched and background jobs, Gloopy's schedules, page wakes, scheduled

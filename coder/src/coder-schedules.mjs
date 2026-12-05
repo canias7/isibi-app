@@ -41,6 +41,15 @@ async function getJson(bucket, key, fallback) {
 const putJson = (bucket, key, v) => bucket.put(key, JSON.stringify(v), { httpMetadata: { contentType: "application/json" } });
 const drop = (bucket, key) => (typeof bucket.delete === "function" ? bucket.delete(key) : null);
 
+/**
+ * OLD CLOUD SCHEDULED TASKS ARE STOPPED (owner, 2026-12-05: "stop them", not delete). Coder is local only since 2026-12-03, so
+ * a cloud task has no machine to run on. While the Worker says `cloudPaused` (worker.js, always): the every-minute check does
+ * not read them (worker.js), a call to a task's web address and a GitHub event start nothing and write nothing, and the
+ * page's route refuses whatever would run a task or arm one (run, create, duplicate, turn on, edit, a new web address or
+ * token). Reading them, turning one off and the owner's own Delete still work. Nothing stored is changed by the stop.
+ */
+export const CLOUD_TASKS_STOPPED = "Cloud scheduled tasks no longer run. Use Schedule in the desktop app: its tasks run on this computer.";
+export const cloudTasksStopped = () => new Response(JSON.stringify({ error: { message: CLOUD_TASKS_STOPPED }, paused: true }), { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 /** A chat's crons and wake-up, each checked again. */
 export const GH_EVENT_GONE = "GitHub-event tasks are no longer offered: a scheduled task runs on a time (or its web address).";
 
@@ -463,6 +472,8 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
   // page's add route or inside a create or update, is refused; old ones still list (as no longer running) and can be removed.
   const ghAsk = (o) => !!(o && typeof o === "object" && (o.addGithub !== undefined || o.source === "github" || o.events !== undefined));
   if (ghAsk(b) || ghAsk(b.create) || ghAsk(b.update)) return reply({ error: GH_EVENT_GONE }, 400);
+  // STOPPED (owner, 2026-12-05): nothing that would run a cloud task or arm one; checked before anything is read or written.
+  if (deps && deps.cloudPaused === true && (b.run === true || b.create || b.duplicate === true || b.enabled === true || b.update || b.addHook === true || b.token === true)) return reply({ error: CLOUD_TASKS_STOPPED, paused: true }, 503);
   if (b.create && typeof b.create === "object") {
     const t = await readTriggers(bucket, uid);
     if (t.items.length >= L.triggerMax) return reply({ error: "You already have " + L.triggerMax + " cloud scheduled tasks, the most allowed." }, 409);
