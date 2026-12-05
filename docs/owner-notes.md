@@ -4,6 +4,31 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: The sandbox on the page (piece D of the sandbox job; not live yet)
+
+What you will see once the other pieces are merged and it is deployed. Nothing is live: this is on its own branch, waiting for your look at the screenshots.
+
+- **`/sandbox`** opens a panel, built from the windows you already have (the /mcp window, the Memory page's tabs, Settings' switches, the Permission rules lists). Three tabs:
+  - **Mode**: Off (the default), "On, ask as usual", or "On, run sandboxed commands without asking".
+  - **Overrides**: one switch, "Strict sandbox mode". On means Coder may not retry a failed command outside the sandbox.
+  - **Config**: the "Allowed sites" list (add and remove here; this is the lasting list), and, read-only, where commands can change files, what is locked, what is hidden, what your settings run outside, and which variables are removed.
+  - A fourth tab, "What is missing", shows only when something is. If the sandbox cannot start it is the only tab.
+- **A small "Sandboxed" mark** beside the model and the Manual / Plan switch while the chat's commands run inside the sandbox. Click it to open the panel.
+- **"outside the sandbox"** on a "Ran a command" line that ran outside it.
+- **What the sandbox blocked** is said under the command that was blocked.
+- **Two new cards**, in the look of your other cards, with Allow and Deny only: "Allow this site?" (Allow is for this chat) and "Run outside the sandbox?".
+- **Settings** has a Sandbox section with the same two switches, for the open chat's folder.
+- **Tools page**: the Bash row says "Sandboxed commands run without asking" while that is on for the open chat's folder.
+- **`/sandbox test`** shows the self-test's PASS / FAIL lines in one plain block. No AI call.
+- **On Windows** the panel and Settings say "The sandbox is not available on Windows. Commands run without it." and the switches cannot be turned on. In a plain browser the panel says the sandbox works in the desktop app.
+- Dark mode is done. Nothing on the page names the reference app.
+
+Different from the reference app, on purpose (your decisions today): the site card has no "don't ask again" button (the lasting list is in the panel), and the retry card has Allow and Deny only.
+
+Still needed from the other pieces before this works for real: the runner's three routes and its events. The page is built and tested against a stand-in runner that follows the plan's contract. Two small things the page needs that the plan did not spell out are in the helper's report (the self-test's lines in the route's answer; the blocked things as a list on a command's result).
+
+Tests: `coder/test/sandbox-page-1205.test.mjs` (8, in the browser). Screenshots for you: 26 in the session's `sandbox-shots` folder.
+
 ## 2026-12-05: the first run on real Windows: the commands worked, two tests were wrong
 
 Not merged or deployed. The fixes below were not run on Windows yet: press "Test on Windows" again.

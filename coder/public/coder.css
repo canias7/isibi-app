@@ -2352,6 +2352,31 @@ body:has(#gfApp) .cd-brw-empty { position: absolute; inset: 0; display: grid; pl
 #gfApp .cd-mcp-btn:hover { background: #f0ede7; }
 #gfApp .cd-mcp-btn:disabled { opacity: 0.5; cursor: default; }
 #gfApp .cd-mcp-none { font-size: 14px; color: #4a4946; }
+/* THE SANDBOX (2026-12-05): /sandbox's panel is /mcp's window with the memory page's tabs, Settings' switches and the
+   Permission rules page's lists; these lines only fit them together. Then the chat's "Sandboxed" mark (the branch chip's
+   look), the "outside the sandbox" mark on a step (the grey pill of /mcp's scope), and the self-test's plain block. */
+#gfApp .cd-sbx { width: min(600px, 100%); }
+#gfApp .cd-sbx .cd-sbx-state { margin-bottom: 12px; }
+#gfApp .cd-sbx .cd-sbx-cant { margin: 0 0 12px; font-size: 13.5px; }
+#gfApp .cd-sbx .cd-sbx-tabs { margin-bottom: 4px; }
+#gfApp .cd-sbx .cd-notify-sw { margin-top: 0; padding: 12px 0; border-bottom: 1px solid #f0ede7; }
+#gfApp .cd-sbx .cd-notify-sw span { font-size: 13px; color: #8a8884; line-height: 1.45; }
+#gfApp .cd-sbx .cd-notify-sw b { font-size: 14.5px; font-weight: 500; color: #1f1e1d; }
+#gfApp .cd-sbx .cd-notify-sw input:disabled + span { opacity: 0.55; }
+#gfApp .cd-sbx .cd-set-hint, #gfApp .cd-sbx .cd-set-fact { margin: 10px 0 0; }
+#gfApp .cd-sbx .cd-rules-k ul { max-height: 168px; overflow: auto; }
+#gfApp .cd-sbx .cd-rules-k li code { font-size: 12.5px; }
+#gfApp .cd-sbx .cd-rules-add { margin-top: 8px; }
+#gfApp .cd-sbx .cd-rules-add button:disabled, #gfApp .cd-sbx .cd-rules-add input:disabled { opacity: 0.5; cursor: default; }
+#gfApp .cd-sbx .cd-sbx-err { margin: 12px 0 0; }
+#gfApp .cd-picks .cd-pick-sbx { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 12.5px; color: #6b7280; cursor: pointer; white-space: nowrap; }
+#gfApp .cd-picks .cd-pick-sbx:hover { background-color: #f3f1ed; color: #0d1b2a; }
+#gfApp .cd-picks .cd-pick-sbx svg { flex: none; }
+#gfApp .cd-sbx-out { flex: none; margin-left: 6px; font-size: 11px; color: #6b6a68; background: #f0ede7; border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+#gfApp .cd-sbx-viol { color: #92400e; }
+#gfApp .cd-localnote.cd-sbx-test { display: block; width: fit-content; max-width: 100%; box-sizing: border-box; overflow-x: auto; font: 12.5px/1.6 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #374151; background: #fff; border: 1px solid #e5e1d8; padding: 10px 14px; white-space: pre; }
+#gfApp .cd-sbx-tl.is-fail { color: #b3261e; font-weight: 600; }
+#gfApp .cd-sbx-tl.is-pass { color: #374151; }
 /* THE CHANGES CARD IN THE SESSION DETAILS PANEL (2026-12-02, the reference app's docs): a local chat's right-hand panel. */
 #gfApp .cd-rp-ch .cd-lpr { border: 0; background: transparent; padding: 0; margin: 0; max-width: none; }
 #gfApp .cd-rp-ch .cd-lpr-h { text-transform: none; letter-spacing: 0; font: 600 12px Inter, system-ui, sans-serif; }
