@@ -1237,10 +1237,10 @@ test("CD42 @coder in GitHub comments: only signed notifications, only connected+
   await hook(issue("@coder now make a pull request"));
   await M.runMentionJobs(env, { fetchFn, coder });
   assert.deepEqual(coderCalls.map(([m, p]) => [m, p]), [["GET", "/api/coder/projects/shop-ab12"], ["POST", "/api/coder/projects/shop-ab12/message"]]);
-  // the deploy passes the secrets; the cron runs it
+  // the deploy passes the secrets; the cron ran it (the timer was removed on 2026-12-05: test/no-cron-1205.test.mjs)
   const W = readFileSync(HERE("worker.js"), "utf8");
   assert.match(W, /async scheduled\(event, env, ctx\)/);
-  assert.match(readFileSync(HERE("wrangler.jsonc"), "utf8"), /"crons": \["\* \* \* \* \*"\]/);
+  assert.match(readFileSync(HERE("wrangler.jsonc"), "utf8"), /"triggers": \{ "crons": \[\] \}/);
   assert.match(readFileSync(MAIN(".github/workflows/deploy-coder.yml"), "utf8"), /CODER_GITHUB_WEBHOOK_SECRET\n\s+CODER_GITHUB_APP_PRIVATE_KEY/);
 });
 

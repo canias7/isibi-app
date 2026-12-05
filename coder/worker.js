@@ -39,9 +39,15 @@ export function machinesFor() {
  * as Coder's app). With `cloudPaused`, which `scheduled` below always says, the timer reads no stored record, calls no model
  * and calls GitHub for nothing; a review job left in coder/review/jobs/ stays as it is. OLD CLOUD SCHEDULED TASKS were stopped
  * the same day (src/coder-schedules.mjs runCoderCrons is not called): coder/<uid>/triggers.json, coder/<uid>/<chat>/crons.json,
- * coder/trigger-due/ and coder/cron-due/ stay as they are. The timer itself stays in wrangler.jsonc: a tick that does nothing
- * costs nothing, and a deploy needs no manual step either way. To run reviews again: pass `cloudPaused: false` here (and in
+ * coder/trigger-due/ and coder/cron-due/ stay as they are. To run reviews again: pass `cloudPaused: false` here (and in
  * the routes below). test/stop-review-1205.test.mjs and test/stop-cloud-tasks-1205.test.mjs hold this.
+ *
+ * THE TIMER ITSELF WAS REMOVED ON 2026-12-05 (owner: "that is what we had for cloud"): wrangler.jsonc now says
+ * "triggers": { "crons": [] }, which takes the every-minute schedule off Cloudflare on the next deploy, so nothing calls
+ * `scheduled` any more. `scheduled` stays exported, doing nothing, so a tick that arrives during a rollout, or after a
+ * rollback to settings that still had the timer, is answered quietly and never fails. To bring the timer back: put
+ * "crons": ["* * * * *"] in wrangler.jsonc and deploy (and, for it to do anything, `cloudPaused: false` as above).
+ * test/no-cron-1205.test.mjs holds this.
  */
 export async function everyMinute(env, ctx, { cloudPaused = false } = {}) {
   if (env.CODER_ON !== "on") return 0;
@@ -59,7 +65,8 @@ export async function everyMinute(env, ctx, { cloudPaused = false } = {}) {
 }
 
 export default {
-  // EVERY MINUTE: nothing runs (everyMinute above, with `cloudPaused`).
+  // NO TIMER SINCE 2026-12-05 (wrangler.jsonc, "crons": []): kept for a stray tick, which runs nothing (everyMinute above,
+  // with `cloudPaused`). To bring the timer back, see everyMinute's note.
   async scheduled(event, env, ctx) {
     await everyMinute(env, ctx, { cloudPaused: true });
   },

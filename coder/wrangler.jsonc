@@ -34,9 +34,12 @@
     // as gofarther-coder[bot]. Secrets: CODER_GITHUB_APP_PRIVATE_KEY, CODER_GITHUB_WEBHOOK_SECRET.
     "CODER_GITHUB_APP_ID": "5620754"
   },
-  // Every minute: only the code reviews GitHub asked for (src/coder-review.mjs; no machine needed). Cloud scheduled tasks,
-  // @coder jobs, Gloopy's schedules and page wakes are NOT run by it (stopped: 2026-12-03 and 2026-12-05, worker.js).
-  "triggers": { "crons": ["* * * * *"] },
+  // NO TIMER (owner, 2026-12-05: "that is what we had for cloud"): the every-minute run did only cloud work, all of it
+  // stopped (worker.js, everyMinute). The EMPTY list is what takes the schedule off Cloudflare on the next deploy; leaving
+  // "triggers" out would keep the old one running (Cloudflare, Workers, Cron Triggers: "If the crons property is an empty
+  // array then all the Cron Triggers are removed", and undefined leaves the deployed ones in place). Keep this line.
+  // To bring the timer back: "crons": ["* * * * *"] here, and deploy; `scheduled` in worker.js is still there.
+  "triggers": { "crons": [] },
   // The page (public/): sign-in, then Coder.
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
   "r2_buckets": [

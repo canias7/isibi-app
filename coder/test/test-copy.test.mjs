@@ -22,7 +22,7 @@ test("TC2 (2026-11-10; two copies since 2026-11-13) each test copy's settings: i
     jessica: { name: "gofarther-coder-jessica", host: "jessica.gofarther.dev", bucket: "gofarther-coder-jessica" },
   });
   assert.equal(TEST, COPIES.test);
-  // Everything else is the live Worker's: the code, the page, the machines' image, the every-minute run, who may use it.
+  // Everything else is the live Worker's: the code, the page, the machines' image, the empty timer list (2026-12-05), who may use it.
   const rest = (x) => { const { name, routes, r2_buckets, vars, ...o } = x; const { APP_ORIGIN, CODER_PUBLIC_URL, ...v } = vars; return { ...o, vars: v }; };
   for (const [which, k] of Object.entries(COPIES)) {
     const c = testConfig(LIVE, k);

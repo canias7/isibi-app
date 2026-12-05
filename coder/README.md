@@ -826,8 +826,11 @@ any more, and starting or continuing a cloud chat, or opening Gloopy, answers
 "Cloud chats are paused. Use Local mode in the desktop app" (`CLOUD_PAUSED` in
 `src/coder-routes.mjs`; the Worker passes `cloudPaused`). Sign-in, the model
 route, local chats and their Recents, and the settings pages work as before;
-the every-minute run does nothing (code review on the server was stopped on 2026-12-05,
-below). `container/` stays: the desktop
+there is no every-minute run any more (code review on the server was stopped on 2026-12-05,
+below, and the timer was removed the same day: `"triggers": { "crons": [] }` in
+`wrangler.jsonc`, the form that takes the schedule off Cloudflare on a deploy; `scheduled` in
+`worker.js` stays and does nothing; to bring it back, `"crons": ["* * * * *"]` and a deploy;
+`test/no-cron-1205.test.mjs`). `container/` stays: the desktop
 app's local runner uses it. `.github/workflows/delete-cloud-chats.yml` lists, or
 deletes on DELETE, the cloud chats' stored records. What follows describes the
 cloud machines as they were.

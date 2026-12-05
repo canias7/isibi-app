@@ -265,7 +265,7 @@ test("SR7 /review in a local chat still works with the pause: it is the person's
   assert.ok(slashTurn("/review", { local: true }));
 });
 
-test("SR8 a deploy applies the stop by itself, and the timer stays in the settings: no new setting, no secret, no manual step", () => {
+test("SR8 a deploy applies the stop by itself (the timer left the settings later the same day): no new setting, no secret, no manual step", () => {
   const src = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
   assert.match(src, /async scheduled\(event, env, ctx\) \{\s+await everyMinute\(env, ctx, \{ cloudPaused: true \}\);\s+\}/);
   const tick = src.slice(src.indexOf("export async function everyMinute("), src.indexOf("export default {"));
@@ -277,7 +277,7 @@ test("SR8 a deploy applies the stop by itself, and the timer stays in the settin
   for (const later of ["githubTriggerEvent(", "readReviewEvent(", "readAutofix(", "readMention("]) assert.ok(stop < hook.indexOf(later), "before " + later);
   assert.ok(hook.indexOf("verifySignature(") < stop, "after the signature is checked");
   const wr = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-  assert.match(wr, /"triggers": \{ "crons": \["\* \* \* \* \*"\] \}/, "the timer is kept: a tick that does nothing costs nothing");
+  assert.match(wr, /"triggers": \{ "crons": \[\] \}/, "the timer was taken out later the same day (test/no-cron-1205.test.mjs)");
   assert.doesNotMatch(wr, /REVIEW_STOPPED|REVIEW_OFF|CLOUD_PAUSED/);
   // The page has no control whose only job is one of the stopped things (the Code Review setting left it on 2026-12-04).
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");

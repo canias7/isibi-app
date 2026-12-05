@@ -51,7 +51,7 @@ export function stripJsonc(text) {
 
 /**
  * A test copy's settings, from the live ones: its own name, its own address only, its own storage, the page and its
- * machines told the copy's address. Everything else (the code, the page, the machines' image, the every-minute run, the
+ * machines told the copy's address. Everything else (the code, the page, the machines' image, the empty timer list (no every-minute run since 2026-12-05), the
  * accounts that may use it) is as live. Refuses anything that would still point at the live Worker's address or data.
  */
 export function testConfig(live, copy = TEST) {

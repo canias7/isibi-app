@@ -176,7 +176,7 @@ test("ST6 one of Gloopy's old web addresses: refused before anything is read or 
   assert.deepEqual(a.bucket.seen.get, []);
 });
 
-test("ST7 a deploy applies the stop by itself: the Worker always says cloudPaused, its timer knows only code review (stopped too, while paused), and the timer is kept in the settings", () => {
+test("ST7 a deploy applies the stop by itself: the Worker always says cloudPaused, its timer knows only code review (stopped too, while paused), and the timer is gone from the settings (2026-12-05)", () => {
   const src = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
   const calls = src.match(/handleCoder\(re\w*, env, ctx, \{[^}]*\}\)/g) || [];
   assert.equal(calls.length, 2, "both of the Worker's ways into Coder's routes");
@@ -187,7 +187,7 @@ test("ST7 a deploy applies the stop by itself: the Worker always says cloudPause
   assert.doesNotMatch(tick, /runCoderCrons|runGloopySchedules|runPageWakes|runMentionJobs|watchJobs/);
   assert.doesNotMatch(src, /import \{[^}]*(runCoderCrons|runGloopySchedules|runPageWakes)[^}]*\}/);
   const wr = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-  assert.match(wr, /"triggers": \{ "crons": \["\* \* \* \* \*"\] \}/, "kept: a tick that does nothing costs nothing, and the deploy needs no change");
+  assert.match(wr, /"triggers": \{ "crons": \[\] \}/, "the timer was taken out later the same day (test/no-cron-1205.test.mjs)");
   // The stop needs no setting and no secret: nothing new in the Worker's variables.
   assert.doesNotMatch(wr, /CLOUD_TASKS|TASKS_STOPPED/);
 });

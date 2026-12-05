@@ -4,6 +4,27 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: the server's every-minute timer is removed
+
+Not merged or deployed. Branch `helper-no-cron`. Only the server's settings changed, so no new desktop build is needed. You said yes to this today ("that is what we had for cloud").
+
+**What was removed.** Cloudflare woke the server once a minute. Everything that wake-up used to do was cloud work, and all of it was stopped on 2026-12-03 and earlier today, so each wake-up did nothing. The settings (`coder/wrangler.jsonc`) no longer ask for it.
+
+**How it is removed, and why it is written this way.** The settings now say `"triggers": { "crons": [] }`: an empty list. That is on purpose. Cloudflare's own page says a deploy with an empty list takes every timer off, and a deploy with the line simply missing leaves the old timer running. So the line must stay, empty. (Cloudflare, Workers, "Cron Triggers": "If the crons property is an empty array then all the Cron Triggers are removed." The Wrangler configuration page says the same: "To disable a Cron Trigger, set crons = []. Commenting out the crons key will not disable a Cron Trigger.") I also read the deploy tool's own code at the version the deploy button uses (Wrangler 4.107.0): it sends the list to Cloudflare whenever the list is there, empty or not.
+
+**All three addresses.** gofarther.dev, test.gofarther.dev and jessica.gofarther.dev all get the same empty list: the two copies' settings are made from the live ones. Each loses its timer the next time it is deployed, not before.
+
+**Kept.** No stored data was touched and no stopped code was deleted. The server's `scheduled` function is still there and does nothing, so a wake-up that arrives while a deploy is going out, or after going back to an older version, is answered quietly and cannot fail.
+
+**The first live deploy is the real test.** I could not try this against Cloudflare from here. What to look for:
+- In the deploy log, the end of the "Deploy Coder" step lists what the Worker answers to. Before, it had a line `schedule: * * * * *`. After, that line should be gone and only the three addresses listed.
+- In Cloudflare's dashboard: the Worker `gofarther-coder`, Settings, Trigger Events: no Cron Trigger listed.
+- If the deploy step fails with "Some triggers failed to deploy for gofarther-coder", the Worker's code has already gone out and only the timer change did not; the old timer then keeps ticking and doing nothing, which is harmless. Run the deploy again, or remove the timer by hand on that dashboard page.
+
+**To bring the timer back.** Put `"crons": ["* * * * *"]` back in that line of `coder/wrangler.jsonc` and deploy. It would still do nothing until the stopped work is switched on again in `coder/worker.js`.
+
+**Tests.** `coder/test/no-cron-1205.test.mjs` (5): the settings have the empty list and not a missing line; both copies get it; the deploy button uses one Wrangler version and no flag that would put a timer back; `scheduled` still exists and touches no storage, makes no call and never fails; the stopped code and the "how to bring it back" notes are there. Three older tests that expected the timer were updated.
+
 ## 2026-12-05: the server's code review, @coder replies, auto-fix and page wake-ups are stopped (not deleted)
 
 Not merged or deployed. Branch `helper-stop-review`. Only the server changed, so no new desktop build is needed. The deploy button applies it by itself: no setting, no secret, nothing to press after. You said yes to all of this today.
