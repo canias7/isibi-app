@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-04: what the re-test found, fixed
+
+The re-test in the desktop app (live-retest-1204.md) passed all 8 fixes and saw six new small things. Each is fixed and has a test that fails on the old code (coder/test/retestfix-1204.test.mjs).
+Not tried in the real desktop app yet: tried here in a browser with the app's bridge stood in, and the cards and the plan on the real local runner with a pretend AI.
+All of it is in the page, so it goes out with a deploy. No new desktop build is needed.
+
+- A card left waiting when you press Stop now says "Stopped" and has no buttons. Before, it kept Allow and Deny and "Waiting for your approval" as soon as the next turn ran, and clicking Allow did nothing. Same for question cards and plan cards, and when Coder's runner dies in the middle. It stays that way after leaving the chat and coming back, and it is saved with the chat. Old chats with such a card are fixed the same way.
+- Approving a plan no longer renames a chat you named yourself. Claude Code does the same: a plan gives the chat a title "unless you've already named the session". A chat you never named still takes its plan's title, and the header and the sidebar always show the same name. Why it happened: Rename did record "named by hand", but a local turn never told Coder.
+- Scheduled tasks start a few minutes after their time on purpose, as Claude Code's do ("a small delay of a few minutes after the scheduled time", always the same for a task; the app looks once a minute). That is why 11:08 PM started at 11:11. The timing is unchanged; the page now says it: "starts about 3 min after its time" in the list, under the next run (with why), and in the form.
+- The open Schedule page keeps itself up to date. When a run starts, History shows it as "Running now" with its chat; when it ends, the finished run and the new next run show. It also looks again every 15 seconds. It does not redraw while you type in the form.
+- Description is optional in the new-task form and says so. Left empty, it is filled in from the first line of the instructions (Claude Code's dialog fills it in from the instructions too). "Write a description." is gone.
+- No more 404 in the console for a deleted page: the chat no longer asks for a page's preview before it knows the page is still there.
+
 ## 2026-12-04: the Terminal button in the top bar is now just its icon
 
 You asked to drop the word and keep only the logo. In a local chat in the desktop app, the button between "Open in" and the three dots is now the small ">_" icon (the same one the page already uses for the "Local" line and for command steps), with no word.
