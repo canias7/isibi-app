@@ -272,7 +272,7 @@ const BRIDGE = `(() => { const F = [{ path: '${SHOP}', label: '~/projects/shop',
     trust: async (p) => { window.__calls.push(['trust', p]); const f = F.find((x) => x.path === p); if (f) f.trusted = true; return true; }, forget: async () => true,
     inspect: async () => ({ problem: '', grants: { allow: [], dirs: [], mode: '', hooks: [], files: [], bad: [] } }),
     signin: async () => ({ ok: true, computerId: '${CID}' }),
-    start: async (o) => { window.__calls.push(['start', o.chat, o.folder, o.env || '', String(o.worktree)]); return { ok: true, ...(o.worktree ? { worktree: { path: o.folder + '/.coder/worktrees/' + o.chat, branch: 'ana/worktree-' + o.chat } } : {}) }; },
+    start: async (o) => { window.__calls.push(['start', o.chat, o.folder, o.env || '', String(o.worktree)]); return { ok: true, ...(o.worktree || window.__oldWt ? { worktree: { path: o.folder + '/.coder/worktrees/' + o.chat, branch: 'ana/worktree-' + o.chat } } : {}) }; },
     stop: async () => ({ ok: true }),
     call: async (o) => { window.__calls.push(['call', o.method, o.path.split('?')[0]]);
       if (o.path === '/turn') { ev = [{ type: 'user', text: o.body.text }]; return { status: 200, body: { ok: true } }; }
@@ -333,17 +333,17 @@ test("E5 the selector: This computer, the saved environments with their gear, an
     assert.equal(await p.textContent("#cdNlEnv span"), "Shop + API");
     assert.equal(await p.$("#cdNlFolder"), null, "a saved environment holds its folders: no folder control");
     assert.equal(await p.$("#cdNlCard"), null);
-    assert.equal(await p.getAttribute("#cdNlWt", "aria-checked"), "true", "its Worktree default");
+    assert.equal(await p.$("#cdNlWt"), null, "no Worktree chip, whatever the environment stored (the owner, 2026-12-05)");
     await shot(p, "02-environment-chosen");
     // Back to This computer: the folder control returns.
     await p.click("#cdNlEnv"); await p.click("#cdNlLocal");
     assert.ok(await p.$("#cdNlFolder"));
-    assert.equal(await p.getAttribute("#cdNlWt", "aria-checked"), "false");
+    assert.equal(await p.$("#cdNlWt"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
-test("E6 New environment: name, folders (a new one asks to trust it), variables one KEY=value per line, Worktree, Create environment", skip, async () => {
+test("E6 New environment: name, folders (a new one asks to trust it), variables one KEY=value per line, no Worktree box, Create environment", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
@@ -368,12 +368,13 @@ test("E6 New environment: name, folders (a new one asks to trust it), variables 
     await shot(p, "04-environment-variables");
     await p.click("#cdEnvVarsDone");
     assert.equal(await p.textContent("#cdEnvVarsOpen small"), "2 variables");
-    await p.check("#cdEnvWt");
+    assert.equal(await p.$("#cdEnvWt"), null, "no Worktree box in the form (the owner, 2026-12-05)");
+    assert.equal(/worktree/i.test(await p.textContent("#cdEnvDlg")), false);
     await shot(p, "03-new-environment");
     await p.click("#cdEnvSave");
     await p.waitForSelector("#cdEnvDlg", { state: "detached" });
     const saved = JSON.parse((await calls(p)).find((c) => c[0] === "envSave")[1]);
-    assert.deepEqual(saved, { id: "", name: "Web app", folders: [NEW, API], vars: "API_URL=http://localhost:3000\nDEBUG=1", worktree: true });
+    assert.deepEqual(saved, { id: "", name: "Web app", folders: [NEW, API], vars: "API_URL=http://localhost:3000\nDEBUG=1", worktree: false });
     assert.equal(await p.textContent("#cdNlEnv span"), "Web app", "the new one is chosen");
     assert.equal(await p.$("#cdNlFolder"), null);
     assert.deepEqual(errors, []);
@@ -423,9 +424,7 @@ test("E8 Cmd+Option+1–9 select an environment, Cmd+Option+0 opens New environm
     await p.waitForSelector("#cdEnvDlg");
     await p.click("#cdEnvCancel");
     await p.keyboard.press("Meta+Alt+Digit3");
-    // Worktree off for this chat only, then send.
-    await p.click("#cdNlWt");
-    assert.equal(await p.getAttribute("#cdNlWt", "aria-checked"), "false");
+    // (This environment was saved with Worktree on: the chat still starts in the folder itself, "false" said outright.)
     await p.fill("#cdNlIn", "say hi");
     await p.press("#cdNlIn", "Enter");
     await p.waitForFunction(() => (window.__calls || []).some((c) => c[0] === "start"));
@@ -436,14 +435,13 @@ test("E8 Cmd+Option+1–9 select an environment, Cmd+Option+0 opens New environm
   } finally { await browser.close(); }
 });
 
-test("E12 the chat shows its worktree's branch and folder; Settings has Worktree location and Branch prefix; archiving tells the desktop app", skip, async () => {
+test("E12 a chat the app starts in a worktree (an older one) shows its branch and folder; Settings has no Worktrees section", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await p.click("#cdNlIn");
     await p.keyboard.press("Meta+Alt+Digit2");
-    await p.click("#cdNlWt");
-    assert.equal(await p.getAttribute("#cdNlWt", "aria-checked"), "true");
+    await p.evaluate(() => { window.__oldWt = true; });
     await p.fill("#cdNlIn", "say hi");
     await p.press("#cdNlIn", "Enter");
     await p.waitForFunction(() => (window.__calls || []).some((c) => c[0] === "start"));
@@ -453,14 +451,11 @@ test("E12 the chat shows its worktree's branch and folder; Settings has Worktree
     await p.waitForSelector("text=Done here.");
     await shot(p, "06-chat-worktree-branch");
     await p.evaluate(() => window.dispatchEvent(new Event("gf:settings")));
-    await p.waitForSelector("#cdSetWtLoc");
-    await p.fill("#cdSetWtLoc", "~/worktrees"); await p.press("#cdSetWtLoc", "Tab");
-    await p.fill("#cdSetWtPre", "ana/"); await p.press("#cdSetWtPre", "Tab");
-    await p.waitForFunction(() => window.__calls.filter((c) => c[0] === "setSettings").length >= 2);
-    const last = JSON.parse((await calls(p)).filter((c) => c[0] === "setSettings").pop()[1]);
-    assert.deepEqual(last, { worktreeLocation: "/Users/ana/worktrees", branchPrefix: "ana/" });
-    await p.$eval("#cdSetWtLoc", (x) => x.scrollIntoView());
-    await shot(p, "07-settings-worktrees");
+    await p.waitForSelector("#cdSetAdv");
+    assert.equal(await p.$("#cdSetWtLoc"), null); assert.equal(await p.$("#cdSetWtPre"), null);
+    assert.equal(/Worktree/.test(await p.textContent(".cd-settings")), false, "no Worktrees section (the owner, 2026-12-05)");
+    await p.$eval("#cdSetAdv", (x) => x.scrollIntoView({ block: "end" }));
+    await shot(p, "07-settings-no-worktrees");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

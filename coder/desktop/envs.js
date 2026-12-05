@@ -189,6 +189,8 @@ function makeEnvs({ file, folders, now = () => Date.now(), paths = path, run = s
       if (n) write(s);
       return n;
     },
+    // (The worktree a chat is in, for the page's remove window, which says it stays on disk: { path, branch } or null. 2026-12-05.)
+    worktreeOf(chat) { const c = read().chats[String(chat || "")]; return c && c.wt && typeof c.wt.path === "string" && c.wt.path ? { path: c.wt.path, branch: String(c.wt.branch || "") } : null; },
     chat(chat) { const c = read().chats[String(chat || "")]; return c && typeof c === "object" ? { env: String(c.env || ""), worktree: c.worktree === true } : null; },
     // (For the runner's start, in the main process only: the variables decrypted. `locked`: they could not be opened.)
     raw(id) { const e = read().envs.find((x) => x.id === id); if (!e) return null; const v = open(e); const { varsEnc, varNames, ...rest } = e; void varsEnc; void varNames; return { ...rest, folders: [...e.folders], vars: v.text, ...(v.ok ? {} : { locked: true }) }; },

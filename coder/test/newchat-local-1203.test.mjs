@@ -110,7 +110,7 @@ test("NC2 the empty new chat: the folder card, the box, then This computer, Choo
     assert.equal(await p.$(".cd-folder"), null, "no folder list");
     assert.equal(await p.getAttribute("#cdNlIn", "placeholder"), "Describe a task or ask a question");
     assert.match(await p.textContent("#cdNlCard"), /Choose a folder to work in.*Coder works in a folder on this computer/);
-    assert.deepEqual(await p.$$eval(".cd-nl-left .cd-nl-chip span", (l) => l.map((x) => x.textContent)), ["This computer", "Choose folder", "Worktree"]); // (Worktree in the row: 2026-12-02, local-env-1202)
+    assert.deepEqual(await p.$$eval(".cd-nl-left .cd-nl-chip span", (l) => l.map((x) => x.textContent)), ["This computer", "Choose folder"]); // (no Worktree chip: the owner, 2026-12-05, no-worktree-ui-1205)
     assert.ok(await p.$(".cd-nl-right #cdModel") && await p.$(".cd-nl-right #cdEffort") && await p.$(".cd-nl-right #cdNlPlan"));
     assert.equal(await p.textContent("#cdNlPlan .is-cur"), "Manual");
     // The order: card, box, row.

@@ -1233,9 +1233,8 @@
     const r = await call('/settings');
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
     const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, ...((r.data && r.data.prefs) || {}) };
-    // (WORKTREES, 2026-12-02; the desktop docs: "set Worktree location in Settings > Code", "You can also set a Branch prefix …
-    // Desktop prepends it to every worktree branch name". Kept by the desktop app on this computer.)
-    let wtSet = DESKTOP_LOCAL && typeof DESKTOP_LOCAL.settings === 'function' ? await DESKTOP_LOCAL.settings().catch(() => null) : null;
+    // (NO WORKTREE SETTINGS ON THE PAGE, the owner, 2026-12-05: "I don't think we should have the worktree at the frontend". The
+    // location and branch-prefix rows are gone; what the desktop app stored stays stored.)
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-settings'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Settings'); wireVoiceSet(box);
     wrap.append(box); PAGE.mount(wrap, 'settings', () => close());
@@ -1288,11 +1287,6 @@
         // ADVANCED, FOLDED (the owner, 2026-11-15, Settings "ewwwww"): hooks are written as code, so they
         // sit closed under Advanced; the rest is plain.
         voiceSetHTML() +
-        (wtSet ? '<div class="cd-set-head">Worktrees</div>' +
-          '<label class="cd-set-row"><span><b>Worktree location</b><br>Where new worktrees of local chats go. Empty: inside each project, in .coder/worktrees.</span>' +
-            '<input type="text" id="cdSetWtLoc" class="cd-set-in" spellcheck="false" autocomplete="off" placeholder="~/worktrees" aria-label="Worktree location" value="' + esc(wtSet.worktreeLocation || '') + '"></label>' +
-          '<label class="cd-set-row"><span><b>Branch prefix</b><br>Put before every worktree branch name, such as <code>ana/</code>.</span>' +
-            '<input type="text" id="cdSetWtPre" class="cd-set-in" spellcheck="false" autocomplete="off" placeholder="None" aria-label="Branch prefix" value="' + esc(wtSet.branchPrefix || '') + '"></label>' : '') +
         '<details class="cd-set-adv" id="cdSetAdv"' + (advOpen ? ' open' : '') + '><summary>Advanced</summary>' +
         // HOOKS (the owner, 2026-11-10: "yea do all 4"): their own, as in the reference app's settings.
         '<div class="cd-set-head">Hooks</div>' +
@@ -1318,15 +1312,6 @@
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
       $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
       $('cdSetInsFiles').onchange = (e) => save('instructionFiles', e.currentTarget.value);
-      const wtSave = async () => {
-        const home = S.local && S.local.info && S.local.info.home;
-        let loc = $('cdSetWtLoc').value.trim();
-        if (home && /^~(?=\/|\\|$)/.test(loc)) loc = home + loc.slice(1);
-        try { wtSet = await DESKTOP_LOCAL.setSettings({ worktreeLocation: loc, branchPrefix: $('cdSetWtPre').value.trim() }); err = ''; note = 'Saved. New worktrees use it.'; }
-        catch (er) { err = ipcWhy(er); note = ''; }
-        paint();
-      };
-      if ($('cdSetWtLoc')) { $('cdSetWtLoc').onchange = wtSave; $('cdSetWtPre').onchange = wtSave; }
     };
     paint();
     { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
@@ -2463,11 +2448,25 @@
     const key = (e) => { if (e.key === 'Escape' || e.key === 'Enter') end(); };
     ok.onclick = end; document.addEventListener('keydown', key); ok.focus();
   }
+  /** The worktree a local chat is in, { path, branch }, or null: the open chat's top bar says; else what this page saw when its
+   *  runner started; else what the desktop app keeps for the chat (an app from before 2026-12-05 has no such call: null). */
+  async function chatWorktree(x) {
+    if (!x) return null;
+    if (S.project && S.project.id === x.id && wtNow()) return { path: wtNow().path, branch: wtNow().branch };
+    const lw = S.localWt && S.localWt[x.id];
+    if (lw && lw.path) return { path: String(lw.path), branch: String(lw.branch || '') };
+    if (!DESKTOP_LOCAL || typeof DESKTOP_LOCAL.chatWorktree !== 'function') return null;
+    const w = await Promise.resolve().then(() => DESKTOP_LOCAL.chatWorktree(x.id)).catch(() => null);
+    return w && typeof w.path === 'string' && w.path ? { path: w.path, branch: String(w.branch || '') } : null;
+  }
   async function removeChat(id) {
     const x = S.projects.find((p) => p.id === id);
     // (A LOCAL CHAT, 2026-12-03: it has no branch or pull request; its folder is the person's own and stays as it is.)
     const isLocal = x && x.where === 'local';
-    if (!x || !(await askSure('Remove “' + (x.title || 'New chat') + '”?', isLocal ? 'The chat is removed. Your files in its folder' + (x.computer ? ' on ' + x.computer : '') + ' stay as they are.' : 'Its branch and pull request stay on GitHub.', 'Remove'))) return;
+    // (A CHAT IN A WORKTREE, 2026-12-05: the window says its copy stays on disk, where and on which branch. Nothing is deleted.)
+    const wt = isLocal ? await chatWorktree(x) : null;
+    const wtText = wt ? ' This chat worked in a worktree: its copy at ' + wt.path + (wt.branch ? ' on branch ' + wt.branch : '') + ' stays on disk.' : '';
+    if (!x || !(await askSure('Remove “' + (x.title || 'New chat') + '”?', isLocal ? 'The chat is removed. Your files in its folder' + (x.computer ? ' on ' + x.computer : '') + ' stay as they are.' + wtText : 'Its branch and pull request stay on GitHub.', 'Remove'))) return;
     // NOTHING OF THE CHAT CHANGES UNTIL THE SERVER SAYS IT IS GONE (live test, 2026-11-21: after a DELETE that failed, the chat
     // looked stopped): no stop, no poll ended, no card closed here. A failed delete leaves it exactly as it was.
     // REMOVING… (the frontend audit of 2026-11-24: the chat stayed in Recents, looking untouched, until the server answered):
@@ -4990,7 +4989,7 @@
   /** The chat's own worktree as its last worktree event says (a helper's, with `of`, is on the helper's row instead), or null. */
   function wtNow() {
     const ev = [...(S.events || [])].reverse().find((x) => x && x.type === 'worktree' && !x.of);
-    // (A local chat started with Worktree on: the worktree the desktop app made, its branch and folder. 2026-12-02.)
+    // (An older local chat started in its own worktree: the worktree the desktop app made, its branch and folder. 2026-12-02.)
     const lw = !ev && S.project && S.project.where === 'local' && S.localWt ? S.localWt[S.project.id] : null;
     if (lw && lw.path) return { name: lw.path.split(/[\\/]/).pop(), branch: String(lw.branch || ''), path: lw.path, from: S.project.folder || '' };
     return ev && typeof ev.path === 'string' && ev.path ? { name: String(ev.name || ev.path.split('/').pop()), branch: String(ev.branch || ''), path: ev.path, from: String(ev.originalCwd || '') } : null;
@@ -7556,15 +7555,15 @@
   // ── SAVED LOCAL ENVIRONMENTS (2026-12-02; the desktop docs' "Environment configuration", "Create a saved environment",
   // "Use, edit, or remove a saved environment", "Set environment variables for local sessions"): kept by the desktop app on
   // this computer (envs.js). Choosing one in the selector starts the chat in its folders, so the row shows no folder control;
-  // its variables reach the chat's commands; its Worktree setting is the row's default. Only the Local tab: cloud is paused.
+  // its variables reach the chat's commands. Only the Local tab: cloud is paused.
+  // (NO WORKTREE CHOICE, the owner, 2026-12-05: the row's Worktree chip and the form's Worktree box are gone. A new chat always
+  // starts in the chosen folder itself; an environment saved with its Worktree box ticked keeps that stored, and it is ignored.)
   const GEAR_IC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
-  const WT_IC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-12 7"/></svg>';
   const savedEnvs = () => (S.local && Array.isArray(S.local.envs) ? S.local.envs : []);
   const nlEnvNow = () => (S.nlEnvId ? savedEnvs().find((x) => x.id === S.nlEnvId) || null : null);
-  const nlWorktreeNow = () => (typeof S.nlWorktree === 'boolean' ? S.nlWorktree : !!(nlEnvNow() && nlEnvNow().worktree));
   function pickEnv(id) {
     S.nlEnvId = id && savedEnvs().some((x) => x.id === id) ? id : '';
-    S.nlWorktree = null; S.nlMenu = ''; S.nlEnvQ = '';
+    S.nlMenu = ''; S.nlEnvQ = '';
     if (S.local) S.local.error = '';
     draw();
   }
@@ -7610,7 +7609,6 @@
       '<div class="cd-envdlg-folders">' + d.folders.map((f, i) => '<div class="cd-envdlg-folder" title="' + esc(f.path) + '">' + FOLDER_IC + '<span>' + esc(f.label || f.path) + '</span><button type="button" class="cd-envdlg-x" data-env-unfold="' + i + '" aria-label="Remove ' + esc(f.label || f.path) + '">×</button></div>').join('') +
         '<button type="button" class="cd-envdlg-add" id="cdEnvAddFolder"><b aria-hidden="true">+</b> Add folder…</button></div>' +
       '<button type="button" class="cd-envdlg-row" id="cdEnvVarsOpen"><span>Environment variables</span><small>' + (nVars ? nVars + (nVars === 1 ? ' variable' : ' variables') : 'None') + '</small>' + ICON.chev + '</button>' +
-      '<label class="cd-envdlg-row cd-envdlg-wt"><span>Worktree<small>Each chat runs in its own Git worktree, an isolated copy of the project</small></span><input type="checkbox" id="cdEnvWt"' + (d.worktree ? ' checked' : '') + '></label>' +
       (d.error ? '<p class="cd-errline" role="alert" id="cdEnvErr">' + esc(d.error) + '</p>' : '') +
       (d.confirmDel ? '<p class="cd-envdlg-note cd-envdlg-del-q">Delete this environment? Chats started from it keep working.</p>' : '') +
       '<div class="cd-sure-row cd-envdlg-foot">' +
@@ -7641,14 +7639,14 @@
       const e = await DESKTOP_LOCAL.envSave({ id: d.id, name: d.name.trim(), folders: d.folders.map((f) => f.path), ...(typeof d.vars === 'string' ? { vars: d.vars } : {}), worktree: !!d.worktree });
       S.envDlg = null;
       await loadLocal();
-      if (e && e.id) { S.nlEnvId = e.id; S.nlWorktree = null; }
+      if (e && e.id) S.nlEnvId = e.id;
     } catch (er) { d.busy = false; d.error = ipcWhy(er) || 'The environment could not be saved.'; }
     draw();
   }
   async function envDelete() {
     const d = S.envDlg; if (!d || !d.id) return;
     try { await DESKTOP_LOCAL.envDelete(d.id); } catch (er) { d.error = 'The environment could not be deleted.'; return draw(); }
-    if (S.nlEnvId === d.id) { S.nlEnvId = ''; S.nlWorktree = null; }
+    if (S.nlEnvId === d.id) S.nlEnvId = '';
     S.envDlg = null;
     await loadLocal();
   }
@@ -7690,7 +7688,7 @@
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const plan = !!S.nlPlan;
     const fold = L.pick ? nlFolderName(L.pick) : L.noFolder ? 'No folder' : 'Choose folder';
-    const env = nlEnvNow(), wt = nlWorktreeNow();
+    const env = nlEnvNow();
     return '<div class="cd-center cd-nl">' +
       (!env && !L.pick && !L.noFolder ? '<button type="button" class="cd-nl-card" id="cdNlCard"><span class="cd-nl-card-ic">' + FOLDER_IC + '</span><span class="cd-nl-card-t"><b>Choose a folder to work in</b><small>Coder works in a folder on this computer</small></span>' + ICON.chev + '</button>' : '') +
       '<form class="cd-compose cd-nl-form' + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' +
@@ -7702,7 +7700,6 @@
           '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" title="Where Coder runs">' + (env ? FOLDER_IC : MONITOR_IC) + '<span>' + esc(env ? env.name : 'This computer') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
           // (A saved environment already holds its folders: no project folder control. The desktop docs, "Start a session".)
           (env ? '' : '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'folder' ? ' is-open' : '') + '" id="cdNlFolder" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'folder') + '"' + (L.pick ? ' title="' + esc(L.pick) + '"' : ' title="The folder Coder works in"') + '>' + FOLDER_IC + '<span>' + esc(fold) + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'folder' ? nlFolderMenuHTML() : '') + '</div>') +
-          '<button type="button" class="cd-nl-chip cd-nl-wt' + (wt ? ' is-on' : '') + '" id="cdNlWt" role="switch" aria-checked="' + wt + '" title="Run this chat in its own Git worktree, an isolated copy of the project">' + WT_IC + '<span>Worktree</span></button>' +
         '</div>' +
         '<div class="cd-nl-right">' +
           '<label class="cd-pick" title="Model"><select id="cdModel" aria-label="Model">' + MODELS.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === m.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>' +
@@ -7729,7 +7726,7 @@
     }
     if (!S.local.pick) { S.local.error = NO_FOLDER_TEXT; S.nlMenu = ''; return draw(); }
     const plan = !!S.nlPlan;
-    await startLocalChat({ env: env ? env.id : '', worktree: nlWorktreeNow() });
+    await startLocalChat({ env: env ? env.id : '' });
     if (!S.project || S.project.where !== 'local') return;
     S.nlPlan = false;
     if (plan) await setChatMode('plan');
@@ -7775,7 +7772,7 @@
       const [info, folders, envs] = await Promise.all([DESKTOP_LOCAL.info(), DESKTOP_LOCAL.recent(), typeof DESKTOP_LOCAL.envs === 'function' ? DESKTOP_LOCAL.envs().catch(() => []) : []]);
       S.local.info = info || null; S.local.folders = Array.isArray(folders) ? folders : [];
       S.local.envs = Array.isArray(envs) ? envs : [];
-      if (S.nlEnvId && !S.local.envs.some((x) => x.id === S.nlEnvId)) { S.nlEnvId = ''; S.nlWorktree = null; }
+      if (S.nlEnvId && !S.local.envs.some((x) => x.id === S.nlEnvId)) S.nlEnvId = '';
       if (!S.nlEnvKeys) { S.nlEnvKeys = true; document.addEventListener('keydown', nlEnvKey); }
     } catch (er) { S.local.folders = S.local.folders || []; S.local.error = 'The desktop app did not answer. Try again.'; }
     draw();
@@ -7839,9 +7836,10 @@
       if (r.status !== 200 || !r.data || !r.data.project) { L.error = (r.data && r.data.error) || 'The chat could not be made.'; return; }
       L.info.computerId = L.info.computerId || si.computerId;
       S.local.pick = '';
-      // (Its environment and Worktree go with the runner's first start; the desktop app remembers them for the chat.)
-      S.localStartHow = { chat: r.data.project.id, env: (how && how.env) || '', worktree: !!(how && how.worktree) };
-      S.nlEnvId = ''; S.nlWorktree = null;
+      // (Its environment goes with the runner's first start; the desktop app remembers it for the chat. `worktree: false`, said
+      // outright: the app would otherwise take a saved environment's old Worktree default. 2026-12-05.)
+      S.localStartHow = { chat: r.data.project.id, env: (how && how.env) || '', worktree: false };
+      S.nlEnvId = '';
       // (In the list now, as a cloud chat is once its repository is picked; shown in Recents from its first message. 2026-12-03:
       // it showed only after a reload, refreshProjects being for GitHub-connected pages.)
       S.projects = [entryOf(r.data.project), ...(S.projects || []).filter((x) => x.id !== r.data.project.id)];
@@ -9479,9 +9477,7 @@
     on('[data-nl-env]', 'click', (e) => pickEnv(e.currentTarget.dataset.nlEnv));
     on('[data-nl-envgear]', 'click', (e) => { e.stopPropagation(); openEnvDialog(e.currentTarget.dataset.nlEnvgear); });
     on('#cdNlNewEnv', 'click', () => openEnvDialog(''));
-    on('#cdNlWt', 'click', () => { S.nlWorktree = !nlWorktreeNow(); draw(); });
     on('#cdEnvName', 'input', (e) => { if (S.envDlg) S.envDlg.name = e.target.value; });
-    on('#cdEnvWt', 'change', (e) => { if (S.envDlg) S.envDlg.worktree = !!e.target.checked; });
     on('#cdEnvAddFolder', 'click', () => envAddFolder());
     on('[data-env-unfold]', 'click', (e) => { if (!S.envDlg) return; S.envDlg.folders.splice(Number(e.currentTarget.dataset.envUnfold), 1); draw(); });
     on('#cdEnvVarsOpen', 'click', () => { if (!S.envDlg) return; S.envDlg.varsOpen = true; draw(); const t = S.root.querySelector('#cdEnvVars'); if (t) t.focus(); });

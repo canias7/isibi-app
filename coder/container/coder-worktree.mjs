@@ -579,6 +579,12 @@ export function freshFetchScript(defaultBranch = "", { maxAgeH = FRESH_FETCH_HOU
   ].join("\n") + "\n)";
 }
 /** The script that makes a new worktree and moves into it (or, Claude Code's "Reuse a worktree name", reopens one of that name). */
+/**
+ * CODER'S WORKTREES NEVER SHOW AS UNTRACKED IN THE PERSON'S GIT (2026-12-05, a live test): once one is made, the folder's line
+ * goes in the repository's own info/exclude (never the person's .gitignore), once. Where the git folder is not the shell's to
+ * write (Coder's machines), nothing happens and nothing is said.
+ */
+export const EXCLUDE_WORKTREES = "{ if [ -n \"$__common\" ] && ! grep -qxF '/" + WORKTREE_DIR + "/' \"$__common/info/exclude\"; then mkdir -p \"$__common/info\" && { [ ! -s \"$__common/info/exclude\" ] || [ -z \"$(tail -c 1 \"$__common/info/exclude\")\" ] || echo; printf '%s\\n' \"# Coder's worktrees\" '/" + WORKTREE_DIR + "/'; } >> \"$__common/info/exclude\"; fi; } 2>/dev/null || true";
 export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch = "", pr = null } = {}) {
   const sparse = (cfg && cfg.sparsePaths) || [], links = (cfg && cfg.symlinkDirectories) || [];
   // (A PR/MR worktree: branch pr-<n>, never reset when reopened ("The name is a pull request or merge request reference"),
@@ -616,6 +622,7 @@ export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch 
     ...(sparse.length ? ["{ GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__wt\" sparse-checkout set --cone -- " + sparse.map(shq).join(" ") + " && GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__wt\" checkout -q; } >/dev/null 2>&1 || { git -C \"$__main\" worktree remove --force \"$__wt\" >/dev/null 2>&1; git -C \"$__main\" branch -D \"$__br\" >/dev/null 2>&1; echo \"" + MARK + " ERR git could not set up the sparse checkout\"; exit 3; }"] : []),
     "__p=$(cd -- \"$__wt\" && pwd -P)",
     IDENTITY_CHECK,
+    EXCLUDE_WORKTREES,
     // (worktree.symlinkDirectories: each folder of the main checkout that is a real folder, linked in where the worktree has nothing.)
     ...links.map((d) => "if [ -d \"$__main\"/" + shq(d) + " ] && [ ! -L \"$__main\"/" + shq(d) + " ] && [ ! -e \"$__wt\"/" + shq(d) + " ]; then mkdir -p \"$(dirname \"$__wt\"/" + shq(d) + ")\" && ln -s \"$__main\"/" + shq(d) + " \"$__wt\"/" + shq(d) + "; fi"),
     INCLUDE_COPY,

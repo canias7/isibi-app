@@ -2303,7 +2303,6 @@ body:has(#gfApp) .cd-brw-empty { position: absolute; inset: 0; display: grid; pl
 #gfApp .cd-nl-envrow:hover .cd-nl-gear, #gfApp .cd-nl-gear:focus-visible { opacity: 1; }
 #gfApp .cd-nl-gear:hover { background: #e9e5de; color: #0d1b2a; }
 #gfApp .cd-nl-envrow .cd-nl-ck { margin-right: 18px; }
-#gfApp .cd-nl-wt.is-on { border-color: #b9d8d1; background: #eef6f4; color: #1d6b5f; }
 #gfApp .cd-envdlg { max-width: 460px; text-align: left; display: flex; flex-direction: column; gap: 8px; }
 #gfApp .cd-envdlg-tabs { display: flex; gap: 6px; margin: 2px 0 4px; }
 #gfApp .cd-envdlg-tab { display: inline-flex; align-items: center; gap: 6px; font: 500 13px Inter, system-ui, sans-serif; padding: 5px 10px; border-radius: 8px; background: #f3f1ec; color: #0d1b2a; }

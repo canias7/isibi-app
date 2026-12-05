@@ -50,6 +50,7 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     // WORKTREES (2026-12-02): Settings' Worktree location and Branch prefix; a local chat archived (its worktree kept or removed).
     settings: () => ipcRenderer.invoke("local:settings"),
     setSettings: (o) => ipcRenderer.invoke("local:setSettings", { worktreeLocation: String((o && o.worktreeLocation) || ""), branchPrefix: String((o && o.branchPrefix) || "") }),
+    chatWorktree: (chat) => ipcRenderer.invoke("local:chatWorktree", String(chat || "")),
     archived: (o) => ipcRenderer.invoke("local:archived", { chat: String((o && o.chat) || ""), archived: !!(o && o.archived) }),
     call: (o) => ipcRenderer.invoke("local:call", { chat: String((o && o.chat) || ""), method: (o && o.method) === "POST" ? "POST" : "GET", path: String((o && o.path) || ""), body: o && o.body && typeof o.body === "object" ? JSON.parse(JSON.stringify(o.body)) : null, token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
     stop: (o) => ipcRenderer.invoke("local:stop", { chat: String((o && o.chat) || "") }),

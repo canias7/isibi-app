@@ -140,6 +140,8 @@ ipcMain.handle("local:envVars", allowed((id) => envList().vars(String(id || ""))
 ipcMain.handle("local:settings", allowed(() => envList().settings()));
 ipcMain.handle("local:setSettings", allowed((o) => envList().setSettings(o || {})));
 ipcMain.handle("local:archived", allowed((o) => envList().archived(String((o && o.chat) || ""), !!(o && o.archived))));
+// (The worktree a chat is in, if any: the page's remove window says it stays on disk. Read only. 2026-12-05.)
+ipcMain.handle("local:chatWorktree", allowed((chat) => envList().worktreeOf(String(chat || ""))));
 // (Archived chats' worktrees past their 30 days, removed as the app starts.)
 app.whenReady().then(() => { try { envList().sweep(); } catch { /* next start */ } });
 ipcMain.handle("local:signin", allowed((o) => loc().signin({ token: String((o && o.token) || ""), proof: String((o && o.proof) || "") })));

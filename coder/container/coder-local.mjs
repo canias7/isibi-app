@@ -497,6 +497,26 @@ export function withEnvVars(cmdEnv, vars) {
  * copies the gitignored files it lists, such as .env, into a new one). Made once and used again when the runner restarts.
  * Not a Git repository: null, and the session works in the folder itself. `run`: spawnSync, replaced in tests.
  */
+/**
+ * CODER'S WORKTREE FOLDERS NEVER SHOW AS UNTRACKED (2026-12-05, a live test: after a worktree was made, `git status` in the
+ * person's project listed `.coder/`). The folder's line goes in the repository's own .git/info/exclude, never in the person's
+ * .gitignore, once; only the worktrees folder, so a `.coder/settings.json` they want to commit is still seen. Best effort.
+ */
+export const WORKTREE_EXCLUDES = ["/.coder/worktrees/", "/.claude/worktrees/"];
+export function excludeWorktreeDir(root, line, { run = spawnSync, env = process.env } = {}) {
+  if (!WORKTREE_EXCLUDES.includes(line)) return false;
+  try {
+    const r = run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, env, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    const common = r && r.status === 0 ? String(r.stdout || "").trim() : "";
+    if (!common || !isAbsolute(common)) return false;
+    const file = join(common, "info", "exclude");
+    let old = ""; try { old = readFileSync(file, "utf8"); } catch { old = ""; }
+    if (old.split(/\r?\n/).includes(line)) return true;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, old + (old && !old.endsWith("\n") ? "\n" : "") + "# Coder's worktrees\n" + line + "\n");
+    return true;
+  } catch { return false; }
+}
 export function localWorktree(folder, name, { run = spawnSync, env = process.env, location = "", prefix = "" } = {}) {
   if (!CHAT_ID.test(String(name || ""))) return null;
   const git = (args, cwd = folder) => { try { return run("git", args, { cwd, env, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }); } catch { return null; } };
@@ -508,6 +528,8 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
   const inside = location && (resolve(location) === root || resolve(location).startsWith(root + sep));
   const dir = location && isAbsolute(location) && !inside ? join(resolve(location), basename(root) + "-" + createHash("sha256").update(root).digest("hex").slice(0, 8), name) : join(root, ".coder", "worktrees", name);
   const branch = (/^[A-Za-z0-9][A-Za-z0-9/._-]{0,59}$/.test(prefix) && !/\.\.|\/\/|\.lock$/.test(prefix) ? prefix : "") + "worktree-" + name;
+  // (Inside the project: its folder is kept out of the person's `git status`, an older chat's too.)
+  if (dir.startsWith(root + sep)) excludeWorktreeDir(root, WORKTREE_EXCLUDES[0], { run, env });
   if (existsSync(join(dir, ".git"))) return { path: realpathSync(dir), branch, root, made: false };
   mkdirSync(dirname(dir), { recursive: true });
   const hasBranch = git(["rev-parse", "--verify", "--quiet", "refs/heads/" + branch], root);

@@ -4,6 +4,32 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: no more worktree choices on the page
+
+You said: "I don't think we should have the worktree at the frontend."
+Not merged or deployed. Not tried in the real desktop app yet: tried here in a real browser with a pretend desktop app, with before and after pictures.
+
+What is gone from the page:
+- The "Worktree" chip under the new-chat box.
+- The "Worktree" box in the New environment and Edit environment form.
+- The "Worktrees" part of Settings (Worktree location and Branch prefix).
+- The scheduled-task form had no worktree option, so nothing changed there.
+
+What happens now:
+- A new chat always starts in the folder you chose, never in a copy made by the app.
+- An environment you saved earlier with its Worktree box ticked still works. The tick is still stored, but it is ignored: its chats start in the folder itself.
+- Nothing stored was deleted. The desktop app's own parts are all still there, so the app you have installed keeps working.
+
+What stays:
+- The AI can still make worktrees itself (its own tools, its helpers and /batch).
+- When a chat IS in a worktree (the AI went into one, or it is an older chat that was started in one), the top bar still shows the branch with the small "worktree" tag, so you can see it. Older worktree chats open and work as before.
+
+Two fixes that go with it:
+- Coder's worktree folders no longer show up as new files in your git. When Coder makes a worktree inside a project, it adds that folder (`.coder/worktrees/` or `.claude/worktrees/`) to the project's own private ignore list inside `.git`. Your `.gitignore` is not touched. Only the worktrees folder is hidden, so a `.coder/settings.json` you want to commit still shows.
+- Removing a chat that is in a worktree now says so: "This chat worked in a worktree: its copy at (folder) on branch (name) stays on disk." Nothing is deleted automatically. For a chat you have not opened since starting the app, this line needs the next desktop app build (the installed one cannot tell the page where the copy is); once the chat has run in this session it shows either way.
+
+Tests: `coder/test/no-worktree-ui-1205.test.mjs` (new), and the new-chat and environment tests updated.
+
 ## 2026-12-05: the cloud environment code is deleted
 
 You said: "delete the cloud stuff. Delete it." (cloud as in cloud machines.) Until now the AI's cloud environment tools were only switched off in local chats. Now their code is gone.
