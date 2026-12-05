@@ -1502,7 +1502,14 @@ export function capEffort(effort, cap) {
   const at = EFFORT_ORDER.indexOf(e || "high");
   return at > EFFORT_ORDER.indexOf(cap) ? { effort: cap, capped: true } : { effort: e, capped: false };
 }
-export function repoSettings(root, { trust = false, github = false, several = false } = {}) {
+/**
+ * `launch` (a local chat, 2026-12-05): the names the environment the chat started with already has (the desktop app's own, the
+ * person's login shell's, a saved environment's variables). The desktop docs: Claude Code "ignores the value if that variable
+ * is already in the environment Desktop starts the session with", so a project's `env` never replaces one of those; it still
+ * goes over the person's own ~/.claude/settings.json `env` (settings precedence: local project, shared project, user).
+ */
+let LOCAL_LAUNCH = null;
+export function repoSettings(root, { trust = false, github = false, several = false, launch = LOCAL_LAUNCH } = {}) {
   const out = { deny: [], ask: [], allow: [], dirs: [], env: {}, own: {}, held: [], blockReads: false, blockWrites: false, autoOff: false, defaultMode: "", plansDir: "", mdExcludes: [], attribution: null, language: "", maxEffort: "", editDiffOff: false, workflowsOff: false, workflowSize: "", agent: "" };
   // (None from a job started from GitHub, and none in a chat with several repositories: Claude Code's cloud session then works
   // from a folder outside all of them and reads no repository's .claude/settings.json or settings.local.json. Bash docs pass 8.)
@@ -1527,6 +1534,7 @@ export function repoSettings(root, { trust = false, github = false, several = fa
         // (One of Claude Code's own command settings: Coder's of the same meaning too, REPO_OWN_ENV.)
         if (Object.hasOwn(REPO_OWN_ENV, k)) { out.own[REPO_OWN_ENV[k]] = String(v).slice(0, 4000); fromVar.add(REPO_OWN_ENV[k]); }
         if (REPO_ENV_OFF.test(k)) continue;
+        if (launch && launch.has(k)) continue;
         out.env[k] = String(v).slice(0, 4000);
       }
     }
@@ -5767,7 +5775,7 @@ export function wakeStarters(jobs, { cont = (pid) => { try { process.kill(pid, "
 /** Why the gate didn't start when the environment's CODER_TEST_NETWORK_GATE_FAIL switch is on (a test of its failing closed). */
 export const GATE_TEST_FAIL = "switched off for a test: the environment sets CODER_TEST_NETWORK_GATE_FAIL";
 
-export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", localCheckpoints = null, localEnv = null, localInfo = null, localMcp = null, localServer = null, previewHub = null } = {}) {
+export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", localCheckpoints = null, localEnv = null, localLaunch = null, localInfo = null, localMcp = null, localServer = null, previewHub = null } = {}) {
   // LOCAL MODE (2026-11-30, docs/local-mode-plan.md, phase 2): the desktop app runner (coder-local.mjs) works in ONE folder
   // on the person own computer (its real path): every chat of the runner works there, never in root/<chat>; root is its parent.
   const LOCAL_DIR = typeof localDir === "string" && localDir && isAbsolute(localDir) ? localDir : "";
@@ -5777,6 +5785,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   // person's real home, for Coder's instructions (runCoder's `local`) and their ~/.claude files.)
   if (LOCAL_DIR && localEnv && typeof localEnv === "object") setLocalEnv(localEnv);
   if (LOCAL_DIR) setLocalHome(home || "");
+  // (The names the local chat's environment started with: a project's `env` never replaces one. repoSettings' `launch`.)
+  LOCAL_LAUNCH = LOCAL_DIR && Array.isArray(localLaunch) ? new Set(localLaunch.filter((k) => typeof k === "string")) : null;
   const LOCAL = LOCAL_DIR ? { folder: LOCAL_DIR, home: home || "", platform: String((localInfo && localInfo.platform) || process.platform), os: String((localInfo && localInfo.os) || ""), shell: String((localInfo && localInfo.shell) || (localEnv && localEnv.SHELL) || "") } : null;
   // (A turn's mode: Coder's four, and in a local chat Bypass permissions too when the runner was told it may be offered (the
   // person's opt-in, and no disableBypassPermissionsMode in their settings). Claude Code: "Bypass permissions isn't available in

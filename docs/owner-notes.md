@@ -4,6 +4,31 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: saved environment variables are now encrypted, and a project's own `env` knows its place
+
+Two small gaps from the local-versus-cloud comparison. Not merged or deployed.
+
+**1. The variables you save in an environment are now kept encrypted on your computer.**
+
+- Before, the desktop app wrote them as plain text in its file `local-envs.json`. Claude Code's docs say its saved variables are "stored encrypted on your machine".
+- Now the app locks them with your computer's own keychain (Keychain on a Mac, Windows' built-in protection, the secret store on Linux). They are unlocked only inside the app, at the moment a chat starts, and when you open the variables box to edit them.
+- A file from before is converted the first time the app reads it. Nothing is lost and nothing stays in plain text.
+- The page now gets only the variables' names with the list. Their values go to the page only for the box where you edit them, as before.
+- If your computer has no keychain the app can use (some Linux setups), they stay as plain text as before and the variables box says so in one line. When a keychain appears later, they are encrypted on the next read.
+- If the keychain can no longer unlock them (it was reset, or the file was copied from another computer), they are not thrown away, a chat from that environment says so plainly and does not start without them, and typing them again replaces them.
+- Editing an environment's name or folders without opening the variables leaves the variables exactly as they are.
+- Values are never written to a log.
+- **This needs a new desktop build.** It is app code. Until you install one, the page works with the installed app exactly as it did.
+- Test: `coder/desktop/test/envs-encrypted-1205.test.mjs` (EN1 to EN7), with a stand-in keychain and made-up values.
+
+**2. A project's own `env` (in its `.claude/settings.json` or `.claude/settings.local.json`).**
+
+- The comparison said these never reach a local chat's commands. I tried it with the real local runner before changing anything: they already do, in Claude Code's order (your project-local file over the shared project file over your own `~/.claude/settings.json`), and the names a project may not set (HOME, PATH, proxies, Coder's own) are already refused. So that part of the report was wrong.
+- What was really different: a project's value replaced a variable the chat had already started with, such as one from your shell or from the saved environment you picked. Claude Code's desktop docs say a settings file's value is ignored "if that variable is already in the environment Desktop starts the session with". Coder now does the same, so your saved environment and your shell win over a project's file.
+- The trust rule is the same one the project's hooks have: a chat only starts in a folder you trusted in the "Trust this folder?" window, so an untrusted folder's `env` never applies. The separate "Trust this folder's settings" tick still only holds back allow rules and extra folders, as before.
+- This is agent code, so it reaches the app over the air. No desktop build needed for it.
+- Test: `coder/test/project-env-1205.test.mjs` (PE1 to PE4), the real local runner with a pretend AI.
+
 ## 2026-12-04: what the re-test found, fixed
 
 The re-test in the desktop app (live-retest-1204.md) passed all 8 fixes and saw six new small things. Each is fixed and has a test that fails on the old code (coder/test/retestfix-1204.test.mjs).

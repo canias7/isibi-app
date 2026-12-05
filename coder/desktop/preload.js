@@ -42,7 +42,10 @@ if (process.isMainFrame !== false) contextBridge.exposeInMainWorld("gofartherDes
     start: (o) => ipcRenderer.invoke("local:start", { chat: String((o && o.chat) || ""), folder: String((o && o.folder) || ""), token: String((o && o.token) || ""), proof: String((o && o.proof) || ""), env: String((o && o.env) || ""), ...(o && typeof o.worktree === "boolean" ? { worktree: o.worktree } : {}) }),
     // SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): the list, create or edit one ({ id?, name, folders, vars, worktree }), delete.
     envs: () => ipcRenderer.invoke("local:envs"),
-    envSave: (o) => ipcRenderer.invoke("local:envSave", { id: String((o && o.id) || ""), name: String((o && o.name) || ""), folders: Array.isArray(o && o.folders) ? o.folders.map((x) => String(x)) : [], vars: String((o && o.vars) || ""), worktree: !!(o && o.worktree) }),
+    envSave: (o) => ipcRenderer.invoke("local:envSave", { id: String((o && o.id) || ""), name: String((o && o.name) || ""), folders: Array.isArray(o && o.folders) ? o.folders.map((x) => String(x)) : [], vars: o && typeof o.vars === "string" ? o.vars : null, worktree: !!(o && o.worktree) }),
+    // (One environment's variables for its edit form, and whether this computer keeps them encrypted: { vars, encrypted, locked? }.
+    // The list itself carries only their names. 2026-12-05.)
+    envVars: (id) => ipcRenderer.invoke("local:envVars", String(id || "")),
     envDelete: (id) => ipcRenderer.invoke("local:envDelete", String(id || "")),
     // WORKTREES (2026-12-02): Settings' Worktree location and Branch prefix; a local chat archived (its worktree kept or removed).
     settings: () => ipcRenderer.invoke("local:settings"),

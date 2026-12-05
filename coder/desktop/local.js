@@ -90,6 +90,8 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       const e = envs.raw(envId);
       if (!e) throw new Error("That environment is gone. Start a new chat.");
       folder = e.folders[0]; extra = e.folders.slice(1);
+      // (Kept encrypted and this computer can't open them now: said, never started without them. Their values are never logged.)
+      if (e.locked) throw new Error("This environment's variables could not be unlocked on this computer. Edit the environment and enter them again.");
       vars = parseVars(e.vars).vars;
       if (typeof worktree !== "boolean" && !before) wt = e.worktree === true;
     }

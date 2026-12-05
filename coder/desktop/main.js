@@ -130,10 +130,12 @@ const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$
 // SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): listed (the first time, up to eight made from the folders used most in the
 // last month), created or edited, deleted. On this computer only.
 let envStore = null;
-const envList = () => envStore || (envStore = makeEnvs({ file: path.join(app.getPath("userData"), "local-envs.json"), folders: fold() }));
+// (Their variables are kept encrypted with the system's keychain, Electron's safeStorage, and opened only in this process. 2026-12-05.)
+const envList = () => envStore || (envStore = makeEnvs({ file: path.join(app.getPath("userData"), "local-envs.json"), folders: fold(), safe: require("electron").safeStorage }));
 ipcMain.handle("local:envs", allowed(() => envList().list()));
 ipcMain.handle("local:envSave", allowed((o) => envList().save(o || {})));
 ipcMain.handle("local:envDelete", allowed((id) => envList().remove(String(id || ""))));
+ipcMain.handle("local:envVars", allowed((id) => envList().vars(String(id || ""))));
 // (Settings: Worktree location and Branch prefix. A chat archived or unarchived: its worktree kept or removed. 2026-12-02.)
 ipcMain.handle("local:settings", allowed(() => envList().settings()));
 ipcMain.handle("local:setSettings", allowed((o) => envList().setSettings(o || {})));
