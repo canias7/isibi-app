@@ -54,7 +54,8 @@ function project({ shared = null, local = null, user = null } = {}) {
   if (user) writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ env: user }));
   return { folder, home };
 }
-const ECHO = (names) => ({ name: "bash", args: { command: "echo " + names.map((n) => n + "=[$" + n + "]").join(" ") } });
+// (Each word is quoted: zsh, the shell a Mac picks, reads bare square brackets as a file pattern.)
+const ECHO = (names) => ({ name: "bash", args: { command: "echo " + names.map((n) => '"' + n + "=[$" + n + ']"').join(" ") } });
 
 test("PE1 a trusted folder's project env reaches a bash command: local project over shared project over the person's own", async () => {
   const { folder, home } = project({
