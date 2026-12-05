@@ -4,6 +4,26 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: the first run on real Windows: the commands worked, two tests were wrong
+
+Not merged or deployed. The fixes below were not run on Windows yet: press "Test on Windows" again.
+
+"Test on Windows" was run on a real Windows machine (Windows Server 2025, Node 22). All four jobs went red. What the logs show:
+
+- **Coder's Windows support worked.** In all three set-ups (Git Bash present; Git Bash hidden with PowerShell 7; Windows PowerShell 5.1 only) the real commands ran: echo, a pipeline, a file written and read back, a file named in another alphabet, exit code 7, the folder carrying over, the project's and your own settings, `&&` in 7 and its 5.1 form, `>` writing UTF-8. The file tools, a background command stopped with what it started, the hook that blocks, your own `!` command, bash in Git Bash and the time-limit stop all passed too.
+- **The three command jobs failed on one check, and the check was wrong, not Coder.** The test read "the last message" to find a command's result. After nine commands Coder's app adds a reminder note there, so the test read the note. Fixed in the test: a result is now found by its own command.
+- **The desktop job failed on one test (MM3), and the test was wrong, not the app.** It built a file path from a web-style address, which on Windows gave `D:\D:\a\...`. Fixed in the test (and in one more desktop test written the same way).
+
+Nothing in Coder itself was changed in this round.
+
+Also checked, because two changes met here: `CODER_USE_POWERSHELL_TOOL` from your own environment or your own `~/.claude/settings.json` works with the Windows rules. `0` turns PowerShell off. `1` keeps it on beside a Bash deny rule. New test W21.
+
+The Windows button now prints more, so one press is enough to read a failure: every PowerShell, git and bash on the machine, their versions, the PATH, and for a failed test every command with its whole result, the chat's notes and how the turn ended. The real-command step now runs even when the step before it failed.
+
+What I expect from the next press: all four jobs green. If the one command the wrong check hid (PowerShell reading an empty input) really fails, that single check will be red and its output will say why.
+
+Tests: `coder/test/win-real-1205.wintest.mjs`, `coder/test/win-powershell-1205.test.mjs` (W21), `coder/desktop/test/memory-1204.test.mjs`, `coder/desktop/test/desk.test.mjs`.
+
 ## 2026-12-05: Windows: Coder finds Git Bash and PowerShell, and runs PowerShell by itself
 
 Not merged or deployed. **Not tried on a real Windows PC yet.** It was written on Linux. What was run for real here: PowerShell 7 for Linux, started the new way (no bash in between), through the real local runner. Everything Windows-only was tried with stand-ins (a made-up Program Files folder, pretend `pwsh.exe` and `powershell.exe` files). The new button "Test on Windows" (`.github/workflows/test-windows.yml`) runs it on a real Windows machine. It has not been pressed.

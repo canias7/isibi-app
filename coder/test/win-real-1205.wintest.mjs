@@ -60,9 +60,30 @@ async function turn(r, body) {
 }
 const names = (req) => (req.tools || []).map((t) => t.function.name);
 const toolOf = (req, name) => (req.tools || []).find((t) => t.function.name === name);
-const out = (sent, n) => { const req = sent[n]; if (!req) return "(no request " + n + ")"; const m = req.messages[req.messages.length - 1]; return m.role === "tool" ? String(m.content) : "(not a tool result: " + JSON.stringify(m).slice(0, 300) + ")"; };
+// THE RESULT OF THE n-TH TOOL CALL (first real Windows run, 2026-12-05: R2 read "the last message of the next request", and
+// after nine calls Coder's app had put a reminder note after the tenth result, so the note was read instead and a command
+// that worked was reported as failed). Found by the call's own id, in the fullest conversation any request carried.
+const callIds = (sent) => { const ids = []; for (const req of sent) for (const m of req.messages || []) for (const c of (m && m.role === "assistant" && Array.isArray(m.tool_calls) ? m.tool_calls : [])) if (c && c.id && !ids.includes(c.id)) ids.push(c.id); return ids; };
+const out = (sent, n) => {
+  const id = callIds(sent)[n - 1];
+  if (!id) return "(no tool call number " + n + " was made; " + callIds(sent).length + " were)";
+  for (let k = sent.length - 1; k >= 0; k--) { const m = (sent[k].messages || []).find((x) => x && x.role === "tool" && x.tool_call_id === id); if (m) return String(m.content); }
+  return "(no result came back for tool call " + n + ", id " + id + ")";
+};
 const notes = (st) => ((st && st.events) || []).filter((e) => e.type === "note").map((e) => e.text);
-const all = (sent, st) => "\n--- every tool result ---\n" + sent.slice(1).map((_, k) => (k + 1) + ": " + out(sent, k + 1).slice(0, 700)).join("\n") + "\n--- notes ---\n" + notes(st).join("\n");
+// EVERYTHING NEEDED TO READ A FAILURE IN ONE PASS: the set-up and what it found, each call as it was made with its whole
+// result, the notes shown in the chat, how the turn ended, and the last messages of the conversation.
+const callsMade = (sent) => { const by = new Map(); for (const req of sent) for (const m of req.messages || []) for (const c of (m && m.role === "assistant" && Array.isArray(m.tool_calls) ? m.tool_calls : [])) if (c && c.id && !by.has(c.id)) by.set(c.id, (c.function && c.function.name) + " " + String(c.function && c.function.arguments).slice(0, 400)); return [...by.values()]; };
+const all = (sent, st) => {
+  const made = callsMade(sent);
+  const last = sent.length ? (sent[sent.length - 1].messages || []).slice(-4).map((m) => m.role + ": " + String(typeof m.content === "string" ? m.content : JSON.stringify(m.content || m.tool_calls || "")).slice(0, 500)) : [];
+  return "\n=== set-up " + SETUP + " | shells " + JSON.stringify(SHELLS) + " | PATH " + pathNow.slice(0, 1500) +
+    "\n=== " + made.length + " tool calls, " + sent.length + " model requests ===\n" + made.map((c, k) => "[" + (k + 1) + "] " + c + "\n    -> " + out(sent, k + 1).slice(0, 2500).replace(/\n/g, "\n       ")).join("\n") +
+    "\n=== notes in the chat ===\n" + notes(st).join("\n") +
+    "\n=== the turn's end ===\n" + JSON.stringify(st && st.result ? { status: st.result.status, error: st.result.error, text: String(st.result.text || "").slice(0, 300) } : null) +
+    "\n=== errors among the events ===\n" + ((st && st.events) || []).filter((e) => e.type === "error" || (e.type === "result" && e.code && e.code !== 0)).map((e) => JSON.stringify(e).slice(0, 600)).join("\n") +
+    "\n=== the last messages ===\n" + last.join("\n") + "\n";
+};
 
 test("R0 what the set-up found on this machine", only, () => {
   console.log("set-up:", SETUP, "| shells:", JSON.stringify(SHELLS), "| node", process.version, process.execPath);
@@ -127,7 +148,9 @@ test("R2 PowerShell commands, for real: echo, a pipeline, a file written and rea
     assert.match(out(sent, 8), /first\r?\nsecond/, all(sent, st));
     const redirected = readFileSync(join(c.proj, "sub", "redirected.txt"));
     assert.ok(redirected.toString("utf8").includes("redirected héllo ✓"), "> writes UTF-8 (5.1 too): " + redirected.subarray(0, 12).toString("hex"));
+    assert.equal(out(sent, 9).trim(), "(PowerShell completed with no output)", "a redirect and a quiet program print nothing" + all(sent, st));
     assert.equal(out(sent, 10).trim().split(/\r?\n/)[0], "0", "stdin is the null device" + all(sent, st));
+    assert.equal(callIds(sent).length, 10, "every one of the ten commands was run" + all(sent, st));
   } finally { r.endCommands(); await r.close(); c.done(); }
 });
 

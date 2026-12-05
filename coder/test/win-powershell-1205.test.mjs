@@ -536,6 +536,30 @@ test("W20 on a Linux computer with the sandbox on, a PowerShell command is start
   } finally { r.endCommands(); await r.close(); c.done(); }
 });
 
+test("W21 the switch from the person's own environment and their own settings file works on Windows too: 0 turns PowerShell off, 1 keeps it on beside a Bash deny rule", nix, async () => {
+  const noBash = { bash: "", ps: PS7, noBash: true, gitBashWarning: "" }, withBash = { bash: "C:\\Program Files\\Git\\bin\\bash.exe", ps: PS7, noBash: false, gitBashWarning: "" };
+  const offered = async (shells, env, settings, rules, id) => {
+    const c = computer();
+    if (settings) writeFileSync(join(c.home, ".claude", "settings.json"), JSON.stringify(settings));
+    const { r, sent } = await runner(c, [say("ok")], { platform: "win32", shells }, env);
+    try { const st = await turn(r, { project: id, text: "hi", rules: { allow: [], ...rules } }); return { n: names(sent[0]), notes: notes(st) }; }
+    finally { r.endCommands(); await r.close(); c.done(); }
+  };
+  // Without Git Bash: 0 where the app was started, by Coder's name or the reference app's, or in ~/.claude/settings.json.
+  for (const [env, settings, id] of [[{ CODER_USE_POWERSHELL_TOOL: "0" }, null, "local-w21a"], [{ CLAUDE_CODE_USE_POWERSHELL_TOOL: "0" }, null, "local-w21b"], [{}, { env: { CLAUDE_CODE_USE_POWERSHELL_TOOL: "0" } }, "local-w21c"]]) {
+    const got = await offered(noBash, env, settings, {}, id);
+    assert.ok(!got.n.includes("powershell") && !got.n.includes("bash"), id + ": " + got.n.join(","));
+    assert.ok(got.notes.some((t) => /CODER_USE_POWERSHELL_TOOL is set to 0 and Git Bash was not found/.test(t)), id + ": " + JSON.stringify(got.notes));
+  }
+  // Nothing set: on by itself.
+  assert.ok((await offered(noBash, {}, null, {}, "local-w21d")).n.includes("powershell"));
+  // With Git Bash: 0 leaves bash alone; 1 keeps PowerShell on beside a Bash deny rule.
+  const off = await offered(withBash, { CODER_USE_POWERSHELL_TOOL: "0" }, null, {}, "local-w21e");
+  assert.ok(off.n.includes("bash") && !off.n.includes("powershell"), off.n.join(","));
+  const kept = await offered(withBash, { CLAUDE_CODE_USE_POWERSHELL_TOOL: "1" }, null, { deny: ["Bash(git push *)"] }, "local-w21f");
+  assert.ok(kept.n.includes("bash") && kept.n.includes("powershell"), kept.n.join(","));
+});
+
 test("W17 the low-level start: a program with no shell, its stdin a file, its errors after the mark, the folder it wrote down, stopped at its limit", nix, async () => {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "w17-")));
   try {

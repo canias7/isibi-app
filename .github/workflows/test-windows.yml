@@ -56,9 +56,23 @@ jobs:
           Write-Output "git: $((Get-Command git -ErrorAction SilentlyContinue).Source)"
           Write-Output "bash: $((Get-Command bash -ErrorAction SilentlyContinue).Source)"
           Write-Output "Git Bash: $(Test-Path 'C:\Program Files\Git\bin\bash.exe')"
+          Write-Output "--- every pwsh, powershell, git and bash on PATH"
+          foreach ($n in 'pwsh','powershell','git','bash','node') { where.exe $n 2>$null | ForEach-Object { Write-Output "$n -> $_" } }
+          Write-Output "--- versions"
+          Write-Output "pwsh $($PSVersionTable.PSVersion) ($($PSVersionTable.PSEdition))"
+          powershell.exe -NoProfile -NonInteractive -Command 'Write-Output ("Windows PowerShell " + $PSVersionTable.PSVersion + " (" + $PSVersionTable.PSEdition + "), execution policy " + (Get-ExecutionPolicy) + ", output encoding " + [Console]::OutputEncoding.WebName)'
+          Write-Output "pwsh output encoding: $([Console]::OutputEncoding.WebName); code page: $(chcp)"
+          Write-Output "--- folders"
+          Write-Output "work: $(Get-Location) | RUNNER_TEMP: $env:RUNNER_TEMP | TEMP: $env:TEMP | USERPROFILE: $env:USERPROFILE | ProgramFiles: $env:ProgramFiles | SystemRoot: $env:SystemRoot"
+          Write-Output "--- PATH, one folder a line"
+          $env:PATH -split ';' | Where-Object { $_ } | ForEach-Object { Write-Output "  $_" }
+          exit 0
       - name: The Windows logic (the tests that also run on Linux)
         run: node --test --test-reporter=spec test/win-powershell-1205.test.mjs
+      # (Runs even when the step before failed, so one press shows every failure. A failed test prints the set-up, the
+      # shells found, PATH, every command with its whole result, the chat's notes and how the turn ended.)
       - name: Real commands through the real local runner
+        if: ${{ !cancelled() }}
         run: node --test --test-reporter=spec --test-timeout=600000 test/win-real-1205.wintest.mjs
 
   desktop:
@@ -78,5 +92,10 @@ jobs:
           node-version: "22"
       - name: Install
         run: npm ci --no-audit --no-fund
+      - name: What this machine has
+        run: |
+          node --version
+          Write-Output "work: $(Get-Location) | TEMP: $env:TEMP | USERPROFILE: $env:USERPROFILE"
+          exit 0
       - name: Unit tests
         run: npm test
