@@ -18,8 +18,11 @@
 //     the network one; credentials.envVars deny entries are unset before each sandboxed command.
 //   - When the platform can't sandbox (no bwrap, Windows): "Claude Code runs commands without sandboxing", unless
 //     `failIfUnavailable` is true, when the command is not started.
-// Not done here (said in docs/owner-notes.md): a prompt for a host outside the allowed domains (refused instead, as with
-// strictAllowlist), auto-allow mode, the unsandboxed retry (dangerouslyDisableSandbox), credential masking, the /sandbox panel.
+// 2026-12-05: the engine was finished (the section "THE ENGINE, FINISHED" below): a deny-by-default macOS profile from the
+// reference engine's rules, placeholders and closed user namespaces on Linux, a real start-up check, a proxy that can hold a
+// connection while the person is asked, what was blocked given back after a command, and the self-test.
+// Not done here (said in docs/owner-notes.md): credential masking, a SOCKS proxy, an upstream company proxy, the bare-repository
+// and worktree rules; and the flows and the panel, which are the runner's and the page's.
 import { existsSync, mkdirSync, statSync, readFileSync, realpathSync } from "node:fs";
 import { createServer, connect as netConnect, isIP } from "node:net";
 import { request as httpRequest } from "node:http";
@@ -91,6 +94,26 @@ export function excluded(command, patterns) {
   });
 }
 
+
+// ── THE ENGINE, FINISHED (2026-12-05; owner: "mirror Claude Code's docs": keep Coder's own engine, copy the reference engine's
+// macOS rules, no socat and no listening port on the computer's network, the proxy stays on a Unix socket). What was added:
+//   - macOS: a second profile, `seatbeltProfileStrict`, deny-by-default, its rules taken from the reference engine
+//     (@anthropic-ai/sandbox-runtime, Apache-2.0: the notice is at SEATBELT_BASE). The first profile (`seatbeltProfile`,
+//     "(allow default)") stays the one in use until the owner's Mac self-test passes: MAC_PROFILE_DEFAULT below.
+//   - Linux: "the sandbox holds a write denial on a file that doesn't exist yet by creating a 0-byte read-only placeholder
+//     there while a sandboxed command runs. The sandbox removes the placeholder afterward"; "commands in the sandbox can't
+//     create user namespaces by default"; mounts put in order, so `"denyRead": ["~/"]` with `"allowRead": ["."]` leaves the
+//     project readable and writable.
+//   - `check()`: the engine is really started once ("The dependency check runs at startup").
+//   - The proxy can hold a connection: "When a sandboxed command connects to a host that isn't in your allowed domains, the
+//     command stays in the sandbox and waits for a decision" (box.onHost); `strictAllowlist` refuses instead.
+//   - `wrap(..., { outside })`, `after()` with what was blocked, `selfTest()` (coder-sandbox-selftest.mjs).
+import { spawnSync, spawn as spawnChild } from "node:child_process";
+import { lstatSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { networkInterfaces } from "node:os";
+import { basename } from "node:path";
+
 /**
  * PROTECTED PATHS (sandboxing.md): write-denied even inside a writable folder. In the working folder and the folders above it
  * the .claude settings files and its skills, agents, commands, hooks, workflows and scheduled_tasks.json, and .mcp.json; in the
@@ -128,27 +151,48 @@ const sbq = (s) => '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') +
 const real = (p) => { try { return realpathSync(p); } catch { return p; } };
 /** A path and, when it differs, its real place ("when a denied path passes through a symlink, the sandbox also denies the path's real location"). */
 const both = (p) => [...new Set([p, real(p)])];
+const under = (p, dir) => p === dir || p.startsWith(dir === "/" ? "/" : dir + "/");
+/** A list's plain paths, and its wildcard entries (`{ glob }`, from the settings reader: used on macOS only). */
+const plain = (xs) => (Array.isArray(xs) ? xs.filter((x) => typeof x === "string" && x) : []);
+const globs = (xs) => (Array.isArray(xs) ? xs.filter((x) => x && typeof x === "object" && typeof x.glob === "string" && x.glob.startsWith("/")).map((x) => x.glob) : []);
+const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
+
+/**
+ * THE WHOLE CONFIG, every key with its default (the contract's object: what the settings reader gives, with the newer keys
+ * filled in when an older reader made it), and the chat's own added folders joined to `dirs` ("any directories you've added
+ * with `--add-dir`, `/add-dir`, or `permissions.additionalDirectories`").
+ */
+export function fullConfig(cfg, extraDirs = []) {
+  const c = {
+    enabled: false, failIfUnavailable: false, excludedCommands: [], fsDisabled: false, allowWrite: [], denyWrite: [], denyRead: [], allowRead: [], allowedDomains: [], deniedDomains: [], denyEnv: [], dirs: [],
+    autoAllow: false, allowUnsandboxed: true, strictAllowlist: false, ignoreViolations: {}, allowLocalBinding: false, allowUnixSockets: [], allowAllUnixSockets: false, allowMachLookup: [],
+    weakerNested: false, weakerNetwork: false, allowAppleEvents: false, allowNestedUserns: false, sources: {}, ignored: [], problems: [],
+    ...(cfg && typeof cfg === "object" ? cfg : {}),
+  };
+  c.dirs = [...new Set([...plain(c.dirs), ...plain(extraDirs).filter((d) => isAbsolute(d))])];
+  return c;
+}
 
 /** Read rules in the order they apply: wider first, narrower last, so the narrower one wins (Seatbelt and bwrap: last match). */
 export function readRules(cfg) {
-  const rules = [...cfg.denyRead.map((p) => ({ p, deny: true })), ...cfg.allowRead.map((p) => ({ p, deny: false }))];
+  const rules = [...plain(cfg.denyRead).map((p) => ({ p, deny: true })), ...plain(cfg.allowRead).map((p) => ({ p, deny: false }))];
   return rules.sort((a, b) => a.p.length - b.p.length || (a.deny ? 1 : 0) - (b.deny ? 1 : 0));
 }
 
 /** The writable folders: the working folder, the temp folder, added folders and allowWrite. */
-export const writableOf = (cfg, folder, tmp) => [...new Set([folder, tmp, ...cfg.dirs, ...cfg.allowWrite])];
+export const writableOf = (cfg, folder, tmp) => [...new Set([folder, tmp, ...plain(cfg.dirs), ...plain(cfg.allowWrite)])];
 
 /**
- * THE SEATBELT PROFILE (macOS). Everything is allowed but: writes outside the writable folders (and the protected paths and
- * denyWrite inside them), reads of denyRead (allowRead re-opening narrower paths), and the network, but for the local bridge
- * when there are allowed domains.
+ * THE FIRST SEATBELT PROFILE (macOS, 2026-12-02), still the one in use (MAC_PROFILE_DEFAULT). Everything is allowed but: writes
+ * outside the writable folders (and the protected paths and denyWrite inside them), reads of denyRead (allowRead re-opening
+ * narrower paths), and the network, but for the local bridge when there are allowed domains.
  */
 export function seatbeltProfile(cfg, { folder, home, tmp, socket = "" }) {
   const L = ["(version 1)", "(allow default)"];
   if (!cfg.fsDisabled) {
     L.push("(deny file-write*)");
     L.push("(allow file-write* " + writableOf(cfg, folder, tmp).flatMap(both).map((p) => "(subpath " + sbq(p) + ")").join(" ") + " (literal \"/dev/null\") (literal \"/dev/stdout\") (literal \"/dev/stderr\") (literal \"/dev/tty\") (regex #\"^/dev/fd/\") (regex #\"^/dev/ttys\"))");
-    const noWrite = [...protectedPaths(folder, home), ...cfg.denyWrite].flatMap(both);
+    const noWrite = [...protectedPaths(folder, home), ...plain(cfg.denyWrite)].flatMap(both);
     if (noWrite.length) L.push("(deny file-write* " + noWrite.map((p) => "(subpath " + sbq(p) + ")").join(" ") + ")");
     for (const r of readRules(cfg)) L.push("(" + (r.deny ? "deny" : "allow") + " file-read* " + both(r.p).map((p) => "(subpath " + sbq(p) + ")").join(" ") + ")");
   }
@@ -163,63 +207,365 @@ export function seatbeltProfile(cfg, { folder, home, tmp, socket = "" }) {
 }
 
 /**
- * BUBBLEWRAP'S ARGUMENTS (Linux). The whole machine read-only, its own /dev, /proc and network namespace (no route out), the
- * writable folders bound writable, the protected paths and denyWrite bound read-only again over them, a denied folder hidden
- * under an empty one and a denied file under /dev/null, an allowRead path bound back in after its wider deny.
+ * WHICH macOS PROFILE RUNS: "legacy" (the first one, above) until the owner's Mac self-test of the new one passes; then this
+ * one word becomes "strict" and the new profile runs for everyone. Until then: `macProfile: "strict"` to makeLocalSandbox, or
+ * CODER_SANDBOX_MAC_PROFILE=strict in the runner's environment. The self-test always tries the new one.
  */
-export function bwrapArgs(cfg, { folder, home, tmp, socket = "", exists = existsSync, isDir = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } } }) {
-  const a = ["--die-with-parent", "--unshare-net", "--unshare-pid", "--new-session"];
-  if (cfg.fsDisabled) a.push("--bind", "/", "/");
-  else a.push("--ro-bind", "/", "/");
-  a.push("--dev", "/dev", "--proc", "/proc");
+export const MAC_PROFILE_DEFAULT = "legacy";
+
+// ── The rules below, down to the end of SEATBELT_BASE, are copied from the reference engine: ─────────────────────────────────
+//   @anthropic-ai/sandbox-runtime v0.0.83, src/sandbox/macos-sandbox-utils.ts (generateSandboxProfile) and
+//   src/sandbox/sandbox-utils.ts (DANGEROUS_FILES, SANDBOX_OWN_WRITE_PATHS), https://github.com/anthropics/sandbox-runtime
+//   Copyright 2025 Anthropic. Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except
+//   in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+//   Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an
+//   "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// Changed here: the rules are kept as a list of lines; the proxy is reached through a Unix socket and a bridge on a few
+// loopback ports inside the sandbox, in place of the reference engine's proxy ports; Coder's own protected paths are added.
+export const SEATBELT_BASE = [
+  "; Essential permissions - based on Chrome sandbox policy",
+  "; Process permissions",
+  "(allow process-exec)",
+  "(allow process-fork)",
+  "(allow process-info* (target same-sandbox))",
+  "(allow signal (target same-sandbox))",
+  "(allow mach-priv-task-port (target same-sandbox))",
+  "",
+  "; User preferences",
+  "(allow user-preference-read)",
+  "",
+  "; Mach IPC - specific services only (no wildcard)",
+  "(allow mach-lookup",
+  '  (global-name "com.apple.audio.systemsoundserver")',
+  '  (global-name "com.apple.distributed_notifications@Uv3")',
+  '  (global-name "com.apple.FontObjectsServer")',
+  '  (global-name "com.apple.fonts")',
+  '  (global-name "com.apple.logd")',
+  '  (global-name "com.apple.lsd.mapdb")',
+  '  (global-name "com.apple.PowerManagement.control")',
+  '  (global-name "com.apple.system.logger")',
+  '  (global-name "com.apple.system.notification_center")',
+  '  (global-name "com.apple.system.opendirectoryd.libinfo")',
+  '  (global-name "com.apple.system.opendirectoryd.membership")',
+  '  (global-name "com.apple.bsd.dirhelper")',
+  '  (global-name "com.apple.securityd.xpc")',
+  '  (global-name "com.apple.coreservices.launchservicesd")',
+  ")",
+  "",
+  "; POSIX IPC - shared memory",
+  "(allow ipc-posix-shm)",
+  "",
+  "; POSIX IPC - semaphores for Python multiprocessing",
+  "(allow ipc-posix-sem)",
+  "",
+  "; IOKit - specific operations only",
+  "(allow iokit-open",
+  '  (iokit-registry-entry-class "IOSurfaceRootUserClient")',
+  '  (iokit-registry-entry-class "RootDomainUserClient")',
+  '  (iokit-user-client-class "IOSurfaceSendRight")',
+  ")",
+  "",
+  "; IOKit properties",
+  "(allow iokit-get-properties)",
+  "",
+  "; Specific safe system-sockets, doesn't allow network access",
+  "(allow system-socket (require-all (socket-domain AF_SYSTEM) (socket-protocol 2)))",
+  "",
+  "; sysctl - specific sysctls only",
+  "(allow sysctl-read",
+  ...["hw.activecpu", "hw.busfrequency_compat", "hw.byteorder", "hw.cacheconfig", "hw.cachelinesize_compat", "hw.cpufamily", "hw.cpufrequency", "hw.cpufrequency_compat", "hw.cputype", "hw.l1dcachesize_compat", "hw.l1icachesize_compat", "hw.l2cachesize_compat", "hw.l3cachesize_compat", "hw.logicalcpu", "hw.logicalcpu_max", "hw.machine", "hw.memsize", "hw.ncpu", "hw.nperflevels", "hw.packages", "hw.pagesize_compat", "hw.pagesize", "hw.physicalcpu", "hw.physicalcpu_max", "hw.tbfrequency_compat", "hw.vectorunit", "kern.argmax", "kern.bootargs", "kern.hostname", "kern.maxfiles", "kern.maxfilesperproc", "kern.maxproc", "kern.ngroups", "kern.osproductversion", "kern.osrelease", "kern.ostype", "kern.osvariant_status", "kern.osversion", "kern.secure_kernel", "kern.tcsm_available", "kern.tcsm_enable", "kern.usrstack64", "kern.version", "kern.willshutdown", "machdep.cpu.brand_string", "machdep.ptrauth_enabled", "security.mac.lockdown_mode_state", "sysctl.proc_cputype", "vm.loadavg"].map((n) => '  (sysctl-name "' + n + '")'),
+  ...["hw.optional.arm", "hw.optional.arm.", "hw.optional.armv8_", "hw.perflevel", "kern.proc.all", "kern.proc.pgrp.", "kern.proc.pid.", "machdep.cpu.", "net.routetable."].map((n) => '  (sysctl-name-prefix "' + n + '")'),
+  ")",
+  "",
+  "; V8 thread calculations",
+  "(allow sysctl-write",
+  '  (sysctl-name "kern.tcsm_enable")',
+  ")",
+  "",
+  "; Distributed notifications",
+  "(allow distributed-notification-post)",
+  "",
+  "; Specific mach-lookup permissions for security operations",
+  '(allow mach-lookup (global-name "com.apple.SecurityServer"))',
+  "",
+  "; File I/O on device files",
+  '(allow file-ioctl (literal "/dev/null"))',
+  '(allow file-ioctl (literal "/dev/zero"))',
+  '(allow file-ioctl (literal "/dev/random"))',
+  '(allow file-ioctl (literal "/dev/urandom"))',
+  '(allow file-ioctl (literal "/dev/dtracehelper"))',
+  '(allow file-ioctl (literal "/dev/tty"))',
+  "",
+  "(allow file-ioctl file-read-data file-write-data",
+  "  (require-all",
+  '    (literal "/dev/null")',
+  "    (vnode-type CHARACTER-DEVICE)",
+  "  )",
+  ")",
+];
+/** What a sandboxed command may always write, besides its folders (the reference engine's own list, less its temp folder). */
+export const SEATBELT_OWN_WRITES = ["/dev/stdout", "/dev/stderr", "/dev/null", "/dev/tty", "/dev/dtracehelper", "/dev/autofs_nowait"];
+/** Names write-denied anywhere beneath the working folder on macOS (the reference engine's DANGEROUS_FILES and directories, and Coder's other shell start-up files). */
+export const MAC_DENY_NAMES = { files: [".gitconfig", ".gitmodules", ".bashrc", ".bash_profile", ".bash_login", ".zshrc", ".zprofile", ".zshenv", ".zlogin", ".profile", ".ripgreprc", ".mcp.json"], dirs: [".vscode", ".idea", ".claude/commands", ".claude/agents"] };
+// ── (end of the copied rules) ────────────────────────────────────────────────────────────────────────────────────────────────
+
+const rxLit = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/**
+ * A WILDCARD PATH AS A REGULAR EXPRESSION (the reference engine's globToRegex): `*` any characters but "/", `**` any
+ * characters (and `**` with a slash after it also nothing), `?` one character but "/", `[abc]` one of a set.
+ */
+export function globToRegex(glob) {
+  const g = String(glob || "");
+  let out = "^";
+  for (let i = 0; i < g.length;) {
+    const ch = g[i];
+    if (ch === "*") {
+      if (g[i + 1] === "*") { if (g[i + 2] === "/") { out += "(.*/)?"; i += 3; } else { out += ".*"; i += 2; } }
+      else { out += "[^/]*"; i++; }
+    } else if (ch === "?") { out += "[^/]"; i++; }
+    else if (ch === "[") {
+      const close = g.indexOf("]", i + 2);
+      if (close < 0) { out += "\\["; i++; } else { out += "[" + g.slice(i + 1, close).replace(/[.^$+{}()|\\]/g, "\\$&") + "]"; i = close + 1; }
+    } else { out += rxLit(ch); i++; }
+  }
+  return out + "$";
+}
+/** The same for a deny: what matches, and everything beneath it (a trailing `/**` says the same). */
+export const denyGlobRegex = (glob) => globToRegex(String(glob || "").replace(/\/\*\*$/, "")).slice(0, -1) + "(/.*)?$";
+/** A name anywhere beneath a folder: the folder is a name on disk (kept as it is), only the tail is a pattern. */
+const beneath = (dir, tail) => "^" + rxLit(dir) + denyGlobRegex("/" + tail).slice(1);
+const ancestors = (p) => { const out = []; let d = dirname(p); while (d !== "/" && d !== "." && dirname(d) !== d) { out.push(d); d = dirname(d); } return out; };
+const sub = (p) => "(subpath " + JSON.stringify(p) + ")";
+const lit = (p) => "(literal " + JSON.stringify(p) + ")";
+const rgx = (r) => "(regex " + JSON.stringify(r) + ")";
+/** One rule for each of `ops` on any path matching one of `filters`, with the run's tag on a deny; nothing for no filters (a rule with no filter would match every path). */
+function rule(action, ops, filters, tag) {
+  const f = [...new Set(filters)];
+  if (!f.length) return [];
+  return ["(" + action + " " + ops.join(" "), ...f.map((x) => "  " + x), action === "deny" && tag ? '  (with message "' + tag + '"))' : ")"];
+}
+
+/**
+ * THE NEW SEATBELT PROFILE (macOS): nothing is allowed but what is listed (the reference engine's `(deny default)`).
+ *   - What everyday tools need to start (zsh, git, node, npm, brew, python): SEATBELT_BASE, as the reference engine has it.
+ *   - Apple Events only with `allowAppleEvents` ("The sandbox blocks Apple Events by default"); extra Mach services only with
+ *     `allowMachLookup`; the trust service only with `enableWeakerNetworkIsolation`.
+ *   - Network: nothing but the proxy's Unix socket and the bridge's own loopback ports (`ports`); no name lookups, so
+ *     `curl --noproxy '*' https://example.com` "Fails with `Could not resolve host`"; localhost only with `allowLocalBinding`;
+ *     other Unix sockets by `allowUnixSockets` / `allowAllUnixSockets`.
+ *   - Reads: everything, less denyRead (allowRead re-opening a narrower path, "the rule with the narrower path applies").
+ *   - Writes: the writable folders and a few devices; the protected paths and denyWrite stay denied, with their real places,
+ *     and may not be moved or replaced either.
+ */
+export function seatbeltProfileStrict(cfg, { folder, home, tmp, socket = "", ports = [], tag = "CODERSBX" }) {
+  const L = ["(version 1)", '(deny default (with message "' + tag + '"))', "", "; LogTag: " + tag, "", ...SEATBELT_BASE, ""];
+  if (cfg.weakerNetwork) L.push("; trustd.agent - needed for Go TLS certificate verification (weaker network isolation)", '(allow mach-lookup (global-name "com.apple.trustd.agent"))');
+  if (cfg.allowAppleEvents) L.push("; Apple Events - opt-in; needed for open/osascript to talk to other apps (appleeventsd)", "(allow appleevent-send)", '(allow mach-lookup (global-name "com.apple.coreservices.appleevents"))', "(allow lsopen)", '(allow mach-lookup (global-name "com.apple.CoreServices.coreservicesd"))', '(allow mach-lookup (global-name "com.apple.coreservices.quarantine-resolver"))');
+  for (const name of plain(cfg.allowMachLookup)) L.push(name.endsWith("*") ? "(allow mach-lookup (global-name-prefix " + JSON.stringify(name.slice(0, -1)) + "))" : "(allow mach-lookup (global-name " + JSON.stringify(name) + "))");
+
+  L.push("", "; Network");
+  if (cfg.allowLocalBinding) L.push('(allow network-bind (local ip "*:*"))', '(allow network-inbound (local ip "*:*"))', '(allow network-outbound (remote ip "localhost:*"))');
+  const socks = [...(socket ? both(socket) : []), ...(cfg.allowAllUnixSockets ? [] : plain(cfg.allowUnixSockets).flatMap(both))];
+  if (cfg.allowAllUnixSockets) L.push("(allow system-socket (socket-domain AF_UNIX))", '(allow network-bind (local unix-socket (path-regex #"^/")))', '(allow network-outbound (remote unix-socket (path-regex #"^/")))');
+  else if (socks.length) {
+    L.push("(allow system-socket (socket-domain AF_UNIX))");
+    for (const s of plain(cfg.allowUnixSockets).flatMap(both)) L.push("(allow network-bind (local unix-socket " + sub(s) + "))");
+    for (const s of socks) L.push("(allow network-outbound (remote unix-socket " + sub(s) + "))");
+  }
+  // (The bridge inside the sandbox, on one of these loopback ports: where the reference engine has its proxy's port.)
+  if (socket) for (const p of ports) L.push('(allow network-bind (local ip "localhost:' + p + '"))', '(allow network-inbound (local ip "localhost:' + p + '"))', '(allow network-outbound (remote ip "localhost:' + p + '"))');
+
+  L.push("", "; File read");
+  L.push("(allow file-read*)");
+  const roots = cfg.fsDisabled ? [] : writableOf(cfg, folder, tmp).flatMap(both);
+  const rootFilters = [...roots.map(sub), ...(cfg.fsDisabled ? [] : globs(cfg.allowWrite).map((g) => rgx(globToRegex(g))))];
   if (!cfg.fsDisabled) {
-    for (const p of writableOf(cfg, folder, tmp)) if (exists(p)) a.push("--bind", p, p);
-    for (const p of [...protectedPaths(folder, home), ...cfg.denyWrite]) if (exists(p)) a.push("--ro-bind", p, p);
-    for (const r of readRules(cfg)) {
-      if (!exists(r.p)) continue;
-      if (r.deny) { if (isDir(r.p)) a.push("--tmpfs", r.p); else a.push("--ro-bind", "/dev/null", r.p); }
-      else a.push("--ro-bind", r.p, r.p);
+    const rr = readRules(cfg);
+    for (const r of rr) L.push(...rule(r.deny ? "deny" : "allow", ["file-read*"], both(r.p).map(sub), tag));
+    // (Wildcards: allows first, denies last, so "A wildcard deny holds inside a wider allow the same way an exact path does".)
+    L.push(...rule("allow", ["file-read*"], globs(cfg.allowRead).map((g) => rgx(globToRegex(g))), tag));
+    L.push(...rule("deny", ["file-read*"], globs(cfg.denyRead).map((g) => rgx(denyGlobRegex(g))), tag));
+    const denied = rr.filter((r) => r.deny).flatMap((r) => both(r.p));
+    if (denied.includes("/")) L.push('(allow file-read* (literal "/"))');
+    if (denied.length || globs(cfg.denyRead).length) {
+      // (So a path inside a denied region can still be walked to; and a denied path may not be moved out from under its deny.)
+      L.push("(allow file-read-metadata", "  (vnode-type DIRECTORY))");
+      L.push(...rule("deny", ["file-write-unlink", "file-write-create"], [...denied.map(sub), ...globs(cfg.denyRead).map((g) => rgx(denyGlobRegex(g))), ...denied.flatMap(ancestors).map(lit)], tag));
+      L.push(...rule("allow", ["file-write-unlink", "file-write-create"], rootFilters, tag));
     }
   }
-  if (socket) a.push("--bind", dirname(socket), dirname(socket));
+
+  L.push("", "; File write");
+  if (cfg.fsDisabled) L.push("(allow file-write*)");
+  else {
+    L.push(...rule("allow", ["file-write*"], [...rootFilters, ...SEATBELT_OWN_WRITES.map(sub)], tag));
+    const noWrite = [...protectedPaths(folder, home), ...plain(cfg.denyWrite)].flatMap(both);
+    const here = both(folder);
+    const patterns = [
+      ...globs(cfg.denyWrite).map((g) => denyGlobRegex(g)),
+      ...here.flatMap((d) => [...MAC_DENY_NAMES.files.map((n) => beneath(d, "**/" + n)), ...MAC_DENY_NAMES.dirs.map((n) => beneath(d, "**/" + n)), beneath(d, "**/.git/hooks"), beneath(d, "**/.git/config")]),
+    ];
+    const filters = [...noWrite.map(sub), ...patterns.map(rgx)];
+    L.push(...rule("deny", ["file-write*"], filters, tag));
+    L.push(...rule("deny", ["file-write-unlink", "file-write-create"], [...filters, ...here.map(lit), ...noWrite.flatMap(ancestors).map(lit)], tag));
+    // (A read-denied path inside a writable folder stays where it is: the re-allow above must not let it be renamed away.)
+    const inside = readRules(cfg).filter((r) => r.deny).flatMap((r) => both(r.p)).filter((p) => roots.some((w) => p !== w && under(p, w)));
+    L.push(...rule("deny", ["file-write-unlink"], [...inside.map(sub), ...inside.flatMap((p) => ancestors(p).filter((a) => roots.some((w) => a !== w && under(a, w)))).map(lit)], tag));
+  }
+  return L.join("\n");
+}
+
+/** Bubblewrap's first arguments: the namespaces, the machine read-only (or as it is, with `filesystem.disabled`), /dev and /proc. */
+export function bwrapBase(cfg, canDisableUserns = true) {
+  const a = ["--die-with-parent", "--unshare-net", "--unshare-pid", "--new-session", "--unshare-user"];
+  if (!cfg.allowNestedUserns && !cfg.weakerNested && canDisableUserns) a.push("--disable-userns");
+  a.push(...(cfg.fsDisabled ? ["--bind", "/", "/"] : ["--ro-bind", "/", "/"]), "--dev", "/dev");
+  // ("bubblewrap can't mount a fresh /proc filesystem" in an unprivileged container: enableWeakerNestedSandbox binds the existing one.)
+  a.push(...(cfg.weakerNested ? ["--bind", "/proc", "/proc"] : ["--proc", "/proc"]));
   return a;
 }
+const NO_DIR = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } };
+/** Names a placeholder holds as an empty folder: a file there "breaks tools that expect a directory". */
+const DIR_NAMES = new Set([".vscode", ".idea", "hooks", "skills", "agents", "commands", "workflows", ".claude", ".coder"]);
 
+/**
+ * BUBBLEWRAP'S ARGUMENTS (Linux) -> { args, held }. Its own network, process and user namespaces (no route out; "commands in
+ * the sandbox can't create user namespaces by default", lifted by `allowNestedUserNamespaces`); the whole machine read-only;
+ * then, parents before what is inside them: the writable folders bound writable, an allowRead path bound back in after its
+ * wider deny (writable where it lies in a writable folder), the protected paths and denyWrite bound read-only, a denied folder
+ * hidden under an empty one and a denied file under /dev/null. A protected or denyWrite path that does not exist yet, inside a
+ * writable folder, gets a placeholder at its first missing part (/dev/null for a file, an empty read-only folder where a
+ * folder belongs): `held` lists them, to be removed afterwards. As the reference engine, .git's hooks and config are held
+ * only where .git is a folder. Wildcard entries are not applied on Linux.
+ */
+export function bwrapPlan(cfg, { folder, home, tmp, socket = "", exists = existsSync, isDir = NO_DIR, emptyDir = "", isHeld = () => false, canDisableUserns = true }) {
+  const a = bwrapBase(cfg, canDisableUserns);
+  const held = [];
+  if (!cfg.fsDisabled) {
+    const ops = [];
+    const roots = writableOf(cfg, folder, tmp).filter((p) => exists(p));
+    const rootsReal = [...new Set(roots.flatMap(both))];
+    const inRoot = (p) => rootsReal.some((w) => under(p, w));
+    for (const p of roots) ops.push({ p, rank: 0, args: ["--bind", p, p] });
+    const denies = [...new Set([...protectedPaths(folder, home), ...plain(cfg.denyWrite)])];
+    const gitIsDir = exists(join(folder, ".git")) && isDir(join(folder, ".git"));
+    const decided = [];
+    for (const p of denies) {
+      if (exists(p) && !isHeld(p)) { const r = real(p); ops.push({ p: r, rank: 2, args: ["--ro-bind", r, r] }); continue; }
+      if (!inRoot(p)) continue; // (read-only there already)
+      // (A link that leads nowhere cannot carry a mount: bubblewrap would refuse to start. Left as it is.)
+      try { if (lstatSync(p).isSymbolicLink()) continue; } catch { /* nothing there: the usual case */ }
+      if ((p === join(folder, ".git", "hooks") || p === join(folder, ".git", "config")) && !gitIsDir) continue;
+      let dest = p;
+      while (dirname(dest) !== dest && (!exists(dirname(dest)) || isHeld(dirname(dest)))) dest = dirname(dest);
+      if (!inRoot(dest) || rootsReal.includes(dest)) continue;
+      if (decided.some((d) => under(dest, d))) continue;
+      decided.push(dest);
+      const kind = emptyDir && (dest !== p || DIR_NAMES.has(basename(dest))) ? "dir" : "file";
+      ops.push({ p: dest, rank: 2, args: ["--ro-bind", kind === "dir" ? emptyDir : "/dev/null", dest] });
+      held.push({ dest, kind });
+    }
+    const noWrite = denies.flatMap(both);
+    for (const r of readRules(cfg)) for (const p of both(r.p)) {
+      if (!exists(p)) continue;
+      if (r.deny) ops.push({ p, rank: 3, args: isDir(p) ? ["--tmpfs", p] : ["--ro-bind", "/dev/null", p] });
+      else ops.push({ p, rank: 1, args: [inRoot(p) && !noWrite.some((d) => under(p, d)) ? "--bind" : "--ro-bind", p, p] });
+    }
+    ops.sort((x, y) => x.p.length - y.p.length || x.rank - y.rank);
+    const seen = new Set();
+    for (const o of ops) { const k = o.args.join("\0"); if (seen.has(k)) continue; seen.add(k); a.push(...o.args); }
+  }
+  if (socket) a.push("--bind", dirname(socket), dirname(socket));
+  return { args: a, held };
+}
+/** (The arguments alone.) */
+export const bwrapArgs = (cfg, o) => bwrapPlan(cfg, o).args;
+
+const hostName = (h) => String(h || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+const entryMatch = (host, port) => (d) => {
+  let name = String(d || "").toLowerCase(), p = "";
+  const m = /^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/.exec(name);
+  if (m) { name = m[1].replace(/^\[|\]$/g, ""); p = m[2] || ""; }
+  name = name.replace(/\.$/, "");
+  if (p && String(port) !== p) return false;
+  if (name.startsWith("*.")) return host.endsWith(name.slice(1));
+  return host === name;
+};
+/** Whether a host is in deniedDomains ("A connection to a host in deniedDomains is refused in every permission mode too"; a trailing dot is the same host). */
+export function hostDenied(host, port, cfg) { return (cfg.deniedDomains || []).some(entryMatch(hostName(host), port)); }
 /** Whether a host may be reached: not in deniedDomains, and in allowedDomains ("*.example.com" also matches example.com's subdomains; "host:port" one port). */
 export function hostAllowed(host, port, cfg) {
-  const h = String(host || "").toLowerCase().replace(/^\[|\]$/g, "");
-  const match = (d) => {
-    let name = d, p = "";
-    const m = /^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/.exec(d);
-    if (m) { name = m[1].replace(/^\[|\]$/g, ""); p = m[2] || ""; }
-    if (p && String(port) !== p) return false;
-    if (name.startsWith("*.")) return h.endsWith(name.slice(1));
-    return h === name;
-  };
-  if (cfg.deniedDomains.some(match)) return false;
-  return cfg.allowedDomains.some(match);
+  const match = entryMatch(hostName(host), port);
+  if ((cfg.deniedDomains || []).some(match)) return false;
+  return (cfg.allowedDomains || []).some(match);
 }
 
-const LOOPBACK = /^(127\.|0\.|::1$|::$|169\.254\.|fe80:)/i;
+/**
+ * WHAT KIND OF LOCAL ADDRESS ("Local addresses include loopback addresses such as `127.0.0.1`, link-local addresses such as
+ * the `169.254.169.254` cloud metadata endpoint, and addresses assigned to your own machine"): "" for any other ("An allowed
+ * intranet hostname that resolves to a private range such as `10.0.0.0/8` connects").
+ */
+export function localAddressKind(address, own = null) {
+  const a = String(address || "").toLowerCase().replace(/^\[|\]$/g, "");
+  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a);
+  const x = v4 ? v4[1] : a;
+  if (/^127\./.test(x) || x === "::1" || /^0\./.test(x) || x === "::") return "a loopback address";
+  if (/^169\.254\./.test(x) || /^fe[89ab][0-9a-f]:/.test(x)) return "a link-local address";
+  let mine = own;
+  if (!mine) { mine = []; try { for (const l of Object.values(networkInterfaces())) for (const i of l || []) mine.push(String(i.address).toLowerCase()); } catch { /* none known */ } }
+  return mine.includes(x) ? "an address of this computer" : "";
+}
+
+/** How long a held connection waits for the person's answer before it is refused (the proxy's own limit; the card may end sooner). */
+export const HOST_WAIT_MS = 300_000;
+
 /**
  * THE SANDBOX'S PROXY, outside the sandbox, on a Unix socket only. HTTP CONNECT (HTTPS and other TCP) and plain HTTP requests,
- * each host checked (hostAllowed); "After a hostname passes the allowlist, the sandbox proxy resolves it and refuses the
- * connection when the name resolves only to local addresses" ("localhost" excepted, and an address listed itself).
- * -> { socket, close() }.
+ * each host checked: a deniedDomains host is refused; an allowed one (the list, or `allowed(host, port)`: sites allowed for
+ * this chat) goes through; any other is HELD while `ask({ host, port })` is answered ("the command stays in the sandbox and
+ * waits for a decision"), unless there is no one to ask or `strictAllowlist` is on ("denies sandboxed commands access to any
+ * host outside the allowlist instead of prompting"). One question per host at a time; no answer in `waitMs` is a refusal.
+ * "After a hostname passes the allowlist, the sandbox proxy resolves it and refuses the connection when the name resolves
+ * only to local addresses" ("localhost" and "*.localhost" excepted; a connection to an IP address is decided by the list).
+ * `note({ host, port, why })` hears each refusal. `cfg` may be a function, read for each connection. -> { socket, ready, close() }.
  */
-export function startProxy(cfg, { dir }) {
+export function startProxy(cfg, { dir, ask = null, allowed = null, note = null, waitMs = HOST_WAIT_MS, lookupFn = lookup, own = null } = {}) {
+  const waitNow = () => Math.max(1, Number(typeof waitMs === "function" ? waitMs() : waitMs) || HOST_WAIT_MS);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   // (A short name: a Unix socket's path is limited to about 100 bytes on macOS.)
   const socket = join(dir, "p-" + process.pid + "-" + Math.random().toString(36).slice(2, 8) + ".s");
+  const now = () => (typeof cfg === "function" ? cfg() : cfg);
+  const said = (o) => { try { if (note) note({ ...o, at: Date.now() }); } catch { /* the note is not the proxy's job */ } };
   const refuse = (sock, why) => { try { sock.end("HTTP/1.1 403 Forbidden\r\nX-Proxy-Error: blocked-by-allowlist\r\nContent-Type: text/plain\r\nContent-Length: " + Buffer.byteLength(why) + "\r\n\r\n" + why); } catch { /* gone */ } };
-  const where = async (host) => {
+  const where = async (host, port) => {
     const h = host.replace(/^\[|\]$/g, "");
     if (isIP(h)) return h;
     if (h === "localhost" || h.endsWith(".localhost")) return "127.0.0.1";
-    const all = await lookup(h, { all: true });
-    const ok = all.find((x) => !LOOPBACK.test(x.address));
-    if (!ok) throw new Error("local");
-    return ok.address;
+    const all = await lookupFn(h, { all: true });
+    const ok = all.find((x) => !localAddressKind(x.address, own));
+    if (ok) return ok.address;
+    // ("To let a name resolve to a refused address, add that IP address to allowedDomains".)
+    const listed = all.find((x) => hostAllowed(x.address, port, now()));
+    if (listed) return listed.address;
+    const e = new Error("local"); e.kind = (all[0] && localAddressKind(all[0].address, own)) || "a local address"; throw e;
+  };
+  const waiting = new Map();
+  /** "allow", or why not: "denied" (deniedDomains), "not-allowed" (no one to ask, or strict), "refused" (the person said no), "timeout". */
+  const decide = async (host, port) => {
+    const c = now();
+    if (hostDenied(host, port, c)) return "denied";
+    if (hostAllowed(host, port, c) || (allowed && allowed(hostName(host), port))) return "allow";
+    if (c.strictAllowlist || typeof ask !== "function") return "not-allowed";
+    const key = hostName(host);
+    if (!waiting.has(key)) {
+      let timer = null;
+      const p = Promise.race([
+        Promise.resolve().then(() => ask({ host: key, port })).then((a) => (a === "allow" || a === true ? "allow" : a === "unasked" ? "not-allowed" : "refused"), () => "refused"),
+        new Promise((ok) => { timer = setTimeout(() => ok("timeout"), waitNow()); if (typeof timer.unref === "function") timer.unref(); }),
+      ]).finally(() => { clearTimeout(timer); waiting.delete(key); });
+      waiting.set(key, p);
+    }
+    return waiting.get(key);
   };
   const server = createServer((sock) => {
     let buf = Buffer.alloc(0);
@@ -228,93 +574,294 @@ export function startProxy(cfg, { dir }) {
       const end = buf.indexOf("\r\n\r\n");
       if (end < 0) { if (buf.length > 65536) sock.destroy(); return; }
       sock.removeListener("data", onData);
+      sock.pause();
       const head = buf.subarray(0, end).toString("latin1"), rest = buf.subarray(end + 4);
       const [method, target] = head.split("\r\n")[0].split(" ");
       let host = "", port = 0;
       if (method === "CONNECT") { const m = /^(\[[^\]]+\]|[^:]+):(\d+)$/.exec(target || ""); if (m) { host = m[1]; port = Number(m[2]); } }
       else { try { const u = new URL(target); host = u.hostname; port = Number(u.port) || 80; } catch { /* bad */ } }
-      if (!host || !hostAllowed(host, port, cfg)) return refuse(sock, "Connection to " + (host || "that host") + " blocked by the sandbox's network allowlist");
+      if (!host) return refuse(sock, "Connection to that host blocked by the sandbox's network allowlist");
+      const verdict = await decide(host, port);
+      if (sock.destroyed) return;
+      if (verdict !== "allow") { said({ host: hostName(host), port, why: verdict }); return refuse(sock, "Connection to " + host + " blocked by the sandbox's network allowlist"); }
       let addr;
-      try { addr = await where(host); } catch { return refuse(sock, "Destination resolves only to local addresses"); }
+      try { addr = await where(host, port); } catch (e) { const kind = (e && e.kind) || "a local address"; said({ host: hostName(host), port, why: "local", kind }); return refuse(sock, "Connection to " + host + " blocked: resolved to " + kind); }
       const up = netConnect({ host: addr, port }, () => {
         if (method === "CONNECT") { sock.write("HTTP/1.1 200 Connection Established\r\n\r\n"); if (rest.length) up.write(rest); }
         else { const lines = head.split("\r\n"); try { const u = new URL(target); lines[0] = method + " " + (u.pathname + u.search) + " HTTP/1.1"; } catch { /* as sent */ } up.write(lines.filter((l) => !/^proxy-/i.test(l)).join("\r\n") + "\r\n\r\n"); if (rest.length) up.write(rest); }
-        sock.pipe(up); up.pipe(sock);
+        sock.pipe(up); up.pipe(sock); sock.resume();
       });
       up.on("error", () => { try { sock.end("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"); } catch { /* gone */ } });
       sock.on("error", () => up.destroy());
+      sock.on("close", () => up.destroy());
     };
     sock.on("data", onData);
     sock.on("error", () => {});
   });
   server.listen(socket);
-  return { socket, ready: new Promise((ok) => server.once("listening", ok)), close: () => { try { server.close(); } catch { /* closed */ } } };
+  return { socket, ready: new Promise((ok) => server.once("listening", ok)), close: () => { try { server.close(); } catch { /* closed */ } try { unlinkSync(socket); } catch { /* gone */ } } };
 }
 
 /**
  * THE BRIDGE INSIDE THE SANDBOX: a few lines of Node, run with the same Node as the runner, listening on 127.0.0.1 inside the
- * sandbox (its own network namespace on Linux) and passing each connection to the proxy's socket. Its port, printed, is read by
- * the command's shell, which then sets the proxy variables.
+ * sandbox (its own network namespace on Linux; on macOS one of the few loopback ports its profile names, for as long as the
+ * command runs) and passing each connection to the proxy's socket. Its port, printed, is read by the command's shell, which
+ * then sets the proxy variables. It is not one of the shell's own jobs (a command's bare `wait` would otherwise wait for it for
+ * ever: found by the self-test's line 17), so it is told the shell's process and ends when that is gone.
  */
-export const BRIDGE_JS = "const n=require('net');const s=n.createServer(c=>{const u=n.connect(process.argv[1]);c.pipe(u);u.pipe(c);u.on('error',()=>c.destroy());c.on('error',()=>u.destroy());});s.listen(0,'127.0.0.1',()=>{process.stdout.write(String(s.address().port)+'\\n');});";
-
-/** The shell lines that start the bridge and set the proxy variables before the command (only with a proxy). */
-export function bridgeLines(node, socket) {
-  const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
-  return "__cbf=\"$(mktemp)\"; ELECTRON_RUN_AS_NODE=1 " + q(node) + " -e " + q(BRIDGE_JS) + " " + q(socket) + " >\"$__cbf\" 2>/dev/null &\n__cbp=$!; __cbn=0; while [ ! -s \"$__cbf\" ] && [ $__cbn -lt 100 ]; do sleep 0.02; __cbn=$((__cbn+1)); done; __port=\"$(head -n1 \"$__cbf\")\"; rm -f \"$__cbf\"\n"
-    + "trap 'kill $__cbp 2>/dev/null' EXIT\nexport HTTP_PROXY=\"http://127.0.0.1:$__port\" HTTPS_PROXY=\"http://127.0.0.1:$__port\" ALL_PROXY=\"http://127.0.0.1:$__port\" http_proxy=\"http://127.0.0.1:$__port\" https_proxy=\"http://127.0.0.1:$__port\" all_proxy=\"http://127.0.0.1:$__port\" NO_PROXY=\"localhost,127.0.0.1,::1\" no_proxy=\"localhost,127.0.0.1,::1\"\n";
-}
+export const BRIDGE_JS = "const n=require('net');const a=process.argv.slice(1);const pp=Number(a[1])||0;const ps=a.slice(2).map(Number);if(!ps.length)ps.push(0);let i=0;const s=n.createServer(c=>{const u=n.connect(a[0]);c.pipe(u);u.pipe(c);u.on('error',()=>c.destroy());c.on('error',()=>u.destroy());});s.on('error',()=>{i++;if(i<ps.length)s.listen(ps[i],'127.0.0.1');else process.exit(1);});s.on('listening',()=>{process.stdout.write(String(s.address().port)+'\\n');});s.listen(ps[0],'127.0.0.1');if(pp)setInterval(()=>{try{process.kill(pp,0)}catch(e){if(e.code!=='EPERM')process.exit(0)}},1000);";
 
 /**
- * THE SANDBOX FOR A LOCAL CHAT: `wrap(command, { shell })` -> how to start one AI shell command:
- *   { file, args, env, sandboxed: true } inside it, { sandboxed: false } outside it (sandbox off, an excluded command, or the
- *   platform can't sandbox), or { refused } (failIfUnavailable and no sandbox).
- * Settings are read again for each command, as Claude Code re-reads changed settings.
+ * The shell lines that start the bridge and set the proxy variables before the command (only with a proxy). ALL_PROXY is not
+ * set: the bridge speaks HTTP only, and a tool that reads ALL_PROXY expects SOCKS.
  */
-export function makeLocalSandbox({ folder, home = homedir(), platform = process.platform, env = process.env, cmdEnv = null, node = process.execPath, read = jsonFile, exists = existsSync, dataDir = "" } = {}) {
-  let proxy = null, proxyKey = "";
+export function bridgeLines(node, socket, ports = []) {
+  return "__cbf=\"$(mktemp)\"; __cbp=\"$( (ELECTRON_RUN_AS_NODE=1 " + shq(node) + " -e " + shq(BRIDGE_JS) + " " + shq(socket) + " $$" + ports.map((p) => " " + Number(p)).join("") + " >\"$__cbf\" 2>/dev/null </dev/null & echo $!) )\"\n__cbn=0; while [ ! -s \"$__cbf\" ] && [ $__cbn -lt 100 ]; do sleep 0.02; __cbn=$((__cbn+1)); done; __port=\"$(head -n1 \"$__cbf\")\"; rm -f \"$__cbf\"\n"
+    + "trap 'kill $__cbp 2>/dev/null' EXIT\nexport HTTP_PROXY=\"http://127.0.0.1:$__port\" HTTPS_PROXY=\"http://127.0.0.1:$__port\" http_proxy=\"http://127.0.0.1:$__port\" https_proxy=\"http://127.0.0.1:$__port\" NO_PROXY=\"localhost,127.0.0.1,::1\" no_proxy=\"localhost,127.0.0.1,::1\"\n";
+}
+
+/** Whether a violation is one the settings say to keep quiet (`ignoreViolations`: "*" for every command, else a part of the command; then parts of the line). */
+export function violationIgnored(line, command, ignore) {
+  if (!ignore || typeof ignore !== "object") return false;
+  const has = (list) => plain(list).some((p) => String(line).includes(p));
+  if (has(ignore["*"])) return true;
+  return Object.entries(ignore).some(([k, list]) => k !== "*" && String(command || "").includes(k) && has(list));
+}
+
+const PROBE = (file, args) => { const r = spawnSync(file, args, { timeout: 10_000, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }); return { status: r.error ? -1 : r.status, stdout: String(r.stdout || ""), stderr: String(r.stderr || (r.error && r.error.message) || "") }; };
+const firstLine = (s) => String(s || "").split("\n").map((l) => l.trim()).find(Boolean) || "";
+/** The docs' own sentence for Ubuntu's restriction ("the message `Ubuntu's AppArmor restriction on user namespaces stops bubblewrap here`"). */
+export const APPARMOR_SAID = "Ubuntu's AppArmor restriction on user namespaces stops bubblewrap here";
+export const WSL1_SAID = "Sandboxing needs WSL2";
+
+/**
+ * THE SANDBOX FOR A LOCAL CHAT (the contract's engine):
+ *   status()  -> { enabled, kind, why, cfg }
+ *   check()   -> { ok, kind, why, deps: [{ name, found, needed }] }: the engine really started once (cached until what it
+ *                depends on changes).
+ *   wrap(command, { shell, cwd, outside, dirs }) ->
+ *       { sandboxed: true, kind, build(cmd, env) -> { file, args, env }, after() -> { violations: [text] } }
+ *       { sandboxed: false, why: "off" | "excluded" | "outside" | "unavailable", detail }
+ *       { refused: "<sentence>" }
+ *   onHost    = async ({ host, port }) => "allow" | "deny" (set by the runner; unset means a host not on the list is refused)
+ *   allowHost(host): for this runner's life.   selfTest({ emit }): the PASS / FAIL lines.   close().
+ * Settings are read again for each command, as Claude Code re-reads changed settings ("the next sandboxed command runs under
+ * the new paths"). `extraDirs` (a list, or a function giving one) and `wrap`'s `dirs` are the chat's own added folders.
+ */
+export function makeLocalSandbox({ folder, home = homedir(), platform = process.platform, env = process.env, cmdEnv = null, node = process.execPath, read = jsonFile, exists = existsSync, dataDir = "", extraDirs = null, rules = null, config = null, excludedCall = null, macProfile = "", probe = null, spawnFn = spawnChild, hostWaitMs = HOST_WAIT_MS, lookupFn = lookup, osRelease = () => { try { return readFileSync("/proc/sys/kernel/osrelease", "utf8"); } catch { return ""; } }, appArmor = () => { try { return readFileSync("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", "utf8").trim() === "1"; } catch { return false; } } } = {}) {
+  let proxy = null;
   const tmp = sandboxTmp();
+  // (This engine's own run numbers, apart from another engine's in the same process.)
+  const base = Math.floor(Math.random() * 1_000_000) * 1_000_000;
+  const uid = typeof process.getuid === "function" ? process.getuid() : 0;
+  const sessionHosts = new Set();
+  const blocked = [];
+  const checks = new Map();
+  let runs = 0;
   // (The command's own environment, given by the runner when it runs it: `cmdEnv`, else this process's.)
   const baseEnv = () => ({ ...(cmdEnv || env) });
-  const status = () => {
-    const cfg = sandboxSettings({ home, folder, read });
-    const k = sandboxKind({ platform, env, exists });
-    return { enabled: cfg.enabled, kind: k.kind, why: k.why || "", cfg };
+  const dirsNow = (more) => [...plain(typeof extraDirs === "function" ? extraDirs() : extraDirs), ...plain(more)];
+  const rulesNow = () => (typeof rules === "function" ? rules() : rules);
+  const cfgNow = (more = null) => {
+    const dirs = dirsNow(more);
+    const raw = typeof config === "function" ? config({ home, folder, extraDirs: dirs, rules: rulesNow(), read, platform }) : sandboxSettings({ home, folder, read, extraDirs: dirs, rules: rulesNow(), platform });
+    return fullConfig(raw, dirs);
   };
-  return {
+  const kindNow = () => sandboxKind({ platform, env, exists });
+  const status = () => { const cfg = cfgNow(); const k = kindNow(); return { enabled: cfg.enabled, kind: k.kind, why: k.why || "", cfg }; };
+  const profileNow = () => { const p = String(macProfile || env.CODER_SANDBOX_MAC_PROFILE || MAC_PROFILE_DEFAULT).toLowerCase(); return p === "strict" ? "strict" : "legacy"; };
+  const run = typeof probe === "function" ? probe : PROBE;
+
+  // ── Linux: placeholders, held outside anything a sandboxed command can write ──────────────────────────────────────────
+  const heldDir = join(tmpdir(), "coder-sandbox-held-" + uid);
+  const keyOf = (dest) => createHash("sha256").update(dest).digest("hex").slice(0, 16);
+  // (Believed only when it is this user's own folder, closed to everyone else: its name can be guessed, and /tmp is shared.)
+  const heldOk = () => { try { const st = lstatSync(heldDir); return st.isDirectory() && st.uid === uid && (st.mode & 0o077) === 0; } catch { return false; } };
+  const markers = () => { try { return heldOk() ? readdirSync(heldDir).filter((f) => /^[0-9a-f]{16}\.\d+\.\d+$/.test(f)) : []; } catch { return []; } };
+  const dropPlaceholder = (dest) => {
+    try { const st = lstatSync(dest); if (st.isDirectory()) rmdirSync(dest); else if (st.isFile() && st.size === 0) unlinkSync(dest); } catch { /* not there, or no longer ours */ }
+  };
+  /** One marker gone; its placeholder too, when no other running command holds it. */
+  const release = (name) => {
+    let dest = "";
+    try { dest = readFileSync(join(heldDir, name), "utf8"); } catch { return; }
+    try { unlinkSync(join(heldDir, name)); } catch { /* gone */ }
+    const key = name.split(".")[0];
+    if (dest && !markers().some((f) => f.startsWith(key + "."))) dropPlaceholder(dest);
+  };
+  const emptyDir = () => {
+    const d = join(heldDir, "empty");
+    try { mkdirSync(d, { recursive: true, mode: 0o700 }); const st = lstatSync(d); if (!heldOk() || !st.isDirectory() || st.uid !== uid || readdirSync(d).length) return ""; } catch { return ""; }
+    return d;
+  };
+  // (What an engine that was killed left behind: "A placeholder can stay behind ... The session is killed before that cleanup runs".)
+  if (platform === "linux") for (const f of markers()) { const pid = Number(f.split(".")[1]); if (pid === process.pid) continue; let alive = true; try { process.kill(pid, 0); } catch (e) { alive = e && e.code === "EPERM"; } if (!alive) release(f); }
+
+  // ── macOS: what the sandbox refused, read from the system's log by each run's tag (the reference engine's way) ─────────
+  const suffix = "_" + Math.random().toString(36).slice(2, 11) + "_CSBX";
+  const seen = new Map();
+  let logProc = null;
+  const startLog = () => {
+    if (logProc || platform !== "darwin") return;
+    try {
+      logProc = spawnFn("/usr/bin/log", ["stream", "--predicate", '(eventMessage ENDSWITH "' + suffix + '")', "--style", "compact"], { stdio: ["ignore", "pipe", "ignore"] });
+      logProc.stdout.on("data", (d) => {
+        const text = String(d), lines = text.split("\n");
+        const v = lines.find((l) => l.includes("Sandbox:") && l.includes("deny"));
+        const m = v && /Sandbox:\s+(.+)$/.exec(v), t = /CODERSBX_([a-z0-9]+)_END/.exec(text);
+        if (!m || !t) return;
+        const line = m[1].replace(/\s*CODERSBX_[a-z0-9]+_END\S*/, "").trim();
+        // (The reference engine's noise: lookups every program makes.)
+        if (line.includes("mDNSResponder") || line.includes("mach-lookup com.apple.diagnosticd") || line.includes("mach-lookup com.apple.analyticsd")) return;
+        const list = seen.get(t[1]); if (list && list.length < 20 && !list.includes(line)) list.push(line.slice(0, 300));
+      });
+      logProc.on("error", () => { logProc = null; });
+      logProc.on("exit", () => { logProc = null; });
+      if (typeof logProc.unref === "function") logProc.unref();
+      if (logProc.stdout && typeof logProc.stdout.unref === "function") logProc.stdout.unref();
+    } catch { logProc = null; }
+  };
+
+  const check = () => {
+    const cfg = cfgNow(), k = kindNow();
+    const dep = (name, found) => ({ name, found, needed: true });
+    if (!k.kind) return { ok: false, kind: null, why: k.why || "", deps: platform === "linux" ? [dep("bubblewrap", false)] : platform === "darwin" ? [dep("sandbox-exec", false)] : [] };
+    const deps = [dep(k.kind === "bwrap" ? "bubblewrap" : "sandbox-exec", true)];
+    // (An engine of another system than this one cannot be tried from here: a test's stand-in.)
+    if (platform !== process.platform && typeof probe !== "function") return { ok: true, kind: k.kind, why: "", deps };
+    const strict = k.kind === "seatbelt" && profileNow() === "strict";
+    const prof = strict ? seatbeltProfileStrict(cfg, { folder, home, tmp, socket: join(tmp, "p", "probe.s"), ports: [49152], tag: "CODERSBX_probe_END" }) : "";
+    const key = [k.kind, k.bin, cfg.weakerNested, cfg.allowNestedUserns, strict ? createHash("sha256").update(prof).digest("hex") : ""].join("|");
+    if (checks.has(key)) return checks.get(key);
+    let out;
+    if (k.kind === "bwrap") {
+      const rel = String(osRelease() || "");
+      if (/Microsoft/.test(rel) && !/WSL2|microsoft-standard/i.test(rel)) out = { ok: false, kind: k.kind, why: WSL1_SAID, deps };
+      else {
+        const canDisableUserns = /--disable-userns/.test(run(k.bin, ["--help"]).stdout);
+        const r = run(k.bin, [...bwrapBase({ ...cfg, fsDisabled: false }, canDisableUserns), "--", "true"]);
+        if (r.status === 0) out = { ok: true, kind: k.kind, why: "", deps, canDisableUserns };
+        else {
+          const said = appArmor() && /uid map|RTM_NEWADDR|namespace|Permission denied|Operation not permitted/i.test(r.stderr) ? APPARMOR_SAID : "bubblewrap could not start" + (firstLine(r.stderr) ? ": " + firstLine(r.stderr).slice(0, 200) : "");
+          out = { ok: false, kind: k.kind, why: said, deps };
+        }
+      }
+    } else {
+      let r = run(k.bin, ["-p", "(version 1)(allow default)", "/usr/bin/true"]);
+      if (r.status !== 0) out = { ok: false, kind: k.kind, why: "sandbox-exec could not start" + (firstLine(r.stderr) ? ": " + firstLine(r.stderr).slice(0, 200) : ""), deps };
+      else if (strict && (r = run(k.bin, ["-p", prof, "/usr/bin/true"])).status !== 0) out = { ok: false, kind: k.kind, why: "the sandbox's profile was refused" + (firstLine(r.stderr) ? ": " + firstLine(r.stderr).slice(0, 200) : ""), deps };
+      else out = { ok: true, kind: k.kind, why: "", deps };
+    }
+    checks.set(key, out);
+    return out;
+  };
+
+  const box = {
     status,
-    close() { if (proxy) proxy.close(); proxy = null; },
-    async wrap(command, { shell = "bash", cwd = "" } = {}) {
-      const { enabled, kind, why, cfg } = status();
-      if (!enabled) return { sandboxed: false };
-      if (excluded(command, cfg.excludedCommands)) return { sandboxed: false, excluded: true };
-      if (!kind) return cfg.failIfUnavailable ? { refused: "The sandbox is required (sandbox.failIfUnavailable) but cannot run on this computer: " + why + ". The command was not started." } : { sandboxed: false, unavailable: why };
+    check,
+    onHost: null,
+    hostWaitMs,
+    allowHost(host) { const h = hostName(host); if (h) sessionHosts.add(h); },
+    allowedHosts: () => [...sessionHosts],
+    close() {
+      if (proxy) proxy.close(); proxy = null;
+      if (logProc) { try { logProc.kill("SIGTERM"); } catch { /* gone */ } logProc = null; }
+      for (const f of markers()) if (Number(f.split(".")[1]) === process.pid && Number(f.split(".")[2]) >= base && Number(f.split(".")[2]) < base + 1_000_000) release(f);
+    },
+    async selfTest(o = {}) { const m = await import("./coder-sandbox-selftest.mjs"); return m.runSelfTest({ platform, env: cmdEnv || env, node, home, ...o }); },
+    async wrap(command, { shell = "bash", cwd = "", outside = false, dirs = null } = {}) {
+      const cfg = cfgNow(dirs), k = kindNow();
+      if (!cfg.enabled) return { sandboxed: false, why: "off", detail: "" };
+      const isExcluded = typeof excludedCall === "function" ? excludedCall : excluded;
+      if (isExcluded(command, cfg.excludedCommands)) return { sandboxed: false, why: "excluded", detail: "", excluded: true };
+      const ck = check();
+      // ("Sandbox is required but failed to initialize: <reason>": the command "doesn't run unsandboxed", and an unsandboxed
+      // retry is ignored: "Claude Code ignores the dangerouslyDisableSandbox parameter".)
+      if (!ck.ok) return cfg.failIfUnavailable ? { refused: "Sandbox is required (sandbox.failIfUnavailable) but failed to initialize: " + ck.why + ". The command was not started." } : { sandboxed: false, why: "unavailable", detail: ck.why, unavailable: ck.why };
+      if (outside) return cfg.allowUnsandboxed ? { sandboxed: false, why: "outside", detail: "" } : { refused: "Strict sandbox mode is on (sandbox.allowUnsandboxedCommands is false), so no command may run outside the sandbox. The command was not started." };
+      const kind = k.kind;
       let socket = "";
-      if (cfg.allowedDomains.length) {
-        const key = JSON.stringify([cfg.allowedDomains, cfg.deniedDomains]);
-        if (!proxy || proxyKey !== key) { if (proxy) proxy.close(); proxy = startProxy(cfg, { dir: dataDir || join(tmp, "p") }); proxyKey = key; await proxy.ready; }
+      // (A proxy when a host could be reached: one on the list or allowed for this chat, or someone to ask. Otherwise none,
+      // and no route out.)
+      if (plain(cfg.allowedDomains).length || sessionHosts.size || (typeof box.onHost === "function" && !cfg.strictAllowlist)) {
+        if (!proxy) {
+          let dir = dataDir || join(tmp, "p");
+          if (Buffer.byteLength(join(real(dir), "p-" + process.pid + "-abcdef.s")) > 100) dir = join("/tmp", "coder-sbx-" + uid);
+          proxy = startProxy(() => cfgNow(), {
+            dir: real((mkdirSync(dir, { recursive: true, mode: 0o700 }), dir)), lookupFn, waitMs: () => box.hostWaitMs,
+            allowed: (h) => sessionHosts.has(h),
+            ask: async (q) => { if (typeof box.onHost !== "function") return "unasked"; const a = await box.onHost(q); if (a === "allow") sessionHosts.add(q.host); return a === "allow" ? "allow" : "deny"; },
+            note: (b) => { blocked.push(b); if (blocked.length > 200) blocked.shift(); },
+          });
+          await proxy.ready;
+        }
         socket = proxy.socket;
       }
       const envFor = (e) => {
         const runEnv = { ...(e || baseEnv()) };
+        // ("Unless you disable filesystem isolation, Claude Code sets `$TMPDIR` to this directory for sandboxed commands".)
         runEnv.TMPDIR = cfg.fsDisabled ? runEnv.TMPDIR || tmp : tmp;
-        for (const k of cfg.denyEnv) delete runEnv[k];
-        for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]) delete runEnv[k];
+        for (const n of cfg.denyEnv) delete runEnv[n];
+        for (const n of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]) delete runEnv[n];
         runEnv.CODER_SANDBOX = "1";
         return runEnv;
       };
       const sh = shell && /(^|\/)(bash|zsh)[^/\s]*$/.test(shell) ? shell : "bash";
       const at = cwd || folder;
+      const id = base + ++runs, started = Date.now();
+      const tagId = id.toString(36) + Math.random().toString(36).slice(2, 8);
+      const mine = [];
       // (`build(cmd)`: the final command, with whatever the runner put before it, inside the sandbox.)
       const build = (cmd, e = null) => {
         const runEnv = envFor(e);
+        if (kind === "seatbelt") {
+          if (profileNow() !== "strict") return { file: "/usr/bin/sandbox-exec", args: ["-p", seatbeltProfile(cfg, { folder, home, tmp, socket }), sh, "-c", (socket ? bridgeLines(node, socket) : "") + cmd], env: runEnv };
+          // (A few loopback ports the profile names; the bridge takes the first that is free.)
+          const ports = socket ? [0, 1, 2].map(() => 49152 + Math.floor(Math.random() * 16000)) : [];
+          const tag = "CODERSBX_" + tagId + "_END" + suffix;
+          seen.set(tagId, []); startLog();
+          return { file: "/usr/bin/sandbox-exec", args: ["-p", seatbeltProfileStrict(cfg, { folder, home, tmp, socket, ports, tag }), sh, "-c", (socket ? bridgeLines(node, socket, ports) : "") + cmd], env: runEnv };
+        }
         const body = (socket ? bridgeLines(node, socket) : "") + cmd;
-        if (kind === "seatbelt") return { file: "/usr/bin/sandbox-exec", args: ["-p", seatbeltProfile(cfg, { folder, home, tmp, socket }), sh, "-c", body], env: runEnv };
-        return { file: sandboxKind({ platform, env, exists }).bin, args: [...bwrapArgs(cfg, { folder, home, tmp, socket, exists }), "--chdir", at, "--", sh, "-c", body], env: runEnv };
+        const names = markers();
+        const plan = bwrapPlan(cfg, { folder, home, tmp, socket, exists, emptyDir: emptyDir(), isHeld: (p) => names.some((f) => f.startsWith(keyOf(p) + ".")), canDisableUserns: ck.canDisableUserns !== false });
+        const args = [...plan.args, "--chdir", at, "--", sh, "-c", body];
+        if (!plan.held.length) return { file: k.bin, args, env: runEnv };
+        // (The placeholders go when bubblewrap ends, unless another running command still holds one: a shell around it, outside
+        // the sandbox. after() and close() do the same for a command that was killed.)
+        let script = '"$@"; rc=$?; ';
+        for (const h of plan.held) {
+          const name = keyOf(h.dest) + "." + process.pid + "." + id;
+          try { mkdirSync(heldDir, { recursive: true, mode: 0o700 }); if (heldOk()) { writeFileSync(join(heldDir, name), h.dest, { mode: 0o600 }); if (!mine.includes(name)) mine.push(name); } } catch { /* held for this command only */ }
+          script += "rm -f " + shq(join(heldDir, name)) + "; ls " + shq(join(heldDir, keyOf(h.dest))) + ".* >/dev/null 2>&1 || { if [ -d " + shq(h.dest) + " ] && [ ! -L " + shq(h.dest) + " ]; then rmdir " + shq(h.dest) + " 2>/dev/null; elif [ -f " + shq(h.dest) + " ] && [ ! -L " + shq(h.dest) + " ] && [ ! -s " + shq(h.dest) + " ]; then rm -f " + shq(h.dest) + "; fi; }; ";
+        }
+        return { file: "/bin/sh", args: ["-c", script + "exit $rc", "coder-sandbox", k.bin, ...args], env: runEnv };
       };
-      return { sandboxed: true, kind, build };
+      /** Once the command has ended: what is left of its placeholders goes, and what the sandbox refused is given back. */
+      const after = async () => {
+        for (const name of mine.splice(0)) release(name);
+        const violations = [];
+        for (const b of blocked) {
+          if (b.at < started || b.told) continue;
+          const line = b.why === "local" ? "Network: connection to " + b.host + " was blocked: it resolved to " + b.kind + "."
+            : b.why === "denied" ? "Network: connection to " + b.host + " was blocked: it is in the sandbox's denied domains."
+            : b.why === "timeout" ? "Network: connection to " + b.host + " was blocked: no one answered whether to allow it."
+            : b.why === "refused" ? "Network: connection to " + b.host + " was blocked: it was not allowed when asked."
+            : "Network: connection to " + b.host + " was blocked: it is not in the sandbox's allowed domains.";
+          b.told = true;
+          if (!violations.includes(line) && !violationIgnored(line, command, cfg.ignoreViolations)) violations.push(line);
+        }
+        if (seen.has(tagId)) {
+          if (logProc) await new Promise((ok) => setTimeout(ok, 150));
+          for (const l of seen.get(tagId)) if (!violationIgnored(l, command, cfg.ignoreViolations)) violations.push("Sandbox: " + l);
+          seen.delete(tagId);
+        }
+        return { violations };
+      };
+      return { sandboxed: true, kind, build, after };
     },
   };
+  return box;
 }
 // (Kept for the tests: the path separator this module assumes for protected paths.)
 export const SEP = sep;

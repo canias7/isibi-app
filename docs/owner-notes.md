@@ -4,6 +4,39 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: the sandbox's engine is finished (piece B of five); the new Mac fence waits for your Mac
+
+Not merged or deployed. Nothing changes for anyone yet: the sandbox is still off unless switched on in a settings file, and on a Mac the first fence is still the one that runs.
+
+This is the engine only: the part that builds the fence around a command. The `/sandbox` panel, the two new cards and the rest are other pieces.
+
+**What was built**
+
+- **A new Mac fence, block-everything-first.** The first one said "allow everything, then block some things". The new one says "block everything, then allow what is needed", with the rules copied from the reference app's open-source engine (its licence notice is kept beside them). Opening other apps is blocked. Only the gatekeeper's own door is open on the network; the rest of this Mac's local servers are closed, and names cannot be looked up around the gatekeeper.
+- **The new Mac fence is not switched on.** It has never run on a Mac, and a small mistake in it would refuse every command. So the first fence stays the one in use. The switch-over is one word in the code (`MAC_PROFILE_DEFAULT`, from `legacy` to `strict`), done after your Mac passes the self-test.
+- **The self-test: `/sandbox test`.** 18 numbered PASS / FAIL lines. It makes its own throwaway folder, never touches your project or settings, makes no AI call and costs nothing. On a Mac it always tries the NEW fence. (The button for it in the chat comes with the next piece; the test itself is ready.)
+- **Linux (for our own tests):** a locked file that does not exist yet (`.bashrc`, `.mcp.json`, `.claude/`) can no longer be created. A command can no longer start a second sandbox inside to undo the locks; this was checked as a normal user too, not only as admin. `"denyRead": ["~/"]` with `"allowRead": ["."]` now leaves the project readable and writable (before, the project was hidden or read-only).
+- **Folders you added to a chat are writable inside the fence.** They were not passed in before.
+- **A site not on your list can wait for an answer.** The gatekeeper holds the connection, asks, and then lets it through or refuses it. No answer in 5 minutes is a refusal. "Strict" refuses at once without asking. The card that asks is the next piece; until it exists the site is refused, as before.
+- **What the fence blocked is given back after a command** (the site that was refused, and on a Mac what the system logged), so Coder can be told why something failed.
+- **A real start-up check.** The fence is really started once, and what is wrong is named: missing program, Ubuntu's AppArmor rule, WSL1, or a Mac fence the system refuses.
+
+**A bug the self-test found and I fixed:** with allowed sites set, any command that used a bare `wait` hung for ever (it was waiting for the sandbox's own network helper). Line 17 of the self-test is the check.
+
+**What was run for real here (Linux, the real bubblewrap, as admin and as a normal user):** every Linux item above, and the self-test: 18 of 18 passed.
+
+**What only your Mac can show.** All of the Mac side. Nothing Mac was run. The profile's text was checked rule by rule against the reference engine's, and that is all. Things I expect might show up there, because the reference app's rules do the same:
+- `git init` or `git clone` inside the project may be refused (the rules lock `.git/hooks` and `.git/config` anywhere under the folder).
+- A package that ships its own `.vscode` folder may fail to install.
+- The network helper runs with the desktop app's own program; that has never been tried inside the new fence.
+
+**Differences from the reference app, said plainly**
+- On a Mac the sandbox's network helper listens on one local port (127.0.0.1) inside the fence while a command runs. That was already so. The gatekeeper itself still listens on no port. Tell me if you want this changed.
+- Line 15 of the self-test opens a local server for a second, to prove a fenced command cannot reach it.
+- Not built: hiding secrets (your decision), a SOCKS gatekeeper for `ssh`, a company proxy upstream, the bare-repository and worktree rules, wildcards on Linux.
+
+Tests: `coder/test/sandbox-engine-1205.test.mjs` (28 tests; the real-bubblewrap ones skip with a printed reason where bubblewrap is missing or cannot start), and SB3, SB4, SB6, SB7 in `coder/test/local-safe-1202.test.mjs`. On GitHub's test machine the real-bubblewrap tests will skip: bubblewrap is not installed in that job.
+
 ## 2026-12-05: the first run on real Windows: the commands worked, two tests were wrong
 
 Not merged or deployed. The fixes below were not run on Windows yet: press "Test on Windows" again.

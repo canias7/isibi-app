@@ -160,7 +160,10 @@ test("SB3 the Seatbelt profile (macOS) and bubblewrap's arguments (Linux): write
   const a = SB.bwrapArgs(cfg, { folder: "/Users/ana/proj", home: "/Users/ana", tmp: "/tmp/coder-sandbox-501", exists, isDir: (p) => p.endsWith(".ssh") });
   const s = a.join(" ");
   assert.ok(s.startsWith("--die-with-parent --unshare-net"), "its own network namespace: no route out");
-  assert.match(s, /--ro-bind \/ \/ --dev \/dev --proc \/proc --bind \/Users\/ana\/proj \/Users\/ana\/proj --bind \/tmp\/coder-sandbox-501 \/tmp\/coder-sandbox-501/);
+  // (2026-12-05: its own user namespace too, closed to more of them; and the mounts in order, parents before what is in them.)
+  assert.match(s, /--unshare-user --disable-userns --ro-bind \/ \/ --dev \/dev --proc \/proc --bind \/Users\/ana\/proj \/Users\/ana\/proj /);
+  assert.match(s, / --bind \/tmp\/coder-sandbox-501 \/tmp\/coder-sandbox-501/);
+  assert.match(s, /--ro-bind \/dev\/null \/Users\/ana\/proj\/\.bashrc/, "a protected file that does not exist yet is held by a placeholder");
   assert.match(s, /--ro-bind \/Users\/ana\/proj\/.claude\/settings.json \/Users\/ana\/proj\/.claude\/settings.json/);
   assert.match(s, /--ro-bind \/Users\/ana\/.claude \/Users\/ana\/.claude/);
   assert.match(s, /--tmpfs \/Users\/ana\/.ssh/, "a denied folder is hidden");
@@ -175,11 +178,11 @@ test("SB4 where it can run: Seatbelt on macOS, the first bwrap on PATH on Linux,
   assert.equal(SB.sandboxKind({ platform: "win32" }).kind, null);
   const read = (cfg) => (f) => (f.endsWith(join(".claude", "settings.json")) && f.includes("home") ? { sandbox: cfg } : null);
   const box = (cfg) => SB.makeLocalSandbox({ folder: "/proj", home: "/home/x", platform: "linux", env: { PATH: "/none" }, read: read(cfg), exists: () => false });
-  assert.deepEqual(await box({}).wrap("ls"), { sandboxed: false }, "off: runs as before");
+  assert.deepEqual(await box({}).wrap("ls"), { sandboxed: false, why: "off", detail: "" }, "off: runs as before");
   const un = await box({ enabled: true }).wrap("ls");
-  assert.equal(un.sandboxed, false); assert.match(un.unavailable, /bubblewrap/, "can't sandbox: runs without it, as Claude Code does by default");
+  assert.equal(un.sandboxed, false); assert.equal(un.why, "unavailable"); assert.match(un.detail, /bubblewrap/, "can't sandbox: runs without it, as Claude Code does by default");
   assert.match((await box({ enabled: true, failIfUnavailable: true }).wrap("ls")).refused, /not started/);
-  assert.equal((await box({ enabled: true, excludedCommands: ["ls*"] }).wrap("ls -la")).excluded, true);
+  assert.equal((await box({ enabled: true, excludedCommands: ["ls*"] }).wrap("ls -la")).why, "excluded");
   const mac = await SB.makeLocalSandbox({ folder: "/proj", home: "/home/x", platform: "darwin", env: { PATH: "/none", GITHUB_TOKEN: "t", HTTPS_PROXY: "http://x" }, read: read({ enabled: true, credentials: { envVars: [{ name: "GITHUB_TOKEN", mode: "deny" }] } }), exists: (p) => p === "/usr/bin/sandbox-exec" }).wrap("echo hi");
   assert.equal(mac.sandboxed, true);
   const b = mac.build("echo hi", { PATH: "/bin", GITHUB_TOKEN: "t", HTTPS_PROXY: "http://x" });
@@ -209,7 +212,7 @@ test("SB6 a local chat's command runs inside the sandbox when it is on (bubblewr
   try {
     // A stand-in bwrap first on PATH: it records its arguments and runs what follows "--".
     const rec = join(c.top, "bwrap-args.txt");
-    writeFileSync(join(c.bin, "bwrap"), "#!/bin/bash\nprintf '%s\\n' \"$@\" > " + JSON.stringify(rec) + "\nwhile [ \"$1\" != \"--\" ]; do shift; done; shift; exec \"$@\"\n");
+    writeFileSync(join(c.bin, "bwrap"), "#!/bin/bash\nprintf '%s\\n' \"$@\" > " + JSON.stringify(rec) + "\nwhile [ $# -gt 0 ] && [ \"$1\" != \"--\" ]; do shift; done; [ $# -gt 0 ] || exit 0; shift; exec \"$@\"\n");
     chmodSync(join(c.bin, "bwrap"), 0o755);
     const { r } = await runner(c, (req, n) => (n === 1 ? callTool("bash", { command: "echo inside=$CODER_SANDBOX token=${GITHUB_TOKEN:-none}" }) : say("Done.")), { path: c.bin + ":/usr/bin:/bin" });
     const st = await turn(r, { text: "run it", mode: "bypassPermissions", allowBypass: true, project: "local-sb6" });
@@ -237,7 +240,7 @@ test("SB7 failIfUnavailable with no sandbox on this computer: the command is not
     const st = await turn(r, { text: "run it", mode: "bypassPermissions", allowBypass: true, project: "local-sb7" });
     if (existsSync("/usr/bin/bwrap") || existsSync("/bin/bwrap")) return; // (a machine with bubblewrap installed would sandbox it)
     assert.equal(existsSync(join(c.proj, "should-not-exist")), false);
-    assert.ok(st.events.some((e) => /sandbox is required[^]*not started/.test(String(e.output || ""))));
+    assert.ok(st.events.some((e) => /Sandbox is required[^]*not started/.test(String(e.output || ""))));
     r.close();
   } finally { c.done(); }
 });
