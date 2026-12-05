@@ -4,6 +4,37 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: Create PR is off the Changes card, and `/memory` no longer edits a file
+
+Not merged or deployed. Branch `helper-no-pr`. The page changed (`coder/public/coder.js`, its two style files) and the runner on your computer (`coder/container/local-git.mjs`). The desktop app's own files were not touched, so no new desktop build is needed. You decided both today.
+
+**1. The Changes card in a local chat has no GitHub on it.**
+- Gone: the **Create PR** button; the box that said "Install the GitHub command-line tool" or "Sign in to the GitHub command-line tool" (with `gh auth login` and the "Install gh" link); the pull request's row under the files (its link "#42 …", its state, "1 of 3 checks failed"); the ⋮ menu with **Auto-fix** and **Merge when ready**, and their "Auto-fix on" / "Merge when ready on" marks; the red line "Create PR stopped at the … step"; the line "Nothing changed since the pull request."
+- Gone with them: Auto-fix's own messages in a local chat ("The check … failed on the pull request …", "New review comment on the pull request …") and its look at the pull request every minute. A chat that had Auto-fix switched on before sends nothing by itself now. The old saved switch on a computer (`coder.lprAutofix:<chat>`) is read by nothing.
+- Kept, because none of it is GitHub and the reference app's diff view has the same: the card itself ("Changes", "+12 −1", the list of files), the diff that opens from the counts or a file, a comment on any line, "Send N comments" and Cmd/Ctrl+Enter. **Line comments go to Coder as a message, never to a pull request**, so they stay; sent while Coder works they still wait with "Your comments will be sent when Coder finishes."
+- The card is still asked for again after each turn, when a chat opens and when you come back to the window. It asks only for the folder's changes now, never about a pull request.
+- A folder with no changes shows no Changes card, also when its branch has an open pull request (before, the card stayed up for the pull request alone).
+- The card has no commit or discard button and never had one; nothing was added.
+- On your computer, the runner's three parts for this are deleted: creating the pull request (make a branch, commit, push, `gh pr create`), reading its status and review comments, and "merge when ready". What is left only reads (`git diff`), and never runs `gh`. **The desktop app's own list still names those three addresses** until its next build; the runner refuses them, so they lead nowhere.
+- Not touched: Coder itself can still run `git` and `gh` in a command when you ask it to, and its credit line on commits is as it was.
+
+**2. `/memory` in a chat opens nothing to edit.**
+- Before: it listed the files on your computer (`~/.claude/CLAUDE.md`, `CLAUDE.md`, `MEMORY.md` …), and picking one opened a big text box with Save.
+- Now: a small box, "What Coder remembers is view only here. To add, change or remove a memory, ask Coder in a chat.", with two choices: **Auto memory: on / off** (as before) and **Open the Memory page** (the view-only page from More, Memory).
+- **Why a box and not straight to the Memory page:** `/memory` was the only place to turn auto memory on or off for a folder. Going straight to the page would have left a folder with it off stuck that way. Say if you want the switch somewhere else and `/memory` to open the page at once.
+- **One thing you can no longer see from `/memory`:** the instruction files on your computer (`~/.claude/CLAUDE.md`, the folder's `CLAUDE.md`, `CODER.md`). The Memory page shows your personal instructions, your rules and the folder's memories, not those files. `/context` still lists the instruction and memory files Coder loaded.
+- The `/` list now says "See what Coder remembers and turn auto memory on or off" (it said "Edit memory files …").
+- Gone from the page: the edit box and its styles, and the page's call that wrote a memory file.
+- Kept: the runner can still write a memory file when asked (nothing on the page asks; I left it because the desktop app's list and older tests name it), and the desktop app's "save a memory" part is still there, uncalled. Coder's own memory tools are as they were.
+
+**Tests.** `coder/test/local-pr-1203.test.mjs` is rewritten: the tests that pressed Create PR, the menu and Auto-fix now check they are gone, in a real browser where the stand-in computer has an open pull request with a failing check and a review comment waiting (so only the page keeps them away), and on the runner with a stand-in `gh` that must never be run. `LD4` (`local-cmds-1203`) and `LO3` (`leftovers-1205`) now pin `/memory` as view only. Two tests that compared the runner's list of addresses with the desktop app's now allow for the three removed ones.
+
+Before and after pictures at 2x are in the session's `no-pr` folder.
+
+**Still on the page that mentions GitHub (not touched, outside what you asked):** the GitHub card under Plugins, Connectors (with Disconnect) and its tools' step names ("GitHub · Create pull request"); the repository menu and "Saved by repository" on the Memory page; an old cloud chat's "Pull request #N" link in the chat's bar and its messages ("The push to GitHub failed.", "Its branch and pull request stay on GitHub." when one is removed), which a local chat never shows; an empty chat's introduction line "Ask it for a pull request when you're ready"; the Schedule page's "GitHub event (no longer runs)" marks and its webhook help; the share box's "Your GitHub name shows on it".
+
+**Not done.** Not tried in the desktop app yet: that needs a deploy.
+
 ## 2026-12-05: the server's code review, @coder replies, auto-fix and page wake-ups are stopped (not deleted)
 
 Not merged or deployed. Branch `helper-stop-review`. Only the server changed, so no new desktop build is needed. The deploy button applies it by itself: no setting, no secret, nothing to press after. You said yes to all of this today.

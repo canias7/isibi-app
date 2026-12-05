@@ -35,10 +35,19 @@ test("LO2 the page's code: no Connect GitHub screen, button or sign-in start; Di
   assert.match(ROUTES, /\/api\/coder\/github\/start/); assert.match(ROUTES, /\/api\/coder\/github\/disconnect/);
 });
 
-test("LO3 the Memory page's code: no Edit button and nothing that saves; /memory in a chat still edits a file", () => {
+test("LO3 the Memory page's code: no Edit button and nothing that saves; /memory in a chat edits nothing either (2026-12-05)", () => {
   assert.ok(MEMFN.length > 2000);
   for (const bad of ["cdMemEdit", "memorySave", "saveFolderFile", "askArea(", ">Edit<", "<textarea", "method: 'POST'", "'POST'"]) assert.equal(MEMFN.includes(bad), false, bad);
-  assert.match(PAGE, /const text = await askArea\(f\.label, f\.scope \+ ' · ' \+ f\.path, f\.text \|\| ''\);/);
+  // /memory in a local chat (owner, 2026-12-05): the auto memory switch and the way to the view-only Memory page. The box
+  // with a file's text and Save is gone from the page, with its call that wrote the file.
+  const LM = PAGE.slice(PAGE.indexOf("  async function localMemory() {"), PAGE.indexOf("  // /add-dir <path> IN A LOCAL CHAT"));
+  assert.ok(LM.length > 300 && LM.length < 1500, String(LM.length));
+  assert.match(LM, /showMemory\(\);\n  \}\n$/);
+  for (const bad of ["askArea", "localCall(", "'/memory'", "textarea", "Save", "made when you save"]) assert.equal(LM.includes(bad), false, bad);
+  for (const bad of ["function askArea", "askArea(", "cd-memedit", "localCall('POST', '/memory'", "DESKTOP_LOCAL.memorySave", ".memorySave(", "made when you save", "Edit memory files"]) assert.equal(PAGE.includes(bad), false, bad);
+  const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8") + readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8");
+  assert.equal(css.includes("cd-memedit"), false);
+  assert.match(PAGE, /\['\/memory', 'See what Coder remembers and turn auto memory on or off'\]/);
 });
 
 let chromium = null;

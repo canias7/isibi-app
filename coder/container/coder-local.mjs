@@ -690,7 +690,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     async call(method, path, body) {
       const p = String(path || "").split("?")[0];
       if (!LOCAL_PATHS.has(p)) return { status: 403, body: { error: "not allowed" } };
-      // (The Changes card and Create PR: the person's own git and gh in the folder, local-git.mjs. 2026-12-02.)
+      // (The Changes card and its diff: the person's own git in the folder, read only, local-git.mjs. 2026-12-02.)
       if (GIT_PATHS.includes(p)) return localGit(p, body, { cwd: real, env: cmdEnv });
       // (REWIND'S CHECKPOINTS, 2026-12-02: the list, and Restore code; the conversation itself is the page's.)
       if (CHECKPOINT_PATHS.includes(p)) return checkpointCall(cpOf, p, method, path, body);
