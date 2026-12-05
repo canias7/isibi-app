@@ -870,6 +870,8 @@
 .cd-pl-mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; }
 .cd-pl-d { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: 12.5px; line-height: 1.5; color: #8a8884; margin-top: 1px; overflow-wrap: anywhere; }
 .cd-pl-d i { font-style: normal; color: #b5b2ab; }
+/* (A card whose grey lines go one under the other, with no dots between: the sandbox's "Allow this site?". 2026-12-05.) */
+.cd-pl-d.cd-pl-stack { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; }
 .cd-pl-tog { border: 0; background: none; padding: 0; margin-left: 4px; font: 500 12.5px Inter, system-ui, sans-serif; color: #1f1e1d; text-decoration: underline; text-decoration-color: #d9d6cf; text-underline-offset: 3px; cursor: pointer; }
 .cd-pl-tog:hover, .cd-pl-tog:focus-visible { text-decoration-color: #1f1e1d; outline: none; }
 .cd-pl-more { margin-top: 8px; }
@@ -2356,6 +2358,17 @@ body:has(#gfApp) .cd-brw-empty { position: absolute; inset: 0; display: grid; pl
    Permission rules page's lists; these lines only fit them together. Then the chat's "Sandboxed" mark (the branch chip's
    look), the "outside the sandbox" mark on a step (the grey pill of /mcp's scope), and the self-test's plain block. */
 #gfApp .cd-sbx { width: min(600px, 100%); }
+/* THE PANEL KEEPS ONE HEIGHT AND ITS BODY SCROLLS INSIDE IT (2026-12-05): the page behind never scrolls, so no scrollbar
+   comes and goes beside the panel and the panel never moves sideways. */
+#gfApp .cd-sbx-wrap { overflow: hidden; }
+#gfApp .cd-sbx { display: flex; flex-direction: column; box-sizing: border-box; height: min(660px, calc(100vh - 80px)); }
+#gfApp .cd-sbx > * { flex: none; }
+#gfApp .cd-sbx > .cd-sbx-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; padding-right: 4px; }
+/* (Locked: each name once, as small tags that wrap; the few other places by their full path.) */
+#gfApp .cd-sbx .cd-sbx-lk-h { margin: 8px 0 0; font-size: 12.5px; color: #8a8884; }
+#gfApp .cd-sbx .cd-rules-k ul.cd-sbx-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: none; overflow: visible; }
+#gfApp .cd-sbx .cd-rules-k ul.cd-sbx-chips li { display: block; margin: 0; padding: 0; border: 0; background: none; }
+#gfApp .cd-sbx .cd-rules-k ul.cd-sbx-chips li code { display: inline-block; font-size: 12px; background: #f4f2ee; border: 1px solid #ece8e1; border-radius: 6px; padding: 2px 7px; color: #374151; }
 #gfApp .cd-sbx .cd-sbx-state { margin-bottom: 12px; }
 #gfApp .cd-sbx .cd-sbx-cant { margin: 0 0 12px; font-size: 13.5px; }
 #gfApp .cd-sbx .cd-sbx-tabs { margin-bottom: 4px; }
@@ -2364,7 +2377,7 @@ body:has(#gfApp) .cd-brw-empty { position: absolute; inset: 0; display: grid; pl
 #gfApp .cd-sbx .cd-notify-sw b { font-size: 14.5px; font-weight: 500; color: #1f1e1d; }
 #gfApp .cd-sbx .cd-notify-sw input:disabled + span { opacity: 0.55; }
 #gfApp .cd-sbx .cd-set-hint, #gfApp .cd-sbx .cd-set-fact { margin: 10px 0 0; }
-#gfApp .cd-sbx .cd-rules-k ul { max-height: 168px; overflow: auto; }
+#gfApp .cd-sbx .cd-rules-k ul { max-height: none; overflow: visible; }
 #gfApp .cd-sbx .cd-rules-k li code { font-size: 12.5px; }
 #gfApp .cd-sbx .cd-rules-add { margin-top: 8px; }
 #gfApp .cd-sbx .cd-rules-add button:disabled, #gfApp .cd-sbx .cd-rules-add input:disabled { opacity: 0.5; cursor: default; }

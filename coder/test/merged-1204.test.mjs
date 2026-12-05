@@ -406,7 +406,7 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   // One place makes the body: a message, a wake, and a turn in a chat that is not on screen.
   assert.equal(count(PAGE, "'/turn', ltBody(") + count(PAGE, "const body = ltBody("), 3);
   assert.equal(/localCall\('POST', '\/turn', \{/.test(PAGE), false, "no body made by hand");
-  assert.match(PAGE, /const body = ltBody\(p, st, \{ text: turn \? turn\.text : text,[^\n]*images: pics\.map\([^\n]*localFiles: att\.map\(/);
+  assert.match(PAGE, /const body = ltBody\(p, st, \{ text: bang \? '' : turn \? turn\.text : text,[^\n]*images: pics\.map\([^\n]*localFiles: att\.map\(/);
   assert.match(PAGE, /function ltBody\(p, st, more\) \{[\s\S]{0,900}account: st\.account[\s\S]{0,200}autoCompactWindow: win[\s\S]{0,200}\.\.\.more \};/);
   // What is saved: as the steps come and at the end, both through the two "kept" helpers.
   assert.match(PAGE, /JSON\.stringify\(\{ partial: true, events: localEvsKept\(part\), title: run\.text \}\)/);
@@ -418,7 +418,7 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   assert.match(PAGE, /const own = !\(opts && \(opts\.slash \|\| typeof opts\.compact === 'string' \|\| opts\.auto\)\);/);
   assert.match(PAGE, /localSend\(L\.prompt, \{ auto: true, loop: L, shown: L\.typed \}\)/);
   assert.match(PAGE, /setTimeout\(\(\) => localSend\(w, \{ auto: true \}\), 0\)/);
-  assert.match(PAGE, /setTimeout\(\(\) => localSend\(left, \{ auto: true \}\), 0\)/);
+  assert.match(PAGE, /setTimeout\(\(\) => localSend\(left, \{ auto: true, typed: true \}\), 0\)/);
   // The code check's fixes live inside the turn the app follows: rules saved as their steps come, for the turn's own chat;
   // a runner that died says so (not when Stop was pressed); a chat that is not on screen is sent in its task's mode.
   assert.match(PAGE, /for \(const e of fresh\) if \(e && e\.type === 'rule' && typeof e\.rule === 'string'\) saveLocalRule\(run\.id, 'allow', e\.rule\);/);

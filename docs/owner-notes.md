@@ -4,6 +4,30 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: a `!` command now runs in a local chat, and three smaller fixes from the live test
+
+Not merged or deployed. Branch `helper-bang`. Nothing under `coder/desktop/` changed, so no new desktop build is needed: the page (`coder/public/`) carries all of it.
+
+**1. `! command` in a local chat (the main one).** Typing `! touch x && echo ok` in a local chat sent the words to Grok as an ordinary message. Nothing ran, and it cost a model turn each time.
+
+- The cause: only the old cloud route turned a leading `!` into the turn's "run this yourself" field (`shell`, in `coder/src/coder-routes.mjs`). The local path in the page (`localSend`) never set it, and the runner on your computer runs an own command only when that field is there. The runner's side was already right; the page never asked it.
+- It never worked in a local chat: the very first local send (2026-12-01) already left the field out. The sandbox self-test's line 18 passed because it calls the engine directly.
+- Now: a message you type that starts with `!` (with or without a space after it) runs on your computer without the AI: no Allow card, outside the sandbox, shown as "You ran" with what it printed, and Coder then answers with the output in front of it, as a cloud chat did.
+- A bare `!` says "Write a command after !" and keeps the box.
+- Typed while Coder works: it is not handed to the running turn. It waits as a grey "Runs when Coder is done" line (✕ takes it back into an empty box) and runs by itself when the turn ends; two of them run one after the other.
+- Plan: it still runs (Plan limits what Coder may do, not what you type yourself).
+- Never taken for a command: anything sent for you (a pull request's failing checks and comments, a /loop round, a scheduled prompt, a slash command) and a message with a picture or file.
+
+**2. The "Allow this site?" card** said its reason twice, with loose dots around "Allow is for this chat". Now two plain lines: "A sandboxed command wants to reach it: …" and "It is not on your allowed sites. Allow is for this chat."
+
+**3. `/sandbox`, Config tab.** "Locked" listed about a hundred full paths (the same settings names again for every folder above the chat's). Now each name shows once, as small tags under "In this folder and the folders above it" and "In this folder", and the few other places ("Elsewhere", such as `~/.coder`) keep their full path. Hovering a tag says in how many folders it is locked. The panel now keeps one height on every tab and its body scrolls inside it, so the page behind no longer scrolls and the panel no longer shifts sideways.
+
+**4. The round Browser button** covered the end of the folder path under Environment. Where the button sits over that section, the rows now end before it (a long path is cut with …); dragged away, the rows get their width back.
+
+Tests: `coder/test/bang-local-1205.test.mjs` (the real runner given the field the page now sends, in Manual with Bash on Ask and in Plan; the page in a browser for the typed, bare, queued, taken-back and Plan cases; the card; the panel; the button). Two lines of `sandbox-page-1205.test.mjs` follow the new card words and the short Locked list. Before and after screenshots were taken at 2x.
+
+Not yet tried live in the desktop app with Grok: that is the next step after a deploy.
+
 ## 2026-12-05: the sandbox is written up in coder/README.md (piece E of five)
 
 Not merged or deployed. Branch `helper-sbx-e`. Words only: no code was changed, so nothing behaves differently.

@@ -1101,7 +1101,17 @@
       const keep = (p) => ({ x: Math.max(0, Math.min(window.innerWidth - BB_SIZE, p.x)), y: Math.max(0, Math.min(window.innerHeight - BB_H, p.y)) });
       // (Its own place: the chat's right side near the top, just under its bar. Owner, 2026-11-30.)
       const home = () => { const r = S.root.getBoundingClientRect(); const tw = (document.getElementById('gfApp') || {}).classList && document.getElementById('gfApp').classList.contains('has-term') ? (parseFloat(getComputedStyle(document.getElementById('gfApp')).getPropertyValue('--term-w')) || 0) : 0; return { x: r.right - tw - BB_SIZE - 24, y: r.top + 96 }; };
-      const put = () => { const p = keep(at || home()); BB.style.left = p.x + 'px'; BB.style.top = p.y + 'px'; };
+      // (NEVER OVER THE FOLDER'S PATH, 2026-12-05: the button sat on the end of the path under Environment in the right
+      // panel. Where the button is over that section, the section's rows end before it.)
+      BB.clear = () => {
+        const sec = S.root && S.root.querySelector('.cd-rp-local > .cd-rp-sec');
+        if (!sec) return;
+        sec.style.paddingRight = '';
+        if (!BB.isConnected) return;
+        const a = sec.getBoundingClientRect(), b = BB.getBoundingClientRect();
+        if (a.width && b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top && b.left - a.left > 60) sec.style.paddingRight = Math.ceil(a.right - b.left + 8) + 'px';
+      };
+      const put = () => { const p = keep(at || home()); BB.style.left = p.x + 'px'; BB.style.top = p.y + 'px'; BB.clear(); };
       put(); BB.put = put;
       window.addEventListener('resize', put);
       let moved = false;
@@ -1123,6 +1133,7 @@
     BB.classList.toggle('is-open', brOpen);
     BB.setAttribute('aria-pressed', brOpen ? 'true' : 'false');
     if (!BB.isConnected || BB.parentNode !== root) root.append(BB);
+    BB.clear();
   }
 
   async function connect() {
@@ -4417,7 +4428,9 @@
     // (REWIND WORKING, OR WAITING FOR CODER'S END: a short grey line, audit I65 and M-b-24.)
     const busy = S.rewinding ? '<div class="cd-rewind-line" role="status">' + (S.rewinding === 'summarize' ? 'Summarizing…' : 'Rewinding…') + '</div>' : S.rewindAfter && S.running ? '<div class="cd-rewind-line" role="status">Rewind opens when Coder finishes</div>' : '';
     // (QUEUED, as the reference app's: grey, labelled "Queued", with ✕ to take it back into the box. The owner's option 3, 2026-12-02.)
-    return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? 'Gloopy' : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" title="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('');
+    return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? 'Gloopy' : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" title="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('') +
+      // (A LOCAL CHAT'S "!" COMMANDS THAT WAIT FOR THE TURN'S END, 2026-12-05: the same grey line; ✕ takes one back.)
+      (GLOOPY ? [] : localBangsWaiting()).map((q) => '<div class="cd-user cd-queued" data-local-bang><div class="cd-queued-label">' + (S.running ? 'Runs when Coder is done' : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue-local="' + esc(q.lid || '') + '" aria-label="Take this command back" title="Take it back to the message box">✕</button></div><div class="cd-bubble cd-bubble-shell">' + esc(q.text) + '</div></div>').join('');
   }
   // EVERYTHING QUEUED GOES TO CODER NOW (Ctrl+Enter): its running command moves to the background, or the job stops and what
   // waits goes out next (the Worker's /queue {now}).
@@ -5996,6 +6009,20 @@
     const sw = (type, attrs, on, off, title, text) => '<label class="cd-notify-sw"><input type="' + type + '" ' + attrs + (on ? ' checked' : '') + (off ? ' disabled' : '') + '><span><b>' + title + '</b><br>' + text + '</span></label>';
     const listHTML = (name, info, items, del) => '<div class="cd-rules-k" data-sbx-list="' + name.toLowerCase().replace(/\W+/g, '-') + '"><div class="cd-rules-h"><b>' + esc(name) + '</b> <span>' + esc(info) + '</span></div>' +
       (items.length ? '<ul>' + items.map((x) => '<li><span class="cd-rules-r"><code>' + esc(x) + '</code></span>' + (del ? '<button type="button" data-sbx-del="' + esc(x) + '" aria-label="Remove ' + esc(x) + '"' + (busy ? ' disabled' : '') + '>×</button>' : '') + '</li>').join('') + '</ul>' : '<p class="cd-rules-none">None yet</p>') + '</div>';
+    // LOCKED, SAID SHORTLY (2026-12-05: the list held about a hundred full paths, the same settings names again for every
+    // folder above the chat's, up to the top). Each name is shown once: those locked in this folder and the folders above
+    // it, those locked in this folder only, then any other place by its full path. (Hover a name for how many places.)
+    const lockedHTML = (paths) => {
+      const F = String((S.project && S.project.folder) || '').replace(/[\\/]+$/, ''), sep = /^[A-Za-z]:\\|^\\\\/.test(F) ? '\\' : '/';
+      const ups = []; for (let a = F; a; ) { ups.push(a); const k = a.lastIndexOf(sep); if (k < 0) break; a = a.slice(0, k); } if (sep === '/' && F) ups.push('');
+      const by = new Map(), rest = [];
+      for (const p of paths) { const a = ups.find((u) => p.startsWith(u + sep) && p.length > u.length + 1); if (a === undefined) { rest.push(p); continue; } const name = p.slice(a.length + 1); if (!by.has(name)) by.set(name, []); by.get(name).push(a); }
+      const up = [], here = [];
+      for (const [name, at] of by) { if (at.includes(F) && at.length > 1) up.push([name, at.length]); else if (at.includes(F)) here.push([name, 1]); else for (const a of at) rest.push(a + sep + name); }
+      const chips = (k, label, list) => (list.length ? '<p class="cd-sbx-lk-h">' + label + '</p><ul class="cd-sbx-chips" data-sbx-lk="' + k + '">' + list.map(([n, c]) => '<li><code title="' + esc(c > 1 ? 'Locked in ' + c + ' folders' : 'Locked in this folder') + '">' + esc(n) + '</code></li>').join('') + '</ul>' : '');
+      return '<div class="cd-rules-k" data-sbx-list="locked"><div class="cd-rules-h"><b>Locked</b> <span>not changed even inside the folder: settings, hooks and start-up files</span></div>' +
+        (paths.length ? chips('up', 'In this folder and the folders above it', up) + chips('here', 'In this folder', here) + (rest.length ? '<p class="cd-sbx-lk-h">Elsewhere</p><ul data-sbx-lk="rest">' + rest.map((x) => '<li><span class="cd-rules-r"><code>' + esc(x) + '</code></span></li>').join('') + '</ul>' : '') : '<p class="cd-rules-none">None yet</p>') + '</div>';
+    };
     const paint = () => {
       const cfg = (d && d.cfg) || {}, check = (d && d.check) || null, st = (d && d.status) || {};
       const sources = (d && d.sources) || cfg.sources || {};
@@ -6032,7 +6059,7 @@
           '<form class="cd-rules-add cd-sbx-add"><input type="text" placeholder="example.com or *.example.com" aria-label="Site to allow" maxlength="253" autocomplete="off" spellcheck="false"' + (off ? ' disabled' : '') + '><button type="submit"' + (off ? ' disabled' : '') + '>Add</button></form>' +
           (sbxList(cfg.deniedDomains).length ? listHTML('Blocked sites', 'never reached, even when allowed above', sbxList(cfg.deniedDomains), false) : '') +
           (cfg.fsDisabled ? '<p class="cd-rules-warn">File limits are off in your settings: sandboxed commands can change files anywhere. Sites are still limited.</p>'
-            : listHTML('Commands can change files in', 'and nowhere else', writes, false) + listHTML('Locked', 'not changed even inside the folder: settings, hooks and start-up files', locked, false) +
+            : listHTML('Commands can change files in', 'and nowhere else', writes, false) + lockedHTML(locked) +
               listHTML('Hidden from commands', sbxList(cfg.denyRead).length ? 'cannot be read' : 'commands can read the rest of this computer', sbxList(cfg.denyRead), false)) +
           (sbxList(cfg.excludedCommands).length ? listHTML('Run outside the sandbox', 'commands your settings list', sbxList(cfg.excludedCommands), false) : '') +
           (sbxList(cfg.denyEnv).length ? listHTML('Variables removed', 'taken out before each command', sbxList(cfg.denyEnv), false) : '') +
@@ -6040,12 +6067,17 @@
       } else body = '<ul class="cd-mcp-list">' + deps.map((x) => '<li class="cd-mcp-row"><div class="cd-mcp-top"><b>' + esc(x.name) + '</b><i>' + (x.needed ? 'Needed' : 'Optional') + '</i><span class="cd-mcp-st ' + (x.found ? 'cd-mcp-connected">✔ Found' : 'cd-mcp-failed">✘ Missing') + '</span></div></li>').join('') + '</ul>' +
         (deps.length ? '' : '<p class="cd-mcp-none">' + esc(why ? sbxDot(why.charAt(0).toUpperCase() + why.slice(1)) : 'Nothing is listed as missing.') + '</p>') +
         '<p class="cd-set-hint">Install what is missing, quit and open the app again, then type <code>/sandbox</code>.</p>';
+      // (THE PANEL KEEPS ONE HEIGHT AND ITS BODY SCROLLS INSIDE IT, 2026-12-05: the Config tab was taller than the window, so
+      // the whole page behind scrolled and the panel moved sideways as that scrollbar came. Where the body was scrolled to
+      // is kept across a redraw of the same tab.)
+      const was = wrap.querySelector('.cd-sbx-body'), top = was && was.dataset.sbxPane === tab ? was.scrollTop : 0;
       wrap.innerHTML = '<div class="cd-mcp cd-sbx" role="dialog" aria-modal="true" aria-label="Sandbox"><div class="cd-mcp-head"><h2>Sandbox</h2><button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>' +
         '<p class="cd-mcp-sub">A fence around the commands Coder runs on your computer. Inside it a command changes files only in the chat’s folder and a temp folder, and reaches only the sites you allow. Coder’s file tools, hooks and connectors are not inside it.</p>' +
         (cant ? '<p class="cd-rules-warn cd-sbx-cant">' + esc(cant) + '</p>' : '') + state +
         '<div class="cd-mem-tabs cd-sbx-tabs" role="tablist">' + tabs.map(([k, n]) => '<button type="button" role="tab" data-sbx-tab="' + k + '" aria-selected="' + (k === tab) + '">' + n + '</button>').join('') + '</div>' +
         '<div class="cd-sbx-body" role="tabpanel" data-sbx-pane="' + tab + '">' + body + '</div>' +
         (err ? '<p class="cd-secret-err cd-sbx-err">' + esc(err) + '</p>' : saved ? '<div class="cd-notify-note cd-sbx-saved" role="status">Saved: ' + esc(saved) + '</div>' : '') + '</div>';
+      if (top) { const now = wrap.querySelector('.cd-sbx-body'); if (now) now.scrollTop = top; }
     };
     // One change: saved, read back, and said. `took`: whether the setting really is what was picked (a setting of the
     // person's own that a folder's file cannot override stays as it was: "can't be changed here").
@@ -6902,7 +6934,9 @@
     const why = typeof e.why === 'string' ? e.why : '';
     const after = (s) => { const t = String(s || ''); const k = t.indexOf(': '); return k > 0 ? t.slice(k + 2) : t; };
     // (A SITE A SANDBOXED COMMAND REACHED THAT IS NOT ON THE LIST: the command waits inside the sandbox for the answer.)
-    if (e.tool === 'sandbox_host') { const port = Number(e.port) > 0 && Number(e.port) !== 443 && Number(e.port) !== 80 ? ':' + Number(e.port) : ''; return { icon: PL_ICON.globe, verb: 'Allow this site?', obj: String(e.host || '') + port, detail: [e.what ? 'A sandboxed command wants to reach it: ' + String(e.what).replace(/\s+/g, ' ').slice(0, 160) : 'A sandboxed command wants to reach it', 'Allow is for this chat', why].filter(Boolean) }; }
+    // (THE REASON ONCE, 2026-12-05: the card said it twice, here and in the runner's own sentence (`why`), with loose dots
+    // between the lines. Now two plain lines, one under the other (`stack`), and the runner's stock sentence is not repeated.)
+    if (e.tool === 'sandbox_host') { const port = Number(e.port) > 0 && Number(e.port) !== 443 && Number(e.port) !== 80 ? ':' + Number(e.port) : ''; return { icon: PL_ICON.globe, verb: 'Allow this site?', obj: String(e.host || '') + port, stack: true, detail: [e.what ? 'A sandboxed command wants to reach it: ' + String(e.what).replace(/\s+/g, ' ').slice(0, 160) : 'A sandboxed command wants to reach it.', 'It is not on your allowed sites. Allow is for this chat.', /not on your allowed sites/i.test(why) ? '' : why].filter(Boolean) }; }
     if (e.tool === 'bash' || e.tool === 'powershell') {
       const hosts = Array.isArray(e.hosts) && e.hosts.length ? 'Also opens ' + e.hosts.join(', ') : '';
       // (A COMMAND THAT WOULD RUN OUTSIDE THE SANDBOX: a retry after it failed inside, or one the settings list to run outside.)
@@ -6980,7 +7014,7 @@
     const open = !!(S.permOpen && S.permOpen[e.pid]);
     const head = '<span class="cd-pl-ic' + (L.gh ? ' is-gh' : '') + '">' + L.icon + '</span><div class="cd-pl-main"><div class="cd-pl-t">' + esc(L.verb) + (L.obj ? ' <b' + (L.mono ? ' class="cd-pl-mono"' : '') + '>' + esc(L.obj) + '</b>' : '') + '</div>';
     const toggle = L.more ? '<button type="button" class="cd-pl-tog" data-perm-open="' + esc(e.pid) + '" aria-expanded="' + open + '">' + (open ? 'Hide ' : L.view ? 'View ' : 'Show ') + L.more + '</button>' : '';
-    const detail = L.detail.length || toggle ? '<div class="cd-pl-d">' + L.detail.map((d) => '<span>' + esc(d) + '</span>').join('<i>·</i>') + toggle + '</div>' : '';
+    const detail = L.detail.length || toggle ? '<div class="cd-pl-d' + (L.stack ? ' cd-pl-stack' : '') + '">' + L.detail.map((d) => '<span>' + esc(d) + '</span>').join(L.stack ? '' : '<i>·</i>') + toggle + '</div>' : '';
     const more = permCapsHTML(e) + (L.list || '') + (L.more && open ? '<div class="cd-pl-more">' + body + '</div>' : '');
     // Allowed once leaves no card behind: the step below shows what ran (owner 2026-12-04: "it stays there").
     if (!live && ans && ans.choice === 'yes' && ans.hook !== true && !ans.comment && !(e.tool === 'exit_worktree' && e.keepRemove)) return '';
@@ -8174,7 +8208,10 @@
     // (Pictures and files go with a message that starts a turn, not with one that waits in line: said, as in a cloud chat.)
     if (!/^\//.test(t)) {
       if (S.running && ((S.pics || []).length || (S.attach || []).length)) { S.error = (S.attach || []).length ? 'Coder is still working: send files once it is done.' : 'Coder is still working: send pictures once it is done.'; return draw(); }
-      return S.running ? localQueue(t) : localSend(t);
+      // YOUR OWN COMMAND, "! npm test" (2026-12-05; before, a local chat sent it to the AI as words and nothing ran): it runs
+      // on this computer without the AI (localBang). Nothing after the "!": said, and the box is kept.
+      if (localBang(t) === '') { S.error = 'Write a command after !'; return draw(); }
+      return S.running ? localQueue(t) : localSend(t, { typed: true });
     }
     if (/^\/(scheduled|crons|routines)$/i.test(t)) { boxEmpty(); showSchedule(); return; }
     if (/^\/autocompact(?:\s|$)/i.test(t)) { boxEmpty(); autoCompactCmd(t.replace(/^\/autocompact\s*/i, '')); return; }
@@ -8233,9 +8270,20 @@
   // A MESSAGE TYPED WHILE CODER WORKS IN A LOCAL CHAT (2026-12-03; interactive mode: "… queues the message instead of
   // interrupting the turn"): handed to the running turn, which reads it once its running steps finish; one it never read goes
   // out as the next message when the turn ends. It has no checkpoint of its own (Rewind marks it "No code restore").
+  // YOUR OWN COMMAND IN A LOCAL CHAT (2026-12-05; the reference app's shell mode: "! npm test" runs the command directly,
+  // "without the AI interpreting or approving it", and "adds the command and its output to the conversation"). A message
+  // you typed that starts with "!" is a command: the rest of it (with or without a space after the "!") goes to the chat's
+  // runner as the turn's `shell`, which runs it on this computer outside the sandbox, shows it as "You ran" with what it
+  // printed, and gives both to Coder. Before, only the cloud route made `shell` of it (src/coder-routes.mjs), so in a local
+  // chat the words went to the AI and nothing ran. Only what you typed yourself (and what you queued): never a scheduled
+  // prompt, a /loop round, a pull request's comments or a slash command's turn. -> the command, '' (a bare "!"), or null.
+  const localBang = (text) => (/^!/.test(String(text || '')) ? String(text).replace(/^!\s*/, '').trim() : null);
   async function localQueue(text) {
     const p = S.project;
     if (!text || !localHere(p)) return;
+    // (A "!" command typed while Coder works is never handed to the running turn, which would read it as words: it waits
+    // and runs by itself when the turn ends, as the reference app's queued commands "run one at a time".)
+    if (localBang(text)) { boxEmpty(); S.localQ = [...(S.localQ || []), { id: p.id, qid: '', lid: 'lb' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: '! ' + localBang(text), shell: true }]; return draw(true); }
     const qid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     boxEmpty(); draw();
     const r = await localCall('POST', '/queue', { qid, text }).catch(() => null);
@@ -8245,9 +8293,15 @@
   function localQueueLeft(id) {
     const read = new Set(S.events.filter((e) => e && e.type === 'user' && e.qid).map((e) => e.qid));
     const left = (S.localQ || []).filter((q) => q.id === id && !(q.qid && read.has(q.qid)));
-    S.localQ = (S.localQ || []).filter((q) => q.id !== id);
-    return left.map((q) => q.text).join('\n\n');
+    // (What goes out next: a "!" command alone, or the messages up to the next command; the rest wait for the turn after.
+    // As a cloud chat's queue did, nextQueued in src/coder-routes.mjs.)
+    const cut = left.findIndex((q) => q.shell);
+    const now = cut === 0 ? left.slice(0, 1) : cut < 0 ? left : left.slice(0, cut);
+    S.localQ = (S.localQ || []).filter((q) => q.id !== id).concat(left.slice(now.length));
+    return now.map((q) => q.text).join('\n\n');
   }
+  // (A queued "!" command still waiting: its grey line at the end of the chat, with ✕ to drop it.)
+  const localBangsWaiting = () => (S.project && S.project.where === 'local' ? (S.localQ || []).filter((q) => q.id === S.project.id && q.shell) : []);
   // /memory IN A LOCAL CHAT (2026-12-03; the memory docs: "lists your CLAUDE.md, CLAUDE.local.md, and other memory file
   // locations across user and project scopes … also lets you toggle auto memory on or off … selecting one that doesn't exist
   // yet creates it first"): the files on this computer, read and written by the chat's runner. Auto memory on or off is kept
@@ -8461,6 +8515,9 @@
     if (own && (S.attach || []).some((f) => f.up)) return note('Wait for the file to finish attaching.');
     if (!text && (pics.length || att.length)) text = att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : '(see the picture' + (pics.length > 1 ? 's' : '') + ')';
     if (!text || S.running) return;
+    // (YOUR OWN "!" COMMAND, localBang: only a message you typed or queued, with no picture or file. Shown as "! command".)
+    const bang = opts && opts.typed === true && !pics.length && !att.length ? localBang(text) || '' : '';
+    if (bang) { text = '! ' + bang; rememberShell(bang); }
     boxEmpty();
     if (pics.length || att.length) { S.pics = []; S.attach = []; }
     S.localThumbs = pics.length ? { id: p.id, urls: pics.map((x) => x.url) } : null;
@@ -8482,7 +8539,7 @@
     // for one that had died: it started it again and sent the turn. Now each send has a record (LT_SENDING) that Stop
     // marks: a send that was stopped never hands its turn over, and never starts the runner again (localStop,
     // localSendStopped).
-    const me = { id: p.id, stop: false, quiet: false, sent: false, over: false, at: Date.now(), text, shown: (opts && typeof opts.shown === 'string' && opts.shown) || text, head: settled, pics: pics.length, files: att.map((f) => ({ id: '', name: f.name, size: f.size })), loop: (opts && opts.loop) || null };
+    const me = { id: p.id, stop: false, quiet: false, sent: false, over: false, at: Date.now(), text, bang: !!bang, shown: (opts && typeof opts.shown === 'string' && opts.shown) || text, head: settled, pics: pics.length, files: att.map((f) => ({ id: '', name: f.name, size: f.size })), loop: (opts && opts.loop) || null };
     LT_SENDING.set(p.id, me);
     draw(true);
     try {
@@ -8498,7 +8555,7 @@
       // (THE MODE THE PILL SHOWS, 2026-12-03: the chat's own, Manual until Plan is switched on.)
       const shown = turn ? turn.label : opts && typeof opts.shown === 'string' && opts.shown ? opts.shown : '';
       if (shown) me.shown = shown;
-      const body = ltBody(p, st, { text: turn ? turn.text : text, ...(shown ? { shown } : {}), messages: part || S.localMsgs || [], cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(S.localCleared === p.id ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}) });
+      const body = ltBody(p, st, { text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || S.localMsgs || [], cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(S.localCleared === p.id ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}) });
       me.sent = true;
       let r = await localCall('POST', '/turn', body);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
@@ -8511,7 +8568,7 @@
       // THE RUNNER IS STILL IN A TURN THIS PAGE NO LONGER FOLLOWS ("busy", 2026-12-05): not a red line and a lost message.
       // The turn it is in is followed again, and this message waits for it as one typed while Coder works does.
       if (r && r.status === 409 && r.body && r.body.error === 'busy' && own && !pics.length && !att.length && !(opts && opts.loop)) {
-        S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text }];
+        S.localQ = [...(S.localQ || []), { id: p.id, qid: '', text, ...(bang ? { shell: true } : {}) }];
         ltStart(p, '', { head: settled, keys: new Set(S.events.map(evKey).filter(Boolean)), msgs: S.localMsgs || [] });
         return draw(true);
       }
@@ -8527,7 +8584,7 @@
       const why = ipcWhy(er);
       S.running = false; S.error = why;
       if (DESKTOP_SCHED && p) DESKTOP_SCHED.ended({ chat: p.id }).catch(() => {});
-      const evs = [...settled, { at: Date.now(), type: 'user', text, ...(pics.length ? { images: pics.length } : {}), ...(att.length ? { files: att.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }, { at: Date.now(), type: 'error', text: why }];
+      const evs = [...settled, { at: Date.now(), type: 'user', text, ...(bang ? { shell: true } : {}), ...(pics.length ? { images: pics.length } : {}), ...(att.length ? { files: att.map((f) => ({ id: '', name: f.name, size: f.size })) } : {}) }, { at: Date.now(), type: 'error', text: why }];
       S.events = S.events.slice(0, S.localTurnFrom).concat(evs);
       // (What it carried goes back in the box, to send again.)
       if (pics.length || att.length) { S.pics = pics; S.attach = att; }
@@ -8546,7 +8603,7 @@
     me.over = true;
     if (LT_SENDING.get(me.id) === me) LT_SENDING.delete(me.id);
     const on = ltOn(me.id);
-    const evs = [...me.head, { at: me.at, type: 'user', text: me.shown, ...(me.pics ? { images: me.pics } : {}), ...(me.files.length ? { files: me.files } : {}) }, ...(me.quiet ? [] : [{ at: Date.now(), type: 'note', text: 'Stopped.' }])];
+    const evs = [...me.head, { at: me.at, type: 'user', text: me.shown, ...(me.bang ? { shell: true } : {}), ...(me.pics ? { images: me.pics } : {}), ...(me.files.length ? { files: me.files } : {}) }, ...(me.quiet ? [] : [{ at: Date.now(), type: 'note', text: 'Stopped.' }])];
     if (on) { S.events = S.events.slice(0, S.localTurnFrom).concat(evs); S.running = false; S.localThumbs = null; S.localSum = null; draw(true); }
     if (DESKTOP_SCHED) DESKTOP_SCHED.ended({ chat: me.id }).catch(() => {});
     if (me.loop) ltLoopAfter(me.loop, null);
@@ -8555,7 +8612,7 @@
       if (r && r.status === 200 && r.data && r.data.project && ltOn(me.id)) { S.project = r.data.project; syncEntry(); draw(); }
     });
     LT_STOPSAVE.set(me.id, save);
-    { const left = localQueueLeft(me.id); if (left && on) setTimeout(() => localSend(left, { auto: true }), 0); }
+    { const left = localQueueLeft(me.id); if (left && on) setTimeout(() => localSend(left, { auto: true, typed: true }), 0); }
   }
   // A LOCAL TURN IS FOLLOWED BY THE APP, NOT BY THE CHAT ON SCREEN (2026-12-04; before, the open chat's page followed it, and
   // leaving the chat, reloading or closing the window mid-turn lost its steps). Each running turn has a record here by chat
@@ -8720,7 +8777,8 @@
       const setup = await call('/projects/' + encodeURIComponent(id) + '/local-setup');
       const st = setup.status === 200 && setup.data ? setup.data : {};
       const msgs = Array.isArray(g.data.messages) ? g.data.messages : [];
-      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: o.text, ...(o.shown ? { shown: o.shown } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), messages: msgs, cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
+      const bang = !o.wake && o.typed === true ? localBang(o.text) || '' : '';
+      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), messages: msgs, cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
       if (ltOn(id) || LT.has(id)) return false;
       const r = await ltCall(id, 'POST', '/turn', body);
       if (!r || r.status !== 200) return false;
@@ -8788,7 +8846,7 @@
     if (result && ltCanNotify() && !ltViewing(run.id) && (S.pushInfo || {}).decides !== false) showLocal({ id: run.id, title: 'Coder finished · ' + ((saved && (saved.title || saved.name)) || p.title || p.name || 'Local chat'), body: 'Open the chat to see what it did.' });
     if (on && ltOn(run.id)) { startBgWatch(); lprRefresh(); }
     // (A message typed while it worked that it never read: the next message now. 2026-12-03.)
-    { const left = localQueueLeft(run.id); if (left) { if (ltOn(run.id)) setTimeout(() => localSend(left, { auto: true }), 0); else ltBgTurn(run.id, { text: left }); } }
+    { const left = localQueueLeft(run.id); if (left) { if (ltOn(run.id)) setTimeout(() => localSend(left, { auto: true, typed: true }), 0); else ltBgTurn(run.id, { text: left, typed: true }); } }
     if (run.loop) ltLoopAfter(run.loop, result);
   }
   // THE BACKGROUND LIST OF A LOCAL CHAT, from its runner, in the shape Coder's server gives a cloud chat's (src/coder-routes.mjs
@@ -9854,6 +9912,12 @@
     on('[data-bg-tr]', 'click', (e) => openBgPanel(e.currentTarget.dataset.bgTr));
     on('[data-bg-more]', 'click', () => { if (S.bgTr) { S.bgTr.more = !S.bgTr.more; draw(); } });
     on('[data-bg-sec]', 'click', (e) => { const k = e.currentTarget.dataset.bgSec; S.bgShut = { ...(S.bgShut || {}), [k]: !(S.bgShut && S.bgShut[k]) }; draw(); });
+    on('[data-unqueue-local]', 'click', (e) => {
+      const lid = e.currentTarget.dataset.unqueueLocal, it = (S.localQ || []).find((q) => q.shell && (q.lid || '') === lid);
+      if (!it) return;
+      if (String(S.draft || '').trim()) { S.error = SHELL_TAKEBACK; return draw(); }
+      S.localQ = (S.localQ || []).filter((q) => q !== it); S.draft = it.text; S.error = ''; draw();
+    });
     on('[data-unqueue]', 'click', async (e) => {
       const qid = e.currentTarget.dataset.unqueue, id = S.project && S.project.id;
       if (!id) return;

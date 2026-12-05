@@ -200,7 +200,8 @@ test("SP2 /sandbox opens the panel: off by default, three tabs; picking a mode s
     const lists = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll(".cd-sbx [data-sbx-list]")].map((k) => [k.dataset.sbxList, [...k.querySelectorAll("li code")].map((c) => c.textContent)])));
     assert.deepEqual(lists["allowed-sites"], ["registry.npmjs.org", "github.com"]);
     assert.deepEqual(lists["commands-can-change-files-in"], ["/Users/ana/projects/shop (this folder)", "A temp folder ($TMPDIR)"]);
-    assert.equal(lists.locked.length, PROTECTED.length); assert.ok(lists.locked.includes("/Users/ana/projects/shop/.git/hooks"));
+    // (Locked is said shortly since 2026-12-05: each name once, the few other places by their full path; test/bang-local-1205.test.mjs.)
+    assert.equal(lists.locked.length, PROTECTED.length); assert.ok(lists.locked.includes(".git/hooks")); assert.ok(lists.locked.includes("/Users/ana/.coder"));
     assert.deepEqual(lists["hidden-from-commands"], ["/Users/ana/.ssh", "/Users/ana/.aws"]);
     assert.deepEqual(lists["variables-removed"], ["GITHUB_TOKEN"]);
     assert.equal(await p.evaluate(() => document.querySelectorAll('.cd-sbx [data-sbx-list="locked"] [data-sbx-del]').length), 0, "only the sites can be removed");
@@ -333,7 +334,8 @@ test("SP5 in the chat: the Sandboxed mark from the runner's event, \"outside the
     await send(p, "site");
     const card = await until(p, () => { const c = document.querySelector('.cd-pl.is-live[data-perm="p1"]'); return c ? { t: c.querySelector(".cd-pl-t").textContent, d: c.querySelector(".cd-pl-d").textContent, pills: [...c.querySelectorAll(".cd-pl-btn")].map((b) => [b.dataset.permChoice, b.querySelector("span").textContent, b.title]) } : false; });
     assert.equal(card.t, "Allow this site? registry.yarnpkg.com");
-    assert.match(card.d, /A sandboxed command wants to reach it: npm install·Allow is for this chat/);
+    // (The reason once, on two plain lines with no dots between: 2026-12-05.)
+    assert.equal(card.d, "A sandboxed command wants to reach it: npm installIt is not on your allowed sites. Allow is for this chat.");
     assert.deepEqual(card.pills, [["yes", "Allow", "Allow this site for this chat"], ["no", "Deny", "Deny"]]);
     await shot("09-card-allow-this-site");
     await p.click('.cd-pl.is-live[data-perm="p1"] [data-perm-choice="yes"]');
