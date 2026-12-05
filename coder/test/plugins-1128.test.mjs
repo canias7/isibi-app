@@ -264,7 +264,8 @@ test("P8 the machine's side: links that leave the plugin dropped, the data folde
   const env = read("src/coder-envapi.mjs");
   assert.match(env, /body\.action === "plugin_zip"/);
   assert.match(env, /key\.startsWith\("coder\/" \+ uid \+ "\/plugin-zips\/"\)/);
-  assert.match(read("container/server.mjs"), /env\.PATH \+= ":" \+ PLUGIN_BINS\.join\(":"\)/);
+  // (2026-12-05: with the platform's own PATH separator, ";" on Windows.)
+  assert.match(read("container/server.mjs"), /env\.PATH \+= delimiter \+ PLUGIN_BINS\.join\(delimiter\)/);
 });
 
 test("P8b unpacking for real into a scratch plugins root", async () => {

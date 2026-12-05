@@ -65,6 +65,7 @@ import { secretsIn } from "./coder-secretscan.mjs";
 // (A hook's rewrites of a call's input and output, checked as Claude Code checks them: coder-hookcheck.mjs. 2026-11-14.)
 import { outputRewrite, checkHookInput, sameInput } from "./coder-hookcheck.mjs";
 import { psDescription, psCommand, psSleepWhat } from "./coder-ps.mjs";
+import { cmdRemovalTarget, cmdRemovalDenied } from "./coder-winshell.mjs";
 import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, psFileRedirections, psCmdlet, psWriteTargets } from "./coder-psparse.mjs";
 import { posix as pathPosix } from "node:path";
 // (Skills over MCP: a connector's skills, their approvals and rules. 2026-11-29.)
@@ -2113,6 +2114,18 @@ export function localGitRecipes(credit) {
  * person's own computer in place of Coder's Linux machine, its real system and shell, and git as theirs. `local`: { folder,
  * platform, os, shell, git }.
  */
+/**
+ * THE SHELL ON A WINDOWS COMPUTER (2026-12-05; the reference app: "When the tool is enabled, Claude treats PowerShell as the
+ * primary shell. The Bash tool remains available for POSIX scripts when Git Bash is installed"; without Git Bash it "doesn't
+ * register the Bash tool at all"): said to Coder with the computer, since its instructions were written around bash.
+ */
+export function localShellNote(l) {
+  if (!l || l.platform !== "win32") return "";
+  if (l.noBash === true && l.psPrimary === true) return "\n\nSHELL: this Windows computer has no bash (Git for Windows is not installed), so there is no bash tool in this chat. Every command runs in PowerShell, through the powershell tool, in PowerShell's own syntax; wherever these instructions say bash, use powershell. Paths are Windows paths (C:\\Users\\...).";
+  if (l.noBash === true) return "\n\nSHELL: " + String(l.shellError || "this Windows computer has no shell Coder can use, so no command can run.") + " You cannot run commands in this chat: tell the owner that, in plain words, when a task needs one.";
+  if (l.psPrimary === true) return "\n\nSHELL: on this Windows computer PowerShell is the primary shell: run commands with the powershell tool, in PowerShell's own syntax. The bash tool (Git Bash) is there for POSIX scripts. Paths are Windows paths (C:\\Users\\...); in Git Bash the same folder is written /c/Users/....";
+  return "";
+}
 export function localSystem(system, local) {
   const l = local && typeof local === "object" ? local : {};
   const plat = String(l.platform || "");
@@ -2122,10 +2135,11 @@ export function localSystem(system, local) {
   s = swapWords(s, LOCAL_SYSTEM_WORDS);
   // (The tools line names Coder's GitHub tools, which a local chat doesn't have.)
   s = s.replace(/, pull_request \(only when asked\), pr_comments \([^)]*\), pr_read \([^)]*\), pr_update \([^)]*\)/, "");
-  const env = ["Working directory: " + String(l.folder || ""), "Is directory a git repo: " + (l.git ? "Yes" : "No"), "Platform: " + (plat || "unknown"), "Shell: " + (String(l.shell || "").split(/[\\/]/).pop() || "unknown"), ...(l.os ? ["OS Version: " + String(l.os)] : [])];
+  const env = ["Working directory: " + String(l.folder || ""), "Is directory a git repo: " + (l.git ? "Yes" : "No"), "Platform: " + (plat || "unknown"), "Shell: " + (l.noBash === true ? (l.psPrimary === true ? "powershell" : "none") : String(l.shell || "").split(/[\\/]/).pop() || "unknown"), ...(l.os ? ["OS Version: " + String(l.os)] : [])];
   return s +
     "\n\nTHIS COMPUTER: this chat runs on the owner's own computer, not on a machine of Coder's. Your commands, file changes and git run there, as the owner, with their own tools, logins and settings; only your answers come from Coder's server. Nothing is copied, committed or saved anywhere for you." +
     "\n<env>\n" + env.join("\n") + "\n</env>" +
+    localShellNote(l) +
     LOCAL_SCHEDULE_NOTE +
     "\n\nGIT: the folder is the owner's own " + (l.git ? "git checkout" : "folder") + ", and git is theirs. Look with git status, git diff and git log as you need. Only create a commit when the owner asks you to; never push unless they ask; never change the git config, and never run destructive git commands (push --force, reset --hard, checkout ., clean -f, branch -D) unless they ask for exactly that. Nothing is committed or pushed for you when you finish. There are no pull request tools here: GitHub work goes through the owner's own gh with bash (gh pr create, gh pr view, gh api), when they ask for it." +
     // (Left out with the owner's switch for the git instructions, as the reference app leaves its commit and pull request
@@ -2631,7 +2645,7 @@ export const idleWatchedSend = (send, idleMs, onIdle) => async (req) => {
   catch (e) { if (e && e.streamIdle && typeof onIdle === "function") { try { onIdle(); } catch { /* the error goes on */ } } throw e; }
 };
 
-export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null } = {}) {
+export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null } = {}) {
   // (A chat with no repository, a scheduled task's run: told so, and its GitHub tools are left out below.)
   if (noRepo === true) system = String(system || "") + NO_REPO_NOTE;
   // (A local chat, on the owner's own computer: localSystem. 2026-12-03.)
@@ -2642,6 +2656,22 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const localFromChat = !local && !github && !!deps && !!deps.localOf && typeof deps.localOf === "object";
   if (localFromChat) local = deps.localOf;
   const isLocal = !!(local && typeof local === "object" && !github);
+  // (WHAT THE COMPUTER'S POWERSHELL IS, 2026-12-05, `psInfo` from the service: its edition (7, or Windows PowerShell 5.1),
+  // the file to run on a Mac or Linux computer, whether it is the primary shell, whether there is no bash at all (then your
+  // own ! commands go to it too). Joined to the tool's settings here; a helper gets the joined one.)
+  if (powershell && psInfo && typeof psInfo === "object") powershell = { ...powershell, ...psInfo, defaultShell: powershell.defaultShell === true || psInfo.defaultShell === true };
+  // A COMMAND REFUSED BEFORE ANYTHING ELSE (2026-12-05): commandProblem's reasons; a bash command on a Windows computer that
+  // has no bash (said with what to do instead); and, in the PowerShell tool, `cmd /c rd|rmdir|del|erase` on a system folder
+  // (coder-winshell.mjs cmdRemovalTarget; the reference app "denies such a command in every mode, without asking you"),
+  // unless the person started the app with CODER_DISABLE_POWERSHELL_CMD_RM_DENY=1.
+  const cmdProblem = (cmd, o = {}) => {
+    const why = commandProblem(cmd, o);
+    if (why) return why;
+    if (!o.powershell) return isLocal && local.noBash === true && local.shellError ? String(local.shellError) : "";
+    if (powershell && powershell.cmdRmOff === true) return "";
+    const hit = cmdRemovalTarget(cmd, { home: isLocal ? String(local.home || "") : "" });
+    return hit ? cmdRemovalDenied(hit) : "";
+  };
   if (isLocal && deps && !deps.localOf) deps = { ...deps, localOf: local };
   if (isLocal) system = localSystem(system, local);
   else if (deps && deps.localChat === true && !github) system = localHelperText(system);
@@ -3126,7 +3156,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (name === "monitor" && a.ws !== undefined) return { args: a };
         const cmd = typeof a.command === "string" ? a.command : "";
         const bg = name === "monitor" || (noBg !== true && (a.run_in_background === true || a.run_in_background === "true"));
-        const bad = commandProblem(cmd, { powershell: name === "powershell" }) || (bg ? "" : sleepBlockFor(cmd, name === "powershell"));
+        const bad = cmdProblem(cmd, { powershell: name === "powershell" }) || (bg ? "" : sleepBlockFor(cmd, name === "powershell"));
         return bad ? { error: bad } : { args: a };
       } : null;
     // (web_search's `mode` may be left out of a rewrite, as Claude Code's schema fills it in: hookParamsFor.)
@@ -3472,6 +3502,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     }
     const vars = skillVars(sk);
     if (!hasShell(sk)) return { text: skillLoaded(sk, args, vars) };
+    // (Without bash on the computer, a skill's commands run in PowerShell too, as everything that needs a shell does.)
+    if (powershell && powershell.direct === true && sk.shell !== "powershell") sk = { ...sk, shell: "powershell" };
     const psSkill = sk.shell === "powershell";
     const root0 = deps.root || "/";
     const verdictOf = async (cmd) => {
@@ -3522,7 +3554,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         return { output: "[not run: blocked by hook: " + blockedBy[n] + "]" };
       }
       let r;
-      try { r = await deps.exec({ command: psSkill ? psCommand(cmd, { bypass: powershell.bypass !== false }) : cmd, ...(psSkill ? { shown: cmd, ps: true } : {}), timeoutS: 120, tool: true }); } catch (e) { r = { code: -1, output: String((e && e.message) || e) }; }
+      try { r = await deps.exec({ command: psSkill ? psCommand(cmd, { bypass: powershell.bypass !== false, exe: powershell.exe || "" }) : cmd, ...(psSkill ? { shown: cmd, ps: true } : {}), timeoutS: 120, tool: true }); } catch (e) { r = { code: -1, output: String((e && e.message) || e) }; }
       if (!r || !(psSkill ? r.code === 0 : exitOk(cmd, r.code))) return { error: "Shell command failed for pattern \"" + p.raw + "\": " + scrub(String((r && r.output) || "")).slice(0, 2000) };
       const out = scrub(String(r.output || ""));
       // (Claude Code: "output past the Bash tool's inline ceiling arrives as a file path plus a short preview, not truncated
@@ -3586,7 +3618,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     if (h.type === "mcp_tool") return runMcpToolHook(h, input, { call: typeof deps.mcpHook === "function" ? deps.mcpHook : null });
     const mark = hookMark();
     let r;
-    try { r = await deps.exec({ command: hookCommand(h, mark), payload: JSON.stringify(input), timeoutS: h.timeout || 600, tool: true, here: true, hook: true, noPrefix: Array.isArray(h.args) || h.shell === "powershell", hookEnv: envKind(event), hookGate: GATING_EVENTS.has(event) }); }
+    try { r = await deps.exec({ command: hookCommand(h, mark), hookSpec: h, hookMark: mark, payload: JSON.stringify(input), timeoutS: h.timeout || 600, tool: true, here: true, hook: true, noPrefix: Array.isArray(h.args) || h.shell === "powershell", hookEnv: envKind(event), hookGate: GATING_EVENTS.has(event) }); }
     catch (e) { return { code: -1, stdout: "", stderr: String((e && e.message) || e).slice(0, 500) }; }
     return { code: r && Number.isInteger(r.code) ? r.code : -1, ...splitHookOut(String((r && r.output) || ""), mark), timedOut: !!(r && r.timedOut), ...(r && r.quiet ? { quiet: true } : {}) };
   };
@@ -3678,7 +3710,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const mark = hookMark();
     const event = String(input.hook_event_name || h.event);
     Promise.resolve()
-      .then(() => deps.exec({ command: hookCommand(h, mark), payload: JSON.stringify(input), timeoutS: h.timeout || 600, tool: true, here: true, hook: true, noPrefix: Array.isArray(h.args) || h.shell === "powershell", hookEnv: envKind(event), hookAsync: { event, mark, rewake: h.asyncRewake === true, label: hookName(h) } }))
+      .then(() => deps.exec({ command: hookCommand(h, mark), hookSpec: h, hookMark: mark, payload: JSON.stringify(input), timeoutS: h.timeout || 600, tool: true, here: true, hook: true, noPrefix: Array.isArray(h.args) || h.shell === "powershell", hookEnv: envKind(event), hookAsync: { event, mark, rewake: h.asyncRewake === true, label: hookName(h) } }))
       .then((r) => {
         if (!r || r.background) return;
         const run = { code: Number.isInteger(r.code) ? r.code : -1, ...splitHookOut(String(r.output || ""), mark) };
@@ -4297,12 +4329,20 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const b = list.find((t) => t && t.function && t.function.name === "bash");
     if (!b) return list;
     const p = b.function.parameters || {};
-    const ps = { type: "function", function: { name: "powershell", description: psDescription({ defaultMs: (timeouts && timeouts.defaultMs) || 120000, maxMs: (timeouts && timeouts.maxMs) || 600000, outMax: lim.readBack, background: noBg !== true, bgDefaultMs: timeouts && timeouts.bgDefaultMs, bgMaxMs: timeouts && timeouts.bgMaxMs }), parameters: { ...p, properties: { ...(p.properties || {}), command: { type: "string", description: "The PowerShell command to execute" } } } } };
+    const ps = { type: "function", function: { name: "powershell", description: psDescription({ defaultMs: (timeouts && timeouts.defaultMs) || 120000, maxMs: (timeouts && timeouts.maxMs) || 600000, outMax: lim.readBack, background: noBg !== true, bgDefaultMs: timeouts && timeouts.bgDefaultMs, bgMaxMs: timeouts && timeouts.bgMaxMs, edition: (powershell && powershell.edition) || "core", local: isLocal }), parameters: { ...p, properties: { ...(p.properties || {}), command: { type: "string", description: "The PowerShell command to execute" } } } } };
     // (Switched off: not offered, but its definition is known, so a chat whose requests carried it keeps it in them where it
     // was, as Claude Code keeps the tools its requests carried; a call is refused as "still listed". Round 6, the owner: "do
     // what claude code does".)
-    if (!powershell) { tsCatalog.set("powershell", withHosts(ps)); return list; }
+    // (A WINDOWS COMPUTER WITHOUT GIT BASH, 2026-12-05; the reference app's hooks.md: "the tool is enabled automatically and
+    // Claude Code doesn't register the Bash tool at all"; its setup.md: Git Bash is what "the Bash tool and the Monitor tool
+    // need". The bash and monitor tools are not offered there; PowerShell takes bash's place, when there is one.)
+    const noBash = isLocal && local.noBash === true;
+    const shellNames = (t) => !!(t && t.function && (t.function.name === "bash" || t.function.name === "monitor"));
+    if (!powershell) { tsCatalog.set("powershell", withHosts(ps)); return noBash ? list.filter((t) => !shellNames(t)) : list; }
     const i = list.indexOf(b);
+    if (noBash || powershell.bashOff === true) return [...list.slice(0, i), ps, ...list.slice(i + 1)].filter((t) => !shellNames(t));
+    // (Windows with Git Bash: both, PowerShell first, "Claude treats PowerShell as the primary shell".)
+    if (powershell.primary === true) return [...list.slice(0, i), ps, b, ...list.slice(i + 1)];
     return [...list.slice(0, i + 1), ps, ...list.slice(i + 1)];
   };
   // The owner's connectors' tools come after Coder's own (never in a job started from GitHub, nor without a way to call them).
@@ -4562,7 +4602,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // pass 9; it had waited 10 minutes.)
     const ownS = commandTimeoutS({}, timeouts);
     const ownWhere0 = typeof deps.here === "function" ? String(deps.here() || "") : "";
-    try { r = await deps.exec({ command: psOwn ? psCommand(command, { bypass: powershell.bypass !== false }) : command, ...(psOwn ? { shown: command, ps: true } : {}), timeoutS: ownS, here: true, follow: true, desc: "! " + command.split("\n")[0].slice(0, 120) }); }
+    try { r = await deps.exec({ command: psOwn ? psCommand(command, { bypass: powershell.bypass !== false, exe: powershell.exe || "" }) : command, ...(psOwn ? { shown: command, ps: true } : {}), timeoutS: ownS, here: true, follow: true, desc: "! " + command.split("\n")[0].slice(0, 120) }); }
     catch (e) { r = { code: -1, output: "the command could not be run: " + String((e && e.message) || e).slice(0, 200) }; }
     const ownEnd = now();
     const code = r && Number.isInteger(r.code) ? r.code : -1;
@@ -6715,7 +6755,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       if (hookList.length && !c.rerun && c.args && typeof c.args === "object" && (c.name === "bash" || c.name === "powershell" || (c.name === "monitor" && c.args.ws === undefined))) {
         const cmd0 = typeof c.args.command === "string" ? c.args.command : "";
         const bg0 = c.name === "monitor" || (noBg !== true && (c.args.run_in_background === true || c.args.run_in_background === "true"));
-        const bad0 = commandProblem(cmd0, { powershell: c.name === "powershell" }) || (bg0 ? "" : sleepBlockFor(cmd0, c.name === "powershell"));
+        const bad0 = cmdProblem(cmd0, { powershell: c.name === "powershell" }) || (bg0 ? "" : sleepBlockFor(cmd0, c.name === "powershell"));
         if (bad0) { emit({ type: "bash", id: c.id, command: scrub(cmd0).slice(0, 2000), ...(c.name === "powershell" ? { shell: "powershell" } : {}), ...(c.name === "monitor" ? { monitor: true } : {}) }); emit({ type: "result", id: c.id, code: -1, ran: false, output: bad0 }); reply(bad0); continue; }
       }
       // A READ, WRITE OR EDIT THAT ONE OF THE OWNER'S DENY RULES BLOCKS (round 5): refused here, before its hooks, as Claude Code
@@ -6887,7 +6927,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (Its timeout goes with it: the page shows it beside the time it has run, as Claude Code 2.1.23 does.)
         emit({ type: "bash", id: c.id, command: scrub(command).slice(0, 2000), ...(c.ps ? { shell: "powershell" } : {}), ...(desc ? { desc } : {}), ...(inBg ? {} : { timeoutS: commandTimeoutS(c.args, timeouts) }), ...(noBg === true ? { noBg: true } : {}), ...(c.monitor ? { monitor: true } : {}) });
         const refuse = (m) => { emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); };
-        const why = commandProblem(command, { powershell: !!c.ps });
+        const why = cmdProblem(command, { powershell: !!c.ps });
         if (why) { refuse(why); continue; }
         // NOT WITHOUT THE ADMIN SANDBOX (fix 7; deps.boxDown: why it could not start on a machine made for one).
         if (typeof deps.boxDown === "string" && deps.boxDown) { refuse(boxDownTold(deps.boxDown)); continue; }
@@ -7175,7 +7215,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         const snapId = inBg ? "" : await snapBefore(command);
         ranAt.set(c.id, now());
         // (One started at its group's start, coder-parallel.mjs: its result, for this same command.)
-        try { r = ahead.has(c.id) ? await ahead.get(c.id) : (!c.ps && !c.monitor && !inBg && (await early.take(c.id, "bash\n" + command))) || await deps.exec({ command: c.ps ? psCommand(command, { bypass: !powershell || powershell.bypass !== false }) : command, ...(c.ps ? { shown: command, ps: true } : {}), ...(hostsFor ? { hosts: hostsFor } : {}), timeoutS: inBg ? 1 : timeoutS, here: true, follow: !inBg, inBg, sleepFirst: !inBg && leadsWithSleep(command), desc, limitMs, ...(moveEarlyS(subagent, { inBg, monitor: c.monitor, sleep: leadsWithSleep(command), timeoutS }) ? { moveAfterS: BG_AGENT_MOVE_S } : {}), ...(c.monitor ? { monitor: true } : {}), ...(isLocal && !inBg && !c.monitor && !c.ps && wantsErr() ? { errTo: true } : {}) }); }
+        try { r = ahead.has(c.id) ? await ahead.get(c.id) : (!c.ps && !c.monitor && !inBg && (await early.take(c.id, "bash\n" + command))) || await deps.exec({ command: c.ps ? psCommand(command, { bypass: !powershell || powershell.bypass !== false, exe: (powershell && powershell.exe) || "" }) : command, ...(c.ps ? { shown: command, ps: true } : {}), ...(hostsFor ? { hosts: hostsFor } : {}), timeoutS: inBg ? 1 : timeoutS, here: true, follow: !inBg, inBg, sleepFirst: !inBg && leadsWithSleep(command), desc, limitMs, ...(moveEarlyS(subagent, { inBg, monitor: c.monitor, sleep: leadsWithSleep(command), timeoutS }) ? { moveAfterS: BG_AGENT_MOVE_S } : {}), ...(c.monitor ? { monitor: true } : {}), ...(isLocal && !inBg && !c.monitor && !c.ps && wantsErr() ? { errTo: true } : {}) }); }
         catch (e) { r = { code: -1, output: "the command could not be run: " + String((e && e.message) || e).slice(0, 200) }; }
         if (r && typeof r.stderr === "string" && r.stderr) bashErr.set(c.id, scrub(r.stderr));
         const files = await snapAfter(snapId, !(r && (r.background || r.notStarted)));

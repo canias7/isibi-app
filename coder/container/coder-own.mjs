@@ -37,3 +37,28 @@ export function dropOwnNodeEnv(env = process.env) { delete env.ELECTRON_RUN_AS_N
 /** The longest wait a timer takes: setTimeout past 2^31-1 ms (Infinity too, a local turn's "no limit") fires after 1 ms. */
 export const TIMER_MAX_MS = 2 ** 31 - 1;
 export const TIMER_MAX_S = Math.floor(TIMER_MAX_MS / 1000);
+/**
+ * ONE OF CODER'S OWN SCRIPTS, STARTED WITH NO SHELL (2026-12-05: Windows without Git Bash has no shell to hand `ownScript`'s
+ * line to, so the file tools never ran there). The same line read back: `{ file, args, env }` to start the app's own Node
+ * with, or null for any other command (one with a pipe, a redirect, a variable or a second command needs a shell).
+ */
+export function ownDirect(command, execPath = process.execPath) {
+  const head = ownNode(execPath) + " ";
+  const s = String(command ?? "");
+  if (!s.startsWith(head)) return null;
+  const args = [];
+  let cur = "", open = false, any = false;
+  for (let i = head.length; i < s.length; i++) {
+    const ch = s[i];
+    if (open) { if (ch === "'") open = false; else cur += ch; continue; }
+    if (ch === "'") { open = true; any = true; continue; }
+    if (ch === "\\" && s[i + 1] === "'") { cur += "'"; i++; any = true; continue; }
+    if (ch === " ") { if (cur || any) args.push(cur); cur = ""; any = false; continue; }
+    if (/[\s;&|<>$`"\\(){}*?~#!]/.test(ch)) return null;
+    cur += ch; any = true;
+  }
+  if (open) return null;
+  if (cur || any) args.push(cur);
+  if (!args.length) return null;
+  return { file: execPath, args: ["--no-warnings", ...args], env: { ELECTRON_RUN_AS_NODE: "1" } };
+}

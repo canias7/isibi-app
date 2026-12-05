@@ -693,7 +693,8 @@ test("CD397 the PowerShell tool (Claude Code's, opt-in on Linux: CODER_USE_POWER
   // The machine: on with the environment's variable and pwsh there; the image has pwsh.
   const { readFileSync } = await import("node:fs");
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(server, /const psOn = psWanted && PWSH_PATHS\.some\(\(p\) => existsSync\(p\)\);/);
+  // (2026-12-05: a local chat's comes from what the runner found on the computer, coder-winshell.mjs shellPlan; the cloud's as before.)
+  assert.match(server, /const psOn = plan \? plan\.tools\.powershell : psWanted && PWSH_PATHS\.some\(\(p\) => existsSync\(p\)\);/);
   assert.match(server, /powershell: psOn \? \{ bypass: !varOn\(rawVars\.CODER_POWERSHELL_RESPECT_EXECUTION_POLICY\), defaultShell: String\(rawVars\.CODER_DEFAULT_SHELL \|\| ""\)\.trim\(\)\.toLowerCase\(\) === "powershell", parseMs: Number\(rawVars\.CODER_PWSH_PARSE_TIMEOUT_MS\) > 0 \? Math\.min\(Number\(rawVars\.CODER_PWSH_PARSE_TIMEOUT_MS\), 60000\) : 0 \} : null, /);
   const docker = readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8");
   assert.match(docker, /apt-get install -y --no-install-recommends powershell; /);

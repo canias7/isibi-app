@@ -229,7 +229,9 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Coder sees what its tools give back as it is. Text that looks like a key is hidden only in what the chat shows you. To keep a real secret file from Coder, add a rule such as Read(./.env): it stops both Coder's file tools and commands like cat .env.
 
-- PowerShell can be turned on with CODER_USE_POWERSHELL_TOOL=1.
+- On Windows, Coder uses PowerShell by itself (PowerShell 7 when it is installed, else the Windows PowerShell every PC has). With Git for Windows installed it has bash too. CODER_USE_POWERSHELL_TOOL=0 turns PowerShell off. If Git is installed somewhere unusual, set CODER_GIT_BASH_PATH to its bin\bash.exe.
+
+- On a Mac or Linux computer, PowerShell can be turned on with CODER_USE_POWERSHELL_TOOL=1 when PowerShell 7 (pwsh) is installed.
 
 ## Connectors
 
