@@ -127,6 +127,9 @@ jobs:
         # (CODER_NO_MACHINE_BROWSER: the tests that start the cloud machine's own Chrome (Gloopy's and the old cloud chats')
         # skip here, as they did before this runner had a browser: it cannot start that one, and Coder is local now. They
         # still run wherever the suite is run on a full machine. 2026-12-04.)
+        # (A TIME LIMIT, 2026-12-05: the tests take about 10 minutes here. A test file that never ends (one was found: a
+        # failed check left a timer running, GL117) stops the deploy after 30 minutes with its log, not after GitHub's 6 hours.)
+        timeout-minutes: 30
         run: CODER_TESTS_NEED_BROWSER=1 CODER_NO_MACHINE_BROWSER=1 CODER_ENABLE_PROMPT_SUGGESTION=false node --test test/*.test.mjs
       # THE ROOT-ONLY TESTS RUN TOO (the audit, 2026-11-06): handing the files
       # to the AI's user and stopping its processes can only be tested as root, so

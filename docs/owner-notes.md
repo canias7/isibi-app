@@ -4,6 +4,34 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: the deploy's tests that failed now and then: 30 steadied, and 3 real bugs in the page found behind them
+
+Not merged or deployed. On the branch `helper-deflake`.
+
+Why the deploy failed about every other time: GitHub's machine is slow and uneven, and many tests counted on things happening within a fixed time or in a fixed order. Most of the time the code was fine and the test was the one in a hurry. But three of the failures were the page really losing something, which you could hit yourself:
+
+1. **A message typed into a local chat right after clicking it was lost.** The box is there at once, the chat arrives a moment later. Enter pressed in between kept the words in the box and sent nothing. (This is the "NW8 waited 30 seconds for an answer" failure, seen three times on the deploy.) Now it goes out once the chat has loaded, once.
+2. **A click in the sidebar could do nothing.** If the sidebar was redrawn between pressing and releasing the mouse (it is redrawn when a chat loads or a turn starts or ends), the click on New chat, More, Pages or a chat's row was dropped. The chat's own buttons have had a fix for this since November; the sidebar now has the same.
+3. **Pages, Schedule or Settings opened in the first second closed again by itself.** Since yesterday the sidebar works before the chats have loaded; a page opened in that moment was closed when the first chat opened by itself. Now it stays open, with the chat under it.
+
+Each has its own test (`coder/test/deflake-1205.test.mjs`), tried in a real browser with the timing forced. Not tried in the desktop app by hand.
+
+The tests that were steadied (nothing skipped, nothing checked less; each now waits for the thing itself where it waited a fixed time):
+- Waited a fixed time, too short on a slow machine: the monitor's "ready" line (CD39), a stop's leftovers (CD345), the Working counter, a background command's end (LLF3, LB2c-B2b: the command now ends when the test says so), the language server's report (CD259, LS12), a card's answer reaching the server (R2-8), a plugin install's request (P9), a scheduled run's saved steps and its unanswered card (AX6, AX6b), the chat redrawing under a card, the question card's countdown (Z5-P1), "/context" right after "/compact" (LC8), "Connected" on the new-chat screen, the helper group's card (PA17), the hooks' order (F4H7), a quiet download (batch 14), a timed-out command's answer (L-machine-39).
+- Counted on an order that is not fixed: the rules saved at the same moment (AX1), which of two starts gets there first (SF1a), a scheduled run's row that came and went too fast to see (SF3).
+- Read something from a part of the page just as it was redrawn (32 places in 13 test files): now read in one step from what is on the page.
+- By chance, not timing: the saved cards' check looked for "777" anywhere in scrambled text, which holds it about once in a few hundred runs (GL140); the "in 1 day" check read "in 24 h" when half a second late (RT4); two tests used a process name any other run on the same machine also uses (CD354).
+- **One could hang the whole deploy for hours** (GL117): when its check failed it left a timer running and the test file never ended. Fixed, and the deploy's test step now stops by itself after 30 minutes (it takes about 10).
+
+How many test files run at once on the deploy's machine: left as it is (3). Measured here, the whole suite: 2 at once 851 seconds, 3 at once 582, 4 at once 462, all with no failure. Fewer at once would add 4 to 5 minutes to every deploy and did not make anything pass that failed before.
+
+How it was tried: the whole suite under load (two copies at once plus programs that keep the processor busy), and separately with a tool that keeps pausing one random process of the tests for up to a second, which is harsher than GitHub's machine.
+
+The result:
+- Under the load that failed 4 runs out of 4 before the fixes: 6 whole runs in a row, 3,194 tests each, no failure.
+- With no load: 2 whole runs, no failure. The desktop app's own tests: 79 of 80, the one being the terminal test that cannot run on this machine (as before).
+- Under the pausing tool, tests still fail: a few each run, different ones each time. Nine were left as they are, as leads for next time, not fixed: CT6 (clone-tools), NW5 (waits for "Connected"), BG7 and R2-8 (browser cards), MISS-62 (/context, a 5 second wait), LE1a (an 8 second wait), the plugins cards page, the workflows' restart test, and SF2b. So a failed deploy from a hurried test can still happen, but much less often; when it does, the log says which test, and it is fixed the same way.
+
 ## 2026-12-05: sandbox security fix: an "excluded" command can no longer carry a second command out with it
 
 Not merged or deployed. This is the first piece of the bigger sandbox job.

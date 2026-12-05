@@ -176,10 +176,10 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     await shot(p, "2-terminal-pane.png");
     // The docs' pane controls (2026-12-03): drag the edge to resize; Minimize floats it in a chat corner (the chat gets its
     // room back), its header drags it to another corner, Expand brings it back; Ctrl+\\ closes the focused pane.
-    const w0 = await p.$eval("#cdTerm", (e) => e.getBoundingClientRect().width);
-    const eb = await p.$eval("#cdTermEdge", (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 200 }; });
+    const w0 = await p.evaluate(([s_, a_]) => ((e) => e.getBoundingClientRect().width)(document.querySelector(s_), a_), ["#cdTerm", null]);
+    const eb = await p.evaluate(([s_, a_]) => ((e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 200 }; })(document.querySelector(s_), a_), ["#cdTermEdge", null]);
     await p.mouse.move(eb.x, eb.y); await p.mouse.down(); await p.mouse.move(eb.x - 120, eb.y, { steps: 4 }); await p.mouse.up();
-    const w1 = await p.$eval("#cdTerm", (e) => e.getBoundingClientRect().width);
+    const w1 = await p.evaluate(([s_, a_]) => ((e) => e.getBoundingClientRect().width)(document.querySelector(s_), a_), ["#cdTerm", null]);
     assert.ok(Math.abs(w1 - w0 - 120) < 4, "dragged 120px wider: " + w0 + " → " + w1);
     await p.click("#cdRpToggle"); // (no side panel: a minimized terminal floats in a corner)
     await p.waitForFunction(() => !document.querySelector(".cd-rpanel"));
@@ -188,7 +188,7 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     assert.equal(await p.evaluate(() => document.getElementById("gfApp").classList.contains("has-term")), false, "the chat has its room back");
     await p.hover("#cdTerm");
     await shot(p, "2c-terminal-minimized.png");
-    const hb = await p.$eval("#cdTerm .cd-tp-sp", (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    const hb = await p.evaluate(([s_, a_]) => ((e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })(document.querySelector(s_), a_), ["#cdTerm .cd-tp-sp", null]);
     await p.mouse.move(hb.x, hb.y); await p.mouse.down(); await p.mouse.move(80, 120, { steps: 6 }); await p.mouse.up();
     await p.waitForSelector("#cdTerm.is-min[data-corner=tl]");
     await p.hover("#cdTerm"); await p.click("#cdTermExp");
@@ -202,14 +202,14 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     await p.keyboard.press("Control+Backquote");
     await p.waitForSelector("#cdTerm:not([hidden])");
     // MOVE IT (the docs: drag a pane by its tab or the handle at its top): left, bottom, then back right by its tab.
-    const dragTo = async (from, fx, fy) => { const b = await p.$eval(from, (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }); const a = await p.$eval("#gfApp", (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: Math.max(0, r.y), w: r.width, h: Math.min(r.bottom, innerHeight) - Math.max(0, r.y) }; }); await p.mouse.move(b.x, b.y); await p.mouse.down(); await p.mouse.move(a.x + a.w * fx, a.y + a.h * fy, { steps: 8 }); await p.mouse.up(); };
+    const dragTo = async (from, fx, fy) => { const b = await p.evaluate(([s_, a_]) => ((e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })(document.querySelector(s_), a_), [from, null]); const a = await p.evaluate(([s_, a_]) => ((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: Math.max(0, r.y), w: r.width, h: Math.min(r.bottom, innerHeight) - Math.max(0, r.y) }; })(document.querySelector(s_), a_), ["#gfApp", null]); await p.mouse.move(b.x, b.y); await p.mouse.down(); await p.mouse.move(a.x + a.w * fx, a.y + a.h * fy, { steps: 8 }); await p.mouse.up(); };
     await dragTo("#cdTerm .cd-tp-sp", 0.15, 0.4);
     await p.waitForSelector("#cdTerm[data-side=left]");
     assert.ok(await p.evaluate(() => document.getElementById("gfApp").classList.contains("term-left")), "the chat makes room on the left");
     await shot(p, "2f-terminal-left.png");
     await dragTo("#cdTerm .cd-tp-sp", 0.5, 0.85);
     await p.waitForSelector("#cdTerm[data-side=bottom]");
-    const bt = await p.$eval("#cdTerm", (e) => { const r = e.getBoundingClientRect(); return { top: r.top, h: r.height, w: r.width }; });
+    const bt = await p.evaluate(([s_, a_]) => ((e) => { const r = e.getBoundingClientRect(); return { top: r.top, h: r.height, w: r.width }; })(document.querySelector(s_), a_), ["#cdTerm", null]);
     assert.ok(Math.abs(bt.top + bt.h - 800) < 2 && bt.w > 800, "full width along the bottom");
     await shot(p, "2g-terminal-bottom.png");
     await dragTo("#cdTerm [data-tt]", 0.9, 0.4);
@@ -221,7 +221,7 @@ test("LD2 in the browser: Open in lists the apps and opens the folder; the termi
     // MINIMIZED WITH THE PANEL SHOWING: below its cards, can't be moved.
     await p.click("#cdTermMin");
     await p.waitForSelector("#cdTerm.is-min.is-inpanel");
-    const pr = await p.$eval(".cd-rpanel", (e) => e.getBoundingClientRect().left), tr = await p.$eval("#cdTerm", (e) => e.getBoundingClientRect().left);
+    const pr = await p.evaluate(([s_, a_]) => ((e) => e.getBoundingClientRect().left)(document.querySelector(s_), a_), [".cd-rpanel", null]), tr = await p.evaluate(([s_, a_]) => ((e) => e.getBoundingClientRect().left)(document.querySelector(s_), a_), ["#cdTerm", null]);
     assert.ok(tr >= pr, "inside the panel");
     assert.match(await p.textContent(".cd-rp-panes"), /Terminal\s*Minimized/);
     await shot(p, "2h-terminal-in-panel.png");

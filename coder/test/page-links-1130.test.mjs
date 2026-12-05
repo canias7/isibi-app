@@ -231,7 +231,7 @@ test("browser: the link opens the page full screen, sandboxed; Copy link copies 
     assert.match(said, /parent:blocked/);
     assert.match(said, /storage:blocked/);
     assert.match(said, /origin:null/, "the page runs in an opaque origin, never gofarther.test");
-    const box = await page.$eval("#pvFrame", (f) => { const r = f.getBoundingClientRect(); return [r.width, r.height]; });
+    const box = await page.evaluate(([s_, a_]) => ((f) => { const r = f.getBoundingClientRect(); return [r.width, r.height]; })(document.querySelector(s_), a_), ["#pvFrame", null]);
     assert.ok(box[0] >= 1270 && box[1] > 700, "full screen: " + box);
     await page.click("#pvCopy");
     await page.waitForFunction(() => document.getElementById("pvCopy").textContent === "Copied");

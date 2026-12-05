@@ -114,7 +114,7 @@ test("NC2 the empty new chat: the folder card, the box, then This computer, Choo
     assert.ok(await p.$(".cd-nl-right #cdModel") && await p.$(".cd-nl-right #cdEffort") && await p.$(".cd-nl-right #cdNlPlan"));
     assert.equal(await p.textContent("#cdNlPlan .is-cur"), "Manual");
     // The order: card, box, row.
-    const ys = await p.$$eval("#cdNlCard, #cdNlForm, .cd-nl-row", (l) => l.map((x) => x.getBoundingClientRect().top));
+    const ys = await p.evaluate(([s_, a_]) => ((l) => l.map((x) => x.getBoundingClientRect().top))([...document.querySelectorAll(s_)], a_), ["#cdNlCard, #cdNlForm, .cd-nl-row", null]);
     assert.ok(ys[0] < ys[1] && ys[1] < ys[2], JSON.stringify(ys));
     await shot(p, "01-empty-new-chat");
     assert.deepEqual(errors, []);

@@ -120,9 +120,10 @@ test("in Chromium: rows under messages, copy, thumbs, rewind, Working… counter
     // (2026-11-16: no step named by the server: the dots and the seconds.)
     await page.waitForSelector("#gfApp .cd-wait");
     const a = await page.textContent("#gfApp .cd-wait .cd-boot-s");
-    await page.waitForTimeout(2600);
-    const b = await page.textContent("#gfApp .cd-wait .cd-boot-s");
-    assert.match(a, /^\d+s$/); assert.ok(parseInt(b) >= parseInt(a) + 2 || (parseInt(b) >= 2 && parseInt(b) > parseInt(a)), a + " → " + b);
+    assert.match(a, /^\d+s$/);
+    // (Waited for until it has counted two seconds on, not read once after a fixed 2.6 s: on a slow machine the count starts
+    // again when the server's answer to the message lands late, and the one read saw "0s → 1s".)
+    await page.waitForFunction((a0) => { const el = document.querySelector("#gfApp .cd-wait .cd-boot-s"); return !!el && /^\d+s$/.test(el.textContent) && parseInt(el.textContent) >= a0 + 2; }, parseInt(a), { timeout: 30000 });
     assert.equal(await page.getAttribute("#cdIn", "placeholder"), "Queue another message…");
     assert.equal(await page.locator("#gfApp #cdStop").count(), 1);
     assert.equal(await page.locator("#gfApp .cd-meta-u .cd-meta-t").last().textContent(), "✓ Just now");

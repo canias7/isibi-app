@@ -119,8 +119,10 @@ test("browser: Stop on a running local chat ends its runner", { skip: !chromium 
     await shot(p, "2-running");
     await p.keyboard.press("Escape");
     await p.waitForFunction(() => window.__calls.some((c) => c[0] === "stop"), null, { timeout: 5000 }).catch(() => null);
-    if (!(await p.evaluate(() => window.__calls.some((c) => c[0] === "stop")))) { const b = await p.$("#cdStop, .cd-stop"); if (b) await b.click(); }
-    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "stop"), null, { timeout: 5000 });
+    // (Clicked by its selector, found afresh at the click: the button held from an earlier look was drawn again before the
+    // click on a slow machine, "Element is not attached to the DOM".)
+    if (!(await p.evaluate(() => window.__calls.some((c) => c[0] === "stop")))) await p.locator("#cdStop, .cd-stop").first().click({ timeout: 10000 }).catch(() => null);
+    await p.waitForFunction(() => window.__calls.some((c) => c[0] === "stop"), null, { timeout: 15000 });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

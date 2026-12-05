@@ -75,7 +75,8 @@ test("a click on a permission card lands while the chat keeps redrawing", { skip
     await page.waitForSelector("[data-perm-choice]", { timeout: 15000 });
     // The chat really redraws under the card (its node is drawn afresh).
     await page.evaluate(() => { window.__card = document.querySelector(".cd-perm.is-live"); });
-    await page.waitForTimeout(2500);
+    // (Waited for until it has been drawn afresh, not looked at once after 2.5 s: a slow machine had not redrawn by then.)
+    await page.waitForFunction(() => { const c = document.querySelector(".cd-perm.is-live"); return !!c && c !== window.__card; }, null, { timeout: 30000 });
     assert.equal(await page.evaluate(() => document.querySelector(".cd-perm.is-live") === window.__card), false);
     // A press and a release with redraws between them still answer.
     const b = await page.locator('[data-perm-choice="yes"]').boundingBox();
