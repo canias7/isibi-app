@@ -231,8 +231,8 @@ test("BL4 the switch that drops the git instructions drops the snapshot AND the 
 // ── BL5 ──────────────────────────────────────────────────────────────────────
 test("BL5 the commit credit line and the `attribution` setting apply to a local chat's commits and pull requests", async () => {
   const link = "https://gofarther.dev/?chat=local-bl5";
-  assert.deepEqual(S.localCredit(link, null), { commit: "Coder-Chat: " + link, pr: "Made with Coder: " + link }, "the default: Coder's own, as its cloud commits carried");
-  assert.deepEqual(S.localCredit("", null), { commit: "", pr: "Made with Coder." }, "no link known: none made up");
+  assert.deepEqual(S.localCredit(link, null), { commit: "Co-Authored-By: Coder <coder@gofarther.dev>\nCoder-Chat: " + link, pr: "Made with Coder: " + link }, "the default: Coder's own (its co-author line since 2026-12-05, credit-local-1205.test.mjs)");
+  assert.deepEqual(S.localCredit("", null), { commit: "Co-Authored-By: Coder <coder@gofarther.dev>", pr: "Made with Coder." }, "no link known: none made up");
   assert.deepEqual(S.localCredit(link, S.attributionFrom({ attribution: false })), { commit: "", pr: "" });
   assert.deepEqual(S.localCredit(link, S.attributionFrom({ attribution: { commit: "", pr: "" } })), { commit: "Coder-Chat: " + link, pr: "" }, "an empty text hides the text; the chat link stays unless sessionUrl is off");
   assert.deepEqual(S.localCredit(link, S.attributionFrom({ attribution: { commit: "Made by the shop bot", pr: "PR by the shop bot", sessionUrl: false } })), { commit: "Made by the shop bot", pr: "PR by the shop bot" });
@@ -243,7 +243,7 @@ test("BL5 the commit credit line and the `attribution` setting apply to a local 
   assert.deepEqual(RUN.userTurnSettings({ attribution: { commit: "x" }, env: { A: "1" }, hooks: {} }), { attribution: { commit: "x" } });
   // The steps Coder is given end with the lines; none when there are none.
   assert.equal(localGitRecipes({ commit: "", pr: "" }), LOCAL_GIT_RECIPES);
-  assert.ok(localGitRecipes({ commit: "Coder-Chat: " + link, pr: "" }).endsWith("COMMIT CREDIT: end every commit message you create with these lines, after a blank line, exactly as written:\nCoder-Chat: " + link));
+  assert.ok(localGitRecipes({ commit: "Coder-Chat: " + link, pr: "" }).includes("COMMIT CREDIT: end every commit message you create with these lines, after a blank line, exactly as written:\nCoder-Chat: " + link + "\n\nCREDIT RULES: "));
   const req = async (settings, projSettings, body = {}) => {
     const c = computer({ settings });
     if (projSettings) { mkdirSync(join(c.proj, ".claude"), { recursive: true }); writeFileSync(join(c.proj, ".claude", "settings.json"), JSON.stringify(projSettings)); }
@@ -251,7 +251,7 @@ test("BL5 the commit credit line and the `attribution` setting apply to a local 
     try { await turn(r, { project: "local-bl5", text: "hi", chatUrl: link, ...body }); return firstReq(sent).messages.map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))).join("\n"); } finally { await r.close(); c.done(); }
   };
   const usual = await req(null, null);
-  assert.ok(usual.includes("exactly as written:\nCoder-Chat: " + link), "the default commit credit");
+  assert.ok(usual.includes("exactly as written:\nCo-Authored-By: Coder <coder@gofarther.dev>\nCoder-Chat: " + link), "the default commit credit");
   assert.ok(usual.includes("exactly as written:\nMade with Coder: " + link), "the default pull request credit");
   const mine = await req({ attribution: { commit: "Made by the shop bot", pr: "" } }, null);
   assert.ok(mine.includes("exactly as written:\nMade by the shop bot\n\nCoder-Chat: " + link), "the person's own ~/.claude/settings.json text");

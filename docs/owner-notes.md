@@ -4,6 +4,42 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: Coder's credit line on the commits it makes on your computer
+
+Not merged, not deployed, not tried in the desktop app yet. Branch `helper-credit`. Only the agent's code changed (`coder/container/server.mjs`, `coder/container/coder-agent.mjs`); the page did not, so there is no screenshot.
+
+**What you said yes to.** When Coder makes a commit for you in a local chat, the commit says Coder helped, the way Claude Code's commits name it as co-author.
+
+**The exact default.** Every commit Coder makes now ends with these two lines:
+
+```
+Co-Authored-By: Coder <coder@gofarther.dev>
+Coder-Chat: https://gofarther.dev/?chat=<the chat>
+```
+
+The first line is new today. The second (the chat's link) was already there since 2026-12-04. A pull request Coder opens ends with `Made with Coder: <the chat's link>`, as before. To change the wording of the first line for everyone, it is one line in `coder/container/server.mjs`: `CODER_CO_AUTHOR`. The address is the one Coder's cloud commits were made with; say if you want another (for example `noreply@gofarther.dev`).
+
+**How a person changes it or turns it off** (the same setting names as Claude Code, in `~/.claude/settings.json`, or the project's `.claude/settings.json` or `.claude/settings.local.json`; the project's files win over the person's own):
+- `"attribution": false` turns everything off: no lines on commits, none on pull requests.
+- `"attribution": { "commit": "" }` removes the co-author line. `"pr": ""` removes the pull request line. Their own text in place of the empty one replaces it.
+- `"attribution": { "sessionUrl": false }` removes the chat link.
+- `"includeCoAuthoredBy": false` (the older switch) turns both off, unless `commit` or `pr` is set.
+The file is read again with every message, so a change works in a chat that is already open.
+
+**What it does not touch.** Commits you make yourself with `!` get nothing added. The line is added once, never a second time, and Coder is told not to rewrite your commits to add it. If your CODER.md, CLAUDE.md, AGENTS.md or memory says something else about credit lines, that wins (Claude Code tells its model the same).
+
+**Fixed on the way.** `includeCoAuthoredBy: false` together with only `attribution.pr` set used to hide the commit lines; Claude Code ignores the old switch once `commit` or `pr` is set, and Coder now does too.
+
+**Different from Claude Code, for you to decide.**
+- Claude Code's line names the model ("Claude Sonnet 5"). Coder's says "Coder", not Grok.
+- Claude Code adds the session link only in cloud and Remote Control sessions, not in a plain local one. Coder adds the chat link in a local chat (since 2026-12-04). Say if you want it gone by default.
+- Claude Code's pull request line is "Generated with [name](link)". Coder's stays "Made with Coder: <chat link>".
+- The Create PR button on the Changes card makes its own commit ("Changes from Coder") when there are uncommitted changes. That commit gets no credit line: you press that button, the AI does not write it. Say if you want the line there too.
+- No Settings control. Claude Code has none for this either (it is a settings file key), so I added none.
+- Claude Code also reads the setting from an organization's managed settings. Coder has no managed settings on a computer, so that part is not there.
+
+**Tests.** `coder/test/credit-local-1205.test.mjs`, 5 checks through the real local runner with a made-up model (no paid call) that commits with exactly the lines it was told: the default and a real commit's trailers; every way to change it or switch it off, from each of the three files; a `!` commit; a helper's commit; the wording. Yesterday's check (`bash-local-1204.test.mjs`, BL5) was updated for the new default.
+
 ## 2026-12-05: the `/` list no longer pushes the whole window up
 
 Not merged or deployed. Branch `helper-slash-height`. Only the page changed (`coder/public/coder.css`, `coder/public/coder.js`), so no new desktop build is needed.

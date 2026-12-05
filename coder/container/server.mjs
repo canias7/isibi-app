@@ -5350,19 +5350,28 @@ export function gitInstructionsOff(rawVars, { localEnv = null, settings = [] } =
  * THE CREDIT LINES OF A LOCAL CHAT'S COMMITS AND PULL REQUESTS (2026-12-04; Claude Code's `attribution` setting: "commit" and
  * "pr" replace its text, an empty string hides it, and the older includeCoAuthoredBy: false hides both). Coder makes no commit
  * itself in a local chat, so, as Claude Code does, the model is told what to end a commit message and a pull request's body
- * with. The default is Coder's own, the same as its cloud commits and pull requests carried: the `Coder-Chat: <link>` trailer
- * and "Made with Coder: <link>". `attr`: attributionFrom's. → { commit, pr } ("" for none).
+ * with. `attr`: attributionFrom's. → { commit, pr } ("" for none).
+ *
+ * THE DEFAULT (the owner, 2026-12-05, yes to a credit line on the commits Coder makes on the person's computer): Claude Code's
+ * default commit attribution is the trailer `Co-Authored-By: <name> <noreply@anthropic.com>`, the name being the model's, or
+ * the product's when the model is not one of its own. Coder's is CODER_CO_AUTHOR: its own name and the address its cloud
+ * commits were made with, never the model's maker. After it, as since 2026-12-04, the `Coder-Chat: <link>` trailer (Claude
+ * Code's `Claude-Session`, which `attribution.sessionUrl: false` drops), and on a pull request "Made with Coder: <link>".
+ * As in Claude Code, once `commit` or `pr` is set the older includeCoAuthoredBy is ignored, and the one left unset keeps its
+ * default text.
  */
+export const CODER_CO_AUTHOR = "Co-Authored-By: Coder <coder@gofarther.dev>";
+/** A credit text and the chat-link trailer after it: in one block when the text ends with a trailer, so git reads both as trailers. */
+const creditJoin = (text, trailer) => (!text ? trailer : !trailer ? text : text + (/^[A-Za-z][A-Za-z0-9-]*: \S/.test(text.split("\n").pop()) ? "\n" : "\n\n") + trailer);
 export function localCredit(chatUrl, attr = null) {
   const a = attr && typeof attr === "object" ? attr : {};
-  const m = commitMarks(chatUrl, a, "");
-  const commit = [m.text || "", ...[].concat(m.trailer || [])].filter(Boolean).join("\n\n");
-  const link = coderMarks("", chatUrl).GOFARTHER_CODER_CHAT_URL ? String(chatUrl) : "";
+  const own = typeof a.commit === "string" || typeof a.pr === "string";
+  if (a.off === true || (!own && a.coAuthor === false)) return { commit: "", pr: "" };
+  const link = coderMarks("", chatUrl).GOFARTHER_CODER_CHAT_URL && a.sessionUrl !== false ? String(chatUrl) : "";
+  const commit = creditJoin(typeof a.commit === "string" ? a.commit.trim().slice(0, 1000) : CODER_CO_AUTHOR, link ? "Coder-Chat: " + link : "");
   let pr = "";
-  if (a.off === true) pr = "";
-  else if (typeof a.pr === "string") { const t = a.pr.trim().slice(0, 1000); pr = t ? t + (link && a.sessionUrl !== false ? "\n\n" + link : "") : ""; }
-  else if (a.coAuthor === false) pr = "";
-  else pr = "Made with Coder" + (link && a.sessionUrl !== false ? ": " + link : ".");
+  if (typeof a.pr === "string") { const t = a.pr.trim().slice(0, 1000); pr = t ? t + (link ? "\n\n" + link : "") : ""; }
+  else pr = "Made with Coder" + (link ? ": " + link : ".");
   return { commit, pr };
 }
 export function gitNote(body) {

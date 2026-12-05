@@ -1230,6 +1230,21 @@ them"). Tests: `test/pass6.test.mjs` (CD387 to CD398).
   …" in Coder's instructions) and `maxEffortLevel` (caps the chat's effort:
   `capEffort`). Not `effortLevel` (waits for the owner: it could raise spending)
   and not `outputStyle` (Coder has no named styles).
+- *The credit line on a local chat's commits* (2026-12-05; Claude Code's
+  `attribution`). Coder makes no commit itself on the person's computer: its
+  instructions tell the model what to end a commit message and a pull request's
+  body with (`localCredit` in `container/server.mjs`, `localGitRecipes` in
+  `container/coder-agent.mjs`; a helper is told the same). The default commit
+  lines are `Co-Authored-By: Coder <coder@gofarther.dev>` (`CODER_CO_AUTHOR`)
+  and `Coder-Chat: <the chat's link>`; a pull request's is "Made with Coder:
+  <link>". The person changes them with `attribution.commit` and
+  `attribution.pr` (an empty string for none), `attribution.sessionUrl: false`
+  (no link), `attribution: false` (nothing at all) or the older
+  `includeCoAuthoredBy: false`, in `~/.claude/settings.json`, the project's
+  `.claude/settings.json` or `.claude/settings.local.json`, the later file over
+  the earlier, read again with every message. The person's own `!` commands get
+  nothing, and the Create PR button's own commit neither. Tests:
+  `test/credit-local-1205.test.mjs`.
 - *Instruction files* follow `@path` imports (four hops, not in code, never
   outside the project: `importTokens`, `importTarget`), and a file a Read deny
   rule covers is held back with Claude Code's "Instruction file not loaded"
