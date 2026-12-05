@@ -826,7 +826,8 @@ any more, and starting or continuing a cloud chat, or opening Gloopy, answers
 "Cloud chats are paused. Use Local mode in the desktop app" (`CLOUD_PAUSED` in
 `src/coder-routes.mjs`; the Worker passes `cloudPaused`). Sign-in, the model
 route, local chats and their Recents, and the settings pages work as before;
-the every-minute run does only code review. `container/` stays: the desktop
+the every-minute run does nothing (code review on the server was stopped on 2026-12-05,
+below). `container/` stays: the desktop
 app's local runner uses it. `.github/workflows/delete-cloud-chats.yml` lists, or
 deletes on DELETE, the cloud chats' stored records. What follows describes the
 cloud machines as they were.
@@ -2557,8 +2558,8 @@ size and caption, Download, and Preview for a picture (the page's rules show pic
 STOPPED (owner, 2026-12-05; `test/stop-cloud-tasks-1205.test.mjs`): everything below about
 runs is how it worked while there were cloud machines. The live Worker always passes
 `cloudPaused`, and with it no cloud scheduled task is run or attempted: `scheduled` in
-`worker.js` runs only code review's jobs (it has not called `runCoderCrons` since
-2026-12-03), `POST /api/coder/trigger-hook/<hook>` and `gloopy-hook/<id>` answer 503 before
+`worker.js` runs nothing (it has not called `runCoderCrons` since 2026-12-03, and code
+review's jobs were stopped the same day, below), `POST /api/coder/trigger-hook/<hook>` and `gloopy-hook/<id>` answer 503 before
 reading anything, a GitHub event skips `githubTriggerEvent`, and `schedules` refuses run,
 create, duplicate, turn on, edit, a new web address and a new token (list, runs, turn off
 and Delete still work). The stored records are kept as they are: `coder/<uid>/triggers.json`,
@@ -3207,6 +3208,35 @@ any account. To make it again (names only; the values are typed in by the owner)
 
 Without Pull request events and Checks, comment commands and the review itself
 still work, but automatic reviews and the check run do not.
+
+STOPPED (owner, 2026-12-05; `test/stop-review-1205.test.mjs`): everything from here to the
+end of "Code review" is how it worked while there were cloud machines. The live Worker
+always passes `cloudPaused`, and with it:
+- `POST /api/coder/github/webhook` checks GitHub's signature, answers `ping`, and then
+  answers 202 and drops the event before any stored record is read or written and before
+  any call to GitHub or the model. So a pull request, `@coder review`, Re-run on the
+  check, an `@coder` comment, and a failed check or a review on a Coder branch start
+  nothing and post nothing (before: an `@coder` comment got a public "Coder could not open
+  ...: Cloud chats are paused" reply). `handleReviewEvent`, `startMention` and
+  `startAutofix` also refuse by themselves when told of the pause.
+- `scheduled` in `worker.js` calls `everyMinute(env, ctx, { cloudPaused: true })`, which
+  returns before `runReviewJobs`: a review left in `coder/review/jobs/` is not claimed,
+  run, failed or removed. The `* * * * *` trigger stays in `wrangler.jsonc`; nothing needs
+  it now, and a tick that does nothing costs nothing.
+- `POST /api/coder/review/settings` answers 503 (`REVIEW_STOPPED`) before GitHub is asked;
+  `GET` still lists what is stored.
+- A new version of a watched page still leaves its notice
+  (`coder/<uid>/<chat>/page-notices.json`) and writes no `coder/page-wakes/` record
+  (`noticeWatchers` is called with `wake` false from `artifactNow` and Restore); the
+  `page_comments` tool's watch list no longer says a new version wakes the chat.
+- Stored records are kept as they are: `coder/review/repos/`, `coder/review/prs/`,
+  `coder/review/jobs/`, `coder/github-jobs/`, `coder/github-threads/`,
+  `coder/github-branches/`, the auto-fix watch records, and old `coder/page-wakes/`.
+- `/review`, `/code-review` and `/security-review` in a local chat are the person's own
+  chat on their computer and work as before.
+To turn it back on: pass `cloudPaused: false` to `everyMinute` (reviews) and stop passing
+`cloudPaused` to `handleWebhook` in `src/coder-routes.mjs` (GitHub's news); @coder jobs and
+auto-fix also need cloud chats back.
 
 **@coder in a comment, and auto-fix** (`src/coder-mentions.mjs`). GitHub's call
 is answered at once, with "On it" posted as the app, and the job's record is

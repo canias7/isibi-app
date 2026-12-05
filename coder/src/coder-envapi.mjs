@@ -89,6 +89,8 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
  */
 export const LOCAL_ENV_REFUSED = Object.freeze(["pr_read", "pull_request", "pr_update", "pr_review", "mcp_wait"]);
 export async function handleLocalEnv(request, env, deps, { now = Date.now() } = {}) {
+  // (`deps.cloudPaused`, the Worker's, always: a page published from a local chat queues no wake for a cloud chat. 2026-12-05.)
+  const cloudPaused = !!(deps && deps.cloudPaused === true);
   if (request.method !== "POST") return answer({ error: "method" }, 405);
   const bucket = env && env.CODER_BUCKET;
   if (!bucket) return answer({ error: "storage is not available" }, 503);
@@ -106,8 +108,8 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   if (!body || typeof body !== "object") return answer({ error: "error: Coder's server could not read that" }, 400);
   const action = String(body.action || "");
   if (!action || LOCAL_ENV_REFUSED.includes(action)) return answer({ error: "error: that is not available in a local chat" }, 400);
-  if (action === "artifact") return answer(await artifactNow(env, bucket, uid, meta, body, { now, chat: id }));
-  if (action === "artifact_comments") return answer(await commentsNow(env, bucket, uid, meta, body, { now, chat: id }));
+  if (action === "artifact") return answer(await artifactNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
+  if (action === "artifact_comments") return answer(await commentsNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
   if (action === "mcp_resources") return answer(await resourceCall(env, bucket, uid, meta, body));
   if (action === "plugin_zip") {
     const key = String(body.key || "");

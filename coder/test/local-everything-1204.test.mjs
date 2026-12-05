@@ -91,7 +91,7 @@ test("LE2 pages: the local route is only the desktop app's, for a local chat of 
   // (The cloud environment lookups are gone for every chat, 2026-12-05: refused as any action Coder's server does not have.)
   for (const action of ["get", "list", "check"]) assert.equal(await st(req({}, { action })), 400, action);
   assert.equal(await st(req({}, { action: "made-up" })), 400);
-  assert.match(WORKER, /url\.pathname === ENV_PATH[\s\S]{0,400}request\.headers\.get\(DESKTOP_HEADER\) !== null \? await handleLocalEnv\(request, env, \{ authUser: \(r\) => authUser\(r, env\), coderAllowed \}\) : await handleEnvApi\(request, env\)/);
+  assert.match(WORKER, /url\.pathname === ENV_PATH[\s\S]{0,400}request\.headers\.get\(DESKTOP_HEADER\) !== null \? await handleLocalEnv\(request, env, \{ authUser: \(r\) => authUser\(r, env\), coderAllowed, cloudPaused: true \}\) : await handleEnvApi\(request, env\)/);
   // The page: a local chat's page card opens from the owner's own pages (its chat route is a cloud chat's).
   assert.match(PAGE, /call\(own \|\| !S\.project \|\| S\.project\.where === 'local' \? '\/pages' : /);
 });

@@ -169,7 +169,7 @@ async function capRoute(request, env, bucket, a, link, url, deps, now) {
   if (!a.caps[cap]) return err("not_granted", "This page does not use " + cap.slice(0, 20) + ".", 403);
   if (cap === "db") return dbViewerOp(bucket, a, op, args);
   if (cap === "state") return stateOp(bucket, a, op, args, now);
-  if (cap === "artifact") return selfOp(env, bucket, a, link, op, args, now);
+  if (cap === "artifact") return selfOp(env, bucket, a, link, op, args, now, deps);
   if (cap === "sample") return sampleOp(env, bucket, a, args, deps, now);
   if (cap === "assets") return assetsOp(request, bucket, a, op, raw ? { name: q.get("name") || "file" } : args, now);
   if (cap === "mcp") return mcpOp(env, bucket, a, op, args, deps, now);
@@ -199,7 +199,7 @@ async function stateOp(bucket, a, op, args, now) {
   return json({ ok: true, value: { version: have + 1 } });
 }
 
-async function selfOp(env, bucket, a, link, op, args, now) {
+async function selfOp(env, bucket, a, link, op, args, now, deps = null) {
   if (op === "version") return json({ ok: true, value: { version: Number(a.f.page.version) || 1 } });
   if (op !== "publish" && op !== "publishData") return err("bad_op", "artifact: publish, publishData or version");
   if (!a.user || !roleAtLeast(a.role, "editor")) return err("not_writer", "Only the page's owner and editors can save it.", 403);
@@ -212,14 +212,14 @@ async function selfOp(env, bucket, a, link, op, args, now) {
     if (enc.encode(JSON.stringify(args.data)).length > 2 * 1024 * 1024) return err("too_big", "The page's data is at most 2 MiB.", 413);
     const pin = Number(args.base);
     if (!Number.isInteger(pin) || pin < 1) return err("bad_base", "publishData needs base: the version the edit was built on.");
-    const r = await artifactNow(env, bucket, a.f.uid, null, { op: "publish", id: a.f.page.id, data: args.data, title: a.f.page.title, base: pin, fromPage: true }, { now, chat: "page-" + link.slice(0, 20).toLowerCase(), actor: { uid: a.user.id, chat: "" } });
+    const r = await artifactNow(env, bucket, a.f.uid, null, { op: "publish", id: a.f.page.id, data: args.data, title: a.f.page.title, base: pin, fromPage: true }, { now, chat: "page-" + link.slice(0, 20).toLowerCase(), actor: { uid: a.user.id, chat: "" }, cloudPaused: !!(deps && deps.cloudPaused === true) });
     if (r.stale) return json({ ok: false, code: "conflict", error: "A newer version was saved first.", value: { version: r.version } }, 409);
     if (!r.ok) return err("publish", String(r.error || "").replace(/^error: /, ""));
     return json({ ok: true, value: { version: r.version } });
   }
   const html = typeof args.html === "string" ? args.html : "";
   if (!/^\s*<!doctype html/i.test(html)) return err("bad_html", "publish takes a whole document, starting with <!doctype html>.");
-  const r = await artifactNow(env, bucket, a.f.uid, null, { op: "publish", id: a.f.page.id, html, title: a.f.page.title, base: Number(args.base) || Number(a.f.page.version) || 1, fromPage: true }, { now, chat: "page-" + link.slice(0, 20).toLowerCase(), actor: { uid: a.user.id, chat: "" } });
+  const r = await artifactNow(env, bucket, a.f.uid, null, { op: "publish", id: a.f.page.id, html, title: a.f.page.title, base: Number(args.base) || Number(a.f.page.version) || 1, fromPage: true }, { now, chat: "page-" + link.slice(0, 20).toLowerCase(), actor: { uid: a.user.id, chat: "" }, cloudPaused: !!(deps && deps.cloudPaused === true) });
   if (r.stale) return json({ ok: false, code: "conflict", error: "A newer version was saved first.", value: { version: r.version } }, 409);
   if (!r.ok) return err("publish", String(r.error || "").replace(/^error: /, ""));
   return json({ ok: true, value: { version: r.version } });
@@ -335,7 +335,7 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
 
 // ── CODER'S page_comments TOOL (src/coder-envapi.mjs action "artifact_comments") ──
 /** `{ op: list | read | reply | resolve | reopen | watch | unwatch, url | link, thread?, text? }` -> { ok, text } | { error }. */
-export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now(), chat = "" } = {}) {
+export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now(), chat = "", cloudPaused = false } = {}) {
   if (meta && (meta.jobFromGithub === true || meta.kind === "gloopy")) return { error: "error: page comments are used from Coder's chats on gofarther.dev" };
   let owner = uid, page = null, link = "";
   // (Round 3, 2026-11-30; Claude Code's ArtifactComments: "`action: "watch"` with no `url` lists the watches that actually
@@ -347,7 +347,7 @@ export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now
       const p = (w.owner === uid ? own : await rawList(bucket, w.owner)).find((x) => x.id === w.id);
       if (p) rows.push("- “" + p.title + "” (url " + (pageLinkUrl(env, p.link) || p.id) + ")" + (w.owner === uid ? "" : ", shared with you") + ", watched since " + new Date(w.at).toISOString());
     }
-    return { ok: true, text: rows.length ? "This chat watches " + rows.length + " page" + (rows.length === 1 ? "" : "s") + ". A new version published from elsewhere wakes this chat with a short turn; a new comment or reply leaves a notice that comes with the next message (comments reach Coder only when the owner presses Send to Coder).\n" + rows.join("\n") : "This chat watches no pages." };
+    return { ok: true, text: rows.length ? "This chat watches " + rows.length + " page" + (rows.length === 1 ? "" : "s") + ". " + (cloudPaused === true ? "A new version published from elsewhere, or a new comment or reply, leaves a notice for this chat; nothing starts a turn in it by itself" : "A new version published from elsewhere wakes this chat with a short turn; a new comment or reply leaves a notice that comes with the next message") + " (comments reach Coder only when the owner presses Send to Coder).\n" + rows.join("\n") : "This chat watches no pages." };
   }
   if (body.link) { const f = await findLink(bucket, body.link); if (f) { owner = f.uid; page = f.page; link = body.link; } }
   else if (body.id) { page = (await rawList(bucket, uid)).find((p) => p.id === body.id) || null; link = page && page.link; }

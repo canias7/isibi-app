@@ -57,6 +57,17 @@ export const FILE_READ_MAX = 512 * 1024;
 /** The check's summary while an interrupted review runs again (Claude Code's words). */
 export const REQUEUED = "The review session was interrupted before it could finish. A new review of this commit has been queued automatically.";
 
+/**
+ * CODE REVIEW ON THE SERVER IS STOPPED (owner, 2026-12-05: stop, not delete). Coder is local only since 2026-12-03, and this
+ * review ran on the Worker itself: started by GitHub's news or the every-minute timer, it called Grok with the server's own
+ * key and posted to GitHub as Coder's app. While the Worker says `cloudPaused` (worker.js, always): GitHub's news starts
+ * nothing (src/coder-mentions.mjs handleWebhook), the timer does not look for jobs (worker.js everyMinute), and the settings
+ * route changes no repository's setting (src/coder-routes.mjs). Nothing stored is changed by the stop: coder/review/repos/ (each
+ * repository's setting), coder/review/prs/ and coder/review/jobs/ stay as they are. /review in a local chat is another
+ * thing (the person's own chat on their computer) and keeps working. test/stop-review-1205.test.mjs holds this.
+ */
+export const REVIEW_STOPPED = "Code review on Coder's server no longer runs. Type /review in a chat in the desktop app: it reviews the code on this computer.";
+
 // ── WHAT GITHUB TELLS US ─────────────────────────────────────────────────────
 /**
  * What a webhook asks of Code Review, or null: a pull request opened, reopened, marked ready or pushed to
@@ -107,6 +118,8 @@ export const NOT_A_CODER_USER_TIP = "No review was started: manual reviews can o
  * @claude review: that no review was started, and who can request one"; batch 5, M-d-47: strangers got no answer before).
  */
 export async function handleReviewEvent(env, d, ev) {
+  // (STOPPED, owner 2026-12-05: nothing read, nothing queued, nothing said on GitHub.)
+  if (d && d.cloudPaused === true) return { ok: false, why: "stopped" };
   const bucket = env.CODER_BUCKET;
   const fetchFn = d.fetchFn || fetch;
   const setting = await getJson(bucket, repoReviewKey(ev.repo));
@@ -226,6 +239,8 @@ const isTimeout = (e) => !!e && (e.name === "TimeoutError" || e.name === "AbortE
 export async function runReviewJobs(env, d, now = Date.now()) {
   const bucket = env.CODER_BUCKET;
   if (!bucket) return 0;
+  // (STOPPED, owner 2026-12-05: a job left in the queue is not claimed, run, failed or removed; no model call, no GitHub call.)
+  if (d && d.cloudPaused === true) return 0;
   const page = await bucket.list({ prefix: "coder/review/jobs/" });
   // CLAIMED FIRST, THEN RUN SIDE BY SIDE: the every-minute check has 15 minutes, and a deep review takes several.
   const mine = [];

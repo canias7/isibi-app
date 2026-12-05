@@ -33,22 +33,35 @@ export function machinesFor() {
   return { kind: "none", paused: true, sign: (req) => req, container: () => ({ fetch: async () => paused() }), drop: async () => {} };
 }
 
+/**
+ * WHAT THE EVERY-MINUTE TIMER DOES: NOTHING, WHILE THE CLOUD IS PAUSED (owner, 2026-12-05: stop, not delete). Its last job
+ * was the server's code review (src/coder-review.mjs runReviewJobs: it called Grok with the server's key and posted to GitHub
+ * as Coder's app). With `cloudPaused`, which `scheduled` below always says, the timer reads no stored record, calls no model
+ * and calls GitHub for nothing; a review job left in coder/review/jobs/ stays as it is. OLD CLOUD SCHEDULED TASKS were stopped
+ * the same day (src/coder-schedules.mjs runCoderCrons is not called): coder/<uid>/triggers.json, coder/<uid>/<chat>/crons.json,
+ * coder/trigger-due/ and coder/cron-due/ stay as they are. The timer itself stays in wrangler.jsonc: a tick that does nothing
+ * costs nothing, and a deploy needs no manual step either way. To run reviews again: pass `cloudPaused: false` here (and in
+ * the routes below). test/stop-review-1205.test.mjs and test/stop-cloud-tasks-1205.test.mjs hold this.
+ */
+export async function everyMinute(env, ctx, { cloudPaused = false } = {}) {
+  if (env.CODER_ON !== "on") return 0;
+  // (CLOUD CHATS PAUSED, 2026-12-03: the @coder jobs, watched and background jobs, Gloopy's schedules, page wakes, scheduled
+  // prompts and auto-fix all ran on a cloud machine, so they no longer run here.)
+  if (cloudPaused === true) return 0;
+  const work = [];
+  const job = (p) => { work.push(p); ctx.waitUntil(p); };
+  // CODE REVIEW (owner item 11, like Claude Code's): the reviews GitHub's news asked for, as Coder's app.
+  job(runReviewJobs(env, { token: (i) => installationToken(env, i) }).catch((e) => console.log("coder review: " + String((e && e.message) || e).slice(0, 200))));
+  // ALL OF IT AWAITED (live test, 2026-11-07): Cloudflare waits for what this returns, up to 15
+  // minutes, and a GitHub job's start can take minutes (its machine first fetching Coder's image).
+  await Promise.all(work);
+  return work.length;
+}
+
 export default {
-  // EVERY MINUTE: only code review's jobs. OLD CLOUD SCHEDULED TASKS ARE STOPPED (owner, 2026-12-05: "stop them", not
-  // delete): this check never reads or runs them (src/coder-schedules.mjs runCoderCrons is not called), so their stored
-  // records (coder/<uid>/triggers.json, coder/<uid>/<chat>/crons.json, coder/trigger-due/, coder/cron-due/) stay as they are.
-  // test/stop-cloud-tasks-1205.test.mjs holds this.
+  // EVERY MINUTE: nothing runs (everyMinute above, with `cloudPaused`).
   async scheduled(event, env, ctx) {
-    if (env.CODER_ON !== "on") return;
-    // (CLOUD CHATS PAUSED, 2026-12-03: the @coder jobs, watched and background jobs, Gloopy's schedules, page wakes, scheduled
-    // prompts and auto-fix all ran on a cloud machine, so they no longer run here. Code review needs no machine.)
-    const work = [];
-    const job = (p) => { work.push(p); ctx.waitUntil(p); };
-    // CODE REVIEW (owner item 11, like Claude Code's): the reviews GitHub's news asked for, as Coder's app.
-    job(runReviewJobs(env, { token: (i) => installationToken(env, i) }).catch((e) => console.log("coder review: " + String((e && e.message) || e).slice(0, 200))));
-    // ALL OF IT AWAITED (live test, 2026-11-07): Cloudflare waits for what this returns, up to 15
-    // minutes, and a GitHub job's start can take minutes (its machine first fetching Coder's image).
-    await Promise.all(work);
+    await everyMinute(env, ctx, { cloudPaused: true });
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -73,7 +86,7 @@ export default {
     } else if (url.pathname === ENV_PATH) {
       // WHAT A CHAT'S RUNNER ASKS CODER'S SERVER (src/coder-envapi.mjs): a cloud job's, with its job's pass.
       // (A LOCAL CHAT'S, 2026-12-04: from the desktop app's runner, with the person's sign-in and the app's credential: pages.)
-      res = request.headers.get(DESKTOP_HEADER) !== null ? await handleLocalEnv(request, env, { authUser: (r) => authUser(r, env), coderAllowed }) : await handleEnvApi(request, env);
+      res = request.headers.get(DESKTOP_HEADER) !== null ? await handleLocalEnv(request, env, { authUser: (r) => authUser(r, env), coderAllowed, cloudPaused: true }) : await handleEnvApi(request, env);
     } else if (url.pathname === EGRESS_PATH) {
       // KEYS ADDED HERE, never on the machine (2026-11-06, like Claude Code): a job's pass, not a user.
       res = await handleEgress(request, env);

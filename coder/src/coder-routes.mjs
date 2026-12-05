@@ -210,7 +210,7 @@ export { secretVar };
 import { okHost, okPattern, HEADER_RE, KEY_RE, PREFIXES, PATH_RE, headerValue, normSecret, normNetwork, normConfig, configSecrets, SECRET_KINDS, notSentWhy } from "../container/coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, hostMatches } from "../container/coder-secrets.mjs";
 import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAutofix, watchAutofix } from "./coder-mentions.mjs";
-import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS } from "./coder-review.mjs";
+import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
 import { readPush, writePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES } from "./coder-push.mjs";
 import { listEnvs, readEnvData, writeEnvData, envForRepo, envIdOf, markUsed, GLOOPY_ENV } from "./coder-environments.mjs";
 import { parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, stoppedEvents, closedEvents, CARD_CLOSED, CLOSED_BY_MESSAGE } from "../container/coder-park.mjs";
@@ -1613,7 +1613,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // ── A PAGE'S PEOPLE, COMMENTS AND LIVE CAPABILITIES (group B, 2026-11-30; src/coder-artifact-live.mjs): by the page's own
   // link, with the sign-in when there is one; each call checked against the page and the caller's role. ──
   if (["page-share", "page-comments", "page-cap"].includes(parts[0]) && parts.length >= 2) return pageLiveRoute(request, env, bucket, parts, url, {
-    fetchFn,
+    fetchFn, cloudPaused: deps.cloudPaused === true,
     who: async () => {
       if (!request.headers.get("authorization")) return null;
       const u = await deps.authUser(request);
@@ -1725,7 +1725,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // THE SIDEBAR'S SCHEDULE AND PAGES (owner, 2026-11-30): every chat's scheduled tasks and the cloud ones, on one page; and the
   // owner's pages (Coder's artifacts), listed, opened and deleted outside a chat.
   if (parts[0] === "schedules" && parts[1] === "all" && parts.length === 2 && request.method === "GET") return json(await allSchedules(bucket, uid, await listChats(bucket, uid)));
-  if (parts[0] === "pages" && parts.length === 1) return artifactPages(request, env, bucket, uid);
+  if (parts[0] === "pages" && parts.length === 1) return artifactPages(request, env, bucket, uid, { cloudPaused: deps.cloudPaused === true });
 
   if (parts[0] === "github") {
     if (!githubReady(env)) return json({ error: "GitHub is not set up for Coder yet." }, 503);
@@ -1805,6 +1805,10 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "review" && parts[1] === "settings") {
     if (request.method === "GET") return json({ ok: true, repos: await reviewSettingsOf(bucket, uid) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
+    // (STOPPED, owner 2026-12-05: with no cloud machines, `cloudPaused`, no repository's setting is made, changed or removed:
+    // refused before GitHub is asked or anything is written, so each stored setting is there when reviews are turned back
+    // on. Reading them still works. The page has not shown this setting since 2026-12-04.)
+    if (deps.cloudPaused === true) return json({ error: REVIEW_STOPPED, paused: true }, 503);
     let body = {}; try { body = await request.json(); } catch { body = {}; }
     const repo = String(body.repo || "").trim();
     if (!REPO.test(repo)) return json({ error: "pick one of your GitHub repositories" }, 400);
@@ -3228,7 +3232,7 @@ export async function handleCoder(request, env, ctx, deps) {
       if ((Number(meta.unpushed) || 0) !== ended.unpushed) await markUnpushed(ended.unpushed);
       // (The check already failing when auto-fix was turned on: its fix starts now the chat is saved, the way a new failure's does.)
       if (afPending && ended.autofix === true) {
-        const go = startAutofix(env, { fetchFn, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) }, afPending).catch((e) => console.log("coder: auto-fix at start " + id + ": " + String((e && e.message) || e).slice(0, 200)));
+        const go = startAutofix(env, { fetchFn, cloudPaused: deps.cloudPaused === true, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) }, afPending).catch((e) => console.log("coder: auto-fix at start " + id + ": " + String((e && e.message) || e).slice(0, 200)));
         if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(go); else await go;
       }
       // AUTO-FIX TURNED ON OR OFF IN THE CHAT: the pull request is watched every minute, or no longer (pollAutofix).
@@ -3875,7 +3879,7 @@ export async function handleCoder(request, env, ctx, deps) {
   }
 
   // CODER'S ARTIFACTS, FOR THE PAGE (2026-11-23; Claude Code's Artifact): list, Open, the public link on or off, remove.
-  if (action === "pages") return artifactPages(request, env, bucket, uid);
+  if (action === "pages") return artifactPages(request, env, bucket, uid, { cloudPaused: deps.cloudPaused === true });
   // THE REPO'S FILE NAMES, for @ in the chat box (owner, 2026-11-05, "16").
   // A FILE ATTACHED TO THE NEXT MESSAGE (audit M-d-14, "Go Claude Code way", 2026-11-22; Claude Code's cloud sessions take
   // files of any kind, not only pictures): the page sends it here first; it is kept with the chat (src/coder-attach.mjs).

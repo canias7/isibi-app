@@ -4,6 +4,48 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: the server's code review, @coder replies, auto-fix and page wake-ups are stopped (not deleted)
+
+Not merged or deployed. Branch `helper-stop-review`. Only the server changed, so no new desktop build is needed. The deploy button applies it by itself: no setting, no secret, nothing to press after. You said yes to all of this today.
+
+**What was still running on the server, and what it does now.**
+
+1. **Code review on the server.** It ran two ways: GitHub told the server about a pull request (or someone wrote `@coder review`, or pressed Re-run on the check), and the every-minute timer then ran the review. It called Grok with the server's key, so each review could cost money, and it posted on GitHub as Coder's app.
+   - Now: GitHub's news is answered and dropped. No review is queued. The timer does nothing at all on each tick. A review that was already waiting in the queue is left exactly where it is: not run, not marked failed, not removed.
+   - The server's "turn Code Review on for a repository" route now answers "Code review on Coder's server no longer runs. Type /review in a chat in the desktop app: it reviews the code on this computer." The page has had no button for it since 2026-12-04. Reading the stored settings still works.
+2. **`@coder` in a GitHub comment.** Coder's app used to answer in public: "Coder could not open ...: Cloud chats are paused". Now it stays quiet: no chat, no reply.
+3. **Auto-fix from GitHub.** A failed check or a review on one of Coder's old branches still made the server read stored records and call its own paused routes. Now it is skipped before anything is read, written or called.
+4. **Page wake-ups.** Each new version of a page that another chat watches wrote a small "wake this chat" record. Nothing has picked those up since 2026-12-03. Now none is written. The notice itself ("this page has a new version") is still kept for the watching chat. When Coder lists the pages a chat watches, it no longer says a new version "wakes this chat".
+
+**Kept, untouched.** Nothing was deleted and no stored record was changed.
+- Each repository's Code Review setting, each pull request's review state, and any review waiting in the queue.
+- The records of old @coder jobs and their GitHub threads, the branch records, the auto-fix watch records.
+- Old page wake-up records already written.
+- **`/review`, `/code-review` and `/security-review` in a local chat work as before.** They run in your own chat on your computer and never used the server's review. Tested.
+- The local Auto-fix switch on a local chat's pull request is the desktop app's own (your own `gh`) and is not touched.
+
+**The every-minute timer.** Nothing needs it any more. I left it in the settings on purpose: a tick that does nothing costs nothing, and removing it is a change to the deploy that I could not try for real from here. Say the word and it can be taken out.
+
+**Still running on the server, on purpose, and what it costs.**
+- **Local chats' Grok calls.** The desktop app sends each of your chat's model calls through the server so the key stays there. That is the product; it costs what you use.
+- **`/btw`** in a local chat: one Grok call, only when you ask.
+- **"Ask Coder" from inside a published page**: one small Grok call per question, only for signed-in people the page is shared with, at most 20 an hour per page.
+- Sign-in, your settings, Recents, pages, connectors. No model calls.
+- The door a cloud machine used for its own model calls is still in the code, but it only opens with a pass made when a cloud job starts, and none can start. Not changed.
+
+**How to turn each back on** (all in code, then a deploy; none needs stored data fixed, because nothing was changed):
+- Code review: in `coder/worker.js`, `scheduled` passes `cloudPaused: true` to `everyMinute`; change it to `false`. And in `coder/src/coder-routes.mjs`, the GitHub webhook route passes `cloudPaused` to `handleWebhook`; stop passing it. Reviews then run again with the stored settings. The settings route follows the same flag.
+- `@coder` replies and auto-fix from GitHub: the same webhook line. They also need cloud chats back to do anything useful.
+- Page wake-ups: they need cloud chats back and the timer running `runPageWakes` again; the records are written again as soon as the pause flag is off.
+
+**No button on the page to decide about.** I looked for any control whose only job is one of the stopped things. There is none: the Code Review setting left the page on 2026-12-04, and the Auto-fix switch that is left belongs to local chats.
+
+**Found on the way, not changed (outside this job).** A notice about a watched page is stored for the watching chat, but only a cloud chat's next message ever picked notices up. A local chat never receives them, so they wait in storage (capped per chat). Coder's "this chat now watches the page ... leaves a notice with the next message" is therefore not true for a local chat yet. Tell me if you want notices handed to local chats.
+
+**What I could not tell from the code.** How many repositories have Code Review switched on, whether a review is waiting in the queue, and whether GitHub is still sending news. That is in the live storage and on GitHub, which I did not read. GitHub will keep sending its news to the server until the app's events are unticked on GitHub; each one is now answered and dropped.
+
+**Tests.** `coder/test/stop-review-1205.test.mjs`, 8 checks. Each compares the whole storage before and after and counts every call that leaves the server (none to the model, none to GitHub): the timer with a review waiting; eight kinds of signed GitHub news through the Worker; the same news without the stop, to show what it did until today (a check posted, the public "could not open" reply, the paused routes called); each part refusing on its own; the settings route; a watched page's new version (notice kept, no wake record); `/review` in a local chat; and that a deploy applies it with the timer still in the settings. `stop-cloud-tasks-1205` and `local-everything-1204` were updated where they pinned the old timer.
+
 ## 2026-12-05: three leftovers taken off the page (bypass switch, Connect GitHub, Memory's Edit)
 
 Not merged or deployed. Branch `helper-leftovers`. Only the page changed (`coder/public/coder.js`), so no new desktop build is needed. You said yes to all three today.

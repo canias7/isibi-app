@@ -174,6 +174,12 @@ export async function handleWebhook(request, env, ctx, deps) {
   const event = request.headers.get("x-github-event") || "";
   if (event === "ping") return new Response("pong");
   let p; try { p = JSON.parse(body); } catch { return new Response("bad body", { status: 400 }); }
+  // EVERYTHING GITHUB'S NEWS STARTED IS STOPPED (owner, 2026-12-05: stop, not delete): with no cloud machines, `cloudPaused`,
+  // a signed event is answered and dropped here, before any stored record is read or written, any call to GitHub, or any
+  // model call. That is the server's code review (it called Grok and posted as Coder's app), auto-fix (it called into the
+  // paused chat routes), an @coder comment (the app posted a public "Coder could not open ...: Cloud chats are paused"
+  // reply) and the old cloud tasks with a GitHub source. GitHub gets 202, so it does not mark the delivery as failed.
+  if (deps && deps.cloudPaused === true) return new Response("stopped", { status: 202 });
   // CLOUD SCHEDULED TASKS WITH A GITHUB EVENT SOURCE (remote_trigger's create_webhook_trigger, source "github"; 2026-11-23):
   // any matching task starts its run, besides what follows (reviews, auto-fix, @coder).
   // (STOPPED, owner 2026-12-05: with no cloud machines, `cloudPaused`, no task is looked up or started, and none is written to.)
@@ -186,7 +192,7 @@ export async function handleWebhook(request, env, ctx, deps) {
   const rv = readReviewEvent(event, p);
   if (rv) {
     const fetchFn = deps.fetchFn || fetch;
-    const d = { fetchFn, token: (i) => installationToken(env, i, fetchFn), account: (login) => accountForLogin(env.CODER_BUCKET, login), allowed: (email) => allowed(env, email) };
+    const d = { fetchFn, cloudPaused: deps.cloudPaused === true, token: (i) => installationToken(env, i, fetchFn), account: (login) => accountForLogin(env.CODER_BUCKET, login), allowed: (email) => allowed(env, email) };
     const work = handleReviewEvent(env, d, rv).catch((e) => console.log("coder review failed: " + String((e && e.message) || e).slice(0, 200)));
     if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(work); else await work;
     return new Response("ok", { status: 202 });
@@ -209,6 +215,8 @@ export async function handleWebhook(request, env, ctx, deps) {
 const allowed = (env, email) => String(env.CODER_USERS || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean).includes(String(email || "").toLowerCase());
 
 export async function startMention(env, deps, m) {
+  // (STOPPED, owner 2026-12-05: with `cloudPaused` an @coder comment gets no chat and no reply on GitHub.)
+  if (deps && deps.cloudPaused === true) return { ok: false, why: "stopped" };
   const bucket = env.CODER_BUCKET;
   const fetchFn = deps.fetchFn || fetch;
   const acct = await accountForLogin(bucket, m.login);
@@ -453,6 +461,9 @@ export async function failedCheckNow(env, token, repo, number, { fetchFn = fetch
 }
 
 export async function startAutofix(env, deps, f) {
+  // (STOPPED, owner 2026-12-05: with `cloudPaused` nothing is read, written or called. A local chat's Auto-fix is the
+  // desktop app's own, with the person's own gh; it never comes here.)
+  if (deps && deps.cloudPaused === true) return { ok: false, why: "stopped" };
   const bucket = env.CODER_BUCKET;
   const fetchFn = deps.fetchFn || fetch;
   let owner = await getJson(bucket, branchKey(f.repo, f.branch));

@@ -63,7 +63,7 @@ const openChats = () => { const calls = []; return { calls, coder: async (req) =
 const ctx = () => { const waits = []; return { waits, waitUntil: (p) => waits.push(p) }; };
 const pushEvent = () => { const raw = JSON.stringify({ ref: "refs/heads/main", repository: { full_name: "o/r" }, commits: [], sender: { login: "x" } }); return { raw, headers: { "x-github-event": "push", "x-hub-signature-256": "sha256=" + createHmac("sha256", SECRET).update(raw).digest("hex"), "content-type": "application/json" } }; };
 
-test("ST1 the every-minute check: an overdue cloud task is not read, not run and not written to; only code review's jobs are looked at", async () => {
+test("ST1 the every-minute check: an overdue cloud task is not read, not run and not written to; nothing at all is looked at (code review's jobs stopped the same day)", async () => {
   const a = await oldAccount();
   // (It IS due, and the old check would have run it: on a copy, with machines that answer.)
   const copy = fakeBucket(a.bucket), o = openChats();
@@ -82,7 +82,7 @@ test("ST1 the every-minute check: an overdue cloud task is not read, not run and
   await Promise.all(c.waits);
   noWrites(a.bucket, before, "the every-minute check");
   assert.deepEqual(a.bucket.seen.get, [], "no stored record is even read");
-  assert.deepEqual(a.bucket.seen.list, ["coder/review/jobs/"], "it looks only for code review's jobs");
+  assert.deepEqual(a.bucket.seen.list, [], "and nothing is listed: code review's jobs were stopped too (test/stop-review-1205.test.mjs)");
 });
 
 test("ST2 a call to an old task's web address, with its right token: refused, nothing read, nothing written (before: a failed run was written)", async () => {
@@ -176,17 +176,18 @@ test("ST6 one of Gloopy's old web addresses: refused before anything is read or 
   assert.deepEqual(a.bucket.seen.get, []);
 });
 
-test("ST7 a deploy applies the stop by itself: the Worker always says cloudPaused, its timer runs only code review, and the timer is kept for that", () => {
+test("ST7 a deploy applies the stop by itself: the Worker always says cloudPaused, its timer knows only code review (stopped too, while paused), and the timer is kept in the settings", () => {
   const src = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
   const calls = src.match(/handleCoder\(re\w*, env, ctx, \{[^}]*\}\)/g) || [];
   assert.equal(calls.length, 2, "both of the Worker's ways into Coder's routes");
   for (const c of calls) assert.match(c, /cloudPaused: true/);
-  const tick = src.slice(src.indexOf("async scheduled("), src.indexOf("async fetch("));
-  assert.match(tick, /runReviewJobs\(/);
+  const tick = src.slice(src.indexOf("export async function everyMinute("), src.indexOf("async fetch("));
+  assert.match(tick, /if \(cloudPaused === true\) return 0;[\s\S]*runReviewJobs\(/, "the pause comes before code review's jobs");
+  assert.match(tick, /async scheduled\(event, env, ctx\) \{\s+await everyMinute\(env, ctx, \{ cloudPaused: true \}\);\s+\}/);
   assert.doesNotMatch(tick, /runCoderCrons|runGloopySchedules|runPageWakes|runMentionJobs|watchJobs/);
   assert.doesNotMatch(src, /import \{[^}]*(runCoderCrons|runGloopySchedules|runPageWakes)[^}]*\}/);
   const wr = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
-  assert.match(wr, /"triggers": \{ "crons": \["\* \* \* \* \*"\] \}/, "kept: code review's jobs run from it");
+  assert.match(wr, /"triggers": \{ "crons": \["\* \* \* \* \*"\] \}/, "kept: a tick that does nothing costs nothing, and the deploy needs no change");
   // The stop needs no setting and no secret: nothing new in the Worker's variables.
   assert.doesNotMatch(wr, /CLOUD_TASKS|TASKS_STOPPED/);
 });

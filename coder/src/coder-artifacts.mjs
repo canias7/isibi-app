@@ -263,7 +263,7 @@ const row = (p) => ({ ...(p.pinned === true ? { pinned: true } : {}), title: p.t
  * → { ok, text, ... } | { error } | { stale, error, html, version }.
  */
 export const artifactsOf = (bucket, uid) => rawList(bucket, uid);
-export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now(), chat = "", actor = null } = {}) {
+export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now(), chat = "", actor = null, cloudPaused = false } = {}) {
   if (meta && (meta.jobFromGithub === true || meta.kind === "gloopy")) return { error: "error: artifacts are published from Coder's chats on gofarther.dev, not from GitHub" };
   const op = body.op || "publish";
   const me = actor || { uid, chat };
@@ -283,11 +283,11 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
       return { ok: true, peek: true, shared: true, role, public: f.page.public === true, owner: p0 && p0.email ? nameOf(p0.email) : "", title: f.page.title };
     }
     const rest = { ...body, id: f.page.id }; delete rest.link; delete rest.peek;
-    if (f.uid === uid) return artifactNow(env, bucket, uid, meta, rest, { now, chat, actor });
+    if (f.uid === uid) return artifactNow(env, bucket, uid, meta, rest, { now, chat, actor, cloudPaused });
     if (op === "delete" || op === "db") return { error: "error: only the page's owner can " + (op === "delete" ? "delete it" : "change its database") };
     if (op === "publish" && !roleAtLeast(role, "editor")) return { error: "error: the page “" + f.page.title + "” is shared with this account as " + role + ", so it cannot be updated: publish a separate artifact instead" };
     if (op === "publish") { delete rest.public; delete rest.capabilities; delete rest.contract; }
-    const r = await artifactNow(env, bucket, f.uid, meta, rest, { now, chat: uid + ":" + chat, actor: me });
+    const r = await artifactNow(env, bucket, f.uid, meta, rest, { now, chat: uid + ":" + chat, actor: me, cloudPaused });
     if (!r.ok) return r;
     const prof = await getJson(bucket, "coder/" + f.uid + "/profile.json");
     const out = { ...r, url: pageLinkUrl(env, body.link), path: pageLinkUrl(env, body.link), shared: true, role, owner: nameOf(prof && prof.email), text: String(r.text || "").replace("It is private to the owner, who opens it from its card in the chat.", "It is " + nameOf(prof && prof.email) + "'s page, shared with this account as " + role + ".") };
@@ -457,8 +457,10 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   await ensureLink(bucket, uid, p);
   await putList(bucket, uid, list);
   // (Watching, group B: this chat now watches the page; the others watching it get a notice of the new version.)
+  // (NO WAKE RECORD while `cloudPaused`, owner 2026-12-05: a wake was a turn started in a cloud chat by the every-minute check,
+  // which no longer runs them, so coder/page-wakes/ records were written and never taken. The notice itself is still kept.)
   const watched = await watchPage(bucket, uid, newId, me.uid, me.chat);
-  if (found) await noticeWatchers(bucket, uid, newId, "The page “" + title + "” (" + (pageLinkUrl(env, p.link) || newId) + ") has a new version, " + p.version + ", published from " + (body.fromPage ? "the page itself" : "another chat") + ". Read it before publishing it again.", me, now);
+  if (found) await noticeWatchers(bucket, uid, newId, "The page “" + title + "” (" + (pageLinkUrl(env, p.link) || newId) + ") has a new version, " + p.version + ", published from " + (body.fromPage ? "the page itself" : "another chat") + ". Read it before publishing it again.", me, now, cloudPaused !== true);
   const link = p.public ? await publicAddress(env, uid, newId) : "";
   const pageLink = pageLinkUrl(env, p.link);
   const sharedCount = (await readShare(bucket, uid, newId).catch(() => [])).length;
@@ -488,7 +490,7 @@ async function pagesWithLinks(env, bucket, uid) {
   const people = new Map(await Promise.all(all.map(async (p) => [p.id, (await readShare(bucket, uid, p.id).catch(() => [])).map((x) => ({ name: x.name || nameOf(x.email), role: x.role }))])));
   return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, comments: comments.get(p.id) || 0, ...((people.get(p.id) || []).length ? { sharedWith: people.get(p.id) } : {}), ...(pinned.has(p.id) ? { pinned: true } : {}), ...(types.get(p.id) ? { type: types.get(p.id) } : {}), ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
 }
-export async function artifactPages(request, env, bucket, uid) {
+export async function artifactPages(request, env, bucket, uid, { cloudPaused = false } = {}) {
   // (And the pages other people shared with this account, group B 2026-11-30.)
   // (Pause replies, 2026-12-01: src/coder-page-pause.mjs. Each page row says repliesPaused; pausedAll for the list's header.)
   const withPause = async (pages) => { const v = await readPause(bucket, uid); return { pages: pages.map((p) => (v.pages[p.id] ? { ...p, repliesPaused: true } : p)), pausedAll: v.all > 0 }; };
@@ -554,7 +556,7 @@ export async function artifactPages(request, env, bucket, uid) {
   for (const [k, op] of [["versions", "versions"], ["restore", "restore"], ["pin", "pin"], ["unpin", "unpin"]]) {
     if (typeof body[k] !== "string") continue;
     const r = await artifactFilesOp(env, bucket, uid, { op, id: body[k], version: body.version }, { list: all, save: () => putList(bucket, uid, all), saveOne: (p) => saveOnePage(bucket, uid, p),
-      restored: (p, n, now) => noticeWatchers(bucket, uid, p.id, "The page “" + p.title + "” (" + (pageLinkUrl(env, p.link) || p.id) + ") has a new version, " + p.version + ": the owner restored version " + n + " from the Pages page. Read it before publishing it again.", null, now) });
+      restored: (p, n, now) => noticeWatchers(bucket, uid, p.id, "The page “" + p.title + "” (" + (pageLinkUrl(env, p.link) || p.id) + ") has a new version, " + p.version + ": the owner restored version " + n + " from the Pages page. Read it before publishing it again.", null, now, cloudPaused !== true) });
     if (!r || r.error) return json({ error: String((r && r.error) || "That could not be done.").replace(/^error: /, "") }, 400);
     return json(op === "versions" ? r : { ...r, pages: await pagesWithLinks(env, bucket, uid) });
   }
