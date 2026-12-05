@@ -1260,6 +1260,31 @@
     };
     const opt = (v, label, on) => '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + esc(label) + '</option>';
     let advOpen = S.setAdv === true; S.setAdv = false;
+    // THE SANDBOX'S SWITCHES (2026-12-05), the same as /sandbox's Mode and Overrides, for the open chat's folder: in the
+    // desktop app only. On Windows they are shown and cannot be turned on. Each saves through the chat's runner.
+    const sbxNot = DESKTOP_LOCAL ? sbxNotHere() : '';
+    const sbxChat = S.project && S.project.id;
+    let sbx = null, sbxAsked = false, sbxBusy = false;
+    const sbxSet = async (body, took) => {
+      sbxBusy = true; paint();
+      const said = await sbxSave(body);
+      if (said) { err = said; note = ''; }
+      else { const fresh = await sbxGet(); if (fresh) sbx = fresh; if (fresh && took && !took(fresh.cfg || {})) { err = SBX_CANT_CHANGE; note = ''; } else { note = 'Saved. The next command uses it.'; err = ''; } sbxSee(sbxChat, sbxFrom(sbx)); if (S.project && S.project.id === sbxChat) draw(); }
+      sbxBusy = false; paint();
+    };
+    const sbxRows = () => {
+      if (!DESKTOP_LOCAL) return '';
+      const cfg = (sbx && sbx.cfg) || {}, check = sbx && sbx.check, sources = (sbx && sbx.sources) || cfg.sources || {};
+      const cantStart = !!check && check.ok === false, why = String((check && check.why) || '').replace(/[.\s]+$/, '');
+      const fact = sbxNot || (!sbx ? (sbxAsked ? 'The sandbox could not be read: the desktop app did not answer.' : 'Reading this folder’s sandbox…') : cantStart ? 'The sandbox cannot start on this computer' + (why ? ': ' + why : '') + '. Commands run without it.' : 'For ' + ((S.project && (S.project.name || S.project.folder)) || 'this folder') + ', the folder of the open chat. Allowed sites and what is locked: type /sandbox in the chat.');
+      const off = !!sbxNot || !sbx || cantStart || sbxBusy, mode = !cfg.enabled ? 'off' : cfg.autoAllow ? 'auto' : 'regular';
+      const strict = cfg.allowUnsandboxed === false, locked = strict && sources.allowUnsandboxed === 'user';
+      return '<div class="cd-set-head">Sandbox</div>' +
+        '<p class="cd-set-fact" id="cdSetSbxFact">' + esc(fact) + '</p>' +
+        '<label class="cd-set-row"><span><b>Sandbox</b><br>A fence around the commands Coder runs: they change files only in the folder and reach only the sites you allow.</span>' +
+          '<select id="cdSetSbxMode" aria-label="Sandbox"' + (off ? ' disabled' : '') + '>' + opt('off', 'Off (default)', mode === 'off') + opt('regular', 'On, ask as usual', mode === 'regular') + opt('auto', 'On, run without asking', mode === 'auto') + '</select></label>' +
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetSbxStrict"' + (strict ? ' checked' : '') + (off || locked ? ' disabled' : '') + '><span><b>Strict sandbox mode</b><br>No retry outside the sandbox: Coder’s commands stay inside it, unless your settings list them to run outside.' + (locked ? ' ' + esc(SBX_CANT_CHANGE) : '') + '</span></label>';
+    };
     const paint = () => {
       box.innerHTML = '<div class="cd-sure-title">Settings</div>' +
         '<div class="cd-sure-text">For all your chats. Changes save on their own.</div>' +
@@ -1276,6 +1301,7 @@
         '<label class="cd-set-row"><span><b>Warn Coder when memory has less than</b><br>Coder is told once how much is left.</span>' +
           '<select id="cdSetMem" aria-label="Low-memory warning">' + MEM_GIB.map((g) => opt(g, g ? g + ' GB available' : 'Off (default)', prefs.memWarnGib === g)).join('') + '</select></label>' +
         // PERMISSIONS (the owner, 2026-11-10: "yea do all of them"): the reference app's denyInsteadOfPrompting.
+        sbxRows() +
         '<div class="cd-set-head">Permissions</div>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetDeny"' + (prefs.denyInstead ? ' checked' : '') + '><span><b>Refuse instead of asking</b><br>Anything that would ask you is refused, and Coder carries on without it.</span></label>' +
         // (ALLOW BYPASS PERMISSIONS MODE, 2026-12-03: the reference app's desktop Settings toggle, "Allow bypass permissions mode";
@@ -1312,6 +1338,8 @@
       $('cdSetHooks').onchange = () => save('hooks', hooksDraft);
       $('cdSetDeny').onchange = (e) => save('denyInstead', e.currentTarget.checked);
       if ($('cdSetBypass')) $('cdSetBypass').onchange = (e) => { setLocalBypass(e.currentTarget.checked); note = e.currentTarget.checked ? 'Bypass permissions is now in a local chat\'s modes on this computer.' : 'Bypass permissions is off on this computer.'; err = ''; };
+      if ($('cdSetSbxMode')) $('cdSetSbxMode').onchange = (e) => { const m = e.currentTarget.value; sbxSet({ enabled: m !== 'off', autoAllow: m === 'auto' }, (c) => (!c.enabled ? 'off' : c.autoAllow ? 'auto' : 'regular') === m); };
+      if ($('cdSetSbxStrict')) $('cdSetSbxStrict').onchange = (e) => { const on = e.currentTarget.checked; sbxSet({ allowUnsandboxed: !on }, (c) => (c.allowUnsandboxed === false) === on); };
       $('cdSetSuggest').onchange = (e) => save('suggestOff', !e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
@@ -1320,6 +1348,7 @@
     };
     paint();
     { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
+    if (DESKTOP_LOCAL && !sbxNot) sbxGet().then((d) => { sbx = d; sbxAsked = true; if (d) sbxSee(sbxChat, sbxFrom(d)); if (wrap.isConnected) paint(); }, () => { sbxAsked = true; if (wrap.isConnected) paint(); });
   }
   // /memory, THE MEMORY PAGE, VIEW ONLY (owner, 2026-12-02): a list on the left (two tabs, a search, the items) and the
   // open item on the right, its text as plain read-only text. All adding, changing and deleting happens through Coder in a
@@ -2667,6 +2696,7 @@
     // with no argument to open the interactive list, or pass reconnect, enable, or disable with a server name or all"): a
     // local chat's MCP servers, from its runner on the person's computer. No AI call.
     if (!GLOOPY && /^\/mcp(?:\s|$)/i.test(text)) { boxEmpty(); mcpCmd(text.replace(/^\/mcp\s*/i, '')); return; }
+    if (!GLOOPY && /^\/sandbox(?:\s|$)/i.test(text)) { boxEmpty(); sandboxCmd(text.replace(/^\/sandbox\s*/i, '')); return; }
     // /scheduled (2026-11-23): this chat's scheduled prompts (cron_create, schedule_wakeup) and the owner's cloud scheduled
     // tasks (remote_trigger), to see and cancel; a task's web address token is made here. No AI call.
     if (!GLOOPY && /^\/scheduled$/i.test(text)) { boxEmpty(); scheduledCmd(); return; }
@@ -3465,6 +3495,7 @@
     return '<div class="cd-cmd is-' + state + (open ? ' is-open' : '') + '">' +
       '<button type="button" class="cd-cmd-row" data-step="' + esc(key) + '"' + (r || lost ? '' : ' disabled') + '>' +
         (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" title="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + esc(what.split('\n')[0]) + '</code>')) +
+        sbxOutMark(e) +
         changeCounts(r) + tail +
       '</button>' +
       // (WATCH, on a step of Coder's own browser: opens its window, the desktop app's browser. The owner, 2026-11-30.)
@@ -3486,6 +3517,8 @@
       stepFiles(r, key) +
       // THE NEW PROBLEMS IT MADE, by the language server (the reference app: "Found N new diagnostic issues in M files").
       stepProblems(r, key) +
+      // WHAT THE SANDBOX STOPPED IT FROM DOING (2026-12-05), under its step.
+      sbxViolations(r) +
       (open && lost ? '<pre class="cd-cmd-in">' + esc(String(e.command || '')) + '</pre>' : '') +
       (open && r ? (desc ? '<pre class="cd-cmd-in">$ ' + esc(e.command) + '</pre>' : '') + '<pre class="cd-out">' + esc(noColor(r.output) || '(no output)') + '</pre>' : '') +
     '</div>';
@@ -3799,7 +3832,7 @@
         // ONE FINISHED COMMAND, FOLDED (2026-11-16, the reference app on the web's "Ran a command ›"): opened with a click.
         if (!GLOOPY && !e.tool && e.monitor !== true && (st === 'ok' || st === 'bad') && !neverRan(results[e.id])) {
           const fk = 'f' + key, open = !!S.open[fk];
-          out.push('<div class="cd-group cd-fold1' + (open ? ' is-open' : ' is-shut') + '"><button type="button" class="cd-group-head" data-group="' + esc(fk) + '" aria-expanded="' + open + '">Ran a command <span class="cd-chev">›</span>' + (st === 'bad' ? '<span class="cd-bad">' + esc(groupWords([{ tool: '', failed: true }]).failed) + '</span>' : '') + '</button>' + (open ? '<div class="cd-group-box">' + cmdHTML(e, results[e.id], st, key) + '</div>' : '') + '</div>');
+          out.push('<div class="cd-group cd-fold1' + (open ? ' is-open' : ' is-shut') + '"><button type="button" class="cd-group-head" data-group="' + esc(fk) + '" aria-expanded="' + open + '">Ran a command <span class="cd-chev">›</span>' + sbxOutMark(e) + (st === 'bad' ? '<span class="cd-bad">' + esc(groupWords([{ tool: '', failed: true }]).failed) + '</span>' : '') + '</button>' + (open ? '<div class="cd-group-box">' + cmdHTML(e, results[e.id], st, key) + '</div>' : sbxViolations(results[e.id])) + '</div>');
         } else out.push(cmdHTML(e, results[e.id], st, key));
       }
       else {
@@ -4186,6 +4219,8 @@
       else if (e.type === 'note' && e.cronView && typeof e.cronView === 'object') out.push(cronViewHTML(e.cronView, i));
       // (A workflow run: one block, drawn where its first note is, from its newest one: wfHTML.)
       else if (e.type === 'note' && e.wfView && typeof e.wfView === 'object') { const w = wfLatest(); const id = String(e.wfView.runId || ''); if (w.first.get(id) === i) out.push(wfLineHTML(w.view.get(id))); }
+      else if (e.type === 'sandbox' && !GLOOPY) out.push(sbxEventHTML(e));
+      else if (e.type === 'note' && !GLOOPY && (e.sbxTest === true || sbxTestText(e.text))) out.push(sbxTestHTML(noColor(e.text)));
       else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(noColor(e.text)) + '</div>');
       else if (e.type === 'expired') return;
       // CODER'S START-UP, DONE (2026-11-16): one quiet "Initialized session ›" line; › shows its steps and their times.
@@ -5470,7 +5505,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'Edit memory files and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/permissions': 'Choose the mode: Manual or Plan', '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
@@ -5834,6 +5869,223 @@
       const r = await localCall('POST', '/mcp', { action: b.dataset.mcpa, server: x.name }).catch(() => null);
       if (r && r.body && Array.isArray(r.body.servers)) list = r.body.servers;
       paint();
+    });
+    const host = document.getElementById('gfApp') || document.body;
+    host.append(wrap);
+    if (typeof MutationObserver === 'function') { keeper = new MutationObserver(() => { if (keeper && !wrap.isConnected) host.append(wrap); }); keeper.observe(host, { childList: true }); }
+  }
+  // ── THE SANDBOX (2026-12-05; the sandboxing docs: "/sandbox … opens the sandbox panel with three tabs": Mode "choose how
+  // sandboxed commands are approved", Overrides "whether commands that fail under the sandbox can fall back to running
+  // unsandboxed" (shown there as "Strict sandbox mode"), Config "view the resolved sandbox settings", and a Dependencies tab
+  // when something is missing, the only tab when the sandbox cannot start). A local chat's, in the desktop app: the panel
+  // reads and saves through the chat's runner (GET and POST /sandbox; the choice is kept for the folder in
+  // .claude/settings.local.json), `/sandbox test` runs the runner's self-test (no AI call). Off by default. The owner's
+  // decisions, 2026-12-05: a new site asks on a card with Allow (for this chat) and Deny only, the lasting list is "Allowed
+  // sites" here; "run without asking when sandboxed" is off until picked; Strict turns the retry outside the sandbox off.
+  const SBX_LOCK = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>';
+  const SBX_KIND = { seatbelt: 'built into macOS', bwrap: 'bubblewrap' };
+  const SBX_CANT_CHANGE = 'Sandbox settings can’t be changed here. Higher-priority settings override them.';
+  const sbxPlatform = () => String((S.local && S.local.info && S.local.info.platform) || '');
+  const sbxEntry = (x) => (x && typeof x === 'object' ? String(x.glob || x.path || '') : String(x == null ? '' : x));
+  const sbxList = (v) => (Array.isArray(v) ? v.map(sbxEntry).filter(Boolean) : []);
+  const sbxDot = (t) => { const s = String(t || '').trim(); return /[.!?]$/.test(s) ? s : s + '.'; };
+  /** Why the sandbox cannot be used from here at all ('' when it can): a browser, no chat on this computer, Windows. */
+  function sbxNotHere() {
+    if (!DESKTOP_LOCAL) return 'The sandbox works in the desktop app, for chats on your computer. It is not available in a browser.';
+    if (sbxPlatform() === 'win32') return 'The sandbox is not available on Windows. Commands run without it.';
+    if (!isLocalChat()) return 'Open a chat on this computer first: the sandbox is set for each folder.';
+    if (!localHere(S.project)) return livesOnText(S.project);
+    return '';
+  }
+  /** What the chat's runner last said about its sandbox (the `sandbox` event, or the panel's own read), one shape. */
+  const sbxShape = (v) => ({ on: v.on === true, kind: String(v.kind || ''), mode: v.mode === 'auto' ? 'auto' : 'regular', strict: v.strict === true, available: v.available !== false, why: typeof v.why === 'string' ? v.why : '' });
+  function sbxSee(chat, v) { if (chat && v && typeof v === 'object') S.sbxSeen = { ...(S.sbxSeen || {}), [chat]: sbxShape(v) }; }
+  function sbxNow() {
+    const id = S.project && S.project.id;
+    if (!id || !isLocalChat()) return null;
+    if (S.sbxSeen && S.sbxSeen[id]) return S.sbxSeen[id];
+    for (let i = S.events.length - 1; i >= 0; i--) if (S.events[i] && S.events[i].type === 'sandbox') return sbxShape(S.events[i]);
+    return null;
+  }
+  /** The panel's answer as the same shape. */
+  function sbxFrom(d) {
+    const cfg = (d && d.cfg) || {}, check = d && d.check, st = (d && d.status) || {};
+    return { on: cfg.enabled === true, kind: (check && check.kind) || st.kind || '', mode: cfg.autoAllow === true ? 'auto' : 'regular', strict: cfg.allowUnsandboxed === false, available: check ? check.ok !== false : !!st.kind, why: (check && check.why) || st.why || '' };
+  }
+  /** THE CHAT'S "Sandboxed" MARK, beside the model and the mode: shown while its commands run inside the sandbox; opens the panel. */
+  function sbxChipHTML() {
+    const st = sbxNow();
+    if (!st || !st.on || !st.available) return '';
+    return '<button type="button" class="cd-pick cd-pick-ro cd-pick-sbx" id="cdSbxChip" title="' + esc('Commands in this chat run inside the sandbox' + (st.mode === 'auto' ? ', without asking' : '') + (st.strict ? ' (strict: no retry outside it)' : '') + '. Click to open /sandbox.') + '">' + SBX_LOCK + '<span>Sandboxed</span></button>';
+  }
+  /** A `sandbox` event that says it is switched on and cannot start: said in the chat, with any problems in its settings. */
+  function sbxEventHTML(e) {
+    const out = [];
+    if (e.on === true && e.available === false) out.push('The sandbox could not start' + (e.why ? ': ' + String(e.why).replace(/[.\s]+$/, '') : '') + '. Commands in this chat run without it.');
+    for (const p of Array.isArray(e.problems) ? e.problems : []) if (p && typeof p.said === 'string' && p.said) out.push('Sandbox settings: ' + p.said);
+    return out.length ? '<div class="cd-localnote cd-note-warn cd-sbx-note">' + esc(out.join('\n')) + '</div>' : '';
+  }
+  /** The self-test's lines (and a runner's note that carries them): shown in a plain fixed-width block, one line each. */
+  const sbxTestText = (t) => /^Sandbox self-test\b/.test(String(t || '')) || /^(?:PASS|FAIL) \d\d /m.test(String(t || ''));
+  function sbxTestHTML(t) {
+    return '<div class="cd-localnote cd-sbx-test" role="status" aria-label="Sandbox self-test">' + String(t).split('\n').map((l) => '<span class="cd-sbx-tl' + (/^FAIL\b/.test(l) ? ' is-fail' : /^PASS\b/.test(l) ? ' is-pass' : '') + '">' + esc(l) + '</span>').join('\n') + '</div>';
+  }
+  /** A step that ran outside the sandbox says so on its "Ran …" line. */
+  function sbxOutMark(e) {
+    const o = e && !e.tool ? String(e.outside || '') : '';
+    if (o !== 'retry' && o !== 'excluded') return '';
+    return '<span class="cd-sbx-out" title="' + (o === 'retry' ? 'It failed inside the sandbox and ran again outside it' : 'Your settings list this command to run outside the sandbox') + '">outside the sandbox</span>';
+  }
+  /** What the sandbox stopped a command from doing, under its step. */
+  function sbxViolations(r) {
+    const v = r && Array.isArray(r.violations) ? r.violations.filter((x) => typeof x === 'string' && x.trim()) : [];
+    return v.length ? '<div class="cd-notrun cd-sbx-viol">' + v.slice(0, 8).map((x) => '<div>The sandbox blocked: ' + esc(noColor(x)) + '</div>').join('') + (v.length > 8 ? '<div>and ' + (v.length - 8) + ' more</div>' : '') + '</div>' : '';
+  }
+  async function sbxGet() {
+    let r = await localCall('GET', '/sandbox').catch(() => null);
+    if (r && r.body && r.body.notRunning) { try { await localRunner(S.project); r = await localCall('GET', '/sandbox').catch(() => null); } catch (er) { r = null; } }
+    return r && r.status === 200 && r.body && typeof r.body === 'object' && r.body.ok !== false ? r.body : null;
+  }
+  /** Saves a choice for the folder; '' when saved, or the sentence to show. */
+  async function sbxSave(body) {
+    const r = await localCall('POST', '/sandbox', body).catch(() => null);
+    if (r && r.status === 200 && r.body && r.body.ok !== false) return '';
+    return 'Sandbox settings not changed: ' + sbxDot((r && r.body && (r.body.said || r.body.error || r.body.why)) || 'the desktop app did not answer');
+  }
+  async function sandboxCmd(arg) {
+    const a = String(arg || '').trim().toLowerCase();
+    if (a && a !== 'test') return note('Use /sandbox to open the sandbox panel, or /sandbox test to run its self-test.');
+    const not = sbxNotHere();
+    if (a === 'test') {
+      // THE SELF-TEST (no AI call): the runner runs each probe through the real sandbox and answers with its PASS / FAIL lines.
+      if (not) return note(not);
+      const chat = S.project.id;
+      let r = await localCall('POST', '/sandbox/test', {}).catch(() => null);
+      if (r && r.body && r.body.notRunning) { try { await localRunner(S.project); r = await localCall('POST', '/sandbox/test', {}).catch(() => null); } catch (er) { r = null; } }
+      if (!S.project || S.project.id !== chat) return;
+      if (!r || r.status !== 200 || !r.body || r.body.ok === false) return note('The sandbox self-test did not run: ' + sbxDot((r && r.body && (r.body.said || r.body.error || r.body.why)) || 'the desktop app did not answer'));
+      let lines = Array.isArray(r.body.lines) ? r.body.lines.filter((x) => typeof x === 'string') : typeof r.body.text === 'string' ? r.body.text.split('\n') : [];
+      // (A runner that puts the lines in the chat as notes: they come with the turn's steps while one runs; with none
+      // running, they are read from the runner here.)
+      if (!lines.length && !(typeof LT !== 'undefined' && LT.get(chat))) {
+        const st = await localCall('GET', '/state?project=' + encodeURIComponent(chat) + '&since=0').catch(() => null);
+        const notes = st && st.body && Array.isArray(st.body.events) ? st.body.events.filter((e) => e && e.type === 'note' && typeof e.text === 'string').map((e) => e.text) : [];
+        let from = -1; notes.forEach((t, i) => { if (/^Sandbox self-test\b/.test(t)) from = i; });
+        if (from >= 0) lines = notes.slice(from).filter((t, i) => i === 0 || /^(?:PASS|FAIL|RESULT)\b/.test(t)).join('\n').split('\n');
+        if (!S.project || S.project.id !== chat) return;
+      }
+      if (lines.length) { S.events.push({ type: 'note', text: lines.join('\n'), sbxTest: true, at: Date.now(), local: true }); draw(true); }
+      return;
+    }
+    if (not) return showSandbox(null, not);
+    const d = await sbxGet();
+    if (!d) return note('The sandbox panel could not be opened: the desktop app did not answer.');
+    sbxSee(S.project.id, sbxFrom(d)); draw();
+    showSandbox(d, '');
+  }
+  function showSandbox(d, not) {
+    const old = document.querySelector('.cd-sbx-wrap'); if (old) { if (typeof old.cdClose === 'function') old.cdClose(); else old.remove(); }
+    const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap cd-sbx-wrap';
+    const chat = S.project && S.project.id, here = !not && !!chat;
+    // (The window stays until closed, as /mcp's: a local chat's redraws put it back.)
+    let keeper = null, tab = 'mode', err = '', saved = '', busy = false;
+    const close = () => { if (keeper) keeper.disconnect(); keeper = null; document.removeEventListener('keydown', key); wrap.remove(); };
+    wrap.cdClose = close;
+    const key = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', key);
+    const sw = (type, attrs, on, off, title, text) => '<label class="cd-notify-sw"><input type="' + type + '" ' + attrs + (on ? ' checked' : '') + (off ? ' disabled' : '') + '><span><b>' + title + '</b><br>' + text + '</span></label>';
+    const listHTML = (name, info, items, del) => '<div class="cd-rules-k" data-sbx-list="' + name.toLowerCase().replace(/\W+/g, '-') + '"><div class="cd-rules-h"><b>' + esc(name) + '</b> <span>' + esc(info) + '</span></div>' +
+      (items.length ? '<ul>' + items.map((x) => '<li><span class="cd-rules-r"><code>' + esc(x) + '</code></span>' + (del ? '<button type="button" data-sbx-del="' + esc(x) + '" aria-label="Remove ' + esc(x) + '"' + (busy ? ' disabled' : '') + '>×</button>' : '') + '</li>').join('') + '</ul>' : '<p class="cd-rules-none">None yet</p>') + '</div>';
+    const paint = () => {
+      const cfg = (d && d.cfg) || {}, check = (d && d.check) || null, st = (d && d.status) || {};
+      const sources = (d && d.sources) || cfg.sources || {};
+      const deps = check && Array.isArray(check.deps) ? check.deps.filter((x) => x && x.name) : [];
+      const missing = deps.filter((x) => !x.found);
+      const cantStart = here && !!check && check.ok === false;
+      const why = String((check && check.why) || st.why || '').replace(/[.\s]+$/, '');
+      const cant = not || (cantStart ? 'The sandbox cannot start on this computer' + (why ? ': ' + why : '') + '. ' + (cfg.failIfUnavailable ? 'Your settings require it, so commands are refused until it can.' : 'Commands run without it.') : '');
+      const mode = !cfg.enabled ? 'off' : cfg.autoAllow ? 'auto' : 'regular';
+      const off = !here || busy;
+      const tabs = cantStart ? [['deps', 'What is missing']] : [['mode', 'Mode'], ['over', 'Overrides'], ['config', 'Config']].concat(missing.length ? [['deps', 'What is missing']] : []);
+      if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
+      const strict = cfg.allowUnsandboxed === false, strictLocked = strict && sources.allowUnsandboxed === 'user';
+      const state = !here ? '' : '<div class="cd-mcp-row cd-sbx-state"><div class="cd-mcp-top"><b>' + esc((S.project && (S.project.name || S.project.title)) || 'This folder') + '</b><i>' + esc((S.project && S.project.computer) || 'This computer') + '</i>' +
+        '<span class="cd-mcp-st ' + (cantStart ? 'cd-mcp-failed">✘ Cannot start' : mode === 'off' ? '">○ Off' : 'cd-mcp-connected">✔ On' + (SBX_KIND[(check && check.kind) || st.kind] ? ' · ' + SBX_KIND[(check && check.kind) || st.kind] : '')) + '</span></div>' +
+        (S.project && S.project.folder ? '<code class="cd-mcp-cmd">' + esc(S.project.folder) + '</code>' : '') + '</div>';
+      let body = '';
+      if (tab === 'mode') body =
+        sw('radio', 'name="cdSbxMode" value="off"', mode === 'off', off, 'Off', 'Commands run on this computer without the sandbox.') +
+        sw('radio', 'name="cdSbxMode" value="regular"', mode === 'regular', off, 'On, ask as usual', 'Commands run inside the sandbox. Coder still asks before each one your Tools page sets to Ask.') +
+        sw('radio', 'name="cdSbxMode" value="auto"', mode === 'auto', off, 'On, run sandboxed commands without asking', 'A command that runs inside the sandbox runs with no card. A command that runs outside it, a rule of yours that names a command, and Plan still ask.') +
+        '<p class="cd-set-hint">Saved for this folder in <code>.claude/settings.local.json</code>; the next command uses it. Type <code>/sandbox test</code> to check the sandbox on this computer.</p>';
+      else if (tab === 'over') body =
+        '<p class="cd-set-fact">When a command fails inside the sandbox, Coder may ask to run it again outside it. You get a card first, unless Bash is set to Always allow on your Tools page or one of your rules allows the command.</p>' +
+        sw('checkbox', 'id="cdSbxStrict"', strict, off || strictLocked, 'Strict sandbox mode', 'No retry outside the sandbox: Coder’s commands stay inside it, unless your settings list them to run outside.') +
+        (strictLocked ? '<p class="cd-rules-warn" data-sbx-locked>' + esc(SBX_CANT_CHANGE) + '</p>' : '') +
+        '<p class="cd-set-hint">A command you type yourself with <code>!</code> runs outside the sandbox.</p>';
+      else if (tab === 'config') {
+        const writes = [...new Set([S.project && S.project.folder ? S.project.folder + ' (this folder)' : '', 'A temp folder ($TMPDIR)', ...sbxList(cfg.dirs), ...sbxList(cfg.allowWrite)].filter(Boolean))];
+        const locked = [...new Set([...sbxList(d && d.protected), ...sbxList(cfg.denyWrite)])];
+        const probs = (Array.isArray(d && d.problems) ? d.problems : Array.isArray(cfg.problems) ? cfg.problems : []).filter((p) => p && p.said).map((p) => String(p.said))
+          .concat((Array.isArray(cfg.ignored) ? cfg.ignored : []).filter((x) => x && x.key).map((x) => x.key + (x.from ? ' in ' + x.from : '') + ' is ignored' + (x.why ? ': ' + x.why : '')));
+        body = listHTML('Allowed sites', cfg.strictAllowlist ? 'sandboxed commands reach only these; any other site is refused' : 'sandboxed commands reach these; any other site asks you first', sbxList(cfg.allowedDomains), here) +
+          '<form class="cd-rules-add cd-sbx-add"><input type="text" placeholder="example.com or *.example.com" aria-label="Site to allow" maxlength="253" autocomplete="off" spellcheck="false"' + (off ? ' disabled' : '') + '><button type="submit"' + (off ? ' disabled' : '') + '>Add</button></form>' +
+          (sbxList(cfg.deniedDomains).length ? listHTML('Blocked sites', 'never reached, even when allowed above', sbxList(cfg.deniedDomains), false) : '') +
+          (cfg.fsDisabled ? '<p class="cd-rules-warn">File limits are off in your settings: sandboxed commands can change files anywhere. Sites are still limited.</p>'
+            : listHTML('Commands can change files in', 'and nowhere else', writes, false) + listHTML('Locked', 'not changed even inside the folder: settings, hooks and start-up files', locked, false) +
+              listHTML('Hidden from commands', sbxList(cfg.denyRead).length ? 'cannot be read' : 'commands can read the rest of this computer', sbxList(cfg.denyRead), false)) +
+          (sbxList(cfg.excludedCommands).length ? listHTML('Run outside the sandbox', 'commands your settings list', sbxList(cfg.excludedCommands), false) : '') +
+          (sbxList(cfg.denyEnv).length ? listHTML('Variables removed', 'taken out before each command', sbxList(cfg.denyEnv), false) : '') +
+          probs.map((p) => '<p class="cd-rules-warn">⚠ ' + esc(p) + '</p>').join('');
+      } else body = '<ul class="cd-mcp-list">' + deps.map((x) => '<li class="cd-mcp-row"><div class="cd-mcp-top"><b>' + esc(x.name) + '</b><i>' + (x.needed ? 'Needed' : 'Optional') + '</i><span class="cd-mcp-st ' + (x.found ? 'cd-mcp-connected">✔ Found' : 'cd-mcp-failed">✘ Missing') + '</span></div></li>').join('') + '</ul>' +
+        (deps.length ? '' : '<p class="cd-mcp-none">' + esc(why ? sbxDot(why.charAt(0).toUpperCase() + why.slice(1)) : 'Nothing is listed as missing.') + '</p>') +
+        '<p class="cd-set-hint">Install what is missing, quit and open the app again, then type <code>/sandbox</code>.</p>';
+      wrap.innerHTML = '<div class="cd-mcp cd-sbx" role="dialog" aria-modal="true" aria-label="Sandbox"><div class="cd-mcp-head"><h2>Sandbox</h2><button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>' +
+        '<p class="cd-mcp-sub">A fence around the commands Coder runs on your computer. Inside it a command changes files only in the chat’s folder and a temp folder, and reaches only the sites you allow. Coder’s file tools, hooks and connectors are not inside it.</p>' +
+        (cant ? '<p class="cd-rules-warn cd-sbx-cant">' + esc(cant) + '</p>' : '') + state +
+        '<div class="cd-mem-tabs cd-sbx-tabs" role="tablist">' + tabs.map(([k, n]) => '<button type="button" role="tab" data-sbx-tab="' + k + '" aria-selected="' + (k === tab) + '">' + n + '</button>').join('') + '</div>' +
+        '<div class="cd-sbx-body" role="tabpanel" data-sbx-pane="' + tab + '">' + body + '</div>' +
+        (err ? '<p class="cd-secret-err cd-sbx-err">' + esc(err) + '</p>' : saved ? '<div class="cd-notify-note cd-sbx-saved" role="status">Saved: ' + esc(saved) + '</div>' : '') + '</div>';
+    };
+    // One change: saved, read back, and said. `took`: whether the setting really is what was picked (a setting of the
+    // person's own that a folder's file cannot override stays as it was: "can't be changed here").
+    const change = async (body, what, took) => {
+      if (busy || !here) return;
+      busy = true; err = ''; saved = ''; paint();
+      const said = await sbxSave(body);
+      if (said) err = said;
+      else {
+        const fresh = await sbxGet();
+        if (fresh) d = fresh;
+        if (fresh && took && !took(fresh.cfg || {})) err = SBX_CANT_CHANGE; else saved = what;
+        sbxSee(chat, sbxFrom(d));
+        if (S.project && S.project.id === chat) draw();
+      }
+      busy = false; paint();
+    };
+    paint();
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap || e.target.closest('.cd-mcp-x')) return close();
+      const t = e.target.closest('[data-sbx-tab]');
+      if (t) { tab = t.dataset.sbxTab; err = ''; saved = ''; paint(); const b = wrap.querySelector('[data-sbx-tab="' + tab + '"]'); if (b) b.focus(); return; }
+      const del = e.target.closest('[data-sbx-del]');
+      if (del) { const site = del.dataset.sbxDel, next = sbxList(d && d.cfg && d.cfg.allowedDomains).filter((x) => x !== site); change({ allowedDomains: next }, site + ' removed from Allowed sites', (c) => !sbxList(c.allowedDomains).includes(site)); }
+    });
+    wrap.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t && t.name === 'cdSbxMode' && t.checked) { const m = t.value; change({ enabled: m !== 'off', autoAllow: m === 'auto' }, m === 'off' ? 'the sandbox is off' : m === 'auto' ? 'on, sandboxed commands run without asking' : 'on, Coder asks as usual', (c) => (!c.enabled ? 'off' : c.autoAllow ? 'auto' : 'regular') === m); }
+      else if (t && t.id === 'cdSbxStrict') { const on = t.checked; change({ allowUnsandboxed: !on }, on ? 'strict, no retry outside the sandbox' : 'a failed command may be retried outside the sandbox', (c) => (c.allowUnsandboxed === false) === on); }
+    });
+    wrap.addEventListener('submit', (e) => {
+      const f = e.target.closest('.cd-sbx-add');
+      if (!f) return;
+      e.preventDefault();
+      const site = f.querySelector('input').value.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/\/.*$/, '');
+      if (!site) return;
+      if (/\s/.test(site) || !/^(\*\.)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?$|^\[[0-9a-f:.]+\](:\d{1,5})?$/.test(site)) { err = 'That is not a site name. Write one such as example.com or *.example.com.'; saved = ''; paint(); const i = wrap.querySelector('.cd-sbx-add input'); if (i) { i.value = site; i.focus(); } return; }
+      const now = sbxList(d && d.cfg && d.cfg.allowedDomains);
+      if (now.includes(site)) { err = site + ' is already on the list.'; saved = ''; return paint(); }
+      change({ allowedDomains: [...now, site] }, site + ' added to Allowed sites', (c) => sbxList(c.allowedDomains).includes(site)).then(() => { const i = wrap.querySelector('.cd-sbx-add input'); if (i && !i.disabled) i.focus(); });
     });
     const host = document.getElementById('gfApp') || document.body;
     host.append(wrap);
@@ -6522,6 +6774,7 @@
   // (web_search's card since it became Coder's own tool, 2026-11-14: its title here; its text is the card's `what`, the reference app's
   // "Coder wants to search the web for: …", shown as any other tool's.)
   const PERM_TITLE = { bash: 'Bash command', powershell: 'PowerShell command', monitor: 'WebSocket watch', write: 'Write file', edit: 'Edit file', read: 'Read file', grep: 'Search files', glob: 'Find files', lsp: 'Code lookup', web_fetch: 'Fetch', web_search: 'Web search', pull_request: 'GitHub · Create pull request', pr_comments: 'GitHub · Post review comments', auto_fix: 'GitHub · Auto-fix', push_branch: 'GitHub · Push branch', pr_update: 'GitHub · Update pull request', pr_read: 'GitHub · Read pull request', reply_review: 'GitHub · Reply to a review comment', review: 'GitHub · Review', undo_last_job: 'Undo', connector: 'Connector' };
+  PERM_TITLE.sandbox_host = 'Allow this site';
   // A CARD'S LINES, ALL OF THEM (audit I31; the reference app's prompts scroll to show everything): the first 40, then "Show all N
   // lines" opens the rest in the same scrolling box. `left` lines the machine could not send (past its cap) are said.
   const CARD_FIRST = 40;
@@ -6544,6 +6797,10 @@
     if (e.tool === 'browser_risk') return [['yes', 'Allow once'], ['no', 'Deny']];
     if (e.tool === 'browser_plan') return [['always', 'Approve plan'], ['no', 'Deny']];
     if (e.tool === 'exit_worktree' && e.keepRemove) return [['no', 'Keep'], ['yes', 'Remove']];
+    // (THE SANDBOX'S TWO CARDS, the owner, 2026-12-05: Allow and Deny only. A site: Allow is for this chat, the lasting list
+    // is in /sandbox. A retry outside the sandbox: once.)
+    if (e.tool === 'sandbox_host') return [['yes', 'Allow this site for this chat'], ['no', 'Deny']];
+    if ((e.tool === 'bash' || e.tool === 'powershell') && e.outside === 'retry') return [['yes', 'Run it once outside the sandbox'], ['no', 'Deny']];
     const o = [['yes', 'Yes']];
     // (Not everything could be shown: only a one-time Yes, as the reference app withholds "don't ask again" then.)
     // (A command holding a secret-looking value: only a one-time Yes, as the reference app, and never the secret in an option's
@@ -6644,8 +6901,12 @@
     const lines = Array.isArray(e.lines) ? e.lines.filter((l) => typeof l === 'string') : [];
     const why = typeof e.why === 'string' ? e.why : '';
     const after = (s) => { const t = String(s || ''); const k = t.indexOf(': '); return k > 0 ? t.slice(k + 2) : t; };
+    // (A SITE A SANDBOXED COMMAND REACHED THAT IS NOT ON THE LIST: the command waits inside the sandbox for the answer.)
+    if (e.tool === 'sandbox_host') { const port = Number(e.port) > 0 && Number(e.port) !== 443 && Number(e.port) !== 80 ? ':' + Number(e.port) : ''; return { icon: PL_ICON.globe, verb: 'Allow this site?', obj: String(e.host || '') + port, detail: [e.what ? 'A sandboxed command wants to reach it: ' + String(e.what).replace(/\s+/g, ' ').slice(0, 160) : 'A sandboxed command wants to reach it', 'Allow is for this chat', why].filter(Boolean) }; }
     if (e.tool === 'bash' || e.tool === 'powershell') {
       const hosts = Array.isArray(e.hosts) && e.hosts.length ? 'Also opens ' + e.hosts.join(', ') : '';
+      // (A COMMAND THAT WOULD RUN OUTSIDE THE SANDBOX: a retry after it failed inside, or one the settings list to run outside.)
+      if (e.outside === 'retry' || e.outside === 'excluded') return { icon: PL_ICON.term, verb: 'Run outside the sandbox?', obj: lines[0] || '', mono: true, detail: [e.desc, e.outside === 'retry' ? 'It failed inside the sandbox' : 'Your settings list it to run outside', 'Outside, it has your full access to this computer', lines.length > 1 ? lines.length + ' lines' : '', hosts, why].filter(Boolean), more: lines.length > 1 || Number(e.more) > 0 || !!hosts ? 'command' : '' };
       return { icon: PL_ICON.term, verb: e.tool === 'powershell' ? 'Run PowerShell' : 'Run', obj: lines[0] || '', mono: true, detail: [e.desc, lines.length > 1 ? lines.length + ' lines' : '', hosts, why].filter(Boolean), more: lines.length > 1 || Number(e.more) > 0 || !!hosts ? 'command' : '' };
     }
     if (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') {
@@ -6697,6 +6958,7 @@
     if (c === 'gone') return '<span class="cd-perm-no">No longer waiting</span> · this card was not answered in time';
     if (ans.hook === true) return c === 'yes' ? '<span class="cd-perm-ok">Allowed</span> by your PermissionRequest hook' : c === 'stop' ? '<span class="cd-perm-no">Stopped</span>' : '<span class="cd-perm-no">Denied</span> by your PermissionRequest hook';
     if (e.tool === 'exit_worktree' && e.keepRemove && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-no">Removed</span> · the worktree and its work' : '<span class="cd-perm-ok">Kept</span> · the worktree stays on disk' + said;
+    if (c === 'yes' && e.tool === 'sandbox_host') return '<span class="cd-perm-ok">Allowed for this chat</span>' + said;
     if (c === 'yes') return '<span class="cd-perm-ok">Allowed once</span>' + said;
     if (c === 'always' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Allowed for this chat</span>';
     if (c === 'forever' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Always allowed</span> · saved as <code>Browser(domain:' + esc(e.site || '') + ')</code> on the Permission rules page';
@@ -7121,6 +7383,10 @@
     const rows = r.data.rows, groups = Array.isArray(r.data.groups) ? r.data.groups : [];
     let choices = r.data.choices && typeof r.data.choices === 'object' ? r.data.choices : {}, err = '', busy = '', saved = '', savedT = 0;
     const NAMES = { allow: 'Always allow', ask: 'Ask', deny: 'Never' };
+    // (THE SANDBOX'S "run without asking", 2026-12-05: while the open chat's folder has it on, the Bash row says so, since
+    // its Ask then lets sandboxed commands run with no card. Read from the chat's runner when the page opens.)
+    const sbxAutoNow = () => { const st = sbxNow(); return !!(st && st.on && st.available && st.mode === 'auto'); };
+    let sbxAuto = sbxAutoNow();
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-tools-modal';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-tools'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Tools');
     wrap.append(box); PAGE.mount(wrap, 'tools', () => close());
@@ -7132,7 +7398,7 @@
       const v = choices[t.id], now = v || t.def;
       return '<div class="cd-tl-row" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) +
           '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(t.name) + '" data-tip="' + esc(t.id) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(t.tip) + '</span></span></b>' +
-          '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools ? t.size.tools.map((z) => '<small class="cd-tl-size">' + (t.size.tools.length > 1 ? '<b>' + esc(z.name) + '</b> · ' : '') + 'Instructions ' + Number(z.instructions).toLocaleString() + ' · Input ' + Number(z.input).toLocaleString() + ' characters</small>').join('') : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + '</div>' +
+          '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools ? t.size.tools.map((z) => '<small class="cd-tl-size">' + (t.size.tools.length > 1 ? '<b>' + esc(z.name) + '</b> · ' : '') + 'Instructions ' + Number(z.instructions).toLocaleString() + ' · Input ' + Number(z.input).toLocaleString() + ' characters</small>').join('') : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + (t.id === 'bash' && sbxAuto ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking</small>' : '') + '</div>' +
         '<label class="cd-tl-pick is-' + now + '">' +
           '<select aria-label="' + esc(t.name) + '"' + (busy === t.id ? ' disabled' : '') + '>' +
             // (Every row shows plainly what it does, with no "(default)" label: the owner, 2026-11-28.)
@@ -7169,6 +7435,7 @@
       });
     };
     paint();
+    if (!sbxNotHere()) { const chat = S.project.id; sbxGet().then((d) => { if (!d || !d.cfg) return; sbxSee(chat, sbxFrom(d)); const on = sbxAutoNow(); if (on !== sbxAuto && wrap.isConnected) { sbxAuto = on; paint(); } }).catch(() => {}); }
   }
   // THE OWNER'S RULES FOR THIS REPOSITORY (the reference app's /permissions: its allow, ask and deny rules, added and removed there).
   /** /add-dir <path>: the folder added to this repository's working folders (as the permission rules' Working folders). */
@@ -7526,6 +7793,8 @@
         '<label class="cd-pick" title="Effort"><select id="cdEffort" aria-label="Effort">' + m.efforts.map((e) => '<option value="' + e + '"' + (e === S.pick.effort ? ' selected' : '') + '>' + (EFFORT_NAME[e] || e) + '</option>').join('') + '</select></label>' +
         // THE PERMISSION MODE (the reference app's: the mode's chip beside the model and effort, its menu above it).
         (S.project && !GLOOPY ? modeHTML() : '') +
+        // THE "Sandboxed" MARK of a local chat whose commands run inside the sandbox (2026-12-05).
+        (S.project && !GLOOPY ? sbxChipHTML() : '') +
         // THIS CHAT'S CONNECTORS (the reference app: "+", then "Connectors", for each conversation).
         // THE CONTEXT WINDOW CHIP, last in the row (design 3).
         (S.project && !GLOOPY ? ctxChipHTML() : '') +
@@ -7898,7 +8167,7 @@
   // so `/mcp` typed in a local chat went to the AI as words and the MCP window, the only place with Approve for a project's
   // .mcp.json servers, never opened. And /resume (/continue), the reference's "Resume a conversation by ID or name, or open
   // the session picker": here the chats are the list on the left, so it says that instead of going to the AI as words.)
-  const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|tasks|bashes|workflows|status|btw|memory|goal|add-dir|loop|proactive|mcp|resume|continue)(?:\s|$)/i;
+  const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|tasks|bashes|workflows|status|btw|memory|goal|add-dir|loop|proactive|sandbox|mcp|resume|continue)(?:\s|$)/i;
   const LOCAL_RESUME_NOTE = '/resume · Your chats are in the list on the left, newest first: pick one to go on with it.';
   function localSlash(text) {
     const t = String(text || '').trim();
@@ -7916,6 +8185,7 @@
       if (/^\/btw(?:\s|$)/i.test(t)) { boxEmpty(); btwAsk(t.replace(/^\/btw\s*/i, '')); return; }
       if (/^\/memory$/i.test(t)) { boxEmpty(); localMemory(); return; }
       if (/^\/mcp(?:\s|$)/i.test(t)) { boxEmpty(); mcpCmd(t.replace(/^\/mcp\s*/i, '')); return; }
+      if (/^\/sandbox(?:\s|$)/i.test(t)) { boxEmpty(); sandboxCmd(t.replace(/^\/sandbox\s*/i, '')); return; }
       if (/^\/(resume|continue)(?:\s|$)/i.test(t)) { boxEmpty(); note(LOCAL_RESUME_NOTE); return; }
       if (/^\/goal(?:\s|$)/i.test(t)) { boxEmpty(); goalCmd(t.replace(/^\/goal\s*/i, '')); return; }
       if (/^\/add-dir(?:\s|$)/i.test(t)) { boxEmpty(); localAddDir(t.replace(/^\/add-dir\s*/i, '')); return; }
@@ -8373,6 +8643,8 @@
         // ("Always allow", saved as its card is clicked: saveLocalRule. For the turn's own chat, on screen or not.)
         for (const e of fresh) if (e && e.type === 'rule' && typeof e.rule === 'string') saveLocalRule(run.id, 'allow', e.rule);
         for (const e of fresh) if (e && e.type === 'mode') ltModeSeen(run, e);
+        // (THE CHAT'S SANDBOX, as its runner says it at the turn's start and when it changes: the "Sandboxed" mark. 2026-12-05.)
+        for (const e of fresh) if (e && e.type === 'sandbox') sbxSee(run.id, e);
         for (const e of fresh) if (e && e.type === 'renamed' && e.text) {
           const title = String(e.text).slice(0, 80);
           run.renamed = { title, by: e.by === 'plan' ? 'plan' : 'name' };
@@ -10145,6 +10417,7 @@
     on('.cd-modes', 'click', (e) => e.stopPropagation());
     on('[data-mode]', 'click', (e) => setChatMode(e.currentTarget.dataset.mode));
     on('#cdPlanSw', 'click', () => setChatMode(chatMode() === 'plan' ? 'default' : 'plan'));
+    on('#cdSbxChip', 'click', () => sandboxCmd(''));
     on('[data-rules-open]', 'click', () => showRules());
     on('[data-perm-choice]', 'click', (e) => answerPerm(e.currentTarget.dataset.permPid, e.currentTarget.dataset.permChoice));
     on('[data-perm-note]', 'input', (e) => { S.permNotes = { ...(S.permNotes || {}), [e.currentTarget.dataset.permNote]: e.currentTarget.value }; });

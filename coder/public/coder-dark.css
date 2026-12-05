@@ -1277,6 +1277,16 @@ body:has(#gfApp) .cd-brw-empty { color: #918a80 }
 #gfApp .cd-mcp-btn { border: 1px solid #56534e; background: #252525; color: #ecebeb }
 #gfApp .cd-mcp-btn:hover { background: #33322f }
 #gfApp .cd-mcp-none { color: #c3c2bf }
+#gfApp .cd-sbx .cd-notify-sw { border-bottom: 1px solid #45433e }
+#gfApp .cd-sbx .cd-notify-sw span { color: #85837f }
+#gfApp .cd-sbx .cd-notify-sw b { color: #ecebeb }
+#gfApp .cd-picks .cd-pick-sbx { color: #8a919d }
+#gfApp .cd-picks .cd-pick-sbx:hover { background-color: #302f2c; color: #ebedef }
+#gfApp .cd-sbx-out { color: #a1a09e; background: #33322f }
+#gfApp .cd-sbx-viol { color: #e3af8f }
+#gfApp .cd-localnote.cd-sbx-test { color: #bfc4cb; background: #252525; border: 1px solid #4f4d48 }
+#gfApp .cd-sbx-tl.is-fail { color: #d96e68 }
+#gfApp .cd-sbx-tl.is-pass { color: #bfc4cb }
 #gfApp .cd-lpr-ons span { color: #a5e8e3; background: #2e3130 }
 #gfApp .cd-lpr-wait { color: var(--cd-muted, #9e9e9e) }
 #gfApp .cd-bw-local .cd-desk-dot { background: #4f4d49 }
