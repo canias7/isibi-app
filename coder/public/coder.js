@@ -9781,6 +9781,7 @@
     const logTop = log ? log.scrollTop : 0;
     const chg = root.querySelector('.cd-changes');
     const chgTop = chg ? chg.scrollTop : 0;
+    const oldList = root.querySelector(LIST_SEL), listTop = oldList ? oldList.scrollTop : 0;
     const focus = document.activeElement && document.activeElement.id === 'cdIn';
     // SOMETHING ELSE BEING TYPED IN (the Rename box, a line comment, the Environment window…): a permission card that comes
     // now does not take the keyboard from it, and it keeps its cursor through the redraw (the reference app: "Fixed permission
@@ -9834,6 +9835,7 @@
       if (elFocus && old.contains(elFocus)) { elFocus.focus({ preventScroll: true }); try { if (elSel && elSel.a != null) elFocus.setSelectionRange(elSel.a, elSel.b); } catch (er) { /* no cursor */ } }
     }
     if (GLOOPY && S.project) markGloopy(!S.running && gloopyWaits(S.project));
+    listFit(root, listTop);
     const nlog = root.querySelector('#cdLog');
     if (nlog && (scroll || atBottom)) nlog.scrollTop = nlog.scrollHeight;
     else if (nlog && log) nlog.scrollTop = logTop;
@@ -9869,6 +9871,36 @@
     else if (!p && w && w.card) { if (w.madeWay) { w.card = false; w.madeWay = false; w.touched = Date.now(); draw(); } else webClose(); }
   }
 
+  // THE "/" AND "@" LISTS FIT THE ROOM ABOVE THE BOX, AND FOLLOW THE PICKED ROW (2026-12-05). Found live: a bare "/" drew its
+  // 46 commands at full height, 2066 px in an 860 px window, and the page itself scrolled 1415 px to show the box (the
+  // sidebar, the title bar and the chat went out of view). The style sheet holds the list to 45% of the window; here it is
+  // also held to the room there is (what the chat above the box can give up: measured with the list folded to nothing), for
+  // a short window or a box with cards over it. A redraw makes the list anew, so it is put back where it was scrolled to;
+  // and when the picked row or the list has changed, the list (its own scrollTop, never the page) is moved just far enough
+  // to show the row, as the reference app's short window of matches moves with its selection.
+  const LIST_SEL = '.cd-composewrap > .cd-mention[role="listbox"]';
+  function listFit(root, top) {
+    const l = root && root.querySelector(LIST_SEL);
+    if (!l) { S.listSeen = ''; return; }
+    const log = root.querySelector('#cdLog');
+    if (log) {
+      l.style.maxHeight = '0px';
+      const cs = getComputedStyle(log);
+      const room = log.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+      l.style.maxHeight = '';
+      l.style.setProperty('--cd-list-room', Math.max(36, Math.floor(room)) + 'px');
+    }
+    const rows = l.querySelectorAll('.cd-mention-i'), on = l.querySelector('.cd-mention-i.on');
+    const seen = (l.classList.contains('cd-slash') ? '/' : '@') + rows.length + ':' + [...rows].indexOf(on) + ':' + (on ? on.textContent : '');
+    l.scrollTop = top || 0;
+    if (on && seen !== S.listSeen) {
+      const a = l.getBoundingClientRect(), b = on.getBoundingClientRect();
+      const up = b.top - (a.top + l.clientTop), down = b.bottom - (a.top + l.clientTop + l.clientHeight);
+      if (up < 0) l.scrollTop += up; else if (down > 0) l.scrollTop += down;
+    }
+    S.listSeen = seen;
+  }
+  if (typeof window !== 'undefined') window.addEventListener('resize', () => { const l = S.root && S.root.isConnected ? S.root.querySelector(LIST_SEL) : null; if (l) { S.listSeen = ''; listFit(S.root, l.scrollTop); } });
   function grow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; }
 
   function wire(root) {

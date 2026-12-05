@@ -4,6 +4,28 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: the `/` list no longer pushes the whole window up
+
+Not merged or deployed. Branch `helper-slash-height`. Only the page changed (`coder/public/coder.css`, `coder/public/coder.js`), so no new desktop build is needed.
+
+**What was wrong.** Type a bare `/` in a chat's box and the list of commands was drawn at its full height: 46 commands, 2066 px, in an 860 px window. The page itself scrolled 1415 px to keep the box in view, so the sidebar, the title bar and the chat went off the top, and the first 30 or so commands could not be seen. It came back as soon as a letter made the list shorter.
+
+**Why, and since when.** The list sits above the box as an ordinary part of the page, and it never had a height limit (the rule is from 2026-11-05, the day the `@` list was made). Nobody saw it while the list was short. It grew: 3 commands on 2026-11-17, 18 on 2026-11-24, 24 on 2026-12-01, 34 today, plus the folder's skills. Past about 15 rows it is taller than the room above the box in an 860 px window, so this has been there since around 2026-11-24. It is not the desktop app's doing: a plain browser does the same.
+
+**The `@` list has the same rule.** It holds at most 13 rows (8 files and 5 helper types), about 450 px, so it only overflowed in a small window. It is fixed by the same change. The `!` popup is one line and was never affected.
+
+**Now.**
+- The list is at most 45% of the window's height, and never more than the room there is above the box (the page measures that, for a short window).
+- The rest scrolls inside the list. The page behind never scrolls for it, and the mouse wheel at the end of the list does not move the page either.
+- Up and Down keep the picked row in view: the list moves just enough to show it, round from the last row to the first and back. Tab, Enter, Esc and a click work as before.
+- When the page redraws itself while the list is open, the list stays where you scrolled it.
+
+**The small arrows at the right of the box with `! npm test` in it.** They were the box's own scrollbar. In shell mode the text is 13.5 px and each line came to 20.25 px; the box is sized in whole pixels (28), so a quarter of a pixel was left over to "scroll", and Linux draws that as two little arrows. The line is 21 px now, the same as the plain box, so there is nothing to scroll and the box no longer shrinks by a pixel when `!` is typed. I could not make the arrows show on my side (my test browser hides scrollbars), so this one is fixed from its measurements and wants a look in the desktop app.
+
+**Tests.** `coder/test/slash-height-1205.test.mjs`, 7 checks in a real browser (they fail on the page as it was): `/` at 1280 x 860, arrowing to the last row and round again, the wheel, `@`, a 640 x 520 window, an empty chat, a 340 px high window, and the `!` box. Before and after pictures are in the session's `slash-height` folder.
+
+**Not done.** Not tried in the desktop app yet. In a window under about 330 px high the page is already a little taller than the window with no list open; that is a different thing and I left it.
+
 ## 2026-12-05: the `!` popup goes away once you type the command
 
 Not merged or deployed. Branch `helper-bang-popup`. Only the page (`coder/public/coder.js`) changed, so no new desktop build is needed. You said "Ok fix" to the fault written at the end of the entry below.

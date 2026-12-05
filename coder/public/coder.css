@@ -492,6 +492,11 @@
 .cd-thumbs img{max-width:180px;max-height:140px;border-radius:12px;border:1px solid #e0dbd2}
 .cd-imgnote{font-size:12px;color:#8a8884}
 .cd-mention{max-width:760px;width:calc(100% - 40px);margin:6px auto 0;background:#fff;border:1px solid #e0dbd2;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.08);overflow:hidden}
+/* THE "/" AND "@" LISTS STAY INSIDE THE WINDOW (2026-12-05; found live: a bare "/" drew all 46 commands, 2066 px in an 860 px
+   window, and the whole page scrolled up with it). At most 45% of the window's height, and never more than the room above
+   the box (--cd-list-room, measured by the page: listFit); the rest scrolls inside the list, and the page behind does not
+   take the wheel over at its ends. The reference app shows a short window of matches that moves with the selection. */
+.cd-mention[role="listbox"] { max-height: min(45vh, var(--cd-list-room, 45vh)); overflow-y: auto; overscroll-behavior: contain; }
 .cd-mention-i{display:block;width:100%;text-align:left;border:0;background:#fff;padding:8px 14px;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:#1f1e1d;cursor:pointer}
 .cd-mention-i.on,.cd-mention-i:hover{background:#f3f1ec}
 
@@ -745,7 +750,10 @@
 
 /* SHELL MODE (tool 4, part 3, like the reference app's "!"): the box, the hint under it, and the owner's command in the chat. */
 .cd-compose.is-shell { border-color: #b45309; box-shadow: 0 0 0 1px #b45309 inset; }
-.cd-compose.is-shell textarea { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; }
+/* (line-height: 21px, 2026-12-05: at 13.5px the box's 1.5 made each line 20.25 px, the box was sized to a whole 28 px, and the
+   quarter pixel left over gave the box a scrollbar: on Linux, two small arrows at its right edge while it held "! npm test".
+   21 px is the plain box's own line, so the box no longer changes height by a pixel when "!" is typed either.) */
+.cd-compose.is-shell textarea { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; line-height: 21px; }
 .cd-shellhint { display: none; margin: 6px 6px 0; font: 12px Inter, system-ui, sans-serif; color: #b45309; }
 .cd-compose.is-shell + .cd-shellhint { display: block; }
 .cd-bubble.cd-bubble-shell { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; white-space: pre-wrap; }
