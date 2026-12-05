@@ -4,6 +4,31 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-05: the cloud environment code is deleted
+
+You said: "delete the cloud stuff. Delete it." (cloud as in cloud machines.) Until now the AI's cloud environment tools were only switched off in local chats. Now their code is gone.
+Code only. No stored data was deleted: saved cloud environments, old cloud chats and everything else in storage are untouched, and no button was pressed.
+Not merged or deployed. Not tried in the real desktop app: tried here with the tests, the real local runner with a pretend AI, and the page's own code run on old steps.
+
+What was deleted:
+- The AI's five cloud environment tools (look up, list, change, create and switch environment), their instructions, their checks and their approval cards. Coder no longer has them in any chat, is no longer told about them, and they are off the tool list, the "find a tool" list and the sizes for the Tools page.
+- The server's environment routes: listing, making, renaming and archiving an environment, the Environment window's save, picking one for a chat, and approving an environment card. Asking for any of them now answers like a route that does not exist, and changes nothing.
+- On the page: the "Create new environment?", "Change the environment", "Move this chat", "Allow Coder to reach ..." and "Update the setup script" cards with their buttons, their styles, and the table view of an environment lookup.
+- Two reminders that told Coder to propose a setup script through those tools, and the code for a chat that was "moved" to another environment.
+
+Old cloud chats still open. Where one had an environment card, it now shows one quiet line, for example: "Environment change (cloud, no longer available): allowing registry.example.com". No buttons. An old environment lookup shows its plain text.
+
+What was kept, and why:
+- The "needs a key" card and its tool (request_secret). Gloopy uses it.
+- The store where a cloud chat's settings and Gloopy's own keys are kept sealed. Gloopy's keys, the key card and the paused cloud chats' code still read it. Only the parts that listed and edited environments were cut from it.
+- The way a chat's runner asks Coder's server for things. A local chat publishes a page through it. A test proves it still does.
+- The server part that adds keys to requests outside the machine. Gloopy uses its pass.
+- Local environments in the desktop app (This computer, your saved ones): not touched.
+
+Still there for a later job (cloud-only, but not environment code): the paused cloud chat's own turn (machines, setup script, network list, wake, saving to a branch), the server calls for a cloud chat's pull requests, the scheduled cloud tasks' environment pick, and the sealed room and admin sandbox.
+
+- Tests: `coder/test/no-cloud-env-1205.test.mjs` (NC1 to NC5). The old tools' own test file was deleted with them, and tests that used the deleted routes now set what they need straight in the store.
+
 ## 2026-12-05: saved environment variables are now encrypted, and a project's own `env` knows its place
 
 Two small gaps from the local-versus-cloud comparison. Not merged or deployed.

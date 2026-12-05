@@ -21,12 +21,12 @@ const HERE = (p) => new URL("../" + p, import.meta.url);
 const call = (name, args, id = "c1") => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
 
-test("CD202 a job started from GitHub is not offered the tools that never work there (undo, keys, environment changes, review comments as the owner, auto-fix on or off), and is told to say so at once; a chat job keeps them all; each still refuses in a GitHub job if called anyway", async () => {
+test("CD202 a job started from GitHub is not offered the tools that never work there (undo, keys, review comments as the owner, auto-fix on or off), and is told to say so at once; a chat job keeps them all; each still refuses in a GitHub job if called anyway", async () => {
   // Live test, issue #14 on the test repository: "@coder Undo the last job" got a question card (which
   // job?), and the answer then got "undo is not available in a job started from GitHub".
   const { runCoder, CODER_TOOLS, GITHUB_TOOLS, NOT_FROM_GITHUB, GITHUB_NOTE } = await import("../container/coder-agent.mjs");
   const names = (tools) => tools.map((t) => t.function.name);
-  assert.deepEqual([...NOT_FROM_GITHUB].sort(), ["agent", "artifact", "auto_fix", "browser_batch", "computer", "create_environment", "cron_create", "cron_delete", "cron_list", "end_conversation", "enter_plan_mode", "enter_worktree", "exit_worktree", "file_upload", "find", "form_input", "get_environment", "get_page_text", "gif_creator", "javascript_tool", "list_agents", "list_environments", "list_plugins", "list_skills", "navigate", "page_data", "pr_comments", "pr_read", "pr_update", "propose_skills", "read_console_messages", "read_network_requests", "read_page", "remote_trigger", "rename_chat", "request_secret", "resize_window", "schedule_wakeup", "search_plugins", "search_skills", "send_feedback", "send_message", "share_onboarding_guide", "show_onboarding_role_picker", "subagent_handback", "suggest_connectors", "suggest_plugin_install", "suggest_skills", "switch_environment", "tabs_context_mcp", "tabs_create_mcp", "undo_last_job", "update_environment", "update_plan", "upload_image", "workflow"]); // (Claude Code's environment tools in place of propose_env, 2026-11-14, and its list_environments: the owner's environments are never a GitHub job's; and enter_plan_mode, which Claude Code's non-interactive runs don't have)
+  assert.deepEqual([...NOT_FROM_GITHUB].sort(), ["agent", "artifact", "auto_fix", "browser_batch", "computer", "cron_create", "cron_delete", "cron_list", "end_conversation", "enter_plan_mode", "enter_worktree", "exit_worktree", "file_upload", "find", "form_input", "get_page_text", "gif_creator", "javascript_tool", "list_agents", "list_plugins", "list_skills", "navigate", "page_data", "pr_comments", "pr_read", "pr_update", "propose_skills", "read_console_messages", "read_network_requests", "read_page", "remote_trigger", "rename_chat", "request_secret", "resize_window", "schedule_wakeup", "search_plugins", "search_skills", "send_feedback", "send_message", "share_onboarding_guide", "show_onboarding_role_picker", "subagent_handback", "suggest_connectors", "suggest_plugin_install", "suggest_skills", "tabs_context_mcp", "tabs_create_mcp", "undo_last_job", "update_plan", "upload_image", "workflow"]); // (Claude Code's environment tools in place of propose_env, 2026-11-14, and its list_environments: the owner's environments are never a GitHub job's; and enter_plan_mode, which Claude Code's non-interactive runs don't have)
   assert.deepEqual(names(GITHUB_TOOLS), names(CODER_TOOLS).filter((n) => !NOT_FROM_GITHUB.includes(n)));
   for (const keep of ["ask_user", "reply_review", "pull_request", "review", "bash", "notify"]) assert.ok(names(GITHUB_TOOLS).includes(keep), keep + " stays (an auto-fix job may ask, and answers in a review thread)");
   for (const [github, tools, note] of [[true, GITHUB_TOOLS, true], [false, CODER_TOOLS, false]]) {
@@ -43,11 +43,11 @@ test("CD202 a job started from GitHub is not offered the tools that never work t
   // Called anyway (a model may still try): refused, as before.
   const events = [];
   let n = 0;
-  const steps = [say("", [call("undo_last_job", { confirmed: true }, "u1"), call("request_secret", { host: "api.stripe.com", reason: "x" }, "k1"), call("update_environment", { environment_name: "Default", applies_to: "my personal environment: all of my future chats that use it, not only this one", reason: "x", add_allowed_hosts: ["a.com"] }, "p1"), call("pr_comments", { comments: [{ path: "a.js", line: 1, body: "x" }] }, "c1"), call("auto_fix", { pr: "3" }, "f1")]), say("Done.")];
+  const steps = [say("", [call("undo_last_job", { confirmed: true }, "u1"), call("request_secret", { host: "api.stripe.com", reason: "x" }, "k1"), call("pr_comments", { comments: [{ path: "a.js", line: 1, body: "x" }] }, "c1"), call("auto_fix", { pr: "3" }, "f1")]), say("Done.")];
   const out = await runCoder({ send: async () => steps[Math.min(n++, 1)], emit: (e) => events.push(e), exec: async () => ({ code: 0, output: "" }) }, { text: "x", github: true });
   assert.ok(!out.undoRequest && !out.reviewPost && !out.autofixRequest, "nothing asked for");
   const tool = out.messages.filter((m) => m.role === "tool").map((m) => m.content);
-  assert.equal(tool.length, 5);
+  assert.equal(tool.length, 4);
   assert.ok(tool.every((t) => /^error: .*GitHub/.test(t)), JSON.stringify(tool));
 });
 
@@ -1951,7 +1951,7 @@ test("CD258 a protected file is written only once the owner allows it, on a card
   assert.match(ui, /e\.type === 'writeask'/);
   assert.match(ui, /data-writeask-ok[\s\S]*send\('I allowed Coder to change ' \+ x\.path \+ '\.'\)/);
   assert.match(ui, /data-writeask-no[\s\S]*send\('Don\\'t change ' \+ x\.path \+ '\.'\)/);
-  assert.match(readFileSync(HERE("src/coder-routes.mjs"), "utf8"), /\["question", "secret", "envchange", "writeask", "runask"\]\.includes\(e\.type\)/);
+  assert.match(readFileSync(HERE("src/coder-routes.mjs"), "utf8"), /\["question", "secret", "writeask", "runask"\]\.includes\(e\.type\)/);
   const { pushesFor } = await import("../src/coder-push.mjs");
   const pushed = pushesFor([{ type: "writeask", path: ".npmrc" }], { title: "shop" });
   assert.ok(JSON.stringify(pushed).includes("Coder asks to change a protected file") && JSON.stringify(pushed).includes("Allow it to change .npmrc?"), JSON.stringify(pushed));

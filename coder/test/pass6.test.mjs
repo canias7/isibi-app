@@ -444,7 +444,8 @@ test("CD394 an environment's blocked sites (Claude Code's sandbox.network.denied
   assert.match(server, /NETWORK: FULL, but for the environment's blocked sites: /);
   // The Worker keeps the list (checked); the page edits it under Network access.
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.match(routes, /if \(denied\.length > 100\) return json\(\{ error: "at most 100 blocked sites" \}, 400\);/);
+  // (The Environment window's route that saved the list, at most 100 sites, went with the cloud environments, 2026-12-05.)
+  assert.doesNotMatch(routes, /at most 100 blocked sites/);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   // (The page's Network access window was deleted with the cloud parts of the page, 2026-12-03.)
   assert.doesNotMatch(page, /netSaved/);

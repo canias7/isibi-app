@@ -50,16 +50,21 @@ test("GL2 (2026-11-09) a tool Gloopy was not offered is refused, even one of Cod
   assert.match(answer.content, /^error: no such tool: pull_request \(your tools are .*bash.*\)/);
 });
 
-test("GL3 (2026-11-09) Gloopy gets no reminder about Coder's setup script; Coder still does", async () => {
+test("GL3 (2026-11-09) Gloopy gets no reminder about Coder's setup script; Coder still does (since 2026-12-05 only when its setup script failed: the reminder to propose one went with the cloud environment tools)", async () => {
   const steps = [say("", [call("bash", { command: "npm install" })]), say("Done."), say("Done.")];
   const exec = async () => ({ code: 0, output: "added 1 package" });
+  const failed = { setupFailed: { code: 1, timedOut: false, output: "npm ERR!" } };
   const c = scripted(steps);
-  await runCoder({ send: c.send, exec }, { text: "set it up" });
-  assert.equal(c.seen.length, 3, "Coder is reminded once to offer the install for the setup script");
+  await runCoder({ send: c.send, exec }, { text: "set it up", ...failed });
+  assert.equal(c.seen.length, 3, "Coder is reminded once that its setup script failed");
+  assert.match(JSON.stringify(c.seen.at(-1).messages), /the repo's setup script FAILED before this job/);
+  const plain = scripted(steps);
+  await runCoder({ send: plain.send, exec }, { text: "set it up" });
+  assert.equal(plain.seen.length, 2, "no reminder to propose a setup script after an install");
   const g = scripted(steps);
-  await runCoder({ send: g.send, exec }, { text: "set it up", ...GLOOPY });
+  await runCoder({ send: g.send, exec }, { text: "set it up", ...GLOOPY, ...failed });
   assert.equal(g.seen.length, 2, "Gloopy finishes when it answers");
-  assert.ok(!JSON.stringify(g.seen.at(-1).messages).includes("setup script does not do"));
+  assert.ok(!JSON.stringify(g.seen.at(-1).messages).includes("setup script"));
 });
 
 test("GL4 (2026-11-09) the chat's own lines name Gloopy in Gloopy's chat", async () => {
@@ -2045,7 +2050,7 @@ test("GL50 (2026-11-09) on the page: in Gloopy's chat the key card says the key 
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.match(ui, /\(GLOOPY \? 'Gloopy needs a key for ' : 'Coder needs a secret for '\) \+ esc\(e\.host\)/);
   assert.match(ui, /\(GLOOPY \? '<p class="cd-secret-p">It’s kept sealed for Gloopy and only sent to ' \+ esc\(e\.host\) \+ ': it is added to Gloopy’s requests to ' \+ esc\(e\.host\) \+ ' after they leave its computer, so Gloopy never sees it\.<\/p>'/);
-  assert.match(ui, /: '<p class="cd-secret-p">This secret is saved on the environment '/, "Coder's own card is as it was");
+  assert.match(ui, /: '<p class="cd-secret-p">This secret is saved on the environment of this chat: /, "Coder's own card is as it was");
   // (Since 2026-11-14, Claude Code's request_credential form: the card's own fields, by ids of this screen's own, never Coder's.)
   assert.match(ui, /const KEY_ID = \(GLOOPY \? 'gl' : 'cd'\) \+ 'Key';/);
   assert.match(ui, /const keyVal = \(card, k\) => \{ const x = card\.querySelector\('#' \+ KEY_ID \+ k\);/, "the box in this card, not Coder's");

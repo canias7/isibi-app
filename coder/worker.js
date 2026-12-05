@@ -71,8 +71,7 @@ export default {
       // (A LOCAL CHAT'S, 2026-12-02: from the desktop app's runner, with the person's sign-in and the app's credential.)
       res = request.headers.get(DESKTOP_HEADER) !== null ? await handleLocalMcp(request, env, { authUser: (r) => authUser(r, env), coderAllowed }) : await handleMcp(request, env);
     } else if (url.pathname === ENV_PATH) {
-      // CLAUDE CODE'S ENVIRONMENT TOOLS (2026-11-14, the owner: "Do all the talk to you tools execpt for the notify one"): the
-      // machine's get_environment and its cards' checks, with its job's pass; the environments' values stay here.
+      // WHAT A CHAT'S RUNNER ASKS CODER'S SERVER (src/coder-envapi.mjs): a cloud job's, with its job's pass.
       // (A LOCAL CHAT'S, 2026-12-04: from the desktop app's runner, with the person's sign-in and the app's credential: pages.)
       res = request.headers.get(DESKTOP_HEADER) !== null ? await handleLocalEnv(request, env, { authUser: (r) => authUser(r, env), coderAllowed }) : await handleEnvApi(request, env);
     } else if (url.pathname === EGRESS_PATH) {

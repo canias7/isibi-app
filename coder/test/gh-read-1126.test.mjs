@@ -7,7 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runCoder } from "../container/coder-agent.mjs";
-import { envCaller } from "../container/coder-envtools.mjs";
+import { envCaller } from "../container/coder-servercall.mjs";
 import { bashDecision, ghReadOnly } from "../container/coder-perms.mjs";
 import { pushedBranchesNote } from "../src/coder-routes.mjs";
 import { GRAPHQL_REFUSED } from "../src/coder-egress.mjs";

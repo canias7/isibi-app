@@ -196,7 +196,8 @@ test("CD121 a machine lost in the middle of a job: its steps so far stay in the 
   // An earlier job's history, already saved.
   await bucket.put("coder/" + UID + "/" + ID + "/messages.json", JSON.stringify([{ role: "user", content: "Hello" }, { role: "assistant", content: "Hi." }]));
   // The owner's variable, which a command may print.
-  assert.equal((await go("projects/" + ID + "/env", { method: "POST", body: JSON.stringify({ vars: { API_KEY: "sk-secret-123" } }) })).status, 200);
+  // (Set in the store: the Environment window's route went with the cloud environments, 2026-12-05.)
+  { const E = await import("../src/coder-environments.mjs"); await E.writeEnvData(env, bucket, UID, "default", { ...(await E.readEnvData(env, bucket, UID, "default")), vars: { API_KEY: "sk-secret-123" } }); }
   assert.equal((await go("projects/" + ID + "/message", { method: "POST", body: JSON.stringify({ text: "Fix the total" }) })).status, 200);
   // The job is told where to send its steps, with a pass the Worker takes.
   const live = liveTarget(machine.turn.live);

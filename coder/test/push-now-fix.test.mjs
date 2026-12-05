@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runCoder } from "../container/coder-agent.mjs";
-import { envCaller } from "../container/coder-envtools.mjs";
+import { envCaller } from "../container/coder-servercall.mjs";
 
 const call = (name, args, id = name + "1") => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });

@@ -12,7 +12,6 @@ import { readFileSync } from "node:fs";
 const A = await import("../container/coder-agent.mjs");
 const P = await import("../container/coder-park.mjs");
 const H = await import("../container/coder-hooks.mjs");
-const E = await import("../container/coder-envtools.mjs");
 const { REJECTED, REJECTED_SAID, NOT_NOW } = await import("../container/coder-perms.mjs");
 const HERE = (p) => new URL("../" + p, import.meta.url);
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
@@ -57,8 +56,9 @@ test("CP1 the paused job's record (coder-park.mjs): a card of each kind, the ans
   assert.deepEqual(P.parkAnswer("question", { choice: "chat", text: "use mysql", qid: "qabc1234" }), { choice: "chat", text: "use mysql", qid: "qabc1234" });
   assert.equal(P.parkAnswer("question", { choice: "yes" }), null);
   assert.deepEqual([P.parkAnswer("secret", { choice: "saved" }), P.parkAnswer("secret", { choice: "no" }), P.parkAnswer("secret", { choice: "yes" })], [{ choice: "saved" }, { choice: "no" }, null]);
-  assert.deepEqual(P.parkAnswer("envchange", { choice: "approved", result: "Approved: x." }), { choice: "approved", result: "Approved: x." });
-  assert.deepEqual([P.parkAnswer("envchange", { choice: "no" }), P.parkAnswer("envchange", { choice: "approved" })], [{ choice: "no" }, null]);
+  // (An environment card is no card any more: the cloud environment tools were deleted on 2026-12-05.)
+  assert.deepEqual([P.parkAnswer("envchange", { choice: "approved", result: "Approved: x." }), P.parkAnswer("envchange", { choice: "no" })], [null, null]);
+  assert.equal(P.PARK_KINDS.includes("envchange"), false); assert.equal(P.PARK_SITES.includes("env"), false);
   // Where a permission card was asked: its step shows before it for these.
   assert.deepEqual(["bash", "powershell", "monitor", "web_search", "write", "web_fetch", "lsp", "plan", "connector", "pull_request"].map((t) => P.siteOfCard({ tool: t })), ["bash", "bash", "monitor", "web_search", "file", "file", "file", "plan", "connector", "tool"]);
   assert.deepEqual([...P.STEP_SITES], ["bash", "monitor", "web_search", "file"]);
@@ -216,44 +216,6 @@ test("CP5 a question card (AskUserQuestion), the key card (request_credential) a
   const yes = await takeUp(plan, { choice: "auto" }, { mode: "acceptEdits" }, { deps: { mode: () => chatMode, setMode: (m) => { chatMode = m; } } });
   assert.match(yes.r.messages.find((m) => m.tool_call_id === "x1").content, /^The owner has approved your plan\./);
   assert.deepEqual([yes.r.mode, chatMode], ["auto", "auto"]);
-});
-
-test("CP6 A5: the environment cards wait in the turn, as request_secret's does: an approval comes back as the call's result (what Coder's server did), a refusal as an error, Decline as Claude Code's denial; Coder goes on in the same turn; Stop stops; paused and taken up, the card is not checked again", async () => {
-  const card = { kind: "update", tool: "update_environment", name: "Default", appliesTo: E.APPLIES_TO, change: { add: ["api.foo.com"], remove: [], level: "", packageManagers: null, network: null, set: {}, unset: [], script: null, rename: "" }, args: {}, summary: "Change \"Default\": allow api.foo.com" };
-  const checks = [];
-  const envApi = async (b) => { checks.push(b.action); return { card }; };
-  const upd = { environment_name: "Default", applies_to: E.APPLIES_TO, reason: "The build fetches its schema from api.foo.com.", add_allowed_hosts: ["api.foo.com"] };
-  const steps = [say("I'll allow api.foo.com.", [call("update_environment", upd, "u1"), call("bash", { command: "curl -s https://api.foo.com/schema" }, "b1")]), say("Done.")];
-  const result = E.envResultText(card);
-  assert.equal(result, "Approved: the environment \"Default\" was changed: allow api.foo.com. Host and network changes take effect in this chat within seconds.");
-  for (const [answer, told, code] of [[{ choice: "approved", result }, result, 0], [{ choice: "refused", result: "error: what the card shows no longer matches the environment as it is now; nothing was changed" }, "error: what the card shows no longer matches the environment as it is now; nothing was changed", 1], [{ choice: "no" }, A.SECRET_DENIED, 1]]) {
-    const t = await loop(steps, { mode: "auto" }, { ask: async () => answer, deps: { envApi } });
-    assert.equal(t.r.status, "done", answer.choice);
-    assert.equal(t.r.messages.find((m) => m.tool_call_id === "u1").content, told);
-    assert.equal(t.r.messages.find((m) => m.tool_call_id === "b1").content, "ran: curl -s https://api.foo.com/schema", "the round goes on");
-    const shown = t.events.find((e) => e.type === "envchange");
-    assert.match(shown.pid, /^p[0-9a-z]{2,24}$/);
-    assert.equal(shown.reason, undefined, "the card never shows the reason");
-    assert.ok(t.events.some((e) => e.type === "permanswer" && e.pid === shown.pid && e.choice === answer.choice));
-    assert.equal(t.events.find((e) => e.type === "result" && e.id === "u1").code, code);
-  }
-  const stop = await loop(steps, { mode: "auto" }, { ask: async () => ({ choice: "stop" }), deps: { envApi } });
-  assert.equal(stop.r.status, "stopped");
-  // Paused, then taken up with what Coder's server did: not checked again (the change is already made).
-  checks.length = 0;
-  const first = await loop(steps, { mode: "auto" }, { deps: { envApi } });
-  assert.deepEqual([first.r.status, first.r.parked.kind, first.r.parked.site, first.r.parked.card.summary], ["parked", "envchange", "env", card.summary]);
-  assert.deepEqual(checks, ["check"]);
-  const back = await takeUp(first, { choice: "approved", result }, { mode: "auto" }, { deps: { envApi: async () => { throw new Error("not checked again"); } } });
-  assert.equal(back.r.messages.find((m) => m.tool_call_id === "u1").content, result);
-  assert.equal(back.events.filter((e) => e.type === "envchange").length, 0, "its card is not shown again");
-  // The result's words, from Claude Code's descriptions ("the result says what to do next"; "exactly what changed on this
-  // machine and what did not"; "that the session stayed where it is, and why").
-  const cre = { kind: "create", name: "shop-api", repos: ["ana/shop"], from: "Default", args: { switch_session: "network_only" }, stayWhy: "" };
-  assert.equal(E.envResultText(cre, { moved: true, name: "shop-api", from: "Default" }), "Approved: the environment \"shop-api\" was created, and this chat moved onto it. What changed on this machine: requests through this chat's proxy follow its allowed hosts now, and network secrets saved on \"Default\" stop being used. What did not: connections that are already open keep their earlier reach, its variables are set from this chat's next message, and its setup script does not run on this machine. New chats of ana/shop start in it.");
-  assert.equal(E.envResultText({ ...cre, stayWhy: "its network is Full" }, { moved: false, stayWhy: "its network is Full" }), "Approved: the environment \"shop-api\" was created. This chat stays on \"Default\": its network is Full. New chats of ana/shop start in it.");
-  assert.equal(E.envResultText({ ...cre, repos: [], args: { switch_session: "none" } }), "Approved: the environment \"shop-api\" was created; this chat stays on \"Default\". To move this chat onto it, call switch_environment.");
-  assert.equal(E.envResultText({ kind: "switch", name: "shop", from: "Default" }), "Approved: this chat moved to the environment \"shop\". What changed on this machine: requests through this chat's proxy follow its allowed hosts now, and network secrets saved on \"Default\" stop being used. What did not: connections that are already open keep their earlier reach, its variables are set from this chat's next message, and its setup script does not run on this machine.");
 });
 
 test("CP7 what the job's start says while a round is taken up (a SessionStart hook's context, background news, an environment note) waits until the round's results are in; pictures a read opened in the round are said gone; a record that no longer fits the chat closes its round as a Stop does", async () => {
@@ -458,60 +420,14 @@ test("CP9 the Worker: a paused job is saved as waiting on its card (the chat idl
   assert.equal(race.turns()[0].resume.pid, "p1abcdef");
 });
 
-test("CP10 the Worker's environment card answers (A5): approved while its step waits in the running job (checked with the machine, made, then the call told), refused when the change no longer fits; for a paused job, kept with its record and taken up; Decline answers the call", async () => {
-  const { envState } = await import("../src/coder-envapi.mjs");
-  const { readEnvData } = await import("../src/coder-environments.mjs");
-  const args = { environment_name: "Default", applies_to: E.APPLIES_TO, reason: "The build fetches its schema.", add_allowed_hosts: ["api.foo.com"] };
-  const shownFor = async (w) => E.envCard(await envState(w.env, w.bucket, w.uid, w.meta()), "update_environment", args).card;
-  // Running, its step waiting on this card.
-  const w = await worker();
-  w.mc.running = true; w.mc.asking = "p1abcdef";
-  w.mc.answer = (b) => (b.pid === "p1abcdef" ? { ok: true } : { ok: false });
-  const shown = await shownFor(w);
-  const r = await w.go("projects/" + w.id + "/envchange", { method: "POST", body: JSON.stringify({ tool: "update_environment", args, shown, pid: "p1abcdef" }) });
-  assert.deepEqual([r.status, r.data.ok, r.data.envId], [200, true, "default"]);
-  assert.deepEqual(w.toMachine.find((x) => x.p === "/answer").body, { project: w.id, pid: "p1abcdef", choice: "approved", result: "Approved: the environment \"Default\" was changed: allow api.foo.com. Host and network changes take effect in this chat within seconds." });
-  assert.ok((await readEnvData(w.env, w.bucket, w.uid, "default")).network.hosts.includes("api.foo.com"), "made");
-  // Refused: what the card showed no longer fits (the host is allowed now): the call is told why, nothing changes.
-  const again = await w.go("projects/" + w.id + "/envchange", { method: "POST", body: JSON.stringify({ tool: "update_environment", args, shown, pid: "p1abcdef" }) });
-  assert.equal(again.data.refused.length > 0, true);
-  const told = w.toMachine.filter((x) => x.p === "/answer").at(-1).body;
-  assert.deepEqual([told.choice, /^error: /.test(told.result)], ["refused", true]);
-  // Not the card that waits: nothing is changed, the call not told.
-  const v = await worker();
-  v.mc.running = true; v.mc.asking = "p2other1";
-  const no = await v.go("projects/" + v.id + "/envchange", { method: "POST", body: JSON.stringify({ tool: "update_environment", args, shown: await shownFor(v), pid: "p1abcdef" }) });
-  assert.deepEqual([no.status, no.data.error], [409, "That card is no longer waiting for an answer."]);
-  assert.ok(!(await readEnvData(v.env, v.bucket, v.uid, "default")).network.hosts.includes("api.foo.com"));
-  // Paused on the card: made, kept with the record, and the turn taken up with what was done.
-  const p = await worker();
-  const card = await shownFor(p);
-  const envParked = { status: "parked", parked: { ...recOf("envchange", "env"), call: { id: "u1", name: "update_environment", args }, rest: [], card }, messages: [{ role: "user", content: "x" }, { role: "assistant", content: "", tool_calls: [{ id: "u1", type: "function", function: { name: "update_environment", arguments: JSON.stringify(args) } }] }], summary: "x", mode: "acceptEdits" };
-  p.mc.result = envParked;
-  p.mc.events = [{ ...card, type: "envchange", pid: "p1abcdef" }];
-  await p.go("projects/" + p.id + "/state?since=0");
-  assert.equal(p.meta().waiting, "envchange");
-  const pa = await p.go("projects/" + p.id + "/envchange", { method: "POST", body: JSON.stringify({ tool: "update_environment", args, shown: card, pid: "p1abcdef" }) });
-  assert.deepEqual([pa.status, pa.data.project.status, pa.data.envId], [200, "running", "default"]);
-  assert.deepEqual(p.turns()[0].resume.answer, { choice: "approved", result: "Approved: the environment \"Default\" was changed: allow api.foo.com. Host and network changes take effect in this chat within seconds." });
-  // Decline on a paused card: Claude Code's denial, taken up.
-  const d = await worker();
-  d.mc.result = envParked;
-  d.mc.events = [{ ...card, type: "envchange", pid: "p1abcdef" }];
-  await d.go("projects/" + d.id + "/state?since=0");
-  const dn = await d.go("projects/" + d.id + "/answer", { method: "POST", body: JSON.stringify({ pid: "p1abcdef", choice: "no" }) });
-  assert.equal(dn.status, 200);
-  assert.deepEqual(d.turns()[0].resume.answer, { choice: "no" });
-});
-
-test("CP11 the page: a card a paused job waits on stays live (permission, question, key and environment cards) and its answer follows the job that takes the turn up again; an environment card waits for its answer and shows how it ended; a message while the key card or an environment card waits goes to the queue; one while a permission or plan card waits goes out now and the card shows closed (fix round 3)", () => {
+test("CP11 the page: a card a paused job waits on stays live (permission, question and key cards) and its answer follows the job that takes the turn up again; a message while the key card waits goes to the queue; one while a permission or plan card waits goes out now and the card shows closed (fix round 3)", () => {
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
   // The key card (keyCardHTML): live while its paused job waits on it, and only that card.
   const from = ui.indexOf("  const KEY_WORDS = "), to = ui.indexOf("\n  function permHTML(e) {");
   const keyCard = (S) => new Function("GLOOPY", "S", "esc", "ICON", ui.slice(from, to) + "\nreturn keyCardHTML;")(false, S, esc, { lock: "<svg></svg>" });
   const ev = { type: "secret", pid: "p1abcdef", host: "api.stripe.com", reason: "x", header: "Authorization", prefix: "Bearer", kind: "bearer" };
-  const S = { running: false, events: [{ type: "user", text: "go" }, ev], project: { id: "shop", parked: { pid: "p1abcdef", kind: "secret" } }, envInfo: { name: "Default" } };
+  const S = { running: false, events: [{ type: "user", text: "go" }, ev], project: { id: "shop", parked: { pid: "p1abcdef", kind: "secret" } } };
   assert.match(keyCard(S)(ev, 1), /is-live/);
   assert.doesNotMatch(keyCard({ ...S, project: { id: "shop", parked: null } })(ev, 1), /is-live/);
   assert.doesNotMatch(keyCard({ ...S, project: { id: "shop", parked: { pid: "p2other1", kind: "secret" } } })(ev, 1), /is-live/);
@@ -520,22 +436,10 @@ test("CP11 the page: a card a paused job waits on stays live (permission, questi
   assert.match(ui, /const live = e\.pid \? \(S\.running \|\| !!\(S\.project && S\.project\.parked && S\.project\.parked\.pid === e\.pid\)\) && !ans : !S\.running/);
   // Its answer: the job that takes the turn up again is followed, as after a message.
   assert.match(ui, /function followTakenUp\(r\) \{\n    const p = r && r\.status === 200 && r\.data \? r\.data\.project : null;\n    if \(!p \|\| p\.status !== 'running' \|\| !S\.project \|\| p\.id !== S\.project\.id \|\| S\.running\) return false;\n    S\.project = p; S\.running = true; syncEntry\(\); S\.next = 0; stopBgWatch\(\); startPoll\(\); draw\(true\);/);
-  assert.equal((ui.match(/followTakenUp\(/g) || []).length, 7, "the permission and question cards' answers, the key card's Save and Decline, the environment card's Approve and Decline");
-  // The environment card (A5): Approve has Coder's server make it and answer the waiting call; Decline answers it; once
-  // answered, how it ended.
-  const a = ui.indexOf("  const ENV_CARD_KINDS = "), b = ui.indexOf("\n  }\n", ui.indexOf("  function envCardHtml("));
-  const { envCardHtml } = new Function("esc", "ICON", "S", ui.slice(a, b + 4) + "\nreturn { envCardHtml };")(esc, { cloud: '<svg width="15" height="15"></svg>' }, { envChangeMsg: "" });
-  const card = { kind: "update", tool: "update_environment", name: "Default", appliesTo: E.APPLIES_TO, change: { add: ["api.foo.com"], remove: [], set: {}, unset: [], packageManagers: null }, pid: "p1abcdef" };
-  assert.match(envCardHtml(card, 3, false, { choice: "approved" }), /<div class="cd-perm-done"><span class="cd-perm-ok">✓ Approved<\/span><\/div>/);
-  assert.match(envCardHtml(card, 3, false, { choice: "refused", why: "what the card shows no longer matches" }), /✕ Not changed<\/span>: what the card shows no longer matches/);
-  assert.match(envCardHtml(card, 3, false, { choice: "no" }), /✕ Declined/);
-  assert.match(envCardHtml({ ...card, kind: "create" }, 3, false, { choice: "no" }), /✕ Denied/);
-  assert.match(envCardHtml({ ...card, kind: "switch" }, 3, false, { choice: "approved" }), /✓ Moved/);
-  assert.match(envCardHtml(card, 3, false, { choice: "stop" }), /Stopped/);
-  assert.match(ui, /if \(x\.pid && ENV_CARD_KINDS\.includes\(x\.kind\)\) \{\n\s+const r = await call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/envchange', \{ method: 'POST', body: JSON\.stringify\(\{ tool: x\.tool, args: x\.args, shown: x, pid: x\.pid \}\) \}\);/);
-  assert.match(ui, /const r = await call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/answer', \{ method: 'POST', body: JSON\.stringify\(\{ pid: x\.pid, choice: 'no' \}\) \}\);/);
-  assert.match(ui, /const live = e\.pid \? \(S\.running \|\| !!\(S\.project && S\.project\.parked && S\.project\.parked\.pid === e\.pid\)\) && !ans : !S\.running && !S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'user'\);\n\s+const host = e\.kind === 'allow_host'/);
-  // A message while the key card or an environment card waits: to the queue (the Worker keeps it for the card's turn). While a
+  assert.equal((ui.match(/followTakenUp\(/g) || []).length, 5, "the permission and question cards' answers, the key card's Save and Decline");
+  // (The environment card, its Approve and Decline, went with the cloud environments, 2026-12-05: an old chat's shows as a past step.)
+  for (const gone of ["ENV_CARD_KINDS", "envCardHtml", "data-envchange-ok", "data-envchange-no", "/envchange'"]) assert.equal(ui.includes(gone), false, gone);
+  // A message while the key card waits: to the queue (the Worker keeps it for the card's turn). While a
   // question card waits it is the reply; while a permission card or the plan's waits, it goes out now and closes the card.
   assert.match(ui, /const parkedWait = !S\.running && !GLOOPY && S\.project && S\.project\.parked && !\['question', 'permission'\]\.includes\(S\.project\.parked\.kind\);\n[\s\S]{0,700}?if \(S\.running \|\| parkedWait \|\| onWay\) \{/);
   // The card the message closed is drawn closed at once, before the message (or after a start that failed); a start that

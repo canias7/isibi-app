@@ -67,7 +67,7 @@ function publicLookup(hostname, opts, cb) {
   });
 }
 // (Since 2026-11-14, the owner: "Fix base on Claude Code docs, please": it names no tool, as Claude Code's proxy's own block,
-// "Connection blocked by network allowlist", names none; whether and where a change is proposed is get_environment's rule.)
+// "Connection blocked by network allowlist", names none.)
 // (In Claude Code's cloud words since E5 of recheck 2, 2026-11-14: its agent proxy's own 403, "request blocked: no rule or
 // allowlist entry allows host <host>" (2.1.325 reads it so), where Coder's said "this repo's network list": the list is the
 // chat's environment's, not a repository's.)
@@ -95,7 +95,7 @@ export function blockedNote(list) {
   return "Blocked by this chat's network list while this command ran: " + b.map((x) => x.host + " (" + x.why + ")").join(", ") + ". " +
     (listed === b.length
       ? "A site on the blocked sites list is refused whatever the network setting allows: don't retry it or propose allowing it; only the owner can take it off that list."
-      : "If the task needs one, get_environment's description says when and where to propose a change" + (listed ? "; one on the blocked sites list stays refused whatever is allowed, and only the owner can take it off that list." : "."));
+      : "If the task needs one, tell the owner which host it needs" + (listed ? "; one on the blocked sites list stays refused whatever is allowed, and only the owner can take it off that list." : "."));
 }
 export const DENIED = (host) => "Blocked: " + host + " is on this environment's blocked sites, refused whatever the network setting allows. Don't retry it; only the owner can change that list.";
 

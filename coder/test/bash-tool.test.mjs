@@ -218,7 +218,7 @@ test("CD275 bash on the page: a command's description is its step's title and th
   assert.match(ui, /\/\^\(I allowed Coder to \(change \.\+\|run command \[0-9a-f\]\{8\}\)\\\.\\n\?\)\+\$\/\.test\(x\.allow \+ '\\n'\)/, "only allow sentences are ever sent");
   assert.match(css, /\.cd \.cd-cmd-desc\{/);
   assert.match(css, /\.cd-cmd \.cd-cmd-in\{/);
-  assert.match(readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8"), /\["question", "secret", "envchange", "writeask", "runask"\]\.includes\(e\.type\)/);
+  assert.match(readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8"), /\["question", "secret", "writeask", "runask"\]\.includes\(e\.type\)/);
   assert.match(readFileSync(new URL("../src/coder-push.mjs", import.meta.url), "utf8"), /else if \(e\.type === "runask"\)/);
   const df = readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8");
   assert.match(df, /coder-shell\.mjs coder-bashcheck\.mjs coder-perms\.mjs coder-filerules\.mjs coder-hooks\.mjs coder-freeze\.mjs coder-checker\.mjs (?:\S+ )*\.\//, "the image has the new modules");

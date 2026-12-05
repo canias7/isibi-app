@@ -11,17 +11,19 @@
 // repo needs them, they move (sealed as they were) into an environment named
 // after the repo, which that repo's chats keep using: nothing set up is lost.
 //
+// WHAT IS LEFT HERE (2026-12-05, the owner: "delete the cloud stuff. Delete it."): the store itself, read by what still
+// uses it: Gloopy's own keys (GLOOPY_ENV), the key card's route, and the paused cloud chat's turn (its settings, its keys
+// for the egress). The routes that listed, made, renamed and changed environments, and Coder's environment tools, are
+// deleted; the stored records are untouched.
+//
 //   coder/<uid>/environments.json         the list: { list: [{ id, name, at, archived?, repos?, used?, fromRepo?, description? }] }
 //   coder/<uid>/environments/<id>.json    one environment's settings, sealed like the GitHub token
 
-import { seal, unseal, REPO } from "./coder-github.mjs";
+import { seal, unseal } from "./coder-github.mjs";
 import { normNetwork, normSecret } from "../container/coder-secrets.mjs";
 
 export const ENV_ID = /^[a-z0-9][a-z0-9-]{1,40}$/;
-/** An environment's name: one line, 1 to 64 characters (Claude Code's: "1–64 characters, plain text"), no markup. */
-export const ENV_NAME = /^[^\u0000-\u001f<>]{1,64}$/;
 export const ENV_NAME_MAX = 64;
-export const MAX_ENVS = 30;
 export const DEFAULT_ENV = "default";
 const indexKey = (uid) => "coder/" + uid + "/environments.json";
 export const envDataKey = (uid, id) => "coder/" + uid + "/environments/" + id + ".json";
@@ -81,14 +83,6 @@ export function uniqueName(name, list) {
   for (let k = 2; k < 1000; k++) { const c = n.slice(0, ENV_NAME_MAX - 4) + " " + k; if (!taken(c)) return c; }
   return n.slice(0, ENV_NAME_MAX - 10) + " " + Date.now().toString(36);
 }
-/**
- * A NAME THE OWNER GIVES THAT ANOTHER LISTED ENVIRONMENT ALREADY HAS (Claude Code 2.1.311: "Fixed cloud environment dialogs,
- * including the admin dialog, accepting duplicate names; they now refuse a name another listed environment already has"):
- * that environment (not archived, any letter case), or null. The page's refusal names it.
- */
-export const nameHolder = (list, name, except = null) => list.find((e) => e && !e.archived && (!except || e.id !== except.id) && String(e.name).toLowerCase() === String(name).trim().toLowerCase()) || null;
-export const nameTakenText = (holder) => "another environment is already named “" + holder.name + "”: pick another name";
-
 /** For a repo's new chat: the environment used (or made) most recently with it, after moving its old settings into one if needed; else Default. */
 export async function envForRepo(bucket, uid, repo, list0) {
   const list = list0 || (await listEnvs(bucket, uid));
@@ -132,26 +126,6 @@ export async function markUsed(bucket, uid, id, repo) {
   e.repos = [...new Set([...(Array.isArray(e.repos) ? e.repos : []), repo].filter(Boolean))].slice(-50);
   e.used = Date.now();
   await saveEnvList(bucket, uid, list);
-}
-
-/**
- * THE REPOSITORIES AN ENVIRONMENT IS FOR (E8 of recheck 2, 2026-11-14; Claude Code's environment settings have a Repositories
- * list "where offered (the Default environment has none)"): Coder's `repos`, which say which environments get_environment
- * lists as saved for a chat's repositories, and where a repository's new chat starts (envForRepo). The Environment window
- * shows them and the owner adds and takes away ones there.
- */
-export const ENV_REPOS_MAX = 50;
-export const envRepos = (e) => (e && Array.isArray(e.repos) ? e.repos.filter((r) => typeof r === "string" && REPO.test(r)) : []);
-/** The owner's list, as they leave it: { repos } ("owner/name" each, once whatever the case, at most 50), or { error }. */
-export function reposFrom(list) {
-  if (!Array.isArray(list)) return { error: "the repositories are a list of owner/name" };
-  const out = [];
-  for (const x of list) {
-    const r = typeof x === "string" ? x.trim() : "";
-    if (!REPO.test(r)) return { error: "not a repository like owner/name: " + String(x).slice(0, 60) };
-    if (!out.some((y) => y.toLowerCase() === r.toLowerCase())) out.push(r);
-  }
-  return out.length > ENV_REPOS_MAX ? { error: "at most " + ENV_REPOS_MAX + " repositories" } : { repos: out };
 }
 
 /** What the page may see of the list (names and descriptions only; nothing sealed). */

@@ -24,7 +24,7 @@ import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { EventEmitter } from "node:events";
 import { coderSend } from "./coder-model.mjs";
-import { envCaller } from "./coder-envtools.mjs";
+import { envCaller } from "./coder-servercall.mjs";
 import { GIT_PATHS, localGit } from "./local-git.mjs";
 import { makeLocalSandbox } from "./coder-local-sandbox.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";

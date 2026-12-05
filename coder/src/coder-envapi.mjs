@@ -1,27 +1,19 @@
 /**
- * CLAUDE CODE'S ENVIRONMENT TOOLS, CODER'S SERVER SIDE (the owner, 2026-11-14: "Do all the talk to you tools execpt for the
- * notify one"; container/coder-envtools.mjs has the tools, their checks and texts).
- *
- * Claude Code's get_environment, update_environment, create_environment and switch_environment are answered by its server,
- * which knows the environments as they are now. Here too:
- *   POST ENV_PATH (the machine, with its job's pass, like a connector call): { action: "get", environment_id? } for
- *     get_environment's answer, { action: "list", limit? } for list_environments', or { action: "check", tool, args } for a
- *     card's content (or why the call is refused);
- *   approveEnvChange (the page, when the owner approves a card: POST /projects/:id/envchange { tool, args }): the same
- *     checks again on the environment as it is then, and the change made; nothing is changed when a check fails.
- * Values of variables and network secrets never leave here for the machine.
+ * WHAT A CHAT'S RUNNER ASKS CODER'S SERVER (POST ENV_PATH, "/api/coder/environment": the address is kept, its name is from
+ * the cloud environment tools it first served, which were deleted on 2026-12-05, the owner: "delete the cloud stuff. Delete it.").
+ *   handleLocalEnv: a local chat's runner, with the person's sign-in and the desktop app's credential: pages (artifact, page
+ *     comments), connector resources, an installed plugin's files, and the plugin, skill and guide lists.
+ *   handleEnvApi: a cloud job, with its job's pass (cloud chats are paused): the same, and its pull request calls.
+ * Nothing here looks up or changes a cloud environment any more.
  */
 import { modelPass } from "./coder-model-gate.mjs";
 import { userToken, readPullRequestComments, openPullRequest, prFailNote, postReview, updatePullRequest, editPullRequest, branchNameOk, defaultBranchOf, branchAt } from "./coder-github.mjs";
 import { chatLinkFor, madeWith, prStillOpen, noPrNote } from "./coder-routes.mjs";
-import { listEnvs, saveEnvList, readEnvData, writeEnvData, envIdFor, envIdOf, markUsed, envListOut } from "./coder-environments.mjs";
-import { egressPass, machineKeyRules, EGRESS_PATH } from "./coder-egress.mjs";
 import { pluginsApi } from "./coder-plugins.mjs";
 import { artifactNow } from "./coder-artifacts.mjs";
 import { commentsNow } from "./coder-artifact-live.mjs";
 import { resourceCall, connectorWait } from "./coder-mcp.mjs";
 import { signedIn, desktopOk, DESKTOP_HEADER } from "./coder-local.mjs";
-import { envAnswer, envCard, sameCard, ENV_INPUT_CHECKS, ENV_CARD_TOOLS, planUpdate, planCreate, planSwitch, approvedText, envResultText } from "../container/coder-envtools.mjs";
 
 export const ENV_PATH = "/api/coder/environment";
 
@@ -37,22 +29,7 @@ async function getJson(bucket, key, fallback) {
 /** This chat's repositories: its own and the ones added to it. */
 export const chatRepos = (meta) => [meta && meta.repo, ...(meta && Array.isArray(meta.repos) ? meta.repos.map((r) => r && r.repo) : [])].filter((r) => typeof r === "string" && r);
 
-/**
- * WHAT THE CHECKS READ (coder-envtools.mjs): this chat's environment, the owner's list, the settings of this chat's
- * environment, of those saved for its repositories, and of `also` (an environment asked about), and its repositories.
- */
-export async function envState(env, bucket, uid, meta, also = []) {
-  const list = await listEnvs(bucket, uid);
-  const envId = meta.envId && list.some((e) => e.id === meta.envId) ? meta.envId : await envIdOf(bucket, uid, meta);
-  const repos = chatRepos(meta);
-  const mine = new Set(repos.map((r) => r.toLowerCase()));
-  const ids = new Set([envId, ...also.filter((x) => typeof x === "string" && list.some((e) => e.id === x)), ...list.filter((e) => !e.archived && Array.isArray(e.repos) && e.repos.some((r) => mine.has(String(r).toLowerCase()))).map((e) => e.id)]);
-  const data = {};
-  for (const id of ids) data[id] = await readEnvData(env, bucket, uid, id);
-  return { envId, list, data, repos };
-}
-
-/** THE MACHINE'S QUESTIONS (get_environment, and a card's checks), with its job's pass (as handleMcp). */
+/** A CLOUD JOB'S QUESTIONS, with its job's pass (as handleMcp). */
 export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
   if (request.method !== "POST") return answer({ error: "method" }, 405);
   const bucket = env && env.CODER_BUCKET;
@@ -88,7 +65,7 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
   if (body.action === "mcp_resources") return answer(await resourceCall(env, bucket, uid, meta, body));
   if (body.action === "mcp_wait") return answer(await connectorWait(env, bucket, uid, id, turn, meta, body));
   // (Never in a job started from GitHub, whose text strangers can write: the tools are not offered there either.)
-  if (meta.jobFromGithub === true || meta.kind === "gloopy") return answer({ error: "error: the environment cannot be looked up or changed in a job started from GitHub" }, 403);
+  if (meta.jobFromGithub === true || meta.kind === "gloopy") return answer({ error: "error: that is not available in a job started from GitHub" }, 403);
   // (AN INSTALLED PLUGIN'S FILES, 2026-11-28: the zip Coder kept when it was installed, so the machine can unpack the whole
   // plugin where ${CLAUDE_PLUGIN_ROOT} points. Only this owner's own plugin zips.)
   if (body.action === "plugin_zip") {
@@ -100,8 +77,7 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
   }
   // (Plugins, saved skills and onboarding guides: coder-plugins.mjs, 2026-11-23.)
   { const p = await pluginsApi(env, bucket, uid, meta, body); if (p) return answer(p); }
-  const also = [body.action === "get" ? body.environment_id : body.args && typeof body.args === "object" ? body.args.environment_id : null];
-  return answer(envAnswer(await envState(env, bucket, uid, meta, also), body));
+  return answer({ error: "error: Coder's server has no such action" }, 400);
 }
 
 /**
@@ -109,9 +85,9 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
  * the person's computer, with their sign-in and the app's credential (as its AI and connector calls: src/coder-local.mjs)
  * instead of a cloud job's pass. Before, every such call was refused ("not a job's call"), so a local chat could not publish
  * a page. Only what needs no Coder machine and no GitHub: pages (artifact, page comments), connector resources, and the
- * plugin, skill and guide lists. Pull requests are the person's own `gh` in a local chat, and it has no cloud environment.
+ * plugin, skill and guide lists. Pull requests are the person's own `gh` in a local chat.
  */
-export const LOCAL_ENV_REFUSED = Object.freeze(["pr_read", "pull_request", "pr_update", "pr_review", "mcp_wait", "get", "list", "check"]);
+export const LOCAL_ENV_REFUSED = Object.freeze(["pr_read", "pull_request", "pr_update", "pr_review", "mcp_wait"]);
 export async function handleLocalEnv(request, env, deps, { now = Date.now() } = {}) {
   if (request.method !== "POST") return answer({ error: "method" }, 405);
   const bucket = env && env.CODER_BUCKET;
@@ -142,97 +118,6 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   }
   const p = await pluginsApi(env, bucket, uid, meta, body);
   return p ? answer(p) : answer({ error: "error: that is not available in a local chat" }, 400);
-}
-
-/**
- * A MOVED CHAT'S NETWORK, AT ONCE (Claude Code: "requests through the session's HTTPS proxy follow the new environment's allowed
- * hosts"): its machine, when it runs something. → { taken: true } when the machine took it (or runs nothing now, and takes it
- * when it next does), else { taken: false, why }: what the result tells Coder (E2 of recheck 2, 2026-11-14: "the result says
- * exactly what changed on this machine and what did not").
- */
-export async function pushNetwork(env, deps, uid, id, meta, data) {
-  const unreached = { taken: false, why: "Coder's machine could not be reached" };
-  if (!deps || typeof deps.container !== "function") return unreached;
-  try {
-    const egress = { url: String(env.CODER_PUBLIC_URL || "https://gofarther.dev").replace(/\/+$/, "") + EGRESS_PATH, chat: uid + "/" + id, turn: meta.turn, pass: await egressPass(env, uid + "/" + id, meta.turn) };
-    const r = await deps.container(uid + "-" + id).fetch(new Request("http://coder/network", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: id, setup: { network: data.network }, secrets: meta.jobFromGithub ? [] : machineKeyRules(data.secrets), egress }) }));
-    if (r.ok) return { taken: true };
-    const j = await r.json().catch(() => null);
-    const why = j && typeof j.why === "string" ? j.why.replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, 200) : "";
-    return { taken: false, why: why ? "Coder's machine could not change its network: " + why : "Coder's machine did not answer (" + r.status + ")" };
-  } catch { return unreached; }
-}
-
-/**
- * THE OWNER APPROVED A CARD (the page: POST /projects/:id/envchange { tool, args }): the call's checks again, on the
- * environment as it is now (Claude Code: "the call is refused, changing nothing, if it does not match the target as it is
- * when the user approves"), and what the card showed (`body.shown`) must still be what would be made; then the change.
- * `reachRunning(data)`: the route's push to every running chat of this chat's environment. Answers { ok, said, result,
- * envId, name, environments } or { error } (nothing changed): `said` the owner's words for an older card (it ended Coder's
- * turn), `result` what the call that waits on the card is told (A5 of the recheck, 2026-11-14: envResultText).
- * `waiting`: the card is one a step of Coder's waits on (its pid), in a job running now or paused (the route checked it).
- */
-export async function approveEnvChange({ env, bucket, uid, id, meta, deps, body, reachRunning, waiting = false, at = Date.now() }) {
-  const tool = body && typeof body.tool === "string" ? body.tool : "";
-  if (!ENV_CARD_TOOLS.includes(tool) || !body.args || typeof body.args !== "object" || Array.isArray(body.args)) return { error: "That is not an environment change Coder proposed." };
-  if (meta.status === "running" && !waiting) return { error: "Coder is still working on the last message." };
-  const v = ENV_INPUT_CHECKS[tool](body.args);
-  if (v.error) return { error: v.error.replace(/^error: /, "") };
-  const args = v.args;
-  const st = await envState(env, bucket, uid, meta, [args.environment_id]);
-  // (What the card showed must still be what would be made: `shown`, the card as the page drew it.)
-  const now = envCard(st, tool, args);
-  if (now.error) return { error: now.error.replace(/^error: /, "") };
-  if (!sameCard(body.shown, now.card)) return { error: "what the card shows no longer matches the environment as it is now; nothing was changed" };
-  const fresh = async () => (await getJson(bucket, metaKey(uid, id), null)) || meta;
-  if (tool === "update_environment") {
-    const p = planUpdate(st, args);
-    if (p.error) return { error: p.error.replace(/^error: /, "") };
-    await writeEnvData(env, bucket, uid, st.envId, p.data);
-    let list = st.list;
-    // (Its name and its description, Claude Code's new_name and new_description, are the list's.)
-    if (p.plan.rename || p.plan.description !== null) {
-      const me = list.find((e) => e.id === st.envId);
-      if (me) { if (p.plan.rename) me.name = p.plan.rename; if (p.plan.description !== null) { if (p.plan.description) me.description = p.plan.description; else delete me.description; } await saveEnvList(bucket, uid, list); }
-    }
-    // (Running chats are reached only when the network changed, the one part a running machine takes at once: a new name,
-    // description, variables or setup script reach no running machine (variables come with a chat's next message, the
-    // script with a fresh machine), and its "The environment changed: network …" note would be wrong. Live test, 2026-11-14.)
-    if (typeof reachRunning === "function" && p.plan.network) await reachRunning(p.data).catch(() => 0);
-    return { ok: true, said: approvedText({ kind: "update", name: p.name }), result: envResultText(now.card), envId: st.envId, name: p.plan.rename || p.name, environments: envListOut(list) };
-  }
-  if (tool === "create_environment") {
-    const p = planCreate(st, args);
-    if (p.error) return { error: p.error.replace(/^error: /, "") };
-    const list = st.list;
-    const newId = envIdFor(p.entry.name, list);
-    // (Its description: Coder's reason, as Claude Code's "Also summarized in the new environment's description".)
-    const entry = { id: newId, name: p.entry.name, at, repos: p.entry.repos, ...(p.entry.description ? { description: p.entry.description } : {}) };
-    if (entry.repos.length) entry.used = at; // made for these repos: their next chat starts with it (Coder's pick for a repo's new chat)
-    await writeEnvData(env, bucket, uid, newId, p.data);
-    list.push(entry);
-    await saveEnvList(bucket, uid, list);
-    let moved = false, push = null;
-    if (p.moves) {
-      const m2 = await fresh();
-      const next = { ...m2, envId: newId, envMoved: true };
-      await bucket.put(metaKey(uid, id), JSON.stringify(next), { httpMetadata: { contentType: "application/json" } });
-      // (What the push really did is the result's: E2 of recheck 2.)
-      push = await pushNetwork(env, deps, uid, id, next, p.data);
-      moved = true;
-    }
-    const from = (st.list.find((e) => e.id === st.envId) || { name: "Default" }).name;
-    return { ok: true, said: approvedText({ kind: "create", name: entry.name, args, from }, { moved, stayWhy: p.stayWhy }), result: envResultText(now.card, { moved, stayWhy: p.stayWhy, name: entry.name, from, push }), envId: moved ? newId : st.envId, name: moved ? entry.name : (list.find((e) => e.id === st.envId) || { name: "Default" }).name, created: { id: newId, name: entry.name }, environments: envListOut(list) };
-  }
-  const p = planSwitch(st, args);
-  if (p.error) return { error: p.error.replace(/^error: /, "") };
-  const m2 = await fresh();
-  const next = { ...m2, envId: p.target.id, envMoved: true };
-  await bucket.put(metaKey(uid, id), JSON.stringify(next), { httpMetadata: { contentType: "application/json" } });
-  // (A chat of this repo used it: Coder offers it first for the repo's next chat, as when a chat picks it.)
-  if (meta.repo) await markUsed(bucket, uid, p.target.id, meta.repo).catch(() => {});
-  const push = await pushNetwork(env, deps, uid, id, next, st.data[p.target.id]);
-  return { ok: true, said: approvedText({ kind: "switch", name: p.target.name }), result: envResultText(now.card, { name: p.target.name, from: p.from, push }), envId: p.target.id, name: p.target.name, environments: envListOut(await listEnvs(bucket, uid)) };
 }
 
 

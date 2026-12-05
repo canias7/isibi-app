@@ -183,7 +183,7 @@ test("CR8 the Worker's routes and the machine's caller carry these actions", asy
   assert.match(routes, /action === "pages"\) return artifactPages/);
   const envapi = readFileSync(new URL("../src/coder-envapi.mjs", import.meta.url), "utf8");
   for (const a of ["artifact", "mcp_resources", "mcp_wait"]) assert.match(envapi, new RegExp('body\\.action === "' + a + '"'));
-  const { envCaller } = await import("../container/coder-envtools.mjs");
+  const { envCaller } = await import("../container/coder-servercall.mjs");
   const call1 = envCaller({ url: "https://x/api/coder/model", headers: {} }, async () => new Response(JSON.stringify({ ok: true, resources: [{ uri: "a" }] })));
   assert.deepEqual(await call1({ action: "mcp_resources", op: "list" }), { ok: true, resources: [{ uri: "a" }] });
 });

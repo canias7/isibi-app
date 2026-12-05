@@ -1,0 +1,59 @@
+/**
+ * THE AGENT'S CALLS TO CODER'S SERVER, AND request_secret'S OTHER NAME (kept from coder-envtools.mjs when the cloud environment
+ * tools were deleted, 2026-12-05, the owner: "delete the cloud stuff. Delete it.").
+ *
+ * envCaller: how a chat's runner asks Coder's server for what only the server holds (a page it publishes, a connector's
+ * resources, the plugin, skill and guide lists; a cloud job's pull request calls). A local chat's runner uses it with the
+ * person's sign-in (container/coder-local.mjs, src/coder-envapi.mjs handleLocalEnv).
+ *
+ * REMOTE_TOOL_NAMES: Claude Code's name for request_secret, its claude-code-remote MCP server's request_credential
+ * (hooks.md: "MCP tools follow the naming pattern mcp__<server>__<tool>"), so its hooks and permission rules name it so.
+ * Coder's hooks see that name (coder-hooks.mjs CC_TOOL); a rule with it, with the whole server (mcp__claude-code-remote) or
+ * with a wildcard holds for it, as one with Coder's own name does (coder-perms.mjs). Gloopy uses request_secret, so it stays.
+ *
+ * No Node modules here.
+ */
+export const REMOTE_SERVER = "claude-code-remote";
+export const REMOTE_TOOL_NAMES = Object.freeze({ request_secret: "mcp__" + REMOTE_SERVER + "__request_credential" });
+/**
+ * THE SERVER'S OTHER NAMES (D2 of recheck 3, 2026-11-14; self-hosted-environments-configuration.md: "The control plane
+ * registers the server under one of three names, depending on how the session was created. Claude Code matches the name in a
+ * rule exactly, including case"): a rule, a matcher or an `if` written with any of the three holds, each matched exactly.
+ */
+export const REMOTE_SERVER_NAMES = Object.freeze([REMOTE_SERVER, "Claude_Code_Remote", "bf7c680d-5fdc-5ef4-b4a0-abadb619bf0a"]);
+const REMOTE_BY_NAME = new Set(Object.values(REMOTE_TOOL_NAMES));
+/** The other two names of the tool (`mcp__claude-code-remote__x` → `mcp__Claude_Code_Remote__x`, …), else []. */
+export function remoteAliases(name) {
+  const t = String(name ?? ""), p = "mcp__" + REMOTE_SERVER + "__";
+  return REMOTE_BY_NAME.has(t) ? REMOTE_SERVER_NAMES.slice(1).map((s) => "mcp__" + s + "__" + t.slice(p.length)) : [];
+}
+/** Where the server's definition came from, as Claude Code's hook inputs give it (`mcp_server.source`). */
+export const REMOTE_SOURCE = "dynamic";
+
+/** The actions whose whole answer goes back to the tool that asked (coder-resources.mjs, coder-plugins.mjs, coder-projects.mjs). */
+export const WHOLE_ANSWER = new Set(["artifact", "mcp_resources", "mcp_wait", "plugins_list", "plugins_search", "plugins_install", "skills_owner", "skills_catalog", "guide_share", "feedback_queue", "projects"]);
+// (pull_request's base and head, kept: live, 2026-11-26, they were dropped here, so the card under the answer and the step's
+// detail named the chat's branch for a pull request opened from the branch the owner named.)
+const branchOk = (v) => (typeof v === "string" && /^[A-Za-z0-9._\/-]{1,250}$/.test(v) ? v : "");
+export const prBranches = (j) => ({ ...(branchOk(j && j.base) ? { base: j.base } : {}), ...(branchOk(j && j.head) ? { head: j.head } : {}) });
+/** The runner's way to Coder's server (its pass or the person's sign-in, in `via.headers`): the answer, or { error }. */
+export function envCaller(via, fetchFn = fetch) {
+  const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/environment");
+  return async (body) => {
+    let r;
+    try { r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) }); }
+    catch { return { error: "error: Coder's server could not be reached" }; }
+    const j = await r.json().catch(() => null);
+    if (!j || typeof j !== "object") return { error: "error: Coder's server did not answer (" + r.status + ")" };
+    if (typeof j.error === "string") return { error: j.error.startsWith("error: ") ? j.error : "error: " + j.error };
+    // (Artifact and the MCP resource tools take the whole answer: coder-resources.mjs, 2026-11-23.)
+    // (And the plugin, skill, guide, feedback and project tools, which read their lists and fields from it: the live test of
+    // 2026-11-23 found search_plugins and suggest_plugin_install failing "did not answer", as their { ok, plugins } was dropped.)
+    if (body && WHOLE_ANSWER.has(body.action)) return j;
+    // (pull_request's answer, mid-turn: the pull request's number and link. Before 2026-11-16's fix it was dropped here, and
+    // Coder was told the server "did not answer", so no pull request opened, then or at the turn's end.)
+    if (body && body.action === "pull_request" && Number.isInteger(j.number) && j.number > 0) return { number: j.number, url: String(j.url || ""), repo: String(j.repo || ""), ...prBranches(j), draft: j.draft === true, existed: j.existed === true };
+    // (`ok`: the server did it. pr_update and pr_comments show ✓ by it: dropped here before 2026-11-17, so ✕ showed on success.)
+    return typeof j.text === "string" ? { text: j.text, ...(j.ok === true ? { ok: true } : {}) } : { error: "error: Coder's server did not answer" };
+  };
+}

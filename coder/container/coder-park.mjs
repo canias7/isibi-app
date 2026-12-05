@@ -47,14 +47,14 @@ export const CARD_CLOSED_SHOWN = "Not run: you sent a new message before answeri
 /** The card kinds the owner's next message closes (a permission card, the plan's among them). */
 export const CLOSED_BY_MESSAGE = Object.freeze(["permission"]);
 /** The card kinds that wait inside a turn: their events' types. */
-export const PARK_KINDS = Object.freeze(["permission", "question", "secret", "envchange"]);
+export const PARK_KINDS = Object.freeze(["permission", "question", "secret"]);
 /**
  * Where a permission card was asked, for the owner's No on it (each place answers a No in its own way): a step shown before
  * the card gets "Not run: you said no." under it (bash, a WebSocket monitor, web_search, the file tools and web_fetch); the
  * plan's card marks the call refused for its hooks; the others (a rule's card, Plan mode's card for Coder's other tools, a
  * connector's) only tell Coder.
  */
-export const PARK_SITES = Object.freeze(["bash", "monitor", "web_search", "file", "tool", "connector", "plan", "question", "secret", "env"]);
+export const PARK_SITES = Object.freeze(["bash", "monitor", "web_search", "file", "tool", "connector", "plan", "question", "secret"]);
 export const STEP_SITES = Object.freeze(["bash", "monitor", "web_search", "file"]);
 const FILE_TOOLS = new Set(["write", "edit", "read", "grep", "glob", "lsp", "web_fetch"]);
 /** A permission card's place, from the card itself (askOwner's). */
@@ -136,11 +136,6 @@ export function parkAnswer(kind, a) {
     return null;
   }
   if (kind === "secret") return choice === "saved" || choice === "no" ? { choice } : null;
-  if (kind === "envchange") {
-    if (choice === "no") return { choice };
-    if ((choice === "approved" || choice === "refused") && typeof a.result === "string" && a.result) return { choice, result: a.result.slice(0, 4000) };
-    return null;
-  }
   return null;
 }
 

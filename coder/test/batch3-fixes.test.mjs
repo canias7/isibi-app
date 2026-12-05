@@ -56,27 +56,6 @@ test("B3-03 a chat's session rules: when its deny or ask rules cannot all be kep
   assert.deepEqual([b.allow, b.deny.length], [["Bash(npm test *)"], 10]);
 });
 
-test("B3-04 with the admin sandbox, a proposed setup script may use sudo and admin commands on any line (Claude Code: 'Scripts run as root')", async () => {
-  const { runCoder } = await import("../container/coder-agent.mjs");
-  const { envAnswer, APPLIES_TO, ENV_TOOLS } = await import("../container/coder-envtools.mjs");
-  const envApi = (script) => async (body) => envAnswer({ envId: "default", list: [{ id: "default", name: "Default", repos: [] }], data: { default: { script, vars: {}, secrets: [], network: { mode: "trusted", hosts: [], defaults: true } } }, repos: ["ana/shop"] }, body);
-  const was = "echo ok > ran.txt", line = "sudo npm install -g pnpm";
-  const args = { environment_name: "Default", applies_to: APPLIES_TO, reason: "pnpm", setup_script: was + "\n" + line, script_change: "replaces the existing setup script" };
-  const go = async (box) => {
-    let n = 0; const seen = [], events = [];
-    const turns = [say("", [call("bash", { command: line }, "r1")]), say("", [call("update_environment", args, "u1")]), say("ok")];
-    await runCoder({ send: async (q) => { seen.push(q); return turns[Math.min(n++, turns.length - 1)]; }, exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), envApi: envApi(was), ask: async () => ({ choice: "park" }) }, { text: "add pnpm", setupScript: was, mode: "auto", box });
-    return { seen, cards: events.filter((e) => e.type === "envchange") };
-  };
-  const on = await go(true);
-  assert.equal(on.cards.length, 1, "proposed");
-  const off = await go(false);
-  assert.equal(off.cards.length, 0);
-  assert.match(JSON.stringify(off.seen[2].messages), /only plain lines like `apt-get install -y jq`/);
-  const upd = ENV_TOOLS.find((t) => (t.function || t).name === "update_environment");
-  assert.match(JSON.stringify(upd), /the script runs as admin on Ubuntu 24.04, so apt install, sudo and other admin steps work on any line/);
-});
-
 test("B3-05 a redirect or tee after a cd is checked where it lands, against the protected paths (Claude Code checks it 'as if Claude wrote or read that file directly'); a target with a variable is asked about", async () => {
   const A = await import("../container/coder-agent.mjs");
   const deps = { root: ROOT, here: () => ROOT };

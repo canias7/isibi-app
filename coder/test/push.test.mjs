@@ -129,8 +129,9 @@ test("CD189 what a running job sends: Coder's own notify, its question, a key or
   await send(2, [{ type: "question", text: "Which database?", options: [] }]);
   assert.equal(w.sent[0].headers.urgency, "high");
   assert.deepEqual((await opened()).map((x) => [x.title, x.body]), [["Coder needs your answer · Fix the cart", "Which database?"]]);
+  // (An environment card, from an old cloud chat's steps, sends nothing: the cards went with the cloud environments, 2026-12-05.)
   await send(3, [{ type: "secret", host: "api.stripe.com", reason: "to run the payment tests" }, { type: "envchange", kind: "allow_host", host: "registry.example.com", reason: "the private packages" }]);
-  assert.deepEqual((await opened()).map((x) => x.title), ["Coder needs a key · Fix the cart", "Coder asks to change the environment · Fix the cart"]);
+  assert.deepEqual((await opened()).map((x) => x.title), ["Coder needs a key · Fix the cart"]);
   // THE END OF A LONG JOB (5 minutes): a push. Of a short one: none.
   await send(5, [{ type: "done", text: "Fixed the total; all 48 tests pass." }]);
   assert.deepEqual((await opened()).map((x) => [x.title, x.body]), [["Coder finished · Fix the cart", "Fixed the total; all 48 tests pass."]]);

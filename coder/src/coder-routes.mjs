@@ -200,21 +200,19 @@ export function rowSize(row) {
 import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, GITHUB_ROWS, cleanToolChoices, changeToolChoice, startingChoices } from "../container/coder-toolchoices.mjs";
 import { hooksSetting } from "../container/coder-hooks.mjs";
 import { autoModeSetting } from "../container/coder-checker.mjs";
-import { descriptionOk, DESCRIPTION_MAX } from "../container/coder-envtools.mjs";
 import { modelAccess } from "./coder-model-gate.mjs";
 import { localChatMeta, saveLocalTurn, LOCAL_REFUSED, livesOn } from "./coder-local.mjs";
-import { PROJECT_ID, SETUP_SCRIPT_MAX, scrub, secretVar } from "../container/coder-checks.mjs";
+import { PROJECT_ID, scrub, secretVar } from "../container/coder-checks.mjs";
 import { handlePluginRoutes, sharedGuide, ownerSkills, ownerPluginParts, readCardStates, autoUpdatePlugins } from "./coder-plugins.mjs";
 import { repoSkillsMenu } from "./coder-repo-skills.mjs";
 // (The check for a secret-looking variable is shared with Coder's machine, which tells Grok of them: coder-checks.mjs.)
 export { secretVar };
-import { okHost, okPattern, HEADER_RE, KEY_RE, PREFIXES, PATH_RE, headerValue, normSecret, normNetwork, parseEnv, toEnv, normConfig, configSecrets, SECRET_KINDS, notSentWhy, varsDropped } from "../container/coder-secrets.mjs";
+import { okHost, okPattern, HEADER_RE, KEY_RE, PREFIXES, PATH_RE, headerValue, normSecret, normNetwork, normConfig, configSecrets, SECRET_KINDS, notSentWhy } from "../container/coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, hostMatches } from "../container/coder-secrets.mjs";
 import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAutofix, watchAutofix } from "./coder-mentions.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS } from "./coder-review.mjs";
 import { readPush, writePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES } from "./coder-push.mjs";
-import { listEnvs, saveEnvList, readEnvData, writeEnvData, envIdFor, envForRepo, envIdOf, markUsed, envListOut, ENV_NAME, MAX_ENVS, DEFAULT_ENV, GLOOPY_ENV, nameHolder, nameTakenText, envRepos, reposFrom } from "./coder-environments.mjs";
-import { approveEnvChange } from "./coder-envapi.mjs";
+import { listEnvs, readEnvData, writeEnvData, envForRepo, envIdOf, markUsed, GLOOPY_ENV } from "./coder-environments.mjs";
 import { parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, stoppedEvents, closedEvents, CARD_CLOSED, CLOSED_BY_MESSAGE } from "../container/coder-park.mjs";
 import { makeRouteTicket, readRouteTicket, ROUTE_TICKET_MS } from "./coder-auth.mjs";
 // CODER'S SCHEDULED PROMPTS AND CLOUD SCHEDULED TASKS (2026-11-23; Claude Code's CronCreate … RemoteTrigger).
@@ -1955,60 +1953,6 @@ export async function handleCoder(request, env, ctx, deps) {
   // A SLASH COMMAND: { text, project? } → { note?, open?, url?, pick? }.
   // (The slash commands were removed on 2026-11-05, owner: each one already has a button.)
 
-  // ENVIRONMENTS, LIKE CLAUDE CODE'S (owner, 2026-11-06, coder-environments.mjs):
-  // the user's own, named, not tied to repos; Default is made for them.
-  //   GET  /environments                 the list (names only)
-  //   POST /environments { name, script?, network?, repos? }   a new one
-  //   POST /environments/:id { name? | archive? | repos? }      rename, archive, its repositories (never Default)
-  if (parts[0] === "environments") {
-    const list = await listEnvs(bucket, uid);
-    if (parts.length === 1 && request.method === "GET") return json({ ok: true, environments: envListOut(list) });
-    if (request.method !== "POST") return json({ error: "method" }, 405);
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
-    if (parts.length === 1) {
-      if (list.filter((e) => !e.archived).length >= MAX_ENVS) return json({ error: "at most " + MAX_ENVS + " environments" }, 409);
-      const name = String(body.name || "").trim();
-      if (!ENV_NAME.test(name)) return json({ error: "give it a name (up to 64 characters)" }, 400);
-      // (A name another listed environment has is refused, not numbered: Claude Code 2.1.311, coder-environments.mjs.)
-      const holder = nameHolder(list, name);
-      if (holder) return json({ error: nameTakenText(holder) }, 409);
-      const script = typeof body.script === "string" ? body.script.replace(/\r/g, "") : "";
-      if (script.length > SETUP_SCRIPT_MAX) return json({ error: "the setup script is over 64 KB" }, 413);
-      const id = envIdFor(name, list);
-      const e = { id, name, at: Date.now(), repos: (Array.isArray(body.repos) ? body.repos : []).map(String).filter((r) => REPO.test(r)).slice(0, 20) };
-      if (e.repos.length) e.used = Date.now(); // made for these repos: their next chat starts with it
-      await writeEnvData(env, bucket, uid, id, { script, vars: {}, secrets: [], network: normNetwork(body.network && typeof body.network === "object" ? body.network : null) });
-      list.push(e);
-      await saveEnvList(bucket, uid, list);
-      return json({ ok: true, environment: { id, name: e.name, isDefault: false }, environments: envListOut(list) });
-    }
-    const target = parts.length === 2 ? list.find((e) => e.id === parts[1]) : null;
-    if (!target) return json({ error: "no such environment" }, 404);
-    if (target.id === DEFAULT_ENV && (body.name !== undefined || body.archive !== undefined)) return json({ error: "the Default environment keeps its name and is never archived" }, 400);
-    if (body.name !== undefined) {
-      const n = String(body.name).trim();
-      if (!ENV_NAME.test(n)) return json({ error: "give it a name (up to 64 characters)" }, 400);
-      const holder = nameHolder(list, n, target);
-      if (holder) return json({ error: nameTakenText(holder) }, 409);
-      target.name = n;
-    }
-    // ITS REPOSITORIES (E8 of recheck 2, 2026-11-14; Claude Code's environment settings: "the environment's Repositories list
-    // in Settings where offered (the Default environment has none)"): the whole list as the owner leaves it in Environment.
-    // One added is offered first for its next chat, as for an environment made for it.
-    if (body.repos !== undefined) {
-      if (target.id === DEFAULT_ENV) return json({ error: "the Default environment has no repositories list" }, 400);
-      const r = reposFrom(body.repos);
-      if (r.error) return json({ error: r.error }, 400);
-      const had = envRepos(target).map((x) => x.toLowerCase());
-      if (r.repos.some((x) => !had.includes(x.toLowerCase()))) target.used = Date.now();
-      target.repos = r.repos;
-    }
-    if (body.archive === true) target.archived = true;
-    if (body.archive === false) delete target.archived;
-    await saveEnvList(bucket, uid, list);
-    return json({ ok: true, environment: { id: target.id, name: target.name, archived: !!target.archived, repos: envRepos(target) }, environments: envListOut(list) });
-  }
-
   // YOUR GLOOPY (owner, 2026-11-09), made the first time it is asked for: its meta and its chat. Its turns then go
   // through /projects/gloopy-main/(message|state|stop), as a chat's do.
   if (parts[0] === "gloopy" && parts.length === 1 && request.method === "GET") {
@@ -2361,7 +2305,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // account's settings (also read for the mode just below), the chat's environment and the repository's memory. They run while the chat is read again and claimed.
       const tokenP = soon(() => userToken(env, bucket, uid, { fetchFn }));
       const savedP = soon(() => getJson(bucket, settingsKey(uid), {}));
-      const envP = soon(async () => { const envId = await envIdOf(bucket, uid, meta); const [list, setup] = await Promise.all([listEnvs(bucket, uid), readEnvData(env, bucket, uid, envId)]); return { envId, list, setup }; });
+      const envP = soon(async () => { const envId = await envIdOf(bucket, uid, meta); return { envId, setup: await readEnvData(env, bucket, uid, envId) }; });
       // A job started from GitHub neither sees nor changes the repository's memory (Claude Code: memory stays on the machine that wrote it).
       const memoryP = soon(async () => { if (body.fromGithub === true) return ""; const mo = await bucket.get(memoryKey(uid, meta.repo)); return mo ? utf8Cut(await mo.text(), MEMORY_MAX) : ""; });
       // (And its topic files, none for a job from GitHub either: audit M-f-17.)
@@ -2390,9 +2334,9 @@ export async function handleCoder(request, env, ctx, deps) {
         }
         if (planned && !body.text && !(Array.isArray(body.images) && body.images.length)) return json({ ok: true, project: meta, mode: "plan" });
       }
-      // A CARD'S ANSWER THAT TAKES A PAUSED TURN UP AGAIN (coder-park.mjs; from this chat's answer and envchange routes, or a
+      // A CARD'S ANSWER THAT TAKES A PAUSED TURN UP AGAIN (coder-park.mjs; from this chat's answer route, or a
       // message that answers a question card): the card must still be the one the chat's paused job waits on, and the answer
-      // one it takes (an environment card's approval only as Coder's server made it); then the job starts as for a message,
+      // one it takes; then the job starts as for a message,
       // with no message of the owner's, and the messages that waited for the card go with it.
       let takeUp = null;
       const parkedTake = async (pid, given) => {
@@ -2400,8 +2344,7 @@ export async function handleCoder(request, env, ctx, deps) {
         if (cur.status === "running" || !p || p.pid !== pid) return { error: json({ ok: false, error: "Coder is not waiting for an answer any more." }, 409) };
         const stored = await getJson(bucket, keyOf(uid, id, "parked.json"), null), rec = parkRecord(stored);
         if (!rec || rec.pid !== pid) return { error: json({ ok: false, error: "That card's turn can't be taken up any more: send your message again." }, 409) };
-        const made = rec.kind === "envchange" && stored.envAnswer ? parkAnswer("envchange", stored.envAnswer) : null;
-        const ans = made || (rec.kind === "envchange" && given && given.choice !== "no" ? null : parkAnswer(rec.kind, given));
+        const ans = parkAnswer(rec.kind, given);
         if (!ans) return { error: json({ ok: false, error: "That is not an answer this card takes." }, 400) };
         meta = cur;
         return { rec, ans };
@@ -2641,13 +2584,9 @@ export async function handleCoder(request, env, ctx, deps) {
       }
       const saved = await savedP;
       const pick = pickModel(body.model || saved.model, body.effort || savedEffort(saved));
-      // THE CHAT'S ENVIRONMENT (like Claude Code's: picked before the first message). A chat the owner moved to another one
-      // (switch_environment, or create_environment's "network_only": coder-envapi.mjs) tells its next job once (`envMoved`), so
-      // its machine skips that environment's setup script, as Claude Code's: "it runs only if the machine is replaced".
-      const { envId, list: envList, setup } = await envP;
-      const envEntry = envList.find((e) => e.id === envId) || { id: envId, name: "Default" };
+      // THE CHAT'S ENVIRONMENT (like Claude Code's: picked before the first message).
+      const { envId, setup } = await envP;
       const [egressPassNow, livePassNow, modelNow, emailNow] = await passP;
-      const environment = { name: envEntry.name, isDefault: envId === DEFAULT_ENV };
       // A job started from GitHub (whose text strangers can write) gets the setup script but NOT the owner's variables.
       if (body.fromGithub === true) { setup.vars = {}; setup.secrets = []; }
       // NETWORK SECRETS go to the machine's proxy only (never into the AI's text).
@@ -2675,7 +2614,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // to review comment threads"): only one GitHub's news started the job for; kept for its end.
       const rt = body.autofix === true && body.fromGithub === true && body.replyTo && typeof body.replyTo === "object" ? body.replyTo : null;
       const replyTo = rt && Number.isInteger(rt.pr) && rt.pr > 0 && Array.isArray(rt.ids) ? { pr: rt.pr, ids: rt.ids.filter((x) => Number.isInteger(x) && x > 0).slice(0, 10) } : null;
-      const next = { ...meta, envId, title: meta.title || chatTitle(text), turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, sessionClear: undefined, ...(mid ? { mid } : {}), waiting: null, parked: null, autofixTries: body.autofix === true ? (meta.autofixTries || 0) + 1 : 0, marks, jobFromGithub: body.fromGithub === true, jobReplyTo: replyTo && replyTo.ids.length ? replyTo : null, envMoved: undefined, timing: { got: gotAt }, asked: takeUp || wake || compactJob || !String(said || "").trim() ? null : { turn: meta.turn + 1, at: gotAt, text: String(shell ? "! " + shell : said).slice(0, 4000) } };
+      const next = { ...meta, envId, title: meta.title || chatTitle(text), turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, sessionClear: undefined, ...(mid ? { mid } : {}), waiting: null, parked: null, autofixTries: body.autofix === true ? (meta.autofixTries || 0) + 1 : 0, marks, jobFromGithub: body.fromGithub === true, jobReplyTo: replyTo && replyTo.ids.length ? replyTo : null, timing: { got: gotAt }, asked: takeUp || wake || compactJob || !String(said || "").trim() ? null : { turn: meta.turn + 1, at: gotAt, text: String(shell ? "! " + shell : said).slice(0, 4000) } };
       // (The chat's scheduled prompts and the owner's cloud scheduled tasks, for cron_list and remote_trigger: src/coder-schedules.mjs.)
       // (With the owner's time zone, from their device with this message or the last one: crons are in local time.)
       const ownTz = typeof body.tz === "string" && okZone(body.tz) ? body.tz : typeof meta.tz === "string" && okZone(meta.tz) ? meta.tz : "";
@@ -2734,7 +2673,7 @@ export async function handleCoder(request, env, ctx, deps) {
       next.timing.asked = Date.now();
       next.timing.w = wt;
       try {
-      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, meta.repo), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), environment, envMoved: meta.envMoved === true, ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) });
+      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, meta.repo), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) });
       // (A JOB THE CHAT NO LONGER FOLLOWS, still running on the machine (live test 2026-12-02: after a Stop raced a message's
       // start, every new message bounced "Coder is still working on the last message"): the chat had no job running when this
       // message came (else it would have been queued), so the machine's is one nobody will save. It is stopped as Stop stops
@@ -2821,8 +2760,6 @@ export async function handleCoder(request, env, ctx, deps) {
   if (action === "answer" && request.method === "POST") {
     let body = {}; try { body = await request.json(); } catch { body = {}; }
     const pid = String(body.pid || ""), choice = String(body.choice || "");
-    // (An environment card's approval is Coder's server's to make: POST envchange makes the change, then answers the card.)
-    if (choice === "approved" || choice === "refused") return json({ ok: false, error: "Approve an environment change on its card." }, 400);
     // CODER'S KEY CARD SAVED (request_secret, Claude Code's request_credential: "the result only says whether a credential is
     // now configured"; the owner, 2026-11-14: "Do all the talk to you tools execpt for the notify one"): its step is told
     // "saved" only while this chat's environment has a key for that host.
@@ -3004,12 +2941,11 @@ export async function handleCoder(request, env, ctx, deps) {
       const pushNow = !meta.readOnly && !isNoRepo(meta) && pushWanted(res, meta);
       const gitWork = !isNoRepo(meta) && !(res.dirty === false && !pushNow && !res.undoRequest && !res.prRequest && !(Array.isArray(res.prExtra) && res.prExtra.length) && !res.reviewPost && !(Array.isArray(res.reviewReplies) && res.reviewReplies.length) && !res.autofixRequest);
       // THE SAVE'S READS, TOGETHER (2026-11-16).
-      const [old, t, chatLink, hidden, envNow, oldMemory, oldMemoryFiles] = await Promise.all([
+      const [old, t, chatLink, hidden, oldMemory, oldMemoryFiles] = await Promise.all([
         getJson(bucket, keyOf(uid, id, "events.json"), []),
         gitWork ? userToken(env, bucket, uid, { fetchFn }) : null,
         gitWork ? chatLinkFor(env, bucket, uid, meta, id) : "",
         hiddenValues(env, bucket, uid, meta),
-        getJson(bucket, metaKey, null),
         typeof res.memory === "string" ? bucket.get(memoryKey(uid, meta.repo)).then((o) => (o ? o.text() : null)).catch(() => null) : null,
         res.memoryFiles && typeof res.memoryFiles === "object" ? getJson(bucket, memoryFilesKey(uid, meta.repo), {}).catch(() => ({})) : null,
       ]);
@@ -3232,7 +3168,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // the job. The owner, 2026-11-14.)
       // (Nor an environment card, which waits in its own turn too since A5 of the recheck, 2026-11-14; a card its job paused on
       // leaves the chat waiting on it, below.)
-      const asked = fresh.filter((e) => e && ["question", "secret", "envchange", "writeask", "runask"].includes(e.type) && !(["secret", "question", "envchange"].includes(e.type) && e.pid)).at(-1);
+      const asked = fresh.filter((e) => e && ["question", "secret", "writeask", "runask"].includes(e.type) && !(["secret", "question"].includes(e.type) && e.pid)).at(-1);
       // WHERE THE CHAT'S COMMANDS ARE (the owner, 2026-11-08: "lets do it the claude code way"): a cd carries over to the
       // next message's commands too ("This includes commands Claude runs in response to your later messages").
       const cwd = typeof s.result.cwd === "string" && s.result.cwd.startsWith("/") ? s.result.cwd.slice(0, 1000) : "";
@@ -3276,8 +3212,6 @@ export async function handleCoder(request, env, ctx, deps) {
       const parkRec = s.result.status === "parked" ? parkRecord(s.result.parked) : null;
       if (parkRec) await putJson(bucket, keyOf(uid, id, "parked.json"), parkRec);
       Object.assign(ended, parkRec ? { status: "idle", parked: parkedMeta(parkRec), waiting: parkRec.kind } : { parked: null, ...(s.result.status === "parked" ? { status: "idle" } : {}) });
-      // (The environment as the chat has it now: an environment card approved while this job ran may have moved it.)
-      if (envNow && envNow.envId !== ended.envId) Object.assign(ended, { envId: envNow.envId, envMoved: envNow.envMoved });
       // THE TURN'S STEP TIMES (2026-11-15): the Worker's (got, asked, machine) and the machine's (got, clone, setup, began,
       // first model request and answer, answered, ended), and when it was saved; kept with the chat and logged.
       ended.timing = turnTiming(meta.timing, s.result.timing, Date.now());
@@ -3828,15 +3762,6 @@ export async function handleCoder(request, env, ctx, deps) {
     await saveMeta(bucket, uid, next);
     return json({ ok: true, window: got.window, project: next });
   }
-  if (action === "environment" && request.method === "POST") {
-    if (meta.turn > 0) return json({ error: "this chat's environment was picked before its first message; start a new chat to use another one" }, 409);
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
-    const e = (await listEnvs(bucket, uid)).find((x) => x.id === body.envId && !x.archived);
-    if (!e) return json({ error: "no such environment" }, 404);
-    const next = { ...meta, envId: e.id };
-    await saveMeta(bucket, uid, next);
-    return json({ ok: true, project: next });
-  }
   let chatEnvId = null;
   const theEnvId = async () => {
     if (chatEnvId) return chatEnvId;
@@ -3844,15 +3769,6 @@ export async function handleCoder(request, env, ctx, deps) {
     // An older chat keeps the environment it got from now on.
     if (meta.envId !== chatEnvId) { meta.envId = chatEnvId; await saveMeta(bucket, uid, meta); }
     return chatEnvId;
-  };
-  const envOut = async (e) => {
-    const list = await listEnvs(bucket, uid);
-    const id = await theEnvId();
-    const me = list.find((x) => x.id === id) || { id, name: "Default" };
-    // (`repos`: the repositories it is for, Claude Code's environment "Repositories list in Settings where offered (the
-    // Default environment has none)", E8 of recheck 2; `scriptInRepo`: its script was saved before 2026-11-14 and still starts
-    // inside the chat's repository, E7.)
-    return { ok: true, repo: meta.repo, envId: id, name: me.name, description: typeof me.description === "string" ? me.description : "", isDefault: id === DEFAULT_ENV, archived: !!me.archived, locked: meta.turn > 0, environments: envListOut(list), repos: id === DEFAULT_ENV ? [] : envRepos(me), script: e.script, ...(e.scriptIn === "repo" && String(e.script || "").trim() ? { scriptInRepo: true } : {}), vars: Object.keys(e.vars), varsText: toEnv(e.vars), varsDropped: varsDropped(e.vars), secrets: secretList(e.secrets), network: e.network };
   };
   const readEnv2 = async () => readEnvData(env, bucket, uid, await theEnvId());
   // NETWORK AND KEY CHANGES REACH JOBS THAT ARE RUNNING (like Claude Code: "within
@@ -3881,105 +3797,6 @@ export async function handleCoder(request, env, ctx, deps) {
     return reached;
   };
   const saveEnv = async (e) => writeEnvData(env, bucket, uid, await theEnvId(), e);
-  if (action === "env" && request.method === "GET") return json(await envOut(await readEnv2()));
-  if (action === "env" && request.method === "POST") {
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
-    const cur = await readEnv2();
-    // Its name (never Default's).
-    if (body.name !== undefined) {
-      const id = await theEnvId(), list = await listEnvs(bucket, uid), me = list.find((x) => x.id === id);
-      const n = String(body.name).trim();
-      if (id === DEFAULT_ENV) return json({ error: "the Default environment keeps its name" }, 400);
-      if (!ENV_NAME.test(n)) return json({ error: "give it a name (up to 64 characters)" }, 400);
-      const holder = nameHolder(list, n, me);
-      if (holder) return json({ error: nameTakenText(holder) }, 409);
-      if (me) { me.name = n; await saveEnvList(bucket, uid, list); }
-    }
-    // ITS DESCRIPTION, the owner's to change too (round 5, 2026-11-14, the owner: "Yes pls"; Claude Code's environments let you
-    // re-describe one, its update_environment's new_description): one plain line of at most 1024 characters, as that tool
-    // takes it (descriptionOk), kept trimmed; an empty one clears it. The Default environment's too.
-    if (body.description !== undefined) {
-      if (!descriptionOk(body.description)) return json({ error: "a description is one line of plain text, up to " + DESCRIPTION_MAX + " characters" }, 400);
-      const id = await theEnvId(), list = await listEnvs(bucket, uid), me = list.find((x) => x.id === id);
-      const d = body.description.trim();
-      if (me && d !== (typeof me.description === "string" ? me.description : "")) { if (d) me.description = d; else delete me.description; await saveEnvList(bucket, uid, list); }
-    }
-    // (A changed script starts in the folder that holds the repository checkouts, as Claude Code's; one saved before
-    // 2026-11-14 kept as it is still starts inside the chat's repository: coder-environments.mjs scriptIn. E7 of recheck 2.)
-    if (typeof body.script === "string") { if (body.script.length > SETUP_SCRIPT_MAX) return json({ error: "the setup script is over 64 KB" }, 413); if (body.script !== cur.script) delete cur.scriptIn; cur.script = body.script; }
-    if (typeof body.varsText === "string") {
-      if (body.varsText.length > 100000) return json({ error: "that is too long" }, 413);
-      cur.vars = parseEnv(body.varsText);
-    }
-    for (const [k, v] of Object.entries(body.vars && typeof body.vars === "object" ? body.vars : {})) {
-      if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(k)) return json({ error: "variable names are letters, digits and _ (" + String(k).slice(0, 40) + ")" }, 400);
-      if (v === null) delete cur.vars[k]; else if (typeof v === "string") cur.vars[k] = v.slice(0, 4000);
-    }
-    if (Object.keys(cur.vars).length > 50) return json({ error: "at most 50 variables" }, 400);
-    const nb = body.network && typeof body.network === "object" ? body.network : null;
-    if (nb) {
-      const n = { ...cur.network, hosts: [...cur.network.hosts] };
-      if (["none", "trusted", "full", "custom"].includes(nb.mode)) n.mode = nb.mode;
-      if (nb.mode === "limited" || nb.limited === true) n.mode = "custom";
-      if (nb.limited === false) n.mode = "full";
-      if (typeof nb.defaults === "boolean") n.defaults = nb.defaults;
-      if (Array.isArray(nb.hosts)) n.hosts = [];
-      for (const h of [...(Array.isArray(nb.hosts) ? nb.hosts : []), ...(Array.isArray(nb.add) ? nb.add : [])]) { const ok = okPattern(h); if (!ok) return json({ error: "not a site like api.example.com or *.example.com: " + String(h).slice(0, 60) }, 400); if (!n.hosts.includes(ok)) n.hosts.push(ok); }
-      for (const h of Array.isArray(nb.remove) ? nb.remove : []) n.hosts = n.hosts.filter((x) => x !== String(h).toLowerCase());
-      if (n.hosts.length > 100) return json({ error: "at most 100 allowed sites" }, 400);
-      // THE BLOCKED SITES (Claude Code's sandbox.network.deniedDomains), the whole list each time.
-      if (Array.isArray(nb.denied)) {
-        const denied = [];
-        for (const h of nb.denied) { const ok = okPattern(h); if (!ok) return json({ error: "not a site like api.example.com or *.example.com: " + String(h).slice(0, 60) }, 400); if (!denied.includes(ok)) denied.push(ok); }
-        if (denied.length > 100) return json({ error: "at most 100 blocked sites" }, 400);
-        if (denied.length) n.denied = denied; else delete n.denied;
-      }
-      // Allowing a site on the default list (Trusted) makes it Custom: the default list plus that site.
-      if (Array.isArray(nb.add) && nb.add.length && n.mode === "trusted") { n.mode = "custom"; n.defaults = true; }
-      cur.network = n;
-    }
-    await saveEnv(cur);
-    const reached = await reachRunning(cur);
-    return json({ ...(await envOut(cur)), reached });
-  }
-  // AN ENVIRONMENT CHANGE CODER PROPOSED, APPROVED ON ITS CARD (2026-11-14, the owner: "Do all the talk to you tools execpt for
-  // the notify one"; Claude Code's update_environment, create_environment and switch_environment, coder-envapi.mjs): checked
-  // again on the environment as it is now, then made; its answer is what the page sends as the owner's next message.
-  if (action === "envchange" && request.method === "POST") {
-    let body = {}; try { body = await request.json(); } catch { body = {}; }
-    const pid = typeof body.pid === "string" ? body.pid : "";
-    if (!pid) {
-      const r = await approveEnvChange({ env, bucket, uid, id, meta, deps, body, reachRunning });
-      return json(r, r.error ? 409 : 200);
-    }
-    // A CARD A STEP OF CODER'S WAITS ON (its pid; A5 of the recheck, 2026-11-14: the call waits for the owner's answer, as
-    // request_secret's does): only while that step waits, in the job running now or one paused on it (coder-park.mjs). The
-    // change is checked again and made, then what was done (or why it was refused) is that call's result, in the same turn.
-    let parked = meta.status !== "running" ? parkedOf(meta) : null;
-    if (meta.status === "running") {
-      let st = null;
-      try { const r0 = await call("/state?project=" + id + "&since=1000000000", { method: "GET" }); st = r0.ok ? await r0.json() : null; } catch { st = null; }
-      if (!st) return json({ error: "Coder's machine could not be reached. Try again in a moment." }, 502);
-      if (st.asking !== pid && !(Array.isArray(st.askingAll) && st.askingAll.includes(pid)) && !(st.result && st.result.parked && st.result.parked.pid === pid)) return json({ error: "That card is no longer waiting for an answer." }, 409);
-    } else if (!parked || parked.pid !== pid) return json({ error: "That card is no longer waiting for an answer." }, 409);
-    const r = await approveEnvChange({ env, bucket, uid, id, meta, deps, body, reachRunning, waiting: true });
-    const answer = r.error ? { choice: "refused", result: "error: " + r.error } : { choice: "approved", result: r.result };
-    const info = r.error ? { refused: r.error } : { envId: r.envId, name: r.name, environments: r.environments, ...(r.created ? { created: r.created } : {}) };
-    if (meta.status === "running") {
-      const m = await post("/answer", { project: id, pid, choice: answer.choice, result: answer.result }).then((x) => x.json()).catch(() => null);
-      if (m && m.ok) return json({ ok: true, ...info });
-      // (Its job paused just now: saved now, and the answer takes the turn up again.)
-      parked = m && m.parked === true ? parkedOf(await saveNow()) : null;
-      if (!parked || parked.pid !== pid) return json({ error: (m && m.why) || "Coder's machine could not be reached." + (r.error ? "" : " The change was made; tell Coder in a message.") }, 409);
-    }
-    // (A paused job: the answer as Coder's server made it is kept with its record, then taken up.)
-    const stored = await getJson(bucket, keyOf(uid, id, "parked.json"), null);
-    if (!stored || stored.pid !== pid) return json({ error: "That card's turn can't be taken up any more: tell Coder in a message." }, 409);
-    await putJson(bucket, keyOf(uid, id, "parked.json"), { ...stored, envAnswer: answer });
-    const res = await self("/message", { mid: "answer-" + pid, resume: { pid } });
-    const out = await res.json().catch(() => ({}));
-    return json({ ...out, ...info }, res.status);
-  }
   // A SECRET (owner, 2026-11-06, like Claude Code's "Add secret"): from Coder's
   // card ({ host, value, header?, prefix? }) or the Add secret form ({ name,
   // hosts, paths, headers: [{ name, prefix, value }] }); DELETE ?id= (or ?host=).
