@@ -89,7 +89,7 @@ const bridge = (running) => `(() => { window.__calls = [];
       previewList: async () => ({ found: false, errors: [], configurations: [] }), previewStart: async () => ({ ok: false }), previewStop: async () => ({ ok: true }), onPreview: () => () => {} },
     local: { info: async () => ({ computer: 'vm', computerId: '${CID}', platform: 'linux', signedIn: true }), recent: async () => [{ path: '${FOLDER}', label: '${FOLDER}', name: 'shop4', trusted: true }],
       choose: async () => null, trust: async () => true, forget: async () => true, inspect: async () => ({ problem: '' }), signin: async () => ({ ok: true, computerId: '${CID}' }),
-      start: async () => { window.__calls.push(['START']); return { ok: true }; }, stop: async () => ({ ok: true }),
+      start: async () => { window.__calls.push(['START', String(new Error().stack || '')]); return { ok: true }; }, stop: async () => ({ ok: true }),
       call: async (q) => { const p = q.path.split('?')[0]; window.__calls.push([q.method, q.path]);
         if (!${running}) return { status: 404, body: { error: 'not running', notRunning: true } };
         if (p === '/state' && /[?&]skills=1/.test(q.path)) return { status: 200, body: { ok: true, skills: ${JSON.stringify(FRESH)} } };
@@ -137,7 +137,9 @@ test("page in Chromium: an old saved list, runner running: asked again; the pers
     await page.waitForFunction(() => { const t = document.querySelector(".sk [data-sk-open='startup-hook-skill'] .sk-tag"); return t && t.textContent === "Personal"; });
     assert.deepEqual(await rows(page), [["/deploy", "shop4"], ["/startup-hook-skill", "Personal"], ["/standup", "Yours"]]);
     assert.ok((await page.evaluate(() => window.__calls)).some((c) => c[0] === "GET" && /^\/state\?skills=1/.test(c[1])));
-    assert.ok(!(await page.evaluate(() => window.__calls)).some((c) => c[0] === "START"), "no runner is started");
+    // (Opening an old local chat starts its runner for the Changes card, lprRefresh, by design and at its own pace; what
+    // must never start one is the Skills page's own asking, refreshChatSkills / the page's refresh.)
+    assert.ok(!(await page.evaluate(() => window.__calls)).some((c) => c[0] === "START" && !/lprRefresh/.test(c[1] || "")), "the Skills page starts no runner");
     await shot(page, "01-skills-yours-personal.png");
     await page.click(".sk [data-sk-open='startup-hook-skill']");
     await page.waitForSelector(".sk .sk-text");
@@ -160,7 +162,9 @@ test("page in Chromium: an old saved list, runner not running: no guessed folder
     const r = await rows(page);
     assert.deepEqual(r.find((x) => x[0] === "/startup-hook-skill"), ["/startup-hook-skill", ""]);
     assert.ok(!r.some((x) => x[1] === "shop4"), "no folder tag is guessed");
-    assert.ok(!(await page.evaluate(() => window.__calls)).some((c) => c[0] === "START"), "no runner is started");
+    // (Opening an old local chat starts its runner for the Changes card, lprRefresh, by design and at its own pace; what
+    // must never start one is the Skills page's own asking, refreshChatSkills / the page's refresh.)
+    assert.ok(!(await page.evaluate(() => window.__calls)).some((c) => c[0] === "START" && !/lprRefresh/.test(c[1] || "")), "the Skills page starts no runner");
     await page.click(".sk [data-sk-open='startup-hook-skill']");
     await page.waitForFunction(() => /once a chat in this folder has started/.test(document.querySelector(".sk")?.textContent || ""));
     assert.equal(await page.$(".sk .cx-dhead .sk-tag"), null);
