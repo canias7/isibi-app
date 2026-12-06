@@ -25,7 +25,9 @@ test("the runner picks the app's own ripgrep first, the one on PATH second, and 
   SR.setRipgrep({});
 });
 
-test("a search runs the app's own ripgrep when there is one, falls back to PATH, and says clearly when there is none", async () => {
+// (Its stand-in "ripgrep" is a shell script, which Windows cannot start; the real Windows choice of ripgrep is the test above
+// and the packaging tests in coder/desktop/test/ripgrep-1206.test.mjs.)
+test("a search runs the app's own ripgrep when there is one, falls back to PATH, and says clearly when there is none", { skip: process.platform === "win32" && "the stand-in ripgrep is a shell script" }, async () => {
   const d = mkdtempSync(join(tmpdir(), "coder-rg-"));
   const fake = join(d, "rg");
   writeFileSync(fake, "#!/bin/sh\nprintf 'from-bundled.js\\0'\n");
