@@ -102,8 +102,8 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     for (const r of TOOL_ROWS) assert.equal(await page.$$eval('[data-tool="' + r.id + '"] option', (o) => o.length), 3, r.id);
     assert.equal(await page.$eval('[data-tool="read"] select', (s) => s.options[s.selectedIndex].text), "Always allow");
     assert.equal(await page.$('[data-tool="bash"] option[value="default"]'), null);
-    assert.match(await page.textContent(".cd-tools .cd-sure-text"), /This page decides what Coder asks about\..*In Manual, each tool does what this page says\. In Plan, Coder only looks and plans/);
-    assert.doesNotMatch(await page.textContent(".cd-tools .cd-sure-text"), /Auto mode/);
+    assert.match(await page.textContent(".cd-tools .cd-sure-text:not(.cd-tl-lede)"), /This page decides what Coder asks about\..*In Manual, each tool does what this page says\. In Plan, Coder only looks and plans/);
+    assert.doesNotMatch(await page.textContent(".cd-tools .cd-sure-text:not(.cd-tl-lede)"), /Auto mode/);
     // Off or not in every chat: still shown, with a note.
     assert.match(await page.textContent('[data-tool="powershell"]'), /Off unless/);
     assert.doesNotMatch(await page.textContent(".cd-tools"), /\p{Extended_Pictographic}/u);

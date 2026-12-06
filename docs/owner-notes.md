@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-06: Tools page only tools, Skills page only skills
+
+Not merged or deployed. Branch `helper-tools-vs-skills`.
+
+- **Your words:** "in tool page only put tools, and on skills only skills". A tool is an action Coder can call (Read, Bash, Agent, Skill ...); a skill is a recipe Coder follows, run as /name (/batch, /simplify, /run, /verify ...).
+- **The check:** every row on the Tools page is a tool a local chat really has (27 rows). The GitHub rows (push, pull request, review, auto-fix), Install plugin, Save skill, connector rows and the old cloud-only tools were already not shown. Every row on the Skills page (both tabs) is a skill; Coder's own commands like /sandbox, /memory and /mcp are never listed there.
+- **Changed:** a short line under each title. Tools: "Actions Coder can take. Choose what it asks before using each." Skills: "Recipes Coder follows. Type / and a skill's name to run one." The Skill row on the Tools page now says it is "The tool that loads a skill", and its "!" points to the Skills page.
+- Nothing about asking or saved choices changed: a choice you saved on a hidden row still applies.
+- Tests: `coder/test/tools-vs-skills-1206.test.mjs`.
+
 ## 2026-12-06: Skills page: your own ~/.claude skills tagged "Personal"
 
 Not merged or deployed. Branch `helper-skills-fix`.

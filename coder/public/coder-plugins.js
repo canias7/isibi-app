@@ -331,7 +331,7 @@
         ? (v.q && all.length ? 'No skill matches.' : 'No skills yet. Add one in Discover, or put a SKILL.md in your folder’s .claude/skills.')
         : (v.q ? 'No skill matches.' : 'Nothing more to add here. Every skill in Discover is in Yours.');
       return topRow('Skills') +
-        '<div class="cx-sub">Saved instructions Coder loads when a task matches. Type / in the message box to run one. Plugin skills come with the plugins you install from a chat’s Suggested plugins card.</div>' +
+        '<div class="cx-sub">Recipes Coder follows. Type / and a skill’s name to run one. Coder also loads one by itself when a task matches. Plugin skills come with the plugins you install from a chat’s Suggested plugins card.</div>' +
         '<div class="cx-bar"><div class="cx-seg" role="tablist"><button type="button" role="tab" aria-selected="' + (v.tab === 'yours') + '" data-tab="yours"' + (v.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" role="tab" aria-selected="' + (v.tab === 'discover') + '" data-tab="discover"' + (v.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
         '<label class="cx-search">' + SK_ICON.search + '<input id="skQ" placeholder="Search" aria-label="Search skills" value="' + esc(v.q) + '" autocomplete="off"></label>' +
         '<button type="button" class="cx-btn cx-add" data-sk="discover">+ Add</button></div>' +
