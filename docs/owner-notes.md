@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-06: Ask cards name a tool the way the Tools page does
+
+Not merged or deployed. Branch `helper-card-names`.
+
+- **The problem:** the live check found the Ask card for renaming a chat said "Coder asks Use rename_chat. Your Tools page says to ask before Coder uses rename_chat.", the tool's internal name, not its Tools page row "Rename chat". The same happened for every tool without its own special card (ListAgents, Page comments, Page data, Role picker, Suggest connectors and so on), and the browser's tools showed names like "get_page_text".
+- **Now:** every Ask card and every "set to Never" message uses the tool's row name from the Tools page: "Use Rename chat", "Use Page data", "Use Role picker". Browser tools say their row and the action in words, such as "Browser reading: get page text" or "Browser: tabs context". Tools with their own card (Bash, Edit and others) keep their wording; Pages stays Pages.
+- **Tests:** a check that no card or message for any Tools page row tool shows an internal name with underscores, plus a browser test that draws each of those cards on the real page.
+
 ## 2026-12-06: the app's own ripgrep is really used now (fix after the live test)
 
 Not merged or deployed. Branch `helper-rg-fix`.

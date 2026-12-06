@@ -2353,9 +2353,18 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
 export const SHOWN_TOOL_NAME = Object.freeze({ Artifact: "Pages" });
 /** The name a person sees for a tool (owner, 2026-11-30: nothing user-visible names Claude): the browser's tools by their
  *  own short name ("Browser: navigate"), Artifact as Pages, anything else as it is. */
-export const shownTool = (name) => { const n = String(name || ""); const m = /^mcp__claude-in-chrome__(.+)$/.exec(n); return m ? "Browser: " + m[1].replace(/_mcp$/, "") : SHOWN_TOOL_NAME[n] || n; };
+/** Each tool's Tools page row name (coder-toolchoices.mjs fills this in from its rows), so a card says "Rename chat", not
+ *  rename_chat (live check, 2026-12-06). */
+const ROW_NAME = new Map();
+export const setRowNames = (pairs) => { for (const [t, n] of pairs) if (!ROW_NAME.has(t)) ROW_NAME.set(t, n); };
+export const shownTool = (name) => {
+  const n = String(name || "");
+  const m = /^mcp__claude-in-chrome__(.+)$/.exec(n);
+  if (m) { const row = ROW_NAME.get(m[1]) || "Browser"; return row + ": " + m[1].replace(/_mcp$/, "").replace(/_/g, " "); }
+  return SHOWN_TOOL_NAME[n] || ROW_NAME.get(n) || n;
+};
 export const toolChoiceAskWhy = (name) => "Your Tools page says to ask before Coder uses " + shownTool(name) + ".";
-export const toolChoiceDenied = (name) => "Permission to use " + name + " has been denied: " + name + " is set to Never on your Tools page.";
+export const toolChoiceDenied = (name) => "Permission to use " + shownTool(name) + " has been denied: " + shownTool(name) + " is set to Never on your Tools page.";
 /** The system message's line for the tools the Tools page set to Never, so Coder names the right place when it says why. */
 export const pageNeverWords = (names) => "The owner set these tools to Never on their Tools page, so they are not available here: " + names.join(", ") + ". If the task needs one, say it is set to Never on the owner's Tools page (not a permission rule) and that they can change it there.";
 /** Whether this rule is one the Tools page added (coder-toolchoices.mjs `ruled`), not one the owner or repository wrote. */
