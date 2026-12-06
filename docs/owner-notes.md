@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-06: Skills page: your own ~/.claude skills tagged "Personal"
+
+Not merged or deployed. Branch `helper-skills-fix`.
+
+- **The bug (live check):** a skill from your own `~/.claude/skills` showed the chat folder's tag ("shop4"), and opening it said "In shop4's .claude folder" with no path or text.
+- **Why:** the runner never marked skills from your home folder, so the list called them the folder's own; and for a chat saved before the list said where skills come from, the page guessed "the folder" for anything unknown.
+- **Now:** those skills are tagged **Personal** (on this computer, for all your folders), and opening one shows its path from `~` and its text, read-only. **Yours** still means skills saved in your Coder account with Add.
+- The page never guesses the folder: an unknown source gets no tag.
+- When the Skills page opens in a local chat whose runner is running, it asks the runner for its list again (no model call, never starts a runner), so old chats show the right tags, paths and text. "Its text shows here once a chat in this folder has started" only shows when the runner isn't running.
+
 ## 2026-12-05: the Skills page redone like Connectors
 
 Not merged or deployed (pictures first). Branch `helper-skills-page`.

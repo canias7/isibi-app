@@ -33,6 +33,8 @@ import { makeCheckpoints } from "./local-checkpoints.mjs";
 import { makeLocalMcp, accountConnectors } from "./local-mcp.mjs";
 import { localPlugins } from "./local-plugins.mjs";
 import { setLocalPluginHomes } from "./coder-pluginpath.mjs";
+import { readSkills, skillEventList } from "./coder-skills.mjs";
+import { withOwnerSkills } from "./coder-plugins.mjs";
 
 /** What a local chat does not have, said once and checked by the tests. */
 export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null, gitVia: false, modelVia: false, liveFetch: null });
@@ -707,6 +709,16 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       // (THE @ LIST: the folder's files. Also asked as /state?files=1, which the desktop apps installed before 2026-12-04
       // pass on: their list of allowed paths has no /files.)
       if (p === "/files" || (p === "/state" && /[?&]files=1(?:&|$)/.test(String(path || "")))) return { status: 200, body: { ok: true, ...localFileList(real, { env: cmdEnv }) } };
+      // (THE SKILLS PAGE'S LIST, 2026-12-06: the folder's, the person's own ~/.claude ones (marked personal) and the plugins',
+      // read now from the disk, as the turn reads them; no turn and no model call. Also asked as /state?skills=1, which a
+      // desktop app installed before that day passes on. Live check: a chat started before the list said where each skill
+      // comes from left the page guessing.)
+      if ((p === "/state" && /[?&]skills=1(?:&|$)/.test(String(path || "")))) {
+        readPlugins();
+        let list = [];
+        try { list = withOwnerSkills(S.withHomeSkills(readSkills(real)), plugins.ownerSkills); } catch { list = []; }
+        return { status: 200, body: { ok: true, skills: skillEventList(list, real, undefined, { home: realHome }).slice(0, 200) } };
+      }
       // (THE SANDBOX PANEL'S THREE ROUTES, 2026-12-05: sandboxCall. Also asked as /state?sandbox=1, =save and =test, which a
       // desktop app installed before that day passes on: its own list of allowed paths has no /sandbox.)
       { const sq = p === "/state" ? /[?&]sandbox=(1|save|test)(?:&|$)/.exec(String(path || "")) : null;

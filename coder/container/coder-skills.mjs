@@ -477,13 +477,17 @@ export const SKILL_TOOL = Object.freeze({
 /** THE SKILLS PAGE'S LIST (2026-12-05, the Skills page redone like Connectors): each skill the owner can run, with where it
  * comes from (builtin, saved, plugin, connector or the folder's own), its file relative to the folder, its argument hint and the
  * start of its text (read-only on the page; cut at 1,500 characters so the chat's record stays small). */
-export function skillEventList(list, root, clean = (t) => String(t || "")) {
+// (PERSONAL SKILLS, 2026-12-06: the person's own ~/.claude/skills and ~/.claude/commands, marked source "personal" by
+// server.mjs's withHomeSkills, are "personal" here with their file from ~ (`home`), not the folder's; "saved" stays the
+// skills saved in the Coder account through the Skills page's Add.)
+export function skillEventList(list, root, clean = (t) => String(t || ""), { home = "" } = {}) {
   const base = String(root || "").replace(/\/+$/, "");
-  const rel = (d) => { const t = String(d || ""); return base && t.startsWith(base + "/") ? t.slice(base.length + 1) : t; };
+  const hm = String(home || "").replace(/\/+$/, "");
+  const rel = (d) => { const t = String(d || ""); return base && t.startsWith(base + "/") ? t.slice(base.length + 1) : hm && t.startsWith(hm + "/") ? "~/" + t.slice(hm.length + 1) : t; };
   return (Array.isArray(list) ? list : []).filter((x) => x && x.user).map((x) => {
     const src = String(x.source || "");
-    const kind = x.builtin ? "builtin" : src === "saved" ? "saved" : src.startsWith("plugin") || x.plugin ? "plugin" : src.startsWith("connector") ? "connector" : "folder";
-    const body = kind === "folder" || kind === "plugin" ? String(x.body || "") : ""; // (Coder's own skills: their text stays on the machine.)
+    const kind = x.builtin ? "builtin" : src === "saved" ? "saved" : src === "personal" ? "personal" : src.startsWith("plugin") || x.plugin ? "plugin" : src.startsWith("connector") ? "connector" : "folder";
+    const body = kind === "folder" || kind === "personal" || kind === "plugin" ? String(x.body || "") : ""; // (Coder's own skills: their text stays on the machine.)
     const file = x.builtin || kind === "saved" || kind === "connector" ? "" : rel(x.dir) ? rel(x.dir).replace(/\/$/, "") + (x.command ? "/" + String(x.name).split(":").pop() + ".md" : /\.md$/i.test(String(x.dir)) ? "" : "/SKILL.md") : "";
     return { name: x.name, description: clean(x.description).slice(0, 200), ...(x.argHint ? { hint: clean(x.argHint).slice(0, 100) } : {}), source: kind, ...(kind === "plugin" && src ? { plugin: src.replace(/^plugin\s*/, "").slice(0, 60) } : {}), ...(file ? { file: clean(file).slice(0, 300) } : {}), ...(body ? { text: clean(body.slice(0, 1500)), ...(body.length > 1500 ? { cut: true } : {}) } : {}) };
   });

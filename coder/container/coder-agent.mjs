@@ -4767,7 +4767,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // (And the page's / menu: the skills the owner may run, Claude Code's "/skill-name".)
       // (And the workflows the owner may run as /<name>, for the page's / menu: the built-in ones and the repository's saved ones.)
       if (!subagent && !workflowsOff && !github && Array.isArray(savedWorkflows) && (savedWorkflows.length || personalWorkflowNames(personalWorkflows).length)) emit({ type: "workflows", list: ["deep-research", ...(Array.isArray(savedWorkflows) ? savedWorkflows : []), ...personalWorkflowNames(personalWorkflows)].filter((x, i, a) => a.indexOf(x) === i).slice(0, 100) });
-      if (!subagent && skillList.some((x) => x.user)) emit({ type: "skills", list: skillEventList(skillList, deps.root, scrub) });
+      if (!subagent && skillList.some((x) => x.user)) emit({ type: "skills", list: skillEventList(skillList, deps.root, scrub, { home: local && local.home }) });
       { const ls = skillList.length && !toolDenied("skill") ? skillsListing(skillList, { budget: listBudget() }) : ""; const told = [...convo].reverse().find((m) => m && typeof m.skillsList === "string"); if (ls && (!told || told.skillsList !== ls)) convo.push({ role: "user", appNote: true, skillsList: ls, content: "(Note from Coder's app, not the owner:\n" + ls + ")" }); }
       convo.push({ role: "user", content: text.trim() + picNote, ...(fitted.send.length ? { images: fitted.send.map((x) => "data:" + x.type + ";base64," + x.data) } : {}) });
       // The chat shows what the owner typed (`shown`); Coder also gets the notes added to it. (A scheduled run of Gloopy's,
@@ -9532,7 +9532,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // notification arrives as a message of its own).
     { const an = takeAgentNotes(); if (an.length) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: a background agent finished.\n" + an.join("\n\n") + ")" }); }
     // (SKILLS A TOUCHED FILE BROUGHT: nested ones, and `paths` ones it turned on; the listing again, and the page's / menu.)
-    if (skillsNews) { skillsNews = false; const ls = !toolDenied("skill") ? skillsListing(skillList, { budget: listBudget() }) : ""; if (ls) convo.push({ role: "user", appNote: true, skillsList: ls, content: "(Note from Coder's app, not the owner:\n" + ls + ")" }); if (skillList.some((x) => x.user)) emit({ type: "skills", list: skillEventList(skillList, deps.root, scrub) }); }
+    if (skillsNews) { skillsNews = false; const ls = !toolDenied("skill") ? skillsListing(skillList, { budget: listBudget() }) : ""; if (ls) convo.push({ role: "user", appNote: true, skillsList: ls, content: "(Note from Coder's app, not the owner:\n" + ls + ")" }); if (skillList.some((x) => x.user)) emit({ type: "skills", list: skillEventList(skillList, deps.root, scrub, { home: local && local.home }) }); }
     // (A round that ended early: the job ends as its No, Stop or pause ends it, every call of the round answered or, for a
     // pause, left for the job that takes it up again. Round 5.)
     if (closing) return closedEnd();

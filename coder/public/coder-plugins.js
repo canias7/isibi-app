@@ -278,13 +278,16 @@
     if (t.length >= cap - 1 && !/[.!?…]$/.test(t)) { t = t.slice(0, cap); const sp = t.lastIndexOf(' '); t = (sp > 40 ? t.slice(0, sp) : t).replace(/[\s,;:·-]+$/, '') + '…'; }
     return t;
   }
-  const SK_TAG = { saved: 'Yours', builtin: 'Built in', plugin: 'Plugin', connector: 'Connector' };
+  // (Personal: the person's own skills in ~/.claude/skills on their computer. Yours: the ones saved in their Coder account with
+  // Add. 2026-12-06.)
+  const SK_TAG = { saved: 'Yours', personal: 'Personal', builtin: 'Built in', plugin: 'Plugin', connector: 'Connector' };
+  const SK_SOURCES = ['folder', 'personal', 'saved', 'plugin', 'connector', 'builtin'];
   async function skillsPanel(chat) {
     const page = document.createElement('div'); page.className = 'cx sk'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true'); page.setAttribute('aria-label', 'Skills');
     const close = () => { document.removeEventListener('keydown', key); page.remove(); };
     const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.cd-sure')) { if (v.open) { v.open = ''; paint(); } else close(); } };
     if (window.CoderPage) window.CoderPage.mount(page, 'skills', () => close()); else document.body.append(page);
-    const v = { saved: [], plugin: [], catalog: [], err: '', note: '', tab: 'yours', q: '', open: '', text: {}, busy: '', loaded: false };
+    const v = { saved: [], plugin: [], catalog: [], err: '', note: '', tab: 'yours', q: '', open: '', text: {}, busy: '', loaded: false, fresh: '' };
     document.addEventListener('keydown', key);
     const load = async () => {
       const r = await X.call('/owner-skills');
@@ -303,14 +306,17 @@
       const put = (s, src) => { const k = low(s.name); if (!k || seen.has(k)) return; seen.add(k); out.push({ ...s, name: String(s.name).replace(/^\//, ''), source: src }); };
       for (const s of (chat && chat.skills) || []) {
         const k = low(s.name);
-        put(s, s.source && s.source !== 'folder' ? s.source : s.source === 'folder' ? 'folder' : savedSet.has(k) ? 'saved' : plugSet.has(k) || k.includes(':') ? 'plugin' : builtin.has(k) ? 'builtin' : 'folder');
+        // (A source the list doesn't give is never guessed to be the folder's: a chat saved before the list named it showed a
+        // personal skill as the folder's. Unknown: no tag. 2026-12-06.)
+        put(s, SK_SOURCES.includes(s.source) ? s.source : savedSet.has(k) ? 'saved' : plugSet.has(k) || k.includes(':') ? 'plugin' : builtin.has(k) ? 'builtin' : '');
       }
       for (const s of v.saved) put(s, 'saved');
       for (const s of v.plugin) put({ ...s, plugin: String(s.source || '').replace(/^plugin\s*/, '') }, 'plugin');
-      const rank = { folder: 0, saved: 1, plugin: 2, connector: 3, builtin: 4 };
+      const rank = { folder: 0, personal: 1, saved: 2, plugin: 3, connector: 4, builtin: 5, '': 0 };
       return out.map((s, i) => [s, i]).sort((a, b) => ((rank[a[0].source] || 0) - (rank[b[0].source] || 0)) || a[1] - b[1]).map(([s]) => s);
     };
-    const tagOf = (s) => s.source === 'folder' ? (folder || 'This folder') : SK_TAG[s.source] || 'Skill';
+    const tagOf = (s) => s.source === 'folder' ? (folder || 'This folder') : SK_TAG[s.source] || '';
+    const tagHTML = (s, attr) => tagOf(s) ? '<span class="sk-tag"' + (attr ? ' data-src="' + esc(s.source) + '"' : '') + '>' + esc(tagOf(s)) + '</span>' : '';
     const match = (s) => !v.q || (s.name + ' ' + (s.description || '')).toLowerCase().includes(v.q.toLowerCase());
     const badge = '<span class="cx-badge sk-ic">' + ICON.skill + '</span>';
     const nameCell = (s) => '<div class="cx-name">' + badge + '<span><span class="sk-n">/' + esc(s.name) + '</span><span class="cx-about sk-line">' + esc(skillLine(s.description) || 'No description.') + '</span></span></div>';
@@ -319,7 +325,7 @@
       const all = yours();
       const have = new Set(all.map((s) => low(s.name)));
       const rows = v.tab === 'yours'
-        ? all.filter(match).map((s) => '<div class="cx-row cx-click sk-row" data-sk-open="' + esc(s.name) + '" tabindex="0" role="button" aria-label="/' + esc(s.name) + ', open">' + nameCell(s) + '<div class="cx-tcol"><span class="sk-tag" data-src="' + esc(s.source) + '">' + esc(tagOf(s)) + '</span></div><div class="cx-scol sk-go">' + SK_ICON.chev + '</div></div>').join('')
+        ? all.filter(match).map((s) => '<div class="cx-row cx-click sk-row" data-sk-open="' + esc(s.name) + '" tabindex="0" role="button" aria-label="/' + esc(s.name) + ', open">' + nameCell(s) + '<div class="cx-tcol">' + tagHTML(s, true) + '</div><div class="cx-scol sk-go">' + SK_ICON.chev + '</div></div>').join('')
         : v.catalog.filter((s) => !have.has(low(s.name)) && match(s)).map((s) => '<div class="cx-row sk-row" data-sk-row="' + esc(s.name) + '">' + nameCell(s) + '<div class="cx-tcol"><span class="sk-tag">Coder</span></div><div class="cx-scol"><button type="button" class="cx-btn cx-btn-dark" data-sk="add" data-sk-name="' + esc(s.name) + '"' + (v.busy ? ' disabled' : '') + '>' + (v.busy === s.name ? 'Adding…' : 'Add') + '</button></div></div>').join('');
       const none = v.tab === 'yours'
         ? (v.q && all.length ? 'No skill matches.' : 'No skills yet. Add one in Discover, or put a SKILL.md in your folder’s .claude/skills.')
@@ -336,20 +342,23 @@
     const detailView = (s) => {
       const t = v.text[low(s.name)];
       const where = s.source === 'folder' ? (s.file ? (folder ? folder + '/' : '') + s.file : 'In ' + (folder || 'this folder') + '’s .claude folder')
+        : s.source === 'personal' ? (s.file ? s.file + ' · on this computer, for all your folders' : 'In your own ~/.claude/skills on this computer, for all your folders')
         : s.source === 'saved' ? 'Saved in your Coder account, for all your chats'
         : s.source === 'builtin' ? 'Built into Coder'
         : s.source === 'plugin' ? 'From the plugin ' + (s.plugin || String(s.name).split(':')[0]) + (s.file ? ' · ' + s.file : '')
         : s.source === 'connector' ? 'From a connector' : '';
       const body = typeof t === 'string' ? t : s.text || '';
       return '<div class="cx-top"><button type="button" class="cx-backb" data-sk="back">' + SK_ICON.back + 'All skills</button><button type="button" class="cx-x" data-sk="close" aria-label="Close">' + SK_ICON.close + '</button></div>' +
-        '<div class="cx-dhead"><div class="cx-name cx-dname">' + badge + '<span class="sk-dn">/' + esc(s.name) + '</span><span class="sk-tag">' + esc(tagOf(s)) + '</span></div><div class="cx-dacts">' +
+        '<div class="cx-dhead"><div class="cx-name cx-dname">' + badge + '<span class="sk-dn">/' + esc(s.name) + '</span>' + tagHTML(s) + '</div><div class="cx-dacts">' +
         (s.source === 'saved' ? '<button type="button" class="cx-btn" data-sk="remove" data-sk-name="' + esc(s.name) + '">Remove</button>' : '') + '</div></div>' +
         (v.note ? '<div class="cx-note" role="status">' + esc(v.note) + '</div>' : '') +
         '<p class="cx-desc sk-full">' + esc(String(s.description || 'No description.')) + '</p>' +
         '<div class="cx-ph">How to run it</div><p class="cx-desc sk-how">Type <code>/' + esc(s.name) + '</code> in the message box' + (s.hint ? ', then what it asks for: <code>/' + esc(s.name) + ' ' + esc(s.hint) + '</code>' : '') + '. Coder also loads it by itself when a task matches.</p>' +
         (where ? '<div class="cx-ph">Where it lives</div><p class="cx-desc sk-where">' + esc(where) + '</p>' : '') +
         '<div class="cx-ph">Its instructions</div>' + (body ? '<pre class="sk-text" tabindex="0" aria-label="The skill’s instructions, read-only">' + esc(body) + (s.cut ? '\n…' : '') + '</pre>' + (s.cut ? '<p class="cx-desc">The first part is shown. The whole text is in its file.</p>' : '')
-          : '<p class="cx-desc">' + (t === null ? 'Loading…' : s.source === 'builtin' ? 'One of Coder’s own skills: its text is part of Coder and isn’t shown here.' : 'Its text shows here once a chat in this folder has started.') + '</p>');
+          : '<p class="cx-desc">' + (t === null || v.fresh === 'asking' ? 'Loading…' : s.source === 'builtin' ? 'One of Coder’s own skills: its text is part of Coder and isn’t shown here.'
+            : s.source === 'connector' || s.source === 'saved' ? 'Its text isn’t shown here.'
+            : v.fresh === 'yes' ? 'Its text could not be read from its file.' : 'Its text shows here once a chat in this folder has started.') + '</p>');
     };
     const paint = () => {
       const s = v.open && yours().find((x) => low(x.name) === low(v.open));
@@ -394,8 +403,20 @@
         await load(); return paint();
       }
     };
+    // (THE CHAT'S RUNNER ASKED AGAIN, 2026-12-06: when it is running, its list as it is now replaces the saved one's skills
+    // by name; the saved one's others (built in, connectors) stay. Not running: the saved list as it is.)
+    const refresh = async () => {
+      if (!chat || typeof chat.refresh !== 'function') return;
+      v.fresh = 'asking';
+      let got = null; try { got = await chat.refresh(); } catch (er) { got = null; }
+      if (Array.isArray(got)) {
+        const names = new Set(got.map((s) => low(s.name)));
+        chat.skills = [...got, ...((chat.skills || []).filter((s) => !names.has(low(s.name)) && (s.source === 'builtin' || s.source === 'connector')))];
+        v.fresh = 'yes';
+      } else v.fresh = 'no';
+    };
     paint();
-    await load();
+    await Promise.all([load(), refresh()]);
     paint();
   }
 

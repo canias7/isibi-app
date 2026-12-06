@@ -5559,7 +5559,15 @@
     const ok = (x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && !SLASH.some(([c]) => c === '/' + x.name);
     const list = (ev ? ev.list : BUILTIN_SKILLS.map((x) => ({ ...x, source: 'builtin' }))).filter(ok).slice(0, 200);
     const f = S.project && S.project.folder ? String(S.project.folder).split(/[\\/]/).filter(Boolean).pop() || '' : '';
-    return { skills: list, folder: f, builtin: [...BUILTIN_SKILLS.map((x) => x.name), 'page-design', 'page-diagramming', 'page-capabilities'], noChat: !S.project };
+    // (`refresh`, 2026-12-06: a local chat's runner, when it is running, names its skills again as they are now, each with where
+    // it comes from, its path and text: a chat saved before the list said so left the page with nothing to show. It never
+    // starts a runner (the app answers "not running") and makes no model call. null: nothing to ask, or the runner is not running.)
+    const p = S.project;
+    const refresh = p && localHere(p) ? async () => {
+      const r = await DESKTOP_LOCAL.call({ chat: p.id, method: 'GET', path: '/state?skills=1', body: null }).catch(() => null);
+      return r && r.status === 200 && r.body && Array.isArray(r.body.skills) ? r.body.skills.filter(ok).slice(0, 200) : null;
+    } : null;
+    return { skills: list, folder: f, builtin: [...BUILTIN_SKILLS.map((x) => x.name), 'page-design', 'page-diagramming', 'page-capabilities'], noChat: !S.project, refresh };
   }
   function skillsSlash() {
     const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'skills' && Array.isArray(e.list));

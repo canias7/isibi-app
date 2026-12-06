@@ -2503,6 +2503,9 @@ export function withHomeSkills(list) {
   if (!LOCAL_HOME) return own;
   let mine = [];
   try { mine = readSkills(LOCAL_HOME); } catch { mine = []; }
+  // (Marked "personal", Claude Code's word for them: the Skills page tags them so, not with the chat folder's name, and shows
+  // their path from ~. Live check, 2026-12-06: ~/.claude/skills' startup-hook-skill was tagged "shop4".)
+  mine = mine.map((s) => ({ ...s, source: "personal" }));
   const names = new Set(mine.map((s) => String(s.name).toLowerCase()));
   return [...mine, ...own.filter((s) => !names.has(String(s && s.name).toLowerCase()))];
 }
