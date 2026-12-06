@@ -13,9 +13,10 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { existsSync, statSync, readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, TOOL_ROWS, GITHUB_ROWS, changeToolChoice, cleanToolChoices } from "../container/coder-toolchoices.mjs";
+import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, TOOL_ROWS, GITHUB_ROWS, changeToolChoice, cleanToolChoices, applyToolChoices } from "../container/coder-toolchoices.mjs";
 import { CODER_TOOLS, LOCAL_OFF_TOOLS } from "../container/coder-agent.mjs";
 import { SKILL_TOOL } from "../container/coder-skills.mjs";
+import { ccTool as ccName } from "../container/coder-hooks.mjs";
 
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
@@ -33,6 +34,11 @@ const ROW_TOOL = {
   artifact: "artifact", pushnotification: "notify", enterworktree: "enter_worktree", exitworktree: "exit_worktree",
   skill: "skill", askuserquestion: "ask_user", "task-list": "task_create", "plan-mode": "enter_plan_mode",
   reportfindings: "report_findings", sendfeedback: "send_feedback",
+  // (Added 2026-12-06, the owner: every tool a local chat really offers gets its own row.)
+  "browser-read": "get_page_text", "browser-plan": "update_plan", "browser-gif": "gif_creator", listagents: "list_agents",
+  "page-comments": "page_comments", "page-data": "page_data", listskills: "list_skills", searchskills: "search_skills",
+  suggestskills: "suggest_skills", listplugins: "list_plugins", searchplugins: "search_plugins", rolepicker: "show_onboarding_role_picker",
+  suggestconnectors: "suggest_connectors", renamechat: "rename_chat",
 };
 const LOCAL_TOOLS = new Set([...CODER_TOOLS.map((t) => t.function.name).filter((n) => !LOCAL_OFF_TOOLS.includes(n)), "powershell", SKILL_TOOL.function.name]);
 const SKILLS = [
@@ -68,7 +74,16 @@ test("the Skill row says it is the tool that loads a skill, and points to the Sk
   assert.equal(s.def, "allow");
   // A saved choice on a hidden or GitHub row is kept as it was (nothing dropped).
   assert.deepEqual(cleanToolChoices({ "github:push_branch": "deny", "save-skill": "deny", skill: "ask" }), { "github:push_branch": "deny", "save-skill": "deny", skill: "ask" });
-  assert.equal(TOOL_ROWS.length, 37);
+  assert.equal(TOOL_ROWS.length, 51);
+  assert.equal(SHOWN_TOOL_ROWS.find((r) => r.id === "skill").group, "Loading skills");
+  assert.ok(!SHOWN_TOOL_GROUPS.includes("Skills"));
+});
+
+test("every tool a local chat offers has a row, except the helper-only hand-off; Install plugin and Save skill stay hidden", () => {
+  const covered = new Set(TOOL_ROWS.flatMap((r) => r.rules));
+  const left = [...LOCAL_TOOLS].filter((n) => n !== "powershell" && n !== "skill" && !covered.has(n) && !covered.has(ccName(n)));
+  assert.deepEqual(left.filter((n) => !["tabs_create_mcp", "resize_window", "exit_plan_mode"].includes(n)), ["subagent_handback"]);
+  for (const id of ["install-plugin", "save-skill"]) assert.ok(TOOL_ROWS.find((r) => r.id === id).hidden, id);
 });
 
 test("no vendor name in the two pages' new lines", () => {
@@ -143,6 +158,10 @@ test("Tools page in Chromium, a local chat: a line under the title, only tool ro
     await shot(page, "tools-top.png");
     await page.evaluate(() => { const r = document.querySelector(".cd-tools [data-tool='skill']"); r.scrollIntoView({ block: "center" }); });
     await shot(page, "tools-skill-row.png");
+    for (const [id, name] of [["browser-read", "tools-new-web.png"], ["page-comments", "tools-new-helpers-sharing.png"], ["suggestconnectors", "tools-new-skills-plugins.png"], ["renamechat", "tools-new-other.png"]]) {
+      await page.evaluate((x) => document.querySelector(".cd-tools [data-tool='" + x + "']").scrollIntoView({ block: "center" }), id);
+      await shot(page, name);
+    }
     assert.equal(await page.textContent(".cd-tools .cd-sure-title"), "Tools");
     assert.equal(await page.textContent(".cd-tools .cd-tl-lede"), "Actions Coder can take. Choose what it asks before using each.");
     assert.ok(await page.$eval(".cd-tools .cd-sure-title + .cd-tl-lede", () => true), "right under the title");
@@ -186,3 +205,32 @@ test("Skills page in Chromium, a local chat: a line under the title, only skills
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// THE NEW ROWS TAKE EFFECT: on Coder's own loop with a stub model (no model calls), Ask shows a card, Always allow runs with
+// none, Never refuses, through the same permission path as every other row.
+const EMPTY = { allow: [], ask: [], deny: [] };
+async function once(c, rules) {
+  const { runCoder } = await import("../container/coder-agent.mjs");
+  const cards = [];
+  let n = 0;
+  const steps = [{ message: { role: "assistant", content: "", tool_calls: [c] }, usage: { in: 1, out: 1 } }, { message: { role: "assistant", content: "ok" }, usage: { in: 1, out: 1 } }];
+  const r = await runCoder({
+    send: async () => steps[Math.min(n++, steps.length - 1)],
+    exec: async () => ({ code: 0, output: "ok\n" }),
+    emit: () => {}, here: () => "/work/shop", root: "/work/shop", where: (p) => (p.startsWith("/") ? p : "/work/shop/" + p),
+    ask: async (pid) => { cards.push(pid); return { choice: "yes" }; },
+  }, { text: "go", mode: "default", rules, checkWhere: { key: "tvs-" + Math.random() } });
+  const told = String((r.messages.find((m) => m.role === "tool") || {}).content || "");
+  return { card: cards.length > 0, denied: /has been denied|Never on (your|the) Tools page|set to Never/i.test(told), told };
+}
+const fn = (name, args) => ({ id: "x1", type: "function", function: { name, arguments: JSON.stringify(args) } });
+for (const [row, name, args] of [["renamechat", "rename_chat", { title: "Cart fix" }], ["listskills", "list_skills", {}], ["listagents", "list_agents", {}], ["searchplugins", "search_plugins", { query: "lint" }]]) {
+  test("new row " + row + ": Ask asks, Always allow doesn't, Never refuses", async () => {
+    const a = await once(fn(name, args), applyToolChoices(EMPTY, { [row]: "ask" }));
+    assert.deepEqual([a.card, a.denied], [true, false], "Ask: " + a.told);
+    const b = await once(fn(name, args), applyToolChoices(EMPTY, { [row]: "allow" }));
+    assert.deepEqual([b.card, b.denied], [false, false], "Always allow: " + b.told);
+    const c = await once(fn(name, args), applyToolChoices(EMPTY, { [row]: "deny" }));
+    assert.deepEqual([c.card, c.denied], [false, true], "Never: " + c.told);
+  });
+}

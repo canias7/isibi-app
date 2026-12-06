@@ -12,6 +12,14 @@ Not merged or deployed. Branch `helper-tools-vs-skills`.
 - **The check:** every row on the Tools page is a tool a local chat really has (27 rows). The GitHub rows (push, pull request, review, auto-fix), Install plugin, Save skill, connector rows and the old cloud-only tools were already not shown. Every row on the Skills page (both tabs) is a skill; Coder's own commands like /sandbox, /memory and /mcp are never listed there.
 - **Changed:** a short line under each title. Tools: "Actions Coder can take. Choose what it asks before using each." Skills: "Recipes Coder follows. Type / and a skill's name to run one." The Skill row on the Tools page now says it is "The tool that loads a skill", and its "!" points to the Skills page.
 - Nothing about asking or saved choices changed: a choice you saved on a hidden row still applies.
+- **Then, your answers:** the Tools page group "Skills" is now "Loading skills". And every tool a local chat really has now has its own row (41 rows), each working like the others (Ask, Always allow, Never):
+  - Web: Browser reading (Always allow), Browser plan (Always allow), Browser recording (Ask). Uploading a screenshot into a page joined the Browser row.
+  - Helpers: ListAgents (Always allow). Sharing: Page comments (Ask), Page data (Ask).
+  - Loading skills: ListSkills, SearchSkills, SuggestSkills (all Always allow).
+  - Plugins and connectors (new group): ListPlugins, SearchPlugins, Role picker, Suggest connectors (all Always allow: they only look or show a card).
+  - Other: Rename chat (Ask).
+  - Install plugin and Save skill stay hidden. The helper's hand-off tool has no row (only helpers use it; turning it off would break them).
+  - New Ask rows (Browser recording, Page comments, Page data, Rename chat) now ask first where they ran without asking before.
 - Tests: `coder/test/tools-vs-skills-1206.test.mjs`.
 
 ## 2026-12-06: Skills page: your own ~/.claude skills tagged "Personal"
