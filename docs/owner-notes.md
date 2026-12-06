@@ -21,6 +21,7 @@ Not merged or deployed. Branch `helper-help`.
 - **Keyboard shortcuts:** only the ones the page really has: Enter, Shift+Enter, Ctrl/Cmd+Enter, /, @, !, Tab, Esc, Esc twice, Space for voice (when voice is on), Ctrl/Cmd+Shift+M for Plan, Ctrl+B, the approval card's keys, the feedback draft's 1/2/0, the diff's comment keys, and in the desktop app the terminal and browser keys.
 - **Links** to the Tools page, the Skills page and Settings. Esc closes the window.
 - **Tests:** `coder/test/help-1206.test.mjs` (the list equals the / list exactly, no turn starts, search, Esc, dark).
+- **2026-12-06, later (branch `helper-help-list`):** the owner chose one list sorted A to Z, like the reference, instead of the groups. Coder's commands are now one A–Z list (each with its one line) with no group headings; in a chat the folder's skills and workflows follow under "Skills", also A to Z. Search, shortcuts and links are unchanged, and the list still equals the / list. The test now checks the single A–Z list and that no group headings are left.
 
 ## 2026-12-06: the app's own ripgrep is really used now (fix after the live test)
 

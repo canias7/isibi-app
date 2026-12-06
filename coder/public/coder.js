@@ -5952,26 +5952,18 @@
     if (typeof MutationObserver === 'function') { keeper = new MutationObserver(() => { if (keeper && !wrap.isConnected) host.append(wrap); }); keeper.observe(host, { childList: true }); }
   }
   // ── /help (the owner, 2026-12-06; the reference app's "/help  Show help and available commands"): a window in the /mcp
-  // window's style with the commands you can type, grouped, each with its line from the / list (the same pool, slashPool, so
-  // the two never differ), the folder's skills and workflows apart as "Skills", the keyboard shortcuts the page really has,
-  // and the way to Settings, the Tools page and the Skills page. A search box filters the commands. No turn, no model call.
-  const HELP_GROUPS = [
-    ['Chat', ['/help', '/clear', '/compact', '/context', '/rewind', '/btw', '/copy', '/export', '/rename', '/status', '/model', '/effort', '/autocompact', '/plan', '/goal', '/voice']],
-    ['Background work', ['/subtask', '/fork', '/tasks', '/workflows', '/loop', '/scheduled', '/agents']],
-    ['Code and review', ['/diff', '/review', '/security-review', '/init', '/doctor', '/add-dir']],
-    ['Settings and pages', ['/config', '/permissions', '/hooks', '/skills', '/reload-skills', '/skill-doctor', '/memory', '/mcp', '/sandbox', '/artifacts', '/feedback']],
-    ['Pages Coder makes', ['/design', '/design-sync', '/slides', '/team-onboarding']],
-  ];
+  // window's style with the commands you can type in ONE list sorted A to Z, as the reference does (the owner chose this over
+  // groups, 2026-12-06), each with its line from the / list (the same pool, slashPool, so the two never differ), the folder's
+  // skills and workflows apart as "Skills" (also A to Z), the keyboard shortcuts the page really has, and the way to
+  // Settings, the Tools page and the Skills page. A search box filters the commands. No turn, no model call.
+  const helpAZ = (r) => [...r].sort((x, y) => x[0].localeCompare(y[0]));
   /** The window's sections: [title, rows] with rows [command, line]. Pure but for the live pool; a test reads it. */
   function helpSections() {
     const own = new Set(SLASH.map(([c]) => c));
-    const rows = slashPool().map(slashLocal);
-    const mine = rows.filter(([c]) => own.has(c)), skills = rows.filter(([c]) => !own.has(c));
-    const placed = new Set(HELP_GROUPS.flatMap(([, l]) => l));
-    const out = HELP_GROUPS.map(([t, l]) => [t, mine.filter(([c]) => l.includes(c))]);
-    out.push(['More', mine.filter(([c]) => !placed.has(c))]);
-    if (S.phase !== 'pick') out.push(['Skills', skills]);
-    return out.filter(([t, r]) => r.length || t === 'Skills').map(([t, r]) => [t, r.map(([c, d]) => [c, d])]);
+    const rows = slashPool().map(slashLocal).map(([c, d]) => [c, d]);
+    const out = [['Commands', helpAZ(rows.filter(([c]) => own.has(c)))]];
+    if (S.phase !== 'pick') out.push(['Skills', helpAZ(rows.filter(([c]) => !own.has(c)))]);
+    return out;
   }
   /** The keyboard shortcuts, as the page's own key handlers do them: [group, [[keys, what]]]. */
   function helpKeys() {
@@ -6008,7 +6000,7 @@
       const secs = helpSections().map(([t, r]) => [t, r, qq ? r.filter(([c, d]) => flat(c).includes(qq) || flat(d).includes(qq)) : r]);
       const shown = secs.filter(([t, all, r]) => r.length || (!qq && t === 'Skills'));
       if (!shown.length) return '<p class="cd-mcp-none cd-help-none">No commands match "' + esc(q.trim()) + '"</p>';
-      return shown.map(([t, all, r]) => '<section class="cd-help-sec" data-help-sec="' + esc(t) + '"><h3>' + esc(t) + '</h3>' +
+      return shown.map(([t, all, r]) => '<section class="cd-help-sec" data-help-sec="' + esc(t) + '">' + (t === 'Commands' ? '' : '<h3>' + esc(t) + '</h3>') +
         (r.length ? '<ul class="cd-help-list">' + r.map(([c, d]) => '<li data-help-cmd="' + esc(c) + '"><code>' + esc(c) + '</code><span>' + esc(d) + '</span></li>').join('') + '</ul>'
           : '<p class="cd-help-empty">This folder has no skills or workflows of its own yet.</p>') + '</section>').join('');
     };

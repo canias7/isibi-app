@@ -1,5 +1,5 @@
 // /help (the owner, 2026-12-06): typing /help in a local chat or on the new-chat screen opens a window, in /mcp's style,
-// with the commands you can type (the / list's own pool, grouped; the folder's skills apart as "Skills"), the keyboard
+// with the commands you can type (the / list's own pool, in one A-to-Z list like the reference, no groups; the folder's skills apart as "Skills"), the keyboard
 // shortcuts the page really has, and the way to Settings, the Tools page and the Skills page. A search box filters the
 // commands. Esc closes it. No turn, no model call.
 //
@@ -24,14 +24,15 @@ test("H1 /help is in the / list with one plain line, and is handled on the page 
   assert.ok(PAGE.includes("if (c === 'help') showHelp();"));
 });
 
-test("H2 the window's commands come from the / list's own pool (slashPool), and every command of Coder's is in a group", () => {
+test("H2 the window's commands come from the / list's own pool (slashPool), in one A-to-Z list with no groups", () => {
   assert.ok(PAGE.includes("return slashPool().filter("));
   const body = PAGE.slice(PAGE.indexOf("  function helpSections() {"), PAGE.indexOf("  function helpKeys() {"));
   assert.ok(body.includes("slashPool().map(slashLocal)"));
-  const groups = new Function("return " + /const HELP_GROUPS = (\[[\s\S]*?\n  \]);/.exec(PAGE)[1])();
-  const placed = groups.flatMap(([, l]) => l);
-  for (const [c] of SLASH) assert.ok(placed.includes(c), c + " is in a group");
-  assert.equal(new Set(placed).size, placed.length);
+  assert.ok(body.includes("[['Commands', helpAZ("));
+  assert.ok(body.includes("['Skills', helpAZ("));
+  assert.equal(PAGE.includes("HELP_GROUPS"), false, "the groups are gone");
+  for (const g of ["'Background work'", "'Code and review'", "'Settings and pages'", "'Pages Coder makes'"]) assert.equal(body.includes(g), false, g);
+  assert.ok(PAGE.includes("const helpAZ = (r) => [...r].sort((x, y) => x[0].localeCompare(y[0]));"));
 });
 
 test("H3 every shortcut listed is one the page handles", () => {
@@ -147,6 +148,16 @@ const noUnknown = async (p) => assert.equal((await p.textContent("#cdLog")).incl
 
 const helpRows = (p) => p.$$eval(".cd-help [data-help-cmd]", (l) => l.map((x) => [x.dataset.helpCmd, x.querySelector("span").textContent]));
 const slashRows = async (p, box) => { await type(p, box, "/"); await p.waitForSelector(".cd-slash[role=listbox]"); return p.$$eval(".cd-slash [data-slash]", (l) => l.map((b) => [b.dataset.slash, b.querySelector("span").textContent])); };
+/** One A-to-Z list of Coder's commands with no heading of its own, then (in a chat) Skills, also A to Z; no group headings. */
+async function azOnly(p, inChat) {
+  const secs = await p.$$eval(".cd-help-cmds > section", (l) => l.map((x) => [x.dataset.helpSec, x.querySelector("h3") ? x.querySelector("h3").textContent : "", [...x.querySelectorAll("[data-help-cmd]")].map((li) => li.dataset.helpCmd)]));
+  assert.deepEqual(secs.map(([t]) => t), inChat ? ["Commands", "Skills"] : ["Commands"]);
+  assert.equal(secs[0][1], "", "no heading over Coder's own list");
+  for (const [, , cmds] of secs) assert.deepEqual(cmds, [...cmds].sort((a, b) => a.localeCompare(b)), "A to Z");
+  assert.ok(secs[0][2].length > 30);
+  const heads = await p.$$eval(".cd-help-cmds h3", (l) => l.map((x) => x.textContent));
+  assert.deepEqual(heads, inChat ? ["Skills"] : []);
+}
 const sorted = (r) => [...r].sort((a, b) => a[0].localeCompare(b[0]));
 
 test("H4 in a local chat: /help opens the window with exactly the / list's commands, the skills apart, the shortcuts; search filters; Esc closes; no turn", skip, async () => {
@@ -160,6 +171,7 @@ test("H4 in a local chat: /help opens the window with exactly the / list's comma
     await p.waitForSelector(".cd-help[role=dialog]");
     assert.equal(await p.evaluate(() => document.activeElement.id), "cdHelpQ", "the search box has the keyboard");
     assert.deepEqual(sorted(await helpRows(p)), sorted(menu), "the same list as the / menu");
+    await azOnly(p, true);
     const skills = await p.$$eval(".cd-help [data-help-sec=Skills] [data-help-cmd]", (l) => l.map((x) => x.dataset.helpCmd));
     assert.ok(skills.includes("/deploy-app"));
     assert.equal(skills.includes("/help"), false);
@@ -167,7 +179,7 @@ test("H4 in a local chat: /help opens the window with exactly the / list's comma
     for (const k of ["Shift+Enter", "Ctrl+Shift+M", "Ctrl+B", "Esc Esc", "Tools page", "Skills page", "Settings"]) assert.ok(text.includes(k), k);
     assert.equal(/Claude|Anthropic/.test(text), false);
     assert.equal(await p.evaluate(() => document.querySelector(".cd-help").getBoundingClientRect().width), 640);
-    await shot(p, "01-help-in-chat");
+    await shot(p, "05-help-az");
     await p.type("#cdHelpQ", "diff");
     await p.waitForFunction(() => document.querySelectorAll(".cd-help [data-help-cmd]").length === 1);
     assert.deepEqual((await helpRows(p)).map(([c]) => c), ["/diff"]);
@@ -202,8 +214,9 @@ for (const dark of [false, true]) test("H5 the new-chat screen" + (dark ? ", dar
     await p.waitForSelector(".cd-help[role=dialog]");
     assert.deepEqual(sorted(await helpRows(p)), sorted(menu));
     assert.equal(await p.$(".cd-help [data-help-sec=Skills]"), null);
+    await azOnly(p, false);
     if (dark) assert.notEqual(await p.evaluate(() => getComputedStyle(document.querySelector(".cd-help")).backgroundColor), "rgb(255, 255, 255)");
-    await shot(p, dark ? "04-help-newchat-dark" : "03-help-newchat");
+    await shot(p, dark ? "06-help-az-dark" : "03-help-newchat");
     await p.keyboard.press("Tab");
     assert.notEqual(await p.evaluate(() => document.activeElement.id), "cdHelpQ", "Tab moves on inside the window");
     await p.keyboard.press("Escape");
