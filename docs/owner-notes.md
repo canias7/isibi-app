@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-06: the app's own ripgrep is really used now (fix after the live test)
+
+Not merged or deployed. Branch `helper-rg-fix`.
+
+- **The problem:** today's change gave the desktop app its own ripgrep, but the live test found Grep and Glob never used it. Each search runs in its own small program, and only the main runner had been told where the app's ripgrep is (and whether USE_BUILTIN_RIPGREP=0 was set). So searches still looked only on the computer's PATH, and failed with "ripgrep not found" on a computer without it. The message also wrongly said "this app has no ripgrep of its own".
+- **Now:** the runner hands its choice (the app's ripgrep and the USE_BUILTIN_RIPGREP switch) to every Grep and Glob search, in the main chat and in helpers. The "not found" message now says which case it is: the app's ripgrep could not start, it is missing, USE_BUILTIN_RIPGREP=0 turned it off, or there is none.
+- **Tests:** a stand-in ripgrep that is not on PATH is found by the real search program; USE_BUILTIN_RIPGREP=0 is honoured there; a helper's search carries the choice too.
+
 ## 2026-12-06: Grep and Glob work on a normal computer (the app brings ripgrep), and Windows chats have them
 
 Not merged or deployed. Branch `helper-ripgrep`.

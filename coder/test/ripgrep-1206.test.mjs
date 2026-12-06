@@ -44,7 +44,9 @@ test("a search runs the app's own ripgrep when there is one, falls back to PATH,
     const PATH = process.env.PATH;
     process.env.PATH = d + "/none";
     try {
-      await assert.rejects(SR.runRipgrep(["--files"], ".", { cwd: d }), (e) => /ripgrep not found on PATH, and this app has no ripgrep of its own/.test(e.message) && /update the desktop app/.test(e.message));
+      await assert.rejects(SR.runRipgrep(["--files"], ".", { cwd: d }), (e) => /ripgrep not found on PATH, and USE_BUILTIN_RIPGREP=0 turned off the ripgrep that came with the app/.test(e.message) && /remove USE_BUILTIN_RIPGREP=0/.test(e.message) );
+      SR.setRipgrep({});
+      await assert.rejects(SR.runRipgrep(["--files"], ".", { cwd: d }), (e) => /this app has no ripgrep of its own/.test(e.message) && /update the desktop app/.test(e.message));
     } finally { process.env.PATH = PATH; }
   } finally { SR.setRipgrep({}); }
   assert.match(SR.rgMissingText("bundled"), /USE_BUILTIN_RIPGREP=0/);

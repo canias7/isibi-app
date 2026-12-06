@@ -205,11 +205,20 @@ export function ripgrepCommand({ bundled = RG_STATE.bundled, useBuiltin = RG_STA
   if (useBuiltin && bundled) { try { if (exists(bundled)) return { cmd: bundled, source: "bundled" }; } catch { /* not there */ } }
   return { cmd: "rg", source: "system" };
 }
-/** ripgrep missing: what the person can do about it. */
-export function rgMissingText(source = "system") {
-  return source === "bundled"
-    ? "The ripgrep that came with the app could not be started, so nothing was searched. Reinstall the desktop app, or set USE_BUILTIN_RIPGREP=0 to use a ripgrep installed on this computer."
-    : "ripgrep not found on PATH, and this app has no ripgrep of its own (or USE_BUILTIN_RIPGREP=0 turned it off), so nothing was searched. Install it (brew install ripgrep / apt install ripgrep / winget install BurntSushi.ripgrep.MSVC), or update the desktop app, which includes it.";
+/**
+ * THE RUNNER'S CHOICE, CARRIED TO THE TOOL'S OWN PROCESS (2026-12-06, the live test): Grep and Glob run in a fresh
+ * `node coder-tools.mjs` per call, where setRipgrep was never called, so the app's ripgrep and USE_BUILTIN_RIPGREP were
+ * ignored. The runner puts its choice in the search settings (`rg`, server.mjs) and grepTool/globTool apply it first.
+ */
+export function ripgrepChoice() { return { bundled: RG_STATE.bundled, useBuiltin: RG_STATE.useBuiltin }; }
+function applyRipgrep(env) { if (env && env.rg && typeof env.rg === "object") setRipgrep(env.rg); }
+const INSTALL = "nstall it (brew install ripgrep / apt install ripgrep / winget install BurntSushi.ripgrep.MSVC)";
+/** ripgrep missing: what the person can do about it, true to which ripgrep was tried and why. */
+export function rgMissingText(source = "system", { bundled = RG_STATE.bundled, useBuiltin = RG_STATE.useBuiltin } = {}) {
+  if (source === "bundled") return "The ripgrep that came with the app (" + bundled + ") could not be started, so nothing was searched. Reinstall the desktop app, or set USE_BUILTIN_RIPGREP=0 to use a ripgrep installed on this computer.";
+  if (bundled && !useBuiltin) return "ripgrep not found on PATH, and USE_BUILTIN_RIPGREP=0 turned off the ripgrep that came with the app, so nothing was searched. I" + INSTALL + ", or remove USE_BUILTIN_RIPGREP=0 to use the app's own.";
+  if (bundled) return "ripgrep not found on PATH, and the ripgrep that came with the app is missing (" + bundled + "), so nothing was searched. Reinstall the desktop app, or i" + INSTALL + ".";
+  return "ripgrep not found on PATH, and this app has no ripgrep of its own, so nothing was searched. I" + INSTALL + ", or update the desktop app, which includes it.";
 }
 /**
  * One run of ripgrep: its exit, what it printed (each kept to RG_OUTPUT_MAX), and whether its time limit or the cap stopped it.
@@ -599,6 +608,7 @@ const gitFolderGlobs = (asked, real) => (asked !== real && /(^|\/)\.git(\/|$)/.t
  * `inside(path, opts)` coder-tools.mjs's check that keeps a path inside the project; `deny` the owner's Read deny rules).
  */
 export async function grepTool(args, env) {
+  applyRipgrep(env);
   // (Its input check again: a call that comes another way, an agent hook's, is held to it too.)
   const ok = checkGrepInput(args);
   if (ok.error) throw new SearchError(ok.error.replace(/^error: /, ""));
@@ -765,6 +775,7 @@ async function droppedExist(dir, pattern, rewritten) {
  * CODER_GLOB_NO_IGNORE, both on unless the environment turns them off).
  */
 export async function globTool(args, env) {
+  applyRipgrep(env);
   const t0 = Date.now();
   const ok = checkGlobInput(args);
   if (ok.error) throw new SearchError(ok.error.replace(/^error: /, ""));

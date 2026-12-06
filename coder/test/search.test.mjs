@@ -391,7 +391,7 @@ test("SR10 the environment's search settings as Claude Code reads its variables,
   const Srv = await import("../container/server.mjs");
   assert.deepEqual([Srv.REPO_OWN_ENV.CLAUDE_CODE_GLOB_TIMEOUT_SECONDS, Srv.REPO_OWN_ENV.CLAUDE_CODE_GLOB_HIDDEN, Srv.REPO_OWN_ENV.CLAUDE_CODE_GLOB_NO_IGNORE], ["CODER_GLOB_TIMEOUT_SECONDS", "CODER_GLOB_HIDDEN", "CODER_GLOB_NO_IGNORE"]);
   const src = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(src, /searchSettings: searchSettingsFrom\(rawVars\),/);
+  assert.match(src, /searchSettings: \{ \.\.\.searchSettingsFrom\(rawVars\), rg: ripgrepChoice\(\) \},/);
 });
 
 test("SR11 an agent hook's own grep and glob (read, grep and glob only, under the owner's Read rules): the search gets the owner's Read deny rules, and the hook's model gets the text alone, never the result object", { skip: !hasRg }, async () => {

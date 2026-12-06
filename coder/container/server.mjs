@@ -62,7 +62,7 @@ import { makeRoom, roomArgs, roomGate, roomInternet, gateForApt, NSENTER, SETPRI
 import { sandboxBase, makeLower, makeUpper, layerDir, startSandbox, sandboxArgs, sandboxWhy, SBX_BASE, SBX_RANGE } from "./coder-sandbox.mjs";
 import { pauseAI, endOthers, resumeAI, aiProcesses, markOf, TASK_MARK } from "./coder-freeze.mjs";
 import { globMatch, globAny, expandBraces } from "./coder-globs.mjs";
-import { searchSettingsFrom, setRipgrep } from "./coder-search.mjs";
+import { searchSettingsFrom, setRipgrep, ripgrepChoice } from "./coder-search.mjs";
 import { keeperCommand } from "./coder-lsp.mjs";
 // (The chat's task list, Claude Code's TaskCreate, TaskGet, TaskList and TaskUpdate: the owner, 2026-11-14.)
 import { taskStore, todoStore, taskFileFor, taskToolsAvailable } from "./coder-tasks.mjs";
@@ -7409,7 +7409,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         spawnEnv: { ...((repoSet && repoSet.env) || {}), ...rawVars },
         // GREP'S AND GLOB'S SETTINGS (coder-search.mjs; Claude Code's CLAUDE_CODE_GLOB_TIMEOUT_SECONDS, CLAUDE_CODE_GLOB_HIDDEN and
         // CLAUDE_CODE_GLOB_NO_IGNORE, under Coder's names), for their runs on this machine.
-        searchSettings: searchSettingsFrom(rawVars),
+        // (And which ripgrep runs, as this runner chose it: Grep and Glob run in their own process, which never sees setRipgrep. 2026-12-06.)
+        searchSettings: { ...searchSettingsFrom(rawVars), rg: ripgrepChoice() },
         // (The owner's read size, CODER_FILE_READ_MAX_OUTPUT_TOKENS or Claude Code's CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS: batch 8.)
         readTokens: rawVars.CODER_FILE_READ_MAX_OUTPUT_TOKENS,
         // THE CHAT'S TASK LIST, kept between messages (Claude Code keeps a session's in ~/.claude/tasks/; the owner, 2026-11-14:
