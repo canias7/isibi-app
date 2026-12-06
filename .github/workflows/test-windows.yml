@@ -69,6 +69,10 @@ jobs:
           exit 0
       - name: The Windows logic (the tests that also run on Linux)
         run: node --test --test-reporter=spec test/win-powershell-1205.test.mjs
+      # (2026-12-06: Grep and Glob in a Windows chat by default, and which ripgrep the runner picks.)
+      - name: Search tools on Windows (Grep, Glob, ripgrep)
+        if: ${{ !cancelled() }}
+        run: node --test --test-reporter=spec test/ripgrep-1206.test.mjs
       # (Runs even when the step before failed, so one press shows every failure. A failed test prints the set-up, the
       # shells found, PATH, every command with its whole result, the chat's notes and how the turn ended.)
       - name: Real commands through the real local runner
