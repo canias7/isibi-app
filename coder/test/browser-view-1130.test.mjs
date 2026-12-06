@@ -197,7 +197,7 @@ test("BV8 every browser call names the chat (live fix: the machine refused with 
 
 test("BV9 the browser's tools are shown by a plain name, never their internal one", async () => {
   const { shownTool, toolChoiceAskWhy, askedWhy } = await import("../container/coder-perms.mjs");
-  assert.equal(shownTool("mcp__claude-in-chrome__tabs_context_mcp"), "Browser: tabs_context");
+  assert.equal(shownTool("mcp__claude-in-chrome__tabs_context_mcp"), "Browser: tabs context");
   assert.equal(shownTool("mcp__claude-in-chrome__navigate"), "Browser: navigate");
   assert.equal(shownTool("Artifact"), "Pages");
   assert.equal(shownTool("Bash"), "Bash");

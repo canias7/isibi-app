@@ -21,7 +21,7 @@
  * connector's tools (push_branch ..., GITHUB_ROWS) are
  * carried in `toolChoices` and checked by name where Coder decides whether a call asks or is refused.
  */
-import { parseRule, GITHUB_CONNECTOR_TOOLS, githubMcpName } from "./coder-perms.mjs";
+import { parseRule, GITHUB_CONNECTOR_TOOLS, githubMcpName, setRowNames } from "./coder-perms.mjs";
 
 /**
  * EACH ROW'S STARTING VALUE (the owner, 2026-11-28, a deliberate difference from Claude Code): the Tools page is Coder's only
@@ -112,6 +112,8 @@ export const TOOL_ROWS = Object.freeze([
 // (HIDDEN SINCE 2026-12-04, Coder is local only: the scheduling tools (CronCreate, ScheduleWakeup, RemoteTrigger) and Undo were
 // cloud chats' own; a local chat does not have them (coder-agent.mjs LOCAL_OFF_TOOLS), so the Tools page no longer offers a
 // choice for them. Hidden, not removed: an old cloud chat's saved choices still read.)
+// Cards name a tool the way its row does (live check, 2026-12-06: the Ask card said rename_chat, not Rename chat).
+setRowNames(TOOL_ROWS.flatMap((r) => r.rules.filter((t) => (/^[A-Za-z]\w*_\w*$/.test(t) || (r.name.startsWith("Browser ") && /^\w+$/.test(t)))).map((t) => [t, r.name])));
 export const SHOWN_TOOL_ROWS = Object.freeze(TOOL_ROWS.filter((r) => !r.hidden));
 export const SHOWN_TOOL_GROUPS = Object.freeze(TOOL_CHOICE_GROUPS.filter((g) => SHOWN_TOOL_ROWS.some((r) => r.group === g)));
 /** Every row with a choice: the Tools page's and the GitHub connector's. */
