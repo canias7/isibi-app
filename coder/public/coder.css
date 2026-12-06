@@ -2354,6 +2354,20 @@ body:has(#gfApp) .cd-brw-empty { position: absolute; inset: 0; display: grid; pl
 #gfApp .cd-mcp-btn:hover { background: #f0ede7; }
 #gfApp .cd-mcp-btn:disabled { opacity: 0.5; cursor: default; }
 #gfApp .cd-mcp-none { font-size: 14px; color: #4a4946; }
+/* /help (2026-12-06): /mcp's window with a search box, the commands in groups and the keyboard shortcuts. */
+#gfApp .cd-help { max-height: calc(100vh - 96px); overflow: auto; }
+#gfApp .cd-help-q { width: 100%; box-sizing: border-box; border: 1px solid #dcd8d0; border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 14px; background: #fff; color: #1f1e1d; }
+#gfApp .cd-help-q:focus { outline: 2px solid #c96442; outline-offset: 0; }
+#gfApp .cd-help-h { margin: 18px 0 6px; font-size: 15px; font-weight: 700; }
+#gfApp .cd-help-sec h3 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #6b6a68; }
+#gfApp .cd-help-list { list-style: none; margin: 0; padding: 0; }
+#gfApp .cd-help-list li { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; border-top: 1px solid #ece9e3; font-size: 13px; color: #4a4946; }
+#gfApp .cd-help-list li:first-child { border-top: 0; }
+#gfApp .cd-help-list code, #gfApp .cd-help-list kbd { flex: 0 0 150px; font-size: 12.5px; color: #1f1e1d; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+#gfApp .cd-help-list kbd { flex-basis: 190px; }
+#gfApp .cd-help-empty, #gfApp .cd-help-more { font-size: 13px; color: #4a4946; margin: 4px 0; }
+#gfApp .cd-help-go { border: 0; background: none; padding: 0; font: inherit; color: #c96442; text-decoration: underline; cursor: pointer; }
+@media (max-width: 520px) { #gfApp .cd-help-list li { flex-direction: column; gap: 2px; } #gfApp .cd-help-list code, #gfApp .cd-help-list kbd { flex-basis: auto; } }
 /* THE SANDBOX (2026-12-05): /sandbox's panel is /mcp's window with the memory page's tabs, Settings' switches and the
    Permission rules page's lists; these lines only fit them together. Then the chat's "Sandboxed" mark (the branch chip's
    look), the "outside the sandbox" mark on a step (the grey pill of /mcp's scope), and the self-test's plain block. */

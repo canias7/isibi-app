@@ -5536,7 +5536,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/artifacts', 'Open the Pages page: the pages you made and the ones shared with you'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'Open the newest feedback draft Coder wrote, to review and send it'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Manual or Plan)', ['allowed-tools']], ['/plan', 'Switch this chat to Plan (add a task to start planning it now)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/artifacts', 'Open the Pages page: the pages you made and the ones shared with you'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'Open the newest feedback draft Coder wrote, to review and send it'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Manual or Plan)', ['allowed-tools']], ['/plan', 'Switch this chat to Plan (add a task to start planning it now)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
@@ -5618,14 +5618,15 @@
     const names = [...new Set([...(ev ? ev.list : ['deep-research']), ...(S.wfNames || []), ...(S.wfPersonal || [])])].filter((x) => /^[A-Za-z0-9][\w-]{0,79}(?::[A-Za-z0-9][\w-]{0,79})?$/.test(String(x || '')));
     return names.filter((n) => !SLASH.some(([c]) => c === '/' + n) && !skillsSlash().some(([c]) => c === '/' + n)).slice(0, 100).map((n) => ['/' + n, n === 'deep-research' ? 'Workflow · Research a question across many sources and return a cited report' : (n.includes(':') ? 'Workflow · plugin ' + n.split(':')[0] : (S.wfPersonal || []).includes(n) ? 'Workflow · personal' : 'Workflow · .claude/workflows/' + n + '.js')]);
   }
+  // THE / LIST'S WHOLE POOL, also what /help lists (2026-12-06), so the two can never differ.
+  // (THE NEW-CHAT SCREEN, 2026-12-06: Coder's own commands; the skills and workflows are a chat's, named once it has started.)
+  function slashPool() { return S.phase === 'pick' ? SLASH : [...SLASH, ...skillsSlash(), ...workflowsSlash()]; }
   function slashMatches() {
     if (GLOOPY || S.slashOff || !/^\/[\w:./-]*$/.test(S.draft || '')) return [];
     const flat = (t) => t.toLowerCase().replace(/[-_:]/g, '');
     const q = flat(S.draft.slice(1));
     const hit = (name) => flat(name).startsWith(q) || name.toLowerCase().split(/[-_:]/).slice(1).some((w) => w.startsWith(q));
-    // (THE NEW-CHAT SCREEN, 2026-12-06: Coder's own commands; the skills and workflows are a chat's, named once it has started.)
-    const pool = S.phase === 'pick' ? SLASH : [...SLASH, ...skillsSlash(), ...workflowsSlash()];
-    return pool.filter(([c, , other]) => hit(c.slice(1)) || (other || []).some(hit)).map(slashLocal);
+    return slashPool().filter(([c, , other]) => hit(c.slice(1)) || (other || []).some(hit)).map(slashLocal);
   }
   // The commands Coder knows by name: its / list and their other names, the repository's skills, and those its server reads.
   const SLASH_MORE = ['/compact', '/init', '/doctor', '/checkup', '/review', '/code-review', '/security-review', '/skill-doctor', '/team-onboarding', '/loop', '/proactive', '/rename', '/signins', '/signout', '/pause', '/resume', '/schedules'];
@@ -5949,6 +5950,90 @@
     const host = document.getElementById('gfApp') || document.body;
     host.append(wrap);
     if (typeof MutationObserver === 'function') { keeper = new MutationObserver(() => { if (keeper && !wrap.isConnected) host.append(wrap); }); keeper.observe(host, { childList: true }); }
+  }
+  // ── /help (the owner, 2026-12-06; the reference app's "/help  Show help and available commands"): a window in the /mcp
+  // window's style with the commands you can type, grouped, each with its line from the / list (the same pool, slashPool, so
+  // the two never differ), the folder's skills and workflows apart as "Skills", the keyboard shortcuts the page really has,
+  // and the way to Settings, the Tools page and the Skills page. A search box filters the commands. No turn, no model call.
+  const HELP_GROUPS = [
+    ['Chat', ['/help', '/clear', '/compact', '/context', '/rewind', '/btw', '/copy', '/export', '/rename', '/status', '/model', '/effort', '/autocompact', '/plan', '/goal', '/voice']],
+    ['Background work', ['/subtask', '/fork', '/tasks', '/workflows', '/loop', '/scheduled', '/agents']],
+    ['Code and review', ['/diff', '/review', '/security-review', '/init', '/doctor', '/add-dir']],
+    ['Settings and pages', ['/config', '/permissions', '/hooks', '/skills', '/reload-skills', '/skill-doctor', '/memory', '/mcp', '/sandbox', '/artifacts', '/feedback']],
+    ['Pages Coder makes', ['/design', '/design-sync', '/slides', '/team-onboarding']],
+  ];
+  /** The window's sections: [title, rows] with rows [command, line]. Pure but for the live pool; a test reads it. */
+  function helpSections() {
+    const own = new Set(SLASH.map(([c]) => c));
+    const rows = slashPool().map(slashLocal);
+    const mine = rows.filter(([c]) => own.has(c)), skills = rows.filter(([c]) => !own.has(c));
+    const placed = new Set(HELP_GROUPS.flatMap(([, l]) => l));
+    const out = HELP_GROUPS.map(([t, l]) => [t, mine.filter(([c]) => l.includes(c))]);
+    out.push(['More', mine.filter(([c]) => !placed.has(c))]);
+    if (S.phase !== 'pick') out.push(['Skills', skills]);
+    return out.filter(([t, r]) => r.length || t === 'Skills').map(([t, r]) => [t, r.map(([c, d]) => [c, d])]);
+  }
+  /** The keyboard shortcuts, as the page's own key handlers do them: [group, [[keys, what]]]. */
+  function helpKeys() {
+    const M = IS_MAC ? '⌘' : 'Ctrl';
+    const out = [
+      ['Message box', [['Enter', 'Send the message (while Coder works, it waits in line)'], ['Shift+Enter', 'New line'], [M + '+Enter', 'While Coder works: send the waiting message right away'],
+        ['/', 'Commands: ↑ ↓ to move, Tab or Enter to pick, Esc to close the list'], ['@', 'Mention a file or a helper: ↑ ↓, Tab or Enter, Esc'],
+        ['!', 'Run your own command on this computer; Tab completes a path'], ['Tab or →', 'Take the suggested message (empty box)'],
+        ['Esc', 'Stop Coder while it works'], ['Esc Esc', 'Empty box: go back to an earlier message (Rewind). With text: clear the box']].concat(VOICE ? [['Space', 'Hold or tap to dictate, once voice is on (/voice)']] : [])],
+      ['In a chat', [[M + '+Shift+M', 'Switch Plan on or off'], ['Ctrl+B', 'Move the running command to the background'],
+        ['Enter / ' + M + '+Enter / Esc', 'On an approval card: allow once / always allow / deny'], ['1–9', 'On an approval card: pick that option'],
+        ['1 / 2 / 0', 'On a feedback draft: review / send (press 2 twice) / dismiss']]],
+      ['Changes (the diff)', [['Enter', 'Add the comment'], [M + '+Enter', 'Add the comment and send the comments'], ['Esc', 'Cancel the comment, or close the diff']]],
+    ];
+    if (DESKTOP_DESK) out.push(['Desktop app', [['Ctrl+`', 'Show or hide the terminal'], [M + '+Shift+B', 'Show or hide the browser'], [M + '+\\', 'Close the terminal or browser that has the focus']]]);
+    out.push(['Windows like this one', [['Esc', 'Close it']]]);
+    return out;
+  }
+  function showHelp() {
+    const old = document.querySelector('.cd-help-wrap'); if (old) { if (typeof old.cdClose === 'function') old.cdClose(); else old.remove(); }
+    const wrap = document.createElement('div'); wrap.className = 'cd-mcp-wrap cd-help-wrap';
+    const back = document.activeElement;
+    let keeper = null, q = '';
+    const close = () => {
+      if (keeper) keeper.disconnect(); keeper = null; document.removeEventListener('keydown', key); wrap.remove();
+      const box = S.root && S.root.querySelector('#cdIn, #cdNlIn'); if (box) box.focus(); else if (back && back.focus) back.focus();
+    };
+    wrap.cdClose = close;
+    const key = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); close(); } };
+    document.addEventListener('keydown', key);
+    const flat = (t) => String(t).toLowerCase();
+    const cmds = () => {
+      const qq = flat(q.trim().replace(/^\//, ''));
+      const secs = helpSections().map(([t, r]) => [t, r, qq ? r.filter(([c, d]) => flat(c).includes(qq) || flat(d).includes(qq)) : r]);
+      const shown = secs.filter(([t, all, r]) => r.length || (!qq && t === 'Skills'));
+      if (!shown.length) return '<p class="cd-mcp-none cd-help-none">No commands match "' + esc(q.trim()) + '"</p>';
+      return shown.map(([t, all, r]) => '<section class="cd-help-sec" data-help-sec="' + esc(t) + '"><h3>' + esc(t) + '</h3>' +
+        (r.length ? '<ul class="cd-help-list">' + r.map(([c, d]) => '<li data-help-cmd="' + esc(c) + '"><code>' + esc(c) + '</code><span>' + esc(d) + '</span></li>').join('') + '</ul>'
+          : '<p class="cd-help-empty">This folder has no skills or workflows of its own yet.</p>') + '</section>').join('');
+    };
+    const keys = () => helpKeys().map(([t, r]) => '<section class="cd-help-sec cd-help-keys"><h3>' + esc(t) + '</h3><ul class="cd-help-list">' +
+      r.map(([k, d]) => '<li><kbd>' + esc(k) + '</kbd><span>' + esc(d) + '</span></li>').join('') + '</ul></section>').join('');
+    wrap.innerHTML = '<div class="cd-mcp cd-help" role="dialog" aria-modal="true" aria-label="Help"><div class="cd-mcp-head"><h2>Help</h2><button type="button" class="cd-mcp-x" aria-label="Close">✕</button></div>' +
+      '<p class="cd-mcp-sub">Type / in the message box to use a command. These open no AI turn: they are what Coder can do.</p>' +
+      '<input type="search" class="cd-help-q" id="cdHelpQ" placeholder="Search commands" aria-label="Search commands" autocomplete="off" spellcheck="false">' +
+      '<h2 class="cd-help-h">Commands</h2><div class="cd-help-cmds" id="cdHelpCmds">' + cmds() + '</div>' +
+      '<h2 class="cd-help-h">Keyboard shortcuts</h2>' + keys() +
+      '<h2 class="cd-help-h">More</h2><p class="cd-help-more">Choose how Coder asks before each tool on the <button type="button" class="cd-help-go" data-help-go="tools">Tools page</button>, see your skills on the <button type="button" class="cd-help-go" data-help-go="skills">Skills page</button>, and change the rest in <button type="button" class="cd-help-go" data-help-go="settings">Settings</button>.</p></div>';
+    const qi = wrap.querySelector('#cdHelpQ');
+    qi.addEventListener('input', () => { q = qi.value; wrap.querySelector('#cdHelpCmds').innerHTML = cmds(); });
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap || e.target.closest('.cd-mcp-x')) return close();
+      const g = e.target.closest('[data-help-go]');
+      if (!g) return;
+      close();
+      const w = g.dataset.helpGo;
+      if (w === 'tools') showTools(); else if (w === 'settings') showSettings(); else if (window.CoderPluginsUI) window.CoderPluginsUI.skillsPanel(skillsPage());
+    });
+    const host = document.getElementById('gfApp') || document.body;
+    host.append(wrap);
+    if (typeof MutationObserver === 'function') { keeper = new MutationObserver(() => { if (keeper && !wrap.isConnected) host.append(wrap); }); keeper.observe(host, { childList: true }); }
+    qi.focus();
   }
   // ── THE SANDBOX (2026-12-05; the sandboxing docs: "/sandbox … opens the sandbox panel with three tabs": Mode "choose how
   // sandboxed commands are approved", Overrides "whether commands that fail under the sandbox can fall back to running
@@ -8152,7 +8237,7 @@
     // (BEFORE A CHAT EXISTS, 2026-12-06: /config, /settings, /skills, /hooks and /artifacts open their page, and /plan turns the
     // Plan switch on; nothing is started. /plan with a task starts the chat in Plan with the task as its first message.)
     const nlEmpty = () => { S.draft = ''; S.slashSel = 0; if (box) box.value = ''; draw(); };
-    if (/^\/(config|settings|skills|hooks|artifacts)(?:\s|$)/i.test(text)) { nlEmpty(); pageCmd(text); return; }
+    if (/^\/(config|settings|skills|hooks|artifacts|help)(?:\s|$)/i.test(text)) { nlEmpty(); pageCmd(text); return; }
     if (/^\/plan(?:\s|$)/i.test(text)) {
       S.nlPlan = true;
       text = text.replace(/^\/plan\s*/i, '').trim();
@@ -8336,11 +8421,12 @@
   // page. Each does what its button does; none starts a turn or a model call. In a chat and on the new-chat screen.
   // -> true when the text was one of them.
   function pageCmd(t) {
-    const m = /^\/(config|settings|skills|hooks|artifacts)(?:\s|$)/i.exec(String(t || '').trim());
+    const m = /^\/(config|settings|skills|hooks|artifacts|help)(?:\s|$)/i.exec(String(t || '').trim());
     if (!m) return false;
     boxEmpty();
     const c = m[1].toLowerCase();
-    if (c === 'config' || c === 'settings') showSettings();
+    if (c === 'help') showHelp();
+    else if (c === 'config' || c === 'settings') showSettings();
     else if (c === 'skills') { if (window.CoderPluginsUI) window.CoderPluginsUI.skillsPanel(skillsPage()); }
     else if (c === 'hooks') hooksCmd();
     else showPagesList();

@@ -1264,6 +1264,12 @@ body:has(#gfApp) .cd-brw-empty { color: #918a80 }
 #gfApp .cd-mcp-btn { border: 1px solid #56534e; background: #252525; color: #ecebeb }
 #gfApp .cd-mcp-btn:hover { background: #33322f }
 #gfApp .cd-mcp-none { color: #c3c2bf }
+#gfApp .cd-help-q { border: 1px solid #56534e; background: #252525; color: #ecebeb }
+#gfApp .cd-help-sec h3 { color: #a1a09e }
+#gfApp .cd-help-list li { border-top: 1px solid #484641; color: #c3c2bf }
+#gfApp .cd-help-list code, #gfApp .cd-help-list kbd { color: #ecebeb }
+#gfApp .cd-help-empty, #gfApp .cd-help-more { color: #c3c2bf }
+#gfApp .cd-help-go { color: #d48368 }
 #gfApp .cd-sbx .cd-sbx-lk-h { color: #85837f }
 #gfApp .cd-sbx .cd-rules-k ul.cd-sbx-chips li code { background: #2f2e2c; border: 1px solid #494642; color: #bfc4cb }
 #gfApp .cd-sbx .cd-notify-sw { border-bottom: 1px solid #45433e }

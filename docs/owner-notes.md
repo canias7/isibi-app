@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-06: /help
+
+Not merged or deployed. Branch `helper-help`.
+
+- **What it does:** typing `/help` (in a chat, or on the new-chat screen before a chat starts) opens a Help window, in the same style as the /mcp and /sandbox windows. Nothing goes to the AI.
+- **In it:** a search box; the commands you can type, in groups (Chat, Background work, Code and review, Settings and pages, Pages Coder makes), each with the same one line as the / list. The list is taken from the / list itself, so the two always match. In a chat, the folder's own skills and workflows are shown apart under "Skills".
+- **Keyboard shortcuts:** only the ones the page really has: Enter, Shift+Enter, Ctrl/Cmd+Enter, /, @, !, Tab, Esc, Esc twice, Space for voice (when voice is on), Ctrl/Cmd+Shift+M for Plan, Ctrl+B, the approval card's keys, the feedback draft's 1/2/0, the diff's comment keys, and in the desktop app the terminal and browser keys.
+- **Links** to the Tools page, the Skills page and Settings. Esc closes the window.
+- **Tests:** `coder/test/help-1206.test.mjs` (the list equals the / list exactly, no turn starts, search, Esc, dark).
+
 ## 2026-12-06: the app's own ripgrep is really used now (fix after the live test)
 
 Not merged or deployed. Branch `helper-rg-fix`.

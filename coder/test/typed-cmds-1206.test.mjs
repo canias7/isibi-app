@@ -37,7 +37,7 @@ test("TC2 a local chat handles each one on the page before anything goes to the 
     const i = body.indexOf(s);
     assert.ok(i > 0 && i < first, s);
   }
-  assert.ok(PAGE.includes("const m = /^\\/(config|settings|skills|hooks|artifacts)(?:\\s|$)/i.exec("));
+  assert.ok(PAGE.includes("const m = /^\\/(config|settings|skills|hooks|artifacts|help)(?:\\s|$)/i.exec("));
   assert.ok(PAGE.includes("if (!GLOOPY && pageCmd(text)) return;"));
   // The new-chat screen: the / list above the box, and its commands.
   assert.ok(PAGE.includes("slashHTML() +\n      '<form class=\"cd-compose cd-nl-form'"));
