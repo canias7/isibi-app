@@ -4,6 +4,25 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-06: /plan and typed names for buttons and pages (/diff, /config, /skills, /hooks, /copy, /artifacts, /fork, /feedback)
+
+Not merged or deployed. Branch `helper-typed-cmds`.
+
+- **The bugs (live check today):** `/plan` in a local chat said "Unknown command" and was missing from the / list; things that are only buttons or pages had no typed name; the /permissions line said "Auto or Plan"; and typing / on the new-chat screen showed no list at all.
+- **Now, in a local chat** (none of these calls the AI, except `/plan` with a task, which sends the task):
+  - `/plan` turns the Plan switch on. `/plan fix the login bug` turns it on and sends "fix the login bug" as your message, in Plan.
+  - `/diff` opens the Changes card's diff view, or says "No changes".
+  - `/config` (also `/settings`) opens Settings. Typed settings such as `/config theme=dark` are not supported: it just opens Settings.
+  - `/hooks` opens Settings with Advanced open and the hooks box ready to type in.
+  - `/skills` opens the Skills page. `/artifacts` opens the Pages page.
+  - `/copy` copies Coder's last answer; `/copy 2` the one before it, and so on.
+  - `/fork task` is `/subtask task` under the reference app's name: a background helper with this conversation (that one does use the AI, as /subtask always has).
+  - `/feedback` opens the newest feedback draft Coder wrote, ready to review and send; with none, it says so. Coder has no report form of its own.
+  - Not added: `/bug`. In the reference app it is no longer another name for /feedback; it opens a new bug-report form, which Coder doesn't have.
+- **The /permissions line** now says "Open the permission rules: allow, ask and deny (the mode is Manual or Plan)".
+- **The new-chat screen:** typing / shows the list (Coder's own commands), with arrow keys, Enter, Tab and Esc as in a chat. `/config`, `/settings`, `/skills`, `/hooks` and `/artifacts` open their page without starting a chat; `/plan` turns Plan on; `/plan task` starts the chat in Plan with the task as its first message. Other commands start the chat and run there, as before.
+- Tests: `coder/test/typed-cmds-1206.test.mjs`.
+
 ## 2026-12-06: Your account's skills now work in local chats; the / list stays fresh
 
 Not merged or deployed. Branch `helper-skills-reach`.

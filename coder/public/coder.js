@@ -2691,6 +2691,7 @@
     if (!GLOOPY && S.rewinding && text) { S.error = 'Coder is still rewinding this chat: send it once that is done.'; return draw(); }
     if (!GLOOPY && text) S.rewindAfter = false;
     if (!GLOOPY && /^\/(permissions|allowed-tools)$/i.test(text)) { boxEmpty(); showRules(); return; }
+    if (!GLOOPY && pageCmd(text)) return;
     // /rename [name], THE REFERENCE APP'S ("Rename the current conversation", the person types it; 2026-11-23): with a name, the chat
     // is renamed at once (no AI call); alone, the name box opens in the top bar, as Rename in its menu does.
     if (!GLOOPY && /^\/rename(?:\s|$)/i.test(text)) { boxEmpty(); renameCmd(text.replace(/^\/rename\s*/i, '')); return; }
@@ -5535,11 +5536,11 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Choose the mode: Auto or Plan', ['allowed-tools']], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/artifacts', 'Open the Pages page: the pages you made and the ones shared with you'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/clear', 'Start a new conversation with empty context', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'Open the newest feedback draft Coder wrote, to review and send it'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CLAUDE.md, skills and hooks: asks first, shows a proposal before writing'], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (reconnect, enable or disable a server or all)'], ['/model', 'Set the AI model for this chat'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Manual or Plan)', ['allowed-tools']], ['/plan', 'Switch this chat to Plan (add a task to start planning it now)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
-  const SLASH_LOCAL = { '/permissions': 'Choose the mode: Manual or Plan', '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
-  const slashLocal = (row) => (S.project && S.project.where === 'local' && SLASH_LOCAL[row[0]] ? [row[0], SLASH_LOCAL[row[0]], row[2]] : row);
+  const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
+  const slashLocal = (row) => (((S.project && S.project.where === 'local') || (S.phase === 'pick' && DESKTOP_LOCAL)) && SLASH_LOCAL[row[0]] ? [row[0], SLASH_LOCAL[row[0]], row[2]] : row);
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
   // (THE BUILT-IN SKILLS BEFORE THE MACHINE HAS NAMED ANY (live test 2026-12-02: in a brand-new chat "/ba" said "No commands
@@ -5622,7 +5623,9 @@
     const flat = (t) => t.toLowerCase().replace(/[-_:]/g, '');
     const q = flat(S.draft.slice(1));
     const hit = (name) => flat(name).startsWith(q) || name.toLowerCase().split(/[-_:]/).slice(1).some((w) => w.startsWith(q));
-    return [...SLASH, ...skillsSlash(), ...workflowsSlash()].filter(([c, , other]) => hit(c.slice(1)) || (other || []).some(hit)).map(slashLocal);
+    // (THE NEW-CHAT SCREEN, 2026-12-06: Coder's own commands; the skills and workflows are a chat's, named once it has started.)
+    const pool = S.phase === 'pick' ? SLASH : [...SLASH, ...skillsSlash(), ...workflowsSlash()];
+    return pool.filter(([c, , other]) => hit(c.slice(1)) || (other || []).some(hit)).map(slashLocal);
   }
   // The commands Coder knows by name: its / list and their other names, the repository's skills, and those its server reads.
   const SLASH_MORE = ['/compact', '/init', '/doctor', '/checkup', '/review', '/code-review', '/security-review', '/skill-doctor', '/team-onboarding', '/loop', '/proactive', '/rename', '/signins', '/signout', '/pause', '/resume', '/schedules'];
@@ -6290,8 +6293,10 @@
   }
   function pickSlash(c) {
     S.slashSel = 0;
-    if (c !== '/compact' && skillsSlash().some(([n]) => n === c)) { S.draft = c + ' '; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
-    if (c === '/compact' || c === '/subtask' || c === '/btw' || c === '/autocompact' || c === '/model' || c === '/effort') { S.draft = c + ' '; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
+    if (c !== '/compact' && skillsSlash().some(([n]) => n === c)) { S.draft = c + ' '; draw(); const i = S.root.querySelector('#cdIn, #cdNlIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
+    if (c === '/compact' || c === '/subtask' || c === '/fork' || c === '/btw' || c === '/autocompact' || c === '/model' || c === '/effort') { S.draft = c + ' '; draw(); const i = S.root.querySelector('#cdIn, #cdNlIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
+    // (On the new-chat screen, the command goes as that screen's message: nlSend. 2026-12-06.)
+    if (S.phase === 'pick' && DESKTOP_LOCAL && !GLOOPY) { S.draft = ''; return nlSend(c); }
     S.draft = ''; draw(); send(c);
   }
   // THE /btw PANEL: the answer, the five newest earlier side questions dimmed above it, Copy, and Close (Esc).
@@ -8116,6 +8121,8 @@
     const env = nlEnvNow();
     return '<div class="cd-center cd-nl">' +
       (!env && !L.pick && !L.noFolder ? '<button type="button" class="cd-nl-card" id="cdNlCard"><span class="cd-nl-card-ic">' + FOLDER_IC + '</span><span class="cd-nl-card-t"><b>Choose a folder to work in</b><small>Coder works in a folder on this computer</small></span>' + ICON.chev + '</button>' : '') +
+      // (THE / LIST HERE TOO, 2026-12-06: typing "/" on this screen showed nothing.)
+      slashHTML() +
       '<form class="cd-compose cd-nl-form' + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' +
         '<textarea id="cdNlIn" rows="2" placeholder="Describe a task or ask a question" aria-label="Describe a task or ask a question">' + esc(S.draft || '') + '</textarea>' +
         '<button type="submit" class="cd-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>' +
@@ -8137,11 +8144,21 @@
     '</div>' + envDialogHTML();
   }
   // The first message: no folder says so (the draft stays); a folder starts the chat as Start did, then the message goes.
-  async function nlSend() {
+  async function nlSend(typed) {
     const box = S.root && S.root.querySelector('#cdNlIn');
-    const text = String((box && box.value) || S.draft || '').trim();
+    let text = String(typed || (box && box.value) || S.draft || '').trim();
     S.local = S.local || {};
     if (!text || S.localStarting) return;
+    // (BEFORE A CHAT EXISTS, 2026-12-06: /config, /settings, /skills, /hooks and /artifacts open their page, and /plan turns the
+    // Plan switch on; nothing is started. /plan with a task starts the chat in Plan with the task as its first message.)
+    const nlEmpty = () => { S.draft = ''; S.slashSel = 0; if (box) box.value = ''; draw(); };
+    if (/^\/(config|settings|skills|hooks|artifacts)(?:\s|$)/i.test(text)) { nlEmpty(); pageCmd(text); return; }
+    if (/^\/plan(?:\s|$)/i.test(text)) {
+      S.nlPlan = true;
+      text = text.replace(/^\/plan\s*/i, '').trim();
+      if (!text) return nlEmpty();
+      if (box) box.value = text;
+    }
     S.draft = text;
     const env = nlEnvNow();
     if (env) {
@@ -8314,8 +8331,67 @@
   // the session picker": here the chats are the list on the left, so it says that instead of going to the AI as words.)
   const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|tasks|bashes|workflows|status|btw|memory|goal|add-dir|loop|proactive|sandbox|mcp|resume|continue)(?:\s|$)/i;
   const LOCAL_RESUME_NOTE = '/resume · Your chats are in the list on the left, newest first: pick one to go on with it.';
+  // TYPED NAMES FOR WHAT IS A BUTTON OR A PAGE (the owner, 2026-12-06: "ok start on that"), with the reference app's names:
+  // /config (and /settings) opens Settings, /skills the Skills page, /hooks the hooks box in Settings, /artifacts the Pages
+  // page. Each does what its button does; none starts a turn or a model call. In a chat and on the new-chat screen.
+  // -> true when the text was one of them.
+  function pageCmd(t) {
+    const m = /^\/(config|settings|skills|hooks|artifacts)(?:\s|$)/i.exec(String(t || '').trim());
+    if (!m) return false;
+    boxEmpty();
+    const c = m[1].toLowerCase();
+    if (c === 'config' || c === 'settings') showSettings();
+    else if (c === 'skills') { if (window.CoderPluginsUI) window.CoderPluginsUI.skillsPanel(skillsPage()); }
+    else if (c === 'hooks') hooksCmd();
+    else showPagesList();
+    return true;
+  }
+  // /hooks: Settings with Advanced open, the hooks box in view and ready to type in (the Hooks list's "Edit hooks" does the same).
+  async function hooksCmd() {
+    S.setAdv = true;
+    await showSettings();
+    const h = document.getElementById('cdSetHooks');
+    if (h) { h.scrollIntoView({ block: 'center' }); h.focus(); }
+  }
+  // /diff (the reference app's "Review the changes in your working tree"): the Changes card's diff view, or "No changes".
+  async function diffCmd() {
+    const p = S.project;
+    if (!p) return;
+    // (Asked afresh each time: files may have changed since the card was last drawn.)
+    await lprRefresh();
+    if (!S.project || S.project.id !== p.id) return;
+    const c = S.lpr && S.lpr.id === p.id ? S.lpr.changes : null;
+    if (!c || !c.repo || !(c.files || []).length) return note('No changes');
+    lprOpenDiff('');
+  }
+  // /copy [N] (the reference app's: "Copy the last assistant response to clipboard. Pass a number N to copy the Nth-latest
+  // response"): as an answer's Copy button. Coder's answers are the chat's "done" steps with words in them.
+  function copyCmd(arg) {
+    const a = String(arg || '').trim();
+    const n = a ? Number(a) : 1;
+    if (!/^\d*$/.test(a) || !Number.isInteger(n) || n < 1) return note('Usage: /copy [N]: /copy copies the last answer, /copy 2 the one before it.');
+    const answers = (S.events || []).filter((e) => e && e.type === 'done' && String(e.text || '').trim());
+    const e = answers[answers.length - n];
+    if (!e) return note(answers.length ? 'This chat has ' + answers.length + ' answer' + (answers.length === 1 ? '' : 's') + ', so there is no answer ' + n + ' from the end.' : 'No answer to copy yet.');
+    const what = n === 1 ? 'the last answer' : 'answer ' + n + ' from the end';
+    const bad = () => note('The clipboard could not be written to, so ' + what + ' was not copied.');
+    try { navigator.clipboard.writeText(String(e.text)).then(() => note('Copied ' + what + ' to the clipboard.'), bad); } catch (er) { bad(); }
+  }
+  // /feedback (the reference app's: "opens the drafts queue … where you review, edit, send, or discard the drafts"): the newest
+  // feedback draft card still waiting, opened for review and scrolled to. Coder has no report form of its own, so with no
+  // draft it says so. Nothing is sent.
+  function feedbackCmd() {
+    const evs = S.events || [];
+    let i = evs.length - 1;
+    for (; i >= 0; i--) { const e = evs[i]; if (e && e.type === 'feedback' && e.draftId) { const st = (S.fb || {})[e.draftId] || {}; if (!st.sent && !st.dismissed) break; } }
+    if (i < 0) return note('No feedback drafts waiting in this chat. When Coder drafts a feedback report, /feedback opens it here to review and send.');
+    const st = (S.fb || {})[evs[i].draftId] || {};
+    if (!st.review) fbAct('review', i); else draw();
+    const el = S.root && S.root.querySelector('[data-fb-card="' + i + '"]');
+    if (el) el.scrollIntoView({ block: 'center' });
+  }
   async function localSlash(text) {
-    const t = String(text || '').trim();
+    let t = String(text || '').trim();
     // (Pictures and files go with a message that starts a turn, not with one that waits in line: said, as in a cloud chat.)
     if (!/^\//.test(t)) {
       if (S.running && ((S.pics || []).length || (S.attach || []).length)) { S.error = (S.attach || []).length ? 'Coder is still working: send files once it is done.' : 'Coder is still working: send pictures once it is done.'; return draw(); }
@@ -8323,6 +8399,22 @@
       // on this computer with no Allow card and outside the sandbox, then the AI answers what it printed (localBang). Nothing after the "!": said, and the box is kept.
       if (localBang(t) === '') { S.error = BANG_EMPTY; return draw(); }
       return S.running ? localQueue(t) : localSend(t, { typed: true });
+    }
+    // (Typed names for buttons and pages, 2026-12-06: pageCmd, then the chat's own. None of them starts a turn, except /plan
+    // with a task, which switches to Plan and sends the task; and /fork, which is /subtask by its reference name.)
+    if (pageCmd(t)) return;
+    if (/^\/diff$/i.test(t)) { boxEmpty(); diffCmd(); return; }
+    if (/^\/copy(?:\s|$)/i.test(t)) { boxEmpty(); copyCmd(t.replace(/^\/copy\s*/i, '')); return; }
+    if (/^\/feedback(?:\s|$)/i.test(t)) { boxEmpty(); feedbackCmd(); return; }
+    if (/^\/fork(?:\s|$)/i.test(t)) t = t.replace(/^\/fork/i, '/subtask');
+    // /plan [task] (the reference app's "Enter plan mode directly from the prompt. Pass an optional description to enter plan
+    // mode and immediately start with that task"): the Plan switch on, then the task goes as a message typed in the box.
+    if (/^\/plan(?:\s|$)/i.test(t)) {
+      const task = t.replace(/^\/plan\s*/i, '').trim();
+      boxEmpty();
+      if (chatMode() !== 'plan') await setChatMode('plan');
+      if (!task) return draw();
+      return S.running ? localQueue(task) : localSend(task, { typed: true });
     }
     if (/^\/(scheduled|crons|routines)$/i.test(t)) { boxEmpty(); showSchedule(); return; }
     if (/^\/autocompact(?:\s|$)/i.test(t)) { boxEmpty(); autoCompactCmd(t.replace(/^\/autocompact\s*/i, '')); return; }
@@ -9912,8 +10004,21 @@
     on('#cdNlNoFolder', 'click', () => { S.local = S.local || {}; S.local.pick = ''; S.local.noFolder = true; S.local.error = ''; S.nlMenu = ''; draw(); });
     on('#cdNlOpenFolder', 'click', () => { S.nlMenu = ''; S.local = S.local || {}; S.local.noFolder = false; draw(); chooseFolder(); });
     on('#cdNlPlan', 'click', () => { S.nlPlan = !S.nlPlan; draw(); });
-    on('#cdNlIn', 'input', (e) => { S.draft = e.target.value; const f = S.root.querySelector('#cdNlForm'); if (f) f.classList.toggle('has-text', !!e.target.value.trim()); });
-    on('#cdNlIn', 'keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); nlSend(); } });
+    on('#cdNlIn', 'input', (e) => {
+      const had = !!(S.root.querySelector('.cd-nl > .cd-slash'));
+      S.draft = e.target.value; S.slashOff = false; S.slashSel = 0;
+      const f = S.root.querySelector('#cdNlForm'); if (f) f.classList.toggle('has-text', !!e.target.value.trim());
+      // (The / list follows the box, as the chat's does; drawn again with the caret kept.)
+      if (had || slashHTML()) { const pos = e.target.selectionStart; draw(); const i = S.root.querySelector('#cdNlIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
+    });
+    on('#cdNlIn', 'keydown', (e) => {
+      const sl = slashMatches();
+      if (sl.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); S.slashSel = ((S.slashSel || 0) + (e.key === 'ArrowDown' ? 1 : sl.length - 1)) % sl.length; draw(); const i = S.root.querySelector('#cdNlIn'); if (i) i.focus(); return; }
+      const whole = e.key === 'Enter' && sl.some(([c]) => c.toLowerCase() === String(e.target.value || '').trim().toLowerCase());
+      if (sl.length && !whole && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.isComposing) { e.preventDefault(); return pickSlash(sl[Math.min(S.slashSel || 0, sl.length - 1)][0]); }
+      if (sl.length && e.key === 'Escape') { S.slashOff = true; draw(); const i = S.root.querySelector('#cdNlIn'); if (i) i.focus(); return; }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); nlSend(); }
+    });
     on('#cdNlForm', 'submit', (e) => { e.preventDefault(); nlSend(); });
     on('#cdTrustYes', 'click', () => trustFolder(true));
     on('#cdTrustNo', 'click', () => trustFolder(false));

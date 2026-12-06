@@ -426,18 +426,19 @@ test("BL10b the / menu's lines in a local chat say what is true on your computer
   const m = /const SLASH_LOCAL = (\{[^\n]+\});\n/.exec(PAGE);
   assert.ok(m);
   const local = new Function("return " + m[1])();
-  assert.deepEqual(Object.keys(local).sort(), ["/design-sync", "/doctor", "/permissions", "/review", "/security-review", "/status", "/team-onboarding"]);
-  assert.equal(local["/permissions"], "Choose the mode: Manual or Plan");
+  assert.deepEqual(Object.keys(local).sort(), ["/design-sync", "/doctor", "/review", "/security-review", "/status", "/team-onboarding"]);
+  // (/permissions: one line everywhere since 2026-12-06, Manual or Plan; typed-cmds-1206.)
+  assert.equal(local["/status"], "Show the model, account, folder and instruction files loaded");
   for (const v of Object.values(local)) assert.equal(/repository|this branch|Auto or Plan|as a link|Claude|Anthropic/.test(v), false, v);
   const row = /const slashLocal = (\(row\) => [^\n]+);\n/.exec(PAGE);
   assert.ok(row);
-  const lineFor = (where) => new Function("S", "SLASH_LOCAL", "return " + row[1])({ project: where ? { where } : null }, local);
-  assert.deepEqual(lineFor("local")(["/permissions", "Choose the mode: Auto or Plan", ["allowed-tools"]]), ["/permissions", "Choose the mode: Manual or Plan", ["allowed-tools"]]);
+  const lineFor = (where) => new Function("S", "SLASH_LOCAL", "DESKTOP_LOCAL", "return " + row[1])({ project: where ? { where } : null, phase: "chat" }, local, null);
+  assert.deepEqual(lineFor("local")(["/status", "x", []]), ["/status", "Show the model, account, folder and instruction files loaded", []]);
   assert.deepEqual(lineFor("local")(["/model", "Set the AI model for this chat"]), ["/model", "Set the AI model for this chat"]);
-  assert.deepEqual(lineFor("")(["/permissions", "Choose the mode: Auto or Plan"]), ["/permissions", "Choose the mode: Auto or Plan"], "no chat open, or a cloud chat: as it was");
+  assert.deepEqual(lineFor("")(["/status", "x"]), ["/status", "x"], "no chat open, or a cloud chat: as it was");
   assert.match(PAGE, /\(other \|\| \[\]\)\.some\(hit\)\)\.map\(slashLocal\);/);
   assert.match(PAGE, /sideList\('Commands', \[\.\.\.SLASH\.map\(slashLocal\)\.map\(/);
-  assert.ok(PAGE.includes("'Choose the mode: Auto or Plan'"), "the cloud's own line stays");
+  assert.equal(PAGE.includes("Auto or Plan"), false, "no line says Auto or Plan any more");
   assert.equal(/Claude|Anthropic/.test(PAGE), false, "nothing of the reference app's name on the page");
 });
 
