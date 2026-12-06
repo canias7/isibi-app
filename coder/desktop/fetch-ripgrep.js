@@ -25,12 +25,16 @@ async function fetchOne(key, { outRoot = path.join(__dirname, "ripgrep"), fetchF
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rg-"));
   const arc = path.join(tmp, e.file);
   fs.writeFileSync(arc, buf);
-  // (A .zip by PowerShell's Expand-Archive on Windows, where `tar` may be Git's GNU tar, which can't read one; unzip elsewhere.)
+  // (A .zip on Windows by Windows' own tar, System32\tar.exe (bsdtar, which reads a zip), not the `tar` first on PATH, which may
+  // be Git's GNU tar and can't; PowerShell's Expand-Archive failed on GitHub's Windows machine on 2026-12-06 and still
+  // answered 0. unzip elsewhere.)
+  const winTar = path.join(process.env.SystemRoot || process.env.windir || "C:\\Windows", "System32", "tar.exe");
   const r = !e.file.endsWith(".zip") ? spawnSync("tar", ["-xzf", arc, "-C", tmp], { stdio: "inherit" })
-    : process.platform === "win32" ? spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", "Expand-Archive -LiteralPath $env:RG_ARC -DestinationPath $env:RG_TMP -Force"], { stdio: "inherit", env: { ...process.env, RG_ARC: arc, RG_TMP: tmp } })
+    : process.platform === "win32" ? spawnSync(winTar, ["-xf", arc, "-C", tmp], { stdio: "inherit" })
     : spawnSync("unzip", ["-q", arc, "-d", tmp], { stdio: "inherit" });
   if (r.status !== 0) throw new Error("ripgrep " + key + ": could not unpack");
   const inner = path.join(tmp, e.file.replace(/\.(tar\.gz|zip)$/, ""), e.exe);
+  if (!fs.existsSync(inner)) throw new Error("ripgrep " + key + ": " + e.exe + " not found after unpacking " + e.file);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.copyFileSync(inner, dest);
   fs.chmodSync(dest, 0o755);

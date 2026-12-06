@@ -65,3 +65,10 @@ test("the runner is started with CODER_RIPGREP_PATH when the app has a copy, and
   assert.match(local, /\.\.\.\(rgPath \? \{ CODER_RIPGREP_PATH: String\(rgPath\) \} : \{\}\)/);
   assert.equal(typeof makeLocal, "function");
 });
+
+test("RG-W the Windows zip is unpacked by Windows' own tar (System32), not Expand-Archive, and a missing rg.exe after unpacking stops the build", async () => {
+  const src = readFileSync(new URL("../fetch-ripgrep.js", import.meta.url), "utf8");
+  assert.match(src, /"System32", "tar\.exe"/);
+  assert.doesNotMatch(src, /"Expand-Archive /);
+  assert.match(src, /not found after unpacking/);
+});
