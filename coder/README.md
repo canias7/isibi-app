@@ -369,7 +369,12 @@ code in **each user's own GitHub**.
      out ("Claude searches with find and grep through the Bash tool instead"): a call to
      one gets "Error: No such tool available: grep"; they stay in `CODER_TOOLS` for
      Gloopy, agent hooks get them (`SEARCH_TOOLS`), and runCoder's `searchTools`
-     (Claude Code's `--tools` naming them) brings them back. Kept, the
+     (Claude Code's `--tools` naming them) brings them back. A local chat on Windows has
+     both from the start (2026-12-06; the reference: "On Windows, it's part of the default
+     tool set"); Never on the Tools page takes either away. Which ripgrep runs: the desktop
+     app's own copy (`CODER_RIPGREP_PATH`, `coder/desktop/ripgrep.js`) first, the one on
+     PATH second; `USE_BUILTIN_RIPGREP=0` (the reference's switch) uses PATH; with
+     neither, the search says so and how to fix it (`ripgrepCommand`, `rgMissingText`). Kept, the
      owner's choice: nothing outside the project and the owner's working folders.
      `.git` as Claude Code's own tools treat it (batch 6, M-a-33, tried on its real
      Grep and Glob): grep leaves the version-control folders out of a search of the

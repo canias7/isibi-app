@@ -21,6 +21,7 @@ const { makeDesk } = require("./desk");
 const { makePane } = require("./browser-pane");
 const { makeScheduled } = require("./scheduled");
 const { makeMemory } = require("./memory");
+const { bundledRipgrep } = require("./ripgrep");
 
 // ONE WINDOW: opening the app again brings it to the front.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -126,7 +127,7 @@ const otaOn = () => app.isPackaged || process.env.GOFARTHER_AGENT_OTA === "1";
 const runnerScript = () => (otaOn() ? ota().script().script : packedScript());
 app.whenReady().then(() => { if (!otaOn()) return; ota().check(); setInterval(() => ota().check(), 60 * 60 * 1000).unref(); });
 ipcMain.handle("local:agentVersion", allowed(() => { const s = ota().script(); return { version: s.version, from: s.from }; }));
-const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript, holdScript: (f) => (otaOn() ? ota().hold(f) : null), folders: fold(), envs: envList(), onBrowser: (o) => pane().forAgent(o), installFile: path.join(app.getPath("userData"), "desktop-install.json"), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
+const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript, holdScript: (f) => (otaOn() ? ota().hold(f) : null), folders: fold(), envs: envList(), onBrowser: (o) => pane().forAgent(o), installFile: path.join(app.getPath("userData"), "desktop-install.json"), rgPath: bundledRipgrep({ packaged: app.isPackaged }), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
 // SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): listed (the first time, up to eight made from the folders used most in the
 // last month), created or edited, deleted. On this computer only.
 let envStore = null;

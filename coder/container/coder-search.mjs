@@ -14,7 +14,7 @@
  * a path inside .git it is given; Glob lists what is in .git like any hidden folder.
  */
 import { spawn } from "node:child_process";
-import { realpathSync, lstatSync, readlinkSync, constants as FS } from "node:fs";
+import { realpathSync, lstatSync, readlinkSync, existsSync, constants as FS } from "node:fs";
 import { stat, lstat, realpath, open, readlink, access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, relative, resolve, join, dirname, basename, sep } from "node:path";
@@ -189,6 +189,29 @@ function wholeLines(lines, text) {
   return k === -1 ? lines.slice(0, -1) : [...lines.slice(0, -1), last.slice(0, k + 1)];
 }
 /**
+ * WHICH RIPGREP RUNS (2026-12-06; the reference app's "rg included with Claude Code", and its USE_BUILTIN_RIPGREP: "Set to `0`
+ * to use system-installed `rg` instead of `rg` included with Claude Code"). The desktop app ships its own ripgrep and tells
+ * the runner where it is (CODER_RIPGREP_PATH); that one runs first, the one on PATH second. USE_BUILTIN_RIPGREP=0 (or false,
+ * no, off) uses the one on PATH. An app from before has no copy: PATH, as it always was.
+ */
+const RG_STATE = { bundled: "", useBuiltin: true };
+const offWord = (v) => /^(0|false|no|off)$/i.test(String(v ?? "").trim());
+export function setRipgrep({ bundled = "", useBuiltin } = {}) {
+  RG_STATE.bundled = typeof bundled === "string" && isAbsolute(bundled) ? bundled : "";
+  RG_STATE.useBuiltin = useBuiltin === undefined ? true : useBuiltin !== false && !offWord(useBuiltin);
+}
+/** `{ cmd, source }`: the bundled ripgrep ("bundled") when it is there and allowed, else "rg" from PATH ("system"). */
+export function ripgrepCommand({ bundled = RG_STATE.bundled, useBuiltin = RG_STATE.useBuiltin, exists = existsSync } = {}) {
+  if (useBuiltin && bundled) { try { if (exists(bundled)) return { cmd: bundled, source: "bundled" }; } catch { /* not there */ } }
+  return { cmd: "rg", source: "system" };
+}
+/** ripgrep missing: what the person can do about it. */
+export function rgMissingText(source = "system") {
+  return source === "bundled"
+    ? "The ripgrep that came with the app could not be started, so nothing was searched. Reinstall the desktop app, or set USE_BUILTIN_RIPGREP=0 to use a ripgrep installed on this computer."
+    : "ripgrep not found on PATH, and this app has no ripgrep of its own (or USE_BUILTIN_RIPGREP=0 turned it off), so nothing was searched. Install it (brew install ripgrep / apt install ripgrep / winget install BurntSushi.ripgrep.MSVC), or update the desktop app, which includes it.";
+}
+/**
  * One run of ripgrep: its exit, what it printed (each kept to RG_OUTPUT_MAX), and whether its time limit or the cap stopped it.
  * (`inheritFd`: an open file given to it as its file 3, the file searched, as Claude Code 2.1.325 gives it: searchRoot.)
  */
@@ -196,7 +219,7 @@ function rgOnce(args, target, { cwd, timeoutMs, single, inheritFd }) {
   return new Promise((done) => {
     const argv = ["--no-config", ...(single ? ["-j", "1"] : []), ...args, target];
     let child;
-    try { child = spawn("rg", argv, { cwd, stdio: ["ignore", "pipe", "pipe", ...(inheritFd !== undefined ? [inheritFd] : [])] }); } catch (e) { done({ spawnError: e, stdout: "", stderr: "" }); return; }
+    try { child = spawn(ripgrepCommand().cmd, argv, { cwd, stdio: ["ignore", "pipe", "pipe", ...(inheritFd !== undefined ? [inheritFd] : [])] }); } catch (e) { done({ spawnError: e, stdout: "", stderr: "" }); return; }
     const out = [], err = [];
     let outBytes = 0, errBytes = 0, capped = false, atLimit = false, finished = false, t2 = null, t3 = null;
     const finish = (r) => {
@@ -236,7 +259,7 @@ export async function runRipgrep(args, target, { cwd, timeoutMs = SEARCH_TIMEOUT
   if (!r.spawnError && !r.capped && r.code !== 0 && r.code !== 1 && /os error 11|Resource temporarily unavailable/.test(r.stderr)) r = await rgOnce(args, target, { cwd, timeoutMs, single: true, inheritFd });
   if (r.spawnError) {
     const code = r.spawnError.code;
-    if (code === "ENOENT") throw new SearchError("ripgrep not found on PATH. Install it (brew install ripgrep / apt install ripgrep / winget install BurntSushi.ripgrep.MSVC).");
+    if (code === "ENOENT") throw new SearchError(rgMissingText(ripgrepCommand().source));
     if (code && has(SPAWN_SHORT, code)) throw new SearchError(spawnShortText(code));
     throw new SearchError(String(r.spawnError.message || r.spawnError));
   }

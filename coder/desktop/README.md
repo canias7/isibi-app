@@ -33,6 +33,20 @@ optionally, a Windows code-signing certificate. Until then the Mac asks once in
 System Settings → Privacy & Security → "Open Anyway", and Windows shows
 "Windows protected your PC" → More info → Run anyway.
 
+## ripgrep, shipped with the app (2026-12-06)
+
+Grep and Glob run on ripgrep, which a normal Mac or Windows PC doesn't have, so the app
+brings its own, like the reference app. `npm run dist:mac` / `dist:win` first run
+`fetch-ripgrep.js`, which downloads the official ripgrep 14.1.1 release files
+(BurntSushi/ripgrep on GitHub: Mac arm64 and x64, Windows x64), checks each against the
+SHA-256 pinned in `ripgrep.js` (a mismatch stops the build) and unpacks `rg` into
+`ripgrep/<os>/<arch>/` (not committed). electron-builder copies that folder into the app's
+Resources (`extraResources`, outside the asar so it can run; on the universal Mac app both
+copies are listed in `x64ArchFiles`). The app passes the right one to the runner as
+`CODER_RIPGREP_PATH`. Size: about +9.5 MB unpacked on the Mac (two copies), +5.4 MB on
+Windows; about +4 MB and +2 MB in the downloads. An app from before has no copy: the
+runner uses the `rg` on PATH, as before. `USE_BUILTIN_RIPGREP=0` uses the one on PATH.
+
 ## Automatic updates (2026-12-03)
 
 Like Claude's desktop app: the app checks for a new version when it starts, every

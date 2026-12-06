@@ -4347,7 +4347,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const declaredBefore = (Array.isArray(messages) ? messages : []).find((m) => m && Array.isArray(m.toolsDeclared));
   // (A Tools page choice by the call's name: Claude Code's name, Coder's own, or "mcp__*" for any connector's tool.)
   const pickedFor = (set, name) => !!set.size && (set.has(ccTool(name)) || set.has(name) || (set.has("mcp__*") && typeof name === "string" && (name.startsWith("mcp__"))));
-  const searchBack = declaredBefore ? declaredBefore.toolsDeclared.includes("grep") : !github && !!wholeRule(ownRules, "deny", "Bash");
+  // (ON WINDOWS THEY ARE THERE FROM THE START, 2026-12-06: the reference's tools reference, "On Windows, it's part of the
+  // default tool set"; a local chat on a Windows computer gets both, and Never on the Tools page (a deny rule) takes either away.)
+  const winSearch = isLocal && String(local.platform || "") === "win32";
+  const searchBack = declaredBefore ? declaredBefore.toolsDeclared.includes("grep") : !github && (winSearch || !!wholeRule(ownRules, "deny", "Bash"));
   const toolDenied = (name) =>!github && !!(name && (name === "end_conversation" ? endConversationDenied(ownRules, (n) => !!wholeRule(ownRules, "deny", n), !!wholeRule(ownRules, "allow", "EndConversation")) : wholeRule(ownRules, "deny", ccTool(name)) || (name === "monitor" && wholeRule(ownRules, "deny", "Bash")) || pickedFor(picked.deny, name)));
   // (A tool set to Never on the Tools page, not by a rule the owner or the repository wrote: refused in the page's words,
   // toolChoiceDenied, and named so in the system message. The owner, 2026-11-28: Coder said Bash "is blocked by a permission rule".)

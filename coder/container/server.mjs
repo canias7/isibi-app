@@ -62,7 +62,7 @@ import { makeRoom, roomArgs, roomGate, roomInternet, gateForApt, NSENTER, SETPRI
 import { sandboxBase, makeLower, makeUpper, layerDir, startSandbox, sandboxArgs, sandboxWhy, SBX_BASE, SBX_RANGE } from "./coder-sandbox.mjs";
 import { pauseAI, endOthers, resumeAI, aiProcesses, markOf, TASK_MARK } from "./coder-freeze.mjs";
 import { globMatch, globAny, expandBraces } from "./coder-globs.mjs";
-import { searchSettingsFrom } from "./coder-search.mjs";
+import { searchSettingsFrom, setRipgrep } from "./coder-search.mjs";
 import { keeperCommand } from "./coder-lsp.mjs";
 // (The chat's task list, Claude Code's TaskCreate, TaskGet, TaskList and TaskUpdate: the owner, 2026-11-14.)
 import { taskStore, todoStore, taskFileFor, taskToolsAvailable } from "./coder-tasks.mjs";
@@ -6170,6 +6170,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   // person's real home, for Coder's instructions (runCoder's `local`) and their ~/.claude files.)
   if (LOCAL_DIR && localEnv && typeof localEnv === "object") setLocalEnv(localEnv);
   if (LOCAL_DIR) setLocalHome(home || "");
+  // (GREP'S AND GLOB'S RIPGREP, 2026-12-06: the desktop app's own copy (CODER_RIPGREP_PATH, set by a desktop build that has
+  // one) first, the one on PATH second; USE_BUILTIN_RIPGREP=0, the reference's switch, from the person's environment or the
+  // app's, uses the one on PATH. coder-search.mjs ripgrepCommand.)
+  if (LOCAL_DIR) setRipgrep({ bundled: String((env && env.CODER_RIPGREP_PATH) || ""), useBuiltin: (localEnv && localEnv.USE_BUILTIN_RIPGREP) ?? (env && env.USE_BUILTIN_RIPGREP) });
   // (The names the local chat's environment started with: a project's `env` never replaces one. repoSettings' `launch`.)
   LOCAL_LAUNCH = LOCAL_DIR && Array.isArray(localLaunch) ? new Set(localLaunch.filter((k) => typeof k === "string")) : null;
   const LOCAL = LOCAL_DIR ? { folder: LOCAL_DIR, home: home || "", platform: String((localInfo && localInfo.platform) || process.platform), os: String((localInfo && localInfo.os) || ""), shell: String((localInfo && localInfo.shell) || (localEnv && localEnv.SHELL) || ""), shellUnset: !!(localInfo && localInfo.shellUnset === true), shells: localInfo && localInfo.shells && typeof localInfo.shells === "object" ? localInfo.shells : null } : null;

@@ -11,8 +11,8 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test --test-timeout=60000 --test-reporter=spec test/*.test.mjs",
-    "dist:mac": "electron-builder --mac --publish never",
-    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "node fetch-ripgrep.js mac && electron-builder --mac --publish never",
+    "dist:win": "node fetch-ripgrep.js win && electron-builder --win --publish never",
     "rebuild:pty": "electron-builder install-app-deps && node fix-pty.js",
     "postinstall": "node fix-pty.js"
   },
@@ -37,6 +37,13 @@
           "!Dockerfile",
           "!coder-sandbox-init.sh"
         ]
+      },
+      {
+        "from": "ripgrep/${os}",
+        "to": "ripgrep/${os}",
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "files": [
@@ -59,6 +66,7 @@
       "envs.js",
       "scheduled.js",
       "offline.html",
+      "ripgrep.js",
       "updater.js",
       "package.json"
     ],
@@ -80,7 +88,7 @@
       ],
       "artifactName": "GoFarther-mac.${ext}",
       "identity": "-",
-      "x64ArchFiles": "**/node_modules/node-pty/prebuilds/**",
+      "x64ArchFiles": "{**/node_modules/node-pty/prebuilds/**,**/ripgrep/**}",
       "hardenedRuntime": false,
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Go Farther uses the microphone only while you dictate a message."

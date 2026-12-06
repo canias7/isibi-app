@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-06: Grep and Glob work on a normal computer (the app brings ripgrep), and Windows chats have them
+
+Not merged or deployed. Branch `helper-ripgrep`.
+
+- **The problem:** Coder's Grep and Glob need a program called ripgrep. The desktop app didn't include it, so on an ordinary Mac or Windows PC those searches would fail. And Windows chats never got Grep and Glob at all, though the reference app gives them to Windows by default.
+- **Now:**
+  - The desktop app brings its own ripgrep (version 14.1.1, the official files from the ripgrep project, checked against fixed checksums when the app is built). Coder uses that one first and the computer's own second. Setting `USE_BUILTIN_RIPGREP=0` (the reference app's switch) uses the computer's own.
+  - With neither, a search says plainly that ripgrep is missing and how to fix it.
+  - A local chat on Windows has Grep and Glob from the start, like the reference. Mac and Linux chats still search through the shell, like the reference. Set Grep or Glob to Never on the Tools page to take it away.
+- **Size:** the Mac app grows about 9.5 MB unpacked (about 4 MB in the download); Windows about 5.4 MB (about 2 MB in the download).
+- **Needs a new desktop build** (the build button) for the app to carry ripgrep. Until then, and in apps already installed, Coder uses the ripgrep on the computer, as before. The Windows Grep/Glob change and the clearer message arrive over the air with the agent code.
+
 ## 2026-12-06: /plan and typed names for buttons and pages (/diff, /config, /skills, /hooks, /copy, /artifacts, /fork, /feedback)
 
 Not merged or deployed. Branch `helper-typed-cmds`.
