@@ -4,6 +4,20 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-06: Your account's skills now work in local chats; the / list stays fresh
+
+Not merged or deployed. Branch `helper-skills-reach`.
+
+- **The bugs (live check today):** a skill added from Skills > Discover ("Yours") said "Unknown command" in a local chat, and never loaded by itself; the same for skills of plugins installed in your account. And a skill added during a chat (a new SKILL.md, or Add on the Skills page) was "Unknown command" until some other message had run.
+- **Why:** a local chat's runner only sent this computer's own plugin skills with each message; your account's skills were only ever sent by the old cloud route. The / list only came from the last message's skills step.
+- **Now:**
+  - Before each message, and when the Skills page lists a chat's skills, the runner asks Coder's server for your account's skills (no AI call). If the server can't be reached, the message still runs, just without them.
+  - Same names as before: a folder or personal skill with the same name wins over a "Yours" one, which then still runs as its full synced name. If a plugin on this computer and one in your account give the same skill name, this computer's wins.
+  - The chat asks its runner for the skills again when it opens, when you type /, after Add or Remove on the Skills page, and when you leave that page. It never starts the runner and never calls the AI for this.
+  - A /name the page doesn't know yet is checked with the runner first; if the runner knows it, it runs.
+  - Skills page: a plugin skill's text no longer shows its --- header block, and the subtitle now also mentions plugins turned on for this computer.
+- Tests: `coder/test/skills-reach-1206.test.mjs`.
+
 ## 2026-12-06: Tools page only tools, Skills page only skills
 
 Not merged or deployed. Branch `helper-tools-vs-skills`.

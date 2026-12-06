@@ -480,6 +480,8 @@ export const SKILL_TOOL = Object.freeze({
 // (PERSONAL SKILLS, 2026-12-06: the person's own ~/.claude/skills and ~/.claude/commands, marked source "personal" by
 // server.mjs's withHomeSkills, are "personal" here with their file from ~ (`home`), not the folder's; "saved" stays the
 // skills saved in the Coder account through the Skills page's Add.)
+/** A skill file's text without its leading --- frontmatter --- block (and the blank lines after it). */
+export const withoutFrontMatter = (t) => String(t || "").replace(/^﻿?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").replace(/^(?:[ \t]*\r?\n)+/, "");
 export function skillEventList(list, root, clean = (t) => String(t || ""), { home = "" } = {}) {
   const base = String(root || "").replace(/\/+$/, "");
   const hm = String(home || "").replace(/\/+$/, "");
@@ -487,8 +489,10 @@ export function skillEventList(list, root, clean = (t) => String(t || ""), { hom
   return (Array.isArray(list) ? list : []).filter((x) => x && x.user).map((x) => {
     const src = String(x.source || "");
     const kind = x.builtin ? "builtin" : src === "saved" ? "saved" : src === "personal" ? "personal" : src.startsWith("plugin") || x.plugin ? "plugin" : src.startsWith("connector") ? "connector" : "folder";
-    const body = kind === "folder" || kind === "personal" || kind === "plugin" ? String(x.body || "") : ""; // (Coder's own skills: their text stays on the machine.)
-    const file = x.builtin || kind === "saved" || kind === "connector" ? "" : rel(x.dir) ? rel(x.dir).replace(/\/$/, "") + (x.command ? "/" + String(x.name).split(":").pop() + ".md" : /\.md$/i.test(String(x.dir)) ? "" : "/SKILL.md") : "";
+    // (A plugin's skill keeps its whole file as its body: its frontmatter is left out here, as a folder's is. 2026-12-06.)
+    const body = kind === "folder" || kind === "personal" || kind === "plugin" ? (kind === "plugin" ? withoutFrontMatter(x.body) : String(x.body || "")) : ""; // (Coder's own skills: their text stays on the machine.)
+    // (An account plugin's skill has no folder on this computer: "(plugin x: no folder)", so no file is named.)
+    const file = x.builtin || kind === "saved" || kind === "connector" || String(x.dir || "").startsWith("(") ? "" : rel(x.dir) ? rel(x.dir).replace(/\/$/, "") + (x.command ? "/" + String(x.name).split(":").pop() + ".md" : /\.md$/i.test(String(x.dir)) ? "" : "/SKILL.md") : "";
     return { name: x.name, description: clean(x.description).slice(0, 200), ...(x.argHint ? { hint: clean(x.argHint).slice(0, 100) } : {}), source: kind, ...(kind === "plugin" && src ? { plugin: src.replace(/^plugin\s*/, "").slice(0, 60) } : {}), ...(file ? { file: clean(file).slice(0, 300) } : {}), ...(body ? { text: clean(body.slice(0, 1500)), ...(body.length > 1500 ? { cut: true } : {}) } : {}) };
   });
 }

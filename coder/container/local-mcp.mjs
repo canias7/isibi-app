@@ -380,6 +380,30 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
 }
 
 /**
+ * THE ACCOUNT'S SKILLS FOR A LOCAL CHAT (2026-12-06): the person's saved ("Yours") skills and their account plugins' skills,
+ * from the Worker (/api/coder/mcp { skills: true }, the desktop app's credential), as the cloud route sent them with each turn.
+ * No model call. `get()` gives the list, or the last one it got when the Worker can't be reached (never throws); [] before any.
+ * An account plugin skill's folder was on Coder's old cloud machines, not this computer, so its folder fields are left out.
+ */
+export function accountSkills(via, fetchFn = fetch, { timeoutMs = 5000 } = {}) {
+  if (!via || !via.url) return null;
+  const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp");
+  let last = [];
+  return {
+    async get() {
+      try {
+        const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ skills: true }), signal: AbortSignal.timeout(timeoutMs) });
+        if (!r.ok) return last;
+        const j = await r.json().catch(() => null);
+        if (!j || !Array.isArray(j.skills)) return last;
+        last = j.skills.filter((x) => x && typeof x.name === "string" && typeof x.body === "string").slice(0, 400).map(({ dir: _d, root: _r, data: _da, ...x }) => x);
+        return last;
+      } catch { return last; }
+    },
+  };
+}
+
+/**
  * THE ACCOUNT'S CONNECTORS FOR A LOCAL CHAT, through Coder's Worker with the runner's sign-in and the desktop app's credential
  * (src/coder-local.mjs handleLocalMcp): `list()` the chat's connector tools; `call(name, args, opts)` one call.
  */

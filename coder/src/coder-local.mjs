@@ -15,6 +15,7 @@ import { CODER_ENDPOINT, CODER_MODELS, coderModel } from "../container/coder-mod
 import { cacheKeyFor, MODEL_BODY_MAX } from "./coder-model-gate.mjs";
 import { goalAfter } from "../container/coder-goal.mjs";
 import { jobConnectors, mcpCallFor } from "./coder-mcp.mjs";
+import { ownerSkills } from "./coder-plugins.mjs";
 
 const enc = new TextEncoder();
 const b64url = (buf) => { const b = new Uint8Array(buf); let s = ""; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
@@ -149,6 +150,9 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
   let body = null;
   try { body = JSON.parse((await request.text()).slice(0, 2_000_000)); } catch { body = null; }
   if (body && body.list === true) return json(await jobConnectors(bucket, uid, chat, LOCAL_MCP_TURN, meta, false));
+  // (THE ACCOUNT'S SKILLS, 2026-12-06: saved "Yours" skills and the account plugins' skills, as the cloud route sent them with
+  // each turn (ownerSkills). No model call. Live check: a skill added from Discover was "Unknown command" in a local chat.)
+  if (body && body.skills === true) return json({ ok: true, skills: await ownerSkills(bucket, uid).catch(() => []) });
   return mcpCallFor(env, bucket, uid, chat, LOCAL_MCP_TURN, meta, body, { fetchFn, now });
 }
 

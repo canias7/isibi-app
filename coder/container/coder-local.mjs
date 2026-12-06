@@ -30,7 +30,7 @@ import { GIT_PATHS, localGit } from "./local-git.mjs";
 import { makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";
 import { makeCheckpoints } from "./local-checkpoints.mjs";
-import { makeLocalMcp, accountConnectors } from "./local-mcp.mjs";
+import { makeLocalMcp, accountConnectors, accountSkills } from "./local-mcp.mjs";
 import { localPlugins } from "./local-plugins.mjs";
 import { setLocalPluginHomes } from "./coder-pluginpath.mjs";
 import { readSkills, skillEventList } from "./coder-skills.mjs";
@@ -245,6 +245,23 @@ export function personalWorkflowsOf(home) {
   return out;
 }
 /** The chat's link, as Coder's server makes it (src/coder-routes.mjs chatLinkOf): for its commands' GOFARTHER_CODER_CHAT_URL and the commit credit line. */
+/**
+ * A LOCAL TURN'S OWNER SKILLS (2026-12-06): this computer's own plugin skills first, then the account's (saved "Yours" skills,
+ * then the account plugins' skills, in the Worker's order). On a name clash the computer's copy wins and the account's is left
+ * out, as the reference CLI's local plugins take a name before anything synced. The folder's and ~/.claude's skills still win
+ * over all of these (withOwnerSkills), and a saved skill whose short name is taken stays reachable by its synced full name.
+ */
+export function withLocalOwnerSkills(local, account) {
+  const out = Array.isArray(local) ? local.slice() : [];
+  const seen = new Set(out.map((s) => String(s && s.name).toLowerCase()));
+  for (const s of Array.isArray(account) ? account : []) {
+    if (!s || typeof s.name !== "string" || seen.has(s.name.toLowerCase())) continue;
+    seen.add(s.name.toLowerCase());
+    out.push(s);
+  }
+  return out;
+}
+
 export function localChatUrl(via, chat) {
   try { const u = new URL(String((via && via.url) || "")); return u.protocol === "https:" && CHAT_ID.test(String(chat || "")) ? u.origin + "/?chat=" + encodeURIComponent(chat) : ""; } catch { return ""; }
 }
@@ -660,6 +677,10 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const readPlugins = () => { try { plugins = localPlugins(realHome, real); } catch { /* as before */ } setLocalPluginHomes(plugins.roots); return plugins; };
   const { connectorCaller, connectorHookCaller } = await import("./coder-agent.mjs");
   const mcp = makeLocalMcp({ home: realHome, folder: real, env: cmdEnv, choicesFile: join(roots.memRoot, "mcp-choices.json"), plugins: () => plugins.plugins, platform, fetchFn, ...(spawn ? { spawn } : {}), account: via ? accountConnectors(via, fetchFn, { caller: connectorCaller(via, fetchFn, { roots: [real] }) }) : null, accountHook: via ? connectorHookCaller(via, fetchFn) : null });
+  // (THE ACCOUNT'S SKILLS, 2026-12-06: "Yours" and the account plugins', fetched for each turn and for the Skills page's list,
+  // then put after this computer's own plugin skills: withLocalOwnerSkills. Live check: /explain-code was "Unknown command".)
+  const acctSkills = via ? accountSkills(via, fetchFn) : null;
+  const ownerSkillsNow = async () => withLocalOwnerSkills(plugins.ownerSkills, acctSkills ? await acctSkills.get() : []);
   // (The wake's look, every wakeMs, for the chats this runner started a turn for: noteWake below.)
   let wakeTimer = null;
   if (typeof wake === "function") {
@@ -716,7 +737,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       if ((p === "/state" && /[?&]skills=1(?:&|$)/.test(String(path || "")))) {
         readPlugins();
         let list = [];
-        try { list = withOwnerSkills(S.withHomeSkills(readSkills(real)), plugins.ownerSkills); } catch { list = []; }
+        const own = await ownerSkillsNow();
+        try { list = withOwnerSkills(S.withHomeSkills(readSkills(real)), own); } catch { list = []; }
         return { status: 200, body: { ok: true, skills: skillEventList(list, real, undefined, { home: realHome }).slice(0, 200) } };
       }
       // (THE SANDBOX PANEL'S THREE ROUTES, 2026-12-05: sandboxCall. Also asked as /state?sandbox=1, =save and =test, which a
@@ -739,13 +761,14 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         readPlugins();
         await mcp.sync().catch(() => null);
         const acct = mcp.account() || {};
+        const ownSkills = await ownerSkillsNow();
         info.bypass = bypassAllowed(body.allowBypass, now);
         // (The chat's own scratch folder, there before its first command: coder-tools.mjs SCRATCH. Cleared by a restart of the
         // computer or its own tidy-up, so made again each turn.)
         if (process.env.CODER_SCRATCH && SCRATCH !== "/tmp/coder-scratch") { try { mkdirSync(SCRATCH, { recursive: true, mode: 0o700 }); } catch { /* the command's own mkdir says why */ } }
         // (What the person typed on Coder's pages, with this computer's files: withAccount.)
         const acc = withAccount(body.account, { settings: now, mine, prefs: body.prefs });
-        b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), ownerSkills: plugins.ownerSkills, pluginHooks: plugins.pluginHooks, pluginAgents: plugins.pluginAgents, pluginFiles: plugins.pluginFiles, secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, setup: { script: "", vars: {} } };
+        b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), ownerSkills: ownSkills, pluginHooks: plugins.pluginHooks, pluginAgents: plugins.pluginAgents, pluginFiles: plugins.pluginFiles, secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, setup: { script: "", vars: {} } };
         delete b.allowBypass; delete b.account;
         // (ITS PICTURES AND FILES: saved on this computer outside the project folder, and Coder told where. keepAttached.)
         delete b.localFiles; delete b.attached; delete b.attachedLeft;

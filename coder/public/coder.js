@@ -2629,6 +2629,8 @@
       localAttach(id).catch(() => {}).then(() => { if (after && S.sendAfterOpen === after && S.project && S.project.id === id) { S.sendAfterOpen = null; send(after.text, after.opts); } });
       // (ITS "Sandboxed" MARK, from how the folder's sandbox is set now: sbxOpen.)
       if (!GLOOPY) sbxOpen(S.project, false).catch(() => {});
+      // (Its skills as they are now, from its runner when it is running: refreshChatSkills.)
+      refreshChatSkills();
       return; }
     S.running = S.project.status === 'running';
     S.background = undefined; S.bgFinished = undefined; S.bgSentAt = 0; startBgWatch();
@@ -5563,15 +5565,41 @@
     // it comes from, its path and text: a chat saved before the list said so left the page with nothing to show. It never
     // starts a runner (the app answers "not running") and makes no model call. null: nothing to ask, or the runner is not running.)
     const p = S.project;
-    const refresh = p && localHere(p) ? async () => {
-      const r = await DESKTOP_LOCAL.call({ chat: p.id, method: 'GET', path: '/state?skills=1', body: null }).catch(() => null);
-      return r && r.status === 200 && r.body && Array.isArray(r.body.skills) ? r.body.skills.filter(ok).slice(0, 200) : null;
-    } : null;
-    return { skills: list, folder: f, builtin: [...BUILTIN_SKILLS.map((x) => x.name), 'page-design', 'page-diagramming', 'page-capabilities'], noChat: !S.project, refresh };
+    const refresh = p && localHere(p) ? async () => { const got = await refreshChatSkills(); return got ? got.filter(ok).slice(0, 200) : null; } : null;
+    // (`changed`: the Skills page added, removed or closed: the chat's / list is asked for again. 2026-12-06.)
+    return { skills: list, folder: f, builtin: [...BUILTIN_SKILLS.map((x) => x.name), 'page-design', 'page-diagramming', 'page-capabilities'], noChat: !S.project, refresh, changed: () => { refreshChatSkills(); } };
+  }
+  // THE CHAT'S SKILLS AS THEY ARE NOW (2026-12-06; live check: the / list came only from the last turn's skills step, so a
+  // SKILL.md added during a chat, or a skill added on the Skills page, was "Unknown command" until another turn ran). A local
+  // chat's runner, when it is running, names them again (/state?skills=1): no runner is started and no model call is made.
+  // Kept as S.skillsFresh with how many steps the chat had then; a skills step that comes later wins again. Gives the list or null.
+  let skillsAsking = null;
+  function refreshChatSkills() {
+    const p = S.project;
+    if (GLOOPY || !p || !DESKTOP_LOCAL || !localHere(p)) return Promise.resolve(null);
+    if (skillsAsking && skillsAsking.id === p.id) return skillsAsking.go;
+    const go = DESKTOP_LOCAL.call({ chat: p.id, method: 'GET', path: '/state?skills=1', body: null }).catch(() => null).then((r) => {
+      if (skillsAsking && skillsAsking.go === go) skillsAsking = null;
+      const list = r && r.status === 200 && r.body && Array.isArray(r.body.skills) ? r.body.skills.filter((x) => x && typeof x.name === 'string').slice(0, 200) : null;
+      if (!list || !S.project || S.project.id !== p.id) return list;
+      S.skillsFresh = { chat: p.id, list, at: (S.events || []).length };
+      if (S.draft && S.draft[0] === '/') draw();
+      return list;
+    });
+    skillsAsking = { id: p.id, go };
+    return go;
   }
   function skillsSlash() {
-    const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'skills' && Array.isArray(e.list));
-    return (ev ? ev.list : BUILTIN_SKILLS).filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && !SLASH.some(([c]) => c === '/' + x.name)).slice(0, 80).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
+    const evs = S.events || [];
+    let at = -1;
+    for (let i = evs.length - 1; i >= 0; i--) if (evs[i] && evs[i].type === 'skills' && Array.isArray(evs[i].list)) { at = i; break; }
+    const ev = at >= 0 ? evs[at] : null;
+    const base = ev ? ev.list : BUILTIN_SKILLS;
+    const fr = S.skillsFresh && S.project && S.skillsFresh.chat === S.project.id && S.skillsFresh.at > at ? S.skillsFresh.list : null;
+    // (The runner's list names the folder's, personal, saved and plugin skills; Coder's own and the connectors' stay from the step.)
+    const names = fr ? new Set(fr.map((x) => String(x.name).toLowerCase())) : null;
+    const list = fr ? [...fr, ...base.filter((x) => x && !names.has(String(x.name).toLowerCase()) && !['folder', 'personal', 'saved', 'plugin'].includes(x.source))] : base;
+    return list.filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && !SLASH.some(([c]) => c === '/' + x.name)).slice(0, 80).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
   }
   // THE ACCOUNT'S PERSONAL WORKFLOWS, FROM THE WORKER (live re-test 2026-12-03: a brand-new chat's / menu left them out until
   // the machine's first reply). The reference app's personal workflows are "available in every project", so the / list has
@@ -8173,6 +8201,8 @@
       if (!S.nlEnvKeys) { S.nlEnvKeys = true; document.addEventListener('keydown', nlEnvKey); }
     } catch (er) { S.local.folders = S.local.folders || []; S.local.error = 'The desktop app did not answer. Try again.'; }
     draw();
+    // (A local chat opened before this computer was known: its skills are asked for now. refreshChatSkills.)
+    refreshChatSkills();
   }
   // A folder picked: a trusted one is chosen at once; one not trusted yet asks first.
   // CHECKED WHEN CHOSEN (2026-12-03): the desktop app says at once why a folder can't be used (the runner's own checks) and
@@ -8284,7 +8314,7 @@
   // the session picker": here the chats are the list on the left, so it says that instead of going to the AI as words.)
   const LOCAL_HERE_CMDS = /^\/(rewind|checkpoint|undo|clear|reset|new|compact|context|tasks|bashes|workflows|status|btw|memory|goal|add-dir|loop|proactive|sandbox|mcp|resume|continue)(?:\s|$)/i;
   const LOCAL_RESUME_NOTE = '/resume · Your chats are in the list on the left, newest first: pick one to go on with it.';
-  function localSlash(text) {
+  async function localSlash(text) {
     const t = String(text || '').trim();
     // (Pictures and files go with a message that starts a turn, not with one that waits in line: said, as in a cloud chat.)
     if (!/^\//.test(t)) {
@@ -8327,7 +8357,15 @@
     }
     if (LOCAL_CLOUD_CMDS.test(t)) { boxEmpty(); note(t.split(/\s/)[0] + ' isn’t available in a local chat yet.'); return; }
     if (LOCAL_TURN_CMDS.test(t)) return localSend(t, { slash: true });
-    { const u = unknownSlash(t); if (u) { boxEmpty(); note('Unknown command: /' + u.name + (u.near ? ' · Did you mean ' + u.near + '?' : '')); return; } }
+    // (A name the page doesn't know yet: its runner is asked first, and a skill it knows now goes to it as typed. 2026-12-06.)
+    if (unknownSlash(t)) {
+      const id = S.project && S.project.id;
+      boxEmpty();
+      await refreshChatSkills();
+      if (!S.project || S.project.id !== id) return;
+      const u = unknownSlash(t);
+      if (u) { note('Unknown command: /' + u.name + (u.near ? ' · Did you mean ' + u.near + '?' : '')); return; }
+    }
     return localSend(t);
   }
   // /clear IN A LOCAL CHAT (2026-12-02; the commands reference: "Start a new conversation with empty context"): what Coder reads
@@ -10561,6 +10599,8 @@
       grow(input);
       input.addEventListener('input', async () => {
         S.draft = input.value; grow(input); voiceOnInput(); bangHintGone();
+        // (A "/" typed at the start: the chat's skills asked again from its runner, so the list is as they are now. 2026-12-06.)
+        if (input.value === '/') refreshChatSkills();
         const wrap = input.closest('.cd-composewrap'); bangSync(wrap);
         if (input.dataset.suggest && input.value) { S.suggestGone = S.project.id + '|' + input.dataset.suggest; delete input.dataset.suggest; input.classList.remove('has-suggest'); input.placeholder = 'Ask Coder to build, fix or explain something · @ for a file'; }
         if (form) { form.classList.toggle('is-shell', /^!/.test(input.value)); form.classList.toggle('has-text', !!input.value.trim()); }

@@ -284,7 +284,8 @@
   const SK_SOURCES = ['folder', 'personal', 'saved', 'plugin', 'connector', 'builtin'];
   async function skillsPanel(chat) {
     const page = document.createElement('div'); page.className = 'cx sk'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true'); page.setAttribute('aria-label', 'Skills');
-    const close = () => { document.removeEventListener('keydown', key); page.remove(); };
+    // (Leaving the page: the chat's / list is asked for again, as a skill may have been added or removed. 2026-12-06.)
+    const close = () => { document.removeEventListener('keydown', key); page.remove(); if (chat && typeof chat.changed === 'function') chat.changed(); };
     const key = (e) => { if (e.key === 'Escape' && !document.querySelector('.cd-sure')) { if (v.open) { v.open = ''; paint(); } else close(); } };
     if (window.CoderPage) window.CoderPage.mount(page, 'skills', () => close()); else document.body.append(page);
     const v = { saved: [], plugin: [], catalog: [], err: '', note: '', tab: 'yours', q: '', open: '', text: {}, busy: '', loaded: false, fresh: '' };
@@ -331,7 +332,7 @@
         ? (v.q && all.length ? 'No skill matches.' : 'No skills yet. Add one in Discover, or put a SKILL.md in your folder’s .claude/skills.')
         : (v.q ? 'No skill matches.' : 'Nothing more to add here. Every skill in Discover is in Yours.');
       return topRow('Skills') +
-        '<div class="cx-sub">Recipes Coder follows. Type / and a skill’s name to run one. Coder also loads one by itself when a task matches. Plugin skills come with the plugins you install from a chat’s Suggested plugins card.</div>' +
+        '<div class="cx-sub">Recipes Coder follows. Type / and a skill’s name to run one. Coder also loads one by itself when a task matches. Plugin skills come with the plugins you install from a chat’s Suggested plugins card, and with the plugins turned on for this computer.</div>' +
         '<div class="cx-bar"><div class="cx-seg" role="tablist"><button type="button" role="tab" aria-selected="' + (v.tab === 'yours') + '" data-tab="yours"' + (v.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" role="tab" aria-selected="' + (v.tab === 'discover') + '" data-tab="discover"' + (v.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
         '<label class="cx-search">' + SK_ICON.search + '<input id="skQ" placeholder="Search" aria-label="Search skills" value="' + esc(v.q) + '" autocomplete="off"></label>' +
         '<button type="button" class="cx-btn cx-add" data-sk="discover">+ Add</button></div>' +
@@ -394,13 +395,13 @@
         const r = await X.call('/owner-skills', { method: 'POST', body: JSON.stringify({ name }) });
         v.busy = '';
         v.note = r && r.status === 200 ? '/' + name + ' is added: it is in Yours, and Coder can use it from your next message.' : (r && r.data && r.data.error) || '/' + name + ' could not be added.';
-        await load(); return paint();
+        await Promise.all([load(), refresh()]); return paint();
       }
       if (a === 'remove') {
         b.disabled = true;
         const r = await X.call('/owner-skills/' + encodeURIComponent(name), { method: 'DELETE' });
         if (r && r.status === 200) { v.open = ''; v.note = '/' + name + ' is removed.'; } else v.note = (r && r.data && r.data.error) || 'That did not work.';
-        await load(); return paint();
+        await Promise.all([load(), refresh()]); return paint();
       }
     };
     // (THE CHAT'S RUNNER ASKED AGAIN, 2026-12-06: when it is running, its list as it is now replaces the saved one's skills

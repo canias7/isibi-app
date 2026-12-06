@@ -125,7 +125,7 @@ test("LF2F-8 a helper's card with no answer denies that one call and the helper 
 test("LF2F-9 /agents closes on the next message; the / menu has the built-in skills before the machine named any", () => {
   const i = page.indexOf("async function send(text, opts) {");
   assert.match(page.slice(i, i + 400), /if \(text && S\.agentsView\) S\.agentsView = false;/);
-  assert.match(page, /return \(ev \? ev\.list : BUILTIN_SKILLS\)\.filter\(/);
+  assert.match(page, /const base = ev \? ev\.list : BUILTIN_SKILLS;/);
   for (const s of WORKFLOW_SKILLS) {
     assert.ok(page.includes("{ name: '" + s.name + "', " + (s.argHint ? "hint: '" + s.argHint + "', " : "") + "description: '" + s.description + "' }"), s.name + " as the machine names it");
   }

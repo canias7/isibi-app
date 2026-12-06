@@ -167,7 +167,10 @@ const bridge = ({ runner = "", sched = "", grants = null, tasks = [] } = {}) => 
       inspect: async () => ({ problem: '', grants: ${JSON.stringify(grants || { allow: [], dirs: [], mode: "", hooks: [], files: [], bad: [] })} }),
       signin: async () => ({ ok: true, computerId: '${CID}' }),
       start: async (o) => { W.starts.push(o.chat); return { ok: true }; }, stop: async (o) => { W.stops.push(o.chat); return { ok: true, stopped: true }; },
-      call: async (o) => { const p = o.path.split('?')[0]; W.calls.push([o.method, p, o.chat]);
+      call: async (o) => { const p = o.path.split('?')[0];
+        // (The page's skills list ask, 2026-12-06, is not one of the chat's looks at its turn.)
+        if (/[?&]skills=1/.test(o.path)) return { status: 200, body: { ok: true, skills: [] } };
+        W.calls.push([o.method, p, o.chat]);
         if (p === '/turn') { W.turns.push({ chat: o.chat, ...o.body }); W.looks = 0; }
         if (p === '/state') W.looks++;
         const a = await answer(o, p, W);
