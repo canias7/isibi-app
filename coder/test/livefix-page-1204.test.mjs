@@ -76,7 +76,7 @@ const BRIDGE = `(() => {
  * A stand-in runner for the tests that are about the page only: each /turn is recorded and answered by `script(body, chat)`
  * (its steps); while `held` has the chat, the turn stays running.
  */
-function stubRunner(script = () => [{ type: "done", text: "All done here." }]) {
+function stubRunner(script = () => [{ type: "done", text: "All done here." }], resultOf = () => ({})) {
   const chats = new Map(), turns = [], calls = [], held = new Set();
   const handler = async (o) => {
     if (o.op !== "call") { calls.push([o.op, o.chat]); return { ok: true, stopped: true }; }
@@ -86,7 +86,7 @@ function stubRunner(script = () => [{ type: "done", text: "All done here." }]) {
     if (p === "/turn") {
       turns.push({ chat: o.chat, ...o.body });
       const at = Date.now();
-      c.cur = { at, events: [{ type: "user", text: o.body.shown || o.body.text }, ...script(o.body, o.chat)].map((e, k) => ({ at: at + k, ...e })) };
+      c.cur = { at, events: [{ type: "user", text: o.body.shown || o.body.text }, ...script(o.body, o.chat)].map((e, k) => ({ at: at + k, ...e })), more: resultOf(o.body, o.chat) || {} };
       return { status: 200, body: { ok: true } };
     }
     if (p === "/state") {
@@ -94,7 +94,7 @@ function stubRunner(script = () => [{ type: "done", text: "All done here." }]) {
       const since = Number(q.get("since")) || 0, running = held.has(o.chat);
       // (While it is held, its last step, the answer, is not out yet.)
       const evs = running ? c.cur.events.slice(0, -1) : c.cur.events;
-      return { status: 200, body: { running, started: c.cur.at, events: evs.slice(since), next: evs.length, ...(running ? {} : { result: { status: "done", summary: "", messages: [], background: [] } }) } };
+      return { status: 200, body: { running, started: c.cur.at, events: evs.slice(since), next: evs.length, ...(running ? {} : { result: { status: "done", summary: "", messages: [], background: [], ...c.cur.more } }) } };
     }
     if (p === "/git/changes") return { status: 200, body: { ok: true, repo: false } };
     if (p === "/git/prstatus") return { status: 200, body: { ok: true, pr: null } };
@@ -148,7 +148,7 @@ async function site(browser, { runner, events = null, pages = [], tasks = [], st
       if (m === "POST" && u.pathname === "/api/coder/projects") { const id = "local-run" + (++state.made); chats.set(id, { meta: chatOf(id, { title: "", turn: 0, folder: (body && body.folder) || FOLDER }), events: [], messages: [] }); return j({ ok: true, project: chats.get(id).meta }); }
       if (pm && chats.has(pm[1])) {
         const c = chats.get(pm[1]);
-        if (pm[2] === "local-setup") { const lp = u.searchParams.get("loop"); return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default", ...(lp !== null ? { loop: localLoop(lp) } : {}) }); }
+        if (pm[2] === "local-setup") { const lp = u.searchParams.get("loop"), sl = u.searchParams.get("slash"), tn = sl ? ROUTES_M.slashTurn(sl, { local: true }) : null; return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default", ...(lp !== null ? { loop: localLoop(lp) } : {}), ...(tn ? { turn: { label: tn.label, text: tn.text } } : {}) }); }
         if (pm[2] === "local-save") {
           saved.push({ chat: pm[1], ...body });
           c.events = body.replace ? body.events : c.events.concat(body.events || []);
@@ -501,18 +501,22 @@ test("LP5 a page deleted on the Pages page is no longer watched by its chat and 
 }));
 
 // ── LP6: THE LOOP'S LINE ──────────────────────────────────────────────────────────────────────────────────────────────────
+// (Since 2026-12-07, local-cron-1207: /loop goes through cron_create as the reference's does; the open app keeps the task and
+// fires it. The runner here answers cron_create's result as the real one does: cronAdds.)
 test("LP6 a running loop shows whenever its chat is open: the line over the box says what loops, how often and how to stop it, also after leaving and coming back; it is in the running tasks; /loop off removes both", skip, () => withBrowser(async (browser) => {
-  const R = stubRunner((body) => [{ type: "done", text: "tick" }]);
+  const R = stubRunner((body) => [{ type: "done", text: "tick" }], (body) => (/Call cron_create once/.test(String(body.text || "")) ? { cronAdds: [{ id: "a1b2c3d4", cron: "* * * * *", prompt: "say tick", recurring: true, durable: false, at: Date.now(), next: Date.now() + 60000, expires: Date.now() + 30 * 86400000 }] } : {}));
   const { p, errors } = await site(browser, { runner: R.handler, scale: SCALE });
   await first(p);
   await send(p, "/loop 1m say tick");
-  await p.waitForSelector(".cd-loopline");
-  assert.ok(await waitFor(() => R.turns.length === 1), "the first round ran at once");
+  assert.ok(await waitFor(() => R.turns.length === 1), "the /loop turn ran at once");
+  assert.match(R.turns[0].text, /Call cron_create once with cron "\* \* \* \* \*", recurring true/);
+  assert.equal(R.turns[0].shown, "/loop 1m say tick");
   await idle(p);
+  await p.waitForSelector(".cd-loopline");
   const line = async () => (await p.textContent(".cd-loopline")).replace(/\s+/g, " ");
-  assert.match(await line(), /Looping every minute · next round \d{1,2}:\d\d.*: say tick/);
+  assert.match(await line(), /Looping every minute · next round \d{1,2}:\d\d.*: \/loop 1m say tick/);
   assert.match(await line(), /Type \/loop off to stop it/);
-  // Left and come back: the note of the moment it started is gone (it was never part of the chat), the line is there.
+  // Left and come back: the line is there.
   await openChat(p, "local-blog1", "Wrote it.");
   assert.equal(await p.locator(".cd-loopline").count(), 0, "the other chat has no loop");
   await openChat(p, "local-shop1", "tick");
@@ -521,12 +525,54 @@ test("LP6 a running loop shows whenever its chat is open: the line over the box 
   await shot(p, "5a-loop-line");
   await p.click(".cd-bglink");
   await p.waitForSelector(".cd-bgp-card");
-  assert.match(await p.textContent(".cd-bgp-card"), /\/loop 1m say tick.*Loop.*every minute/);
+  assert.match(await p.textContent(".cd-bgp-card"), /say tick.*Scheduled.*every minute · next run/);
   await shot(p, "5b-loop-in-tasks");
   await p.click(".cd-bgp-x");
   await send(p, "/loop off");
   await p.waitForFunction(() => !document.querySelector(".cd-loopline"));
   assert.equal(await p.locator(".cd-bglink").count(), 0);
+  assert.deepEqual(errors, []);
+}));
+
+// ── LP6b: A LOCAL CHAT'S SCHEDULED TASKS IN /tasks (local-cron-1207) ─────────────────────────────────────────────────────────
+// What cron_create and schedule_wakeup scheduled shows in /tasks, each with its next run and a Stop that asks first; Esc on an
+// empty box cancels a pending wake-up ("Pending wakeup cancelled"). LOCAL_CRON_SHOT=1 saves docs/screens/local-cron-1207.png.
+test("LP6b a local chat's scheduled tasks and its loop wake-up are in /tasks with their next run; Stop asks and cancels one; Esc on an empty box cancels the wake-up", skip, () => withBrowser(async (browser) => {
+  const one = new Date(Date.now() + 3 * 3600000);
+  const R = stubRunner((body) => [{ type: "done", text: "Scheduled both." }], (body) => (/remind me/.test(String(body.text || "")) ? { cronAdds: [
+    { id: "7c1e9a42", cron: "7 * * * *", prompt: "Check whether the nightly build passed", recurring: true, durable: false, expires: Date.now() + 30 * 86400000 },
+    { id: "3f0b5d18", cron: one.getMinutes() + " " + one.getHours() + " " + one.getDate() + " " + (one.getMonth() + 1) + " *", prompt: "Push the release branch", recurring: false, durable: false },
+  ], wakeup: { at: Date.now() + 25 * 60000, prompt: "(Self-paced /loop iteration.) check CI", reason: "waiting on CI", started: Date.now() } } : {}));
+  const { p, errors } = await site(browser, { runner: R.handler, scale: process.env.LOCAL_CRON_SHOT ? 2 : SCALE });
+  await first(p);
+  await send(p, "remind me in 3 hours to push the release branch, and check the nightly build every hour");
+  assert.ok(await waitFor(() => R.turns.length === 1));
+  assert.deepEqual(R.turns[0].schedule.crons, [], "the chat's tasks go with the turn");
+  await idle(p);
+  await p.waitForFunction(() => /3 running tasks/.test((document.querySelector(".cd-bglink") || {}).textContent || ""));
+  await p.click(".cd-bglink");
+  await p.waitForSelector(".cd-bgp-card");
+  const cards = async () => (await p.locator(".cd-bgp-card").allTextContents()).map((t) => t.replace(/\s+/g, " "));
+  const c = await cards();
+  assert.ok(c.some((t) => /Check whether the nightly build passed.*Scheduled.*every hour at :07 · next run \d{1,2}:\d\d/.test(t)), c.join(" | "));
+  assert.ok(c.some((t) => /Push the release branch.*Scheduled.*once · next run \d{1,2}:\d\d/.test(t)), c.join(" | "));
+  assert.ok(c.some((t) => /\(wake\)|waiting on CI.*Loop wake-up.*wakes \d{1,2}:\d\d/.test(t)), c.join(" | "));
+  if (process.env.LOCAL_CRON_SHOT) await p.locator(".cd-bgp").screenshot({ path: fileURLToPath(new URL("../../docs/screens/local-cron-1207.png", import.meta.url)) });
+  await shot(p, "6b-local-crons-in-tasks", ".cd-bgp");
+  // Stop asks first, then cancels the one-shot; the next turn no longer carries it.
+  await p.click('[data-bg-x="cron:3f0b5d18"]');
+  await p.click('[data-bg-xyes="cron:3f0b5d18"]');
+  await p.waitForFunction(() => document.body.textContent.includes("Cancelled job 3f0b5d18."));
+  await p.waitForFunction(() => !document.querySelector('[data-bg-x="cron:3f0b5d18"]'));
+  await p.click(".cd-bgp-x");
+  // Esc on an empty box: the pending wake-up is cancelled.
+  await p.focus("#cdIn");
+  await p.press("#cdIn", "Escape");
+  await p.waitForFunction(() => document.body.textContent.includes("Pending wakeup cancelled"));
+  await send(p, "thanks");
+  assert.ok(await waitFor(() => R.turns.length === 2));
+  assert.deepEqual(R.turns[1].schedule.crons.map((x) => x.id), ["7c1e9a42"]);
+  assert.equal(R.turns[1].schedule.wake, null);
   assert.deepEqual(errors, []);
 }));
 

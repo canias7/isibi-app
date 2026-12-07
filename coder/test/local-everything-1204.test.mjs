@@ -167,19 +167,21 @@ test("LE5 schedule: a cloud task cannot start (cloud chats are paused), so the p
   assert.match(PAGE, /<span class="cd-sc-flab">Folder<\/span>/);
   // /scheduled in a local chat opens the page.
   assert.match(PAGE, /if \(\/\^\\\/\(scheduled\|crons\|routines\)\$\/i\.test\(t\)\) \{ boxEmpty\(\); showSchedule\(\); return; \}/);
-  // A local chat: no scheduling tools (what they asked for was dropped: "Scheduled", and nothing ran); told how instead.
+  // A local chat (since 2026-12-07, local-cron-1207): the session-scoped tools, kept and fired by the open app; never remote_trigger.
   assert.deepEqual([...CRON_TOOL_NAMES].sort(), ["cron_create", "cron_delete", "cron_list", "remote_trigger", "schedule_wakeup"]);
-  for (const n of CRON_TOOL_NAMES) { assert.ok(LOCAL_OFF_TOOLS.includes(n), n); assert.ok(CODER_TOOLS.some((t) => t.function.name === n), "still a cloud chat's: " + n); }
+  for (const n of CRON_TOOL_NAMES) { assert.equal(LOCAL_OFF_TOOLS.includes(n), n === "remote_trigger", n); assert.ok(CODER_TOOLS.some((t) => t.function.name === n), "still a cloud chat's: " + n); }
   const sys = localSystem("You are Coder.", { platform: "darwin", folder: "/Users/ana/shop", git: true, shell: "/bin/zsh" });
-  assert.match(sys, /SCHEDULING: you have no scheduling tools in this chat\./);
-  assert.match(sys, /Schedule page[^\n]*\/loop/);
-  assert.match(sys, /Never say something was scheduled\./);
+  assert.match(sys, /SCHEDULING: cron_create, cron_list and cron_delete schedule prompts in THIS chat/);
+  assert.match(sys, /only while the desktop app is open/);
+  assert.match(sys, /Never say something was scheduled unless a tool said so\./);
 });
 
 // ── 4. TOOLS ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-test("LE6 tools page: the cloud-only rows (the scheduling tools, Undo) are hidden, not removed", () => {
-  for (const id of ["croncreate", "schedulewakeup", "remotetrigger", "undo"]) { assert.equal(SHOWN_TOOL_ROWS.some((r) => r.id === id), false, id); assert.ok(TOOL_ROWS.some((r) => r.id === id && r.hidden === true), id); }
-  assert.equal(SHOWN_TOOL_GROUPS.includes("Scheduling"), false);
+test("LE6 tools page: the cloud-only rows (RemoteTrigger, Undo) are hidden, not removed; CronCreate, ScheduleWakeup, CronList and CronDelete are shown (local-cron-1207)", () => {
+  for (const id of ["remotetrigger", "undo"]) { assert.equal(SHOWN_TOOL_ROWS.some((r) => r.id === id), false, id); assert.ok(TOOL_ROWS.some((r) => r.id === id && r.hidden === true), id); }
+  for (const id of ["croncreate", "schedulewakeup"]) assert.ok(SHOWN_TOOL_ROWS.some((r) => r.id === id && r.def === "ask"), id + ": each run is a Grok call");
+  for (const id of ["cronlist", "crondelete"]) assert.ok(SHOWN_TOOL_ROWS.some((r) => r.id === id && r.def === "allow"), id);
+  assert.equal(SHOWN_TOOL_GROUPS.includes("Scheduling"), true);
   for (const id of ["bash", "read", "write", "artifact", "browser", "agent", "enterworktree"]) assert.ok(SHOWN_TOOL_ROWS.some((r) => r.id === id), id);
   // The GitHub card on Connectors (shown only while GitHub is connected) says what it is for now.
   assert.match(PAGE, /Chats on your computer don’t use it: there Coder works with your own <code>git<\/code> and <code>gh<\/code>\./);

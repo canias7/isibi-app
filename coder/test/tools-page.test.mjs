@@ -14,7 +14,7 @@ const PUB = new URL("../public/", import.meta.url).pathname;
 const SHOTS = process.env.CODER_SHOTS || "";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-const GROUPS = ["Files", "Commands", "Web", "Helpers", "Sharing", "Side copies", "Loading skills", "Plugins and connectors", "Other"];
+const GROUPS = ["Files", "Commands", "Web", "Helpers", "Scheduling", "Sharing", "Side copies", "Loading skills", "Plugins and connectors", "Other"];
 
 async function open(browser, store, { width = 1200, height = 900, dark = false, touch = false, extra = {}, scale = 1 } = {}) {
   const projects = [{ id: "c1", title: "Fix the cart total", repo: "ana/shop", branch: "coder/c1", base: "main", at: Date.now() }];
@@ -88,7 +88,7 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     assert.equal(await page.textContent(".cd-tools .cd-sure-title"), "Tools");
     assert.deepEqual(await page.$$eval(".cd-tl-sec", (x) => x.map((y) => y.textContent)), GROUPS);
     const names = await page.$$eval(".cd-tl-row", (x) => x.map((y) => y.querySelector("b").firstChild.textContent));
-    assert.equal(names.length, 40);
+    assert.equal(names.length, 44);
     for (const n of ["Read", "Bash", "PowerShell", "WebFetch", "Browser", "Agent", "Pages", "EnterWorktree", "Skill", "Task list", "ReportFindings"]) assert.ok(names.includes(n), n);
     for (const n of ["Connector tools", "Connector files", "Projects", "Install plugin", "Save skill", "EndConversation"]) assert.ok(!names.includes(n), "not a tool, hidden (2026-11-29): " + n);
     for (const n of ["Push", "Auto-fix", "Pull request", "Review comments"]) assert.ok(!names.includes(n), "GitHub rows moved to the Connectors page: " + n);
@@ -97,7 +97,7 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     assert.equal(await page.$$eval(".cd-tl-def", (x) => x.length), 0);
     assert.equal(await page.$eval('[data-tool="bash"] select', (s) => s.options[s.selectedIndex].text), "Ask");
     assert.equal(await page.$eval('[data-tool="write"] select', (s) => s.options[s.selectedIndex].text), "Ask");
-    assert.equal(await page.$('[data-tool="croncreate"]'), null, "the scheduling tools were cloud chats' own: hidden (2026-12-04)");
+    assert.equal(await page.$eval('[data-tool="croncreate"] select', (s) => s.options[s.selectedIndex].text), "Ask", "a local chat's again (local-cron-1207); each run is a Grok call");
     for (const r of TOOL_ROWS) assert.equal(await page.$eval('[data-tool="' + r.id + '"] select', (s) => s.options[s.selectedIndex].text), r.defText, r.id);
     for (const r of TOOL_ROWS) assert.equal(await page.$$eval('[data-tool="' + r.id + '"] option', (o) => o.length), r.id === "agent" ? 2 : 3, r.id); // (Agent: Ask or Always allow only, 2026-12-07)
     assert.equal(await page.$eval('[data-tool="read"] select', (s) => s.options[s.selectedIndex].text), "Always allow");

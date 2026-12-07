@@ -73,8 +73,10 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "workflow", "group": "Helpers", "name": "Workflow", "line": "Run several helpers from a script", "tip": "Lets Coder run several helpers from a script. Uses more Grok.", "rules": ["Workflow"], "def": "ask"},
   {"id": "sendmessage", "group": "Helpers", "name": "SendMessage", "line": "Message a running helper", "tip": "Lets Coder send a follow-up to a helper it already started.", "rules": ["SendMessage"], "def": "allow"},
   {"id": "listagents", "group": "Helpers", "name": "ListAgents", "line": "See the helpers it can message", "tip": "Lets Coder list the helpers this job started, so it can send one a message. It never changes anything.", "rules": ["ListAgents", "list_agents"], "def": "allow"},
-  {"id": "croncreate", "hidden": true, "group": "Scheduling", "name": "CronCreate", "line": "Run a prompt on a timer", "tip": "Lets Coder run a prompt on a timer, like every hour. Each run uses Grok (at most 24 a day).", "rules": ["CronCreate"], "def": "ask"},
-  {"id": "schedulewakeup", "hidden": true, "group": "Scheduling", "name": "ScheduleWakeup", "line": "Come back later on its own", "tip": "Lets Coder come back to the chat by itself later, for example to check on a long build.", "rules": ["ScheduleWakeup"], "def": "ask"},
+  {"id": "croncreate", "group": "Scheduling", "name": "CronCreate", "line": "Run a prompt on a timer", "tip": "Lets Coder run a prompt in this chat on a timer, like every hour, or once at a set time, while the app is open. Each run uses Grok.", "rules": ["CronCreate"], "def": "ask"},
+  {"id": "cronlist", "group": "Scheduling", "name": "CronList", "line": "See its timers", "tip": "Lets Coder list the prompts it has on a timer in this chat. It never changes anything.", "rules": ["CronList"], "def": "allow"},
+  {"id": "crondelete", "group": "Scheduling", "name": "CronDelete", "line": "Cancel a timer", "tip": "Lets Coder cancel a prompt it put on a timer in this chat.", "rules": ["CronDelete"], "def": "allow"},
+  {"id": "schedulewakeup", "group": "Scheduling", "name": "ScheduleWakeup", "line": "Come back later on its own", "tip": "Lets Coder come back to the chat by itself later during a /loop, for example to check on a long build, while the app is open.", "rules": ["ScheduleWakeup"], "def": "ask"},
   {"id": "remotetrigger", "hidden": true, "group": "Scheduling", "name": "RemoteTrigger", "line": "Scheduled tasks that start new chats", "tip": "Lets Coder set up scheduled tasks that start a new chat on their own.", "rules": ["RemoteTrigger"], "def": "ask"},
   {"id": "artifact", "group": "Sharing", "name": "Pages", "line": "Publish a page", "tip": "Lets Coder publish a page (HTML or Markdown) that you can open, and share with a link if you choose.", "rules": ["Artifact", "artifact"], "def": "ask"},
   {"id": "senduserfile", "hidden": true, "group": "Sharing", "name": "SendUserFile", "line": "Send you a file", "tip": "Lets Coder send you a file to see or download.", "rules": ["SendUserFile"], "def": "allow"},
@@ -109,6 +111,9 @@ export const TOOL_ROWS = Object.freeze([
  * saving a skill, projects, EndConversation) are `hidden`: not sent to the page, but they keep their saved or starting value
  * and are applied exactly as before. The GitHub connector's rows were never on this page (Connectors page: GitHub).
  */
+// (CRONCREATE AND SCHEDULEWAKEUP ARE SHOWN AGAIN SINCE 2026-12-07: a local chat has them, session-scoped, as Claude Code's;
+// CronCreate and ScheduleWakeup start at Ask, as each run is a Grok call (CLAUDE.md: no paid run without the owner's word;
+// Claude Code's need no permission, tools-reference.md); CronList and CronDelete at Always allow. RemoteTrigger stays hidden.)
 // (HIDDEN SINCE 2026-12-04, Coder is local only: the scheduling tools (CronCreate, ScheduleWakeup, RemoteTrigger) and Undo were
 // cloud chats' own; a local chat does not have them (coder-agent.mjs LOCAL_OFF_TOOLS), so the Tools page no longer offers a
 // choice for them. Hidden, not removed: an old cloud chat's saved choices still read.)
