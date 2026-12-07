@@ -214,8 +214,8 @@
   };
   // A CARD CODER WAITS ON (it has its pid; the reference app's AskUserQuestion, the owner, 2026-11-14): the owner's picks as its
   // step takes them, each question's options by their place, what they typed under Other, and their notes (the reference app's
-  // notes field, on a question with previews); and back, to show them once it is answered.
-  const askPicks = (a) => a.qs.map((q, k) => { const x = a.answers[k] || { picked: [], other: '', notes: '' }; const notes = q.previews ? String(x.notes || '').trim() : ''; return { options: x.picked.filter((v) => v !== '__other').map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < q.options.length), other: x.picked.includes('__other') ? String(x.other || '').trim() : '', ...(notes ? { notes } : {}) }; });
+  // notes field, on every question, 2026-12-07); and back, to show them once it is answered.
+  const askPicks = (a) => a.qs.map((q, k) => { const x = a.answers[k] || { picked: [], other: '', notes: '' }; const notes = String(x.notes || '').trim(); return { options: x.picked.filter((v) => v !== '__other').map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < q.options.length), other: x.picked.includes('__other') ? String(x.other || '').trim() : '', ...(notes ? { notes } : {}) }; });
   const askShown = (q, p) => ({ picked: [...((p && Array.isArray(p.options) ? p.options : []).filter((n) => q.options[n]).map(String)), ...(p && p.other ? ['__other'] : [])], other: (p && p.other) || '', notes: (p && typeof p.notes === 'string' && p.notes) || '' });
   /** The preview of the option chosen, as the reference app's dialog shows it beside the options ("No preview available" for one with none). */
   // (One past the reference app's 2,000 characters is withheld: its line instead, as dim as "No preview available". Round 5.)
@@ -4024,9 +4024,9 @@
             q.options.map((o, n) => '<label class="cd-ask-row"><input type="' + kind + '" name="' + name + '" value="' + n + '"' + (a.picked.includes(String(n)) ? ' checked' : '') + off + '><span class="cd-ask-t"><b>' + esc(o.label) + '</b>' + (o.description ? '<small>' + esc(o.description) + '</small>' : '') + '</span></label>').join('') +
             '<label class="cd-ask-row cd-ask-other"><input type="' + kind + '" name="' + name + '" value="__other"' + (a.picked.includes('__other') ? ' checked' : '') + off + '><span class="cd-ask-t"><b>Other</b>' + (live ? '<input type="text" class="cd-ask-in" placeholder="Type your own answer" value="' + esc(a.other) + '" maxlength="32768" autocomplete="off"' + (sent ? ' disabled' : '') + '>' : a.other ? '<small>' + esc(a.other) + '</small>' : '') + '</span></label>' +
             '</div>' +
-            // (THE REFERENCE APP'S PREVIEWS AND NOTES FIELD, on a single-select question with previews: the chosen option's preview in
-            // a monospace box, and "Notes:" to add notes on it, which go with the answer. 2026-11-14.)
-            (q.previews ? askPreviewHTML(q, a.picked) + (live ? '<label class="cd-ask-notes"><span>Notes:</span><input type="text" class="cd-ask-note" placeholder="Add notes on this design" value="' + esc(a.notes || '') + '" maxlength="8192" autocomplete="off"' + (sent ? ' disabled' : '') + '></label>' : a.notes ? '<p class="cd-ask-notes-said">Notes: ' + esc(a.notes) + '</p>' : '') : '') +
+            // (THE REFERENCE APP'S PREVIEWS, on a single-select question with previews: the chosen option's preview in a monospace
+            // box, 2026-11-14. Its "Notes:" field on EVERY question, which goes with the answer: the owner, 2026-12-07.)
+            (q.previews ? askPreviewHTML(q, a.picked) : '') + (live ? '<label class="cd-ask-notes"><span>Notes:</span><input type="text" class="cd-ask-note" placeholder="' + (q.previews ? 'Add notes on this design' : 'Add notes') + '" value="' + esc(a.notes || '') + '" maxlength="8192" autocomplete="off"' + (sent ? ' disabled' : '') + '></label>' : a.notes ? '<p class="cd-ask-notes-said">Notes: ' + esc(a.notes) + '</p>' : '') +
             '</div>';
         }).join('') + (live ? (S.permErr && e.pid && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') + '<div class="cd-ask-btns"><button type="button" class="cd-ask-skip" data-ask-skip="' + i + '"' + (sent ? ' disabled' : '') + '>Skip</button><button type="button" class="cd-ask-go" data-ask-go="' + i + '"' + (sent ? ' disabled' : '') + '>Submit' + (many ? ' answers' : '') + ' <kbd>Ctrl ↵</kbd></button></div>' : '') + '</div>' +
           (live ? (typeof askWaitHTML === 'function' ? askWaitHTML(e.pid) : '<div class="cd-ask-wait">Needs your input</div>') : ans ? '<div class="cd-perm-done">' + askDone(ans) + '</div>' : ''));
