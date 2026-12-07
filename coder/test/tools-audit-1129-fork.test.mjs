@@ -45,7 +45,7 @@ test("F2 a fork sees the parent's system prompt, tools, model and history; only 
   assert.equal(t.forks.length, 1, "one fork request");
   const f = t.forks[0], p = t.parent[1];
   assert.equal(sys(f), sys(p), "same system prompt");
-  assert.deepEqual(names(f), names(p).filter((n) => n !== "subagent_handback"), "same tools (but subagent_handback)");
+  assert.deepEqual(names(f), names(p).filter((n) => n !== "subagent_handback" && n !== "exit_plan_mode"), "same tools (but subagent_handback, and exit_plan_mode: a fork cannot leave Plan)");
   assert.ok(!names(f).includes("subagent_handback"), "no subagent_handback for a fork");
   assert.equal(f.model, p.model, "same model");
   const flat = JSON.stringify(f.messages);

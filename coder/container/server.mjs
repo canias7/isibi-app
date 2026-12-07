@@ -2370,7 +2370,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
       } catch { /* the log could not be made: the note still says it runs */ }
       // (What it printed so far, as Claude Code shows it: its last 2,000 bytes, from a line start; movedSoFar.)
       const so = movedSoFar(lastBytes, bytes, log);
-      answer({ code: -1, background: true, pid: p.pid, log, timedOut: !byUser, ...(byUser === "early" ? { movedAfterS: moveAfterS } : byUser === "turn" ? { byTurnEnd: true } : byUser ? { byUser: true } : {}), output: so, size: bytes, ...(box && uid !== null ? { inBox: true } : {}) });
+      answer({ code: -1, background: true, pid: p.pid, log, timedOut: !byUser, ...(byUser === "early" ? { movedAfterS: moveAfterS } : byUser === "turn" ? { byTurnEnd: true } : byUser === "message" ? { byMessage: true } : byUser ? { byUser: true } : {}), output: so, size: bytes, ...(box && uid !== null ? { inBox: true } : {}) });
       return true;
     };
     // (A background helper's command, moved after 3 minutes, before its timeout: coder-agent.mjs moveEarlyS.)
@@ -2402,7 +2402,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
     // hand a tool the whole "time left", which is Infinity there. 2026-12-04.)
     }, Math.min(2 ** 31 - 1, (moveEarly ? Number(moveAfterS) : Math.max(1, timeoutS)) * 1000));
     // The owner may move it now (only a command that would move at its timeout: never a tool's, never a sleep).
-    if (!kill && !stopAtTimeout && typeof onMove === "function") { try { onMove((how) => { if (answered || moving) return false; clearTimeout(t); toBackground(how === "turn" ? "turn" : true); return true; }); } catch { /* none */ } }
+    if (!kill && !stopAtTimeout && typeof onMove === "function") { try { onMove((how) => { if (answered || moving) return false; clearTimeout(t); toBackground(how === "turn" ? "turn" : how === "message" ? "message" : true); return true; }); } catch { /* none */ } }
     p.on("error", (e) => { clearTimeout(t); answer({ code: -1, output: "could not start the command: " + e.message, timedOut: false }); });
     p.on("close", async (code, signal) => {
       clearTimeout(t);
@@ -2648,7 +2648,7 @@ async function sandboxHostAsk(q) {
   const key = run.project + "\n" + host;
   let asking = SBX_ASKING.get(key);
   if (!asking) {
-    asking = Promise.resolve().then(() => run.t.sandboxAsk({ host, port, what: run.command })).then((a) => (a === "allow" ? "allow" : "deny"), () => "deny").finally(() => SBX_ASKING.delete(key));
+    asking = Promise.resolve().then(() => run.t.sandboxAsk({ host, port, what: run.command, ...(run.asker ? { asker: run.asker } : {}) })).then((a) => (a === "allow" ? "allow" : "deny"), () => "deny").finally(() => SBX_ASKING.delete(key));
     SBX_ASKING.set(key, asking);
   }
   const a = await asking;
@@ -7492,7 +7492,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         },
         // (How a chat with no bash runs a PowerShell tool: coder-agent.mjs asks before it words the tool.)
         shellsNow: () => ({ direct: !!t.direct, plan: t.plan || null, ps: t.psExe || null }),
-        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, toolCwd = "", addRoot = "", cut = null }) => {
+        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, mover = null, asker = "", toolCwd = "", addRoot = "", cut = null }) => {
           // (A worktree a WorktreeCreate hook made, entered now: one of the job's working folders from here on.)
           if (typeof addRoot === "string" && addRoot.startsWith("/")) { const rp = await realpath(addRoot).catch(() => addRoot); if (!workRoots.includes(rp)) workRoots.push(rp); }
           // NOT WITHOUT THE ADMIN SANDBOX (fix 7): a command, the AI's or the owner's `!`, is not started; Coder's own helpers
@@ -7552,8 +7552,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           const onStart = (pid) => { leader = pid; t.fg.add(pid); };
           // The page's "Run in background" (Claude Code's Ctrl+B) moves this one, while it runs; so does the turn's end by the
           // auto mode check's denial, every one still running (t.movers, moveRunning: round 6).
-          let mover = null;
-          const onMove = (fn) => { t.movable = fn; mover = fn; (t.movers || (t.movers = new Set())).add(fn); };
+          // (`mover`, from coder-agent.mjs subExec: a helper's own list, so a message sent to it moves this command, deliverMidRun.)
+          let moverNow = null;
+          const onMove = (fn) => { t.movable = fn; moverNow = fn; (t.movers || (t.movers = new Set())).add(fn); if (typeof mover === "function") { try { mover(fn); } catch { /* the helper's own list */ } } };
           // ITS MARK (endMarked): what it starts carries it, so a stop ends that too, and the sweep keeps it while it runs.
           const mark = tool ? "" : newMark();
           // (A STOPPED HELPER'S COMMAND ENDS NOW, live test 2026-12-02: `cut`, a helper's stop flag, from coder-agent.mjs subExec; looked
@@ -7642,7 +7643,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             if (inside) {
               boxed = w.build; errFile = ""; psBoxed = !!ps;
               sbxAfter = typeof w.after === "function" ? w.after : null;
-              sbxRun = { t, project, command: String(asked), denied: new Set(), blocked: new Map(), pid: 0 };
+              sbxRun = { t, project, command: String(asked), denied: new Set(), blocked: new Map(), pid: 0, ...(typeof asker === "string" && asker ? { asker: asker.slice(0, 120) } : {}) };
               SBX_RUNNING.add(sbxRun);
               { const st = sbxCfg(LOCAL_SANDBOX); sbxIgnore = st && st.cfg ? st.cfg.ignoreViolations || null : null; }
             }
@@ -7693,7 +7694,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           if (leader) t.fg.delete(leader);
           if (mark) t.fgMarks.delete(mark);
           t.movable = null; t.progress = null;
-          if (mover && t.movers) t.movers.delete(mover);
+          if (moverNow && t.movers) t.movers.delete(moverNow);
           if (pass && !(r && r.background && r.pid)) px.closeFor(pass);
           // IN THE BACKGROUND (asked to, or still running at its timeout): kept on this machine's list, with its time limit
           // (Claude Code in the cloud: its `timeout` with run_in_background, else 30 minutes; a moved one 30 minutes from

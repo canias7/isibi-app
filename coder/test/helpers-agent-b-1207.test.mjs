@@ -143,7 +143,7 @@ test("AB8 /doctor's turn: the duplicates shown as a warning and given to Coder f
   let seen = "";
   const exec = async (o) => ({ code: 0, output: o && typeof o.command === "string" && o.command.includes(MARK) ? out : "" });
   await A.runCoder(base(async (req) => { seen = JSON.stringify(req.messages); return say("Report."); }, { exec, emit: (e) => events.push(e) }), opts(R.DOCTOR_TEXT));
-  const w = events.find((e) => e.type === "note" && e.warn === true && /named “fixer”/.test(e.text));
+  const w = events.find((e) => e.type === "note" && !e.warn && /named “fixer”/.test(e.text));
   assert.ok(w, JSON.stringify(events.filter((e) => e.type === "note")));
   assert.match(seen, /share a name in the same folder, so only one of each loads/);
   assert.match(seen, /Coder uses .claude\/agents\/a.md/);
@@ -261,11 +261,11 @@ test("AB12 browser: /context lists the custom helpers by source; /doctor's warni
   const context = { model: "grok-4", window: 256000, used: 30000, free: 200000, buffer: 26000, parts: [{ name: "System prompt", tokens: 8000 }, { name: "System tools", tokens: 12000 }, { name: "Messages", tokens: 10000 }], memory: [] };
   const project = { id: "c1", title: "Shop", repo: "ana/shop", base: "main", branch: "coder/c1", status: "idle", mode: "auto", turn: 1, at, context };
   const dup = "Two helper types are named “reviewer” in .claude/agents/: .claude/agents/a-review.md, .claude/agents/team/review.md. Coder uses .claude/agents/a-review.md and ignores the other. Rename or remove all but one.";
-  const events = [{ type: "user", text: "Run a setup checkup", at }, { type: "agents", list: [{ name: "reviewer", description: "Reviews", from: "repo", file: ".claude/agents/a-review.md" }, { name: "notes", description: "Takes notes", from: "repo", file: "/Users/ana/.claude/agents/notes.md" }, { name: "shop:deploy", description: "Deploys", from: "plugin" }], at }, { type: "note", text: dup, warn: true, at }, { type: "text", text: "Here is the checkup.", at }];
+  const events = [{ type: "user", text: "Run a setup checkup", at }, { type: "agents", list: [{ name: "reviewer", description: "Reviews", from: "repo", file: ".claude/agents/a-review.md" }, { name: "notes", description: "Takes notes", from: "repo", file: "/Users/ana/.claude/agents/notes.md" }, { name: "shop:deploy", description: "Deploys", from: "plugin" }], at }, { type: "note", text: dup, at }, { type: "text", text: "Here is the checkup.", at }];
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openChat(browser, { project, events });
-    const warn = page.locator(".cd-note-warn", { hasText: "named “reviewer”" });
+    const warn = page.locator(".cd-localnote:not(.cd-note-warn)", { hasText: "named “reviewer”" });
     await warn.waitFor();
     await shot(page, "doctor-duplicate-warning");
     await page.fill("#cdIn", "/context");
