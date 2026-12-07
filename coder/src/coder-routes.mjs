@@ -1891,7 +1891,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // THE TOOLS PAGE (the sidebar's More, Tools): GET its rows and the owner's choices; POST { id, value: allow | ask | deny |
   // default }. A row never changed is not stored and changes nothing; the choices reach each chat from its next message.
   if (parts[0] === "tool-choices") {
-    // (TEMPORARY, the owner's own look, 2026-11-30: "just for me ... later on we gonna take it off": each row's characters of
+    // (Each row's tool names, shown under a row with several tools; their character counts are no longer shown (owner, 2026-12-07). Was: each row's characters of
     // instructions and input definition, from container/coder-toolsizes.mjs. Remove SHOW_TOOL_SIZES's use to take it off.)
     const out = (choices) => json({ ok: true, rows: SHOW_TOOL_SIZES ? SHOWN_TOOL_ROWS.map((r) => ({ ...r, size: rowSize(r) })) : SHOWN_TOOL_ROWS, groups: SHOWN_TOOL_GROUPS, github: GITHUB_ROWS, choices });
     if (request.method === "GET") return out(await toolChoicesOf(bucket, uid));

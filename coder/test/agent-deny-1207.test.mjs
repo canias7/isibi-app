@@ -41,8 +41,8 @@ test("AD1 a written `Agent` deny (or Agent(*), Task) takes the agent tool away a
   }
 });
 
-test("AD2 the Tools page's Never on Agent: no helper in any mode", async () => {
-  for (const mode of ["default", "plan", "auto"]) { const r = await run(page({ agent: "deny" }), mode); assert.equal(r.offered, false); assert.equal(r.ran, 0, mode); }
+test("AD2 the Tools page has no Never on Agent (the owner, 2026-12-07): a Never saved before reads as Ask, a card before the helper starts", async () => {
+  const r = await run(page({ agent: "deny" }), "auto"); assert.equal(r.offered, true); assert.equal(r.asked, 1); assert.equal(r.ran, 1);
 });
 
 test("AD3 Agent(Explore) deny refuses Explore only; a general-purpose helper still runs", async () => {
@@ -59,10 +59,10 @@ test("AD4 Ask (the page's default, or a written `Agent` ask rule) shows a card b
   assert.equal(r.asked, 0); assert.equal(r.ran, 1);
 });
 
-test("AD5 a workflow's agent() calls follow the same rules: a written Agent deny, or the page's Never, fails them", async () => {
+test("AD5 a workflow's agent() calls follow the same rules: a written Agent deny fails them", async () => {
   const script = "export const meta = { name: 'one', description: 'one step' }\nconst a = await agent('x')\nreturn a";
   const steps = [say("", [call("workflow", { script }, "w1")]), say("Launched."), say("ok")];
-  for (const rules of [{ ...EMPTY, deny: ["Agent"] }, page({ agent: "deny" })]) {
+  for (const rules of [{ ...EMPTY, deny: ["Agent"] }]) { // (the page has no Never on Agent since 2026-12-07)
     const r = await run(rules, "auto", { steps, workflow: true });
     assert.equal(r.ran, 0, JSON.stringify(rules));
   }

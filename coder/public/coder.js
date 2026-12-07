@@ -7688,14 +7688,14 @@
     document.addEventListener('keydown', key);
     wrap.onclick = (e) => { if (e.target === wrap) close(); else if (!e.target.closest('.cd-ti')) box.querySelectorAll('.cd-ti.show').forEach((x) => x.classList.remove('show')); };
     const rowHTML = (t) => {
-      const v = choices[t.id], now = v || t.def;
+      const v = choices[t.id], now = v && (!t.choices || t.choices.includes(v)) ? v : t.def;
       return '<div class="cd-tl-row" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) +
           '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(t.name) + '" data-tip="' + esc(t.id) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(t.tip) + '</span></span></b>' +
-          '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools ? t.size.tools.map((z) => '<small class="cd-tl-size">' + (t.size.tools.length > 1 ? '<b>' + esc(z.name) + '</b> · ' : '') + 'Instructions ' + Number(z.instructions).toLocaleString() + ' · Input ' + Number(z.input).toLocaleString() + ' characters</small>').join('') : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + (t.id === 'bash' && sbxAuto ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking</small>' : '') + '</div>' +
+          '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools && t.size.tools.length > 1 ? '<small class="cd-tl-names">' + t.size.tools.map((z) => esc(z.name)).join(' · ') + '</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + (t.id === 'bash' && sbxAuto ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking</small>' : '') + '</div>' +
         '<label class="cd-tl-pick is-' + now + '">' +
           '<select aria-label="' + esc(t.name) + '"' + (busy === t.id ? ' disabled' : '') + '>' +
             // (Every row shows plainly what it does, with no "(default)" label: the owner, 2026-11-28.)
-            ['ask', 'allow', 'deny'].map((k) => '<option value="' + k + '"' + (k === now ? ' selected' : '') + '>' + NAMES[k] + '</option>').join('') +
+            (t.choices || ['ask', 'allow', 'deny']).map((k) => '<option value="' + k + '"' + (k === now ? ' selected' : '') + '>' + NAMES[k] + '</option>').join('') +
           '</select></label></div>';
     };
     const paint = () => {

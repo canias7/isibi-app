@@ -69,7 +69,7 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "browser-read", "group": "Web", "name": "Browser reading", "line": "Read a page's text, find things on it, see its console and network", "tip": "Lets Coder read what is on a page in its browser: its text, the parts that match some words, its console messages and its network requests. It never clicks or types.", "rules": ["find", "get_page_text", "read_console_messages", "read_network_requests"], "def": "allow"},
   {"id": "browser-plan", "group": "Web", "name": "Browser plan", "line": "Tell you the sites and steps before a browser task", "tip": "Lets Coder show you the sites it will visit and the steps it plans before a browser task. You approve the plan on its card.", "rules": ["update_plan"], "def": "allow"},
   {"id": "browser-gif", "group": "Web", "name": "Browser recording", "line": "Record the browser as a GIF", "tip": "Lets Coder record what it does in its browser as an animated GIF and save it.", "rules": ["gif_creator"], "def": "ask"},
-  {"id": "agent", "group": "Helpers", "name": "Agent", "line": "Start a helper AI", "tip": "Lets Coder start a helper AI for part of the job. Each helper uses more Grok (at most 3 at once, 10 per job).", "rules": ["Agent"], "def": "ask"},
+  {"id": "agent", "group": "Helpers", "name": "Agent", "line": "Start a helper AI", "tip": "Lets Coder start a helper AI for part of the job. Each helper uses more Grok (at most 3 at once, 10 per job).", "rules": ["Agent"], "def": "ask", "choices": ["ask", "allow"]},
   {"id": "workflow", "group": "Helpers", "name": "Workflow", "line": "Run several helpers from a script", "tip": "Lets Coder run several helpers from a script. Uses more Grok.", "rules": ["Workflow"], "def": "ask"},
   {"id": "sendmessage", "group": "Helpers", "name": "SendMessage", "line": "Message a running helper", "tip": "Lets Coder send a follow-up to a helper it already started.", "rules": ["SendMessage"], "def": "allow"},
   {"id": "listagents", "group": "Helpers", "name": "ListAgents", "line": "See the helpers it can message", "tip": "Lets Coder list the helpers this job started, so it can send one a message. It never changes anything.", "rules": ["ListAgents", "list_agents"], "def": "allow"},
@@ -130,7 +130,8 @@ export const startingChoices = () => Object.fromEntries(ALL_ROWS.map((r) => [r.i
 export function cleanToolChoices(x) {
   const out = {};
   if (!x || typeof x !== "object" || Array.isArray(x)) return out;
-  for (const [k, v] of Object.entries(x)) if (BY_ID.has(k) && TOOL_CHOICE_VALUES.includes(v)) out[k] = v;
+  // (A row with its own `choices` (Agent: Ask or Always allow only, the owner 2026-12-07) reads any other saved value as Ask.)
+  for (const [k, v] of Object.entries(x)) if (BY_ID.has(k) && TOOL_CHOICE_VALUES.includes(v)) out[k] = BY_ID.get(k).choices && !BY_ID.get(k).choices.includes(v) ? "ask" : v;
   // (A choice saved on the old Tools page's GitHub rows moves to the GitHub connector's rows, unless one is set there.)
   for (const [k, ids] of Object.entries(OLD_GITHUB_ROWS)) if (TOOL_CHOICE_VALUES.includes(x[k])) for (const id of ids) if (!out[id]) out[id] = x[k];
   return out;
@@ -140,6 +141,8 @@ export function changeToolChoice(now, id, value) {
   if (Object.hasOwn(OLD_GITHUB_ROWS, id)) return { error: "GitHub's tools moved to the Connectors page: GitHub." };
   if (!BY_ID.has(id)) return { error: "Coder has no tool “" + String(id).slice(0, 60) + "” on its Tools page." };
   if (value !== "default" && !TOOL_CHOICE_VALUES.includes(value)) return { error: "A choice is Ask, Always allow, Never or Reset to default." };
+  const only = BY_ID.get(id).choices;
+  if (only && value !== "default" && !only.includes(value)) return { error: BY_ID.get(id).name + " can only be Ask or Always allow." };
   const out = cleanToolChoices(now);
   if (value === "default") delete out[id]; else out[id] = value;
   return { choices: out };

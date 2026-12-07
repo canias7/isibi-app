@@ -99,7 +99,7 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     assert.equal(await page.$eval('[data-tool="write"] select', (s) => s.options[s.selectedIndex].text), "Ask");
     assert.equal(await page.$('[data-tool="croncreate"]'), null, "the scheduling tools were cloud chats' own: hidden (2026-12-04)");
     for (const r of TOOL_ROWS) assert.equal(await page.$eval('[data-tool="' + r.id + '"] select', (s) => s.options[s.selectedIndex].text), r.defText, r.id);
-    for (const r of TOOL_ROWS) assert.equal(await page.$$eval('[data-tool="' + r.id + '"] option', (o) => o.length), 3, r.id);
+    for (const r of TOOL_ROWS) assert.equal(await page.$$eval('[data-tool="' + r.id + '"] option', (o) => o.length), r.id === "agent" ? 2 : 3, r.id); // (Agent: Ask or Always allow only, 2026-12-07)
     assert.equal(await page.$eval('[data-tool="read"] select', (s) => s.options[s.selectedIndex].text), "Always allow");
     assert.equal(await page.$('[data-tool="bash"] option[value="default"]'), null);
     assert.match(await page.textContent(".cd-tools .cd-sure-text:not(.cd-tl-lede)"), /This page decides what Coder asks about\..*In Manual, each tool does what this page says\. In Plan, Coder only looks and plans/);
