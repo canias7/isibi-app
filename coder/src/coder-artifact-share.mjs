@@ -87,7 +87,7 @@ export async function setPerson(env, bucket, owner, id, who, role, now = Date.no
   if (!role) next = people.filter((x) => x.uid !== p.uid);
   else if (had) next = people.map((x) => (x.uid === p.uid ? { ...x, role } : x));
   else { if (people.length >= SHARE_MAX) return { error: "A page can be shared with at most " + SHARE_MAX + " people." }; next = [...people, { uid: p.uid, email: p.email, name: p.name, role, at: now }]; }
-  await putJson(bucket, shareKey(owner, id), { people: next });
+  await putJson(bucket, shareKey(owner, id), { ...(await getJson(bucket, shareKey(owner, id), {})), people: next });
   const theirs = (await getJson(bucket, mineKey(p.uid), [])).filter((x) => x && !(x.owner === owner && x.id === id));
   await putJson(bucket, mineKey(p.uid), role ? [{ owner, id, at: now }, ...theirs].slice(0, 500) : theirs);
   return { ok: true, people: next };
@@ -95,8 +95,71 @@ export async function setPerson(env, bucket, owner, id, who, role, now = Date.no
 /** A page deleted: its people and watchers go too. */
 export async function dropShare(bucket, owner, id) {
   for (const p of await readShare(bucket, owner, id)) await putJson(bucket, mineKey(p.uid), (await getJson(bucket, mineKey(p.uid), [])).filter((x) => x && !(x.owner === owner && x.id === id)));
+  for (const v of await readInvites(bucket, owner, id)) if (typeof bucket.delete === "function") await bucket.delete(inviteKey(v.token));
   if (typeof bucket.delete === "function") { await bucket.delete(shareKey(owner, id)); await bucket.delete(watchKey(owner, id)); }
 }
+
+/**
+ * INVITE LINKS (2026-12-07; Claude Code's artifact sharing: "Create invite link" with a role, Copy, and turn it off). A link
+ * gofarther.dev/invite/<22 letters> carries one role; a signed-in Coder account (CODER_USERS, the usual sign-in rules) that
+ * opens it sees "Accept invite", and accepting adds it to the page's people with that role, as sharing by name does. Kept as
+ * coder/page-invites/<token>.json ({ owner, id, role, at }) and, with the page, in its share record's `invites`.
+ */
+export const INVITE_ID = /^[A-Za-z0-9]{22}$/, INVITES_MAX = 20;
+const inviteKey = (token) => "coder/page-invites/" + token + ".json";
+function newToken() {
+  const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", b = crypto.getRandomValues(new Uint8Array(22));
+  return [...b].map((x) => abc[x % 62]).join("");
+}
+/** A page's live invite links: [{ token, role, at }]. */
+export async function readInvites(bucket, owner, id) {
+  const v = await getJson(bucket, shareKey(owner, id), {});
+  return (v && Array.isArray(v.invites) ? v.invites : []).filter((x) => x && INVITE_ID.test(String(x.token || "")) && ROLES.includes(x.role));
+}
+/** A new invite link for the page with `role`: -> { ok, token } | { error }. */
+export async function makeInvite(bucket, owner, id, role, now = Date.now()) {
+  if (!ROLES.includes(role)) return { error: "A role is viewer, commenter or editor." };
+  const had = await readInvites(bucket, owner, id);
+  if (had.length >= INVITES_MAX) return { error: "A page can have at most " + INVITES_MAX + " invite links. Turn one off first." };
+  const token = newToken();
+  await putJson(bucket, inviteKey(token), { owner, id, role, at: now });
+  await putJson(bucket, shareKey(owner, id), { ...(await getJson(bucket, shareKey(owner, id), {})), invites: [...had, { token, role, at: now }] });
+  return { ok: true, token };
+}
+/** Turns an invite link off: -> true when it was the page's. */
+export async function revokeInvite(bucket, owner, id, token) {
+  const had = await readInvites(bucket, owner, id);
+  if (!had.some((x) => x.token === token)) return false;
+  await putJson(bucket, shareKey(owner, id), { ...(await getJson(bucket, shareKey(owner, id), {})), invites: had.filter((x) => x.token !== token) });
+  if (typeof bucket.delete === "function") await bucket.delete(inviteKey(token)); else await putJson(bucket, inviteKey(token), null);
+  return true;
+}
+/** What an invite link names, while it is on: -> { owner, id, role, at } | null. */
+export async function findInvite(bucket, token) {
+  if (!INVITE_ID.test(String(token || ""))) return null;
+  const v = await getJson(bucket, inviteKey(token), null);
+  if (!v || !UID.test(String(v.owner || "")) || !ROLES.includes(v.role)) return null;
+  if (!(await readInvites(bucket, v.owner, v.id)).some((x) => x.token === token)) return null;
+  return v;
+}
+/** Accepts an invite as `user` (signed in, in CODER_USERS): adds them with the link's role (never lowers a higher one). */
+export async function acceptInvite(bucket, token, user, now = Date.now()) {
+  const v = await findInvite(bucket, token);
+  if (!v) return { error: "This invite link is turned off or does not exist." };
+  const uid = String((user && user.id) || ""), email = String((user && user.email) || "").trim().toLowerCase();
+  if (!UID.test(uid) || !email) return { error: "Sign in to Coder to accept this invite." };
+  if (uid === v.owner) return { ok: true, role: "owner", owner: v.owner, id: v.id, already: true };
+  const people = await readShare(bucket, v.owner, v.id);
+  const had = people.find((x) => x.uid === uid);
+  if (had && roleAtLeast(had.role, v.role)) return { ok: true, role: had.role, owner: v.owner, id: v.id, already: true };
+  if (!had && people.length >= SHARE_MAX) return { error: "This page is shared with as many people as it can be." };
+  const next = had ? people.map((x) => (x.uid === uid ? { ...x, role: v.role } : x)) : [...people, { uid, email, name: nameOf(email), role: v.role, at: now, via: "invite" }];
+  await putJson(bucket, shareKey(v.owner, v.id), { ...(await getJson(bucket, shareKey(v.owner, v.id), {})), people: next });
+  const theirs = (await getJson(bucket, mineKey(uid), [])).filter((x) => x && !(x.owner === v.owner && x.id === v.id));
+  await putJson(bucket, mineKey(uid), [{ owner: v.owner, id: v.id, at: now }, ...theirs].slice(0, 500));
+  return { ok: true, role: v.role, owner: v.owner, id: v.id };
+}
+
 /**
  * The pages others shared with `uid`, as list rows (rel "shared", the role, the owner's name, url: the page's own link):
  * `rowsOf(owner) -> [{ id, title, link, ... }]` reads an owner's pages.

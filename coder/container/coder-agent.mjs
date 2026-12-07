@@ -100,7 +100,7 @@ import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGEN
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
 import { headersHelperFor, withHeadersHelper } from "./coder-mcphelper.mjs";
-import { RESOURCE_TOOL_NAMES, RESOURCE_CC_NAMES, resourceToolsFor, resourceToolCall, WAIT_SERVERS, ARTIFACT_TOOL, SHARED_READ_LEAD, pageReadAsks, pageLinkFetched } from "./coder-resources.mjs";
+import { RESOURCE_TOOL_NAMES, RESOURCE_CC_NAMES, resourceToolsFor, resourceToolCall, WAIT_SERVERS, ARTIFACT_TOOL, SHARED_READ_LEAD, pageReadAsks, pageLinkFetched, artifactInviteOf, INVITE_LINK_TEXT } from "./coder-resources.mjs";
 import { CC_TOOL as RESOURCE_CC_TOOL } from "./coder-hooks.mjs";
 Object.assign(RESOURCE_CC_TOOL, RESOURCE_CC_NAMES);
 // (Claude Code's ArtifactComments, group B 2026-11-30: coder-artifact-comments.mjs.)
@@ -2518,6 +2518,8 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
   // A CLAUDE.AI SHARED CHAT: answered without fetching, in Claude Code's words (coder-webfetch.mjs's sharedChat).
   const share = sharedChat(url);
   if (share) { const text = sharedChatText(share); return { code: 0, out: text, facts: { bytes: Buffer.byteLength(text), code: 0, codeText: NOT_FETCHED, result: text, durationMs: now() - t0, url } }; }
+  // (AN INVITE LINK to a Coder page, 2026-12-07: not fetched, never accepted; coder-resources.mjs INVITE_LINK_TEXT.)
+  if (artifactInviteOf(url)) return { code: 0, out: INVITE_LINK_TEXT, facts: { bytes: Buffer.byteLength(INVITE_LINK_TEXT), code: 0, codeText: NOT_FETCHED, result: INVITE_LINK_TEXT, durationMs: now() - t0, url } };
   const deadlineMs = Number.isFinite(settings.deadlineMs) ? settings.deadlineMs : WEBFETCH_DEADLINE_MS;
   const ttl = Number.isFinite(settings.cacheTtlMs) && settings.cacheTtlMs > 0 ? settings.cacheTtlMs : WEBFETCH_CACHE_TTL_MS;
   const key = String(chat) + "\n" + url;

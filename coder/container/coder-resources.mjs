@@ -54,6 +54,13 @@ export const ARTIFACT_RUNTIME = "1.0.0";
 export const ARTIFACT_CAPABILITY_NAMES = Object.freeze(["db", "downloads", "user", "state", "artifact", "sample", "assets", "mcp", "device"]);
 /** A page's own link (/page/<22 letters>): someone's page shared with this account, or the owner's own (group B, 2026-11-30). */
 export const artifactLinkOf = (url) => { const m = /\/page\/([A-Za-z0-9]{22})(?=$|[/?#])/.exec(String(url || "").trim()); return m ? m[1] : ""; };
+/**
+ * AN INVITE LINK (2026-12-07): gofarther.dev/invite/<22 letters> is an invitation to a page, not the page. Given one (in a
+ * message, to the Artifact tool's read or to web_fetch), Coder says so and never accepts it: only the person accepting it in
+ * their own signed-in browser does.
+ */
+export const artifactInviteOf = (url) => { const m = /(?:^|[/.])gofarther\.dev\/invite\/([A-Za-z0-9]{22})(?=$|[/?#])|^\/invite\/([A-Za-z0-9]{22})(?=$|[/?#])/i.exec(String(url || "").trim().replace(/^https?:\/\//i, "")); return m ? m[1] || m[2] : ""; };
+export const INVITE_LINK_TEXT = "This is an invitation link to a Coder page, not the page itself. It cannot be read, and Coder does not accept invitations. Ask the user to open the link in their browser, signed in to Coder, click Accept invite, and then paste the page's own link (gofarther.dev/page/...) here.";
 export const ARTIFACT_LIMITS = Object.freeze({ description: 1000, icon: 40, label: 60, limitMin: 1, limitMax: 200, limitDefault: 25 });
 /** The biggest file publish reads: the 16 MiB page, or a Markdown file a little over it. */
 export const ARTIFACT_FILE_MAX = 16 * 1024 * 1024;
@@ -353,6 +360,7 @@ const PUBLISH_ONLY = ["auto_open", "edits", "files", "root", "asset", "file_path
 /** Its inputs checked as Claude Code checks them: → an error line, or "". */
 export function artifactInputProblem(args) {
   const action = args.action === undefined ? "publish" : args.action;
+  if (artifactInviteOf(args.url)) return INVITE_LINK_TEXT;
   if (!ARTIFACT_ACTIONS.includes(action)) return "error: action must be one of " + ARTIFACT_ACTIONS.map((a) => "'" + a + "'").join(", ");
   for (const k of ["description", "icon", "label"]) if (args[k] !== undefined && (typeof args[k] !== "string" || args[k].length > ARTIFACT_LIMITS[k])) return "error: " + k + " must be a string of at most " + ARTIFACT_LIMITS[k] + " characters";
   // (favicon: Claude Code's deprecated input, taken and left unused, as its own is: icon names the icon. 2026-11-24.)

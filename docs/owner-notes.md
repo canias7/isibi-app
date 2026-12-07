@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Invite links for pages
+
+A page's Share box now has "Create invite link", with a role next to it (Can view, Can comment, Can edit). It makes a
+link like gofarther.dev/invite/..., with Copy and Turn off beside it. Whoever opens the link signed in to Coder (only
+accounts on the Coder list) sees "Accept invite" for that page; clicking it adds them with that role, and the page shows
+on their Pages page, the same as sharing by name. Opening the link adds nobody on its own, and a link that is turned off,
+or whose page is deleted, stops working. If Coder is given an invite link (to read the page or to fetch it), it says it
+is an invitation: open it, accept it, and paste the page's own link. It never accepts one. Tests: `invite-links-1207`.
+Screens: `docs/screens/invite-1207-button.png`, `-link.png`, `-accept.png`, `-accepted.png`.
+
 ## 2026-12-07: Typing /artifacts no longer does anything
 
 You said "No, I don't want this one, delete it" (Pages tool review, different on purpose 4). Typing `/artifacts` used to
