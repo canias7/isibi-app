@@ -373,7 +373,8 @@ test("AQ10 the page: a card Coder waits on (its pid) is live while the job runs 
   assert.match(h, /^<div class="cd-ask is-live is-many" data-ask="0">/);
   assert.match(h, /<button type="button" class="cd-ask-skip" data-ask-skip="0">Skip<\/button><button type="button" class="cd-ask-go" data-ask-go="0">Submit answers <kbd>Ctrl ↵<\/kbd><\/button>/);
   assert.match(h, /<div class="cd-ask-wait">Needs your input<\/div>$/);
-  assert.deepEqual(S0.ask.answers.map((x) => x.picked), [["0"], []], "the recommended (first) choice is already chosen");
+  assert.deepEqual(S0.ask.answers.map((x) => x.picked), [[], []], "nothing starts chosen (owner, 2026-12-07)");
+  assert.doesNotMatch(h, / checked/, "no option is checked when the card opens");
   assert.match(h, /maxlength="32768"/, "an answer as long as Claude Code takes one");
   assert.doesNotMatch(h, /maxlength="500"/);
   h = html({ ...S0, permSent: { p1abcdef: "answers" } });
@@ -395,7 +396,7 @@ test("AQ10 the page: a card Coder waits on (its pid) is live while the job runs 
   assert.equal(helpers.askReply({ qs: helpers.askQuestions(old), answers: [{ picked: ["1"], other: "" }] }), "two.txt");
   // (A waiting card keeps an option with an empty label in its place; an older one leaves it out, as before.)
   const withBlank = { ...card, questions: [{ text: "Pick?", options: [{ label: "", description: "nothing" }, { label: "B", description: "" }] }] };
-  assert.match(html({ running: true, project: { id: "c2" } }, [withBlank]), /value="0" checked><span class="cd-ask-t"><b><\/b><small>nothing<\/small>[\s\S]*value="1"><span class="cd-ask-t"><b>B<\/b>/);
+  assert.match(html({ running: true, project: { id: "c2" } }, [withBlank]), /value="0"><span class="cd-ask-t"><b><\/b><small>nothing<\/small>[\s\S]*value="1"><span class="cd-ask-t"><b>B<\/b>/);
   assert.deepEqual(helpers.askQuestions({ type: "question", text: "Pick?", options: [{ label: "" }, { label: "B" }] })[0].options.map((o) => o.label), ["B"]);
   // Live while the job runs and it is unanswered; an older card (no pid) as before.
   assert.match(ui, /const ans = \(typeof cardAns === 'function' \? cardAns\(e\) : e && e\.pid \? S\.events\.find\(\(y\) => y\.type === 'permanswer' && y\.pid === e\.pid\) \|\| null : null\);\n\s+const live = e\.pid \? \(S\.running \|\| !!\(S\.project && S\.project\.parked && S\.project\.parked\.pid === e\.pid\)\) && !ans : !S\.running && !S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'user'\);/);
@@ -479,7 +480,9 @@ test("AQ13 the page's previews and notes field, as Claude Code's dialog has them
   const html = (S, events = [card]) => { S.events = events; const o = []; draw(S, esc, helpers.askQuestions, askShown, askDone, askPreviewHTML, events[0], 0, o); return o.join(""); };
   const S0 = { running: true, project: { id: "c3" } };
   let h = html(S0);
-  assert.match(h, /<pre class="cd-ask-pv">&lt;b&gt;1,284&lt;\/b&gt;<\/pre><label class="cd-ask-notes"><span>Notes:<\/span><input type="text" class="cd-ask-note" placeholder="Add notes on this design" value="" maxlength="8192" autocomplete="off"><\/label>/, "the first option, chosen, shows its preview (escaped)");
+  assert.match(h, /<pre class="cd-ask-pv" hidden><\/pre><label class="cd-ask-notes"><span>Notes:<\/span><input type="text" class="cd-ask-note" placeholder="Add notes on this design" value="" maxlength="8192" autocomplete="off"><\/label>/, "nothing chosen at first, so no preview yet (2026-12-07)");
+  S0.ask.answers[0].picked = ["0"]; h = html(S0);
+  assert.match(h, /<pre class="cd-ask-pv">&lt;b&gt;1,284&lt;\/b&gt;<\/pre>/, "the first option, once chosen, shows its preview (escaped)");
   assert.equal(askPreviewHTML(helpers.askQuestions(card)[0], ["1"]), '<pre class="cd-ask-pv"><span class="cd-ask-pv-none">No preview available</span></pre>');
   assert.equal(askPreviewHTML(helpers.askQuestions(card)[0], ["__other"]), '<pre class="cd-ask-pv" hidden></pre>');
   S0.ask.answers[0].notes = "  bigger  ";

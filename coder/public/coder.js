@@ -3999,8 +3999,10 @@
       else if (e.type === 'question') {
         // CODER'S QUESTIONS, LIKE THE REFERENCE APP'S (owner, 2026-11-06, "2"; up to 4 in one card, owner pick 4,
         // 2026-11-08): each with its header chip and its choices with their explanations, the recommended
-        // one first and already chosen, Other to type your own answer; one Skip and one Submit. Live only
-        // on the last card.
+        // one first, Other to type your own answer; one Skip and one Submit. Live only on the last card.
+        // NOTHING STARTS CHOSEN (owner, 2026-12-07): the first option only takes keyboard focus (a radio group with none checked
+        // tabs to its first option), as in the reference app, where the cursor sits on the first option but nothing is picked
+        // until you choose. Submit stays on, as there (it warns, then sends): a question left unpicked goes back as no answer.
         // A CARD CODER WAITS ON WHILE IT WORKS (it has its pid; the reference app's AskUserQuestion, the owner, 2026-11-14: "Do all
         // the talk to you tools execpt for the notify one"): live while the job runs and it is unanswered; Submit and Skip go
         // to the waiting step (/answer), not as a message, and a message sent meanwhile is the reply. Once answered, it shows
@@ -4011,7 +4013,7 @@
         const qs = askQuestions(e);
         // The choices are kept here, not in the page, so a redraw never loses them.
         const chatId = S.project ? S.project.id : '';
-        if (live && (!S.ask || S.ask.at !== i || S.ask.chat !== chatId)) S.ask = { chat: chatId, at: i, qs, answers: qs.map((q) => ({ picked: q.multi || !q.options.length ? [] : ['0'], other: '', notes: '' })) };
+        if (live && (!S.ask || S.ask.at !== i || S.ask.chat !== chatId)) S.ask = { chat: chatId, at: i, qs, answers: qs.map(() => ({ picked: [], other: '', notes: '' })) };
         const many = qs.length > 1;
         const off = !live || sent ? ' disabled' : '';
         out.push('<div class="cd-ask' + (live ? ' is-live' : '') + (many ? ' is-many' : '') + '" data-ask="' + i + '">' + qs.map((q, k) => {

@@ -160,6 +160,7 @@ test("AC5 Esc on a question card skips it, from a choice, the Other box or the N
       const { page, st, errors, ctx } = await openPage(browser, [ASKQ]);
       const stops = [];
       page.on("request", (r) => { if (/\/stop$/.test(new URL(r.url()).pathname)) stops.push(r.url()); });
+      await page.locator(".cd-ask.is-live .cd-ask-row input[value='0']").check();
       await page.locator(".cd-ask.is-live " + where).focus();
       await page.keyboard.press("Escape");
       await page.waitForFunction(() => !document.querySelector(".cd-ask.is-live"), null, { timeout: 15000 });
@@ -169,4 +170,19 @@ test("AC5 Esc on a question card skips it, from a choice, the Other box or the N
       await ctx.close();
     }
   } finally { await browser.close(); }
+});
+
+test("2026-12-07 auto-continue: nothing picked sends no answer (a skip, with the owner-may-be-away note); partial picks still go back; nothing is invented", async () => {
+  const { readFileSync } = await import("node:fs");
+  const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  const tick = ui.slice(ui.indexOf("  function askTick() {"), ui.indexOf("  // (Each tab's copy of this code"));
+  assert.match(tick, /askAnswer\(t\.pid, picks\.some\(\(p\) => p\.options\.length \|\| p\.other \|\| p\.notes\) \? 'answers' : 'skip', t\.ms\)/);
+  const askPicks = new Function(ui.slice(ui.indexOf("  const askPicks = "), ui.indexOf("\n", ui.indexOf("  const askPicks = "))) + "\nreturn askPicks;")();
+  const qs = [{ options: [{ label: "A" }, { label: "B" }] }, { options: [{ label: "C" }, { label: "D" }] }];
+  const fresh = { qs, answers: qs.map(() => ({ picked: [], other: "", notes: "" })) };
+  assert.ok(!askPicks(fresh).some((p) => p.options.length || p.other), "a fresh card has no picks, so the timeout skips");
+  fresh.answers[1].picked = ["1"];
+  assert.deepEqual(askPicks(fresh), [{ options: [], other: "" }, { options: [1], other: "" }], "only the picked question carries a pick");
+  const { afkNote } = await import("../container/coder-askuser.mjs");
+  assert.match(afkNote(60000), /may be away from their keyboard/);
 });

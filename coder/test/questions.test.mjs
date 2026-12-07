@@ -66,7 +66,7 @@ test("CD197 ask_user takes 1 to 4 questions in one card, Claude Code's AskUserQu
   }
 });
 
-test("CD198 the card: each question with its header chip and its choices (the recommended first and already chosen), Other with a box, one Skip and one Submit; its answer is each question's choices on their own line after its header (none: \"(no answer)\"; Other: what you typed; no \"(Recommended)\"); one question sends just the choice, as before; older cards still show; the notification, the desktop app and GitHub say how many", async () => {
+test("CD198 the card: each question with its header chip and its choices (the recommended first, nothing chosen until you pick), Other with a box, one Skip and one Submit; its answer is each question's choices on their own line after its header (none: \"(no answer)\"; Other: what you typed; no \"(Recommended)\"); one question sends just the choice, as before; older cards still show; the notification, the desktop app and GitHub say how many", async () => {
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   // THE PAGE'S OWN HELPERS, run as they are.
   const start = ui.indexOf("  const askQuestions = ");
