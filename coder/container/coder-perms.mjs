@@ -1964,7 +1964,8 @@ const exactRule = (t) => (t && !t.includes("*") ? t : null);
  * `npm test *`), never the runner with a bare `*`. Where the inner command can't be told apart from the runner's own
  * settings (flags, docker's container, mise without `--`), the part exactly as written.
  */
-const ENV_RUNNERS = [["devbox", "run"], ["mise", "exec"], ["direnv", "exec"], ["docker", "exec"], ["npx"]];
+const ENV_RUNNERS = [["devbox", "run"], ["mise", "exec"], ["direnv", "exec"], ["docker", "exec"]];
+// (npx keeps Claude Code's own rule, `npx prettier *`: it already names the inner command. Coordinator, 2026-12-07.)
 export function runnerRule(text) {
   const n = String(text).trim().split(/\s+/).filter(Boolean);
   const r = leadVarCount(n);

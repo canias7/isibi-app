@@ -6,7 +6,7 @@ log (81,000 lines) is in git history.
 
 ## 2026-12-07: "Don't ask again" for devbox run and other runners names the inner command
 
-Approving `devbox run npm test` used to offer the rule `devbox run *`, which would also let `devbox run rm -rf .` through. Now, as Claude Code's permissions docs say, the rule names the runner and the inner command: `devbox run npm test *` (the same shape Coder offers for `npm test` alone). The same for `mise exec … --`, `direnv exec <folder>` and `npx` (`npx prettier --write .` is now offered exactly, not `npx prettier *`). When the inner command can't be told apart from the runner's settings (`docker exec`, flags, mise without `--`), the command is offered exactly as written. Test: runner-rule-1207 (pass9-c and permissions updated).
+Approving `devbox run npm test` used to offer the rule `devbox run *`, which would also let `devbox run rm -rf .` through. Now, as Claude Code's permissions docs say, the rule names the runner and the inner command: `devbox run npm test *` (the same shape Coder offers for `npm test` alone). The same for `mise exec … --` and `direnv exec <folder>`. `npx` keeps Claude Code's own rule (`npx prettier *` for `npx prettier --write .`), which already names the inner command. When the inner command can't be told apart from the runner's settings (`docker exec`, flags, mise without `--`), the command is offered exactly as written. Test: runner-rule-1207.
 
 ## 2026-12-07: the AI's commands carry an "AI started me" tag
 

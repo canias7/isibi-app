@@ -123,7 +123,7 @@ test("CD310 'don't ask again' suggestions: Claude Code's own (Bash docs pass 9, 
   assert.equal(s("npm run build -- --watch"), "npm run *");
   assert.equal(s("yarn build"), "yarn build *");
   assert.equal(s("git push origin main"), "git push *");
-  assert.equal(s("npx prettier --write ."), "npx prettier --write .");
+  assert.equal(s("npx prettier --write ."), "npx prettier *");
   assert.equal(s("make build"), "make build *");
   assert.equal(s("./gradlew test"), "./gradlew test *");
   // The command itself: a second word that is no subcommand, a wrapper or shell first, a single word.
