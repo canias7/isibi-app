@@ -3,6 +3,18 @@
 Questions to look into properly later, in plain English. Each one says what we want to know, why, and what we know so
 far. Newest first.
 
+## To discuss: what a helper does after you say "No" (2026-12-07)
+
+**Claude Code:** after a permission denial, a helper may try a different approach to get the job done (changelog 2.1.0).
+
+**Coder today:** helpers are told "if they say no, don't try it another way": the denied thing is dropped. No owner note
+says this was chosen on purpose.
+
+**The trade-off:** Claude Code's way gets more done, but a helper might find a way around what the owner meant to stop;
+Coder's way is safer ("no" means drop it), but a helper may give up on things it could do differently.
+
+**Status:** the owner wants to discuss this later (Agent tool review, item D, 2026-12-07). Nothing changed yet.
+
 ## Which jobs Claude Code hands to a different model (2026-12-07)
 
 **Why (owner, 2026-12-07):** Coder runs on Grok only today, so every job uses the chat's model. Coder will have more
