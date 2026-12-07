@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: What hooks get for a command now matches Claude Code
+
+A PostToolUse hook on Bash now gets exactly Claude Code's fields: stdout, stderr, interrupted, isImage (plus its optional ones). Coder's extra `output` and `code` are gone; `interrupted` is true when the command was stopped at its time limit; isImage is true when it printed a picture. The list of changed files now also says which were created (createdFiles) and deleted (deletedFiles), and `shared` when another command was changing the same repository at the same time. A failed command's hook already got "Exit code N" then the output (and "Command timed out after 2m 0s" for a timeout), as Claude Code's does; now tested. A hook that rewrites the result in Claude Code's shape still works. stdout still holds errors too, in the order printed (as Claude Code's one output stream does); stderr also has them on their own in local chats. Test: bash-hook-payload-1207 (HR4, CD383b, CP13 updated).
+
 ## 2026-12-07: the AI's commands carry an "AI started me" tag
 
 Every command the AI runs now has one hidden tag saying an AI started it: GOFARTHER_CODER_CHILD_SESSION=1, our name only (owner: "only one"); Claude Code's own is CLAUDE_CODE_CHILD_SESSION. Nothing visible changes. Test: child-session-1207 (and CD293, CD340 updated).

@@ -133,7 +133,7 @@ test("CD383b in Coder's loop: PreToolUse blocks, rewrites, asks or allows; PostT
   const b1 = t.r.messages.find((m) => m.tool_call_id === "b1").content;
   assert.match(b1, /^ok\n\nPostToolUse:Bash hook blocking error from command: "command hook": bundle over 2 MB\n\n\(Note from Coder's app, not the owner: PreToolUse:Bash hook additional context: Deploy target: staging\)\n\n\(Note from Coder's app, not the owner: PostToolUse:Bash hook additional context: see size\.log\)$/);
   const post = t.hookCalls.find((c) => c.input.hook_event_name === "PostToolUse").input;
-  assert.deepEqual([post.tool_response.stdout, post.tool_response.code], ["ok", 0]);
+  assert.deepEqual([post.tool_response.stdout, post.tool_response.code, post.tool_response.output], ["ok", undefined, undefined]);
   // USERPROMPTSUBMIT: a block keeps the message from Coder (no model call), in Claude Code's words; plain stdout is context.
   t = await hooked([say("never")], { UserPromptSubmit: hk("gate.sh") }, { text: "my key is sk-123", hookRun: () => ({ stdout: '{"decision":"block","reason":"No keys in messages"}' }) });
   assert.equal(t.seen.length, 0);

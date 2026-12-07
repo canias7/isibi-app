@@ -535,7 +535,7 @@ test("CP13 fix round 3 (T3): the owner's words with a Yes go to Grok exactly as 
   // Its PostToolUse hooks get the call's own result, without the owner's words (Claude Code's tool_response).
   const hooks = H.hooksFrom({ hooks: { PostToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "post.sh" }] }] } }, "settings").list;
   const h = await loop([say("", [call("bash", { command: "npm run lint", description: "Lint" }, "b1")]), say("Done.")], { hooks }, { ask: async () => ({ choice: "yes", comment: "only the cart ones" }) });
-  assert.equal(h.hookCalls.find((x) => x.hook_event_name === "PostToolUse").tool_response.output, "ran: npm run lint");
+  assert.equal(h.hookCalls.find((x) => x.hook_event_name === "PostToolUse").tool_response.stdout, "ran: npm run lint");
   // "Don't ask again" and "switch to auto mode" take no words, as before.
   const al = await loop([say("", [call("bash", { command: "npm run lint", description: "Lint" }, "b1")]), say("Done.")], {}, { ask: async () => ({ choice: "always", comment: "ignored" }) });
   assert.equal(al.r.messages.find((m) => m.role === "tool").words, undefined);

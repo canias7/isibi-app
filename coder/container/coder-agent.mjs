@@ -186,7 +186,32 @@ export function changedShown(d, deps = {}) {
   }));
   const shown = new Set(files.map((f) => f.path));
   const others = changed.map(say).filter((x) => !shown.has(x));
-  return { files, others: others.slice(0, 50), moreFiles: Math.max(int(d.moreFiles), others.length), ...(d.unavailable === true ? { unavailable: true } : {}) };
+  // (Which of the changed files were created or deleted, by the same names, for the hooks' createdFiles and deletedFiles; and
+  // `shared`, another command ran in the same repository meanwhile. 2026-12-07.)
+  const kinds = (k) => (Array.isArray(d[k]) ? d[k] : []).filter((x) => typeof x === "string" && changed.includes(x)).map(say);
+  const created = kinds("createdFiles"), deleted = kinds("deletedFiles");
+  return { files, others: others.slice(0, 50), moreFiles: Math.max(int(d.moreFiles), others.length), ...(created.length ? { created } : {}), ...(deleted.length ? { deleted } : {}), ...(d.unavailable === true ? { unavailable: true } : {}), ...(d.shared === true ? { shared: true } : {}) };
+}
+/**
+ * THE SNAPSHOTS BEING TAKEN NOW, by repository (Claude Code's bashEditDiff `shared`: "Set when another Bash tool call, such as
+ * a subagent's, ran in the same repository at the same time, so some listed changes may be that command's"): each running
+ * command's snapshot id, and whether another overlapped it. Across every chat of this machine, so a helper's counts. 2026-12-07.
+ */
+const SNAPS_RUNNING = new Map();
+export function snapStarted(root, id) {
+  const here = SNAPS_RUNNING.get(root) || new Map();
+  for (const k of here.keys()) here.set(k, true);
+  here.set(id, here.size > 0);
+  SNAPS_RUNNING.set(root, here);
+}
+/** Its snapshot's end: true when another command ran in the same repository while it did. */
+export function snapEnded(root, id) {
+  const here = SNAPS_RUNNING.get(root);
+  if (!here || !here.has(id)) return false;
+  const shared = here.get(id) === true;
+  here.delete(id);
+  if (!here.size) SNAPS_RUNNING.delete(root);
+  return shared;
 }
 /**
  * A FILE OUTSIDE THE PROJECT'S FOLDER AND ITS WORKING FOLDERS (live test of local mode, 2026-12-03: the chat's plan file, under
@@ -4078,7 +4103,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // Coder's own tools'), its answer as text.
     const facts = toolFacts.get(c.id);
     const response = c.name === "bash" && c.monitor ? { taskId: String((bashFacts.get(c.id) || {}).backgroundTaskId || ""), timeoutMs: Number(c.args && c.args.timeout) || 0, persistent: !!(c.args && c.args.persistent === true), keptInSandboxByCheck: false }
-      : c.name === "bash" ? { output: content, ...(Number.isInteger(res.code) ? { code: res.code } : {}), stdout: content, stderr: bashErr.get(c.id) || "", interrupted: false, isImage: false, ...(bashFacts.get(c.id) || {}), ...(c.args && c.args.dangerouslyDisableSandbox === true ? { dangerouslyDisableSandbox: true } : {}), ...(diff ? { bashEditDiff: diff } : {}) }
+      : c.name === "bash" ? { stdout: content, stderr: bashErr.get(c.id) || "", interrupted: false, isImage: Array.isArray(res.thumbs) && res.thumbs.length > 0, ...(bashFacts.get(c.id) || {}), ...(c.args && c.args.dangerouslyDisableSandbox === true ? { dangerouslyDisableSandbox: true } : {}), ...(diff ? { bashEditDiff: diff } : {}) }
       : facts && typeof facts === "object" ? facts : typeof c.keepHead === "string" && content.startsWith(c.keepHead) ? content.slice(c.keepHead.length) : content;
     // (A hook's new output, checked against the tool's output shape and shown through the tool's own text: coder-hookcheck.mjs.)
     // (tool_search's: its text for a result object, and the tools that rewrite loads, `tsTaken`. 2026-11-14.)
@@ -4209,7 +4234,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const abs = (p) => (String(p).startsWith("/") ? String(p) : root + "/" + String(p));
     const changedFiles = [...f.files.map((x) => abs(x.path)), ...(Array.isArray(f.others) ? f.others.map(abs) : [])].slice(0, 200);
     if (!changedFiles.length) return null;
-    return { changedFiles, files: f.files.map((x) => ({ filePath: abs(x.path), hunks: [{ lines: Array.isArray(x.lines) ? x.lines : [] }], ...(x.kind === "create" ? { created: true } : x.kind === "delete" ? { deleted: true } : {}) })), moreFiles: Number(f.moreFiles) || 0, ...(f.unavailable ? { unavailable: true } : {}) };
+    // (createdFiles, deletedFiles, each absent when empty; `files` at most 5, the rest counted in moreFiles; `shared`. 2026-12-07.)
+    const kept = new Set(changedFiles);
+    const which = (l) => (Array.isArray(l) ? l.map(abs).filter((p) => kept.has(p)) : []);
+    const createdFiles = which(f.created), deletedFiles = which(f.deleted);
+    const files = f.files.slice(0, 5);
+    return { changedFiles, ...(createdFiles.length ? { createdFiles } : {}), ...(deletedFiles.length ? { deletedFiles } : {}), files: files.map((x) => ({ filePath: abs(x.path), hunks: [{ lines: Array.isArray(x.lines) ? x.lines : [] }], ...(x.kind === "create" ? { created: true } : x.kind === "delete" ? { deleted: true } : {}) })), moreFiles: Math.max(Number(f.moreFiles) || 0, changedFiles.length - files.length), ...(f.unavailable ? { unavailable: true } : {}), ...(f.shared ? { shared: true } : {}) };
   };
   /**
    * PERMISSIONDENIED HOOKS (Claude Code: "Runs when the auto mode classifier denies a tool call"): after the refusal, with its
@@ -4636,21 +4666,24 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // commands carry no diff"), nor for a git command that moves the work tree (Claude Code's `skipped`). After two snapshots
   // that failed, none for the rest of the job (as Claude Code stops for that repository).
   let diffFails = 0;
+  const snapRoots = new Map();
   const snapBefore = async (command) => {
     if (editDiff !== true || diffFails >= 2 || wholeReadOnly(command) || movesWorkTree(command)) return "";
     const root = workRootOf(deps);
     if (!root) return "";
     const s0 = jsonOf((await appTool(deps, "snap", { root })).output);
-    if (s0 && typeof s0.id === "string") return s0.id;
+    if (s0 && typeof s0.id === "string") { snapStarted(root, s0.id); snapRoots.set(s0.id, root); return s0.id; }
     if (!s0 || s0.why !== "not a git repository") diffFails++;
     return "";
   };
   const snapAfter = async (id, keep) => {
     if (!id) return null;
+    const shared = snapEnded(snapRoots.get(id), id);
+    snapRoots.delete(id);
     if (!keep) { await appTool(deps, "snap", { drop: id }); return null; }
     const d = jsonOf((await appTool(deps, "snapdiff", { id })).output);
     if (!d || (d.unavailable === true && !(Array.isArray(d.changedFiles) && d.changedFiles.length))) { diffFails++; return null; }
-    return changedShown(d, deps);
+    return changedShown(shared ? { ...d, shared: true } : d, deps);
   };
   let shellQuiet = false, shellCut = false;
   if (typeof shell === "string" && shell.trim()) {
@@ -7421,7 +7454,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // CONNECTIONS THAT FAILED WHILE IT RAN, for a reason other than a block (Bash docs pass 9; Claude Code adds its
         // agent proxy's note only to a command that failed, after a blank line: "[agent-proxy] While this command ran, …").
         if (isError && r && typeof r.failNote === "string" && r.failNote) text = text.trimEnd() + "\n\n" + r.failNote;
-        bashFacts.set(c.id, { ...(bg && job ? { backgroundTaskId: job } : {}), ...(bg && r && r.byUser ? { backgroundedByUser: true } : {}), ...(bg && r && r.byTurnEnd ? { backgroundedByTurnAbort: true } : {}), ...(bg && !inBg && !(r && r.byUser) && !(r && r.byTurnEnd) && !(r && r.byMessage) ? { timedOutAfterMs: timeoutS * 1000 } : {}), ...(interp ? { returnCodeInterpretation: interp } : {}),
+        bashFacts.set(c.id, { ...(!bg && r && (r.timedOut || r.interrupted) ? { interrupted: true } : {}), ...(bg && job ? { backgroundTaskId: job } : {}), ...(bg && r && r.byUser ? { backgroundedByUser: true } : {}), ...(bg && r && r.byTurnEnd ? { backgroundedByTurnAbort: true } : {}), ...(bg && !inBg && !(r && r.byUser) && !(r && r.byTurnEnd) && !(r && r.byMessage) ? { timedOutAfterMs: timeoutS * 1000 } : {}), ...(interp ? { returnCodeInterpretation: interp } : {}),
           // (Claude Code's other fields, the 2026-11-23 sheet rows: backgroundCwdHint for a backgrounded command that held cd,
           // pushd, popd or chdir; noOutputExpected; rawOutputPath, the file that keeps the whole output; gitOperation.)
           ...(bg && CWD_WORDS.test(command) ? { backgroundCwdHint: "The backgrounded command changes directory; the session's working folder didn't change." } : {}),
