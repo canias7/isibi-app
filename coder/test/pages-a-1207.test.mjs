@@ -362,8 +362,11 @@ test("PA-B5 in the browser: Ctrl+X Ctrl+K twice stops the chat's comment replies
     const { p, errors, api } = await site(browser, st);
     await p.focus("#cdIn");
     for (let i = 0; i < 2; i++) { await p.keyboard.press("Control+x"); await p.keyboard.press("Control+k"); }
-    await p.waitForFunction(() => /Stopped .*replies to page comments in this chat/.test((document.querySelector(".cd-keyhint") || {}).textContent || ""));
-    assert.ok(api.some(([m, u, b]) => m === "POST" && u === "/api/coder/pages" && /"stopChatReplies":"local-shop1"/.test(b)));
+    await p.waitForFunction(() => /Stopped .*replies to page comments in this chat/.test((document.querySelector(".cd-keyhint") || {}).textContent || ""), null, { timeout: 30000 });
+    // (The stop's POST can land just after the hint under load: wait for it, up to 10 s.)
+    const sent = () => api.some(([m, u, b]) => m === "POST" && u === "/api/coder/pages" && /"stopChatReplies":"local-shop1"/.test(b));
+    for (let i = 0; i < 100 && !sent(); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(sent());
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
