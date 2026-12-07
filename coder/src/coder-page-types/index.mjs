@@ -21,9 +21,11 @@ import { dashboard } from "./dashboard.mjs";
 import { whiteboard } from "./whiteboard.mjs";
 import { design } from "./design.mjs";
 import { designSystem } from "./design-system.mjs";
+import { data } from "./data.mjs";
+import { motion } from "./motion.mjs";
 
 export const TYPE_PREFIX = "coder:type/";
-export const PAGE_TYPES = Object.freeze({ slides, docs, sheets, dashboard, whiteboard, design, "design-system": designSystem });
+export const PAGE_TYPES = Object.freeze({ slides, docs, sheets, dashboard, whiteboard, design, "design-system": designSystem, data, motion });
 export const TYPE_IDS = Object.freeze(Object.keys(PAGE_TYPES));
 export const typeUrl = (id) => TYPE_PREFIX + id;
 /** A type's id from a type_url (coder:type/slides), its bare id (slides) or its name (Design System), or "". */
@@ -76,7 +78,7 @@ export function quickstartAnswer(intent, list, { designSystems = true } = {}) {
   } else {
     out.start_from = null;
     out.types = TYPE_IDS.filter((k) => !Object.values(INTENT_TYPE).includes(k)).map((k) => ({ ...typeRow(k), instructions: PAGE_TYPES[k].instructions + "\n\n" + howToFill(k) }));
-    out.instructions = "If one of these types fits (a dashboard of numbers from data, a sheet people fill in, a whiteboard of boxes and arrows, a design system), start from it as its instructions say. Otherwise write the page yourself as one .html file and publish it with file_path.";
+    out.instructions = "If one of these types fits (a dashboard of numbers from data, a sheet people fill in, a whiteboard of boxes and arrows, a design system, a table of records to look through, an animation), start from it as its instructions say. Otherwise write the page yourself as one .html file and publish it with file_path.";
   }
   out.skills = "Before writing any page, load the page-design skill with your skill tool (its page rules: title, scripts, colors in light and dark, phone width). Load page-diagramming when the page draws a diagram, and page-capabilities when the page must remember things, share them between viewers or save files.";
   return { ok: true, text: JSON.stringify(out, null, 2), answer: out };

@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Data and Motion pages, /whiteboard and /motion, and /design-sync's size limits
+
+- New page type **Data**: a table of records you can search, sort, filter by a value, see as a bar or line chart, and save as a .csv file.
+- New page type **Motion**: an animation made from code (shapes and text moving on a timeline), with Play/Pause, a scrubber and Loop. If your computer is set to reduce motion, it opens paused.
+- New commands **/whiteboard** and **/motion** (in the / list), like /slides and /design: they start a whiteboard or an animation from what you type after them.
+- **/design-sync** now has the same limits as Claude Code: up to 4,080 published files (two per component) and 256 MB. Over either, it stops and says so plainly, and publishes nothing. Before, it quietly stopped reading the repository after 400 files.
+- Tests: `pages-d-1207` (and the / list check in `look`, `pages-c-1130`). Screenshots: `docs/screens/pages-d-1207-*.png`.
+
 ## 2026-12-07: Typing /artifacts no longer does anything
 
 You said "No, I don't want this one, delete it" (Pages tool review, different on purpose 4). Typing `/artifacts` used to

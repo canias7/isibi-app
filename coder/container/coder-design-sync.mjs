@@ -26,7 +26,20 @@ const BUILD_DIR = ".design-sync/build";
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", "out", "coverage", ".next", "storybook-static", ".design-sync"]);
 const CODE = /\.(jsx|tsx|js|mjs|ts)$/;
 const NOT_COMPONENT = /\.(stories|story|test|spec)\.|\.d\.ts$/;
-const MAX_FILES = 400;
+// THE SIZE LIMITS (2026-12-07): Claude Code's "At most 4,080 published files and 256 MiB in total. Count up to two files per
+// component ... To fit, tell Claude which components to exclude". A sync over either is refused with a clear message (it
+// used to stop reading the repository at 400 files without saying so). WALK_LIMIT only guards the walk itself.
+export const MAX_PUBLISHED_FILES = 4080;
+export const MAX_TOTAL_BYTES = 256 * 1024 * 1024;
+export const FILES_PER_COMPONENT = 2;
+const WALK_LIMIT = 200000;
+/** A refusal when a sync is over Claude Code's limits, or "". */
+export function overLimits({ components = 0, bytes = 0 } = {}) {
+  const files = components * FILES_PER_COMPONENT;
+  if (files > MAX_PUBLISHED_FILES) return "Too big to sync: " + components + " components make up to " + files + " published files, over the limit of " + MAX_PUBLISHED_FILES.toLocaleString("en-US") + " (two per component). Nothing was published. Tell Coder which components to leave out and sync again.";
+  if (bytes > MAX_TOTAL_BYTES) return "Too big to sync: the design system is " + (bytes / 1048576).toFixed(1) + " MiB, over the limit of 256 MiB. Nothing was published. Tell Coder which components to leave out and sync again.";
+  return "";
+}
 
 /** The link from an earlier sync ({ url, name, type, synced }), or null. */
 export function readLink(dir) {
@@ -44,7 +57,7 @@ function walk(dir, root, out) {
   let names = [];
   try { names = readdirSync(dir).sort(); } catch { return out; }
   for (const n of names) {
-    if (out.length >= MAX_FILES) break;
+    if (out.length >= WALK_LIMIT) { out.truncated = true; break; }
     if (n.startsWith(".") || SKIP_DIRS.has(n)) continue;
     const p = join(dir, n);
     let st; try { st = statSync(p); } catch { continue; }
@@ -174,6 +187,9 @@ export async function scan(dir, { name = "", now = new Date(), compiler } = {}) 
   if (compiler === undefined) compiler = projectCompiler(dir);
   report.compiler = compiler ? compiler.name : null;
   const files = repoFiles(dir), comps = componentFiles(files), cssFiles = new Set();
+  if (files.truncated) { report.problems.push("Too big to sync: the repository has more than " + WALK_LIMIT.toLocaleString("en-US") + " files outside node_modules and builds. Nothing was published. Run /design-sync in the folder that holds the components."); return { data: null, report }; }
+  const early = overLimits({ components: comps.length });
+  if (early) { report.problems.push(early); return { data: null, report }; }
   rmSync(join(dir, BUILD_DIR), { recursive: true, force: true });
   const built = new Map();
   for (const f of files.filter((x) => CODE.test(x))) { try { built.set(f, buildFile(dir, f, compiler, cssFiles)); } catch (e) { built.set(f, e); } }
@@ -222,6 +238,8 @@ export async function scan(dir, { name = "", now = new Date(), compiler } = {}) 
     components, css: [...tokenFiles, ...css].join("\n").slice(0, 200000),
     source: { repo: String((pkg.repository && (pkg.repository.url || pkg.repository)) || pkg.name || basename(dir)).slice(0, 200), synced: now.toISOString() },
   };
+  const late = overLimits({ components: components.length, bytes: Buffer.byteLength(JSON.stringify(data)) });
+  if (late) { report.problems.push(late); return { data: null, report }; }
   return { data, report };
 }
 
