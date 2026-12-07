@@ -2322,10 +2322,10 @@ test("CD84 (owner '2', '3', '4', like Claude Code) the question card has explana
   await runCoder({ send: s1.send, emit: (e) => events.push(e), exec: async () => ({ code: 0, output: "" }) }, { text: "make a file" });
   const q = events.find((e) => e.type === "question");
   assert.deepEqual({ ...q, at: 0 }, { at: 0, type: "question", text: "Which name?", header: "Name", options: [{ label: "one.txt (Recommended)", description: "Matches the other files." }, { label: "two.txt", description: "A fresh name." }], multi: true });
-  // The card: a header with the question, rows with a radio (or checkbox), title and explanation, the first already chosen, Other with a box, Skip and Submit, "Needs your input".
+  // The card: a header with the question, rows with a radio (or checkbox), title and explanation, nothing chosen at first (2026-12-07), Other with a box, Skip and Submit, "Needs your input".
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   // (Picks by the options' places since 2026-11-14, so an option with an empty label shifts none: test/askuser.test.mjs.)
-  assert.match(ui, /S\.ask = \{ chat: chatId, at: i, qs, answers: qs\.map\(\(q\) => \(\{ picked: q\.multi \|\| !q\.options\.length \? \[\] : \['0'\], other: '', notes: '' \}\)\) \}/, "the recommended (first) choice is already chosen, and kept across redraws");
+  assert.match(ui, /S\.ask = \{ chat: chatId, at: i, qs, answers: qs\.map\(\(\) => \(\{ picked: \[\], other: '', notes: '' \}\)\) \}/, "nothing starts chosen (owner, 2026-12-07), and the choices are kept across redraws");
   assert.match(ui, /<input type="' \+ kind \+ '" name="' \+ name \+ '" value="' \+ n \+ '"/);
   assert.match(ui, /<b>' \+ esc\(o\.label\) \+ '<\/b>' \+ \(o\.description \? '<small>' \+ esc\(o\.description\) \+ '<\/small>' : ''\)/);
   assert.match(ui, /<b>Other<\/b>' \+ \(live \? '<input type="text" class="cd-ask-in" placeholder="Type your own answer"/);

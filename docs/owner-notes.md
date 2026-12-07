@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Question cards: nothing is picked until you pick
+
+Your decision. When Coder asks you a question, no option starts out chosen any more (before, the first, recommended
+option of a one-choice question was already ticked). The first option only gets the keyboard cursor, so Tab and the
+arrow keys still start there. Submit stays on, as in Claude Code (it warns but lets you send): a question you left
+unpicked goes back as no answer, the ones you did pick go back as picked. If the card closes on its own after the
+auto-continue time and you picked nothing, Coder gets no answer and is told you may be away from your keyboard, so it
+goes on with its own judgment; it never gets a pick you did not make.
+
 ## 2026-12-07: Page databases: people you share a page with only read it now
 
 Your decision, to match Claude Code's default. Before, anyone a page was shared with (viewers, commenters, the invite
