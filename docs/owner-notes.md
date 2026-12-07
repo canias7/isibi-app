@@ -4,6 +4,26 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Auto is back in local chats (Manual | Plan | Auto)
+
+Not merged or deployed. Branch `helper-auto`. You asked today to bring Auto back the way the reference app does it. This
+undoes part of the 2026-12-04 decision (one switch, Manual or Plan).
+
+- **The switch** under the message box now has three options: Manual, Plan, Auto. Ctrl/⌘+Shift+M goes Manual → Plan →
+  Auto → Manual. The new-chat screen has the same switch. If Settings turn auto mode off, Auto is not shown.
+- **What Auto does:** no approval cards for routine actions. Before an action runs, a safety check (a second Grok call)
+  looks at it and blocks risky ones: downloading and running scripts, force pushes, deleting things that were there before,
+  sending secrets out, and the rest of the reference app's list. A blocked step shows "Blocked by auto mode" with the reason,
+  and Coder carries on with other work. After 3 blocks in a row or 20 in all, you get an approval card instead.
+- **Your rules still win:** a deny rule or a tool set to Never on the Tools page is refused first, with no check.
+- **Helpers:** the check also looks at a helper's task before it starts, and at its report when it finishes. A flagged
+  report still reaches Coder, with a security warning in front.
+- **Cost:** each check is one Grok call (low effort, no tools), counted in the chat's usage. Plan and Manual make no
+  checks.
+- **Scheduled tasks** work as before. The sandbox's "run without asking" is separate; in Auto the check still looks at
+  commands.
+- **Tests:** `coder/test/auto-local-1207.test.mjs` (runner with a stand-in model and checker, and the page in a browser).
+
 ## 2026-12-07: helpers (the Agent tool), six decisions from your review
 
 Not merged or deployed. Branch `helper-agent-a`.

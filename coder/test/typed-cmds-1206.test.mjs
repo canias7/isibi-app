@@ -25,7 +25,7 @@ test("TC1 the new commands are in the / list with one plain line each; /settings
     assert.equal(/Claude|Anthropic|\.claude/.test(row[1]), false, c);
   }
   assert.deepEqual(SLASH.find((r) => r[0] === "/config")[2], ["settings"]);
-  assert.match(SLASH.find((r) => r[0] === "/permissions")[1], /Manual or Plan/);
+  assert.match(SLASH.find((r) => r[0] === "/permissions")[1], /Manual, Plan or Auto/);
   assert.equal(PAGE.includes("Auto or Plan"), false);
 });
 
@@ -142,7 +142,7 @@ test("TC3 in a local chat: typing / lists the new commands, and /permissions say
     await p.waitForSelector(".cd-slash[role=listbox]");
     const rows = await p.$$eval(".cd-slash [data-slash]", (l) => l.map((b) => [b.dataset.slash, b.querySelector("span").textContent]));
     for (const c of NEW_CMDS) assert.ok(rows.some((r) => r[0] === c), c);
-    assert.match(rows.find((r) => r[0] === "/permissions")[1], /Manual or Plan/);
+    assert.match(rows.find((r) => r[0] === "/permissions")[1], /Manual, Plan or Auto/);
     await shot(p, "01-chat-slash-list");
     await type(p, "#cdIn", "/co");
     await p.waitForSelector(".cd-slash [data-slash='/config']");
