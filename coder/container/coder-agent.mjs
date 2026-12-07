@@ -87,6 +87,7 @@ import { cleanPermissions, permissionLabel } from "./gloopy-permissions.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
+import { helperCheckin, checkinMsOf, duplicateAgentNames, duplicateAgentWords } from "./coder-agents.mjs";
 import { agentRowOf, seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf, coderDocsFor, agentDescWarning } from "./coder-agents.mjs";
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
 export const ownDirsOf = (deps) => [...new Set([...(Array.isArray(deps && deps.ownDirs) ? deps.ownDirs : []), AGENT_OUTPUT_DIR])];
@@ -4978,6 +4979,17 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const an = said.length ? agentMentionNote(said, { types, defs, running: [] }) : "";
     if (an) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + an + ")" });
   }
+  // /doctor: TWO HELPER TYPES WITH ONE NAME IN ONE FOLDER (coder-agents.mjs duplicateAgentNames, 2026-12-07): read from the
+  // files, said on the page as a warning and given to Coder for its report, which proposes renaming or removing all but one.
+  if (!github && !subagent && typeof text === "string" && /^Run a setup checkup of this repository's instruction files/.test(text) && typeof deps.exec === "function") {
+    let dups = [];
+    try { dups = duplicateAgentNames(agentFilesOf((await deps.exec({ command: agentFilesScript(), timeoutS: 20, tool: true }) || {}).output)); } catch { dups = []; }
+    const w = duplicateAgentWords(dups);
+    if (w) {
+      emit({ type: "note", text: w, warn: true });
+      convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: the checkup also found helper types (subagents) that share a name in the same folder, so only one of each loads. Report each, with which file is used, and propose renaming or removing all but one:\n" + w + ")" });
+    }
+  }
   /**
    * THE TOOLS A REQUEST CARRIES NOW, for a round in `modeRound` with `planRound` (the loop's request, below; and a summary's,
    * which carries the conversation's own tools, as Claude Code's compact request does: summarizeChat). → { sending (lockTools'
@@ -5333,7 +5345,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (a && a.usage) usage.push(a.usage);
         return a && a.message && typeof a.message.content === "string" && !(Array.isArray(a.message.tool_calls) && a.message.tool_calls.length) ? a.message.content : "";
       } : null,
-      chat: { model, effort }, bg: agentBg, early: agentEarly, autoBgMs: autoBg === true && noBg !== true ? AUTO_BG_AGENT_MS : 0, later, pluginAgents: Array.isArray(pluginAgents) ? pluginAgents : [],
+      chat: { model, effort }, bg: agentBg, early: agentEarly, autoBgMs: autoBg === true && noBg !== true ? AUTO_BG_AGENT_MS : 0, later,
+      // (The person's "Run in background" / Ctrl+B on a helper the chat waits for: the server's /bgmove. Never with background
+      // tasks off, as the reference: "Ctrl+B doesn't move anything to the background". 2026-12-07.)
+      ...(typeof deps.agentMove === "function" && noBg !== true ? { agentMove: deps.agentMove } : {}),
+      pluginAgents: Array.isArray(pluginAgents) ? pluginAgents : [],
       // (CLAUDE CODE'S FORK, coder-agents.mjs startFork, 2026-11-29: "a fork sees the same system prompt, tools, model, and
       // message history as its parent conversation"; this loop's own, as its next request to Grok would send them.)
       isFork: !!(subagent && typeof subagent === "object" && subagent.fork === true),
@@ -5871,6 +5887,15 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     if (rounds >= maxRounds) { emit({ type: "error", text: who + " reached its limit of " + maxRounds + " steps." }); return end("rounds"); }
     if (now() - started > maxMs) { emit({ type: "error", text: who + " ran out of time." }); return end("time"); }
     rounds++;
+    // A REMINDER TO CHECK ON RUNNING HELPERS (coder-agents.mjs helperCheckin, 2026-12-07): the chat's own loop only, when one is
+    // due and helpers still run (this turn's in the background, and those earlier turns left running: deps.helperCheckin).
+    if (!isSubHere() && deps.helperCheckin && typeof deps.helperCheckin === "object") {
+      const hc = deps.helperCheckin;
+      const mine = [...agentBg.entries()].filter(([, b]) => b && !b.done).map(([id, b]) => ({ id, desc: (b.entry && (b.entry.description || b.entry.name)) || id, at: Number(b.at) || 0 }));
+      const others = typeof hc.running === "function" ? (() => { try { return hc.running() || []; } catch { return []; } })() : [];
+      const note = helperCheckin(hc.clock, [...mine, ...others], now(), Number(hc.everyMs) > 0 ? Number(hc.everyMs) : checkinMsOf(0));
+      if (note) convo.push({ role: "user", appNote: true, content: note });
+    }
     // CLAUDE CODE'S AUTO-COMPACT, before this request (Coder's chats: autoCompact, above). At its limit with auto-compact off, or
     // thrashing, the job ends there with Claude Code's line.
     if (!offered) {

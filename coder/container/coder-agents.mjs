@@ -1574,6 +1574,29 @@ export function siblingRoster(entry, agents) {
 }
 
 /**
+ * REMINDERS TO CHECK ON RUNNING HELPERS (2026-12-07; the reference's CLAUDE_CODE_WORKER_CHECKIN_SCHEDULE: "how long Claude Code
+ * waits before each reminder to Claude to check on background subagents that are still running ... When unset, there are no
+ * reminders"). The owner's variant: ON by default, every 10 minutes, Settings choosing 5, 10, 30 or 60 (CHECKIN_MIN), no off.
+ * A reminder is a note in the conversation the next time the chat's AI is asked anything (a step of a running turn, or the
+ * next turn's first request); it never starts a turn of its own (the reference says so of goal and command check-ins, never of
+ * these). Only while helpers run: none running resets the clock, so an idle chat with nothing running gets none.
+ * `clock`: { since } kept with the chat; `running`: [{ id, desc, at }]. → the note's text, or "" when none is due.
+ */
+export const CHECKIN_MIN = Object.freeze([5, 10, 30, 60]);
+export const CHECKIN_DEFAULT_MIN = 10;
+export const checkinMsOf = (min) => (CHECKIN_MIN.includes(Number(min)) ? Number(min) : CHECKIN_DEFAULT_MIN) * 60_000;
+export function helperCheckin(clock, running, now, everyMs) {
+  const list = Array.isArray(running) ? running.filter((r) => r && r.id) : [];
+  if (!clock || typeof clock !== "object") return "";
+  if (!list.length) { clock.since = 0; return ""; }
+  if (!(Number(clock.since) > 0)) { clock.since = Math.min(now, ...list.map((r) => (Number(r.at) > 0 ? Number(r.at) : now))); }
+  if (now - clock.since < everyMs) return "";
+  clock.since = now;
+  const mins = (r) => Math.max(1, Math.round((now - (Number(r.at) > 0 ? Number(r.at) : now)) / 60_000));
+  return "<system-reminder>\nA reminder to check on your helpers still running in the background:\n" + list.slice(0, 20).map((r) => "- " + r.id + ": " + String(r.desc || "").slice(0, 120) + (Number(r.at) > 0 ? " (running for " + mins(r) + " min)" : "")).join("\n") + "\nIf they are making progress, keep waiting: you are told automatically when each finishes, so do not sleep or poll. If one looks stuck, read its output file or stop it with stop_job. Do not mention this reminder to the owner.\n</system-reminder>";
+}
+
+/**
  * WHETHER AN AGENT RUNS IN THE BACKGROUND (Claude Code's run_in_background: "Left out, a call from the main conversation runs
  * the new agent in the background, and a call from a subagent waits for it", unless the agent's definition sets background).
  */
@@ -1762,7 +1785,11 @@ export async function agentToolCall(c, k) {
   if (c.name === "agent") {
     const description = oneLine(args.description, 80), prompt = String(args.prompt ?? "").trim();
     const bgVerb = args.run_in_background === true || (args.run_in_background === undefined && !k.isSub);
-    emit({ type: "bash", id: c.id, tool: "agent", verb: args.subagent_type === FORK_TYPE ? (bgVerb ? "Forked the conversation in the background" : "Forked the conversation") : bgVerb ? "Started an agent in the background" : "Started an agent", command: description || oneLine(prompt, 80) });
+    // (MOVABLE: a helper the chat itself waits for can be moved to the background by the person, the page's "Run in
+    // background" on its step or Ctrl+B; the reference's "To keep working while Claude waits, press Ctrl+B ... or click Run in
+    // background", "as soon as Claude starts waiting for a subagent it spawned from the main conversation". 2026-12-07.)
+    const canMove = !bgVerb && !k.isSub && k.bg instanceof Map && typeof k.agentMove === "function";
+    emit({ type: "bash", id: c.id, tool: "agent", verb: args.subagent_type === FORK_TYPE ? (bgVerb ? "Forked the conversation in the background" : "Forked the conversation") : bgVerb ? "Started an agent in the background" : "Started an agent", command: description || oneLine(prompt, 80), ...(canMove ? { movable: true } : {}) });
     const pre = k.early instanceof Map ? k.early.get(c.id) : null;
     if (pre) k.early.delete(c.id);
     const st = pre ? await pre : await startAgent(c, k);
@@ -1775,15 +1802,23 @@ export async function agentToolCall(c, k) {
     // subagent finishes in the foreground before that call starts"): with CODER_AUTO_BACKGROUND_TASKS (k.autoBgMs), a
     // foreground agent of the chat's still running then, with no call of the round queued behind it (k.later), goes on in
     // the background, answered as one started there.
+    // THE PERSON'S MOVE (k.agentMove(callId, fn) → a way to take it back): the reference's "Claude stops waiting and continues
+    // the turn. The ... subagent keeps running as a background task that notifies Claude when done". Unlike the automatic
+    // move, a call queued behind it does not hold it in the foreground: the person asked. 2026-12-07.
     let movedOut;
-    if (!entry.background && k.bg instanceof Map && !k.isSub && !k.later && Number(k.autoBgMs) > 0) {
+    const auto = !k.later && Number(k.autoBgMs) > 0;
+    if (!entry.background && k.bg instanceof Map && !k.isSub && (auto || canMove)) {
       const moved = {};
-      let tm;
-      const first = await Promise.race([entry.promise, new Promise((r) => { tm = setTimeout(() => r(moved), Number(k.autoBgMs)); })]).finally(() => clearTimeout(tm));
+      let tm, drop = null;
+      const first = await Promise.race([
+        entry.promise,
+        ...(auto ? [new Promise((r) => { tm = setTimeout(() => r(moved), Number(k.autoBgMs)); })] : []),
+        ...(canMove ? [new Promise((r) => { try { drop = k.agentMove(c.id, () => { r(moved); return true; }); } catch { drop = null; } })] : []),
+      ]).finally(() => { clearTimeout(tm); if (typeof drop === "function") { try { drop(); } catch { /* none */ } } });
       if (first === moved) entry.background = true; else movedOut = first;
     }
     if (entry.background && k.bg instanceof Map) {
-      const b = { entry, done: false, out: null, kind: "agent" };
+      const b = { entry, done: false, out: null, kind: "agent", at: Date.now() };
       const canRead = typeof k.writeText === "function";
       if (canRead) { entry.outputFile = OUTPUT_DIR + "/" + entry.id + ".output"; try { await k.writeText(entry.outputFile, ""); } catch { entry.outputFile = ""; } }
       b.promise = entry.promise.then((x) => { b.done = true; b.out = x; }, (e) => { b.done = true; b.out = { code: 1, text: "error: " + String((e && e.message) || e), usage: [] }; });
@@ -2148,6 +2183,29 @@ export function customAgentsFrom(files) {
     else if (p.skip && p.skip !== "no frontmatter" && p.skip !== "no name") skipped.push((f && f.file) + ": " + p.skip);
   }
   return { defs: defs.slice(0, 50), skipped };
+}
+/**
+ * /doctor's CHECK FOR TWO HELPER TYPES WITH ONE NAME (2026-12-07; the reference's sub-agents docs: "If two files under the same
+ * `.claude/agents/` directory declare the same name, Claude Code loads only one of them. The /doctor setup checkup reports files
+ * in the same directory that share a name and proposes renaming or removing all but one"). `files` as agentFilesOf gives them,
+ * in the order they are read; the one kept is the first (customAgentsFrom). → [{ name, dir, files, used }].
+ */
+export function duplicateAgentNames(files) {
+  const groups = new Map();
+  for (const f of Array.isArray(files) ? files : []) {
+    const p = parseAgentFile(f && f.text, f && f.file);
+    if (!p.def) continue;
+    const file = String(f.file || ""), at = file.lastIndexOf(AGENTS_DIR + "/");
+    const dir = at >= 0 ? file.slice(0, at + AGENTS_DIR.length) : file.replace(/\/[^/]*$/, "");
+    const key = dir + "\n" + p.def.name;
+    if (!groups.has(key)) groups.set(key, { name: p.def.name, dir, files: [] });
+    groups.get(key).files.push(file);
+  }
+  return [...groups.values()].filter((g) => g.files.length > 1).map((g) => ({ ...g, used: g.files[0] }));
+}
+/** Those duplicates in words, for the page and for Coder's report. */
+export function duplicateAgentWords(dups) {
+  return (Array.isArray(dups) ? dups : []).map((d) => "Two helper types are named “" + d.name + "” in " + d.dir + "/: " + d.files.join(", ") + ". Coder uses " + d.used + " and ignores the other" + (d.files.length > 2 ? "s" : "") + ". Rename or remove all but one.").join("\n");
 }
 /** The shell script that prints each .claude/agents/*.md file, each after a mark line (read as `dev` in the chat's sandbox). */
 export const AGENT_FILES_MARK = "@@CODER-AGENT-FILE ";

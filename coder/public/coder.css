@@ -2478,3 +2478,5 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-desk-menu button[aria-checked="true"] span::after { content: " ✓"; color: #8a847a; }
 /* The / list on the new-chat screen (2026-12-06): above the box, as wide as it. */
 #gfApp .cd-nl > .cd-slash { width: 100%; margin: 0 0 8px; }
+/* CTRL+X CTRL+K'S HINT (2026-12-07): a short line over the message box saying what the chord will stop, gone after 3 seconds. */
+#gfApp .cd-keyhint { position: fixed; left: 50%; bottom: 160px; transform: translateX(-50%); z-index: 80; max-width: calc(100vw - 32px); padding: 8px 14px; border-radius: 8px; background: #1f1e1d; color: #ffffff; font-size: 13px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); pointer-events: none; }

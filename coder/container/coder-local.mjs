@@ -301,7 +301,7 @@ export function withUserRules(rules, settings) {
  *   - choices (prefs): the page's, with what this computer set for the folder (auto memory off) over them.
  * `account`: { personal, personalRules, hooks: { hooks, disableAllHooks }, prefs }. -> { personal, personalRules, hooks, prefs }.
  */
-export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff"]);
+export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin"]);
 export function withAccount(account, { settings = {}, mine = { personal: "", rules: {} }, prefs = null } = {}) {
   const a = account && typeof account === "object" && !Array.isArray(account) ? account : {};
   const text = (x) => (typeof x === "string" ? x.slice(0, 4 * 1024 * 1024) : "");
@@ -316,7 +316,7 @@ export function withAccount(account, { settings = {}, mine = { personal: "", rul
   const off = typeof settings.disableAllHooks === "boolean" ? settings.disableAllHooks : typeof ah.disableAllHooks === "boolean" ? ah.disableAllHooks : null;
   const hooks = { ...(Object.keys(merged).length ? { hooks: merged } : {}), ...(off === null ? {} : { disableAllHooks: off }) };
   const ap = obj(a.prefs) || {}, out = {};
-  for (const k of ACCOUNT_PREFS) if (ap[k] === true || (k === "instructionFiles" && typeof ap[k] === "string" && ap[k].length < 60)) out[k] = ap[k];
+  for (const k of ACCOUNT_PREFS) if (ap[k] === true || (k === "instructionFiles" && typeof ap[k] === "string" && ap[k].length < 60) || (k === "checkinMin" && [5, 10, 30, 60].includes(ap[k]))) out[k] = ap[k];
   return { personal, personalRules, hooks, prefs: { ...out, ...(obj(prefs) || {}) } };
 }
 /** A saved environment's other folders added to the turn's extra folders. */

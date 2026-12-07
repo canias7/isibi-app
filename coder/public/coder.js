@@ -475,7 +475,8 @@
     return !!e;
   }
   // CTRL+B MOVES THE RUNNING COMMAND TO THE BACKGROUND (2026-12-04; the reference app's key for it): the same as the "Run in
-  // background" button on the command that is running, so it does nothing when there is none. Not in the terminal pane, which
+  // background" button on the command that is running, or on a helper Coder waits for (2026-12-07, the reference's "Backgrounds
+  // Bash commands and agents"), so it does nothing when there is none. Not in the terminal pane, which
   // takes the key itself.
   document.addEventListener('keydown', (e) => {
     if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat || (e.key !== 'b' && e.key !== 'B')) return;
@@ -484,6 +485,34 @@
     if (!b) return;
     e.preventDefault();
     b.click();
+  });
+  // CTRL+X THEN CTRL+K STOPS EVERY RUNNING BACKGROUND HELPER (2026-12-07; the reference's "Stop all running background subagents
+  // in this session ... Press twice within 3 seconds to confirm"): the background list's Stop all, helpers and workflows only.
+  // The first chord says what it will stop; the second within 3 seconds stops them. Ctrl+X alone keeps its own use (cut).
+  const KILL_CONFIRM_MS = 3000, CHORD_MS = 1500;
+  let chordXAt = 0, killAskedAt = 0, keyHintT = 0;
+  function keyHint(text) {
+    if (!S.root) return;
+    let h = S.root.querySelector('.cd-keyhint');
+    if (!h) { h = document.createElement('div'); h.className = 'cd-keyhint'; h.setAttribute('role', 'status'); S.root.append(h); }
+    h.textContent = text;
+    clearTimeout(keyHintT); keyHintT = setTimeout(() => { if (h.isConnected) h.remove(); }, KILL_CONFIRM_MS);
+  }
+  document.addEventListener('keydown', (e) => {
+    if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return;
+    if (GLOOPY || S.phase !== 'chat' || !S.root || !S.root.isConnected || (e.target && e.target.closest && e.target.closest('.xterm'))) return;
+    const k = String(e.key || '').toLowerCase();
+    if (k === 'control') return;
+    if (k === 'x') { chordXAt = Date.now(); return; }
+    if (k !== 'k' || !chordXAt || Date.now() - chordXAt > CHORD_MS) { chordXAt = 0; return; }
+    chordXAt = 0;
+    e.preventDefault();
+    const fin = bgFinishedList();
+    const n = bgStopAllOf(bgLive().filter((b) => !fin.some((f) => f.id === b.id))).length;
+    if (!n) { killAskedAt = 0; return keyHint('No background helpers are running.'); }
+    if (killAskedAt && Date.now() - killAskedAt <= KILL_CONFIRM_MS) { killAskedAt = 0; keyHint('Stopping ' + n + ' background helper' + (n === 1 ? '' : 's') + '…'); stopAllBg(null).then(() => keyHint('Stopped ' + n + ' background helper' + (n === 1 ? '' : 's') + '.')); return; }
+    killAskedAt = Date.now();
+    keyHint('Press Ctrl+X Ctrl+K again to stop ' + n + ' running background helper' + (n === 1 ? '' : 's') + '.');
   });
   document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === ']' && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && latestPageOpen()) e.preventDefault(); });
   function firstPublishOpen(fresh) {
@@ -1251,12 +1280,14 @@
    * the reference app's own way of it, is said under it.
    */
   const BG_HOURS = [2, 4, 8, 12, 24], DISK_GIB = [0, 1, 2, 5, 10, 20], MEM_GIB = [0, 1, 2, 4, 8];
+  // (How often Coder is reminded of its helpers still running, in minutes: on, 10 by default, no off. The owner, 2026-12-07.)
+  const CHECKIN_MIN = [[5, '5 min'], [10, '10 min (default)'], [30, '30 min'], [60, '1 hour']];
   // (The Project instructions values by their short names, as the Worker takes them: or, and, only.)
   const insShort = (v) => (/-and-/.test(v || '') ? 'and' : !v || /-or-/.test(v) ? 'or' : 'only');
   async function showSettings() {
     const r = await call('/settings');
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
-    const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, ...((r.data && r.data.prefs) || {}) };
+    const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, checkinMin: 10, ...((r.data && r.data.prefs) || {}) };
     // (NO WORKTREE SETTINGS ON THE PAGE, the owner, 2026-12-05: "I don't think we should have the worktree at the frontend". The
     // location and branch-prefix rows are gone; what the desktop app stored stays stored.)
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
@@ -1315,6 +1346,10 @@
           : '<label class="cd-set-row"><span><b>Longest one may run</b><br>For commands Coder leaves running in the background.</span>' +
           '<select id="cdSetBg" aria-label="Longest a background command may run">' + BG_HOURS.map((h) => opt(h, h + ' hours' + (h === 2 ? ' (default)' : ''), prefs.bgHours === h)).join('') + '</select></label>') +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetStop"' + (prefs.endDetached ? ' checked' : '') + '><span><b>Stopping one also stops what it started in the background</b><br>When off, anything it started keeps going.</span></label>' +
+        // HELPERS (the owner, 2026-12-07): how often Coder is reminded of its helpers still running in the background.
+        '<div class="cd-set-head">Helpers</div>' +
+        '<label class="cd-set-row"><span><b>Check on running helpers every</b><br>While helpers work in the background, Coder gets a reminder this often to see how they are doing.</span>' +
+          '<select id="cdSetCheckin" aria-label="Check on running helpers every">' + CHECKIN_MIN.map(([m, l]) => opt(m, l, Number(prefs.checkinMin) === m)).join('') + '</select></label>' +
         '<div class="cd-set-head">Warnings</div>' +
         '<label class="cd-set-row"><span><b>Warn Coder when the disk has less than</b><br>Coder then asks you before deleting files it didn’t make.</span>' +
           '<select id="cdSetDisk" aria-label="Low-disk warning">' + DISK_GIB.map((g) => opt(g, g ? g + ' GB free' : 'Off (default)', prefs.diskWarnGib === g)).join('') + '</select></label>' +
@@ -1352,6 +1387,7 @@
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
       $('cdSetDisk').onchange = (e) => save('diskWarnGib', Number(e.currentTarget.value));
+      $('cdSetCheckin').onchange = (e) => save('checkinMin', Number(e.currentTarget.value));
       $('cdSetMem').onchange = (e) => save('memWarnGib', Number(e.currentTarget.value));
       $('cdSetHooks').oninput = (e) => { hooksDraft = e.currentTarget.value; };
       $('cdSetHooks').onchange = () => save('hooks', hooksDraft);
@@ -3531,6 +3567,9 @@
       // A COMMAND STILL RUNNING: how long it has run and its timeout (the reference app 2.1.23), its last lines (1.0.48), and a way to
       // move it to the background (the reference app's Ctrl+B): Coder goes on, and is told when it ends.
       (state === 'run' && !e.tool && S.running ? '<div class="cd-run-info">' + esc(runWords(e)) + '</div>' + (S.progress && Array.isArray(S.progress.lines) && S.progress.lines.length ? '<pre class="cd-progress">' + esc(noColor(S.progress.lines.join('\n'))) + '</pre>' : '') + (e.noBg ? '' : '<button type="button" class="cd-bgmove" data-bg-move="1" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>') : '') +
+      // A HELPER CODER WAITS FOR (2026-12-07; the reference's "Run in background" below a subagent's call, and Ctrl+B): it goes
+      // on in the background, Coder goes on, and is told when it ends.
+      (state === 'run' && e.tool === 'agent' && e.movable === true && S.running ? '<button type="button" class="cd-bgmove" data-bg-move="1" data-bg-agent="' + esc(e.id) + '" title="Let it run in the background; Coder goes on and is told when it ends (Ctrl+B)">Run in background</button>' : '') +
       // A STEP AUTO MODE'S CHECKER BLOCKED: why, under the step, without opening it (like the reference app's).
       stepAutoBlock(r) +
       (e.tool === 'agent' ? helperWtLine(e.id) : '') +
@@ -5767,6 +5806,7 @@
     if (c.buffer > 0) lines.push('Autocompact buffer: ' + CTX_FMT(c.buffer) + ' tokens (' + CTX_PCT(c.buffer, c.window) + ')');
     if ((c.connectors || []).length) { lines.push('', 'MCP tools'); for (const t of c.connectors) lines.push('└ ' + t.name + ': ' + CTX_FMT(t.tokens) + ' tokens'); }
     if ((c.memory || []).length) { lines.push('', 'Memory files'); for (const m of c.memory) lines.push('└ ' + m.name + ': ' + CTX_FMT(m.tokens) + ' tokens'); }
+    if ((c.agents || []).length) { lines.push('', 'Custom helpers'); for (const a of c.agents) lines.push('└ ' + a.name + ' · ' + a.source); }
     if (c.warning) lines.push('', c.warning);
     return lines.join('\n');
   }
@@ -5781,7 +5821,7 @@
     const row = (k, label, n, words) => '<li><i class="cd-ctx-' + k + '"></i>' + esc(label) + ': ' + esc(CTX_FMT(n)) + (words ? ' tokens' : '') + ' <span>(' + esc(CTX_PCT(n, c.window)) + ')</span></li>';
     const parts = (c.parts || []).filter((p) => p.tokens > 0).map((p) => row(CTX_KINDS[p.name] || 'msgs', p.name, p.tokens, true)).join('') + row('free', 'Free space', c.free, false) + (c.buffer > 0 ? row('buf', 'Autocompact buffer', c.buffer, true) : '');
     const list = (title, arr) => (arr && arr.length ? '<p class="cd-ctx-h">' + esc(title) + '</p><ul class="cd-ctx-items">' + arr.map((x) => '<li>└ ' + esc(x.name) + ': ' + esc(CTX_FMT(x.tokens)) + ' tokens</li>').join('') + '</ul>' : '');
-    return '<div class="cd-ctx" role="group" aria-label="Context usage"><p class="cd-ctx-h">Context Usage</p><div class="cd-ctx-top">' + grid + '<div><p class="cd-ctx-sum">' + esc(model) + ' · ' + esc(CTX_FMT(c.used)) + '/' + esc(CTX_FMT(c.window)) + ' tokens (' + esc(CTX_PCT(c.used, c.window).replace(/\.\d+%$/, '%')) + ')</p><ul class="cd-ctx-parts">' + parts + '</ul></div></div>' + list('MCP tools', c.connectors) + list('Memory files', c.memory) + (c.warning ? '<p class="cd-ctx-warn">' + esc(c.warning) + '</p>' : '') + '</div>';
+    return '<div class="cd-ctx" role="group" aria-label="Context usage"><p class="cd-ctx-h">Context Usage</p><div class="cd-ctx-top">' + grid + '<div><p class="cd-ctx-sum">' + esc(model) + ' · ' + esc(CTX_FMT(c.used)) + '/' + esc(CTX_FMT(c.window)) + ' tokens (' + esc(CTX_PCT(c.used, c.window).replace(/\.\d+%$/, '%')) + ')</p><ul class="cd-ctx-parts">' + parts + '</ul></div></div>' + list('MCP tools', c.connectors) + list('Memory files', c.memory) + ((c.agents || []).length ? '<p class="cd-ctx-h">Custom helpers</p><ul class="cd-ctx-items cd-ctx-agents">' + c.agents.map((a) => '<li>└ ' + esc(a.name) + ' · <span>' + esc(a.source) + '</span></li>').join('') + '</ul>' : '') + (c.warning ? '<p class="cd-ctx-warn">' + esc(c.warning) + '</p>' : '') + '</div>';
   }
   // THE CONTEXT WINDOW CARD (the owner picked design 3, 2026-11-25): a chip at the end of the composer's row with the share of
   // Grok's window in use, amber from 80%; clicked, a card above it (Esc or a click outside closes it) with a greyscale bar,
@@ -5856,10 +5896,16 @@
     if (ev) ev.cronView = r.data; else S.events.push({ type: 'note', text: 'Scheduled tasks', cronView: r.data, at: Date.now(), local: true });
     draw(!ev);
   }
+  const helperSource = (a) => (a.from === 'plugin' ? 'Plugin' : /^(\/|~|[A-Za-z]:[\\/])/.test(String(a.file || '')) ? 'Personal' : 'Project');
+  function contextAgents() { return agentsViewList().filter((a) => a.from !== 'builtin').slice(0, 50).map((a) => ({ name: String(a.name), source: helperSource(a) })); }
   function contextCmd() {
     const c = S.project && S.project.context;
     if (!c || !Number(c.window)) return note('No context usage yet: it shows after Coder\'s next answer.');
-    S.events.push({ type: 'note', text: contextText(c), ctxUsage: c, at: Date.now(), local: true });
+    // (THE CUSTOM HELPER TYPES AND WHERE EACH LOADED FROM, 2026-12-07; the reference's /context shows "custom subagents with the
+    // source each loaded from": the project's helper folder, the personal one in this computer's home folder, or a plugin.)
+    const agents = contextAgents();
+    const cc = agents.length ? { ...c, agents } : c;
+    S.events.push({ type: 'note', text: contextText(cc), ctxUsage: cc, at: Date.now(), local: true });
     draw(true);
   }
   // /status (2026-12-01; the commands reference: "showing version, model, account, and connectivity. A `Session kind` row reads
@@ -5973,7 +6019,7 @@
         ['/', 'Commands: ↑ ↓ to move, Tab or Enter to pick, Esc to close the list'], ['@', 'Mention a file or a helper: ↑ ↓, Tab or Enter, Esc'],
         ['!', 'Run your own command on this computer; Tab completes a path'], ['Tab or →', 'Take the suggested message (empty box)'],
         ['Esc', 'Stop Coder while it works'], ['Esc Esc', 'Empty box: go back to an earlier message (Rewind). With text: clear the box']].concat(VOICE ? [['Space', 'Hold or tap to dictate, once voice is on (/voice)']] : [])],
-      ['In a chat', [[M + '+Shift+M', 'Switch the mode: Manual, Plan, Auto'], ['Ctrl+B', 'Move the running command to the background'],
+      ['In a chat', [[M + '+Shift+M', 'Switch the mode: Manual, Plan, Auto'], ['Ctrl+B', 'Move the running command, or a helper Coder waits for, to the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers (press twice within 3 seconds)'],
         ['Enter / ' + M + '+Enter / Esc', 'On an approval card: allow once / always allow / deny'], ['1–9', 'On an approval card: pick that option'],
         ['1 / 2 / 0', 'On a feedback draft: review / send (press 2 twice) / dismiss']]],
       ['Changes (the diff)', [['Enter', 'Add the comment'], [M + '+Enter', 'Add the comment and send the comments'], ['Esc', 'Cancel the comment, or close the diff']]],
@@ -9150,7 +9196,7 @@
     }
     // (Run in background (Ctrl+B) and a workflow saved as a command: both work locally in the reference's docs. 2026-12-03.)
     if (post && b.move === true) {
-      const r = await localCall('POST', '/bgmove', { project: p.id }).catch(() => null);
+      const r = await localCall('POST', '/bgmove', { project: p.id, ...(typeof b.agent === 'string' ? { agent: b.agent } : {}) }).catch(() => null);
       return r && r.body && r.body.ok === true ? { status: 200, data: { ok: true, moved: true } } : { status: 409, data: { error: (r && r.body && r.body.why) || 'It could not be moved.' } };
     }
     if (post && b.save === true && typeof b.workflow === 'string') {
@@ -10223,7 +10269,7 @@
       const b = e.currentTarget, id = S.project && S.project.id;
       if (!id) return;
       b.disabled = true; b.textContent = 'Moving…';
-      const r = await call('/projects/' + encodeURIComponent(id) + '/background', { method: 'POST', body: JSON.stringify({ move: true }) });
+      const r = await call('/projects/' + encodeURIComponent(id) + '/background', { method: 'POST', body: JSON.stringify({ move: true, ...(b.dataset.bgAgent ? { agent: b.dataset.bgAgent } : {}) }) });
       if (!(r.status === 200 && r.data && r.data.ok) && S.project && S.project.id === id) { S.error = (r.data && r.data.error) || 'It could not be moved.'; draw(); }
     });
     on('[data-runask-no]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.runaskNo)]; if (x) { e.currentTarget.disabled = true; send(x.kind === 'protected' && Array.isArray(x.paths) && x.paths.length ? 'Don\'t change ' + x.paths.join(', ') + '.' : 'Don\'t run that command.'); } });

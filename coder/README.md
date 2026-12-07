@@ -1045,6 +1045,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `diskWarnGib`: the low-disk warning (Claude Code's `CLAUDE_CODE_WARN_DISK_FREE_GIB`:
   1, 2, 5, 10 or 20 GB; off unless chosen, as in Claude Code): Coder is told once,
   in Claude Code's words, when the work disk has less free than that;
+- `checkinMin`: how often Coder is reminded of its helpers still running in the background, in minutes (5, 10, 30 or 60; 10 unless changed, no off). The owner, 2026-12-07.
 - `memWarnGib`: the low-memory warning (Claude Code's `CLAUDE_CODE_WARN_MEMORY_FREE_GIB`:
   1, 2, 4 or 8 GB; off unless chosen). For one environment, either can also be set
   with the variable `CLAUDE_CODE_WARN_DISK_FREE_GIB` / `CLAUDE_CODE_WARN_MEMORY_FREE_GIB`
@@ -2897,6 +2898,14 @@ security warning in front, and with no verdict a note to verify the work. Each c
 Grok call counted in the turn's usage. The sandbox's "run without asking" works
 independently: in Auto the checker still reviews sandboxed commands (as the reference's
 auto mode does); scheduled tasks keep the mode saved with the task.
+
+### Helpers: moving one to the background, reminders, /doctor and /context (2026-12-07)
+
+- **Run in background on a helper.** A helper Coder waits for (started with `run_in_background: false` from the chat itself) shows "Run in background" on its step; Ctrl+B presses it too (the running command first, if there is one). The page sends `{ move: true, agent: <step id> }`; the machine's `/bgmove` calls the helper's mover (`deps.agentMove`, `coder-agents.mjs agentToolCall`): Coder gets "Async agent launched…", goes on with its turn, and the helper finishes in the background and reports like any background helper. Never with background tasks off.
+- **Reminders to check on running helpers** (`helperCheckin`): on by default, every 10 minutes; Settings → Helpers → "Check on running helpers every" 5 min / 10 min / 30 min / 1 hour (`checkinMin`, no off). While helpers run, a due reminder is added as a short note listing them to Coder's next request (a step of a running turn, or the next turn's first request). It never starts a turn by itself, and with no helpers running the clock resets.
+- **/doctor** reads the helper files and warns when two in the same `.claude/agents/` folder share a name, saying which file is used (the first read); Coder's report proposes renaming or removing all but one.
+- **/context** lists the custom helper types and where each loaded from: Project, Personal or Plugin.
+- **Ctrl+X Ctrl+K** stops every running background helper (the background list's Stop all): the first press says how many it will stop, a second within 3 seconds stops them. Listed in /help.
 
 ## The sandbox
 

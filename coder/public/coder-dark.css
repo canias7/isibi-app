@@ -1310,6 +1310,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-rp-pane i { color: #8f8980 }
 #gfApp .cd-desk-menu kbd { color: #8f8980 }
 #gfApp .cd-desk-menu button[aria-checked="true"] span::after { color: #8f8980 }
+#gfApp .cd-keyhint { background: #e1e0df; color: #212121 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
