@@ -42,7 +42,7 @@ test("BL1 the page's wiring: a typed \"!\" becomes the turn's shell field; only 
   // and comments, which strangers write, are no longer sent at all: the card's Auto-fix was removed on 2026-12-05.)
   assert.equal(PAGE.includes("localSend(next.text"), false);
   assert.match(PAGE, /setTimeout\(\(\) => localSend\(w, \{ auto: true \}\), 0\);/);
-  assert.match(PAGE, /localSend\(L\.prompt, \{ auto: true, loop: L, shown: L\.typed \}\)/);
+  assert.match(PAGE, /localSend\(text, \{ auto: true, shown: shown\.slice\(0, 300\) \}\)/, "a scheduled task's run (local-cron-1207)");
   assert.match(PAGE, /setTimeout\(\(\) => localSend\(w, \{ auto: true \}\), 0\)/);
   assert.equal((PAGE.match(/typed: true/g) || []).length, 5, "the box, the two queue ends, a queued one in a chat not on screen, and /plan's task (typed-cmds-1206)");
   assert.match(CSS, /\.cd-pl-d\.cd-pl-stack \{/); assert.match(CSS, /\.cd-sbx > \.cd-sbx-body \{/); assert.match(CSS, /ul\.cd-sbx-chips \{/);

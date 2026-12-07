@@ -5,13 +5,14 @@ import { TOOL_ROWS, SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, applyToolChoices, change
 
 // (2026-12-04, Coder is local only: the scheduling tools and Undo were cloud chats' own; a local chat does not have them, so
 // their rows are hidden too. test/local-everything-1204.test.mjs LE6.)
-const HIDDEN = ["croncreate", "schedulewakeup", "remotetrigger", "senduserfile", "connector-tools", "connector-files", "install-plugin", "save-skill", "askuserquestion", "undo", "endconversation"];
-const KEPT = ["read", "write", "edit", "notebookedit", "grep", "glob", "lsp", "bash", "powershell", "monitor", "taskstop", "webfetch", "websearch", "browser", "agent", "workflow", "sendmessage", "artifact", "pushnotification", "enterworktree", "exitworktree", "skill", "task-list", "plan-mode", "reportfindings", "sendfeedback", "browser-read", "browser-plan", "browser-gif", "listagents", "page-comments", "page-data", "listskills", "searchskills", "suggestskills", "listplugins", "searchplugins", "rolepicker", "suggestconnectors", "renamechat"];
+// (2026-12-07, local-cron-1207: CronCreate, CronList, CronDelete and ScheduleWakeup are a local chat's again: shown.)
+const HIDDEN = ["remotetrigger", "senduserfile", "connector-tools", "connector-files", "install-plugin", "save-skill", "askuserquestion", "undo", "endconversation"];
+const KEPT = ["read", "write", "edit", "notebookedit", "grep", "glob", "lsp", "bash", "powershell", "monitor", "taskstop", "webfetch", "websearch", "browser", "agent", "workflow", "sendmessage", "artifact", "pushnotification", "enterworktree", "exitworktree", "skill", "task-list", "plan-mode", "reportfindings", "sendfeedback", "browser-read", "browser-plan", "browser-gif", "listagents", "page-comments", "page-data", "listskills", "searchskills", "suggestskills", "listplugins", "searchplugins", "rolepicker", "suggestconnectors", "renamechat", "croncreate", "cronlist", "crondelete", "schedulewakeup"];
 
 test("TO1 only the agent's tools are shown; the rest are hidden, not removed", () => {
   assert.deepEqual(TOOL_ROWS.filter((r) => r.hidden).map((r) => r.id), HIDDEN);
   assert.deepEqual(SHOWN_TOOL_ROWS.map((r) => r.id).sort(), [...KEPT].sort());
-  assert.deepEqual(SHOWN_TOOL_GROUPS, ["Files", "Commands", "Web", "Helpers", "Sharing", "Side copies", "Loading skills", "Plugins and connectors", "Other"]);
+  assert.deepEqual(SHOWN_TOOL_GROUPS, ["Files", "Commands", "Web", "Helpers", "Scheduling", "Sharing", "Side copies", "Loading skills", "Plugins and connectors", "Other"]);
   assert.ok(!SHOWN_TOOL_ROWS.some((r) => r.group === "GitHub" || r.connector));
 });
 

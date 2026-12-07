@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 import * as RUN from "../container/coder-local.mjs";
 import { localLoop } from "../container/coder-loop.mjs";
+import { slashTurn } from "../src/coder-routes.mjs";
 import { saveLocalTurn, LOCAL_ALLOWED } from "../src/coder-local.mjs";
 
 const require = createRequire(import.meta.url);
@@ -90,7 +91,7 @@ async function site(browser) {
       const j = (b) => route.fulfill({ contentType: "application/json", body: JSON.stringify(b) });
       const P = "/api/coder/projects/local-shop1";
       if (m === "POST" && u.pathname === P + "/local-save") { const b = JSON.parse(req.postData() || "{}"); if (b.cleared) meta = { ...meta, goal: null }; return j({ ok: true, project: meta }); }
-      if (u.pathname === P + "/local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default", ...(u.searchParams.has("loop") ? { loop: localLoop(u.searchParams.get("loop")) } : {}) });
+      if (u.pathname === P + "/local-setup") { const tn = u.searchParams.get("slash") ? slashTurn(u.searchParams.get("slash"), { local: true }) : null; return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default", ...(u.searchParams.has("loop") ? { loop: localLoop(u.searchParams.get("loop")) } : {}), ...(tn ? { turn: { label: tn.label, text: tn.text } } : {}) }); }
       if (u.pathname === P + "/btw" && m === "POST") return j({ ok: true, answer: "It was cart.js.", thread: [{ q: JSON.parse(req.postData()).question, a: "It was cart.js." }] });
       if (u.pathname === P + "/goal" && m === "POST") { const b = JSON.parse(req.postData() || "{}"); meta = { ...meta, goal: b.clear ? null : { condition: b.condition, at: Date.now(), turns: 0 } }; return j({ ok: true, project: meta, ...(b.clear ? { cleared: "x" } : {}) }); }
       if (u.pathname.startsWith(P + "/")) return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "lives on", local: true }) });
@@ -145,13 +146,13 @@ test("LD3 in the browser: /btw, /add-dir, /goal and /loop in a local chat", skip
     await p.waitForFunction(() => document.body.textContent.includes("Goal cleared"));
     await send(p, "/loop 1m check the build");
     await p.waitForFunction(() => window.__calls.filter((c) => c[2] === "/turn").length === 2);
-    // (2026-12-04: the loop's words come from Coder's server, and it runs also when the chat is not on screen.)
+    // (2026-12-07, local-cron-1207: the loop's turn comes from Coder's server and goes through cron_create, as the reference's.)
     assert.match((await turns(p))[1].text, /check the build/);
+    assert.match((await turns(p))[1].text, /Call cron_create once with cron "\* \* \* \* \*"/);
     assert.equal((await turns(p))[1].shown, "/loop 1m check the build");
-    assert.match(await p.textContent(".cd-thread"), /Looping every minute: check the build\. It runs while the app is open, also when this chat is not on screen/);
     await shot(p, "3-loop");
     await send(p, "/loop off");
-    await p.waitForFunction(() => document.body.textContent.includes("Loop stopped."));
+    await p.waitForFunction(() => document.body.textContent.includes("No loop is running in this chat."));
     assert.equal((await p.textContent(".cd-thread")).includes("isn’t available in a local chat"), false);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

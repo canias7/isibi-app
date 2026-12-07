@@ -469,7 +469,7 @@ export function slashTurn(text, { local = false } = {}) {
   if (!m) return null;
   // /loop (Claude Code's bundled skill, 2026-11-29; container/coder-loop.mjs): a fixed interval through cron_create, else self-paced.
   // /proactive: "Alias: `/proactive`" (code.claude.com/docs/en/commands, /loop row).
-  if (m[1].toLowerCase() === "loop" || m[1].toLowerCase() === "proactive") return loopTurn(String(m[2] || ""), t);
+  if (m[1].toLowerCase() === "loop" || m[1].toLowerCase() === "proactive") return loopTurn(String(m[2] || ""), t, { local });
   let more = String(m[2] || "").trim().slice(0, 2000);
   const label = t.slice(0, 300);
   const cmd = m[1].toLowerCase();
@@ -2273,7 +2273,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // /loop is a scheduled task's, cloud-only for now.)
     if (action === "local-setup" && request.method === "GET") {
       const typed = String(url.searchParams.get("slash") || "").slice(0, 4000);
-      const turn = typed && !/^\/(loop|proactive)\b/i.test(typed.trim()) ? slashTurn(typed, { local: true }) : null;
+      const turn = typed ? slashTurn(typed, { local: true }) : null;
       // (/loop in a local chat, 2026-12-04: its interval, mode and each iteration's words, made here so they stay one copy
       // (container/coder-loop.mjs localLoop); the open app keeps the loop. `?loop=<what was typed after /loop>`.)
       const loop = url.searchParams.has("loop") ? localLoop(String(url.searchParams.get("loop") || "").slice(0, 4000)) : null;

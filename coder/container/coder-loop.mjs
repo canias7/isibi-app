@@ -55,13 +55,16 @@ export function parseLoop(args) {
 }
 
 /** The turn /loop starts: { label, text, loop: { mode, cron?, prompt } }. */
-export function loopTurn(args, typed = "/loop") {
+// (`local` (2026-12-07): a local chat's /loop runs through the same tools since they are a local chat's again, as Claude
+// Code's /loop does; the default prompt reads loop.md from the chat's folder, and the loop lives while the desktop app is open.)
+export function loopTurn(args, typed = "/loop", { local = false } = {}) {
   const { interval, prompt } = parseLoop(args);
-  const task = prompt ? prompt.slice(0, 3000) : DEFAULT_LOOP_PROMPT;
+  const task0 = prompt ? prompt.slice(0, 3000) : DEFAULT_LOOP_PROMPT;
+  const task = local ? task0.split("this chat's repository").join("this chat's folder") : task0;
   const label = String(typed).trim().slice(0, 300);
   if (interval) {
     const picked = interval.rounded ? " The owner asked for “" + interval.given + "”, which does not map to a clean cron step, so it runs " + interval.words + " instead: tell the owner what you picked." : "";
-    const text = "The owner started /loop on a fixed interval (" + interval.words + ")." + picked + " Call cron_create once with cron \"" + interval.cron + "\", recurring true and this prompt, word for word:\n\n<<<LOOP PROMPT\n" + task + "\n>>>\n\nThen confirm the cadence (" + interval.words + ") and the job ID in one line, and say it is stopped by asking you to cancel it (cron_delete) or ends by itself 30 days from now. Then run the prompt once now.";
+    const text = "The owner started /loop on a fixed interval (" + interval.words + ")." + picked + " Call cron_create once with cron \"" + interval.cron + "\", recurring true and this prompt, word for word:\n\n<<<LOOP PROMPT\n" + task + "\n>>>\n\nThen confirm the cadence (" + interval.words + ") and the job ID in one line, and say it is stopped by asking you to cancel it (cron_delete) or ends by itself 30 days from now" + (local ? " (or when the desktop app closes)" : "") + ". Then run the prompt once now.";
     return { label, text, loop: { mode: "fixed", cron: interval.cron, prompt: task } };
   }
   const iter = "(Self-paced /loop iteration.) " + task + "\n\nAt the end of this iteration, choose when the next one runs: call schedule_wakeup with this whole prompt, word for word, as its prompt, a delaySeconds between 60 and 3600 (short while a build is finishing or a pull request is active, longer when nothing is pending), a one-sentence reason and noop. Say the chosen delay and why in your last line. When the task is complete and nothing more will come, call schedule_wakeup with stop: true instead.";
@@ -70,6 +73,7 @@ export function loopTurn(args, typed = "/loop") {
 }
 
 /**
+ * (NOT USED BY THE PAGE SINCE 2026-12-07: a local chat's /loop is loopTurn with `local`, through the scheduling tools.)
  * /loop IN A LOCAL CHAT (2026-12-04; the same docs). The scheduling tools are not in a local chat (coder-agent.mjs
  * LOCAL_OFF_TOOLS), so the open app keeps the loop and sends each iteration itself, between turns, as the docs' scheduler
  * does ("A scheduled prompt fires between your turns … If Claude is busy when a task comes due, the prompt waits"):

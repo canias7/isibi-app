@@ -6623,7 +6623,8 @@
     }
     // (THIS CHAT'S /loop, 2026-12-04: the reference app lists a session's loop with its tasks. Stop ends it, as /loop off.)
     // (As below: this list is also built where only part of the page is loaded, so what it uses from elsewhere is looked for first.)
-    { const L = typeof LOOPS !== 'undefined' && !(typeof GLOOPY !== 'undefined' && GLOOPY) && S.project && S.project.where === 'local' ? LOOPS.get(S.project.id) : null; if (L) out.push({ id: 'loop', sched: 'loop', desc: L.typed, when: loopWhen(L) }); }
+    // (A LOCAL CHAT'S SESSION-SCOPED TASKS, 2026-12-07: its crons and pending wake-up, kept by the open app: lcRows.)
+    if (typeof LCRON !== 'undefined' && !(typeof GLOOPY !== 'undefined' && GLOOPY) && S.project && S.project.where === 'local') out.push(...lcRows(S.project.id));
     const g = S.project && S.project.goal;
     if (g && typeof g.condition === 'string' && !GLOOPY) out.push({ id: 'goal', sched: 'goal', desc: g.condition.slice(0, 120), at: Number(g.at) || 0 });
     return out;
@@ -6651,7 +6652,7 @@
   async function stopSched(rowId) {
     const id = S.project && S.project.id; if (!id) return;
     const row = schedRows().find((b) => b.id === rowId); S.bgAsk = ''; if (!row) return draw();
-    if (row.sched === 'loop') { LOOPS.delete(id); note('Loop stopped.'); return; }
+    if (row.local) { lcStop(id, row); return draw(); }
     let r;
     if (row.sched === 'watch') r = await call('/pages', { method: 'POST', body: JSON.stringify({ pauseReplies: row.pageId, on: true }) });
     else if (row.sched === 'goal') { r = await call('/projects/' + encodeURIComponent(id) + '/goal', { method: 'POST', body: JSON.stringify({ clear: true }) }); if (r && r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project; }
@@ -8720,7 +8721,9 @@
       if (/^\/(resume|continue)(?:\s|$)/i.test(t)) { boxEmpty(); note(LOCAL_RESUME_NOTE); return; }
       if (/^\/goal(?:\s|$)/i.test(t)) { boxEmpty(); goalCmd(t.replace(/^\/goal\s*/i, '')); return; }
       if (/^\/add-dir(?:\s|$)/i.test(t)) { boxEmpty(); localAddDir(t.replace(/^\/add-dir\s*/i, '')); return; }
-      if (/^\/(loop|proactive)(?:\s|$)/i.test(t)) { boxEmpty(); localLoop(t.replace(/^\/(loop|proactive)\s*/i, '')); return; }
+      // (/loop runs through the scheduling tools since 2026-12-07, as the reference's: a turn of its own; /loop off stops it.)
+      if (/^\/(loop|proactive)\s+(off|stop|cancel)\s*$/i.test(t)) { boxEmpty(); lcLoopOff(S.project.id); return; }
+      if (/^\/(loop|proactive)(?:\s|$)/i.test(t)) { if (S.running) return note('Coder is still working: /loop once it is done.'); return localSend(t, { slash: true }); }
       if (/^\/(rewind|checkpoint|undo)$/i.test(t)) { boxEmpty(); draw(); localRewindPicker(); return; }
       if (/^\/(clear|reset|new)(?:\s|$)/i.test(t)) { boxEmpty(); localClear(); return; }
       if (/^\/compact(?:\s|$)/i.test(t)) return localSend(t, { compact: t.replace(/^\/compact\s*/i, '').trim() });
@@ -8833,66 +8836,173 @@
     if (!now.includes(dir)) devSet(localDirsKey(p.id), JSON.stringify([...now, dir]));
     note('Added ' + dir + ' as a working directory. Coder can work there from your next message.');
   }
-  // /loop [interval] [prompt] IN A LOCAL CHAT (2026-12-03, redone 2026-12-04 from the reference app's scheduled-tasks docs:
-  // "Both the interval and the prompt are optional"). With an interval, the prompt runs now and then on that fixed schedule;
-  // with none, Coder paces it (after each round it picks a wait of 1 to 60 minutes, or ends the loop); with no prompt, the
-  // folder's .claude/loop.md runs, else ~/.claude/loop.md, else the built-in maintenance prompt. The open app keeps the
-  // loop and sends each round between turns, also when the chat is not on screen; a round that comes due while Coder works
-  // waits and runs once. It ends by itself after 30 days. /loop off stops it. Alias: /proactive. Its words are made on
-  // Coder's server (container/coder-loop.mjs localLoop).
-  const LOOPS = new Map();
-  // THE LOOP'S STATE, WHENEVER ITS CHAT IS OPEN (2026-12-04, the live test: the grey "Looping every minute" line was gone
-  // after leaving the chat and coming back, though the loop still ran; that line is a note of the moment it started). A
-  // line over the box, drawn from the loop itself: what it runs, how often, when the next round is, and how to stop it.
-  const loopAt = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  const loopWhen = (L) => (L.mode === 'fixed' ? (L.words || 'on a timer') : 'self-paced') + (LT.has(L.id) || L.firing || !isFinite(L.next) ? ' · a round is running' : ' · next round ' + (L.next <= Date.now() ? 'now' : loopAt(L.next)));
-  function loopLineHTML() {
-    const L = !GLOOPY && S.project && S.project.where === 'local' ? LOOPS.get(S.project.id) : null;
-    if (!L) return '';
-    return '<div class="cd-loopline" role="status"><span class="cd-loopline-ic" aria-hidden="true">&#10227;</span><span class="cd-loopline-t">' + esc('Looping ' + loopWhen(L) + ': ' + (L.shown || L.typed)) + '</span><span class="cd-loopline-off">Type <b>/loop off</b> to stop it</span></div>';
-  }
-  const LOOP_EXPIRY_MS = 30 * 86400000;
-  async function localLoop(arg) {
-    const p = S.project, a = String(arg || '').trim();
-    if (/^(off|stop|cancel)$/i.test(a)) { const had = LOOPS.delete(p.id); return note(had ? 'Loop stopped.' : 'No loop is running in this chat.'); }
-    if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
-    const r = await call('/projects/' + encodeURIComponent(p.id) + '/local-setup?loop=' + encodeURIComponent(a)).catch(() => null);
-    const L0 = r && r.status === 200 && r.data && r.data.loop;
-    if (!L0 || typeof L0.prompt !== 'string') return note('The loop could not be started.');
-    const L = { id: p.id, mode: L0.mode === 'fixed' ? 'fixed' : 'dynamic', ms: Math.max(60000, (Number(L0.seconds) || 0) * 1000), prompt: L0.prompt, typed: ('/loop' + (a ? ' ' + a : '')).slice(0, 300), words: String(L0.words || ''), shown: String(L0.shown || '').slice(0, 200), next: Date.now(), until: Date.now() + LOOP_EXPIRY_MS };
-    LOOPS.set(p.id, L);
-    const tail = ' It runs while the app is open, also when this chat is not on screen, and ends by itself after 30 days. /loop off stops it.';
-    if (S.project && S.project.id === p.id) note(L.mode === 'fixed' ? 'Looping ' + L0.words + (L0.rounded ? ' (you asked for “' + L0.given + '”, rounded to the nearest clean step)' : '') + ': ' + L0.shown + '.' + tail : 'Self-paced loop: ' + L0.shown + '. After each round Coder picks the next wait, 1 to 60 minutes, or ends the loop.' + tail);
-    if (!S.localLoopT) S.localLoopT = setInterval(localLoopTick, 5000);
-    localLoopTick();
-  }
-  function localLoopTick() {
-    if (!LOOPS.size) { clearInterval(S.localLoopT); S.localLoopT = 0; return; }
-    const now = Date.now();
-    for (const L of [...LOOPS.values()]) {
-      if (now > L.until) { LOOPS.delete(L.id); if (ltOn(L.id)) note('The loop ended: it had run for 30 days. Type /loop again to start it again.'); continue; }
-      if (now < L.next || L.firing || LT.has(L.id)) continue;
-      const after = L.mode === 'fixed' ? now + L.ms : Infinity;
-      if (ltOn(L.id)) { if (S.running || S.rewinding || S.localWaking) continue; L.next = after; localSend(L.prompt, { auto: true, loop: L, shown: L.typed }); }
-      // (Its chat is not on screen: the round runs there all the same. One that could not start is tried again in a minute.)
-      else { L.firing = true; L.next = after; ltBgTurn(L.id, { text: L.prompt, shown: L.typed, loop: L }).then((ok) => { if (!ok && LOOPS.get(L.id) === L) L.next = Date.now() + 60000; }).finally(() => { L.firing = false; }); }
+  // LOCAL CRONS: A LOCAL CHAT'S SESSION-SCOPED SCHEDULED TASKS (2026-12-07, owner: "we gotta match claude code"; the reference
+  // app's scheduled-tasks docs). Coder's cron_create, cron_delete, cron_list and schedule_wakeup are a local chat's tools again
+  // (container/coder-schedule.mjs answers them on the runner; what a turn changed comes back with its result: cronAdds,
+  // cronRemovals, wakeup). THIS PAGE IS THE SESSION: it keeps each chat's tasks for as long as the app is open ("Tasks are
+  // session-scoped"; closing the app ends them, nothing is caught up) and is where they fire. "The scheduler checks every
+  // second for due tasks"; "A scheduled prompt fires between your turns … If the agent is busy when a task comes due, the
+  // prompt waits until the current turn ends"; "No catch-up for missed fires … it fires once when the agent becomes idle". All
+  // times are local. A one-shot task deletes itself after it runs; a recurring one ends 30 days after it was made, after one
+  // final run. Jitter as the docs': recurring late by up to half the gap to its next run (at most 30 minutes; */5 runs 15 s
+  // early), a one-shot on :00 or :30 up to 90 s early. Each chat's tasks go with every turn (lcSched), so cron_list sees them.
+  // /loop goes through these tools as the reference's does; /loop off stops the loop's tasks; Esc on an empty box cancels a
+  // pending wake-up ("Pending wakeup cancelled"). CODER_DISABLE_CRON (the runner says cronOff): nothing fires.
+  const LCRON = new Map();
+  const LC_MAX = 50, LC_DAYS_MS = 30 * 86400000, LC_KEEPALIVE_MS = 20 * 60000;
+  const lcOf = (id) => { let x = LCRON.get(id); if (!x) { x = { crons: [], wake: null, off: false, lastWake: null }; LCRON.set(id, x); } return x; };
+  const lcZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (er) { return ''; } };
+  // (A 5-field cron, as coder-schedule.mjs parseCron reads it: *, values, ranges, steps and lists; Sunday 0 or 7.)
+  function lcField(text, lo, hi) {
+    const out = new Set();
+    for (const part of String(text).split(',')) {
+      const m = /^(\*|(\d+)(?:-(\d+))?)(?:\/(\d+))?$/.exec(part);
+      if (!m) throw new Error('bad field');
+      let a = lo, b = hi;
+      if (m[1] !== '*') { a = Number(m[2]); b = m[3] !== undefined ? Number(m[3]) : m[4] !== undefined ? hi : a; }
+      const step = m[4] !== undefined ? Number(m[4]) : 1;
+      if (a < lo || b > hi || a > b || step < 1) throw new Error('bad field');
+      for (let v = a; v <= b; v += step) out.add(v);
     }
+    return out;
   }
-  // WHAT A SELF-PACED ROUND CHOSE, from its answer's last lines (container/coder-loop.mjs loopNext, the same reading):
-  // "Next check: 12m - why", "Loop done: why", or neither (the loop stops, as the reference's does when a round ends without
-  // scheduling the next one). A fixed loop goes on by its clock, also after a Stop, as the reference's does.
-  function loopNextOf(answer) {
-    const tail = String(answer || '').trim().split(/\r?\n/).slice(-4).join('\n');
-    if (/^\s*(?:[*_`>]*\s*)?Loop done\b/im.test(tail)) return { done: true };
-    const m = /^\s*(?:[*_`>]*\s*)?Next check:\s*(\d{1,4})\s*m(?:in(?:ute)?s?)?\b/im.exec(tail);
-    return m ? { minutes: Math.min(60, Math.max(1, Number(m[1]) || 1)) } : null;
+  function lcParse(expr) {
+    const p = String(expr || '').trim().split(/\s+/);
+    if (p.length !== 5) throw new Error('give 5 fields');
+    const dow = lcField(p[4], 0, 7); if (dow.has(7)) dow.add(0);
+    return { min: lcField(p[0], 0, 59), hour: lcField(p[1], 0, 23), dom: lcField(p[2], 1, 31), month: lcField(p[3], 1, 12), dow, domAll: p[2] === '*', dowAll: p[4] === '*' };
   }
-  function ltLoopAfter(L, result) {
-    if (!L || L.mode !== 'dynamic' || LOOPS.get(L.id) !== L) return;
-    const n = result ? loopNextOf(result.summary) : null;
-    if (n && n.minutes) { L.next = Date.now() + n.minutes * 60000; return; }
-    LOOPS.delete(L.id);
-    if (ltOn(L.id)) note(n && n.done ? 'Loop finished: Coder ended it.' : result ? 'Loop stopped: the round ended without choosing the next wait. Type /loop again to restart it.' : 'Loop stopped.');
+  // (The first local time the cron matches strictly after `after`, or null within a year and a day.)
+  function lcNext(expr, after) {
+    let c; try { c = typeof expr === 'string' ? lcParse(expr) : expr; } catch (er) { return null; }
+    const s = new Date(after), mins = [...c.min].sort((a, b) => a - b), hours = [...c.hour].sort((a, b) => a - b);
+    for (let i = 0; i < 367; i++) {
+      const day = new Date(s.getFullYear(), s.getMonth(), s.getDate() + i);
+      const d = day.getDate(), wd = day.getDay();
+      if (!c.month.has(day.getMonth() + 1)) continue;
+      const ok = c.domAll && c.dowAll ? true : c.domAll ? c.dow.has(wd) : c.dowAll ? c.dom.has(d) : c.dom.has(d) || c.dow.has(wd);
+      if (!ok) continue;
+      for (const h of hours) for (const mi of mins) { const t = new Date(day.getFullYear(), day.getMonth(), d, h, mi).getTime(); if (t > after) return t; }
+    }
+    return null;
+  }
+  function lcJitter(c, next) {
+    const f = (parseInt(String(c.id || '0').replace(/[^0-9a-f]/gi, '').slice(0, 8) || '0', 16) % 100000) / 100000;
+    const text = String(c.cron || '').trim().split(/\s+/).join(' ');
+    if (!c.recurring) { const mi = new Date(next).getMinutes(); return mi === 0 || mi === 30 ? -Math.floor(f * 90000) : 0; }
+    if (text === '*/5 * * * *') return -15000;
+    const after = lcNext(text, next);
+    return after === null ? 0 : Math.floor(f * Math.min((after - next) / 2, 30 * 60000));
+  }
+  const lcFire = (c) => c.next + lcJitter(c, c.next);
+  const lcClock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const lcWords = (c) => { const p = String(c.cron).split(' '); const rest = p[2] === '*' && p[3] === '*' && p[4] === '*'; if (p[0] === '*' && p[1] === '*' && rest) return 'every minute'; const m = /^\*\/(\d+)$/.exec(p[0]); if (m && p[1] === '*' && rest) return 'every ' + m[1] + ' minutes'; if (/^\d+$/.test(p[0]) && p[1] === '*' && rest) return 'every hour at :' + p[0].padStart(2, '0'); if (/^\d+$/.test(p[0]) && /^\d+$/.test(p[1]) && rest) return 'every day at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); if (p.slice(0, 4).every((v) => /^\d+$/.test(v)) && p[4] === '*' && Number(p[3]) >= 1 && Number(p[3]) <= 12) return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(p[3]) - 1] + ' ' + Number(p[2]) + ' at ' + p[1].padStart(2, '0') + ':' + p[0].padStart(2, '0'); return 'cron “' + c.cron + '”'; };
+  // (What every local turn carries: the chat's tasks as they stand, for cron_list, cron_delete and the 50 cap.)
+  function lcSched(id) {
+    const x = LCRON.get(id);
+    if (!x) return { crons: [], wake: null, zone: lcZone() };
+    return { crons: x.crons.map((c) => ({ id: c.id, cron: c.cron, prompt: c.prompt, recurring: c.recurring, durable: c.durable === true, tz: c.tz, at: c.at, next: c.next, ...(c.recurring ? { expires: c.expires } : {}) })), wake: x.wake ? { at: x.wake.at, prompt: x.wake.prompt, reason: x.wake.reason, ...(isFinite(x.wake.started) ? { started: x.wake.started } : {}), ...(x.wake.keepalive ? { keepalive: true } : {}) } : null, zone: lcZone() };
+  }
+  // (What a turn changed, kept here: `label`, what the turn showed, marks the tasks a /loop made, for /loop off and the line.)
+  function lcApply(id, result, label) {
+    if (!id || !result || typeof result !== 'object') return;
+    const x = lcOf(id), now = Date.now(), fromLoop = /^\/(loop|proactive)\b/i.test(String(label || '').trim());
+    x.off = result.cronOff === true;
+    const gone = Array.isArray(result.cronRemovals) ? result.cronRemovals.map(String) : [];
+    if (gone.length) x.crons = x.crons.filter((c) => !gone.includes(c.id));
+    for (const raw of (Array.isArray(result.cronAdds) ? result.cronAdds : []).slice(0, LC_MAX)) {
+      if (!raw || !/^[0-9a-f]{8}$/.test(String(raw.id || '')) || x.crons.length >= LC_MAX || x.crons.some((c) => c.id === raw.id)) continue;
+      const next = lcNext(String(raw.cron || ''), now), prompt = String(raw.prompt || '').slice(0, 4000);
+      if (next === null || !prompt.trim()) continue;
+      const recurring = raw.recurring !== false;
+      const c = { id: raw.id, cron: String(raw.cron).trim().split(/\s+/).join(' '), prompt, recurring, durable: raw.durable === true, tz: lcZone() || 'UTC', at: now, next, ...(recurring ? { expires: Math.min(Number(raw.expires) || Infinity, now + LC_DAYS_MS) } : {}), ...(fromLoop ? { loop: String(label).trim().slice(0, 300) } : {}) };
+      c.fire = lcFire(c);
+      x.crons.push(c);
+    }
+    if (result.wakeup && result.wakeup.stop === true) x.wake = null;
+    else if (result.wakeup && isFinite(Number(result.wakeup.at)) && result.wakeup.prompt) {
+      const w = result.wakeup;
+      x.wake = { at: Math.min(Math.max(Number(w.at), now + 60000), now + 3600000), prompt: String(w.prompt).slice(0, 4000), reason: String(w.reason || '').slice(0, 300), started: isFinite(Number(w.started)) ? Number(w.started) : now, loop: (x.lastWake && x.lastWake.loop) || (fromLoop ? String(label).trim().slice(0, 300) : '/loop') };
+    }
+    // (CODER_LOOP_KEEPALIVE: a wake-up's run that scheduled nothing gets one more run about 20 minutes later, once.)
+    else if (result.loopKeepalive === true && x.lastWake && !x.lastWake.keepalive && !x.wake) x.wake = { ...x.lastWake, at: now + LC_KEEPALIVE_MS, reason: 'keep-alive check-in: the last iteration scheduled nothing', keepalive: true };
+    // (A wake-up's run that scheduled no next one: the loop is over.)
+    if (!x.wake) x.lastWake = null;
+    if (!x.crons.length && !x.wake && !x.off) LCRON.delete(id);
+    lcTimer();
+  }
+  function lcTimer() {
+    if (LCRON.size && !S.lcT) S.lcT = setInterval(lcTick, 1000);
+    if (!LCRON.size && S.lcT) { clearInterval(S.lcT); S.lcT = 0; }
+  }
+  // (Busy: a turn of that chat is running, starting or ending. The task waits.)
+  const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking));
+  function lcTick() {
+    const now = Date.now();
+    for (const [id, x] of [...LCRON.entries()]) {
+      if (x.off || x.firing || lcBusy(id)) continue;
+      let text = '', shown = '', undo = null;
+      if (x.wake && x.wake.at <= now) {
+        const w = x.wake; x.wake = null; x.lastWake = w;
+        text = '(Self-paced /loop wake-up: ' + String(w.reason || '').slice(0, 200) + ')\n\n' + w.prompt; shown = w.loop || '/loop';
+        undo = () => { if (!x.wake) x.wake = { ...w, at: Date.now() + 60000 }; };
+      } else {
+        const c = x.crons.find((k) => k.fire <= now);
+        if (!c) continue;
+        text = '(Scheduled task ' + c.id + ', ' + lcWords(c) + (c.recurring ? '' : ', once') + '.)\n\n' + c.prompt; shown = c.prompt;
+        // (A one-shot is gone once it runs; a recurring one past its 30 days has just had its final run; else its next time,
+        // after now: runs missed while it waited are not caught up.)
+        const was = { ...c };
+        const nx = c.recurring && now < c.expires ? lcNext(c.cron, Math.max(c.next, now)) : null;
+        if (nx === null) x.crons = x.crons.filter((k) => k !== c); else { c.next = nx; c.fire = lcFire(c); }
+        undo = () => { if (!x.crons.some((k) => k.id === was.id)) x.crons.push({ ...was, fire: Date.now() + 60000 }); };
+      }
+      if (ltOn(id)) { localSend(text, { auto: true, shown: shown.slice(0, 300) }); continue; }
+      // (Its chat is not on screen: the run goes there all the same. One that could not start is tried again in a minute.)
+      x.firing = true;
+      ltBgTurn(id, { text, shown: shown.slice(0, 300) }).then((ok) => { if (!ok) undo(); }).catch(() => undo()).finally(() => { x.firing = false; });
+    }
+    for (const [id, x] of [...LCRON.entries()]) if (!x.crons.length && !x.wake && !x.off && !x.firing && !x.lastWake) LCRON.delete(id);
+    if (S.project && LCRON.has(S.project.id) && !S.running) drawLoopLine();
+    lcTimer();
+  }
+  // (The grey line over the box while the chat has a loop: what it runs, how often, the next run, how to stop it.)
+  function drawLoopLine() { const el = S.root && S.root.querySelector('.cd-loopline'), html = loopLineHTML(); if (el && html) el.outerHTML = html; else if (!!el !== !!html) draw(); }
+  function loopLineHTML() {
+    const x = !GLOOPY && S.project && S.project.where === 'local' ? LCRON.get(S.project.id) : null;
+    if (!x) return '';
+    const c = x.crons.find((k) => k.loop);
+    const what = x.wake ? 'self-paced · next round ' + lcClock(x.wake.at) + ': ' + (x.wake.loop || '/loop') : c ? lcWords(c) + ' · next round ' + lcClock(Math.max(Date.now(), c.fire)) + ': ' + c.loop : '';
+    if (!what) return '';
+    return '<div class="cd-loopline" role="status"><span class="cd-loopline-ic" aria-hidden="true">&#10227;</span><span class="cd-loopline-t">' + esc('Looping ' + what) + '</span><span class="cd-loopline-off">Type <b>/loop off</b> to stop it</span></div>';
+  }
+  // (/loop off: the loop's tasks and its wake-up end. Other scheduled tasks stay; Coder cancels those with cron_delete.)
+  function lcLoopOff(id) {
+    const x = LCRON.get(id);
+    const had = !!x && (!!x.wake || x.crons.some((c) => c.loop));
+    if (x) { x.wake = null; x.crons = x.crons.filter((c) => !c.loop); if (!x.crons.length && !x.off) LCRON.delete(id); }
+    lcTimer(); note(had ? 'Loop stopped.' : 'No loop is running in this chat.');
+  }
+  // (Esc on an empty box: a pending wake-up is cancelled. true when there was one.)
+  function lcEscWake(id) {
+    const x = LCRON.get(id);
+    if (!x || !x.wake) return false;
+    x.wake = null; if (!x.crons.length && !x.off) LCRON.delete(id);
+    lcTimer(); note('Pending wakeup cancelled');
+    return true;
+  }
+  // (/tasks rows: each task with its next run, and the pending wake-up; Stop ends it.)
+  const lcRows = (id) => {
+    const x = LCRON.get(id); if (!x) return [];
+    const out = x.crons.map((c) => ({ id: 'cron:' + c.id, sched: 'cron', local: true, cronId: c.id, desc: c.prompt.replace(/\s+/g, ' ').slice(0, 120), when: lcWords(c) + (c.recurring ? '' : ', once') + ' · next run ' + lcClock(Math.max(Date.now(), c.fire)) + (x.off ? ' · off' : '') }));
+    if (x.wake) out.push({ id: 'wake', sched: 'wake', local: true, desc: (x.wake.loop || '/loop') + (x.wake.reason ? ' · ' + x.wake.reason : ''), when: 'wakes ' + lcClock(x.wake.at) });
+    return out;
+  };
+  function lcStop(id, row) {
+    const x = LCRON.get(id); if (!x) return;
+    if (row.sched === 'wake') x.wake = null; else x.crons = x.crons.filter((c) => c.id !== row.cronId);
+    if (!x.crons.length && !x.wake && !x.off) LCRON.delete(id);
+    lcTimer(); note(row.sched === 'wake' ? 'Pending wakeup cancelled' : 'Cancelled job ' + row.cronId + '.');
   }
   // /resume (previous session) AFTER /clear (2026-12-03; the checkpointing docs: "If you ran /clear earlier … the rewind menu
   // shows an additional entry at the top of the list … Select it to resume the conversation that was active before /clear
@@ -9059,7 +9169,6 @@
     } catch (er) {
       // (Stop ended the runner while it was starting: the message was stopped, it did not fail.)
       if (me.stop) return localSendStopped(me);
-      if (opts && opts.loop) ltLoopAfter(opts.loop, null);
       // A START THAT FAILED (2026-12-03: the first message vanished and left an empty chat that was never listed): the message
       // stays in the chat with its error, and both are saved, so the chat is listed and shows what happened.
       const why = ipcWhy(er);
@@ -9087,7 +9196,6 @@
     const evs = [...me.head, { at: me.at, type: 'user', text: me.shown, ...(me.bang ? { shell: true } : {}), ...(me.pics ? { images: me.pics } : {}), ...(me.files.length ? { files: me.files } : {}) }, ...(me.quiet ? [] : [{ at: Date.now(), type: 'note', text: 'Stopped.' }])];
     if (on) { S.events = S.events.slice(0, S.localTurnFrom).concat(evs); S.running = false; S.localThumbs = null; S.localSum = null; draw(true); }
     if (DESKTOP_SCHED) DESKTOP_SCHED.ended({ chat: me.id }).catch(() => {});
-    if (me.loop) ltLoopAfter(me.loop, null);
     const save = call('/projects/' + encodeURIComponent(me.id) + '/local-save', { method: 'POST', body: JSON.stringify({ events: localEvsKept(evs), ...(on ? { messages: localMsgsKept(S.localMsgs || []) } : {}), title: me.text }) }).catch(() => null).then((r) => {
       if (LT_STOPSAVE.get(me.id) === save) LT_STOPSAVE.delete(me.id);
       if (r && r.status === 200 && r.data && r.data.project && ltOn(me.id)) { S.project = r.data.project; syncEntry(); draw(); }
@@ -9109,7 +9217,7 @@
   const ltCanNotify = () => !!DESKTOP_APP && localNotifyOn() && 'Notification' in window && Notification.permission === 'granted';
   const ltName = (run) => { const e = (S.projects || []).find((x) => x.id === run.id); return (ltOn(run.id) ? S.project.title || S.project.name : (e && (e.title || e.name)) || run.p.title || run.p.name) || 'Local chat'; };
   async function ltCall(id, method, path, body) { const a = await authPair(); return DESKTOP_LOCAL.call({ chat: id, method, path, body: body ? { project: id, ...body } : null, ...a }); }
-  function ltDrop(id) { const run = LT.get(id); if (run) { clearTimeout(run.timer); LT.delete(id); } LOOPS.delete(id); }
+  function ltDrop(id) { const run = LT.get(id); if (run) { clearTimeout(run.timer); LT.delete(id); } if (LCRON.delete(id)) lcTimer(); }
   // WHAT EVERY LOCAL TURN CARRIES: the chat's mode, the rules, the account's own settings from Coder's pages (the runner uses
   // them with the files on the computer), the chat's /autocompact window, the model and effort. (The mode of a chat that is
   // not on screen: Plan if it is in Plan, else the mode a scheduled task started it in, else Manual; as chatMode gives it.)
@@ -9124,7 +9232,7 @@
   function ltBody(p, st, more) {
     const dirs = localDirs(p.id), on = ltOn(p.id);
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
-    return { mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), ...more };
+    return { mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
   }
   // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
   // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
@@ -9329,7 +9437,8 @@
     // (A message typed while it worked that it never read: the next message now. 2026-12-03.)
     // (Not after Coder ended the conversation: the chat is locked, 2026-12-07; what was waiting stays unsent.)
     { const left = (saved && saved.convoEnded === true) || evs.some((e) => e && e.type === 'ended') ? '' : localQueueLeft(run.id); if (left) { if (ltOn(run.id)) setTimeout(() => localSend(left, { auto: true, typed: true }), 0); else ltBgTurn(run.id, { text: left, typed: true }); } }
-    if (run.loop) ltLoopAfter(run.loop, result);
+    // (What the turn scheduled or cancelled: kept by this page for as long as the app is open. LOCAL CRONS.)
+    lcApply(run.id, result, run.text);
   }
   // THE BACKGROUND LIST OF A LOCAL CHAT, from its runner, in the shape Coder's server gives a cloud chat's (src/coder-routes.mjs
   // "background"): its rows, finished ones, how many ended that Coder was not told of, and its helpers' cards shown after the
@@ -11095,6 +11204,9 @@
         if (list.length && e.key === 'Escape') { S.mention = null; return draw(); }
         // ESC TWICE (2026-12-03; the checkpointing docs: "press Esc twice when the prompt input is empty, to open the rewind
         // menu … if the prompt input contains text, double Esc clears it instead"). Not over a waiting card (its own Esc).
+        // (ESC ON AN EMPTY BOX CANCELS A PENDING LOOP WAKE-UP, 2026-12-07; the reference's scheduled-tasks docs: "press Esc on
+        // an empty prompt to stop it … A Pending wakeup cancelled notice confirms that the loop won't fire again".)
+        if (e.key === 'Escape' && !e.isComposing && !GLOOPY && S.project && S.project.where === 'local' && !S.running && !liveCardEl() && !String(input.value || '').trim() && lcEscWake(S.project.id)) { e.preventDefault(); S.escAt = 0; return draw(); }
         if (e.key === 'Escape' && !e.isComposing && !GLOOPY && S.project && !liveCardEl()) {
           const now = Date.now(), twice = S.escAt && now - S.escAt < 800;
           S.escAt = twice ? 0 : now;

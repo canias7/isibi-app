@@ -77,10 +77,11 @@ test("LF1c + LF8 checked when chosen: the desktop app says why a folder can't be
   } finally { rmSync(home, { recursive: true, force: true }); rmSync(d, { recursive: true, force: true }); }
 });
 
-test("LF9a the server makes a local chat's /init or /review into its turn (one copy of the words); /loop stays cloud-only", () => {
+test("LF9a the server makes a local chat's /init or /review into its turn (one copy of the words); /loop too since 2026-12-07 (local-cron-1207)", () => {
   assert.equal(slashTurn("/init").label, "/init");
   assert.match(ROUTES, /action === "local-setup"[\s\S]{0,400}searchParams\.get\("slash"\)[\s\S]{0,200}slashTurn\(typed, \{ local: true \}\)/);
-  assert.match(ROUTES, /\(loop\|proactive\)/);
+  assert.match(ROUTES, /const turn = typed \? slashTurn\(typed, \{ local: true \}\) : null;/);
+  assert.match(slashTurn("/loop 5m x", { local: true }).text, /cron_create/);
 });
 
 // ── IN CHROMIUM, the desktop bridge stubbed (as local-mode-1130c) ──────────────────────────────────────────────────────────

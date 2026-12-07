@@ -578,6 +578,29 @@ export const CRON_TOOLS = Object.freeze([
 export const CRON_TOOL_NAMES = Object.freeze(CRON_TOOLS.map((t) => t.function.name));
 export const CRON_TOOL_CC = Object.freeze({ cron_create: "CronCreate", cron_delete: "CronDelete", cron_list: "CronList", schedule_wakeup: "ScheduleWakeup", remote_trigger: "RemoteTrigger" });
 
+// ── A LOCAL CHAT'S SCHEDULING TOOLS (2026-12-07, owner: "we gotta match claude code") ───────────────────────────────────
+// Claude Code's session-scoped tasks (scheduled-tasks.md): "Tasks are session-scoped", they "only fire while Claude Code is
+// running and idle. Closing the terminal or letting the session exit stops them firing". In a local chat the open desktop app
+// is the session: it keeps the chat's tasks and sends each run between turns (public/coder.js, LOCAL CRONS); closing the app
+// ends them. The same tools, in those words: no "kept on gofarther.dev", no paid-run caps beyond Claude Code's own 50.
+const LOCAL_CAPS = "A chat can hold up to " + CRON_DEFAULTS.max + " scheduled tasks at once.";
+const LOCAL_DURABILITY = "## Session-scoped\n\nJobs live only while the desktop app is open: closing the app ends them all, and nothing is caught up when it opens again. By default (durable: false) a job also ends when the owner clears the chat (/clear); durable: true keeps it past a /clear (still only while the app is open). Only use durable: true when the user explicitly asks for the task to persist. For work that must run with the app closed or start a NEW chat, point the owner to the Schedule page instead.";
+export const LOCAL_CRON_DESCRIPTIONS = Object.freeze({
+  cron_create: CRON_CREATE_DESCRIPTION.replace(/## Durability\n\n[^\n]*/, LOCAL_DURABILITY).replace(capWords(CRON_DEFAULTS) + " (The owner can change these.)", LOCAL_CAPS).replace("Each run is a new message in this chat with the prompt.", "Each run is a new message in this chat with the prompt, sent by the open app between turns."),
+  cron_delete: "Cancel a cron job previously scheduled with cron_create. Removes it from this chat's scheduled tasks.",
+  cron_list: "List all cron jobs scheduled via cron_create in this chat (they live while the desktop app is open): id, cron, humanSchedule, prompt, recurring, durable and nextFireAt (epoch ms, jitter included, never earlier than now), and the pending wake-up of a self-paced loop, if any.",
+  schedule_wakeup: SCHEDULE_WAKEUP_DESCRIPTION.replace("\n\n" + capWords(CRON_DEFAULTS), "\n\nThe wake-up lives only while the desktop app is open. The owner can cancel it by pressing Esc on an empty message box (\"Pending wakeup cancelled\")."),
+});
+/** One scheduling tool as a local chat is given it (coder-agent.mjs localTool). */
+export function localCronTool(t) {
+  const d = t && t.function && LOCAL_CRON_DESCRIPTIONS[t.function.name];
+  if (!d) return t;
+  const f = t.function;
+  let params = f.parameters;
+  if (f.name === "cron_create" && params && params.properties && params.properties.durable) params = { ...params, properties: { ...params.properties, durable: { ...params.properties.durable, description: "true = keep the job past a /clear of this chat (still only while the desktop app is open). false (default) = it also ends when the chat is cleared." } } };
+  return { ...t, function: { ...f, description: d, parameters: params } };
+}
+
 /**
  * THE TURN'S SCHEDULING STATE on Coder's machine: what the chat had when the turn began (`crons`, `wake`, `triggers`, `logs`
  * (recent runs' logs, for get_run_log), `zone`, from the Worker) and what this turn changed (returned with the result:

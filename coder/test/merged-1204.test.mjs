@@ -416,7 +416,7 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   assert.match(PAGE, /const show = \(run\) => \{ const k = have\(\); thumbsBack\(run\);/);
   // Sent for you (a loop's round, comments that waited, a queued message, a scheduled one): `auto`, so nothing from the box.
   assert.match(PAGE, /const own = !\(opts && \(opts\.slash \|\| typeof opts\.compact === 'string' \|\| opts\.auto\)\);/);
-  assert.match(PAGE, /localSend\(L\.prompt, \{ auto: true, loop: L, shown: L\.typed \}\)/);
+  assert.match(PAGE, /localSend\(text, \{ auto: true, shown: shown\.slice\(0, 300\) \}\)/, "a scheduled task's run (local-cron-1207)");
   assert.match(PAGE, /setTimeout\(\(\) => localSend\(w, \{ auto: true \}\), 0\)/);
   assert.match(PAGE, /setTimeout\(\(\) => localSend\(left, \{ auto: true, typed: true \}\), 0\)/);
   // The code check's fixes live inside the turn the app follows: rules saved as their steps come, for the turn's own chat;

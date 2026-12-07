@@ -216,8 +216,10 @@ test("LR8 /loop's three forms: an interval is a fixed schedule (rounded and said
   assert.deepEqual(loopNext("Next check: 0m - now"), { minutes: 1 }, "at least a minute");
   assert.deepEqual(loopNext("All merged.\nLoop done: the pull request is merged"), { done: true });
   assert.equal(loopNext("I looked at CI."), null, "neither: the loop stops");
-  // The page reads a round's answer the same way, and no longer sends /autocompact away.
-  assert.match(PAGE, /function loopNextOf\(answer\)/);
+  // (Since 2026-12-07, local-cron-1207: the page's /loop is a turn through the scheduling tools, as the reference's; the
+  // page keeps and fires what they schedule.) It no longer sends /autocompact away.
+  assert.match(PAGE, /return localSend\(t, \{ slash: true \}\)/);
+  assert.doesNotMatch(PAGE, /function loopNextOf\(answer\)/);
   assert.doesNotMatch(PAGE, /LOCAL_CLOUD_CMDS = \/\^\\\/\(autocompact/);
 });
 
@@ -289,7 +291,7 @@ async function site(browser) {
           c.meta = { ...c.meta, turn: c.meta.turn + 1, ...(body.turnAt ? { localTurnAt: body.turnAt } : {}), at: Date.now() };
           return j({ ok: true, project: c.meta });
         }
-        if (act === "local-setup") return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default", account: { personal: "PAGE-INSTRUCTION", personalRules: {}, hooks: null, prefs: { bashEditDiffEnabled: true } }, autoCompactWindow: c.meta.autoCompactWindow || 0, ...(u.searchParams.has("loop") ? { loop: localLoop(u.searchParams.get("loop")) } : {}) });
+        if (act === "local-setup") { const tn = u.searchParams.get("slash") ? R.slashTurn(u.searchParams.get("slash"), { local: true }) : null; return j({ ok: true, toolsPage: {}, rules: { allow: [] }, mode: "default", account: { personal: "PAGE-INSTRUCTION", personalRules: {}, hooks: null, prefs: { bashEditDiffEnabled: true } }, autoCompactWindow: c.meta.autoCompactWindow || 0, ...(u.searchParams.has("loop") ? { loop: localLoop(u.searchParams.get("loop")) } : {}), ...(tn ? { turn: { label: tn.label, text: tn.text } } : {}) }); }
         if (act === "autocompact" && m === "POST") { const w = /^200k$/i.test(body.value) ? 200000 : 0; c.meta = { ...c.meta, autoCompactWindow: w }; return j({ ok: true, window: w, project: c.meta }); }
         return j({ error: "lives on", local: true }, 409);
       }
@@ -453,58 +455,70 @@ test("LR11 a helper that ends in a chat that is not on screen still wakes Coder:
   } finally { await browser.close(); }
 });
 
-test("LR12 /autocompact and /loop in a local chat: the window is kept and goes with the next turn; a fixed loop runs now and again on its clock; a self-paced one waits what Coder chose, runs off screen, and ends when Coder says so", skip, async () => {
+// (Redone 2026-12-07, local-cron-1207: /loop goes through the scheduling tools; the runner's result says what was scheduled
+// (cronAdds, wakeup) and the open app fires it between turns, on screen or off.)
+test("LR12 /autocompact and /loop in a local chat: the window is kept and goes with the next turn; a self-paced loop wakes when schedule_wakeup said, off screen too, and ends on stop; a fixed loop runs on its cron and /loop off stops it", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, world, chats, calls, api, errors } = await site(browser);
+    const shift = (ms) => p.evaluate((d) => { const real = Date.now.bind(Date); Date.now = () => real() + d; }, ms);
+    const now = () => p.evaluate(() => Date.now());
     await openChat(p, "local-shop1", "Fixed the cart total.");
     await sendMsg(p, "/autocompact 200k");
     await p.waitForFunction(() => document.body.textContent.includes("Auto-compact window set to 200,000 tokens"));
     assert.equal(await p.evaluate(() => document.body.textContent.includes("isn’t available in a local chat")), false);
-    // A self-paced loop, bare: the default prompt.
+    // A self-paced loop, bare: the default prompt, paced with schedule_wakeup.
     await sendMsg(p, "/loop");
-    await p.waitForFunction(() => document.body.textContent.includes("Self-paced loop"));
     await until(() => turns(calls, "local-shop1").length === 1);
     const t1 = turns(calls, "local-shop1")[0];
     assert.equal(t1.autoCompactWindow, 200000, "the chat's window goes with the turn");
     assert.equal(t1.shown, "/loop");
-    assert.match(t1.text, /loop\.md/); assert.match(t1.text, /Next check: <N>m/);
-    world.finish("local-shop1", "Nothing pending.\nNext check: 2m - all quiet");
+    assert.match(t1.text, /loop\.md/); assert.match(t1.text, /schedule_wakeup/); assert.match(t1.text, /this chat's folder/);
+    assert.deepEqual(t1.schedule.crons, [], "the chat's tasks go with every turn");
+    const P = "(Self-paced /loop iteration.) check CI";
+    world.finish("local-shop1", "Nothing pending.", { wakeup: { at: (await now()) + 120000, prompt: P, reason: "all quiet", started: await now() } });
     await p.waitForFunction(() => document.body.textContent.includes("Nothing pending."));
     await until(() => chats["local-shop1"].meta.turn === 2);
-    // Not before its wait is over; then, with the chat off screen, the next round runs there.
+    await p.waitForFunction(() => /Looping self-paced · next round/.test(document.body.textContent));
+    // Not before its wait is over; then, with the chat off screen, the wake-up runs there.
     await openChat(p, "local-blog1", "Wrote it.");
-    await new Promise((ok) => setTimeout(ok, 5500));
+    await new Promise((ok) => setTimeout(ok, 2500));
     assert.equal(turns(calls, "local-shop1").length, 1, "it waits the 2 minutes Coder chose");
-    await p.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 3 * 60000; });
-    await until(() => turns(calls, "local-shop1").length === 2, 9000, "the round off screen");
-    assert.equal(turns(calls, "local-shop1")[1].shown, "/loop");
-    assert.equal(turns(calls, "local-shop1")[1].messages.at(-1).content, "Nothing pending.\nNext check: 2m - all quiet", "with the conversation so far");
-    world.finish("local-shop1", "Everything is merged.\nLoop done: nothing more will come");
+    await shift(3 * 60000);
+    await until(() => turns(calls, "local-shop1").length === 2, 9000, "the wake-up off screen");
+    const t2 = turns(calls, "local-shop1")[1];
+    assert.equal(t2.shown, "/loop");
+    assert.equal(t2.text, "(Self-paced /loop wake-up: all quiet)\n\n" + P);
+    assert.equal(t2.messages.at(-1).content, "Nothing pending.", "with the conversation so far");
+    world.finish("local-shop1", "Everything is merged.", { wakeup: { stop: true } });
     await until(() => chats["local-shop1"].meta.turn === 3, 8000);
-    await p.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 3 * 3600000; });
-    await new Promise((ok) => setTimeout(ok, 5500));
+    await shift(3 * 3600000);
+    await new Promise((ok) => setTimeout(ok, 2500));
     assert.equal(turns(calls, "local-shop1").length, 2, "ended by Coder: no more rounds");
-    // A fixed loop in the other chat: now, then again after its interval; /loop off stops it.
+    // A fixed loop in the other chat: cron_create's job fires on its cron; /loop off stops it.
     await sendMsg(p, "/loop 5m check the deploy");
-    await p.waitForFunction(() => document.body.textContent.includes("Looping every 5 minutes"));
     await until(() => turns(calls, "local-blog1").length === 1);
     assert.equal(turns(calls, "local-blog1")[0].shown, "/loop 5m check the deploy");
-    assert.match(turns(calls, "local-blog1")[0].text, /check the deploy/);
-    world.finish("local-blog1", "Still deploying.");
-    await p.waitForFunction(() => document.body.textContent.includes("Still deploying."));
+    assert.match(turns(calls, "local-blog1")[0].text, /Call cron_create once with cron "\*\/5 \* \* \* \*"/);
+    const at = await now();
+    world.finish("local-blog1", "Scheduled ab12cd34.", { cronAdds: [{ id: "ab12cd34", cron: "*/5 * * * *", prompt: "check the deploy", recurring: true, durable: false, at, next: at + 300000, expires: at + 30 * 86400000 }] });
+    await p.waitForFunction(() => document.body.textContent.includes("Looping every 5 minutes"));
     await until(() => chats["local-blog1"].meta.turn === 2);
-    await p.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 6 * 60000; });
-    await until(() => turns(calls, "local-blog1").length === 2, 9000, "the next round on its clock");
+    await shift(6 * 60000);
+    await until(() => turns(calls, "local-blog1").length === 2, 9000, "the next round on its cron");
+    const f2 = turns(calls, "local-blog1")[1];
+    assert.equal(f2.text, "(Scheduled task ab12cd34, every 5 minutes.)\n\ncheck the deploy");
+    assert.equal(f2.shown, "check the deploy");
+    assert.deepEqual(f2.schedule.crons.map((c) => c.id), ["ab12cd34"]);
     world.finish("local-blog1", "Deployed.");
     await p.waitForFunction(() => document.body.textContent.includes("Deployed."));
     await until(() => chats["local-blog1"].meta.turn === 3);
     await sendMsg(p, "/loop off");
     await p.waitForFunction(() => document.body.textContent.includes("Loop stopped."));
-    await p.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 20 * 60000; });
-    await new Promise((ok) => setTimeout(ok, 5500));
+    await shift(20 * 60000);
+    await new Promise((ok) => setTimeout(ok, 2500));
     assert.equal(turns(calls, "local-blog1").length, 2);
-    assert.ok(api.some((x) => x[1].includes("/local-setup?loop=")), "the loop's words come from Coder's server");
+    assert.ok(api.some((x) => x[1].includes("/local-setup?slash=%2Floop")), "the loop's words come from Coder's server");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
