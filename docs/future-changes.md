@@ -2,6 +2,23 @@
 
 Ideas the owner wants kept for later, in plain English. Not built yet. Newest first.
 
+## Mods for Coder (2026-12-07)
+
+**What it is (Claude Code's docs, "Mods overview"):** a mod is a plugin with its own code that runs inside the app and
+changes how it looks and behaves. It can draw new panels or a bar above the message box (with tabs, buttons, text
+fields), restyle what the app already draws, step into a tool call (pause it to ask you something, answer it without
+running the tool, or send a request to a different model), add instant `/commands` that run without the AI, and keep
+track of things across events. Mods work in Claude Code's terminal, its desktop app and the VS Code extension.
+Examples Anthropic shares: `token-weather` (a forecast of how full the AI's memory is), `blast-radius` (holds a risky
+command and shows what it would change, with Proceed / Cancel) and `replay-theater` (`/replay` steps through the last
+turn's edits). Claude Code's own `/diff` is a mod.
+
+**Coder today:** plugins with skills, helpers, hooks and connectors, but no mods: nothing an add-on can run inside
+Coder's window.
+
+**When built:** a mod should also be able to block a helper from starting, with the message the AI gets in Claude Code,
+"Subagent spawn denied by a plugin" (Agent tool review, item "different on purpose 12", 2026-12-07). A big job.
+
 ## Rewind: undo a helper's changes one by one (2026-12-07)
 
 **Today:** Rewind follows Claude Code: it undoes the main AI's file changes, not the changes a helper made.
