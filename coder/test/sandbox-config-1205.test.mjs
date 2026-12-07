@@ -47,6 +47,8 @@ test("SC1 with no settings file every key has the reference app's default, and t
     allowLocalBinding: false, allowUnixSockets: [], allowAllUnixSockets: false, allowMachLookup: [],
     weakerNested: false, weakerNetwork: false, allowAppleEvents: false, allowNestedUserns: false,
     sources: {}, listFrom: { allowedDomains: {} }, ignored: [], problems: [],
+    // (Credential masking, 2026-12-07: "unset, so no credentials are protected"; tlsTerminate "unset"; allowPlaintextInject "false".)
+    maskEnv: [], maskFiles: [], tlsTerminate: null, allowPlaintextInject: false, awsPairs: null, sigv4: {},
   });
   // The old name is the same function (the engine and SB1 use it).
   assert.deepEqual(SB.sandboxSettings({ home: c.home, folder: c.proj, platform: "linux" }), c.cfg());
@@ -84,14 +86,17 @@ test("SC2 every sandbox key is read from the person's own file, one case per key
   // permissions.additionalDirectories: "directories you add with --add-dir, /add-dir, or permissions.additionalDirectories"
   c.user({ permissions: { additionalDirectories: ["~/other", "../sibling"] } });
   assert.deepEqual(c.cfg().dirs, [join(c.home, "other"), join(c.top, "sibling")]);
-  // Keys that are read and never applied (the owner, 2026-12-05: no company-managed settings, no masking): listed, with why.
-  const na = one({ bwrapPath: "/x/bwrap", socatPath: "/x/socat", ripgrep: { command: "rg" }, filesystem: { allowManagedReadPathsOnly: true }, network: { allowManagedDomainsOnly: true, httpProxyPort: 8080, socksProxyPort: 8081, tlsTerminate: {} }, credentials: { allowPlaintextInject: true, awsPairs: [], sigv4: [] } });
-  assert.deepEqual(keysOf(na.ignored).sort(), ["sandbox.bwrapPath", "sandbox.credentials.allowPlaintextInject", "sandbox.credentials.awsPairs", "sandbox.credentials.sigv4", "sandbox.filesystem.allowManagedReadPathsOnly", "sandbox.network.allowManagedDomainsOnly", "sandbox.network.httpProxyPort", "sandbox.network.socksProxyPort", "sandbox.network.tlsTerminate", "sandbox.ripgrep", "sandbox.socatPath"]);
+  // Keys that are read and never applied (the owner, 2026-12-05: no company-managed settings): listed, with why. Masking's keys
+  // left this list on 2026-12-07 (the owner's word: masking is built; test/sandbox-mask-1207.test.mjs).
+  const na = one({ bwrapPath: "/x/bwrap", socatPath: "/x/socat", ripgrep: { command: "rg" }, filesystem: { allowManagedReadPathsOnly: true }, network: { allowManagedDomainsOnly: true, httpProxyPort: 8080, socksProxyPort: 8081, tlsTerminate: {} }, credentials: { allowPlaintextInject: true, awsPairs: [], sigv4: {} } });
+  assert.deepEqual(keysOf(na.ignored).sort(), ["sandbox.bwrapPath", "sandbox.filesystem.allowManagedReadPathsOnly", "sandbox.network.allowManagedDomainsOnly", "sandbox.network.httpProxyPort", "sandbox.network.socksProxyPort", "sandbox.ripgrep", "sandbox.socatPath"]);
   assert.ok(na.ignored.every((x) => x.from === "user" && x.why));
-  // A `mask` entry: masking is not built, so the secret is not hidden, and that is said (never passed over in silence).
+  assert.deepEqual([na.tlsTerminate, na.allowPlaintextInject, na.awsPairs, na.sigv4], [{}, true, [], {}]);
+  // A `mask` entry in the person's own file is a mask now (2026-12-07): not denied, and without tlsTerminate that is said.
   const mask = one({ enabled: true, credentials: { envVars: [{ name: "NPM_TOKEN", mode: "mask" }], files: [{ path: "~/.config/gh/hosts.yml", mode: "mask" }] } });
   assert.deepEqual(mask.denyEnv, []); assert.deepEqual(mask.denyRead, []);
-  assert.equal(mask.problems.length, 2); assert.ok(mask.problems.some((p) => /NPM_TOKEN with the mode "mask", which Coder does not have[^]*Use "deny"/.test(p.said)), JSON.stringify(mask.problems));
+  assert.deepEqual(mask.maskEnv.map((e) => e.name), ["NPM_TOKEN"]); assert.deepEqual(mask.maskFiles.map((e) => e.path), [join(c.home, ".config", "gh", "hosts.yml")]);
+  assert.equal(mask.problems.length, 1); assert.match(mask.problems[0].said, /^TLS termination is unavailable/);
 }));
 
 // ── SC3: WHICH FILE WINS ──────────────────────────────────────────────────────────────────────────────────────────────

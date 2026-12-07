@@ -16,6 +16,10 @@
 //     the same on Linux). With no allowed domains there is no proxy at all, and no route out.
 //   - "Commands that match excludedCommands run unsandboxed"; `filesystem.disabled: true` skips the filesystem layer and keeps
 //     the network one; credentials.envVars deny entries are unset before each sandboxed command.
+//   - Credential masking (2026-12-07, the owner's word; Claude Code's "Mask credentials"): `mask` entries in the person's own
+//     settings show sandboxed commands a per-session sentinel; with network.tlsTerminate the proxy terminates TLS with its own
+//     certificate authority and swaps the real value in on requests to the allowed hosts (coder-sandbox-mask.mjs,
+//     coder-sandbox-certs.mjs).
 //   - When the platform can't sandbox (no bwrap, Windows): "Claude Code runs commands without sandboxing", unless
 //     `failIfUnavailable` is true, when the command is not started.
 // 2026-12-05: the engine was finished (the section "THE ENGINE, FINISHED" below): a deny-by-default macOS profile from the
@@ -71,6 +75,10 @@ import { lstatSync, readdirSync, rmdirSync, unlinkSync, writeFileSync, renameSyn
 import { createHash, randomBytes } from "node:crypto";
 import { networkInterfaces } from "node:os";
 import { basename } from "node:path";
+import { connect as tlsConnect, TLSSocket, createSecureContext } from "node:tls";
+import { Duplex } from "node:stream";
+import { makeMasker, caEnv, pumpRequests, rewriteRequest, requestBytes } from "./coder-sandbox-mask.mjs";
+import { makeAuthority } from "./coder-sandbox-certs.mjs";
 
 /**
  * PROTECTED PATHS (sandboxing.md): write-denied even inside a writable folder. In the working folder and the folders above it
@@ -205,6 +213,7 @@ export function fullConfig(cfg, extraDirs = []) {
     enabled: false, failIfUnavailable: false, excludedCommands: [], fsDisabled: false, allowWrite: [], denyWrite: [], denyRead: [], allowRead: [], allowedDomains: [], deniedDomains: [], denyEnv: [], dirs: [],
     autoAllow: false, allowUnsandboxed: true, strictAllowlist: false, ignoreViolations: {}, allowLocalBinding: false, allowUnixSockets: [], allowAllUnixSockets: false, allowMachLookup: [],
     weakerNested: false, weakerNetwork: false, allowAppleEvents: false, allowNestedUserns: false, sources: {}, ignored: [], problems: [],
+    maskEnv: [], maskFiles: [], tlsTerminate: null, allowPlaintextInject: false, awsPairs: null, sigv4: {},
     ...(cfg && typeof cfg === "object" ? cfg : {}),
   };
   c.dirs = [...new Set([...plain(c.dirs), ...plain(extraDirs).filter((d) => isAbsolute(d))])];
@@ -567,15 +576,52 @@ export const HOST_WAIT_MS = 300_000;
  * host outside the allowlist instead of prompting"). One question per host at a time; no answer in `waitMs` is a refusal.
  * "After a hostname passes the allowlist, the sandbox proxy resolves it and refuses the connection when the name resolves
  * only to local addresses" ("localhost" and "*.localhost" excepted; a connection to an IP address is decided by the list).
- * `note({ host, port, why })` hears each refusal. `cfg` may be a function, read for each connection. -> { socket, ready, close() }.
+ * `note({ host, port, why })` hears each refusal. `cfg` may be a function, read for each connection.
+ * MASKING (2026-12-07): `mask()` → null, or { view, authority, upstreamCa }. With an `authority` (network.tlsTerminate) an
+ * allowed CONNECT whose first bytes are a TLS hello is terminated here with a certificate for the host, a verified TLS
+ * connection is made to the real host, and each request in it is rewritten (rewriteRequest: sentinels swapped for real values
+ * where the entry may go, SigV4 re-signed). Bytes that are not TLS go through as they are. With `view.plaintext`
+ * (allowPlaintextInject) plain-HTTP requests are rewritten too. -> { socket, ready, close() }.
  */
-export function startProxy(cfg, { dir, ask = null, allowed = null, note = null, waitMs = HOST_WAIT_MS, lookupFn = lookup, own = null } = {}) {
+export function startProxy(cfg, { dir, ask = null, allowed = null, note = null, waitMs = HOST_WAIT_MS, lookupFn = lookup, own = null, mask = null } = {}) {
   const waitNow = () => Math.max(1, Number(typeof waitMs === "function" ? waitMs() : waitMs) || HOST_WAIT_MS);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   // (A short name: a Unix socket's path is limited to about 100 bytes on macOS.)
   const socket = join(dir, "p-" + process.pid + "-" + Math.random().toString(36).slice(2, 8) + ".s");
   const now = () => (typeof cfg === "function" ? cfg() : cfg);
   const said = (o) => { try { if (note) note({ ...o, at: Date.now() }); } catch { /* the note is not the proxy's job */ } };
+  const mine403 = (why) => "HTTP/1.1 403 Forbidden\r\nX-Proxy-Error: sandbox-credential-mask\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: " + Buffer.byteLength(why) + "\r\n\r\n" + why;
+  const rewrite = (view, host, port) => (req) => { const r = rewriteRequest(req, { host, port, view }); return r.refuse ? r : requestBytes(r); };
+  /** An allowed CONNECT, terminated: the client's TLS ends here, a new one goes to the host, each request rewritten. */
+  const terminate = async (sock, rest, host, port, addr, mv) => {
+    sock.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+    const first = rest.length ? rest : await new Promise((ok) => { sock.once("data", ok); sock.once("close", () => ok(null)); sock.resume(); });
+    sock.pause();
+    if (!first || sock.destroyed) return;
+    if (first[0] !== 0x16) { // (not TLS: as it is)
+      const up = netConnect({ host: addr, port }, () => { up.write(first); sock.pipe(up); up.pipe(sock); sock.resume(); });
+      up.on("error", () => sock.destroy()); sock.on("error", () => up.destroy()); sock.on("close", () => up.destroy());
+      return;
+    }
+    const h = hostName(host);
+    const d = new Duplex({ read() { sock.resume(); }, write(c, e, cb) { sock.write(c, cb); }, final(cb) { sock.end(); cb(); }, destroy(err, cb) { sock.destroy(); cb(err); } });
+    d.push(first);
+    sock.on("data", (c) => { if (!d.push(c)) sock.pause(); });
+    sock.on("end", () => d.push(null));
+    sock.on("error", () => d.destroy());
+    let leaf;
+    try { leaf = mv.authority.issue(h); } catch { return sock.destroy(); }
+    const inner = new TLSSocket(d, { isServer: true, secureContext: createSecureContext({ cert: leaf.cert, key: leaf.key }), ALPNProtocols: ["http/1.1"] });
+    // (The real host is checked as usual: the real value never goes to a host whose certificate does not verify.)
+    const up = tlsConnect({ host: addr, port, servername: isIP(h) ? undefined : h, ALPNProtocols: ["http/1.1"], ...(mv.upstreamCa ? { ca: mv.upstreamCa } : {}) });
+    up.on("secureConnect", () => {
+      up.pipe(inner);
+      pumpRequests(inner, up, rewrite(mv.view, h, port), { refuse: (why) => { try { inner.end(mine403(why)); } catch { /* gone */ } up.destroy(); said({ host: h, port, why: "mask" }); } });
+    });
+    up.on("error", () => inner.destroy());
+    inner.on("error", () => up.destroy());
+    inner.on("close", () => up.destroy());
+  };
   const refuse = (sock, why) => { try { sock.end("HTTP/1.1 403 Forbidden\r\nX-Proxy-Error: blocked-by-allowlist\r\nContent-Type: text/plain\r\nContent-Length: " + Buffer.byteLength(why) + "\r\n\r\n" + why); } catch { /* gone */ } };
   const where = async (host, port) => {
     const h = host.replace(/^\[|\]$/g, "");
@@ -626,6 +672,27 @@ export function startProxy(cfg, { dir, ask = null, allowed = null, note = null, 
       if (verdict !== "allow") { said({ host: hostName(host), port, why: verdict }); return refuse(sock, "Connection to " + host + " blocked by the sandbox's network allowlist"); }
       let addr;
       try { addr = await where(host, port); } catch (e) { const kind = (e && e.kind) || "a local address"; said({ host: hostName(host), port, why: "local", kind }); return refuse(sock, "Connection to " + host + " blocked: resolved to " + kind); }
+      const mv = typeof mask === "function" ? mask() : null;
+      if (mv && mv.authority && method === "CONNECT") return terminate(sock, rest, host, port, addr, mv);
+      if (mv && mv.view && mv.view.plaintext && method !== "CONNECT") {
+        // ("allowPlaintextInject": plain-HTTP requests rewritten too; each one must be for the same host and port.)
+        const h = hostName(host);
+        const up = netConnect({ host: addr, port }, () => {
+          up.pipe(sock);
+          const inner = rewrite(mv.view, h, port);
+          pumpRequests(sock, up, (req) => {
+            let u;
+            try { u = new URL(req.target); } catch { return { refuse: "The sandbox proxy expects a full URL in each plain-HTTP request." }; }
+            if (hostName(u.hostname) !== h || (Number(u.port) || 80) !== port) return { refuse: "The sandbox proxy refused a plain-HTTP request for another host on the same connection." };
+            return inner({ ...req, target: u.pathname + u.search, headers: req.headers.filter(([k]) => !/^proxy-/i.test(k)) });
+          }, { initial: buf, refuse: (why) => { try { sock.end(mine403(why)); } catch { /* gone */ } up.destroy(); } });
+          sock.resume();
+        });
+        up.on("error", () => { try { sock.end("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"); } catch { /* gone */ } });
+        sock.on("error", () => up.destroy());
+        sock.on("close", () => up.destroy());
+        return;
+      }
       const up = netConnect({ host: addr, port }, () => {
         if (method === "CONNECT") { sock.write("HTTP/1.1 200 Connection Established\r\n\r\n"); if (rest.length) up.write(rest); }
         else { const lines = head.split("\r\n"); try { const u = new URL(target); lines[0] = method + " " + (u.pathname + u.search) + " HTTP/1.1"; } catch { /* as sent */ } up.write(lines.filter((l) => !/^proxy-/i.test(l)).join("\r\n") + "\r\n\r\n"); if (rest.length) up.write(rest); }
@@ -691,6 +758,24 @@ export const WSL1_SAID = "Sandboxing needs WSL2";
 export function makeLocalSandbox({ folder, home = homedir(), platform = process.platform, env = process.env, cmdEnv = null, node = process.execPath, read = jsonFile, exists = existsSync, dataDir = "", extraDirs = null, rules = null, config = null, excludedCall = null, macProfile = "", probe = null, spawnFn = spawnChild, hostWaitMs = HOST_WAIT_MS, lookupFn = lookup, osRelease = () => { try { return readFileSync("/proc/sys/kernel/osrelease", "utf8"); } catch { return ""; } }, appArmor = () => { try { return readFileSync("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", "utf8").trim() === "1"; } catch { return false; } } } = {}) {
   let proxy = null;
   const tmp = sandboxTmp();
+  // (Credential masking: this session's sentinels and sentinel copies, in Coder's own data folder; the proxy's authority, made
+  // when network.tlsTerminate is first seen, and again only if that setting changes.)
+  const masker = makeMasker({ dataDir: dataDir || join(home, ".coder"), platform });
+  let auth = null, authKey = "", caPaths = null;
+  const authorityFor = (cfg) => {
+    if (!cfg.tlsTerminate) return null;
+    const k = JSON.stringify(cfg.tlsTerminate);
+    if (auth && authKey === k) return auth;
+    const t = cfg.tlsTerminate;
+    let certPem = "", keyPem = "";
+    if (t.caCertPath) {
+      try { certPem = readFileSync(t.caCertPath, "utf8"); } catch { throw new Error("caCertPath " + t.caCertPath + " could not be read"); }
+      try { keyPem = readFileSync(t.caKeyPath, "utf8"); } catch { throw new Error("caKeyPath " + t.caKeyPath + " could not be read"); }
+    }
+    auth = makeAuthority({ certPem, keyPem }); authKey = k;
+    caPaths = masker.caFiles(auth.certPem);
+    return auth;
+  };
   // (This engine's own run numbers, apart from another engine's in the same process.)
   const base = Math.floor(Math.random() * 1_000_000) * 1_000_000;
   const uid = typeof process.getuid === "function" ? process.getuid() : 0;
@@ -811,6 +896,7 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
     allowedHosts: () => [...sessionHosts],
     close() {
       if (proxy) proxy.close(); proxy = null;
+      masker.close(); auth = null; caPaths = null;
       if (logProc) { try { logProc.kill("SIGTERM"); } catch { /* gone */ } logProc = null; }
       for (const f of markers()) if (Number(f.split(".")[1]) === process.pid && Number(f.split(".")[2]) >= base && Number(f.split(".")[2]) < base + 1_000_000) release(f);
     },
@@ -830,6 +916,15 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
       if (!ck.ok) return cfg.failIfUnavailable ? { refused: "Sandbox is required (sandbox.failIfUnavailable) but failed to initialize: " + ck.why + ". The command was not started." } : { sandboxed: false, why: "unavailable", detail: ck.why, unavailable: ck.why };
       if (outside) return cfg.allowUnsandboxed ? { sandboxed: false, why: "outside", detail: "" } : { refused: "Strict sandbox mode is on (sandbox.allowUnsandboxedCommands is false), so no command may run outside the sandbox. The command was not started." };
       const kind = k.kind;
+      // MASKING: the sentinels for this command, and the proxy's authority when TLS is terminated. A setting that cannot be
+      // used stops the command, as "error stops sandbox setup until you fix the configuration".
+      const masking = cfg.maskEnv.length || cfg.maskFiles.length || cfg.tlsTerminate;
+      const mk = masking ? masker.prepare(cfg, baseEnv()) : { set: {}, unset: [], binds: [], deny: [], refuse: "", notes: [] };
+      if (mk.refuse) return { refused: mk.refuse + " The command was not started." };
+      if (masking) {
+        try { authorityFor(cfg); } catch (e) { return { refused: "Sandbox credentials: sandbox.network.tlsTerminate can't be used: " + String((e && e.message) || e) + ". Fix it in your ~/.claude/settings.json. The command was not started." }; }
+      }
+      if (mk.deny.length) cfg.denyRead = [...cfg.denyRead, ...mk.deny];
       let socket = "";
       // (A proxy when a host could be reached: one on the list or allowed for this chat, or someone to ask. Otherwise none,
       // and no route out.)
@@ -843,6 +938,8 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
             // (An Allow is not kept here: one engine serves every chat in the folder, and the runner keeps each chat's own sites and is asked each time.)
             ask: async (q) => { if (typeof box.onHost !== "function") return "unasked"; const a = await box.onHost(q); return a === "allow" ? "allow" : "deny"; },
             note: (b) => { blocked.push(b); if (blocked.length > 200) blocked.shift(); },
+            // (Read for each connection: the settings of the moment, this session's sentinels.)
+            mask: () => { const c = cfgNow(); if (!c.maskEnv.length && !c.maskFiles.length && !c.tlsTerminate) return null; let a = null; try { a = authorityFor(c); } catch { a = null; } return { authority: a, upstreamCa: box.upstreamCa || null, view: masker.view(c, (h, p) => hostAllowed(h, p, c)) }; },
           });
           await proxy.ready;
         }
@@ -853,6 +950,10 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
         // ("Unless you disable filesystem isolation, Claude Code sets `$TMPDIR` to this directory for sandboxed commands".)
         runEnv.TMPDIR = cfg.fsDisabled ? runEnv.TMPDIR || tmp : tmp;
         for (const n of cfg.denyEnv) delete runEnv[n];
+        // (Masked variables hold their sentinels; the proxy's certificate is trusted when TLS is terminated.)
+        for (const [n, v] of Object.entries(mk.set)) if (Object.hasOwn(runEnv, n)) runEnv[n] = v;
+        for (const n of mk.unset) delete runEnv[n];
+        if (cfg.tlsTerminate && caPaths) Object.assign(runEnv, caEnv(caPaths));
         for (const n of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]) delete runEnv[n];
         runEnv.CODER_SANDBOX = "1";
         return runEnv;
@@ -866,17 +967,20 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
       const build = (cmd, e = null) => {
         const runEnv = envFor(e);
         if (kind === "seatbelt") {
-          if (profileNow() !== "strict") return { file: "/usr/bin/sandbox-exec", args: ["-p", seatbeltProfile(cfg, { folder, home, tmp, socket }), sh, "-c", (socket ? bridgeLines(node, socket) : "") + cmd], env: runEnv };
+          // ("The read block holds even when you disable filesystem isolation": masked files, last, so they win.)
+          const maskDeny = mk.deny.length ? "\n" + mk.deny.flatMap(both).map((p) => "(deny file-read* (literal " + sbq(p) + "))").join("\n") : "";
+          if (profileNow() !== "strict") return { file: "/usr/bin/sandbox-exec", args: ["-p", seatbeltProfile(cfg, { folder, home, tmp, socket }) + maskDeny, sh, "-c", (socket ? bridgeLines(node, socket) : "") + cmd], env: runEnv };
           // (A few loopback ports the profile names; the bridge takes the first that is free.)
           const ports = socket ? [0, 1, 2].map(() => 49152 + Math.floor(Math.random() * 16000)) : [];
           const tag = "CODERSBX_" + tagId + "_END" + suffix;
           seen.set(tagId, []); startLog();
-          return { file: "/usr/bin/sandbox-exec", args: ["-p", seatbeltProfileStrict(cfg, { folder, home, tmp, socket, ports, tag }), sh, "-c", (socket ? bridgeLines(node, socket, ports) : "") + cmd], env: runEnv };
+          return { file: "/usr/bin/sandbox-exec", args: ["-p", seatbeltProfileStrict(cfg, { folder, home, tmp, socket, ports, tag }) + maskDeny, sh, "-c", (socket ? bridgeLines(node, socket, ports) : "") + cmd], env: runEnv };
         }
         const body = (socket ? bridgeLines(node, socket) : "") + cmd;
         const names = markers();
         const plan = bwrapPlan(cfg, { folder, home, tmp, socket, exists, emptyDir: emptyDir(), isHeld: (p) => names.some((f) => f.startsWith(keyOf(p) + ".")), canDisableUserns: ck.canDisableUserns !== false });
-        const args = [...plan.args, "--chdir", at, "--", sh, "-c", body];
+        // (Masked files: their sentinel copies, bound read-only over the real ones, last, so they win; with filesystem.disabled too.)
+        const args = [...plan.args, ...mk.binds.flatMap((b) => ["--ro-bind", b.copy, b.path]), "--chdir", at, "--", sh, "-c", body];
         if (!plan.held.length) return { file: k.bin, args, env: runEnv };
         // (The placeholders go when bubblewrap ends, unless another running command still holds one: a shell around it, outside
         // the sandbox. after() and close() do the same for a command that was killed.)
@@ -910,7 +1014,7 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
         }
         return { violations };
       };
-      return { sandboxed: true, kind, build, after };
+      return { sandboxed: true, kind, build, after, ...(mk.notes.length ? { maskNotes: mk.notes } : {}) };
     },
   };
   return box;

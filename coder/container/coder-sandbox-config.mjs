@@ -37,8 +37,14 @@
 // and working folders once ticked): until the tick, a project's .claude/settings.json only ever tightens the sandbox here. The
 // local file is the person's own (settings.md: "Its allow rules don't wait for trust while the file stays untracked"), unless
 // it is tracked by git or .claude is a link (permissions.md: "treats it as repository-supplied instead").
-// NOT HERE (the owner, 2026-12-05): company-managed settings (allowManaged*, bwrapPath, socatPath) and secret masking (`mask`,
-// tlsTerminate, awsPairs, sigv4): read, never applied, and listed in `ignored`.
+// NOT HERE (the owner, 2026-12-05): company-managed settings (allowManaged*, bwrapPath, socatPath): read, never applied, and
+// listed in `ignored`.
+// MASKING (the owner, 2026-12-07, reversing the 2026-12-05 "not here"): `mask` entries, network.tlsTerminate,
+// credentials.allowPlaintextInject, awsPairs and sigv4 are read here, "only from user settings" (Coder has no managed settings
+// and no --settings flag), and applied by coder-sandbox-mask.mjs. An invalid `mask` entry "is degraded to mode: deny with a
+// warning, so the credential stays blocked, not masked" (settings-reference.md, said there of managed settings; Coder does the
+// same for the person's own file, the only place a mask is read). "When the same variable is listed with deny in any scope,
+// deny takes precedence."
 import { statSync, lstatSync, readFileSync, writeFileSync, renameSync, mkdirSync, readdirSync, appendFileSync, unlinkSync, accessSync, constants } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
@@ -253,14 +259,37 @@ const SWITCHES = [
   { key: "network.allowLocalBinding", name: "allowLocalBinding", tight: false },
   { key: "network.allowAllUnixSockets", name: "allowAllUnixSockets", tight: false },
 ];
-// (Keys that are read and never applied, with the reason: company-managed settings, masking, a proxy of the person's own.)
+// (Keys that are read and never applied, with the reason: company-managed settings, a proxy of the person's own.)
 const NOT_APPLIED = {
   bwrapPath: "company-managed settings only", socatPath: "company-managed settings only", ripgrep: NOT_BUILT,
   "filesystem.allowManagedReadPathsOnly": "company-managed settings only", "network.allowManagedDomainsOnly": "company-managed settings only",
   "network.httpProxyPort": "Coder always uses its own proxy", "network.socksProxyPort": "Coder always uses its own proxy",
-  "network.tlsTerminate": NOT_BUILT + " (masking is not built)", "credentials.allowPlaintextInject": NOT_BUILT + " (masking is not built)",
-  "credentials.awsPairs": NOT_BUILT + " (masking is not built)", "credentials.sigv4": NOT_BUILT + " (masking is not built)",
 };
+/** What is wrong with a `mask` entry's fields, or "" (settings-reference.md, "Mask fields for files" and "for environment variables"). */
+export function maskProblem(e, k) {
+  if (e.extract !== undefined) {
+    if (typeof e.extract !== "string" || !e.extract) return "its extract is not a regular expression";
+    let rx;
+    try { rx = new RegExp(e.extract); } catch { return "its extract pattern is not a valid regular expression"; }
+    if (new RegExp(rx.source + "|").exec("").length < 2) return "its extract pattern has no capturing group";
+  }
+  if (e.decode !== undefined && e.decode !== "jwt") return "its decode is not \"jwt\"";
+  if (k === "envVars" && e.extract !== undefined && e.decode !== undefined) return "extract and decode can't be combined on the same entry";
+  if (e.maskClaims !== undefined) {
+    if (!Array.isArray(e.maskClaims) || !e.maskClaims.length || e.maskClaims.some((c) => typeof c !== "string" || !c)) return "its maskClaims is not a list of claim names";
+    if (e.decode === undefined) return "maskClaims requires decode";
+  }
+  if (e.onExtractNoMatch !== undefined) {
+    if (!["warn", "deny", "error"].includes(e.onExtractNoMatch)) return "its onExtractNoMatch is not \"warn\", \"deny\" or \"error\"";
+    if (k === "envVars" && e.decode !== undefined && e.onExtractNoMatch !== "warn") return "on an entry with decode, only onExtractNoMatch \"warn\" is accepted";
+  }
+  if (e.maskDuplicates !== undefined && (k !== "files" || typeof e.maskDuplicates !== "boolean")) return k !== "files" ? "maskDuplicates is for files only" : "its maskDuplicates is neither true nor false";
+  if (e.injectHosts !== undefined && (!Array.isArray(e.injectHosts) || e.injectHosts.some((h) => typeof h !== "string" || !h.trim()))) return "its injectHosts is not a list of hosts";
+  return "";
+}
+/** An IPv6 address in its canonical compressed form. */
+function canonV6(a) { try { return new URL("http://[" + a + "]/").hostname.replace(/^\[|\]$/g, ""); } catch { return a; } }
+const plainList = (xs) => (Array.isArray(xs) ? xs.filter((x) => typeof x === "string" && x) : []);
 const at = (obj, path) => { let o = obj; for (const k of path.split(".")) { if (!isObj(o) || !Object.hasOwn(o, k)) return undefined; o = o[k]; } return o; };
 
 /**
@@ -288,6 +317,7 @@ export function sandboxConfig({ home = homedir(), folder, extraDirs, rules, read
     allowLocalBinding: false, allowUnixSockets: [], allowAllUnixSockets: false, allowMachLookup: [],
     weakerNested: false, weakerNetwork: false, allowAppleEvents: false, allowNestedUserns: false,
     sources: {}, listFrom: { allowedDomains: {} }, ignored: [], problems: [],
+    maskEnv: [], maskFiles: [], tlsTerminate: null, allowPlaintextInject: false, awsPairs: null, sigv4: {},
   };
   const problem = (key, said) => { if (!out.problems.some((p) => p.key === key && p.said === said)) out.problems.push({ key, said }); };
   const ignore = (key, from, why) => { if (!out.ignored.some((p) => p.key === key && p.from === from)) out.ignored.push({ key, from, why }); };
@@ -416,13 +446,82 @@ export function sandboxConfig({ home = homedir(), folder, extraDirs, rules, read
         if (!isObj(e) || !ok(e[id]) || !["deny", "mask"].includes(e.mode)) { problem(key, key + " in " + place + " has " + shown(e) + ", which is not { \"" + id + "\": …, \"mode\": \"deny\" }, so it is skipped."); continue; }
         if (e.mode === "mask") {
           // ("Claude Code drops mask entries from project .claude/settings.json and local .claude/settings.local.json".)
-          if (scope !== "user") ignore(key + " " + e[id] + " (mask)", scope, USER_ONLY);
-          else problem(key, key + " in " + place + " has " + e[id] + " with the mode \"mask\", which Coder does not have, so it is not hidden from sandboxed commands. Use \"deny\" to hide it.");
-          continue;
+          if (scope !== "user") { ignore(key + " " + e[id] + " (mask)", scope, USER_ONLY); continue; }
+          const bad = maskProblem(e, k);
+          if (!bad) {
+            const m = { injectHosts: Array.isArray(e.injectHosts) ? e.injectHosts.map((h) => String(h).trim()).filter(Boolean) : null, extract: e.extract || "", decode: e.decode || "", maskClaims: e.maskClaims || null, onExtractNoMatch: e.onExtractNoMatch || "warn" };
+            if (k === "files") out.maskFiles.push({ ...m, path: pathOf(e.path), raw: e.path, maskDuplicates: e.maskDuplicates === true });
+            else out.maskEnv.push({ ...m, name: e.name });
+            continue;
+          }
+          problem(key, key + " in " + place + " has " + e[id] + " with the mode \"mask\", but " + bad + ", so it is blocked (deny) instead of masked until you fix the entry.");
         }
         if (k === "files") addPath("denyRead", pathOf(e.path), { key, place, kind: "read", raw: e.path }); else out.denyEnv.push(e.name);
       }
     }
+    // (The rest of masking: "only from user settings, managed settings, and the --settings flag"; "A repository can't switch it on or supply a certificate authority".)
+    for (const [k, v] of [["network.tlsTerminate", at(sb, "network.tlsTerminate")], ["credentials.allowPlaintextInject", cr.allowPlaintextInject], ["credentials.awsPairs", cr.awsPairs], ["credentials.sigv4", cr.sigv4]]) {
+      if (v === undefined) continue;
+      const key = "sandbox." + k;
+      if (scope !== "user") { ignore(key, scope, USER_ONLY); continue; }
+      const no = (why) => problem(key, key + " in " + place + " " + why + ", so it is ignored.");
+      if (k === "network.tlsTerminate") {
+        if (!isObj(v)) { no("is not a block of settings ({} or { \"caCertPath\": …, \"caKeyPath\": … })"); continue; }
+        const c = v.caCertPath, kk = v.caKeyPath;
+        if ((c === undefined) !== (kk === undefined)) { no("sets one of caCertPath and caKeyPath without the other"); continue; }
+        if (c !== undefined && (typeof c !== "string" || !c || typeof kk !== "string" || !kk)) { no("has a caCertPath or caKeyPath that is not a file path"); continue; }
+        out.tlsTerminate = c === undefined ? {} : { caCertPath: pathOf(c), caKeyPath: pathOf(kk) };
+        // (The authority's key is the proxy's alone: a sandboxed command may not read it.)
+        if (kk !== undefined) addPath("denyRead", pathOf(kk), { key, place, kind: "read", raw: kk });
+      } else if (k === "credentials.allowPlaintextInject") {
+        if (typeof v !== "boolean") { no("is neither true nor false"); continue; }
+        out.allowPlaintextInject = v;
+      } else if (k === "credentials.awsPairs") {
+        if (!Array.isArray(v)) { no("is not a list"); continue; }
+        const okName = (x) => typeof x === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(x);
+        out.awsPairs = [];
+        for (const p of v.slice(0, MAX_ENTRIES)) {
+          if (!isObj(p) || !okName(p.accessKeyIdVar) || !okName(p.secretAccessKeyVar) || (p.sessionTokenVar !== undefined && !okName(p.sessionTokenVar))) { problem(key, key + " in " + place + " has " + shown(p) + ", which is not { \"accessKeyIdVar\": …, \"secretAccessKeyVar\": … }, so it is skipped."); continue; }
+          out.awsPairs.push({ accessKeyIdVar: p.accessKeyIdVar, secretAccessKeyVar: p.secretAccessKeyVar, ...(p.sessionTokenVar ? { sessionTokenVar: p.sessionTokenVar } : {}) });
+        }
+      } else {
+        if (!isObj(v)) { no("is not a block of settings"); continue; }
+        const got = {};
+        for (const [f, x] of Object.entries(v)) {
+          if (!["streaming", "presigned", "sigv4a"].includes(f)) { problem(key, key + " in " + place + " has " + shown(f) + ", which is not streaming, presigned or sigv4a, so it is skipped."); continue; }
+          if (x !== "deny" && x !== "passthrough") { problem(key, key + "." + f + " in " + place + " is " + shown(x) + ", which is neither \"deny\" nor \"passthrough\", so it stays \"deny\"."); continue; }
+          got[f] = x;
+        }
+        out.sigv4 = got;
+      }
+    }
+  }
+
+  // MASKING, all files read: "deny takes precedence"; the pairs checked; what can never work said.
+  {
+    const deniedPaths = new Set(plainList(out.denyRead));
+    out.maskEnv = out.maskEnv.filter((e) => !out.denyEnv.includes(e.name)).filter((e, i, a) => a.findIndex((x) => x.name === e.name) === i);
+    out.maskFiles = out.maskFiles.filter((e) => !deniedPaths.has(e.path)).filter((e, i, a) => a.findIndex((x) => x.path === e.path) === i);
+    if (Array.isArray(out.awsPairs)) {
+      const whole = new Set(out.maskEnv.filter((e) => !e.extract && !e.decode).map((e) => e.name)), used = new Set();
+      out.awsPairs = out.awsPairs.filter((p) => {
+        const names = [p.accessKeyIdVar, p.secretAccessKeyVar, p.sessionTokenVar].filter(Boolean);
+        const notMask = names.find((n) => !whole.has(n)), twice = names.find((n) => used.has(n));
+        const why = notMask ? notMask + " is not a whole-value mask entry in sandbox.credentials.envVars" : twice ? twice + " already fills a slot in another pair" : "";
+        if (why) { problem("sandbox.credentials.awsPairs", "sandbox.credentials.awsPairs has a pair where " + why + ", so that pair is not re-signed."); return false; }
+        names.forEach((n) => used.add(n));
+        return true;
+      });
+    }
+    const listedHost = (h) => out.allowedDomains.some((d) => { const x = String(d).replace(/:\d+$/, "").replace(/^\[|\]$/g, "").toLowerCase(); return x === h || (x.startsWith("*.") && h.endsWith(x.slice(1))); });
+    const never = [];
+    for (const e of [...out.maskEnv, ...out.maskFiles]) for (const h of e.injectHosts || []) {
+      const hl = h.toLowerCase();
+      if (/^\[|%/.test(hl) || (isIPv6(hl) && hl !== canonV6(hl))) never.push(h);
+      else if (!listedHost(hl)) problem("sandbox.credentials", "The mask entry for " + (e.name || e.raw) + " lists " + h + " in injectHosts, but sandbox.network.allowedDomains does not admit it, so the real value never goes there.");
+    }
+    if (never.length) problem("sandbox.credentials", "Sandbox credential injectHosts entries can never match their destination: " + never.join(", ") + ". Write an IPv6 destination as the bare compressed address, such as \"::1\".");
+    if ((out.maskEnv.length || out.maskFiles.length) && !out.tlsTerminate && !out.allowPlaintextInject) problem("sandbox.network.tlsTerminate", "TLS termination is unavailable: sandbox.credentials has mask entries but your ~/.claude/settings.json does not set sandbox.network.tlsTerminate, so sandboxed commands see only the placeholders and servers receive them unchanged. Add \"tlsTerminate\": {} under sandbox.network.");
   }
 
   // The chat's own rules (the Permission rules page and "don't ask again" answers) and its added folders: the person's own.

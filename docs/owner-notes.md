@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: The sandbox can hide your secrets and still let commands use them
+
+At your word this reverses the Dec 5 decision ("not here"). As in Claude Code: put a `mask` entry in your own ~/.claude/settings.json under sandbox.credentials (a variable such as GH_TOKEN, or a file such as ~/.config/gh/hosts.yml), and add `"tlsTerminate": {}` under sandbox.network. Sandboxed commands then see a placeholder instead of the secret, and the sandbox's gatekeeper puts the real one back only on requests to your allowed sites (or just the sites the entry names in injectHosts). Other sites get the placeholder. To do that the gatekeeper opens HTTPS itself with its own certificate, made fresh each session and trusted only by sandboxed commands; its private key is never written to disk. AWS keys work too (requests are re-signed with the real keys). Masks in a project's settings files are ignored, as in Claude Code. On a Mac a masked file can't be read at all (Claude Code does the same). Only with /sandbox on; off, nothing changes. Tests: sandbox-mask-1207 (fake keys only; includes a real run inside the Linux sandbox with curl), sandbox-config-1205 updated.
+
 ## 2026-12-07: The "Allow?" card can no longer hide part of a command
 
 Like Claude Code's fix, every character a command will run is now visible on its approval card and its step in the chat. Invisible characters (zero-width, right-to-left tricks, a carriage return and others) show as small orange codes such as ⟨U+200B⟩ or ⟨CR⟩; long runs of blanks show as "⟨40 blanks⟩"; tabs keep their width and long lines wrap. A command whose first line is a comment (or that holds a hidden character) opens its full text on the card by itself. A finished step of several lines says "+N more lines", and opening it shows the whole command. Picture: docs/screens/perm-hidden-1207.png. Test: perm-card-hidden-1207.
