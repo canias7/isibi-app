@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Blocking helpers now really blocks them
+
+Not merged or deployed. Branch `helper-agent-deny`. A builder found that a rule blocking `Agent` did nothing: helpers still
+started, in Manual, Plan and Auto.
+
+- **Why:** Coder threw away any rule it could not read, and it had no reading for a plain `Agent` (or `Agent(*)`, or `Task`,
+  the old name), nor for `SendMessage` or `ListAgents`. So the rule never reached the check. Also, a workflow's helper steps
+  ignored the Tools page's Never and Ask on Agent.
+- **Now, as the reference app does:** a plain `Agent` block takes the helper tool away and refuses any call; `Agent(Explore)`
+  blocks only that kind of helper; Ask shows a card before a helper starts; Always allow runs it. A workflow's helper steps
+  follow the same choices. Blocking SendMessage or ListAgents takes that tool away.
+- Tests: `coder/test/agent-deny-1207.test.mjs`.
+
 ## 2026-12-07: helpers, five items from the review
 
 - A helper Coder is waiting for now has "Run in background" (and Ctrl+B): Coder carries on, the helper keeps working and reports when done.
