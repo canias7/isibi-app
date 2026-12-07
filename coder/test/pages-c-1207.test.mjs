@@ -48,7 +48,7 @@ test("PC2 (27) who may write: each writes their own vote, the owner tidies; with
   assert.equal(dbAllows(VOTES, { collection: "votes", doc: "u3", kind: "write", level: "owner", me: "u1" }), true);
   assert.equal(dbAllows(SIGNOFFS, { collection: "signoffs", doc: "u2", kind: "write", level: "owner", me: "u1" }), false);
   assert.equal(dbAllows(SIGNOFFS, { collection: "signoffs", doc: "u2", kind: "write", level: "interact", me: "u2" }), true);
-  assert.equal(levelFor([], "notes", "a", "write", ""), "interact");
+  assert.equal(levelFor([], "notes", "a", "write", ""), "owner", "2026-12-07: with no rules only the owner writes");
   assert.equal(levelFor([], "notes", "a", "read", ""), "view");
   assert.equal(dbRuleGate([{ path: "secret", read: "admin", write: "admin" }, { path: "secret/{self}", read: "view", write: "interact" }], { op: "get", collection: "secret", doc: "x" }, "interact", "u2").empty, true);
 });
@@ -87,7 +87,7 @@ test("PC5 (28) a read and a get state the capabilities and database rules the pa
   assert.ok((res.match(/capsLine\(r\)/g) || []).length >= 3);
 });
 
-test("PC6 (27) the page's own signed address acts at interact; a signed-in viewer through the wrapper writes only their own vote", async () => {
+test("PC6 (27) the page's own signed address acts at view; a signed-in viewer through the wrapper writes only their own vote", async () => {
   const b = memBucket(), e = env(b);
   const id = await publishWith(b, VOTES);
   const k = await dbPass(e, "u1", id);
@@ -102,6 +102,7 @@ test("PC6 (27) the page's own signed address acts at interact; a signed-in viewe
   assert.equal((await dbViewerOp(b, a("u1", "owner"), "delete", { collection: "votes", doc: "u2" })).status, 200);
   const page = readFileSync(new URL("../src/gloopy-pages.mjs", import.meta.url), "utf8");
   assert.match(page, /RW=" \+ \(viaWrapper \? "1" : "0"\)/);
+  assert.match(page, /const viaWrapper = true;/);
   assert.match(readFileSync(new URL("../src/coder-artifact-caps.mjs", import.meta.url), "utf8"), /C\._ready=hello;/);
 });
 

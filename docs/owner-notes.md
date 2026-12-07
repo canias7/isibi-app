@@ -4,6 +4,17 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Page databases: people you share a page with only read it now
+
+Your decision, to match Claude Code's default. Before, anyone a page was shared with (viewers, commenters, the invite
+link) could add and change rows in the page's database. Now, by default, only you write; everyone else, the public link
+included, only reads. Editors also only read the database (they can still edit the page itself). If you want people to
+write (a sign-up sheet, a vote), the page sets database rules that say so, for example
+`{ path: "signups", write: "interact" }` for anyone signed in, or `write: "view"` to let the public link write too. Each
+person's own private part (`data/users/me`) is still theirs to write. Pages now send every database call through
+gofarther.dev's page viewer, so it knows who is asking; a page opened on its own outside the viewer only reads.
+Tests: `coder/test/pages-db-levels-1207.test.mjs`, and the older page tests updated.
+
 ## 2026-12-07: Overnight: all Pages fixes and the Agent fixes are live, and tried live
 
 Everything from the Agent and Pages reviews is on gofarther.dev: the helper fixes, comments and watching, publishing,

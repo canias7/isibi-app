@@ -239,13 +239,13 @@ export async function withCapabilities(env, bucket, uid, id, html) {
   const t = caps.db ? await dbPass(env, uid, id) : "";
   if (t) {
     const at = appOrigin(env) + "/api/coder/artifact-db/" + encodeURIComponent(uid) + "/" + id + "?k=" + t;
-    // (Rules, 2026-12-07: on a page with database rules every call but batch goes through the signed-in wrapper when it answers,
-    // so the rules know who is viewing; with no wrapper (opened on its own), the signed address, at "interact".)
-    const viaWrapper = rulesOf(caps).length > 0;
+    // (Rules, 2026-12-07: every call goes through the signed-in wrapper when it answers, so the rules (and the default: only the
+    // owner writes) know who is viewing; with no wrapper (opened on its own), the signed address, which only reads by default.)
+    const viaWrapper = true;
     const script = "<script>(function(){var A=" + JSON.stringify(at) + ",RW=" + (viaWrapper ? "1" : "0") + ";function q(o){var u=A;for(var k in o)if(o[k]!=null)u+='&'+k+'='+encodeURIComponent(o[k]);return u}function j(r){return r.json().then(function(b){if(!r.ok)throw new Error(b&&b.error||'db error');return b})}var W=null;function pv(c){return String(c||'').indexOf('data/users/')===0||(RW&&W===true)}function V(op,a){var C=window.claude||{};return C._cap?C._cap('db',op,a):Promise.reject(new Error('data/users/ needs the page opened on gofarther.dev, signed in'))}" +
       "var db={get:function(c,d){if(pv(c))return V('get',{collection:c,doc:d}).then(function(b){return b.doc});return fetch(q({collection:c,doc:d})).then(j).then(function(b){return b.doc})},list:function(c){if(pv(c))return V('list',{collection:c}).then(function(b){return b.docs});return fetch(q({collection:c})).then(j).then(function(b){return b.docs})}," +
       "set:function(c,d,v){if(pv(c))return V('set',{collection:c,doc:d,data:v});return fetch(q({collection:c,doc:d}),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(v)}).then(j)},update:function(c,d,v){if(pv(c))return V('update',{collection:c,doc:d,data:v});return fetch(q({collection:c,doc:d,merge:1}),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(v)}).then(j)}," +
-      "delete:function(c,d){if(pv(c))return V('delete',{collection:c,doc:d});return fetch(q({collection:c,doc:d}),{method:'DELETE'}).then(j)},query:function(c,o){if(pv(c))return V('query',{collection:c,query:o||{}}).then(function(b){return b.docs});return fetch(q({}),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'query',collection:c,query:o||{}})}).then(j).then(function(b){return b.docs})},batch:function(w){return fetch(q({}),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'batch',writes:w})}).then(j)}};if(RW){var R0=db;db={};Object.keys(R0).forEach(function(k){db[k]=function(){var x=arguments,C=window.claude||{};return (W!==null?Promise.resolve():(C._ready||Promise.resolve(null)).then(function(r){W=!!r})).then(function(){return R0[k].apply(null,x)})}})}window.claude=Object.assign(window.claude||{},{db:db})})();</script>";
+      "delete:function(c,d){if(pv(c))return V('delete',{collection:c,doc:d});return fetch(q({collection:c,doc:d}),{method:'DELETE'}).then(j)},query:function(c,o){if(pv(c))return V('query',{collection:c,query:o||{}}).then(function(b){return b.docs});return fetch(q({}),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'query',collection:c,query:o||{}})}).then(j).then(function(b){return b.docs})},batch:function(w){if(RW&&W===true)return V('batch',{writes:w});return fetch(q({}),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'batch',writes:w})}).then(j)}};if(RW){var R0=db;db={};Object.keys(R0).forEach(function(k){db[k]=function(){var x=arguments,C=window.claude||{};return (W!==null?Promise.resolve():(C._ready||Promise.resolve(null)).then(function(r){W=!!r})).then(function(){return R0[k].apply(null,x)})}})}window.claude=Object.assign(window.claude||{},{db:db})})();</script>";
     out = inject(out, script);
     csp = ARTIFACT_CSP.replace("connect-src 'self'", "connect-src 'self' " + appOrigin(env));
   }
@@ -348,9 +348,10 @@ export async function serveArtifactDb(request, env, bucket, uid, id, url) {
   for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ given.charCodeAt(i);
   const caps = await artifactCapabilities(bucket, uid, id);
   if (diff || !caps.db) return dbAnswer({ error: "not found" }, 404);
-  // (Rules, 2026-12-07: this address has no sign-in, so it acts at "interact" with no viewer id; src/coder-artifact-db.mjs.)
+  // (Rules, 2026-12-07: this address has no sign-in, so it acts at "view" with no viewer id (owner: shared pages only read by
+  // default; a rule with write "view" still opens a path); writes come through the signed-in wrapper; src/coder-artifact-db.mjs.)
   const rules = rulesOf(caps);
-  const gate = (req) => dbRuleGate(rules, req, "interact", "");
+  const gate = (req) => dbRuleGate(rules, req, "view", "");
   const collection = url.searchParams.get("collection"), doc = url.searchParams.get("doc");
   // (Private rows, 2026-12-02: data/users/ only through the signed-in wrapper, src/coder-artifact-live.mjs dbViewerOp.)
   if (isPrivatePath(collection)) return dbAnswer({ error: "not found" }, 404);
@@ -370,6 +371,6 @@ export async function serveArtifactDb(request, env, bucket, uid, id, url) {
     const g = b.op === "batch" ? gate({ op: "batch", writes: b.writes }) : {};
     r = g.refuse ? { error: g.refuse } : await dbChange(bucket, uid, id, b.op === "query" ? { op: "query", collection: b.collection, query: b.query } : { op: "batch", writes: b.writes });
   } else return dbAnswer({ error: "method" }, 405);
-  if (r.ok && Array.isArray(r.docs)) r.docs = readableDocs(rules, String(readCol || ""), r.docs, "interact", "");
+  if (r.ok && Array.isArray(r.docs)) r.docs = readableDocs(rules, String(readCol || ""), r.docs, "view", "");
   return dbAnswer(r, r.ok ? 200 : 400);
 }

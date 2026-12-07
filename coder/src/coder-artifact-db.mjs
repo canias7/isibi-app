@@ -128,9 +128,9 @@ export function orderedPageNote(q, n) {
  *
  * A rule's path is a collection path, or a collection path then "{self}" (the document whose id is the viewer's own id). For
  * one document or collection the longest matching rule that sets the level wins; with none, reading needs "view" and writing
- * "interact" (Coder's pages before rules: every viewer reads, the page writes). Who holds which level in Coder: the owner
- * "owner", an editor "admin", anyone else signed in "interact", a public-link visitor "view"; a page writing through its own
- * signed database address (no sign-in) counts as "interact".
+ * "owner" (owner, 2026-12-07: "match Claude Code's default": people a page is shared with only read, unless the owner's rules
+ * grant write). Who holds which level in Coder: the owner "owner", an editor "admin", anyone else signed in "interact", a
+ * public-link visitor "view"; a page calling its own signed database address (no sign-in, no wrapper) counts as "view".
  */
 export const DB_LEVELS = Object.freeze(["view", "interact", "admin", "owner", "self"]);
 const RANK = { view: 1, interact: 2, admin: 3, owner: 4, self: 99 };
@@ -175,7 +175,9 @@ export function levelFor(rules, collection, doc, kind, me) {
     if (parts.length > target.length || parts.length <= len) continue;
     if (parts.every((x, i) => (x === SELF ? !!me && target[i] === me : x === target[i]))) { best = r[kind]; len = parts.length; }
   }
-  return best || (kind === "read" ? "view" : "interact");
+  // (A signed-in viewer's own private part, data/users/<their id>, stays theirs to write.)
+  const own = !!me && target[0] === "data" && target[1] === "users" && target[2] === me;
+  return best || (kind === "read" || own ? (kind === "read" ? "view" : "interact") : "owner");
 }
 /** May someone holding `level` (view | interact | admin | owner) do it? */
 export const dbAllows = (rules, { collection, doc, kind, level, me }) => (RANK[level] || 0) >= RANK[levelFor(rules, collection, doc, kind, me)];
@@ -184,7 +186,7 @@ export const readableDocs = (rules, collection, docs, level, me) => (rules && ru
 /** A Coder role as a database level. */
 export const dbLevelOfRole = (role, signedIn) => (role === "owner" ? "owner" : role === "editor" ? "admin" : role || signedIn ? "interact" : "view");
 /** The rules as the read result and refusals quote them. */
-export const rulesText = (rules) => (rules && rules.length ? rules.map((r) => r.path + ": read " + (r.read || "(not set)") + ", write " + (r.write || "(not set)")).join("; ") : "none (every viewer reads; the page and anyone signed in writes)");
+export const rulesText = (rules) => (rules && rules.length ? rules.map((r) => r.path + ": read " + (r.read || "(not set)") + ", write " + (r.write || "(not set)")).join("; ") : "none (every viewer reads; only the owner writes)");
 /**
  * A republish that would drop the stored rules (Claude Code changelog: "Fixed artifact republishes silently resetting stored
  * database access rules ... when that capability was re-sent without them; they are now refused"; "not quoting those rules
@@ -200,7 +202,8 @@ export function rulesDropProblem(storedCaps, newCaps) {
  * refuse: it reads as empty), or {} (go on; a list or query is then cut with readableDocs).
  */
 export function dbRuleGate(rules, { op, collection, doc, writes }, level, me) {
-  if (!rules || !rules.length) return {};
+  // (2026-12-07: with no rules the defaults still apply: anyone reads, only the owner writes.)
+  rules = rules || [];
   const no = (c, d) => ({ refuse: "not found (the page's database rules let " + level + " not write " + c + (d ? "/" + d : "") + ": " + rulesText(rules) + ")" });
   if (op === "batch") { for (const w of writes || []) if (w && !dbAllows(rules, { collection: w.collection, doc: w.doc, kind: "write", level, me })) return no(w.collection, w.doc); return {}; }
   if (["set", "update", "delete", "str_replace"].includes(op)) return dbAllows(rules, { collection, doc, kind: "write", level, me }) ? {} : no(collection, doc);
