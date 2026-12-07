@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: What hooks get for a command now matches Claude Code
+
+A PostToolUse hook on Bash now gets exactly Claude Code's fields: stdout, stderr, interrupted, isImage (plus its optional ones). Coder's extra `output` and `code` are gone; `interrupted` is true when the command was stopped at its time limit; isImage is true when it printed a picture. The list of changed files now also says which were created (createdFiles) and deleted (deletedFiles), and `shared` when another command was changing the same repository at the same time. A failed command's hook already got "Exit code N" then the output (and "Command timed out after 2m 0s" for a timeout), as Claude Code's does; now tested. A hook that rewrites the result in Claude Code's shape still works. stdout still holds errors too, in the order printed (as Claude Code's one output stream does); stderr also has them on their own in local chats. Test: bash-hook-payload-1207 (HR4, CD383b, CP13 updated).
+
 ## 2026-12-07: The "Allow?" card can no longer hide part of a command
 
 Like Claude Code's fix, every character a command will run is now visible on its approval card and its step in the chat. Invisible characters (zero-width, right-to-left tricks, a carriage return and others) show as small orange codes such as ⟨U+200B⟩ or ⟨CR⟩; long runs of blanks show as "⟨40 blanks⟩"; tabs keep their width and long lines wrap. A command whose first line is a comment (or that holds a hidden character) opens its full text on the card by itself. A finished step of several lines says "+N more lines", and opening it shows the whole command. Picture: docs/screens/perm-hidden-1207.png. Test: perm-card-hidden-1207.

@@ -2499,7 +2499,12 @@ export async function toolSnapDiff({ id } = {}) {
       for (const l of d.lines) { if (lines + 1 > SNAP_LINES || chars + l.length > SNAP_CHARS) break; kept.push(l.slice(0, 2000)); lines++; chars += l.length; }
       files.push({ path: join(root, c.path), kind: c.kind, add, del, lines: kept, ...(d.lines.length > kept.length ? { more: d.lines.length - kept.length } : {}), ...(d.binary ? { binary: true } : {}) });
     }
-    return JSON.stringify({ changedFiles: all.slice(0, SNAP_CHANGED_MAX).map((p0) => join(root, p0)), files, moreFiles: Math.max(0, all.length - files.length), ...(big.length ? { unavailable: true } : {}) });
+    // (createdFiles, deletedFiles: "The paths in changedFiles that Claude Code can tell were created or deleted. Each field is
+    // absent when empty." Claude Code 2.1.335; 2026-12-07.)
+    const listed = new Set(all.slice(0, SNAP_CHANGED_MAX));
+    const kindOf = (k) => changes.filter((c) => c.kind === k && listed.has(c.path)).map((c) => join(root, c.path));
+    const createdFiles = kindOf("create"), deletedFiles = kindOf("delete");
+    return JSON.stringify({ changedFiles: all.slice(0, SNAP_CHANGED_MAX).map((p0) => join(root, p0)), ...(createdFiles.length ? { createdFiles } : {}), ...(deletedFiles.length ? { deletedFiles } : {}), files, moreFiles: Math.max(0, all.length - files.length), ...(big.length ? { unavailable: true } : {}) });
   } catch (e) {
     return JSON.stringify({ changedFiles: [], files: [], moreFiles: 0, unavailable: true, why: String((e && e.message) || e).slice(0, 200) });
   } finally { await rm(dir, { recursive: true, force: true }).catch(() => {}); }

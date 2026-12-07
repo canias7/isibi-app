@@ -159,7 +159,7 @@ test("HR3 each tool's own text for a hook's result object, as Coder prints it (C
   assert.equal(rw("TaskList", { tasks: [{ id: "1", subject: "A", status: "pending", blockedBy: ["2"] }] }).text, "#1 [pending] A [blocked by #2]");
   assert.equal(rw("TaskUpdate", { success: true, taskId: "1", updatedFields: ["status"] }).text, "Updated task #1 status");
   // A command's own bashEditDiff (its hunks without Claude Code's line numbers) given back unchanged: not checked again.
-  const given = { output: "out", code: 0, stdout: "out", stderr: "", interrupted: false, isImage: false, bashEditDiff: { changedFiles: ["/w/a"], files: [{ filePath: "/w/a", hunks: [{ lines: ["+x"] }] }], moreFiles: 0 } };
+  const given = { stdout: "out", stderr: "", interrupted: false, isImage: false, bashEditDiff: { changedFiles: ["/w/a"], files: [{ filePath: "/w/a", hunks: [{ lines: ["+x"] }] }], moreFiles: 0 } };
   assert.deepEqual(rw("Bash", { ...given, stdout: "[redacted]" }, given), { text: "[redacted]" });
   assert.ok(rw("Bash", { ...given, stdout: "[redacted]", bashEditDiff: { files: [{ hunks: [{}] }] } }, given).notice, "a changed one is checked");
 });
@@ -187,7 +187,7 @@ test("HR4 in Coder's loop: a hook's new output becomes the tool's answer through
   const resp = (id) => t.hookCalls.find((h) => h.hook_event_name === "PostToolUse" && h.tool_use_id === id).tool_response;
   assert.deepEqual(resp("g1"), grepFacts);
   assert.deepEqual(resp("r1"), { type: "text", file: { filePath: "/work/shop/a.js", content: "TODO", numLines: 1, startLine: 1, totalLines: 1 } });
-  assert.deepEqual([resp("b1").stdout, resp("b1").output, resp("b1").code], ["a.js", "a.js", 0], "a command's keeps Coder's output and exit code");
+  assert.deepEqual([resp("b1").stdout, resp("b1").output, resp("b1").code], ["a.js", undefined, undefined], "a command's has Claude Code's fields only (no `output` or `code`, 2026-12-07)");
   assert.deepEqual(resp("m1"), { taskId: "job1", timeoutMs: 60000, persistent: false, keptInSandboxByCheck: false });
   // stop_job's: Claude Code's TaskStop object, and a hook's new one shown as its JSON.
   const st = await loop([say("", [call("bash", { command: "npm run dev", run_in_background: true }, "b2")]), say("", [call("stop_job", { job: "job1" }, "s1")]), say("done")], { PostToolUse: [{ matcher: "TaskStop", hooks: [{ type: "command", command: "post.sh" }] }] }, {
