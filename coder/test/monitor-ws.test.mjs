@@ -205,7 +205,7 @@ test("CD385e CODER_SHELL (Claude Code's CLAUDE_CODE_SHELL): bash or zsh by name 
   // (Unset: the machine's zsh, as Claude Code's cloud sessions run commands; without one, bash. Bash docs pass 9.)
   assert.equal(S.shellOf("", { exists: () => false }), "bash");
   assert.equal(S.shellOf(undefined, { exists: (p) => p === "/bin/zsh" }), "/bin/zsh");
-  assert.ok(S.commandPrefix("/h", "", "/usr/bin/zsh").startsWith(S.SNAPSHOT_READ_ZSH + S.EXTGLOB_OFF_ZSH + "unalias pkill"));
+  assert.ok(S.commandPrefix("/h", "", "/usr/bin/zsh").startsWith(S.SNAPSHOT_READ_ZSH + S.EXTGLOB_OFF_ZSH + "\\builtin unalias pkill"));
   assert.ok(S.commandPrefix("/h").startsWith(S.SNAPSHOT_READ + S.EXTGLOB_OFF), "bash as before");
   assert.match(S.SNAPSHOT_TAKE_ZSH, /zsh -i -c '\n/);
   assert.equal(S.SNAPSHOT_FILE_ZSH, ".cache/coder/shell-snapshot.zsh");

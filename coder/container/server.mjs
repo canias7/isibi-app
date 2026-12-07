@@ -199,7 +199,7 @@ let bgCount = 0;
  * part. Only the command's own shell runs the trap (never a subshell or a part in the background), and the exit code stays.
  * The folder goes in base64, so any name passes (a line break too); as it is when base64 cannot run.
  */
-const cwdTrap = (nonce) => "trap '__coder_rc=$?; if [ \"$__coder_rc\" = 0 ]; then __coder_d=$(pwd -P 2>/dev/null); __coder_e=$(printf %s \"$__coder_d\" | base64 -w0 2>/dev/null) && printf \"\\n\\036CODER-CWD-" + nonce + ":b64:%s\\n\" \"$__coder_e\" || printf \"\\n\\036CODER-CWD-" + nonce + ":%s\\n\" \"$__coder_d\"; fi' EXIT\n";
+const cwdTrap = (nonce) => "\\builtin trap '__coder_rc=$?; if \\builtin [ \"$__coder_rc\" = 0 ]; then __coder_d=$(\\builtin pwd -P 2>/dev/null); __coder_e=$(\\builtin printf %s \"$__coder_d\" | \\builtin command base64 -w0 2>/dev/null) && \\builtin printf \"\\n\\036CODER-CWD-" + nonce + ":b64:%s\\n\" \"$__coder_e\" || \\builtin printf \"\\n\\036CODER-CWD-" + nonce + ":%s\\n\" \"$__coder_d\"; fi' EXIT\n";
 const shellWord = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 
 /**
@@ -284,17 +284,17 @@ export const SNAPSHOT_MAX = 256 * 1024;
  * after "--", 2.1.316), the options set on, aliases, then PATH. A `which` alias or function is left out, so `which` is the
  * system's (2.1.314).)
  */
-export const SNAPSHOT_TAKE = String.raw`d="$HOME/.cache/coder"; mkdir -p "$d" && f="$d/shell-snapshot.sh" && bash -i -c '
-printf "\n__CODER_SNAP_A__\n"
-shopt -p
-declare -F | while read -r _ _ n; do case "$n" in _[!_]*|command_not_found_handle|which|unsetenv) ;; [-+]*) printf "eval -- %q >/dev/null 2>&1\n" "$(declare -f -- "$n")";; *) printf "eval %q >/dev/null 2>&1\n" "$(declare -f -- "$n")";; esac; done
-set -o | while read -r o v; do if [ "$v" = on ]; then case "$o" in history|histexpand|monitor|emacs|vi|interactive-comments) ;; *) echo "set -o $o";; esac; fi; done
-echo "shopt -s expand_aliases"
-alias -p | sed -e "1001,\$d" -e "s/^alias -- /alias /" -e "/^alias which=/d" -e "s/^alias /alias -- /"
-printf "export PATH=%q\n" "$PATH"
-printf "__CODER_SNAP_B__\n"
-' </dev/null 2>/dev/null | sed -n '/^__CODER_SNAP_A__$/,/^__CODER_SNAP_B__$/p' | sed '1d;$d' | head -c ` + SNAPSHOT_MAX + String.raw` > "$f.new" && mv -f "$f.new" "$f"`;
-export const SNAPSHOT_READ = '{ if [ -r "$HOME/' + SNAPSHOT_FILE + '" ]; then . "$HOME/' + SNAPSHOT_FILE + '"; fi; } >/dev/null 2>&1\n';
+export const SNAPSHOT_TAKE = String.raw`d="$HOME/.cache/coder"; \builtin command mkdir -p "$d" && f="$d/shell-snapshot.sh" && bash -i -c '
+\builtin printf "\n__CODER_SNAP_A__\n"
+\builtin shopt -p | \builtin command sed "s/^/\\\\builtin /"
+\builtin declare -F | while \builtin read -r _ _ n; do case "$n" in _[!_]*|command_not_found_handle|which|unsetenv) ;; [-+]*) \builtin printf "\\\\builtin eval -- %q >/dev/null 2>&1\n" "$(\builtin declare -f -- "$n")";; *) \builtin printf "\\\\builtin eval %q >/dev/null 2>&1\n" "$(\builtin declare -f -- "$n")";; esac; done
+\builtin set -o | while \builtin read -r o v; do if \builtin [ "$v" = on ]; then case "$o" in history|histexpand|monitor|emacs|vi|interactive-comments) ;; *) \builtin echo "\\builtin set -o $o";; esac; fi; done
+\builtin echo "\\builtin shopt -s expand_aliases"
+\builtin alias -p | \builtin command sed -e "1001,\$d" -e "s/^alias -- /alias /" -e "/^alias which=/d" -e "s/^alias /\\\\builtin alias -- /"
+\builtin printf "\\\\builtin export PATH=%q\n" "$PATH"
+\builtin printf "__CODER_SNAP_B__\n"
+' </dev/null 2>/dev/null | \builtin command sed -n '/^__CODER_SNAP_A__$/,/^__CODER_SNAP_B__$/p' | \builtin command sed '1d;$d' | \builtin command head -c ` + SNAPSHOT_MAX + String.raw` > "$f.new" && \builtin command mv -f "$f.new" "$f"`;
+export const SNAPSHOT_READ = '{ if \\builtin [ -r "$HOME/' + SNAPSHOT_FILE + '" ]; then \\builtin . "$HOME/' + SNAPSHOT_FILE + '"; fi; } >/dev/null 2>&1\n';
 /**
  * ZSH'S SNAPSHOT (CODER_SHELL; Claude Code: "sources ~/.zshrc, ~/.bashrc, or ~/.profile depending on your shell"): an
  * interactive zsh of the AI's user prints the options it set, its functions (not completion's, nor `which`), its aliases and
@@ -302,18 +302,18 @@ export const SNAPSHOT_READ = '{ if [ -r "$HOME/' + SNAPSHOT_FILE + '" ]; then . 
  */
 export const SNAPSHOT_FILE_ZSH = ".cache/coder/shell-snapshot.zsh";
 const SNAP_ZSH_LINES = [
-  'printf "\\n__CODER_SNAP_A__\\n"',
+  '\\builtin printf "\\n__CODER_SNAP_A__\\n"',
   // (KSH_OPTION_PRINT makes `setopt` list every option with "on" or "off", which read back would set them all, noexec too:
   // Claude Code 2.1.321, "Fixed Bash commands coming back empty for zsh users whose .zshrc sets KSH_OPTION_PRINT".)
-  'unsetopt kshoptionprint 2>/dev/null',
-  'for o in $(setopt); do case "$o" in interactive|monitor|zle|shinstdin|login|singlecommand|norcs|interactivecomments) ;; *) print -r -- "setopt $o";; esac; done',
-  'for n in ${(k)functions}; do case "$n" in _*|which|command_not_found_handler) ;; *) print -r -- "eval ${(q)$(functions -- $n)} >/dev/null 2>&1";; esac; done',
-  'alias -L | sed -e "1001,\\$d" -e "/^alias which=/d"',
-  'print -r -- "export PATH=${(q)PATH}"',
-  'printf "__CODER_SNAP_B__\\n"',
+  '\\builtin unsetopt kshoptionprint 2>/dev/null',
+  'for o in $(\\builtin setopt); do case "$o" in interactive|monitor|zle|shinstdin|login|singlecommand|norcs|interactivecomments) ;; *) \\builtin print -r -- "\\\\builtin setopt $o";; esac; done',
+  'for n in ${(k)functions}; do case "$n" in _*|which|command_not_found_handler) ;; *) \\builtin print -r -- "\\\\builtin eval ${(q)$(\\builtin functions -- $n)} >/dev/null 2>&1";; esac; done',
+  '\\builtin alias -L | \\builtin command sed -e "1001,\\$d" -e "/^alias which=/d" -e "s/^alias /\\\\\\\\builtin alias /"',
+  '\\builtin print -r -- "\\\\builtin export PATH=${(q)PATH}"',
+  '\\builtin printf "__CODER_SNAP_B__\\n"',
 ];
-export const SNAPSHOT_TAKE_ZSH = 'd="$HOME/.cache/coder"; mkdir -p "$d" && f="$d/shell-snapshot.zsh" && zsh -i -c \'\n' + SNAP_ZSH_LINES.join("\n") + '\n\' </dev/null 2>/dev/null | sed -n \'/^__CODER_SNAP_A__$/,/^__CODER_SNAP_B__$/p\' | sed \'1d;$d\' | head -c ' + SNAPSHOT_MAX + ' > "$f.new" && mv -f "$f.new" "$f"';
-export const SNAPSHOT_READ_ZSH = '{ if [ -r "$HOME/' + SNAPSHOT_FILE_ZSH + '" ]; then . "$HOME/' + SNAPSHOT_FILE_ZSH + '"; fi; } >/dev/null 2>&1\n';
+export const SNAPSHOT_TAKE_ZSH = 'd="$HOME/.cache/coder"; \\builtin command mkdir -p "$d" && f="$d/shell-snapshot.zsh" && zsh -i -c \'\n' + SNAP_ZSH_LINES.join("\n") + '\n\' </dev/null 2>/dev/null | \\builtin command sed -n \'/^__CODER_SNAP_A__$/,/^__CODER_SNAP_B__$/p\' | \\builtin command sed \'1d;$d\' | \\builtin command head -c ' + SNAPSHOT_MAX + ' > "$f.new" && \\builtin command mv -f "$f.new" "$f"';
+export const SNAPSHOT_READ_ZSH = '{ if \\builtin [ -r "$HOME/' + SNAPSHOT_FILE_ZSH + '" ]; then \\builtin . "$HOME/' + SNAPSHOT_FILE_ZSH + '"; fi; } >/dev/null 2>&1\n';
 /**
  * zsh's extended patterns off in every command, as bash's are (EXTGLOB_OFF): Claude Code 2.1.325's own line, word for word
  * from its raw program (round 4; the owner: yes): `\builtin setopt NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL NO_BRACE_CCL
@@ -409,7 +409,7 @@ export const commandPrefix = (home, envLine = "", shell = "bash", prefixed = fal
  * THE CHAT'S SCRATCH FOLDER, there for every command (Bash docs pass 9; Claude Code's scratchpad, "a per-session directory
  * … for temporary files"): made private to the AI's user the first time; a test, no program, when it is there.
  */
-export const SCRATCH_MAKE = "[ -d /tmp/coder-scratch ] || mkdir -m 700 -p /tmp/coder-scratch 2>/dev/null\n";
+export const SCRATCH_MAKE = "\\builtin [ -d /tmp/coder-scratch ] || \\builtin command mkdir -m 700 -p /tmp/coder-scratch 2>/dev/null\n";
 /**
  * AN AI AGENT'S NAME FOR THE PROGRAMS IT RUNS (Bash docs pass 5; Claude Code 2.1.120: "Set `AI_AGENT` environment variable
  * for subprocesses so `gh` can attribute traffic to Claude Code"), Coder's own: after the owner's variables, like its marks.
@@ -431,7 +431,7 @@ export function envFileLine(value, project) {
   const v = String(value ?? "").trim();
   if (!v || v.length > 1000 || /[\0\n\r]/.test(v)) return "";
   const path = v.startsWith("~/") ? '"$HOME"/' + shellWord(v.slice(2)) : v.startsWith("/") ? shellWord(v) : shellWord(join(project, v));
-  return "if [ -r " + path + " ]; then . " + path + "; fi\n";
+  return "if \\builtin [ -r " + path + " ]; then \\builtin . " + path + "; fi\n";
 }
 /**
  * THE OWNER'S PYTHON ENVIRONMENT (Claude Code: "Activate your virtualenv or conda environment before you launch Claude Code",
@@ -443,7 +443,7 @@ export function pythonEnvLine(value, project) {
   const v = String(value ?? "").trim().replace(/\/+$/, "");
   if (!v || v.length > 1000 || /[\0\n\r]/.test(v)) return "";
   const dir = v.startsWith("~/") ? '"$HOME"/' + shellWord(v.slice(2)) : v.startsWith("/") ? shellWord(v) : shellWord(join(project, v));
-  return "if [ -z \"$VIRTUAL_ENV\" ] && [ -r " + dir + "/bin/activate ]; then . " + dir + "/bin/activate >/dev/null 2>&1; fi\n";
+  return "if \\builtin [ -z \"$VIRTUAL_ENV\" ] && \\builtin [ -r " + dir + "/bin/activate ]; then \\builtin . " + dir + "/bin/activate >/dev/null 2>&1; fi\n";
 }
 /**
  * THE CHAT'S HOOK ENV FILE (Claude Code's CLAUDE_ENV_FILE as its hooks get it: "SessionStart hooks have access to the
@@ -452,7 +452,7 @@ export function pythonEnvLine(value, project) {
  */
 // (Two files, Bash docs pass 8: SessionStart's, kept for the chat; CwdChanged's and FileChanged's, emptied at each CwdChanged
 // as Claude Code clears theirs. The first is read first.)
-export const hookEnvLine = (project) => [".sh", ".cwd.sh"].map((x) => { const f = '"$HOME"/.coder-hook-env/' + shellWord(String(project) + x); return "if [ -r " + f + " ]; then . " + f + "; fi\n"; }).join("");
+export const hookEnvLine = (project) => [".sh", ".cwd.sh"].map((x) => { const f = '"$HOME"/.coder-hook-env/' + shellWord(String(project) + x); return "if \\builtin [ -r " + f + " ]; then \\builtin . " + f + "; fi\n"; }).join("");
 /**
  * THE ENV FILES FOR A POWERSHELL COMMAND (Bash docs pass 7; Claude Code: "PowerShell commands receive the variables from
  * CLAUDE_ENV_FILE too … but PowerShell never runs the file. Claude Code reads the assignments out of it and copies them
@@ -2219,7 +2219,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
     // (Then what every command of Coder's reads first: the startup file's aliases and functions, the owner's CODER_ENV_FILE.)
     // (In zsh, the command itself through eval, as Claude Code runs it: zsh reads all of a `-c` script before it runs any of
     // it, so the snapshot's aliases would not apply to it otherwise.)
-    command = (typeof start === "string" && start && start !== dir ? "cd -- " + shellWord(start) + " || exit 1\n" : "") + (typeof prefix === "string" ? prefix : "") + (follow ? cwdTrap(nonce) : "") + (isZsh(sh) ? "eval " + shellWord(command) : command);
+    command = (typeof start === "string" && start && start !== dir ? "\\builtin cd -- " + shellWord(start) + " || \\builtin exit 1\n" : "") + (typeof prefix === "string" ? prefix : "") + (follow ? cwdTrap(nonce) : "") + (isZsh(sh) ? "\\builtin eval " + shellWord(command) : command);
     // (`merge`: the AI's own commands write their errors where their output goes, so lines stay in the order they were
     // written, as Claude Code's one output file keeps them: Bash docs pass 9, two pipes had put every error last.)
     // (`errFile`, a local chat's command whose hooks are told its result: what it writes to its errors also goes to that file,
