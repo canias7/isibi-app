@@ -73,7 +73,7 @@ async function getJson(bucket, key, fallback) {
 /** A person's pages: [{ id, title, version, at, updated, size }], newest first. */
 export async function readPages(bucket, uid, ns = "gloopy") {
   const l = await getJson(bucket, listKey(uid, ns), []);
-  return (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string").map((p) => ({ id: p.id, title: words(p.title, 80), version: Number(p.version) || 1, at: Number(p.at) || 0, updated: Number(p.updated) || 0, size: Number(p.size) || 0, ...(p.public === true ? { public: true } : {}), ...(nsOf(ns) === "gloopy" && /^[A-Za-z0-9]{22}$/.test(String(p.link || "")) ? { link: p.link } : {}) })).slice(0, PAGES_MAX);
+  return (Array.isArray(l) ? l : []).filter((p) => p && PAGE_ID.test(p.id) && typeof p.title === "string").map((p) => ({ id: p.id, title: words(p.title, 80), version: Number(p.version) || 1, at: Number(p.at) || 0, updated: Number(p.updated) || 0, size: Number(p.size) || 0, ...(p.public === true ? { public: true } : {}), ...(nsOf(ns) === "gloopy" && /^[A-Za-z0-9]{22}$/.test(String(p.link || "")) ? { link: p.link } : {}) })).slice(0, nsOf(ns) === "gloopy" ? PAGES_MAX : Infinity);
 }
 
 /** The list as Gloopy is told of it with each message. */

@@ -587,6 +587,7 @@
   }
   // (Page types, 2026-11-30: a filter by type, each typed page's type on its row, and "New from template", which starts a page
   // from a type with its sample content.)
+  let pagesSortBy = 'updated';
   async function showPagesList() {
     const body = listPage('pages', 'Pages', 'cd-pages-box');
     let shared = [];
@@ -601,6 +602,9 @@
       menuHtml('s:' + p.url, '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.url) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open in new tab</a>') + '</div></div>').join('') + '</div>' : '';
     let menuOpen = '';
     let all = [], types = [], filter = '', picking = false, pausedAll = false;
+    // (SORT BY, pages B 2026-12-07: last opened, last updated, name or newest; kept while the page is open: pagesSortBy.)
+    const SORTS = [['opened', 'Last opened'], ['updated', 'Last updated'], ['name', 'Name'], ['newest', 'Newest']];
+    let sortBy = pagesSortBy;
     const typeName = (id) => { const t = types.find((x) => x.id === id); return t ? t.name : ''; };
     const paint = (err) => {
       if (!body.isConnected) return;
@@ -608,7 +612,7 @@
       const have = types.filter((t) => all.some((p) => p.type === t.id));
       body.innerHTML = '<p class="cd-sure-text">The pages Coder published for you from your chats. Private ones open only for you.</p>' + (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') +
         '<div class="cd-pg-tools">' + (have.length ? '<div class="cd-pg-filter" role="group" aria-label="Show pages of one type"><button type="button" class="cd-pg-chip' + (filter ? '' : ' is-on') + '" data-pg-type="" aria-pressed="' + !filter + '">All</button>' + have.map((t) => '<button type="button" class="cd-pg-chip' + (filter === t.id ? ' is-on' : '') + '" data-pg-type="' + esc(t.id) + '" aria-pressed="' + (filter === t.id) + '">' + esc(t.name) + '</button>').join('') + '</div>' : '<span></span>') +
-        '<span class="cd-pg-acts">' + (all.length ? '<button type="button" class="cd-list-btn cd-pg-pause" id="cdPgPauseAll" aria-pressed="' + pausedAll + '" title="' + (pausedAll ? 'Coder replies to comments sent to it again' : 'Coder stops replying to comments on every page until your next message') + '">' + (pausedAll ? 'Resume all' : 'Pause all') + '</button>' : '') +
+        '<span class="cd-pg-acts">' + (all.length ? '<label class="cd-pg-sort">Sort by <select id="cdPgSort" aria-label="Sort pages by">' + SORTS.map((x) => '<option value="' + x[0] + '"' + (sortBy === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' : '') + (all.length ? '<button type="button" class="cd-list-btn cd-pg-pause" id="cdPgPauseAll" aria-pressed="' + pausedAll + '" title="' + (pausedAll ? 'Coder replies to comments sent to it again' : 'Coder stops replying to comments on every page until your next message') + '">' + (pausedAll ? 'Resume all' : 'Pause all') + '</button>' : '') +
         (types.length ? '<button type="button" class="cd-list-btn cd-pg-new" id="cdPgNew" aria-expanded="' + picking + '">New from template</button>' : '') + '</span></div>' +
         (pausedAll ? '<p class="cd-pg-paused">Replies to comments are paused on every page. They start again after you send your next message.</p>' : '') +
         (picking ? '<div class="cd-pg-templates" role="list" aria-label="Templates">' + types.map((t) => '<button type="button" class="cd-pg-tpl" role="listitem" data-pg-new="' + esc(t.id) + '"><b>' + esc(t.name) + '</b><span>' + esc(t.description) + '</span></button>').join('') + '</div>' : '') +
@@ -623,11 +627,16 @@
       body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => window.GFShare && window.GFShare.open({ link: b.dataset.pgShare, api: (path, o) => call('/' + path, o), onChange: (s) => { const p = pages.find((x) => pageLinkOk(x.link) && x.link.endsWith('/' + b.dataset.pgShare)); if (p && !!p.public !== !!s.public) { p.public = s.public; paint(); } } })));
       body.querySelectorAll('.cd-pgc').forEach((c) => c.addEventListener('click', (e) => {
         if (e.target.closest('.cd-pgc-more, .cd-pgc-menu')) return;
-        if (c.dataset.pgWin) { menuOpen = ''; pageWinOpen(c.dataset.pgWin, c.dataset.pgTitle); }
+        if (c.dataset.pgWin) {
+          menuOpen = ''; pageWinOpen(c.dataset.pgWin, c.dataset.pgTitle);
+          const p = all.find((x) => x.id === c.dataset.pg);
+          if (p) { p.opened = Date.now(); call('/pages', { method: 'POST', body: JSON.stringify({ opened: p.id }) }).catch(() => {}); if (sortBy === 'opened') { all = sortPages(all); } }
+        }
       }));
       body.querySelectorAll('[data-pg-more]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); menuOpen = menuOpen === b.dataset.pgMore ? '' : b.dataset.pgMore; paint(); }));
       body.querySelectorAll('.cd-pgc-mi').forEach((b) => b.addEventListener('click', () => { if (!b.dataset.pgCopy) { menuOpen = ''; const m = b.closest('.cd-pgc-menu'); if (m) m.hidden = true; } }));
       body.querySelectorAll('[data-pg-type]').forEach((b) => b.addEventListener('click', () => { filter = b.dataset.pgType; paint(); }));
+      const sb = body.querySelector('#cdPgSort'); if (sb) sb.addEventListener('change', () => { sortBy = pagesSortBy = sb.value; all = sortPages(all); paint(); });
       const nb = body.querySelector('#cdPgNew'); if (nb) nb.addEventListener('click', () => { picking = !picking; paint(); });
       // (Pause replies, 2026-12-01: one page from its ⋯ menu, or every page from the header; the server keeps it.)
       const pauseSet = async (msg) => {
@@ -701,7 +710,9 @@
     // (The ⋯ menu closes on a click outside it or Escape.)
     const closeMenu = (e) => { if (!body.isConnected) { document.removeEventListener('click', closeMenu, true); document.removeEventListener('keydown', closeMenu, true); return; } if (!menuOpen || (e.type === 'keydown' ? e.key !== 'Escape' : e.target.closest && e.target.closest('.cd-pgc-more, .cd-pgc-menu'))) return; menuOpen = ''; paint(); };
     document.addEventListener('click', closeMenu, true); document.addEventListener('keydown', closeMenu, true);
-    const sortPages = (l) => l.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updated || b.at || 0) - (a.updated || a.at || 0));
+    const byWhen = (a, b) => (b.updated || b.at || 0) - (a.updated || a.at || 0);
+    const sortBys = { updated: byWhen, opened: (a, b) => (b.opened || 0) - (a.opened || 0) || byWhen(a, b), name: (a, b) => String(a.title || '').localeCompare(String(b.title || ''), undefined, { sensitivity: 'base', numeric: true }) || byWhen(a, b), newest: (a, b) => (b.at || 0) - (a.at || 0) || byWhen(a, b) };
+    const sortPages = (l) => l.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (sortBys[sortBy] || byWhen)(a, b));
     let openVers = '', vers = null, verView = null, verDiff = null;
     // (Pages round 2, 2026-11-30: each kept version's label, View (that version read-only, in a sandboxed frame) and Compare
     // (a line diff of two versions' pages).)

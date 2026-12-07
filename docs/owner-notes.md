@@ -4,6 +4,21 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Pages, group B (the list you approved)
+
+- **Sort by** on the Pages page: Last opened, Last updated, Name, Newest. The choice holds while the page is open. Opening a page notes when. (Picture: docs/screens/pages-b-1207-sort.png.)
+- **Public pages ask once per chat** before Coder changes them (making a page public still asks). A new chat asks again. The card now reads "on its public link, so anyone with the link can open it" (before, the page cut the line at the colon and showed only the end). (Picture: docs/screens/pages-b-1207-public-ask.png.)
+- If an update was turned away because the page had a newer version, sending the **same content again unchanged** is refused: Coder must merge its change into the newer version.
+- If the page's **local file is gone**, Coder puts the last published version back in that file and publishes nothing, so it can edit and publish again.
+- After a **Rewind** that puts code back, Coder is told to read a file again before publishing it.
+- A page's **preflight.js** also runs against the copy people have open (the live version) when Coder updates it.
+- **No limit on how many pages** you have (the old "at most 100" was removed).
+- A **version label over 60 characters** is shortened with "…" instead of refused.
+- A publish **retried after a dropped connection** no longer makes a second version (each publish has its own key).
+- A **publish rate limit** (20 a minute): when hit, nothing is published and Coder is told how many seconds to wait.
+- A NUL character in a page was already warned about; now tested.
+- Tests: coder/test/pages-b-1207.test.mjs (with browser checks). Not yet tried live on gofarther.dev.
+
 ## 2026-12-07: Typing /artifacts no longer does anything
 
 You said "No, I don't want this one, delete it" (Pages tool review, different on purpose 4). Typing `/artifacts` used to
