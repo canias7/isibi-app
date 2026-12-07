@@ -130,6 +130,9 @@ export function prefsOf(saved) {
     // (Claude Code's Project instructions setting, a user setting set in /config: "ignores it in project and local settings
     // files". Which of CLAUDE.md and AGENTS.md load; container/server.mjs, instructionMode. 2026-12-01.)
     instructionFiles: INSTRUCTION_FILE_VALUES.includes(s.instructionFiles) ? s.instructionFiles : INSTRUCTION_FILE_VALUES[0],
+    // ("Pages can change things in your connected apps", the owner, 2026-12-07: "marked", the default, lets only a page whose
+    // connector entry says write: true call a tool that is not read-only; "any" lets any page. src/coder-artifact-live.mjs mcpOp.)
+    pagesWriteApps: PAGES_WRITE_VALUES.includes(s.pagesWriteApps) ? s.pagesWriteApps : "marked",
   };
 }
 /** The Project instructions values (memory docs: the default first; `managed-only` left out, as Coder has no managed layer). */
@@ -137,6 +140,8 @@ export const INSTRUCTION_FILE_VALUES = Object.freeze(["claude-md-or-agents-md", 
 export const INSTRUCTION_FILE_SHORT = Object.freeze({ or: INSTRUCTION_FILE_VALUES[0], and: INSTRUCTION_FILE_VALUES[1], only: INSTRUCTION_FILE_VALUES[2] });
 /** Claude Code's askUserQuestionTimeout values ("never", the default, waits for an answer). */
 export const ASK_TIMEOUT_VALUES = Object.freeze(["never", "60s", "5m", "10m"]);
+/** "Pages can change things in your connected apps": only marked pages (default) or any page. */
+export const PAGES_WRITE_VALUES = Object.freeze(["marked", "any"]);
 /** A mode under the owner's Settings: Auto, with Auto mode turned off, is Accept edits. */
 // ONE SWITCH, PLAN ON OR OFF (the owner, 2026-11-28; a deliberate difference from Claude Code): a chat is in Plan ("plan") or
 // not ("default", where the Tools page decides every tool). Auto, Accept edits and Manual are gone; a chat saved in one of
@@ -164,8 +169,9 @@ export function prefsChange(saved, body) {
   if ("browserDefault" in b && typeof b.browserDefault !== "boolean") return { error: "Using the browser by default is on or off." };
   if ("askTimeout" in b && !ASK_TIMEOUT_VALUES.includes(b.askTimeout)) return { error: "Question auto-continue is one of " + ASK_TIMEOUT_VALUES.join(", ") + "." };
   if ("autoMemoryEnabled" in b && typeof b.autoMemoryEnabled !== "boolean") return { error: "Auto memory is on or off." };
+  if ("pagesWriteApps" in b && !PAGES_WRITE_VALUES.includes(b.pagesWriteApps)) return { error: "Pages changing things in your connected apps is one of " + PAGES_WRITE_VALUES.join(", ") + "." };
   if ("instructionFiles" in b && !INSTRUCTION_FILE_VALUES.includes(b.instructionFiles)) return { error: "Project instructions is one of " + INSTRUCTION_FILE_VALUES.join(", ") + "." };
-  return { prefs: { instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, pageWatchHours: "pageWatchHours" in b ? Number(b.pageWatchHours) : now.pageWatchHours, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, denyInstead: "denyInstead" in b ? b.denyInstead : now.denyInstead, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled }, ...(warnings.length ? { warnings } : {}) };
+  return { prefs: { instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, pageWatchHours: "pageWatchHours" in b ? Number(b.pageWatchHours) : now.pageWatchHours, pagesWriteApps: "pagesWriteApps" in b ? b.pagesWriteApps : now.pagesWriteApps, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, denyInstead: "denyInstead" in b ? b.denyInstead : now.denyInstead, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled }, ...(warnings.length ? { warnings } : {}) };
 }
 /** What Coder's machine is given of them with each message. */
 export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, checkinMin: p.checkinMin, ...(p.denyInstead ? { denyInstead: true } : {}), ...(p.autoOff ? { autoOff: true } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}), ...(p.browserDefault ? { browserDefault: true } : {}), ...(p.autoMemoryEnabled ? {} : { autoMemoryOff: true }), ...(p.instructionFiles !== INSTRUCTION_FILE_VALUES[0] ? { instructionFiles: p.instructionFiles } : {}) }; };

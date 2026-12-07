@@ -38,7 +38,7 @@ test("Z4-1 Artifact: pages up to 16 MiB (Claude Code's limit), Gloopy keeps 512 
 test("Z4-2 Artifact capabilities: db is checked, stored, kept when left out, cleared by {}; an unknown one is refused; contract latest/1.0.0; the result's fields", async () => {
   const b = memBucket(), meta = { kind: "coder" };
   assert.match((await ART.artifactNow(KEY, b, "u1", meta, { html: "<p>a</p>", title: "A", capabilities: { camera: {} } })).error, /not one this account can use/);
-  assert.match((await ART.artifactNow(KEY, b, "u1", meta, { html: "<p>a</p>", title: "A", capabilities: { db: { x: 1 } } })).error, /empty config/);
+  assert.match((await ART.artifactNow(KEY, b, "u1", meta, { html: "<p>a</p>", title: "A", capabilities: { db: { x: 1 } } })).error, /takes \{\} or \{ rules/); // (2026-12-07: db takes rules now)
   assert.match((await ART.artifactNow(KEY, b, "u1", meta, { html: "<p>a</p>", title: "A", contract: "9.9.9" })).error, /not a runtime version Coder has/);
   const a = await ART.artifactNow(KEY, b, "u1", meta, { html: "<html><head><title>T</title></head><body>a</body></html>", title: "A", capabilities: { db: {} }, contract: "latest" }, { chat: "c1" });
   assert.equal(a.ok, true);
