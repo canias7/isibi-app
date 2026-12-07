@@ -45,7 +45,7 @@ test("LF2 /subtask's fork sends no tool name twice (Grok: 400 Duplicate function
   assert.ok(names.includes("read"));
   // (The fork's tools are the parent's, less subagent_handback, as a normal fork's.)
   const parent = main[0].tools.map((t) => t.function.name).filter((n) => n !== "subagent_handback");
-  assert.deepEqual(names, parent);
+  assert.deepEqual(names, parent.filter((n) => n !== "exit_plan_mode"), "the parent's tools but exit_plan_mode (a fork cannot leave Plan, 2026-12-07)");
 });
 
 test("LF2b startFork keeps each tool once, whatever the snapshot holds", async () => {

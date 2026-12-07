@@ -4,6 +4,23 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Helpers: messages reach them mid-run, worktrees wait, forks stay in Plan, the site card names the helper
+
+Not merged or deployed. Branch `helper-agent-d`. From your review of the Agent tool (rows 112, 113, 122, 124):
+
+- **A message to a running helper arrives now** (as the reference's 2.1.317): Coder no longer waits for the helper to finish.
+  The helper reads it at its next step; if it was waiting on a long command, that command moves to the background and keeps
+  running. A message that lands just as it finishes is not lost: the helper picks it up and goes on.
+- **A helper's worktree is not deleted while something still works in it** (2.1.311): helpers it started, or its own
+  background commands. It is removed once they end, if it is still clean.
+- **Helpers are told not to hand their whole task to another helper** (2.1.203); they may still hand off parts.
+- **A fork can never leave Plan mode** (2.1.285): it never gets the "exit plan" tool, and a call is refused. Only the main chat
+  leaves Plan, with your OK.
+- **The "Allow this site?" card says which helper asks** ("Asked by the helper: …") when a helper's command wants the site.
+- **/doctor's "two helpers with one name" is now a normal message**, not yellow (your decision).
+
+Tests: `coder/test/helpers-agent-d-1207.test.mjs` (AD1-AD11, two in the browser).
+
 ## 2026-12-07: Blocking helpers now really blocks them
 
 Not merged or deployed. Branch `helper-agent-deny`. A builder found that a rule blocking `Agent` did nothing: helpers still

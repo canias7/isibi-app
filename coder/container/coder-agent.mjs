@@ -87,7 +87,7 @@ import { cleanPermissions, permissionLabel } from "./gloopy-permissions.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
-import { helperCheckin, checkinMsOf, duplicateAgentNames, duplicateAgentWords } from "./coder-agents.mjs";
+import { helperCheckin, checkinMsOf, duplicateAgentNames, duplicateAgentWords, midRunNote } from "./coder-agents.mjs";
 import { agentRowOf, seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf, coderDocsFor, agentDescWarning } from "./coder-agents.mjs";
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
 export const ownDirsOf = (deps) => [...new Set([...(Array.isArray(deps && deps.ownDirs) ? deps.ownDirs : []), AGENT_OUTPUT_DIR])];
@@ -917,7 +917,7 @@ export function subJobsToStop(started, { background = false, stopped = false } =
 // running, and their commands ran to "Completed". As Claude Code's TaskStop aborts the agent's tool call in flight, the
 // command it is running is handed its stop (`cut`, which Coder's service watches and ends the command on), and a card it is
 // waiting on is withdrawn (`gone`, answered as a stop) once the helper is stopped.)
-export function subExec(started, d) {
+export function subExec(started, d, movers = null, asker = "") {
   const run = d && d.exec;
   if (typeof run !== "function") return d;
   const stop = d && typeof d.stopped === "function" ? d.stopped : null;
@@ -927,7 +927,12 @@ export function subExec(started, d) {
     const a = await ask0(pid, { ...(o || {}), gone: () => d.stopNow() === true || (gone0 ? gone0() : false) });
     return a && a.choice === "gone" && d.stopNow() === true ? { choice: "stop" } : a;
   } } : {}), exec: async (o) => {
-    const r = await run(stop && o && !o.tool ? { ...o, cut: stop } : o);
+    // (A message sent to this helper while it waits on the command moves the command to the background: its mover, kept
+    // while it runs. coder-agents.mjs deliverMidRun.)
+    let mine = null;
+    const o2 = o && !o.tool && (movers || asker) ? { ...o, ...(movers ? { mover: (fn) => { mine = fn; movers.add(fn); } } : {}), ...(asker ? { asker: String(asker) } : {}) } : o;
+    let r;
+    try { r = await run(stop && o2 && !o2.tool ? { ...o2, cut: stop } : o2); } finally { if (mine) movers.delete(mine); }
     try { if (r && r.pid && o && !o.tool && (o.inBg === true || o.monitor === true || typeof r.jobId === "string")) started.push({ pid: r.pid, monitor: o.monitor === true }); } catch { /* not noted */ }
     return r;
   } };
@@ -1749,6 +1754,8 @@ export const HOSTS_UNCHECKED = "(Its allowed_domains were not opened: no one app
 const RULED_TOOLS = new Set(["bash", "monitor", "read", "write", "edit", "notebook_edit", "grep", "glob", "lsp", "web_fetch", "web_search"]);
 /** Claude Code's tools that it leaves out under permissions.denyInsteadOfPrompting (2.1.325's isEnabled; 2026-11-14). */
 export const PROMPT_TOOLS = Object.freeze(["ask_user", "enter_plan_mode", "exit_plan_mode"]);
+/** A fork's exit_plan_mode, refused (Claude Code 2.1.285: a fork "cannot exit plan mode"). */
+export const FORK_NO_PLAN_EXIT = "error: a fork runs under its parent's permission mode and cannot exit plan mode: only the main chat leaves Plan, with the owner's approval. Put your plan in your final report instead.";
 /**
  * THE OWNER'S CONNECTORS (MCP, owner 2026-11-10: "one list for the platform ... per person"): the tools the Worker sent for
  * this job, checked (names Grok can call, a description, an object schema), every one of them (Claude Code's MCP docs:
@@ -3393,10 +3400,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // PermissionRequest hooks are not run: it is no tool call (the docs say nothing of hooks here; a hook cannot open a site).
   if (isLocal && !subagent && typeof deps.sandboxAsker === "function") {
     let siteCards = 0;
-    deps.sandboxAsker(async ({ host, port, what } = {}) => {
+    deps.sandboxAsker(async ({ host, port, what, asker } = {}) => {
       try {
         const waitMs = Number(deps.sandboxWaitMs) > 0 ? Number(deps.sandboxWaitMs) : SANDBOX_HOST_WAIT_MS;
-        const a = await askOwner({ tool: "sandbox_host", id: "site" + (++siteCards) + "-" + Math.random().toString(36).slice(2, 8), host: scrub(String(host || "")).slice(0, 255), ...(Number(port) > 0 ? { port: Number(port) } : {}), what: scrub(String(what || "")).slice(0, 300), why: SANDBOX_HOST_WHY, blockAt: now() + waitMs }, { hooks: false });
+        const a = await askOwner({ tool: "sandbox_host", id: "site" + (++siteCards) + "-" + Math.random().toString(36).slice(2, 8), host: scrub(String(host || "")).slice(0, 255), ...(Number(port) > 0 ? { port: Number(port) } : {}), what: scrub(String(what || "")).slice(0, 300), ...(asker ? { asker: scrub(String(asker)).slice(0, 120) } : {}), why: SANDBOX_HOST_WHY, blockAt: now() + waitMs }, { hooks: false });
         return a && a.choice === "yes" ? "allow" : "deny";
       } catch { return "deny"; }
     });
@@ -4323,6 +4330,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     let got = [];
     try { if (typeof deps.queued === "function") got = (await deps.queued()) || []; } catch { got = []; }
     for (const q of got.filter((x) => x && typeof x.text === "string" && x.text.trim()).slice(0, 20)) {
+      // (A MESSAGE FROM AN AGENT to this helper while it works (send_message, coder-agents.mjs deliverMidRun): not the owner's,
+      // so no owner bubble and no UserPromptSubmit hooks; read at this step, as Claude Code's 2.1.317.)
+      if (typeof q.from === "string") { emit({ type: "note", text: "Message from " + q.from.split(" (")[0] + ": " + scrub(q.text.trim()).slice(0, 400) }); convo.push({ role: "user", content: midRunNote(q.from, q.text.trim()) }); continue; }
       emit({ type: "user", text: q.text.trim(), queued: true, ...(q.qid ? { qid: String(q.qid) } : {}) });
       // (Claude Code runs UserPromptSubmit hooks on a message sent while it works too, and one can block it: audit M-c-05.)
       const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: q.text.trim(), ...titleOn() }) : null;
@@ -4481,7 +4491,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // ("Use the browser by default", Settings: the browser tools are sent from the start, not held back for tool_search, as
   // Claude Code's Enabled by default: "the browser tools and their instructions are always loaded". 2026-11-30.)
   if (browserDefault === true && !github && !subagent) for (const n of CHROME_TOOL_NAMES) tsUpfront.add(n);
-  const tsExit = !offered && !github && denyInstead !== true && !toolDenied("exit_plan_mode");
+  // (A FORK NEVER LEAVES PLAN MODE, Claude Code 2.1.285: "a fork now runs under its parent's permission mode and cannot exit
+  // plan mode": it is never offered exit_plan_mode, and a call to it is refused; only the main chat leaves Plan, with the
+  // owner's approval.)
+  const forkRun = !!(subagent && typeof subagent === "object" && subagent.fork === true);
+  const tsExit = !offered && !github && denyInstead !== true && !toolDenied("exit_plan_mode") && !forkRun;
   const tsOn = !offered && decideToolSearch({ value: deps.toolSearch, record: toolSearchRecord(convo), deferred: [...chatTools, ...(tsExit ? [EXIT_PLAN_TOOL] : [])].filter((t) => t && t.function && isDeferred(t.function.name, tsUpfront)), denied: toolDenied(TOOL_SEARCH) }).on;
   if (tsOn) {
     // (tool_search after Coder's own tools; the connectors it defers in the form a search loads, up to 16,384 characters.)
@@ -4980,13 +4994,13 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     if (an) convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: " + an + ")" });
   }
   // /doctor: TWO HELPER TYPES WITH ONE NAME IN ONE FOLDER (coder-agents.mjs duplicateAgentNames, 2026-12-07): read from the
-  // files, said on the page as a warning and given to Coder for its report, which proposes renaming or removing all but one.
+  // files, said on the page as a normal message (not a yellow warning: the owner, 2026-12-07) and given to Coder for its report, which proposes renaming or removing all but one.
   if (!github && !subagent && typeof text === "string" && /^Run a setup checkup of this repository's instruction files/.test(text) && typeof deps.exec === "function") {
     let dups = [];
     try { dups = duplicateAgentNames(agentFilesOf((await deps.exec({ command: agentFilesScript(), timeoutS: 20, tool: true }) || {}).output)); } catch { dups = []; }
     const w = duplicateAgentWords(dups);
     if (w) {
-      emit({ type: "note", text: w, warn: true });
+      emit({ type: "note", text: w });
       convo.push({ role: "user", appNote: true, content: "(Note from Coder's app, not the owner: the checkup also found helper types (subagents) that share a name in the same folder, so only one of each loads. Report each, with which file is used, and propose renaming or removing all but one:\n" + w + ")" });
     }
   }
@@ -5000,7 +5014,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // EXIT_PLAN_MODE IN EVERY MODE (fix round 3, 2026-11-14; Claude Code's ExitPlanMode is in its tool list whatever the mode,
     // and refuses a call out of plan mode, NOT_IN_PLAN_MODE): with tool search off too, as with it on (tsPool). Not in a job
     // from GitHub, under denyInsteadOfPrompting, or when a rule denies it; in the form the plan file asks for.
-    const exitListed = !github && denyInstead !== true && !toolDenied("exit_plan_mode");
+    const exitListed = !github && denyInstead !== true && !toolDenied("exit_plan_mode") && !forkRun;
     // (Among Coder's own tools, before the connectors', as Claude Code lists its own before MCP tools.)
     const withExit = (list, exitTool) => { const at = list.findIndex((t) => t && t.function && (mcpByName.has(t.function.name) || t.function.name === "connector_search")); return at < 0 ? [...list, exitTool] : [...list.slice(0, at), exitTool, ...list.slice(at)]; };
     // (Tool search, coder-toolsearch.mjs: the request has the chat's tools less the deferred ones not loaded.)
@@ -5345,6 +5359,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (a && a.usage) usage.push(a.usage);
         return a && a.message && typeof a.message.content === "string" && !(Array.isArray(a.message.tool_calls) && a.message.tool_calls.length) ? a.message.content : "";
       } : null,
+      // (The folder this loop works in, and whether a command of it is alive: a helper's worktree waits for them, folderBusy.)
+      folder: String(deps.agentFolder || ""), jobAlive: deps.bg && typeof deps.bg.alive === "function" ? (pid) => deps.bg.alive(pid) : null,
       chat: { model, effort }, bg: agentBg, early: agentEarly, autoBgMs: autoBg === true && noBg !== true ? AUTO_BG_AGENT_MS : 0, later,
       // (The person's "Run in background" / Ctrl+B on a helper the chat waits for: the server's /bgmove. Never with background
       // tasks off, as the reference: "Ctrl+B doesn't move anything to the background". 2026-12-07.)
@@ -5398,7 +5414,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (o.decision === "block") return o.blocks.join("\n") || o.reason || "";
         return o.context.length ? "SubagentStop hook feedback:\n" + o.context.join("\n") : "";
       },
-      startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle, skillFork }) => {
+      startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle, skillFork, inbox, movers, started: startedIn, folder: subFolder }) => {
         // (ITS OWN mcpServers, Claude Code's: inline servers "connected when the subagent starts, subject to the trust rule",
         // "disconnected when the last agent using them finishes"; a plugin agent's ignored; coder-agentmcp.mjs. 2026-11-28.)
         const inl = agentDef && !agentDef.plugin && Array.isArray(agentDef.mcpServers) && agentDef.mcpServers.length ? await connectAgentServers(agentDef.mcpServers, { trusted: repoTrusted === true, connected: connectorTools(connectors).flatMap((t) => [t.server, t.connector, t.label && t.label.split(":")[0]]).filter(Boolean), ...(typeof deps.fetch === "function" ? { fetchFn: deps.fetch } : {}), ...(typeof deps.spawnStdio === "function" ? { spawnFn: deps.spawnStdio } : {}) }).catch(() => null) : null;
@@ -5412,14 +5428,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // started stops when that subagent's run ends, whether it finished, failed, or was interrupted"; Monitor: "When you
         // stop a subagent that started monitors, for example from /tasks, those monitors stop with it"): the ones it started
         // are noted as they start (subExec) and stopped at its end by subJobsToStop's rule.
-        const subStarted = [];
+        const subStarted = Array.isArray(startedIn) ? startedIn : [];
         // (A HELPER'S EDITS ARE NOT IN THE CHAT'S CHECKPOINTS, Claude Code's checkpointing docs: "Claude Code usually doesn't
         // capture those edits in your session's checkpoints"; "rewinding restores only the files Claude had already edited in
         // your conversation. The subagent's edits to other files stay". Only a forked skill run in the foreground keeps them
         // ("edits your working tree during your own turn, so rewinding restores its edits as usual"). The owner, 2026-12-07.
         // The chat's own snapshots are untouched: a helper just never adds one.)
         const subCheckpoints = skillFork === true && subBg === false ? {} : { beforeEdit: undefined };
-        try { return await runCoder(subExec(subStarted, { ...deps, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
+        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
       // (A LASTING APPROVAL IN A SUBAGENT COVERS THE SESSION, Claude Code's "applies your answer to the whole session, including
       // your main conversation": the session rules its run added join this chat's, and the rules it saved join this job's
       // rules at once (the Worker already has them from the agent's own rule steps). 2026-11-28.)
@@ -6042,7 +6058,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       }
     }
     // (exit_plan_mode as Claude Code's: reading the plan file, or, with none, taking the plan as `plan`.)
-    const exitOffered = modeRound === "plan" && !toolDenied("exit_plan_mode") && denyInstead !== true;
+    const exitOffered = modeRound === "plan" && !toolDenied("exit_plan_mode") && denyInstead !== true && !forkRun;
     // PLAN MODE'S REMINDER (fix round 3, 2026-11-14; Claude Code's plan_mode attachment, coder-plan.mjs planReminderDue): in
     // the conversation, before this step, when one is due: the whole of it the first time and every 5th time, Claude Code's
     // short line between, at most once every 5 messages of the owner's (a job's first step does not count its own message
@@ -7361,7 +7377,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           const byUser = !!(r && r.byUser);
           // (Moved there as the turn ended, Claude Code's backgroundedByTurnAbort: its words for one started there, then the notes
           // of one moved, with no note of output held back, as it has none for that; what it printed so far first. Round 6.)
-          const byTurn = !!(r && r.byTurnEnd);
+          const byTurn = !!(r && (r.byTurnEnd || r.byMessage));
           const sofarText = !inBg && !byUser && r.output ? noCwdMarks(String(r.output)).replace(/^(\s*\n)+/, "").trimEnd() : "";
           const sofar = sofarText ? sofarText + "\n" : "";
           const parts = [c.monitor ? monitorStarted(job || "?", monitorMs(c.args.timeout)) : inBg || byTurn ? "Command running in background with ID: " + (job || "?") + ". Output is being written to: " + r.log + "." : byUser ? "Command was manually backgrounded by user with ID: " + (job || "?") + ". Output is being written to: " + r.log + "." : Number(r.movedAfterS) > 0 ? "Command was moved to the background (ID: " + (job || "?") + ") after running for " + Number(r.movedAfterS) + "s. Output is being written to: " + r.log + "." : "Command did not complete within its " + timeoutS + "s timeout and was moved to the background (ID: " + (job || "?") + "). Output is being written to: " + r.log + "."];
@@ -7400,7 +7416,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // CONNECTIONS THAT FAILED WHILE IT RAN, for a reason other than a block (Bash docs pass 9; Claude Code adds its
         // agent proxy's note only to a command that failed, after a blank line: "[agent-proxy] While this command ran, …").
         if (isError && r && typeof r.failNote === "string" && r.failNote) text = text.trimEnd() + "\n\n" + r.failNote;
-        bashFacts.set(c.id, { ...(bg && job ? { backgroundTaskId: job } : {}), ...(bg && r && r.byUser ? { backgroundedByUser: true } : {}), ...(bg && r && r.byTurnEnd ? { backgroundedByTurnAbort: true } : {}), ...(bg && !inBg && !(r && r.byUser) && !(r && r.byTurnEnd) ? { timedOutAfterMs: timeoutS * 1000 } : {}), ...(interp ? { returnCodeInterpretation: interp } : {}),
+        bashFacts.set(c.id, { ...(bg && job ? { backgroundTaskId: job } : {}), ...(bg && r && r.byUser ? { backgroundedByUser: true } : {}), ...(bg && r && r.byTurnEnd ? { backgroundedByTurnAbort: true } : {}), ...(bg && !inBg && !(r && r.byUser) && !(r && r.byTurnEnd) && !(r && r.byMessage) ? { timedOutAfterMs: timeoutS * 1000 } : {}), ...(interp ? { returnCodeInterpretation: interp } : {}),
           // (Claude Code's other fields, the 2026-11-23 sheet rows: backgroundCwdHint for a backgrounded command that held cd,
           // pushd, popd or chdir; noOutputExpected; rawOutputPath, the file that keeps the whole output; gitOperation.)
           ...(bg && CWD_WORDS.test(command) ? { backgroundCwdHint: "The backgrounded command changes directory; the session's working folder didn't change." } : {}),
@@ -8800,6 +8816,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // past 200,000 characters withholds approval; a plan the owner edited on the card (or a hook changed) is saved to
         // the file; Coder is told Claude Code's answer, with where its plan is kept, and plan mode's end.
         // (The mode may have changed since its check, while its hooks ran: the same refusal.)
+        if (forkRun) { reply(FORK_NO_PLAN_EXIT); continue; }
         if (modeNow() !== "plan") { reply(NOT_IN_PLAN_MODE); continue; }
         const file = typeof c.planFile === "string" ? c.planFile : "";
         // (The plan as asked: the file's, unless a PreToolUse hook changed it; with no plan file, Coder's `plan`.)

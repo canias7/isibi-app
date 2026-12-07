@@ -192,7 +192,7 @@ export const LIST_AGENTS_TOOL = Object.freeze({ type: "function", function: {
 /** Claude Code's SendMessage, to a subagent (resumed with its whole history). Held back until tool_search loads it. */
 export const SEND_MESSAGE_TOOL = Object.freeze({ type: "function", function: {
   name: "send_message",
-  description: "Sends a message to another agent: a subagent this job started, which it resumes by agent ID or name (as list_agents shows them). A finished agent resumes with its full conversation history (every earlier tool call, result and reasoning), works on the message, and its new report is this call's answer; a message to an agent still running in the background waits until it finishes, then resumes it. Use it to continue an agent's work instead of starting over. Include an optional summary, typically 5-10 words, that the owner sees as a one-line preview; when you leave it out, the first line of the message is used, and a summary longer than 200 characters is cut with an ellipsis. A resumed run counts against the job's cap of subagents (" + capsWords + "). Coder has no agent teams and no other sessions to message: \"main\" (you) and anything else are refused.",
+  description: "Sends a message to another agent: a subagent this job started, which it resumes by agent ID or name (as list_agents shows them). A finished agent resumes with its full conversation history (every earlier tool call, result and reasoning), works on the message, and its new report is this call's answer; a message to an agent still running reaches it at its next step, without waiting (a command it is waiting on moves to the background, still running), and this call answers at once; its report comes when it finishes. Use it to continue an agent's work instead of starting over. Include an optional summary, typically 5-10 words, that the owner sees as a one-line preview; when you leave it out, the first line of the message is used, and a summary longer than 200 characters is cut with an ellipsis. A resumed run counts against the job's cap of subagents (" + capsWords + "). Coder has no agent teams and no other sessions to message: \"main\" (you) and anything else are refused.",
   parameters: { type: "object", properties: {
     to: { type: "string", description: "The agent's id or name" },
     message: { type: "string", description: "The message" },
@@ -560,6 +560,11 @@ export function fitHandback(text, has) {
   const s = String(text ?? "");
   return has ? s : s.split(HANDBACK_LINE).join(NO_HANDBACK_LINE).split(TAIL_HANDBACK).join(TAIL_NO_HANDBACK);
 }
+/**
+ * DON'T HAND THE WHOLE TASK ON (Claude Code 2.1.203: "agents are now less likely to re-delegate their entire task to another
+ * subagent"): a helper does its task itself; it may still start helpers for parts of it.
+ */
+export const NO_REDELEGATE = "You are already the agent for this task: do the work yourself. Don't hand your whole task on to another agent; you may start helpers for separate parts of it when that helps.";
 /** A subagent's instructions (Claude Code's general-purpose agent's, in Coder's words). */
 export const SUBAGENT_SYSTEM = `You are an agent for Coder, the owner's AI coding assistant on gofarther.dev. Coder gave you one task: use the tools available to complete it. Complete the task fully: don't gold-plate, but don't leave it half-done.
 
@@ -567,10 +572,11 @@ export const SUBAGENT_SYSTEM = `You are an agent for Coder, the owner's AI codin
 - Search broadly when you don't know where something lives; read when you know the path. Prefer editing an existing file to creating one. Never write report files: your report is your answer.
 - Your commands always start in the project's folder (or your worktree): a cd never carries over to your next command, nor to the chat's, so use full paths or cd within the one command.
 - Never ask the owner questions: you can't talk to them. A step that needs their OK shows them its approval card, as Coder's own steps do, and waits for their answer; if they say no, don't try it another way: say so in your report.
+- ${NO_REDELEGATE}
 ${HANDBACK_LINE}`;
 
 /** What every custom agent is told after its own instructions. */
-export const SUBAGENT_TAIL = "You run as a subagent of Coder, the owner's AI coding assistant on gofarther.dev, with one task from Coder. Never ask the owner questions: you can't talk to them; a step that needs their OK shows them its approval card and waits for their answer (if they say no, say so in your report). " + TAIL_HANDBACK + " No emojis.";
+export const SUBAGENT_TAIL = "You run as a subagent of Coder, the owner's AI coding assistant on gofarther.dev, with one task from Coder. Never ask the owner questions: you can't talk to them; a step that needs their OK shows them its approval card and waits for their answer (if they say no, say so in your report). " + NO_REDELEGATE + " " + TAIL_HANDBACK + " No emojis.";
 
 /** The tools a subagent of `type` gets from `coderTools` (Coder's own definitions), and subagent_handback (`names`: a custom agent's). */
 export function subagentTools(coderTools, type, names = null, { mode = "auto", background = true, isolated = false, inherited = null } = {}) {
@@ -1290,6 +1296,38 @@ const lastWords = (r) => { const m = ((r && r.messages) || []).filter((x) => x &
 export const HANDBACK_CONTENT = "The subagent delivered its report through SubagentHandback.";
 /** What the chat is told about a helper stopped for a stall (the reference: "fail with a clear error"). */
 export const stallReport = (ms) => "Agent stalled: no progress for " + (ms % 60_000 === 0 ? ms / 60_000 + " minute" + (ms === 60_000 ? "" : "s") : Math.round(ms / 1000) + " s") + ", so Coder stopped it (" + STALL_VAR + " changes the time). Its changes so far stay. Run it again, or do the work yourself.";
+/** What a helper is told of a message that reached it mid-run (from `from`). */
+export const midRunNote = (from, text) => "A message from " + String(from || "the agent that started you") + " arrived while you were working:\n" + String(text) + "\n\nIt comes from an agent, not the owner. Take it into account as you continue this task.";
+/**
+ * A MESSAGE TO A RUNNING HELPER (send_message): into its inbox, read at its next step; a command it is waiting on moves to the
+ * background without being stopped (its movers: the exec's "Run in background"). -> whether a command moved.
+ */
+export function deliverMidRun(entry, text, from) {
+  (entry.inbox || (entry.inbox = [])).push({ text: String(text), from: String(from || "") });
+  let moved = 0;
+  for (const fn of [...(entry.movers || [])]) { try { if (fn("message")) moved++; } catch { /* ended meanwhile */ } }
+  return moved > 0;
+}
+const takeInbox = (entry) => (Array.isArray(entry.inbox) ? entry.inbox.splice(0) : []);
+/** Said of a helper's worktree kept while what it started still runs there. */
+export const WT_WAIT_NOTE = "Its worktree stays while helpers or background commands it started still run there; when they end, it is removed if it has no changes.";
+/** Helpers working in a folder now (each run registers the folder it works in): folder -> Set of entries. */
+const IN_FOLDER = new Map();
+const enterFolder = (folder, entry) => { if (!folder) return () => {}; const set = IN_FOLDER.get(folder) || new Set(); set.add(entry); IN_FOLDER.set(folder, set); return () => { set.delete(entry); if (!set.size) IN_FOLDER.delete(folder); }; };
+/**
+ * Whether something other than `entry`'s own finished run still works in `folder`: a helper running there (or in a folder
+ * inside it), or one of `entry`'s background commands or monitors still alive (k.jobAlive(pid)).
+ */
+export async function folderBusy(folder, entry, k) {
+  for (const [f, set] of IN_FOLDER) if ((f === folder || f.startsWith(folder + "/")) && [...set].some((e) => e !== entry)) return true;
+  for (const j of Array.isArray(entry.jobs) ? entry.jobs : []) {
+    if (!j || !j.pid) continue;
+    let alive = false;
+    try { alive = typeof k.jobAlive === "function" ? !!(await k.jobAlive(j.pid)) : false; } catch { alive = false; }
+    if (alive) return true;
+  }
+  return false;
+}
 async function runAgent(entry, prompt, past, k) {
   const emit = typeof k.emit === "function" ? k.emit : () => {};
   const t0 = nowOf(k);
@@ -1305,6 +1343,11 @@ async function runAgent(entry, prompt, past, k) {
   // (ITS OWN WORKTREE'S GIT STATUS, not the chat's: changelog "Fixed subagents in their own linked worktree being shown the parent
   // session's git branch, status and recent commits". 2026-12-01 parity.)
   if (wt && !wt.byHook && entry.wtGit === undefined && typeof k.gitSnapshotOf === "function") { try { entry.wtGit = String((await k.gitSnapshotOf(wt.path)) || ""); } catch { entry.wtGit = ""; } }
+  // (The folder it works in, while it runs: its parent's worktree is not removed meanwhile, folderBusy.)
+  const leaveFolder = enterFolder(wt ? wt.path : k.folder || "", entry);
+  try { return await runAgentIn(entry, prompt, past, k, wt, t0, emit); } finally { leaveFolder(); }
+}
+async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
   // (SubagentStart: on a new agent and on a resumed one; its additionalContext goes into the agent's context.)
   let context = [];
   if (typeof k.hookStart === "function") { try { const got = await k.hookStart(entry.id, entry.type); context = Array.isArray(got) ? got.filter((x) => typeof x === "string" && x.trim()) : []; } catch { context = []; } }
@@ -1367,7 +1410,7 @@ async function runAgent(entry, prompt, past, k) {
     ...(entry.fork ? { fork: { tools: entry.fork.tools } } : {}),
     system: entry.fork ? entry.fork.system : systemFor(entry.type, entry.def) + entry.startup + (context.length ? "\n\n" + context.join("\n") : "") + (entry.roster ? "\n\n" + entry.roster : "") + localGitFor(k, entry.type, entry.def),
     maxRounds: entry.def && entry.def.maxTurns ? entry.def.maxTurns : SUBAGENT_ROUNDS,
-    cwd: wt ? wt.path : "", agentId: entry.id, stopReq: () => entry.stopReq === true || entry.stalled === true,
+    cwd: wt ? wt.path : "", agentId: entry.id, inbox: () => takeInbox(entry), movers: entry.movers || (entry.movers = new Set()), started: entry.jobs || (entry.jobs = []), folder: wt ? wt.path : k.folder || "", stopReq: () => entry.stopReq === true || entry.stalled === true,
     // (A skill with context: fork, the chat's forkCall, "-fork" on its call: run in the foreground, its edits join the chat's
     // checkpoints, as Claude Code's; checkpointing docs, 2026-12-07.)
     ...(/-fork$/.test(String(entry.callId || "")) ? { skillFork: true } : {}), ...(fm.own.length ? { hooks: fm.own } : {}),
@@ -1385,17 +1428,32 @@ async function runAgent(entry, prompt, past, k) {
     for (const u of Array.isArray(more.usage) ? more.usage : []) allUsage.push(u);
     res = { ...more, messages: Array.isArray(more.messages) && more.messages.length ? more.messages : res.messages };
   }
+  // (A MESSAGE THAT CAME AS IT FINISHED is not dropped, Claude Code 2.1.178: the helper goes on with it, resumed.)
+  for (let n = 0; Array.isArray(entry.inbox) && entry.inbox.length && res.status === "done" && !entry.stalled && entry.stopReq !== true && n < 5; n++) {
+    const got = takeInbox(entry);
+    const more = (await once(got.map((m) => midRunNote(m.from, m.text)).join("\n\n"), resumable(res.messages))) || { status: "error", messages: [], usage: [] };
+    for (const u of Array.isArray(more.usage) ? more.usage : []) allUsage.push(u);
+    res = { ...more, messages: Array.isArray(more.messages) && more.messages.length ? more.messages : res.messages };
+  }
   res.usage = allUsage;
   if (entry.stalled) res = { ...res, status: "stalled" };
   prog.stop();
   entry.status = statusWords(res.status);
   if (Array.isArray(res.messages) && res.messages.length) entry.messages = res.messages;
   // (Claude Code: "The worktree is automatically cleaned up if the subagent makes no changes"; kept, its path and branch.)
-  let kept = null;
+  // (NOT WHILE SOMETHING STILL WORKS IN IT, Claude Code 2.1.311: "Fixed a subagent's isolated worktree being removed while a
+  // background subagent it started was still working in it": while helpers it started, or its own background commands and
+  // monitors, still run there, the removal waits until they end, and happens then only if the worktree is still clean.)
+  let kept = null, waiting = false;
   if (wt) {
-    let f = null;
-    try { f = k.worktree && typeof k.worktree.finish === "function" ? await k.worktree.finish(wt) : { kept: true }; } catch { f = { kept: true }; }
-    if (f && f.kept) kept = wt; else entry.wt = null;
+    const finish = async () => { let f = null; try { f = k.worktree && typeof k.worktree.finish === "function" ? await k.worktree.finish(wt) : { kept: true }; } catch { f = { kept: true }; } return f; };
+    if (await folderBusy(wt.path, entry, k)) {
+      waiting = true; kept = wt;
+      entry.wtWait = (async () => { while (await folderBusy(wt.path, entry, k)) await new Promise((r) => setTimeout(r, Number(k.freePollMs) > 0 ? Number(k.freePollMs) : 2000)); if (entry.wt !== wt || (entry.status === "running")) return; const f = await finish(); if (!(f && f.kept)) entry.wt = null; })().catch(() => {});
+    } else {
+      const f = await finish();
+      if (f && f.kept) kept = wt; else entry.wt = null;
+    }
   }
   const apiErr = res.status === "send" ? apiErrorReport(res, entry.background === true) : null;
   const said = reportOf(res);
@@ -1428,6 +1486,7 @@ async function runAgent(entry, prompt, past, k) {
   // output", and no more; "send_message continues it" only on a run that finished or stopped part way, which says so itself.)
   const text = report + "\n\nagentId: " + entry.id + (entry.name ? " (name: " + entry.name + ")" : "") + " · " + entry.status + (entry.status === "completed" ? " · send_message continues it" : "")
     + (kept ? "\nworktreePath: " + kept.path + (kept.branch ? "\nworktreeBranch: " + kept.branch : "") : "")
+    + (waiting ? "\n" + WT_WAIT_NOTE : "")
     + "\n<usage>model: " + entry.model + (entry.effort ? " (" + entry.effort + ")" : "") + "\ntotal_tokens: " + u.totalTokens + "\ntool_uses: " + toolUses + "\nduration_ms: " + result.totalDurationMs + "</usage>";
   return { code: apiErr ? apiErr.code : res.status === "done" ? 0 : 1, text, label: (apiErr && apiErr.code ? "Agent failed: " : entry.sends ? "Agent answered: " : "Agent finished: ") + label, usage: Array.isArray(res.usage) ? res.usage : [], stop: res.status === "stopped", result };
 }
@@ -1733,7 +1792,8 @@ async function startFork(c, k, args, prompt, description) {
   const chat = k.chat || {};
   // (The parent's tools, agent too, but no subagent_handback: Claude Code gives SubagentHandback to subagents "other than forks".)
   // (Each tool once, by name: a request with two of the same name is refused. Live test 1203b.)
-  const tools = snap.tools.filter((t, i, all) => t && t.function && t.function.name !== "subagent_handback" && all.findIndex((x) => x && x.function && x.function.name === t.function.name) === i);
+  // (Nor exit_plan_mode: Claude Code 2.1.285, a fork "cannot exit plan mode".)
+  const tools = snap.tools.filter((t, i, all) => t && t.function && t.function.name !== "subagent_handback" && t.function.name !== "exit_plan_mode" && all.findIndex((x) => x && x.function && x.function.name === t.function.name) === i);
   const entry = { id, name, type: FORK_TYPE, fork: { system: snap.system, tools }, description: description || oneLine(prompt, 80), status: "running", messages: [], sends: 0, model: chat.model || CODER_MODELS[0].id, effort: chat.effort || "", toolNames: tools.map((t) => t.function.name), def: null, depth: (Number(k.depth) || 0) + 1, mode: k.mode || "auto", isolation: args.isolation === "worktree" ? "worktree" : "", background: backgroundOf(args.run_in_background, null, k.isSub, k.noBg === true), startup: "" };
   entry.prompt = String(prompt || "").slice(0, 20_000);
   entry.callId = String((c && c.id) || "");
@@ -1843,8 +1903,15 @@ export async function agentToolCall(c, k) {
     // (Claude Code: "A subagent you stopped yourself ... doesn't auto-resume. If Claude sends it a message, the message is
     // refused and Claude is told the agent was cancelled." The owner's Stop in the background tasks' panel. 2026-11-30.)
     if (a.ownerStopped) return no("error: the owner stopped agent " + to + ", so it was cancelled and does not resume");
-    // (One still running in the background: the message waits for it, as Claude Code queues a message to a running agent.)
-    if (a.status === "running" && a.promise) { try { await a.promise; } catch { /* its end is its status */ } }
+    // (ONE STILL RUNNING: THE MESSAGE ARRIVES MID-RUN, 2026-12-07. Claude Code's changelog 2.1.317: "Changed SendMessage so a
+    // message to a running background agent arrives earlier: its running command moves to the background, without being
+    // stopped"; 2.0.68 "steering messages could be lost while a subagent is working"; 2.1.178 "messages sent while it finishes
+    // its turn are no longer dropped". The helper reads it at its next step (runAgent's inbox); the sender doesn't wait.)
+    if (a.status === "running" && a.promise) {
+      const moved = deliverMidRun(a, message, k.isSub ? "another agent of this chat" : "main (Coder's chat, which started you)");
+      say(0, "Message sent to agent " + (a.name || a.id) + " while it runs: it reads it at its next step" + (moved ? " (the command it was waiting on moved to the background, still running)" : "") + ". Its report reaches you when it finishes, as before; you don't need to wait for it here.", "Messaged a running agent: " + (a.name || a.description), { summary });
+      return { usage };
+    }
     k.budget.take();
     a.status = "running"; a.sends++; a.stalled = false;
     a.promise = runAgent(a, message, resumable(a.messages), k);
