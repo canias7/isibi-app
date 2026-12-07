@@ -12,6 +12,9 @@ made from code. `/motion` starts one.
 **Status:** the owner put it here during the Artifact (Pages) tool review on 2026-12-07 (missing item 13). A whole new
 page type, so a bigger job.
 
+**Update, same day:** the owner moved it to the Artifact fix list ("add it and also the motion thing too"), to be built
+with the Data page type.
+
 ## Mods for Coder (2026-12-07)
 
 **What it is (Claude Code's docs, "Mods overview"):** a mod is a plugin with its own code that runs inside the app and
