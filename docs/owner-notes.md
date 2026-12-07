@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: a picked choice keeps its "(Recommended)"
+
+When you pick the AI's suggested choice, the AI now gets back its full label, for example "Postgres (Recommended)", as Claude Code sends it. One older kind of question box used to cut that word off. Tests: questions CD198 and coder CD84 updated.
+
 ## 2026-12-07: Number keys answer a question card
 
 As in Claude Code: while one of Coder's question cards is waiting, pressing 1, 2,

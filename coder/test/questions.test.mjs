@@ -66,7 +66,7 @@ test("CD197 ask_user takes 1 to 4 questions in one card, Claude Code's AskUserQu
   }
 });
 
-test("CD198 the card: each question with its header chip and its choices (the recommended first, nothing chosen until you pick), Other with a box, one Skip and one Submit; its answer is each question's choices on their own line after its header (none: \"(no answer)\"; Other: what you typed; no \"(Recommended)\"); one question sends just the choice, as before; older cards still show; the notification, the desktop app and GitHub say how many", async () => {
+test("CD198 the card: each question with its header chip and its choices (the recommended first, nothing chosen until you pick), Other with a box, one Skip and one Submit; its answer is each question's choices on their own line after its header (none: \"(no answer)\"; Other: what you typed; the label as written, \"(Recommended)\" included); one question sends just the choice, as before; older cards still show; the notification, the desktop app and GitHub say how many", async () => {
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   // THE PAGE'S OWN HELPERS, run as they are.
   const start = ui.indexOf("  const askQuestions = ");
@@ -82,7 +82,7 @@ test("CD198 the card: each question with its header chip and its choices (the re
   assert.deepEqual(askQuestions({ type: "question", text: "Which name?", options: ["one.txt", { label: "two.txt", description: "d" }], multi: true }), [{ text: "Which name?", header: "", multi: true, previews: false, options: [{ label: "one.txt", description: "" }, { label: "two.txt", description: "d" }] }], "a card from before");
   // (The choices are kept by their places: the card's radio buttons carry them since 2026-11-14.)
   const a = { qs, answers: [{ picked: ["0"], other: "" }, { picked: ["0", "__other"], other: " Apple " }, { picked: [], other: "" }] };
-  assert.equal(askReply(a), "Database: Postgres\nSign-in: Email, Apple\nWhere should it run?: (no answer)", "the header, or the question when there is none");
+  assert.equal(askReply(a), "Database: Postgres (Recommended)\nSign-in: Email, Apple\nWhere should it run?: (no answer)", "the header, or the question when there is none");
   assert.equal(askReply({ qs, answers: [{ picked: [], other: "" }, { picked: [], other: "" }, { picked: ["__other"], other: "  " }] }), "", "nothing chosen: nothing sent");
   assert.equal(askReply({ qs: [qs[0]], answers: [{ picked: ["1"], other: "" }] }), "SQLite", "one question: just the choice, as before");
   // THE CARD'S PARTS.

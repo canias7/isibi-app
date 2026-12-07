@@ -206,8 +206,8 @@
   /** The answer a card sends: one question's choices as before; several, each on its own line after its header. */
   const askReply = (a) => {
     if (!a || !Array.isArray(a.answers)) return '';
-    // A choice is sent without its "(Recommended)" (that was Coder's own word).
-    const said = a.answers.map((x, k) => x.picked.map((v) => (v === '__other' ? x.other.trim() : String(((a.qs[k] || {}).options || [])[Number(v)] ? a.qs[k].options[Number(v)].label : '').replace(/\s*\(Recommended\)$/i, ''))).filter(Boolean).join(', '));
+    // A choice is sent with its label as written, "(Recommended)" included, as the reference app sends it (owner, 2026-12-07).
+    const said = a.answers.map((x, k) => x.picked.map((v) => (v === '__other' ? x.other.trim() : String(((a.qs[k] || {}).options || [])[Number(v)] ? a.qs[k].options[Number(v)].label : ''))).filter(Boolean).join(', '));
     if (!said.some(Boolean)) return '';
     if (a.answers.length === 1) return said[0];
     return a.qs.map((q, k) => (q.header || q.text) + ': ' + (said[k] || '(no answer)')).join('\n');
