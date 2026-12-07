@@ -1993,9 +1993,13 @@ export function onlyOwnPageRules(rules, keep) {
 }
 /** Whether the Tools page set this shell tool to Always allow (its whole-tool allow rule, added by the page). */
 const pageAllows = (rules, name) => !!(rules && rules.toolChoices && Array.isArray(rules.toolChoices.ruled) && rules.toolChoices.ruled.includes(name) && Array.isArray(rules.allow) && rules.allow.includes(name));
+/** Claude Code's limit on the command text its analysis reads, and the card's line for a longer one (Manual). */
+export const LONG_COMMAND_MAX = 10_000;
+export const LONG_COMMAND_WHY = "Command is longer than 10,000 characters, more than the permission check reads, so it needs your approval";
 export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", workdirs = [], isProtected = () => "", real = null, input = null, home = "", ownDirs = [], byCommand = true, scratch = [], settings = BASH_SETTINGS, planFile = "", memoryDir = "", repoOf = machineRepoOf } = {}) {
   // (Bash on Always allow with Plan off: its commands run, those that change files inside the working folders too, with no
   // card; the hard checks still ask: protected paths, writes outside the working folders, dangerous removals. 2026-11-28.)
+  const manual = normMode(mode) === "default";
   if (normMode(mode) === "default" && pageAllows(rules, "Bash")) { mode = "acceptEdits"; byCommand = true; }
   rules = onlyOwnPageRules(rules, "Bash");
   const read = readCommand(command, { cwd, home });
@@ -2037,6 +2041,10 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   // a wildcard; its "cat from '…' was blocked by a deny rule" is never reached. Tried in its command-line version,
   // 2026-11-11; the owner: "yes copy all of them".)
   if (fd) return { verdict: "deny", rule: fd.rule, why: "Permission to use Bash with command " + String(command).trim() + " has been denied.", suggest: null };
+  // A COMMAND OVER 10,000 CHARACTERS IN MANUAL (the owner, 2026-12-07; Claude Code's permissions.md, Read-only commands: "Commands
+  // longer than 10,000 characters always prompt because they exceed what the analysis parses"): asked, even one that only reads,
+  // whatever an allow rule, the Tools page's Always allow or the sandbox's auto-allow says ("always"). Deny rules refuse it above.
+  if (manual && String(command ?? "").length > LONG_COMMAND_MAX) return { verdict: "ask", why: LONG_COMMAND_WHY, suggest: null, safety: true, long: true };
   const a = settingHit(ask) || exactHit(ask) || commandHit(ask);
   // (In Claude Code's words since round 6: its card's line for a rule, ruleAskWhy; Coder told its ask message, askedWhy.)
   if (a) return { verdict: "ask", rule: a.text, why: ruleAskWhy(a.text, normMode(mode)), told: askedWhy("Bash"), suggest: null, byRule: true };

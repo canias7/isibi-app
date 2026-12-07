@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Very long commands always ask in Manual
+
+As in Claude Code ("Commands longer than 10,000 characters always prompt
+because they exceed what the analysis parses"): in Manual, a Bash or monitor
+command over 10,000 characters now shows a card, even when it only reads
+(a long `cat` ran with no card before). An allow rule, the Tools page's Always
+allow and the sandbox's auto-allow don't skip it; a deny rule still refuses it
+(before, a deny rule was not checked for such a long command at all). The card
+says the command is longer than 10,000 characters, more than the permission
+check reads. PowerShell is unchanged: Claude Code's docs say this for Bash.
+Tests: coder/test/bash-longcmd-1207.test.mjs.
+
 ## 2026-12-07: Question cards count your answers
 
 As in Claude Code: a waiting question card with two or more questions shows
