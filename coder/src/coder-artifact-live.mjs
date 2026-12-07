@@ -10,9 +10,9 @@
  *   with the file as its body; GET page-cap/<link>/asset/<id> gives an added file back.
  * Every call is checked here against what the page declares (src/coder-artifact-caps.mjs) and the caller's role.
  */
-import { findLink, setGloopyPublic, rawList, putList, pageLinkUrl, artifactNow, LINK_ID, sharedVersionOf } from "./coder-artifacts.mjs";
+import { findLink, setGloopyPublic, rawList, putList, pageLinkUrl, inviteLinkUrl, artifactNow, LINK_ID, sharedVersionOf } from "./coder-artifacts.mjs";
 import { readFile, servedWithFiles } from "./coder-artifact-files.mjs";
-import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage, watchedBy } from "./coder-artifact-share.mjs";
+import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage, watchedBy, readInvites, makeInvite, revokeInvite } from "./coder-artifact-share.mjs";
 import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText, THREAD_ID } from "./coder-artifact-comments.mjs";
 import { publicAddress, pageFileKey, dbChange } from "./gloopy-pages.mjs";
 import { resolveCollection, isPrivatePath, rulesOf, dbRuleGate, readableDocs, dbLevelOfRole } from "./coder-artifact-db.mjs";
@@ -88,7 +88,7 @@ async function shareRoute(request, env, bucket, a, link) {
     for (let n = newest; n >= 1 && versions.length < 50; n--) if (n === newest || !(await readFile(bucket, a.f.uid, p, "index.html", n)).error) versions.push({ version: n, ...(labels.get(n) ? { label: labels.get(n) } : {}) });
     return { version: newest, shareVersion: sharedVersionOf(p), versions };
   };
-  const answer = async () => ({ ok: true, title: a.f.page.title, link: pageLinkUrl(env, link), public: a.f.page.public === true, ...(a.f.ns !== "gloopy" && a.caps.mcp ? { connectors: true, liveShare: liveSharing(a.f.page) } : {}), ...(await versionFacts()), people: (await readShare(bucket, a.f.uid, a.f.page.id)).map((p) => ({ name: p.name, email: p.email, role: p.role })) });
+  const answer = async () => ({ ok: true, title: a.f.page.title, link: pageLinkUrl(env, link), public: a.f.page.public === true, ...(a.f.ns !== "gloopy" && a.caps.mcp ? { connectors: true, liveShare: liveSharing(a.f.page) } : {}), ...(await versionFacts()), people: (await readShare(bucket, a.f.uid, a.f.page.id)).map((p) => ({ name: p.name, email: p.email, role: p.role })), invites: (await readInvites(bucket, a.f.uid, a.f.page.id)).map((v) => ({ token: v.token, role: v.role, at: v.at, url: inviteLinkUrl(env, v.token) })) });
   if (request.method === "GET") return json(await answer());
   if (request.method !== "POST") return err("method", "method", 405);
   let body = {}; try { body = await request.json(); } catch { body = {}; }
@@ -129,6 +129,16 @@ async function shareRoute(request, env, bucket, a, link) {
     await putList(bucket, a.f.uid, all);
     a.f.page.public = body.public;
     return json({ ...(await answer()), ...(body.public ? { publicLink: await publicAddress(env, a.f.uid, a.f.page.id) } : {}) });
+  }
+  // (Invite links, 2026-12-07: { invite: role } makes one, { revokeInvite: token } turns one off; src/coder-artifact-share.mjs.)
+  if (typeof body.invite === "string") {
+    const r = await makeInvite(bucket, a.f.uid, a.f.page.id, body.invite);
+    if (r.error) return err("share", r.error);
+    return json({ ...(await answer()), inviteUrl: inviteLinkUrl(env, r.token) });
+  }
+  if (typeof body.revokeInvite === "string") {
+    if (!(await revokeInvite(bucket, a.f.uid, a.f.page.id, body.revokeInvite))) return err("share", "That invite link is already off.");
+    return json(await answer());
   }
   const r = await setPerson(env, bucket, a.f.uid, a.f.page.id, body.who, typeof body.role === "string" ? body.role : "");
   if (r.error) return err("share", r.error);

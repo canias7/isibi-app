@@ -239,6 +239,7 @@ import { PERMISSIONS, PERMISSION_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFA
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
 import { readPages, pagesForTurn, keepPages, removePage, pageAddress, servePageFile } from "./gloopy-pages.mjs";
 import { artifactPages, pageLinkInfo, artifactsOf, ensureGloopyLink, pageLinkUrl } from "./coder-artifacts.mjs";
+import { inviteRoute } from "./coder-artifact-invite.mjs";
 import { serveArtifactFile, serveArtifactAsset, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
 const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
 import { pageLiveRoute } from "./coder-artifact-live.mjs";
@@ -1625,6 +1626,14 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!request.headers.get("authorization")) return null;
     const u = await deps.authUser(request);
     return u && typeof u.id === "string" && coderAllowed(env, u) ? u : null;
+  });
+  // ── AN INVITE LINK (2026-12-07; src/coder-artifact-invite.mjs): GET what it invites to, POST accepts it; signed in only. ──
+  if (parts[0] === "invite" && parts.length === 2 && (request.method === "GET" || request.method === "POST")) return inviteRoute(request, env, bucket, parts[1], async () => {
+    if (!request.headers.get("authorization")) return null;
+    const u = await deps.authUser(request);
+    if (!(u && typeof u.id === "string" && coderAllowed(env, u))) return null;
+    await rememberPerson(bucket, u).catch(() => {});
+    return u;
   });
   // ── A PAGE'S PEOPLE, COMMENTS AND LIVE CAPABILITIES (group B, 2026-11-30; src/coder-artifact-live.mjs): by the page's own
   // link, with the sign-in when there is one; each call checked against the page and the caller's role. ──

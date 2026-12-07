@@ -67,6 +67,8 @@ export function newLinkId() {
 export const linkKey = (link) => "coder/page-links/" + link + ".json";
 const siteOrigin = (env) => String((env && (env.APP_ORIGIN || env.CODER_PUBLIC_URL)) || "https://gofarther.dev").replace(/\/+$/, "");
 /** A page's whole link: https://gofarther.dev/page/<link>. */
+/** An invite link's whole address: https://gofarther.dev/invite/<token> (2026-12-07). */
+export const inviteLinkUrl = (env, token) => (LINK_ID.test(String(token || "")) ? siteOrigin(env) + "/invite/" + token : "");
 export const pageLinkUrl = (env, link) => (LINK_ID.test(String(link || "")) ? siteOrigin(env) + "/page/" + link : "");
 /** Gives the page a link when it has none (and keeps the index): -> true when the list changed (the caller saves it). */
 async function ensureLink(bucket, uid, p) {

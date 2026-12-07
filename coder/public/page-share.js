@@ -49,6 +49,29 @@
         list.appendChild(row);
       });
       box.appendChild(list);
+      // (Invite links, 2026-12-07: a link that carries a role; whoever opens it signed in to Coder can accept it. Copy, and
+      // Turn off to stop it working.)
+      var inv = el('div', 'gfs-invites'); inv.id = 'gfsInvites';
+      var mk = el('div', 'gfs-inv-make');
+      var irole = roleSelect('viewer'); irole.setAttribute('aria-label', 'Role for the invite link');
+      var ibtn = el('button', 'gfs-btn', 'Create invite link'); ibtn.type = 'button'; ibtn.id = 'gfsMakeInvite';
+      ibtn.onclick = function () { change({ invite: irole.value }); };
+      mk.appendChild(ibtn); mk.appendChild(irole); inv.appendChild(mk);
+      (data.invites || []).forEach(function (v) {
+        var row = el('div', 'gfs-inv');
+        var u = el('input', 'gfs-who gfs-inv-url'); u.type = 'text'; u.readOnly = true; u.value = v.url; u.setAttribute('aria-label', 'Invite link');
+        row.appendChild(u);
+        row.appendChild(el('span', 'gfs-inv-role', (ROLES.filter(function (r) { return r[0] === v.role; })[0] || ['', ''])[1]));
+        var c = el('button', 'gfs-btn gfs-rm', 'Copy'); c.type = 'button';
+        c.onclick = function () {
+          var d = function (t) { c.textContent = t; setTimeout(function () { c.textContent = 'Copy'; }, 1600); };
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v.url).then(function () { d('Copied'); }, function () { d('Could not copy'); }); else d('Could not copy');
+        };
+        var off = el('button', 'gfs-btn gfs-rm', 'Turn off'); off.type = 'button'; off.onclick = function () { change({ revokeInvite: v.token }); };
+        row.appendChild(c); row.appendChild(off);
+        inv.appendChild(row);
+      });
+      box.appendChild(inv);
       var pub = el('label', 'gfs-pub');
       var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!data.public; cb.onchange = function () { change({ public: cb.checked }); };
       pub.appendChild(cb); pub.appendChild(el('span', '', data.public ? 'Anyone with the link can view' : 'Only the people above can open it'));

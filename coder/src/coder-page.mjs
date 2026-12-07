@@ -91,6 +91,7 @@ export function pageWrapperHtml() {
     '.gfs-main{flex:1;min-width:0;display:flex;flex-direction:column}.gfs-main span{font-size:12px;color:var(--soft);overflow:hidden;text-overflow:ellipsis}' +
     '.gfs-rm{font-size:12px;padding:3px 8px}.gfs-pub{display:flex;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}' +
     '.gfs-foot{display:flex;justify-content:flex-end;gap:8px}' +
+    '.gfs-invites{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid var(--line)}.gfs-inv-make,.gfs-inv{display:flex;gap:6px;align-items:center}.gfs-inv-url{font-size:12px}.gfs-inv-role{font-size:12px;color:var(--soft);white-space:nowrap}' +
     '@media (max-width:700px){.pv-body{flex-direction:column}.pv-side{width:auto;border-left:0;border-top:1px solid var(--line);max-height:55vh}}' +
     '</style></head><body>' +
     '<header class="pv-bar"><a class="pv-home" href="/">Go Farther</a><span class="pv-t" id="pvTitle"></span><span class="pv-tag" id="pvTag" hidden></span><span class="pv-by" id="pvBy" hidden></span>' +
@@ -98,6 +99,31 @@ export function pageWrapperHtml() {
     '<button type="button" class="pv-copy" id="pvCopy" hidden>Copy link</button></header>' +
     '<div class="pv-body"><main id="pvMain" style="flex:1;display:flex;flex-direction:column"></main><aside class="pv-side" id="pvSide" hidden aria-label="Comments"></aside></div>' +
     '<script src="/auth.js"></script><script src="/page-share.js"></script><script src="/page-view.js"></script></body></html>';
+}
+/**
+ * AN INVITE LINK'S PAGE (2026-12-07): gofarther.dev/invite/<token>. public/invite-view.js asks what it invites to, with this
+ * browser's sign-in, and shows "Accept invite"; accepting is the person's own click, never automatic.
+ */
+export const INVITE_PATH = /^\/invite\/([A-Za-z0-9]{22})\/?$/;
+export function inviteHtml() {
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="referrer" content="no-referrer">' +
+    '<title>Invite · Go Farther</title><link rel="icon" href="/icons/icon-192.png">' +
+    '<style>:root{--bg:#fff;--bar:#f7f7f5;--line:#e6e6e3;--ink:#1f1f1e;--soft:#6b6b68;--btn:#fff}' +
+    '@media (prefers-color-scheme:dark){:root{--bg:#1f1f1e;--bar:#262624;--line:#3a3a37;--ink:#f1f0ec;--soft:#a5a49f;--btn:#30302e}}' +
+    'html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}' +
+    '.pv-bar{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--bar);border-bottom:1px solid var(--line);min-height:28px}' +
+    '.pv-home{color:var(--ink);text-decoration:none;font-weight:700}' +
+    '.iv-box{margin:14vh auto 0;max-width:400px;padding:22px;border:1px solid var(--line);border-radius:14px;text-align:center;box-sizing:border-box;width:calc(100% - 32px)}' +
+    '.iv-box h1{font-size:18px;margin:0 0 6px}.iv-box p{margin:0 0 16px;color:var(--soft)}' +
+    '.iv-btn{font:inherit;color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:8px;padding:7px 16px;cursor:pointer;text-decoration:none;display:inline-block}' +
+    '.iv-go{background:var(--ink);color:var(--bg);border-color:var(--ink)}.iv-err{color:#b42318}' +
+    '</style></head><body>' +
+    '<header class="pv-bar"><a class="pv-home" href="/">Go Farther</a></header>' +
+    '<main class="iv-box" id="ivBox"><p>Loading…</p></main>' +
+    '<script src="/auth.js"></script><script src="/invite-view.js"></script></body></html>';
+}
+export function serveInvite() {
+  return withPageHeaders(new Response(inviteHtml(), { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }));
 }
 /** The plain answer for a link that is not one, or not yours. */
 export function pageNotThere() {

@@ -4,7 +4,7 @@ import { DOWNLOADS } from "./src/coder-downloads.mjs";
 import { handleCoder } from "./src/coder-routes.mjs";
 import { authUser } from "./src/coder-auth.mjs";
 import { corsHeaders, PAGE_RUNTIME_PATH } from "./src/coder-cors.mjs";
-import { servePage, servePageWrapper, pageNotThere, PAGE_LINK_PATH, PAGE_CONTENT_PATH } from "./src/coder-page.mjs";
+import { servePage, servePageWrapper, pageNotThere, PAGE_LINK_PATH, PAGE_CONTENT_PATH, INVITE_PATH, serveInvite } from "./src/coder-page.mjs";
 import { servePageContent } from "./src/coder-artifacts.mjs";
 import { handleSignin } from "./src/coder-signin.mjs";
 import { handleEgress, EGRESS_PATH } from "./src/coder-egress.mjs";
@@ -129,6 +129,9 @@ export default {
       if (content && env.CODER_ON === "on" && env.CODER_BUCKET) res = await servePageContent(env, env.CODER_BUCKET, content[1], url);
       else if (!content && PAGE_LINK_PATH.test(url.pathname)) res = servePageWrapper();
       else res = pageNotThere();
+    } else if (INVITE_PATH.test(url.pathname) && (request.method === "GET" || request.method === "HEAD")) {
+      // AN INVITE LINK (2026-12-07): the Accept invite page; nothing is accepted until the signed-in person clicks.
+      res = serveInvite();
     } else if (env.ASSETS && (request.method === "GET" || request.method === "HEAD")) {
       // THE APP ITSELF (2026-11-05: gofarther.dev is now only Coder): the page,
       // its scripts and styles, from public/. Any other path gets the page.

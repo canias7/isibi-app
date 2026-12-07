@@ -943,6 +943,8 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-list-btn { color: #ebedef; background: #252525; border: 1px solid #55524d }
 #gfApp .cd-list-btn:hover { background: #2f2e2b }
 #gfApp .cd-list-btn.is-del { color: #da746c }
+#gfApp .cd-pg-sort { color: #abb1ba }
+#gfApp .cd-pg-sort select { color: #ebedef; background: #252525; border: 1px solid #4e4b46 }
 #gfApp .cd-pg-paused { color: #a1a09e }
 #gfApp .cd-pg-chip { color: #abb1ba; background: #252525; border: 1px solid #4e4b46 }
 #gfApp .cd-pg-chip.is-on { color: #212121; background: #dee1e4; border-color: #e1e3e6 }
@@ -987,6 +989,8 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .gfs-av { background: #363431 }
 #gfApp .gfs-main span { color: #a1a19e }
 #gfApp .gfs-pub { border-top: 1px solid #484641 }
+#gfApp .gfs-invites { border-top: 1px solid #484641 }
+#gfApp .gfs-inv-role { color: #a1a19e }
 #gfApp .gfs-ver { border-top: 1px solid #484641 }
 #gfApp .cd-wt-tag { background: #343230; color: #a1a19e }
 #gfApp .cd-wt-line { color: #85837f }
@@ -1311,6 +1315,10 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-desk-menu kbd { color: #8f8980 }
 #gfApp .cd-desk-menu button[aria-checked="true"] span::after { color: #8f8980 }
 #gfApp .cd-keyhint { background: #e1e0df; color: #212121 }
+#gfApp .cd-watchroom { border: 1px solid #4e4c47; background: #2b2a27; color: #ecebeb }
+#gfApp .cd-watchroom-yes, #gfApp .cd-watchroom-no { border: 1px solid #e2e1e0 }
+#gfApp .cd-watchroom-yes { background: #e1e0df; color: #212121 }
+#gfApp .cd-watchroom-no { background: #252525; color: #ecebeb; border-color: #595751 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
@@ -1409,6 +1417,10 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-nl-item:disabled { color: #6b6862; }
 #gfApp .cd-nl-ck { color: #7cc4b5; }
 #gfApp .cd-nl-sep { background: #3a3936; }
+/* coder.css */
+#gfApp .cd-watchroom { background: #262624; border-color: #3a3936; color: #f0eee9; }
+#gfApp .cd-watchroom-yes { background: #f0eee9; color: #1f1e1d; border-color: #f0eee9; }
+#gfApp .cd-watchroom-no { background: transparent; color: #f0eee9; border-color: #55534e; }
 /* coder-plugins.css */
 #gfApp .cpx-card { background: #262624; border-color: #3a3936; }
 #gfApp .cpx-head b, #gfApp .cpx-name b { color: #eeece6; }
