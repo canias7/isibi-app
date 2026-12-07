@@ -3,6 +3,19 @@
 Questions to look into properly later, in plain English. Each one says what we want to know, why, and what we know so
 far. Newest first.
 
+## To discuss: how Docs and Sheets are made (2026-12-07)
+
+**Claude Code:** documents and spreadsheets are not ordinary pages. The AI writes them through a separate service,
+"Claude Docs", that lives on claude.ai. It edits a doc piece by piece (a section, a table, a comment) instead of
+rewriting the whole file, several people can edit and comment on the same doc, and it can be exported (for example to
+Word or PDF).
+
+**Coder today:** Docs and Sheets are two of Coder's own page types. The AI writes the page's content as data and Coder
+draws it as a document or a spreadsheet, kept with Coder's other pages. Nothing outside Coder is needed.
+
+**Status:** the owner asked to note this and explain it better (Pages tool review, different on purpose 11). Nothing
+changed yet.
+
 ## To discuss: scheduled tasks and tools set to Ask (2026-12-07)
 
 **Today:** in a scheduled task nobody can answer a card. When a tool on Ask (Bash, Edit, Pages, ...) needs a yes, the run
