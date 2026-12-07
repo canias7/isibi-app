@@ -1955,6 +1955,35 @@ export function ruleShape(text) {
   return two ? two + " *" : t;
 }
 const exactRule = (t) => (t && !t.includes("*") ? t : null);
+/**
+ * ENVIRONMENT RUNNERS (owner, 2026-12-07, Claude Code's permissions docs, "Wrappers": "a rule like `Bash(devbox run *)`
+ * matches whatever comes after `run`, including `devbox run rm -rf .`. To approve work inside an environment runner, write a
+ * specific rule that includes both the runner and the inner command, such as `Bash(devbox run npm test)`"). The runners the
+ * docs name: `direnv exec`, `devbox run`, `mise exec`, `npx`, `docker exec`. The rule offered is the runner and the rule
+ * Coder would offer for the inner command alone (`devbox run npm test` -> `devbox run npm test *`, as `npm test` ->
+ * `npm test *`), never the runner with a bare `*`. Where the inner command can't be told apart from the runner's own
+ * settings (flags, docker's container, mise without `--`), the part exactly as written.
+ */
+const ENV_RUNNERS = [["devbox", "run"], ["mise", "exec"], ["direnv", "exec"], ["docker", "exec"], ["npx"]];
+export function runnerRule(text) {
+  const n = String(text).trim().split(/\s+/).filter(Boolean);
+  const r = leadVarCount(n);
+  if (r === null) return undefined;
+  const s = n.slice(r);
+  const hit = ENV_RUNNERS.find((ws) => ws.every((x, i) => (i === 0 ? String(s[0] || "").split("/").pop() === x : s[i] === x)));
+  if (!hit) return undefined;
+  const exact = exactRule(String(text).trim());
+  let at = hit.length;
+  const head = s.slice(0, at);
+  if (hit[0] === "mise") { const dd = s.indexOf("--", at); if (dd < 0) return exact; head.push(...s.slice(at, dd + 1)); at = dd + 1; }
+  else if (hit[0] === "direnv") { if (!s[at] || s[at].startsWith("-")) return exact; head.push(s[at]); at++; }
+  else if (hit[0] === "docker") return exact;
+  const inner = s.slice(at);
+  if (!inner.length || inner[0].startsWith("-")) return exact;
+  const shape = ruleShape(inner.join(" "));
+  const out = [...head, shape].join(" ");
+  return shape === inner.join(" ") ? exactRule(out) : out;
+}
 /** The rule to save for one simple command, or null when none can be offered. */
 export function suggestFor(cmd) {
   const words = cmd.words || [];
@@ -1966,6 +1995,7 @@ export function suggestFor(cmd) {
   // (A heredoc: its command and the marker, as Claude Code reads the part's text; the lines after it are not kept here, so
   // one that is no prefix rule gets none.)
   const doc = (cmd.redirects || []).some((r) => r.heredoc);
+  if (!doc && !typed.includes("\n")) { const rr = runnerRule(typed); if (rr !== undefined) return rr; }
   const shape = ruleShape(doc ? typed + " <<" : typed);
   if (doc) return shape.endsWith(" *") ? shape : null;
   return shape === typed ? exactRule(typed) : shape;

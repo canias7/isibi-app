@@ -20,7 +20,7 @@ test("CD467 the rule \"Yes, and don't ask again\" saves is Claude Code's own (it
     "make": "make", "make test": "make test *", "docker compose up -d": "docker compose *", "./scripts/test.sh fast": "./scripts/test.sh fast *",
     "./gradlew build": "./gradlew build *", "node --test": "node --test", "node server.js": "node server.js", "go test ./...": "go test *",
     "NODE_ENV=test npm test": "npm test *", "FOO=1 npm test": "FOO=1 npm test", "touch a.txt": "touch a.txt", "rm -rf build": "rm -rf build",
-    "curl https://example.com": "curl https://example.com", "tsc --noEmit": "tsc --noEmit", "npx prettier --write .": "npx prettier *",
+    "curl https://example.com": "curl https://example.com", "tsc --noEmit": "tsc --noEmit", "npx prettier --write .": "npx prettier --write .",
     "pip install -r requirements.txt": "pip install *", "kubectl get pods": "kubectl get *", "gh pr list": "gh pr *", "terraform plan": "terraform plan *",
     "jq .name package.json": "jq .name package.json", "sed -i s/a/b/ f.txt": "sed -i s/a/b/ f.txt", "timeout 30 npm test": "timeout 30 npm test",
     "cat <<EOF\nhi\nEOF": "cat *", "git status": "git status *",
