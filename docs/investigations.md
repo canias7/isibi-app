@@ -22,6 +22,11 @@ to a stronger one. Before that, we want the full list of which jobs Claude Code 
   model in Claude Code; to be confirmed page by page.
 - **Fallback:** when a model is unavailable, `fallbackModel` lists which model to use instead.
 
+- **When a request is refused (owner, 2026-12-07, Agent tool review):** in Claude Code, if the servers refuse or flag a
+  request, the main chat switches to another model and tries again; a helper does not switch, it stops and reports the
+  error. Coder offers one model today (Grok 4.7), so there is nothing to switch to. When Coder has a second model, do it
+  Claude Code's way: the main chat retries on another model (with a note in the chat), helpers stop and report.
+
 **Still to find out:** the complete list of jobs that use a model other than the chat's; for each, the default model
 and the setting that changes it; and which of them Coder has (today all on Grok) and would want to split once it has
 more models.
