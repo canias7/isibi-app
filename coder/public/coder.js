@@ -8182,9 +8182,10 @@
     const busy = (S.running && !S.ending) || S.sending;
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const locked = !!askLockPid();
+    const endLock = !locked && localEnded(S.project);
     return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() + picsHTML() + attachHTML() +
-      '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + '" id="cdForm">' +
-        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
+      '<form class="cd-compose' + (locked ? ' is-locked' : '') + (endLock ? ' is-ended' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + '" id="cdForm">' +
+        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked && !endLock ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : endLock ? esc(ENDED_LOCK_TEXT) : permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.clip + '</button>' +
         // (THE 📎 MENU, as the reference app's "+": Attach a file, and this chat's Connectors, which left the bar under the box.
         // The owner, 2026-11-29. Gloopy, and a box with no chat yet, keep the plain file picker.)
@@ -8663,8 +8664,25 @@
     const el = S.root && S.root.querySelector('[data-fb-card="' + i + '"]');
     if (el) el.scrollIntoView({ block: 'center' });
   }
+  // A LOCAL CHAT CODER ENDED (end_conversation, the reference app's EndConversation; owner, 2026-12-07): the chat locks. New
+  // messages are refused; only /clear (which starts the conversation again), /resume, /help and /feedback still run (the reference
+  // app's /clear, /resume, /help and /feedback; its /exit is leaving the chat here). The end is kept on the
+  // chat's record (convoEnded, from the saved `ended` step), so reopening or reloading keeps the lock; the history stays.
+  var ENDED_LOCK_TEXT = 'Coder ended this conversation. Type /clear to start again, or start a new chat.';
+  var ENDED_ALLOWED = /^\/(clear|reset|new|resume|continue|help|feedback)(?:\s|$)/i;
+  function localEnded(p) {
+    if (GLOOPY || !p || p.where !== 'local') return false;
+    if (p.convoEnded === true) return true;
+    // (Before the record is saved: the open chat's own steps, an `ended` after the last /clear.)
+    if (!S.project || S.project.id !== p.id) return false;
+    let ended = false;
+    for (const e of S.events || []) { if (e && e.type === 'ended') ended = true; else if (e && e.cleared === true) ended = false; }
+    return ended;
+  }
+  const endedRefuses = (p, text) => localEnded(p) && !ENDED_ALLOWED.test(String(text || '').trim());
   async function localSlash(text) {
     let t = String(text || '').trim();
+    if (endedRefuses(S.project, t)) { S.error = ENDED_LOCK_TEXT; return draw(); }
     // (Pictures and files go with a message that starts a turn, not with one that waits in line: said, as in a cloud chat.)
     if (!/^\//.test(t)) {
       if (S.running && ((S.pics || []).length || (S.attach || []).length)) { S.error = (S.attach || []).length ? 'Coder is still working: send files once it is done.' : 'Coder is still working: send pictures once it is done.'; return draw(); }
@@ -8966,6 +8984,8 @@
   async function localSend(text, opts) {
     const p = S.project;
     if (!localHere(p)) { S.error = livesOnText(p); return draw(); }
+    // (A chat Coder ended takes no new message, typed, queued or scheduled: localEnded, 2026-12-07.)
+    if (endedRefuses(p, opts && (opts.slash || typeof opts.compact === 'string') ? '' : text)) { S.error = ENDED_LOCK_TEXT; return draw(); }
     // ITS PICTURES AND FILES GO WITH IT (2026-12-04; a local message carried text only, so a pasted picture stayed in the box
     // and was never sent): the pictures as Coder sees them, the files for its runner to save on this computer. Not with a
     // slash command's turn, a summary, or a message sent for you (a queued one, a scheduled one).
@@ -9307,7 +9327,8 @@
     if (result && ltCanNotify() && !ltViewing(run.id) && (S.pushInfo || {}).decides !== false) showLocal({ id: run.id, title: 'Coder finished · ' + ((saved && (saved.title || saved.name)) || p.title || p.name || 'Local chat'), body: 'Open the chat to see what it did.' });
     if (on && ltOn(run.id)) { startBgWatch(); lprRefresh(); }
     // (A message typed while it worked that it never read: the next message now. 2026-12-03.)
-    { const left = localQueueLeft(run.id); if (left) { if (ltOn(run.id)) setTimeout(() => localSend(left, { auto: true, typed: true }), 0); else ltBgTurn(run.id, { text: left, typed: true }); } }
+    // (Not after Coder ended the conversation: the chat is locked, 2026-12-07; what was waiting stays unsent.)
+    { const left = (saved && saved.convoEnded === true) || evs.some((e) => e && e.type === 'ended') ? '' : localQueueLeft(run.id); if (left) { if (ltOn(run.id)) setTimeout(() => localSend(left, { auto: true, typed: true }), 0); else ltBgTurn(run.id, { text: left, typed: true }); } }
     if (run.loop) ltLoopAfter(run.loop, result);
   }
   // THE BACKGROUND LIST OF A LOCAL CHAT, from its runner, in the shape Coder's server gives a cloud chat's (src/coder-routes.mjs

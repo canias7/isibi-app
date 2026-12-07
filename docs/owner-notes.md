@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: A local chat Coder ended now locks, like Claude Code
+
+When Coder ends a conversation (end_conversation, Claude Code's EndConversation) in a local chat, the chat now locks, as only cloud chats did before. New messages are refused, including queued and scheduled ones; the box turns grey and says "Coder ended this conversation. Type /clear to start again, or start a new chat." Only /clear, /resume, /help and /feedback still work (Claude Code's /exit is just leaving the chat here). The end is saved with the chat, so reloading or reopening it keeps the lock, and the history stays. /clear unlocks it. Also fixed: PostToolUse hooks no longer run for end_conversation (Claude Code runs no PreToolUse, PermissionRequest or PostToolUse hooks for it). Screenshot: docs/screens/end-lock-1207.png. Test: end-lock-local-1207.
+
 ## 2026-12-07: Your own shell aliases and functions no longer break Coder's helpers
 
 Coder wraps each command with a few helper lines of its own (it loads your shell setup, turns off risky patterns, and notes which folder the command ended in). Those helpers used plain words like `pwd`, `printf`, `cd` and `base64`, so an alias or function of yours with that name ran instead: with `alias pwd="echo HACK"`, Coder thought the command ended in a folder called "HACK -P". Now every helper word is called as `\builtin …` (or `\builtin command …` for programs), in bash and zsh, so your aliases and functions can't stand in for them; this covers taking and loading the shell snapshot, your env file and Python environment lines, the scratch folder, the pkill/pgrep wrappers and how a local chat reads your login shell's variables. Your own commands still use your aliases and functions as before. Matches Claude Code 2.1.335 ("Fixed a user's shell alias named `hash` or `typeset` running in every Bash command"). The one name that can't be guarded is a function called `builtin` itself. Test: alias-guard-1207.

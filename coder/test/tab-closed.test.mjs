@@ -296,7 +296,7 @@ test("CD281 (tool 4, part 3) shell mode on the Worker and the page: a message st
   assert.equal((await go({ text: "fix it! now" })).status, 200);
   assert.equal(turns[3].shell, undefined);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(page, /'<form class="cd-compose' \+ (\(locked \? ' is-locked' : ''\) \+ )?\(\/\^!\/\.test\(S\.draft \|\| ''\) \? ' is-shell' : ''\) \+ \(String\(S\.draft \|\| ''\)\.trim\(\)( && !locked)? \? ' has-text' : ''\) \+ '" id="cdForm">'/);
+  assert.match(page, /'<form class="cd-compose' \+ (\(locked \? ' is-locked' : ''\) \+ )?(\(endLock \? ' is-ended' : ''\) \+ )?\(\/\^!\/\.test\(S\.draft \|\| ''\) \? ' is-shell' : ''\) \+ \(String\(S\.draft \|\| ''\)\.trim\(\)( && !locked)? \? ' has-text' : ''\) \+ '" id="cdForm">'/);
   assert.match(page, /if \(form\) \{ form\.classList\.toggle\('is-shell', \/\^!\/\.test\(input\.value\)\);/);
   assert.match(page, /Shell mode: runs this command on this computer, then Coder answers what it printed/); // (local only, 2026-12-04)
   assert.match(page, /const shellText = \/\^!\/\.test\(text\) && !pics\.length && !comments\.length && text\.replace\(\/\^!\\s\*\/, ''\) \? '! ' \+ text\.replace\(\/\^!\\s\*\/, ''\) : '';/);

@@ -4074,6 +4074,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     let at = -1;
     for (let k = convo.length - 1; k >= 0; k--) if (convo[k].role === "tool" && convo[k].tool_call_id === c.id) { at = k; break; }
     if (at < 0) return;
+    if (c.name === "end_conversation") return;
     const res = resultsSeen.get(c.id) || {};
     if (res.hookBlocked) return;
     // (A call that never ran fires neither, Bash docs pass 8: Claude Code's PostToolUseFailure "doesn't fire for tool calls
@@ -6959,7 +6960,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // (A PowerShell call goes the bash way, marked: its own checks and rules there, and pwsh to run it.)
       if (c.name === "powershell" && c.args && typeof c.args === "object") { c.ps = true; c.name = "bash"; }
       if (c.name === "monitor" && c.args && typeof c.args === "object") { c.monitor = true; c.monitorArgs = c.args; c.name = "bash"; c.args = { command: c.args.command, description: c.args.description, run_in_background: true, timeout: monitorMs(c.args.timeout_ms), ...(c.args.allowed_domains !== undefined ? { allowed_domains: c.args.allowed_domains } : {}) }; }
-      if (hookList.length) postFor = c;
+      // (end_conversation fires no PostToolUse, as Claude Code's EndConversation: PreToolUse, PermissionRequest and PostToolUse
+      // don't run for it. 2026-12-07.)
+      if (hookList.length && c.name !== "end_conversation") postFor = c;
       // WORKTREE ISOLATION OF THE CHAT ITSELF (recheck 2, 2026-12-01): while the chat (or the chat a helper works for) is in a
       // worktree it entered, an edit aimed at the main checkout, a command whose folder resolves there, and git pointed there
       // are refused, as Claude Code refuses them: "Claude sees each refusal as a tool error that names the worktree and says how
