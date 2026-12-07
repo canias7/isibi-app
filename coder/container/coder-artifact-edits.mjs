@@ -213,7 +213,7 @@ export async function groupACall(action, id, args, h, done, card) {
     if (e !== undefined) return e;
     const out = [];
     for (const p of paths) {
-      const f = await h.readFile(deps, p, { max: 15 * 1024 * 1024 });
+      const f = await h.readFile(deps, p, { max: 32 * 1024 * 1024 }); // (32 MiB, 2026-12-07: Claude Code "asset uploads ... up to 32 MiB, up from 20 MiB")
       if (f.error) { out.push({ file: p, error: f.error }); continue; }
       const r = await ask(deps, { action: "artifact", op: "asset_upload", id, name: f.name || p, data: f.data });
       out.push(r.ok ? { file: p, id: r.id, url: r.url, sizeBytes: r.sizeBytes, contentType: r.contentType } : { file: p, error: said(r) });

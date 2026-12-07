@@ -129,7 +129,7 @@ test("P12-6 page_data out_dir saves each document as <out_dir>/<collection>/<doc
   assert.deepEqual(JSON.parse(written["/work/out/rows/a.json"]), { n: 1 });
   const res = out.find((e) => e.type === "result");
   assert.equal(res.code, 0);
-  assert.match(res.output, /Saved 2 documents:\n\/work\/out\/rows\/a\.json \(version 2\)/);
+  assert.match(res.output, /Saved 2 documents, each with a hidden marker file beside it:\n\/work\/out\/rows\/a\.json \(version 2\)/);
   assert.ok(ARTIFACT_DATA_TOOL.function.parameters.properties.out_dir);
   assert.match(ARTIFACT_DATA_TOOL.function.description, /data\/users\//);
   assert.doesNotMatch(ARTIFACT_DATA_TOOL.function.description, /Claude|Anthropic/);

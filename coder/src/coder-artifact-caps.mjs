@@ -69,7 +69,7 @@ export const BRIDGE_SCRIPT = "<script>(function(){var C=window.claude=window.cla
   "mcp:function(){return{listTools:function(){return call('mcp','list')},callTool:function(s,t,i,o){return call('mcp','call',{server:s,tool:t,input:i||{}},{s:s,t:t,i:i||{},cb:o&&typeof o.onFresh==='function'?o.onFresh:null})}}}," +
   "device:function(){return{request:function(k){return call('device','request',{kind:k})}}}," +
   "db:function(){return C.db||null},downloads:function(){return C.download?{save:function(o){return C.download(o.filename,o.data,o.mimeType)}}:null}};var memo={};" +
-  "C._cap=call;C.use=function(name){if(!memo[name])memo[name]=hello.then(function(r){if(!r||!(r.caps||[]).indexOf||r.caps.indexOf(name)<0||!NS[name])return null;var v=NS[name]();return v?Object.freeze(v):null});return memo[name]}})();</script>";
+  "C._cap=call;C._ready=hello;C.use=function(name){if(!memo[name])memo[name]=hello.then(function(r){if(!r||!(r.caps||[]).indexOf||r.caps.indexOf(name)<0||!NS[name])return null;var v=NS[name]();return v?Object.freeze(v):null});return memo[name]}})();</script>";
 
 /**
  * COMMENTING ON ONE ELEMENT (every page opened at /page/<link>): the wrapper turns pick mode on (gfPick), the viewer clicks an

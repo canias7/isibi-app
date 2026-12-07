@@ -19,7 +19,7 @@
 import { readToken, onePage, ASSETS_PAGE } from "./coder-artifact-paging.mjs";
 import { pagePass, publicPass, PAGE_PASS_MS, PAGE_ID, pageFileKey, withCapabilities, ARTIFACT_CSP } from "./gloopy-pages.mjs";
 
-export const FILES_LIMITS = Object.freeze({ text: 16 * 1024 * 1024, binary: 15 * 1024 * 1024, perPublish: 255, perVersion: 511, versionBytes: 256 * 1024 * 1024, preflight: 8 * 1024, assetsPerPage: 500, assetBytes: 20 * 1024 * 1024 });
+export const FILES_LIMITS = Object.freeze({ text: 16 * 1024 * 1024, binary: 15 * 1024 * 1024, perPublish: 255, perVersion: 511, versionBytes: 256 * 1024 * 1024, preflight: 8 * 1024, assetsPerPage: 500, assetBytes: 32 * 1024 * 1024 });
 export const ASSET_ID = /^[0-9a-f]{32}$/;
 const PATH_OK = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[\w@%+=,~ ().\-/]{1,512}$/;
 const ns = (uid) => "coder/" + uid + "/artifacts/";
@@ -151,7 +151,7 @@ export async function uploadAsset(env, bucket, uid, id, { name, type, data, byte
   const b = bytes || fromB64(data);
   const t = String(type || typeOf(name) || "");
   if (!t || !/^(image|video|audio|font)\/|^application\/pdf$|^application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document$|^text\/(css|javascript|csv|markdown|plain)|^application\/json$/.test(t)) return { error: "error: " + String(name || "the file").slice(0, 80) + " is not an image, video, PDF, .docx, font, stylesheet, script or text file." };
-  if (b.length > FILES_LIMITS.binary) return { error: "error: " + String(name || "the file").slice(0, 80) + " is " + mb(b.length) + "; an asset is at most 15 MB." };
+  if (b.length > FILES_LIMITS.assetBytes) return { error: "error: " + String(name || "the file").slice(0, 80) + " is " + mb(b.length) + "; an asset is at most 32 MiB." };
   const list = await readAssets(bucket, uid, id);
   if (list.length >= FILES_LIMITS.assetsPerPage) return { error: "error: a page holds at most " + FILES_LIMITS.assetsPerPage + " assets; delete one first." };
   const a = newAssetId();

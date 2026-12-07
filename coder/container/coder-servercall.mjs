@@ -36,12 +36,23 @@ export const WHOLE_ANSWER = new Set(["artifact", "mcp_resources", "mcp_wait", "p
 // detail named the chat's branch for a pull request opened from the branch the owner named.)
 const branchOk = (v) => (typeof v === "string" && /^[A-Za-z0-9._\/-]{1,250}$/.test(v) ? v : "");
 export const prBranches = (j) => ({ ...(branchOk(j && j.base) ? { base: j.base } : {}), ...(branchOk(j && j.head) ? { head: j.head } : {}) });
+/** Bodies at least this big go gzipped, marked with BODY_HEADER (a header of Coder's own, so nothing on the way unpacks it). */
+export const PACK_MIN = 256 * 1024, BODY_HEADER = "x-coder-body";
+export async function packBody(text) {
+  const raw = new TextEncoder().encode(text);
+  if (raw.length < PACK_MIN) return { body: text, headers: {} };
+  // (CompressionStream, not node:zlib: the Worker loads this module too, and it runs without Node's modules.)
+  const body = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  return { body, headers: { [BODY_HEADER]: "gzip" } };
+}
 /** The runner's way to Coder's server (its pass or the person's sign-in, in `via.headers`): the answer, or { error }. */
 export function envCaller(via, fetchFn = fetch) {
   const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/environment");
   return async (body) => {
     let r;
-    try { r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000) }); }
+    // (Big uploads sent compressed, 2026-12-07; Claude Code changelog: "large page uploads are now sent compressed".)
+    const sent = await packBody(JSON.stringify(body));
+    try { r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json", ...sent.headers }, body: sent.body, signal: AbortSignal.timeout(30_000) }); }
     catch { return { error: "error: Coder's server could not be reached" }; }
     const j = await r.json().catch(() => null);
     if (!j || typeof j !== "object") return { error: "error: Coder's server did not answer (" + r.status + ")" };

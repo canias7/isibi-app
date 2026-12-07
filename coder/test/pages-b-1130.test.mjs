@@ -356,7 +356,7 @@ test("B13 assets: files people add, kept with the page; editors only (commenters
   const up = (u, bytes, type, name = "a.png") => call(fx, u, "page-cap/" + fx.link + "?cap=assets&op=upload&name=" + name, { method: "POST", body: bytes, type });
   assert.equal((await up(CY, new Uint8Array([1, 2, 3]), "image/png")).status, 403);
   assert.equal((await up(BO, new Uint8Array([1]), "text/html")).data.code, "bad_type");
-  assert.equal((await up(BO, new Uint8Array(10 * 1024 * 1024 + 1), "image/png")).status, 413);
+  assert.equal((await up(BO, new Uint8Array(32 * 1024 * 1024 + 1) /* 32 MiB since 2026-12-07 */, "image/png")).status, 413);
   const r = await up(BO, new Uint8Array([137, 80, 78, 71]), "image/png");
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.match(r.data.value.id, /^f[a-z0-9]{10}$/);

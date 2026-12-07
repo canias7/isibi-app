@@ -15,6 +15,18 @@ import { commentsNow } from "./coder-artifact-live.mjs";
 import { resourceCall, connectorWait } from "./coder-mcp.mjs";
 import { signedIn, desktopOk, DESKTOP_HEADER } from "./coder-local.mjs";
 
+/**
+ * A runner's body as text (2026-12-07): a big one comes gzipped, marked x-coder-body: gzip (container/coder-servercall.mjs
+ * packBody), and is unpacked here. Up to 50 MB either way (a 32 MiB asset is about 43 MB as base64 in JSON).
+ */
+export async function bodyText(request, max = 50_000_000) {
+  if (String(request.headers.get("x-coder-body") || "") !== "gzip") return (await request.text()).slice(0, max);
+  const r = request.body.pipeThrough(new DecompressionStream("gzip")).getReader();
+  const parts = []; let n = 0;
+  for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > max) { await r.cancel(); throw new Error("too big"); } parts.push(value); }
+  const all = new Uint8Array(n); let at = 0; for (const x of parts) { all.set(x, at); at += x.length; }
+  return new TextDecoder().decode(all);
+}
 export const ENV_PATH = "/api/coder/environment";
 
 const answer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -46,7 +58,7 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
   if (!meta || String(meta.turn) !== turn) return answer({ error: "that chat has moved on" }, 403);
   let body = null;
   // (Up to 40 MB: an artifact's page, up to 16 MiB as Claude Code's, comes this way as JSON.)
-  try { body = JSON.parse((await request.text()).slice(0, 40_000_000)); } catch { body = null; }
+  try { body = JSON.parse(await bodyText(request)); } catch { body = null; }
   if (!body || typeof body !== "object") return answer({ error: "error: Coder's server could not read that" }, 400);
   // CODER'S pr_read (2026-11-16): a pull request's comments, read here with the owner's GitHub token (never sent to the machine).
   if (body.action === "pr_read") return answer(await prRead(env, bucket, uid, meta, body));
@@ -104,7 +116,7 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   const meta = await getJson(bucket, metaKey(uid, id), null);
   if (!meta || meta.where !== "local") return answer({ error: "not a local chat" }, 403);
   let body = null;
-  try { body = JSON.parse((await request.text()).slice(0, 40_000_000)); } catch { body = null; }
+  try { body = JSON.parse(await bodyText(request)); } catch { body = null; }
   if (!body || typeof body !== "object") return answer({ error: "error: Coder's server could not read that" }, 400);
   const action = String(body.action || "");
   if (!action || LOCAL_ENV_REFUSED.includes(action)) return answer({ error: "error: that is not available in a local chat" }, 400);

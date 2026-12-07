@@ -15,7 +15,7 @@ import { readFile, servedWithFiles } from "./coder-artifact-files.mjs";
 import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage, watchedBy } from "./coder-artifact-share.mjs";
 import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText, THREAD_ID } from "./coder-artifact-comments.mjs";
 import { publicAddress, pageFileKey, dbChange } from "./gloopy-pages.mjs";
-import { resolveCollection, isPrivatePath } from "./coder-artifact-db.mjs";
+import { resolveCollection, isPrivatePath, rulesOf, dbRuleGate, readableDocs, dbLevelOfRole } from "./coder-artifact-db.mjs";
 import { readConnectors, callTool, permOf, sameConnector } from "./coder-mcp.mjs";
 import { CODER_ENDPOINT, coderModel } from "../container/coder-model.mjs";
 
@@ -31,7 +31,7 @@ const NOPE = "This page is private or does not exist.";
 const LEVEL = { owner: 4, editor: 3, commenter: 2, viewer: 1 };
 
 export const STATE_KEYS_MAX = 500, STATE_VALUE_MAX = 16 * 1024, STATE_BYTES_MAX = 256 * 1024;
-export const ASSET_MAX = 10 * 1024 * 1024, ASSETS_MAX = 100, ASSETS_BYTES_MAX = 100 * 1024 * 1024;
+export const ASSET_MAX = 32 * 1024 * 1024, ASSETS_MAX = 100, ASSETS_BYTES_MAX = 100 * 1024 * 1024;
 export const SAMPLE_PER_HOUR = 20, SAMPLE_INPUT_MAX = 8000, MCP_PER_HOUR = 120;
 export const ASSET_TYPES = /^(image\/(png|jpeg|gif|webp|avif)|video\/(mp4|webm)|audio\/(mpeg|ogg|wav|webm)|application\/pdf|application\/json|text\/(plain|csv|markdown))$/;
 
@@ -255,9 +255,9 @@ async function assetsOp(request, bucket, a, op, args, now) {
     if (!may) return err("not_granted", "Only people who can edit this page can add files to it.", 403);
     const type = String(request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
     if (!ASSET_TYPES.test(type)) return err("bad_type", "That kind of file can't be added (pictures, video, audio, PDF, text, CSV, Markdown or JSON).");
-    if (Number(request.headers.get("content-length")) > ASSET_MAX) return err("too_big", "A file is at most 10 MiB.", 413);
+    if (Number(request.headers.get("content-length")) > ASSET_MAX) return err("too_big", "A file is at most 32 MiB.", 413);
     const bytes = new Uint8Array(await request.arrayBuffer());
-    if (!bytes.length || bytes.length > ASSET_MAX) return err("too_big", "A file is 1 byte to 10 MiB.", 413);
+    if (!bytes.length || bytes.length > ASSET_MAX) return err("too_big", "A file is 1 byte to 32 MiB.", 413);
     if (list.length >= ASSETS_MAX || list.reduce((n, x) => n + x.size, 0) + bytes.length > ASSETS_BYTES_MAX) return err("too_big", "This page holds at most " + ASSETS_MAX + " files and 100 MiB.", 413);
     const id = "f" + [...crypto.getRandomValues(new Uint8Array(10))].map((b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
     await bucket.put(base(a, "assets", a.f.page.id, id), bytes, { httpMetadata: { contentType: type } });
@@ -313,7 +313,9 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   const t = (c.tools || []).find((x) => x.name === args.tool);
   if (!t) return err("tool_not_found", "That connector has no tool " + String(args.tool).slice(0, 60) + ".", 404);
   if (permOf(c, t) === "block") return err("blocked_by_policy", asOwner ? "The page owner blocked that tool." : "You blocked that tool in your connector's settings.", 403);
-  if (!t.readOnly && s.write !== true) return err("blocked_by_policy", "Pages call read-only connector tools unless the page declares write: true.", 403);
+  // (The connector's account's Settings, 2026-12-07: "Pages can change things in your connected apps", only marked pages or any page.)
+  const anyPage = (await getJson(bucket, "coder/" + whose + "/settings.json", {})).pagesWriteApps === "any";
+  if (!t.readOnly && s.write !== true && !anyPage) return err("blocked_by_policy", "Pages call read-only connector tools unless the page declares write: true.", 403);
   const k = s.server + "/" + t.name;
   if (op === "approve") {
     if (asOwner && a.role !== "owner") return err("not_owner", "Only the page's owner can allow its connector tools.", 403);
@@ -391,13 +393,21 @@ export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now
  */
 export async function dbViewerOp(bucket, a, op, args) {
   if (!["get", "list", "query", "set", "update", "delete"].includes(op)) return err("bad_input", "db: get, list, query, set, update or delete");
-  if (!isPrivatePath(args.collection)) return err("bad_input", "Only data/users/ paths go through here.");
-  if (!a.user) return err("not_signed_in", "data/users/me needs a signed-in viewer.", 403);
-  const res = resolveCollection(args.collection, a.user.id, !!a.caps.user);
+  // (Rules, 2026-12-07: a page with database rules sends every call here, so they know who is viewing: src/coder-artifact-db.mjs.)
+  const rules = rulesOf(a.caps);
+  if (!isPrivatePath(args.collection) && !rules.length) return err("bad_input", "Only data/users/ paths go through here.");
+  if (isPrivatePath(args.collection) && !a.user) return err("not_signed_in", "data/users/me needs a signed-in viewer.", 403);
+  const me = a.user ? a.user.id : "";
+  const res = resolveCollection(args.collection, me, !!a.caps.user);
   if (res.error) return err("bad_input", res.error);
   if (res.hidden) return ["get", "list", "query"].includes(op) ? json({ ok: true, value: op === "get" ? { doc: null } : { docs: [] } }) : err("not_found", "not found", 404);
+  const level = dbLevelOfRole(a.role, !!a.user);
+  const g = dbRuleGate(rules, { op, collection: res.collection, doc: args.doc }, level, me);
+  if (g.refuse) return err("not_found", g.refuse, 404);
+  if (g.empty) return json({ ok: true, value: { doc: null } });
   const r = await dbChange(bucket, a.f.uid, a.f.page.id, { op, collection: res.collection, doc: args.doc, data: args.data, query: args.query });
   if (!r.ok) return err("db", r.error);
+  if (Array.isArray(r.docs)) r.docs = readableDocs(rules, res.collection, r.docs, level, me);
   delete r.ok;
   return json({ ok: true, value: r });
 }

@@ -21,7 +21,7 @@ const openComments = async (bucket, uid, id) => (await readThreads(bucket, uid, 
 import { servedCaps, deviceFeatures, PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readConnectors, sameConnector } from "./coder-mcp.mjs";
 import { PAGE_CSP, readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, PAGES_MAX, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, dbChange, dropDb } from "./gloopy-pages.mjs";
-import { resolveCollection, isPrivatePath, seenBy, orderedPageNote } from "./coder-artifact-db.mjs";
+import { resolveCollection, isPrivatePath, seenBy, orderedPageNote, rulesOf, rulesText, dbRuleGate, readableDocs, rulesDropProblem } from "./coder-artifact-db.mjs";
 
 // (Page types, 2026-11-30: src/coder-page-types/; quickstart, type_url, scope "types" and the type filter.)
 import { quickstartAnswer, typeRows, typeIdOf, typedPublish, keepTypedData, readTypedData, dropTypedData, TYPE_IDS, typeUrl } from "./coder-page-types/index.mjs";
@@ -292,6 +292,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     const prof = await getJson(bucket, "coder/" + f.uid + "/profile.json");
     const out = { ...r, url: pageLinkUrl(env, body.link), path: pageLinkUrl(env, body.link), shared: true, role, owner: nameOf(prof && prof.email), text: String(r.text || "").replace("It is private to the owner, who opens it from its card in the chat.", "It is " + nameOf(prof && prof.email) + "'s page, shared with this account as " + role + ".") };
     delete out.link;
+    if (!roleAtLeast(role, "editor")) { delete out.capabilities; delete out.dbRules; }
     return out;
   }
   const list = await rawList(bucket, uid);
@@ -342,8 +343,8 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     // (as_level, 2026-12-01; Claude Code's ArtifactData: "add `as_level` ("view" for someone who can only view the artifact,
     // "interact" for any signed-in viewer who can use it, "admin" for someone who can edit it) to a read or write: it acts with
     // only that level"; "at 'view' nothing can be written"; "At a lowered level a write the rules refuse reads as not found".
-    // A Coder page's database has no further rules: every viewer of the page reads it and the page itself writes it, so
-    // "interact" and "admin" act as the owner does, and "view" refuses every write.)
+    // A page's database rules (2026-12-07, src/coder-artifact-db.mjs) apply at that level, or at "owner" without as_level;
+    // with no rules "interact" and "admin" act as the owner does, and "view" refuses every write.)
     if (body.asLevel !== undefined && !["view", "interact", "admin"].includes(body.asLevel)) return { error: "error: as_level is view, interact or admin" };
     if (body.asLevel === "view" && ["set", "update", "delete", "str_replace", "batch"].includes(body.dbOp)) return { error: "error: not found (as_level view: someone who can only view the page can't write its database)" };
     // (Private rows, 2026-12-02: data/users/me is the owner's own; someone else's reads as empty and a write as not found.)
@@ -355,7 +356,12 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     if (one.hidden) return { error: "error: not found (data/users/<id> is that person's private part of the database)" };
     if (Array.isArray(body.writes)) for (const w of body.writes) { const x = priv(w && w.collection); if (x.error) return { error: "error: " + x.error }; if (x.hidden) return { error: "error: not found (data/users/<id> is that person's private part of the database)" }; w.collection = x.collection; }
     body.collection = one.collection;
+    const rules = rulesOf(found.capabilities), level = body.asLevel || "owner";
+    const gate = dbRuleGate(rules, { op: body.dbOp, collection: body.collection, doc: body.doc, writes: body.writes }, level, uid);
+    if (gate.refuse) return { error: "error: " + gate.refuse };
+    if (gate.empty) return { ok: true, text: JSON.stringify({ doc: null }) };
     const r = await dbChange(bucket, uid, id, { op: body.dbOp, collection: body.collection, doc: body.doc, data: body.data, query: body.query, writes: body.writes, field: body.field, old_str: body.old_str, new_str: body.new_str, replace_all: body.replace_all, if_version: body.if_version, pinned: true });
+    if (r.ok && Array.isArray(r.docs)) r.docs = readableDocs(rules, body.collection, r.docs, level, uid);
     const note = r.ok ? [r.docs && body.dbOp === "query" ? orderedPageNote(body.query, r.docs.length) : "", ["set", "update", "delete", "str_replace"].includes(body.dbOp) ? seenBy(body.collection) : body.dbOp === "batch" ? (body.writes.some((w) => isPrivatePath(w.collection)) ? "Writes under data/users/ are seen only by that person; the others by everyone who can open the page." : seenBy("")) : ""].filter(Boolean).join("\n") : "";
     return r.ok ? { ...r, ...(note ? { note } : {}), text: JSON.stringify(r.docs ? { docs: r.docs, ...(r.next_cursor ? { next_cursor: r.next_cursor } : {}) } : r.doc !== undefined ? { doc: r.doc, ...(r.version ? { version: r.version } : {}) } : r.written ? { ok: true, written: r.written } : { ok: true, ...(r.version ? { version: r.version } : {}) }) } : { error: "error: " + r.error };
   }
@@ -380,6 +386,9 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     const facts = { ok: true, id, title: found.title, version: Number(found.version) || 1, ...(found.type ? { pageType: found.type } : {}), ...(op === "delete" ? {} : { comments: await openComments(bucket, uid, id) }), ...(found.public === true ? { public: true } : {}), ...(link ? { link } : {}), ...(pageLink ? { pageLink, url: pageLink } : {}), ...(op !== "delete" && (await readShare(bucket, uid, id).catch(() => [])).length ? { sharedWithOthers: true } : {}) };
     // (A chat that read a page watches it: group B.)
     const watched = op === "delete" ? false : await watchPage(bucket, uid, id, me.uid, me.chat);
+    // (2026-12-07; Claude Code changelog: "the Artifact tool's page read [states] the capabilities and database rules the artifact
+    // service holds for the page, for anyone who can publish to it".)
+    if (op !== "delete") { facts.capabilities = found.capabilities || {}; if (found.capabilities && found.capabilities.db) facts.dbRules = rulesText(rulesOf(found.capabilities)); }
     if (op === "get") return { ...facts, watched };
     if (op === "read") {
       const o = await bucket.get(pageFileKey(uid, id, ARTIFACTS_NS));
@@ -407,6 +416,9 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (size > ARTIFACT_MAX) return { error: "error: the page is " + (size / 1048576).toFixed(1) + " MiB; an artifact is at most 16 MiB (big embedded images are the usual cause). Nothing was published." };
   const capsBad = capabilitiesProblem(body.capabilities);
   if (capsBad) return { error: capsBad };
+  // (2026-12-07: a republish that would drop the page's database rules is refused, quoting them.)
+  const dropped = found && body.force !== true ? rulesDropProblem(found.capabilities, body.capabilities) : "";
+  if (dropped) return { error: dropped };
   // (Pages recheck 2, 2026-12-01; Claude Code changelog: "Fixed artifact publish accepting connector tool names the connector
   // doesn't expose; the publish is now refused when none of the declared tools exist, and warned when only some don't".)
   const toolWarn = await mcpToolsProblem(bucket, uid, body.capabilities, html);
@@ -586,7 +598,10 @@ export async function mcpToolsProblem(bucket, uid, caps, html = "") {
   // write: true, and every call was refused on the page. Refused here instead, naming the fix, so Coder republishes with it.
   // The tools checked are the ones the entry declares and the ones the page's code names in callTool("Server", "tool").)
   const needWrite = [];
+  // (Settings, 2026-12-07: with "Pages can change things in your connected apps" on "Any page", write: true is not needed.)
+  const anyPage = (await getJsonOf(bucket, "coder/" + uid + "/settings.json").catch(() => null) || {}).pagesWriteApps === "any";
   for (const s of servers) {
+    if (anyPage) break;
     if (s.write === true) continue;
     const c = (conns || []).find((x) => x && sameConnector(x.name, s.server) && !x.disabled);
     if (!c || !Array.isArray(c.tools) || !c.tools.length) continue;

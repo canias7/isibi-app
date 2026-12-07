@@ -4,6 +4,27 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Pages, group C: database rules, saved times, bigger uploads, a new Settings row
+
+Not merged or deployed. Branch `helper-pages-c`. Seven things you approved from the Pages tool review, done as Claude Code does them.
+
+- **Database rules (27):** a page's database can now have rules, like Claude Code's: who may read and who may write each
+  part (view, interact, admin, owner). "Each person writes only their own row" works, and so does the "self" level that
+  nobody holds, not even you, for things like sign-offs. Republishing a page in a way that would drop its rules is refused,
+  and the refusal repeats the rules.
+- **Reading a page says what it holds (28):** when Coder reads one of your pages, it is told the page's capabilities and its
+  database rules.
+- **Saved times (31):** every saved entry now records when it was written, and Coder is told to save the time of the entry
+  itself (a dose, a feed), not the time the page was opened.
+- **Marker files (5):** when Coder saves a page's data into files, each file gets a small hidden marker beside it. A file
+  already there without a marker (yours, or an older export) is left alone, and Coder is told which ones.
+- **Big uploads are compressed (9):** large pages and files Coder sends to the server go compressed, so they are much smaller
+  on the way.
+- **Uploads up to 32 MB (24):** both for Coder's uploads and for people adding files on a page (was 20 MB and 10 MB).
+- **New Settings row (18):** "Pages can change things in your connected apps": Only marked pages (the default) or Any page.
+  Screenshot: `docs/screens/pages-c-1207-settings.png`.
+- Tests: `test/pages-c-1207.test.mjs` (12, one in the browser). A few older tests were updated for the new limits and words.
+
 ## 2026-12-07: Typing /artifacts no longer does anything
 
 You said "No, I don't want this one, delete it" (Pages tool review, different on purpose 4). Typing `/artifacts` used to

@@ -50,7 +50,7 @@ export const ARTIFACT_CSP = [
   "frame-ancestors 'self'",
 ].join("; ");
 
-import { pageOf, queryProblem, runQuery, batchProblem, collectionOk, isPrivatePath } from "./coder-artifact-db.mjs";
+import { pageOf, queryProblem, runQuery, batchProblem, collectionOk, isPrivatePath, dbConfigProblem, rulesOf, dbRuleGate, readableDocs } from "./coder-artifact-db.mjs";
 import { LIVE_CAPABILITIES, BRIDGE_SCRIPT, permissionsPolicy } from "./coder-artifact-caps.mjs";
 const enc = new TextEncoder();
 // (`ns`: whose pages. "gloopy", Gloopy's, as always; "artifacts", Coder's artifacts (src/coder-artifacts.mjs, 2026-11-23),
@@ -194,7 +194,8 @@ export async function servePublicArtifact(env, bucket, uid, id, url) {
 
 /** The capabilities Coder's artifacts can declare, each with its config's check (→ an error line, or ""). */
 export const ARTIFACT_CAPABILITIES = Object.freeze({
-  db: (cfg) => (cfg && typeof cfg === "object" && !Array.isArray(cfg) && Object.keys(cfg).length === 0 ? "" : "the db capability takes an empty config ({})"),
+  // (Rules, 2026-12-07: {} or { rules: [...] }, src/coder-artifact-db.mjs dbConfigProblem.)
+  db: dbConfigProblem,
   // (2026-11-29, Claude Code: "Offer a file download — Claude declares the downloads capability as part of publishing.")
   downloads: (cfg) => (cfg && typeof cfg === "object" && !Array.isArray(cfg) && Object.keys(cfg).length === 0 ? "" : "the downloads capability takes an empty config ({})"),
   // (The live ones, 2026-11-30 group B: src/coder-artifact-caps.mjs.)
@@ -238,10 +239,13 @@ export async function withCapabilities(env, bucket, uid, id, html) {
   const t = caps.db ? await dbPass(env, uid, id) : "";
   if (t) {
     const at = appOrigin(env) + "/api/coder/artifact-db/" + encodeURIComponent(uid) + "/" + id + "?k=" + t;
-    const script = "<script>(function(){var A=" + JSON.stringify(at) + ";function q(o){var u=A;for(var k in o)if(o[k]!=null)u+='&'+k+'='+encodeURIComponent(o[k]);return u}function j(r){return r.json().then(function(b){if(!r.ok)throw new Error(b&&b.error||'db error');return b})}function pv(c){return String(c||'').indexOf('data/users/')===0}function V(op,a){var C=window.claude||{};return C._cap?C._cap('db',op,a):Promise.reject(new Error('data/users/ needs the page opened on gofarther.dev, signed in'))}" +
+    // (Rules, 2026-12-07: on a page with database rules every call but batch goes through the signed-in wrapper when it answers,
+    // so the rules know who is viewing; with no wrapper (opened on its own), the signed address, at "interact".)
+    const viaWrapper = rulesOf(caps).length > 0;
+    const script = "<script>(function(){var A=" + JSON.stringify(at) + ",RW=" + (viaWrapper ? "1" : "0") + ";function q(o){var u=A;for(var k in o)if(o[k]!=null)u+='&'+k+'='+encodeURIComponent(o[k]);return u}function j(r){return r.json().then(function(b){if(!r.ok)throw new Error(b&&b.error||'db error');return b})}var W=null;function pv(c){return String(c||'').indexOf('data/users/')===0||(RW&&W===true)}function V(op,a){var C=window.claude||{};return C._cap?C._cap('db',op,a):Promise.reject(new Error('data/users/ needs the page opened on gofarther.dev, signed in'))}" +
       "var db={get:function(c,d){if(pv(c))return V('get',{collection:c,doc:d}).then(function(b){return b.doc});return fetch(q({collection:c,doc:d})).then(j).then(function(b){return b.doc})},list:function(c){if(pv(c))return V('list',{collection:c}).then(function(b){return b.docs});return fetch(q({collection:c})).then(j).then(function(b){return b.docs})}," +
       "set:function(c,d,v){if(pv(c))return V('set',{collection:c,doc:d,data:v});return fetch(q({collection:c,doc:d}),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(v)}).then(j)},update:function(c,d,v){if(pv(c))return V('update',{collection:c,doc:d,data:v});return fetch(q({collection:c,doc:d,merge:1}),{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(v)}).then(j)}," +
-      "delete:function(c,d){if(pv(c))return V('delete',{collection:c,doc:d});return fetch(q({collection:c,doc:d}),{method:'DELETE'}).then(j)},query:function(c,o){if(pv(c))return V('query',{collection:c,query:o||{}}).then(function(b){return b.docs});return fetch(q({}),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'query',collection:c,query:o||{}})}).then(j).then(function(b){return b.docs})},batch:function(w){return fetch(q({}),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'batch',writes:w})}).then(j)}};window.claude=Object.assign(window.claude||{},{db:db})})();</script>";
+      "delete:function(c,d){if(pv(c))return V('delete',{collection:c,doc:d});return fetch(q({collection:c,doc:d}),{method:'DELETE'}).then(j)},query:function(c,o){if(pv(c))return V('query',{collection:c,query:o||{}}).then(function(b){return b.docs});return fetch(q({}),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'query',collection:c,query:o||{}})}).then(j).then(function(b){return b.docs})},batch:function(w){return fetch(q({}),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'batch',writes:w})}).then(j)}};if(RW){var R0=db;db={};Object.keys(R0).forEach(function(k){db[k]=function(){var x=arguments,C=window.claude||{};return (W!==null?Promise.resolve():(C._ready||Promise.resolve(null)).then(function(r){W=!!r})).then(function(){return R0[k].apply(null,x)})}})}window.claude=Object.assign(window.claude||{},{db:db})})();</script>";
     out = inject(out, script);
     csp = ARTIFACT_CSP.replace("connect-src 'self'", "connect-src 'self' " + appOrigin(env));
   }
@@ -257,6 +261,11 @@ export async function dropDb(bucket, uid, id) { if (typeof bucket.delete === "fu
 // Each document's version is kept beside the collections, under "#v" (not a collection name), "<collection>/<doc>" -> n. A
 // document from before versions is at version 1. `pinned`: Coder's page_data tool (the page's own window.claude.db is not pinned).)
 export const VER_KEY = "#v";
+// (When each document was last written, 2026-12-07, "#t": "<collection>/<doc>" -> ISO time; Claude Code: "anyone who can read a
+// db document can see when it was last written". Reads give it as updated_at.)
+export const TIME_KEY = "#t";
+const timeOf = (all, c, d) => (all[TIME_KEY] && typeof all[TIME_KEY][c + "/" + d] === "string" ? all[TIME_KEY][c + "/" + d] : undefined);
+const withTime = (all, c, d, o) => { const t = timeOf(all, c, d); return t ? { ...o, updated_at: t } : o; };
 const verOf = (all, c, d) => { const v = all[VER_KEY] && Number(all[VER_KEY][c + "/" + d]); return v > 0 ? v : all[c] && Object.prototype.hasOwnProperty.call(all[c], d) ? 1 : 0; };
 const bump = (all, c, d, before) => { const n = before + 1; all[VER_KEY] = { ...(all[VER_KEY] || {}), [c + "/" + d]: n }; return n; };
 export function pinProblem(all, c, d, ifVersion, pinned) {
@@ -285,14 +294,14 @@ export async function dbChange(bucket, uid, id, { op, collection, doc, data, que
   const all = await readDb(bucket, uid, id);
   const col = all[collection] && typeof all[collection] === "object" ? all[collection] : {};
   // (Paged only when the caller asks with a query { limit, cursor }: the page's own window.claude.db list keeps every document.)
-  const withVer = (r) => (r.docs ? { ...r, docs: r.docs.map((d) => ({ ...d, version: verOf(all, collection, d.id) })) } : r);
-  if (op === "list" && !(query && typeof query === "object" && (query.limit !== undefined || query.cursor !== undefined))) return { ok: true, docs: Object.entries(col).map(([k, v]) => ({ id: k, data: v, version: verOf(all, collection, k) })) };
+  const withVer = (r) => (r.docs ? { ...r, docs: r.docs.map((d) => withTime(all, collection, d.id, { ...d, version: verOf(all, collection, d.id) })) } : r);
+  if (op === "list" && !(query && typeof query === "object" && (query.limit !== undefined || query.cursor !== undefined))) return { ok: true, docs: Object.entries(col).map(([k, v]) => withTime(all, collection, k, { id: k, data: v, version: verOf(all, collection, k) })) };
   if (op === "list") { const bad = queryProblem({ limit: query.limit, cursor: query.cursor }); return bad ? { error: bad } : withVer({ ok: true, ...pageOf(col, { limit: query.limit, cursor: query.cursor }) }); }
   if (op === "query") { const bad = queryProblem(query); return bad ? { error: bad } : withVer({ ok: true, ...pageOf(col, query || {}) }); }
   if (!DB_NAME.test(String(doc || ""))) return { error: "doc: 1 to 64 letters, digits, _, . or -" };
-  if (op === "get") return { ok: true, doc: Object.prototype.hasOwnProperty.call(col, doc) ? col[doc] : null, ...(Object.prototype.hasOwnProperty.call(col, doc) ? { version: verOf(all, collection, doc) } : {}) };
+  if (op === "get") return { ok: true, doc: Object.prototype.hasOwnProperty.call(col, doc) ? col[doc] : null, ...(Object.prototype.hasOwnProperty.call(col, doc) ? withTime(all, collection, doc, { version: verOf(all, collection, doc) }) : {}) };
   if (["set", "update", "delete", "str_replace"].includes(op)) { const bad = pinProblem(all, collection, doc, if_version, pinned); if (bad) return { error: bad, version: verOf(all, collection, doc) }; }
-  if (op === "delete") { delete col[doc]; all[collection] = col; if (all[VER_KEY]) { const v = { ...all[VER_KEY] }; delete v[collection + "/" + doc]; all[VER_KEY] = v; } await bucket.put(dbKey(uid, id), JSON.stringify(all), { httpMetadata: { contentType: "application/json" } }); return { ok: true }; }
+  if (op === "delete") { delete col[doc]; all[collection] = col; if (all[VER_KEY]) { const v = { ...all[VER_KEY] }; delete v[collection + "/" + doc]; all[VER_KEY] = v; } if (all[TIME_KEY]) { const t = { ...all[TIME_KEY] }; delete t[collection + "/" + doc]; all[TIME_KEY] = t; } await bucket.put(dbKey(uid, id), JSON.stringify(all), { httpMetadata: { contentType: "application/json" } }); return { ok: true }; }
   // (Round 3, 2026-11-30; Claude Code's ArtifactData: "str_replace changes text inside one string field in place ... old_str must
   // occur exactly once in the field, or nothing is written — or pass replace_all: true"; "To remove a field, write it as
   // {"__delete__": true} in an update ...; set rejects that value". Coder removes top-level fields this way.)
@@ -320,11 +329,13 @@ export async function dbChange(bucket, uid, id, { op, collection, doc, data, que
   const before = verOf(all, collection, doc);
   col[doc] = one; all[collection] = col;
   const version = bump(all, collection, doc, before);
-  if (Object.entries(all).filter(([k]) => k !== VER_KEY).map(([, c]) => c).reduce((n, c) => n + Object.keys(c || {}).length, 0) > DB_DOCS_MAX) return { error: "the page's database holds at most " + DB_DOCS_MAX + " documents (its size limit). Delete documents no longer needed to free space, then write again. Nothing was written" };
+  const at = new Date().toISOString();
+  all[TIME_KEY] = { ...(all[TIME_KEY] || {}), [collection + "/" + doc]: at };
+  if (Object.entries(all).filter(([k]) => k !== VER_KEY && k !== TIME_KEY).map(([, c]) => c).reduce((n, c) => n + Object.keys(c || {}).length, 0) > DB_DOCS_MAX) return { error: "the page's database holds at most " + DB_DOCS_MAX + " documents (its size limit). Delete documents no longer needed to free space, then write again. Nothing was written" };
   const text = JSON.stringify(all);
   if (enc.encode(text).length > DB_BYTES_MAX) return { error: "the page's database holds at most 1 MB (its size limit; this write would make it " + Math.ceil(enc.encode(text).length / 1024) + " KB). Delete documents or fields no longer needed to free space, then write again. Nothing was written" };
   await bucket.put(dbKey(uid, id), text, { httpMetadata: { contentType: "application/json" } });
-  return { ok: true, version };
+  return { ok: true, version, updated_at: at };
 }
 /** THE PAGE'S CALLS (no sign-in: the signed address, while the artifact declares db). */
 export async function serveArtifactDb(request, env, bucket, uid, id, url) {
@@ -335,22 +346,30 @@ export async function serveArtifactDb(request, env, bucket, uid, id, url) {
   if (!want || want.length !== given.length) return dbAnswer({ error: "not found" }, 404);
   let diff = 0;
   for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ given.charCodeAt(i);
-  if (diff || !(await artifactCapabilities(bucket, uid, id)).db) return dbAnswer({ error: "not found" }, 404);
+  const caps = await artifactCapabilities(bucket, uid, id);
+  if (diff || !caps.db) return dbAnswer({ error: "not found" }, 404);
+  // (Rules, 2026-12-07: this address has no sign-in, so it acts at "interact" with no viewer id; src/coder-artifact-db.mjs.)
+  const rules = rulesOf(caps);
+  const gate = (req) => dbRuleGate(rules, req, "interact", "");
   const collection = url.searchParams.get("collection"), doc = url.searchParams.get("doc");
   // (Private rows, 2026-12-02: data/users/ only through the signed-in wrapper, src/coder-artifact-live.mjs dbViewerOp.)
   if (isPrivatePath(collection)) return dbAnswer({ error: "not found" }, 404);
-  let r;
-  if (request.method === "GET") r = await dbChange(bucket, uid, id, { op: doc ? "get" : "list", collection, doc });
-  else if (request.method === "DELETE") r = await dbChange(bucket, uid, id, { op: "delete", collection, doc });
+  let r, readCol = collection;
+  if (request.method === "GET") r = gate({ op: doc ? "get" : "list", collection, doc }).empty ? { ok: true, doc: null } : await dbChange(bucket, uid, id, { op: doc ? "get" : "list", collection, doc });
+  else if (request.method === "DELETE") { const g = gate({ op: "delete", collection, doc }); r = g.refuse ? { error: g.refuse } : await dbChange(bucket, uid, id, { op: "delete", collection, doc }); }
   else if (request.method === "PUT") {
     const raw = (await request.text()).slice(0, DB_DOC_MAX + 1);
     let data = null; try { data = JSON.parse(raw); } catch { data = null; }
-    r = await dbChange(bucket, uid, id, { op: url.searchParams.get("merge") ? "update" : "set", collection, doc, data });
+    const g = gate({ op: "set", collection, doc });
+    r = g.refuse ? { error: g.refuse } : await dbChange(bucket, uid, id, { op: url.searchParams.get("merge") ? "update" : "set", collection, doc, data });
   } else if (request.method === "POST") {
     let b = null; try { b = JSON.parse((await request.text()).slice(0, DB_BYTES_MAX + 1)); } catch { b = null; }
     if (!b || (b.op !== "query" && b.op !== "batch")) return dbAnswer({ error: "POST takes { op: query | batch }" }, 400);
     if (isPrivatePath(b.collection) || (Array.isArray(b.writes) && b.writes.some((w) => w && isPrivatePath(w.collection)))) return dbAnswer({ error: "not found" }, 404);
-    r = await dbChange(bucket, uid, id, b.op === "query" ? { op: "query", collection: b.collection, query: b.query } : { op: "batch", writes: b.writes });
+    readCol = b.collection;
+    const g = b.op === "batch" ? gate({ op: "batch", writes: b.writes }) : {};
+    r = g.refuse ? { error: g.refuse } : await dbChange(bucket, uid, id, b.op === "query" ? { op: "query", collection: b.collection, query: b.query } : { op: "batch", writes: b.writes });
   } else return dbAnswer({ error: "method" }, 405);
+  if (r.ok && Array.isArray(r.docs)) r.docs = readableDocs(rules, String(readCol || ""), r.docs, "interact", "");
   return dbAnswer(r, r.ok ? 200 : 400);
 }
