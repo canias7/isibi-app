@@ -517,7 +517,8 @@
       const chat = S.project && S.project.id;
       const stopReplies = chat ? call('/pages', { method: 'POST', body: JSON.stringify({ stopChatReplies: chat }) }).catch(() => null) : Promise.resolve(null);
       keyHint('Stopping…');
-      Promise.all([n ? stopAllBg(null) : null, stopReplies]).then(() => { keyHint('Stopped ' + hs + 'Coder\u2019s replies to page comments in this chat.'); if (chat) loadChatSched(chat); });
+      // (Never left on "Stopping…": after 10 s the line says what was stopped anyway; the server keeps the stop when it answers.)
+      Promise.race([Promise.all([n ? stopAllBg(null) : null, stopReplies]), new Promise((r) => setTimeout(r, 10000))]).then(() => { keyHint('Stopped ' + hs + 'Coder\u2019s replies to page comments in this chat.'); if (chat) loadChatSched(chat); });
       return;
     }
     killAskedAt = Date.now();
