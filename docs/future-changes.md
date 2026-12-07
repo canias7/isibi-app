@@ -2,6 +2,16 @@
 
 Ideas the owner wants kept for later, in plain English. Not built yet. Newest first.
 
+## A Motion page type and /motion (2026-12-07)
+
+**What it is (Claude Code):** a page type for animations: moving graphics, animated explainers, short animated scenes
+made from code. `/motion` starts one.
+
+**Coder today:** no Motion type and no `/motion`; the AI can still write an animated page by hand as a normal page.
+
+**Status:** the owner put it here during the Artifact (Pages) tool review on 2026-12-07 (missing item 13). A whole new
+page type, so a bigger job.
+
 ## Mods for Coder (2026-12-07)
 
 **What it is (Claude Code's docs, "Mods overview"):** a mod is a plugin with its own code that runs inside the app and
