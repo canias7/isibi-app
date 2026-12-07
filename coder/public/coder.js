@@ -108,9 +108,9 @@
   function askIdle(now, focused) {
     const ms = S.askTimeout || 0;
     const x = S.ask && S.events ? S.events[S.ask.at] : null;
-    // (A card whose job paused to wait for it, `parked`, counts down too: the live test of 2026-11-24 kept "Needs your input"
-    // for 150 seconds because only a running job's card counted.)
-    if (!ms || GLOOPY || !x || x.type !== 'question' || !x.pid || !askWaitsOn(x.pid) || (S.permSent && S.permSent[x.pid]) || (typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null)) { S.askIdleAt = null; return null; }
+    // (A card whose job paused to wait for it, `parked`, is a background job's card: it never auto-continues, whatever the
+    // setting, and waits until answered, as the reference app's questions in background sessions do. Owner, 2026-12-07.)
+    if (!ms || GLOOPY || !x || (x.pid && S.project && S.project.parked && S.project.parked.pid === x.pid) || x.type !== 'question' || !x.pid || !askWaitsOn(x.pid) || (S.permSent && S.permSent[x.pid]) || (typeof cardAns === 'function' ? cardAns(x) : x && x.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === x.pid) || null : null)) { S.askIdleAt = null; return null; }
     if (!S.askIdleAt || S.askIdleAt.pid !== x.pid || focused) S.askIdleAt = { pid: x.pid, at: now };
     return { pid: x.pid, left: Math.max(0, ms - (now - S.askIdleAt.at)), ms };
   }

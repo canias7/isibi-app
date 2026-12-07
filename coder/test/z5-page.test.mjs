@@ -11,11 +11,11 @@ let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 const SHOTS = process.env.Z5_SHOTS || "";
 
-async function openPage(browser, { askTimeout = "60s", events = [], running = true, goal = null, focused = false } = {}) {
+async function openPage(browser, { askTimeout = "60s", events = [], running = true, goal = null, focused = false, parked = null } = {}) {
   const ORIGIN = "https://gofarther.test";
   const at = Date.now();
   const st = { posts: [] };
-  const proj = (id) => ({ id, title: "Chat " + id, repo: "ana/" + id, base: "main", branch: "coder/" + id, status: running ? "running" : "idle", mode: "default", turn: 1, at, ...(goal ? { goal } : {}) });
+  const proj = (id) => ({ id, title: "Chat " + id, repo: "ana/" + id, base: "main", branch: "coder/" + id, status: running ? "running" : "idle", mode: "default", turn: 1, at, ...(goal ? { goal } : {}), ...(parked ? { parked } : {}) });
   const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, onChange: () => {} };";
   const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
   const ctx = await browser.newContext({ viewport: { width: 1100, height: 820 }, serviceWorkers: "block" });
@@ -93,6 +93,22 @@ test("Z5-P2 never times out while the window has focus, or with the default \"ne
       assert.ok(!st.posts.some((p) => /\/answer$/.test(p.path)), JSON.stringify(o));
       await page.close();
     }
+  } finally { await browser.close(); }
+});
+
+test("Z5-P2b a parked (background) job's question card never counts down or goes on by itself, whatever the setting", { skip: !chromium && "playwright not installed" }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, st, errors } = await openPage(browser, { events: [Q], running: false, parked: { pid: Q.pid, at: Date.now() } });
+    await page.waitForSelector("#cdIn", { timeout: 15000 });
+    await openChat(page);
+    await page.waitForSelector(".cd-ask.is-live", { timeout: 10000 });
+    for (let k = 0; k < 70; k++) { await page.clock.runFor(1_000); assert.doesNotMatch(await page.textContent(".cd-ask-wait"), /^Continuing/); }
+    await page.clock.runFor(700_000);
+    await page.waitForTimeout(200);
+    assert.ok(!st.posts.some((p) => /\/answer$/.test(p.path)));
+    assert.equal(await page.textContent(".cd-ask-wait"), "Needs your input");
+    assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 
