@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: A paused (background) chat's question never goes on without you
+
+Your decision, to match Claude Code (questions in background sessions wait until answered). When a chat paused to wait
+on a question card, the card used to count down and answer itself after your "Question auto-continue" time. Now that
+card just says "Needs your input" and waits for you, whatever the setting. Cards in a chat that is running in front of
+you keep the setting as before. Tested in the browser test Z5-P2b.
+
 ## 2026-12-07: Question cards: nothing is picked until you pick
 
 Your decision. When Coder asks you a question, no option starts out chosen any more (before, the first, recommended
