@@ -1008,10 +1008,25 @@ export const AGENT_PARAMS = Object.freeze(["subagent_type", "description", "prom
 export function agentRuleFor(rules, kind, input) {
   const a = input && typeof input === "object" ? input : {};
   const type = a.subagent_type === undefined || a.subagent_type === null || a.subagent_type === "" ? "general-purpose" : String(a.subagent_type);
-  return (Array.isArray(rules && rules[kind]) ? rules[kind] : []).find((r) => { const x = parseRule(r); if (!x || x.tool !== "Agent" || x.spec === null) return false; if (x.param) return Object.hasOwn(a, x.param.name) && settingMatches(x.param.value, a[x.param.name]); return starMatch(x.agentType, type); }) || "";
+  return (Array.isArray(rules && rules[kind]) ? rules[kind] : []).find((r) => { if (wholeAgentText(r)) return true; const x = parseRule(r); if (!x || x.tool !== "Agent" || x.spec === null) return false; if (x.param) return Object.hasOwn(a, x.param.name) && settingMatches(x.param.value, a[x.param.name]); return starMatch(x.agentType, type); }) || "";
+}
+/**
+ * A RULE ON THE WHOLE AGENT TOOL, `Agent`, `Agent(*)` (or `Task`, its old name), 2026-12-07: Claude Code's sub-agents docs, "To
+ * stop Claude from starting any subagent with the Agent tool, add the tool name `Agent` to the permissions.deny array". parseRule
+ * has no rule for these (the Tools page's row is checked by name: toolChoiceSets), so a written one was never applied and the
+ * helper still ran. agentRuleFor and plainToolRule match them now.
+ */
+export const wholeAgentText = (r) => /^(Agent|Task)(\(\s*\*?\s*\))?$/.test(String(r ?? "").trim());
+const PLAIN_TOOLS = { Agent: wholeAgentText, SendMessage: (r) => /^SendMessage(\(\s*\*?\s*\))?$/.test(String(r ?? "").trim()), ListAgents: (r) => /^ListAgents(\(\s*\*?\s*\))?$/.test(String(r ?? "").trim()) };
+/** Such a whole-tool rule's text (Agent, Task, SendMessage, ListAgents; bare or `(*)`): kept with the parsed rules. */
+export const plainRuleText = (r) => typeof r === "string" && Object.values(PLAIN_TOOLS).some((f) => f(r));
+/** A rule of `kind` on all of Agent, SendMessage or ListAgents (Claude Code's name `cc`), written `Name` or `Name(*)`, or "". 2026-12-07. */
+export function plainToolRule(rules, kind, cc) {
+  const want = Object.hasOwn(PLAIN_TOOLS, cc) ? PLAIN_TOOLS[cc] : null;
+  return want ? (Array.isArray(rules && rules[kind]) ? rules[kind] : []).find((r) => want(r)) || "" : "";
 }
 /** Claude Code's refusal under an agent rule. */
-export const agentRuleDenied = (rule) => { const x = parseRule(rule) || {}; return x.param ? "Permission to use Agent with " + x.param.name + ":" + x.param.value + " has been denied." : "Permission to use Agent with subagent_type " + String(x.agentType || "").slice(0, 80) + " has been denied."; };
+export const agentRuleDenied = (rule) => { if (wholeAgentText(rule)) return "Permission to use Agent has been denied."; const x = parseRule(rule) || {}; return x.param ? "Permission to use Agent with " + x.param.name + ":" + x.param.value + " has been denied." : "Permission to use Agent with subagent_type " + String(x.agentType || "").slice(0, 80) + " has been denied."; };
 /** Claude Code's refusal under such a rule (its bGt): "Permission to use ToolSearch with query:… has been denied.". */
 export const toolSearchParamDenied = (rule) => "Permission to use ToolSearch with " + ((parseRule(rule) || {}).spec || "") + " has been denied.";
 /** A Grep or Glob rule on its own `path` (one that never matches: ruleKept, ruleWarning). */

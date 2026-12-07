@@ -75,7 +75,7 @@ import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
 import { githubMcpName, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD } from "./coder-perms.mjs";
-import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
+import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fileToolDecision, pageMadeRule, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -2966,7 +2966,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (A skill's allowed-tools and disallowed-tools, for this turn: Claude Code's "The grant clears when you send your next
   // message"; each message of the owner's is a turn of its own here. 2026-11-28.)
   const turnGrants = [], turnDenies = [];
-  for (const k of ["allow", "ask", "deny"]) for (const r of Array.isArray(rules && rules[k]) ? rules[k].slice(0, 200) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && parseRule(r)) ownRules[k].push(r);
+  for (const k of ["allow", "ask", "deny"]) for (const r of Array.isArray(rules && rules[k]) ? rules[k].slice(0, 200) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && (parseRule(r) || plainRuleText(r))) ownRules[k].push(r);
   // (Which settings each deny and ask rule came from, the owner's or the repository's, for a `!` file rule: rulesSources.)
   ownRules.sources = rulesSources(rules); ownRules.toolChoices = rules && rules.toolChoices ? rules.toolChoices : null;
   // THE TOOLS PAGE'S CHOICES that Coder's rule reader has no name for (Agent, CronCreate, connector tools ...), and its Ask for
@@ -2994,7 +2994,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (THE CHAT'S LASTING ANSWERS A SUBAGENT STARTS WITH, and those that reach it while it runs: kept through freshRules, which
   // rebuilds the rules from the machine's copy, so a second helper's same command runs after the first helper's "Always for
   // reading /etc/". Live retest, 2026-11-28: the second helper had been asked again.)
-  const downRules = (Array.isArray(ruleSeed) ? ruleSeed : []).filter((r) => typeof r === "string" && r.length <= RULE_MAX && parseRule(r)).slice(0, 200);
+  const downRules = (Array.isArray(ruleSeed) ? ruleSeed : []).filter((r) => typeof r === "string" && r.length <= RULE_MAX && (parseRule(r) || plainRuleText(r))).slice(0, 200);
   for (const r of downRules) if (!ownRules.allow.includes(r)) ownRules.allow.push(r);
   const ruleDown = (r) => { if (typeof r !== "string" || !parseRule(r)) return; if (!downRules.includes(r)) downRules.push(r); if (ownRules.allow.includes(r)) return; ownRules.allow.push(r); for (const f of ruleSubs) { try { f(r); } catch { /* ended */ } } };
   const unlinkRules = typeof deps.ruleLink === "function" ? deps.ruleLink(ruleDown) : null;
@@ -3004,7 +3004,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // RULES A PERMISSIONREQUEST HOOK ADDS (Bash docs pass 9): for the "session", the chat's, which Coder's Worker keeps for its
   // next messages too (Claude Code: "session: in-memory only, cleared when the session ends"; Coder's had lasted one message);
   // for a settings file, the repository's saved rules, as "don't ask again" ones are.
-  const sessionList = (k) => (sessionRules && Array.isArray(sessionRules[k]) ? sessionRules[k] : []).filter((r) => typeof r === "string" && r.length <= RULE_MAX && parseRule(r)).slice(0, 50);
+  const sessionList = (k) => (sessionRules && Array.isArray(sessionRules[k]) ? sessionRules[k] : []).filter((r) => typeof r === "string" && r.length <= RULE_MAX && (parseRule(r) || plainRuleText(r))).slice(0, 50);
   const hookSession = { allow: sessionList("allow"), ask: sessionList("ask"), deny: sessionList("deny") }, hookSaved = { ask: [], deny: [] };
   const hadSession = Object.values(hookSession).some((l) => l.length);
   for (const k of ["allow", "ask", "deny"]) for (const r of hookSession[k]) if (!ownRules[k].includes(r)) ownRules[k].push(r);
@@ -3038,7 +3038,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     } else { if (applyHooks) applyHooks(); if (applyBlocks) applyBlocks(); }
     if (!nr || typeof nr !== "object" || nr === rulesSeen) return;
     rulesSeen = nr;
-    for (const k of ["allow", "ask", "deny"]) { ownRules[k] = []; for (const r of Array.isArray(nr[k]) ? nr[k].slice(0, 200) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && parseRule(r)) ownRules[k].push(r); }
+    for (const k of ["allow", "ask", "deny"]) { ownRules[k] = []; for (const r of Array.isArray(nr[k]) ? nr[k].slice(0, 200) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && (parseRule(r) || plainRuleText(r))) ownRules[k].push(r); }
     ownRules.sources = rulesSources(nr); ownRules.toolChoices = nr && nr.toolChoices ? nr.toolChoices : null;
     picked = toolChoiceSets(nr);
     for (const r of rulesAdded) if (!ownRules.allow.includes(r)) ownRules.allow.push(r);
@@ -4356,7 +4356,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // default tool set"; a local chat on a Windows computer gets both, and Never on the Tools page (a deny rule) takes either away.)
   const winSearch = isLocal && String(local.platform || "") === "win32";
   const searchBack = declaredBefore ? declaredBefore.toolsDeclared.includes("grep") : !github && (winSearch || !!wholeRule(ownRules, "deny", "Bash"));
-  const toolDenied = (name) =>!github && !!(name && (name === "end_conversation" ? endConversationDenied(ownRules, (n) => !!wholeRule(ownRules, "deny", n), !!wholeRule(ownRules, "allow", "EndConversation")) : wholeRule(ownRules, "deny", ccTool(name)) || (name === "monitor" && wholeRule(ownRules, "deny", "Bash")) || pickedFor(picked.deny, name)));
+  const toolDenied = (name) =>!github && !!(name && (name === "end_conversation" ? endConversationDenied(ownRules, (n) => !!wholeRule(ownRules, "deny", n), !!wholeRule(ownRules, "allow", "EndConversation")) : wholeRule(ownRules, "deny", ccTool(name)) || plainToolRule(ownRules, "deny", ccTool(name)) || (name === "monitor" && wholeRule(ownRules, "deny", "Bash")) || pickedFor(picked.deny, name)));
   // (A tool set to Never on the Tools page, not by a rule the owner or the repository wrote: refused in the page's words,
   // toolChoiceDenied, and named so in the system message. The owner, 2026-11-28: Coder said Bash "is blocked by a permission rule".)
   const pageNever = (name) => !github && !!name && (pickedFor(picked.deny, name) || (pageMadeRule(ownRules, ccTool(name)) && !!wholeRule(ownRules, "deny", ccTool(name))));
@@ -5343,7 +5343,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       workflowsOff: workflowsOff === true, pluginWorkflows: Array.isArray(pluginWorkflows) ? pluginWorkflows : [], pluginFs: pluginFs || {},
       // (Nesting, the permission mode a custom agent may set, preloaded skills and agent memory: coder-agents.mjs, 2026-11-28.)
       spawnTypes: mainDef && !isSubHere() ? mainDef.spawnTypes : null,
-      depth: subagent && typeof subagent === "object" ? Number(subagent.depth) || 1 : 0, env: deps.spawnEnv || {}, noBg: noBg === true, memoryOn: deps.memoryOn !== false, agentRule: (input, kind) => (github ? "" : agentRuleFor(ownRules, kind, input)),
+      depth: subagent && typeof subagent === "object" ? Number(subagent.depth) || 1 : 0, env: deps.spawnEnv || {}, noBg: noBg === true, memoryOn: deps.memoryOn !== false, agentRule: (input, kind) => (github ? "" : agentRuleFor(ownRules, kind, input) || ((kind === "deny" || kind === "ask") && pickedFor(picked[kind], "agent") ? "Agent" : "")),
       // (AN AGENT ASK RULE ON A WORKFLOW'S agent() CALL, Agent(type) or Agent(param:value), 2026-11-29: the owner's card, as for the
       // agent tool's; { ok } or { ok: false, why }.)
       askAgent: async (rule, input) => {
@@ -6933,7 +6933,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // that asks unless allowed. Always allow on its row or an allow rule lets it through; turning it off
         // never asks.)
         const ghDefaultAsk = c.name === "auto_fix" && !(c.args && c.args.on === false) && !(readOnly && readOnly.main === true) && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", cc) && !wholeRule(ownRules, "allow", "auto_fix");
-        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || (pickedFor(picked.ask, c.name) || ghDefaultAsk ? cc : "");
+        const askRule = c.name === "ask_user" || c.name === "exit_plan_mode" ? "" : wholeRule(ownRules, "ask", cc) || plainToolRule(ownRules, "ask", cc) || tsRule("ask") || agRule("ask") || tpRule("ask") || wfRule("ask") || (pickedFor(picked.ask, c.name) || ghDefaultAsk ? cc : "");
         if (askRule) {
           // (In Claude Code's words since round 6: its dialog's line for a rule, "Permission rule … requires confirmation for this
           // tool." (in Auto "Ask rule … overrides auto mode …"); where no one can answer, Coder is told its ask, "Coder requested
