@@ -103,6 +103,11 @@ test("HP8 the main agent's Agent(reviewer, Explore) allowlist refuses other type
   assert.doesNotMatch(j.told("p2"), /allow starting only/);
 });
 
+test("HP8b no subagent_type while the main agent's Agent(...) allowlist leaves out general-purpose: the reference's error, naming the allowed agents", async () => {
+  const j = await job([say("", [call("agent", { description: "Do", prompt: "Do it", run_in_background: false }, "p1")]), say("Done.")], { exec: agentExec([{ file: "coordinator.md", text: COORD }, { file: "reviewer.md", text: REVIEWER }]), opts: { mainAgent: "coordinator" }, sub: () => say("ok") });
+  assert.match(j.told("p1"), /^error: subagent_type is required: the general-purpose agent is not available in this session\. Available agents: Explore, reviewer/);
+});
+
 test("HP9 an unknown agent setting is said and the chat runs as Coder", async () => {
   const j = await job([say("Done.")], { exec: agentExec([]), opts: { mainAgent: "ghost" } });
   assert.ok(j.events.some((e) => e.type === "note" && /no agent has that name/.test(e.text)));

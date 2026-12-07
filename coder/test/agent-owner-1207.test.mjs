@@ -1,5 +1,5 @@
 // THE AGENT TOOL, THE OWNER'S ITEM-BY-ITEM REVIEW (2026-12-07): type names matched without case or separators; a missing
-// subagent_type refused (CODER_SUBAGENT_TYPE_FALLBACK=1 brings back general-purpose); every background helper stopped after
+// subagent_type runs general-purpose, as in the reference (CODER_SUBAGENT_TYPE_STRICT=1 refuses it); every background helper stopped after
 // 10 minutes with no progress; no cap on helpers in all; a helper's edits are not in the chat's rewind checkpoints; the commit
 // credit line names the model. The model is stubbed: no paid call is made.
 import { test } from "node:test";
@@ -53,17 +53,20 @@ test("O1 the type is matched without case, spaces, dashes or underscores; an exa
 });
 
 // ── 2 ── (row 5)
-test("O2 a missing subagent_type is refused as the tool's error, naming the agents; CODER_SUBAGENT_TYPE_FALLBACK=1 brings back general-purpose", async () => {
+test("O2 a missing subagent_type runs general-purpose, as in the reference; CODER_SUBAGENT_TYPE_STRICT=1 refuses it, naming the agents", async () => {
   const no = await oneTurn([call("agent", { description: "x", prompt: "do x", run_in_background: false }, "a1")]);
-  assert.match(toolAnswer(no.r, "a1"), /^error: subagent_type is required\. Available agents: general-purpose, Explore, Plan/);
-  assert.equal(no.subs.length, 0, "nothing started");
+  assert.match(toolAnswer(no.r, "a1"), /finished[\s\S]*agentId: agent-1 · completed/);
+  assert.equal(no.subs.length, 1, "general-purpose started");
   const empty = await oneTurn([call("agent", { description: "x", prompt: "do x", subagent_type: " ", run_in_background: false }, "a1")]);
-  assert.match(toolAnswer(empty.r, "a1"), /subagent_type is required/);
-  const old = await oneTurn([call("agent", { description: "x", prompt: "do x", run_in_background: false }, "a1")], { spawnEnv: { CODER_SUBAGENT_TYPE_FALLBACK: "1" } });
-  assert.match(toolAnswer(old.r, "a1"), /finished[\s\S]*agentId: agent-1 · completed/);
-  assert.equal(old.subs.length, 1);
-  assert.equal(G.TYPE_FALLBACK_VAR, "CODER_SUBAGENT_TYPE_FALLBACK");
-  assert.match(G.AGENT_TOOL.function.parameters.properties.subagent_type.description, /\(required\)/);
+  assert.equal(empty.subs.length, 1);
+  const strict = await oneTurn([call("agent", { description: "x", prompt: "do x", run_in_background: false }, "a1")], { spawnEnv: { CODER_SUBAGENT_TYPE_STRICT: "1" } });
+  assert.match(toolAnswer(strict.r, "a1"), /^error: subagent_type is required\. Available agents: general-purpose, Explore, Plan/);
+  assert.equal(strict.subs.length, 0, "nothing started");
+  assert.equal(G.TYPE_STRICT_VAR, "CODER_SUBAGENT_TYPE_STRICT");
+  assert.equal(G.TYPE_FALLBACK_VAR, undefined, "the old switch is gone");
+  assert.doesNotMatch(G.AGENT_TOOL.function.parameters.properties.subagent_type.description, /\(required\)/);
+  assert.match(G.AGENT_TOOL.function.parameters.properties.subagent_type.description, /left out, the general-purpose agent runs/);
+  assert.match(G.noGeneralNote(["Explore"]), /^error: subagent_type is required: the general-purpose agent is not available in this session\. Available agents: Explore$/);
 });
 
 // ── 3 ── (row 69)
