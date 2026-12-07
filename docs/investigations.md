@@ -3,6 +3,24 @@
 Questions to look into properly later, in plain English. Each one says what we want to know, why, and what we know so
 far. Newest first.
 
+## To discuss: scheduled tasks and tools set to Ask (2026-12-07)
+
+**Today:** in a scheduled task nobody can answer a card. When a tool on Ask (Bash, Edit, Pages, ...) needs a yes, the run
+waits, then ends by itself and is marked "Needs your answer" in the Schedule history; nothing after that point runs.
+
+**Claude Code (routines docs):** in a scheduled run it publishes new private pages and updates the owner's own pages
+without asking.
+
+**Owner's leaning (Artifact tool review, item "different 15"):** respect Ask in scheduled tasks rather than skip it.
+
+**Options discussed:**
+1. Only for publishing pages: with Ask, skip that publish, note "this page update needs your OK", carry on.
+2. For every tool on Ask: skip just that action, note it, carry on; list the skipped actions in the run's history so
+   the owner can approve them later. Catch: later steps may depend on a skipped one.
+3. Keep today's behaviour: the run stops at the first card.
+
+**Status:** to discuss later. Nothing changed yet; "different 15" (fix 25) waits on this.
+
 ## To discuss: what a helper does after you say "No" (2026-12-07)
 
 **Claude Code:** after a permission denial, a helper may try a different approach to get the job done (changelog 2.1.0).
