@@ -10295,7 +10295,15 @@
       if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change')); }
     });
     on('.cd-ask-in', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askSend(); } });
-    on('.cd-ask.is-live', 'keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); askSend(); } });
+    on('.cd-ask.is-live', 'keydown', (e) => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); askSend(); return; }
+      // ESC SKIPS THE QUESTIONS, like the card's Skip (owner, 2026-12-07), from anywhere in the card, its Other and Notes
+      // boxes too, as Esc denies on an approval card. Only on the live card, so Esc elsewhere keeps its own job.
+      if (e.key === 'Escape' && !e.isComposing && !e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+        const b = e.currentTarget.querySelector('[data-ask-skip]:not(:disabled)');
+        if (b) { e.preventDefault(); e.stopPropagation(); b.click(); }
+      }
+    });
     on('[data-ask-go]', 'click', () => askSend());
     const schedAt = (e) => Number(e.currentTarget.dataset.schedEv);
     on('[data-cron-cancel]', 'click', (e) => scheduledCmd({ cancel: e.currentTarget.dataset.cronCancel }, schedAt(e)));

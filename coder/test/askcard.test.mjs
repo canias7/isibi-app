@@ -49,7 +49,7 @@ async function openPage(browser, cards, { dark = false } = {}) {
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector(".cd-pl.is-live", { timeout: 15000 });
+  await page.waitForSelector(".cd-pl.is-live, .cd-ask.is-live", { timeout: 15000 });
   return { page, st, errors, ctx };
 }
 const shot = async (page, name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name + ".png") }); };
@@ -144,6 +144,27 @@ test("AC4 a file edit: Show changes opens the diff under the line and Hide chang
       await l.locator('[data-perm-choice="always"]').click();
       await answered(page, "pedit");
       assert.deepEqual(st.answers.map((a) => a.choice), ["always"]);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+  } finally { await browser.close(); }
+});
+
+// Esc on Coder's question card skips it, like its Skip (owner, 2026-12-07; as Claude Code does): from a choice, from the Other box
+// and from the Notes box, as Esc denies anywhere on an approval card. Grok is then told the owner did not answer.
+const ASKQ = { type: "question", pid: "pq", questions: [{ header: "Layout", text: "Which layout?", previews: true, options: [{ label: "Grid", description: "Cards", preview: "[ ][ ]" }, { label: "List", description: "Rows", preview: "----" }] }], at };
+test("AC5 Esc on a question card skips it, from a choice, the Other box or the Notes box", { skip: !chromium && "playwright not installed" }, async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const where of [".cd-ask-row input[value='0']", ".cd-ask-in", ".cd-ask-note"]) {
+      const { page, st, errors, ctx } = await openPage(browser, [ASKQ]);
+      const stops = [];
+      page.on("request", (r) => { if (/\/stop$/.test(new URL(r.url()).pathname)) stops.push(r.url()); });
+      await page.locator(".cd-ask.is-live " + where).focus();
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.querySelector(".cd-ask.is-live"), null, { timeout: 15000 });
+      assert.deepEqual(st.answers.map((a) => [a.pid, a.choice]), [["pq", "skip"]], where);
+      assert.deepEqual(stops, [], "Esc on the card does not stop the reply");
       assert.deepEqual(errors, []);
       await ctx.close();
     }

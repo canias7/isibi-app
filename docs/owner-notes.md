@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Esc skips Coder's questions
+
+Your decision, as in Claude Code. Pressing Esc on a question card now does what its Skip button does: the card goes and
+Grok is told you did not answer. It works wherever you are in the card, including while typing in the Other or Notes box
+(the same as Esc denying on an approval card). Esc only does this on a live question card; elsewhere it still closes
+menus and pages or stops a reply as before. Tested in Chromium (askcard test AC5).
+
 ## 2026-12-07: Page databases: people you share a page with only read it now
 
 Your decision, to match Claude Code's default. Before, anyone a page was shared with (viewers, commenters, the invite
