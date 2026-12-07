@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Overnight: all Pages fixes and the Agent fixes are live, and tried live
+
+Everything from the Agent and Pages reviews is on gofarther.dev: the helper fixes, comments and watching, publishing,
+data and uploads, the Data, Motion and Whiteboard types, `/design-sync` limits, and invite links. Tried live in the desktop
+app with Grok on Low: a chat started one helper, the helper published a Data page "Fruit prices" (apple, banana, orange),
+and it opened as a searchable table with Save .csv. The share box made an invite link; opening it as the owner says "You
+already have access to this page". Small fix found on the way: Ctrl+X Ctrl+K never stays on "Stopping…" (10 s cap).
+Pictures: `docs/screens/live-1207-*.png`.
+
 ## 2026-12-07: Data and Motion pages, /whiteboard and /motion, and /design-sync's size limits
 
 - New page type **Data**: a table of records you can search, sort, filter by a value, see as a bar or line chart, and save as a .csv file.
