@@ -229,3 +229,49 @@ test("2026-12-07 auto-continue: nothing picked sends no answer (a skip, with the
   const { afkNote } = await import("../container/coder-askuser.mjs");
   assert.match(afkNote(60000), /may be away from their keyboard/);
 });
+
+// NUMBER KEYS ON A QUESTION CARD (owner, 2026-12-07, as Claude Code): 1-4 pick (multi-select toggles), the next digit is
+// Other and focuses its box, full-width digits too; digits typed in the Other and Notes boxes type normally.
+const ASKN = { type: "question", pid: "pn", questions: [
+  { header: "Layout", text: "Which layout?", options: [{ label: "Grid" }, { label: "List" }, { label: "Table" }] },
+  { header: "Extras", text: "Which extras?", multi: true, options: [{ label: "Search" }, { label: "Sort" }] },
+], at };
+test("AC7 number keys pick on a live question card: single, multi toggle, full-width, Other, and digits in Other type", { skip: !chromium && "playwright not installed" }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errors, ctx } = await openPage(browser, [ASKN]);
+    const picked = (q) => page.locator('.cd-ask.is-live .cd-ask-one[data-q="' + q + '"] input:checked').evaluateAll((xs) => xs.map((x) => x.value));
+    // (Playwright has no full-width keys: a keydown with that key, as an IME gives, on whatever has focus.)
+    const wide = (k) => page.evaluate((k) => (document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })), k);
+    // Focus outside the card (the box is locked): the first unanswered question.
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await page.keyboard.press("2");
+    assert.deepEqual(await picked(0), ["1"]);
+    await wide("３"); // full-width; focus is now in question 0
+    assert.deepEqual(await picked(0), ["2"]);
+    // Multi-select: focus in question 1, digits toggle.
+    await page.locator('.cd-ask-one[data-q="1"] input[value="0"]').focus();
+    await page.keyboard.press("1");
+    await wide("２");
+    assert.deepEqual(await picked(1), ["0", "1"]);
+    await page.keyboard.press("1");
+    assert.deepEqual(await picked(1), ["1"]);
+    // The digit after the options is Other: chosen, its box focused; digits typed there type.
+    await page.keyboard.press("3");
+    assert.deepEqual(await picked(1), ["1", "__other"]);
+    assert.equal(await page.evaluate(() => document.activeElement.className), "cd-ask-in");
+    await page.keyboard.type("12");
+    assert.equal(await page.locator('.cd-ask-one[data-q="1"] .cd-ask-in').inputValue(), "12");
+    assert.deepEqual(await picked(1), ["1", "__other"]);
+    // The Notes box types too; a digit past Other does nothing.
+    await page.locator('.cd-ask-one[data-q="0"] .cd-ask-note').focus();
+    await page.keyboard.type("4");
+    assert.equal(await page.locator('.cd-ask-one[data-q="0"] .cd-ask-note').inputValue(), "4");
+    assert.deepEqual(await picked(0), ["2"]);
+    await page.locator('.cd-ask-one[data-q="0"] input[value="0"]').focus();
+    await page.keyboard.press("9");
+    assert.deepEqual(await picked(0), ["2"]);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await browser.close(); }
+});
