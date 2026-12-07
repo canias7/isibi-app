@@ -378,7 +378,7 @@ test("AQ10 the page: a card Coder waits on (its pid) is live while the job runs 
   assert.doesNotMatch(h, /maxlength="500"/);
   h = html({ ...S0, permSent: { p1abcdef: "answers" } });
   assert.match(h, /data-ask-skip="0" disabled>Skip<\/button>/);
-  assert.equal((h.match(/ disabled/g) || []).length, 10, "every choice, each Other box and both buttons wait, greyed");
+  assert.equal((h.match(/ disabled/g) || []).length, 12, "every choice, each Other box, each notes field and both buttons wait, greyed");
   h = html({ running: false, project: { id: "c1" } }, [card, { type: "permanswer", pid: "p1abcdef", choice: "answers", picks: [{ options: [1] }, { options: [0], other: "Apple" }] }]);
   assert.match(h, /^<div class="cd-ask is-many" data-ask="0">/);
   assert.match(h, /value="1" checked disabled><span class="cd-ask-t"><b>SQLite<\/b>/);
@@ -433,9 +433,9 @@ test("AQ11 Claude Code's previews and notes field: a single-select question with
   assert.deepEqual(only.annotations, { [LAYOUTQ]: { preview: LAYOUT.options[0].preview }, [SIGNQ]: { unanswered: "skipped" } });
   assert.equal(H.answeredText(keys, only.answers, only.annotations).text, 'Your questions have been answered: "' + LAYOUTQ + '"="Compact" selected preview:\n' + LAYOUT.options[0].preview + '. You can now continue with these answers in mind.');
   // Notes alone: Claude Code's "(notes only)", told as no option selected; Other's text takes no preview; notes on a
-  // multi-select question are not taken (it has no notes field).
+  // multi-select question are taken too (every question has the notes field, the owner 2026-12-07), with no preview.
   const notes = Q.cardAnswers(keys, [{ notes: "neither" }, { options: [0], notes: "x" }]);
-  assert.deepEqual(notes, { answers: { [LAYOUTQ]: "(notes only)", [SIGNQ]: "\"Email, password\"" }, annotations: { [LAYOUTQ]: { notes: "neither" } } });
+  assert.deepEqual(notes, { answers: { [LAYOUTQ]: "(notes only)", [SIGNQ]: "\"Email, password\"" }, annotations: { [LAYOUTQ]: { notes: "neither" }, [SIGNQ]: { notes: "x" } } });
   assert.match(H.answeredText(keys, notes.answers, notes.annotations).text, /^The owner answered: "Which layout should the dashboard use\?"=\(no option selected\) notes: neither, /);
   assert.deepEqual(Q.cardAnswers(keys, [{ other: "Tall" }, {}]).annotations[LAYOUTQ], undefined, "an answer typed under Other has no preview");
   // A preview with nothing visible in it is none (Claude Code's dialog).
@@ -465,7 +465,7 @@ test("AQ12 Claude Code's limits on the card: no length cap on a question, a head
   // Gloopy's own card keeps its caps, as before.
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   assert.match(ui, /class="cd-ask-in" placeholder="Type your own answer" value="' \+ esc\(a\.other\) \+ '" maxlength="32768"/);
-  assert.match(ui, /class="cd-ask-note" placeholder="Add notes on this design" value="' \+ esc\(a\.notes \|\| ''\) \+ '" maxlength="8192"/);
+  assert.match(ui, /class="cd-ask-note" placeholder="' \+ \(q\.previews \? 'Add notes on this design' : 'Add notes'\) \+ '" value="' \+ esc\(a\.notes \|\| ''\) \+ '" maxlength="8192"/);
 });
 
 test("AQ13 the page's previews and notes field, as Claude Code's dialog has them: the chosen option's preview in a monospace box (\"No preview available\" for one with none, none for Other), \"Notes:\" with \"Add notes on this design\", the notes sent with the picks and shown once answered", async () => {
@@ -545,4 +545,17 @@ test("AQ15 (round 5) Claude Code's limit on an option's preview: one of more tha
   assert.equal(askPreviewHTML(q, ["0"]), '<pre class="cd-ask-pv"><span class="cd-ask-pv-none">(preview cannot be shown in full — compare the option labels and descriptions instead)</span></pre>');
   assert.equal(askPreviewHTML(q, ["1"]), '<pre class="cd-ask-pv">' + at + "</pre>");
   assert.equal(askPreviewHTML(q, ["2"]), '<pre class="cd-ask-pv"><span class="cd-ask-pv-none">No preview available</span></pre>');
+});
+
+test("AQ-NOTES (2026-12-07) every question has the notes field, as Claude Code's docs say: a plain single-select and a multi-select question show it (\"Add notes\"), their notes go back in annotations and in the text Coder is told, with no preview", async () => {
+  const PLAIN = { question: "Which database?", header: "DB", multiSelect: false, options: [{ label: "Postgres", description: "a" }, { label: "SQLite", description: "b" }] };
+  const MULTI = { question: "Which checks?", header: "Checks", multiSelect: true, options: [{ label: "Lint", description: "a" }, { label: "Tests", description: "b" }] };
+  const t = await job([say("", [call("ask_user", { questions: [PLAIN, MULTI] }, "q1")]), say("Done.")], { hooks: hooksOf("PostToolUse", "post.sh"), answers: [{ choice: "answers", picks: [{ options: [1], notes: " small app " }, { options: [0, 1], notes: "both fast" }] }] });
+  assert.equal(t.told("q1"), 'The owner answered: "Which database?"="SQLite" notes: small app, "Which checks?"="Lint, Tests" notes: both fast. Read the answers carefully — they may request clarification, changes, or that you not proceed — and follow what they actually say.');
+  const post = t.hookCalls.find((x) => x.hook_event_name === "PostToolUse");
+  assert.deepEqual(post.tool_response.annotations, { "Which database?": { notes: "small app" }, "Which checks?": { notes: "both fast" } });
+  const ui = readFileSync(HERE("public/coder.js"), "utf8");
+  assert.match(ui, /\(q\.previews \? askPreviewHTML\(q, a\.picked\) : ''\) \+ \(live \? '<label class="cd-ask-notes">/, "the notes field is outside the previews check");
+  assert.match(ui, /placeholder="' \+ \(q\.previews \? 'Add notes on this design' : 'Add notes'\) \+ '"/);
+  assert.match(ui, /const notes = String\(x\.notes \|\| ''\)\.trim\(\);/, "notes sent for any question");
 });

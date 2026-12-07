@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Question cards: a notes box on every question
+
+Your decision, to match Claude Code's docs ("type your own text through the Other row or the notes field"). Before, the
+"Notes:" box only showed on a question whose options had previews. Now every question on the card has it: one choice,
+several choices, with or without previews. Whatever you type goes back with your answer, and Grok is told it as
+"notes: ...". The preview box still only shows on questions with previews. Screenshot: docs/screens/ask-notes-1207.png.
+
 ## 2026-12-07: Page databases: people you share a page with only read it now
 
 Your decision, to match Claude Code's default. Before, anyone a page was shared with (viewers, commenters, the invite

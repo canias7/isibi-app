@@ -235,7 +235,7 @@ export const previewOf = (o) => (previewKind(o) === "full" ? o.preview : null);
 export const PREVIEW_MAX = 2000;
 export const PREVIEW_WITHHELD = "(preview cannot be shown in full \u2014 compare the option labels and descriptions instead)";
 export const previewKind = (o) => (!isObj(o) || typeof o.preview !== "string" ? null : o.preview.length > PREVIEW_MAX ? "withheld" : /\S/.test(o.preview.replace(/[\u200B-\u200F\u2060-\u2064\uFEFF\uFE0E\uFE0F]/g, "")) ? "full" : null);
-/** A question whose options show previews: single-select with at least one (Claude Code's dialog: then it has the notes field). */
+/** A question whose options show previews: single-select with at least one (Claude Code's dialog). */
 export const hasPreviews = (q) => isObj(q) && q.multiSelect !== true && Array.isArray(q.options) && q.options.some((o) => previewKind(o) !== null);
 /**
  * The questions as the answer texts read them (answeredText): each one's text (the answers' key), its labels, multi-select,
@@ -247,9 +247,9 @@ export const NOTES_ONLY = "(notes only)";
 /**
  * THE OWNER'S PICKS ON THE CARD AS CLAUDE CODE'S ANSWER: for each question, its options (by their place), what they typed
  * under Other, and their notes. `answers` maps each question's text to the label chosen (or what they typed), a
- * multi-select's joined with ", " (a label holding ", " or a quote in quotes, as Claude Code joins them); a question with
- * previews (Claude Code's dialog) gets, in `annotations`, the preview of the option chosen ("selected preview:") and the
- * notes typed in its notes field, and notes alone are its answer "(notes only)"; a question left unanswered is marked in
+ * multi-select's joined with ", " (a label holding ", " or a quote in quotes, as Claude Code joins them); in `annotations`,
+ * any question gets the notes typed in its notes field (every question has one, 2026-12-07), and a question with previews
+ * the preview of the option chosen ("selected preview:"); notes alone are the answer "(notes only)"; a question left unanswered is marked in
  * `annotations` as Claude Code's other apps mark one ("skipped"), which only hooks see.
  */
 export function cardAnswers(keys, picks) {
@@ -261,8 +261,9 @@ export function cardAnswers(keys, picks) {
     const chosen = at.map((x) => q.labels[x]);
     const own = typeof p.other === "string" ? p.other.trim() : "";
     const said = q.multi ? (chosen.length || own ? joinLabels(own ? [...chosen, own] : chosen) : "") : own || chosen[0] || "";
-    // (Claude Code's dialog: its notes field and the chosen option's preview, only for a single-select question with previews.)
-    const notes = Array.isArray(q.previews) && typeof p.notes === "string" ? p.notes.trim() : "";
+    // (Claude Code: the notes field on every question, the owner 2026-12-07; the chosen option's preview only for a
+    // single-select question with previews.)
+    const notes = typeof p.notes === "string" ? p.notes.trim() : "";
     const preview = Array.isArray(q.previews) && !own && at.length ? q.previews[at[0]] : null;
     room -= said.length + notes.length;
     const note = { ...(preview && preview.length + q.key.length <= room ? { preview } : {}), ...(notes ? { notes } : {}) };
