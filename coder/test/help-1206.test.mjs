@@ -40,6 +40,7 @@ test("H3 every shortcut listed is one the page handles", () => {
   const has = [
     ["Shift+M", "(e.key === 'M' || e.key === 'm')) { e.preventDefault(); setChatMode("],
     ["Ctrl+B", "(e.key !== 'b' && e.key !== 'B')) return;"],
+    ["Ctrl+X Ctrl+K", "if (k !== 'k' || !chordXAt || Date.now() - chordXAt > CHORD_MS) { chordXAt = 0; return; }"],
     ["Esc Esc", "if (twice) {"],
     ["send the waiting message right away", "send(input.value, e.ctrlKey || e.metaKey ? { now: true } : undefined)"],
     ["Tab completes a path", "shellTab(input)"],

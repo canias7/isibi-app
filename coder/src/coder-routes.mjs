@@ -100,6 +100,8 @@ export function savedEffort(saved) {
  *   Shift+Tab cycle. Any session that would otherwise start in auto mode … starts in default instead"): chats start in Accept
  *   edits, Coder's nearest to Claude Code's default mode, and Auto is not offered (noAuto).
  */
+/** How often Coder is reminded of its helpers still running in the background, in minutes (the owner, 2026-12-07: on, every 10 minutes by default, and only how often is chosen; the reference's CLAUDE_CODE_WORKER_CHECKIN_SCHEDULE, off unless set). */
+export const CHECKIN_MIN = Object.freeze([5, 10, 30, 60]);
 export const BG_HOURS = [2, 4, 8, 12, 24], DISK_GIB = [0, 1, 2, 5, 10, 20], MEM_GIB = [0, 1, 2, 4, 8];
 export function prefsOf(saved) {
   const s = saved && typeof saved === "object" ? saved : {};
@@ -108,6 +110,7 @@ export function prefsOf(saved) {
     endDetached: s.endDetached !== false,
     diskWarnGib: DISK_GIB.includes(Number(s.diskWarnGib)) ? Number(s.diskWarnGib) : 0,
     memWarnGib: MEM_GIB.includes(Number(s.memWarnGib)) ? Number(s.memWarnGib) : 0,
+    checkinMin: CHECKIN_MIN.includes(Number(s.checkinMin)) ? Number(s.checkinMin) : 10,
     hooks: typeof s.hooks === "string" && hooksSetting(s.hooks).ok ? s.hooks : "",
     autoMode: typeof s.autoMode === "string" && autoModeSetting(s.autoMode).ok ? s.autoMode : "",
     denyInstead: s.denyInstead === true,
@@ -147,6 +150,7 @@ export function prefsChange(saved, body) {
   if ("endDetached" in b && typeof b.endDetached !== "boolean") return { error: "Stop's choice is on or off." };
   if ("diskWarnGib" in b && !DISK_GIB.includes(Number(b.diskWarnGib))) return { error: "The low-disk warning is one of " + DISK_GIB.join(", ") + " GB (0 is off)." };
   if ("memWarnGib" in b && !MEM_GIB.includes(Number(b.memWarnGib))) return { error: "The low-memory warning is one of " + MEM_GIB.join(", ") + " GB (0 is off)." };
+  if ("checkinMin" in b && !CHECKIN_MIN.includes(Number(b.checkinMin))) return { error: "Checking on running helpers is every " + CHECKIN_MIN.join(", ") + " minutes." };
   if ("hooks" in b) { if (typeof b.hooks !== "string") return { error: "The hooks are JSON text." }; const h = hooksSetting(b.hooks); if (!h.ok) return { error: h.error }; }
   let warnings = [];
   if ("autoMode" in b) { if (typeof b.autoMode !== "string") return { error: "The auto mode rules are JSON text." }; const a = autoModeSetting(b.autoMode); if (!a.ok) return { error: a.error }; warnings = a.warnings; }
@@ -158,10 +162,10 @@ export function prefsChange(saved, body) {
   if ("askTimeout" in b && !ASK_TIMEOUT_VALUES.includes(b.askTimeout)) return { error: "Question auto-continue is one of " + ASK_TIMEOUT_VALUES.join(", ") + "." };
   if ("autoMemoryEnabled" in b && typeof b.autoMemoryEnabled !== "boolean") return { error: "Auto memory is on or off." };
   if ("instructionFiles" in b && !INSTRUCTION_FILE_VALUES.includes(b.instructionFiles)) return { error: "Project instructions is one of " + INSTRUCTION_FILE_VALUES.join(", ") + "." };
-  return { prefs: { instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, denyInstead: "denyInstead" in b ? b.denyInstead : now.denyInstead, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled }, ...(warnings.length ? { warnings } : {}) };
+  return { prefs: { instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, denyInstead: "denyInstead" in b ? b.denyInstead : now.denyInstead, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled }, ...(warnings.length ? { warnings } : {}) };
 }
 /** What Coder's machine is given of them with each message. */
-export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, ...(p.denyInstead ? { denyInstead: true } : {}), ...(p.autoOff ? { autoOff: true } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}), ...(p.browserDefault ? { browserDefault: true } : {}), ...(p.autoMemoryEnabled ? {} : { autoMemoryOff: true }), ...(p.instructionFiles !== INSTRUCTION_FILE_VALUES[0] ? { instructionFiles: p.instructionFiles } : {}) }; };
+export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, checkinMin: p.checkinMin, ...(p.denyInstead ? { denyInstead: true } : {}), ...(p.autoOff ? { autoOff: true } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}), ...(p.browserDefault ? { browserDefault: true } : {}), ...(p.autoMemoryEnabled ? {} : { autoMemoryOff: true }), ...(p.instructionFiles !== INSTRUCTION_FILE_VALUES[0] ? { instructionFiles: p.instructionFiles } : {}) }; };
 /** The owner's auto mode rules as Coder's machine takes them (Claude Code's autoMode block), or null. */
 export const machineAutoMode = (saved) => { const a = autoModeSetting(prefsOf(saved).autoMode); return a.ok && a.value ? a.value : null; };
 /** The owner's hooks as Coder's machine takes them (`{ hooks, disableAllHooks }`), or null. */
@@ -2243,7 +2247,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // them. The runner uses them with the files on the computer: container/coder-local.mjs withAccount.)
       const saved = await getJson(bucket, settingsKey(uid), {});
       const mp = machinePrefs(saved), prefs = {};
-      for (const kk of ["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff"]) if (mp[kk] !== undefined) prefs[kk] = mp[kk];
+      for (const kk of ["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin"]) if (mp[kk] !== undefined) prefs[kk] = mp[kk];
       const account = { personal: (await readPersonal(bucket, uid)) || "", personalRules: (await readPersonalRules(bucket, uid)) || {}, hooks: machineHooks(saved), prefs };
       return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text } } : {}), ...(loop ? { loop } : {}) });
     }
@@ -3335,7 +3339,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (request.method === "POST") { try { body = await request.json(); } catch { body = {}; } }
     // THE OWNER MOVES THE RUNNING COMMAND TO THE BACKGROUND (the page's "Run in background", Claude Code's Ctrl+B).
     if (request.method === "POST" && body.move === true) {
-      const m = await post("/bgmove", { project: id }).then((r) => r.json()).catch(() => null);
+      const m = await post("/bgmove", { project: id, ...(typeof body.agent === "string" ? { agent: body.agent.slice(0, 200) } : {}) }).then((r) => r.json()).catch(() => null);
       return m && m.ok === true ? json({ ok: true, moved: true }) : json({ error: (m && m.why) || "Coder's machine could not move it" }, 409);
     }
     // A WORKFLOW'S AGENT SKIPPED, OR THE RUN STOPPED (the chat's workflow block and the background list). 2026-11-30.

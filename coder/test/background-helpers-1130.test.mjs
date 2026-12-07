@@ -185,7 +185,7 @@ test("BH6 CODER_AUTO_BACKGROUND_TASKS: a foreground helper still running after t
   assert.equal(A.AUTO_BG_AGENT_MS, 120_000);
   const G = await import("../container/coder-agents.mjs");
   const src = readFileSync(new URL("../container/coder-agents.mjs", import.meta.url), "utf8");
-  assert.match(src, /if \(!entry\.background && k\.bg instanceof Map && !k\.isSub && !k\.later && Number\(k\.autoBgMs\) > 0\)/);
+  assert.match(src, /const auto = !k\.later && Number\(k\.autoBgMs\) > 0;\n    if \(!entry\.background && k\.bg instanceof Map && !k\.isSub && \(auto \|\| canMove\)\)/);
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   assert.match(agent, /autoBgMs: autoBg === true && noBg !== true \? AUTO_BG_AGENT_MS : 0, later,/);
   assert.match(agent, /agentKit\(reply, \{ later: i < calls\.length - 1 \}\)/);

@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: helpers, five items from the review
+
+- A helper Coder is waiting for now has "Run in background" (and Ctrl+B): Coder carries on, the helper keeps working and reports when done.
+- Coder gets a reminder to check on helpers still running in the background, every 10 minutes by default. Settings → Helpers → "Check on running helpers every" picks 5 min, 10 min, 30 min or 1 hour. It never starts a turn by itself.
+- /doctor warns when two helper types in one folder have the same name, and says which one is used.
+- /context lists the custom helper types and where each came from (Project, Personal, Plugin).
+- Ctrl+X Ctrl+K stops all running background helpers; press it twice within 3 seconds. It is in /help.
+
 ## 2026-12-07: an "investigations" list
 
 A new file, `docs/investigations.md`, keeps questions to look into later. First one: which jobs Claude Code hands to a

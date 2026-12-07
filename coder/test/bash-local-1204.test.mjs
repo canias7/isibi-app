@@ -289,7 +289,7 @@ test("BL6 Ctrl+B moves the running command to the background: the page's key pre
   assert.deepEqual(press({}, { phase: "signin" }), { clicked: 0, prevented: 0 });
   assert.ok(PAGE.includes("is told when it ends (Ctrl+B)\">Run in background</button>"), "the button says the key");
   // (The button's own path in a local chat, to the runner's /bgmove, is as it was: local-bg-wf-1203.test.mjs.)
-  assert.match(PAGE, /localCall\('POST', '\/bgmove', \{ project: p\.id \}\)/);
+  assert.match(PAGE, /localCall\('POST', '\/bgmove', \{ project: p\.id(, \.\.\.\(typeof b\.agent === 'string' \? \{ agent: b\.agent \} : \{\}\))? \}\)/);
 });
 
 // ── BL7 ──────────────────────────────────────────────────────────────────────

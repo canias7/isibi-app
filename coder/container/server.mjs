@@ -81,6 +81,7 @@ import { skillOverridesFrom, budgetFractionFrom, charBudgetOf, applySkillSetting
 import { withRunSkills } from "./coder-run-skills.mjs";
 import { withWorkflowSkills } from "./coder-workflow-skills.mjs";
 import { localWorktreeSweep } from "./coder-worktree-local.mjs";
+import { checkinMsOf } from "./coder-agents.mjs";
 import { pluginAgentsFrom, OUTPUT_DIR as AGENT_OUTPUT_DIR, earlierOf, earlierView, savedWorkflowNames, pluginWorkflowNames, saveWorkflowScript, personalWorkflowFrom, cleanWfRuns, RUNS_DIR as WF_RUNS_DIR, setAgentDirs } from "./coder-agents.mjs";
 import { applyPluginSwitches, repoEnabledPlugins, ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { pluginPathOk } from "./coder-pluginpath.mjs";
@@ -605,6 +606,8 @@ export function prefsIn(p) {
     diskWarnGib: Number.isInteger(disk) && disk > 0 && disk <= 1000 ? disk : 0,
     // (Settings: the low-memory warning, Claude Code's CLAUDE_CODE_WARN_MEMORY_FREE_GIB; 0 is off.)
     memWarnGib: Number.isInteger(mem) && mem > 0 && mem <= 1000 ? mem : 0,
+    // (Settings: how often Coder is reminded of its helpers still running, in minutes; 10 unless set. 2026-12-07.)
+    checkinMin: [5, 10, 30, 60].includes(Number(x.checkinMin)) ? Number(x.checkinMin) : 10,
     // (Settings: refuse a step that would ask, Claude Code's permissions.denyInsteadOfPrompting.)
     denyInstead: x.denyInstead === true,
     // (Settings: Auto mode turned off, Claude Code's disableAutoMode.)
@@ -7336,6 +7339,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         draft: (text) => { t.drafting = text ? { at: Date.now(), text: String(text).slice(-200_000) } : null; },
         // (The turn's running workflows, for the chat block's Skip and the background list's Stop: /wfctl. 2026-11-30.)
         wfLive: (t.wfLive = t.wfLive instanceof Map ? t.wfLive : new Map()),
+        // (A helper the chat waits for, which the person may move to the background: /bgmove, by its step's id. 2026-12-07.)
+        agentMove: (id, fn) => { const m = (t.agentMovers = t.agentMovers instanceof Map ? t.agentMovers : new Map()); m.set(String(id), fn); return () => { if (m.get(String(id)) === fn) m.delete(String(id)); }; },
         // (And the chat's mcp_tool hooks call its connectors' tools the same way: connectorHookCaller. Fix round 4, CL4.)
         ...(mcpCall ? { mcp: mcpCall, ...(via ? { mcpHook: connectorHookCaller(via) } : {}) } : {}),
         // (A local chat's mcp_tool hooks: its own servers first, then the account's connectors, local-mcp.mjs hook. 2026-12-03.)
@@ -7739,6 +7744,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         stopped: () => t.stop,
         // (Background helpers still running when Coder answers: the machine keeps them, and the turn ends. helpersAdd.)
         ...(gloopy ? {} : { helpersAfter: (list) => helpersAdd(project, list, Date.now, t.events), agentDescCheck: true }),
+        // (Reminders to check on running helpers, every Settings' "Check on running helpers every" (PREFS.checkinMin); the clock
+        // kept with the chat across its turns; the helpers earlier turns left running. coder-agents.mjs helperCheckin, 2026-12-07.)
+        ...(gloopy ? {} : { helperCheckin: { clock: (t.checkin = t.checkin && typeof t.checkin === "object" ? t.checkin : { since: 0 }), everyMs: checkinMsOf(PREFS.checkinMin), running: () => [...HELPERS.values()].filter((r) => r.project === project && !r.end).map((r) => ({ id: r.id, desc: r.desc, at: r.at })) } }),
         // (When the owner pressed Stop: a call of the round whose result came before then keeps it, as Claude Code keeps it. Round 5.)
         stoppedAt: () => t.stopAt || 0,
         // (THE AUTO MODE CHECK'S DENIAL THAT ENDS THE TURN, round 6: every command of this job still running in the foreground goes
@@ -8296,8 +8304,13 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // gets "Command was manually backgrounded by user" and goes on.
       if (url.pathname === "/bgmove" && req.method === "POST") {
         if (t && t.noBg) return send(200, { ok: false, why: "background commands are off in this chat's environment (CODER_DISABLE_BACKGROUND_TASKS)" });
-        const moved = !!(t && t.running && typeof t.movable === "function" && t.movable());
-        return send(200, moved ? { ok: true } : { ok: false, why: "no command of Coder's is running now" });
+        // (A HELPER THE CHAT WAITS FOR, 2026-12-07: its step's "Run in background" names it (`agent`); Ctrl+B with no name moves
+        // the running command first, else the helper waited for.)
+        const am = t && t.agentMovers instanceof Map ? t.agentMovers : null;
+        const want = typeof body.agent === "string" ? body.agent : "";
+        const agentFn = am ? (want ? am.get(want) : [...am.values()].pop()) : null;
+        const moved = !!(t && t.running && (want ? typeof agentFn === "function" && agentFn() : (typeof t.movable === "function" && t.movable()) || (typeof agentFn === "function" && agentFn())));
+        return send(200, moved ? { ok: true } : { ok: false, why: want ? "that helper is no longer waited for" : "no command of Coder's is running now" });
       }
       // THE OWNER STOPS ONE (the page's background list, like Claude Code's tasks panel): Coder is told (Claude Code 2.1.257).
       // THE OWNER SKIPS A WORKFLOW'S AGENT OR STOPS THE RUN (the chat's workflow block and background list; Claude Code's
