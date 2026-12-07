@@ -535,6 +535,8 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-perm.cd-pl:focus-visible { outline: 2px solid #57554f }
 .cd-pl-ic { color: #ecebeb }
 .cd-pl-t { color: #ecebeb }
+.cd-hid { background: #33312f; color: #e19c86 }
+.cd-cmd-lines { color: #89867f }
 .cd-pl-d { color: #85837f }
 .cd-pl-d i { color: #888377 }
 .cd-pl-tog { color: #ecebeb; text-decoration-color: #57554f }

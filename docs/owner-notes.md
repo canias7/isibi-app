@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: The "Allow?" card can no longer hide part of a command
+
+Like Claude Code's fix, every character a command will run is now visible on its approval card and its step in the chat. Invisible characters (zero-width, right-to-left tricks, a carriage return and others) show as small orange codes such as ⟨U+200B⟩ or ⟨CR⟩; long runs of blanks show as "⟨40 blanks⟩"; tabs keep their width and long lines wrap. A command whose first line is a comment (or that holds a hidden character) opens its full text on the card by itself. A finished step of several lines says "+N more lines", and opening it shows the whole command. Picture: docs/screens/perm-hidden-1207.png. Test: perm-card-hidden-1207.
+
 ## 2026-12-07: "Don't ask again" for devbox run and other runners names the inner command
 
 Approving `devbox run npm test` used to offer the rule `devbox run *`, which would also let `devbox run rm -rf .` through. Now, as Claude Code's permissions docs say, the rule names the runner and the inner command: `devbox run npm test *` (the same shape Coder offers for `npm test` alone). The same for `mise exec … --` and `direnv exec <folder>`. `npx` keeps Claude Code's own rule (`npx prettier *` for `npx prettier --write .`), which already names the inner command. When the inner command can't be told apart from the runner's settings (`docker exec`, flags, mise without `--`), the command is offered exactly as written. Test: runner-rule-1207.
