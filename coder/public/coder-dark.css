@@ -237,6 +237,7 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-ask-go { border: 1px solid #e2e1e0; background: #e1e0df; color: #212121 }
 .cd-ask-btns .cd-ask-own { color: #a1a09e }
 .cd-ask-btns .cd-ask-own:hover { color: #ecebeb }
+.cd-ask-btns .cd-ask-count { color: #a1a09e }
 .cd-ask-wait { color: #e4c394; background: #343230 }
 .cd-ask-wait.is-counting { color: #dd7f77; background: #312d2d }
 .cd-secret { border: 1px solid #4d4b46; background: #2b2b28 }

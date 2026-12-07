@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Question cards count your answers
+
+As in Claude Code: a waiting question card with two or more questions shows
+"1 of 3 answered" (and so on) on its own line above Type my own answer, Skip
+and Submit. It changes as you go: a question counts once you pick an option, or
+tick Other and type something in its box. Notes alone don't count. A card with
+one question shows no counter. Picture: docs/screens/ask-counter-1207.png.
+
 ## 2026-12-07: a picked choice keeps its "(Recommended)"
 
 When you pick the AI's suggested choice, the AI now gets back its full label, for example "Postgres (Recommended)", as Claude Code sends it. One older kind of question box used to cut that word off. Tests: questions CD198 and coder CD84 updated.

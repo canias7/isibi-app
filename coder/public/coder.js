@@ -215,6 +215,10 @@
   // A CARD CODER WAITS ON (it has its pid; the reference app's AskUserQuestion, the owner, 2026-11-14): the owner's picks as its
   // step takes them, each question's options by their place, what they typed under Other, and their notes (the reference app's
   // notes field, on every question, 2026-12-07); and back, to show them once it is answered.
+  // THE ANSWER COUNTER on a live card of 2+ questions (owner, 2026-12-07, as the reference app's cards "count answers"): a
+  // question counts once it has a pick, or Other with words in it; notes alone do not.
+  const askDoneCount = (a) => a.answers.filter((x) => x.picked.some((v) => v !== '__other') || (x.picked.includes('__other') && String(x.other || '').trim())).length;
+  const askCountText = (a) => askDoneCount(a) + ' of ' + a.qs.length + ' answered';
   const askPicks = (a) => a.qs.map((q, k) => { const x = a.answers[k] || { picked: [], other: '', notes: '' }; const notes = String(x.notes || '').trim(); return { options: x.picked.filter((v) => v !== '__other').map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < q.options.length), other: x.picked.includes('__other') ? String(x.other || '').trim() : '', ...(notes ? { notes } : {}) }; });
   const askShown = (q, p) => ({ picked: [...((p && Array.isArray(p.options) ? p.options : []).filter((n) => q.options[n]).map(String)), ...(p && p.other ? ['__other'] : [])], other: (p && p.other) || '', notes: (p && typeof p.notes === 'string' && p.notes) || '' });
   /** The preview of the option chosen, as the reference app's dialog shows it beside the options ("No preview available" for one with none). */
@@ -4032,7 +4036,7 @@
             // box, 2026-11-14. Its "Notes:" field on EVERY question, which goes with the answer: the owner, 2026-12-07.)
             (q.previews ? askPreviewHTML(q, a.picked) : '') + (live ? '<label class="cd-ask-notes"><span>Notes:</span><input type="text" class="cd-ask-note" placeholder="' + (q.previews ? 'Add notes on this design' : 'Add notes') + '" value="' + esc(a.notes || '') + '" maxlength="8192" autocomplete="off"' + (sent ? ' disabled' : '') + '></label>' : a.notes ? '<p class="cd-ask-notes-said">Notes: ' + esc(a.notes) + '</p>' : '') +
             '</div>';
-        }).join('') + (live ? (S.permErr && e.pid && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') + '<div class="cd-ask-btns">' + (e.pid ? '<button type="button" class="cd-ask-own" data-ask-own="' + esc(e.pid) + '"' + (sent ? ' disabled' : '') + '>Type my own answer</button>' : '') + '<button type="button" class="cd-ask-skip" data-ask-skip="' + i + '"' + (sent ? ' disabled' : '') + '>Skip</button><button type="button" class="cd-ask-go" data-ask-go="' + i + '"' + (sent ? ' disabled' : '') + '>Submit' + (many ? ' answers' : '') + ' <kbd>Ctrl ↵</kbd></button></div>' : '') + '</div>' +
+        }).join('') + (live ? (S.permErr && e.pid && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') + '<div class="cd-ask-btns">' + (many && typeof askCountText === 'function' ? '<span class="cd-ask-count" aria-live="polite">' + askCountText(S.ask) + '</span>' : '') + (e.pid ? '<button type="button" class="cd-ask-own" data-ask-own="' + esc(e.pid) + '"' + (sent ? ' disabled' : '') + '>Type my own answer</button>' : '') + '<button type="button" class="cd-ask-skip" data-ask-skip="' + i + '"' + (sent ? ' disabled' : '') + '>Skip</button><button type="button" class="cd-ask-go" data-ask-go="' + i + '"' + (sent ? ' disabled' : '') + '>Submit' + (many ? ' answers' : '') + ' <kbd>Ctrl ↵</kbd></button></div>' : '') + '</div>' +
           (live ? (typeof askWaitHTML === 'function' ? askWaitHTML(e.pid) : '<div class="cd-ask-wait">Needs your input</div>') : ans ? '<div class="cd-perm-done">' + askDone(ans) + '</div>' : ''));
       }
       else if (e.type === 'writeask') {
@@ -10324,6 +10328,7 @@
     // (its pid), to its waiting step (askAnswer).
     const askWaiting = () => { const x = S.ask ? S.events[S.ask.at] : null; return x && x.type === 'question' && x.pid ? x : null; };
     const askSend = () => { const w = askWaiting(); if (w) { askAnswer(w.pid, 'answers'); return; } const t = askReply(S.ask); if (!t) return; S.ask = null; send(t); };
+    const askCount = () => { const c = S.root && S.root.querySelector('.cd-ask.is-live .cd-ask-count'); if (c && S.ask) c.textContent = askCountText(S.ask); };
     const askOf = (el) => { const one = el.closest('.cd-ask-one'); return S.ask && one ? S.ask.answers[Number(one.dataset.q)] : null; };
     on('.cd-ask.is-live input[type="radio"], .cd-ask.is-live input[type="checkbox"]', 'change', (e) => {
       const a = askOf(e.currentTarget);
@@ -10333,9 +10338,9 @@
       // (The preview beside a question with previews follows the option chosen.)
       const pv = one.querySelector('.cd-ask-pv'), q = S.ask && S.ask.qs[Number(one.dataset.q)];
       if (pv && q) pv.outerHTML = askPreviewHTML(q, a.picked);
-      if (e.currentTarget.value === '__other' && e.currentTarget.checked) { const t = one.querySelector('.cd-ask-in'); if (t) t.focus(); }
+      if (e.currentTarget.value === '__other' && e.currentTarget.checked) { const t = one.querySelector('.cd-ask-in'); if (t) t.focus(); }      askCount();
     });
-    on('.cd-ask-in', 'input', (e) => { const a = askOf(e.currentTarget); if (a) a.other = e.currentTarget.value; });
+    on('.cd-ask-in', 'input', (e) => { const a = askOf(e.currentTarget); if (a) a.other = e.currentTarget.value; askCount(); });
     on('.cd-ask-note', 'input', (e) => { const a = askOf(e.currentTarget); if (a) a.notes = e.currentTarget.value; });
     on('.cd-ask-note', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askSend(); } });
     on('.cd-ask-in', 'focus', (e) => {
