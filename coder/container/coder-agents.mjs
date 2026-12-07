@@ -164,7 +164,7 @@ export const AGENT_TOOL = Object.freeze({ type: "function", function: {
   parameters: { type: "object", properties: {
     description: { type: "string", description: "A short (3-5 word) description of the task" },
     prompt: { type: "string", description: "The task for the agent to perform" },
-    subagent_type: { type: "string", description: "The type of specialized agent to use for this task (required): general-purpose, Explore, Plan, the name of a custom agent in " + AGENTS_DIR + "/, or fork (a fork of this conversation)" },
+    subagent_type: { type: "string", description: "The type of specialized agent to use for this task; left out, the general-purpose agent runs: general-purpose, Explore, Plan, the name of a custom agent in " + AGENTS_DIR + "/, or fork (a fork of this conversation)" },
     model: { type: "string", enum: [...AGENT_MODELS], description: "Optional model to use for this agent. If not specified, inherits from the chat" },
     effort: { type: "string", enum: [...AGENT_EFFORTS], description: "Optional effort level for this agent. If not specified, inherits from the chat (or the custom agent's effort)" },
     run_in_background: { type: "boolean", description: "Whether to run this agent in the background (you will be notified when it completes). Left out: true from the main conversation, false from a subagent" },
@@ -441,12 +441,16 @@ export function matchAgentType(written, names) {
   return { type: w };
 }
 /**
- * A MISSING subagent_type (Claude Code's errors page: "subagent_type is required"; 2026-12-07, the owner: refuse it as the
- * reference does, so the model calls again with a type). CODER_SUBAGENT_TYPE_FALLBACK=1 (the machine's environment or the
- * settings' env block) brings back Coder's old way, general-purpose, so the owner can compare both live.
+ * A MISSING subagent_type, as Claude Code does it (2026-12-07, the owner, after the correction): "When Claude calls the Agent
+ * tool without a subagent_type, it gets the built-in general-purpose subagent"; the call fails with "subagent_type is required:
+ * the general-purpose agent is not available in this session. Available agents: ..." only when the session has no
+ * general-purpose to fall back on (errors.md: built-ins removed, or the main-thread agent's tools: Agent(...) allowlist leaves
+ * it out). CODER_SUBAGENT_TYPE_STRICT=1 (the machine's environment or the settings' env block) always refuses a missing type,
+ * so the owner can compare both live.
  */
-export const TYPE_FALLBACK_VAR = "CODER_SUBAGENT_TYPE_FALLBACK";
-export const typeFallbackOn = (env) => envOn(env && typeof env === "object" ? env[TYPE_FALLBACK_VAR] : "");
+export const TYPE_STRICT_VAR = "CODER_SUBAGENT_TYPE_STRICT";
+export const typeStrictOn = (env) => envOn(env && typeof env === "object" ? env[TYPE_STRICT_VAR] : "");
+export const noGeneralNote = (names) => "error: subagent_type is required: the general-purpose agent is not available in this session. Available agents: " + names.join(", ");
 export const typeRequiredNote = (names) => "error: subagent_type is required. Available agents: " + names.join(", ") + ". Call agent again with subagent_type set (general-purpose for a general task).";
 export const builtinTypesOf = (env) => Object.keys(AGENT_TYPES).filter((t) => !(envOn(agentEnv(env, "DISABLE_EXPLORE_PLAN_AGENTS")) && (t === "Explore" || t === "Plan")));
 /** The agent tool as Coder is shown it: without the Explore and Plan lines while they are removed. */
@@ -1682,7 +1686,11 @@ export async function startAgent(c, k) {
   const defs = await customOf(k);
   const known = [...builtinTypesOf(k.env), ...defs.map((d) => d.name)];
   const missing = args.subagent_type === undefined || args.subagent_type === null || String(args.subagent_type).trim() === "";
-  if (missing && !typeFallbackOn(k.env)) return { error: typeRequiredNote(known) };
+  if (missing && typeStrictOn(k.env)) return { error: typeRequiredNote(known) };
+  if (missing) {
+    const spawnable = !k.isSub && Array.isArray(k.spawnTypes) ? known.filter((n) => k.spawnTypes.includes(n)) : known;
+    if (!spawnable.includes("general-purpose")) return { error: noGeneralNote(spawnable) };
+  }
   const m = missing ? { type: "general-purpose" } : matchAgentType(String(args.subagent_type), [...known, ...(forkModeOn(k.env) || k.ownerFork === true ? [FORK_TYPE] : [])]);
   if (m.error) return { error: "error: " + m.error };
   const type = m.type;

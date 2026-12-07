@@ -2651,10 +2651,12 @@ The owner's review of 2026-12-07 (`test/agent-owner-1207.test.mjs`):
 - `subagent_type` is matched without case, spaces, dashes or underscores ("Code
   Reviewer" starts `code-reviewer`); an exact name wins, and two equal matches are
   refused naming both (`matchAgentType`).
-- A call without `subagent_type` is refused ("subagent_type is required", with the
-  agents' names), so Grok calls again with one. `CODER_SUBAGENT_TYPE_FALLBACK=1` (the
-  computer's variables or a settings file's `env`) brings back the old way, which ran
-  general-purpose, to compare both.
+- A call without `subagent_type` runs general-purpose, as in the reference. Only when
+  general-purpose isn't available (the main agent's `tools: Agent(...)` allowlist leaves
+  it out) is it refused: "subagent_type is required: the general-purpose agent is not
+  available in this session. Available agents: ...". `CODER_SUBAGENT_TYPE_STRICT=1` (the
+  computer's variables or a settings file's `env`) always refuses a missing type, to
+  compare both.
 - Every background helper with no progress for 10 minutes is stopped and the chat is
   told "Agent stalled: no progress for 10 minutes" (time on its own running commands
   and on a card waiting for the owner doesn't count; a queued helper's clock starts
