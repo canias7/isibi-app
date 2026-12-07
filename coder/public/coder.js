@@ -8153,7 +8153,7 @@
         micHTML() +
         // (And while a card Coder's paused job left open waits, as while its job ran: Stop closes the card. coder-park.mjs.)
         (locked
-          ? '<button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
+          ? '<button type="submit" class="cd-send" aria-label="Reply" title="Answer the question above" disabled>' + ICON.send + '</button>'
           : waitsOnYou()
           ? '<button type="submit" class="cd-send" aria-label="Reply" title="Your message is the answer to Coder\'s question"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button>'
           : (S.running && !S.ending) || (!GLOOPY && S.project && S.project.parked) || (!GLOOPY && S.sending && S.project && S.sendingFor === S.project.id)

@@ -175,23 +175,19 @@ test("AC5 Esc on a question card skips it, from a choice, the Other box or the N
 // THE BOX IS LOCKED WHILE A QUESTION CARD WAITS (owner, 2026-12-07; as Claude Code): it cannot answer the card; "Type my own
 // answer" closes the card and unlocks the box, whose next message is the reply; Esc skips and unlocks; Stop still works.
 const CHATLOCK_SHOT = process.env.CHATLOCK_SHOT || "";
-test("AC6 a waiting question card locks the box; Type my own answer unlocks it; Esc skips; Stop still works", { skip: !chromium && "playwright not installed" }, async () => {
+test("AC6 a waiting question card locks the box; Type my own answer unlocks it; Esc skips; no Stop", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
-    // Locked: disabled, with the placeholder, Stop shown; Enter sends nothing.
+    // Locked: disabled, with the placeholder, the Reply arrow greyed out; Enter sends nothing.
     let { page, st, errors, ctx } = await openPage(browser, [ASKQ]);
     const box = page.locator("#cdIn");
     assert.equal(await box.isDisabled(), true);
     assert.equal(await box.getAttribute("placeholder"), "Answer the question above, or press Esc to skip");
     assert.equal(await page.locator(".cd-ask.is-live [data-ask-own]").innerText(), "Type my own answer");
-    assert.equal(await page.locator("#cdStop").isVisible(), true);
+    // (No Stop while a question waits, as FA11: the Reply arrow shows, greyed out.)
+    assert.equal(await page.$("#cdStop"), null);
+    assert.equal(await page.locator("#cdForm .cd-send").isDisabled(), true);
     if (CHATLOCK_SHOT) { await page.mouse.move(0, 0); await page.screenshot({ path: CHATLOCK_SHOT }); }
-    const stops = [];
-    page.on("request", (r) => { if (/\/stop$/.test(new URL(r.url()).pathname)) stops.push(r.url()); });
-    await page.click("#cdStop");
-    await page.waitForFunction(() => true);
-    await new Promise((r) => setTimeout(r, 300));
-    assert.equal(stops.length, 1, "Stop works while the box is locked");
     assert.deepEqual(errors, []);
     await ctx.close();
     // Type my own answer: the card closes, the box unlocks with focus, and the message goes out as the reply.
