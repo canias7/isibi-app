@@ -18,7 +18,7 @@ const BASH = { type: "permission", pid: "pbash", tool: "bash", lines: ["npm inst
 const PR = { type: "permission", pid: "ppr", tool: "pull_request", what: "Open a pull request: Fix login redirect loop", why: "Coder wants to use pull_request.", at };
 const EDIT = { type: "permission", pid: "pedit", tool: "edit", path: "src/auth/login.js", change: { kind: "update", lines: ["@@ -12,3 +12,4 @@", " const next = params.get('next');", "-if (next) redirect(next);", "+if (next && next.startsWith('/')) redirect(next);", "+else redirect('/home');"] }, why: "Do you want to make this edit to src/auth/login.js?", rules: ["Edit(src/**)"], at };
 
-async function openPage(browser, cards, { dark = false } = {}) {
+async function openPage(browser, cards, { dark = false, scale = 0 } = {}) {
   const ORIGIN = "https://gofarther.test";
   const st = { answers: [], out: [] };
   const project = () => ({ id: "c1", title: "Login fix", repo: "isibi/app", base: "main", branch: "fix/login-redirect", status: "running", mode: "default", turn: 1, at });
@@ -35,7 +35,7 @@ async function openPage(browser, cards, { dark = false } = {}) {
   };
   const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
   const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
-  const ctx = await browser.newContext({ viewport: { width: 1100, height: 820 }, serviceWorkers: "block", colorScheme: dark ? "dark" : "light", deviceScaleFactor: SHOTS ? 2 : 1 });
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 820 }, serviceWorkers: "block", colorScheme: dark ? "dark" : "light", deviceScaleFactor: scale || (SHOTS ? 2 : 1) });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -273,5 +273,41 @@ test("AC7 number keys pick on a live question card: single, multi toggle, full-w
     assert.deepEqual(await picked(0), ["2"]);
     assert.deepEqual(errors, []);
     await ctx.close();
+  } finally { await browser.close(); }
+});
+
+// 2026-12-07 THE ANSWER COUNTER (as the reference app's cards "count answers"): "N of M answered" on a live card of 2+
+// questions, left in the button row; a pick or Other with words counts, notes alone do not; none on a one-question card.
+const ASK3 = { type: "question", pid: "p3", questions: [
+  { header: "Layout", text: "Which layout?", options: [{ label: "Grid", description: "Cards in rows" }, { label: "List", description: "One per line" }] },
+  { header: "Extras", text: "Which extras?", multi: true, options: [{ label: "Search" }, { label: "Sort" }] },
+  { header: "Theme", text: "Which theme?", options: [{ label: "Light" }, { label: "Dark" }] },
+], at };
+test("2026-12-07 counter: N of M answered follows picks and Other text, not notes; none on a one-question card", { skip: !chromium && "playwright not installed" }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errors, ctx } = await openPage(browser, [ASK3], { scale: process.env.ASK_COUNTER_SHOT ? 2 : 0 });
+    const count = () => page.locator(".cd-ask.is-live .cd-ask-btns .cd-ask-count").innerText();
+    assert.equal(await count(), "0 of 3 answered");
+    await page.locator('.cd-ask-one[data-q="0"] input[value="0"]').check();
+    assert.equal(await count(), "1 of 3 answered");
+    if (process.env.ASK_COUNTER_SHOT) { await page.setViewportSize({ width: 1100, height: 1900 }); await page.locator(".cd-ask.is-live .cd-ask-btns").scrollIntoViewIfNeeded(); await page.locator(".cd-ask.is-live").screenshot({ path: process.env.ASK_COUNTER_SHOT }); }
+    await page.locator('.cd-ask-one[data-q="1"] .cd-ask-note').fill("only notes");
+    assert.equal(await count(), "1 of 3 answered");
+    await page.locator('.cd-ask-one[data-q="2"] input[value="__other"]').check();
+    assert.equal(await count(), "1 of 3 answered");
+    await page.locator('.cd-ask-one[data-q="2"] .cd-ask-in').fill("Sepia");
+    assert.equal(await count(), "2 of 3 answered");
+    await page.locator('.cd-ask-one[data-q="1"] input[value="1"]').check();
+    assert.equal(await count(), "3 of 3 answered");
+    await page.locator('.cd-ask-one[data-q="1"] input[value="1"]').uncheck();
+    assert.equal(await count(), "2 of 3 answered");
+    await page.locator('.cd-ask-one[data-q="2"] .cd-ask-in').fill("  ");
+    assert.equal(await count(), "1 of 3 answered");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+    const one = await openPage(browser, [ASKQ]);
+    assert.equal(await one.page.locator(".cd-ask.is-live .cd-ask-count").count(), 0);
+    await one.ctx.close();
   } finally { await browser.close(); }
 });

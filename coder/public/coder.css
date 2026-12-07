@@ -336,6 +336,9 @@
 .cd-ask-go{border:1px solid #1f1e1d;background:#1f1e1d;color:#fff}
 .cd-ask-btns .cd-ask-own{margin-right:auto;border:0;background:none;color:#6b6a68;font-weight:500;text-decoration:underline;text-underline-offset:3px;padding:8px 4px}
 .cd-ask-btns .cd-ask-own:hover{color:#1f1e1d}
+.cd-ask-btns:has(.cd-ask-count){flex-wrap:wrap;row-gap:6px}
+.cd-ask-btns button{white-space:nowrap}
+.cd-ask-btns .cd-ask-count{flex-basis:100%;font-size:13px;color:#6b6a68;font-variant-numeric:tabular-nums}
 .cd-compose.is-locked textarea{cursor:not-allowed;opacity:.7}
 .cd-ask-go kbd{font:inherit;font-size:11px;font-weight:500;opacity:.7;margin-left:6px}
 .cd-ask:not(.is-live) .cd-ask-row{cursor:default;opacity:.6}
