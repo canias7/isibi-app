@@ -351,7 +351,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     // "interact" for any signed-in viewer who can use it, "admin" for someone who can edit it) to a read or write: it acts with
     // only that level"; "at 'view' nothing can be written"; "At a lowered level a write the rules refuse reads as not found".
     // A page's database rules (2026-12-07, src/coder-artifact-db.mjs) apply at that level, or at "owner" without as_level;
-    // with no rules "interact" and "admin" act as the owner does, and "view" refuses every write.)
+    // with no rules (2026-12-07, Claude Code's default) only "owner" writes: "view", "interact" and "admin" only read.)
     if (body.asLevel !== undefined && !["view", "interact", "admin"].includes(body.asLevel)) return { error: "error: as_level is view, interact or admin" };
     if (body.asLevel === "view" && ["set", "update", "delete", "str_replace", "batch"].includes(body.dbOp)) return { error: "error: not found (as_level view: someone who can only view the page can't write its database)" };
     // (Private rows, 2026-12-02: data/users/me is the owner's own; someone else's reads as empty and a write as not found.)

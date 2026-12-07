@@ -266,8 +266,9 @@ test("A9 the page's database: query (where / orderBy / limit) and batch (all or 
   const k = await PG.dbPass(KEY, "u1", p.id);
   const u = new URL("https://x/api/coder/artifact-db/u1/" + p.id + "?k=" + k);
   const post = async (body) => (await PG.serveArtifactDb(new Request(u, { method: "POST", body: JSON.stringify(body) }), KEY, b, "u1", p.id, u)).json();
-  assert.equal((await post({ op: "batch", writes: [{ op: "set", collection: "t", doc: "z", data: { n: 9 } }] })).written, 1);
-  assert.deepEqual((await post({ op: "query", collection: "t", query: { where: [["n", "==", 9]] } })).docs.map((d) => d.id), ["z"]);
+  // (2026-12-07: the signed address only reads by default; a batch there is refused, a query answers.)
+  assert.match((await post({ op: "batch", writes: [{ op: "set", collection: "t", doc: "z", data: { n: 9 } }] })).error, /not found/);
+  assert.deepEqual((await post({ op: "query", collection: "t", query: { where: [["n", "==", 5]] } })).docs.map((d) => d.id), ["b"]);
   const page = await PG.withCapabilities(KEY, b, "u1", p.id, "<html><head></head><body></body></html>");
   assert.match(page.html, /query:function\(c,o\)/);
   assert.match(page.html, /batch:function\(w\)/);

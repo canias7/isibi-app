@@ -150,7 +150,7 @@ test("C7 page_data: as_level narrows (view writes nothing, reads as usual); prof
   assert.equal((await db({ dbOp: "set", doc: "a", data: { n: 1 } })).ok, true);
   assert.match((await db({ dbOp: "set", doc: "b", data: { n: 2 }, asLevel: "view" })).error, /not found \(as_level view/);
   assert.match((await db({ dbOp: "list", asLevel: "view" })).text, /"n":1/);
-  assert.equal((await db({ dbOp: "set", doc: "b", data: { n: 2 }, asLevel: "interact" })).ok, true);
+  assert.match((await db({ dbOp: "set", doc: "b", data: { n: 2 }, asLevel: "interact" })).error, /not found/, "2026-12-07: with no rules only the owner writes");
   assert.match((await db({ dbOp: "list", asLevel: "sudo" })).error, /as_level is view, interact or admin/);
   const p = await artifactNow(fx.env, fx.bucket, "u1", {}, { op: "profiles", id: fx.id, ids: ["u1", "u2", "u9"] });
   assert.equal(p.ok, true, JSON.stringify(p));

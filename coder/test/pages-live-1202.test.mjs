@@ -41,7 +41,9 @@ test("PL-A a page's database preflight reaches the db route (any origin); other 
   assert.match(pre.headers.get("access-control-allow-methods") || "", /PUT/);
   assert.match(pre.headers.get("access-control-allow-headers") || "", /content-type/);
   const put = await serveArtifactDb(new Request(u, { method: "PUT", headers: { origin: "null", "content-type": "application/json" }, body: JSON.stringify({ x: 1 }) }), fx.env, fx.bucket, "u1", fx.id, u);
-  assert.equal(put.status, 200, await put.clone().text());
+  // (2026-12-07: the signed address reaches the route but only reads by default; only the owner writes.)
+  assert.equal(put.status, 400, await put.clone().text());
+  assert.match(await put.text(), /only the owner writes/);
   // (worker.js: those routes skip the API's CORS and its blanket preflight; the rest keep gofarther.dev only.)
   const w = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
   assert.match(w, /const ownCors = PAGE_RUNTIME_PATH\.test\(url\.pathname\);\n\s+const cors = ownCors \? \{\} : corsHeaders\(request, env\);\n\s+if \(request\.method === "OPTIONS" && !ownCors\)/);

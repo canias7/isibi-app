@@ -402,10 +402,20 @@ export async function commentsNow(env, bucket, uid, meta, body, { now = Date.now
  * signed-in viewer is known; the plain signed address (src/gloopy-pages.mjs serveArtifactDb) refuses those paths.
  */
 export async function dbViewerOp(bucket, a, op, args) {
-  if (!["get", "list", "query", "set", "update", "delete"].includes(op)) return err("bad_input", "db: get, list, query, set, update or delete");
+  if (!["get", "list", "query", "set", "update", "delete", "batch"].includes(op)) return err("bad_input", "db: get, list, query, set, update, delete or batch");
   // (Rules, 2026-12-07: a page with database rules sends every call here, so they know who is viewing: src/coder-artifact-db.mjs.)
   const rules = rulesOf(a.caps);
-  if (!isPrivatePath(args.collection) && !rules.length) return err("bad_input", "Only data/users/ paths go through here.");
+  // (2026-12-07: every page's calls come here when the wrapper answers, so only the owner writes unless the rules grant more.)
+  if (op === "batch") {
+    const writes = Array.isArray(args.writes) ? args.writes : [];
+    if (writes.some((w) => !w || isPrivatePath(w.collection))) return err("bad_input", "batch writes go to shared collections only");
+    const g = dbRuleGate(rules, { op, writes }, dbLevelOfRole(a.role, !!a.user), a.user ? a.user.id : "");
+    if (g.refuse) return err("not_found", g.refuse, 404);
+    const r = await dbChange(bucket, a.f.uid, a.f.page.id, { op, writes });
+    if (!r.ok) return err("db", r.error);
+    delete r.ok;
+    return json({ ok: true, value: r });
+  }
   if (isPrivatePath(args.collection) && !a.user) return err("not_signed_in", "data/users/me needs a signed-in viewer.", 403);
   const me = a.user ? a.user.id : "";
   const res = resolveCollection(args.collection, me, !!a.caps.user);

@@ -51,8 +51,9 @@ test("Z4-2 Artifact capabilities: db is checked, stored, kept when left out, cle
   assert.match(served.csp, /connect-src 'self' https:\/\/gofarther\.dev/);
   const t = await PG.dbPass(KEY, "u1", a.id);
   const call = (method, q, body) => PG.serveArtifactDb(new Request("https://x/?k=" + t + q, { method, ...(body ? { body: JSON.stringify(body) } : {}) }), KEY, b, "u1", a.id, new URL("https://x/?k=" + t + q));
-  assert.equal((await call("PUT", "&collection=signups&doc=ana", { name: "Ana" })).status, 200);
-  assert.equal((await call("PUT", "&collection=signups&doc=ana&merge=1", { team: "web" })).status, 200);
+  // (2026-12-07: with no rules the signed address only reads; the owner writes.)
+  assert.equal((await call("PUT", "&collection=signups&doc=ana", { name: "Ana" })).status, 400);
+  assert.equal((await ART.artifactNow(KEY, b, "u1", meta, { op: "db", id: a.id, dbOp: "set", collection: "signups", doc: "ana", data: { name: "Ana", team: "web" } })).ok, true);
   assert.deepEqual((await (await call("GET", "&collection=signups&doc=ana")).json()).doc, { name: "Ana", team: "web" });
   assert.equal((await (await call("GET", "&collection=signups")).json()).docs.length, 1);
   assert.equal((await PG.serveArtifactDb(new Request("https://x/?k=bad"), KEY, b, "u1", a.id, new URL("https://x/?k=bad&collection=signups"))).status, 404);
