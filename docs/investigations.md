@@ -5,7 +5,7 @@ far. Newest first.
 
 ## Noted for later: hook alert labels for questions (2026-12-07)
 
-When the AI needs the owner, Claude Code's Notification hook says why: `elicitation_dialog`-style "asking a question" (AskUserQuestion), `idle_prompt` ("finished, waiting"), or `permission_prompt` ("needs permission"). Coder only ever sends `permission_prompt`, even for a question card (`coder/container/coder-agent.mjs`, around the `permission_prompt` notification), and never sends `idle_prompt`. So a hook set to fire only for questions, or only when idle, never fires. The owner has no hooks today, so nothing changes for them; owner (AskUserQuestion review, item 5): "Note it". Build it if they ever set up alert hooks.
+When the AI needs the owner, Claude Code's Notification hook says why: `agent_needs_input` ("needs your input"), `idle_prompt` ("finished, waiting"), or `permission_prompt` ("needs permission"). Coder only ever sends `permission_prompt`, even for a question card (`coder/container/coder-agent.mjs`, around the `permission_prompt` notification), and never sends `idle_prompt`. So a hook set to fire only for questions, or only when idle, never fires. The owner has no hooks today, so nothing changes for them; owner (AskUserQuestion review, item 5): "Note it". Build it if they ever set up alert hooks.
 
 ## To discuss: how Docs and Sheets are made (2026-12-07)
 
