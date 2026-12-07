@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: The "Allow?" card can no longer hide part of a command
+
+Like Claude Code's fix, every character a command will run is now visible on its approval card and its step in the chat. Invisible characters (zero-width, right-to-left tricks, a carriage return and others) show as small orange codes such as ⟨U+200B⟩ or ⟨CR⟩; long runs of blanks show as "⟨40 blanks⟩"; tabs keep their width and long lines wrap. A command whose first line is a comment (or that holds a hidden character) opens its full text on the card by itself. A finished step of several lines says "+N more lines", and opening it shows the whole command. Picture: docs/screens/perm-hidden-1207.png. Test: perm-card-hidden-1207.
+
 ## 2026-12-07: the AI's commands carry an "AI started me" tag
 
 Every command the AI runs now has one hidden tag saying an AI started it: GOFARTHER_CODER_CHILD_SESSION=1, our name only (owner: "only one"); Claude Code's own is CLAUDE_CODE_CHILD_SESSION. Nothing visible changes. Test: child-session-1207 (and CD293, CD340 updated).

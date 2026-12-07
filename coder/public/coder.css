@@ -896,6 +896,9 @@
 .cd-pl-t { font-size: 14.5px; line-height: 22px; color: #1f1e1d; overflow-wrap: anywhere; }
 .cd-pl-t b { font-weight: 600; }
 .cd-pl-mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; }
+.cd-pl-t .cd-pl-mono { white-space: pre-wrap; }
+.cd-hid { display: inline-block; padding: 0 3px; margin: 0 1px; border-radius: 4px; background: #fde7d9; color: #9a3412; font: 600 11px/1.5 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+.cd-cmd-lines { flex: none; margin-left: 6px; font-size: 12px; color: #8a8780; white-space: nowrap; }
 .cd-pl-d { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: 12.5px; line-height: 1.5; color: #8a8884; margin-top: 1px; overflow-wrap: anywhere; }
 .cd-pl-d i { font-style: normal; color: #b5b2ab; }
 /* (A card whose grey lines go one under the other, with no dots between: the sandbox's "Allow this site?". 2026-12-05.) */

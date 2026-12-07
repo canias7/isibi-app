@@ -186,6 +186,16 @@
   };
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // NOTHING OF A COMMAND HIDDEN ON ITS CARD OR STEP (the owner, 2026-12-07; the reference app's fix "commands padded with tabs
+  // or invisible Unicode can no longer hide part of the command from the approval dialog"): a character that draws nothing or
+  // reorders the text (zero-width, bidi, control, tag and variation characters, a carriage return) shows as a marked code such
+  // as ⟨U+200B⟩ or ⟨CR⟩, and a run of 16 or more blanks as its count, so every character that will run can be seen.
+  const HIDDEN_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb]|\udb40[\udc00-\udfff]/;
+  const HIDDEN_ALL = new RegExp(HIDDEN_RE.source, 'g');
+  const hiddenIn = (s) => HIDDEN_RE.test(String(s == null ? '' : s));
+  const seeAll = (s) => String(s == null ? '' : s).split(/([ \t]{16,})/).map((part, k) => k % 2
+    ? '<span class="cd-hid">⟨' + part.length + ' blanks⟩</span>'
+    : esc(part).replace(HIDDEN_ALL, (c) => '<span class="cd-hid">⟨' + (c === '\r' ? 'CR' : 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')) + '⟩</span>')).join('');
   // TERMINAL COLOR CODES (live test of PowerShell hooks, 2026-11-13; the owner: "yea fix both"). A program or a hook that
   // prints in color writes codes such as ESC "[31;1m", which a terminal turns into colors and this page showed as text
   // ("[31;1mGet-Item:"). The page leaves them out wherever it shows output, or Coder's or Grok's words. What Grok is given
@@ -3595,7 +3605,7 @@
     const desc = !e.tool && typeof e.desc === 'string' && e.desc.trim() ? e.desc.trim() : '';
     return '<div class="cd-cmd is-' + state + (open ? ' is-open' : '') + '">' +
       '<button type="button" class="cd-cmd-row" data-step="' + esc(key) + '"' + (r || lost ? '' : ' disabled') + '>' +
-        (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" title="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + esc(what.split('\n')[0]) + '</code>')) +
+        (e.tool === 'agent' && r && /^(red|blue|green|yellow|purple|orange|pink|cyan)$/.test(String(r.color || '')) ? '<span class="cd-agent-dot is-' + r.color + '" aria-hidden="true"></span>' : '') + stepIcon(e) + (desc ? '<span class="cd-cmd-desc">' + esc(desc) + '</span>' : '<span class="cd-cmd-verb">' + (said ? '<span class="cd-cmd-said" title="' + esc(said) + '">' + esc(said) + '</span>' : (who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class="cd-cmd-text">' + seeAll(what.split('\n')[0]) + '</code>' + (!e.tool && what.includes('\n') ? '<span class="cd-cmd-lines">+' + (what.split('\n').length - 1) + ' more line' + (what.split('\n').length === 2 ? '' : 's') + '</span>' : ''))) +
         sbxOutMark(e) +
         changeCounts(r) + tail +
       '</button>' +
@@ -3624,8 +3634,8 @@
       // WHAT THE SANDBOX STOPPED IT FROM DOING (2026-12-05), under its step.
       sbxViolations(r) +
       sbxNoteLine(r) +
-      (open && lost ? '<pre class="cd-cmd-in">' + esc(String(e.command || '')) + '</pre>' : '') +
-      (open && r ? (desc ? '<pre class="cd-cmd-in">$ ' + esc(e.command) + '</pre>' : '') + '<pre class="cd-out">' + esc(noColor(r.output) || '(no output)') + '</pre>' : '') +
+      (open && lost ? '<pre class="cd-cmd-in">' + seeAll(e.command) + '</pre>' : '') +
+      (open && r ? (desc || (!e.tool && (/\n|[ \t]{16,}/.test(String(e.command || '')) || String(e.command || '').length > 80)) || (!e.tool && hiddenIn(e.command)) ? '<pre class="cd-cmd-in">$ ' + seeAll(e.command) + '</pre>' : '') + '<pre class="cd-out">' + esc(noColor(r.output) || '(no output)') + '</pre>' : '') +
     '</div>';
   }
   /**
@@ -7270,8 +7280,9 @@
     if (e.tool === 'bash' || e.tool === 'powershell') {
       const hosts = Array.isArray(e.hosts) && e.hosts.length ? 'Also opens ' + e.hosts.join(', ') : '';
       // (A COMMAND THAT WOULD RUN OUTSIDE THE SANDBOX: a retry after it failed inside, or one the settings list to run outside.)
-      if (e.outside === 'retry' || e.outside === 'excluded') return { icon: PL_ICON.term, verb: 'Run outside the sandbox?', obj: lines[0] || '', mono: true, detail: [e.desc, e.outside === 'retry' ? 'It failed inside the sandbox' : 'Your settings list it to run outside', 'Outside, it has your full access to this computer', lines.length > 1 ? lines.length + ' lines' : '', hosts, why].filter(Boolean), more: lines.length > 1 || Number(e.more) > 0 || !!hosts ? 'command' : '' };
-      return { icon: PL_ICON.term, verb: e.tool === 'powershell' ? 'Run PowerShell' : 'Run', obj: lines[0] || '', mono: true, detail: [e.desc, lines.length > 1 ? lines.length + ' lines' : '', hosts, why].filter(Boolean), more: lines.length > 1 || Number(e.more) > 0 || !!hosts ? 'command' : '' };
+      if (e.outside === 'retry' || e.outside === 'excluded') return { icon: PL_ICON.term, verb: 'Run outside the sandbox?', obj: lines[0] || '', mono: true, openFirst: lines.length > 1, detail: [e.desc, e.outside === 'retry' ? 'It failed inside the sandbox' : 'Your settings list it to run outside', 'Outside, it has your full access to this computer', lines.length > 1 ? lines.length + ' lines' : '', hosts, why].filter(Boolean), more: lines.length > 1 || Number(e.more) > 0 || !!hosts ? 'command' : '' };
+      const openFirst = lines.length > 1 && (/^\s*(#|$)/.test(lines[0]) || lines.some(hiddenIn));
+      return { icon: PL_ICON.term, verb: e.tool === 'powershell' ? 'Run PowerShell' : 'Run', obj: lines[0] || '', mono: true, openFirst, detail: [e.desc, lines.length > 1 ? lines.length + ' lines' : '', hosts, why].filter(Boolean), more: lines.length > 1 || Number(e.more) > 0 || !!hosts ? 'command' : '' };
     }
     if (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') {
       const all = e.change && Array.isArray(e.change.lines) ? e.change.lines.filter((l) => typeof l === 'string') : [];
@@ -7341,8 +7352,10 @@
   }
   function permLineHTML(e, ans, live, sent, body) {
     const L = permLine(e);
-    const open = !!(S.permOpen && S.permOpen[e.pid]);
-    const head = '<span class="cd-pl-ic' + (L.gh ? ' is-gh' : '') + '">' + L.icon + '</span><div class="cd-pl-main"><div class="cd-pl-t">' + esc(L.verb) + (L.obj ? ' <b' + (L.mono ? ' class="cd-pl-mono"' : '') + '>' + esc(L.obj) + '</b>' : '') + '</div>';
+    // (A command whose first line is a comment or blank, or that holds a hidden character, opens with its card, so the
+    // lines that run are seen without asking: the reference app's fix for "multi-line commands whose first line is a comment".)
+    const open = S.permOpen && typeof S.permOpen[e.pid] === 'boolean' ? S.permOpen[e.pid] : !!L.openFirst;
+    const head = '<span class="cd-pl-ic' + (L.gh ? ' is-gh' : '') + '">' + L.icon + '</span><div class="cd-pl-main"><div class="cd-pl-t">' + esc(L.verb) + (L.obj ? ' <b' + (L.mono ? ' class="cd-pl-mono"' : '') + '>' + (L.mono ? seeAll(L.obj) : esc(L.obj)) + '</b>' : '') + '</div>';
     const toggle = L.more ? '<button type="button" class="cd-pl-tog" data-perm-open="' + esc(e.pid) + '" aria-expanded="' + open + '">' + (open ? 'Hide ' : L.view ? 'View ' : 'Show ') + L.more + '</button>' : '';
     const detail = L.detail.length || toggle ? '<div class="cd-pl-d' + (L.stack ? ' cd-pl-stack' : '') + '">' + L.detail.map((d) => '<span>' + esc(d) + '</span>').join(L.stack ? '' : '<i>·</i>') + toggle + '</div>' : '';
     const more = permCapsHTML(e) + (L.list || '') + (L.more && open ? '<div class="cd-pl-more">' + body + '</div>' : '');
@@ -7417,7 +7430,7 @@
     else if (e.tool === 'bash' || e.tool === 'powershell') {
       const lines = Array.isArray(e.lines) ? e.lines.filter((l) => typeof l === 'string') : [];
       const key = 'p:' + e.pid;
-      body = (e.desc ? '<p class="cd-perm-desc">' + esc(e.desc) + '</p>' : '') + '<pre class="cd-perm-pre">' + esc(cardShown(lines, key).join('\n')) + '</pre>' + cardMore(lines, key, Number(e.more) > 0 ? Number(e.more) : 0) +
+      body = (e.desc ? '<p class="cd-perm-desc">' + esc(e.desc) + '</p>' : '') + '<pre class="cd-perm-pre">' + seeAll(cardShown(lines, key).join('\n')) + '</pre>' + cardMore(lines, key, Number(e.more) > 0 ? Number(e.more) : 0) +
         // (Its own hosts, the reference app's allowed_domains: approving covers them too.)
         (Array.isArray(e.hosts) && e.hosts.length ? '<p class="cd-perm-desc cd-perm-hosts" style="max-height:9em;overflow:auto">Also opens, for this command only: ' + e.hosts.map((h) => '<code>' + esc(h) + '</code>').join(', ') + '</p>' : '');
     } else if (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') {
@@ -7429,7 +7442,7 @@
       body = '<p class="cd-perm-desc">' + esc(e.path || '') + '</p><pre class="cd-perm-pre">' + (!lines.length ? (upd ? '(nothing)' : '(an empty file)') : upd ? lines.map((l) => '<span class="cd-wl' + (l[0] === '+' ? ' cd-dl-add' : l[0] === '-' ? ' cd-dl-del' : '') + '">' + esc(l) + '</span>').join('') : lines.map((l, k) => '<span class="cd-ne-n">' + (k + 1) + '</span>' + esc(l.slice(1))).join('\n')) + '</pre>' + cardMore(all, key, more);
     } else if (e.tool === 'web_fetch') body = '<pre class="cd-perm-pre">' + esc(e.url || '') + '</pre>';
     // A WebSocket a monitor would open (the reference app's Monitor `ws`): what it watches, and its address.
-    else if (e.tool === 'monitor') body = (e.desc ? '<p class="cd-perm-desc">' + esc(e.desc) + '</p>' : '') + '<pre class="cd-perm-pre">' + esc(e.url || '') + '</pre>';
+    else if (e.tool === 'monitor') body = (e.desc ? '<p class="cd-perm-desc">' + esc(e.desc) + '</p>' : '') + '<pre class="cd-perm-pre">' + seeAll(e.url || '') + '</pre>';
     // A file a rule of the owner's asks about (Read(…) on a read or a search): its path.
     else if (/^(read|grep|glob|lsp)$/.test(e.tool || '')) body = '<pre class="cd-perm-pre">' + esc(e.path || '') + '</pre>';
     else if (e.tool === 'workflow' && typeof e.script === 'string' && e.script) body = '<pre class="cd-perm-pre cd-wf-raw">' + esc(e.script) + '</pre>';
@@ -11006,7 +11019,7 @@
       if (b) { e.preventDefault(); e.stopPropagation(); b.click(); }
     });
     // (A file edit's changes, or a long command, opened under its approval line.)
-    on('[data-perm-open]', 'click', (e) => { const pid = e.currentTarget.dataset.permOpen; S.permOpen = { ...(S.permOpen || {}), [pid]: !(S.permOpen && S.permOpen[pid]) }; draw(); const c = S.root.querySelector('.cd-pl[data-perm="' + CSS.escape(pid) + '"]'); if (c) try { c.focus({ preventScroll: true }); } catch (er) { /* older browsers */ } });
+    on('[data-perm-open]', 'click', (e) => { const pid = e.currentTarget.dataset.permOpen; S.permOpen = { ...(S.permOpen || {}), [pid]: e.currentTarget.getAttribute('aria-expanded') !== 'true' }; draw(); const c = S.root.querySelector('.cd-pl[data-perm="' + CSS.escape(pid) + '"]'); if (c) try { c.focus({ preventScroll: true }); } catch (er) { /* older browsers */ } });
     // A card that just came: in front, unless the owner is typing a message.
     const liveCard = root.querySelector('.cd-perm.is-live');
     if (liveCard && S.permFocus !== liveCard.dataset.perm) {
