@@ -379,7 +379,11 @@ test("AQ10 the page: a card Coder waits on (its pid) is live while the job runs 
   assert.doesNotMatch(h, /maxlength="500"/);
   h = html({ ...S0, permSent: { p1abcdef: "answers" } });
   assert.match(h, /data-ask-skip="0" disabled>Skip<\/button>/);
-  assert.equal((h.match(/ disabled/g) || []).length, 12, "every choice, each Other box, each notes field and both buttons wait, greyed");
+  assert.equal((h.match(/ disabled/g) || []).length, 13, "every choice, each Other box, each notes field and the three buttons wait, greyed");
+  assert.match(h, /data-ask-own="p1abcdef" disabled>Type my own answer<\/button>/, "the card's Type my own answer (owner, 2026-12-07)");
+  // Type my own answer chosen: the card closes and says to type below; the step still waits (no answer sent).
+  h = html({ ...S0, askOwn: { p1abcdef: true } });
+  assert.match(h, /cd-ask is-typing/); assert.match(h, /Type your answer in the box below/); assert.doesNotMatch(h, /cd-ask is-live/);
   h = html({ running: false, project: { id: "c1" } }, [card, { type: "permanswer", pid: "p1abcdef", choice: "answers", picks: [{ options: [1] }, { options: [0], other: "Apple" }] }]);
   assert.match(h, /^<div class="cd-ask is-many" data-ask="0">/);
   assert.match(h, /value="1" checked disabled><span class="cd-ask-t"><b>SQLite<\/b>/);

@@ -334,6 +334,9 @@
 .cd-ask-btns button{font:inherit;font-size:14px;font-weight:600;border-radius:999px;padding:8px 16px;cursor:pointer}
 .cd-ask-skip{border:1px solid #d9d6cf;background:#fff;color:#1f1e1d}
 .cd-ask-go{border:1px solid #1f1e1d;background:#1f1e1d;color:#fff}
+.cd-ask-btns .cd-ask-own{margin-right:auto;border:0;background:none;color:#6b6a68;font-weight:500;text-decoration:underline;text-underline-offset:3px;padding:8px 4px}
+.cd-ask-btns .cd-ask-own:hover{color:#1f1e1d}
+.cd-compose.is-locked textarea{cursor:not-allowed;opacity:.7}
 .cd-ask-go kbd{font:inherit;font-size:11px;font-weight:500;opacity:.7;margin-left:6px}
 .cd-ask:not(.is-live) .cd-ask-row{cursor:default;opacity:.6}
 .cd-ask-wait{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:#9a5b00;background:#fdf1d8;border-radius:999px;padding:3px 10px;margin:0 0 10px}

@@ -2743,6 +2743,7 @@
   document.addEventListener('click', (e) => { if (S.error === BANG_EMPTY && !(e.target && e.target.closest && e.target.closest('#cdForm'))) bangHintGone(); }, true);
   async function send(text, opts) {
     text = String(text || '').trim();
+    if (askLockPid()) return;
     bangHintGone();
     // (THE /agents VIEW CLOSES when the next message or command is sent: live test 2026-12-02, it stayed open over the chat.)
     if (text && S.agentsView) S.agentsView = false;
@@ -4014,6 +4015,9 @@
         // The choices are kept here, not in the page, so a redraw never loses them.
         const chatId = S.project ? S.project.id : '';
         if (live && (!S.ask || S.ask.at !== i || S.ask.chat !== chatId)) S.ask = { chat: chatId, at: i, qs, answers: qs.map(() => ({ picked: [], other: '', notes: '' })) };
+        // "TYPE MY OWN ANSWER" (owner, 2026-12-07, as the reference app's dismiss-and-type): the card closes here and the box below
+        // takes the reply, which goes to Coder as the answer ("replied_in_chat"). The step still waits for it.
+        if (live && e.pid && S.askOwn && S.askOwn[e.pid]) { out.push('<div class="cd-ask is-typing" data-ask="' + i + '"><div class="cd-ask-one"><div class="cd-ask-q">' + qs.map((q) => '<span class="cd-ask-qt">' + esc(q.text) + '</span>').join('') + '</div></div></div><div class="cd-ask-wait">Type your answer in the box below</div>'); return; }
         const many = qs.length > 1;
         const off = !live || sent ? ' disabled' : '';
         out.push('<div class="cd-ask' + (live ? ' is-live' : '') + (many ? ' is-many' : '') + '" data-ask="' + i + '">' + qs.map((q, k) => {
@@ -4028,7 +4032,7 @@
             // box, 2026-11-14. Its "Notes:" field on EVERY question, which goes with the answer: the owner, 2026-12-07.)
             (q.previews ? askPreviewHTML(q, a.picked) : '') + (live ? '<label class="cd-ask-notes"><span>Notes:</span><input type="text" class="cd-ask-note" placeholder="' + (q.previews ? 'Add notes on this design' : 'Add notes') + '" value="' + esc(a.notes || '') + '" maxlength="8192" autocomplete="off"' + (sent ? ' disabled' : '') + '></label>' : a.notes ? '<p class="cd-ask-notes-said">Notes: ' + esc(a.notes) + '</p>' : '') +
             '</div>';
-        }).join('') + (live ? (S.permErr && e.pid && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') + '<div class="cd-ask-btns"><button type="button" class="cd-ask-skip" data-ask-skip="' + i + '"' + (sent ? ' disabled' : '') + '>Skip</button><button type="button" class="cd-ask-go" data-ask-go="' + i + '"' + (sent ? ' disabled' : '') + '>Submit' + (many ? ' answers' : '') + ' <kbd>Ctrl ↵</kbd></button></div>' : '') + '</div>' +
+        }).join('') + (live ? (S.permErr && e.pid && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') + '<div class="cd-ask-btns">' + (e.pid ? '<button type="button" class="cd-ask-own" data-ask-own="' + esc(e.pid) + '"' + (sent ? ' disabled' : '') + '>Type my own answer</button>' : '') + '<button type="button" class="cd-ask-skip" data-ask-skip="' + i + '"' + (sent ? ' disabled' : '') + '>Skip</button><button type="button" class="cd-ask-go" data-ask-go="' + i + '"' + (sent ? ' disabled' : '') + '>Submit' + (many ? ' answers' : '') + ' <kbd>Ctrl ↵</kbd></button></div>' : '') + '</div>' +
           (live ? (typeof askWaitHTML === 'function' ? askWaitHTML(e.pid) : '<div class="cd-ask-wait">Needs your input</div>') : ans ? '<div class="cd-perm-done">' + askDone(ans) + '</div>' : ''));
       }
       else if (e.type === 'writeask') {
@@ -7880,6 +7884,16 @@
     const last = [...S.events].reverse().find((e) => e && !(e.type === 'user' && e.local));
     return !!(last && last.type === 'question' && last.pid && !(typeof cardAns === 'function' ? cardAns(last) : last && last.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === last.pid) || null : null));
   }
+  // THE BOX IS LOCKED WHILE A QUESTION CARD WAITS (owner, 2026-12-07, as the reference app): the card is answered on the card, or
+  // skipped (Skip, Esc), or closed with "Type my own answer", which unlocks the box for a reply. Only where Coder's step waits
+  // on the card (it has a pid); Gloopy, and cards no one can answer here, keep "the next message is the answer".
+  function askLockPid() {
+    if (GLOOPY || !S.project || !Array.isArray(S.events) || !waitsOnYou()) return '';
+    const last = [...S.events].reverse().find((e) => e && !(e.type === 'user' && e.local));
+    const pid = last && last.pid;
+    if (!pid || last.kind === 'role_picker' || (S.permSent && S.permSent[pid]) || (S.askOwn && S.askOwn[pid])) return '';
+    return S.running || (S.project.parked && S.project.parked.pid === pid) ? pid : '';
+  }
   // AN APPROVAL LINE WAITING ON YOU (design 16): the first one still open in Coder's chat. A reply typed in the box answers it
   // as Deny, with the reply as what Coder should do instead.
   function permWaiting() {
@@ -7897,6 +7911,12 @@
     if (e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey || S.phase !== 'chat' || !S.project) return;
     const esc0 = e.key === 'Escape' && !e.ctrlKey && !e.metaKey, enter = e.key === 'Enter';
     if (!esc0 && !enter) return;
+    // (Esc anywhere skips the waiting question card while it locks the box: the box's placeholder says so.)
+    if (esc0 && askLockPid() && !document.querySelector('.cd-sure, #cdPageView, [role=dialog]')) {
+      const b = S.root && S.root.querySelector('.cd-ask.is-live [data-ask-skip]:not(:disabled)');
+      if (b) { e.preventDefault(); e.stopPropagation(); b.click(); }
+      return;
+    }
     const card = liveCardEl();
     if (!card) return;
     const a = document.activeElement, t = e.target;
@@ -8120,9 +8140,10 @@
     if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) return '<div class="cd-composewrap"><p class="cd-local-away" id="cdLocalAway">🖥 ' + esc(livesOnText(S.project)) + '</p></div>';
     const busy = (S.running && !S.ending) || S.sending;
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
+    const locked = !!askLockPid();
     return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() + picsHTML() + attachHTML() +
-      '<form class="cd-compose' + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdForm">' +
-        '<textarea id="cdIn" rows="1"' + (suggestNow() ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
+      '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + '" id="cdForm">' +
+        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.clip + '</button>' +
         // (THE 📎 MENU, as the reference app's "+": Attach a file, and this chat's Connectors, which left the bar under the box.
         // The owner, 2026-11-29. Gloopy, and a box with no chat yet, keep the plain file picker.)
@@ -8131,7 +8152,9 @@
         '<input type="file" id="cdFile" accept="' + (GLOOPY ? 'image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.html,.htm,.ics,.vcf,.eml,.ipynb,.log,.zip,.mp3,.m4a,.wav,.mp4,.mov,.webm,.heic,.svg' : '') + '" multiple hidden>' +
         micHTML() +
         // (And while a card Coder's paused job left open waits, as while its job ran: Stop closes the card. coder-park.mjs.)
-        (waitsOnYou()
+        (locked
+          ? '<button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
+          : waitsOnYou()
           ? '<button type="submit" class="cd-send" aria-label="Reply" title="Your message is the answer to Coder\'s question"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button>'
           : (S.running && !S.ending) || (!GLOOPY && S.project && S.project.parked) || (!GLOOPY && S.sending && S.project && S.sendingFor === S.project.id)
           ? // (ONE BUTTON, as the reference app's: Stop while the box is empty, Send ↑ once there is text, which queues it. The form's
@@ -10307,6 +10330,7 @@
       }
     });
     on('[data-ask-go]', 'click', () => askSend());
+    on('[data-ask-own]', 'click', (e) => { const pid = e.currentTarget.dataset.askOwn; S.askOwn = { ...(S.askOwn || {}), [pid]: true }; draw(); const box = document.getElementById('cdIn'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } });
     const schedAt = (e) => Number(e.currentTarget.dataset.schedEv);
     on('[data-cron-cancel]', 'click', (e) => scheduledCmd({ cancel: e.currentTarget.dataset.cronCancel }, schedAt(e)));
     on('[data-wake-stop]', 'click', (e) => scheduledCmd({ stopWake: true }, schedAt(e)));

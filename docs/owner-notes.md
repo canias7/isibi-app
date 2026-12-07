@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: The chat box is locked while a question card waits
+
+As in Claude Code: while one of Coder's question cards is waiting, the message box
+can't be used to answer it. It is greyed out and says "Answer the question above,
+or press Esc to skip". The card has a new "Type my own answer" link next to Skip:
+click it and the card closes, the box unlocks and gets the cursor, and your next
+message goes to Grok as your answer (as before, "The user responded: ..."). Esc
+and Skip still skip the question and unlock the box. The stop button still works
+while the box is locked. Other chats are not affected, and Gloopy (and jobs where
+no one can answer a card) keep "your next message is the answer". Tests:
+askcard.test.mjs (AC6), askuser.test.mjs (AQ10). Picture:
+docs/screens/ask-chatlock-1207.png.
+
 ## 2026-12-07: Question cards: a notes box on every question
 
 Your decision, to match Claude Code's docs ("type your own text through the Other row or the notes field"). Before, the
