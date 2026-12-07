@@ -1996,7 +1996,20 @@ const pageAllows = (rules, name) => !!(rules && rules.toolChoices && Array.isArr
 /** Claude Code's limit on the command text its analysis reads, and the card's line for a longer one (Manual). */
 export const LONG_COMMAND_MAX = 10_000;
 export const LONG_COMMAND_WHY = "Command is longer than 10,000 characters, more than the permission check reads, so it needs your approval";
-export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", workdirs = [], isProtected = () => "", real = null, input = null, home = "", ownDirs = [], byCommand = true, scratch = [], settings = BASH_SETTINGS, planFile = "", memoryDir = "", repoOf = machineRepoOf } = {}) {
+/**
+ * A NETWORK (UNC) PATH in a shell command (owner, 2026-12-07, Claude Code's Read-only commands list: "a command whose
+ * arguments include a network (UNC) path, such as `\\server\share\file`, prompts because accessing a network path can send
+ * your Windows credentials to the host it names"). On Windows only, as Claude Code; the same test as PowerShell's: two
+ * slashes of either kind, then a host name. Each word and redirection target, as written and as read.
+ */
+export const BASH_UNC_WHY = "This command names a network path, which can send your Windows credentials to the host it names.";
+export function bashUncWhy(cmds, platform = process.platform) {
+  if (platform !== "win32") return "";
+  const unc = (t) => typeof t === "string" && /^["'$]*(\\\\|\/\/)[^\\/\s]/.test(t);
+  for (const c of cmds || []) for (const w of [...(c.words || []), ...(c.redirects || []).map((r) => r.target).filter(Boolean)]) if (unc(w.text) || unc(w.raw)) return BASH_UNC_WHY;
+  return "";
+}
+export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", workdirs = [], isProtected = () => "", real = null, input = null, home = "", ownDirs = [], byCommand = true, scratch = [], settings = BASH_SETTINGS, planFile = "", memoryDir = "", repoOf = machineRepoOf, platform = process.platform } = {}) {
   // (Bash on Always allow with Plan off: its commands run, those that change files inside the working folders too, with no
   // card; the hard checks still ask: protected paths, writes outside the working folders, dangerous removals. 2026-11-28.)
   const manual = normMode(mode) === "default";
@@ -2050,6 +2063,8 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   if (a) return { verdict: "ask", rule: a.text, why: ruleAskWhy(a.text, normMode(mode)), told: askedWhy("Bash"), suggest: null, byRule: true };
   const fa = fileHit("ask");
   if (fa) return { verdict: "ask", rule: fa.rule, why: ruleAskWhy(fa.rule, normMode(mode)), told: askedWhy("Bash"), suggest: null, byRule: true };
+  // (A network path asks in every mode, after the deny rules: bashUncWhy. 2026-12-07.)
+  { const why = bashUncWhy([...read.cmds, ...shadow.cmds], platform); if (why) return { verdict: "ask", why, suggest: null, network: true }; }
   if (normMode(mode) === "auto") return { verdict: "allow", why: "", suggest: null };
   // WHAT THE OWNER'S READ AND EDIT ALLOW RULES OPEN outside the project (Claude Code: an input redirect's "target outside the
   // working directories needs your approval unless an allow rule covers it"; the same for the paths a command reads, and, in
