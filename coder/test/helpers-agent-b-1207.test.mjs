@@ -298,6 +298,14 @@ test("AB13 browser: Ctrl+X Ctrl+K once says what it will stop; again within 3 se
     assert.equal(await hint.textContent(), "Press Ctrl+X Ctrl+K again to stop 2 running background helpers and Coder\u2019s replies to page comments in this chat.");
     assert.equal(posts.filter((p) => p.includes('"id":"h')).length, 0, "nothing stopped on the first press");
     await shot(page, "ctrl-x-ctrl-k-confirm");
+    // (CI 47941441315: the screenshot alone can take past the 3-second window, so the next chord only asked again. Let the window
+    // run out on purpose, check that the chord then asks again and stops nothing, and press the second one straight after it.)
+    await hint.waitFor({ state: "detached", timeout: 10000 });
+    await page.keyboard.press("Control+x");
+    await page.keyboard.press("Control+k");
+    await hint.waitFor();
+    assert.match(await hint.textContent(), /^Press Ctrl\+X Ctrl\+K again to stop 2 running background helpers/);
+    assert.equal(posts.filter((p) => p.includes('"id":"h')).length, 0, "an expired first press stops nothing");
     await page.keyboard.press("Control+x");
     await page.keyboard.press("Control+k");
     await page.waitForFunction(() => /Stopped 2 running background helpers/.test((document.querySelector(".cd-keyhint") || {}).textContent || ""));

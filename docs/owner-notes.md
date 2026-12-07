@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: The Ctrl+X Ctrl+K test no longer fails on the deploy machine
+
+The deploy check failed twice on the test for "Ctrl+X Ctrl+K twice stops every helper". The page was fine and the new scheduled-task code was not involved: the test takes a screenshot between the two presses, and on the slow deploy machine that took longer than the 3-second window, so the second press only asked again. The test now waits for the window to run out, checks that a press then asks again and stops nothing, and presses the second one straight away. It still checks the same things, plus that an expired press stops nothing.
+
 ## 2026-12-07: Local chats can schedule prompts again, the way Claude Code does
 
 You said "we gotta match claude code", so a chat on your computer has CronCreate, CronList, CronDelete and ScheduleWakeup again. Coder can now put a prompt on a timer in the chat ("every hour, check the build"; "at 3pm, remind me to push"), list them and cancel them by their 8-character ID. They work like Claude Code's session tasks: 5-field cron in your own time, recurring or once (a one-time task deletes itself after it runs), up to 50 per chat, and they only run while the desktop app is open. They run between turns: if Coder is busy, the task waits and then runs once (missed times are not caught up). Recurring tasks end after 30 days, after one last run. Times get Claude Code's small shift (jitter) so not everything fires on the hour.
