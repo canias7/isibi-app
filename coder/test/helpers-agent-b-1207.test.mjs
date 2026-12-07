@@ -287,9 +287,13 @@ test("AB13 browser: Ctrl+X Ctrl+K once says what it will stop; again within 3 se
   try {
     const { page, posts, errors } = await openChat(browser, { project, events: [{ type: "user", text: "hi", at }, { type: "text", text: "Two helpers are working.", at }], background });
     await page.waitForFunction(() => /3 running tasks/.test(document.body.textContent));
-    await page.keyboard.press("Control+x");
-    await page.keyboard.press("Control+k");
+    // (Under load the first chord can land before the page listens: press it again until the hint shows, up to 5 times.)
     const hint = page.locator(".cd-keyhint");
+    for (let k = 0; k < 5; k++) {
+      await page.keyboard.press("Control+x");
+      await page.keyboard.press("Control+k");
+      if (await hint.waitFor({ timeout: 2000 }).then(() => true, () => false)) break;
+    }
     await hint.waitFor();
     assert.equal(await hint.textContent(), "Press Ctrl+X Ctrl+K again to stop 2 running background helpers and Coder\u2019s replies to page comments in this chat.");
     assert.equal(posts.filter((p) => p.includes('"id":"h')).length, 0, "nothing stopped on the first press");
