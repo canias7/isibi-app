@@ -303,11 +303,11 @@ test("CD280 (tool 4, part 3) the owner's own command, Claude Code's shell mode (
 
 test("CD282 (tool 4, docs pass 2) what persists between commands, as in Claude Code: the shell startup file's aliases, functions, options and PATH (a snapshot taken as each message starts, after the setup script; completion helpers and command-not-found left out, nothing it prints), and the owner's CODER_ENV_FILE (Claude Code's CLAUDE_ENV_FILE) run before each command in the same shell", async () => {
   const S = await import("../container/server.mjs");
-  assert.equal(S.envFileLine("~/venv/bin/activate", "/work/p"), "if [ -r \"$HOME\"/'venv/bin/activate' ]; then . \"$HOME\"/'venv/bin/activate'; fi\n");
-  assert.equal(S.envFileLine(".coder/env.sh", "/work/p"), "if [ -r '/work/p/.coder/env.sh' ]; then . '/work/p/.coder/env.sh'; fi\n", "one in the project");
-  assert.equal(S.envFileLine("/opt/it's.sh", "/w"), "if [ -r '/opt/it'\\''s.sh' ]; then . '/opt/it'\\''s.sh'; fi\n", "quoted, never expanded");
+  assert.equal(S.envFileLine("~/venv/bin/activate", "/work/p"), "if \\builtin [ -r \"$HOME\"/'venv/bin/activate' ]; then \\builtin . \"$HOME\"/'venv/bin/activate'; fi\n");
+  assert.equal(S.envFileLine(".coder/env.sh", "/work/p"), "if \\builtin [ -r '/work/p/.coder/env.sh' ]; then \\builtin . '/work/p/.coder/env.sh'; fi\n", "one in the project");
+  assert.equal(S.envFileLine("/opt/it's.sh", "/w"), "if \\builtin [ -r '/opt/it'\\''s.sh' ]; then \\builtin . '/opt/it'\\''s.sh'; fi\n", "quoted, never expanded");
   for (const bad of ["", "  ", "a\nb", "x".repeat(1001)]) assert.equal(S.envFileLine(bad, "/w"), "");
-  assert.match(S.SNAPSHOT_READ, /^\{ if \[ -r "\$HOME\/\.cache\/coder\/shell-snapshot\.sh" \]; then \. "\$HOME\/\.cache\/coder\/shell-snapshot\.sh"; fi; \} >\/dev\/null 2>&1\n$/);
+  assert.match(S.SNAPSHOT_READ, /^\{ if \\builtin \[ -r "\$HOME\/\.cache\/coder\/shell-snapshot\.sh" \]; then \\builtin \. "\$HOME\/\.cache\/coder\/shell-snapshot\.sh"; fi; \} >\/dev\/null 2>&1\n$/);
   assert.match(S.SNAPSHOT_TAKE, /case "\$n" in _\[!_\]\*\|command_not_found_handle\|which\|unsetenv\) ;;/);
   // On a machine made here (its commands as this user, with a home of their own): a job uses them.
   const { createApp } = S;
@@ -434,7 +434,7 @@ test("CD285 (tool 4, changelog pass) Claude Code's later Bash fixes in Coder: a 
   await A.runCoder({ send: async (req) => { seen.push(req); return say("Ok."); }, exec: async () => ({ code: 0, output: "" }), emit: () => {}, bg: { kept: async () => [{ id: "job2", pid: 7, log: "/out/bg-2.log", command: "npm run dev", desc: "Start the dev server", at: Date.now() - 180000 }], alive: async () => true, status: async () => ({ alive: true }), stop: async () => true } }, { text: "is it up?" });
   assert.ok(seen[0].messages.some((m) => m.role === "user" && /^\(Note from Coder's app, not the owner: a background command is still running from earlier: job2 "Start the dev server", for 3m, output in \/out\/bg-2\.log\. Do not start a second copy;/.test(m.content)));
   // The snapshot leaves `which` to the system; SHELLOPTS and BASHOPTS are never the owner's to set.
-  assert.match(S.SNAPSHOT_TAKE, /_\[!_\]\*\|command_not_found_handle\|which\|unsetenv\) ;; \[-\+\]\*\) printf "eval -- %q/);
+  assert.match(S.SNAPSHOT_TAKE, /_\[!_\]\*\|command_not_found_handle\|which\|unsetenv\) ;; \[-\+\]\*\) \\builtin printf "\\\\\\\\builtin eval -- %q/);
   assert.match(S.SNAPSHOT_TAKE, /-e "\/\^alias which=\/d"/);
   assert.deepEqual(S.safeVars({ SHELLOPTS: "errexit", BASHOPTS: "x", FOO: "1" }), { FOO: "1" });
   // A running command's last lines, while it runs, for the page (never saved with the chat).

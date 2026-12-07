@@ -172,7 +172,7 @@ export function loginShellEnv({ shell = process.env.SHELL || "", platform = proc
   if (platform === "win32" || !shell || !isAbsolute(shell)) return {};
   const mark = "__CODER_LOGIN_ENV__";
   let r;
-  try { r = run(shell, ["-l", "-i", "-c", "printf '%s\\0' " + mark + "; command env -0"], { cwd: home, env, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 4 * 1024 * 1024 }); } catch { return {}; }
+  try { r = run(shell, ["-l", "-i", "-c", "\\builtin printf '%s\\0' " + mark + "; \\builtin command env -0"], { cwd: home, env, encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 4 * 1024 * 1024 }); } catch { return {}; }
   const out = r && typeof r.stdout === "string" ? r.stdout : "";
   const at = out.indexOf(mark + "\0");
   if (!r || r.status !== 0 || at < 0) return {};

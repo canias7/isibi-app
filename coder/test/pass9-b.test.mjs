@@ -182,7 +182,7 @@ test("CD460 a scratchpad folder for each chat (Claude Code's: \"always use it fo
   assert.equal(link.verdict, "ask");
   assert.equal(decide("echo hi > /tmp/coder-scratch/n.txt", { ...sc, mode: "plan" }).verdict, "ask");
   // Made before each command, for the AI's user only.
-  assert.equal(S.SCRATCH_MAKE, "[ -d /tmp/coder-scratch ] || mkdir -m 700 -p /tmp/coder-scratch 2>/dev/null\n");
+  assert.equal(S.SCRATCH_MAKE, "\\builtin [ -d /tmp/coder-scratch ] || \\builtin command mkdir -m 700 -p /tmp/coder-scratch 2>/dev/null\n");
   assert.ok(S.commandPrefix("/home/dev").includes(S.SCRATCH_MAKE));
   const tmp = spawnSync("bash", ["-c", S.SCRATCH_MAKE.replace(/\/tmp\/coder-scratch/g, "$T") + "stat -c %a \"$T\""], { encoding: "utf8", env: { PATH: process.env.PATH, T: join(tmpdir(), "coder-scr-" + process.pid) } });
   assert.equal(tmp.stdout.trim(), "700");

@@ -343,7 +343,7 @@ test("CD414 a repository's .claude/settings.json sets Coder's own command settin
   assert.deepEqual(SV.bashOutputLimits(only), { inlineMax: 64000, readBack: 64000 }, "bashOutputMaxChars over BASH_MAX_OUTPUT_LENGTH, as in Claude Code");
   assert.deepEqual([SV.varOn(only.CODER_DISABLE_BACKGROUND_TASKS), SV.varOn(only.CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR), SV.varOn(only.CODER_USE_POWERSHELL_TOOL)], [true, true, true]);
   assert.equal(SV.memorySize(only.CODER_TOOL_MEMORY_LIMIT).bytes, 4 * 1024 ** 3);
-  assert.equal(SV.envFileLine(only.CODER_ENV_FILE, "/work/shop"), "if [ -r '/work/shop/.venv/env.sh' ]; then . '/work/shop/.venv/env.sh'; fi\n");
+  assert.equal(SV.envFileLine(only.CODER_ENV_FILE, "/work/shop"), "if \\builtin [ -r '/work/shop/.venv/env.sh' ]; then \\builtin . '/work/shop/.venv/env.sh'; fi\n");
   // What Coder is told names the repository's file and Claude Code's name.
   assert.deepEqual([SV.REPO_OWN_FROM.CODER_SHELL, SV.REPO_OWN_FROM.CODER_DISABLE_BACKGROUND_TASKS, SV.REPO_OWN_FROM.CODER_BASH_OUTPUT_MAX_CHARS, SV.REPO_OWN_FROM.BASH_MAX_OUTPUT_LENGTH], ["CLAUDE_CODE_SHELL", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "bashOutputMaxChars", "BASH_MAX_OUTPUT_LENGTH"]);
   // Wired: every one of Coder's settings is read from them, after the repository's file is.

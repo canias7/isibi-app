@@ -349,7 +349,7 @@ test("CD384d the machine's side: CODER_TOOL_MEMORY_CGROUP_EXCLUDE as Claude Code
   const S = await import("../container/server.mjs");
   assert.deepEqual([[...S.memCappedKinds("")], [...S.memCappedKinds("all-new")], [...S.memCappedKinds("none")], [...S.memCappedKinds("hooks, bogus")], [...S.memCappedKinds("hooks,lsp,helper")]], [[], [], ["hooks", "lsp", "helper"], ["lsp", "helper"], []]);
   // (SessionStart's file, then CwdChanged's and FileChanged's, Bash docs pass 8.)
-  assert.equal(S.hookEnvLine("shop-1"), "if [ -r \"$HOME\"/.coder-hook-env/'shop-1.sh' ]; then . \"$HOME\"/.coder-hook-env/'shop-1.sh'; fi\nif [ -r \"$HOME\"/.coder-hook-env/'shop-1.cwd.sh' ]; then . \"$HOME\"/.coder-hook-env/'shop-1.cwd.sh'; fi\n");
+  assert.equal(S.hookEnvLine("shop-1"), "if \\builtin [ -r \"$HOME\"/.coder-hook-env/'shop-1.sh' ]; then \\builtin . \"$HOME\"/.coder-hook-env/'shop-1.sh'; fi\nif \\builtin [ -r \"$HOME\"/.coder-hook-env/'shop-1.cwd.sh' ]; then \\builtin . \"$HOME\"/.coder-hook-env/'shop-1.cwd.sh'; fi\n");
   const server = read("container/server.mjs");
   assert.match(server, /const capped = tool && typeof t\.memCgNow === "function" && t\.memKinds instanceof Set && t\.memKinds\.has\(hook \? "hooks" : kind === "lsp" \? "lsp" : "helper"\) && !\(hook && hookGate\);/);
   assert.match(server, /\.\.\.\(hook \? \{ quietMs: hookQuietMs, shellPrefix: noPrefix \? "" : t\.shellPrefix \|\| "" \} : \{\}\)/, "the owner's CODER_SHELL_PREFIX wraps hooks too (not exec-form or PowerShell ones: pass 8, CD425)");

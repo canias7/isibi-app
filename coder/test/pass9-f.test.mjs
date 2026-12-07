@@ -171,7 +171,9 @@ test("CD506 every hook finds the chat's scratch folder it is told about (live te
     assert.ok(H.hookShell(h, "MARK", "/work/shop").startsWith(H.HOOK_SCRATCH_MAKE), "made first, whatever the hook's kind");
   }
   // The same command as the one every command starts with (SCRATCH_MAKE), and it works in plain sh: made once, private.
-  assert.equal(H.HOOK_SCRATCH_MAKE.replace(/; $/, "\n"), S.SCRATCH_MAKE);
+  // (Coder's own command calls each word as \builtin, so no alias or function of the owner's stands in (2026-12-07); a
+  // hook runs in plain sh, which has no `builtin`, so its line keeps the bare words.)
+  assert.equal(H.HOOK_SCRATCH_MAKE.replace(/; $/, "\n"), S.SCRATCH_MAKE.replace(/\\builtin (command )?/g, ""));
   assert.equal(H.hookInput("PreToolUse", { cwd: "/w" }).scratchpad_dir, "/tmp/coder-scratch", "the folder hooks are told about is that one");
   const { mkdtempSync, statSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");

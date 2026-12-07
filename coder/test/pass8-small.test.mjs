@@ -69,7 +69,7 @@ test("CD427 CLAUDE_CODE_REMOTE=true in every command's environment and the setup
 });
 
 test("CD428 zsh: the snapshot lists options with KSH_OPTION_PRINT off (Claude Code 2.1.321: \"Fixed Bash commands coming back empty for zsh users whose .zshrc sets KSH_OPTION_PRINT\"), and zsh's bare glob qualifiers are off in every command, as Claude Code's own line has it (NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL)", { timeout: 60_000 }, () => {
-  assert.match(S.SNAPSHOT_TAKE_ZSH, /\nunsetopt kshoptionprint 2>\/dev\/null\nfor o in \$\(setopt\)/);
+  assert.match(S.SNAPSHOT_TAKE_ZSH, /\n\\builtin unsetopt kshoptionprint 2>\/dev\/null\nfor o in \$\(\\builtin setopt\)/);
   // (Claude Code 2.1.325's own line since round 4: `\builtin` first, NO_BRACE_CCL and NO_MAGIC_EQUAL_SUBST, no NO_KSH_GLOB.)
   assert.equal(S.EXTGLOB_OFF_ZSH, "\\builtin setopt NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL NO_BRACE_CCL NO_MAGIC_EQUAL_SUBST 2>/dev/null || true\n");
   let zsh = "";
@@ -84,7 +84,7 @@ test("CD428 zsh: the snapshot lists options with KSH_OPTION_PRINT off (Claude Co
     const runIn = (snap) => { execFileSync("bash", ["-c", snap], { env, timeout: 20000 }); return execFileSync("zsh", ["-c", S.SNAPSHOT_READ_ZSH + S.EXTGLOB_OFF_ZSH + "eval " + q("echo hello; ll / | cut -c1-1")], { env, encoding: "utf8", timeout: 20000 }); };
     // Before: every option set from the "name on/off" list, so the command printed nothing.
     let before = "";
-    try { before = runIn(S.SNAPSHOT_TAKE_ZSH.replace("\nunsetopt kshoptionprint 2>/dev/null", "")); } catch (e) { before = String(e.stdout || ""); }
+    try { before = runIn(S.SNAPSHOT_TAKE_ZSH.replace("\n\\builtin unsetopt kshoptionprint 2>/dev/null", "")); } catch (e) { before = String(e.stdout || ""); }
     assert.equal(before, "", "the old snapshot: nothing back");
     assert.equal(runIn(S.SNAPSHOT_TAKE_ZSH), "hello\nd\n", "now: the output, and the .zshrc's alias");
     // A bare glob qualifier (*(e:…:), run for each file the * matches) runs nothing.

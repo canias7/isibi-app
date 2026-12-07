@@ -101,7 +101,7 @@ test("ND7 a full disk before a command starts: the command is not started, in Cl
 test("ND8 CODER_PYTHON_ENV activates a virtualenv before every command, as if activated before launch", async () => {
   const S = await import("../container/server.mjs");
   assert.equal(S.pythonEnvLine("", "/p"), "");
-  assert.equal(S.pythonEnvLine(".venv", "/p"), "if [ -z \"$VIRTUAL_ENV\" ] && [ -r '/p/.venv'/bin/activate ]; then . '/p/.venv'/bin/activate >/dev/null 2>&1; fi\n");
+  assert.equal(S.pythonEnvLine(".venv", "/p"), "if \\builtin [ -z \"$VIRTUAL_ENV\" ] && \\builtin [ -r '/p/.venv'/bin/activate ]; then \\builtin . '/p/.venv'/bin/activate >/dev/null 2>&1; fi\n");
   assert.match(S.pythonEnvLine("~/envs/py/", "/p"), /"\$HOME"\/'envs\/py'\/bin\/activate/);
   assert.equal(S.pythonEnvLine("a\nb", "/p"), "");
 });
