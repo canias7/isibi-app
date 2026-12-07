@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Typing /artifacts no longer does anything
+
+You said "No, I don't want this one, delete it" (Pages tool review, different on purpose 4). Typing `/artifacts` used to
+open the Pages page; that typed command is gone, and it is no longer in the / list. The Pages button still opens the
+page as before. Tests: `typed-cmds-1206` (TC10) and the / list check in `look`.
+
 ## 2026-12-07: Worktree helpers: background commands and the sandbox
 
 Not merged or deployed. Three fixes you approved from the Agent tool review.

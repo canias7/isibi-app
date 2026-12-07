@@ -15,7 +15,7 @@ import { isAppPath } from "../src/coder-page.mjs";
 
 const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const SLASH = new Function("return " + /const SLASH = (\[[^\n]+\]);\n/.exec(PAGE)[1])();
-const NEW_CMDS = ["/plan", "/diff", "/config", "/skills", "/hooks", "/copy", "/artifacts", "/fork", "/feedback"];
+const NEW_CMDS = ["/plan", "/diff", "/config", "/skills", "/hooks", "/copy", "/fork", "/feedback"];
 
 test("TC1 the new commands are in the / list with one plain line each; /settings is /config's other name; /permissions says Manual or Plan", () => {
   for (const c of NEW_CMDS) {
@@ -37,7 +37,7 @@ test("TC2 a local chat handles each one on the page before anything goes to the 
     const i = body.indexOf(s);
     assert.ok(i > 0 && i < first, s);
   }
-  assert.ok(PAGE.includes("const m = /^\\/(config|settings|skills|hooks|artifacts|help)(?:\\s|$)/i.exec("));
+  assert.ok(PAGE.includes("const m = /^\\/(config|settings|skills|hooks|help)(?:\\s|$)/i.exec("));
   assert.ok(PAGE.includes("if (!GLOOPY && pageCmd(text)) return;"));
   // The new-chat screen: the / list above the box, and its commands.
   assert.ok(PAGE.includes("slashHTML() +\n      '<form class=\"cd-compose cd-nl-form'"));
@@ -178,7 +178,7 @@ test("TC4 /plan alone switches the chat to Plan and starts nothing; /plan with a
   } finally { await browser.close(); }
 });
 
-test("TC5 /config, /settings, /hooks, /skills and /artifacts open their page; no turn", skip, async () => {
+test("TC5 /config, /settings, /hooks and /skills open their page; no turn", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await chat(browser);
@@ -197,8 +197,6 @@ test("TC5 /config, /settings, /hooks, /skills and /artifacts open their page; no
     await cmd(p, "/skills");
     await p.waitForSelector(".cx.sk[aria-label=Skills]");
     await close(".cx.sk");
-    await cmd(p, "/artifacts");
-    await p.waitForSelector(".cd-pages-box");
     assert.equal((await turns(p)).length, 1, "no turn");
     await noUnknown(p);
     assert.deepEqual(errors, []);
@@ -259,7 +257,7 @@ test("TC8 /feedback opens the newest feedback draft for review; /fork goes to th
   } finally { await browser.close(); }
 });
 
-test("TC9 the new-chat screen: / shows the list; /plan turns Plan on; /config, /skills, /hooks and /artifacts open their page; nothing starts", skip, async () => {
+test("TC9 the new-chat screen: / shows the list; /plan turns Plan on; /config, /skills, /hooks open their page; nothing starts", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors, api } = await site(browser);
@@ -285,8 +283,6 @@ test("TC9 the new-chat screen: / shows the list; /plan turns Plan on; /config, /
     await p.waitForSelector("#cdSetAdv[open] #cdSetHooks"); await close(".cd-settings");
     await type(p, "#cdNlIn", "/skills"); await p.press("#cdNlIn", "Enter");
     await p.waitForSelector(".cx.sk[aria-label=Skills]"); await close(".cx.sk");
-    await type(p, "#cdNlIn", "/artifacts"); await p.press("#cdNlIn", "Enter");
-    await p.waitForSelector(".cd-pages-box");
     assert.equal(api.some((x) => x[0] === "POST" && x[1] === "/api/coder/projects"), false, "no chat started");
     assert.equal((await calls(p)).some((c) => c[0] === "start" || c[2] === "/turn"), false);
     assert.deepEqual(errors, []);
@@ -310,4 +306,10 @@ test("TC10 the new-chat screen: /plan with a task starts the chat in Plan with t
     assert.equal(t[0][4], "add a README");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+// (2026-12-07, owner: "No , i dont want this one , delete it": the typed /artifacts is gone; the Pages button stays.)
+test("TC10 /artifacts is no longer a typed command", () => {
+  assert.ok(!PAGE.includes("['/artifacts',"), "not in the / list");
+  assert.ok(!/skills\|hooks\|artifacts/.test(PAGE), "not opened by pageCmd");
 });
