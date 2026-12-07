@@ -2480,3 +2480,15 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-nl > .cd-slash { width: 100%; margin: 0 0 8px; }
 /* CTRL+X CTRL+K'S HINT (2026-12-07): a short line over the message box saying what the chord will stop, gone after 3 seconds. */
 #gfApp .cd-keyhint { position: fixed; left: 50%; bottom: 160px; transform: translateX(-50%); z-index: 80; max-width: calc(100vw - 32px); padding: 8px 14px; border-radius: 8px; background: #1f1e1d; color: #ffffff; font-size: 13px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); pointer-events: none; }
+
+/* A chat that watches 25 pages: the question above the box (pages A, 2026-12-07). */
+#gfApp .cd-watchroom { margin: 0 0 8px; padding: 12px 14px; border: 1px solid #e3e1dc; border-radius: 12px; background: #faf9f7; color: #1f1e1d; font-size: 14px; line-height: 1.45; }
+#gfApp .cd-watchroom-b { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; }
+#gfApp .cd-watchroom-yes, #gfApp .cd-watchroom-no { border: 1px solid #1f1e1d; border-radius: 8px; padding: 6px 12px; font: 600 13px Inter, system-ui, sans-serif; cursor: pointer; }
+#gfApp .cd-watchroom-yes { background: #1f1e1d; color: #fff; }
+#gfApp .cd-watchroom-no { background: #fff; color: #1f1e1d; border-color: #d6d3cd; }
+@media (prefers-color-scheme: dark) {
+  #gfApp .cd-watchroom { background: #262624; border-color: #3a3936; color: #f0eee9; }
+  #gfApp .cd-watchroom-yes { background: #f0eee9; color: #1f1e1d; border-color: #f0eee9; }
+  #gfApp .cd-watchroom-no { background: transparent; color: #f0eee9; border-color: #55534e; }
+}

@@ -509,10 +509,19 @@
     e.preventDefault();
     const fin = bgFinishedList();
     const n = bgStopAllOf(bgLive().filter((b) => !fin.some((f) => f.id === b.id))).length;
-    if (!n) { killAskedAt = 0; return keyHint('No background helpers are running.'); }
-    if (killAskedAt && Date.now() - killAskedAt <= KILL_CONFIRM_MS) { killAskedAt = 0; keyHint('Stopping ' + n + ' background helper' + (n === 1 ? '' : 's') + '…'); stopAllBg(null).then(() => keyHint('Stopped ' + n + ' background helper' + (n === 1 ? '' : 's') + '.')); return; }
+    // (AND COMMENT REPLIES, pages A 2026-12-07; artifacts.md: the chord "also stops [the reference] from replying on every artifact for
+    // the rest of the session. Asking [it] to resume replies doesn't undo this stop." Kept on the server for this chat.)
+    const hs = n ? n + ' running background helper' + (n === 1 ? '' : 's') + ' and ' : '';
+    if (killAskedAt && Date.now() - killAskedAt <= KILL_CONFIRM_MS) {
+      killAskedAt = 0;
+      const chat = S.project && S.project.id;
+      const stopReplies = chat ? call('/pages', { method: 'POST', body: JSON.stringify({ stopChatReplies: chat }) }).catch(() => null) : Promise.resolve(null);
+      keyHint('Stopping…');
+      Promise.all([n ? stopAllBg(null) : null, stopReplies]).then(() => { keyHint('Stopped ' + hs + 'Coder\u2019s replies to page comments in this chat.'); if (chat) loadChatSched(chat); });
+      return;
+    }
     killAskedAt = Date.now();
-    keyHint('Press Ctrl+X Ctrl+K again to stop ' + n + ' running background helper' + (n === 1 ? '' : 's') + '.');
+    keyHint('Press Ctrl+X Ctrl+K again to stop ' + hs + 'Coder\u2019s replies to page comments in this chat.');
   });
   document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === ']' && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && latestPageOpen()) e.preventDefault(); });
   function firstPublishOpen(fresh) {
@@ -1282,12 +1291,14 @@
   const BG_HOURS = [2, 4, 8, 12, 24], DISK_GIB = [0, 1, 2, 5, 10, 20], MEM_GIB = [0, 1, 2, 4, 8];
   // (How often Coder is reminded of its helpers still running, in minutes: on, 10 by default, no off. The owner, 2026-12-07.)
   const CHECKIN_MIN = [[5, '5 min'], [10, '10 min (default)'], [30, '30 min'], [60, '1 hour']];
+  // (How long a page watch may stay quiet before it stops: pages A 2026-12-07, src/coder-page-watch.mjs WATCH_IDLE_HOURS.)
+  const PAGE_WATCH_HOURS = [[1, '1 hour'], [3.5, '3.5 hours (default)'], [8, '8 hours'], [24, '1 day']];
   // (The Project instructions values by their short names, as the Worker takes them: or, and, only.)
   const insShort = (v) => (/-and-/.test(v || '') ? 'and' : !v || /-or-/.test(v) ? 'or' : 'only');
   async function showSettings() {
     const r = await call('/settings');
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
-    const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, checkinMin: 10, ...((r.data && r.data.prefs) || {}) };
+    const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, checkinMin: 10, pageWatchHours: 3.5, ...((r.data && r.data.prefs) || {}) };
     // (NO WORKTREE SETTINGS ON THE PAGE, the owner, 2026-12-05: "I don't think we should have the worktree at the frontend". The
     // location and branch-prefix rows are gone; what the desktop app stored stays stored.)
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
@@ -1350,6 +1361,10 @@
         '<div class="cd-set-head">Helpers</div>' +
         '<label class="cd-set-row"><span><b>Check on running helpers every</b><br>While helpers work in the background, Coder gets a reminder this often to see how they are doing.</span>' +
           '<select id="cdSetCheckin" aria-label="Check on running helpers every">' + CHECKIN_MIN.map(([m, l]) => opt(m, l, Number(prefs.checkinMin) === m)).join('') + '</select></label>' +
+        // PAGES (pages A, 2026-12-07): a watch with no new version, comment or reply for this long stops, and the chat says so.
+        '<div class="cd-set-head">Pages</div>' +
+        '<label class="cd-set-row" id="cdSetPageWatchRow"><span><b>Stop watching a quiet page after</b><br>A chat watches the pages it publishes for comments. With no new version, comment or reply for this long, the watch stops and the chat says so.</span>' +
+          '<select id="cdSetPageWatch" aria-label="Stop watching a quiet page after">' + PAGE_WATCH_HOURS.map(([h, l]) => opt(h, l, Number(prefs.pageWatchHours) === h)).join('') + '</select></label>' +
         '<div class="cd-set-head">Warnings</div>' +
         '<label class="cd-set-row"><span><b>Warn Coder when the disk has less than</b><br>Coder then asks you before deleting files it didn’t make.</span>' +
           '<select id="cdSetDisk" aria-label="Low-disk warning">' + DISK_GIB.map((g) => opt(g, g ? g + ' GB free' : 'Off (default)', prefs.diskWarnGib === g)).join('') + '</select></label>' +
@@ -1388,6 +1403,7 @@
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
       $('cdSetDisk').onchange = (e) => save('diskWarnGib', Number(e.currentTarget.value));
       $('cdSetCheckin').onchange = (e) => save('checkinMin', Number(e.currentTarget.value));
+      $('cdSetPageWatch').onchange = (e) => save('pageWatchHours', Number(e.currentTarget.value));
       $('cdSetMem').onchange = (e) => save('memWarnGib', Number(e.currentTarget.value));
       $('cdSetHooks').oninput = (e) => { hooksDraft = e.currentTarget.value; };
       $('cdSetHooks').onchange = () => save('hooks', hooksDraft);
@@ -6019,7 +6035,7 @@
         ['/', 'Commands: ↑ ↓ to move, Tab or Enter to pick, Esc to close the list'], ['@', 'Mention a file or a helper: ↑ ↓, Tab or Enter, Esc'],
         ['!', 'Run your own command on this computer; Tab completes a path'], ['Tab or →', 'Take the suggested message (empty box)'],
         ['Esc', 'Stop Coder while it works'], ['Esc Esc', 'Empty box: go back to an earlier message (Rewind). With text: clear the box']].concat(VOICE ? [['Space', 'Hold or tap to dictate, once voice is on (/voice)']] : [])],
-      ['In a chat', [[M + '+Shift+M', 'Switch the mode: Manual, Plan, Auto'], ['Ctrl+B', 'Move the running command, or a helper Coder waits for, to the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers (press twice within 3 seconds)'],
+      ['In a chat', [[M + '+Shift+M', 'Switch the mode: Manual, Plan, Auto'], ['Ctrl+B', 'Move the running command, or a helper Coder waits for, to the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)'],
         ['Enter / ' + M + '+Enter / Esc', 'On an approval card: allow once / always allow / deny'], ['1–9', 'On an approval card: pick that option'],
         ['1 / 2 / 0', 'On a feedback draft: review / send (press 2 twice) / dismiss']]],
       ['Changes (the diff)', [['Enter', 'Add the comment'], [M + '+Enter', 'Add the comment and send the comments'], ['Esc', 'Cancel the comment, or close the diff']]],
@@ -6549,6 +6565,14 @@
     // the artifact again doesn't start replies again". Stop pauses that page's replies, kept by the server: src/coder-page-pause.mjs.)
     if (!(typeof GLOOPY !== 'undefined' && GLOOPY)) {
       const seen = new Set(), paused = (c && c.pausedPages) || {};
+      // (THE SERVER'S LIST FIRST, pages A 2026-12-07: GET /page-watches, the pages this chat really watches, after quiet ones
+      // stopped; then the pages this chat published that the list does not have yet.)
+      for (const w of (c && Array.isArray(c.watches) ? c.watches : [])) {
+        if (!w || !w.id || seen.has(w.id)) continue;
+        seen.add(w.id);
+        const off = !!(paused[w.id] || c.pausedAll || c.repliesStopped);
+        out.push({ id: 'watch:' + w.id, sched: 'watch', pageId: String(w.id), desc: String(w.title || 'Page').slice(0, 120), when: off ? 'replies paused' : 'replies to comments', ...(off ? { paused: true } : {}) });
+      }
       for (const e of (S.events || []).slice().reverse()) {
         if (!e || e.type !== 'page' || !e.artifact || !e.id || seen.has(e.id)) continue;
         seen.add(e.id);
@@ -6557,7 +6581,7 @@
         // (Live test 6, 2026-12-01: a paused page left this list, as if the chat no longer watched it. Pausing stops the
         // replies only; the chat still watches the page, so its row stays, marked "replies paused", with no Stop: Resume
         // replies is on the page's ⋯ menu in Pages.)
-        const off = !!(paused[e.id] || (c && c.pausedAll));
+        const off = !!(paused[e.id] || (c && (c.pausedAll || c.repliesStopped)));
         out.push({ id: 'watch:' + e.id, sched: 'watch', pageId: String(e.id), desc: String(e.title || 'Page').slice(0, 120), when: off ? 'replies paused' : 'replies to comments', ...(off ? { paused: true } : {}) });
       }
     }
@@ -6581,7 +6605,10 @@
     const pausedPages = {};
     for (const x of (pg && pg.status === 200 && pg.data && Array.isArray(pg.data.pages) ? pg.data.pages : [])) if (x && x.repliesPaused) pausedPages[x.id] = true;
     if (!S.project || S.project.id !== id) return;
-    S.chatSched = { chat: id, crons: Array.isArray(r.data.crons) ? r.data.crons : [], wake: r.data.wake || null, pausedPages, pausedAll: !!(pg && pg.data && pg.data.pausedAll) };
+    const pw = await call('/page-watches?chat=' + encodeURIComponent(id)).catch(() => null);
+    if (!S.project || S.project.id !== id) return;
+    const pwOk = pw && pw.status === 200 && pw.data && pw.data.ok;
+    S.chatSched = { chat: id, crons: Array.isArray(r.data.crons) ? r.data.crons : [], wake: r.data.wake || null, pausedPages, pausedAll: !!(pg && pg.data && pg.data.pausedAll), ...(pwOk ? { watches: Array.isArray(pw.data.watches) ? pw.data.watches : [], repliesStopped: pw.data.repliesStopped === true } : {}) };
     if (!S.running) draw();
   }
   // (Stop on one of these asks first: "Stop this? Yes / No"; Yes cancels the cron, stops the wake-up or clears the goal.)
@@ -6767,6 +6794,22 @@
     }
     return '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-back="1" aria-label="Back to background tasks">&#10005;</button><div class="cd-bgp-title">' + title + '</div></div><div class="cd-bgp-body">' + (title === 'Workflow' ? '' : bgTreeNavHTML(S.bgPanel.tr)) + body + '</div>';
   }
+  // A CHAT THAT WATCHES 25 PAGES (pages A, 2026-12-07; the reference drops the oldest on its own, "made room for a newer
+  // watch"; the owner chose to be asked): the question the server left on the chat's record, with Yes and No.
+  function watchRoomHTML() {
+    const q = S.project && S.project.watchFull;
+    if (!q || !q.oldest || GLOOPY) return '';
+    return '<div class="cd-watchroom" role="group" aria-label="Watched pages"><div class="cd-watchroom-q">This chat already watches 25 pages, the most it can. Stop watching the oldest, <b>“' + esc(q.oldest.title || 'Page') + '”</b>, so it can watch <b>“' + esc(q.title || 'Page') + '”</b> for comments?</div>' +
+      '<div class="cd-watchroom-b"><button type="button" class="cd-watchroom-yes" data-watch-room="drop">Stop watching the oldest</button> <button type="button" class="cd-watchroom-no" data-watch-room="keep">Keep as is</button></div></div>';
+  }
+  async function answerWatchRoom(drop) {
+    const id = S.project && S.project.id; if (!id) return;
+    const r = await call('/pages', { method: 'POST', body: JSON.stringify({ watchRoom: id, drop }) });
+    if (r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project;
+    else if (S.project) { S.project = { ...S.project }; delete S.project.watchFull; }
+    if (!(r.status === 200)) note((r.data && r.data.error) || 'That could not be saved.');
+    loadChatSched(id); draw();
+  }
   function bgHTML() {
     // (Finished: failed or stopped helpers for 30 seconds, and the chat's finished shells and monitors, the newest 50 the
     // machine keeps, as the reference app's "Finished N" lists them. Live fixes 1130b.)
@@ -6786,7 +6829,9 @@
     if (S.bgPanel) {
       const inner = S.bgPanel.tr ? bgTrHTML()
         : '<div class="cd-bgp-top"><button type="button" class="cd-bgp-x" data-bg-close="1" aria-label="Close">&#10005;</button><div class="cd-bgp-title">Background tasks</div>' + (bgStopAllOf(running).length >= 2 ? '<button type="button" class="cd-bgp-all" data-bg-stopall="1">Stop all</button>' : '') + '</div><div class="cd-bgp-body">' +
-          (list.length ? (running.length ? bgSecHTML('run', 'Running', running) : '') + (done.length ? bgSecHTML('fin', 'Finished ' + done.length, done) : '') : bgEarlierList().length ? '' : '<div class="cd-bgp-note">No background tasks.</div>') +
+          // ("WATCHING PAGES" APART, pages A 2026-12-07; artifacts.md: "/tasks groups the watches [the reference app] started on its own
+          // under the System tasks row": each watched page with its own Stop.)
+          (list.length ? (running.filter((b) => b.sched !== 'watch').length ? bgSecHTML('run', 'Running', running.filter((b) => b.sched !== 'watch')) : '') + (running.some((b) => b.sched === 'watch') ? bgSecHTML('watch', 'Watching pages ' + running.filter((b) => b.sched === 'watch').length, running.filter((b) => b.sched === 'watch')) : '') + (done.length ? bgSecHTML('fin', 'Finished ' + done.length, done) : '') : bgEarlierList().length ? '' : '<div class="cd-bgp-note">No background tasks.</div>') +
           (bgEarlierList().length ? bgSecHTML('earlier', 'Earlier in this session ' + bgEarlierList().length, earlierTreeRows()) : '') + '</div>';
       // (It slides up on a phone only as it opens, not at each redraw.)
       const fresh = S.bgPanelNew === true; S.bgPanelNew = false;
@@ -8055,7 +8100,7 @@
     if (!GLOOPY && S.project && S.project.where === 'local' && !localHere(S.project)) return '<div class="cd-composewrap"><p class="cd-local-away" id="cdLocalAway">🖥 ' + esc(livesOnText(S.project)) + '</p></div>';
     const busy = (S.running && !S.ending) || S.sending;
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
-    return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + loopLineHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() + picsHTML() + attachHTML() +
+    return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() + picsHTML() + attachHTML() +
       '<form class="cd-compose' + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdForm">' +
         '<textarea id="cdIn" rows="1"' + (suggestNow() ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" title="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.clip + '</button>' +
@@ -9242,6 +9287,39 @@
     } catch (er) { S.running = false; draw(); } finally { S.localWaking = false; }
   }
   if (!GLOOPY && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.onWake === 'function') DESKTOP_LOCAL.onWake((m) => { localWake(m && m.chat).catch(() => {}); });
+  // A PAGE COMMENT SENT TO CODER REACHES A LOCAL CHAT (pages A, 2026-12-07; artifacts.md: "When you send [the reference] a comment on
+  // the artifact, the comment reaches your session right away, and [it] can read the thread and reply without you asking").
+  // Coder's server keeps a comment for a local chat in the account's page inbox (src/coder-page-watch.mjs); the desktop app on
+  // that chat's computer takes it every few seconds and starts the chat's turn with it: in the open chat, or in the
+  // background for a chat not on screen, or after the running turn, as a message typed while Coder works waits.
+  const PAGE_INBOX_MS = 5000;
+  S.pcPending = S.pcPending || [];
+  function pageCommentTurn(c) {
+    if (!c || !c.chat || !c.text) return true;
+    if (LT.has(c.chat) || LT_ENDING.has(c.chat) || (ltOn(c.chat) && (S.running || S.sending))) {
+      if (!(S.localQ || []).some((q) => q.id === c.chat && q.pc === c.mid)) S.localQ = [...(S.localQ || []), { id: c.chat, qid: '', text: c.text, pc: c.mid }];
+      return true;
+    }
+    if (ltOn(c.chat)) { localSend(c.text, { auto: true }); return true; }
+    return false;
+  }
+  async function pageInboxTick() {
+    try {
+      // (Only once signed in; the computer's id is read once, as a local chat's start reads it.)
+      if (!S.pcComputer && window.Auth && window.Auth.isSignedIn && window.Auth.isSignedIn()) { const i = await DESKTOP_LOCAL.info().catch(() => null); S.pcComputer = (i && i.computerId) || ''; }
+      const cid = (S.local && S.local.info && S.local.info.computerId) || S.pcComputer;
+      if (cid) {
+        const r = await call('/page-inbox?computer=' + encodeURIComponent(cid)).catch(() => null);
+        if (r && r.status === 200 && r.data && Array.isArray(r.data.comments)) S.pcPending = S.pcPending.concat(r.data.comments.filter((c) => c && !S.pcPending.some((x) => x.chat === c.chat && x.mid === c.mid)));
+        const left = [];
+        if (S.pcPending.length && !(S.local && S.local.info)) await loadLocal();
+        for (const c of S.pcPending) { if (pageCommentTurn(c)) continue; if (!(await ltBgTurn(c.chat, { text: c.text }))) left.push(c); }
+        S.pcPending = left;
+      }
+    } catch (er) { /* tried again next time */ }
+    setTimeout(pageInboxTick, PAGE_INBOX_MS);
+  }
+  if (!GLOOPY && DESKTOP_LOCAL) setTimeout(pageInboxTick, PAGE_INBOX_MS);
   // Stop: the turn is told to stop, then the runner and every command it started are ended.
   // (Stopping the turn of a chat that is not on screen: a scheduled run that waited too long for an answer.)
   async function ltStopAway(id) {
@@ -10220,6 +10298,7 @@
     on('[data-bg-x]', 'click', (e) => { S.bgAsk = e.currentTarget.dataset.bgX; draw(); });
     on('[data-bg-xno]', 'click', () => { S.bgAsk = ''; draw(); });
     on('[data-bg-xyes]', 'click', (e) => { e.currentTarget.disabled = true; stopSched(e.currentTarget.dataset.bgXyes); });
+    on('[data-watch-room]', 'click', (e) => { e.currentTarget.disabled = true; answerWatchRoom(e.currentTarget.dataset.watchRoom === 'drop'); });
     on('[data-bg-stopall]', 'click', (e) => { stopAllBg(e.currentTarget); });
     on('[data-wf-stop]', 'click', (e) => { wfControl(e.currentTarget.dataset.wfStop, { stop: true }, e.currentTarget); });
     on('[data-wf-restart]', 'click', (e) => { const [run, n] = String(e.currentTarget.dataset.wfRestart).split(':'); wfControl(run, { agent: Number(n), restart: true }, e.currentTarget); });

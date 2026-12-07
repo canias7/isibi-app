@@ -157,7 +157,7 @@ test("AB8 /doctor's turn: the duplicates shown as a warning and given to Coder f
 test("AB9 the page: /context's custom helpers by source; Ctrl+X Ctrl+K asks first; /help lists it; no reference names written", () => {
   assert.ok(PAGE.includes("const helperSource = (a) => (a.from === 'plugin' ? 'Plugin' : /^(\\/|~|[A-Za-z]:[\\\\/])/.test(String(a.file || '')) ? 'Personal' : 'Project');"));
   assert.ok(PAGE.includes("const KILL_CONFIRM_MS = 3000, CHORD_MS = 1500;"));
-  assert.ok(PAGE.includes("['Ctrl+X Ctrl+K', 'Stop all running background helpers (press twice within 3 seconds)']"));
+  assert.ok(PAGE.includes("['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)']"));
   const mine = PAGE.slice(PAGE.indexOf("  // CTRL+X THEN CTRL+K"), PAGE.indexOf("  document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === ']'"));
   const ctx = PAGE.slice(PAGE.indexOf("  const helperSource = "), PAGE.indexOf("  function contextCmd() {"));
   for (const s of [mine, ctx]) assert.equal(/Claude|Anthropic|\.claude/.test(s), false);
@@ -291,12 +291,12 @@ test("AB13 browser: Ctrl+X Ctrl+K once says what it will stop; again within 3 se
     await page.keyboard.press("Control+k");
     const hint = page.locator(".cd-keyhint");
     await hint.waitFor();
-    assert.equal(await hint.textContent(), "Press Ctrl+X Ctrl+K again to stop 2 running background helpers.");
+    assert.equal(await hint.textContent(), "Press Ctrl+X Ctrl+K again to stop 2 running background helpers and Coder\u2019s replies to page comments in this chat.");
     assert.equal(posts.filter((p) => p.includes('"id":"h')).length, 0, "nothing stopped on the first press");
     await shot(page, "ctrl-x-ctrl-k-confirm");
     await page.keyboard.press("Control+x");
     await page.keyboard.press("Control+k");
-    await page.waitForFunction(() => /Stopped 2 background helpers/.test((document.querySelector(".cd-keyhint") || {}).textContent || ""));
+    await page.waitForFunction(() => /Stopped 2 running background helpers/.test((document.querySelector(".cd-keyhint") || {}).textContent || ""));
     await page.waitForFunction(() => !/running task/.test(document.body.textContent) || /1 running task/.test(document.body.textContent));
     const stops = posts.filter((p) => p.startsWith("POST /api/coder/projects/c1/background"));
     assert.ok(stops.some((p) => p.includes('"id":"h1"')) && stops.some((p) => p.includes('"id":"h2"')), stops.join("\n"));

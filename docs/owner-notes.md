@@ -4,6 +4,29 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Page comments reach local chats, and page watches got their rules
+
+What you approved from the Pages list (items 1, 3, 12 to 17):
+
+- **A comment you send to Coder now reaches a local chat.** It used to go through the paused cloud route and get lost.
+  Now it waits on Coder's server and the desktop app on that chat's computer picks it up within seconds and starts the
+  chat's turn with it (or right after the turn that is running).
+- **A quiet page watch stops on its own.** Settings has a new "Pages" row: stop watching a quiet page after 1 hour,
+  3.5 hours (default), 8 hours or 1 day. A new version, a comment or a reply counts as activity.
+- **"Comments are waiting on Page: …" shows every time** a comment arrives while the chat is in Plan (or after
+  Ctrl+X Ctrl+K), and no turn starts.
+- **A comment goes to whoever worked on the page last:** the chat that published it, or the helper inside it that did
+  (Coder is told to hand the thread to that helper while it runs).
+- **/tasks has a "Watching pages" section**, one row per page, each with its own Stop.
+- **Ctrl+X Ctrl+K (twice) also stops Coder's replies to page comments** in that chat, for good. It works even with no
+  helpers running.
+- **A stopped watch says why:** idle, connection lost, or made room for a newer watch.
+- **At most 25 watched pages per chat.** At 25, the chat asks you whether to stop watching the oldest (screenshot
+  `docs/screens/pages-a-1207-limit.png`); the page is still published either way.
+
+Screenshots: `docs/screens/pages-a-1207-settings.png`, `-tasks.png`, `-limit.png`. Tests: `pages-a-1207` (13, five in
+the browser). Not yet tried live on gofarther.dev.
+
 ## 2026-12-07: Typing /artifacts no longer does anything
 
 You said "No, I don't want this one, delete it" (Pages tool review, different on purpose 4). Typing `/artifacts` used to

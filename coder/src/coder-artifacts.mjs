@@ -16,6 +16,8 @@ import { readToken, onePage, matchTypes } from "./coder-artifact-paging.mjs";
 import { artifactFilesOp, nextManifest, saveVersion, dropFiles, servedWithFiles, filesAddress, readFile } from "./coder-artifact-files.mjs";
 import { readShare, roleOf, roleAtLeast, sharedRows, watchPage, noticeWatchers, dropShare, nameOf } from "./coder-artifact-share.mjs";
 import { dropComments, readThreads } from "./coder-artifact-comments.mjs";
+import { noteWatch, askRoom, touchWatch, answerRoom, stopChatReplies, WATCH_MAX } from "./coder-page-watch.mjs";
+import { watchersOf } from "./coder-artifact-share.mjs";
 // (Open comment threads, for the page card and the /pages list: pages round 2.)
 const openComments = async (bucket, uid, id) => (await readThreads(bucket, uid, id).catch(() => [])).filter((t) => !t.resolved).length;
 import { servedCaps, deviceFeatures, PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
@@ -379,7 +381,9 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     const pageLink = op === "delete" ? "" : pageLinkUrl(env, found.link);
     const facts = { ok: true, id, title: found.title, version: Number(found.version) || 1, ...(found.type ? { pageType: found.type } : {}), ...(op === "delete" ? {} : { comments: await openComments(bucket, uid, id) }), ...(found.public === true ? { public: true } : {}), ...(link ? { link } : {}), ...(pageLink ? { pageLink, url: pageLink } : {}), ...(op !== "delete" && (await readShare(bucket, uid, id).catch(() => [])).length ? { sharedWithOthers: true } : {}) };
     // (A chat that read a page watches it: group B.)
-    const watched = op === "delete" ? false : await watchPage(bucket, uid, id, me.uid, me.chat);
+    let watched = op === "delete" ? false : await watchPage(bucket, uid, id, me.uid, me.chat);
+    // (At most WATCH_MAX pages per chat, pages A 2026-12-07: a read never asks; a full chat just does not watch it.)
+    if (watched && (await noteWatch(bucket, me.uid, me.chat, uid, id, found.title, now)).full) watched = await watchPage(bucket, uid, id, me.uid, me.chat, false);
     if (op === "get") return { ...facts, watched };
     if (op === "read") {
       const o = await bucket.get(pageFileKey(uid, id, ARTIFACTS_NS));
@@ -438,6 +442,9 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (chat) p.chat = String(chat).slice(0, 130);
   // (The chat a comment sent to Coder goes to: the last one that published it from a chat, not from the page itself.)
   if (chat && body.fromPage !== true) p.coderChat = String(chat).slice(0, 130);
+  // (WHOEVER IS WORKING ON THE PAGE, pages A 2026-12-07: a helper that published it is named, so a comment sent to Coder is
+  // handed to that helper while it runs; a publish by the chat itself clears it.)
+  if (chat && body.fromPage !== true) { if (typeof body.helper === "string" && /^[\w-]{1,64}$/.test(body.helper)) p.coderHelper = body.helper; else delete p.coderHelper; }
   // (The icon is kept on an update that leaves it out; a description likewise.)
   if (typeof body.icon === "string" && words(body.icon, 40)) p.icon = words(body.icon, 40);
   if (typeof body.description === "string") { if (words(body.description, 1000)) p.description = words(body.description, 1000); else delete p.description; }
@@ -459,7 +466,19 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   // (Watching, group B: this chat now watches the page; the others watching it get a notice of the new version.)
   // (NO WAKE RECORD while `cloudPaused`, owner 2026-12-05: a wake was a turn started in a cloud chat by the every-minute check,
   // which no longer runs them, so coder/page-wakes/ records were written and never taken. The notice itself is still kept.)
-  const watched = await watchPage(bucket, uid, newId, me.uid, me.chat);
+  let watched = await watchPage(bucket, uid, newId, me.uid, me.chat);
+  // (AT MOST WATCH_MAX PAGES PER CHAT, pages A 2026-12-07; Claude Code drops the oldest on its own, "made room for a newer
+  // watch"; the owner chose to be asked: the chat shows the question, and the page is not watched until the answer.)
+  let fullNote = "";
+  if (watched && body.fromPage !== true) {
+    const w = await noteWatch(bucket, me.uid, me.chat, uid, newId, title, now);
+    if (w.full) {
+      watched = await watchPage(bucket, uid, newId, me.uid, me.chat, false);
+      await askRoom(bucket, me.uid, me.chat, { owner: uid, id: newId, title }, w.oldest, now).catch(() => false);
+      fullNote = " This chat already watches " + WATCH_MAX + " pages, the most it can, so it does not watch this one: the owner is asked in the chat whether to stop watching the oldest, “" + w.oldest.title + "”.";
+    }
+  }
+  if (found) await touchWatch(bucket, await watchersOf(bucket, uid, newId), uid, newId, now).catch(() => {});
   if (found) await noticeWatchers(bucket, uid, newId, "The page “" + title + "” (" + (pageLinkUrl(env, p.link) || newId) + ") has a new version, " + p.version + ", published from " + (body.fromPage ? "the page itself" : "another chat") + ". Read it before publishing it again.", me, now, cloudPaused !== true);
   const link = p.public ? await publicAddress(env, uid, newId) : "";
   const pageLink = pageLinkUrl(env, p.link);
@@ -469,7 +488,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   const typedText = typed ? " It is made from the " + typed.type + " type (" + typeUrl(typed.type) + ")" + (typed.designSystem ? ", with the design system " + typed.designSystem : "") + ": change it by publishing its data file (.json) with this url." : "";
   // (Claude Code changelog: publish results "name the tab icon sent".)
   const iconText = typeof body.icon === "string" && words(body.icon, 40) ? " Tab icon: " + words(body.icon, 40) + "." : "";
-  return { ok: true, text: text + iconText + typedText + (fileList.length > 1 ? " Its files (" + fileList.length + "): " + fileList.slice(0, 40).join(", ") + (fileList.length > 40 ? ", …" : "") + "." : "") + (body.pin === true ? " Pinned." : ""), files: fileList.length, ...(p.pinned ? { pinned: true } : {}), ...(p.type ? { pageType: p.type } : {}), id: newId, url: pageLink || newId, path: newId, title, ...(sharedCount ? { sharedWithOthers: true } : {}), version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: watched, watched, comments: await openComments(bucket, uid, newId), public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
+  return { ok: true, text: text + iconText + typedText + (fileList.length > 1 ? " Its files (" + fileList.length + "): " + fileList.slice(0, 40).join(", ") + (fileList.length > 40 ? ", …" : "") + "." : "") + (body.pin === true ? " Pinned." : "") + fullNote, files: fileList.length, ...(p.pinned ? { pinned: true } : {}), ...(p.type ? { pageType: p.type } : {}), id: newId, url: pageLink || newId, path: newId, title, ...(sharedCount ? { sharedWithOthers: true } : {}), version: p.version, contract: p.contract, capabilities: p.capabilities || {}, warnings, updated: !!found, liveSubscription: watched, watched, comments: await openComments(bucket, uid, newId), public: !!p.public, ...(link ? { link } : {}), ...(pageLink ? { pageLink } : {}) };
 }
 
 /**
@@ -513,6 +532,9 @@ export async function artifactPages(request, env, bucket, uid, { cloudPaused = f
     if (await ensureLink(bucket, uid, one)) await putList(bucket, uid, all);
     return json({ ok: true, link: pageLinkUrl(env, one.link), title: one.title });
   }
+  // (Pages A, 2026-12-07: the answer to a full chat's question, and Ctrl+X Ctrl+K's stop of a chat's replies.)
+  if (typeof body.watchRoom === "string") { const r = await answerRoom(bucket, uid, body.watchRoom, body.drop === true); return json(r, r.error ? 404 : 200); }
+  if (typeof body.stopChatReplies === "string") return json({ ok: await stopChatReplies(bucket, uid, body.stopChatReplies) });
   if (typeof body.pauseReplies === "string") {
     if (!pick("pauseReplies")) return json({ error: "That page is not there any more." }, 404);
     await setPagePause(bucket, uid, body.pauseReplies, body.on !== false);

@@ -111,6 +111,8 @@ export function prefsOf(saved) {
     diskWarnGib: DISK_GIB.includes(Number(s.diskWarnGib)) ? Number(s.diskWarnGib) : 0,
     memWarnGib: MEM_GIB.includes(Number(s.memWarnGib)) ? Number(s.memWarnGib) : 0,
     checkinMin: CHECKIN_MIN.includes(Number(s.checkinMin)) ? Number(s.checkinMin) : 10,
+    // (How long a page watch may stay quiet before it stops, in hours: pages A 2026-12-07, src/coder-page-watch.mjs.)
+    pageWatchHours: idleHoursOf(s),
     hooks: typeof s.hooks === "string" && hooksSetting(s.hooks).ok ? s.hooks : "",
     autoMode: typeof s.autoMode === "string" && autoModeSetting(s.autoMode).ok ? s.autoMode : "",
     denyInstead: s.denyInstead === true,
@@ -151,6 +153,7 @@ export function prefsChange(saved, body) {
   if ("diskWarnGib" in b && !DISK_GIB.includes(Number(b.diskWarnGib))) return { error: "The low-disk warning is one of " + DISK_GIB.join(", ") + " GB (0 is off)." };
   if ("memWarnGib" in b && !MEM_GIB.includes(Number(b.memWarnGib))) return { error: "The low-memory warning is one of " + MEM_GIB.join(", ") + " GB (0 is off)." };
   if ("checkinMin" in b && !CHECKIN_MIN.includes(Number(b.checkinMin))) return { error: "Checking on running helpers is every " + CHECKIN_MIN.join(", ") + " minutes." };
+  if ("pageWatchHours" in b && !WATCH_IDLE_HOURS.includes(Number(b.pageWatchHours))) return { error: "A quiet page watch stops after " + WATCH_IDLE_HOURS.join(", ") + " hours." };
   if ("hooks" in b) { if (typeof b.hooks !== "string") return { error: "The hooks are JSON text." }; const h = hooksSetting(b.hooks); if (!h.ok) return { error: h.error }; }
   let warnings = [];
   if ("autoMode" in b) { if (typeof b.autoMode !== "string") return { error: "The auto mode rules are JSON text." }; const a = autoModeSetting(b.autoMode); if (!a.ok) return { error: a.error }; warnings = a.warnings; }
@@ -162,7 +165,7 @@ export function prefsChange(saved, body) {
   if ("askTimeout" in b && !ASK_TIMEOUT_VALUES.includes(b.askTimeout)) return { error: "Question auto-continue is one of " + ASK_TIMEOUT_VALUES.join(", ") + "." };
   if ("autoMemoryEnabled" in b && typeof b.autoMemoryEnabled !== "boolean") return { error: "Auto memory is on or off." };
   if ("instructionFiles" in b && !INSTRUCTION_FILE_VALUES.includes(b.instructionFiles)) return { error: "Project instructions is one of " + INSTRUCTION_FILE_VALUES.join(", ") + "." };
-  return { prefs: { instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, denyInstead: "denyInstead" in b ? b.denyInstead : now.denyInstead, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled }, ...(warnings.length ? { warnings } : {}) };
+  return { prefs: { instructionFiles: "instructionFiles" in b ? b.instructionFiles : now.instructionFiles, bgHours: "bgHours" in b ? Number(b.bgHours) : now.bgHours, endDetached: "endDetached" in b ? b.endDetached : now.endDetached, diskWarnGib: "diskWarnGib" in b ? Number(b.diskWarnGib) : now.diskWarnGib, memWarnGib: "memWarnGib" in b ? Number(b.memWarnGib) : now.memWarnGib, checkinMin: "checkinMin" in b ? Number(b.checkinMin) : now.checkinMin, pageWatchHours: "pageWatchHours" in b ? Number(b.pageWatchHours) : now.pageWatchHours, hooks: "hooks" in b ? String(b.hooks).trim() : now.hooks, autoMode: "autoMode" in b ? String(b.autoMode).trim() : now.autoMode, denyInstead: "denyInstead" in b ? b.denyInstead : now.denyInstead, autoOff: "autoOff" in b ? b.autoOff : now.autoOff, suggestOff: "suggestOff" in b ? b.suggestOff : now.suggestOff, bashEditDiffEnabled: "bashEditDiffEnabled" in b ? b.bashEditDiffEnabled : now.bashEditDiffEnabled, askTimeout: "askTimeout" in b ? b.askTimeout : now.askTimeout, browserDefault: "browserDefault" in b ? b.browserDefault : now.browserDefault, autoMemoryEnabled: "autoMemoryEnabled" in b ? b.autoMemoryEnabled : now.autoMemoryEnabled }, ...(warnings.length ? { warnings } : {}) };
 }
 /** What Coder's machine is given of them with each message. */
 export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMaxMs: p.bgHours * 3_600_000, endDetached: p.endDetached, diskWarnGib: p.diskWarnGib, memWarnGib: p.memWarnGib, checkinMin: p.checkinMin, ...(p.denyInstead ? { denyInstead: true } : {}), ...(p.autoOff ? { autoOff: true } : {}), ...(p.suggestOff ? { suggestOff: true } : {}), ...(p.bashEditDiffEnabled ? { bashEditDiffEnabled: true } : {}), ...(p.browserDefault ? { browserDefault: true } : {}), ...(p.autoMemoryEnabled ? {} : { autoMemoryOff: true }), ...(p.instructionFiles !== INSTRUCTION_FILE_VALUES[0] ? { instructionFiles: p.instructionFiles } : {}) }; };
@@ -234,6 +237,7 @@ import { serveArtifactFile, serveArtifactAsset, servedWithFiles, filesAddress } 
 const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
 import { pageLiveRoute } from "./coder-artifact-live.mjs";
 import { rememberPerson, takeNotices } from "./coder-artifact-share.mjs";
+import { idleHoursOf, WATCH_IDLE_HOURS, deliverToChat, takeInbox, sweepIdle, watchesOf, chatRepliesStopped } from "./coder-page-watch.mjs";
 import { servePublicArtifact, serveArtifactDb } from "./gloopy-pages.mjs";
 import { scanCard } from "./gloopy-cardscan.mjs";
 import { readLogins, saveLogin, editLogin, importLogins, removeLogin, loginList, loginFor, loginSite, LOGINS_MAX, readCards, saveCard, editCard, removeCard, cardList, cardLabel, cardBrand, checkCard, cardFor, cardsForTurn, CARDS_MAX, readContacts, saveContact, editContact, removeContact, contactList, CONTACTS_MAX } from "./gloopy-vault.mjs";
@@ -1632,8 +1636,12 @@ export async function handleCoder(request, env, ctx, deps) {
       const who = m[1] || owner;
       const prof = await getJson(bucket, profileKey(who), null);
       if (!prof || !prof.email) return null;
-      const r = await handleCoder(new Request("https://gofarther.dev/api/coder/projects/" + m[2] + "/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(msg) }), env, ctx, { ...deps, authUser: async () => ({ id: who, email: prof.email }) });
-      return { status: r.status, data: await r.json().catch(() => ({})) };
+      // (A LOCAL CHAT, pages A 2026-12-07: the comment waits for the desktop app on its computer, src/coder-page-watch.mjs;
+      // the cloud route refuses local chats.)
+      return deliverToChat(bucket, who, m[2], msg, async () => {
+        const r = await handleCoder(new Request("https://gofarther.dev/api/coder/projects/" + m[2] + "/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(msg) }), env, ctx, { ...deps, authUser: async () => ({ id: who, email: prof.email }) });
+        return { status: r.status, data: await r.json().catch(() => ({})) };
+      });
     },
   });
   // ── ONE OF GLOOPY'S FILES, SHOWN (the audit, 2026-11-10; src/gloopy-files.mjs): a PDF or a picture, the same way. ──
@@ -1729,6 +1737,16 @@ export async function handleCoder(request, env, ctx, deps) {
   // THE SIDEBAR'S SCHEDULE AND PAGES (owner, 2026-11-30): every chat's scheduled tasks and the cloud ones, on one page; and the
   // owner's pages (Coder's artifacts), listed, opened and deleted outside a chat.
   if (parts[0] === "schedules" && parts[1] === "all" && parts.length === 2 && request.method === "GET") return json(await allSchedules(bucket, uid, await listChats(bucket, uid)));
+  // ── A CHAT'S PAGE WATCHES AND THE LOCAL CHATS' PAGE COMMENTS (pages A, 2026-12-07; src/coder-page-watch.mjs): quiet watches
+  // stop first, after the Settings choice. GET /page-watches?chat=<id> for /tasks; GET /page-inbox?computer=<id> for the
+  // desktop app, which starts each chat's turn with the comments it takes. ──
+  if ((parts[0] === "page-watches" || parts[0] === "page-inbox") && parts.length === 1 && request.method === "GET") {
+    const saved = await getJson(bucket, settingsKey(uid), {});
+    await sweepIdle(bucket, uid, idleHoursOf(saved) * 3_600_000).catch(() => 0);
+    if (parts[0] === "page-inbox") return json({ ok: true, comments: await takeInbox(bucket, uid, String(url.searchParams.get("computer") || "").slice(0, 80)) });
+    const chat = String(url.searchParams.get("chat") || "").slice(0, 60);
+    return json({ ok: true, watches: await watchesOf(bucket, uid, chat), repliesStopped: await chatRepliesStopped(bucket, uid, chat), idleHours: idleHoursOf(saved) });
+  }
   if (parts[0] === "pages" && parts.length === 1) return artifactPages(request, env, bucket, uid, { cloudPaused: deps.cloudPaused === true });
 
   if (parts[0] === "github") {
