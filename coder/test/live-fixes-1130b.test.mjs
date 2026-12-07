@@ -31,7 +31,7 @@ test("LF1 a background helper's blocked sleep stays in its transcript, not the m
   const send = async (req) => {
     if (isSub(req)) { subN++; return subN === 1 ? say("", [call("bash", { command: "sleep 60" }, "s1")]) : say(""); }
     mainN++;
-    return mainN === 1 ? say("", [call("agent", { description: "Wait a minute", prompt: "Run sleep 60, then say done." }, "a1")]) : say("Started a helper.");
+    return mainN === 1 ? say("", [call("agent", { subagent_type: "general-purpose", description: "Wait a minute", prompt: "Run sleep 60, then say done." }, "a1")]) : say("Started a helper.");
   };
   const events = [];
   let handed = null;

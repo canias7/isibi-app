@@ -25,7 +25,7 @@ import { isMemoryPath } from "./memory-files.mjs";
 import { recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary, skillsReattached } from "./coder-compact.mjs";
 // A command that views one file counts as reading it (moved to coder-compact.mjs, which the Worker uses too).
 export { viewedFile };
-import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS } from "./coder-model.mjs";
+import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAuthorLine, CO_AUTHOR_DEFAULT_RE } from "./coder-model.mjs";
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
@@ -91,7 +91,7 @@ import { agentRowOf, seedEarlier, subagentConnectors, forkLabel, subagentCutAgai
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
 export const ownDirsOf = (deps) => [...new Set([...(Array.isArray(deps && deps.ownDirs) ? deps.ownDirs : []), AGENT_OUTPUT_DIR])];
 import { connectAgentServers } from "./coder-agentmcp.mjs";
-import { isReloadSkills, reloadSkillsReport, batchRunIn } from "./coder-workflow-skills.mjs";
+import { isReloadSkills, reloadSkillsReport } from "./coder-workflow-skills.mjs";
 import { listingBudgetFor, preCommitSkills, preCommitNote, skillEffort, hasUltrathink, isSkillDoctor, skillDoctorReport, overrideOffText } from "./coder-skill-settings.mjs";
 import { workflowRuleFor, workflowSlash, workflowSlashNote, workflowFindScript, personalWorkflowNames } from "./coder-agents.mjs";
 import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor } from "./coder-agents.mjs";
@@ -2115,9 +2115,12 @@ export const localHelperText = (system) => String(system || "").replace(" (a cop
  * end a commit message and a pull request's body with the credit text, and an empty one adds nothing). `credit`: { commit, pr }
  * from the runner (server.mjs localCredit).
  */
-export function localGitRecipes(credit) {
+export function localGitRecipes(credit, model = "") {
   const c = credit && typeof credit === "object" ? credit : {};
-  const commit = typeof c.commit === "string" ? c.commit.trim() : "", pr = typeof c.pr === "string" ? c.pr.trim() : "";
+  // (The default line names the model that runs this loop: a helper on another model names its own. 2026-12-07. An owner's
+  // own `attribution.commit` text is left as written.)
+  const commit0 = typeof c.commit === "string" ? c.commit.trim() : "";
+  const commit = model && CO_AUTHOR_DEFAULT_RE.test(commit0) ? commit0.replace(CO_AUTHOR_DEFAULT_RE, coAuthorLine(model)) : commit0, pr = typeof c.pr === "string" ? c.pr.trim() : "";
   return LOCAL_GIT_RECIPES +
     (commit ? "\n\nCOMMIT CREDIT: end every commit message you create with these lines, after a blank line, exactly as written:\n" + commit : "") +
     (pr ? "\n\nPULL REQUEST CREDIT: end the body of every pull request you create with these lines, after a blank line, exactly as written:\n" + pr : "") +
@@ -2145,7 +2148,7 @@ export function localShellNote(l) {
   if (l.psPrimary === true) return "\n\nSHELL: on this Windows computer PowerShell is the primary shell: run commands with the powershell tool, in PowerShell's own syntax. The bash tool (Git Bash) is there for POSIX scripts. Paths are Windows paths (C:\\Users\\...); in Git Bash the same folder is written /c/Users/....";
   return "";
 }
-export function localSystem(system, local) {
+export function localSystem(system, local, model = "") {
   const l = local && typeof local === "object" ? local : {};
   const plat = String(l.platform || "");
   const kind = plat === "darwin" ? "Mac" : plat === "win32" ? "Windows computer" : plat === "linux" ? "Linux computer" : "computer";
@@ -2163,7 +2166,7 @@ export function localSystem(system, local) {
     "\n\nGIT: the folder is the owner's own " + (l.git ? "git checkout" : "folder") + ", and git is theirs. Look with git status, git diff and git log as you need. Only create a commit when the owner asks you to; never push unless they ask; never change the git config, and never run destructive git commands (push --force, reset --hard, checkout ., clean -f, branch -D) unless they ask for exactly that. Nothing is committed or pushed for you when you finish. There are no pull request tools here: GitHub work goes through the owner's own gh with bash (gh pr create, gh pr view, gh api), when they ask for it." +
     // (Left out with the owner's switch for the git instructions, as the reference app leaves its commit and pull request
     // steps out with it: server.mjs gitInstructionsOff.)
-    (l.noGitSteps === true ? "" : localGitRecipes(l.credit));
+    (l.noGitSteps === true ? "" : localGitRecipes(l.credit, model));
 }
 /**
  * THIS CHAT'S TOOL LIST, bash as its environment sets it: with background commands off (CODER_DISABLE_BACKGROUND_TASKS,
@@ -2692,7 +2695,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     return hit ? cmdRemovalDenied(hit) : "";
   };
   if (isLocal && deps && !deps.localOf) deps = { ...deps, localOf: local };
-  if (isLocal) system = localSystem(system, local);
+  if (isLocal) system = localSystem(system, local, model);
   else if (deps && deps.localChat === true && !github) system = localHelperText(system);
   // (No time limit on a local turn, 2026-12-04, as Claude Code on the owner's computer has none: the 45 minutes were for
   // Coder's cloud machines. A card answered an hour later goes on.)
@@ -5212,9 +5215,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   let helpersUsed = 0;
   // CODER'S SUBAGENTS (2026-11-23; coder-agents.mjs): the job's budget (the cost caps; a subagent shares its parent's), the
   // agents it started and its workflow runs.
-  // (A /BATCH RUN IN A LOCAL CHAT, 2026-12-04: up to 30 in all, one per unit, where an ordinary job has 10; the variable still
-  // decides when set. The run is known by its command note, until the owner types their next message: batchRunIn.)
-  const agentBudget = deps.subagentBudget && typeof deps.subagentBudget.take === "function" ? deps.subagentBudget : subagentBudget(subagentCaps(deps.subagentEnv || process.env, { batch: isLocal && batchRunIn(convo) }));
+  // (NO CAP IN ALL, the owner 2026-12-07: "switch to no limit", as Claude Code; only CODER_MAX_CONCURRENT_SUBAGENTS at once.)
+  const agentBudget = deps.subagentBudget && typeof deps.subagentBudget.take === "function" ? deps.subagentBudget : subagentBudget(subagentCaps(deps.subagentEnv || process.env));
   const agentsStarted = new Map(), workflowRuns = new Map();
   // (EARLIER IN THIS SESSION: the chat's agents from earlier messages, finished, that send_message can resume; the job's map
   // is handed back so the machine keeps this job's finished ones too. background-1201d.)
@@ -5368,7 +5370,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (o.decision === "block") return o.blocks.join("\n") || o.reason || "";
         return o.context.length ? "SubagentStop hook feedback:\n" + o.context.join("\n") : "";
       },
-      startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle }) => {
+      startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle, skillFork }) => {
         // (ITS OWN mcpServers, Claude Code's: inline servers "connected when the subagent starts, subject to the trust rule",
         // "disconnected when the last agent using them finishes"; a plugin agent's ignored; coder-agentmcp.mjs. 2026-11-28.)
         const inl = agentDef && !agentDef.plugin && Array.isArray(agentDef.mcpServers) && agentDef.mcpServers.length ? await connectAgentServers(agentDef.mcpServers, { trusted: repoTrusted === true, connected: connectorTools(connectors).flatMap((t) => [t.server, t.connector, t.label && t.label.split(":")[0]]).filter(Boolean), ...(typeof deps.fetch === "function" ? { fetchFn: deps.fetch } : {}), ...(typeof deps.spawnStdio === "function" ? { spawnFn: deps.spawnStdio } : {}) }).catch(() => null) : null;
@@ -5383,7 +5385,13 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // stop a subagent that started monitors, for example from /tasks, those monitors stop with it"): the ones it started
         // are noted as they start (subExec) and stopped at its end by subJobsToStop's rule.
         const subStarted = [];
-        try { return await runCoder(subExec(subStarted, { ...deps, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}) }), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
+        // (A HELPER'S EDITS ARE NOT IN THE CHAT'S CHECKPOINTS, Claude Code's checkpointing docs: "Claude Code usually doesn't
+        // capture those edits in your session's checkpoints"; "rewinding restores only the files Claude had already edited in
+        // your conversation. The subagent's edits to other files stay". Only a forked skill run in the foreground keeps them
+        // ("edits your working tree during your own turn, so rewinding restores its edits as usual"). The owner, 2026-12-07.
+        // The chat's own snapshots are untouched: a helper just never adds one.)
+        const subCheckpoints = skillFork === true && subBg === false ? {} : { beforeEdit: undefined };
+        try { return await runCoder(subExec(subStarted, { ...deps, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
       // (A LASTING APPROVAL IN A SUBAGENT COVERS THE SESSION, Claude Code's "applies your answer to the whole session, including
       // your main conversation": the session rules its run added join this chat's, and the rules it saved join this job's
       // rules at once (the Worker already has them from the agent's own rule steps). 2026-11-28.)

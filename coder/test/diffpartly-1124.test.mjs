@@ -35,7 +35,7 @@ const postHooks = H.hooksFrom({ hooks: { PostToolUse: [{ hooks: [{ type: "comman
 test("DP1 (rows 5-8, 414-416, 421) a PostToolUse hook gets the Agent call's result object, not its text", async () => {
   const hookCalls = [];
   let mi = 0;
-  const main = [say("", [call("agent", { description: "fruit", prompt: "say KIWI", run_in_background: false }, "a1")]), say("ok")];
+  const main = [say("", [call("agent", { subagent_type: "general-purpose", description: "fruit", prompt: "say KIWI", run_in_background: false }, "a1")]), say("ok")];
   const send = async (req) => (isSub(req) ? say("KIWI BANANA2") : main[Math.min(mi++, main.length - 1)]);
   const r = await A.runCoder({ send, exec: hookExec(hookCalls), emit: () => {}, here: () => ROOT, root: ROOT, home: "/home/dev", chatId: "dp-1124", where: (p) => (p.startsWith("/") ? p : ROOT + "/" + p), toolSearch: "false" }, { text: "go", mode: "auto", rules: { allow: [], ask: [], deny: [] }, hooks: postHooks });
   assert.match(told(r, "a1"), /KIWI BANANA2/, "Coder still reads the text");

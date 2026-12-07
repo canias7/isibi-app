@@ -430,7 +430,7 @@ test("MG4 the seams in the source: every local turn's body is made by ltBody, wh
   const re = eval(/const LOCAL_CLOUD_CMDS = (\/.*\/i);/.exec(PAGE)[1]);
   for (const cmd of ["/autocompact", "/autocompact 200k", "/effort high", "/scheduled", "/loop 5m x", "/batch x", "/mcp", "/"]) assert.equal(re.test(cmd), false, cmd);
   // The agent: local from the chat's own `local` or handed down to a helper; the cloud-words fix only where neither is there.
-  assert.match(AGENT, /if \(isLocal\) system = localSystem\(system, local\);\n  else if \(deps && deps\.localChat === true && !github\) system = localHelperText\(system\);/);
+  assert.match(AGENT, /if \(isLocal\) system = localSystem\(system, local, model\);\n  else if \(deps && deps\.localChat === true && !github\) system = localHelperText\(system\);/);
   assert.match(AGENT, /const onLocal = isLocal \|\| /);
   assert.match(AGENT, /if \(isLocal && !subagent && maxRounds === CODER_MAX_ROUNDS\) maxRounds = Infinity;/);
 });

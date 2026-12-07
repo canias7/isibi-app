@@ -53,7 +53,7 @@ import { makeBrowserHub, RESTORE_FILE } from "./gloopy-browser.mjs";
 import { closeChromeTabs } from "./coder-chrome.mjs";
 import { previewNote } from "./coder-preview.mjs";
 import { makeTunnel, makeRouteProxy, wsAccept } from "./gloopy-route.mjs";
-import { coderSend, coderModel, pickModel } from "./coder-model.mjs";
+import { coderSend, coderModel, pickModel, coAuthorLine } from "./coder-model.mjs";
 import { CLOUD_AUTOCOMPACT_PCT } from "./coder-compact.mjs";
 import { cleanEnv, PROJECT_ID, PROJECT_ROOT, APT_NAME_RE, DEV_HOME, SETUP_SCRIPT_MAX, scrub, PROC_WRAPPERS, ccDuration, movedSoFar, utf8Partial, secretVar } from "./coder-checks.mjs";
 import { bashEndBytes } from "./coder-checks.mjs";
@@ -5366,15 +5366,18 @@ export function gitInstructionsOff(rawVars, { localEnv = null, settings = [] } =
  * As in Claude Code, once `commit` or `pr` is set the older includeCoAuthoredBy is ignored, and the one left unset keeps its
  * default text.
  */
-export const CODER_CO_AUTHOR = "Co-Authored-By: Coder <coder@gofarther.dev>";
+// (2026-12-07, the owner: the line names the model that ran the turn, as the reference names its model:
+// "Co-Authored-By: Coder (Grok 4.7) <coder@gofarther.dev>"; coder-model.mjs coAuthorLine. CODER_CO_AUTHOR is the line with no
+// model known. A helper's prompt gets its own model's name in its place: coder-agent.mjs localGitRecipes.)
+export const CODER_CO_AUTHOR = coAuthorLine("");
 /** A credit text and the chat-link trailer after it: in one block when the text ends with a trailer, so git reads both as trailers. */
 const creditJoin = (text, trailer) => (!text ? trailer : !trailer ? text : text + (/^[A-Za-z][A-Za-z0-9-]*: \S/.test(text.split("\n").pop()) ? "\n" : "\n\n") + trailer);
-export function localCredit(chatUrl, attr = null) {
+export function localCredit(chatUrl, attr = null, model = "") {
   const a = attr && typeof attr === "object" ? attr : {};
   const own = typeof a.commit === "string" || typeof a.pr === "string";
   if (a.off === true || (!own && a.coAuthor === false)) return { commit: "", pr: "" };
   const link = coderMarks("", chatUrl).GOFARTHER_CODER_CHAT_URL && a.sessionUrl !== false ? String(chatUrl) : "";
-  const commit = creditJoin(typeof a.commit === "string" ? a.commit.trim().slice(0, 1000) : CODER_CO_AUTHOR, link ? "Coder-Chat: " + link : "");
+  const commit = creditJoin(typeof a.commit === "string" ? a.commit.trim().slice(0, 1000) : coAuthorLine(model), link ? "Coder-Chat: " + link : "");
   let pr = "";
   if (typeof a.pr === "string") { const t = a.pr.trim().slice(0, 1000); pr = t ? t + (link ? "\n\n" + link : "") : ""; }
   else pr = "Made with Coder" + (link ? ": " + link : ".");
@@ -7095,7 +7098,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const localSnap = LOCAL && !gloopy && !gitOff ? LOCAL_GIT_SNAPS.get(snapKey) || "" : "";
     const gitSnap = body.repo && !varOn(rawVars.CODER_DISABLE_GIT_INSTRUCTIONS) ? await gitSnapshot(dir, { gitDir: gitDirFor(dir, gitRoot), root }).catch(() => "") : localSnap;
     const localAttr = userFiles.reduce((a, j) => attributionFrom(j, a), null);
-    const credit = LOCAL ? localCredit(typeof body.chatUrl === "string" ? body.chatUrl : "", repoSet.attribution || localAttr ? { ...(localAttr || {}), ...(repoSet.attribution || {}) } : null) : null;
+    const credit = LOCAL ? localCredit(typeof body.chatUrl === "string" ? body.chatUrl : "", repoSet.attribution || localAttr ? { ...(localAttr || {}), ...(repoSet.attribution || {}) } : null, pickModel(body.model, body.effort).model) : null;
     const contextFor = (notesNow, memoryNow0, laterNow) => {
       // (Memory off for this job: neither its index nor the style lines kept in it. MISS-69.)
       const memoryNow = memOn ? memoryNow0 : "";

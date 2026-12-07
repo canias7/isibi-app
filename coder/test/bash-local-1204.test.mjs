@@ -251,7 +251,7 @@ test("BL5 the commit credit line and the `attribution` setting apply to a local 
     try { await turn(r, { project: "local-bl5", text: "hi", chatUrl: link, ...body }); return firstReq(sent).messages.map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))).join("\n"); } finally { await r.close(); c.done(); }
   };
   const usual = await req(null, null);
-  assert.ok(usual.includes("exactly as written:\nCo-Authored-By: Coder <coder@gofarther.dev>\nCoder-Chat: " + link), "the default commit credit");
+  assert.ok(usual.includes("exactly as written:\nCo-Authored-By: Coder (Grok 4.7) <coder@gofarther.dev>\nCoder-Chat: " + link), "the default commit credit, naming the model (2026-12-07)");
   assert.ok(usual.includes("exactly as written:\nMade with Coder: " + link), "the default pull request credit");
   const mine = await req({ attribution: { commit: "Made by the shop bot", pr: "" } }, null);
   assert.ok(mine.includes("exactly as written:\nMade by the shop bot\n\nCoder-Chat: " + link), "the person's own ~/.claude/settings.json text");

@@ -80,11 +80,9 @@ test("F5 Agent(fork) in the deny rules stops forks only; fork mode off says fork
   assert.equal(o.forks.length, 0);
 });
 
-test("F6 forks share Coder's caps (10 per job): the budget refuses one past the cap", async () => {
-  const k = { env: {}, agents: new Map(), budget: { take: () => false, left: () => 0, caps: { total: 10, atOnce: 3 } }, forkOf: () => ({ system: "S", tools: [], messages: [] }), chat: {} };
-  const r = await G.startAgent({ id: "f1", args: { description: "f", prompt: "x", subagent_type: "fork" } }, k);
-  assert.ok(r.error);
-  assert.equal(k.agents.size, 0);
+test("F6 forks have no cap in all, as every helper (the owner 2026-12-07, \"switch to no limit\")", () => {
+  assert.equal(G.capNote, undefined);
+  assert.equal(G.subagentCaps({}).total, Infinity);
 });
 
 test("F7 a fork runs on the chat's model, in the background when left out from the main conversation", async () => {

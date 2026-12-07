@@ -23,6 +23,19 @@ export const CODER_MODELS = [
   // compactLimits; the owner, 2026-11-14: "yes copy claude code").
   { id: "grok-4.7", name: "Grok 4.7", efforts: ["low", "medium", "high", "xhigh"], effort: "low", contextWindow: 500_000 },
 ];
+/**
+ * THE COMMIT CREDIT LINE NAMES THE MODEL (the reference's settings: its commit trailer names the model that made the change;
+ * the owner, 2026-12-07): `Co-Authored-By: Coder (Grok 4.7) <coder@gofarther.dev>`, the list's name for the model that ran
+ * the turn (a helper's own model on a helper's commits); Coder's name alone when no model is known.
+ */
+export const CO_AUTHOR_MAIL = "coder@gofarther.dev";
+export function coAuthorLine(model) {
+  const id = String(model || "").trim(), m = CODER_MODELS.find((x) => x.id === id);
+  const name = (m ? m.name : /^[a-z0-9][a-z0-9._-]{1,60}$/i.test(id) ? id : "").replace(/[()<>\n]/g, "");
+  return "Co-Authored-By: Coder" + (name ? " (" + name + ")" : "") + " <" + CO_AUTHOR_MAIL + ">";
+}
+/** The default line, whatever model it names (so a helper's prompt can carry its own model's name in its place). */
+export const CO_AUTHOR_DEFAULT_RE = /^Co-Authored-By: Coder(?: \([^()<>\n]*\))? <coder@gofarther\.dev>$/m;
 /** A model's context window, in tokens: the list's, or the first model's for one not on it. */
 export const modelWindow = (model) => (CODER_MODELS.find((x) => x.id === model) || CODER_MODELS[0]).contextWindow;
 /** A model and effort from the list: `{ model, effort }`, the defaults for anything else. */

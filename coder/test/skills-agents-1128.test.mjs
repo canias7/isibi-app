@@ -254,7 +254,7 @@ test("S15 the nesting depth limit: CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH (3 by de
   assert.equal(G.spawnDepthOf({}), 3); assert.equal(G.spawnDepthOf({ CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: "1" }), 1);
   const toolsAt = async (env) => {
     let got = null;
-    await job([say("", [call("agent", { description: "o", prompt: "outer", run_in_background: false }, "a1")]), say("done")], { mode: "auto", deps: { spawnEnv: env }, sub: (req) => { got = got || (req.tools || []).map((t) => t.function.name); return say("", [call("subagent_handback", { message: "ok" }, "h")]); } });
+    await job([say("", [call("agent", { subagent_type: "general-purpose", description: "o", prompt: "outer", run_in_background: false }, "a1")]), say("done")], { mode: "auto", deps: { spawnEnv: env }, sub: (req) => { got = got || (req.tools || []).map((t) => t.function.name); return say("", [call("subagent_handback", { message: "ok" }, "h")]); } });
     return got;
   };
   assert.ok((await toolsAt({})).includes("agent"), "depth 1 of 3 can nest");

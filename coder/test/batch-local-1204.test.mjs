@@ -94,17 +94,14 @@ test("BL1b a helper's instructions in a local chat carry the commit and gh pr cr
   assert.ok(G.localGitFor(k, "x", { name: "x", tools: ["Read", "Bash"] }));
 });
 
-test("BL2 the number of helpers: 30 in all for a /batch run in a local chat, 10 otherwise; the variable still decides; the refusal says the real numbers", () => {
-  assert.deepEqual(G.subagentCaps({}), { atOnce: 20, total: 10 });
-  assert.deepEqual(G.subagentCaps({}, { batch: true }), { atOnce: 20, total: 30 });
-  assert.equal(G.SUBAGENTS_TOTAL_BATCH, 30);
-  assert.equal(G.subagentCaps({ CODER_MAX_SUBAGENTS_TOTAL: "12" }, { batch: true }).total, 12, "the owner's variable wins");
-  assert.equal(G.subagentCaps({ CODER_MAX_SUBAGENTS_TOTAL: "99" }, { batch: true }).total, 50);
-  const b = G.subagentBudget(G.subagentCaps({}, { batch: true }));
-  for (let i = 0; i < 30; i++) assert.equal(b.take(), true);
-  assert.equal(b.take(), false);
-  assert.equal(G.capNote({ budget: b }), "error: this job's cap of subagents is reached (30 started of 30 in all; CODER_MAX_SUBAGENTS_TOTAL changes it, up to 50). This agent was not started. Do the rest yourself, or tell the owner which work is left.");
-  for (const t of [G.AGENT_TOOL, G.SEND_MESSAGE_TOOL]) assert.match(t.function.description, /at most 10 in all for one job, 30 in all for the owner's \/batch in a chat on their own computer/);
+test("BL2 the number of helpers: no limit in all (the owner 2026-12-07, \"switch to no limit\"), /batch or not; CODER_MAX_SUBAGENTS_TOTAL no longer caps helpers", () => {
+  assert.deepEqual(G.subagentCaps({}), { atOnce: 20, total: Infinity });
+  assert.equal(G.subagentCaps({ CODER_MAX_SUBAGENTS_TOTAL: "12" }).total, Infinity);
+  assert.equal(G.SUBAGENTS_TOTAL_BATCH, undefined);
+  assert.equal(G.capNote, undefined);
+  const b = G.subagentBudget(G.subagentCaps({}));
+  for (let i = 0; i < 200; i++) assert.equal(b.take(), true);
+  for (const t of [G.AGENT_TOOL, G.SEND_MESSAGE_TOOL]) { assert.match(t.function.description, /with no limit on how many in all/); assert.doesNotMatch(t.function.description, /10 in all|30 in all/); }
   const note = { role: "user", appNote: true, content: "<command-name>/batch</command-name>\nThis skill has no folder of its own.\n\n" + WS.BATCH_LOCAL_SKILL.body.replace("$ARGUMENTS", "x") };
   assert.ok(WS.batchRunIn([{ role: "user", content: "/batch x" }, note]));
   // (A later turn of the same run: the helpers' notifications and the app's notes don't end it; the owner's next message does.)
@@ -122,7 +119,7 @@ async function manyHelpers({ n, text, local, skills = [] }) {
     const send = async (req) => {
       if (isSub(req)) return say("ok");
       mainN++;
-      if (mainN === 1) return say("", Array.from({ length: n }, (_, i) => call("agent", { description: "unit " + (i + 1), prompt: "do unit " + (i + 1), run_in_background: true }, "ag" + (i + 1))));
+      if (mainN === 1) return say("", Array.from({ length: n }, (_, i) => call("agent", { subagent_type: "general-purpose", description: "unit " + (i + 1), prompt: "do unit " + (i + 1), run_in_background: true }, "ag" + (i + 1))));
       return say("All started.");
     };
     const r = await A.runCoder({ send, exec: shellIn(d), emit: () => {}, ask: async () => ({ choice: "yes" }), root: d, here: () => d, subagentEnv: {} }, { text, mode: "default", skills, ...(local ? { local: LOCAL(d) } : {}) });
@@ -131,17 +128,14 @@ async function manyHelpers({ n, text, local, skills = [] }) {
   } finally { rmSync(d, { recursive: true, force: true }); }
 }
 
-test("BL2b live loop: /batch in a local chat starts 30 helpers and refuses the 31st; an ordinary local message and a cloud /batch stop at 10", async () => {
+test("BL2b live loop: no cap in all: 31 helpers in a /batch run and 11 in an ordinary message all start", async () => {
   const skills = WS.withWorkflowSkills([], { local: true });
   const batch = await manyHelpers({ n: 31, text: "/batch rename every util", local: true, skills });
-  assert.equal(batch.started, 30);
-  assert.equal(batch.refused.length, 1);
-  assert.match(batch.refused[0], /30 started of 30 in all/);
+  assert.equal(batch.started, 31);
+  assert.equal(batch.refused.length, 0);
   const plain = await manyHelpers({ n: 11, text: "start eleven helpers", local: true, skills });
-  assert.equal(plain.started, 10, "not a /batch run: the usual 10");
-  assert.match(plain.refused[0], /10 started of 10 in all/);
-  const cloud = await manyHelpers({ n: 11, text: "/batch rename every util", local: false, skills: WS.withWorkflowSkills([]) });
-  assert.equal(cloud.started, 10, "Coder's own machine: the usual 10");
+  assert.equal(plain.started, 11);
+  assert.equal(plain.refused.length, 0);
 });
 
 test("BL3 helper limits: none in a local chat (a custom agent's own maxTurns stays), 40 steps and 10 minutes elsewhere; a timer never gets Infinity", () => {
@@ -181,7 +175,7 @@ async function longHelper({ steps, local }) {
     const send = async (req) => {
       if (isSub(req)) { subN++; return subN <= steps ? say("", [call("bash", { command: "true" })]) : say("All " + steps + " steps done."); }
       mainN++;
-      return mainN === 1 ? say("", [call("agent", { description: "long unit", prompt: "take your time", run_in_background: false }, "long1")]) : say("Done.");
+      return mainN === 1 ? say("", [call("agent", { subagent_type: "general-purpose", description: "long unit", prompt: "take your time", run_in_background: false }, "long1")]) : say("Done.");
     };
     const r = await A.runCoder({ send, exec: shellIn(d), emit: (e) => events.push(e), ask: async () => ({ choice: "yes" }), root: d, here: () => d, now: () => (t += 60_000), subagentEnv: {} }, { text: "go", mode: "bypassPermissions", ...(local ? { local: LOCAL(d) } : {}) });
     return { answer: String((r.messages.find((m) => m.role === "tool" && m.tool_call_id === "long1") || {}).content || ""), events, subN };
@@ -221,7 +215,7 @@ test("BL4 BL5 BL7 BL10 BL11 the instructions: Plan mode and its card, one end-to
     // 6: simplify before testing.
     assert.ok(b.indexOf("load the simplify skill") > 0 && b.indexOf("load the simplify skill") < b.indexOf("run the end-to-end check"), "simplify comes before the check");
     assert.match(b, /isolation "worktree" and run_in_background true/);
-    assert.match(b, /A call past the job's cap of agents is refused: if that happens, say how many units did not start/);
+    assert.doesNotMatch(b, /cap of agents/, "no cap in all (2026-12-07)");
   }
   assert.deepEqual(WS.prLineOf("Renamed 4 files. Tests pass.\nPR: https://github.com/me/app/pull/12\n"), { url: "https://github.com/me/app/pull/12" });
   assert.deepEqual(WS.prLineOf("Done.\n\nPR: none, gh is not signed in"), { none: "gh is not signed in" });
@@ -411,8 +405,8 @@ test("BL-flow a /batch run in a local chat, end to end: Plan mode and its card, 
       if (mainN === 1) return say("", [call("enter_plan_mode", {})]);
       if (mainN === 2) return say("", [call("exit_plan_mode", { plan: "# Add the unit files\n\n1. Unit A: unit-a.txt\n2. Unit B: unit-b.txt\n\nEnd-to-end check: npm test\n\nEach unit ends as its own pull request." }, "plan1")]);
       if (mainN === 3) return say("", [
-        call("agent", { description: "Unit A", prompt: "UNIT-A: add unit-a.txt. Check: npm test. Simplify, then commit, push and gh pr create. End with the PR line.", isolation: "worktree", run_in_background: true }, "agA"),
-        call("agent", { description: "Unit B", prompt: "UNIT-B: add unit-b.txt. Check: npm test. Commit only. End with the PR line.", isolation: "worktree", run_in_background: true }, "agB"),
+        call("agent", { subagent_type: "general-purpose", description: "Unit A", prompt: "UNIT-A: add unit-a.txt. Check: npm test. Simplify, then commit, push and gh pr create. End with the PR line.", isolation: "worktree", run_in_background: true }, "agA"),
+        call("agent", { subagent_type: "general-purpose", description: "Unit B", prompt: "UNIT-B: add unit-b.txt. Check: npm test. Commit only. End with the PR line.", isolation: "worktree", run_in_background: true }, "agB"),
       ]);
       return say("| # | Unit | Status | PR |\n|---|---|---|---|\n| 1 | Unit A | running | |\n| 2 | Unit B | running | |");
     };

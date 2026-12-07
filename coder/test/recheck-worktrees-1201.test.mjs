@@ -114,7 +114,7 @@ const isSub = (req) => (req.messages || []).some((m) => m.role === "system" && /
 async function helperJob(d, subSteps) {
   const st = shell(d), events = [], listed = [];
   let mi = 0, si = 0;
-  const main = [say("", [call("agent", { description: "iso", prompt: "work", run_in_background: false, isolation: "worktree" }, "a1")]), say("ok")];
+  const main = [say("", [call("agent", { subagent_type: "general-purpose", description: "iso", prompt: "work", run_in_background: false, isolation: "worktree" }, "a1")]), say("ok")];
   const exec = async (x) => { const r = await st.exec(x); if (/worktree list --porcelain/.test(String(x.command))) listed.push(r.output); return r; };
   await runCoder({ send: async (req) => { return isSub(req) ? subSteps[Math.min(si++, subSteps.length - 1)] : main[Math.min(mi++, main.length - 1)]; }, exec, emit: (e) => events.push(e), chatId: "chat1", jobId: "job-live-1", jobStart: 1700000000000, host: "box1", sleep: async () => {}, ask: async () => ({ choice: "yes" }) }, { text: "go", mode: "bypassPermissions", rules: { allow: ["Bash"], ask: [], deny: [] } });
   return { events, listed };

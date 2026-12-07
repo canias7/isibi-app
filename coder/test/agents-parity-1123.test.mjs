@@ -37,7 +37,7 @@ test("run_in_background left out: the main conversation's agent runs in the back
 
 test("a main-conversation agent with no run_in_background is launched in the background with outputFile and canReadOutputFile; its report is written there", async () => {
   const events = [], cmds = [];
-  const next = mainLoop([say("", [call("agent", { description: "look", prompt: "Check a.js" }, "a1")]), say("Launched."), say("Done.")]);
+  const next = mainLoop([say("", [call("agent", { subagent_type: "general-purpose", description: "look", prompt: "Check a.js" }, "a1")]), say("Launched."), say("Done.")]);
   const send = async (req) => (isSub(req) ? say("", [call("subagent_handback", { message: "a.js is fine." }, "h")]) : next());
   const exec = async ({ command }) => { cmds.push(command); return { code: 0, output: "" }; };
   const r = await A.runCoder(base(send, { exec, emit: (e) => events.push(e) }), opts("go", { model: "grok-4.7", effort: "low" }));
@@ -55,7 +55,7 @@ test("a main-conversation agent with no run_in_background is launched in the bac
 
 test("a general-purpose subagent can start an agent of its own, which it waits for; both count against the job's caps", async () => {
   let depth2 = 0;
-  const next = mainLoop([say("", [call("agent", { description: "outer", prompt: "OUTER task", run_in_background: false }, "a1")]), say("ok")]);
+  const next = mainLoop([say("", [call("agent", { subagent_type: "general-purpose", description: "outer", prompt: "OUTER task", run_in_background: false }, "a1")]), say("ok")]);
   const send = async (req) => {
     if (!isSub(req)) return next();
     const t = userText(req);
@@ -63,7 +63,7 @@ test("a general-purpose subagent can start an agent of its own, which it waits f
     const tools = (req.tools || []).map((x) => x.function.name);
     assert.ok(tools.includes("agent"), "the general-purpose subagent has agent");
     const answered = (req.messages || []).find((m) => m.role === "tool");
-    if (!answered) return say("", [call("agent", { description: "inner", prompt: "INNER task" }, "n1")]);
+    if (!answered) return say("", [call("agent", { subagent_type: "general-purpose", description: "inner", prompt: "INNER task" }, "n1")]);
     assert.match(String(answered.content), /^(?:\[Subagent hand-back\][^\n]*\n  )?inner report/, "it waited for the inner agent");
     return say("", [call("subagent_handback", { message: "outer report" }, "ho")]);
   };
@@ -115,7 +115,7 @@ test("a workflow returns at once (async_launched, local_workflow, workflowName, 
 test("stop_job stops a background agent by its name (Claude Code's TaskStop from v2.1.198); its notification says killed", async () => {
   let release;
   const gate = new Promise((r) => { release = r; });
-  const next = mainLoop([say("", [call("agent", { description: "slow", prompt: "slow work", name: "slowpoke" }, "a1")]), say("", [call("stop_job", { task_id: "slowpoke" }, "s1")]), say("Stopped it."), say("ok")]);
+  const next = mainLoop([say("", [call("agent", { subagent_type: "general-purpose", description: "slow", prompt: "slow work", name: "slowpoke" }, "a1")]), say("", [call("stop_job", { task_id: "slowpoke" }, "s1")]), say("Stopped it."), say("ok")]);
   let mainN = 0;
   const send = async (req) => {
     if (isSub(req)) { await gate; return say("", [call("read", { file_path: "a.js" }, "r1")]); }

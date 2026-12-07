@@ -20,6 +20,8 @@ import * as S from "../container/server.mjs";
 import { localGitRecipes, LOCAL_GIT_RECIPES } from "../container/coder-agent.mjs";
 
 const DEFAULT = "Co-Authored-By: Coder <coder@gofarther.dev>";
+// (A run names the model that ran it, 2026-12-07: the runner's default model is Grok 4.7.)
+const RUN_DEFAULT = "Co-Authored-By: Coder (Grok 4.7) <coder@gofarther.dev>";
 const LINK = "https://gofarther.dev/?chat=local-cr";
 const say = (text) => ({ message: { role: "assistant", content: text }, usage: { in: 1, out: 1 } });
 const callTool = (name, args, id = "c1") => ({ message: { role: "assistant", content: "", tool_calls: [{ id, type: "function", function: { name, arguments: JSON.stringify(args) } }] }, usage: { in: 1, out: 1 } });
@@ -82,11 +84,11 @@ async function commitWith(files, project) {
 // ── CR1 ──────────────────────────────────────────────────────────────────────
 test("CR1 by default Coder is told to end its commit messages with its own co-author trailer, and a commit made as told carries it once", async () => {
   const d = await commitWith({}, "local-cr1");
-  assert.equal(d.commit, DEFAULT + "\nCoder-Chat: " + LINK, "the default lines, in one block");
+  assert.equal(d.commit, RUN_DEFAULT + "\nCoder-Chat: " + LINK, "the default lines, in one block");
   assert.equal(d.pr, "Made with Coder: " + LINK, "the matching line for a pull request's body");
   assert.equal(d.commits, "2", "the commit was made");
-  assert.equal(d.message, "Add the second line.\n\n" + DEFAULT + "\nCoder-Chat: " + LINK);
-  assert.deepEqual(d.co, ["Coder <coder@gofarther.dev>"], "git reads it as a trailer, and it is there once");
+  assert.equal(d.message, "Add the second line.\n\n" + RUN_DEFAULT + "\nCoder-Chat: " + LINK);
+  assert.deepEqual(d.co, ["Coder (Grok 4.7) <coder@gofarther.dev>"], "git reads it as a trailer, and it is there once");
   assert.deepEqual(d.chat, [LINK]);
   assert.match(d.told, /CREDIT RULES: these lines go only on commits and pull requests you create yourself, once each: never add a line that is already there/);
   assert.match(d.told, /The owner's own instructions about credit lines \(in CODER\.md, CLAUDE\.md, AGENTS\.md or their memory\) come before these\./);
@@ -129,9 +131,9 @@ test("CR2 the person changes the line or switches it off with `attribution` or i
   assert.equal(mine.message, "Add the second line.\n\nFrom my file for this project");
   // includeCoAuthoredBy: false is ignored once commit or pr is set, and the unset one keeps its default (the reference's words).
   const both = await commitWith({ user: { includeCoAuthoredBy: false, attribution: { pr: "Opened by our bot" } } }, "local-cr2-both");
-  assert.equal(both.commit, DEFAULT + "\nCoder-Chat: " + LINK);
+  assert.equal(both.commit, RUN_DEFAULT + "\nCoder-Chat: " + LINK);
   assert.equal(both.pr, "Opened by our bot\n\n" + LINK);
-  assert.deepEqual(both.co, ["Coder <coder@gofarther.dev>"]);
+  assert.deepEqual(both.co, ["Coder (Grok 4.7) <coder@gofarther.dev>"]);
   // includeCoAuthoredBy: true is the same as unset.
   assert.deepEqual(S.localCredit(LINK, S.attributionFrom({ includeCoAuthoredBy: true })), S.localCredit(LINK, null));
   // The settings file is read again with every message: switched off in the middle of a chat, the next message has none.
@@ -139,7 +141,7 @@ test("CR2 the person changes the line or switches it off with `attribution` or i
   const { r, sent } = await runner(c, () => say("Hello."));
   try {
     await turn(r, { project: "local-cr2-live", text: "hi" });
-    assert.equal(creditTold(sent[0]), DEFAULT + "\nCoder-Chat: " + LINK);
+    assert.equal(creditTold(sent[0]), RUN_DEFAULT + "\nCoder-Chat: " + LINK);
     writeFileSync(join(c.home, ".claude", "settings.json"), JSON.stringify({ attribution: false }));
     await turn(r, { project: "local-cr2-live", text: "hi again" });
     assert.equal(creditTold(sent[sent.length - 1]), "", "the next message follows the file as it is now");
@@ -180,9 +182,9 @@ test("CR4 a helper that commits for Coder is told the same lines, and none when 
     } finally { await r.close(); c.done(); }
   };
   const on = await withHelper({}, "local-cr4");
-  assert.equal(on.commit, DEFAULT + "\nCoder-Chat: " + LINK);
-  assert.equal(on.message, "The helper's commit.\n\n" + DEFAULT + "\nCoder-Chat: " + LINK);
-  assert.deepEqual(on.co, ["Coder <coder@gofarther.dev>"]);
+  assert.equal(on.commit, RUN_DEFAULT + "\nCoder-Chat: " + LINK);
+  assert.equal(on.message, "The helper's commit.\n\n" + RUN_DEFAULT + "\nCoder-Chat: " + LINK);
+  assert.deepEqual(on.co, ["Coder (Grok 4.7) <coder@gofarther.dev>"]);
   const off = await withHelper({ user: { attribution: false } }, "local-cr4-off");
   assert.equal(off.commit, "");
   assert.equal(off.message, "The helper's commit.");

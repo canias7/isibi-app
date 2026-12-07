@@ -41,8 +41,8 @@ test("AV4 coder is a catch-all with every subagent tool; coder-guide reads Coder
   for (const t of Object.values(G.AGENT_TYPES)) assert.doesNotMatch(t.description + t.note, /claude|anthropic/i);
 });
 
-test("AV5 concurrency: 20 at once (the docs default) and 10 in all; CODER_MAX_CONCURRENT_SUBAGENTS takes any positive whole number", () => {
-  assert.deepEqual(G.subagentCaps({}), { atOnce: 20, total: 10 });
+test("AV5 concurrency: 20 at once (the docs default) and no limit in all; CODER_MAX_CONCURRENT_SUBAGENTS takes any positive whole number", () => {
+  assert.deepEqual(G.subagentCaps({}), { atOnce: 20, total: Infinity });
   assert.equal(G.subagentCaps({ CODER_MAX_CONCURRENT_SUBAGENTS: "8" }).atOnce, 8);
   assert.equal(G.subagentCaps({ CODER_MAX_CONCURRENT_SUBAGENTS: "500" }).atOnce, 500);
   assert.equal(G.subagentCaps({ CODER_MAX_CONCURRENT_SUBAGENTS: "0" }).atOnce, 1);

@@ -62,7 +62,7 @@ test("TA5 the subagent's instructions name subagent_handback only when it has th
 });
 
 test("TA6 live loop: a default-mode foreground subagent is sent the new tools and no handback words", async () => {
-  const s = scripted([say("", [call("agent", { description: "look", prompt: "look around", run_in_background: false }, "a1")]), say("found 3 files"), say("done")]);
+  const s = scripted([say("", [call("agent", { subagent_type: "general-purpose", description: "look", prompt: "look around", run_in_background: false }, "a1")]), say("found 3 files"), say("done")]);
   const r = await runCoder({ send: s.send, exec: async () => ({ code: 0, output: "" }), emit: () => {} }, { text: "go", mode: "default" });
   assert.equal(r.status, "done");
   const sub = s.seen[1];
@@ -74,7 +74,7 @@ test("TA6 live loop: a default-mode foreground subagent is sent the new tools an
 });
 
 test("TA7 a rule that denies a tool keeps it from the subagent, as from the chat", async () => {
-  const s = scripted([say("", [call("agent", { description: "look", prompt: "look", run_in_background: false }, "a1")]), say("ok"), say("done")]);
+  const s = scripted([say("", [call("agent", { subagent_type: "general-purpose", description: "look", prompt: "look", run_in_background: false }, "a1")]), say("ok"), say("done")]);
   await runCoder({ send: s.send, exec: async () => ({ code: 0, output: "" }), emit: () => {} }, { text: "go", mode: "default", rules: { allow: [], ask: [], deny: ["Monitor", "TodoWrite"] } });
   const got = names(s.seen[1].tools);
   assert.ok(!got.includes("monitor") && !got.includes("todo_write"), got.join(", "));
@@ -120,7 +120,7 @@ test("TA10 TaskStop's not-found error lists the running background agents, those
 test("TA11 a subagent can message an agent it started (SendMessage is kept)", async () => {
   const said = [];
   const k = { emit: () => {}, reply: (t) => said.push(t), isSub: true, agents: new Map(), runs: new Map(), budget: G.subagentBudget({ atOnce: 2, total: 5 }), stopped: async () => false, startSub: async () => ({ status: "done", messages: [{ role: "assistant", content: "hi back" }], usage: [] }) };
-  await G.agentToolCall({ id: "x1", name: "agent", args: { description: "d", prompt: "p", name: "kid", run_in_background: false } }, k);
+  await G.agentToolCall({ id: "x1", name: "agent", args: { subagent_type: "general-purpose", description: "d", prompt: "p", name: "kid", run_in_background: false } }, k);
   await G.agentToolCall({ id: "x2", name: "send_message", args: { to: "kid", message: "again" } }, k);
   assert.doesNotMatch(said.at(-1), /can't message/);
   assert.match(said.at(-1), /hi back/);
