@@ -75,7 +75,7 @@ test("Z5-P1 the question card goes on by itself after askUserQuestionTimeout awa
     await page.clock.runFor(61_000);
     for (let k = 0; k < 50 && !st.posts.some((p) => /\/answer$/.test(p.path)); k++) await page.waitForTimeout(50);
     const ans = st.posts.find((p) => /\/answer$/.test(p.path));
-    assert.deepEqual({ pid: ans.pid, choice: ans.choice, afk: ans.afk, answers: ans.answers }, { pid: "pabc123", choice: "answers", afk: 60000, answers: [{ options: [0], other: "" }] });
+    assert.deepEqual({ pid: ans.pid, choice: ans.choice, afk: ans.afk, answers: ans.answers }, { pid: "pabc123", choice: "skip", afk: 60000, answers: undefined }); // (nothing starts picked, 2026-12-07: a timeout sends no answer)
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
