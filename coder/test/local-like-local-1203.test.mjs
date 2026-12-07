@@ -194,10 +194,10 @@ test("LL6 modes: Manual asks, Bypass permissions runs without asking only when a
   } finally { c.done(); }
 });
 
-test("LL6b the page: a local chat has one switch, Manual or Plan (owner 2026-12-04), not the four-mode menu", () => {
-  assert.match(PUBLIC, /if \(isLocalChat\(\)\) return localChatMode\(\) === 'plan' \? 'plan' : schedModeOf\(S\.project\) \|\| 'default';/);
+test("LL6b the page: a local chat has one switch, Manual, Plan or Auto (owner 2026-12-04; Auto back 2026-12-07), not the four-mode menu", () => {
+  assert.match(PUBLIC, /if \(isLocalChat\(\)\) \{ const lm = localChatMode\(\); return lm === 'plan' \? 'plan' : lm === 'auto' && !S\.autoOff \? 'auto' : schedModeOf\(S\.project\) \|\| 'default'; \}/);
   assert.match(PUBLIC, /if \(!GLOOPY\) return planSwitchHTML\(\);/);
-  assert.match(PUBLIC, /id="cdNlPlan"/, "the same switch on the new chat");
+  assert.match(PUBLIC, /localSwitchHTML\('cdNlPlan'/, "the same switch on the new chat");
   assert.equal(/Claude|Anthropic/.test(PUBLIC), false, "no vendor names on the page");
 });
 

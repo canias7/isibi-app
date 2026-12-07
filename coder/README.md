@@ -2858,6 +2858,27 @@ the tools we have done in the coder"); its numbers are checked against the code
 **While testing:** only the accounts in `CODER_USERS` may use it, and nothing is
 charged. `CODER_ON` `"off"` makes every `/api/coder/` address answer 404.
 
+## Auto in a local chat (2026-12-07)
+
+A local chat's switch is **Manual | Plan | Auto** (`localSwitchHTML`, `nextLocalMode` in
+`public/coder.js`); Ctrl/⌘+Shift+M goes Manual → Plan → Auto → Manual, as the
+reference app's Shift+Tab cycle does without its other modes. The new-chat screen has
+the same switch. Settings' "auto mode off" removes Auto. A non-Plan pick is remembered
+per folder (`coder.localMode2:<folder>`); Plan only for the chat.
+
+In Auto the turn is sent with `mode: "auto"` and the runner's checker
+(`container/coder-checker.mjs`, one Grok call at low effort, no tools) reviews each
+action that is not covered by a narrow allow rule before it runs: blocked actions never
+run, the chat shows "Blocked by auto mode · [rule] reason", Coder is told why; 3 blocks in
+a row or 20 in all fall back to an approval card. Deny rules and the Tools page's
+**Never** are applied first, so no checker is asked. Helpers: the Agent call's task is
+checked before the helper starts (several in one message then start in turn), and its
+final report is reviewed when it finishes; a flagged report is still delivered with a
+security warning in front, and with no verdict a note to verify the work. Each check is a
+Grok call counted in the turn's usage. The sandbox's "run without asking" works
+independently: in Auto the checker still reviews sandboxed commands (as the reference's
+auto mode does); scheduled tasks keep the mode saved with the task.
+
 ## The sandbox
 
 (Built 2026-12-05 in four pieces; the reference is Claude Code's sandboxing

@@ -94,7 +94,7 @@ import { connectAgentServers } from "./coder-agentmcp.mjs";
 import { isReloadSkills, reloadSkillsReport, batchRunIn } from "./coder-workflow-skills.mjs";
 import { listingBudgetFor, preCommitSkills, preCommitNote, skillEffort, hasUltrathink, isSkillDoctor, skillDoctorReport, overrideOffText } from "./coder-skill-settings.mjs";
 import { workflowRuleFor, workflowSlash, workflowSlashNote, workflowFindScript, personalWorkflowNames } from "./coder-agents.mjs";
-import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor } from "./coder-agents.mjs";
+import { AGENT_TOOL, LIST_AGENTS_TOOL, SEND_MESSAGE_TOOL, WORKFLOW_TOOL, SUBAGENT_HANDBACK_TOOL, worktreeGitSnapshotScript, AGENT_TOOL_NAMES, fitHandback, handbackFor, noTaskFound, stopAnyBgTask, AGENT_TYPES, SUBAGENT_SYSTEM, SUBAGENT_ROUNDS, SUBAGENT_MS, WORKFLOW_PASS_S, subagentCaps, subagentBudget, subagentTools, agentToolCall, startAgent, takeBgAgents, stopBgTask, customAgentsFrom, agentFilesScript, agentFilesOf, mainAgentOf, mainAgentKeeps, mainAgentText, mainAgentSystem, agentWorktreeScript, agentWorktreeFinishScript, AGENT_ALIASES, agentToolFor, agentToolForEnv, workflowToolFor, reportFlagged, REPORT_UNCHECKED } from "./coder-agents.mjs";
 /** A contact entry from the owner's Vault in one line (as gloopy-agent.mjs's contactWords, kept here to import nothing of it). */
 const contactWords = (x) => { const place = [x.line1, x.line2, x.city, [x.region, x.postal].filter(Boolean).join(" "), x.country].filter(Boolean).join(", "); return [x.nickname ? "“" + x.nickname + "”" : "", [x.name, place].filter(Boolean).join(", "), x.phone, x.email].filter(Boolean).join(" · "); };
 // (Claude Code's Artifact, ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpTools and WaitForMcpServers, 2026-11-23: coder-resources.mjs.)
@@ -4262,6 +4262,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const checkKey = () => [(checkWhere && checkWhere.key) || deps.root || "", deps.checkerKeep || null];
   // STOP HOOKS (Claude Code: "Runs when Claude finishes responding"): how many times in a row they kept Coder going.
   let stopRun = 0, stopHookActive = false;
+  /** Whether auto mode's checker reviews a helper's task and its report (Auto with the checker on; never from GitHub). */
+  const helperChecks = () => !!checker && autoMode !== false && autoOff !== true && !github && modeNow() === "auto";
   // A hook that said "continue": false: Coder stops after it, its reason shown to the owner and kept for Coder.
   let hookStop = null;
   // (A PreToolUse hook's "continue": false without a deny: Claude Code runs the call and stops once it is done or has failed,
@@ -5308,6 +5310,16 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       emit: emitK, reply, budget: agentBudget, agents: agentsStarted, runs: workflowRuns, isSub: isSubHere(), stopped, now,
       // (A local chat's helpers are told how git and pull requests work there: coder-agents.mjs localGitFor. 2026-12-04.)
       ...(onLocal ? { localGit: LOCAL_GIT_RECIPES } : {}),
+      // (AUTO MODE REVIEWS A HELPER'S REPORT before Coder reads it, 2026-12-07: one checker call, its use counted with the job's;
+      // flagged or refused, a security warning in front; no verdict, a note to verify the work. Not counted as a block.)
+      reviewReport: async ({ task, report }) => {
+        if (!helperChecks()) return null;
+        const v = await checkAction(deps, { model, convo, context, notes: checkerNotes, action: actionShown("agent_report", { task, report }), mode: "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode });
+        if (v && v.usage) usage.push(v.usage);
+        if (!v || v.error) return { prefix: v && v.kind === "hard" ? reportFlagged("the safety check refused to review it") : REPORT_UNCHECKED };
+        if (v.decision === "block") { emit({ type: "note", text: "Auto mode flagged a helper's report: " + blockedShown(v.rule, v.reason).replace(/^Blocked by auto mode · /, ""), warn: true }); return { prefix: reportFlagged("[" + v.rule + "]" + (v.reason ? " " + v.reason : "")) }; }
+        return null;
+      },
       // (A workflow's budget global: the owner's "+500k"-style token target in this turn's message, and the output tokens the
       // turn has spent so far; and the running workflows, for the chat's Skip and Stop. 2026-11-30.)
       workflowSize, ownerText: String(text || ""), turnSpent: () => usage.reduce((n, u) => n + (Number(u && u.out) || 0), 0), ...(deps.wfLive instanceof Map ? { wfLive: deps.wfLive } : {}),
@@ -6456,11 +6468,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const early = earlyRuns({ now, onUsage: (u) => usage.push(u), onTaken: (id, at, done) => { if (at) ranAt.set(id, at); if (done) earlyDone.set(id, done); } });
     // A MESSAGE'S AGENT CALLS SIDE BY SIDE (Claude Code: "Launch multiple agents concurrently ... use a single message with
     // multiple Agent tool uses"; 2026-11-23): each starts now, within the caps (3 at once, 10 a job), and its turn below takes
-    // its result. Not when a PreToolUse hook or a deny rule could stop an agent call first: then they run in turn.
+    // its result. Not when a PreToolUse hook or a deny rule could stop an agent call first: then they run in turn. (Nor in
+    // Auto, 2026-12-07: each helper's task is checked before it starts, in its turn.)
     agentEarly = new Map();
     {
       const ac = calls.filter((x) => x.name === "agent" && x.args && typeof x.args === "object" && !Array.isArray(x.args));
-      if (!offered && !isSubHere() && ac.length > 1 && !toolDenied("agent") && !(!github && ac.some((x) => agentRuleFor(ownRules, "ask", x.args) || agentRuleFor(ownRules, "deny", x.args))) && !(hookList.length && hooksFor(hookList, "PreToolUse", "Agent").length)) for (const x of ac) agentEarly.set(x.id, startAgent(x, agentKit(() => {})));
+      if (!offered && !isSubHere() && ac.length > 1 && !toolDenied("agent") && !helperChecks() && !(!github && ac.some((x) => agentRuleFor(ownRules, "ask", x.args) || agentRuleFor(ownRules, "deny", x.args))) && !(hookList.length && hooksFor(hookList, "PreToolUse", "Agent").length)) for (const x of ac) agentEarly.set(x.id, startAgent(x, agentKit(() => {})));
     }
     // A CALL AFTER THE ONE THAT ENDED THE ROUND (round 5, closing mode; coder-parallel.mjs's closedAs): its turn, when its early
     // start had its result by then (it keeps it, told and shown as on any turn); after a Stop, Claude Code's rejection with its
@@ -9499,6 +9512,37 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // subagent runs on this same loop with the chat's model and effort, refused what would need the owner's card.
         // (Background agents, a message's agent calls side by side, custom agents, model and effort, worktrees, SubagentStart and
         // SubagentStop: agentKit, above.)
+        // AUTO MODE CHECKS A HELPER'S TASK BEFORE IT STARTS (Claude Code, permission-modes.md "How auto mode handles subagents":
+        // "Before a subagent starts, the delegated task description is evaluated, so a dangerous-looking task is blocked at
+        // spawn time"; the owner brought Auto back to local chats on 2026-12-07). One checker call; a block counts with the
+        // others (3 in a row or 20 in all: the owner is asked instead, as for a command).
+        if (c.name === "agent" && helperChecks()) {
+          const st = checkerState(...checkKey());
+          const key = "agent\n" + JSON.stringify(c.args || {});
+          if (declinedAgain(c, key, "agent", reply)) continue;
+          await pauseMs(noVerdictWait(noVerdictRow));
+          const v = await checkAction(deps, { model, convo, skipId: c.id, context, notes: checkerNotes, action: actionShown("agent", c.args), mode: "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode });
+          if (v.usage) usage.push(v.usage);
+          // (A mode switch while it was checked: the verdict is dropped, and the helper starts as it would in the new mode.)
+          if (modeNow() === "auto") {
+            if (v.error) { if (await noVerdict(c, v, "agent", key, reply)) return stopNoVerdict(i); continue; }
+            noVerdictRow = 0;
+            if (v.decision === "block") {
+              const lim = countBlock(st), why0 = "[" + v.rule + "]" + (v.reason ? " " + v.reason : "");
+              if (!lim) { emit({ type: "result", id: c.id, code: -1, ran: false, output: blockedShown(v.rule, v.reason) }); refusedReply(c, reply, autoDenied(why0) + await deniedHooks(c, why0)); continue; }
+              refusedAtLimit(c, reply, v);
+              const card = { tool: "agent", id: c.id, what: scrub("Start a helper: " + String((c.args && (c.args.description || c.args.prompt)) || "").replace(/\s+/g, " ")).slice(0, 300), why: limitWhy(lim, why0, "helper"), told: askedWhy("Agent") };
+              const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
+              if (!a) { reply(card.told); continue; }
+              const o = answerOutcome(a);
+              if (o === "stop") return stopNow(reply);
+              if (o === "time") { reply("not run: Coder ran out of time waiting for the owner's answer"); emit({ type: "error", text: "Coder ran out of time waiting for your answer." }); return end("time"); }
+              if (o === "said") { reply(saidReply(a)); continue; }
+              if (o === "no") { reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
+              resume(st);
+            } else countAllowed(st);
+          }
+        }
         const got = await agentToolCall(c, agentKit(reply, { later: i < calls.length - 1 }));
         for (const u of got.usage || []) usage.push(u);
         if (got.handback !== undefined) return end("done", { handback: got.handback });
