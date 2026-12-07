@@ -84,5 +84,5 @@ test("LB7 an old cloud task's Runs with names its repository only when it has on
 
 // I. No empty "Running" header when nothing runs.
 test("LB8 the background panel shows Running only when something runs", () => {
-  assert.match(page, /\(running\.length \? bgSecHTML\('run', 'Running', running\) : ''\)/);
+  assert.match(page, /\(running\.filter\(\(b\) => b\.sched !== 'watch'\)\.length \? bgSecHTML\('run', 'Running', running\.filter\(\(b\) => b\.sched !== 'watch'\)\) : ''\)/);
 });
