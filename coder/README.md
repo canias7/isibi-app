@@ -2925,7 +2925,8 @@ it on, a command and everything it starts can:
   to the chat, `permissions.additionalDirectories` and
   `sandbox.filesystem.allowWrite`;
 - **read** most of the computer, less `sandbox.filesystem.denyRead` and
-  `sandbox.credentials.files`;
+  `sandbox.credentials.files` (a `mask` file reads as a placeholder copy:
+  "Masking secrets" below);
 - **reach the internet** only through Coder's own proxy, which checks each
   site against the allowed and blocked lists. The proxy listens on a Unix
   socket only (nothing listens on the computer's network); a small Node bridge
@@ -3195,14 +3196,84 @@ then it is treated as the project's.
 A wrong value is said once in the chat as "Sandbox settings: …", only while
 the sandbox is on, and listed in the Config tab.
 
+### Masking secrets (`mask`)
+
+(Built 2026-12-07 on the owner's word, reversing the 2026-12-05 "not here";
+`container/coder-sandbox-mask.mjs`, `container/coder-sandbox-certs.mjs`,
+`test/sandbox-mask-1207.test.mjs`. The reference is Claude Code's
+sandboxing.md "Mask credentials" and settings-reference.md
+`sandbox.credentials.*` and `sandbox.network.tlsTerminate`.)
+
+A `mask` entry in `sandbox.credentials.envVars` or `.files` shows sandboxed
+commands a placeholder (the "sentinel", `sbxmask_` and 40 hex characters, the
+same for the whole session), and the sandbox's proxy puts the real value back
+on requests to the hosts the entry may reach. Read **only from the person's own
+`~/.claude/settings.json`**, as Claude Code reads them only from user, managed
+and `--settings` settings: `mask` entries, `network.tlsTerminate`,
+`credentials.allowPlaintextInject`, `awsPairs` and `sigv4` in a project's
+files are ignored and listed as such.
+
+- **TLS termination** (`"network": { "tlsTerminate": {} }`): the proxy makes
+  its own certificate authority for the session (an EC P-256 key held in
+  memory only; Node writes the certificates by hand, no new package), answers
+  each allowed HTTPS connection with a certificate for that host, and opens a
+  normal, verified TLS connection to the real host. The real value never goes
+  to a host whose certificate does not verify. `caCertPath` and `caKeyPath`
+  use the person's own authority instead (checked: a CA, the key matches, EC
+  or RSA); its key file is hidden from sandboxed commands. Sandboxed commands
+  trust the proxy through `NODE_EXTRA_CA_CERTS` (the certificate alone) and
+  `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO`,
+  `AWS_CA_BUNDLE`, `DENO_CERT` (the usual public authorities plus the
+  proxy's). Claude Code's docs do not name these variables; this list is
+  Coder's. Bytes that are not TLS go through untouched. Only HTTP/1.1 is
+  offered.
+- **Where the real value goes**: only on connections the allowed-sites list
+  admits (a site allowed for one chat with the card does not count), and only
+  to the entry's `injectHosts` when it has them (matched exactly, bare
+  host, ports ignored). Everywhere else the placeholder goes as it is. It is
+  swapped in the request line, every header (inside a `Basic` login too) and
+  the body (up to 8 MiB; a bigger body goes as it was sent), with the length
+  fixed. Without `tlsTerminate` nothing is swapped and the chat says "TLS
+  termination is unavailable"; `allowPlaintextInject: true` also swaps on
+  plain HTTP.
+- **Variables**: the whole value, or `extract` (group 1 of each match, such as
+  the password in a `DATABASE_URL`), or `decode: "jwt"` (a fake token with the
+  same header and claim names; `maskClaims` replaces only the named claims).
+  `onExtractNoMatch`: `warn` passes it unmasked (said under the command),
+  `deny` removes it, `error` refuses the command. A `deny` entry for the same
+  name, in any file, wins.
+- **Files**: Linux reads a placeholder copy, bound read-only over the real
+  file (kept in `~/.coder/sandbox-mask/<session>/`, a folder only you can
+  open, removed when the runner stops); a Mac can't read the file at all, as
+  in Claude Code. A folder, a wildcard, a file over 8 MiB or one that isn't
+  UTF-8 is blocked (`deny`) instead. `extract`, `decode`, `maskClaims`,
+  `maskDuplicates`, `onExtractNoMatch` as for variables (`deny` turns into
+  `error` when the block wouldn't hold: filesystem isolation off, or an
+  `allowRead` re-opening it).
+- **AWS**: `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` (+
+  `AWS_SESSION_TOKEN`) masked whole are paired automatically, other names
+  with `awsPairs`. The access key's placeholder looks like a key (`AKIA`…).
+  A request signed with it is re-signed with the real pair (SigV4, checked
+  against AWS's own published example), with the real session token. Streaming
+  uploads, presigned URLs and SigV4A are refused with a 403 that names the
+  setting, unless `sigv4` says `"passthrough"`.
+- **An invalid `mask` entry** (no capturing group, `maskClaims` without
+  `decode`, and the rest) is blocked (`deny`) instead and the chat says why.
+  `injectHosts` that can never match (`[::1]`) or that the allowed sites do not
+  admit are said too.
+- **Never logged or written**: a real value. On disk there are only the
+  placeholder copies and the proxy's public certificate.
+
+Not done, as far as the docs say: the `claude doctor` checks (Coder has no
+doctor; the same warnings are said in the chat instead) and server-managed
+settings' approval. Not done, beyond the docs: HTTP/2 (only HTTP/1.1 is offered
+through the proxy), and a real value an upstream echoes back in a response is
+not masked again.
+
 ### Known gaps
 
 Not built, on the owner's decision:
 
-- **Hiding secrets while still letting commands use them** (`mask`,
-  `network.tlsTerminate`, `credentials.awsPairs`, `sigv4`,
-  `allowPlaintextInject`). A `mask` entry is not applied and the chat says so;
-  `deny` works.
 - **Company-managed settings** (`allowManagedDomainsOnly`,
   `allowManagedReadPathsOnly`, `bwrapPath`, `socatPath`): read, never applied.
 

@@ -7636,7 +7636,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // "Claude Code ignores the dangerouslyDisableSandbox parameter". The engine is told too, `outside: true`.)
           // (A WORKTREE HELPER'S COMMAND, `wtDir` from coder-agent.mjs inFolder, 2026-12-07: its worktree is writable for it alone,
           // with the worktree's own protected paths; coder-local-sandbox.mjs worktreeSandboxPaths.)
-          let psBoxed = false, sbxRun = null, sbxAfter = null, sbxFacts = null, sbxIgnore = null;
+          let psBoxed = false, sbxRun = null, sbxAfter = null, sbxFacts = null, sbxIgnore = null, sbxMask = null;
           if (LOCAL_SANDBOX && !tool && !hook && !direct && !own) {
             const sp = await sandboxPlan(LOCAL_SANDBOX, ps ? asked : command, { ps: !!ps, outside: outside === true, scrub: !!t.sbxScrub }).catch(() => null);
             const goOut = !!sp && sp.outside === "retry";
@@ -7647,6 +7647,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             if (inside) {
               boxed = w.build; errFile = ""; psBoxed = !!ps;
               sbxAfter = typeof w.after === "function" ? w.after : null;
+              // (Credential masking's own notes for this command, such as an extract pattern that matched nothing: 2026-12-07.)
+              sbxMask = Array.isArray(w.maskNotes) && w.maskNotes.length ? w.maskNotes.slice(0, 5) : null;
               sbxRun = { t, project, command: String(asked), denied: new Set(), blocked: new Map(), pid: 0, ...(typeof asker === "string" && asker ? { asker: asker.slice(0, 120) } : {}) };
               SBX_RUNNING.add(sbxRun);
               { const st = sbxCfg(LOCAL_SANDBOX); sbxIgnore = st && st.cfg ? st.cfg.ignoreViolations || null : null; }
@@ -7675,6 +7677,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             // sandbox's own lines as the result's `violations`, which it draws itself.)
             if (lines.length && r && typeof r === "object") r.sandboxSaid = lines;
             if (ignored && r && typeof r === "object") { r.sandboxTold = [SANDBOX_STRICT_TOLD]; r.sandboxNote = SANDBOX_STRICT_NOTE; }
+            if (sbxMask && r && typeof r === "object" && !r.sandboxNote) r.sandboxNote = sbxMask.join(" ");
           }
           if (sbxFacts && r && typeof r === "object") r.sandbox = sbxFacts;
           if (cutW) cutW.end();
