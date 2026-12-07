@@ -1694,7 +1694,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 /* THE REPOSITORIES PAGE (2026-11-29): a page like Tools (CoderPage), its list the full width of the page, left aligned. */
 
 /* TEMPORARY (the owner, 2026-11-30): each tool's size on the Tools page. */
-#gfApp .cd-tl-size { display: block; color: #8b8a86; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+#gfApp .cd-tl-names { display: block; color: #8b8a86; font-size: 11.5px; }
 /* PAGES AND SCHEDULE (owner, 2026-11-30): the sidebar's two list pages, one row per page or scheduled task. */
 #gfApp .cd-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 #gfApp .cd-list-row { display: flex; align-items: center; gap: 12px; border: 1px solid #e6e2db; background: #fff; border-radius: 12px; padding: 12px 14px; }

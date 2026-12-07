@@ -36,12 +36,12 @@ test("TC3 a choice becomes the right rule; nothing chosen changes nothing", () =
   assert.deepEqual(m.allow, ["Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"]);
   assert.deepEqual(m.ask, ["Read"]);
   assert.deepEqual(m.deny, ["Edit", "PowerShell", "WebFetch"]);
-  // Names Coder's rule reader has no rule for, and Bash's Ask (checked for every command on the machine), go to the machine by name.
-  assert.deepEqual(m.toolChoices, { allow: [], ask: ["Bash", "CronCreate", "mcp__*"], deny: ["Agent"], aside: [], ruled: ["Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "Read", "Edit", "PowerShell", "WebFetch"] });
+  // (Agent: a saved Never reads as Ask since 2026-12-07.) Names Coder's rule reader has no rule for, and Bash's Ask (checked for every command on the machine), go to the machine by name.
+  assert.deepEqual(m.toolChoices, { allow: [], ask: ["Bash", "Agent", "CronCreate", "mcp__*"], deny: [], aside: [], ruled: ["Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "Read", "Edit", "PowerShell", "WebFetch"] });
   for (const k of ["allow", "ask", "deny"]) for (const r of m[k]) assert.ok(parseRule(r), r);
   // EndConversation: Claude Code's, it can't be denied while other tools remain.
   assert.ok(!m.deny.includes("EndConversation") && !m.toolChoices.deny.includes("EndConversation"));
-  assert.deepEqual(toolChoiceSets(m).deny, new Set(["Agent"]));
+  assert.deepEqual(toolChoiceSets(m).deny, new Set()); assert.ok(toolChoiceSets(m).ask.has("Agent"));
 });
 
 test("TC4 the owner's own rules and the repository's come first: a tool they name keeps its rules, and the choice is set aside", () => {

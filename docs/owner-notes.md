@@ -4,6 +4,21 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: No more size numbers on the Tools page; Agent can't be set to Never
+
+Not merged or deployed. Branch `helper-tools-numbers`. Your decision: the lines "Instructions N · Input N characters"
+under each row of the Tools page are gone, and so are the ones under each tool name in the Browser rows.
+
+- **What stays:** each row's name, its one-line description, the (i) tip and the Ask / Always allow / Never picker.
+- **Browser rows:** they still list the tools they cover, now on one short line separated by dots, with no numbers.
+- **Kept:** the file of tool sizes (`coder-toolsizes.mjs`) and its generator stay; tests and the Browser rows' names
+  still use it.
+- **Agent:** its picker now has only Ask and Always allow, no Never (your decision). If Agent was saved as Never, it
+  shows and works as Ask; it is saved as Ask the next time the Tools page is changed. A written `Agent` deny rule in a
+  settings file still blocks helpers (today's runner fix stays).
+- **Tests:** `coder/test/tools-numbers-1207.test.mjs` opens the Tools page in a browser and checks no numbers are shown,
+  and that Agent offers just Ask and Always allow, with a saved Never showing as Ask.
+
 ## 2026-12-07: Helpers: messages reach them mid-run, worktrees wait, forks stay in Plan, the site card names the helper
 
 Not merged or deployed. Branch `helper-agent-d`. From your review of the Agent tool (rows 112, 113, 122, 124):
