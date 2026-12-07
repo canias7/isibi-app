@@ -2,6 +2,16 @@
 
 Ideas the owner wants kept for later, in plain English. Not built yet. Newest first.
 
+## Remote Control (2026-12-07)
+
+**What it is (Claude Code):** control a session running on one computer from another device, such as your phone; pages
+and the rest work through it.
+
+**Coder today:** none; Coder is a local-only desktop app used on the computer it runs on.
+
+**Status:** the owner said "remote control will come in the future" during the Artifact (Pages) tool review on
+2026-12-07 (different on purpose 2). A big separate feature.
+
 ## A Motion page type and /motion (2026-12-07)
 
 **What it is (Claude Code):** a page type for animations: moving graphics, animated explainers, short animated scenes
