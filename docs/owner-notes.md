@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: an "investigations" list
+
+A new file, `docs/investigations.md`, keeps questions to look into later. First one: which jobs Claude Code hands to a
+different model (helpers, Explore, code-review helpers, auto mode's checker, plan mode and so on), for when Coder has
+more models than Grok.
+
 ## 2026-12-07: a "future changes" list
 
 A new file, `docs/future-changes.md`, keeps ideas for later in plain English. First entry: Rewind could list every

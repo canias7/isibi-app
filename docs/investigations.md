@@ -1,0 +1,30 @@
+# Investigations
+
+Questions to look into properly later, in plain English. Each one says what we want to know, why, and what we know so
+far. Newest first.
+
+## Which jobs Claude Code hands to a different model (2026-12-07)
+
+**Why (owner, 2026-12-07):** Coder runs on Grok only today, so every job uses the chat's model. Coder will have more
+models in the future, and then it could do what Claude Code does: send some jobs to a cheaper, faster model and others
+to a stronger one. Before that, we want the full list of which jobs Claude Code moves, to which model, and why.
+
+**What we know so far** (from a quick search of Claude Code's docs on 2026-12-07; not yet read in full):
+- **Helpers (subagents):** each helper can run on its own model (Opus, Sonnet or Haiku), set by the AI when it starts
+  the helper, in the helper's own file (`model:`), or for all helpers with a setting (`CLAUDE_CODE_SUBAGENT_MODEL`).
+- **The Explore helper** (reads and searches only) runs on a model picked for that job; the docs say it moves to Opus.
+- **The code-review helpers:** "By default, these subagents run on Haiku when the reviewer spawns them."
+- **Auto mode's safety checker:** "a separate classifier model reviews actions before they run"; its model can be set
+  (`CLAUDE_CODE_AUTO_MODE_MODEL`).
+- **Plan mode:** a Haiku session "would normally upgrade to Sonnet in plan mode", so planning gets a stronger model.
+- **The advisor:** an "advisor model" can be asked for a second opinion.
+- **Small background jobs** (for example chat titles, short summaries, reading a fetched web page) use a small, fast
+  model in Claude Code; to be confirmed page by page.
+- **Fallback:** when a model is unavailable, `fallbackModel` lists which model to use instead.
+
+**Still to find out:** the complete list of jobs that use a model other than the chat's; for each, the default model
+and the setting that changes it; and which of them Coder has (today all on Grok) and would want to split once it has
+more models.
+
+**How to do it:** all of Claude Code's docs pages are downloaded in one go and searched for every place a model is
+chosen (as done for the Agent tool on 2026-12-07), then each is checked against Coder's code.
