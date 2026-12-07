@@ -76,14 +76,43 @@ import { basename } from "node:path";
  * working folder only, shell startup files, .gitconfig, .vscode, .idea and .git's hooks and config; and ~/.claude, ~/.claude.json
  * (and Coder's own ~/.coder, where a local chat's records and scheduled tasks are kept).
  */
-export function protectedPaths(folder, home) {
-  const out = [];
+export function protectedPaths(folder, home, extra = []) {
+  const out = [...plain(extra)];
   const claudeBits = [".claude/settings.json", ".claude/settings.local.json", ".claude/skills", ".claude/agents", ".claude/commands", ".claude/hooks", ".claude/workflows", ".claude/scheduled_tasks.json", ".mcp.json"];
   let d = folder;
   for (;;) { for (const b of claudeBits) out.push(join(d, b)); const up = dirname(d); if (up === d) break; d = up; }
   for (const b of [".bashrc", ".bash_profile", ".bash_login", ".profile", ".zshrc", ".zprofile", ".zshenv", ".zlogin", ".gitconfig", ".gitmodules", ".vscode", ".idea", ".git/hooks", ".git/config"]) out.push(join(folder, b));
   out.push(join(home, ".claude"), join(home, ".claude.json"), join(home, ".coder"));
   return [...new Set(out)];
+}
+
+/**
+ * A WORKTREE HELPER'S OWN PART OF THE SANDBOX (2026-12-07; sandbox gaps 2 and 4): a helper started with isolation "worktree"
+ * works in its own git worktree, which lies outside the chat's folder whenever the chat is in a subfolder of the repository
+ * or in a worktree of its own. For that helper's commands only: the worktree is writable, and so is the repository's own git
+ * folder that its `.git` file points into (git keeps the worktree's index, HEAD, the branch and the new objects there), so its
+ * commits work; and the protected paths are worked out for the worktree too (its settings files, agents, skills, hooks and
+ * startup files, and, its .git being a file, the repository's git hooks and config).
+ *   -> { write: [paths], protect: [paths] }
+ */
+export function worktreeSandboxPaths(wt, { read = (f) => readFileSync(f, "utf8"), exists = existsSync } = {}) {
+  if (typeof wt !== "string" || !isAbsolute(wt)) return { write: [], protect: [] };
+  const write = [wt];
+  const noHome = "/nonexistent-coder-home";
+  const protect = protectedPaths(wt, noHome).filter((p) => !p.startsWith(noHome) && p !== join(wt, ".git", "hooks") && p !== join(wt, ".git", "config"));
+  let common = "";
+  try {
+    const m = /^gitdir:\s*(.+?)\s*$/m.exec(read(join(wt, ".git")));
+    if (m) {
+      const gd = isAbsolute(m[1]) ? m[1] : join(wt, m[1]);
+      let c = gd;
+      try { const cd = read(join(gd, "commondir")).trim(); if (cd) c = isAbsolute(cd) ? cd : join(gd, cd); } catch { /* a worktree's gitdir always has one; else its own */ }
+      common = c;
+    }
+  } catch { /* .git is a folder, or not there */ }
+  if (common && exists(common)) { write.push(common); protect.push(join(common, "hooks"), join(common, "config")); }
+  else if (exists(join(wt, ".git"))) protect.push(join(wt, ".git", "hooks"), join(wt, ".git", "config"));
+  return { write, protect: [...new Set(protect)] };
 }
 
 /** The per-user temp folder sandboxed commands write to (their $TMPDIR). */
@@ -148,7 +177,7 @@ export function seatbeltProfile(cfg, { folder, home, tmp, socket = "" }) {
   if (!cfg.fsDisabled) {
     L.push("(deny file-write*)");
     L.push("(allow file-write* " + writableOf(cfg, folder, tmp).flatMap(both).map((p) => "(subpath " + sbq(p) + ")").join(" ") + " (literal \"/dev/null\") (literal \"/dev/stdout\") (literal \"/dev/stderr\") (literal \"/dev/tty\") (regex #\"^/dev/fd/\") (regex #\"^/dev/ttys\"))");
-    const noWrite = [...protectedPaths(folder, home), ...plain(cfg.denyWrite)].flatMap(both);
+    const noWrite = [...protectedPaths(folder, home, cfg.protectExtra), ...plain(cfg.denyWrite)].flatMap(both);
     if (noWrite.length) L.push("(deny file-write* " + noWrite.map((p) => "(subpath " + sbq(p) + ")").join(" ") + ")");
     for (const r of readRules(cfg)) L.push("(" + (r.deny ? "deny" : "allow") + " file-read* " + both(r.p).map((p) => "(subpath " + sbq(p) + ")").join(" ") + ")");
   }
@@ -355,8 +384,8 @@ export function seatbeltProfileStrict(cfg, { folder, home, tmp, socket = "", por
   if (cfg.fsDisabled) L.push("(allow file-write*)");
   else {
     L.push(...rule("allow", ["file-write*"], [...rootFilters, ...SEATBELT_OWN_WRITES.map(sub)], tag));
-    const noWrite = [...protectedPaths(folder, home), ...plain(cfg.denyWrite)].flatMap(both);
-    const here = both(folder);
+    const noWrite = [...protectedPaths(folder, home, cfg.protectExtra), ...plain(cfg.denyWrite)].flatMap(both);
+    const here = [folder, ...plain(cfg.worktreeDirs)].flatMap(both);
     const patterns = [
       ...globs(cfg.denyWrite).map((g) => denyGlobRegex(g)),
       ...here.flatMap((d) => [...MAC_DENY_NAMES.files.map((n) => beneath(d, "**/" + n)), ...MAC_DENY_NAMES.dirs.map((n) => beneath(d, "**/" + n)), beneath(d, "**/.git/hooks"), beneath(d, "**/.git/config")]),
@@ -403,7 +432,7 @@ export function bwrapPlan(cfg, { folder, home, tmp, socket = "", exists = exists
     const rootsReal = [...new Set(roots.flatMap(both))];
     const inRoot = (p) => rootsReal.some((w) => under(p, w));
     for (const p of roots) ops.push({ p, rank: 0, args: ["--bind", p, p] });
-    const denies = [...new Set([...protectedPaths(folder, home), ...plain(cfg.denyWrite)])];
+    const denies = [...new Set([...protectedPaths(folder, home, cfg.protectExtra), ...plain(cfg.denyWrite)])];
     const gitIsDir = exists(join(folder, ".git")) && isDir(join(folder, ".git"));
     const decided = [];
     for (const p of denies) {
@@ -729,8 +758,11 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
       for (const f of markers()) if (Number(f.split(".")[1]) === process.pid && Number(f.split(".")[2]) >= base && Number(f.split(".")[2]) < base + 1_000_000) release(f);
     },
     async selfTest(o = {}) { const m = await import("./coder-sandbox-selftest.mjs"); return m.runSelfTest({ platform, env: cmdEnv || env, node, home, ...o }); },
-    async wrap(command, { shell = "bash", cwd = "", outside = false, dirs = null, ps = false } = {}) {
-      const cfg = cfgNow(dirs), k = kindNow();
+    async wrap(command, { shell = "bash", cwd = "", outside = false, dirs = null, ps = false, worktree = "" } = {}) {
+      // (`worktree`: a worktree helper's own folder, writable for this command alone, with its protected paths: worktreeSandboxPaths.)
+      const wtp = worktree ? worktreeSandboxPaths(worktree, { exists }) : { write: [], protect: [] };
+      const cfg = cfgNow([...plain(dirs), ...wtp.write]), k = kindNow();
+      if (wtp.protect.length) { cfg.protectExtra = wtp.protect; cfg.worktreeDirs = [worktree]; }
       if (!cfg.enabled) return { sandboxed: false, why: "off", detail: "" };
       const isExcluded = typeof excludedCall === "function" ? excludedCall : excluded;
       // (`ps`: a PowerShell line. The list is for Bash calls, and the Bash parser cannot read PowerShell, so such a line is never taken out.)

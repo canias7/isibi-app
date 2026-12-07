@@ -4,6 +4,21 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Worktree helpers: background commands and the sandbox
+
+Not merged or deployed. Three fixes you approved from the Agent tool review.
+
+- **Background commands in the right place:** a helper working in its own worktree ran its background commands and monitors
+  in the chat's folder; only its normal commands moved into the worktree. Now all of them run in the helper's worktree, as
+  Claude Code's do.
+- **Helpers can write with the sandbox on:** with the sandbox on and the chat in a subfolder of the repository (or in its own
+  worktree), a helper's worktree was read-only, so its edits and commits failed. Now that helper's commands (and only that
+  helper's) may write in its worktree and in the repository's git folder that its commits go into.
+- **The same files are locked inside a helper's worktree:** the sandbox's locked files (settings, agents, skills, hooks,
+  `.mcp.json`, start-up files, and git's hooks and config) were only worked out from the chat's folder. Now they are locked
+  inside the helper's worktree too.
+- Tested with real bubblewrap and a pretend model (`test/helper-wt-sandbox-1207.test.mjs`); each test fails without its fix.
+
 ## 2026-12-07: No more size numbers on the Tools page; Agent can't be set to Never
 
 Not merged or deployed. Branch `helper-tools-numbers`. Your decision: the lines "Instructions N · Input N characters"
