@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: helpers (the Agent tool), six decisions from your review
+
+Not merged or deployed. Branch `helper-agent-a`.
+
+1. **Agent names in any spelling.** "Code Reviewer", "code_reviewer" and "CodeReviewer" all start the `code-reviewer` helper, as in the reference. An exact name still wins; if a spelling fits two helpers equally, Coder refuses and names both.
+2. **No helper type, no helper.** When Grok asks for a helper without saying which type, it is now refused ("subagent_type is required", with the list of types) and Grok tries again with one, as in the reference. Before, Coder quietly used general-purpose. To compare the two live, set `CODER_SUBAGENT_TYPE_FALLBACK=1` (your computer's variables, or `env` in a settings file) and the old way comes back.
+3. **Stuck helpers are stopped.** Any helper running in the background that shows no progress for 10 minutes is stopped, and the main chat is told "Agent stalled: no progress for 10 minutes". Before, only workflow helpers had this. A long command or a card waiting for you doesn't count as stuck. `CODER_ASYNC_AGENT_STALL_TIMEOUT_MS` changes the time.
+4. **No limit on how many helpers.** The limit of 10 helpers per message (30 for /batch) is gone, as you decided ("switch to no limit"); the earlier note that kept it "to limit Grok spend" no longer applies. Only "20 at the same time" stays; more wait their turn.
+5. **Rewind leaves helpers' changes alone,** as in the reference: going back restores only the files the main chat itself changed. A helper's changes to other files stay (use git to undo them). The main chat's own restore points are unchanged.
+6. **The commit credit line names the model:** `Co-Authored-By: Coder (Grok 4.7) <coder@gofarther.dev>`, the model that actually ran (a helper's own model on a helper's commits). Your `attribution` settings still change or hide it as before.
+
+- **Tests:** `coder/test/agent-owner-1207.test.mjs` (one test per decision), and the older tests updated.
+
 ## 2026-12-06: Ask cards name a tool the way the Tools page does
 
 Not merged or deployed. Branch `helper-card-names`.

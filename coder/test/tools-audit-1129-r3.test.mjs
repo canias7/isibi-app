@@ -41,7 +41,7 @@ async function job(main, sub, { mode = "auto", rules = { allow: [], ask: [], den
   const told = (id, list = subSeen) => { for (const req of list) for (const m of req.messages) if (m.role === "tool" && m.tool_call_id === id) return String(m.content); return ""; };
   return { r, seen, subSeen, execs, events, told };
 }
-const agentCall = (args, id = "a1") => call("agent", { description: "help", prompt: "do it", run_in_background: false, ...args }, id);
+const agentCall = (args, id = "a1") => call("agent", { subagent_type: "general-purpose", description: "help", prompt: "do it", run_in_background: false, ...args }, id);
 
 test("R3-1 a subagent's commands start in the project's folder, and its cd moves neither the chat nor its next command", async () => {
   const t = await job([say("", [agentCall({})]), say("", [call("bash", { command: "pwd", description: "where" }, "pb")]), say("done")],

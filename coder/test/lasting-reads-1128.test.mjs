@@ -43,8 +43,8 @@ test("LR1 the bash check: a Read(//etc/**) rule lets `ls /etc | head -3` run, an
 
 test("LR2 two helpers in a row: after \"Always\" on the first one's card, the second's same command runs without a card, and so does the main chat's", async () => {
   const r = await job([
-    say("", [call("agent", { description: "one", prompt: "run ls /etc | head -3", run_in_background: false }, "a1")]),
-    say("", [call("agent", { description: "two", prompt: "run ls /etc | head -3", run_in_background: false }, "a2")]),
+    say("", [call("agent", { subagent_type: "general-purpose", description: "one", prompt: "run ls /etc | head -3", run_in_background: false }, "a1")]),
+    say("", [call("agent", { subagent_type: "general-purpose", description: "two", prompt: "run ls /etc | head -3", run_in_background: false }, "a2")]),
     say("", [call("bash", { command: "ls /etc", description: "List /etc" }, "b1")]),
     say("Done."),
   ], { answers: [{ choice: "always" }] });
@@ -55,7 +55,7 @@ test("LR2 two helpers in a row: after \"Always\" on the first one's card, the se
 
 test("LR3 the next message: the kept rule, given back as the chat's rules, covers a helper and the main chat", async () => {
   const r = await job([
-    say("", [call("agent", { description: "again", prompt: "run ls /etc | head -3", run_in_background: false }, "a1")]),
+    say("", [call("agent", { subagent_type: "general-purpose", description: "again", prompt: "run ls /etc | head -3", run_in_background: false }, "a1")]),
     say("", [call("bash", { command: "ls /etc | head -3", description: "List /etc" }, "b1")]),
     say("Done."),
   ], { rules: { allow: ["Read(//etc/**)"], ask: [], deny: [] } });

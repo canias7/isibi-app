@@ -14,8 +14,9 @@
 // effort and phase in workflows; send_message's summary. What can't exist in Coder (agent teams, remote agents, other
 // sessions) is said in the descriptions and refused.
 //
-// COST CAPS (the owner: Grok spend): a job runs at most CODER_MAX_CONCURRENT_SUBAGENTS (20) subagents at the same time and
-// CODER_MAX_SUBAGENTS_TOTAL (10) runs in all, a workflow's agents and resumed agents included.
+// CONCURRENCY: a job runs at most CODER_MAX_CONCURRENT_SUBAGENTS (20) subagents at the same time; more wait their turn.
+// (NO CAP IN ALL, the owner 2026-12-07: "switch to no limit". Claude Code removed CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION, so a
+// job no longer stops at 10 helpers, nor a /batch run at 30. A workflow keeps its own lifetime cap of 1000, as Claude Code's.)
 //
 // A WORKFLOW'S SCRIPT never runs in Coder's service: it runs as `dev` in the chat's sandbox (coder-tools.mjs workflow_step),
 // over and over, as Claude Code relaunches a run: each pass gets the results of the agent() calls done so far and stops at
@@ -32,9 +33,7 @@ import { agentRuleDenied } from "./coder-perms.mjs";
 import { pluginPathOk } from "./coder-pluginpath.mjs";
 
 /** The caps' defaults, and the environment variables that change them. */
-export const SUBAGENTS_AT_ONCE = 20, SUBAGENTS_TOTAL = 10;
-/** A /batch run in a local chat: one agent per unit, 5 to 30 units (the owner, 2026-12-04: "build it"). */
-export const SUBAGENTS_TOTAL_BATCH = 30;
+export const SUBAGENTS_AT_ONCE = 20;
 export const AT_ONCE_VAR = "CODER_MAX_SUBAGENTS_AT_ONCE", TOTAL_VAR = "CODER_MAX_SUBAGENTS_TOTAL";
 /** A subagent's step limit and time limit; its report's length in the parent's answer. */
 export const SUBAGENT_ROUNDS = 40, SUBAGENT_MS = 10 * 60 * 1000, SUBAGENT_REPORT_MAX = 20_000;
@@ -48,10 +47,11 @@ const capOf = (v, dflt, lo, hi) => { const n = Number.parseInt(String(v ?? ""), 
 // works). The docs give a fixed default of 20, not a configurable one, so Coder's old default of 3 is gone; the 10-in-all cap
 // for one job (CODER_MAX_SUBAGENTS_TOTAL) still bounds Grok spend.)
 export const CONCURRENT_VAR = "CODER_MAX_CONCURRENT_SUBAGENTS", SUBAGENTS_AT_ONCE_MAX = Number.MAX_SAFE_INTEGER;
-export function subagentCaps(env = {}, { batch = false } = {}) {
+export function subagentCaps(env = {}) {
   const e = env && typeof env === "object" ? env : {};
   const conc = String(e[CONCURRENT_VAR] ?? "").trim() !== "" ? e[CONCURRENT_VAR] : e[AT_ONCE_VAR];
-  return { atOnce: capOf(conc, SUBAGENTS_AT_ONCE, 1, SUBAGENTS_AT_ONCE_MAX), total: capOf(env && env[TOTAL_VAR], batch === true ? SUBAGENTS_TOTAL_BATCH : SUBAGENTS_TOTAL, 0, 50) };
+  // (No total: Infinity, whatever CODER_MAX_SUBAGENTS_TOTAL says; that variable now changes only a workflow's lifetime cap.)
+  return { atOnce: capOf(conc, SUBAGENTS_AT_ONCE, 1, SUBAGENTS_AT_ONCE_MAX), total: Infinity };
 }
 
 /**
@@ -154,7 +154,7 @@ export const AGENT_EFFORTS = Object.freeze(["low", "medium", "high", "xhigh", "m
 /** A custom agent's folder in the repository (Claude Code's project subagents). */
 export const AGENTS_DIR = ".claude/agents";
 
-const capsWords = "at most 20 subagents run at the same time and at most 10 in all for one job, 30 in all for the owner's /batch in a chat on their own computer (the machine's CODER_MAX_CONCURRENT_SUBAGENTS, any positive whole number, and CODER_MAX_SUBAGENTS_TOTAL can change these); a resumed agent counts too, and a call past the cap is refused";
+const capsWords = "at most 20 subagents run at the same time and more wait their turn, with no limit on how many in all (the machine's CODER_MAX_CONCURRENT_SUBAGENTS, any positive whole number, changes it); a resumed agent counts too";
 const wfCapsWords = "concurrent agent() calls are capped at min(16, available CPUs - 2) per workflow (CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS, 1 to 256, changes it), and excess calls queue and run as slots free up; total agent count across a workflow's lifetime is capped at 1000, and an agent() call past it gives null; a single parallel()/pipeline() call accepts at most 4096 items, and passing more is an explicit error";
 
 /** Claude Code's Agent tool, its inputs (AgentInput) and its description, in Coder's words. */
@@ -164,7 +164,7 @@ export const AGENT_TOOL = Object.freeze({ type: "function", function: {
   parameters: { type: "object", properties: {
     description: { type: "string", description: "A short (3-5 word) description of the task" },
     prompt: { type: "string", description: "The task for the agent to perform" },
-    subagent_type: { type: "string", description: "The type of specialized agent to use for this task: general-purpose (the default), Explore, Plan, the name of a custom agent in " + AGENTS_DIR + "/, or fork (a fork of this conversation)" },
+    subagent_type: { type: "string", description: "The type of specialized agent to use for this task (required): general-purpose, Explore, Plan, the name of a custom agent in " + AGENTS_DIR + "/, or fork (a fork of this conversation)" },
     model: { type: "string", enum: [...AGENT_MODELS], description: "Optional model to use for this agent. If not specified, inherits from the chat" },
     effort: { type: "string", enum: [...AGENT_EFFORTS], description: "Optional effort level for this agent. If not specified, inherits from the chat (or the custom agent's effort)" },
     run_in_background: { type: "boolean", description: "Whether to run this agent in the background (you will be notified when it completes). Left out: true from the main conversation, false from a subagent" },
@@ -424,6 +424,30 @@ export const forkLabel = (sk) => ((sk && sk.agent ? String(sk.agent) : "general-
 export const agentEnv = (env, name) => { const e = env && typeof env === "object" ? env : {}; const v = e["CLAUDE_CODE_" + name] !== undefined ? e["CLAUDE_CODE_" + name] : e["CODER_" + name]; return v === undefined || v === null ? "" : String(v).trim(); };
 const envOn = (v) => ["1", "true", "yes", "on"].includes(String(v || "").toLowerCase());
 /** The built-in agent types there are (CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS=1 removes Explore and Plan: "Claude reads and explores files directly instead of delegating to them"). */
+/**
+ * AN AGENT TYPE AS THE MODEL WROTE IT (Claude Code's changelog: "Improved Agent tool `subagent_type` matching to accept case-
+ * and separator-insensitive values (e.g. "Code Reviewer" resolves to code-reviewer)"; 2026-12-07, the owner: build it). An
+ * exact name wins; otherwise case, spaces, dashes and underscores are ignored. When that still matches more than one agent
+ * (say "code-reviewer" and "code_reviewer" both exist), nothing is guessed: -> { type } (the name to use, the written one when
+ * none matches, so the "not found" error names it) or { error } naming the candidates.
+ */
+export const typeKey = (t) => String(t ?? "").toLowerCase().replace(/[\s_-]+/g, "");
+export function matchAgentType(written, names) {
+  const w = String(written ?? ""), list = [...new Set((Array.isArray(names) ? names : []).map(String))];
+  if (list.includes(w)) return { type: w };
+  const k = typeKey(w), hits = k ? list.filter((n) => typeKey(n) === k) : [];
+  if (hits.length === 1) return { type: hits[0] };
+  if (hits.length > 1) return { error: "Agent type '" + oneLine(w, 80) + "' is ambiguous: it matches " + hits.join(", ") + ". Use the exact name." };
+  return { type: w };
+}
+/**
+ * A MISSING subagent_type (Claude Code's errors page: "subagent_type is required"; 2026-12-07, the owner: refuse it as the
+ * reference does, so the model calls again with a type). CODER_SUBAGENT_TYPE_FALLBACK=1 (the machine's environment or the
+ * settings' env block) brings back Coder's old way, general-purpose, so the owner can compare both live.
+ */
+export const TYPE_FALLBACK_VAR = "CODER_SUBAGENT_TYPE_FALLBACK";
+export const typeFallbackOn = (env) => envOn(env && typeof env === "object" ? env[TYPE_FALLBACK_VAR] : "");
+export const typeRequiredNote = (names) => "error: subagent_type is required. Available agents: " + names.join(", ") + ". Call agent again with subagent_type set (general-purpose for a general task).";
 export const builtinTypesOf = (env) => Object.keys(AGENT_TYPES).filter((t) => !(envOn(agentEnv(env, "DISABLE_EXPLORE_PLAN_AGENTS")) && (t === "Explore" || t === "Plan")));
 /** The agent tool as Coder is shown it: without the Explore and Plan lines while they are removed. */
 export function agentToolForEnv(tool, env) {
@@ -666,7 +690,7 @@ export function apiErrorReport(res, background) {
   return { code: 1, status: "failed", report: API_ERROR_EARLY + ": " + detail };
 }
 /** A subagent run's end, in words. */
-export const statusWords = (s) => ({ send: "failed (API error)", done: "completed", rounds: "stopped at its step limit (partial: send_message continues it)", time: "ran out of time (partial: send_message continues it)", stopped: "stopped by the owner", error: "failed" }[s] || String(s || "failed"));
+export const statusWords = (s) => ({ stalled: "failed (stalled)", send: "failed (API error)", done: "completed", rounds: "stopped at its step limit (partial: send_message continues it)", time: "ran out of time (partial: send_message continues it)", stopped: "stopped by the owner", error: "failed" }[s] || String(s || "failed"));
 
 /** A conversation fit to resume: every tool call of an assistant message answered (a handback's round may leave some). */
 export function resumable(messages) {
@@ -805,7 +829,9 @@ export function largeAgentsOf(size) {
   return v && Object.hasOwn(WORKFLOW_SIZES, v) && WORKFLOW_SIZES[v] ? WORKFLOW_SIZES[v] : LARGE_AGENTS;
 }
 export const isLargeWorkflow = (agents, tokens, size) => Number(agents) > largeAgentsOf(size) || Number(tokens) > LARGE_TOKENS;
-export const stallMsOf = (callMs, env) => { const own = Number(callMs); if (Number.isFinite(own) && own > 0) return Math.min(Math.max(own, 50), 86_400_000); const e = Number(env && env.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS); return Number.isFinite(e) && e > 0 ? Math.min(Math.max(e, 50), 86_400_000) : STALL_MS; };
+// (Coder's own name for it, CODER_ASYNC_AGENT_STALL_TIMEOUT_MS, as its other settings; it wins over the reference's name.)
+export const STALL_VAR = "CODER_ASYNC_AGENT_STALL_TIMEOUT_MS";
+export const stallMsOf = (callMs, env) => { const own = Number(callMs); if (Number.isFinite(own) && own > 0) return Math.min(Math.max(own, 50), 86_400_000); const raw = env && String(env[STALL_VAR] ?? "").trim() !== "" ? env[STALL_VAR] : env && env.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS; const e = Number(raw); return Number.isFinite(e) && e > 0 ? Math.min(Math.max(e, 50), 86_400_000) : STALL_MS; };
 
 /** A workflow script's meta block (a literal) and its body: { meta, body } or { error }. */
 export function splitScript(script) {
@@ -1158,8 +1184,6 @@ export function taggedEmit(emit, tag, label, own = null) {
     else if (e.type === "permanswer") emit(e);
   };
 }
-// (Its numbers are the job's own: how many it started against how many it may, so a /batch run past its cap can say what is left.)
-export const capNote = (k) => "error: this job's cap of subagents is reached (" + (Number.isFinite(Number(k.budget.used)) ? k.budget.used + " started of " : "") + k.budget.caps.total + " in all; " + TOTAL_VAR + " changes it, up to 50). This agent was not started. Do the rest yourself, or tell the owner which work is left.";
 const nowOf = (k) => (typeof k.now === "function" ? k.now() : Date.now());
 
 /** The custom agents: the repository's (k.customAgents() → defs, once a job), then the plugins' (k.pluginAgents), or none. */
@@ -1261,6 +1285,8 @@ const lastWords = (r) => { const m = ((r && r.messages) || []).filter((x) => x &
  */
 /** The Agent call's content for a subagent that handed its report back with subagent_handback (read it from that call's PreToolUse or PostToolUse hook, tool_input.message). */
 export const HANDBACK_CONTENT = "The subagent delivered its report through SubagentHandback.";
+/** What the chat is told about a helper stopped for a stall (the reference: "fail with a clear error"). */
+export const stallReport = (ms) => "Agent stalled: no progress for " + (ms % 60_000 === 0 ? ms / 60_000 + " minute" + (ms === 60_000 ? "" : "s") : Math.round(ms / 1000) + " s") + ", so Coder stopped it (" + STALL_VAR + " changes the time). Its changes so far stay. Run it again, or do the work yourself.";
 async function runAgent(entry, prompt, past, k) {
   const emit = typeof k.emit === "function" ? k.emit : () => {};
   const t0 = nowOf(k);
@@ -1298,21 +1324,57 @@ async function runAgent(entry, prompt, past, k) {
   const card = entry.callId ? cardOf(entry, emit, t0, k) : null;
   if (card) card.send("running");
   const prog = progressSummaries(entry, card, k);
-  const once = (text, messages) => k.budget.run(() => Promise.resolve().then(() => k.startSub({
-    type: entry.type, prompt: text, messages, label, emit: taggedEmit(emit, tag, label, { background: () => entry.background === true, steps: entry.steps || (entry.steps = []), ...(card ? { callId: card.callId, on: card.on } : {}) }),
+  // (A BACKGROUND HELPER THAT STALLS IS STOPPED, every one, not only a workflow's (Claude Code's changelog: "Subagents that
+  // stall mid-stream now fail with a clear error after 10 minutes instead of hanging silently"; env-vars:
+  // CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS, "Stall timeout in milliseconds for subagents", default 600000; the owner 2026-12-07).
+  // Progress is any event of its run; time on its own running tool calls and on a card waiting for the owner doesn't count,
+  // as a workflow agent's. CODER_ASYNC_AGENT_STALL_TIMEOUT_MS changes the time.)
+  const stallMs = entry.background === true ? stallMsOf(0, k.env) : 0;
+  const stallWatch = (inner) => {
+    if (!stallMs) return { emit: inner, stop: () => {}, begin: () => {}, fired: new Promise(() => {}) };
+    let last = Date.now(), waiting = false, begun = false, fire = () => {};
+    const open = new Set();
+    // (It resolves when the helper stalls, so a run stuck in a silent model stream doesn't hold its slot: the run itself is
+    // told to stop and ends on its own.)
+    const fired = new Promise((ok) => { fire = ok; });
+    const tick = setInterval(() => {
+      if (!begun || entry.stalled || entry.stopReq) return;
+      if (open.size || waiting) { last = Date.now(); return; }
+      if (Date.now() - last >= stallMs) { entry.stalled = true; fire({ status: "stalled", messages: [], usage: [] }); }
+    }, Math.max(10, Math.min(1000, Math.floor(stallMs / 4))));
+    if (typeof tick.unref === "function") tick.unref();
+    return {
+      fired,
+      // (Its clock starts when it gets a slot: a helper queued behind the 20 at once is not stalled.)
+      begin: () => { begun = true; last = Date.now(); },
+      emit: (e) => {
+        last = Date.now();
+        const t = e && e.type;
+        if (t === "bash" && e.id) open.add(e.id); else if (t === "result" && e.id) open.delete(e.id);
+        if (t === "approval" || t === "permission" || t === "question") waiting = true; else if (t === "permanswer" || t === "result") waiting = false;
+        inner(e);
+      },
+      stop: () => clearInterval(tick),
+    };
+  };
+  const once = (text, messages) => { const sw = stallWatch(taggedEmit(emit, tag, label, { background: () => entry.background === true, steps: entry.steps || (entry.steps = []), ...(card ? { callId: card.callId, on: card.on } : {}) })); return k.budget.run(() => Promise.race([sw.fired, Promise.resolve().then(() => { sw.begin(); return k.startSub({
+    type: entry.type, prompt: text, messages, label, emit: sw.emit,
     model: entry.model, effort: entry.effort, toolNames: entry.toolNames, background: entry.background !== false, mode: entry.mode, depth: entry.depth, contextOf: entry.fork ? (c) => c : (c) => withOwnGit(subagentContext(c, entry.type, entry.def), entry.wtGit), def: entry.def,
     // (A fork: the parent's own system prompt and tools, as they are.)
     ...(entry.fork ? { fork: { tools: entry.fork.tools } } : {}),
     system: entry.fork ? entry.fork.system : systemFor(entry.type, entry.def) + entry.startup + (context.length ? "\n\n" + context.join("\n") : "") + (entry.roster ? "\n\n" + entry.roster : "") + localGitFor(k, entry.type, entry.def),
     maxRounds: entry.def && entry.def.maxTurns ? entry.def.maxTurns : SUBAGENT_ROUNDS,
-    cwd: wt ? wt.path : "", agentId: entry.id, stopReq: () => entry.stopReq === true, ...(fm.own.length ? { hooks: fm.own } : {}),
+    cwd: wt ? wt.path : "", agentId: entry.id, stopReq: () => entry.stopReq === true || entry.stalled === true,
+    // (A skill with context: fork, the chat's forkCall, "-fork" on its call: run in the foreground, its edits join the chat's
+    // checkpoints, as Claude Code's; checkpointing docs, 2026-12-07.)
+    ...(/-fork$/.test(String(entry.callId || "")) ? { skillFork: true } : {}), ...(fm.own.length ? { hooks: fm.own } : {}),
     ...(entry.def && entry.def.autoCompactWindow ? { compactWindow: entry.def.autoCompactWindow } : {}),
-  })).then((r) => { lasting(r); return r; }).catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) })));
+  }); }).then((r) => { lasting(r); return r; }).catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }))])).finally(() => sw.stop()); };
   let res = (await once(prompt, past)) || { status: "error", messages: [], usage: [] };
   const allUsage = [...(Array.isArray(res.usage) ? res.usage : [])];
   // SUBAGENTSTOP (Claude Code: "Runs when a Claude Code subagent has finished responding"; a block, or additionalContext, keeps
   // the subagent running with the reason as its next instruction; at most STOP_AGAIN_MAX times in a row, as for Stop hooks).
-  for (let n = 0; typeof k.hookStop === "function" && res.status === "done" && n < STOP_AGAIN_MAX; n++) {
+  for (let n = 0; typeof k.hookStop === "function" && res.status === "done" && !entry.stalled && n < STOP_AGAIN_MAX; n++) {
     let again = "";
     try { again = String((await k.hookStop({ agentId: entry.id, type: entry.type, active: n > 0, last: lastWords(res), messages: Array.isArray(res.messages) ? res.messages : [], ...(fm.stop.length ? { hooks: fm.stop } : {}) })) || ""); } catch { again = ""; }
     if (!again.trim()) break;
@@ -1321,6 +1383,7 @@ async function runAgent(entry, prompt, past, k) {
     res = { ...more, messages: Array.isArray(more.messages) && more.messages.length ? more.messages : res.messages };
   }
   res.usage = allUsage;
+  if (entry.stalled) res = { ...res, status: "stalled" };
   prog.stop();
   entry.status = statusWords(res.status);
   if (Array.isArray(res.messages) && res.messages.length) entry.messages = res.messages;
@@ -1332,7 +1395,8 @@ async function runAgent(entry, prompt, past, k) {
     if (f && f.kept) kept = wt; else entry.wt = null;
   }
   const apiErr = res.status === "send" ? apiErrorReport(res, entry.background === true) : null;
-  const report = scanReport((apiErr ? apiErr.report : reportOf(res) || noAnswerReport(res)).slice(0, SUBAGENT_REPORT_MAX)).text;
+  const said = reportOf(res);
+  const report = scanReport((apiErr ? apiErr.report : res.status === "stalled" ? stallReport(stallMs) + (said ? "\n\nIts last output:\n" + said : "") : said || noAnswerReport(res)).slice(0, SUBAGENT_REPORT_MAX)).text;
   const stats = toolStatsOf(res.messages);
   const u = usageOf(res.usage);
   const toolUses = Object.entries(stats).filter(([n]) => n.endsWith("Count")).reduce((n, [, v]) => n + v, 0);
@@ -1340,7 +1404,7 @@ async function runAgent(entry, prompt, past, k) {
   const result = {
     // (Claude Code's content: "The subagent's final text blocks, or, for a subagent whose report goes through SubagentHandback,
     // a short note about that hand-back in their place". 2026-11-27.)
-    status: apiErr ? apiErr.status : res.status === "error" ? "failed" : "completed", agentId: entry.id, agentType: entry.type, content: [{ type: "text", text: res && typeof res.handback === "string" && res.handback.trim() ? HANDBACK_CONTENT : report }],
+    status: apiErr ? apiErr.status : res.status === "error" || res.status === "stalled" ? "failed" : "completed", agentId: entry.id, agentType: entry.type, content: [{ type: "text", text: res && typeof res.handback === "string" && res.handback.trim() ? HANDBACK_CONTENT : report }],
     resolvedModel: entry.model, ...(swaps ? { modelsUsed: swaps } : {}), totalToolUseCount: toolUses, totalDurationMs: Math.max(0, nowOf(k) - t0), totalTokens: u.totalTokens,
     usage: u.usage, toolStats: stats, prompt: String(prompt).slice(0, 20_000),
     ...(kept ? { worktreePath: kept.path, ...(kept.branch ? { worktreeBranch: kept.branch } : {}) } : {}),
@@ -1517,13 +1581,19 @@ export function backgroundOf(asked, def, isSub, noBg = false) {
  * takes its result (agentToolCall, k.early).
  */
 export async function startAgent(c, k) {
-  const args = c && c.args && typeof c.args === "object" ? c.args : {};
+  let args = c && c.args && typeof c.args === "object" ? c.args : {};
   const description = oneLine(args.description, 80), prompt = String(args.prompt ?? "").trim();
-  const type = args.subagent_type === undefined || args.subagent_type === "" ? "general-purpose" : String(args.subagent_type);
   if (!prompt) return { error: "error: give prompt: the task for the agent" };
   if (args.isolation !== undefined && args.isolation !== "worktree") return { error: args.isolation === "remote" ? "error: isolation \"remote\" runs agents in a cloud session, which Coder doesn't have; leave it out or use \"worktree\"" : "error: isolation is \"worktree\"" };
   // (Claude Code: "A user or project subagent named Explore overrides the built-in and keeps its own model field".)
   const defs = await customOf(k);
+  const known = [...builtinTypesOf(k.env), ...defs.map((d) => d.name)];
+  const missing = args.subagent_type === undefined || args.subagent_type === null || String(args.subagent_type).trim() === "";
+  if (missing && !typeFallbackOn(k.env)) return { error: typeRequiredNote(known) };
+  const m = missing ? { type: "general-purpose" } : matchAgentType(String(args.subagent_type), [...known, ...(forkModeOn(k.env) || k.ownerFork === true ? [FORK_TYPE] : [])]);
+  if (m.error) return { error: "error: " + m.error };
+  const type = m.type;
+  if (!missing && type !== args.subagent_type) args = { ...args, subagent_type: type };
   const def = defs.find((d) => d && d.name === type) || null;
   // (Claude Code's "Disable specific subagents": Agent(name) in the deny rules, built-in and custom alike; Task(name) too.)
   // (And Agent(param:value), Claude Code's "Match by input parameter": Agent(model:opus), Agent(isolation:worktree). 2026-11-29.)
@@ -1542,7 +1612,7 @@ export async function startAgent(c, k) {
   if (mdl.error) return { error: "error: " + mdl.error };
   const name = oneLine(args.name, 40);
   if (name && (name === "main" || [...k.agents.values()].some((a) => a.name === name))) return { error: "error: an agent named “" + name + "” already exists: send_message continues it" };
-  if (!k.budget.take()) return { error: capNote(k) };
+  k.budget.take();
   const id = "agent-" + (k.agents.size + 1);
   // (THE DEPTH LIMIT, Claude Code's CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: "up to three layers below the main conversation. At
   // the depth limit, Claude Code withholds the Agent tool". A memory scope turns on read, write and edit. 2026-11-28.)
@@ -1624,7 +1694,7 @@ async function startFork(c, k, args, prompt, description) {
   let snap = null;
   try { snap = k.forkOf(c && c.id); } catch { snap = null; }
   if (!snap || typeof snap.system !== "string" || !Array.isArray(snap.tools)) return { error: "error: this conversation can't be forked here" };
-  if (!k.budget.take()) return { error: capNote(k) };
+  k.budget.take();
   const id = "agent-" + (k.agents.size + 1);
   const chat = k.chat || {};
   // (The parent's tools, agent too, but no subagent_handback: Claude Code gives SubagentHandback to subagents "other than forks".)
@@ -1674,7 +1744,7 @@ export async function agentToolCall(c, k) {
     for (const a of k.agents.values()) lines.push("- " + a.id + (a.name ? " (" + a.name + ")" : "") + " · " + a.type + " · " + a.status + (a.background && a.status === "running" ? " in the background" : "") + " · " + a.description);
     const defs = await customOf(k);
     const types = [...Object.entries(AGENT_TYPES).map(([n, t]) => "- " + n + ": " + t.description), ...defs.map((d) => "- " + d.name + " (custom, " + d.file + "): " + oneLine(d.description, 200))];
-    say(0, lines.join("\n") + "\n\nSubagents left in this job: " + k.budget.left() + " of " + k.budget.caps.total + " (at most " + k.budget.caps.atOnce + " at once).\n\nAgent types you can start:\n" + types.join("\n"));
+    say(0, lines.join("\n") + "\n\nSubagents in this job: " + k.budget.used + " started, no limit in all (at most " + k.budget.caps.atOnce + " at once; more wait their turn).\n\nAgent types you can start:\n" + types.join("\n"));
     return { usage };
   }
 
@@ -1729,8 +1799,8 @@ export async function agentToolCall(c, k) {
     if (a.ownerStopped) return no("error: the owner stopped agent " + to + ", so it was cancelled and does not resume");
     // (One still running in the background: the message waits for it, as Claude Code queues a message to a running agent.)
     if (a.status === "running" && a.promise) { try { await a.promise; } catch { /* its end is its status */ } }
-    if (!k.budget.take()) return no(capNote(k));
-    a.status = "running"; a.sends++;
+    k.budget.take();
+    a.status = "running"; a.sends++; a.stalled = false;
     a.promise = runAgent(a, message, resumable(a.messages), k);
     if (k.bg instanceof Map) k.bg.delete(a.id);
     const out = await a.promise;
@@ -1913,7 +1983,10 @@ export async function agentToolCall(c, k) {
           const failRow = (v) => fin("failed", v);
           // (ITS TYPE, found as the agent tool finds it: a custom agent of the repository or a plugin first, then a built-in
           // one; an unknown or denied type fails the call, as the agent tool's does. 2026-11-29.)
-          const type = typeof p.subagent_type === "string" && p.subagent_type ? p.subagent_type : "general-purpose";
+          // (Its name matched as the agent tool's: case and separators ignored, an exact name first. 2026-12-07.)
+          const tm = typeof p.subagent_type === "string" && p.subagent_type ? matchAgentType(p.subagent_type, [...builtinTypesOf(k.env), ...defs.map((d) => d.name)]) : { type: "general-purpose" };
+          if (tm.error) { failRow({ error: tm.error }); return; }
+          const type = tm.type;
           const def = defs.find((d) => d && d.name === type) || null;
           // (The owner's Agent rules on the call's own options, as the agent tool's: a deny fails it, an ask shows the card first. 2026-11-29.)
           const agIn = { subagent_type: type, ...(typeof p.model === "string" && p.model ? { model: p.model } : {}), ...(typeof p.effort === "string" && p.effort ? { effort: p.effort } : {}), ...(typeof p.isolation === "string" && p.isolation ? { isolation: p.isolation } : {}), ...(typeof p.prompt === "string" ? { prompt: p.prompt } : {}), ...(typeof p.label === "string" && p.label ? { description: p.label } : {}) };

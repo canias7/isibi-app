@@ -110,7 +110,7 @@ test("R6 Agent(type) and Agent(param:value) parse (Task too), whitespace around 
 
 test("R7 an Agent(model:opus) deny rule refuses that agent call in Claude Code's words; another call still starts", async () => {
   let ran = 0;
-  const t = await job([say("", [call("agent", { description: "a", prompt: "x", model: "opus", run_in_background: false }, "a1"), call("agent", { description: "b", prompt: "y", run_in_background: false }, "a2")]), say("done")], { rules: { allow: [], ask: [], deny: ["Agent(model: opus)"] }, sub: () => { ran++; return handback(); } });
+  const t = await job([say("", [call("agent", { subagent_type: "general-purpose", description: "a", prompt: "x", model: "opus", run_in_background: false }, "a1"), call("agent", { subagent_type: "general-purpose", description: "b", prompt: "y", run_in_background: false }, "a2")]), say("done")], { rules: { allow: [], ask: [], deny: ["Agent(model: opus)"] }, sub: () => { ran++; return handback(); } });
   assert.match(t.told("a1"), /Permission to use Agent with model:opus has been denied\./);
   assert.match(t.told("a2"), /^ok/);
   assert.equal(ran, 1);
@@ -122,7 +122,7 @@ test("R8 an Agent(isolation:worktree) or Agent(type) ask rule shows the owner a 
   assert.match(yes.cards[0].why, /Agent\(Explore\)/);
   assert.match(yes.told("a1"), /^ok/);
   let ran = 0;
-  const no = await job([say("", [call("agent", { description: "a", prompt: "x", isolation: "worktree", run_in_background: false }, "a1"), call("agent", { description: "b", prompt: "y", run_in_background: false }, "a2")]), say("done")], { rules: { allow: [], ask: ["Agent(isolation : worktree)"], deny: [] }, ask: async () => ({ choice: "no" }), sub: () => { ran++; return handback(); } });
+  const no = await job([say("", [call("agent", { subagent_type: "general-purpose", description: "a", prompt: "x", isolation: "worktree", run_in_background: false }, "a1"), call("agent", { subagent_type: "general-purpose", description: "b", prompt: "y", run_in_background: false }, "a2")]), say("done")], { rules: { allow: [], ask: ["Agent(isolation : worktree)"], deny: [] }, ask: async () => ({ choice: "no" }), sub: () => { ran++; return handback(); } });
   assert.equal(no.cards.filter((c) => c.tool === "agent").length, 1);
   assert.equal(ran, 0, "the refused agent never starts, and the No ends the turn before the next one");
 });
@@ -154,7 +154,7 @@ test("R9 workflow agents: an Agent deny rule fails that agent() call; an ask rul
 const agentK = (res) => ({ env: {}, isSub: true, agents: new Map(), budget: { take: () => true, run: (f) => f(), left: () => 9, caps: { total: 10, atOnce: 3 } }, chat: { model: "grok-4.3" }, startSub: async () => res });
 
 test("R10 foreground, cut off by an API error after writing text: that partial text, with a note it was cut off and didn't finish", async () => {
-  const st = await G.startAgent({ id: "a1", args: { description: "d", prompt: "x", run_in_background: false } }, agentK({ status: "send", why: "429 rate limit", messages: [{ role: "assistant", content: "Found two of the three files" }], usage: [] }));
+  const st = await G.startAgent({ id: "a1", args: { subagent_type: "general-purpose", description: "d", prompt: "x", run_in_background: false } }, agentK({ status: "send", why: "429 rate limit", messages: [{ role: "assistant", content: "Found two of the three files" }], usage: [] }));
   const out = await st.entry.promise;
   assert.equal(out.code, 0);
   assert.match(out.text, /^Found two of the three files\n\n\[Note: this subagent was cut off by an API error \(429 rate limit\) and didn't finish its task/);
@@ -163,7 +163,7 @@ test("R10 foreground, cut off by an API error after writing text: that partial t
 });
 
 test("R11 foreground with no text (only tool calls): fails with 'Agent terminated early due to an API error' and the detail", async () => {
-  const st = await G.startAgent({ id: "a1", args: { description: "d", prompt: "x", run_in_background: false } }, agentK({ status: "send", why: "500 server error", messages: [{ role: "assistant", content: "", tool_calls: [{ id: "c", type: "function", function: { name: "bash", arguments: "{}" } }] }], usage: [] }));
+  const st = await G.startAgent({ id: "a1", args: { subagent_type: "general-purpose", description: "d", prompt: "x", run_in_background: false } }, agentK({ status: "send", why: "500 server error", messages: [{ role: "assistant", content: "", tool_calls: [{ id: "c", type: "function", function: { name: "bash", arguments: "{}" } }] }], usage: [] }));
   const out = await st.entry.promise;
   assert.equal(out.code, 1);
   assert.match(out.text, /^Agent terminated early due to an API error: 500 server error/);
@@ -174,7 +174,7 @@ test("R11 foreground with no text (only tool calls): fails with 'Agent terminate
 test("R12 background: marked failed; the notification names the API error and includes the subagent's last output", async () => {
   const k = agentK({ status: "send", why: "overloaded", messages: [{ role: "assistant", content: "Halfway there" }], usage: [] });
   k.isSub = false;
-  const st = await G.startAgent({ id: "a1", args: { description: "d", prompt: "x" } }, k);
+  const st = await G.startAgent({ id: "a1", args: { subagent_type: "general-purpose", description: "d", prompt: "x" } }, k);
   assert.equal(st.entry.background, true);
   const out = await st.entry.promise;
   const bg = new Map([[st.entry.id, { entry: st.entry, done: true, out, kind: "agent" }]]);

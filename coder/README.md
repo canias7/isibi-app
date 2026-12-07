@@ -1244,8 +1244,10 @@ them"). Tests: `test/pass6.test.mjs` (CD387 to CD398).
   instructions tell the model what to end a commit message and a pull request's
   body with (`localCredit` in `container/server.mjs`, `localGitRecipes` in
   `container/coder-agent.mjs`; a helper is told the same). The default commit
-  lines are `Co-Authored-By: Coder <coder@gofarther.dev>` (`CODER_CO_AUTHOR`)
-  and `Coder-Chat: <the chat's link>`; a pull request's is "Made with Coder:
+  lines are `Co-Authored-By: Coder (Grok 4.7) <coder@gofarther.dev>`, naming
+  the model that ran the turn, a helper's own model on a helper's commits
+  (2026-12-07, as the reference names its model; `coAuthorLine` in
+  `container/coder-model.mjs`), and `Coder-Chat: <the chat's link>`; a pull request's is "Made with Coder:
   <link>". The person changes them with `attribution.commit` and
   `attribution.pr` (an empty string for none), `attribution.sessionUrl: false`
   (no link), `attribution: false` (nothing at all) or the older
@@ -2640,9 +2642,26 @@ helpers do, with the chat's model and effort, its own tools, and asks refused in
 of shown as cards; `subagent_handback` ends it with its report; `send_message` resumes
 it with its whole history. A workflow's script runs in the sandbox as `dev`
 (`coder-tools.mjs workflow_step`), pass after pass, its `agent()` calls run as
-subagents in between; `resumeFromRunId` reuses the calls already done. Cost caps: at
-most 3 subagents at once and 10 per job, workflows included
-(`CODER_MAX_SUBAGENTS_AT_ONCE`, `CODER_MAX_SUBAGENTS_TOTAL`). Not offered from GitHub.
+subagents in between; `resumeFromRunId` reuses the calls already done. At most 20
+subagents run at once, more wait their turn (`CODER_MAX_CONCURRENT_SUBAGENTS`); there
+is no cap on how many in all, as in the reference (2026-12-07; `CODER_MAX_SUBAGENTS_TOTAL`
+now changes only a workflow's lifetime cap of 1000). Not offered from GitHub.
+The owner's review of 2026-12-07 (`test/agent-owner-1207.test.mjs`):
+- `subagent_type` is matched without case, spaces, dashes or underscores ("Code
+  Reviewer" starts `code-reviewer`); an exact name wins, and two equal matches are
+  refused naming both (`matchAgentType`).
+- A call without `subagent_type` is refused ("subagent_type is required", with the
+  agents' names), so Grok calls again with one. `CODER_SUBAGENT_TYPE_FALLBACK=1` (the
+  computer's variables or a settings file's `env`) brings back the old way, which ran
+  general-purpose, to compare both.
+- Every background helper with no progress for 10 minutes is stopped and the chat is
+  told "Agent stalled: no progress for 10 minutes" (time on its own running commands
+  and on a card waiting for the owner doesn't count; a queued helper's clock starts
+  when it gets a slot). `CODER_ASYNC_AGENT_STALL_TIMEOUT_MS` (milliseconds) changes the
+  time, for workflow agents too; the reference's name still works.
+- Rewind doesn't undo a helper's edits: a helper never adds to the chat's checkpoints,
+  so only files the chat itself edited are restored. A forked skill run in the
+  foreground is the exception, as in the reference.
 Second pass (2026-11-23): Claude Code's full descriptions and every AgentInput field;
 `run_in_background` (a `<task-notification>` reaches Grok when it ends, before the turn
 ends at the latest), a message's agent calls side by side within the caps, `model`

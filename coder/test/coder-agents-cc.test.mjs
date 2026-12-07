@@ -96,7 +96,7 @@ test("a custom agent runs with its own instructions, tools, effort and step limi
 test("a message's agent calls run side by side, at most 3 at once; with CODER_MAX_SUBAGENTS_AT_ONCE 1, one at a time", async () => {
   for (const [env, want] of [[{ CODER_MAX_CONCURRENT_SUBAGENTS: "3" }, 3], [{ CODER_MAX_SUBAGENTS_AT_ONCE: "1" }, 1]]) {
     let live = 0, peak = 0;
-    const next = mainLoop([say("", [1, 2, 3, 4].map((n) => call("agent", { run_in_background: false, description: "job " + n, prompt: "do job " + n }, "a" + n))), say("ok")]);
+    const next = mainLoop([say("", [1, 2, 3, 4].map((n) => call("agent", { subagent_type: "general-purpose", run_in_background: false, description: "job " + n, prompt: "do job " + n }, "a" + n))), say("ok")]);
     const send = async (req) => {
       if (isSub(req)) { live++; peak = Math.max(peak, live); await new Promise((r) => setTimeout(r, 20)); live--; return say("", [call("subagent_handback", { message: "done " + userText(req).slice(-5) }, "h")]); }
       return next();
@@ -111,7 +111,7 @@ test("run_in_background: the call answers at once; the agent's result arrives la
   const events = [];
   let release;
   const gate = new Promise((r) => { release = r; });
-  const next = mainLoop([say("", [call("agent", { run_in_background: false, description: "slow", prompt: "Read a.js and fix it", run_in_background: true, name: "bg" }, "a1")]), say("Launched; waiting."), say("All done.")]);
+  const next = mainLoop([say("", [call("agent", { subagent_type: "general-purpose", run_in_background: false, description: "slow", prompt: "Read a.js and fix it", run_in_background: true, name: "bg" }, "a1")]), say("Launched; waiting."), say("All done.")]);
   let mainCalls = 0;
   const send = async (req) => {
     if (isSub(req)) {
@@ -134,7 +134,7 @@ test("run_in_background: the call answers at once; the agent's result arrives la
   assert.equal(launched.agentResult.status, "async_launched");
   // (A foreground agent's result carries Claude Code's AgentOutput fields.)
   const ev2 = [];
-  const next2 = mainLoop([say("", [call("agent", { run_in_background: false, description: "fg", prompt: "Read a.js and fix it" }, "f1")]), say("ok")]);
+  const next2 = mainLoop([say("", [call("agent", { subagent_type: "general-purpose", run_in_background: false, description: "fg", prompt: "Read a.js and fix it" }, "f1")]), say("ok")]);
   const send2 = async (req) => {
     if (isSub(req)) { const n = (req.messages || []).filter((m) => m.role === "tool").length; return n === 0 ? say("", [call("read", { file_path: "a.js" }, "r1"), call("edit", { file_path: "a.js", old_string: "a", new_string: "b\nc" }, "e1")]) : say("", [call("subagent_handback", { message: "Fixed." }, "h")]); }
     return next2();
@@ -159,7 +159,7 @@ test("isolation worktree: the agent's worktree is made without moving the chat's
     if (c.includes("git status --porcelain")) return { code: 0, output: W.MARK + " KEPT\n" };
     return { code: 0, output: "ok\n" };
   };
-  const next = mainLoop([say("", [call("agent", { run_in_background: false, description: "iso", prompt: "change things", isolation: "worktree" }, "a1"), call("agent", { run_in_background: false, description: "remote", prompt: "x", isolation: "remote" }, "a2")]), say("ok")]);
+  const next = mainLoop([say("", [call("agent", { subagent_type: "general-purpose", run_in_background: false, description: "iso", prompt: "change things", isolation: "worktree" }, "a1"), call("agent", { subagent_type: "general-purpose", run_in_background: false, description: "remote", prompt: "x", isolation: "remote" }, "a2")]), say("ok")]);
   let sub = 0;
   const send = async (req) => { if (isSub(req)) { sub++; return sub === 1 ? say("", [call("bash", { command: "ls -la" }, "b1")]) : say("", [call("subagent_handback", { message: "Changed f.txt." }, "h")]); } return next(); };
   const r = await A.runCoder(base(send, { exec }), opts("go"));

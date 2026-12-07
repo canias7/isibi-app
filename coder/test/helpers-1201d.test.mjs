@@ -62,8 +62,8 @@ test("HL6 a new helper starts with the roster in its system prompt; one started 
   const systems = [];
   const kit = { emit: () => {}, reply: () => {}, budget: A.subagentBudget({ atOnce: 2, total: 5 }), agents: new Map(), runs: new Map(), customAgents: async () => [],
     startSub: async (o) => { systems.push(o.system); return { status: "done", handback: "ok", messages: [], usage: [] }; } };
-  await A.agentToolCall({ id: "a1", name: "agent", args: { description: "scout", prompt: "look", name: "scout", run_in_background: false } }, kit);
-  await A.agentToolCall({ id: "a2", name: "agent", args: { description: "second", prompt: "do", run_in_background: false } }, kit);
+  await A.agentToolCall({ id: "a1", name: "agent", args: { subagent_type: "general-purpose", description: "scout", prompt: "look", name: "scout", run_in_background: false } }, kit);
+  await A.agentToolCall({ id: "a2", name: "agent", args: { subagent_type: "general-purpose", description: "second", prompt: "do", run_in_background: false } }, kit);
   assert.doesNotMatch(systems[0], /system-reminder/);
   assert.match(systems[1], /<system-reminder>[\s\S]*- scout \(general-purpose, completed\)/);
   // A subagent's send_message to main is told its report reaches the chat.

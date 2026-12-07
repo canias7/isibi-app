@@ -39,7 +39,7 @@ async function isoRun({ finish }) {
     return { code: 0, output: "" };
   };
   let mi = 0, sub = 0;
-  const main = [say("", [call("agent", { run_in_background: false, description: "iso", prompt: "Create file iso.txt containing hi, then reply DONE", isolation: "worktree" }, "a1")]), say("ok")];
+  const main = [say("", [call("agent", { subagent_type: "general-purpose", run_in_background: false, description: "iso", prompt: "Create file iso.txt containing hi, then reply DONE", isolation: "worktree" }, "a1")]), say("ok")];
   const send = async (req) => {
     if (isSub(req)) { if (!sub) subSys.push(req.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n")); sub++; return sub === 1 ? say("", [call("write", { path: ROOT + "/iso.txt", content: "hi" }, "w1"), call("bash", { command: "cat iso.txt" }, "b1")]) : say("", [call("subagent_handback", { message: "DONE" }, "h")]); }
     return main[Math.min(mi++, main.length - 1)];

@@ -47,7 +47,6 @@ If no instruction was given, ask the owner what change to make, and stop.
    - ${local ? PR_STEP_LOCAL : PR_STEP_CLOUD};
    - outside git: publish its change with the project's own version-control commands, and when it can't open a pull request, report what it published instead;
    - end with a short report (what changed, the check's result) whose LAST line is exactly \`PR: <the pull request's address>\`, or \`PR: none, <the reason>\` when there is none. Nothing after that line.
-   A call past the job's cap of agents is refused: if that happens, say how many units did not start, and offer to run them after these finish.
 8. **Right after starting them, show a status table**: | # | Unit | Status | PR |, one row per unit, every status "running". Each time an agent reports, read its last line (PR: ...) and show the table again with that row changed: "done" and its pull request's link, or "failed" and the reason in a few words. Don't wait in silence and don't poll: you are told when each agent finishes.
 9. **When every agent has reported**, show the final table with every pull request link, then one line with how many units landed as pull requests out of how many, then the units that failed or opened none, each with what the owner can do next.
 `;
