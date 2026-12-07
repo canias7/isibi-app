@@ -8,7 +8,7 @@
  */
 
 /** Coder's page types (src/coder-page-types/index.mjs TYPE_IDS; a test keeps the two the same). */
-export const PAGE_TYPE_IDS = Object.freeze(["slides", "docs", "sheets", "dashboard", "whiteboard", "design", "design-system"]);
+export const PAGE_TYPE_IDS = Object.freeze(["slides", "docs", "sheets", "dashboard", "whiteboard", "design", "design-system", "data", "motion"]);
 export const TYPE_PREFIX = "coder:type/";
 export const PAGE_INTENTS = Object.freeze(["document", "slides", "design", "other"]);
 /** A type's id from what Coder gave as type_url or type (coder:type/slides, or slides), or "". */
@@ -21,7 +21,7 @@ const pageIdOf = (url) => { const m = /(?:^|[/=])(p[a-z0-9]{10})(?=$|[/?#&])/.ex
 
 /** The tool's inputs for page types, by Claude Code's names (design_system is Coder's: a Design System page to attach). */
 export const PAGE_TYPE_PROPS = Object.freeze({
-  intent: { type: "string", enum: [...PAGE_INTENTS], description: "quickstart only (required): what is being made — 'document' (writing people will keep editing, such as a plan, spec or notes), 'slides' (a deck), 'design' (a visual design of screens or pages), 'other' (anything else: a dashboard, a sheet, a whiteboard, a design system, or unsure)." },
+  intent: { type: "string", enum: [...PAGE_INTENTS], description: "quickstart only (required): what is being made — 'document' (writing people will keep editing, such as a plan, spec or notes), 'slides' (a deck), 'design' (a visual design of screens or pages), 'other' (anything else: a dashboard, a sheet, a whiteboard, a design system, a table of data, an animation, or unsure)." },
   design_systems: { type: "boolean", description: "quickstart only: false when a design system's url is already in hand or the owner declined one. Omitted or true, the answer lists the owner's design systems (for slides and design)." },
   type_url: { type: "string", description: "publish: the page type to start a new page from (" + PAGE_TYPE_IDS.map((t) => TYPE_PREFIX + t).join(", ") + "). Omit url. With no file_path the page starts with the type's sample content; file_path is then its data file (.json). list: the type whose pages to list (or use type)." },
   type: { type: "string", description: "list only: a page type's name or type_url; the listing then shows the pages made from that type." },
@@ -32,7 +32,7 @@ export const PAGE_TYPE_PROPS = Object.freeze({
 
 /** The Artifact description's part on page types. */
 export const PAGE_TYPE_DESCRIPTION = [
-  "**Page types**: ready-made pages (a slide deck, a document people edit, a sheet with formulas, a dashboard, a whiteboard, a canvas of designs, a design system) that take your content as data. When the owner wants something new made — a deck, a document for others to read (not one that belongs in the repository), a visual design, a design system, a sheet people fill in, a dashboard of numbers, a whiteboard of boxes and arrows, or any other page — your first call is `action: \"quickstart\"` with the fitting `intent`, before writing a file, once per new page. Its answer names the type to start from with its instructions (the data file's shape) and, for slides and designs, the owner's design systems. Then start it: publish with `type_url`, a `title`, and either no file_path (the type's sample content) or `file_path`: your data file (.json). To change it, publish its .json data file with its `url`: a typed page's viewer stays fixed, so you publish data, never HTML, to it. A Design System page attached with `design_system` gives a Slides or Design page its colors, type and corners. `list` with scope \"types\" lists the types; `list` with `type` lists the pages made from one.",
+  "**Page types**: ready-made pages (a slide deck, a document people edit, a sheet with formulas, a dashboard, a whiteboard, a canvas of designs, a design system, a table of data, an animation) that take your content as data. When the owner wants something new made — a deck, a document for others to read (not one that belongs in the repository), a visual design, a design system, a sheet people fill in, a dashboard of numbers, a whiteboard of boxes and arrows, a table of records, an animation, or any other page — your first call is `action: \"quickstart\"` with the fitting `intent`, before writing a file, once per new page. Its answer names the type to start from with its instructions (the data file's shape) and, for slides and designs, the owner's design systems. Then start it: publish with `type_url`, a `title`, and either no file_path (the type's sample content) or `file_path`: your data file (.json). To change it, publish its .json data file with its `url`: a typed page's viewer stays fixed, so you publish data, never HTML, to it. A Design System page attached with `design_system` gives a Slides or Design page its colors, type and corners. `list` with scope \"types\" lists the types; `list` with `type` lists the pages made from one.",
   "",
   "**Before writing a page by hand**, load the page-design skill with your skill tool (the page rules: title, scripts, colors in light and dark, phone width); page-diagramming when the page draws a diagram; page-capabilities when the page must remember things, share them between viewers or save files.",
 ].join("\n");

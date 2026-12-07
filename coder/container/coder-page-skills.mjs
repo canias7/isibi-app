@@ -1,8 +1,9 @@
 /**
  * CODER'S BUILT-IN PAGE SKILLS (2026-11-30, group C of the Pages work; Claude Code's artifact-design, artifact-diagramming
  * and artifact-capabilities skills, in Coder's words and with Coder's rules): page-design (the page contract), page-diagramming,
- * page-capabilities (the roster of what Coder's pages can do), and two commands: /slides and /design, which start a deck or
- * a design in the chat. They are added after the repository's, the owner's and the connectors' skills; a skill of the same
+ * page-capabilities (the roster of what Coder's pages can do), and the commands /slides, /design, /whiteboard and /motion, which
+ * start a deck, a design, a whiteboard or an animation in the chat (whiteboard and motion: 2026-12-07, Claude Code's
+ * "/whiteboard [brief]" and "/motion [brief]"). They are added after the repository's, the owner's and the connectors' skills; a skill of the same
  * name from any of those wins.
  */
 import { skillFrom } from "./coder-skills.mjs";
@@ -21,7 +22,7 @@ description: The page rules and design guidance for Coder's pages (the artifact 
 ---
 # Page design
 
-First: when something new is being made (a deck, a document, a design, a sheet, a dashboard, a whiteboard, a design system), call the artifact tool with action "quickstart" and the fitting intent. If a page type fits, start from it and follow its instructions; this skill is for pages written by hand.
+First: when something new is being made (a deck, a document, a design, a sheet, a dashboard, a whiteboard, a design system, a table of data, an animation), call the artifact tool with action "quickstart" and the fitting intent. If a page type fits, start from it and follow its instructions; this skill is for pages written by hand.
 
 ## The page contract
 - **One .html file** with its own <style> and <script>. Publish .md only when a skill asks for it.
@@ -147,6 +148,7 @@ Sync this repository's design system to a Design System page. Name hint: $ARGUME
 
 1. In the repository's folder, run: ${DESIGN_SYNC_RUN} scan --name "<the name hint, or leave --name out>"
    It finds the components, renders every one (each of its stories, else once), reads the color, font and corner tokens from the CSS, writes .design-sync/design-system.json and prints a report (folder, link, components, problems). It uses only the React, esbuild or TypeScript installed in the project: if the report says something isn't installed, install the project's dependencies the way the repository does (npm ci, pnpm install …) and scan again. Never install anything new just for the sync.
+   If the report says the sync is too big (over 4,080 published files, two per component, or 256 MiB), show the owner that message and stop: publish nothing, and ask which components to leave out.
 2. Show the owner the report in short: how many components rendered, and each one that didn't, with its error. Fix nothing in their code unless they ask.
 3. If the report's link is null (no earlier sync): ask the owner to confirm the design system's name (the report's name is the suggestion), then publish a new page: artifact tool, action publish, type_url "coder:type/design-system", title (the name), file_path ".design-sync/design-system.json", icon "palette". Then run: ${DESIGN_SYNC_RUN} link <the page's url> --name "<the name>"
 4. If the report has a link (an earlier sync): read that page with the artifact tool (action read, url the link) and save what it answers to a file, then run: ${DESIGN_SYNC_RUN} diff <that file>
@@ -156,7 +158,39 @@ Sync this repository's design system to a Design System page. Name hint: $ARGUME
 6. Answer with the page's link and one line: the page follows the code, so to change the design system, change the components and run /design-sync again.
 `;
 
-export const PAGE_SKILL_TEXTS = Object.freeze({ "page-design": PAGE_DESIGN, "page-diagramming": PAGE_DIAGRAMMING, "page-capabilities": PAGE_CAPABILITIES, slides: SLIDES_CMD, design: DESIGN_CMD, "design-sync": DESIGN_SYNC_CMD });
+// /WHITEBOARD AND /MOTION (2026-12-07): Claude Code's "`/whiteboard [brief]` Make a new whiteboard from your brief as a
+// Claude Whiteboards artifact" and "`/motion [brief]` Make a new animation from your brief as a Claude Motion artifact".
+const WHITEBOARD_CMD = `---
+name: whiteboard
+description: Start a whiteboard (boxes, arrows and sticky notes) in this chat, as a page made from the Whiteboard type.
+argument-hint: "[what the board maps]"
+disable-model-invocation: true
+---
+Make a whiteboard of: $ARGUMENTS
+
+1. Call the artifact tool with action "quickstart" and intent "other". Read the Whiteboard type's instructions in its answer.
+2. If the brief above is empty or unclear, ask the owner in one short question what the board should show, then stop.
+3. Write the board's data file (.json, as the instructions describe): boxes for the things, arrows for how they connect, sticky notes for open questions, laid out on a grid in the order things happen. Use what this chat and the repository already say; never make up parts.
+4. Publish it: action publish, type_url "coder:type/whiteboard", a title (the board's name) and file_path (the .json).
+5. Answer with one line on what the board shows. People can move and edit items on the page; to change it later, read the page first (their edits are in its database), then publish the .json with the page's url.
+`;
+
+const MOTION_CMD = `---
+name: motion
+description: Start an animation in this chat, as a page made from the Motion type.
+argument-hint: "[what the animation shows]"
+disable-model-invocation: true
+---
+Make an animation of: $ARGUMENTS
+
+1. Call the artifact tool with action "quickstart" and intent "other". Read the Motion type's instructions in its answer.
+2. If the brief above is empty or unclear, ask the owner in one short question what the animation should explain, then stop.
+3. Write the animation's data file (.json, as the instructions describe): a short timeline (a few seconds per idea), few words in large text, shapes that move to show how things flow. Use what this chat and the repository already say; never make up facts.
+4. Publish it: action publish, type_url "coder:type/motion", a title (the animation's name) and file_path (the .json).
+5. Answer with one line on what the animation shows. To change it later, edit the .json and publish it with the page's url.
+`;
+
+export const PAGE_SKILL_TEXTS = Object.freeze({ "page-design": PAGE_DESIGN, "page-diagramming": PAGE_DIAGRAMMING, "page-capabilities": PAGE_CAPABILITIES, slides: SLIDES_CMD, design: DESIGN_CMD, "design-sync": DESIGN_SYNC_CMD, whiteboard: WHITEBOARD_CMD, motion: MOTION_CMD });
 export const PAGE_SKILL_NAMES = Object.freeze(Object.keys(PAGE_SKILL_TEXTS));
 /** The built-in skills, read once. */
 export const PAGE_SKILLS = Object.freeze(PAGE_SKILL_NAMES.map((n) => Object.freeze({ ...skillFrom(PAGE_SKILL_TEXTS[n], n, null), builtin: true })));

@@ -28,7 +28,7 @@ const shotDir = new URL("../../docs/screens/", import.meta.url).pathname;
 
 test("PC1 the types: Coder's own ids, the same on the machine and the server; list with scope types; every sample normalizes", () => {
   assert.deepEqual([...T.TYPE_IDS], [...Q.PAGE_TYPE_IDS]);
-  assert.deepEqual(T.TYPE_IDS, ["slides", "docs", "sheets", "dashboard", "whiteboard", "design", "design-system"]);
+  assert.deepEqual(T.TYPE_IDS, ["slides", "docs", "sheets", "dashboard", "whiteboard", "design", "design-system", "data", "motion"]);
   for (const id of T.TYPE_IDS) {
     assert.equal(T.typeIdOf("coder:type/" + id), id);
     assert.equal(T.typeIdOf(T.PAGE_TYPES[id].name), id);
@@ -58,7 +58,7 @@ test("PC2 quickstart answers: document → Docs, slides → Slides with design s
   assert.equal((await qs("design")).start_from.type_url, "coder:type/design");
   const other = await qs("other");
   assert.equal(other.start_from, null);
-  assert.deepEqual(other.types.map((t) => t.id), ["sheets", "dashboard", "whiteboard", "design-system"]);
+  assert.deepEqual(other.types.map((t) => t.id), ["sheets", "dashboard", "whiteboard", "design-system", "data", "motion"]);
   assert.ok(other.types.every((t) => t.instructions.length > 100));
   assert.match((await ART.artifactNow(KEY, b, "u1", meta, { op: "quickstart", intent: "poster" })).error, /intent must be one of/);
   // (Read-only: nothing was written.)
@@ -127,7 +127,7 @@ test("PC4 the server: a page from a type (sample or given data), its data kept a
   assert.match((await ART.artifactNow(KEY, b, "u1", meta, { op: "publish", id: plain.id, base: 1, data: { a: 1 } }, { chat: "c1" })).error, /is a plain page/);
   const listed = await ART.artifactNow(KEY, b, "u1", meta, { op: "list", type: "coder:type/docs" });
   assert.deepEqual([listed.total, listed.artifacts[0].id, listed.artifacts[0].type], [1, d.id, "coder:type/docs"]);
-  assert.equal((await ART.artifactNow(KEY, b, "u1", meta, { op: "list", scope: "types" })).types.length, 7);
+  assert.equal((await ART.artifactNow(KEY, b, "u1", meta, { op: "list", scope: "types" })).types.length, 9);
   await ART.artifactNow(KEY, b, "u1", meta, { op: "delete", id: d.id });
   assert.ok(!b.m.has("coder/u1/artifacts/data/" + d.id + ".json"));
 });
@@ -181,7 +181,7 @@ test("PC7 the dashboard: every number shows its source; numbers worked out from 
 });
 
 test("PC8 the skills: page-design, page-diagramming and page-capabilities load for Coder; /slides and /design are the owner's commands; a repository's skill of the same name wins", () => {
-  assert.deepEqual(PAGE_SKILL_NAMES, ["page-design", "page-diagramming", "page-capabilities", "slides", "design", "design-sync"]);
+  assert.deepEqual(PAGE_SKILL_NAMES, ["page-design", "page-diagramming", "page-capabilities", "slides", "design", "design-sync", "whiteboard", "motion"]);
   const by = Object.fromEntries(PAGE_SKILLS.map((s) => [s.name, s]));
   for (const n of ["page-design", "page-diagramming", "page-capabilities"]) assert.ok(by[n].model && by[n].description, n);
   for (const n of ["slides", "design"]) assert.ok(by[n].user && !by[n].model, n);
@@ -223,7 +223,7 @@ test("PC9 the page: /slides and /design in the commands; /pages has a type filte
   const b = memBucket();
   const req = (method, body) => new Request("https://x/api/coder/pages", { method, ...(body ? { body: JSON.stringify(body) } : {}) });
   const got = await (await ART.artifactPages(req("GET"), KEY, b, "u1")).json();
-  assert.equal(got.types.length, 7);
+  assert.equal(got.types.length, 9);
   const made = await (await ART.artifactPages(req("POST", { create: "whiteboard" }), KEY, b, "u1")).json();
   assert.ok(made.ok && made.id);
   assert.equal(made.pages[0].type, "whiteboard");
