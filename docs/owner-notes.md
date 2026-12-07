@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Number keys answer a question card
+
+As in Claude Code: while one of Coder's question cards is waiting, pressing 1, 2,
+3 or 4 picks that option (full-width digits work too). The number after the last
+option picks Other and puts the cursor in its box. On a "choose any" question a
+number ticks or unticks its option. With several questions on one card, the keys
+work on the question you are in, or else the first one not answered yet. Numbers
+typed in the Other or Notes box, or in the chat box, just type. Test: AC7 in
+coder/test/askcard.test.mjs.
+
 ## 2026-12-07: AskUserQuestion is off the Tools page, always allowed
 
 As you asked: the AskUserQuestion row is gone from the Tools page (under Other).

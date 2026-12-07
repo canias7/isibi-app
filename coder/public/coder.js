@@ -7906,8 +7906,32 @@
     const all = S.root.querySelectorAll('.cd-perm.cd-pl.is-live');
     return all.length ? all[all.length - 1] : null;
   }
+  // NUMBER KEYS PICK ON A LIVE QUESTION CARD (owner, 2026-12-07, as the reference app): 1-4 (or full-width １-４) pick that option
+  // (a multi-select question toggles it), and the digit after the last option is Other, which focuses its box. They act on the
+  // question that has focus, else the first one not answered yet. A digit typed in a text box (Other, Notes, the chat box) types.
+  function askDigit(e) {
+    if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
+    const m = /^[1-9\uFF11-\uFF19]$/.test(e.key || '') ? e.key : '';
+    if (!m) return false;
+    const a = document.activeElement;
+    if (a && (a.isContentEditable || (a.matches && a.matches('textarea, select, input:not([type=radio]):not([type=checkbox])')))) return false;
+    const card = S.root && S.root.querySelector('.cd-ask.is-live');
+    if (!card || document.querySelector('.cd-sure, #cdPageView, [role=dialog]')) return false;
+    const ones = [...card.querySelectorAll('.cd-ask-one')];
+    const one = (a && a.closest && card.contains(a) && a.closest('.cd-ask-one')) || ones.find((o) => !o.querySelector('input[type=radio]:checked, input[type=checkbox]:checked')) || ones[0];
+    if (!one) return false;
+    const n = m.charCodeAt(0) >= 0xFF11 ? m.charCodeAt(0) - 0xFF10 : Number(m);
+    const box = one.querySelectorAll('.cd-ask-row > input[type=radio], .cd-ask-row > input[type=checkbox]')[n - 1];
+    if (!box || box.disabled) return false;
+    e.preventDefault(); e.stopPropagation();
+    if (box.type === 'checkbox') box.click(); else if (!box.checked) box.click();
+    if (box.value === '__other') { const t = one.querySelector('.cd-ask-in'); if (t) t.focus(); }
+    else box.focus();
+    return true;
+  }
   /** Esc, Enter and Cmd/Ctrl+Enter for the waiting card when the key is not on it (see the listener in mount). */
   function cardKey(e) {
+    if (askLockPid() && S.phase === 'chat' && !(e.target && e.target.closest && e.target.closest('.cd-ask.is-live')) && askDigit(e)) return;
     if (e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey || S.phase !== 'chat' || !S.project) return;
     const esc0 = e.key === 'Escape' && !e.ctrlKey && !e.metaKey, enter = e.key === 'Enter';
     if (!esc0 && !enter) return;
@@ -10322,6 +10346,7 @@
     on('.cd-ask-in', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askSend(); } });
     on('.cd-ask.is-live', 'keydown', (e) => {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); askSend(); return; }
+      if (askDigit(e)) return;
       // ESC SKIPS THE QUESTIONS, like the card's Skip (owner, 2026-12-07), from anywhere in the card, its Other and Notes
       // boxes too, as Esc denies on an approval card. Only on the live card, so Esc elsewhere keeps its own job.
       if (e.key === 'Escape' && !e.isComposing && !e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
