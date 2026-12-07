@@ -19,8 +19,8 @@ test("H1 /help is in the / list with one plain line, and is handled on the page 
   const row = SLASH.find((r) => r[0] === "/help");
   assert.ok(row);
   assert.match(row[1], /commands/);
-  assert.ok(PAGE.includes("const m = /^\\/(config|settings|skills|hooks|artifacts|help)(?:\\s|$)/i.exec("));
-  assert.ok(PAGE.includes("if (/^\\/(config|settings|skills|hooks|artifacts|help)(?:\\s|$)/i.test(text)) { nlEmpty(); pageCmd(text); return; }"));
+  assert.ok(PAGE.includes("const m = /^\\/(config|settings|skills|hooks|help)(?:\\s|$)/i.exec("));
+  assert.ok(PAGE.includes("if (/^\\/(config|settings|skills|hooks|help)(?:\\s|$)/i.test(text)) { nlEmpty(); pageCmd(text); return; }"));
   assert.ok(PAGE.includes("if (c === 'help') showHelp();"));
 });
 
