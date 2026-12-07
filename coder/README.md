@@ -2953,6 +2953,19 @@ folder only, the shell start-up files (`.bashrc`, `.bash_profile`,
 `.git/config`; and `~/.claude`, `~/.claude.json` and `~/.coder`. An
 `allowWrite` entry does not lift these.
 
+**A worktree helper's commands** (a helper started with isolation
+"worktree"; 2026-12-07, `worktreeSandboxPaths`, `test/helper-wt-sandbox-1207.test.mjs`):
+all of them, foreground, background and monitors, run in the helper's
+worktree (`inFolder` in `coder-agent.mjs`). For that helper's commands alone
+the sandbox also makes writable its worktree (wherever the worktree code put
+it, under the repository's top) and the repository's git folder its `.git`
+file points into, so its writes and commits work when the chat is in a
+subfolder or in a worktree of its own; another helper's worktree stays
+read-only to it. The protected paths are worked out inside the worktree too
+(its `.claude` settings, skills, agents, commands, hooks, workflows,
+`.mcp.json`, start-up files, `.vscode`, `.idea`) and, its `.git` being a
+file, the repository's own git `hooks` and `config`.
+
 ### Turning it on
 
 Type **`/sandbox`** in a local chat. The panel has three tabs (`showSandbox`

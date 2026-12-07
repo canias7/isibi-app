@@ -2395,7 +2395,10 @@ export function inFolder(deps, cwd) {
       const own = o && typeof o.command === "string" && !o.tool && !o.hook;
       const no = own && top ? worktreeCommandCheck(o.command, { wt: cwd, mains: protectedCheckouts(top) }) : null;
       if (no) return Promise.resolve({ code: 1, output: no, isolationBlocked: true });
-      return deps.exec(own && !o.inBg && !o.monitor ? { ...o, command: "( cd -- " + q + " 2>/dev/null || { echo '" + ("error: the worktree " + cwd + " of this subagent is gone, so the command was not run (it would have run in the main checkout)").replace(/'/g, "'\\''") + "' >&2; exit 1; }\n" + o.command + "\n)" }
+      // (A BACKGROUND COMMAND AND A MONITOR TOO, 2026-12-07: before, only a foreground command got the `cd`, so a helper's
+      // background commands and monitors ran in the chat's folder. `wtDir` tells the runner which worktree is this helper's,
+      // for the sandbox: writable for its commands, with its own protected paths. A WebSocket watch is Coder's own tool.)
+      return deps.exec(own && !o.ws ? { ...o, wtDir: cwd, command: "( cd -- " + q + " 2>/dev/null || { echo '" + ("error: the worktree " + cwd + " of this subagent is gone, so the command was not run (it would have run in the main checkout)").replace(/'/g, "'\\''") + "' >&2; exit 1; }\n" + o.command + "\n)" }
         : o && o.tool && !o.hook && typeof o.command === "string" ? toolInFolder(o, cwd, mapped) : o);
     },
   };

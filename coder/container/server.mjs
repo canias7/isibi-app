@@ -7492,7 +7492,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         },
         // (How a chat with no bash runs a PowerShell tool: coder-agent.mjs asks before it words the tool.)
         shellsNow: () => ({ direct: !!t.direct, plan: t.plan || null, ps: t.psExe || null }),
-        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, toolCwd = "", addRoot = "", cut = null }) => {
+        exec: async ({ command, timeoutS, tool, payload, here = false, follow = false, inBg = false, sleepFirst = false, desc = "", limitMs = 0, monitor = false, ws = false, hook = false, hookEnv = false, hookGate = false, hookSpec = null, hookMark = "", kind = "", hookAsync = null, hosts = null, shown = "", ps = false, noPrefix = false, errTo = false, own = false, outside = false, moveAfterS = 0, toolCwd = "", addRoot = "", cut = null, wtDir = "" }) => {
           // (A worktree a WorktreeCreate hook made, entered now: one of the job's working folders from here on.)
           if (typeof addRoot === "string" && addRoot.startsWith("/")) { const rp = await realpath(addRoot).catch(() => addRoot); if (!workRoots.includes(rp)) workRoots.push(rp); }
           // NOT WITHOUT THE ADMIN SANDBOX (fix 7): a command, the AI's or the owner's `!`, is not started; Coder's own helpers
@@ -7631,11 +7631,13 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // (AN APPROVED RETRY OUTSIDE IT, `outside`: the AI's dangerouslyDisableSandbox, after the usual permission path in
           // coder-agent.mjs. Worked out again here (sandboxPlan), so strict mode and a required sandbox hold whatever was sent:
           // "Claude Code ignores the dangerouslyDisableSandbox parameter". The engine is told too, `outside: true`.)
+          // (A WORKTREE HELPER'S COMMAND, `wtDir` from coder-agent.mjs inFolder, 2026-12-07: its worktree is writable for it alone,
+          // with the worktree's own protected paths; coder-local-sandbox.mjs worktreeSandboxPaths.)
           let psBoxed = false, sbxRun = null, sbxAfter = null, sbxFacts = null, sbxIgnore = null;
           if (LOCAL_SANDBOX && !tool && !hook && !direct && !own) {
             const sp = await sandboxPlan(LOCAL_SANDBOX, ps ? asked : command, { ps: !!ps, outside: outside === true, scrub: !!t.sbxScrub }).catch(() => null);
             const goOut = !!sp && sp.outside === "retry";
-            const w = await LOCAL_SANDBOX.wrap(ps ? asked : command, { shell: t.shell || "bash", cwd: t.cwd, ps: !!ps, ...(goOut ? { outside: true } : {}) }).catch((e) => ({ refused: "The sandbox could not start: " + String((e && e.message) || e).slice(0, 200) + ". The command was not started." }));
+            const w = await LOCAL_SANDBOX.wrap(ps ? asked : command, { shell: t.shell || "bash", cwd: t.cwd, ps: !!ps, ...(goOut ? { outside: true } : {}), ...(typeof wtDir === "string" && wtDir.startsWith("/") ? { worktree: wtDir } : {}) }).catch((e) => ({ refused: "The sandbox could not start: " + String((e && e.message) || e).slice(0, 200) + ". The command was not started." }));
             // (Required and not able to start: Claude Code's words, "Sandbox is required but failed to initialize: <reason>".)
             if (w.refused) { if (cutW) cutW.end(); if (mark) t.fgMarks.delete(mark); return { code: -1, notStarted: true, output: sp && sp.on && sp.why === "unavailable" && sp.required ? sandboxRequiredTold(sp.detail) : w.refused, sandbox: { on: true, sandboxed: false, outside: "", refused: true } }; }
             const inside = !!w.sandboxed && !goOut && typeof w.build === "function";

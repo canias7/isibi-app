@@ -339,7 +339,7 @@ test("HKB15 Read, Write and Edit hook input: file_path only, and Edit's old_stri
 test("HKB16 a worktree a WorktreeCreate hook made becomes one of the job's working folders, so the chat's shell stays in it and exit_worktree finds it", async () => {
   const cd = read("container/coder-agent.mjs"), sv = read("container/server.mjs");
   assert.match(cd, /command: enterHookWorktreeScript\(w\.path\), timeoutS: 120, here: true, follow: true, desc: "Enter worktree", addRoot: w\.path/);
-  assert.match(sv, /toolCwd = "", addRoot = "", cut = null \}\) => \{\n\s+\/\/ \(A worktree a WorktreeCreate hook made, entered now: one of the job's working folders from here on\.\)\n\s+if \(typeof addRoot === "string" && addRoot\.startsWith\("\/"\)\) \{ const rp = await realpath\(addRoot\)/);
+  assert.match(sv, /toolCwd = "", addRoot = "", cut = null, wtDir = "" \}\) => \{\n\s+\/\/ \(A worktree a WorktreeCreate hook made, entered now: one of the job's working folders from here on\.\)\n\s+if \(typeof addRoot === "string" && addRoot\.startsWith\("\/"\)\) \{ const rp = await realpath\(addRoot\)/);
   assert.match(sv, /readFile\(join\(home \|\| DEV_HOME, "\.coder", "hook-worktrees"\), "utf8"\)/, "and in the chat's next messages, until it is left");
   // In the loop: the enter call passes the hook's path to the machine.
   const execs = [];
