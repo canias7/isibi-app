@@ -165,5 +165,5 @@ export async function pageTypeCall(c, h, args, done, t) {
   if (args.auto_open !== "after_first_write") emit({ type: "page", id: r.id, title: r.title, version: r.version, artifact: true, ...(r.pageType ? { pageType: String(r.pageType).slice(0, 40) } : {}), ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}), ...(r.pageLink ? { pageLink: r.pageLink } : {}) });
   const facts = { url: r.url || r.id, path: r.path || r.id, title: r.title, version: r.version, contract: r.contract, capabilities: r.capabilities || {}, warnings: Array.isArray(r.warnings) ? r.warnings : [], updated: r.updated === true, liveSubscription: false, ...(args.auto_open === "after_first_write" ? { opens: "after_first_write" } : {}) };
   if (typeof h.facts === "function") h.facts(facts);
-  return done(0, t.answerText(r) + "\n" + JSON.stringify(facts), { label: (r.version > 1 ? "Updated “" : "Started “") + String(r.title || "").slice(0, 60) + "”" });
+  return done(0, t.answerText(r) + "\n" + JSON.stringify(facts), { label: (r.version > 1 ? "Updated “" : "Published “") + String(r.title || "").slice(0, 60) + "”" });
 }

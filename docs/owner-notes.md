@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Two chat lines fixed: empty "From helper" lines, and "Started" for a published page
+
+In the live test, the main chat showed several empty lines reading only "From helper Publish fruit data page". They came
+from the helper's permission cards that were Allowed once: those cards draw nothing (the step below shows what ran), but the
+"From helper" label was still added on its own. Now a card that draws nothing gets no label either. And a page published
+from a type (like the Data page "Fruit prices") now says Published “Fruit prices” instead of Started; a later publish still
+says Updated. Tests: `coder/test/helper-chat-lines-1207.test.mjs`. No screenshot: the fix removes lines, so there is nothing
+new to see.
+
 ## 2026-12-07: Overnight: all Pages fixes and the Agent fixes are live, and tried live
 
 Everything from the Agent and Pages reviews is on gofarther.dev: the helper fixes, comments and watching, publishing,

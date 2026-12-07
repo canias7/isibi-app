@@ -7378,7 +7378,9 @@
     return out;
   }
   function permFrom(e, h) {
-    if (!e || !e.agent || GLOOPY) return h;
+    // (A card that draws nothing, such as one Allowed once, gets no "From helper" line either: live test 2026-12-07 showed
+    // several empty "From helper Publish fruit data page" lines with nothing under them.)
+    if (!e || !e.agent || GLOOPY || !h) return h;
     const at = h.indexOf('>') + 1;
     return h.slice(0, at) + '<div class="cd-perm-from">From helper ' + esc(e.agent) + '</div>' + h.slice(at);
   }
