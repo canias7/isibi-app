@@ -2955,7 +2955,14 @@ folder only, the shell start-up files (`.bashrc`, `.bash_profile`,
 `.bash_login`, `.profile`, `.zshrc`, `.zprofile`, `.zshenv`, `.zlogin`),
 `.gitconfig`, `.gitmodules`, `.vscode`, `.idea`, `.git/hooks` and
 `.git/config`; and `~/.claude`, `~/.claude.json` and `~/.coder`. An
-`allowWrite` entry does not lift these.
+`allowWrite` entry does not lift these. Also (2026-12-07, `bareRepoPaths`,
+`test/sandbox-barerepo-1207.test.mjs`) what would make the chat's folder a
+bare git repository: top-level `HEAD`, `objects`, `refs`, a `config` file, and
+`config` and `hooks` beside a `HEAD` (on Linux only those that already exist).
+After each sandboxed command a new top-level `HEAD`, `objects` or `refs` is
+deleted unless it is a folder with contents; beside a `HEAD` that was there
+when the sandbox was set up, a new `objects` or `refs` folder is renamed to
+`<name>.coder-sandbox-quarantine-<hex>` (`bareRepoCleanup`).
 
 **A worktree helper's commands** (a helper started with isolation
 "worktree"; 2026-12-07, `worktreeSandboxPaths`, `test/helper-wt-sandbox-1207.test.mjs`):

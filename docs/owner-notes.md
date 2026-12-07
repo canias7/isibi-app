@@ -4,6 +4,20 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: The sandbox stops a command making your folder a bare git repository
+
+As in Claude Code: with /sandbox on, a sandboxed command can't write a
+top-level `HEAD`, `objects` or `refs` in the chat's folder (nor a `config`
+file, or `config` and `hooks` beside a `HEAD`), since those would make git
+treat the folder as a bare repository. On Linux a command can still create one
+where none existed, so after each sandboxed command a new top-level `HEAD`,
+`objects` or `refs` is deleted (unless it is a folder with something in it).
+If a `HEAD` was already there when the sandbox started, a new `objects` or
+`refs` folder is instead renamed to `<name>.coder-sandbox-quarantine-<hex>`,
+contents kept. Normal repositories (with a `.git` folder) are untouched. Mac
+and Linux; the sandbox doesn't run on Windows. Tests:
+`coder/test/sandbox-barerepo-1207.test.mjs`.
+
 ## 2026-12-07: Bash asks before touching a network path on Windows
 
 As in Claude Code: on Windows, a Bash or Monitor command that names a network

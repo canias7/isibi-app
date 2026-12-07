@@ -21,8 +21,10 @@
 // 2026-12-05: the engine was finished (the section "THE ENGINE, FINISHED" below): a deny-by-default macOS profile from the
 // reference engine's rules, placeholders and closed user namespaces on Linux, a real start-up check, a proxy that can hold a
 // connection while the person is asked, what was blocked given back after a command, and the self-test.
-// Not done here (said in docs/owner-notes.md): credential masking, a SOCKS proxy, an upstream company proxy, the bare-repository
-// and worktree rules; and the flows and the panel, which are the runner's and the page's.
+// 2026-12-07: the worktree rules (worktreeSandboxPaths) and the bare-repository rules (bareRepoPaths, bareRepoSnapshot,
+// bareRepoCleanup) were added.
+// Not done here (said in docs/owner-notes.md): credential masking, a SOCKS proxy, an upstream company proxy; and the flows and
+// the panel, which are the runner's and the page's.
 import { existsSync, mkdirSync, statSync, readFileSync, realpathSync } from "node:fs";
 import { createServer, connect as netConnect, isIP } from "node:net";
 import { request as httpRequest } from "node:http";
@@ -65,8 +67,8 @@ export function excluded(command, patterns) { return excludedCall(command, list(
 //     command stays in the sandbox and waits for a decision" (box.onHost); `strictAllowlist` refuses instead.
 //   - `wrap(..., { outside })`, `after()` with what was blocked, `selfTest()` (coder-sandbox-selftest.mjs).
 import { spawnSync, spawn as spawnChild } from "node:child_process";
-import { lstatSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { lstatSync, readdirSync, rmdirSync, unlinkSync, writeFileSync, renameSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
 import { networkInterfaces } from "node:os";
 import { basename } from "node:path";
 
@@ -113,6 +115,57 @@ export function worktreeSandboxPaths(wt, { read = (f) => readFileSync(f, "utf8")
   if (common && exists(common)) { write.push(common); protect.push(join(common, "hooks"), join(common, "config")); }
   else if (exists(join(wt, ".git"))) protect.push(join(wt, ".git", "hooks"), join(wt, ".git", "config"));
   return { write, protect: [...new Set(protect)] };
+}
+
+/**
+ * BARE-REPOSITORY RULES (2026-12-07; sandboxing.md "Protected paths" and "When the sandbox deletes HEAD, objects, or refs"):
+ * "Files that would turn your working directory into a bare git repository: HEAD, objects, and refs at the top level, plus
+ * existing config and hooks entries there when a HEAD file or symlink sits beside them. A file named config is denied even with
+ * no HEAD." "On Linux and WSL2, a sandboxed command can create one where none exists": there only what exists is held.
+ *   -> [paths] (macOS: all of them; `existingOnly`: those there now)
+ */
+export const BARE_NAMES = ["HEAD", "objects", "refs"];
+const lexists = (p) => { try { lstatSync(p); return true; } catch { return false; } };
+const headThere = (folder) => { try { const st = lstatSync(join(folder, "HEAD")); return st.isFile() || st.isSymbolicLink(); } catch { return false; } };
+export function bareRepoPaths(folder, { existingOnly = false, exists = lexists } = {}) {
+  if (typeof folder !== "string" || !folder) return [];
+  const out = BARE_NAMES.map((n) => join(folder, n));
+  const head = headThere(folder), cfgPath = join(folder, "config");
+  // (A `config` folder, common in projects, is held only beside a HEAD; a `config` file always.)
+  let cfgDir = false; try { cfgDir = lstatSync(cfgPath).isDirectory(); } catch { /* not there */ }
+  if (head || (lexists(cfgPath) && !cfgDir)) out.push(cfgPath);
+  if (head) out.push(join(folder, "hooks"));
+  return existingOnly ? out.filter((p) => exists(p)) : out;
+}
+/** What was at the top of the folder when the sandbox's configuration was built: { names: [present], head: bool }. */
+export function bareRepoSnapshot(folder) {
+  return { names: BARE_NAMES.filter((n) => lexists(join(folder, n))), head: headThere(folder) };
+}
+/**
+ * After a sandboxed command: "a newer top-level HEAD, objects, or refs entry in your working directory is deleted unless it's
+ * a folder with contents"; "When a HEAD file or symlink was there the last time the sandbox built its configuration, a newer
+ * objects or refs folder is instead renamed to <name>.claude-sandbox-quarantine-<hex>" (here `.coder-sandbox-quarantine-`).
+ *   -> [{ name, action: "deleted" | "renamed", to? }]
+ */
+export function bareRepoCleanup(folder, snap) {
+  const done = [];
+  if (!snap || typeof folder !== "string" || !folder) return done;
+  for (const n of BARE_NAMES) {
+    if (snap.names.includes(n)) continue;
+    const p = join(folder, n);
+    let st; try { st = lstatSync(p); } catch { continue; }
+    const isDir = st.isDirectory();
+    try {
+      if (isDir && snap.head && n !== "HEAD") {
+        const to = n + ".coder-sandbox-quarantine-" + randomBytes(6).toString("hex");
+        renameSync(p, join(folder, to)); done.push({ name: n, action: "renamed", to });
+      } else if (isDir) {
+        if (readdirSync(p).length) continue;
+        rmdirSync(p); done.push({ name: n, action: "deleted" });
+      } else { unlinkSync(p); done.push({ name: n, action: "deleted" }); }
+    } catch { /* left as it is */ }
+  }
+  return done;
 }
 
 /** The per-user temp folder sandboxed commands write to (their $TMPDIR). */
@@ -177,7 +230,7 @@ export function seatbeltProfile(cfg, { folder, home, tmp, socket = "" }) {
   if (!cfg.fsDisabled) {
     L.push("(deny file-write*)");
     L.push("(allow file-write* " + writableOf(cfg, folder, tmp).flatMap(both).map((p) => "(subpath " + sbq(p) + ")").join(" ") + " (literal \"/dev/null\") (literal \"/dev/stdout\") (literal \"/dev/stderr\") (literal \"/dev/tty\") (regex #\"^/dev/fd/\") (regex #\"^/dev/ttys\"))");
-    const noWrite = [...protectedPaths(folder, home, cfg.protectExtra), ...plain(cfg.denyWrite)].flatMap(both);
+    const noWrite = [...protectedPaths(folder, home, cfg.protectExtra), ...bareRepoPaths(folder), ...plain(cfg.denyWrite)].flatMap(both);
     if (noWrite.length) L.push("(deny file-write* " + noWrite.map((p) => "(subpath " + sbq(p) + ")").join(" ") + ")");
     for (const r of readRules(cfg)) L.push("(" + (r.deny ? "deny" : "allow") + " file-read* " + both(r.p).map((p) => "(subpath " + sbq(p) + ")").join(" ") + ")");
   }
@@ -384,7 +437,7 @@ export function seatbeltProfileStrict(cfg, { folder, home, tmp, socket = "", por
   if (cfg.fsDisabled) L.push("(allow file-write*)");
   else {
     L.push(...rule("allow", ["file-write*"], [...rootFilters, ...SEATBELT_OWN_WRITES.map(sub)], tag));
-    const noWrite = [...protectedPaths(folder, home, cfg.protectExtra), ...plain(cfg.denyWrite)].flatMap(both);
+    const noWrite = [...protectedPaths(folder, home, cfg.protectExtra), ...bareRepoPaths(folder), ...plain(cfg.denyWrite)].flatMap(both);
     const here = [folder, ...plain(cfg.worktreeDirs)].flatMap(both);
     const patterns = [
       ...globs(cfg.denyWrite).map((g) => denyGlobRegex(g)),
@@ -450,6 +503,8 @@ export function bwrapPlan(cfg, { folder, home, tmp, socket = "", exists = exists
       ops.push({ p: dest, rank: 2, args: ["--ro-bind", kind === "dir" ? emptyDir : "/dev/null", dest] });
       held.push({ dest, kind });
     }
+    // (The bare-repository entries that exist are held read-only; one that does not can be created: bareRepoCleanup after.)
+    for (const p of bareRepoPaths(folder, { existingOnly: true, exists })) if (inRoot(p) && !isHeld(p)) { const r = real(p); ops.push({ p: r, rank: 2, args: ["--ro-bind", r, r] }); }
     const noWrite = denies.flatMap(both);
     for (const r of readRules(cfg)) for (const p of both(r.p)) {
       if (!exists(p)) continue;
@@ -643,6 +698,8 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
   const blocked = [];
   const checks = new Map();
   let runs = 0;
+  // (What was at the folder's top when this sandbox was set up: "Newer means the entry wasn't there when the sandbox last built its configuration".)
+  const bareSnap = bareRepoSnapshot(folder);
   // (The command's own environment, given by the runner when it runs it: `cmdEnv`, else this process's.)
   const baseEnv = () => ({ ...(cmdEnv || env) });
   const dirsNow = (more) => [...plain(typeof extraDirs === "function" ? extraDirs() : extraDirs), ...plain(more)];
@@ -835,6 +892,7 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
       const after = async () => {
         for (const name of mine.splice(0)) release(name);
         const violations = [];
+        if (!cfg.fsDisabled) for (const d of bareRepoCleanup(folder, bareSnap)) violations.push("Sandbox: a new top-level " + d.name + " in the working folder (it could make the folder a bare git repository) was " + (d.action === "renamed" ? "renamed to " + d.to : "deleted") + ".");
         for (const b of blocked) {
           if (b.at < started || b.told) continue;
           const line = b.why === "local" ? "Network: connection to " + b.host + " was blocked: it resolved to " + b.kind + "."
