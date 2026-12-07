@@ -95,7 +95,7 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "suggestconnectors", "group": "Plugins and connectors", "name": "Suggest connectors", "line": "Suggest apps to connect", "tip": "Lets Coder show you a card of apps you could connect, like Notion or Linear. Nothing is connected unless you choose.", "rules": ["suggest_connectors"], "def": "allow"},
   {"id": "install-plugin", "hidden": true, "group": "Plugins and skills", "name": "Install plugin", "line": "Install a plugin or marketplace", "tip": "Lets Coder install a plugin or add a marketplace.", "rules": ["suggest_plugin_install"], "def": "ask"},
   {"id": "save-skill", "hidden": true, "group": "Plugins and skills", "name": "Save skill", "line": "Save a proposed skill", "tip": "Lets Coder save a new skill it wrote for you.", "rules": ["propose_skills"], "def": "ask"},
-  {"id": "askuserquestion", "group": "Other", "name": "AskUserQuestion", "line": "Ask you a question", "tip": "Lets Coder ask you a multiple-choice question when it needs your choice.", "rules": ["AskUserQuestion"], "def": "allow"},
+  {"id": "askuserquestion", "hidden": true, "fixed": "allow", "group": "Other", "name": "AskUserQuestion", "line": "Ask you a question", "tip": "Lets Coder ask you a multiple-choice question when it needs your choice.", "rules": ["AskUserQuestion"], "def": "allow"},
   {"id": "task-list", "group": "Other", "name": "Task list", "line": "Keep a checklist", "tip": "Lets Coder keep a checklist of the steps it is working through.", "rules": ["TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"], "def": "allow"},
   {"id": "plan-mode", "group": "Other", "name": "Plan mode", "line": "Make a plan before changing things", "tip": "Lets Coder make a plan for you to approve before it changes anything.", "rules": ["EnterPlanMode", "ExitPlanMode"], "def": "allow"},
   {"id": "reportfindings", "group": "Other", "name": "ReportFindings", "line": "Show code review findings", "tip": "Lets Coder show code review findings as a list card.", "rules": ["ReportFindings"], "def": "allow"},
@@ -112,6 +112,9 @@ export const TOOL_ROWS = Object.freeze([
 // (HIDDEN SINCE 2026-12-04, Coder is local only: the scheduling tools (CronCreate, ScheduleWakeup, RemoteTrigger) and Undo were
 // cloud chats' own; a local chat does not have them (coder-agent.mjs LOCAL_OFF_TOOLS), so the Tools page no longer offers a
 // choice for them. Hidden, not removed: an old cloud chat's saved choices still read.)
+// (ASKUSERQUESTION IS ALWAYS ALLOWED, the owner, 2026-12-07: its row left the Tools page and its value is fixed at Always
+// allow (`fixed`): an old saved Ask or Never for it is ignored and can't be set again. Rules the owner writes in settings and
+// hooks still apply to it as before.)
 // Cards name a tool the way its row does (live check, 2026-12-06: the Ask card said rename_chat, not Rename chat).
 setRowNames(TOOL_ROWS.flatMap((r) => r.rules.filter((t) => (/^[A-Za-z]\w*_\w*$/.test(t) || (r.name.startsWith("Browser ") && /^\w+$/.test(t)))).map((t) => [t, r.name])));
 export const SHOWN_TOOL_ROWS = Object.freeze(TOOL_ROWS.filter((r) => !r.hidden));
@@ -131,7 +134,7 @@ export function cleanToolChoices(x) {
   const out = {};
   if (!x || typeof x !== "object" || Array.isArray(x)) return out;
   // (A row with its own `choices` (Agent: Ask or Always allow only, the owner 2026-12-07) reads any other saved value as Ask.)
-  for (const [k, v] of Object.entries(x)) if (BY_ID.has(k) && TOOL_CHOICE_VALUES.includes(v)) out[k] = BY_ID.get(k).choices && !BY_ID.get(k).choices.includes(v) ? "ask" : v;
+  for (const [k, v] of Object.entries(x)) if (BY_ID.has(k) && TOOL_CHOICE_VALUES.includes(v)) out[k] = BY_ID.get(k).fixed ? BY_ID.get(k).fixed : BY_ID.get(k).choices && !BY_ID.get(k).choices.includes(v) ? "ask" : v;
   // (A choice saved on the old Tools page's GitHub rows moves to the GitHub connector's rows, unless one is set there.)
   for (const [k, ids] of Object.entries(OLD_GITHUB_ROWS)) if (TOOL_CHOICE_VALUES.includes(x[k])) for (const id of ids) if (!out[id]) out[id] = x[k];
   return out;
@@ -141,6 +144,7 @@ export function changeToolChoice(now, id, value) {
   if (Object.hasOwn(OLD_GITHUB_ROWS, id)) return { error: "GitHub's tools moved to the Connectors page: GitHub." };
   if (!BY_ID.has(id)) return { error: "Coder has no tool “" + String(id).slice(0, 60) + "” on its Tools page." };
   if (value !== "default" && !TOOL_CHOICE_VALUES.includes(value)) return { error: "A choice is Ask, Always allow, Never or Reset to default." };
+  if (BY_ID.get(id).fixed) return { error: BY_ID.get(id).name + " is always allowed." };
   const only = BY_ID.get(id).choices;
   if (only && value !== "default" && !only.includes(value)) return { error: BY_ID.get(id).name + " can only be Ask or Always allow." };
   const out = cleanToolChoices(now);

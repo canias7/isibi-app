@@ -32,7 +32,7 @@ const ROW_TOOL = {
   webfetch: "web_fetch", websearch: "web_search", browser: "navigate",
   agent: "agent", workflow: "workflow", sendmessage: "send_message",
   artifact: "artifact", pushnotification: "notify", enterworktree: "enter_worktree", exitworktree: "exit_worktree",
-  skill: "skill", askuserquestion: "ask_user", "task-list": "task_create", "plan-mode": "enter_plan_mode",
+  skill: "skill", "task-list": "task_create", "plan-mode": "enter_plan_mode",
   reportfindings: "report_findings", sendfeedback: "send_feedback",
   // (Added 2026-12-06, the owner: every tool a local chat really offers gets its own row.)
   "browser-read": "get_page_text", "browser-plan": "update_plan", "browser-gif": "gif_creator", listagents: "list_agents",

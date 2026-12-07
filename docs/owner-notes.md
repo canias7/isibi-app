@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: AskUserQuestion is off the Tools page, always allowed
+
+As you asked: the AskUserQuestion row is gone from the Tools page (under Other).
+Coder may always ask you a question. If you had saved Ask or Never for it before,
+that is now ignored and it counts as Always allow. A permission rule you write
+yourself in settings, or a hook, still works on it as before. Gloopy's own
+questions are unchanged. Screenshot: docs/screens/tools-noask-1207.png.
+Tests: coder/test/ask-toolsrow-1207.test.mjs.
+
 ## 2026-12-07: The chat box is locked while a question card waits
 
 As in Claude Code: while one of Coder's question cards is waiting, the message box
