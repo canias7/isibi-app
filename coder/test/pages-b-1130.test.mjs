@@ -121,7 +121,7 @@ test("B3 roles enforced on the artifact tool by link: a viewer reads but cannot 
   // No base, last published from another chat: refused with the live page (it counts as reading it).
   r = await artifactNow(fx.env, fx.bucket, "u2", {}, { html: PAGE.replace("Hello", "Bo"), title: "Plan", link: fx.link }, { chat: "bo-chat" });
   assert.equal(r.stale, true);
-  r = await artifactNow(fx.env, fx.bucket, "u2", {}, { html: PAGE.replace("Hello", "Bo"), title: "Plan", link: fx.link, base: 1, public: true }, { chat: "bo-chat" });
+  r = await artifactNow(fx.env, fx.bucket, "u2", {}, { html: PAGE.replace("Hello", "Bo, merged"), title: "Plan", link: fx.link, base: 1, public: true }, { chat: "bo-chat" });
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.version, 2);
   assert.equal(r.shared, true);

@@ -1718,6 +1718,8 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-pg-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
 /* PAUSE REPLIES (2026-12-01): "Pause all" beside "New from template", and a plain line while it is on. */
 #gfApp .cd-pg-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+#gfApp .cd-pg-sort { display: inline-flex; align-items: center; gap: 6px; font: 12.5px Inter, system-ui, sans-serif; color: #4b5563; }
+#gfApp .cd-pg-sort select { font: 12.5px Inter, system-ui, sans-serif; color: #111827; background: #fff; border: 1px solid #e6e2db; border-radius: 8px; padding: 4px 8px; cursor: pointer; }
 #gfApp .cd-pg-paused { margin: 10px 0 0; font-size: 13px; color: #6b6a68; }
 #gfApp .cd-pg-filter { display: flex; flex-wrap: wrap; gap: 6px; }
 #gfApp .cd-pg-chip { font: 12.5px Inter, system-ui, sans-serif; color: #4b5563; background: #fff; border: 1px solid #e6e2db; border-radius: 999px; padding: 4px 11px; cursor: pointer; }

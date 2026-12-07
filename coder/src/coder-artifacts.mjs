@@ -12,6 +12,7 @@
  * for anyone while it is marked public.
  */
 import { readPause, setPagePause, setAllPause } from "./coder-page-pause.mjs";
+import { publishRateProblem, countPublish, idemAnswer, keepIdem, contentHash, UNCHANGED_RESEND } from "./coder-artifact-guards.mjs";
 import { readToken, onePage, matchTypes } from "./coder-artifact-paging.mjs";
 import { artifactFilesOp, nextManifest, saveVersion, dropFiles, servedWithFiles, filesAddress, readFile } from "./coder-artifact-files.mjs";
 import { readShare, roleOf, roleAtLeast, sharedRows, watchPage, noticeWatchers, dropShare, nameOf } from "./coder-artifact-share.mjs";
@@ -22,7 +23,7 @@ import { watchersOf } from "./coder-artifact-share.mjs";
 const openComments = async (bucket, uid, id) => (await readThreads(bucket, uid, id).catch(() => [])).filter((t) => !t.resolved).length;
 import { servedCaps, deviceFeatures, PICKER_SCRIPT } from "./coder-artifact-caps.mjs";
 import { readConnectors, sameConnector } from "./coder-mcp.mjs";
-import { PAGE_CSP, readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, PAGES_MAX, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, dbChange, dropDb } from "./gloopy-pages.mjs";
+import { PAGE_CSP, readPages, pageAddress, publicAddress, pageListKey, pageFileKey, PAGE_ID, ARTIFACT_CAPABILITIES, ARTIFACT_CSP, PAGE_PASS_MS, pagePass, withCapabilities, dbChange, dropDb } from "./gloopy-pages.mjs";
 import { resolveCollection, isPrivatePath, seenBy, orderedPageNote } from "./coder-artifact-db.mjs";
 
 // (Page types, 2026-11-30: src/coder-page-types/; quickstart, type_url, scope "types" and the type filter.)
@@ -253,6 +254,8 @@ export const putList = (bucket, uid, list) => bucket.put(pageListKey(uid, ARTIFA
 /** One artifact as a list row (Claude Code's title, url, updatedAt; Coder's id, version, icon, description, public). */
 // (kind, 2026-12-01; Claude Code's changelog: "Improved Claude's list of your artifacts: it now marks web pages, so Claude is
 // less likely to try opening one with the Claude Docs connector". A page made from the Docs type is a document.)
+/** A version's label, at most 60 characters: a longer one is cut at a word where it can be, with "…". */
+export const shortLabel = (t) => { const w = words(t, 10_000); if (w.length <= 60) return w; const cut = w.slice(0, 59); const sp = cut.lastIndexOf(" "); return (sp >= 40 ? cut.slice(0, sp) : cut).trimEnd() + "…"; };
 export const kindOf = (p) => (p && p.type === "docs" ? "document" : "web page");
 const row = (p) => ({ ...(p.pinned === true ? { pinned: true } : {}), title: p.title, kind: kindOf(p), url: p.id, id: p.id, version: Number(p.version) || 1, updatedAt: new Date(Number(p.updated) || Number(p.at) || 0).toISOString(), ...(p.icon ? { icon: p.icon } : {}), ...(p.description ? { description: p.description } : {}), ...(p.public === true ? { public: true } : {}), ...(p.type ? { type: typeUrl(p.type) } : {}), ...(p.designSystem ? { designSystem: p.designSystem } : {}) });
 
@@ -384,7 +387,8 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     let watched = op === "delete" ? false : await watchPage(bucket, uid, id, me.uid, me.chat);
     // (At most WATCH_MAX pages per chat, pages A 2026-12-07: a read never asks; a full chat just does not watch it.)
     if (watched && (await noteWatch(bucket, me.uid, me.chat, uid, id, found.title, now)).full) watched = await watchPage(bucket, uid, id, me.uid, me.chat, false);
-    if (op === "get") return { ...facts, watched };
+    // (hasPreflight, pages B 2026-12-07: the chat runs a kept preflight.js against the open copy on an update.)
+    if (op === "get") return { ...facts, watched, ...((await readFile(bucket, uid, found, "preflight.js").catch(() => ({ error: 1 }))).error ? {} : { hasPreflight: true }) };
     if (op === "read") {
       const o = await bucket.get(pageFileKey(uid, id, ARTIFACTS_NS));
       const html = o ? await o.text() : "";
@@ -401,6 +405,19 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     return { ok: true, text: "Deleted the artifact “" + found.title + "” (" + id + "). Its link no longer works, for anyone." };
   }
   if (op !== "publish") return { error: "error: op is publish, list, get, read or delete" };
+  // (PUBLISH GUARDS, pages B 2026-12-07: src/coder-artifact-guards.mjs. A retry with the same key gets the first answer, no new
+  // version; then the rate limit, which publishes nothing and says when to try again.)
+  const replay = await idemAnswer(bucket, uid, body.idem, now);
+  if (replay) return replay;
+  const limited = await publishRateProblem(bucket, uid, now);
+  if (limited) return limited;
+  const answer = await publishNow(env, bucket, uid, body, { id, found, list, chat, me, now, cloudPaused });
+  if (answer && answer.ok) await countPublish(bucket, uid, now);
+  await keepIdem(bucket, uid, body.idem, answer, now);
+  return answer;
+}
+
+async function publishNow(env, bucket, uid, body, { id, found, list, chat, me, now, cloudPaused }) {
   const typed = await typedPublish(bucket, uid, body, found, list);
   if (typed && typed.error) return { error: typed.error };
   if (typed) body = { ...body, html: typed.html, title: body.title || typed.title, capabilities: typed.capabilities };
@@ -417,6 +434,9 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   if (toolWarn.error) return { error: toolWarn.error };
   if (body.contract !== undefined && body.contract !== "latest" && body.contract !== ARTIFACT_RUNTIME) return { error: "error: contract " + String(body.contract).slice(0, 20) + " is not a runtime version Coder has (it has " + ARTIFACT_RUNTIME + "; 'latest' is that one). Nothing was published." };
   if (id && !found) return { error: "error: no artifact has the url " + id.slice(0, 20) + "; leave url out to publish a new one" };
+  const sentHash = found ? await contentHash(html) : "";
+  // (AN UNCHANGED RESEND AFTER A TURNED-AWAY UPDATE, pages B 2026-12-07: refused, so the AI merges instead of resending.)
+  if (found && body.force !== true && body.fromPage !== true && found.turnedAway && found.turnedAway.h === sentHash && String(found.turnedAway.chat || "") === String(chat || "")) return { error: UNCHANGED_RESEND, unchanged: true };
   if (found && body.force !== true) {
     const base = Number(body.base) || 0, newest = Number(found.version) || 1;
     // (Claude Code: "A publish to an artifact this conversation has not read or published is refused and hands Claude the
@@ -425,10 +445,12 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
     if (stale) {
       const o = await bucket.get(pageFileKey(uid, id, ARTIFACTS_NS));
       const live = o ? await o.text() : "";
+      found.turnedAway = { chat: String(chat || "").slice(0, 130), h: sentHash };
+      await saveOnePage(bucket, uid, { id: found.id, turnedAway: found.turnedAway });
       return { stale: true, version: newest, html: live.slice(0, READ_MAX), error: "error: the artifact “" + found.title + "” has a newer version (" + newest + ")" + (base ? " than the one this publish is built on (" + base + ")" : ", published from another chat, which this chat has not read") + ". Nothing was published. Its live version follows (this counts as reading it): merge your changes onto it and publish again, or pass force: true only if the owner explicitly said to discard that version." };
     }
   }
-  if (!found && list.length >= PAGES_MAX) return { error: "error: the artifact could not be kept (at most " + PAGES_MAX + " artifacts; delete one first)" };
+  // (NO PAGE-COUNT LIMIT, 2026-12-07: Claude Code names none for artifacts; the old "at most 100" was Gloopy's, not a real one.)
   let newId = id;
   if (!newId) { do newId = "p" + crypto.getRandomValues(new Uint8Array(10)).reduce((s, b) => s + "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36], ""); while (list.some((p) => p.id === newId)); }
   // (Each version's files kept, with the files map: those left out kept, null removing one. 2026-11-30.)
@@ -438,6 +460,7 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   const p = found || { id: newId, version: 0, at: now };
   if (!found) list.unshift(p);
   p.title = title; p.version = (Number(p.version) || 0) + 1; p.updated = now; p.size = size;
+  delete p.turnedAway;
   if (typed) { p.type = typed.type; if (typed.designSystem) p.designSystem = typed.designSystem; else delete p.designSystem; await keepTypedData(bucket, uid, newId, typed); }
   if (chat) p.chat = String(chat).slice(0, 130);
   // (The chat a comment sent to Coder goes to: the last one that published it from a chat, not from the page itself.)
@@ -457,7 +480,8 @@ export async function artifactNow(env, bucket, uid, meta, body, { now = Date.now
   // (Claude Code changelog: publish results "warn when the page contains a NUL byte".)
   if (html.includes("\u0000")) warnings.push("The page contains a NUL byte (character 0) at character " + html.indexOf("\u0000") + ": browsers may show it as a stray mark or cut text there; remove it from the file.");
   warnings.push(...toolWarn.warnings);
-  const label = words(body.label, 60);
+  // (A LABEL OVER 60 CHARACTERS is shortened, not refused: pages B 2026-12-07.)
+  const label = shortLabel(body.label);
   if (body.pin === true) p.pinned = true;
   await saveVersion(bucket, uid, newId, p.version, made, { at: new Date(now).toISOString(), label });
   p.versions = [...(Array.isArray(p.versions) ? p.versions : []), { version: p.version, at: new Date(now).toISOString(), size, ...(label ? { label } : {}) }].slice(-VERSIONS_KEPT);
@@ -504,10 +528,11 @@ async function pagesWithLinks(env, bucket, uid) {
   const links = new Map(all.map((p) => [p.id, pageLinkUrl(env, p.link)]));
   const pinned = new Set(all.filter((p) => p.pinned === true).map((p) => p.id));
   const types = new Map(all.filter((p) => p.type).map((p) => [p.id, p.type]));
+  const opened = new Map(all.filter((p) => Number(p.opened) > 0).map((p) => [p.id, Number(p.opened)]));
   const comments = new Map(await Promise.all(all.map(async (p) => [p.id, await openComments(bucket, uid, p.id)])));
   // (Round 3, 2026-11-30: who each page is shared with, so the card's "Shared" label shows; it read p.sharedWith, never sent.)
   const people = new Map(await Promise.all(all.map(async (p) => [p.id, (await readShare(bucket, uid, p.id).catch(() => [])).map((x) => ({ name: x.name || nameOf(x.email), role: x.role }))])));
-  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, comments: comments.get(p.id) || 0, ...((people.get(p.id) || []).length ? { sharedWith: people.get(p.id) } : {}), ...(pinned.has(p.id) ? { pinned: true } : {}), ...(types.get(p.id) ? { type: types.get(p.id) } : {}), ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
+  return (await readPages(bucket, uid, ARTIFACTS_NS)).map((p) => ({ ...p, comments: comments.get(p.id) || 0, ...((people.get(p.id) || []).length ? { sharedWith: people.get(p.id) } : {}), ...(pinned.has(p.id) ? { pinned: true } : {}), ...(types.get(p.id) ? { type: types.get(p.id) } : {}), ...(opened.get(p.id) ? { opened: opened.get(p.id) } : {}), ...(links.get(p.id) ? { link: links.get(p.id) } : {}) }));
 }
 export async function artifactPages(request, env, bucket, uid, { cloudPaused = false } = {}) {
   // (And the pages other people shared with this account, group B 2026-11-30.)
@@ -521,9 +546,17 @@ export async function artifactPages(request, env, bucket, uid, { cloudPaused = f
   if (typeof body.open === "string") {
     const p = (await readPages(bucket, uid, ARTIFACTS_NS)).find((x) => x.id === body.open);
     if (!p) return json({ error: "That artifact is not there any more." }, 404);
+    await saveOnePage(bucket, uid, { id: p.id, opened: Date.now() });
     const address = (await servedWithFiles(bucket, uid, all.find((x) => x.id === p.id))) ? await filesAddress(env, uid, p.id) : await pageAddress(env, uid, p.id, Date.now(), ARTIFACTS_NS);
     const caps = (all.find((x) => x.id === p.id) || {}).capabilities || {};
     return address ? json({ ok: true, page: caps.downloads ? { ...p, downloads: true } : p, url: address, ...(p.public ? { link: await publicAddress(env, uid, p.id) } : {}), pageLink: pageLinkUrl(env, (all.find((x) => x.id === p.id) || {}).link) }) : json({ error: "Artifacts cannot be opened yet: Coder's key is not set." }, 503);
+  }
+  // (LAST OPENED, for the Pages page's "Sort by", pages B 2026-12-07: { opened: id } notes when the owner opened it.)
+  if (typeof body.opened === "string") {
+    const one = pick("opened");
+    if (!one) return json({ error: "That page is not there any more." }, 404);
+    await saveOnePage(bucket, uid, { id: one.id, opened: Date.now() });
+    return json({ ok: true });
   }
   // (Each page's own link, 2026-11-30: { link: id } answers it, making one for a page that has none.)
   if (typeof body.link === "string") {

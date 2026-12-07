@@ -164,9 +164,10 @@ test("PA17 at most 25 watched pages per chat; at 25 the owner is asked, and Yes 
   assert.equal(W.WATCH_MAX, 25);
   const b = memBucket();
   await localChat(b, "local-a1");
+  // (Spaced out so the 20-a-minute publish limit from pages B is not hit.)
   const ids = [];
-  for (let i = 0; i < 25; i++) ids.push((await publish(b, "local-a1", "P" + i, { now: 1000 + i })).id);
-  const r = await publish(b, "local-a1", "New one", { now: 5000 });
+  for (let i = 0; i < 25; i++) ids.push((await publish(b, "local-a1", "P" + i, { now: 1000 + i * 4000 })).id);
+  const r = await publish(b, "local-a1", "New one", { now: 200000 });
   assert.equal(r.ok, true, "the publish itself goes through");
   assert.equal(r.watched, false);
   assert.match(r.text, /already watches 25 pages, the most it can/);
@@ -179,7 +180,7 @@ test("PA17 at most 25 watched pages per chat; at 25 the owner is asked, and Yes 
   assert.equal(no.project.watchFull, undefined);
   assert.equal((await W.watchesOf(b, "u1", "local-a1")).length, 25);
   // Asked again, Yes: P0 goes, the new page is watched, and the chat says why P0 stopped.
-  await publish(b, "local-a1", "New one", { id: r.id, now: 6000 });
+  await publish(b, "local-a1", "New one", { id: r.id, now: 210000 });
   const yes = await (await ART.artifactPages(new Request("https://x/", { method: "POST", body: JSON.stringify({ watchRoom: "local-a1", drop: true }) }), KEY, b, "u1")).json();
   assert.equal(yes.ok, true);
   const titles = (await W.watchesOf(b, "u1", "local-a1")).map((w) => w.title);

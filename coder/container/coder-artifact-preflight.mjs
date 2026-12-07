@@ -33,7 +33,7 @@ export async function runPreflight(src, ctx, { ms = PREFLIGHT_MS } = {}) {
   if (NO.test(text)) return refuse("may not import modules, call require or use process");
   return await new Promise((resolve) => {
     let w;
-    try { w = new Worker(WORKER, { eval: true, workerData: { src: text, ctx: { html: String(ctx.html || ""), title: String(ctx.title || ""), version: Number(ctx.version) || 0 } }, env: {}, resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 16, stackSizeMb: 4 } }); }
+    try { w = new Worker(WORKER, { eval: true, workerData: { src: text, ctx: { html: String(ctx.html || ""), title: String(ctx.title || ""), version: Number(ctx.version) || 0, ...(ctx.open === true ? { open: true, next: String(ctx.next || "") } : {}) } }, env: {}, resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 16, stackSizeMb: 4 } }); }
     catch (e) { resolve(refuse("could not be run (" + String((e && e.message) || e).slice(0, 200) + ")")); return; }
     const t = setTimeout(() => { w.terminate().catch(() => {}); resolve(refuse("did not finish within " + ms / 1000 + " seconds")); }, ms);
     w.once("message", (m) => { clearTimeout(t); w.terminate().catch(() => {}); resolve(m && m.ok ? "" : m && m.bad ? refuse(m.bad) : refuse("stopped the publish: " + ((m && m.no) || "it failed"))); });

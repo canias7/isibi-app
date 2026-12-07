@@ -195,7 +195,7 @@ test("CR9 Artifact's inputs by Claude Code's names and limits: its actions, desc
   assert.deepEqual(p.action.enum, ["publish", "list", "read", "delete", "open", "pin", "unpin", "quickstart"]);
   assert.equal(p.description.maxLength, 1000);
   assert.equal(p.icon.maxLength, 40);
-  assert.equal(p.label.maxLength, 60);
+  assert.equal(p.label.maxLength, undefined, "a longer label is shortened, not refused (pages B 2026-12-07)");
   assert.deepEqual([p.limit.minimum, p.limit.maximum], [1, 200]);
   assert.deepEqual(p.scope.enum, ["mine", "shared", "all", "types", "files", "assets"]);
   for (const k of ["file_path", "url", "title", "force", "capabilities", "contract", "public"]) assert.ok(p[k], k);
@@ -210,7 +210,7 @@ test("CR9 Artifact's inputs by Claude Code's names and limits: its actions, desc
   assert.match(bad({ action: "delete", url: "pabcdefghij", file_path: "a.html" }), /file_path is for action publish only/);
   assert.match(bad({}), /publish takes file_path/);
   assert.match(bad({ file_path: "a.html", icon: "x".repeat(41) }), /icon must be a string of at most 40/);
-  assert.match(bad({ file_path: "a.html", label: "x".repeat(61) }), /label must be a string of at most 60/);
+  assert.equal(bad({ file_path: "a.html", label: "x".repeat(61) }), "", "a long label is shortened (pages B 2026-12-07)");
   assert.match(bad({ file_path: "a.html", description: "x".repeat(1001) }), /description must be a string of at most 1000/);
   assert.equal(bad({ file_path: "a.html", capabilities: {} }), "", "{} (none) is accepted");
   assert.equal(bad({ file_path: "a.html", capabilities: { db: {} } }), "", "db is one Coder provides (2026-11-23)");

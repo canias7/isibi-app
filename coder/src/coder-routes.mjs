@@ -1216,6 +1216,8 @@ export const REPO_ADD_BUSY = "Coder is still working: add the repository once it
 /** Taking one away after the first message (batch 6, M-d-48): as Claude Code, a repository stays in the session once added. */
 export const REPO_REMOVE_LATE = "a repository can't be taken out of this chat after its first message; start a new chat without it";
 /** What Rewind says to a code restore asked of a message sent while Coder worked (audit M-a-16, as Claude Code guides). */
+/** AFTER A REWIND, READ BEFORE PUBLISHING (pages B, 2026-12-07): what Coder saw of a file before the rewind is out of date. */
+export const REWIND_REREAD = "Before publishing any of these files as a page (or with edits on a publish), read the file again: what you saw of it earlier is out of date.";
 export const NO_CODE_RESTORE = "This message was sent while Coder was working, so it has no code checkpoint of its own (No code restore). To restore the code from that turn, rewind to the message that started it.";
 /**
  * REWIND AND UNDO HOLD THE CHAT WHILE THEY WORK (audit I65; Claude Code's changelog: "Fixed the prompt sent after a `/rewind`
@@ -3649,8 +3651,8 @@ export async function handleCoder(request, env, ctx, deps) {
     const ev = { at: Date.now(), type: "github", text: note };
     events = [...events, ev].slice(-MAX_EVENTS);
     // Code only: Coder is told, so it knows those changes are gone.
-    if (code && !chat && restored && restored.length) msgs = [...msgs, { role: "user", content: "(Note from Coder's app: the owner restored the code to before an earlier message, as checkpoints do. The files your file tools (write, edit) had changed since then are back as they were: " + namesSaid(restored) + "." + (skippedFiles.length ? " Skipped and left as they are: " + namesSaid(skippedFiles) + "." : "") + " Files that only commands changed were left as they are. Nothing to do now.)" }];
-    else if (code && !chat && !restored && later.length) msgs = [...msgs, { role: "user", content: "(Note from Coder's app: the owner rewound the code to before an earlier message. The commits of the later jobs were reverted: " + later.map((c) => "\"" + c.title + "\"").join(", ") + ". Those changes are no longer in the files. Nothing to do now.)" }];
+    if (code && !chat && restored && restored.length) msgs = [...msgs, { role: "user", content: "(Note from Coder's app: the owner restored the code to before an earlier message, as checkpoints do. The files your file tools (write, edit) had changed since then are back as they were: " + namesSaid(restored) + "." + (skippedFiles.length ? " Skipped and left as they are: " + namesSaid(skippedFiles) + "." : "") + " Files that only commands changed were left as they are. " + REWIND_REREAD + " Nothing to do now.)" }];
+    else if (code && !chat && !restored && later.length) msgs = [...msgs, { role: "user", content: "(Note from Coder's app: the owner rewound the code to before an earlier message. The commits of the later jobs were reverted: " + later.map((c) => "\"" + c.title + "\"").join(", ") + ". Those changes are no longer in the files. " + REWIND_REREAD + " Nothing to do now.)" }];
     await putJson(bucket, keyOf(uid, id, "events.json"), events);
     await putJson(bucket, keyOf(uid, id, "messages.json"), capHistory(msgs, historyMaxFor(meta)));
     // (Code put back by Claude Code's way is not committed or pushed: its files' state is kept for the next job's commit, `prior`.

@@ -27,6 +27,7 @@
 // (preflight.js and the capability card's lines, pages round 2: coder-artifact-preflight.mjs.)
 // (The listings' tokens: the same shapes as src/coder-artifact-paging.mjs; a test keeps them the same.)
 export const TOKEN_RE = /^[A-Za-z0-9_=-]{1,8192}$/, AFTER_RE = /^[A-Za-z0-9_=-]{1,4096}$/;
+import { randomUUID } from "node:crypto";
 import { runPreflight, capabilityLines } from "./coder-artifact-preflight.mjs";
 import { groupAProblem, groupACall, applyEdits, readPublishFiles, cdnVersionProblem } from "./coder-artifact-edits.mjs";
 // (Page types and quickstart, 2026-11-30: coder-page-quickstart.mjs.)
@@ -76,7 +77,7 @@ export const ARTIFACT_DESCRIPTION = [
   "",
   "**Format**: author the page as .html; a .md file is made into a styled page. The file must be .html, .htm or .md and decode as UTF-8 (or as little-endian UTF-16 with its byte-order mark); a file that doesn't decode, or contains U+FFFD, is refused with the line and column to fix.",
   "",
-  "**Size**: keep the rendered page at 16 MiB or smaller; at most 100 artifacts. Embedded data: URIs count toward that limit.",
+  "**Size**: keep the rendered page at 16 MiB or smaller; embedded data: URIs count toward that limit. There is no limit on how many pages there are.",
   "",
   "**Calls**: `action` picks one (publish when omitted):",
   "- **publish** (the default): takes `file_path`, plus `icon` on a first publish and an optional one-sentence `description`, and with `url` updates that existing artifact in place. `title` is the fallback title for an HTML page whose file has no <title> in its first 8 KB. `pin: true` also pins the page (shown first on the owner's Pages page); pass it only when the owner asked. With `url`, `file_path` and `asset: true`, it instead uploads that local image, video, PDF, font, stylesheet, script or text file to the page's asset store; `file_paths` in place of `file_path` uploads up to 25 (a CSV, Markdown, JSON or text file goes in a call of its own), and the result gives each one's `url`: reference the file from the page by that url, exactly as given. To reuse assets another of the owner's pages holds, pass `from_url` (that page) and up to ten `asset_ids` in place of `file_path`. `label` is a short name for this publish. `public: true` also makes a public link anyone can open (only when the owner wants to share it); `public: false` takes the link away.",
@@ -111,7 +112,7 @@ export const ARTIFACT_TOOL = fn(ARTIFACT, ARTIFACT_DESCRIPTION, {
   description: { type: "string", maxLength: ARTIFACT_LIMITS.description, description: "publish: one sentence for the subtitle on the artifact's card." },
   icon: { type: "string", maxLength: ARTIFACT_LIMITS.icon, description: "One short generic word for the artifact's icon, such as chart, calendar, recipe, code or map: a plain signifier, never a product or brand name. Include it on a first publish and omit it on a republish so the artifact keeps its icon, passing a new one only when the owner asks." },
   favicon: { type: "string", minLength: 1, maxLength: 32, description: "Deprecated; omit it and use `icon`." },
-  label: { type: "string", maxLength: ARTIFACT_LIMITS.label, description: "A short name for this publish, at most 60 characters (e.g. \"Draft to legal\"). Optional. It is a few words, not a description." },
+  label: { type: "string", description: "A short name for this publish, at most 60 characters (e.g. \"Draft to legal\"); a longer one is shortened. Optional. It is a few words, not a description." },
   force: { type: "boolean", description: "publish: a last-resort overwrite that **discards** the newer published version. On a conflict, merge your changes onto the newer content that the refusal hands you and publish again. Pass true only when the owner explicitly said to discard that specific version." },
   limit: { type: "integer", minimum: ARTIFACT_LIMITS.limitMin, maximum: ARTIFACT_LIMITS.limitMax, description: "list only: the maximum number of artifacts to return (default 25)." },
   scope: { type: "string", enum: [...ARTIFACT_SCOPES, ...ARTIFACT_PAGE_SCOPES], description: "list: which listing to return. 'mine' is the default; 'shared' (pages other people shared with the owner's account) 'all', 'types' (the page types Coder can start from); 'files' and 'assets' (with url) list that page's published files or asset store." },
@@ -254,6 +255,14 @@ export const artifactIdOf = (url) => { const m = /(?:^|[/=])(p[a-z0-9]{10})(?=$|
 
 // ── THE CALLS ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 const answerText = (r) => (typeof r.text === "string" ? r.text : typeof r.error === "string" ? r.error : "error: Coder's server did not answer");
+/** A version's label, at most 60 characters: a longer one is cut at a word where it can be, with "…" (pages B, 2026-12-07). */
+export const shortLabel = (t) => { const w = String(t == null ? "" : t).replace(/\s+/g, " ").trim(); if (w.length <= ARTIFACT_LIMITS.label) return w; const cut = w.slice(0, ARTIFACT_LIMITS.label - 1); const sp = cut.lastIndexOf(" "); return (sp >= 40 ? cut.slice(0, sp) : cut).trimEnd() + "…"; };
+/** PUBLIC PAGES ASKED ABOUT IN EACH CONVERSATION (pages B, 2026-12-07; artifacts.md: "You shared the artifact publicly | Asks at
+ * least once per conversation before changing it"; the owner chose once per conversation): chat id → the pages said yes to. */
+const PUBLIC_OK = new Map();
+export const publicOkIn = (deps) => { const k = deps && typeof deps.chatId === "string" && deps.chatId ? deps.chatId : ""; if (!k) return null; if (!PUBLIC_OK.has(k)) { PUBLIC_OK.set(k, new Set()); if (PUBLIC_OK.size > 500) PUBLIC_OK.delete(PUBLIC_OK.keys().next().value); } return PUBLIC_OK.get(k); };
+/** A missing file's error (the file tools' "no such file" / "File does not exist"). */
+export const fileGone = (e) => /^(no such file\b|file does not exist\b)/i.test(String(e || "").replace(/^error:\s*/, ""));
 const ask = async (deps, body) => { if (typeof deps.envApi !== "function") return { error: "error: Coder's server could not be reached" }; try { return (await deps.envApi(body)) || {}; } catch { return { error: "error: Coder's server could not be reached" }; } };
 /** A resource list as Coder is told it. */
 export function resourcesText(r) {
@@ -354,7 +363,9 @@ const PUBLISH_ONLY = ["auto_open", "edits", "files", "root", "asset", "file_path
 export function artifactInputProblem(args) {
   const action = args.action === undefined ? "publish" : args.action;
   if (!ARTIFACT_ACTIONS.includes(action)) return "error: action must be one of " + ARTIFACT_ACTIONS.map((a) => "'" + a + "'").join(", ");
-  for (const k of ["description", "icon", "label"]) if (args[k] !== undefined && (typeof args[k] !== "string" || args[k].length > ARTIFACT_LIMITS[k])) return "error: " + k + " must be a string of at most " + ARTIFACT_LIMITS[k] + " characters";
+  // (A label over 60 characters is shortened, not refused: pages B 2026-12-07, shortLabel.)
+  if (args.label !== undefined && typeof args.label !== "string") return "error: label must be a string";
+  for (const k of ["description", "icon"]) if (args[k] !== undefined && (typeof args[k] !== "string" || args[k].length > ARTIFACT_LIMITS[k])) return "error: " + k + " must be a string of at most " + ARTIFACT_LIMITS[k] + " characters";
   // (favicon: Claude Code's deprecated input, taken and left unused, as its own is: icon names the icon. 2026-11-24.)
   if (args.favicon !== undefined && (typeof args.favicon !== "string" || !args.favicon.length || args.favicon.length > 32)) return "error: favicon must be a string of 1 to 32 characters (it is deprecated: use icon)";
   if (args.limit !== undefined && !(Number.isInteger(args.limit) && args.limit >= ARTIFACT_LIMITS.limitMin && args.limit <= ARTIFACT_LIMITS.limitMax)) return "error: limit must be a whole number from 1 to 200";
@@ -579,6 +590,15 @@ async function artifactCall(c, h, args, done) {
     }
     if (ok) file = await h.readFile(deps, path, { max: ARTIFACT_FILE_MAX, outside: true });
   }
+  // (THE LOCAL FILE IS GONE, pages B 2026-12-07: an update whose file is missing puts the last published version back at that
+  // path, and publishes nothing, so the AI can make its change to it and publish again.)
+  if (file.error && key && fileGone(file.error) && typeof h.writeFile === "function") {
+    const live = await ask(deps, { action: "artifact", op: "read", ...ref });
+    if (live && live.ok && typeof live.html === "string" && !live.cut && !live.type) {
+      const w = await h.writeFile(path, live.html).catch((x) => ({ error: String(x) }));
+      if (!(w && w.error)) return done(1, "The file " + h.plain(path).slice(0, 160) + " was not there, so the last published version (" + live.version + ") of “" + String(live.title || "").slice(0, 80) + "” was restored to it. Nothing was published. Make your changes to that file, then publish it again.");
+    }
+  }
   if (file.error) return done(1, "error: " + file.error);
   // (EDITS ON THE PUBLISH, 2026-11-30: applied in order, all or none; saved on disk once published.)
   let edited = null;
@@ -598,7 +618,25 @@ async function artifactCall(c, h, args, done) {
     const pf = await runPreflight(Buffer.from(sent.files["preflight.js"].data, "base64").toString("utf8"), { html: page.html, title: h.scrub(page.title), version: (key && h.seen && h.seen.get(key)) || 0 });
     if (pf) return done(1, pf);
   }
+  // (OPEN COPIES TOO, pages B 2026-12-07; Claude Code: preflight.js "runs against open pages when Claude publishes updates". On
+  // an update the page's preflight.js (the one sent, else the one kept) also runs against the live version, the copy open
+  // views show, with { open: true, next } (next: the page about to replace it).)
+  // (One look at the page before an update: is it public, and does it keep a preflight.js.)
+  let got = null;
+  if (key) { try { got = await ask(deps, { action: "artifact", op: "get", ...(link ? { link } : { id }) }); } catch { got = null; } }
+  if (key) {
+    let src = sent && sent.files && sent.files["preflight.js"] && sent.files["preflight.js"].data ? Buffer.from(sent.files["preflight.js"].data, "base64").toString("utf8") : "";
+    if (!src && got && got.hasPreflight === true) { const f = await ask(deps, { action: "artifact", op: "file", path: "preflight.js", ...ref }); src = f && f.ok ? (typeof f.text === "string" ? f.text : typeof f.data === "string" ? Buffer.from(f.data, "base64").toString("utf8") : "") : ""; }
+    if (src) {
+      const live = await ask(deps, { action: "artifact", op: "read", ...ref });
+      if (live && live.ok && typeof live.html === "string") {
+        const pf = await runPreflight(src, { html: live.html, title: String(live.title || ""), version: Number(live.version) || 0, open: true, next: page.html });
+        if (pf) return done(1, pf.replace(/^error: preflight\.js /, "error: preflight.js, run against the open copy of the page (version " + (Number(live.version) || 0) + "), "));
+      }
+    }
+  }
   const title = h.scrub(page.title);
+  // (The public card says "on its public link, so anyone ...": the page shows what follows a ": " alone, pages B 2026-12-07.)
   // (Asked first: every new artifact, and every publish that makes it public or changes a public one; an allow rule on
   // Artifact skips the card for a private one only. One already approved in this job is published again without a card.)
   // (ALWAYS ASKED, artifacts.md "When Claude Code asks before publishing", 2026-11-29, whatever an allow rule says: a publish that
@@ -615,7 +653,7 @@ async function artifactCall(c, h, args, done) {
   // only the first change to an artifact that people outside your organization can see; its yes now covers that change
   // alone"; 2.1.323: updates "ask first, even under an allow rule, when people outside your organization can see the
   // artifact". Coder has no organizations: a public page asks before every change, not once per job.)
-  if (key && pub === undefined) { try { const g = await ask(deps, { action: "artifact", op: "get", ...(link ? { link } : { id }) }); wasPublic = !!(g && g.ok && g.public === true); } catch { wasPublic = false; } }
+  if (key && pub === undefined) wasPublic = !!(got && got.ok && got.public === true);
   const firstEach = (typeof h.modeNow === "function" && h.modeNow() === "plan") || h.scheduled === true;
   // (2026-12-02, artifacts.md: "A new artifact that Claude publishes in response to a prompt you type can go through without a
   // permission prompt or classifier review": a private publish in a turn the owner typed, outside plan mode, no card.)
@@ -633,13 +671,20 @@ async function artifactCall(c, h, args, done) {
   // file it can't edit without your approval, such as a project file in Manual mode | Asks before publishing the change. You're
   // asked even if an allow rule covers the Artifact tool". Coder's Manual mode is "default"; a file outside the working folders
   // already asks above.)
-  if (declares || editsNeedOk || pub === true || wasPublic || (!again && firstEach)) {
+  const pubOk = publicOkIn(deps);
+  const publicAsked = !!(wasPublic && pub !== true && key && pubOk && pubOk.has(key));
+  if (declares || editsNeedOk || pub === true || (wasPublic && !publicAsked) || (!again && firstEach)) {
     // (Each declared capability listed on the card with a one-line meaning, pages round 2: CAPABILITY_MEANINGS.)
-    const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : publicNow ? " on its public link: anyone with the link can open it" : " as a private page") + (args.force === true ? ", discarding any newer version" : "") + (Array.isArray(args.edits) && args.edits.length ? ". Also makes " + args.edits.length + " edit" + (args.edits.length === 1 ? "" : "s") + " to that file on disk." : ""), "Coder wants to publish a page from this chat.", publishExtra(declares ? { caps: capabilityLines(args.capabilities) } : {}));
+    const e = await card((key ? "Publish a new version of the page “" : "Publish the page “") + title + "” (" + h.plain(path).slice(0, 160) + ")" + (pub === true ? " with a public link anyone can open" : publicNow ? " on its public link, so anyone with the link can open it" : " as a private page") + (args.force === true ? ", discarding any newer version" : "") + (Array.isArray(args.edits) && args.edits.length ? ". Also makes " + args.edits.length + " edit" + (args.edits.length === 1 ? "" : "s") + " to that file on disk." : ""), "Coder wants to publish a page from this chat.", publishExtra(declares ? { caps: capabilityLines(args.capabilities) } : {}));
     if (e !== undefined) return e;
   }
   const seen = key && h.seen ? h.seen.get(key) : undefined;
-  const r = await ask(deps, { action: "artifact", op: "publish", html: page.html, title, ...(link ? { link } : id ? { id } : {}), ...(seen ? { base: seen } : {}), ...(args.force === true ? { force: true } : {}), ...(pub === undefined ? {} : { public: pub }), ...(args.description !== undefined ? { description: h.scrub(str(args.description, ARTIFACT_LIMITS.description)) } : {}), ...(args.icon !== undefined ? { icon: str(args.icon, ARTIFACT_LIMITS.icon) } : {}), ...(args.label !== undefined ? { label: h.scrub(str(args.label, ARTIFACT_LIMITS.label)) } : {}), ...(args.capabilities !== undefined ? { capabilities: args.capabilities } : {}), ...(args.contract !== undefined ? { contract: args.contract } : {}), ...(sent ? { files: sent.files } : {}), ...(args.pin === true ? { pin: true } : {}), ...(h.helperId ? { helper: String(h.helperId).slice(0, 64) } : {}) });
+  // (AN IDEMPOTENCY KEY, pages B 2026-12-07: tried once more after a dropped connection with the same key, so the server answers
+  // the first one's result and makes no second version.)
+  const idem = "pub-" + randomUUID();
+  const publishOnce = () => ask(deps, { action: "artifact", op: "publish", idem, html: page.html, title, ...(link ? { link } : id ? { id } : {}), ...(seen ? { base: seen } : {}), ...(args.force === true ? { force: true } : {}), ...(pub === undefined ? {} : { public: pub }), ...(args.description !== undefined ? { description: h.scrub(str(args.description, ARTIFACT_LIMITS.description)) } : {}), ...(args.icon !== undefined ? { icon: str(args.icon, ARTIFACT_LIMITS.icon) } : {}), ...(args.label !== undefined ? { label: shortLabel(h.scrub(String(args.label))) } : {}), ...(args.capabilities !== undefined ? { capabilities: args.capabilities } : {}), ...(args.contract !== undefined ? { contract: args.contract } : {}), ...(sent ? { files: sent.files } : {}), ...(args.pin === true ? { pin: true } : {}), ...(h.helperId ? { helper: String(h.helperId).slice(0, 64) } : {}) });
+  let r = await publishOnce();
+  if (r && r.error === "error: Coder's server could not be reached") r = await publishOnce();
   if (r.stale) {
     // (Refused: a newer version than this job's. The live one is handed over and counts as read, as in Claude Code.)
     if (h.seen && r.version) h.seen.set(key, r.version);
@@ -649,6 +694,7 @@ async function artifactCall(c, h, args, done) {
   let savedNote = "";
   if (edited !== null) { const w = typeof h.writeFile === "function" ? await h.writeFile(path, edited).catch((x) => ({ error: String(x) })) : { error: "no file writer" }; savedNote = w && w.error ? "\n(Published with the edits, but the file on disk could not be updated: " + String(w.error).slice(0, 200) + ". Make the same edits to it before the next publish.)" : "\nThe edits were also saved to " + h.plain(path).slice(0, 160) + "."; }
   if (h.approved) h.approved.add(link || r.id);
+  if (pubOk && (r.public || publicNow)) pubOk.add(link || r.id);
   if (h.seen) h.seen.set(link || r.id, r.version);
   emit({ type: "page", id: r.id, title, version: r.version, artifact: true, ...(r.pageType ? { pageType: String(r.pageType).slice(0, 40) } : {}), ...(Number.isInteger(r.comments) ? { comments: r.comments } : {}), ...(r.public ? { public: true } : {}), ...(r.link ? { link: r.link } : {}), ...(r.pageLink ? { pageLink: r.pageLink } : {}), ...(r.sharedWithOthers ? { shared: true } : {}) });
   const facts = { url: r.pageLink || r.url || r.id, id: r.id, ...(r.pageLink ? { pageLink: r.pageLink } : {}), path: r.path || r.id, title, version: r.version, contract: r.contract || ARTIFACT_RUNTIME, capabilities: r.capabilities || {}, warnings: Array.isArray(r.warnings) ? r.warnings : [], updated: r.updated === true, liveSubscription: r.watched === true };
