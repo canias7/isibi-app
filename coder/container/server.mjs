@@ -5868,11 +5868,11 @@ export function coderMarks(project, chatUrl, effort = "", { local = false } = {}
   // when the subprocess starts … Only set when the current model supports the effort parameter").
   const lvl = typeof effort === "string" && /^(low|medium|high|xhigh|max)$/.test(effort) ? effort : "";
   // A CHILD OF THE AI (owner, 2026-12-07; Claude Code's CLAUDE_CODE_CHILD_SESSION: "Set to `1` in subprocesses Claude Code
-  // spawns via the Bash, PowerShell, and Monitor tools"): GOFARTHER_CODER_CHILD_SESSION=1, and Claude Code's name beside it.
+  // spawns via the Bash, PowerShell, and Monitor tools"): GOFARTHER_CODER_CHILD_SESSION=1, under Coder's name only (owner: "only one").
   // CLAUDE CODE'S OWN NAMES TOO (the owner, 2026-11-22: "Go Claude Code way"): CLAUDECODE=1, CLAUDE_CODE_SESSION_ID and
   // CLAUDE_CODE_REMOTE_SESSION_ID (the chat's id) and CLAUDE_EFFORT, so a script written for Claude Code works unchanged.
   const id = String(project || "");
-  return { GOFARTHER_CODER: "1", GOFARTHER_CODER_CHAT_ID: id, ...(url ? { GOFARTHER_CODER_CHAT_URL: url } : {}), ...(lvl ? { GOFARTHER_CODER_EFFORT: lvl } : {}), GOFARTHER_CODER_CHILD_SESSION: "1", CLAUDECODE: "1", CLAUDE_CODE_CHILD_SESSION: "1", ...(id ? { CLAUDE_CODE_SESSION_ID: id, ...(local ? {} : { CLAUDE_CODE_REMOTE_SESSION_ID: id }) } : {}), ...(lvl ? { CLAUDE_EFFORT: lvl } : {}) };
+  return { GOFARTHER_CODER: "1", GOFARTHER_CODER_CHAT_ID: id, ...(url ? { GOFARTHER_CODER_CHAT_URL: url } : {}), ...(lvl ? { GOFARTHER_CODER_EFFORT: lvl } : {}), GOFARTHER_CODER_CHILD_SESSION: "1", CLAUDECODE: "1", ...(id ? { CLAUDE_CODE_SESSION_ID: id, ...(local ? {} : { CLAUDE_CODE_REMOTE_SESSION_ID: id }) } : {}), ...(lvl ? { CLAUDE_EFFORT: lvl } : {}) };
 }
 /**
  * THE CHAT'S LINK AS A COMMIT TRAILER (the owner, 2026-11-09: "yes i want that"; Claude Code's `Claude-Session: <url>`):

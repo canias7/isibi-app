@@ -6,7 +6,7 @@ log (81,000 lines) is in git history.
 
 ## 2026-12-07: the AI's commands carry an "AI started me" tag
 
-Every command the AI runs now has two hidden tags saying an AI started it: GOFARTHER_CODER_CHILD_SESSION=1 (our name) and CLAUDE_CODE_CHILD_SESSION=1 (Claude Code's name, so outside tools that look for it recognise ours too), as Claude Code does. Nothing visible changes. Test: child-session-1207 (and CD293, CD340 updated).
+Every command the AI runs now has one hidden tag saying an AI started it: GOFARTHER_CODER_CHILD_SESSION=1, our name only (owner: "only one"); Claude Code's own is CLAUDE_CODE_CHILD_SESSION. Nothing visible changes. Test: child-session-1207 (and CD293, CD340 updated).
 
 ## 2026-12-07: The sandbox stops a command making your folder a bare git repository
 
