@@ -161,7 +161,7 @@ test("NC3 an old cloud chat with environment steps still opens: its steps come b
   // Nothing on the page can answer one, or call a deleted route.
   for (const gone of ["data-envchange-ok", "data-envchange-no", "envCardHtml", "ENV_CARD_KINDS", "Create new environment?", "/envchange'", "call('/environments'", "+ '/env',", "S.envInfo", "S.envChangeMsg", "envTableHtml", "envTableOf"]) assert.equal(PAGE.includes(gone), false, gone);
   // An old lookup step opens to its plain output (its table view went with the tools).
-  assert.match(PAGE, /\(open && r \? \(desc \? '<pre class="cd-cmd-in">\$ ' \+ esc\(e\.command\) \+ '<\/pre>' : ''\) \+ '<pre class="cd-out">' \+ esc\(noColor\(r\.output\) \|\| '\(no output\)'\) \+ '<\/pre>' : ''\)/);
+  assert.match(PAGE, /\(open && r \? \(desc \|\| [^?]*\? '<pre class="cd-cmd-in">\$ ' \+ seeAll\(e\.command\) \+ '<\/pre>' : ''\) \+ '<pre class="cd-out">' \+ esc\(noColor\(r\.output\) \|\| '\(no output\)'\) \+ '<\/pre>' : ''\)/);
   const css = src("public/coder.css") + src("public/coder-dark.css");
   assert.doesNotMatch(css, /\.cd-envt\b|\.cd-ne-|\.cd-ne \{/);
   // (A notification for such a step is no longer sent either.)

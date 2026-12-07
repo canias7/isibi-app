@@ -211,7 +211,7 @@ test("CD275 bash on the page: a command's description is its step's title and th
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(ui, /const desc = !e\.tool && typeof e\.desc === 'string' && e\.desc\.trim\(\) \? e\.desc\.trim\(\) : '';/);
   assert.match(ui, /\(desc \? '<span class="cd-cmd-desc">' \+ esc\(desc\) \+ '<\/span>' : '<span class="cd-cmd-verb">'/);
-  assert.match(ui, /\(desc \? '<pre class="cd-cmd-in">\$ ' \+ esc\(e\.command\) \+ '<\/pre>' : ''\)/);
+  assert.match(ui, /\(open && r \? \(desc \|\| [^?]*\? '<pre class="cd-cmd-in">\$ ' \+ seeAll\(e\.command\) \+ '<\/pre>' : ''\)/);
   assert.match(ui, /r\.code === 0 \|\| r\.ok === true \? 'ok' : 'bad'/);
   assert.match(ui, /else if \(e\.type === 'runask'\) \{/);
   assert.match(ui, /send\(x\.allow\)/);

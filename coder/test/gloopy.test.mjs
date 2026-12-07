@@ -5403,7 +5403,7 @@ test("GL109 (2026-11-10) the owner: \"all of it\": Gloopy's helpers get a browse
   const page = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.ok(page.includes("const who = !said && /^h\\d+-/.test(String(e.id || '')) && typeof e.command === 'string' ? /^“[^”\\n]{1,100}” · /.exec(e.command) : null;"));
   assert.ok(page.includes("const what = who ? e.command.slice(who[0].length) : e.command;"));
-  assert.ok(page.includes("(who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class=\"cd-cmd-text\">' + esc(what.split('\\n')[0]) + '</code>')"));
+  assert.ok(page.includes("(who ? esc(who[0]) : '') + verb) + '</span>' + (said || !what ? '' : ' <code class=\"cd-cmd-text\">' + seeAll(what.split('\\n')[0]) + '</code>'"));
   // Without a browser, as before (no tab, no browser tool).
   // On the page: the tabs to watch.
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
