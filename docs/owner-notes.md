@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: a "future changes" list
+
+A new file, `docs/future-changes.md`, keeps ideas for later in plain English. First entry: Rewind could list every
+change a helper made and let you pick which to undo. For now Rewind is to follow Claude Code (a helper's changes are
+not undone); that is on the Agent tool's fix list, not built yet.
+
 ## 2026-12-06: Ask cards name a tool the way the Tools page does
 
 Not merged or deployed. Branch `helper-card-names`.
