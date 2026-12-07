@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Bash asks before touching a network path on Windows
+
+As in Claude Code: on Windows, a Bash or Monitor command that names a network
+path, such as `\\server\share\file` or `//server/share`, always asks first,
+even a read-only one and even in Auto, because opening a network path can send
+your Windows login to that computer. PowerShell already did this. Your deny
+rules still win. Mac and Linux are not affected. Tests:
+`coder/test/bash-unc-1207.test.mjs`.
+
 ## 2026-12-07: Question cards count your answers
 
 As in Claude Code: a waiting question card with two or more questions shows
