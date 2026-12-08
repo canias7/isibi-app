@@ -151,16 +151,16 @@ test("CD189 what a running job sends: Coder's own notify, its question, a key or
   assert.deepEqual((await opened()).map((x) => x.body), ["On."]);
 });
 
-test("CD190 Coder's notify tool (at most 3 a job); the page: Notifications in the account menu, its panel with Claude Code's two switches, this device on or off, a test; the service worker shows a push and opens its chat; polls say when the chat is being looked at; /?chat= opens it", async () => {
+test("CD190 Coder's notify tool (no limit a job since 2026-12-09, as Claude Code documents none); the page: Notifications in the account menu, its panel with Claude Code's two switches, this device on or off, a test; the service worker shows a push and opens its chat; polls say when the chat is being looked at; /?chat= opens it", async () => {
   const { runCoder } = await import("../container/coder-agent.mjs");
   const call = (args, id) => ({ id, type: "function", function: { name: "notify", arguments: JSON.stringify(args) } });
   const events = [];
   let i = 0;
   const steps = [{ message: { role: "assistant", content: "", tool_calls: [call({ message: "Tests  done:\n48 passed" }, "n1"), call({ message: "" }, "n2"), call({ message: "b" }, "n3"), call({ message: "c" }, "n4"), call({ message: "d" }, "n5")] } }, { message: { role: "assistant", content: "Done." } }];
   const r = await runCoder({ send: async () => steps[i++], exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e) }, { text: "go" });
-  assert.deepEqual(events.filter((e) => e.type === "notify").map((e) => e.text), ["Tests done: 48 passed", "b", "c"]);
+  assert.deepEqual(events.filter((e) => e.type === "notify").map((e) => e.text), ["Tests done: 48 passed", "b", "c", "d"]);
   assert.match(r.messages.find((m) => m.tool_call_id === "n2").content, /^error: write the message/);
-  assert.match(r.messages.find((m) => m.tool_call_id === "n5").content, /^error: at most 3 notifications a job/);
+  assert.doesNotMatch(r.messages.find((m) => m.tool_call_id === "n5").content, /^error/);
   // THE PAGE.
   assert.match(readFileSync(HERE("public/index.html"), "utf8"), /<button type="button" role="menuitem" id="gfNotify">Notifications<\/button><button type="button" role="menuitem" id="gfOut">Sign out<\/button>/);
   assert.match(readFileSync(HERE("public/app.js"), "utf8"), /\$\('gfNotify'\)\.addEventListener\('click', \(\) => \{ \$\('gfMenu'\)\.hidden = true; window\.dispatchEvent\(new CustomEvent\('gf:side', \{ detail: false \}\)\); window\.dispatchEvent\(new CustomEvent\('gf:notify'\)\); \}\);/);

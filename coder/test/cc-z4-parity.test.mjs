@@ -184,7 +184,7 @@ test("Z4-8 the role picker answers {} when approved without a pick; PushNotifica
   await CP.pluginTool("show_onboarding_role_picker", { args: {}, id: "t1", emit: () => {}, reply: (t) => out.push(t), askQuestions: async () => ({ choice: "answers", picks: [{ options: [], other: "" }] }), canAsk: () => true });
   assert.equal(out[0], "{}");
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
-  assert.match(agent, /pushSent: !isLocal, localSent: true/);
+  assert.match(agent, /const facts = notifyFacts\(message, ack, \{ isLocal, acking \}\);\n\s+toolFacts\.set\(c\.id, facts\);/);
 });
 
 // ── THE PAGE (Chromium): the feedback card's keys and the Marketplaces tab ──

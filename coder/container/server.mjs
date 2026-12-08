@@ -7913,6 +7913,16 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // open, and this machine may stop; the owner's answer then starts a job that takes the turn up again at that call.)
         // (A CONNECTOR'S QUESTION, MCP elicitation (coder-elicit.mjs), can wait beside another card, from a call still running:
         // each card waiting is in t.askingAll; `gone`: the server withdrew its question; at the job's end none waits on.)
+        // (A NOTIFY'S ACKNOWLEDGEMENT from the page, /answer choice "notified": null when no page answered in `ms`.)
+        notifyAck: async (nid, { ms = 4000 } = {}) => {
+          const end = Date.now() + Math.max(0, Number(ms) || 0);
+          for (;;) {
+            const m = t.notifyAcks, a = m && m.get(String(nid));
+            if (a) { m.delete(String(nid)); return a; }
+            if (t.stop || Date.now() >= end) return null;
+            await new Promise((ok) => setTimeout(ok, 100));
+          }
+        },
         ask: async (pid, { until = 0, chat = false, park = 0, gone = null } = {}) => {
           t.asking = String(pid);
           (t.askingAll || (t.askingAll = new Set())).add(String(pid));
@@ -8319,6 +8329,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // takes the turn up again. coder-park.mjs.)
       if (url.pathname === "/answer" && req.method === "POST") {
         const pid = String(body.pid || ""), choice = String(body.choice || "");
+        // (THE PAGE'S WORD ON A NOTIFY, 2026-12-09: shown, or why not; read by deps.notifyAck. Claude Code's PushNotificationOutput.)
+        if (choice === "notified") {
+          if (!/^n[0-9a-z]{4,30}$/.test(pid)) return send(400, { ok: false, why: "bad answer" });
+          if (!t || !t.running) return send(200, { ok: false, why: "That turn is over." });
+          const why = ["config_off", "user_present", "no_transport"].includes(body.disabledReason) ? body.disabledReason : "";
+          (t.notifyAcks || (t.notifyAcks = new Map())).set(pid, body.localSent === true ? { localSent: true } : { localSent: false, ...(why ? { disabledReason: why } : {}) });
+          return send(200, { ok: true });
+        }
         // (And a connector's question, MCP elicitation: Submit or "I'm done, continue" is accept, with a form's values; Decline.)
         if (!/^p[0-9a-z]{2,24}$/.test(pid) || !(["yes", "always", "claudeDir", "auto", "acceptEdits", "no", "saved", "answers", "skip", "approved", "refused"].includes(choice) || ["accept", "decline", "forever"].includes(choice))) return send(400, { ok: false, why: "bad answer" });
         const content = choice === "accept" && body.content !== undefined ? contentFrom(body.content) : null;
