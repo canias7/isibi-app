@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: list_agents says who "you" are, and long lists come in pages
+
+Your decision, to match Claude Code's list of agents:
+- The first line now names whoever asked. In the main chat it reads "main (you)". In a helper, the helper's own row is marked "(you)" and main shows as "the chat that started you".
+- Long lists come in pages: 50 helpers at a time by default (a helper can ask for fewer or up to 200). When more are left, the answer ends with a note saying how many and the cursor to ask for the next page.
+- Still to wire up: the helper's own id on its "(you)" row needs one line in the agent loop (coder-agent.mjs), which another helper is editing; until then the row reads "this subagent (you)".
+- Parked for later by the owner: list_agents showing the owner's other open chats (and messaging them), and a typed command to see the list.
+- Tests: coder/test/listagents-1209.test.mjs.
+
 ## 2026-12-09: Grep fixes, matching Claude Code
 
 - Setting context to 0 no longer throws away the "lines after" and "lines before" numbers you also gave.
