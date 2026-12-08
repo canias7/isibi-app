@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: A file rule with a broken pattern now guards the exact path it spells
+
+A Read, Edit or Write rule whose path isn't a valid pattern, such as `Edit(/src/[a.js)` with a `[` that is never closed, used to block nothing: Coder turned it into a test no file could pass. Now, as in Claude Code ("such a deny rule now guards the literal path it spells"), a deny rule like that blocks the file literally named `src/[a.js`, and an ask rule asks before it. An allow rule like that still approves nothing. Rules with proper brackets, like `[ab]`, or an escaped `\[`, work as before.
+
 ## 2026-12-07: Scheduled tasks in local chats: three gaps with Claude Code closed
 
 Checked the new local scheduled tasks against Claude Code's docs and fixed what was different:
