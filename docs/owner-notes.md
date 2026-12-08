@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: /plan in a local chat shows the plan, and /plan open opens it in your editor
+
+In a local chat, typing just `/plan` while the chat is already in Plan now shows the current plan (the plan file Coder writes in Plan) right in the chat, with the file's path. If no plan has been written yet, it says so plainly. Typing `/plan open` opens that plan file in your editor: the one set in VISUAL, else EDITOR, else your computer's normal opener (open on Mac, xdg-open on Linux, start on Windows). Before, "open" went to Grok as a task. Neither of these calls the model. `/plan <task>` works as before: it switches to Plan and starts the task. Same as Claude Code's /plan. Note: a plan kept in a custom plansDirectory is not found by these two yet (only the chat's default plans folder). Tests: coder/test/plan-slash-1208.test.mjs.
+
+Parked for later by the owner: Plan items 2 (Auto safety checker during Plan vs a Yes/No card) and 3 (a Settings toggle for using Auto during Plan, today only a hidden developer switch) — to decide together.
+
 ## 2026-12-07: A local chat's file-edit card is just Yes, or No and tell Coder what to do differently
 
 When Coder wants to create or change a file in a local chat and your Tools page has that tool on Ask, the card now has two choices: "Yes" (Enter) and "No, and tell Coder what to do differently" (Esc). Picking No opens a small box on the card: type what you want instead and press Enter, and Coder gets your words with the No; press Esc there to just say No. There is no "allow all edits for this session" option (your call: if you don't want to be asked, set the tool to Always allow on the Tools page). Always allow still means no card, and Never still refuses. The .claude folder's own "allow Coder to edit its own settings" option stays, as Claude Code's card has it. Screenshot: docs/screens/edit-card-1207.png.

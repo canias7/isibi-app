@@ -34,6 +34,8 @@ import { makeLocalMcp, accountConnectors, accountSkills } from "./local-mcp.mjs"
 import { localPlugins } from "./local-plugins.mjs";
 import { setLocalPluginHomes } from "./coder-pluginpath.mjs";
 import { readSkills, skillEventList } from "./coder-skills.mjs";
+import { planStore } from "./coder-plan-file.mjs";
+import { spawn as nodeSpawn } from "node:child_process";
 import { withOwnerSkills } from "./coder-plugins.mjs";
 
 /** What a local chat does not have, said once and checked by the tests. */
@@ -50,7 +52,7 @@ export const LOCAL_ON = Object.freeze({ checker: true });
 // 2026-12-03, where a workflow's step waited on a card after the turn ended and the page, which could not read the list, said
 // "No background tasks".)
 // (And /mcp: the chat's MCP servers and connectors, and /mcp's Approve, Reject, Enable, Disable and Reconnect. 2026-12-02.)
-export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", ...GIT_PATHS]);
+export const LOCAL_PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", ...GIT_PATHS]);
 /**
  * THE SANDBOX PANEL'S ROUTES (2026-12-05, piece C of the sandbox job; the page's /sandbox panel calls them):
  *   GET  /sandbox       -> { ok, status, check, cfg, sources, problems, protected: [paths], platform, folder }
@@ -729,6 +731,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         let r; try { r = saveWorkflowScript(realHome, pb.script, { lstat: (f) => { try { return { symlink: lstatSync(f).isSymbolicLink() }; } catch { return null; } }, mkdir: (f) => mkdirSync(f, { recursive: true }), write: (f, t) => writeFileSync(f, t) }); } catch (e) { r = { error: "it could not be written: " + String(e && e.message || e).slice(0, 200) }; }
         return { status: 200, body: r.error ? { ok: false, why: r.error } : { ok: true, name: r.name, path: r.path, personal: true } };
       }
+      if (p === "/plan") return planCall({ memRoot: roots.memRoot, env: cmdEnv, platform }, body);
       if (p === "/memory") return memoryCall({ home: realHome, folder: real, memRoot: roots.memRoot }, method, body);
       // (THE @ LIST: the folder's files. Also asked as /state?files=1, which the desktop apps installed before 2026-12-04
       // pass on: their list of allowed paths has no /files.)
@@ -831,6 +834,33 @@ export function memoryFiles({ home, folder, memRoot }) {
   try { topics = readdirSync(join(memRoot, "memory")).filter((n) => n !== "MEMORY.md" && /^[A-Za-z0-9_][\w.-]{0,99}\.md$/.test(n)).sort().slice(0, 100); } catch { topics = []; }
   for (const n of topics) list.push({ key: "auto:" + n, scope: "Auto memory", label: n, path: join(memRoot, "memory", n) });
   return list;
+}
+/**
+ * /plan IN A LOCAL CHAT (2026-12-08; the commands reference: "/plan [description]  Enter plan mode directly from the prompt";
+ * a bare /plan while already in plan mode shows the current plan, and "/plan open" opens it in your editor). POST /plan
+ * { project }: the chat's plan file and its text (no model call). { project, open: true }: opens it with $VISUAL, then
+ * $EDITOR, then the computer's own opener (open, xdg-open, start). `spawn`: for tests.
+ */
+export async function planCall({ memRoot, env = process.env, platform = process.platform, spawn = nodeSpawn }, body) {
+  const chat = String((body && body.project) || "");
+  if (!CHAT_ID.test(chat)) return { status: 400, body: { ok: false, why: "bad chat" } };
+  const store = planStore({ dir: join(memRoot, chat + ".plans"), stateFile: join(memRoot, chat + ".plan.json") });
+  const file = store.current();
+  const text = file ? await store.read() : null;
+  if (!file || text === null) return { status: 200, body: { ok: true, none: true } };
+  if (!(body && body.open === true)) return { status: 200, body: { ok: true, file, text } };
+  const ed = String(env.VISUAL || env.EDITOR || "").trim();
+  let cmd, args, o = {};
+  if (ed) { const parts = ed.split(/\s+/); cmd = parts[0]; args = [...parts.slice(1), file]; }
+  else if (platform === "darwin") { cmd = "open"; args = [file]; }
+  else if (platform === "win32") { cmd = env.ComSpec || "cmd.exe"; args = ["/c", "start", "", file]; o = { windowsHide: true }; }
+  else { cmd = "xdg-open"; args = [file]; }
+  try {
+    const c = spawn(cmd, args, { detached: true, stdio: "ignore", env, ...o });
+    if (c && c.on) c.on("error", () => {});
+    if (c && c.unref) c.unref();
+  } catch (e) { return { status: 200, body: { ok: false, file, why: "the editor could not be started: " + String((e && e.message) || e).slice(0, 200) } }; }
+  return { status: 200, body: { ok: true, file, opened: true, with: ed ? cmd : "" } };
 }
 export function memoryCall({ home, folder, memRoot }, method, body) {
   const files = memoryFiles({ home, folder, memRoot });
