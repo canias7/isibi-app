@@ -108,6 +108,20 @@ code{font:12.5px "Geist Mono",ui-monospace,Menlo,monospace}
 .h2l .ac{color:var(--c2acc)}.h2l .bd{color:var(--c2bad)}
 .h2-spin{width:12px;height:12px;border:2px solid var(--c2bd);border-top-color:var(--c2acc);border-radius:50%;flex:none}
 .big{width:auto;min-width:60px}.opt{min-width:0}.col{flex:1;min-width:0;max-width:760px}
+
+/* H3: simplest */
+.h3-in{position:relative;width:640px;height:166px;margin:14px auto 0}
+.h3-in>svg{position:absolute;inset:0}
+.h3n{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:12px;background:var(--c2node);border:1.5px solid var(--c2bd);display:flex;align-items:center;justify-content:center;color:var(--c2ink)}
+.h3n svg{width:19px;height:19px}
+.h3n.done{border-color:var(--c2ok)}
+.h3n.run{border-color:var(--c2acc);color:var(--c2acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--c2acc) 12%,transparent)}
+.h3n.wait{opacity:.45}
+.h3d{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--c2bd)}
+.h3d.done{background:var(--c2ok)}.h3d.run{background:var(--c2acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--c2acc) 15%,transparent)}.h3d.fail{background:var(--c2bad)}
+.h3l{position:absolute;transform:translateX(-50%);white-space:nowrap;font:500 12.5px Inter,system-ui;color:var(--c2ink)}
+.h3l.w{color:var(--c2mute)}
+.h3l.s{transform:none;font-size:12px;color:var(--c2mute)}
 </style></head><body><div class="page" id="page"></div>
 <script>
 const P=new URLSearchParams(location.search);if(P.get('theme'))document.documentElement.dataset.theme=P.get('theme');
@@ -186,8 +200,27 @@ function H2(){
  return `<div class="card"><div class="hd"><span class=h2-spin></span><div><span class="tt">Review changes</span><div class="sub">2 of 4 steps · 2:14</div></div><button class="stop">■ Stop</button></div><div class="h2-cv"><div class="h2-in">${body}</div></div></div>`;
 }
 
-const opts={H2:['Flow editor in Coder\'s own colors, lighter',H2],H:['Flow editor: roomy canvas, steps as big nodes, helpers fan out',H],E:['Phases as nodes, left to right',E],F:['Fan-out: each phase branches into its agents',F],G:['Compact line of phase nodes, opens to the full graph',G],A:['Close to the reference: one square per agent',A],B:['Squares grouped per phase',B],C:['Compact: one row, thin progress bar + counts',C],D:['Squares + current phase line + Stop button',D]};
-document.getElementById('page').innerHTML=Object.entries(opts).filter(([k])=>only?k===only:(P.get('set')==='3'?'H,H2':P.get('set')==='2'?'EFG':'ABCD').includes(k)).map(([k,[cap,f]])=>`<div class="opt"><div class="big">${k}</div><div class="col"><p class="cap">${cap}</p>
+
+function H3(){
+ const Y=72,X=[40,170,300,440,580],HY=[22,72,122];
+ const n=(x,k,st)=>`<div class="h3n ${st}" style="left:${x}px;top:${Y}px">${ico(k)}</div>`;
+ const l=(x,y,t,w)=>`<div class="h3l${w?' w':''}" style="left:${x}px;top:${y}px">${t}</div>`;
+ const d=(x,y,st,t)=>`<div class="h3d ${st}" style="left:${x}px;top:${y}px"></div><div class="h3l s" style="left:${x+12}px;top:${y-9}px">${t}</div>`;
+ const c=(x1,y1,x2,y2)=>{const m=(x1+x2)/2;return `<path d="M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}" fill="none" stroke="var(--c2line)" stroke-width="1"/>`};
+ let p=c(X[0]+22,Y,X[1]-22,Y);
+ HY.forEach(y=>{p+=c(X[1]+22,Y,X[2]-5,y);p+=c(X[2]+70,y,X[3]-22,Y)});
+ p+=c(X[3]+22,Y,X[4]-22,Y);
+ const body=`<svg width="640" height="166">${p}</svg>`+
+  n(X[0],'search','done')+l(X[0],Y+32,'Find files')+
+  n(X[1],'eye','run')+l(X[1],Y+32,'Review')+
+  d(X[2],HY[0],'done','Bugs')+d(X[2],HY[1],'run','Speed')+d(X[2],HY[2],'fail','Security')+
+  n(X[3],'check','wait')+l(X[3],Y+32,'Verify',1)+
+  n(X[4],'doc','wait')+l(X[4],Y+32,'Write summary',1);
+ return `<div class="card"><div class="hd"><span class=h2-spin></span><div><span class="tt">Review changes</span><div class="sub">2 of 4 steps · 2:14</div></div><button class="stop">■ Stop</button></div><div class="h3-in">${body}</div></div>`;
+}
+
+const opts={H3:['Simplest: nodes in the card, helpers as dots',H3],H2:['Flow editor in Coder\'s own colors, lighter',H2],H:['Flow editor: roomy canvas, steps as big nodes, helpers fan out',H],E:['Phases as nodes, left to right',E],F:['Fan-out: each phase branches into its agents',F],G:['Compact line of phase nodes, opens to the full graph',G],A:['Close to the reference: one square per agent',A],B:['Squares grouped per phase',B],C:['Compact: one row, thin progress bar + counts',C],D:['Squares + current phase line + Stop button',D]};
+document.getElementById('page').innerHTML=Object.entries(opts).filter(([k])=>only?k===only:(P.get('set')==='3'?'H,H2,H3':P.get('set')==='2'?'EFG':'ABCD').includes(k)).map(([k,[cap,f]])=>`<div class="opt"><div class="big">${k}</div><div class="col"><p class="cap">${cap}</p>
 <div class="ai">${k[0]==='H'?'Reviewing your changes now.':'Running the audit across all routes now.'}</div><div class="st">Running</div>${f(true)}${k[0]==='H'?'':`<div class="st">Finished</div>${f(false)}`}${k[0]==='H'?'':`<div class="ai">Done. 55 routes passed, one agent failed on <code>/api/coder/share</code>.</div>`}</div></div>`).join('');
 if(only)document.getElementById('page').style.cssText='grid-template-columns:1fr;width:880px';
 </script></body></html>
