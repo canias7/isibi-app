@@ -57,9 +57,9 @@ export function outputTextOf(ctx = {}) {
       case "WebSearch": return searchText(v);
       case "Monitor":
         if (typeof ctx.monitorText !== "function") return undefined;
-        if (!v.persistent) return ctx.monitorText(v.taskId, v.timeoutMs);
-        // (Claude Code's for one with no time limit: "persistent — runs until TaskStop or session end".)
-        { const t = ctx.monitorText(v.taskId, v.timeoutMs), k = t.indexOf("). "); return "Monitor started (task " + v.taskId + ", persistent — runs until stop_job or chat end)" + (k >= 0 ? t.slice(k + 1) : ""); }
+        // (No "persistent" watch any more: Claude Code 2.1.271 removed it and always reports persistent:false, so a monitor's
+        // text is always the one with its deadline. 2026-12-09.)
+        return ctx.monitorText(v.taskId, v.timeoutMs);
       case "AskUserQuestion": {
         const keys = v.questions.map((q) => ({ key: q.question, text: q.question, labels: (Array.isArray(q.options) ? q.options : []).map((o) => o.label), multi: q.multiSelect === true }));
         return answeredText(keys, v.answers, v.annotations, { response: typeof v.response === "string" ? v.response : "" }).text;

@@ -149,7 +149,7 @@ test("HR3 each tool's own text for a hook's result object, as Coder prints it (C
   assert.deepEqual(rw("Glob", { durationMs: 1, numFiles: 0, filenames: [], truncated: false }), { text: "No files found" });
   assert.match(rw("WebSearch", { query: "q", results: ["No results."], durationSeconds: 1 }).text, /^Web search results for query: "q"\n\nNo results\./);
   assert.equal(rw("Monitor", { taskId: "job3", timeoutMs: 300000 }).text, A.monitorStarted("job3", 300000));
-  assert.match(rw("Monitor", { taskId: "job3", timeoutMs: 0, persistent: true }).text, /^Monitor started \(task job3, persistent — runs until stop_job or chat end\)\. You will be notified on each event\./);
+  assert.equal(rw("Monitor", { taskId: "job3", timeoutMs: 300000, persistent: true }).text, A.monitorStarted("job3", 300000), "no persistent watch any more: Claude Code 2.1.271");
   const q = { question: "Which DB?", header: "DB", options: [{ label: "Postgres" }, { label: "SQLite" }], multiSelect: false };
   assert.deepEqual(rw("AskUserQuestion", { questions: [q], answers: { "Which DB?": "SQLite" } }), { text: 'Your questions have been answered: "Which DB?"="SQLite". You can now continue with these answers in mind.' });
   assert.match(rw("ExitPlanMode", { plan: "Do it.", isAgent: false, filePath: "/plans/p.md" }).text, /^The owner has approved your plan\. You can now start coding\.[\s\S]*Your plan has been saved to: \/plans\/p\.md[\s\S]*## Approved Plan:\nDo it\.$/);

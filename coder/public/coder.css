@@ -266,6 +266,9 @@
 .cd-monev { border: 1px solid #ebe7e0; border-radius: 10px; background: #fbfaf8; padding: 8px 12px; font-size: 13px; color: #4b5563; }
 .cd-monev-head { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 .cd-monev-head b { color: #1f1e1d; font-weight: 600; }
+.cd-monev-head + .cd-monev-head { margin-top: 4px; }
+.cd-monev-caught { font: 12px/1.5 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #1f1e1d; }
+.cd-monev-more { margin-top: 4px; font-size: 12px; color: #6b7280; }
 .cd-monev-lines { margin: 6px 0 0; max-height: 220px; overflow: auto; font: 12px/1.5 "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; color: #1f1e1d; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Coder's own "are you sure?" */

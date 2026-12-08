@@ -159,7 +159,7 @@ test("CD570 the page leaves terminal color codes out where it shows output and C
   assert.equal(P.hookWords("a  \r\n\n\n\nb\r\n"), "a\n\nb");
   // Where the page shows output and words: the step's output, its last lines while it runs, a monitor's lines, a background
   // command's output, Coder's notes and errors, Grok's text.
-  for (const re of [/'<pre class="cd-out">' \+ esc\(noColor\(r\.output\) \|\| '\(no output\)'\)/, /'<pre class="cd-progress">' \+ esc\(noColor\(S\.progress\.lines\.join\('\\n'\)\)\)/, /'<pre class="cd-monev-lines">' \+ esc\(noColor\(lines\.join\('\\n'\)\)\)/, /'<pre class="cd-bg-outlines">' \+ esc\(noColor\(o\.lines\.join\('\\n'\)\)\)/, /'<div class="cd-err">' \+ esc\(noColor\(e\.text\)\)/, /' cd-note-status' : ''\) \+ '">' \+ esc\(noColor\(e\.text\)\)/, /const parts = noColor\(t\)\.split\(/]) assert.match(ui, re);
+  for (const re of [/'<pre class="cd-out">' \+ esc\(noColor\(r\.output\) \|\| '\(no output\)'\)/, /'<pre class="cd-progress">' \+ esc\(noColor\(S\.progress\.lines\.join\('\\n'\)\)\)/, /const all = noColor\(ev\)\.split\('\\n'\);/, /'<pre class="cd-bg-outlines">' \+ esc\(noColor\(o\.lines\.join\('\\n'\)\)\)/, /'<div class="cd-err">' \+ esc\(noColor\(e\.text\)\)/, /' cd-note-status' : ''\) \+ '">' \+ esc\(noColor\(e\.text\)\)/, /const parts = noColor\(t\)\.split\(/]) assert.match(ui, re);
   // A card that asks for an approval shows its text exactly as it is (a code there is not hidden).
   assert.doesNotMatch(ui, /cd-perm-pre">' \+ esc\(noColor/);
   assert.doesNotMatch(ui, /cd-envchange-pre">' \+ esc\(noColor/);

@@ -4,6 +4,19 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: the monitor tool now matches Claude Code's
+
+- Plugins can bring monitors now. A plugin's `monitors/monitors.json` (or `experimental.monitors` in its plugin.json) lists
+  watch commands. Ones marked `always` start when the chat starts; ones marked `on-skill-invoke:<skill>` start the first
+  time that skill runs. They run outside the sandbox, never in a job from GitHub, and one whose command uses
+  `${user_config.…}` is refused with an error shown in the chat. Works for this computer's plugins and the account's
+  (`name@synced`).
+- Checked: stopping a helper already stops the monitors it started. Added a test for it.
+- Removed the old "persistent" monitor leftovers; a monitor's result always says persistent: false, as Claude Code's.
+- In the chat, each monitor event is now its own row showing the line it caught (the description moved to the tooltip and the
+  end row). Screenshot: docs/screens/monitor-card-1209.png.
+- The "its stderr is in …" note now only comes with a watch that ran out of time with no events and wrote to stderr.
+
 ## 2026-12-09: a running workflow shows as a card with its phases (your option E)
 
 A workflow run in the chat is no longer one plain line. It is a card: a spinner while it runs (a green check when done), its
