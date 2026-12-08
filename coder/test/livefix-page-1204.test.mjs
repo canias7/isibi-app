@@ -257,7 +257,7 @@ test("LP1 Keep planning: Coder is told the plan was not approved and goes on in 
     await p.waitForSelector(".cd-plan.is-live", { timeout: 20000 });
     assert.equal(turnBodies[0].mode, "plan");
     assert.match(await p.textContent(".cd-plan.is-live"), /Fix the cart total/);
-    assert.deepEqual(await p.$$eval(".cd-plan.is-live .cd-perm-opt span", (els) => els.map((e) => e.textContent)), ["Approve plan", "Keep planning"]);
+    assert.deepEqual(await p.$$eval(".cd-plan.is-live .cd-perm-opt span", (els) => els.map((e) => e.textContent)), ["Yes, and use Auto", "Yes, manually approve edits", "No, keep planning"]);
     await shot(p, "1a-plan-card");
 
     // KEEP PLANNING, no note: the card says Plan is still on, Coder is told so and goes on: it asks what to change.

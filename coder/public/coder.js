@@ -94,6 +94,8 @@
       S.autoOff = !!(r.data.prefs && r.data.prefs.autoOff === true);
       // (Prompt suggestions turned off in Settings, the reference app's promptSuggestionEnabled: false.)
       S.suggestOff = !!(r.data.prefs && r.data.prefs.suggestOff === true);
+      // (The plan card's clear-context choice, the reference app's showClearContextOnPlanAccept: off unless turned on.)
+      S.planClearPref = !!(r.data.prefs && r.data.prefs.showClearContextOnPlanAccept === true);
       // (Question auto-continue, the reference app's askUserQuestionTimeout: "never" waits for an answer.)
       S.askTimeout = ASK_TIMEOUT_MS[r.data.prefs && r.data.prefs.askTimeout] || 0;
     }
@@ -1341,7 +1343,7 @@
     let warns = [];
     const save = async (field, value) => {
       const x = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { [field]: value } }) });
-      if (x.status === 200 && x.data && x.data.prefs) { Object.assign(prefs, x.data.prefs); note = 'Saved. New messages use it.'; err = ''; warns = Array.isArray(x.data.warnings) ? x.data.warnings : []; S.autoOff = prefs.autoOff === true; S.suggestOff = prefs.suggestOff === true; S.askTimeout = ASK_TIMEOUT_MS[prefs.askTimeout] || 0; if (S.autoOff && S.pick && S.pick.mode === 'auto') S.pick.mode = 'acceptEdits'; }
+      if (x.status === 200 && x.data && x.data.prefs) { Object.assign(prefs, x.data.prefs); note = 'Saved. New messages use it.'; err = ''; warns = Array.isArray(x.data.warnings) ? x.data.warnings : []; S.autoOff = prefs.autoOff === true; S.suggestOff = prefs.suggestOff === true; S.planClearPref = prefs.showClearContextOnPlanAccept === true; S.askTimeout = ASK_TIMEOUT_MS[prefs.askTimeout] || 0; if (S.autoOff && S.pick && S.pick.mode === 'auto') S.pick.mode = 'acceptEdits'; }
       else { err = (x.data && x.data.error) || 'Not saved. Try again.'; note = ''; }
       paint();
     };
@@ -1402,6 +1404,9 @@
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetDeny"' + (prefs.denyInstead ? ' checked' : '') + '><span><b>Refuse instead of asking</b><br>Anything that would ask you is refused, and Coder carries on without it.</span></label>' +
         // (NO SWITCH FOR THE BYPASS MODE HERE, owner 2026-12-05: a local chat is Manual or Plan, and what Coder asks before
         // using is set per tool on the Tools page; the switch of 2026-12-03 changed nothing a person could reach.)
+        // (THE PLAN CARD'S CLEAR-CONTEXT CHOICE, the reference app's showClearContextOnPlanAccept, 2026-12-08. A settings file's
+        // showClearContextOnPlanAccept on this computer, when one sets it, counts over this switch.)
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetPlanClear"' + (prefs.showClearContextOnPlanAccept ? ' checked' : '') + '><span><b>Offer to clear context when approving a plan</b> (showClearContextOnPlanAccept)<br>The plan card gets a first choice that approves the plan, clears the planning conversation and starts from the plan alone. A settings.json in ~/.coder or the project\u2019s .coder folder can set it too.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetSuggest"' + (prefs.suggestOff ? '' : ' checked') + '><span><b>Prompt suggestions</b><br>After Coder answers, a suggested next message shows in grey in the message box. Tab or → takes it; typing hides it.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetEditDiff"' + (prefs.bashEditDiffEnabled ? ' checked' : '') + '><span><b>Show files commands change</b> (bashEditDiffEnabled)<br>On, the files a command changed show under its step, in Manual and in Plan. Off, they are not shown.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them, and new sites ask first in every mode. Uses more of the chat\u2019s context.</span></label>' +
@@ -1440,6 +1445,7 @@
       if ($('cdSetSbxMode')) $('cdSetSbxMode').onchange = (e) => { const m = e.currentTarget.value; sbxSet({ enabled: m !== 'off', autoAllow: m === 'auto' }, (c) => (!c.enabled ? 'off' : c.autoAllow ? 'auto' : 'regular') === m); };
       if ($('cdSetSbxStrict')) $('cdSetSbxStrict').onchange = (e) => { const on = e.currentTarget.checked; sbxSet({ allowUnsandboxed: !on }, (c) => (c.allowUnsandboxed === false) === on); };
       $('cdSetSuggest').onchange = (e) => save('suggestOff', !e.currentTarget.checked);
+      $('cdSetPlanClear').onchange = (e) => save('showClearContextOnPlanAccept', e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
       $('cdSetAskTo').onchange = (e) => save('askTimeout', e.currentTarget.value);
@@ -7074,6 +7080,8 @@
   // (Two named options, the owner, 2026-11-28: "Auto" is Plan off, each tool as the Tools page says, never the old AI
   // checker; "Plan" looks and plans only until the plan is approved.)
   const PLAN_TIP = 'Auto: each tool does what your Tools page says (Ask, Always allow or Never). Plan: Coder only looks and makes a plan; nothing changes until you approve it. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
+  /** The mode key's name, as the page shows it. */
+  const MODE_KEY_LABEL = (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M';
   const LOCAL_PLAN_TIP = 'Manual: Coder asks before editing files or running commands on this computer. Plan: Coder only looks and makes a plan; nothing changes until you approve it. Auto: no approval cards for routine actions; a safety check reviews each action first and blocks risky ones. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
   function planSwitchHTML() {
     const on = chatMode() === 'plan';
@@ -7158,13 +7166,32 @@
   }
   /** A local chat's file-edit card (write, edit, notebook edit): drawn with the reference app's own words. */
   function isEditCard(e) { return !!(e && (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
+  // THE PLAN CARD'S CHOICES (the owner, 2026-12-08, matching the reference app's approval prompt): "Yes, and use Auto",
+  // "Yes, manually approve edits" and "No, keep planning"; with showClearContextOnPlanAccept on, a first choice that also
+  // clears the planning conversation and names how much of the context the planning used. A helper's plan: the reference
+  // app's two choices, "Yes, and switch to default (ask each time) for this session" and "No" (Manual is Coder's default).
+  // (Auto switched off in Settings: no Auto choice, as the reference app's "If auto mode isn't available".)
+  const planCtxPct = (e) => (Number.isFinite(Number(e && e.ctxPct)) ? Math.max(0, Math.min(100, Math.round(Number(e.ctxPct)))) : typeof ctxPctUsed === 'function' && S.project ? ctxPctUsed(S.project.context) : 0);
+  const planClearOn = (e) => !!e && !e.agent && !e.late && (typeof e.clearSetting === 'boolean' ? e.clearSetting : S.planClearPref === true);
+  function planOptions(e) {
+    // (A cloud chat keeps its one Yes: its switch is Plan or Auto, with no Manual. Cloud chats are paused since 2026-12-03.)
+    if (!(typeof isLocalChat === 'function' && isLocalChat())) return [['acceptEdits', 'Yes, approve the plan'], ['no', 'No, keep planning']];
+    if (e.agent) return [['acceptEdits', 'Yes, and switch to Manual (ask each time) for this session'], ['no', 'No']];
+    const auto = !S.autoOff;
+    const o = [];
+    if (planClearOn(e)) o.push([auto ? 'clearAuto' : 'clearManual', 'Yes, clear context (planning used ' + planCtxPct(e) + '%) and ' + (auto ? 'use Auto' : 'manually approve edits')]);
+    if (auto) o.push(['auto', 'Yes, and use Auto']);
+    o.push(['acceptEdits', 'Yes, manually approve edits'], ['no', 'No, keep planning']);
+    return o;
+  }
   function permOptions(e) {
     // (A plan too long to show withholds approval: only "No, keep planning", as the reference app's prompt. The owner, 2026-11-14.)
     if (e.tool === 'plan' && e.withheld) return [['no', 'No, keep planning']];
     // (The Accept edits choice in the reference app's own words, "Yes, auto-accept edits": its program's label for that mode on the plan
     // card, and its docs' when auto mode isn't available. Audit M-b-38, "Go the reference app way", 2026-11-22.)
     // (One switch, 2026-11-28: approving the plan turns Plan off; then the Tools page decides each tool.)
-    if (e.tool === 'plan') return (typeof GLOOPY !== 'undefined' && GLOOPY) ? [['auto', 'Yes, and use auto mode'], ['acceptEdits', 'Yes, auto-accept edits'], ['no', 'No, keep planning']].filter(([c]) => !(S.autoOff && c === 'auto')) : [['acceptEdits', 'Yes, approve the plan'], ['no', 'No, keep planning']];
+    if (e.tool === 'plan' && typeof GLOOPY !== 'undefined' && GLOOPY) return [['auto', 'Yes, and use auto mode'], ['acceptEdits', 'Yes, auto-accept edits'], ['no', 'No, keep planning']].filter(([c]) => !(S.autoOff && c === 'auto'));
+    if (e.tool === 'plan') return planOptions(e);
     // (Coder's browser, a site the first time in a chat and a browser plan: the reference app in Chrome's own choices. 2026-11-30.)
     // ("Always allow" saves Browser(domain:site) to this repository's rules, shown on the Permission rules page. Round 2, 2026-11-30; the page named, live retest 1130c.)
     if (e.tool === 'browser_site') return [['yes', 'Allow once'], ['always', 'Allow for this chat'], ...(e.keep ? [['forever', 'Always allow']] : []), ['no', 'Deny']];
@@ -7206,7 +7233,9 @@
     // (Answered by one of your PermissionRequest hooks before you did: the reference app runs them beside the card, and the first
     // answer counts. Fix round 4, 2026-11-14.)
     if (ans.hook === true) return (c === 'yes' ? '<span class="cd-perm-ok">✓ ' + (e.tool === 'plan' ? 'Approved' : 'Allowed') + '</span>' : '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : '✕ ' + (e.tool === 'plan' ? 'Not approved' : 'Not allowed')) + '</span>') + ' · by your PermissionRequest hook';
-    if (e.tool === 'plan') return c === 'auto' || c === 'acceptEdits' ? '<span class="cd-perm-ok">✓ Approved · ' + (typeof isLocalChat === 'function' && isLocalChat() ? planOffName() : c === 'auto' || !GLOOPY ? 'Auto' : 'Accept edits') + '</span>' + note : c === 'no' ? '<span class="cd-perm-no">Kept planning</span>' + (GLOOPY ? '' : ' · still in Plan') + note : '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
+    // (The chosen mode on the status line, 2026-12-08: Auto, or Manual (or the mode a scheduled task started the chat in); a
+    // clear-context approval says the conversation was cleared.)
+    if (e.tool === 'plan') return c === 'auto' || c === 'acceptEdits' ? '<span class="cd-perm-ok">✓ Approved · ' + (GLOOPY ? (c === 'auto' ? 'Auto' : 'Accept edits') : c === 'auto' ? 'Auto' : typeof isLocalChat === 'function' && isLocalChat() ? planOffName() : 'Auto') + (ans.clear === true ? ' · context cleared' : '') + '</span>' + note : c === 'no' ? '<span class="cd-perm-no">' + (e.agent ? '✕ Not approved' : 'Kept planning') + '</span>' + (GLOOPY || e.agent ? '' : ' · still in Plan') + note : '<span class="cd-perm-no">' + (c === 'stop' ? 'Stopped' : 'No answer') + '</span>';
     if (c === 'yes') return '<span class="cd-perm-ok">✓ Allowed</span>' + note;
     if (c === 'acceptEdits') return '<span class="cd-perm-ok">✓ Allowed · Accept edits from now on</span>';
     if (c === 'always') return '<span class="cd-perm-ok">✓ Allowed</span> · won\'t ask again for ' + (e.rules || []).map((r) => '<code>' + esc(ruleShown(r)) + '</code>').join(' and ');
@@ -7464,7 +7493,8 @@
     // each permission request's `display_name`, for a connector tool made from the tool's own name; how its page draws it is
     // in neither its docs nor its program, so a small label here, as on a connector question's card.)
     // (Plan card design A, the owner, 2026-11-29: "Approve plan" and "Keep planning" on Coder's two buttons; Gloopy's three keep their words.)
-    const planShort = plan && !GLOOPY && opts.length === 2 ? { acceptEdits: 'Approve plan', no: 'Keep planning' } : {};
+    // (2026-12-08: the reference app's three choices replace it, in their own words, so nothing is shortened now.)
+    const planShort = {};
     const dn = !plan && typeof e.displayName === 'string' ? e.displayName.trim() : '';
     return '<div class="cd-perm' + (plan ? ' cd-plan' : '') + (live ? ' is-live' : '') + '" data-perm="' + esc(e.pid) + '" tabindex="-1">' +
       '<div class="cd-perm-head"><span class="cd-perm-ic">' + (plan ? ICON.plan : ICON.term) + '</span><b>' + (plan ? 'Coder\'s plan' : esc(PERM_TITLE[e.tool] || 'Coder asks')) + '</b>' + (dn ? '<span class="cd-perm-dn" title="' + esc(dn) + '">' + esc(dn) + '</span>' : '') + '</div>' +
@@ -7477,6 +7507,9 @@
           (e.tool === 'web_fetch' ? '' : '<input type="text" class="cd-perm-note" data-perm-note="' + esc(e.pid) + '" value="' + esc(note) + '" maxlength="2000" autocomplete="off" placeholder="' + (plan ? 'Tell Coder what to change' : 'Add a note for Coder (optional)') + '"' + (sent ? ' disabled' : '') + '>') +
           (S.permErr && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '')
         : ans ? '<div class="cd-perm-done">' + permDone(e, ans) + '</div>' : '') +
+      // (The plan card's keys, 2026-12-08, as the reference app's prompt: the mode key approves into Auto, Esc keeps planning,
+      // Ctrl+G opens the plan file in your editor.)
+      (live && plan && !GLOOPY && !e.agent && !e.withheld && isLocalChat() ? '<p class="cd-plan-keys">' + (S.autoOff ? '' : esc(MODE_KEY_LABEL) + ' to approve with Auto · ') + 'Esc to keep planning · Ctrl+G to edit the plan in your editor</p>' : '') +
     '</div>' + (live ? '<div class="cd-ask-wait">' + (plan ? 'Waiting for your approval of the plan' : 'Waiting for your approval') + '</div>' : '');
   }
   // A CONNECTOR'S QUESTION FOR YOU (MCP elicitation, container/coder-elicit.mjs; X1 of the recheck of 2026-11-14, the owner:
@@ -7716,6 +7749,10 @@
   }
   async function answerPerm(pid, choice) {
     if (!S.project || (S.permSent && S.permSent[pid])) return;
+    // ("Yes, clear context and ...", 2026-12-08: the plan is approved into Auto or Manual, and when the turn ends the
+    // conversation is cleared and a new one starts from the plan alone: localClear, then the plan as the first message.)
+    const clear = choice === 'clearAuto' || choice === 'clearManual';
+    if (clear) choice = choice === 'clearAuto' ? 'auto' : 'acceptEdits';
     // (A note goes with Yes and No only, as in the reference app: "don't ask again" and "switch to auto mode" take none. On a plan's
     // card the words go with every Yes, "Yes, and use auto mode" too, as the reference app 2.1.325 sends them: "shift+tab to approve
     // with this feedback". 2026-11-14.)
@@ -7726,25 +7763,31 @@
     const plan = card && card.tool === 'plan' && (choice === 'auto' || choice === 'acceptEdits') && edit !== null && edit !== String(card.plan || '') ? edit : null;
     S.permSent = { ...(S.permSent || {}), [pid]: choice };
     S.permErr = null;
+    if (clear && isPlan && isLocalChat()) S.planClear = { id: S.project.id, pid, plan: plan !== null ? plan : String(card.plan || '') };
     // A LOCAL CHAT'S PLAN, APPROVED (2026-12-04): its switch is Manual or Plan, so approving leaves Plan for Manual (the
     // reference app's "Yes, manually approve edits"), or for the mode a scheduled task started the chat in. Coder's own
     // step would leave Plan for Accept edits, a mode the switch does not have: the switch said Manual while files were
     // written unasked. So the runner is given the chat's mode first, then the approval: Coder's step finds Plan already
     // left and keeps that mode. If the approval could not be sent, Plan is put back.
     const planOff = isPlan && (choice === 'auto' || choice === 'acceptEdits') && isLocalChat() && !(card && card.late);
-    const planBack = planOff ? { id: S.project.id, mode: S.project.mode, modeAt: S.project.modeAt, localModeSet: S.project.localModeSet, kept: chatPlanKept(S.project) } : null;
+    const planBack = planOff ? { id: S.project.id, mode: S.project.mode, modeAt: S.project.modeAt, localModeSet: S.project.localModeSet, kept: chatPlanKept(S.project), folderMode: folderMode() } : null;
     if (planOff) {
-      const want = schedModeOf(S.project) || 'default';
+      // ("Yes, and use Auto", 2026-12-08: the chat's switch goes to Auto; the other Yes to Manual, or a scheduled task's mode.)
+      const want = choice === 'auto' && !S.autoOff ? 'auto' : schedModeOf(S.project) || 'default';
       keepChatPlan(S.project.id, false);
-      S.project = { ...S.project, mode: 'default', modeAt: Date.now(), localModeSet: true };
+      // (Remembered for the folder, as the switch's own choice is: setChatMode.)
+      devSet(folderModeKey(), want === 'auto' ? 'auto' : 'default');
+      S.project = { ...S.project, mode: want === 'auto' ? 'auto' : 'default', modeAt: Date.now(), localModeSet: true };
       draw();
       if (want !== choice) await call('/projects/' + encodeURIComponent(S.project.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: want }) }).catch(() => null);
       if (!S.project || S.project.id !== planBack.id) return;
     }
     draw();
-    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, comment, ...(plan !== null ? { plan } : {}) }) });
+    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, comment, ...(plan !== null ? { plan } : {}), ...(clear ? { clear: true } : {}) }) });
+    if (r.status !== 200 && S.planClear && S.planClear.pid === pid) S.planClear = null;
     if (planBack && (r.status !== 200 || (r.data && r.data.ok === false)) && S.project && S.project.id === planBack.id) {
       keepChatPlan(planBack.id, planBack.kept);
+      devSet(folderModeKey(), planBack.folderMode || '');
       S.project = { ...S.project, mode: planBack.mode, modeAt: planBack.modeAt, localModeSet: planBack.localModeSet };
       await call('/projects/' + encodeURIComponent(planBack.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: 'plan' }) }).catch(() => null);
     }
@@ -7965,6 +8008,14 @@
     if (box.value === '__other') { const t = one.querySelector('.cd-ask-in'); if (t) t.focus(); }
     else box.focus();
     return true;
+  }
+  /** Coder's own plan card while it waits (not a helper's, not one withheld), or null. */
+  function livePlanCard() {
+    if (GLOOPY || !S.root || !isLocalChat()) return null;
+    const el = S.root.querySelector('.cd-perm.cd-plan.is-live');
+    if (!el) return null;
+    const e = S.events.find((x) => x.type === 'permission' && x.pid === el.dataset.perm);
+    return e && e.tool === 'plan' && !e.agent && !e.withheld && !(S.permSent && S.permSent[e.pid]) ? el : null;
   }
   /** Esc, Enter and Cmd/Ctrl+Enter for the waiting card when the key is not on it (see the listener in mount). */
   function cardKey(e) {
@@ -8764,6 +8815,8 @@
   // /clear IN A LOCAL CHAT (2026-12-02; the commands reference: "Start a new conversation with empty context"): what Coder reads
   // empties, the chat's steps stay above a line, the Rewind list starts again, and the next turn runs the SessionEnd ("clear")
   // and SessionStart ("clear") hooks, as a cloud chat's /clear does. Your files and the memory stay as they are. No AI call.
+  /** The first message after "Yes, clear context and ...": the reference app's words for a cleared plan's new start. */
+  const PLAN_CLEAR_START = 'Implement the following plan:\n\n';
   const LOCAL_CLEARED_NOTE = '/clear · Started a new conversation with empty context. Your files and the memory stay as they are.';
   async function localClear() {
     const p = S.project;
@@ -9456,6 +9509,15 @@
     if (on && ltOn(run.id)) { startBgWatch(); lprRefresh(); }
     // (A message typed while it worked that it never read: the next message now. 2026-12-03.)
     // (Not after Coder ended the conversation: the chat is locked, 2026-12-07; what was waiting stays unsent.)
+    // ("YES, CLEAR CONTEXT AND ...", 2026-12-08: the approved plan's turn ended; the conversation is cleared and a new one
+    // starts with the plan, as the reference app starts implementing "from the plan alone".)
+    if (S.planClear && S.planClear.id === run.id && result && result.planClear && ltOn(run.id)) {
+      const pc = S.planClear; S.planClear = null;
+      const txt = String(result.planClear.plan || pc.plan || '');
+      setTimeout(async () => { await localClear(); if (S.project && S.project.id === pc.id) localSend(PLAN_CLEAR_START + txt + (result.planClear.file ? '\n\n(The plan is also saved at ' + result.planClear.file + '.)' : '')); }, 0);
+      return lcApply(run.id, result, run.text);
+    }
+    if (S.planClear && S.planClear.id === run.id) S.planClear = null;
     { const left = localQueueLeft(run.id); if (left) { if (ltOn(run.id)) setTimeout(() => localSend(left, { auto: true, typed: true }), 0); else ltBgTurn(run.id, { text: left, typed: true }); } }
     // (What the turn scheduled or cancelled: kept by this page for as long as the app is open. LOCAL CRONS.)
     lcApply(run.id, result, run.text);
@@ -11171,6 +11233,8 @@
       const opts = e.currentTarget.querySelectorAll('[data-perm-choice]');
       const k = Number(e.key);
       if (k >= 1 && k <= opts.length && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); opts[k - 1].click(); return; }
+      // (Esc on Coder's plan card keeps planning, 2026-12-08, as the reference app's prompt.)
+      if (e.key === 'Escape' && e.currentTarget.classList.contains('cd-plan') && !e.ctrlKey && !e.metaKey) { const b = e.currentTarget.querySelector('[data-perm-choice="no"]:not(:disabled)'); if (b) { e.preventDefault(); e.stopPropagation(); b.click(); } return; }
       // (The approval line's keys, design 16: Enter allows once, Cmd or Ctrl+Enter always, Esc denies.)
       if (!e.currentTarget.classList.contains('cd-pl')) return;
       const pick = (c) => e.currentTarget.querySelector('[data-perm-choice="' + c + '"]:not(:disabled)');
@@ -11289,6 +11353,12 @@
           if (S.phase !== 'chat' || !S.project || !S.root || !S.root.isConnected) return;
           // (One switch, 2026-11-28: Cmd/Ctrl+Shift+M turns Plan on or off; the old 1-4 keys are gone.)
           // (A local chat, 2026-12-07: Manual → Plan → Auto → Manual, the reference app's Shift+Tab cycle without its other modes.)
+          // (THE PLAN CARD'S KEYS, 2026-12-08, as the reference app's approval prompt, where Shift+Tab "approves the plan" with
+          // its auto option: while Coder's plan card waits, the mode key approves it into Auto; Ctrl+G opens the plan file in
+          // your editor, a local chat's /plan open.)
+          const pc = livePlanCard();
+          if (pc && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'M' || e.key === 'm')) { e.preventDefault(); const b = pc.querySelector('[data-perm-choice="auto"]:not(:disabled)'); if (b) b.click(); return; }
+          if (pc && e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && (e.key === 'g' || e.key === 'G') && isLocalChat()) { e.preventDefault(); localPlanCmd(true); return; }
           if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'M' || e.key === 'm')) { e.preventDefault(); setChatMode(isLocalChat() ? nextLocalMode(chatMode()) : chatMode() === 'plan' ? 'default' : 'plan'); }
         });
       }

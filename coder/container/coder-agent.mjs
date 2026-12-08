@@ -2713,7 +2713,9 @@ export const idleWatchedSend = (send, idleMs, onIdle) => async (req) => {
   catch (e) { if (e && e.streamIdle && typeof onIdle === "function") { try { onIdle(); } catch { /* the error goes on */ } } throw e; }
 };
 
-export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null } = {}) {
+/** A turn cut off while in Plan, taken up after the chat left Plan: stopped, not carried out (2026-12-08). */
+export const PLAN_CUT_NOTE = "This turn was cut off while the chat was in Plan, and the chat is no longer in Plan, so Coder did not carry it out in another mode. Send a message to go on.";
+export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, local = null, earlier = null, planClear = null } = {}) {
   // (A chat with no repository, a scheduled task's run: told so, and its GitHub tools are left out below.)
   if (noRepo === true) system = String(system || "") + NO_REPO_NOTE;
   // (A local chat, on the owner's own computer: localSystem. 2026-12-03.)
@@ -3430,8 +3432,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // open the proposed plan in your default text editor and edit it directly before Claude proceeds"; its result then says
     // "Approved Plan (edited by user)"). The owner, 2026-11-14.
     const planEdit = card && card.tool === "plan" && (choice === "auto" || choice === "acceptEdits") && a && typeof a.plan === "string" ? scrub(a.plan.replace(/\r\n?/g, "\n")).slice(0, PLAN_SHOW_MAX) : undefined;
-    emit({ type: "permanswer", pid, choice, ...(comment ? { comment } : {}), ...(planEdit !== undefined ? { plan: planEdit } : {}) });
-    return { choice, comment, ...(planEdit !== undefined ? { plan: planEdit } : {}), ...(hookInput && choice === "yes" ? { updatedInput: hookInput } : {}) };
+    // ("Yes, clear context and ...", 2026-12-08: the approval that also clears the planning conversation.)
+    const clear = card && card.tool === "plan" && (choice === "auto" || choice === "acceptEdits") && a && a.clear === true;
+    emit({ type: "permanswer", pid, choice, ...(comment ? { comment } : {}), ...(planEdit !== undefined ? { plan: planEdit } : {}), ...(clear ? { clear: true } : {}) });
+    return { choice, comment, ...(planEdit !== undefined ? { plan: planEdit } : {}), ...(clear ? { clear: true } : {}), ...(hookInput && choice === "yes" ? { updatedInput: hookInput } : {}) };
   };
   // A SANDBOXED COMMAND REACHES FOR A SITE THAT IS NOT ON THE OWNER'S LIST (2026-12-05; Claude Code's sandboxing.md, "Hosts
   // outside your allowed domains": "the command stays in the sandbox and waits for a decision"; "Manual mode, acceptEdits
@@ -5746,6 +5750,16 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     }
     // (And what the machine says changed in the environment since the last message: with no message of the owner's to carry
     // it, a note of its own.)
+    // (A TURN CUT OFF IN PLAN IS NOT CARRIED OUT IN ANOTHER MODE, Claude Code: "a step interrupted in plan mode now stops with a
+    // notice when the session comes back in another permission mode"; 2026-12-08. Not the plan's own card, whose approval
+    // is what leaves Plan.)
+    if (rec.mode === "plan" && modeNow() !== "plan" && rec.site !== "plan") {
+      const later = convo.splice(jobStart);
+      convo.splice(0, convo.length, ...closeParked(convo, rec));
+      convo.push(...later);
+      emit({ type: "note", text: PLAN_CUT_NOTE, warn: true });
+      return end("done", { summary: "a turn cut off in Plan was not carried out in another mode" });
+    }
     held = [...rec.held, ...convo.splice(jobStart), ...(typeof takeUp.note === "string" && takeUp.note.trim() ? [{ role: "user", appNote: true, content: takeUp.note.trim().slice(0, 6000) }] : [])];
     rounds = rec.rounds;
     if (MODES.includes(rec.told)) toldMode = rec.told;
@@ -8940,7 +8954,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           reply(await approve(asked, !!file && asked !== (fromFile === null ? "" : fromFile), back, "plan"));
           continue;
         }
-        const planCard = { tool: "plan", hookTool: "exit_plan_mode", id: c.id, plan: tooLarge ? "" : shownPlan, ...(tooLarge ? { withheld: PLAN_WITHHELD } : {}) };
+        // (THE CLEAR-CONTEXT CHOICE, Claude Code's showClearContextOnPlanAccept, 2026-12-08: the setting as the chat's settings
+        // files give it (`clearSetting`, unset when no file sets it: the page's Settings toggle decides), and how much of the
+        // context window the planning used, for its label. Not on a helper's card.)
+        const ctxNow0 = isSubHere() ? null : ctxUsage();
+        const planCard = { tool: "plan", hookTool: "exit_plan_mode", id: c.id, plan: tooLarge ? "" : shownPlan, ...(tooLarge ? { withheld: PLAN_WITHHELD } : {}), ...(!isSubHere() && typeof planClear === "boolean" ? { clearSetting: planClear } : {}), ...(ctxNow0 && Number(ctxNow0.window) > 0 ? { ctxPct: Math.min(100, Math.round((Number(ctxNow0.used) / Number(ctxNow0.window)) * 100)) } : {}) };
         // (Where no one can answer, its PermissionRequest hooks decide first: noOneHooks, fix round 4, D5.)
         const a = canAsk() ? await askOwner(planCard) : await noOneHooks(planCard);
         if (!a) { if (shownPlan) emit({ type: "text", text: shownPlan.slice(0, PLAN_SHOW_MAX) }); reply("the plan is shown to the owner; they approve it by changing the mode"); return end("done", { summary: shownPlan.slice(0, 4000) }); }
@@ -8965,6 +8983,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (The owner's words with their approval: Claude Code's plan approval sends them as it sends a Yes's, yesNote. 2026-11-14.)
         if (a.comment && !offered) yesWords.set(c.id, a.comment);
         reply(await approve(final, !!file && (ownerEdit !== null || asked !== (fromFile === null ? "" : fromFile)), a.choice, "plan", ownerEdit !== null) + (a.comment && offered ? "\n\n(The owner approved it with a note: " + a.comment + ")" : ""));
+        // ("YES, CLEAR CONTEXT AND ...", Claude Code's showClearContextOnPlanAccept, 2026-12-08: the plan is approved, and this
+        // turn ends here; the page clears the conversation and starts a new one from the plan alone.)
+        if (a.clear === true && !offered && !isSubHere()) return end("done", { planClear: { plan: scrub(String(final).replace(/\r\n?/g, "\n")).slice(0, PLAN_SHOW_MAX), file: file || "" } });
       } else if (c.name === "todo") {
         // (Gloopy's own checklist: Coder has Claude Code's task list instead, below.)
         const items = (Array.isArray(c.args.items) ? c.args.items : []).slice(0, 30).map((x) => ({ text: scrub(String((x && x.text) || "")).slice(0, 200), status: ["pending", "in_progress", "done"].includes(x && x.status) ? x.status : "pending" })).filter((x) => x.text);

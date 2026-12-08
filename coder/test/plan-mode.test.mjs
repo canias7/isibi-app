@@ -579,7 +579,7 @@ test("PM18 plan mode's words, tool and checks load without Node's modules (Coder
   assert.deepEqual(imports("coder-plan.mjs").filter((x) => x.startsWith("node:")), []);
   assert.deepEqual(imports("coder-plan-file.mjs").filter((x) => x.startsWith("node:")).sort(), ["node:fs", "node:fs/promises", "node:path"]);
   assert.ok(src("coder-perms.mjs").includes('from "./coder-plan.mjs"') && !src("coder-perms.mjs").includes("coder-plan-file.mjs"));
-  assert.ok(src("server.mjs").includes('import { planStore, plansDirectoryFor, plansDirWarning } from "./coder-plan-file.mjs";'));
+  assert.ok(src("server.mjs").includes('import { planStore, plansDirectoryFor, plansDirWarning, planClearSetting } from "./coder-plan-file.mjs";'));
   // (Claude Code's input-error words, coder-zodtext.mjs, which plan mode's checks use: no Node module either.)
   assert.deepEqual(imports("coder-zodtext.mjs"), []);
   assert.ok(src("coder-plan.mjs").includes('from "./coder-zodtext.mjs"'));
@@ -1176,15 +1176,18 @@ test("PM-A1 the plan card, design A \"Clean document\" (the owner, 2026-11-29): 
   const grab = (name) => src.slice(src.indexOf("  function " + name + "("), src.indexOf("\n  }\n", src.indexOf("  function " + name + "(")) + 4);
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   const prose = new Function("esc", grab("noColor") + grab("inline") + grab("blocks") + grab("prose") + "return prose;")(esc);
-  const make = (gloopy) => new Function("S", "esc", "prose", "ICON", "PERM_TITLE", "blockLeft", "ruleShown", "const GLOOPY = " + gloopy + "; const CARD_FIRST = 40;" + grab("cardShown") + grab("cardMore") + grab("permOptions") + grab("permDone") + grab("permHTML") + "return permHTML;");
+  const make = (gloopy) => new Function("S", "esc", "prose", "ICON", "PERM_TITLE", "blockLeft", "ruleShown", "const GLOOPY = " + gloopy + "; const CARD_FIRST = 40; const planClearOn = () => false, planCtxPct = () => 0, MODE_KEY_LABEL = 'Ctrl+Shift+M', isLocalChat = () => true, planOffName = () => 'Manual';" + grab("cardShown") + grab("cardMore") + grab("planOptions") + grab("permOptions") + grab("permDone") + grab("permHTML") + "return permHTML;");
   const S = { events: [], running: true };
   const card = { type: "permission", pid: "p1", tool: "plan", plan: "# Fix the cart\n\n## Context\nUse `cartTotal()`.\n" };
   S.events = [card];
   const h = make(false)(S, esc, prose, { plan: "P", term: "T" }, {}, () => "", (r) => r)(card);
   assert.match(h, /<b>Coder's plan<\/b>/);
   assert.match(h, /<p class="cd-perm-q">Would you like to proceed\?<\/p>/);
-  assert.match(h, /data-perm-choice="acceptEdits" aria-label="Yes, approve the plan"><kbd>1<\/kbd><span>Approve plan<\/span>/);
-  assert.match(h, /data-perm-choice="no" aria-label="No, keep planning"><kbd>2<\/kbd><span>Keep planning<\/span>/);
+  // (Since 2026-12-08, the reference app's three choices in its own words: test/exitplan-1208.test.mjs.)
+  assert.match(h, /data-perm-choice="auto"><kbd>1<\/kbd><span>Yes, and use Auto<\/span>/);
+  assert.match(h, /data-perm-choice="acceptEdits"><kbd>2<\/kbd><span>Yes, manually approve edits<\/span>/);
+  assert.match(h, /data-perm-choice="no"><kbd>3<\/kbd><span>No, keep planning<\/span>/);
+  assert.match(h, /<p class="cd-plan-keys">Ctrl\+Shift\+M to approve with Auto · Esc to keep planning · Ctrl\+G to edit the plan in your editor<\/p>/);
   assert.match(h, /placeholder="Tell Coder what to change"/);
   assert.match(h, /<code>cartTotal\(\)<\/code>/);
   const g = make(true)(S, esc, prose, { plan: "P", term: "T" }, {}, () => "", (r) => r)(card);

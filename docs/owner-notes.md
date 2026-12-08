@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: The plan card now has Claude Code's choices and keys (local chats)
+
+1. When Coder shows its plan, the card now offers three choices: "Yes, and use Auto" (approve, and the chat switches to Auto), "Yes, manually approve edits" (approve, and the chat is on Manual, as the only Yes did before) and "No, keep planning" (with an optional note, as before). After you answer, the card's line says which mode you chose ("Approved · Auto" or "Approved · Manual"). If Auto is switched off in Settings, there is no Auto choice.
+2. New setting: "Offer to clear context when approving a plan" in Settings (showClearContextOnPlanAccept, off by default; a `settings.json` in `~/.coder` or the project's `.coder` folder can set it too, and wins over the switch). When on, the card's first choice is "Yes, clear context (planning used N%) and use Auto": it approves the plan, clears the planning conversation (as /clear does) and starts a new conversation that begins with the plan ("Implement the following plan: …").
+3. Keys on the plan card: Cmd/Ctrl+Shift+M approves into Auto (like Shift+Tab at Claude Code's prompt), Esc keeps planning, the number keys pick a choice as before, and Ctrl+G opens the plan file in your editor (the same as /plan open). A small line under the card lists them.
+4. A helper's plan card now has Claude Code's two choices: "Yes, and switch to Manual (ask each time) for this session" and "No".
+5. A turn that was cut off while the chat was in Plan (its card waited and the job paused), and is taken up after the chat left Plan, now stops with a note instead of being carried out in the new mode, as Claude Code does.
+
+Not touched (parked by you): using Auto's safety checker during Plan. Tests: coder/test/exitplan-1208.test.mjs. Screenshot: docs/screens/exitplan-card-1208.png.
+
 ## 2026-12-08: Five worktree fixes in local chats, to match Claude Code
 
 1. If a project's `.coder` or `.coder/worktrees` folder is a link (or leads outside the project), Coder now refuses to make a worktree there and says so plainly, instead of following the link and writing files somewhere else.

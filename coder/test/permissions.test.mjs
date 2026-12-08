@@ -497,8 +497,9 @@ test("CD327 the page: the mode's chip beside the model and effort, its menu like
   assert.match(page, /o\.push\(\['always', 'Yes, and don\\'t ask again for ' \+/);
   assert.match(page, /if \(typeof GLOOPY !== 'undefined' && GLOOPY && e\.toAuto && !S\.autoOff\) o\.push\(\['auto', 'Yes, and switch to auto mode'\]\);/);
   assert.match(page, /o\.push\(\['no', e\.tool === 'web_fetch' \? 'No, and tell Coder what to do differently' : 'No'\]\);/);
-  assert.match(page, /\[\['acceptEdits', 'Yes, approve the plan'\], \['no', 'No, keep planning'\]\]/);
-  assert.match(page, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/answer', \{ method: 'POST', body: JSON\.stringify\(\{ pid, choice, comment, \.\.\.\(plan !== null \? \{ plan \} : \{\}\) \}\) \}\)/);
+  // (The plan card's choices since 2026-12-08: test/exitplan-1208.test.mjs.)
+  assert.match(page, /if \(auto\) o\.push\(\['auto', 'Yes, and use Auto'\]\);\n    o\.push\(\['acceptEdits', 'Yes, manually approve edits'\], \['no', 'No, keep planning'\]\);/);
+  assert.match(page, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/answer', \{ method: 'POST', body: JSON\.stringify\(\{ pid, choice, comment, \.\.\.\(plan !== null \? \{ plan \} : \{\}\), \.\.\.\(clear \? \{ clear: true \} : \{\}\) \}\) \}\)/);
   assert.match(page, /else if \(e\.type === 'permission'\) \{ out\.push\(permFrom\(e, permHTML\(e\)\)\);/);
   assert.match(page, /state === 'wait' \? '<span class="cd-st cd-st-wait">waiting for you<\/span>'/);
   assert.match(page, /call\('\/permissions\?' \+ \(isLocal \? 'chat=' \+ encodeURIComponent\(who\.chat\) : 'repo=' \+ encodeURIComponent\(repo\)\)\)/);
