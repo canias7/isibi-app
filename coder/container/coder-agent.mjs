@@ -5434,7 +5434,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // (A workflow's launch object too, Claude Code's Workflow Output for PostToolUse: tools audit 2026-11-29.)
     const emitK = (e) => { const o = e && e.type === "result" && e.id ? (e.agentResult && typeof e.agentResult === "object" ? e.agentResult : e.workflowResult && typeof e.workflowResult === "object" ? e.workflowResult : null) : null; if (o) toolFacts.set(e.id, o); return emit(e); };
     return {
-      emit: emitK, reply, budget: agentBudget, agents: agentsStarted, runs: workflowRuns, isSub: isSubHere(), stopped, now,
+      emit: emitK, reply, budget: agentBudget, agents: agentsStarted, runs: workflowRuns, isSub: isSubHere(), ...(isSubHere() && subagent && typeof subagent === "object" ? { self: { id: String(subagent.id || ""), type: String(subagent.type || "") } } : {}), stopped, now,
       // (A local chat's helpers are told how git and pull requests work there: coder-agents.mjs localGitFor. 2026-12-04.)
       ...(onLocal ? { localGit: LOCAL_GIT_RECIPES } : {}),
       // (AUTO MODE REVIEWS A HELPER'S REPORT before Coder reads it, 2026-12-07: one checker call, its use counted with the job's;
