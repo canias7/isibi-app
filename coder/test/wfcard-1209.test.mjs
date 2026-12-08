@@ -61,6 +61,8 @@ async function openChat(browser, events, { width = 1100, dark = false } = {}) {
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
   await page.waitForSelector(".cd-wfc", { timeout: 15000 });
+  // (Wait for the style sheet to apply: under load the card is drawn before coder.css is in, and an unstyled card is wide.)
+  await page.waitForFunction(() => { const n = document.querySelector(".cd-wfc-cv"); return n && getComputedStyle(n).overflowX === "auto"; }, null, { timeout: 15000 });
   return { page, errors };
 }
 const chatEvents = () => [
@@ -72,6 +74,7 @@ const chatEvents = () => [
 ];
 const shotOf = async (page, name) => { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name) }); };
 
+const wideOf = (page) => page.evaluate(() => [...document.querySelectorAll("body *")].filter((n) => n.getBoundingClientRect().right > window.innerWidth + 0.5).slice(0, 5).map((n) => n.tagName + "." + n.className + " " + Math.round(n.getBoundingClientRect().right)).join(", "));
 for (const dark of [false, true]) test("WC2 the page" + (dark ? " (dark)" : "") + ": a running and a finished run, phases as nodes with their counts and squares; the chevron opens the run", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
@@ -113,9 +116,9 @@ test("WC3 the page at phone width and with a wide run: the panel scrolls or wrap
     const desk = await openChat(browser, evs, { width: 900 });
     const cv = await desk.page.locator(".cd-wfc-cv").evaluate((n) => [n.scrollWidth, n.clientWidth]);
     assert.ok(cv[0] > cv[1], "nine phases scroll sideways inside the panel: " + cv);
-    assert.ok(await desk.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no page overflow on a desktop");
+    assert.ok(await desk.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no page overflow on a desktop: " + await wideOf(desk.page));
     const phone = await openChat(browser, chatEvents(), { width: 390 });
-    assert.ok(await phone.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no page overflow on a phone");
+    assert.ok(await phone.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no page overflow on a phone: " + await wideOf(phone.page));
     const box = await phone.page.locator(".cd-wfc").first().boundingBox();
     assert.ok(box.x >= 0 && box.x + box.width <= 390, JSON.stringify(box));
     assert.deepEqual([...desk.errors, ...phone.errors], []);
