@@ -408,8 +408,9 @@ test("CD12 Coder is its own app: its own worker.js, config, container and bucket
   // except the new coder"): the repository holds Coder, its two buttons and the
   // owner's records, nothing else.
   for (const f of ["worker.js", "wrangler.jsonc", "Dockerfile", "builder", "public", "front", ".github/workflows/deploy.yml"]) assert.ok(!existsSync(MAIN(f)), f + " is back");
+  // (CLAUDE.md at the top is the developers' instructions for building this repository, not a file Coder reads: Coder's own is CODER.md in a user's project.)
   const top = readdirSync(MAIN("")).filter((f) => f !== ".git" && f !== "node_modules" && f !== ".coder").sort();
-  assert.deepEqual(top, [".gitattributes", ".github", ".gitignore", "CODER.md", "coder", "docs"]);
+  assert.deepEqual(top, [".gitattributes", ".github", ".gitignore", "CLAUDE.md", "coder", "docs"]);
   // gofarther.dev is Coder's now.
   assert.match(J, /"pattern": "gofarther\.dev", "custom_domain": true/);
   assert.match(J, /"pattern": "www\.gofarther\.dev", "custom_domain": true/);

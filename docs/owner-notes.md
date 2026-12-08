@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: Five tests fixed after the .coder and worktree changes met
+
+The worktree tests still looked in .claude/worktrees; they now look in .coder/worktrees. The no-vendor-name check on Coder's own skills now allows the pages' `window.claude` code name and Coder's own install path. The two checks of this repository's top files expect CLAUDE.md there again: that file is the instructions for building this repository, not one Coder reads. Nothing in Coder itself changed.
+
 ## 2026-12-08: Coder uses only its own folder, .coder (no more .claude or CLAUDE.md)
 
 Your call: "switch to .coder", then "Dont keep claude anywhere bro". Everything Coder keeps for a project now lives in the project's `.coder/` folder (settings, skills, helper types, commands, hooks, rules, workflows, dev-server list, loop.md, security patterns, helper memory), and everything that is yours across projects lives in `~/.coder/` on your computer. The instructions file is `CODER.md` (and `CODER.local.md` for your own notes that are not shared). New worktrees are made in `.coder/worktrees/<name>`, on the branch `worktree-<name>` as before. Nothing in the chat, the cards or Coder's messages says `.claude` or `CLAUDE.md` any more, and the "allow Coder to edit its own settings" choice and the other protections now cover `.coder`.
