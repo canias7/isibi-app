@@ -413,7 +413,12 @@ export function viewedFile(command) {
   const plain = (skipValue) => { const out = []; for (let i = 0; i < args.length; i++) { if (skipValue.test(args[i])) { i++; continue; } if (!args[i].startsWith("-")) out.push(unq(args[i])); } return out; };
   if (["cat", "nl", "bat", "batcat", "head", "tail"].includes(prog)) { const f = plain(/^-[nc]$/); return f.length === 1 ? f[0] : ""; }
   if (prog === "sed") return args.length === 3 && args[0] === "-n" && /^\d+(,\d+)?p$/.test(unq(args[1])) ? unq(args[2]) : "";
-  if (["grep", "egrep", "fgrep", "rg"].includes(prog)) { const f = plain(/^(-[efmABC]|--regexp|--file|--max-count)$/); return f.length === 2 ? f[1] : ""; }
+  if (["grep", "egrep", "fgrep", "rg"].includes(prog)) {
+    // (The pattern given with -e/-f/--regexp/--file: every plain word is then a file. 2026-12-09.)
+    const given = args.some((w) => /^(-[ef]|--regexp|--file)$/.test(w) || /^(-[ef].|--regexp=|--file=)/.test(w));
+    const f = plain(/^(-[efmABC]|--regexp|--file|--max-count)$/);
+    return given ? (f.length === 1 ? f[0] : "") : f.length === 2 ? f[1] : "";
+  }
   return "";
 }
 

@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Grep fixes, matching Claude Code
+
+- Setting context to 0 no longer throws away the "lines after" and "lines before" numbers you also gave.
+- The `type` setting's description no longer mentions an "include" setting that doesn't exist.
+- A terminal grep of one file (for example `grep login app.js`) already counted as reading it, so Coder can edit it next without reading it again. Now it also counts when the search words come with `-e` (for example `grep -e login app.js`).
+- New checks for "only the matching part" (`-o`) at the very end of a file with no last line break, and with searches across lines.
+
 ## 2026-12-08: Glob and Grep get an on/off switch on the Tools page
 
 Your decision: the Glob and Grep rows on the Tools page now have one switch between them (flip it on either row and both change).

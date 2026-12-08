@@ -39,7 +39,7 @@ export const GREP_PROPERTIES = Object.freeze({
   "-n": { type: "boolean", description: 'Show line numbers in output (rg -n). Requires output_mode: "content", ignored otherwise. Defaults to true.' },
   "-i": { type: "boolean", description: "Case insensitive search (rg -i)" },
   "-o": { type: "boolean", description: 'Print only the matched (non-empty) parts of each matching line, one match per output line (rg -o / --only-matching). Requires output_mode: "content", ignored otherwise. Defaults to false.' },
-  type: { type: "string", description: "File type to search (rg --type). Common types: js, py, rust, go, java, etc. More efficient than include for standard file types." },
+  type: { type: "string", description: "File type to search (rg --type). Common types: js, py, rust, go, java, etc." },
   head_limit: { type: "number", description: 'Limit output to first N lines/entries, equivalent to "| head -N". Works across all output modes: content (limits output lines), files_with_matches (limits file paths), count (limits count entries). Defaults to 250 when unspecified. Pass 0 for unlimited (use sparingly \u2014 large result sets waste context).' },
   offset: { type: "number", description: 'Skip first N lines/entries before applying head_limit, equivalent to "| tail -n +N | head -N". Works across all output modes. Defaults to 0.' },
   multiline: { type: "boolean", description: "Enable multiline mode where . matches newlines and patterns can span lines (rg -U --multiline-dotall). Default: false." },
@@ -662,8 +662,9 @@ export async function grepTool(args, env) {
   if (mode === "content") rg.push("-n");
   if (a["-o"] === true && mode === "content") rg.push("-o");
   if (mode === "content") {
-    if (a.context !== undefined) rg.push("-C", String(a.context));
-    else if (a["-C"] !== undefined) rg.push("-C", String(a["-C"]));
+    // A zero -C/context does not drop -A/-B (Claude Code changelog): -C only when above 0.
+    const c = a.context !== undefined ? a.context : a["-C"];
+    if (c !== undefined && Number(c) > 0) rg.push("-C", String(c));
     else { if (a["-B"] !== undefined) rg.push("-B", String(a["-B"])); if (a["-A"] !== undefined) rg.push("-A", String(a["-A"])); }
   }
   if (a.pattern.startsWith("-")) rg.push("-e", a.pattern); else rg.push(a.pattern);

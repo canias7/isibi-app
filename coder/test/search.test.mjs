@@ -111,8 +111,8 @@ test("SR3 Grep's three modes as Claude Code gives them: paths newest first by de
   assert.equal((await grep(d, { pattern: "TODO s", path: "src", output_mode: "content", "-A": 1 })).text, "src/b.js:2:TODO second\nsrc/b.js-3-y");
   assert.equal((await grep(d, { pattern: "TODO", path: "src/b.js", output_mode: "content", context: 1 })).text, "1-x\n2:TODO second\n3-y\n4-z\n5:TODO third");
   assert.equal((await grep(d, { pattern: "^x|TODO t", path: "src/b.js", output_mode: "content", "-C": 0, "-B": 0 })).text, "1:x\n5:TODO third");
-  // (context wins over -A and -B for ripgrep, and a -A over 0 still puts Claude Code's "--" between groups apart.)
-  assert.equal((await grep(d, { pattern: "TODO (second|third)", path: "src/b.js", output_mode: "content", context: 0, "-A": 1, "-B": 0 })).text, "2:TODO second\n--\n5:TODO third");
+  // (A zero context no longer drops -A and -B, as Claude Code fixed: 2026-12-09.)
+  assert.equal((await grep(d, { pattern: "TODO (second|third)", path: "src/b.js", output_mode: "content", context: 0, "-A": 1, "-B": 0 })).text, "2:TODO second\n3-y\n--\n5:TODO third");
   r = await grep(d, { pattern: "[xz]", path: "src/b.js", output_mode: "content", "-C": 0, "-A": 0, "-B": 0, context: undefined, "-o": true });
   assert.equal(r.text, "1:x\n4:z");
   assert.equal((await grep(d, { pattern: "TODO", path: "src/b.js", output_mode: "content", head_limit: 1 })).text, "2:TODO second\n\n[Showing results with pagination = limit: 1]");
