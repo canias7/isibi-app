@@ -4,6 +4,20 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Read is always allowed; notebook edits tightened
+
+- **Tools page: the Read row is locked at "Always allow"** (your call). It shows a small lock and has no menu. An old saved
+  Ask or Never for Read is ignored. A rule you type, like `Read(.env)`, still keeps that file from Coder, and the built-in
+  protections still apply. Screenshot: `docs/screens/tools-read-locked-1209.png`.
+- **A typed `Read(x.ipynb)` deny rule also stops notebook edits.** This differs from Claude Code on purpose (there, a Read
+  deny rule does not block NotebookEdit and you must add an Edit rule too). Now covered by a test. notebook_edit also still
+  refuses a notebook Coder has not read first (tested).
+- **A notebook cell with attachments (pasted pictures) can't be turned into a code cell.** Coder refuses with a plain
+  message instead of saving a broken notebook. Changing a cell's type now also adds or drops the fields that type needs.
+- **A rule like `NotebookEdit(notebook_path:*)` now gets a warning** that it never matches and to use `Edit(...)` for
+  notebook paths, as Claude Code does. Before, a `*` in it was refused with the wrong message.
+- Checked: the read-only helpers (Explore, Plan, coder-guide) do not get notebook_edit. Tests: `coder/test/notebook-1209.test.mjs`.
+
 ## 2026-12-08: a test that stopped the deploy, steadied
 
 The test deploy stopped on one automated check (pressing Ctrl+X Ctrl+K twice to stop helpers). The check pressed the keys a second time when the page was slow to show its first hint, so it stopped the helpers too early. The check now never presses again once the hint is showing. No change to the app.

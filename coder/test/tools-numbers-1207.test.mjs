@@ -52,7 +52,7 @@ test("TN2 in the browser: no numbers under any row; Browser rows list their tool
     assert.equal(await page.$$eval(".cd-tl-size", (x) => x.length), 0);
     const names = await browserRow.locator(".cd-tl-names").textContent();
     assert.match(names, /navigate/); assert.doesNotMatch(names, /\d/);
-    assert.equal(await page.$$eval(".cd-tl-row", (rs) => rs.every((r) => r.querySelector(".cd-ti-tip") && (r.querySelector("select") || r.querySelector("[data-search-sw]")) && r.querySelector("small"))), true);
+    assert.equal(await page.$$eval(".cd-tl-row", (rs) => rs.every((r) => r.querySelector(".cd-ti-tip") && (r.querySelector("select") || r.querySelector("[data-search-sw]") || r.querySelector(".cd-tl-locked")) && r.querySelector("small"))), true);
     assert.equal(await page.$$eval('.cd-tl-row[data-tool="read"] .cd-tl-names', (x) => x.length), 0, "a one-tool row lists nothing");
     // (Agent: Ask or Always allow only; a saved Never shows as Ask.)
     assert.deepEqual(await page.$$eval('.cd-tl-row[data-tool="agent"] select option', (o) => o.map((x) => [x.value, x.textContent])), [["ask", "Ask"], ["allow", "Always allow"]]);

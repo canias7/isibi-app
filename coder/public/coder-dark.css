@@ -889,6 +889,7 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-tools-modal .cd-tl-def { color: #85817a }
 #gfApp .cd-tools-modal .cd-tl-pick select:hover { background: #302f2c }
 #gfApp .cd-tools-modal .cd-tl-pick.is-ask { color: #dda478 }
+#gfApp .cd-tools-modal .cd-tl-pick.cd-tl-locked { color: #9e9e9e }
 #gfApp .cd-tools-modal .cd-tl-pick.is-deny { color: #d86565 }
 #gfApp .cd-tools-modal .cd-tl-pick select option { color: #eaeaea }
 #gfApp .cd-tools-modal .cd-sure-row .cd-sure-yes { background: #e1e0df; border-color: #e2e1e0 }

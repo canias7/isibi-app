@@ -23,7 +23,9 @@ test("TC1 the page's rows: every group and tool of the mockup, each with its exp
 test("TC2 storing: only known rows and the three values; Reset to default forgets the row", () => {
   assert.deepEqual(cleanToolChoices({ bash: "deny", nope: "allow", read: "maybe" }), { bash: "deny" });
   assert.deepEqual(changeToolChoice({}, "bash", "allow"), { choices: { bash: "allow" } });
-  assert.deepEqual(changeToolChoice({ bash: "allow", read: "ask" }, "bash", "default"), { choices: { read: "ask" } });
+  assert.deepEqual(changeToolChoice({ bash: "allow", write: "ask" }, "bash", "default"), { choices: { write: "ask" } });
+  // (Read is locked at Always allow since 2026-12-09: an old Ask reads as Always allow.)
+  assert.deepEqual(cleanToolChoices({ read: "ask" }), { read: "allow" });
   assert.match(changeToolChoice({}, "rm-rf", "allow").error, /no tool/);
   assert.match(changeToolChoice({}, "bash", "sometimes").error, /Ask, Always allow, Never/);
 });
@@ -32,13 +34,14 @@ test("TC3 a choice becomes the right rule; nothing chosen changes nothing", () =
   const rules = { allow: ["Bash(npm test)"], ask: [], deny: [] };
   assert.equal(applyToolChoices(rules, {}), rules, "no choices: the very same rules");
   assert.equal(applyToolChoices(rules, undefined), rules);
-  const m = applyToolChoices(EMPTY, { write: "allow", read: "ask", "webfetch": "deny", edit: "deny", agent: "deny", "croncreate": "ask", "connector-tools": "ask", bash: "ask", powershell: "deny", "task-list": "allow", "endconversation": "deny" });
+  const m = applyToolChoices(EMPTY, { write: "allow", read: "ask", grep: "ask", "webfetch": "deny", edit: "deny", agent: "deny", "croncreate": "ask", "connector-tools": "ask", bash: "ask", powershell: "deny", "task-list": "allow", "endconversation": "deny" });
   assert.ok(!TOOL_ROWS.some((r) => r.id === "endconversation"), "no EndConversation row (owner, 2026-12-08); an old saved choice for it is ignored");
-  assert.deepEqual(m.allow, ["Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"]);
-  assert.deepEqual(m.ask, ["Read"]);
+  // (Read is locked at Always allow since 2026-12-09: a saved Ask for it is ignored.)
+  assert.deepEqual(m.allow, ["Read", "Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"]);
+  assert.deepEqual(m.ask, ["Grep"]);
   assert.deepEqual(m.deny, ["Edit", "PowerShell", "WebFetch"]);
   // (Agent: a saved Never reads as Ask since 2026-12-07.) Names Coder's rule reader has no rule for, and Bash's Ask (checked for every command on the machine), go to the machine by name.
-  assert.deepEqual(m.toolChoices, { allow: [], ask: ["Bash", "Agent", "CronCreate", "mcp__*"], deny: [], aside: [], ruled: ["Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "Read", "Edit", "PowerShell", "WebFetch"] });
+  assert.deepEqual(m.toolChoices, { allow: [], ask: ["Bash", "Agent", "CronCreate", "mcp__*"], deny: [], aside: [], ruled: ["Read", "Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "Grep", "Edit", "PowerShell", "WebFetch"] });
   for (const k of ["allow", "ask", "deny"]) for (const r of m[k]) assert.ok(parseRule(r), r);
   // (EndConversation: Coder has none since 2026-12-08; an old saved choice makes no rule.)
   assert.ok(!m.deny.includes("EndConversation") && !m.toolChoices.deny.includes("EndConversation"));
@@ -47,8 +50,8 @@ test("TC3 a choice becomes the right rule; nothing chosen changes nothing", () =
 
 test("TC4 the owner's own rules and the repository's come first: a tool they name keeps its rules, and the choice is set aside", () => {
   // The owner's allow rule for one command: Never for Bash doesn't override it.
-  let m = applyToolChoices({ allow: ["Bash(npm test *)"], ask: [], deny: [] }, { bash: "deny", read: "deny" });
-  assert.deepEqual([m.deny, m.toolChoices.aside], [["Read"], ["bash"]]);
+  let m = applyToolChoices({ allow: ["Bash(npm test *)"], ask: [], deny: [] }, { bash: "deny", write: "deny" });
+  assert.deepEqual([m.deny, m.toolChoices.aside], [["Write"], ["bash"]]);
   assert.equal(bashDecision("npm test", { mode: "acceptEdits", rules: m, cwd: "/w", workdirs: ["/w"] }).verdict, "allow");
   // The owner's ask rule beats Always allow.
   m = applyToolChoices({ allow: [], ask: ["WebFetch(domain:example.com)"], deny: [] }, { "webfetch": "allow" });

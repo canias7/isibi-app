@@ -1776,6 +1776,7 @@ export const NB_MISSING = "Notebook file does not exist.";
 export const NB_NOT_JSON = "Notebook is not valid JSON.";
 export const NB_BAD_SHAPE = 'Notebook file is not a valid Jupyter notebook (top-level "cells" must be an array of cell objects, each with a string or string-array "source").';
 export const NB_NO_ID = "Cell ID must be specified when not inserting a new cell.";
+export const NB_ATTACHMENTS = (type) => "Cannot change a " + type + " cell with attachments into a code cell. Code cells cannot have attachments. Remove the attachments first, or insert a new code cell instead.";
 export const NB_NOT_FOUND = (id) => 'Cell with ID "' + id + '" not found in notebook.';
 export const NB_NO_INDEX = (n) => "Cell with index " + n + " does not exist in notebook.";
 export const NB_MODES = Object.freeze(["replace", "insert", "delete"]);
@@ -1863,12 +1864,21 @@ export async function toolNotebookEdit(args) {
     nb.cells.splice(at, 0, cell_type === "markdown" ? { cell_type: "markdown", id: newId, source: new_source, metadata: {} } : { cell_type: "code", id: newId, source: new_source, metadata: {}, execution_count: null, outputs: [] });
   } else {
     const c = nb.cells[at];
+    // (A cell with attachments cannot become a code cell: code cells have no attachments in the notebook format, so the
+    // notebook would be invalid. Claude Code refuses this too, changelog: "turning a cell with attachments into code is now
+    // refused". 2026-12-09.)
+    if (cell_type === "code" && c.cell_type !== "code" && c.attachments && typeof c.attachments === "object" && Object.keys(c.attachments).length) fail(NB_ATTACHMENTS(c.cell_type || "markdown"));
     oldSource = nbSource(c.source);
     c.source = new_source;
     // (Its saved outputs and run number cleared: Claude Code's "When NotebookEdit replaces a code cell, its execution count and
     // saved outputs are cleared.")
     if (c.cell_type === "code") { c.execution_count = null; c.outputs = []; }
-    if (cell_type && cell_type !== c.cell_type) c.cell_type = cell_type;
+    if (cell_type && cell_type !== c.cell_type) {
+      // (The fields the new type needs, and none it may not have, so the notebook stays valid: changelog 1326's fix.)
+      c.cell_type = cell_type;
+      if (cell_type === "code") { delete c.attachments; c.execution_count = null; c.outputs = []; }
+      else { delete c.execution_count; delete c.outputs; }
+    }
     typeNow = c.cell_type || "code";
   }
   let out = (text.startsWith("﻿") ? "﻿" : "") + JSON.stringify(nb, null, 1) + (text.endsWith("\n") ? "\n" : "");
