@@ -4,6 +4,18 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: PowerShell checked: its own Tools page row, and the sandbox covers it
+
+Two things from the PowerShell review were checked, and both were already right, so no screen changed:
+- The Tools page has its own PowerShell row (in Commands) with Ask / Always allow / Never, Ask to start with, and a
+  line saying it is off on a Mac unless CODER_USE_POWERSHELL_TOOL=1 is set. The row is always listed, like the other
+  tools.
+- With the sandbox on (/sandbox), a PowerShell command runs inside it exactly like a Bash command, on Mac and Linux.
+  The one difference, on purpose: the sandbox's "excluded commands" list is for Bash lines only, so it never takes a
+  PowerShell line out.
+New tests lock both in (coder/test/powershell-1209.test.mjs). Parked for later: a live PowerShell test on your Mac
+(a Grok chat in the desktop app with CODER_USE_POWERSHELL_TOOL=1 and pwsh installed).
+
 ## 2026-12-09: a running workflow shows as a card with its phases (your option E)
 
 A workflow run in the chat is no longer one plain line. It is a card: a spinner while it runs (a green check when done), its
