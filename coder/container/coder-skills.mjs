@@ -460,9 +460,9 @@ export function skillAsks(meta) {
 export function skillGrant(skill, vars = {}) {
   return (Array.isArray(skill && skill.allowed) ? skill.allowed : []).map((r) => claudeVars(r, { skillDir: skill.dir, ...vars }));
 }
-/** A skill's disallowed-tools as whole tools (an entry with a specifier still removes the whole tool), never EndConversation. */
+/** A skill's disallowed-tools as whole tools (an entry with a specifier still removes the whole tool). */
 export function skillDenied(skill) {
-  return [...new Set((Array.isArray(skill && skill.disallowed) ? skill.disallowed : []).map((r) => String(r).replace(/\(.*\)$/, "").trim()).filter((r) => r && r !== "EndConversation"))];
+  return [...new Set((Array.isArray(skill && skill.disallowed) ? skill.disallowed : []).map((r) => String(r).replace(/\(.*\)$/, "").trim()).filter(Boolean))];
 }
 
 /** Claude Code's Skill(name) rules: the rule of `kind` that names this skill (bare Skill is the whole tool's), or "". */

@@ -1,7 +1,7 @@
-// CLAUDE CODE'S EnterWorktree, ExitWorktree, EndConversation, SendFeedback AND ReportFindings, AS CODER'S enter_worktree,
-// exit_worktree, end_conversation, send_feedback AND report_findings (2026-11-23).
+// CLAUDE CODE'S EnterWorktree, ExitWorktree, SendFeedback AND ReportFindings, AS CODER'S enter_worktree,
+// exit_worktree, send_feedback AND report_findings (2026-11-23).
 //
-// From Claude Code's docs (tools-reference.md: "EnterWorktree tool behavior", "EndConversation tool behavior", "SendFeedback
+// From Claude Code's docs (tools-reference.md: "EnterWorktree tool behavior", "SendFeedback
 // tool behavior", the table rows for ExitWorktree and ReportFindings; worktrees.md; the Agent SDK's TypeScript reference for
 // each tool's input and output). Coder's differences, said plainly:
 //   - Worktrees live on the chat's machine, under the repository's .claude/worktrees/ (Claude Code's own place), on a branch
@@ -10,20 +10,19 @@
 //     branch) unless discard_changes is true, and then asks the owner on a card first (Claude Code 2.1.327 asks too).
 //   - SendFeedback: Coder has no Anthropic feedback service. The draft is a card for the owner, kept with the chat, with Copy;
 //     nothing is sent anywhere by itself.
-//   - EndConversation ends the chat's job; the chat then takes no new messages (Claude Code locks the session the same way).
+//   - EndConversation: Coder has none (the owner, 2026-12-08, removed it on purpose: Grok isn't trained for it, and a misfire
+//     would lock the owner's chat).
 //   - ReportFindings: the findings as a list card in the chat; Coder's /code-review uses it.
 // No Node module here, so the page's tests and the Worker can read the same words.
 
 /** Coder's names and Claude Code's (hooks, rules and permission texts use Claude Code's). */
-export const CC_NAMES = Object.freeze({ enter_worktree: "EnterWorktree", exit_worktree: "ExitWorktree", end_conversation: "EndConversation", send_feedback: "SendFeedback", report_findings: "ReportFindings" });
+export const CC_NAMES = Object.freeze({ enter_worktree: "EnterWorktree", exit_worktree: "ExitWorktree", send_feedback: "SendFeedback", report_findings: "ReportFindings" });
 
 /** Where the worktrees go, inside the repository (Claude Code's). */
 export const WORKTREE_DIR = ".coder/worktrees";
 /** A save's nested repository that is one of Coder's own worktrees (under .claude/worktrees/): kept out of the save without a
  * "Not saved" line, as Claude Code shows none for its worktrees (live test, 2026-11-24). Other nested repositories are still named. */
 export const ownWorktreePath = (p) => { const x = String(p || "").replace(/^\.\//, ""); return x.startsWith(WORKTREE_DIR + "/") && x.length > WORKTREE_DIR.length + 1 && !x.split("/").includes(".."); };
-/** What a chat that ended answers to a new message (Claude Code's words, with "chat" for its session commands). */
-export const ENDED_TEXT = "Coder ended this conversation. Start a new chat (or /clear) to continue.";
 /** At most this many draft cards a chat; after that only a count of queued drafts (Claude Code: "at most three cards in a session"). */
 export const FEEDBACK_MAX = 3;
 /** The owner's queue (src/coder-plugins.mjs): 10 drafts across all chats, the oldest dropped; each expires after 30 days. */
@@ -113,10 +112,6 @@ export const EXIT_WORKTREE_PARAMS = Object.freeze({ type: "object", properties: 
   discard_changes: { type: "boolean", description: "Required true when action is \"remove\" and the worktree has uncommitted files or unmerged commits. Otherwise the owner is asked on a card; where no card can be shown, the tool refuses and lists them. Set it only after the owner has confirmed." },
 }, required: ["action"], additionalProperties: false });
 
-export const END_CONVERSATION_DESCRIPTION = "Ends this conversation: the chat's job stops and the chat takes no new messages (the owner starts a new chat to continue; its history is kept). Use it ONLY in two situations: (1) the owner keeps sending abusive messages after you gave a clear warning and failed to redirect the conversation; (2) the owner explicitly asks you to end the conversation, and then confirms when you ask whether they still want to proceed. General frustration, profanity, or a task going badly don't qualify, and neither do requests for harmful content, which you decline instead of ending the conversation.";
-export const END_CONVERSATION_PARAMS = Object.freeze({ type: "object", properties: {
-  reason: { type: "string", enum: ["abuse", "owner_request"], description: "Why: sustained abuse after a warning, or the owner asked and confirmed." },
-}, required: ["reason"], additionalProperties: false });
 
 export const SEND_FEEDBACK_DESCRIPTION = "Drafts a feedback report about Coder, covering a product problem or your own behavior in the chat, and queues it for the owner to review. Nothing is sent by you: the draft shows as a card in the chat (1 to review, 2 twice to send it to Coder's makers, 0 to dismiss; it stays queued), and Send transcript decides whether this conversation goes with it. Draft one when a tool or command keeps failing, when you can't help with something the owner asked for, when the owner points out a mistake you made or you notice one, or when the owner asks you to file feedback. title: one short line. area: what it is about (a tool's name, \"commands\", \"the page\"…). details: what happened, what was expected, and the steps, plainly; no secrets or keys. Each draft joins the owner's queue (at most " + FEEDBACK_QUEUE_MAX + " across all chats, the oldest dropped; a draft expires after " + FEEDBACK_TTL_DAYS + " days); the owner sees at most " + FEEDBACK_MAX + " draft cards a chat, then only a count of queued drafts.";
 export const SEND_FEEDBACK_PARAMS = Object.freeze({ type: "object", properties: {
@@ -138,10 +133,9 @@ export const REPORT_FINDINGS_PARAMS = Object.freeze({ type: "object", properties
 const fn = (name, description, parameters) => Object.freeze({ type: "function", function: { name, description, parameters } });
 export const ENTER_WORKTREE_TOOL = fn("enter_worktree", ENTER_WORKTREE_DESCRIPTION, ENTER_WORKTREE_PARAMS);
 export const EXIT_WORKTREE_TOOL = fn("exit_worktree", EXIT_WORKTREE_DESCRIPTION, EXIT_WORKTREE_PARAMS);
-export const END_CONVERSATION_TOOL = fn("end_conversation", END_CONVERSATION_DESCRIPTION, END_CONVERSATION_PARAMS);
 export const SEND_FEEDBACK_TOOL = fn("send_feedback", SEND_FEEDBACK_DESCRIPTION, SEND_FEEDBACK_PARAMS);
 export const REPORT_FINDINGS_TOOL = fn("report_findings", REPORT_FINDINGS_DESCRIPTION, REPORT_FINDINGS_PARAMS);
-export const CC_TOOLS = Object.freeze([REPORT_FINDINGS_TOOL, ENTER_WORKTREE_TOOL, EXIT_WORKTREE_TOOL, SEND_FEEDBACK_TOOL, END_CONVERSATION_TOOL]);
+export const CC_TOOLS = Object.freeze([REPORT_FINDINGS_TOOL, ENTER_WORKTREE_TOOL, EXIT_WORKTREE_TOOL, SEND_FEEDBACK_TOOL]);
 
 // ── INPUT CHECKS (before any hook, as Claude Code's validation) ────────────────────────────────────────────────────────
 const str = (v) => (typeof v === "string" ? v : "");
@@ -253,22 +247,6 @@ export function checkExitWorktree(args) {
   if (a.discard_changes !== undefined && typeof a.discard_changes !== "boolean") return { error: "error: discard_changes must be true or false" };
   return { args: { action: a.action, ...(a.discard_changes === true ? { discard_changes: true } : {}) } };
 }
-/**
- * Whether EndConversation is removed by the owner's deny rules (tools-reference: "When your deny rules remove every other tool
- * and also match EndConversation, as "*" does, Claude Code removes it too rather than leaving it as the only tool, unless an
- * allow rule names EndConversation explicitly. A deny list that removes every other tool without matching EndConversation leaves
- * it in place."). `denies(name)`: whether a deny rule removes that Claude Code tool; `allowNamed`: an allow rule names it.
- */
-export const CORE_TOOLS = Object.freeze(["Bash", "Read", "Edit", "Write", "Grep", "Glob", "WebFetch", "WebSearch"]);
-export function endConversationDenied(_rules, denies, allowNamed) {
-  if (allowNamed) return false;
-  return CORE_TOOLS.every((t) => denies(t)) && denies("EndConversation");
-}
-export function checkEndConversation(args) {
-  const a = args && typeof args === "object" ? args : {};
-  if (a.reason !== "abuse" && a.reason !== "owner_request") return { error: "error: reason must be \"abuse\" or \"owner_request\"" };
-  return { args: { reason: a.reason } };
-}
 export function checkSendFeedback(args) {
   const a = args && typeof args === "object" ? args : {};
   const title = oneLine(a.title, 200), details = str(a.details).replace(/\r\n?/g, "\n").trim().slice(0, 8000), area = oneLine(a.area, 80);
@@ -301,7 +279,7 @@ export function checkReportFindings(args) {
   for (let i = 0; i < a.findings.length; i++) { const f = cleanFinding(a.findings[i], i); if (typeof f === "string") return { error: "error: " + f }; findings.push(f); }
   return { args: { findings, ...(a.level ? { level: a.level } : {}) } };
 }
-export const CC_INPUT_CHECKS = Object.freeze({ enter_worktree: checkEnterWorktree, exit_worktree: checkExitWorktree, end_conversation: checkEndConversation, send_feedback: checkSendFeedback, report_findings: checkReportFindings });
+export const CC_INPUT_CHECKS = Object.freeze({ enter_worktree: checkEnterWorktree, exit_worktree: checkExitWorktree, send_feedback: checkSendFeedback, report_findings: checkReportFindings });
 
 // ── WHAT THE TOOLS ANSWER ──────────────────────────────────────────────────────────────────────────────────────────────
 /** report_findings' answer to Coder (Claude Code's output carries the count and the findings back). */
@@ -318,8 +296,6 @@ export function findingsText(findings) {
 export const feedbackQuietText = (queued) => "Draft queued for the owner's review (" + queued + " in the queue). This chat already showed " + FEEDBACK_MAX + " draft cards, so the owner sees only the count. Nothing has been sent.";
 /** send_feedback's answer to Coder. */
 export const FEEDBACK_QUEUED = "Draft saved for the owner's review as a card in the chat. Nothing has been sent; the owner decides whether to send it.";
-/** end_conversation's answer (Coder answers nothing after it). */
-export const ENDED_RESULT = "The conversation has ended. Do not answer further.";
 
 // ── WORKTREES, ON THE CHAT'S MACHINE ───────────────────────────────────────────────────────────────────────────────────
 /** A shell word, single-quoted. */

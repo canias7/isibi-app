@@ -104,11 +104,10 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "sendfeedback", "group": "Other", "name": "SendFeedback", "line": "Draft feedback for you", "tip": "Lets Coder draft feedback about Coder for you to review. Nothing is sent unless you press Send.", "rules": ["SendFeedback"], "def": "allow"},
   {"id": "renamechat", "group": "Other", "name": "Rename chat", "line": "Rename this chat", "tip": "Lets Coder change this chat's name in the sidebar, when you ask it to.", "rules": ["rename_chat"], "def": "ask"},
   {"id": "undo", "hidden": true, "group": "Other", "name": "Undo", "line": "Undo the last job's changes", "tip": "Lets Coder undo the file changes from its last job.", "rules": ["undo_last_job"], "def": "ask"},
-  {"id": "endconversation", "hidden": true, "group": "Other", "name": "EndConversation", "line": "End the chat", "tip": "Lets Coder end the chat. Only for abuse, or when you ask and confirm.", "rules": ["EndConversation"], "def": "deny", "note": "It can't be turned off while other tools remain."},
 ].map((r) => Object.freeze({ ...r, defText: DEF_WORDS[r.def], rules: Object.freeze(r.rules) })));
 /**
  * THE TOOLS PAGE SHOWS ONLY TOOLS (the owner, 2026-11-29): rows that are not one of the agent's tools (connectors, plugins,
- * saving a skill, projects, EndConversation) are `hidden`: not sent to the page, but they keep their saved or starting value
+ * saving a skill, projects) are `hidden`: not sent to the page, but they keep their saved or starting value
  * and are applied exactly as before. The GitHub connector's rows were never on this page (Connectors page: GitHub).
  */
 // (CRONCREATE AND SCHEDULEWAKEUP ARE SHOWN AGAIN SINCE 2026-12-07: a local chat has them, session-scoped, as Claude Code's;
@@ -129,8 +128,6 @@ export const ALL_ROWS = Object.freeze([...TOOL_ROWS, ...GITHUB_ROWS]);
 const BY_ID = new Map(ALL_ROWS.map((r) => [r.id, r]));
 /** Shell tools whose Ask the machine checks itself, for every command (read-only ones too). */
 const SHELL_ASK = new Set(["Bash", "PowerShell"]);
-/** Claude Code's EndConversation can't be denied while any other tool remains: its Never is shown, not applied. */
-const NOT_DENIED = new Set(["EndConversation"]);
 
 /** Every row's starting value, by id. */
 export const startingChoices = () => Object.fromEntries(ALL_ROWS.map((r) => [r.id, r.def]));
@@ -193,7 +190,6 @@ export function applyToolChoices(rules, choices, { starting = false } = {}) {
     if (!v) continue;
     if (row.rules.some((n) => all.some((x) => names(x, n)))) { tc.aside.push(row.id); continue; }
     for (const n of row.rules) {
-      if (v === "deny" && NOT_DENIED.has(n)) continue;
       const ruled = n !== "mcp__*" && !GH_NAMES.has(n) && !!parseRule(n) && !(v === "ask" && SHELL_ASK.has(n));
       if (ruled) { if (!add[v].includes(n)) add[v].push(n); } else if (!tc[v].includes(n)) tc[v].push(n);
     }

@@ -186,7 +186,7 @@ export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000,
     const add = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(0, 2000) : [];
     if (add.length) { const was = await getJson(bucket, k("events.json"), []); await putJson(bucket, k("events.json"), [...(Array.isArray(was) ? was : []), ...add].slice(-maxEvents)); }
     const t = typeof body.title === "string" && body.title.trim() && !meta.title ? body.title.trim().slice(0, 80) : meta.title;
-    return { ...meta, title: t, ...(endedIn(add) ? { convoEnded: true } : {}), at: now };
+    return { ...meta, title: t, convoEnded: undefined, at: now };
   }
   const events = Array.isArray(body.events) ? body.events.filter((e) => e && typeof e === "object" && typeof e.type === "string").slice(replace ? -maxEvents : 0, replace ? undefined : 2000) : [];
   const old = replace ? [] : await getJson(bucket, k("events.json"), []);
@@ -208,20 +208,11 @@ export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000,
   // (WHICH TURN OF THE RUNNER THIS SAVED, its start time: a page that opens the chat later knows a finished turn the runner
   // still holds was already saved, and takes up one that was not. 2026-12-04.)
   const turnAt = Number.isFinite(Number(body.turnAt)) && Number(body.turnAt) > 0 ? { localTurnAt: Math.round(Number(body.turnAt)) } : {};
-  // A CONVERSATION CODER ENDED (end_conversation, 2026-12-07; Claude Code: "the session locks", and the end is saved in the
-  // transcript so reopening keeps the lock): kept on the record, as a cloud chat's; a /clear opens it again (a cloud chat's
-  // /clear too), and a Restore chat keeps it only if the steps it keeps still hold the end.
-  const endedAfter = body.cleared === true ? false : replace ? endedIn(events) : meta.convoEnded === true || endedIn(events);
   // WHERE THE TURN'S COMMANDS LEFT OFF (2026-12-08, the owner: "match Claude Code"), kept as a cloud turn's `cwd` is and sent
   // with the next local turn: a chat inside a worktree comes back to it, isolated, after a reload or a resume. `null` clears it.
   const cwdNow = body.cwd === null ? { cwd: undefined } : typeof body.cwd === "string" && /^(\/|[A-Za-z]:[\\/])/.test(body.cwd) && body.cwd.length <= 1000 ? { cwd: body.cwd } : {};
-  const out = { ...meta, title, ...named, ...ctx, ...goal, ...turnAt, ...cwdNow, convoEnded: endedAfter, turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
-  if (!endedAfter) delete out.convoEnded;
+  const out = { ...meta, title, ...named, ...ctx, ...goal, ...turnAt, ...cwdNow, turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
+  // (Coder has no end_conversation since 2026-12-08: an old chat's convoEnded mark is dropped, and never locks it.)
+  delete out.convoEnded;
   return out;
-}
-/** Whether a list of steps holds Coder's end of the conversation (end_conversation's `ended` step) after its last /clear. */
-export function endedIn(events) {
-  let ended = false;
-  for (const e of Array.isArray(events) ? events : []) { if (e && e.type === "ended") ended = true; else if (e && e.cleared === true) ended = false; }
-  return ended;
 }

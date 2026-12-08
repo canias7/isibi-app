@@ -1,5 +1,5 @@
 // THE WORKTREE, FEEDBACK, FINDINGS, END AND PLUGIN TOOLS AS CLAUDE CODE HAS THEM (2026-11-23, second pass): Claude Code's own
-// descriptions and inputs (keywords), .worktreeinclude, the feedback queue, EndConversation's rules, plugin hooks and agents,
+// descriptions and inputs (keywords), .worktreeinclude, the feedback queue, plugin hooks and agents,
 // and /plugin:skill. A scripted AI: no model is called.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -99,20 +99,6 @@ test("P2-4 enter_worktree copies the gitignored files .worktreeinclude names (ne
   assert.match(enter.message, /copied 3 files named in \.worktreeinclude/);
   const exit = JSON.parse(t.find((x) => x.startsWith("{\"action\"")));
   assert.deepEqual([exit.action, exit.originalCwd, exit.worktreePath, exit.worktreeBranch], ["keep", d, wt, "worktree-inc"]);
-});
-
-test("P2-5 EndConversation: deny rules naming it have no effect while other tools remain; \"*\" removes it unless an allow rule names it; no PreToolUse hook runs for it", async () => {
-  const denies = (list) => (n) => list.includes("*") || list.includes(n);
-  assert.equal(W.endConversationDenied(null, denies(["EndConversation"]), false), false);
-  assert.equal(W.endConversationDenied(null, denies(["*"]), false), true);
-  assert.equal(W.endConversationDenied(null, denies(["*"]), true), false);
-  assert.equal(W.endConversationDenied(null, denies([...W.CORE_TOOLS]), false), false);
-  const ev = [];
-  const s = scripted([say("", [call("end_conversation", { reason: "owner_request" })]), say("never")]);
-  const hooks = [{ event: "PreToolUse", matcher: "", type: "command", command: "echo hooked >&2; exit 2", timeout: 10, source: "settings" }];
-  const r = await runCoder({ send: s.send, exec: async () => ({ code: 0, output: "" }), emit: (e) => ev.push(e) }, { text: "end it, yes I confirm", rules: { deny: ["EndConversation"] }, hooks });
-  assert.equal(r.ended, true);
-  assert.ok(ev.some((e) => e.type === "ended"));
 });
 
 test("P2-6 send_feedback joins the owner's queue: 10 drafts across chats (the oldest dropped), 30 days; 3 cards a chat, then a count", async () => {

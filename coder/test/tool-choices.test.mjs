@@ -12,7 +12,7 @@ import { withRepoRules } from "../container/server.mjs";
 const EMPTY = { allow: [], ask: [], deny: [] };
 
 test("TC1 the page's rows: every group and tool of the mockup, each with its explanation and the names its rule uses", () => {
-  assert.equal(TOOL_ROWS.length, 53);
+  assert.equal(TOOL_ROWS.length, 52);
   assert.deepEqual([...new Set(TOOL_ROWS.map((r) => r.group))], ["Files", "Commands", "Web", "Helpers", "Scheduling", "Sharing", "Side copies", "Connectors", "Loading skills", "Plugins and connectors", "Plugins and skills", "Other"]);
   for (const r of TOOL_ROWS) { assert.ok(r.tip.length > 20 && r.line && r.rules.length, r.id); assert.ok(["allow", "ask", "deny"].includes(r.def), r.id); assert.doesNotMatch(r.tip + r.line + r.name, /\p{Extended_Pictographic}/u); }
   const by = Object.fromEntries(TOOL_ROWS.map((r) => [r.name, r.rules]));
@@ -33,13 +33,14 @@ test("TC3 a choice becomes the right rule; nothing chosen changes nothing", () =
   assert.equal(applyToolChoices(rules, {}), rules, "no choices: the very same rules");
   assert.equal(applyToolChoices(rules, undefined), rules);
   const m = applyToolChoices(EMPTY, { write: "allow", read: "ask", "webfetch": "deny", edit: "deny", agent: "deny", "croncreate": "ask", "connector-tools": "ask", bash: "ask", powershell: "deny", "task-list": "allow", "endconversation": "deny" });
+  assert.ok(!TOOL_ROWS.some((r) => r.id === "endconversation"), "no EndConversation row (owner, 2026-12-08); an old saved choice for it is ignored");
   assert.deepEqual(m.allow, ["Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"]);
   assert.deepEqual(m.ask, ["Read"]);
   assert.deepEqual(m.deny, ["Edit", "PowerShell", "WebFetch"]);
   // (Agent: a saved Never reads as Ask since 2026-12-07.) Names Coder's rule reader has no rule for, and Bash's Ask (checked for every command on the machine), go to the machine by name.
   assert.deepEqual(m.toolChoices, { allow: [], ask: ["Bash", "Agent", "CronCreate", "mcp__*"], deny: [], aside: [], ruled: ["Write", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "Read", "Edit", "PowerShell", "WebFetch"] });
   for (const k of ["allow", "ask", "deny"]) for (const r of m[k]) assert.ok(parseRule(r), r);
-  // EndConversation: Claude Code's, it can't be denied while other tools remain.
+  // (EndConversation: Coder has none since 2026-12-08; an old saved choice makes no rule.)
   assert.ok(!m.deny.includes("EndConversation") && !m.toolChoices.deny.includes("EndConversation"));
   assert.deepEqual(toolChoiceSets(m).deny, new Set()); assert.ok(toolChoiceSets(m).ask.has("Agent"));
 });

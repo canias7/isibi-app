@@ -2412,7 +2412,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // chat is idle and has notices; one short turn on Low. A running chat keeps them for its next message.
       const fromNotice = body.pageNotice === true;
       if (body.pageNotice === true) {
-        if (meta.status === "running" || meta.convoEnded === true) return json({ ok: true, held: true });
+        if (meta.status === "running") return json({ ok: true, held: true });
         const notes = await takeNotices(bucket, uid, id).catch(() => "");
         if (!notes) return json({ ok: true, none: true });
         body = { text: notes, effort: "low" };
@@ -2449,9 +2449,6 @@ export async function handleCoder(request, env, ctx, deps) {
       if (shell && body.fromQueue !== true) await rememberShell(bucket, uid, meta.repo, shell).catch(() => {});
       // (The chat as it is now: another message may have started while this one was read.)
       meta = (await getJson(bucket, metaKey, null)) || meta;
-      // A CHAT CODER ENDED (end_conversation, Claude Code's EndConversation, 2026-11-23): no new messages; a new chat continues.
-      // (Claude Code: "only /clear, /resume, /help, /exit and /feedback still run"; Coder's /clear starts the conversation again.)
-      if (meta.convoEnded === true && !wake && !isClearCmd(text)) return json({ error: "Coder ended this conversation. Start a new chat (or /clear) to continue.", ended: true }, 409);
       if (meta.status === "running") {
         // QUEUED WHILE CODER WORKS (Claude Code's queue): the owner's message, or `!` command, typed in the page; not a review,
         // a /compact, pictures or line comments, nor anything from GitHub. A message goes to the running job at once (Coder
@@ -2531,8 +2528,6 @@ export async function handleCoder(request, env, ctx, deps) {
           await putJson(bucket, keyOf(uid, id, "events.json"), events);
           // (What filled the old conversation no longer does: /context waits for the next answer.)
           const next = { ...fresh, marks: [], sessionClear: true, rewinding: null, context: null, goal: null, at: Date.now() };
-          // (A conversation Coder ended is open again after /clear, as Claude Code's /clear starts a new one.)
-          delete next.convoEnded;
           await saveMeta(bucket, uid, next);
           return json({ ok: true, cleared: true, project: next, events, reload: true });
         } finally { await held.release().catch(() => {}); }
@@ -3254,7 +3249,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const knownShas = new Set((Array.isArray(meta.commits) ? meta.commits : []).map((c) => c && c.sha));
       const firstNew = meta.restoredPrior && typeof meta.restoredPrior === "object" ? commits.find((c) => c && !knownShas.has(c.sha)) : null;
       if (firstNew) commits = commits.map((c) => (c === firstNew ? { ...c, prior: meta.restoredPrior } : c));
-      const ended = { ...meta, ...modeNow, ...hookTitle, ...planTitle, ...(sessionRules ? { sessionRules } : {}), ...(typeof s.result.modelKept === "string" && s.result.modelKept ? { lastModel: s.result.modelKept.slice(0, 100) } : {}), background, saved: meta.turn, ...(cwd ? { cwd } : {}), attribution, pr, prs, pushed, commits, ...(firstNew ? { restoredPrior: undefined } : {}), unpushed, unpushedSince: unpushed ? unpushedSince : 0, refetch: false, ...(keptHere ? { kept: true } : {}), waiting: asked ? asked.type : null, ran: Math.max(0, Date.now() - Number(meta.at || Date.now())), usage: usageSummary(s.result.usage, meta.turn), ...(contextKept(s.result.context) ? { context: contextKept(s.result.context) } : {}), summary: String(s.result.summary || "").slice(0, 4000) || meta.summary || "", status: s.result.status === "done" ? "idle" : s.result.status, at: Date.now(), jobReplyTo: null, ...afMeta, ...(s.result.ended === true ? { convoEnded: true } : {}), ...goalAfter(meta.goal, s.result.goal) };
+      const ended = { ...meta, ...modeNow, ...hookTitle, ...planTitle, ...(sessionRules ? { sessionRules } : {}), ...(typeof s.result.modelKept === "string" && s.result.modelKept ? { lastModel: s.result.modelKept.slice(0, 100) } : {}), background, saved: meta.turn, ...(cwd ? { cwd } : {}), attribution, pr, prs, pushed, commits, ...(firstNew ? { restoredPrior: undefined } : {}), unpushed, unpushedSince: unpushed ? unpushedSince : 0, refetch: false, ...(keptHere ? { kept: true } : {}), waiting: asked ? asked.type : null, ran: Math.max(0, Date.now() - Number(meta.at || Date.now())), usage: usageSummary(s.result.usage, meta.turn), ...(contextKept(s.result.context) ? { context: contextKept(s.result.context) } : {}), summary: String(s.result.summary || "").slice(0, 4000) || meta.summary || "", status: s.result.status === "done" ? "idle" : s.result.status, at: Date.now(), jobReplyTo: null, ...afMeta, convoEnded: undefined, ...goalAfter(meta.goal, s.result.goal) };
       // A JOB PAUSED ON A CARD LEFT OPEN (coder-park.mjs; Claude Code: "Questions stay open until you answer them", and in its
       // cloud "you can still answer when you come back"): the chat is idle, waiting on that card (`parked`, `waiting` for the
       // notifications), its record kept beside the chat for the answer that takes the turn up again.

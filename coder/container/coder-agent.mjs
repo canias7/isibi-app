@@ -39,7 +39,7 @@ import { okHost, HEADER_RE, PREFIXES, listProblem } from "./coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, neverKeyWhy } from "./coder-secrets.mjs";
 import { inputCheckFor } from "./coder-inputs.mjs";
 import { worktreeCommandCheck, protectedCheckouts, sessionIsolationCheck, reenterCheckScript, notReenteredText, shq as wtShq } from "./coder-worktree.mjs";
-import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree, checkEndConversation, checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, freshFetchScript, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, worktreeAgainScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, FEEDBACK_QUEUED, FEEDBACK_MAX, ENDED_RESULT, endConversationDenied, enterResult, exitResult, feedbackQuietText, EXIT_BUSY_UNKNOWN } from "./coder-worktree.mjs";
+import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree, checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, freshFetchScript, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, worktreeAgainScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, FEEDBACK_QUEUED, FEEDBACK_MAX, enterResult, exitResult, feedbackQuietText, EXIT_BUSY_UNKNOWN } from "./coder-worktree.mjs";
 // (A reply's calls side by side, in Claude Code's groups: coder-parallel.mjs. 2026-11-14.)
 import { safeCall, groupEnd, earlyRuns, RoundClosing, closedAs, interruptedNote, SKIPPED_BY_CHECK, INTERRUPTED_TOOL_USE } from "./coder-parallel.mjs";
 import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, splitPattern, checkedAt } from "./coder-search.mjs";
@@ -1718,7 +1718,8 @@ export const CODER_TOOLS = Object.freeze([
   // CLAUDE CODE'S SCHEDULING TOOLS (2026-11-23; coder-schedule.mjs): schedule_wakeup upfront; cron_create, cron_delete,
   // cron_list and remote_trigger held back until tool_search loads them. Every run is a paid model call, so all are capped.
   ...CRON_TOOLS,
-  // CLAUDE CODE'S ReportFindings (upfront, as in Claude Code), EnterWorktree, ExitWorktree, SendFeedback and EndConversation
+  // CLAUDE CODE'S ReportFindings (upfront, as in Claude Code), EnterWorktree, ExitWorktree and SendFeedback (no
+  // EndConversation: removed on purpose, the owner, 2026-12-08)
   // (held back until tool_search loads them, as Claude Code defers them): coder-worktree.mjs, 2026-11-23.
   ...CC_EXTRA_TOOLS,
   // CLAUDE CODE'S AGENT, SUBAGENTHANDBACK, LISTAGENTS, SENDMESSAGE AND WORKFLOW (2026-11-23; coder-agents.mjs): subagents on
@@ -2028,7 +2029,7 @@ export const HANDBACK_NUDGE = "(Note from Coder's app, not the owner: your final
 export const WORKTREE_TOOL_NAMES = new Set(["enter_worktree", "exit_worktree"]);
 /** The refusal for a worktree call made while that setting is on. */
 export const WORKTREE_BLOCKED = "Error: enter_worktree and exit_worktree are not available while permissions.blockWritesOutsideWorkingDirectories is on: a worktree would move your writes outside the working folders.";
-export const NOT_FROM_GITHUB = Object.freeze(["request_secret", "pr_comments", "pr_read", "pr_update", "suggest_connectors", "undo_last_job", "auto_fix", "enter_plan_mode", "rename_chat", "enter_worktree", "exit_worktree", "end_conversation", "send_feedback", "agent", "subagent_handback", "list_agents", "send_message", "workflow", "artifact", "page_data", ...CRON_TOOL_NAMES, ...PLUGIN_TOOL_NAMES, ...CHROME_TOOL_NAMES]);
+export const NOT_FROM_GITHUB = Object.freeze(["request_secret", "pr_comments", "pr_read", "pr_update", "suggest_connectors", "undo_last_job", "auto_fix", "enter_plan_mode", "rename_chat", "enter_worktree", "exit_worktree", "send_feedback", "agent", "subagent_handback", "list_agents", "send_message", "workflow", "artifact", "page_data", ...CRON_TOOL_NAMES, ...PLUGIN_TOOL_NAMES, ...CHROME_TOOL_NAMES]);
 export const GITHUB_TOOLS = Object.freeze(CODER_TOOLS.filter((t) => !NOT_FROM_GITHUB.includes(t.function.name)));
 /**
  * A CHAT WITH NO REPOSITORY (a scheduled task's run, owner 2026-11-30; routines.md: a task with no repository is "a scheduled
@@ -4081,7 +4082,6 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     let at = -1;
     for (let k = convo.length - 1; k >= 0; k--) if (convo[k].role === "tool" && convo[k].tool_call_id === c.id) { at = k; break; }
     if (at < 0) return;
-    if (c.name === "end_conversation") return;
     const res = resultsSeen.get(c.id) || {};
     if (res.hookBlocked) return;
     // (A call that never ran fires neither, Bash docs pass 8: Claude Code's PostToolUseFailure "doesn't fire for tool calls
@@ -4397,9 +4397,6 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // like Bash removes the tool from Claude's context entirely, so Claude never sees it"; "A tool matched by a bare-name glob
   // deny rule is removed from Claude's context, the same as a bare tool name"). A call to one anyway is refused below.
   // (web_search is Claude Code's WebSearch: CC_TOOL, since it became Coder's own tool, 2026-11-14.)
-  // (CLAUDE CODE'S EndConversation can't be blocked while any other tool remains: deny rules naming it have no effect. Only
-  // when the deny rules remove every other tool and also match it, as "*" does, is it removed too, unless an allow rule names
-  // EndConversation. "Every other tool": the core tools are all denied. coder-worktree.mjs endConversationDenied.)
   // GREP AND GLOB COME BACK when a deny rule removes Bash (Claude Code on Linux: "a deny rule or --disallowedTools removing
   // Bash brings them back"); an allow rule doesn't. The 2026-11-23 sheet rows.
   // (Decided at the chat's first request, as Claude Code keeps its tool list: a later rule doesn't add or drop them.)
@@ -4410,7 +4407,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // default tool set"; a local chat on a Windows computer gets both, and Never on the Tools page (a deny rule) takes either away.)
   const winSearch = isLocal && String(local.platform || "") === "win32";
   const searchBack = declaredBefore ? declaredBefore.toolsDeclared.includes("grep") : !github && (winSearch || !!wholeRule(ownRules, "deny", "Bash"));
-  const toolDenied = (name) =>!github && !!(name && (name === "end_conversation" ? endConversationDenied(ownRules, (n) => !!wholeRule(ownRules, "deny", n), !!wholeRule(ownRules, "allow", "EndConversation")) : wholeRule(ownRules, "deny", ccTool(name)) || plainToolRule(ownRules, "deny", ccTool(name)) || (name === "monitor" && wholeRule(ownRules, "deny", "Bash")) || pickedFor(picked.deny, name)));
+  const toolDenied = (name) =>!github && !!(name && (wholeRule(ownRules, "deny", ccTool(name)) || plainToolRule(ownRules, "deny", ccTool(name)) || (name === "monitor" && wholeRule(ownRules, "deny", "Bash")) || pickedFor(picked.deny, name)));
   // (A tool set to Never on the Tools page, not by a rule the owner or the repository wrote: refused in the page's words,
   // toolChoiceDenied, and named so in the system message. The owner, 2026-11-28: Coder said Bash "is blocked by a permission rule".)
   const pageNever = (name) => !github && !!name && (pickedFor(picked.deny, name) || (pageMadeRule(ownRules, ccTool(name)) && !!wholeRule(ownRules, "deny", ccTool(name))));
@@ -5543,8 +5540,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   let filesSent = 0;
   // (The chat's scheduled prompts and cloud scheduled tasks as the turn began, and what this turn changed: coder-schedule.mjs.)
   const cronSt = cronState({ ...(schedule && typeof schedule === "object" ? schedule : {}), cleared: cleared === true, wakeRun: /^\(Self-paced \/loop wake-up: /.test(String(text || "")) });
-  // (send_feedback's drafts this job, and whether end_conversation ended it: coder-worktree.mjs.)
-  let feedbackDrafts = 0, convoEnded = false;
+  // (send_feedback's drafts this job: coder-worktree.mjs.)
+  let feedbackDrafts = 0;
   // REQUESTS SENT WITH THE OWNER'S SAVED KEYS, CHECKED (the audit, owner 2026-11-10: "do all of that"; Grok Bot checks
   // commands). A command's request to a site with a saved key comes through Coder's service, which asks this (`deps.writes`)
   // before the request goes on to Coder's Worker, which adds the key: any request but a read (GET, HEAD, OPTIONS) is
@@ -5966,8 +5963,6 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // model answered, "[Request interrupted by the owner]".)
     // (Not a second one after the owner's own command that the Stop cut short: it has its mark, shellCut.)
     if (await stopped()) { if (!offered && !shellCut) convo.push(interruptedNote(stopTime() <= roundDoneAt)); emit({ type: "stopped" }); return end("stopped"); }
-    // (end_conversation, Claude Code's EndConversation: the job ends here, with no further answer.)
-    if (convoEnded) return end("done", { ended: true });
     if (rounds >= maxRounds) { emit({ type: "error", text: who + " reached its limit of " + maxRounds + " steps." }); return end("rounds"); }
     if (now() - started > maxMs) { emit({ type: "error", text: who + " ran out of time." }); return end("time"); }
     rounds++;
@@ -6639,7 +6634,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       inputOk: (name, args) => { if (SEARCH_NAMES.has(name) && !chatHas(name)) return false; const f = inputCheckFor(name); if (!f) return true; try { const v = f({ ...args }, { github: !!github, who, webFetchOff: webFetch.off }); return !(v && typeof v.error === "string"); } catch { return false; } },
     });
     /** Whether a PreToolUse hook of the owner's runs for this call, with this input (then the call runs in its turn). */
-    function preHooked(x, args) { return hookList.length > 0 && x.name !== "end_conversation" && hooksFor(hookList, "PreToolUse", ccTool(x.name), { tool: ccTool(x.name), input: hookToolInput(x.name, args, pathAt()), ctx: { cwd: hookCtx().cwd, root: deps.root || "/", home: deps.home || "" } }).length > 0; }
+    function preHooked(x, args) { return hookList.length > 0 && hooksFor(hookList, "PreToolUse", ccTool(x.name), { tool: ccTool(x.name), input: hookToolInput(x.name, args, pathAt()), ctx: { cwd: hookCtx().cwd, root: deps.root || "/", home: deps.home || "" } }).length > 0; }
     // (A verdict asked at the group's start for exactly this action, as its turn would ask; then its run, when the verdict lets
     // it and nothing changed meanwhile: the job still going (no No that ended the turn), the mode, its time, no Stop.)
     const startChecked = (x, declinedKey, mode0, action, key, run) => {
@@ -6936,8 +6931,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // 2.1.325's Read, Write and Edit refuse it in their input check (denyFirst); and, since round 6, one their own checks
       // refuse, in their order (fileFirst): shown as the tool's failure was when its run made the check.
       if (!c.rerun) { const first0 = await fileFirst(c.name, c.args); if (first0) { const step0 = stepOf(c); if (step0) emit(step0); emit({ type: "result", id: c.id, code: 1, ...(first0.startsWith("error: ") ? {} : { ran: false }), output: first0 }); reply(first0); continue; } }
-      // (EndConversation: no PreToolUse hooks run for it, as in Claude Code.)
-      if (hookList.length && !c.rerun && c.args && typeof c.args === "object" && c.name !== "end_conversation") {
+      if (hookList.length && !c.rerun && c.args && typeof c.args === "object") {
         const tool = ccTool(c.name, c.name === "monitor");
         const input = hookToolInput(c.name, c.args, pathAt());
         // (Its hooks started at its group's start, beside the others', for this same input: their outcome, taken. Round 5.)
@@ -6989,9 +6983,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // (A PowerShell call goes the bash way, marked: its own checks and rules there, and pwsh to run it.)
       if (c.name === "powershell" && c.args && typeof c.args === "object") { c.ps = true; c.name = "bash"; }
       if (c.name === "monitor" && c.args && typeof c.args === "object") { c.monitor = true; c.monitorArgs = c.args; c.name = "bash"; c.args = { command: c.args.command, description: c.args.description, run_in_background: true, timeout: monitorMs(c.args.timeout_ms), ...(c.args.allowed_domains !== undefined ? { allowed_domains: c.args.allowed_domains } : {}) }; }
-      // (end_conversation fires no PostToolUse, as Claude Code's EndConversation: PreToolUse, PermissionRequest and PostToolUse
-      // don't run for it. 2026-12-07.)
-      if (hookList.length && c.name !== "end_conversation") postFor = c;
+      if (hookList.length) postFor = c;
       // WORKTREE ISOLATION OF THE CHAT ITSELF (recheck 2, 2026-12-01): while the chat (or the chat a helper works for) is in a
       // worktree it entered, an edit aimed at the main checkout, a command whose folder resolves there, and git pointed there
       // are refused, as Claude Code refuses them: "Claude sees each refusal as a tool error that names the worktree and says how
@@ -7012,8 +7004,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // denied."); an ask rule asks on a card first (its own question or plan is already the question for ask_user and
       // exit_plan_mode). The tools with rules of their own (bash, monitor, the file tools, web_fetch) check them below.
       let askedByRule = false;
-      // (EndConversation never prompts and its deny rules have no effect while other tools remain: toolDenied.)
-      if (!github && !RULED_TOOLS.has(c.name) && c.name !== "end_conversation") {
+      if (!github && !RULED_TOOLS.has(c.name)) {
         // (request_secret is named to Coder and the owner by Coder's own name; its rules and hooks go by
         // Claude Code's, mcp__claude-code-remote__…, and by Coder's: coder-perms.mjs wholeRule. E1 of recheck 2, 2026-11-14.)
         const cc = REMOTE_TOOLS[c.name] ? c.name : ccTool(c.name);
@@ -9172,15 +9163,6 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         if (shown > FEEDBACK_MAX) { emit({ type: "feedback_count", queued: q && q.ok ? q.queued : shown }); reply(feedbackQuietText(q && q.ok ? q.queued : shown)); continue; }
         emit({ type: "feedback", ...fb, ...(q && q.ok ? { draftId: q.id, queued: q.queued } : {}), text: fb.title + (fb.area ? " (" + fb.area + ")" : "") + "\n\n" + fb.details });
         reply(FEEDBACK_QUEUED + (q && q.ok ? " (" + q.queued + " in the owner's queue" + (q.dropped ? "; the oldest was dropped" : "") + ")" : ""));
-      } else if (c.name === "end_conversation") {
-        // CLAUDE CODE'S EndConversation (2026-11-23): only on sustained abuse, or when the owner asked and confirmed (its
-        // description says so). The job ends after this round; the chat then takes no new messages (the Worker's `ended`).
-        if (github) { reply("error: a conversation is ended from the chat on gofarther.dev, not from GitHub"); continue; }
-        const v = checkEndConversation(c.args);
-        if (v.error) { reply(v.error); continue; }
-        convoEnded = true;
-        emit({ type: "ended", reason: v.args.reason });
-        reply(ENDED_RESULT);
       } else if (c.name === "enter_worktree" || c.name === "exit_worktree") {
         // CLAUDE CODE'S EnterWorktree AND ExitWorktree (2026-11-23): on the chat's machine, under the repository's
         // .claude/worktrees/, through the chat's own shell, so the move carries over to its next commands as a cd does.
@@ -9672,7 +9654,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         for (const u of got.usage || []) usage.push(u);
         if (got.handback !== undefined) return end("done", { handback: got.handback });
         if (got.stop) { emit({ type: "stopped" }); return end("stopped"); }
-      } else reply("Error: No such tool available: " + c.name.slice(0, 40) + " (the tools are bash, read, edit, write, notebook_edit, lsp, web_fetch, web_search, monitor, stop_job, ask_user, enter_plan_mode, request_secret, review, pr_comments, pr_read, pr_update, suggest_connectors, undo_last_job, task_create, task_get, task_list, task_update, notify, rename_chat, report_findings, enter_worktree, exit_worktree, send_feedback, end_conversation, push_branch and pull_request; to finish, answer in words)");
+      } else reply("Error: No such tool available: " + c.name.slice(0, 40) + " (the tools are bash, read, edit, write, notebook_edit, lsp, web_fetch, web_search, monitor, stop_job, ask_user, enter_plan_mode, request_secret, review, pr_comments, pr_read, pr_update, suggest_connectors, undo_last_job, task_create, task_get, task_list, task_update, notify, rename_chat, report_findings, enter_worktree, exit_worktree, send_feedback, push_branch and pull_request; to finish, answer in words)");
       } catch (e) {
         // (ROUND 5: a round that ends early in Coder's own runs. The call whose turn ended it has its answer (one its turn could
         // not give, a card it may no longer show, gets Claude Code's rejection), no PostToolUse hook of its own, and the loop

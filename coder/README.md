@@ -84,8 +84,7 @@ plugin format other people publish; `.coder-plugin/` is read first), the page ru
    text) are subagents named `plugin:agent` (`coder-agents.mjs` `pluginAgentsFrom`),
    `/plugin:skill` runs its skill from the box, the list/search tools take Claude Code's
    `keywords`, enter_worktree copies `.worktreeinclude` files, send_feedback drafts
-   join a 10-draft, 30-day queue (`coder/<uid>/feedback-drafts.json`) and
-   end_conversation can't be blocked by hooks or deny rules (tests: `cc-tools-parity`).
+   join a 10-draft, 30-day queue (`coder/<uid>/feedback-drafts.json`) (tests: `cc-tools-parity`).
    Agents and workflows, Claude Code's way (2026-11-23, `coder-agents.mjs`): an agent
    started from the main chat runs in the background unless run_in_background is false
    (a subagent's own agents wait), with outputFile in `/tmp/coder-agents/`; subagents
@@ -2640,16 +2639,16 @@ the plugin, skill, guide, feedback and project actions (`WHOLE_ANSWER`); a subag
 told once to hand back (`HANDBACK_NUDGE`), and the handback is a step in the chat; workflow takes scriptPath, then script, then
 name.
 
-WORKTREES, FEEDBACK, ENDING A CHAT AND REVIEW FINDINGS (2026-11-23, `container/coder-worktree.mjs`):
-Claude Code's EnterWorktree, ExitWorktree, SendFeedback and EndConversation as `enter_worktree`,
-`exit_worktree`, `send_feedback` and `end_conversation` (held back until `tool_search` loads them;
+WORKTREES, FEEDBACK AND REVIEW FINDINGS (2026-11-23, `container/coder-worktree.mjs`):
+Claude Code's EnterWorktree, ExitWorktree and SendFeedback as `enter_worktree`,
+`exit_worktree` and `send_feedback` (held back until `tool_search` loads them;
 none from GitHub), and ReportFindings as `report_findings` (upfront; `/code-review` asks for it).
 Worktrees are made on the chat's machine under the repository's `.coder/worktrees/<name>`, on a
 branch `worktree-<name>`, through the chat's own shell, so its next commands start there; removing one
 with uncommitted files or unpushed commits is refused unless `discard_changes`, and then asks the
 owner on a card. `send_feedback` only shows a draft card (with Copy) kept with the chat: nothing is
-sent. `end_conversation` (sustained abuse, or the owner asked and confirmed) ends the job, and the
-Worker then refuses new messages in that chat (`convoEnded`). `report_findings` shows the findings
+sent. Coder has no EndConversation (removed on purpose, the owner, 2026-12-08: Grok isn't trained for it and a
+misfire would lock the chat; an old chat's `convoEnded` mark is ignored). `report_findings` shows the findings
 (file, line, summary, failure scenario, category, severity) as a list card.
 
 RETEST FIXES (2026-11-24; `test/retest-1124.test.mjs`): auto-fix also watches its pull request itself every minute (`pollAutofix` in `src/coder-mentions.mjs`, from `scheduled` in `worker.js`; one record per chat, `coder/autofix-watch/<uid>__<chat>.json`, made by `watchAutofix` when auto-fix is turned on and dropped when it is off), because the GitHub App's review news never arrived (the retest's inline comment by the owner on PR #38 passes every later step in a test, so the "Pull request review comment" event was not delivered; it is not one of the events known to be ticked): the owner's new review comments, reviews and the newest commit's failed checks since it was turned on start a fix as the webhook would, each once (`seen`, shared with the webhook), within the 3 tries in a row; what Coder posts as the owner (its review and line comments, replies, comments) carries an unseen `<!-- gofarther-coder -->` mark (`OWN_MARK`) and is never taken for the owner's review. `worktreeNow` hands a new worktree to the AI's user with `giveTree(..., { inside })` (it was refused as "not a project folder", so the first `enter_worktree` failed). A SendFeedback card's state (review, dismissed, sent) is saved with its chat (`coder/<uid>/<chat>/feedback-cards.json`, `POST /feedback/<id>/state`, read back as `fbCards`). The Connectors search box has its icon (`CX_ICON.search`).

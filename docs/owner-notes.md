@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: Coder can no longer end a chat
+
+As you said ("I dont want it"), the tool that let Coder end a conversation is gone completely. This is on purpose and a difference from Claude Code, which has one: Grok isn't trained for it, and a misfire would lock your chat. It is no longer offered to Coder, has no row on the Tools page, and nothing locks a chat any more. An old chat that was saved as ended opens and takes messages normally; its old "ended" mark is simply ignored and dropped on the next save.
+
 ## 2026-12-08: Five tests fixed after the .coder and worktree changes met
 
 The worktree tests still looked in .claude/worktrees; they now look in .coder/worktrees. The no-vendor-name check on Coder's own skills now allows the pages' `window.claude` code name and Coder's own install path. The two checks of this repository's top files expect CLAUDE.md there again: that file is the instructions for building this repository, not one Coder reads. Nothing in Coder itself changed.

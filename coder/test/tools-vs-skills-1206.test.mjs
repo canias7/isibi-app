@@ -60,7 +60,7 @@ test("the Tools page's rows are all tools a local chat's agent really offers (th
   assert.deepEqual(shown.sort(), Object.keys(ROW_TOOL).sort(), "the page shows exactly the audited tool rows");
   for (const r of SHOWN_TOOL_ROWS) assert.ok(LOCAL_TOOLS.has(ROW_TOOL[r.id]), r.name + ": " + ROW_TOOL[r.id] + " is a local tool");
   // Not tools, or not a local chat's: never shown (they keep their saved choice and still apply).
-  for (const id of ["connector-tools", "connector-files", "install-plugin", "save-skill", "undo", "endconversation", "remotetrigger", "senduserfile"]) assert.ok(!shown.includes(id), id);
+  for (const id of ["connector-tools", "connector-files", "install-plugin", "save-skill", "undo", "remotetrigger", "senduserfile"]) assert.ok(!shown.includes(id), id);
   assert.ok(!SHOWN_TOOL_GROUPS.includes("GitHub") && !SHOWN_TOOL_GROUPS.includes("Plugins and skills") && !SHOWN_TOOL_GROUPS.includes("Connectors"));
   // The GitHub connector's rows are not on the Tools page, and none of them is a local chat's tool.
   for (const g of GITHUB_ROWS) { assert.ok(!shown.includes(g.id)); assert.ok(LOCAL_OFF_TOOLS.includes(g.tool), g.tool + " is off in a local chat"); }
@@ -76,7 +76,7 @@ test("the Skill row says it is the tool that loads a skill, and points to the Sk
   assert.equal(s.def, "allow");
   // A saved choice on a hidden or GitHub row is kept as it was (nothing dropped).
   assert.deepEqual(cleanToolChoices({ "github:push_branch": "deny", "save-skill": "deny", skill: "ask" }), { "github:push_branch": "deny", "save-skill": "deny", skill: "ask" });
-  assert.equal(TOOL_ROWS.length, 53);
+  assert.equal(TOOL_ROWS.length, 52);
   assert.equal(SHOWN_TOOL_ROWS.find((r) => r.id === "skill").group, "Loading skills");
   assert.ok(!SHOWN_TOOL_GROUPS.includes("Skills"));
 });
