@@ -65,10 +65,17 @@ export function checkKeywords(args, required) {
   if (k.some((x) => x.length < 1 || x.length > 64)) return { error: "error: each keyword phrase is 1 to 64 characters" };
   return { keywords: k.slice() };
 }
-const kwHit = (keywords) => {
-  const words = keywords.join(" ").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1);
-  return (s) => !words.length || words.some((w) => (s.name + " " + s.description).toLowerCase().includes(w));
+// (2026-12-09: any language's letters and digits, 1-character words kept; keywords given that leave no word match nothing.)
+export const kwHit = (keywords) => {
+  const words = keywords.join(" ").normalize("NFKC").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (!keywords.length) return () => true;
+  return (s) => words.length > 0 && words.some((w) => (s.name + " " + s.description).normalize("NFKC").toLowerCase().includes(w));
 };
+/**
+ * A skill name as Claude Code compares names (its changelog: spacing and invisible characters ignored, NFKC): for withOwnerSkills'
+ * clash check. 2026-12-09.
+ */
+export const skillNameKey = (n) => String(n).normalize("NFKC").replace(/[\s\p{Cf}\u034f\u115f\u1160\u3164\uffa0]+/gu, "").toLowerCase();
 
 /** The guide file in the repository at `root`: { path, text } or { error }. */
 export function readGuide(root) {
@@ -93,7 +100,7 @@ export function readGuide(root) {
  */
 export function withOwnerSkills(repo, owner) {
   const out = Array.isArray(repo) ? repo.slice() : [];
-  const seen = new Set(out.flatMap((s) => [String(s.name).toLowerCase(), ...(Array.isArray(s.aliases) ? s.aliases.map((a) => String(a).toLowerCase()) : [])]));
+  const seen = new Set(out.flatMap((s) => [skillNameKey(s.name), ...(Array.isArray(s.aliases) ? s.aliases.map(skillNameKey) : [])]));
   for (const s of Array.isArray(owner) ? owner.slice(0, SKILLS_MAX) : []) {
     if (!s || typeof s.name !== "string" || typeof s.body !== "string" || !/^[a-z0-9][\w:-]{0,128}$/i.test(s.name)) continue;
     // (A SAVED SKILL is Coder's claude.ai synced skill: Claude Code's "You can invoke a synced skill by its short name, /<name>,
@@ -101,11 +108,11 @@ export function withOwnerSkills(repo, owner) {
     // command, and the synced skill runs only as /anthropic-skills:<name>". 2026-11-29.)
     const saved = String(s.source || "saved") === "saved" && !s.plugin;
     const full = SYNCED_NS + ":" + s.name;
-    const clash = seen.has(s.name.toLowerCase());
-    if (clash && (!saved || seen.has(full.toLowerCase()))) continue;
+    const clash = seen.has(skillNameKey(s.name));
+    if (clash && (!saved || seen.has(skillNameKey(full)))) continue;
     const name = clash ? full : s.name;
-    seen.add(name.toLowerCase());
-    if (saved && !clash) seen.add(full.toLowerCase());
+    seen.add(skillNameKey(name));
+    if (saved && !clash) seen.add(skillNameKey(full));
     // (A saved or plugin skill that sets hooks asks before it loads, as a repository's does: its `asks`, or its own frontmatter
     // when its text kept it. The spreadsheet's row 326, 2026-11-24. Since 2026-11-28, as Claude Code's: allowed-tools and
     // disallowed-tools don't ask, and the rest of its frontmatter (arguments, allowed-tools, context: fork …) is read too.)
@@ -130,7 +137,7 @@ export function withOwnerSkills(repo, owner) {
 }
 
 const line = (p) => "- " + p.name + (p.installed ? " (installed)" : "") + ": " + p.description + " Contains: " + p.contents + ".";
-const skillLine = (s) => "- " + s.name + " [" + (s.source || "repository") + "]: " + s.description;
+const skillLine = (s, cap = 1536) => "- " + s.name + " [" + (s.source || "repository") + "]" + (s.nameOnly ? "" : ": " + String(s.description || "").slice(0, cap));
 
 /**
  * ONE CALL OF THESE TOOLS. ctx: { args, id, deps, emit, reply, scrub, askQuestions(event), askOwner(card), answerOutcome(a),
@@ -145,7 +152,9 @@ export async function pluginTool(name, ctx) {
   };
   const step = (verb, command) => emit({ type: "bash", id, tool: name, verb, command: scrub(String(command)).slice(0, 120) });
   const done = (text, ok = true) => { emit({ type: "result", id, code: ok ? 0 : 1, output: String(text).slice(0, 2000) }); reply(text); return ""; };
-  const repoSkills = () => (Array.isArray(ctx.skills) ? ctx.skills : []).map((s) => ({ name: s.name, description: s.description, source: s.source || "repository" }));
+  // (With its marks from the skill settings, 2026-12-09: model false, override "off", nameOnly.)
+  const repoSkills = () => (Array.isArray(ctx.skills) ? ctx.skills : []).map((s) => ({ name: s.name, description: s.description, source: s.source || "repository", ...(s.model === false ? { model: false } : {}), ...(s.override ? { override: s.override } : {}), ...(s.nameOnly ? { nameOnly: true } : {}) }));
+  const descCap = Number.isInteger(ctx.descChars) && ctx.descChars > 0 ? ctx.descChars : 1536;
 
   if (name === "list_plugins") {
     const kw = checkKeywords(args, false);
@@ -179,9 +188,11 @@ export async function pluginTool(name, ctx) {
     const kw = checkKeywords(args, false);
     if (kw.error) return done(kw.error, false);
     step("List", "skills" + (kw.keywords.length ? " about " + kw.keywords.join(", ") : ""));
-    const all = repoSkills().filter(kwHit(kw.keywords));
+    // (As Claude Code's listing: skills not for the model (disable-model-invocation, skillOverrides user-invocable-only or
+    // off) are left out; name-only ones show only their name. 2026-12-09.)
+    const all = repoSkills().filter((s) => s.model !== false && s.override !== "off").filter(kwHit(kw.keywords));
     if (!all.length && kw.keywords.length) return done("No enabled skill matches " + JSON.stringify(kw.keywords.join(", ")) + ". Omit keywords to list all.");
-    return done(all.length ? "Skills you can load with the skill tool:\n" + all.map(skillLine).join("\n") : "There are no skills yet: none in the repository (.coder/skills), none saved by the owner, and none from plugins. search_skills finds skills the owner can add.");
+    return done(all.length ? "Skills you can load with the skill tool:\n" + all.map((s) => skillLine(s, descCap)).join("\n") : "There are no skills yet: none in the repository (.coder/skills), none saved by the owner, and none from plugins. search_skills finds skills the owner can add.");
   }
   if (name === "search_skills") {
     const kw = checkKeywords(args, true);
@@ -192,7 +203,7 @@ export async function pluginTool(name, ctx) {
     const mine = repoSkills().filter(hit);
     const r = await api({ action: "skills_catalog" });
     const add = Array.isArray(r.skills) ? r.skills.filter((s) => !s.saved && hit(s)) : [];
-    return done((mine.length ? "Skills you can load now:\n" + mine.map(skillLine).join("\n") : "No skill you can load matches " + JSON.stringify(q) + ".") + (add.length ? "\n\nSkills the owner can add (offer with suggest_skills):\n" + add.map((s) => "- " + s.name + ": " + s.description).join("\n") : ""));
+    return done((mine.length ? "Skills you can load now:\n" + mine.map((s) => skillLine(s)).join("\n") : "No skill you can load matches " + JSON.stringify(q) + ".") + (add.length ? "\n\nSkills the owner can add (offer with suggest_skills):\n" + add.map((s) => "- " + s.name + ": " + s.description).join("\n") : ""));
   }
   if (name === "suggest_skills") {
     const want = (Array.isArray(args.skills) ? args.skills : [args.skills]).map((x) => String(x || "").trim()).filter(Boolean).slice(0, 4);

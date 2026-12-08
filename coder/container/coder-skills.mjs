@@ -234,10 +234,12 @@ const esc = (t) => String(t).replace(/</g, "&lt;").replace(/>/g, "&gt;");
  * What Coder is told of the skills it may load: Claude Code's listing, each skill's name and description (with when_to_use,
  * capped at 1,536 characters). A skill with `paths` is listed once a file it covers was touched (`active`).
  */
-export function skillsListing(skills, { budget = Infinity } = {}) {
+export function skillsListing(skills, { budget = Infinity, descChars = SKILL_DESC_MAX } = {}) {
   const mine = (Array.isArray(skills) ? skills : []).filter((s) => s && s.model && (!(Array.isArray(s.paths) && s.paths.length) || s.active));
   if (!mine.length) return "";
-  const text = (s) => esc((s.description + (s.whenToUse ? " " + s.whenToUse : "")).slice(0, SKILL_DESC_MAX));
+  // (skillListingMaxDescChars, 2026-12-09: the cap, 1,536 unless set.)
+  const cap = Number.isInteger(descChars) && descChars > 0 ? descChars : SKILL_DESC_MAX;
+  const text = (s) => esc((s.description + (s.whenToUse ? " " + s.whenToUse : "")).slice(0, cap));
   const qualified = mine.some((s) => s.nested && s.name.includes(":"));
   // (Claude Code: "The listing always contains every skill name, but if you have many skills, Claude Code drops some
   // descriptions to fit the listing's character budget", "starting with the skills you invoke least": `uses`, and on a tie
