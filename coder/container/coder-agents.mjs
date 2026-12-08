@@ -182,11 +182,13 @@ export const SUBAGENT_HANDBACK_TOOL = Object.freeze({ type: "function", function
   parameters: { type: "object", properties: { message: { type: "string", description: "Your full report for your caller" } }, required: ["message"] },
 } });
 
+/** list_agents pages (Claude Code's changelog: "long ListAgents results ... now come in pages"). 2026-12-09. */
+export const LIST_AGENTS_PAGE = 50, LIST_AGENTS_PAGE_MAX = 200;
 /** Claude Code's ListAgents: the agents send_message can reach in this job. */
 export const LIST_AGENTS_TOOL = Object.freeze({ type: "function", function: {
   name: "list_agents",
-  description: "Lists the agents you can message with send_message: the subagents this job started (their id, name, type, status and task), and the agent types you can start with the agent tool (the built-in ones and the repository's custom agents in " + AGENTS_DIR + "/). The first line is this chat itself (main). Coder has no agent teams, and no other sessions or machines to message.",
-  parameters: { type: "object", properties: {}, required: [] },
+  description: "Lists the agents you can message with send_message: the subagents this job started (their id, name, type, status and task), and the agent types you can start with the agent tool (the built-in ones and the repository's custom agents in " + AGENTS_DIR + "/). The first line names you, the caller: in the main chat that is main; in a subagent, your own row is marked (you) and main is the chat that started you. Long lists come in pages: limit sets how many agents one call shows (default " + LIST_AGENTS_PAGE + "), and when more remain the answer ends with a note giving the cursor for the next page. Coder has no agent teams, and no other sessions or machines to message.",
+  parameters: { type: "object", properties: { limit: { type: "integer", description: "How many agents to show in this page (1-" + LIST_AGENTS_PAGE_MAX + ", default " + LIST_AGENTS_PAGE + ")." }, cursor: { type: "string", description: "The cursor a previous list_agents answer gave, to show the next page." } }, required: [] },
 } });
 
 /** Claude Code's SendMessage, to a subagent (resumed with its whole history). Held back until tool_search loads it. */
@@ -1842,11 +1844,24 @@ export async function agentToolCall(c, k) {
 
   if (c.name === "list_agents") {
     emit({ type: "bash", id: c.id, tool: "agent", verb: "Listed agents", command: "" });
-    const lines = ["- main (this chat: you)"];
-    for (const a of k.agents.values()) lines.push("- " + a.id + (a.name ? " (" + a.name + ")" : "") + " · " + a.type + " · " + a.status + (a.background && a.status === "running" ? " in the background" : "") + " · " + a.description);
+    // (THE FIRST LINE NAMES THE CALLER, Claude Code's "ListAgents now tells a session its own name": in the main chat, main is
+    // you; in a subagent its own row is marked (you) (k.self: { id, name, type } when the loop passes it) and main is the chat
+    // that started it. PAGES, Claude Code's "long lists now come in pages": a limit, and a cursor in a closing note. 2026-12-09.)
+    const self = k.isSub ? (k.self && typeof k.self === "object" ? k.self : {}) : null;
+    const head = self ? ["- " + (self.id || "this subagent") + (self.name ? " (" + self.name + ")" : "") + " (you)" + (self.type ? " · " + self.type : "") + " · running", "- main (the chat that started you)"] : ["- main (you)"];
+    const rows = [...k.agents.values()].map((a) => "- " + a.id + (a.name ? " (" + a.name + ")" : "") + " · " + a.type + " · " + a.status + (a.background && a.status === "running" ? " in the background" : "") + " · " + a.description);
+    const rawCursor = args.cursor === undefined || args.cursor === null ? "" : String(args.cursor);
+    if (rawCursor && !/^\d+$/.test(rawCursor)) return no("error: cursor " + JSON.stringify(rawCursor) + " is not one list_agents gave; leave it out for the first page");
+    const lim = Number.isInteger(args.limit) && args.limit > 0 ? Math.min(args.limit, LIST_AGENTS_PAGE_MAX) : LIST_AGENTS_PAGE;
+    const from = rawCursor ? Math.min(Number(rawCursor), rows.length) : 0;
+    const page = rows.slice(from, from + lim), left = rows.length - from - page.length;
+    const lines = [...(from === 0 ? head : []), ...page];
+    if (from > 0 && !page.length) lines.push("(no more agents)");
+    const more = left > 0 ? "\n\n" + left + " more agent" + (left === 1 ? "" : "s") + " not shown. Call list_agents again with cursor \"" + (from + page.length) + "\" for the next page." : "";
+    if (from > 0) { say(0, lines.join("\n") + more); return { usage }; }
     const defs = await customOf(k);
     const types = [...Object.entries(AGENT_TYPES).map(([n, t]) => "- " + n + ": " + t.description), ...defs.map((d) => "- " + d.name + " (custom, " + d.file + "): " + oneLine(d.description, 200))];
-    say(0, lines.join("\n") + "\n\nSubagents in this job: " + k.budget.used + " started, no limit in all (at most " + k.budget.caps.atOnce + " at once; more wait their turn).\n\nAgent types you can start:\n" + types.join("\n"));
+    say(0, lines.join("\n") + more + "\n\nSubagents in this job: " + k.budget.used + " started, no limit in all (at most " + k.budget.caps.atOnce + " at once; more wait their turn).\n\nAgent types you can start:\n" + types.join("\n"));
     return { usage };
   }
 
