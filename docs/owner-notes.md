@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: The mode you pick now wins over a repository's starting mode
+
+Before, a folder whose .coder/settings.json said defaultMode "plan" put every new chat in Plan on its first message, even when you had picked Manual or Auto on the new-chat screen, or the folder remembered Auto. Now, as in the reference desktop app, your pick wins: the switch on the new-chat screen (Manual too), the mode the folder remembers, a chat's kept Plan or a scheduled task's mode. The repository's defaultMode only sets the start when you made no pick: "plan" starts in Plan, "acceptEdits" in Accept edits, "default" in Manual.
+
 ## 2026-12-08: Five tests fixed after the .coder and worktree changes met
 
 The worktree tests still looked in .claude/worktrees; they now look in .coder/worktrees. The no-vendor-name check on Coder's own skills now allows the pages' `window.claude` code name and Coder's own install path. The two checks of this repository's top files expect CLAUDE.md there again: that file is the instructions for building this repository, not one Coder reads. Nothing in Coder itself changed.

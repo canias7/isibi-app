@@ -399,7 +399,7 @@ test("CD415 a chat's SessionStart hooks run as \"resume\" on its first message a
   const fs = await import("node:fs");
   const server = fs.readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(server, /const resumed = !SEEN_CHATS\.has\(project\) && Array\.isArray\(body\.messages\) && body\.messages\.length > 0;\n\s+SEEN_CHATS\.add\(project\);/);
-  assert.match(server, /startMode: repoSet\.defaultMode, resumed, lastAt: Number\(body\.lastAt\) \|\| 0/);
+  assert.match(server, /startMode: repoSet\.defaultMode, modePicked: body\.modePicked === true, resumed, lastAt: Number\(body\.lastAt\) \|\| 0/);
   const routes = fs.readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(routes, /const lastAtOn = messages\.length && Number\(meta\.at\) > 0 \? \{ lastAt: Number\(meta\.at\) \} : \{\};/);
   assert.match(routes, /\.\.\.bgOn, \.\.\.lastAtOn, \.\.\.clearOn, text: /);
@@ -724,4 +724,30 @@ test("batch 14: CLAUDE_CODE_AUTO_COMPACT_WINDOW beats autoCompactWindow; output 
   const def = SV.bashOutputLimits({});
   assert.deepEqual(SV.bashOutputLimits({ BASH_MAX_OUTPUT_LENGTH: "abc" }), def);
   assert.deepEqual(SV.bashOutputLimits({ BASH_MAX_OUTPUT_LENGTH: "0" }), def);
+});
+
+test("CD-MP an owner's mode pick outranks the repository's defaultMode (the desktop app: a mode picked \"is remembered per folder and outranks a defaultMode in the project's .claude/ settings\"); with no pick, defaultMode starts a new chat", async () => {
+  const A = await import("../container/coder-agent.mjs");
+  const run = async (opts) => {
+    const events = [], modes = [];
+    await A.runCoder({ send: async () => ({ message: { role: "assistant", content: "ok" }, usage: { in: 1, out: 1 } }), exec: async () => ({ code: 0, out: "" }), emit: (e) => events.push(e), setMode: (m) => modes.push(m), root: ROOT }, { text: "hi", messages: [], ...opts });
+    return { events, modes };
+  };
+  // A pick (Manual or Auto on the new-chat screen, or the folder's remembered mode): no switch to Plan, no note.
+  for (const mode of ["default", "auto", "acceptEdits"]) {
+    const r = await run({ mode, startMode: "plan", modePicked: true });
+    assert.deepEqual(r.modes, [], mode);
+    assert.ok(!r.events.some((e) => e.type === "note" && /start chats in/.test(e.text)), mode);
+  }
+  // No pick: "plan" starts Plan, "acceptEdits" starts Accept edits; "default" from Manual changes nothing.
+  assert.deepEqual((await run({ mode: "default", startMode: "plan" })).modes, ["plan"]);
+  const ae = await run({ mode: "default", startMode: "acceptEdits" });
+  assert.deepEqual(ae.modes, ["acceptEdits"]);
+  assert.ok(ae.events.some((e) => e.type === "note" && /start chats in Accept edits mode/.test(e.text)));
+  assert.deepEqual((await run({ mode: "default", startMode: "default" })).modes, []);
+  // The page sends the pick with each local turn; a pick on the new-chat screen, Manual included, counts.
+  const page = (await import("node:fs")).readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
+  assert.match(page, /modePicked: modePickedFor\(p, on\)/);
+  assert.match(page, /const modePickedFor = \(p, on\) => !!\(chatPlanKept\(p\) \|\| schedModeOf\(p\) \|\| \(on && \(\(S\.project && S\.project\.localModeSet\) \|\| folderMode\(\)\)\)\);/);
+  assert.match(page, /if \(picked && S\.project && S\.project\.where === 'local'\) S\.project = \{ \.\.\.S\.project, localModeSet: true \};/);
 });
