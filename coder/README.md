@@ -1083,6 +1083,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `askTimeout`: question auto-continue, Claude Code's askUserQuestionTimeout (`never`, the default, `60s`, `5m` or `10m`): how long an unanswered question card waits, with the window not in front, before it goes on with the picks made.
 - `autoMemoryEnabled`: the auto memory switch on the /memory screen, Claude Code's autoMemoryEnabled user setting (on unless turned off); a repository's own setting and the auto memory variable still decide over it (2026-12-01).
 - `pageWatchHours`: how long a quiet page watch lasts before it stops (Settings ▸ Pages): 1, 3.5 (default), 8 or 24 hours (2026-12-07).
+- `showClearContextOnPlanAccept`: offer to clear context when approving a plan (Settings), off by default: the plan card's first choice approves, clears the planning conversation and starts again from the plan (2026-12-08).
 - `pagesWriteApps`: "Pages can change things in your connected apps" (Settings): `marked` (default) lets only a page whose connector entry says `write: true` call a connector tool that is not read-only; `any` lets any page (2026-12-07).
 - `instructionFiles`: the Project instructions setting (Settings): `claude-md-or-agents-md` (default), `claude-md-and-agents-md` or `claude-md`, which of a repository's CODER.md and AGENTS.md load; an account setting only, as the memory docs make it a user setting (2026-12-01).
 Each message takes them to the machine (`machinePrefs`, then `prefsIn` and

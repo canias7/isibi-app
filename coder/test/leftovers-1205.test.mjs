@@ -125,7 +125,7 @@ test("LO4 browser: Settings in the desktop app has no bypass switch, even on a c
   const labels = await p.$$eval(".cd-settings .cd-notify-sw", (ls) => ls.map((l) => (l.querySelector("b") || l).textContent.trim()));
   const i = labels.indexOf("Refuse instead of asking");
   assert.ok(i >= 0, labels.join(" | "));
-  assert.equal(labels[i + 1], "Prompt suggestions", "the next switch follows straight on");
+  assert.ok(["Prompt suggestions", "Offer to clear context when approving a plan"].includes(labels[i + 1]), "the next switch follows straight on: " + labels[i + 1]);
   assert.equal(await p.$("#cdSetBypass"), null);
   const text = await p.textContent(".cd-settings");
   assert.doesNotMatch(text, /bypass/i);
