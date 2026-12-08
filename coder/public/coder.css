@@ -2515,3 +2515,40 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 
 /* THE GLOB AND GREP SWITCH on the Tools page (owner, 2026-12-08). */
 #gfApp .cd-tools-modal .cd-tl-sw { margin-left: auto; margin-right: 8px; align-self: center; }
+
+/* A workflow run as a card, its phases as nodes left to right (2026-12-09, the owner's pick: option E). */
+#gfApp .cd-wfc { background: #fff; border: 1px solid #e5e3de; border-radius: 14px; padding: 12px 14px; margin: 6px 0; box-shadow: 0 1px 2px rgba(0, 0, 0, .04); font: 14px Inter, system-ui, sans-serif; max-width: 100%; box-sizing: border-box; min-width: 0; }
+#gfApp .cd-wfc-hd { display: flex; align-items: center; gap: 10px; min-width: 0; }
+#gfApp .cd-wfc-tx { min-width: 0; flex: 1; }
+#gfApp .cd-wfc-tt { font-weight: 600; color: #1f1e1d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-wfc-sub { font-size: 12.5px; color: #6b6b6b; }
+#gfApp .cd-wfc .is-bad { color: #b42318; }
+#gfApp .cd-wfc-chev { flex: none; margin-left: auto; border: 0; background: transparent; color: #6b6b6b; font-size: 22px; line-height: 1; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+#gfApp .cd-wfc-chev:hover { background: #f0eee9; color: #1f1e1d; }
+#gfApp .cd-wfc-spin { width: 12px; height: 12px; border: 2px solid #2563eb; border-right-color: transparent; border-radius: 50%; flex: none; animation: cd-turn .9s linear infinite; box-sizing: border-box; }
+#gfApp .cd-wfc-nt .cd-wfc-spin { width: 10px; height: 10px; }
+#gfApp .cd-wfc-ok { color: #16a34a; flex: none; }
+#gfApp .cd-wfc-bad { color: #b42318; flex: none; }
+#gfApp .cd-wfc-o { color: #a8a49c; flex: none; }
+#gfApp .cd-wfc-cv { margin-top: 10px; border: 1px solid #e5e3de; border-radius: 10px; padding: 14px; background-color: #faf9f7; background-image: radial-gradient(#d6d3cc 1px, transparent 1.2px); background-size: 14px 14px; overflow-x: auto; overscroll-behavior-x: contain; }
+#gfApp .cd-wfc-flow { display: flex; align-items: center; min-width: min-content; }
+#gfApp .cd-wfc-nd { background: #fff; border: 1.5px solid #e5e3de; border-radius: 10px; padding: 8px 10px; flex: 1 0 150px; max-width: 320px; box-sizing: border-box; }
+#gfApp .cd-wfc-nd.is-run { border-color: #2563eb; box-shadow: 0 0 0 4px rgba(37, 99, 235, .16); }
+#gfApp .cd-wfc-nd.is-wait { opacity: .55; border-style: dashed; }
+#gfApp .cd-wfc-nt { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; color: #1f1e1d; white-space: nowrap; }
+#gfApp .cd-wfc-nt span:last-child { overflow: hidden; text-overflow: ellipsis; }
+#gfApp .cd-wfc-nc { font-size: 11.5px; color: #6b6b6b; }
+#gfApp .cd-wfc-grid { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
+#gfApp .cd-wfc-sq { width: 8px; height: 8px; border-radius: 2px; box-sizing: border-box; background: #3a3936; }
+#gfApp .cd-wfc-sq.is-r { background: #2563eb; }
+#gfApp .cd-wfc-sq.is-f { background: #dc2626; }
+#gfApp .cd-wfc-sq.is-w { background: transparent; border: 1.5px solid #c9c5bd; }
+#gfApp .cd-wfc-ln { flex: 0 0 24px; height: 2px; background: #c9c5bd; position: relative; }
+#gfApp .cd-wfc-ln::after { content: ""; position: absolute; right: -1px; top: -3px; border: 4px solid transparent; border-left: 5px solid #c9c5bd; border-right: 0; }
+#gfApp .cd-wfc-ln.is-on { background: #3a3936; }
+#gfApp .cd-wfc-ln.is-on::after { border-left-color: #3a3936; }
+@media (max-width: 560px) {
+  #gfApp .cd-wfc-flow { flex-wrap: wrap; gap: 8px; min-width: 0; }
+  #gfApp .cd-wfc-ln { display: none; }
+  #gfApp .cd-wfc-nd { flex: 1 1 140px; max-width: none; }
+}

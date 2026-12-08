@@ -3481,7 +3481,38 @@
     // (A FINISHED RUN'S SAVE BUTTONS ON ITS LINE, live test 1203b: the chat draws this line, not wfHTML's block, so its Save
     // buttons were nowhere in the chat. None while it runs.)
     const run = String(v.runId || '');
-    return hlLineHTML('Workflow', v.name || v.description || v.runId || 'Workflow', agents.length + ' agent' + (agents.length === 1 ? '' : 's'), st, ms, 'wv:' + run, '') + (st !== 'running' && run ? wfSaveBarHTML(run) : '');
+    return wfCardHTML(v, agents, st, ms, run) + (st !== 'running' && run ? wfSaveBarHTML(run) : '');
+  }
+  // ── A WORKFLOW RUN AS A CARD, ITS PHASES AS NODES LEFT TO RIGHT (2026-12-09, the owner's pick: option E of
+  // docs/mockups/wfcard-1209.html, docs/screens/wfcard-E-1209.png) ──
+  // Spinner or check, the name, "Workflow · N agents · time · K phases", a chevron that opens the run's detail (the background
+  // panel, as View transcript did). Below, a dotted panel: one small card per phase joined by arrows, each with its agents'
+  // counts and one square per agent (dark done, blue running, red failed, outline waiting). From the run's view: its phases and
+  // each agent's phase (coder-agents.mjs). The panel scrolls sideways when the run is wide.
+  const WF_SQ = { done: 'd', cached: 'd', running: 'r', failed: 'f' };
+  function wfPhaseNodes(v, agents) {
+    const phases = (Array.isArray(v.phases) ? v.phases : []).filter((x) => x && x.title).map((x) => ({ title: String(x.title), list: agents.filter((a) => a.phase === x.title) }));
+    const loose = agents.filter((a) => !phases.some((x) => x.title === a.phase));
+    if (loose.length || !phases.length) phases.push({ title: phases.length ? 'Other' : 'Agents', list: loose });
+    return phases.map((g) => {
+      const fail = g.list.filter((a) => a.status === 'failed').length, fin = g.list.filter((a) => a.status !== 'running').length;
+      const s = g.list.some((a) => a.status === 'running') ? 'run' : g.list.length ? 'done' : 'wait';
+      return { ...g, s, fail, fin };
+    });
+  }
+  function wfCardHTML(v, agents, st, ms, run) {
+    const nodes = wfPhaseNodes(v, agents);
+    const icon = (s) => s === 'run' ? '<span class="cd-wfc-spin" aria-label="running"></span>' : s === 'done' ? '<span class="cd-wfc-ok" aria-label="done">✓</span>' : s === 'bad' ? '<span class="cd-wfc-bad" aria-label="' + esc(st) + '">✕</span>' : '<span class="cd-wfc-o" aria-label="waiting">○</span>';
+    const time = st === 'running' ? (Number(ms) > 0 ? '<span data-hl-at="' + Number(ms) + '">' + hlTime(Date.now() - Number(ms)) + '</span>' : '') : ms ? hlTime(ms) : '';
+    const sub = ['Workflow', agents.length + ' agent' + (agents.length === 1 ? '' : 's'), time, nodes.length + ' phase' + (nodes.length === 1 ? '' : 's')].filter(Boolean).join(' · ') + (st !== 'running' && st !== 'done' ? ' · <span class="is-bad">' + esc(st) + '</span>' : '');
+    const node = (g, i) => (i ? '<span class="cd-wfc-ln' + (g.s !== 'wait' ? ' is-on' : '') + '" aria-hidden="true"></span>' : '') +
+      '<div class="cd-wfc-nd is-' + g.s + '" data-phase="' + esc(g.title) + '"><div class="cd-wfc-nt">' + icon(g.s) + '<span>' + esc(g.title) + '</span></div>' +
+      '<div class="cd-wfc-nc">' + g.list.length + ' agent' + (g.list.length === 1 ? '' : 's') + ' · ' + g.fin + '/' + g.list.length + (g.fail ? ' · <span class="is-bad">' + g.fail + ' failed</span>' : '') + '</div>' +
+      (g.list.length ? '<div class="cd-wfc-grid">' + g.list.map((a) => '<span class="cd-wfc-sq is-' + (WF_SQ[a.status] || 'w') + '" title="' + esc(String(a.label || '') + ' · ' + (WF_STATUS[a.status] || a.status || '')) + '"></span>').join('') + '</div>' : '') + '</div>';
+    return '<div class="cd-wfc" data-wf-card="' + esc(run) + '" data-st="' + esc(st) + '"><div class="cd-wfc-hd">' + icon(st === 'running' ? 'run' : st === 'done' ? 'done' : 'bad') +
+      '<div class="cd-wfc-tx"><div class="cd-wfc-tt">' + esc(v.name || v.description || run || 'Workflow') + '</div><div class="cd-wfc-sub">' + sub + '</div></div>' +
+      '<button type="button" class="cd-wfc-chev" data-bg-tr="' + esc('wv:' + run) + '" aria-label="Open the workflow" title="Open the workflow">›</button></div>' +
+      '<div class="cd-wfc-cv"><div class="cd-wfc-flow">' + nodes.map(node).join('') + '</div></div></div>';
   }
   // (The panel's transcript for a line's helper or workflow, from the chat itself: its prompt and its tool calls.)
   function localTranscript(want) {

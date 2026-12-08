@@ -129,9 +129,10 @@ test("HC5 the page: one plain line per helper and workflow, no card; View transc
     const { page, errors } = await openChat(browser, project, evs);
     await page.waitForSelector(".cd-hl", { timeout: 15000 });
     const lines = await page.$$eval(".cd-hl", (l) => l.map((x) => x.textContent));
-    assert.equal(lines.length, 2);
+    assert.equal(lines.length, 1);
     assert.match(lines[0], /^◇HelperReview the TODOs · 1 tool use · \d+s✓View transcript$/);
-    assert.match(lines[1], /^◇Workflowaudit-files · 2 agents · 7s✓View transcript$/);
+    // (A workflow run is a card now, its phases as nodes: the owner's option E, 2026-12-09, test/wfcard-1209.test.mjs.)
+    assert.match(await page.textContent(".cd-wfc-hd"), /^✓audit-files\s*Workflow · 2 agents · 7s · 1 phase›$/);
     assert.equal(await page.$(".cd-helper, .cd-agent-dot, .cd-wf"), null, "no card, no dot, no workflow block");
     assert.ok(!(await page.textContent("#cdLog")).includes("grep -rn TODO src"), "its steps are not in the chat");
     await shot(page, "chat");
@@ -143,7 +144,7 @@ test("HC5 the page: one plain line per helper and workflow, no card; View transc
     await shot(page, "transcript");
     await page.click("[data-bg-back]");
     await page.click(".cd-bgp-x[data-bg-close]");
-    await page.locator(".cd-hl").nth(1).locator(".cd-hl-v").click();
+    await page.click(".cd-wfc-chev");
     await page.waitForSelector(".cd-bgp .cd-bgp-step");
     assert.equal((await page.textContent(".cd-bgp-title")).trim(), "Workflow");
     assert.ok((await page.textContent(".cd-bgp-body")).includes("src/b.js"));

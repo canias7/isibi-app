@@ -208,14 +208,15 @@ test("in the browser: one workflow block a run, phases and agents, Skip and Stop
     await page.click("#gfRecents .gf-item");
     // (2026-11-30, the owner turned down blocks and cards: "can we do it like the background tasks?" A run is one plain line;
     // its agents are in its transcript, in the background tasks' panel, where its Stop is.)
-    await page.waitForSelector("#gfApp .cd-hl");
-    assert.equal(await page.$$eval("#gfApp .cd-hl", (x) => x.length), 1, "one line for the run's two notes");
-    assert.match(await page.textContent("#gfApp .cd-hl"), /^◇Workflowaudit-routes · 4 agents· running \d+sView transcript$/);
+    // (2026-12-09, the owner's option E: a run is one card, its phases as nodes; its chevron opens the same panel.)
+    await page.waitForSelector("#gfApp .cd-wfc");
+    assert.equal(await page.$$eval("#gfApp .cd-wfc", (x) => x.length), 1, "one card for the run's two notes");
+    assert.match(await page.textContent("#gfApp .cd-wfc-hd"), /^audit-routes\s*Workflow · 4 agents · \d+s · \d+ phases?›$/);
     assert.equal(await page.$("#gfApp .cd-wf"), null);
     await page.waitForSelector("#gfApp .cd-bgline", { timeout: 10000 });
     assert.match(await page.textContent("#gfApp .cd-bgline"), /^1 running task$/);
-    assert.doesNotMatch(await page.textContent("#gfApp .cd-hl"), /Claude|Anthropic/);
-    await page.click("#gfApp .cd-hl-v");
+    assert.doesNotMatch(await page.textContent("#gfApp .cd-wfc"), /Claude|Anthropic/);
+    await page.click("#gfApp .cd-wfc-chev");
     await page.waitForSelector("#gfApp .cd-bgp .cd-bgp-step");
     assert.equal((await page.textContent("#gfApp .cd-bgp-title")).trim(), "Workflow");
     assert.match(await page.textContent("#gfApp .cd-bgp-body"), /Tool calls \(4\).*src\/routes\/c\.ts \(running\)/s);
@@ -232,7 +233,7 @@ test("in the browser: one workflow block a run, phases and agents, Skip and Stop
     events.push({ type: "note", text: "Workflow audit-routes", workflow: "wf-3", wfView: view("done", "skipped") });
     wfLive = false;
     await page.click("#gfRecents .gf-item");
-    await page.waitForFunction(() => /✓View transcript$/.test((document.querySelector("#gfApp .cd-hl") || {}).textContent || ""));
+    await page.waitForFunction(() => (document.querySelector("#gfApp .cd-wfc") || { dataset: {} }).dataset.st === "done");
     assert.equal(await page.$("#gfApp [data-wf-stop]"), null);
     assert.equal(await page.$("#gfApp [data-bg-stop]"), null);
     assert.deepEqual(errors, []);

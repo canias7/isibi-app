@@ -17,7 +17,7 @@ const hlTime = (ms) => Math.round(ms / 1000) + "s";
 test("LF1 a finished workflow's line in the chat has both Save buttons; a running one has none", () => {
   const src = cut("  function hlLineHTML(", "  function helperLineHTML(") + cut("  function wfLineHTML(", "  // (The panel's transcript") +
     cut("  const wfSaveButtons = ", "  function wfHTML(");
-  const wfLineHTML = new Function("esc", "hlTime", "S", src + "\nreturn wfLineHTML;")(esc, hlTime, {});
+  const wfLineHTML = new Function("esc", "hlTime", "S", "WF_STATUS", src + "\nreturn wfLineHTML;")(esc, hlTime, {}, {});
   const done = wfLineHTML({ runId: "wf-1", name: "audit", status: "done", agents: [{ ms: 2000 }] });
   assert.match(done, /data-wf-save="wf-1" data-wf-where="project"/);
   assert.match(done, /data-wf-save="wf-1" data-wf-where="personal"[^>]*>Save as personal command</);

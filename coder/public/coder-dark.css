@@ -1326,6 +1326,25 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-watchroom-yes, #gfApp .cd-watchroom-no { border: 1px solid #e2e1e0 }
 #gfApp .cd-watchroom-yes { background: #e1e0df; color: #212121 }
 #gfApp .cd-watchroom-no { background: #252525; color: #ecebeb; border-color: #595751 }
+#gfApp .cd-wfc { background: #252525; border: 1px solid #4d4b45; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) }
+#gfApp .cd-wfc-tt { color: #ecebeb }
+#gfApp .cd-wfc-sub { color: #9e9e9e }
+#gfApp .cd-wfc .is-bad { color: #da746c }
+#gfApp .cd-wfc-chev { color: #9e9e9e }
+#gfApp .cd-wfc-chev:hover { background: #32312f; color: #ecebeb }
+#gfApp .cd-wfc-ok { color: #7bdea0 }
+#gfApp .cd-wfc-bad { color: #da746c }
+#gfApp .cd-wfc-o { color: #888277 }
+#gfApp .cd-wfc-cv { border: 1px solid #4d4b45; background-color: #2b2a27; background-image: radial-gradient(#44433f 1px, transparent 1.2px) }
+#gfApp .cd-wfc-nd { background: #252525; border: 1.5px solid #4d4b45 }
+#gfApp .cd-wfc-nt { color: #ecebeb }
+#gfApp .cd-wfc-nc { color: #9e9e9e }
+#gfApp .cd-wfc-sq { background: #d5d5d2 }
+#gfApp .cd-wfc-sq.is-w { border: 1.5px solid #65625b }
+#gfApp .cd-wfc-ln { background: #4d4b47 }
+#gfApp .cd-wfc-ln::after { border-left: 5px solid #65625b }
+#gfApp .cd-wfc-ln.is-on { background: #d5d5d2 }
+#gfApp .cd-wfc-ln.is-on::after { border-left-color: #c9c8c5 }
 #gfApp .cpx-card { border: 1px solid #4d4b46; background: #252525 }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }

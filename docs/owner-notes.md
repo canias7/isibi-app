@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: a running workflow shows as a card with its phases (your option E)
+
+A workflow run in the chat is no longer one plain line. It is a card: a spinner while it runs (a green check when done), its
+name, "Workflow · N agents · time · K phases", and a chevron on the right that opens the run's detail (the same panel View
+transcript opened). Below it, a faint dotted panel shows the phases left to right as small cards joined by arrows: each with
+its name, "N agents · done/total" (and "· X failed" in red), and one small square per agent (dark done, blue running, red
+failed). The running phase has the blue border; phases not started yet are faded. A finished run keeps its card, its final
+counts and its Save buttons. Wide runs scroll sideways inside the panel; on a phone the phase cards wrap. Light and dark.
+Screenshots: docs/screens/wfcard-live-1209.png, docs/screens/wfcard-live-dark-1209.png. Tests: coder/test/wfcard-1209.test.mjs.
+
 ## 2026-12-08: three test checks brought up to date
 
 Three automated checks still expected the old typing rule for @ (before @server:resource worked) and the Settings list before the new skill-description setting. Updated; all three pass. No change to the app.
