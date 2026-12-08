@@ -265,7 +265,7 @@ const fn = (name, description, properties, required) => ({ type: "function", fun
 /** A job's conversation past this many characters has its older steps summarized (owner item 3). */
 export const COMPACT_AT = 450_000;
 /** A path inside the project's .claude folder (its own settings, as Claude Code's card names them), never through "..". */
-export const inClaudeDir = (p) => { const x = String(p ?? "").replace(/^\.\//, ""); return /^\.claude(\/|$)/i.test(x) && !/(^|\/)\.\.(\/|$)/.test(x); };
+export const inClaudeDir = (p) => { const x = String(p ?? "").replace(/^\.\//, ""); return /^\.coder(\/|$)/i.test(x) && !/(^|\/)\.\.(\/|$)/.test(x); };
 /**
  * WHAT RESUMING A CHAT COSTS (Bash docs pass 8; Claude Code 2.1.251: SessionStart hooks get four more fields "when
  * `source` is "resume" or "fork" and the transcript contains at least one response"): from what the first request sends
@@ -469,8 +469,8 @@ export const REFUSED_STREAK_SHOWN = DENY_INSTEAD_MAX + " actions were refused an
  * is Coder's own, as `.claude` is Claude Code's. Compared without case (a Mac or Windows checkout treats `.HUSKY` as
  * `.husky`). Edit (tool 3) and commands (tool 4) come with their own turns.
  */
-export const PROTECTED_DIRS = [".git", ".config/git", ".vscode", ".idea", ".husky", ".cargo", ".devcontainer", ".yarn", ".mvn", ".claude", ".coder"];
-export const PROTECTED_FILES = [".gitconfig", ".gitmodules", ".bashrc", ".bash_profile", ".bash_login", ".bash_aliases", ".bash_logout", ".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout", ".profile", ".envrc", ".npmrc", ".yarnrc", ".yarnrc.yml", ".pnp.cjs", ".pnp.loader.mjs", ".pnpmfile.cjs", "bunfig.toml", ".bunfig.toml", ".bazelrc", ".bazelversion", ".bazeliskrc", ".pre-commit-config.yaml", "lefthook.yml", "lefthook.yaml", ".lefthook.yml", ".lefthook.yaml", "gradle-wrapper.properties", "maven-wrapper.properties", ".devcontainer.json", ".ripgreprc", "pyrightconfig.json", ".mcp.json", ".claude.json"];
+export const PROTECTED_DIRS = [".git", ".config/git", ".vscode", ".idea", ".husky", ".cargo", ".devcontainer", ".yarn", ".mvn", ".coder"];
+export const PROTECTED_FILES = [".gitconfig", ".gitmodules", ".bashrc", ".bash_profile", ".bash_login", ".bash_aliases", ".bash_logout", ".zshrc", ".zprofile", ".zshenv", ".zlogin", ".zlogout", ".profile", ".envrc", ".npmrc", ".yarnrc", ".yarnrc.yml", ".pnp.cjs", ".pnp.loader.mjs", ".pnpmfile.cjs", "bunfig.toml", ".bunfig.toml", ".bazelrc", ".bazelversion", ".bazeliskrc", ".pre-commit-config.yaml", "lefthook.yml", "lefthook.yaml", ".lefthook.yml", ".lefthook.yaml", "gradle-wrapper.properties", "maven-wrapper.properties", ".devcontainer.json", ".ripgreprc", "pyrightconfig.json", ".mcp.json", ".coder.json"];
 /** Whether a path (as the project names it) is a protected file: the folder or file name that makes it one, or "". */
 /** A PATH IN A PROJECT'S .git FOLDER (or the .git itself): short, its first part; full, under one of the given folders' .git. */
 export function gitFolderPath(p, roots = []) {
@@ -483,7 +483,7 @@ export function protectedFile(path) {
   // (A WORKTREE'S OWN FILES are not .claude's: the reference's protected paths except ".claude, with a few exceptions, such as:
   // Claude's own git worktrees under .claude/worktrees/". Inside one, its path from its own top is checked as any checkout's:
   // its own .git, .claude or .husky stay protected. Live test 2026-12-02.)
-  for (let i = 0; i + 3 < parts.length; i++) if (parts[i] === ".claude" && parts[i + 1] === "worktrees") { parts = parts.slice(i + 3); i = -1; }
+  for (let i = 0; i + 3 < parts.length; i++) if (parts[i] === ".coder" && parts[i + 1] === "worktrees") { parts = parts.slice(i + 3); i = -1; }
   if (!parts.length) return "";
   for (const d of PROTECTED_DIRS) {
     const dp = d.split("/");
@@ -916,7 +916,7 @@ export const READ_BLOCKED = (path, dirs) => "error: " + path + " is outside " + 
 export const WRITE_BLOCKED = (path, dirs) => "error: " + path + " is outside " + (Array.isArray(dirs) ? dirs : []).filter((x) => typeof x === "string" && x).join(", ") + "; the CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES setting blocks writes outside the working directories. Ask the owner to add the directory as a working folder (the rules' Working folders), or to remove that setting.";
 export const SETTINGS_WRITE_BLOCKED = (path) => "error: " + path + ": Writes to settings files are blocked while CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES is on, because a settings file can lift that block.";
 /** A Claude Code settings file a repository has (.claude/settings.json, .claude/settings.local.json), by its full path. */
-export const settingsFile = (p) => /(^|\/)\.claude\/settings(\.local)?\.json$/.test(String(p || ""));
+export const settingsFile = (p) => /(^|\/)\.coder\/settings(\.local)?\.json$/.test(String(p || ""));
 /** Said of one moved to the background at its timeout (Claude Code's words in the cloud: 30 minutes from the move). */
 /**
  * A BACKGROUND HELPER'S COMMAND MOVES AFTER 3 MINUTES (2026-11-30; Claude Code's tools reference: "In an interactive session,
@@ -2016,7 +2016,7 @@ export async function makeWorktreeByService(deps, run, name, { base = "", pr = n
   const f = markOf((await run(whereScript(), "Find the repository")).output);
   if (!f || f.kind !== "WHERE") return { error: f && f.kind === "ERR" ? f.rest : "could not find the repository" };
   const w = whereOf(f.rest);
-  if (w.inwt) return { error: "Already in a worktree session: from inside a worktree only path works, under .claude/worktrees/" };
+  if (w.inwt) return { error: "Already in a worktree session: from inside a worktree only path works, under .coder/worktrees/" };
   let made;
   try { made = await deps.worktree({ op: "add", main: w.main, name, ...(base ? { baseRef: base } : {}), ...(pr ? { pr } : {}) }); } catch (e) { made = { ok: false, why: String((e && e.message) || e) }; }
   if (!made || !made.ok) return { error: String((made && made.why) || "git could not create the worktree").slice(0, 300) };
@@ -2116,8 +2116,8 @@ const LOCAL_TOOL_WORDS = [
   ["read_network_requests, resize_window, upload_image", "read_network_requests, upload_image"],
   ["(the machine's CODER_MAX_CONCURRENT_SUBAGENTS", "(the owner's CODER_MAX_CONCURRENT_SUBAGENTS"],
   ["The script runs in the chat's sandbox, not with your tools.", "The script runs on its own, not with your tools."],
-  ["Save as personal command (kept on their account, in every repository, visible only to them)", "Save as personal command (~/.claude/workflows/<name>.js on this computer, in every project, visible only to them)"],
-  [": never write it by hand under ~/.claude/commands or ~/.claude/workflows on your machine (a file there is not kept and is not in other chats' / list)", ""],
+  ["Save as personal command (kept on their account, in every repository, visible only to them)", "Save as personal command (~/.coder/workflows/<name>.js on this computer, in every project, visible only to them)"],
+  [": never write it by hand under ~/.coder/commands or ~/.coder/workflows on your machine (a file there is not kept and is not in other chats' / list)", ""],
 ];
 /** The browser tools the desktop app's Browser pane cannot do: it has one tab, and its size follows the window. */
 export const LOCAL_BROWSER_OFF = Object.freeze(["tabs_create_mcp", "resize_window"]);
@@ -2167,7 +2167,7 @@ export function localGitRecipes(credit, model = "") {
     // (Once each, and only on what Coder itself creates; and, as the reference app tells its model, the owner's own
     // instructions about these lines come first. A helper of the chat is told the same: its instructions go through
     // localSystem too. 2026-12-05.)
-    (commit || pr ? "\n\nCREDIT RULES: these lines go only on commits and pull requests you create yourself, once each: never add a line that is already there, and never rewrite a commit or pull request the owner made to add them. In a commit message they are the last lines, kept together. The owner's own instructions about credit lines (in CODER.md, CLAUDE.md, AGENTS.md or their memory) come before these." : "");
+    (commit || pr ? "\n\nCREDIT RULES: these lines go only on commits and pull requests you create yourself, once each: never add a line that is already there, and never rewrite a commit or pull request the owner made to add them. In a commit message they are the last lines, kept together. The owner's own instructions about credit lines (in CODER.md, CODER.md, AGENTS.md or their memory) come before these." : "");
 }
 /**
  * CODER'S INSTRUCTIONS IN A LOCAL CHAT (Claude Code's local sessions: it "runs on your machine with direct access to your files";
@@ -3003,7 +3003,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // "only acceptEdits, plan, default, and auto from this key", and auto not from a project's file): "plan" starts a new
   // chat in Plan.
   let startedPlan = false;
-  if (startMode === "plan" && !github && !(Array.isArray(messages) && messages.length) && normMode(mode) !== "plan") { startedPlan = true; setMode("plan", "settings"); emit({ type: "note", text: "This repository's settings (.claude/settings.json, defaultMode) start chats in Plan mode." }); }
+  if (startMode === "plan" && !github && !(Array.isArray(messages) && messages.length) && normMode(mode) !== "plan") { startedPlan = true; setMode("plan", "settings"); emit({ type: "note", text: "This repository's settings (.coder/settings.json, defaultMode) start chats in Plan mode." }); }
   if (mainDef) emit({ type: "note", text: "This chat runs as the agent " + mainDef.name + " (the repository's settings choose it, with \"agent\")." });
   else if (mainMissing) emit({ type: "note", text: "The repository's settings choose the agent " + mainMissing + ", but no agent has that name, so this chat runs as Coder." });
   if (ownModes && autoOff === true && !github && !startedPlan && normMode(mode) === "auto") { setMode("acceptEdits", "autoOff"); emit({ type: "note", text: "Auto mode is turned off, so this chat works in Accept edits." }); }
@@ -3878,7 +3878,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     const p = configPending;
     if (!p) return;
     configPending = null;
-    const o = await runHooks("ConfigChange", "project_settings", { source: "project_settings", file_path: String(deps.root || "").replace(/\/+$/, "") + "/.claude/settings.json" });
+    const o = await runHooks("ConfigChange", "project_settings", { source: "project_settings", file_path: String(deps.root || "").replace(/\/+$/, "") + "/.coder/settings.json" });
     if (!(o && o.decision === "block")) p.apply();
   };
   /**
@@ -9192,7 +9192,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             // (A WorktreeCreate hook makes the worktree: its path, and the chat's shell moves there. No branch, and
             // .worktreeinclude "is not processed".)
             const here = markOf((await run(hookWorktreeHereScript(), "Check the worktree")).output);
-            if (here && here.kind === "HOOKWT") { no("error: Already in a worktree session: from inside a worktree only path works, under .claude/worktrees/"); continue; }
+            if (here && here.kind === "HOOKWT") { no("error: Already in a worktree session: from inside a worktree only path works, under .coder/worktrees/"); continue; }
             const w = await worktreeByHook(name);
             if (w.error) { no("error: " + w.error); continue; }
             let e0; try { e0 = await deps.exec({ command: enterHookWorktreeScript(w.path), timeoutS: 120, here: true, follow: true, desc: "Enter worktree", addRoot: w.path }); } catch (er) { e0 = { code: -1, output: String((er && er.message) || er) }; }
@@ -9217,7 +9217,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             // EnterWorktree permission rule or choosing "don't ask again" doesn't suppress this prompt; only bypassPermissions
             // mode skips it" (worktrees.md, 2026-12-01 parity).)
             const where = m.rest.trim();
-            const a = modeNow() === "bypassPermissions" ? { choice: "yes" } : await askOwner({ tool: "enter_worktree", hookTool: "EnterWorktree", id: c.id, what: "Move Coder's commands into the worktree at " + where, why: "It is outside .claude/worktrees/, so Coder's commands and file changes would happen there.", path: where });
+            const a = modeNow() === "bypassPermissions" ? { choice: "yes" } : await askOwner({ tool: "enter_worktree", hookTool: "EnterWorktree", id: c.id, what: "Move Coder's commands into the worktree at " + where, why: "It is outside .coder/worktrees/, so Coder's commands and file changes would happen there.", path: where });
             if (a.choice === "stop") return stopNow(reply);
             if (a.choice !== "yes" && a.choice !== "always") { no(refusedBy(a, "entering " + where)); continue; }
             r = await run(enterPathScript(v.args.path, true), "Enter worktree");

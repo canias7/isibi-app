@@ -41,15 +41,15 @@ async function job(steps, answers) {
   return { r, events, cards };
 }
 
-test("MISS-64 a card for the project's .claude folder offers Claude Code's 'Yes, and allow … to edit its own settings for this session'; chosen, later .claude edits in the job don't ask", async () => {
-  const steps = [say("", [call("write", { path: ".claude/settings.json", content: "{}\n" }, "w1")]), say("", [call("write", { path: ".claude/commands/x.md", content: "hi\n" }, "w2")]), say("Done.")];
+test("MISS-64 a card for the project's .coder folder offers Claude Code's 'Yes, and allow … to edit its own settings for this session'; chosen, later .coder edits in the job don't ask", async () => {
+  const steps = [say("", [call("write", { path: ".coder/settings.json", content: "{}\n" }, "w1")]), say("", [call("write", { path: ".coder/commands/x.md", content: "hi\n" }, "w2")]), say("Done.")];
   const a = await job(steps, [{ choice: "claudeDir" }]);
-  assert.equal(a.cards.length, 1, "the second .claude write did not ask");
+  assert.equal(a.cards.length, 1, "the second .coder write did not ask");
   assert.equal(a.cards[0].claudeDir, true);
   const b = await job(steps, [{ choice: "yes" }, { choice: "yes" }]);
   assert.equal(b.cards.length, 2, "a plain Yes is for that one edit only");
   const c = await job([say("", [call("write", { path: ".husky/pre-commit", content: "x\n" }, "w1")]), say("ok")], [{ choice: "no" }]);
-  assert.equal(c.cards[0].claudeDir, undefined, "only for the .claude folder");
+  assert.equal(c.cards[0].claudeDir, undefined, "only for the .coder folder");
 });
 
 test("MISS-64 the page shows the option and its answer line", async () => {

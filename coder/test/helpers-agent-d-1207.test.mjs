@@ -179,7 +179,7 @@ test("AD7 a fork never gets exit_plan_mode, and a call to it is refused: only th
 const MARK = G.AGENT_FILES_MARK;
 const agentFile = (file, name) => MARK + file + "\n---\nname: " + name + "\ndescription: d\n---\nbody";
 async function doctorEvents() {
-  const out = [agentFile(".claude/agents/a-review.md", "reviewer"), agentFile(".claude/agents/team/review.md", "reviewer")].join("\n");
+  const out = [agentFile(".coder/agents/a-review.md", "reviewer"), agentFile(".coder/agents/team/review.md", "reviewer")].join("\n");
   const events = [];
   const exec = async (o) => ({ code: 0, output: o && typeof o.command === "string" && o.command.includes(MARK) ? out : "" });
   await A.runCoder(base(async () => say("Here is the checkup."), { exec, emit: (e) => events.push(e) }), opts(R.DOCTOR_TEXT));
@@ -236,7 +236,7 @@ const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.joi
 function computer() {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "ad1207-")));
   const home = join(top, "home"), proj = join(top, "proj"), mem = join(top, "mem"), git = join(top, "git"), bg = join(top, "bg");
-  for (const d of [join(home, ".claude"), proj, mem, git, bg]) mkdirSync(d, { recursive: true });
+  for (const d of [join(home, ".coder"), proj, mem, git, bg]) mkdirSync(d, { recursive: true });
   return { top, home, proj, roots: { memRoot: mem, gitRoot: git, bgRoot: bg }, done: () => rmSync(top, { recursive: true, force: true }) };
 }
 function standIn(top) {
@@ -318,6 +318,6 @@ test("AD10 browser: the site card names the helper whose command asks; /doctor's
 test("AD11 the page and the machine pass the helper's name with the site question; no reference names written", () => {
   assert.match(PAGE, /e\.asker \? 'Asked by the helper: '/);
   assert.match(SERVER, /run\.t\.sandboxAsk\(\{ host, port, what: run\.command, \.\.\.\(run\.asker \? \{ asker: run\.asker \} : \{\}\) \}\)/);
-  assert.doesNotMatch(PAGE.slice(PAGE.indexOf("e.asker ?") - 10, PAGE.indexOf("e.asker ?") + 200), /Claude|Anthropic|\.claude/);
+  assert.doesNotMatch(PAGE.slice(PAGE.indexOf("e.asker ?") - 10, PAGE.indexOf("e.asker ?") + 200), /Claude|Anthropic|\.coder/);
   void P;
 });

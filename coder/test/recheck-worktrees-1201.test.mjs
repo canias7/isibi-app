@@ -33,7 +33,7 @@ test("RW1 exit facts: a submodule with uncommitted work counts, even when its co
   const sub = await repo("coder-rwt-sub-");
   const { d, g } = await repo();
   g("-c", "protocol.file.allow=always", "submodule", "add", "-q", sub.d, "lib"); g("commit", "-q", "-m", "sub");
-  const wt = join(d, ".claude/worktrees/s");
+  const wt = join(d, ".coder/worktrees/s");
   g("worktree", "add", "-q", "-b", "worktree-s", wt);
   execFileSync("git", ["-C", wt, "-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init"]);
   execFileSync("git", ["-C", wt, "config", "-f", ".gitmodules", "submodule.lib.ignore", "all"]);
@@ -45,7 +45,7 @@ test("RW1 exit facts: a submodule with uncommitted work counts, even when its co
 });
 
 test("RW2 a commit count git can't give is unknown, never clean", () => {
-  const st = W.exitState("/r/.claude/worktrees/x|worktree-x|/r|0|?|worktree-x");
+  const st = W.exitState("/r/.coder/worktrees/x|worktree-x|/r|0|?|worktree-x");
   assert.equal(st.commits, -1);
   assert.equal(W.atRiskWords(st), "commits that could not be counted");
   assert.match(W.exitRefusedText(st), /discard_changes: true/);
@@ -65,7 +65,7 @@ test("RW3 another branch checked out in the worktree: remove deletes only the wo
   const events = [];
   await runCoder({ send: s.send, exec: st.exec, emit: (e) => events.push(e), ask: async () => ({ choice: "yes" }) }, { text: "go", mode: "auto" });
   const out = s.seen.at(-1).messages.filter((m) => m.role === "tool").map((m) => m.content).join("\n");
-  assert.ok(!existsSync(join(d, ".claude/worktrees/fix")), out);
+  assert.ok(!existsSync(join(d, ".coder/worktrees/fix")), out);
   assert.equal(sh(d, "git show-ref --verify --quiet refs/heads/worktree-fix").code, 1, "own branch gone");
   assert.equal(sh(d, "git show-ref --verify --quiet refs/heads/other").code, 0, "the other branch and its commit stay: " + out);
   assert.match(out, /its branch worktree-fix/);
@@ -73,7 +73,7 @@ test("RW3 another branch checked out in the worktree: remove deletes only the wo
 
 test("RW4 the sweep removes an old clean workflow agent's worktree (wf-*) and keeps one with a dirty submodule", async () => {
   const { d } = await repo();
-  const items = [join(d, ".claude/worktrees/wf-abc-1"), join(d, ".claude/worktrees/wf-abc-2"), join(d, ".claude/worktrees/mine")];
+  const items = [join(d, ".coder/worktrees/wf-abc-1"), join(d, ".coder/worktrees/wf-abc-2"), join(d, ".coder/worktrees/mine")];
   const list = ["worktree " + d, "branch refs/heads/main", "", ...items.flatMap((p) => ["worktree " + p, "branch refs/heads/worktree-" + p.split("/").pop(), ""])].join("\n");
   const seenStatus = [];
   const git = async (args, { workTree = "" } = {}) => {
@@ -93,10 +93,10 @@ test("RW4 the sweep removes an old clean workflow agent's worktree (wf-*) and ke
 
 test("RW5 the top bar's worktree event carries the status line's original_cwd, and the chip's hover shows it", async () => {
   const { d, g } = await repo();
-  g("worktree", "add", "-q", "-b", "worktree-fix", join(d, ".claude/worktrees/fix"));
-  const h = W.markOf(sh(join(d, ".claude/worktrees/fix"), W.hereScript()).output);
+  g("worktree", "add", "-q", "-b", "worktree-fix", join(d, ".coder/worktrees/fix"));
+  const h = W.markOf(sh(join(d, ".coder/worktrees/fix"), W.hereScript()).output);
   const [p, b, m] = h.rest.split("|");
-  assert.deepEqual(W.worktreeEvent(p, b, m), { type: "worktree", name: "fix", branch: "worktree-fix", path: join(d, ".claude/worktrees/fix"), originalCwd: d });
+  assert.deepEqual(W.worktreeEvent(p, b, m), { type: "worktree", name: "fix", branch: "worktree-fix", path: join(d, ".coder/worktrees/fix"), originalCwd: d });
   assert.deepEqual(W.worktreeEvent("", "", d), { type: "worktree", name: "", branch: "", path: "" });
   const st = shell(d), events = [];
   const s = scripted([say("", [call("enter_worktree", { name: "two" })]), say("Done.")]);
@@ -129,19 +129,19 @@ test("RW6 a helper's worktree is locked while it runs, its reason naming the cha
   assert.equal(locks[0], "locked coder-agent chat=chat1 job=job-live-1 host=box1 start=1700000000000");
   assert.deepEqual(W.parseLockReason(locks[0].slice(7)), { chat: "chat1", job: "job-live-1", host: "box1", start: 1700000000000 });
   const after = sh(d, "git worktree list --porcelain").output;
-  assert.ok(!after.includes(".claude/worktrees/agent-"), "removed: " + after);
+  assert.ok(!after.includes(".coder/worktrees/agent-"), "removed: " + after);
 });
 
 test("RW7 a helper that leaves work: its worktree is kept, and unlocked once it finishes", async () => {
   const { d } = await repo();
   await helperJob(d, [say("", [call("bash", { command: "touch new.txt", description: "write" }, "s1")]), say("report")]);
   const after = sh(d, "git worktree list --porcelain").output;
-  assert.match(after, /\.claude\/worktrees\/agent-/);
+  assert.match(after, /\.coder\/worktrees\/agent-/);
   assert.equal(lockedIn(after).length, 0, after);
 });
 
 async function oldLocked(d, g, name, reason) {
-  const p = join(d, ".claude/worktrees", name);
+  const p = join(d, ".coder/worktrees", name);
   g("worktree", "add", "-q", "-b", "worktree-" + name, p);
   g("worktree", "lock", "--reason", reason, p);
   return p;

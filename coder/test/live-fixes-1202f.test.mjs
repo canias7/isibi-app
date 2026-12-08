@@ -46,28 +46,28 @@ test("LF2F-1 a finished workflow run's block has Save as command and Save as per
 
 test("LF2F-2 the workflow tool's instructions: saving is the run's Save buttons, never a file written by hand", () => {
   const d = WORKFLOW_TOOL.function.description;
-  assert.match(d, /Save as command \(\.claude\/workflows\/<name>\.js/);
+  assert.match(d, /Save as command \(\.coder\/workflows\/<name>\.js/);
   assert.match(d, /Save as personal command/);
-  assert.match(d, /never write it by hand under ~\/\.claude\/commands or ~\/\.claude\/workflows/);
+  assert.match(d, /never write it by hand under ~\/\.coder\/commands or ~\/\.coder\/workflows/);
   const said = d.slice(d.indexOf("Saving a run for reuse"), d.indexOf("Limits: "));
   assert.doesNotMatch(said, VENDOR);
 });
 
-test("LF2F-3 a worktree's own files are not protected for being under .claude/worktrees/; its own .git, .claude and .husky are", () => {
-  assert.equal(protectedFile(".claude/worktrees/lt-wt/count.txt"), "");
-  assert.equal(protectedFile("repo/.claude/worktrees/lt-wt/src/app.js"), "");
-  assert.equal(protectedFile(".claude/worktrees/lt-wt/.claude/settings.json"), ".claude/");
-  assert.equal(protectedFile(".claude/worktrees/lt-wt/.husky/pre-commit"), ".husky/");
-  assert.equal(protectedFile(".claude/worktrees/lt-wt/.bashrc"), ".bashrc");
-  assert.equal(protectedFile(".claude/settings.json"), ".claude/");
-  assert.equal(protectedFile(".claude/worktrees/lt-wt"), ".claude/", "the worktree's folder itself stays .claude's");
-  assert.equal(protectedFile(".claude/skills/x/SKILL.md"), ".claude/");
+test("LF2F-3 a worktree's own files are not protected for being under .coder/worktrees/; its own .git, .coder and .husky are", () => {
+  assert.equal(protectedFile(".coder/worktrees/lt-wt/count.txt"), "");
+  assert.equal(protectedFile("repo/.coder/worktrees/lt-wt/src/app.js"), "");
+  assert.equal(protectedFile(".coder/worktrees/lt-wt/.coder/settings.json"), ".coder/");
+  assert.equal(protectedFile(".coder/worktrees/lt-wt/.husky/pre-commit"), ".husky/");
+  assert.equal(protectedFile(".coder/worktrees/lt-wt/.bashrc"), ".bashrc");
+  assert.equal(protectedFile(".coder/settings.json"), ".coder/");
+  assert.equal(protectedFile(".coder/worktrees/lt-wt"), ".coder/", "the worktree's folder itself stays .coder's");
+  assert.equal(protectedFile(".coder/skills/x/SKILL.md"), ".coder/");
 });
 
 test("LF2F-4 worktreeAgainScript: the chat's worktree is checked again from outside it; GONE when its folder is gone", async () => {
   const { t, d, g } = await coderRepo();
-  g("worktree", "add", "-q", "-b", "worktree-lt-wt", join(d, ".claude/worktrees/lt-wt"));
-  const wt = join(d, ".claude/worktrees/lt-wt");
+  g("worktree", "add", "-q", "-b", "worktree-lt-wt", join(d, ".coder/worktrees/lt-wt"));
+  const wt = join(d, ".coder/worktrees/lt-wt");
   const run = (s) => { const r = spawnSync("bash", ["-c", s], { cwd: d, encoding: "utf8" }); return (r.stdout || "") + (r.stderr || ""); };
   const m = W.markOf(run(W.worktreeAgainScript(wt)));
   assert.equal(m.kind, "STATE", JSON.stringify(m));

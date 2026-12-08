@@ -89,7 +89,7 @@ test("I67 sed's in-place backup copy is a file the command writes, checked like 
   const t = (c) => fileCommandTargets(parseShell(c).commands[0], ROOT);
   assert.deepEqual(t("sed -i.bak 's/a/b/' f.js").paths, [ROOT + "/f.js", ROOT + "/f.js.bak"]);
   assert.deepEqual(t("sed --in-place=.orig 's/a/b/' src/f.js").paths, [ROOT + "/src/f.js", ROOT + "/src/f.js.orig"]);
-  assert.deepEqual(t("sed -i'.claude/*' 's/a/b/' f.js").paths, [ROOT + "/f.js", ROOT + "/.claude/f.js"]);
+  assert.deepEqual(t("sed -i'.coder/*' 's/a/b/' f.js").paths, [ROOT + "/f.js", ROOT + "/.coder/f.js"]);
   assert.deepEqual(t("sed -ni'old_*' 's/a/b/' src/f.js").paths, [ROOT + "/src/f.js", ROOT + "/src/old_f.js"]);
   assert.deepEqual(t("sed -i 's/a/b/' f.js").paths, [ROOT + "/f.js"]);
   assert.deepEqual(t("sed -i'../outside/*' 's/a/b/' f.js").paths, [ROOT + "/f.js", "/work/outside/f.js"]);

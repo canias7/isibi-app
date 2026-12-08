@@ -295,7 +295,7 @@ test("W9 Windows paths where the tools need them: Git Bash's folder names, the s
 function computer() {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "wps1205-")));
   const home = join(top, "home"), proj = join(top, "proj");
-  mkdirSync(join(home, ".claude"), { recursive: true }); mkdirSync(join(proj, "sub"), { recursive: true });
+  mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(join(proj, "sub"), { recursive: true });
   writeFileSync(join(proj, "a.txt"), "one\n");
   return { top, home, proj, done: () => rmSync(top, { recursive: true, force: true }) };
 }
@@ -337,8 +337,8 @@ test("W10 Windows without Git Bash: the PowerShell tool is on by itself, bash an
 
 test("W11 Windows without Git Bash: =0 in the project's settings turns PowerShell off, and neither shell found gives the install message; a bash call is refused with the reason", nix, async () => {
   const c = computer();
-  mkdirSync(join(c.proj, ".claude"), { recursive: true });
-  writeFileSync(join(c.proj, ".claude", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_USE_POWERSHELL_TOOL: "0" } }));
+  mkdirSync(join(c.proj, ".coder"), { recursive: true });
+  writeFileSync(join(c.proj, ".coder", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_USE_POWERSHELL_TOOL: "0" } }));
   const a = await runner(c, [say("ok")], { platform: "win32", shells: { bash: "", ps: PS7, noBash: true, gitBashWarning: "" } });
   try {
     const st = await turn(a.r, { project: "local-w11a", text: "hi", rules: { allow: [], trust: true } });
@@ -346,7 +346,7 @@ test("W11 Windows without Git Bash: =0 in the project's settings turns PowerShel
     assert.ok(!n.includes("powershell") && !n.includes("bash"), n.join(","));
     assert.ok(notes(st).some((t) => /CODER_USE_POWERSHELL_TOOL is set to 0 and Git Bash was not found/.test(t)), JSON.stringify(notes(st)));
   } finally { a.r.endCommands(); await a.r.close(); }
-  rmSync(join(c.proj, ".claude"), { recursive: true });
+  rmSync(join(c.proj, ".coder"), { recursive: true });
   const b = await runner(c, [callTool("bash", { command: "ls" }), say("No shell here.")], { platform: "win32", shells: { bash: "", ps: null, noBash: true, gitBashWarning: "The Git Bash path that was set (E:\\nope\\bash.exe) does not exist, so it was passed over and Git Bash was looked for as usual." } });
   try {
     const st = await turn(b.r, { project: "local-w11b", text: "hi" });
@@ -398,8 +398,8 @@ test("W13 a Mac or Linux computer is as it was: bash first, PowerShell only when
     assert.ok(!/SHELL: /.test(sysOf(a.sent[0])), "no Windows words on a Linux computer");
   } finally { a.r.endCommands(); await a.r.close(); }
   // Switched on in the project's settings, pwsh in a folder on PATH that is none of the old three.
-  mkdirSync(join(c.proj, ".claude"), { recursive: true });
-  writeFileSync(join(c.proj, ".claude", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_USE_POWERSHELL_TOOL: "1" } }));
+  mkdirSync(join(c.proj, ".coder"), { recursive: true });
+  writeFileSync(join(c.proj, ".coder", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_USE_POWERSHELL_TOOL: "1" } }));
   const b = await runner(c, [say("ok")], { shells: { bash: "", ps: { path: join(fake, "pwsh"), edition: "core", from: "PATH" }, noBash: false, gitBashWarning: "" } }, { PATH: process.env.PATH + ":" + fake });
   try {
     await turn(b.r, { project: "local-w13b", text: "hi", rules: { allow: [], trust: true } });
@@ -481,7 +481,7 @@ test("W16 real PowerShell with no bash: a shell-form hook runs in PowerShell wit
   const log = join(c.top, "hook.log");
   const hooks = { PreToolUse: [{ matcher: "PowerShell", hooks: [{ type: "command", command: "$in = [Console]::In.ReadToEnd() | ConvertFrom-Json; Add-Content -Path '" + log + "' -Value ($in.tool_name + ':' + $in.tool_input.command); if ($in.tool_input.command -match 'forbidden') { Write-Error 'not this one'; exit 1 }" }] }] };
   // (A local chat's hooks are the person's own: ~/.claude/settings.json.)
-  writeFileSync(join(c.home, ".claude", "settings.json"), JSON.stringify({ hooks }));
+  writeFileSync(join(c.home, ".coder", "settings.json"), JSON.stringify({ hooks }));
   const { r, sent } = await direct(c, [
     callTool("powershell", { command: "Write-Output allowed-one" }, "h1"),
     callTool("powershell", { command: "Write-Output forbidden-one" }, "h2"),
@@ -523,9 +523,9 @@ test("W20 on a Linux computer with the sandbox on, a PowerShell command is start
   // The stand-in: writes down that it was called, drops its own flags up to `--`, and runs what follows.
   writeFileSync(join(bin, "bwrap"), "#!/bin/sh\n[ \"$1\" = --help ] && exit 0\nfor last; do :; done\n[ \"$last\" = true ] && exit 0\necho called >> '" + log + "'\nwhile [ $# -gt 0 ] && [ \"$1\" != \"--\" ]; do shift; done\nshift\nexec \"$@\"\n");
   chmodSync(join(bin, "bwrap"), 0o755);
-  writeFileSync(join(c.home, ".claude", "settings.json"), JSON.stringify({ sandbox: { enabled: true }, env: { CLAUDE_CODE_USE_POWERSHELL_TOOL: "1" } }));
-  mkdirSync(join(c.proj, ".claude"), { recursive: true });
-  writeFileSync(join(c.proj, ".claude", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_USE_POWERSHELL_TOOL: "1" } }));
+  writeFileSync(join(c.home, ".coder", "settings.json"), JSON.stringify({ sandbox: { enabled: true }, env: { CLAUDE_CODE_USE_POWERSHELL_TOOL: "1" } }));
+  mkdirSync(join(c.proj, ".coder"), { recursive: true });
+  writeFileSync(join(c.proj, ".coder", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_USE_POWERSHELL_TOOL: "1" } }));
   const { r, sent } = await runner(c, [callTool("powershell", { command: "Write-Output \"boxed-$env:CODER_SANDBOX\"" }, "x1"), callTool("bash", { command: "echo bash-$CODER_SANDBOX" }, "x2"), say("Done.")], { shells: { bash: "", ps: { path: REAL, edition: "core", from: "standard" }, noBash: false, gitBashWarning: "" } }, { PATH: bin + ":" + process.env.PATH });
   try {
     const st = await turn(r, { project: "local-w20", text: "go", rules: { allow: [], trust: true } });
@@ -541,7 +541,7 @@ test("W21 the switch from the person's own environment and their own settings fi
   const noBash = { bash: "", ps: PS7, noBash: true, gitBashWarning: "" }, withBash = { bash: "C:\\Program Files\\Git\\bin\\bash.exe", ps: PS7, noBash: false, gitBashWarning: "" };
   const offered = async (shells, env, settings, rules, id) => {
     const c = computer();
-    if (settings) writeFileSync(join(c.home, ".claude", "settings.json"), JSON.stringify(settings));
+    if (settings) writeFileSync(join(c.home, ".coder", "settings.json"), JSON.stringify(settings));
     const { r, sent } = await runner(c, [say("ok")], { platform: "win32", shells }, env);
     try { const st = await turn(r, { project: id, text: "hi", rules: { allow: [], ...rules } }); return { n: names(sent[0]), notes: notes(st) }; }
     finally { r.endCommands(); await r.close(); c.done(); }

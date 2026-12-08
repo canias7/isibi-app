@@ -318,17 +318,17 @@ test("LB9 /review and /security-review in a local chat never send the word BASE_
 });
 
 // ── 10. EVERY INSTRUCTION FILE ─────────────────────────────────────────────────────────────────────────────────────────────────
-test("LB10 a folder with CODER.md, CLAUDE.md and CLAUDE.local.md: all three reach Coder (AGENTS.md does not, as with any CLAUDE.md), and /memory lists CODER.md", async () => {
+test("LB10 a folder with CODER.md, CODER.md and CODER.local.md: all three reach Coder (AGENTS.md does not, as with any CODER.md), and /memory lists CODER.md", async () => {
   const folder = project();
-  writeFileSync(path.join(folder, "CODER.md"), "CODERMD-MARK\n"); writeFileSync(path.join(folder, "CLAUDE.md"), "CLAUDEMD-MARK\n");
-  writeFileSync(path.join(folder, "CLAUDE.local.md"), "LOCALMD-MARK\n"); writeFileSync(path.join(folder, "AGENTS.md"), "AGENTSMD-MARK\n");
+  writeFileSync(path.join(folder, "CODER.md"), "CODERMD-MARK\n"); mkdirSync(path.join(folder, ".coder"), { recursive: true }); writeFileSync(path.join(folder, ".coder", "CODER.md"), "CLAUDEMD-MARK\n");
+  writeFileSync(path.join(folder, "CODER.local.md"), "LOCALMD-MARK\n"); writeFileSync(path.join(folder, "AGENTS.md"), "AGENTSMD-MARK\n");
   const r = await turn({ folder, marks: ["CODERMD-MARK", "CLAUDEMD-MARK", "LOCALMD-MARK", "AGENTSMD-MARK"], get: ["/memory"], calls: [] });
   assert.deepEqual(r.marks[0], { "CODERMD-MARK": true, "CLAUDEMD-MARK": true, "LOCALMD-MARK": true, "AGENTSMD-MARK": false });
   const files = r.got["/memory"].files;
   const coder = files.find((f) => f.label === "CODER.md");
   assert.ok(coder && coder.exists && coder.scope === "Project" && coder.text === "CODERMD-MARK\n");
-  assert.deepEqual(files.filter((f) => f.scope !== "Auto memory").map((f) => f.label), ["~/.claude/CLAUDE.md", "CODER.md", ".coder/CODER.md", "CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md"]);
-  assert.deepEqual(memoryFiles({ home: "/h", folder: "/p", memRoot: "/m" }).map((f) => f.key).slice(0, 6), ["user", "coder", "coder-dot", "project", "project-dot", "local"]);
+  assert.deepEqual(files.filter((f) => f.scope !== "Auto memory").map((f) => f.label), ["~/.coder/CODER.md", "CODER.md", ".coder/CODER.md", "CODER.local.md"]);
+  assert.deepEqual(memoryFiles({ home: "/h", folder: "/p", memRoot: "/m" }).map((f) => f.key).slice(0, 4), ["user", "coder", "coder-dot", "local"]);
   // A folder with only AGENTS.md still gets it.
   const only = project(); writeFileSync(path.join(only, "AGENTS.md"), "AGENTSMD-MARK\n");
   const o = await turn({ folder: only, marks: ["AGENTSMD-MARK"], calls: [] });

@@ -113,7 +113,7 @@ test("CD382b Read and Edit rules are saved and applied; Claude Code's error for 
 });
 
 test("CD382c the files Coder's commands name go by the owner's Read and Edit rules, in every mode: a deny refuses (cat, head, < file, > file, tee, rm, cp's source) in Claude Code's words; an ask asks; allow rules open paths outside the project, never a protected file and never in Plan; a cd outside is offered its own Read rule", () => {
-  const d = (command, rules, mode = "auto", extra = {}) => P.bashDecision(command, { mode, rules, cwd: ROOT, workdirs: [ROOT], home: HOME, isProtected: (p) => (p.includes("/.claude/") ? "protected" : ""), ...extra });
+  const d = (command, rules, mode = "auto", extra = {}) => P.bashDecision(command, { mode, rules, cwd: ROOT, workdirs: [ROOT], home: HOME, isProtected: (p) => (p.includes("/.coder/") ? "protected" : ""), ...extra });
   const deny = { deny: ["Read(.env)", "Edit(secrets/**)", "Read(~/.ssh/**)"] };
   // Deny, in auto mode too ("Deny rules block in every mode"), each in Claude Code's words for that path.
   assert.deepEqual([d("cat .env", deny).verdict, d("cat .env", deny).rule], ["deny", "Read(.env)"]);
@@ -144,7 +144,7 @@ test("CD382c the files Coder's commands name go by the owner's Read and Edit rul
   assert.equal(d("mkdir /tmp/newdir && touch /tmp/newdir/a", { allow: ["Edit(//tmp/**)"] }, "acceptEdits").verdict, "allow");
   assert.equal(d("echo x > /tmp/out.txt", { allow: ["Edit(//tmp/**)"] }, "plan").verdict, "ask", "Plan mode changes no files");
   assert.equal(d("echo x > ~/out.txt", { allow: ["Edit(~/**)"] }, "acceptEdits").verdict, "ask", "a target that starts with ~ needs your approval");
-  assert.equal(d("echo hi > .claude/settings.json", { allow: ["Edit(.claude/**)"] }, "acceptEdits").verdict, "ask", "allow rules do not pre-approve protected-path writes");
+  assert.equal(d("echo hi > .coder/settings.json", { allow: ["Edit(.coder/**)"] }, "acceptEdits").verdict, "ask", "allow rules do not pre-approve protected-path writes");
   // A cd out of the project: "generate their own Read rule for that path"; with it, the cd and the reads there run, and a path
   // that climbs out of that folder still asks.
   assert.deepEqual(d("cd /tmp/data && ls", {}, "acceptEdits").suggest, ["Read(//tmp/data/**)"]);
@@ -464,7 +464,7 @@ test("CD382k a relative rule's path counts from the folder Coder's commands are 
   assert.match(read("container/coder-search.mjs"), /\.\.\.\(typeof deny\.cwd === "string" && deny\.cwd \? \{ cwd: deny\.cwd \} : \{\}\)/);
 });
 
-test("CD382l (D3 of recheck 3) the chat's own plan file, in a plansDirectory under .claude (\".claude/plans\"), is written without the protected-file card in every mode, as Claude Code's \"Plan files for current session are allowed for writing\" (its exceptions to .claude: \"The current session's own plan files … in the plansDirectory you set\"); another file there still asks; the owner's deny and ask rules still apply to it", async () => {
+test("CD382l (D3 of recheck 3) the chat's own plan file, in a plansDirectory under .coder (\".coder/plans\"), is written without the protected-file card in every mode, as Claude Code's \"Plan files for current session are allowed for writing\" (its exceptions to .coder: \"The current session's own plan files … in the plansDirectory you set\"); another file there still asks; the owner's deny and ask rules still apply to it", async () => {
   const { mkdtemp, mkdir, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
@@ -473,9 +473,9 @@ test("CD382l (D3 of recheck 3) the chat's own plan file, in a plansDirectory und
   const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
   const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
   const root = await mkdtemp(join(tmpdir(), "coder-d3-"));
-  await mkdir(join(root, ".claude", "plans"), { recursive: true });
+  await mkdir(join(root, ".coder", "plans"), { recursive: true });
   const run = async (mode, calls, rules = {}, answers = []) => {
-    const box = PF.planStore({ dir: await mkdtemp(join(tmpdir(), "coder-d3-dir-")), stateFile: join(await mkdtemp(join(tmpdir(), "coder-d3-st-")), "plan.json"), rand: () => 0, custom: { dir: join(root, ".claude", "plans"), root } });
+    const box = PF.planStore({ dir: await mkdtemp(join(tmpdir(), "coder-d3-dir-")), stateFile: join(await mkdtemp(join(tmpdir(), "coder-d3-st-")), "plan.json"), rand: () => 0, custom: { dir: join(root, ".coder", "plans"), root } });
     const f = await box.name("Fix the cart");
     const events = [], cards = [], wrote = [];
     let n = 0, k = 0;
@@ -496,17 +496,17 @@ test("CD382l (D3 of recheck 3) the chat's own plan file, in a plansDirectory und
     assert.equal(t.told("w1"), "File created successfully at: " + t.f, mode);
   }
   // Another file in that folder is still a protected file of the project: asked.
-  const other = await run("acceptEdits", () => [call("write", { path: ".claude/plans/notes.md", content: "x" }, "w2")], {}, [{ choice: "yes" }]);
+  const other = await run("acceptEdits", () => [call("write", { path: ".coder/plans/notes.md", content: "x" }, "w2")], {}, [{ choice: "yes" }]);
   assert.equal(other.cards.length, 1);
   // (In Claude Code's words since round 6, Write's own check of a protected path, by its path in full.)
-  assert.match(other.cards[0].why, /^Coder requested permissions to edit \/\S*\/\.claude\/plans\/notes\.md which is a sensitive file\.$/);
+  assert.match(other.cards[0].why, /^Coder requested permissions to edit \/\S*\/\.coder\/plans\/notes\.md which is a sensitive file\.$/);
   // The owner's deny and ask rules still apply to the plan file (Claude Code checks them before its plan files' exception).
-  const denied = await run("acceptEdits", (f) => [call("write", { path: f, content: "x" }, "w3")], { deny: ["Edit(.claude/**)"] });
+  const denied = await run("acceptEdits", (f) => [call("write", { path: f, content: "x" }, "w3")], { deny: ["Edit(.coder/**)"] });
   assert.equal(denied.told("w3"), "File is in a directory that is denied by your permission settings.");
   assert.deepEqual(denied.wrote, []);
-  const asked = await run("acceptEdits", (f) => [call("write", { path: f, content: "x" }, "w4")], { ask: ["Edit(.claude/plans/**)"] }, [{ choice: "yes" }]);
+  const asked = await run("acceptEdits", (f) => [call("write", { path: f, content: "x" }, "w4")], { ask: ["Edit(.coder/plans/**)"] }, [{ choice: "yes" }]);
   assert.equal(asked.cards.length, 1);
-  assert.match(asked.cards[0].why, /^Coder requested permissions to write to \/.*\/\.claude\/plans\/[^/]+\.md, but you haven't granted it yet\.$/);
+  assert.match(asked.cards[0].why, /^Coder requested permissions to write to \/.*\/\.coder\/plans\/[^/]+\.md, but you haven't granted it yet\.$/);
 });
 
 test("CD382p (round 5) read's, write's and edit's ask cards in Claude Code 2.1.325's words, as grep's, glob's and lsp's: a path rule's \"Coder requested permissions to read from <path>, but you haven't granted it yet.\" (Read rules) or \"… to write to <path> …\" (Edit rules, both tools), first; a rule on the whole tool alone \"Coder requested permissions to use Read (Write, Edit) …\", but \"… write to <path> …\" for write and edit in Auto; the path as Claude Code writes it; told to Coder where no one can answer", async () => {
@@ -621,17 +621,17 @@ test("CD382m (round 5) a grep or glob of the project's own folder under a Read(*
   assert.match(t2.told("g1"), /^Found 2 files\n/);
 });
 
-test("CD382n (round 5) a command that writes the chat's own plan file, in a plansDirectory under .claude, runs as Claude Code 2.1.325's does (its \"Plan files for current session are allowed for writing\", in its check of each path a file command or an output redirection names, before its protected paths): no protected-file card for >, >>, tee, touch, rm, cp, mv or sed -i on it; a wildcard, a ~, a cd before it, a link or another file there still asks; the owner's deny rules still apply; the plan file outside the project is read and written as the scratch folder is", async () => {
+test("CD382n (round 5) a command that writes the chat's own plan file, in a plansDirectory under .coder, runs as Claude Code 2.1.325's does (its \"Plan files for current session are allowed for writing\", in its check of each path a file command or an output redirection names, before its protected paths): no protected-file card for >, >>, tee, touch, rm, cp, mv or sed -i on it; a wildcard, a ~, a cd before it, a link or another file there still asks; the owner's deny rules still apply; the plan file outside the project is read and written as the scratch folder is", async () => {
   const A = await import("../container/coder-agent.mjs");
-  const PF = ROOT + "/.claude/plans/fix-the-cart.md", OTHER = ROOT + "/.claude/plans/notes.md";
+  const PF = ROOT + "/.coder/plans/fix-the-cart.md", OTHER = ROOT + "/.coder/plans/notes.md";
   const isProt = (full) => { const rel = full.startsWith(ROOT + "/") ? full.slice(ROOT.length + 1) : ""; return rel ? A.protectedFile(rel) || A.protectedFile(rel + "/x") : ""; };
   const bd = (cmd, mode, o = {}) => P.bashDecision(cmd, { mode, rules: { allow: [], ask: [], deny: [], ...(o.rules || {}) }, cwd: ROOT, workdirs: [ROOT], isProtected: isProt, real: o.real || ((p) => p), home: HOME, scratch: ["/tmp/scratch"], planFile: "planFile" in o ? o.planFile : PF, byCommand: o.byCommand ?? true });
   const deps = { root: ROOT, home: HOME, where: (p) => (p.startsWith("/") ? p : ROOT + "/" + p) };
   const ca = (cmd, o = {}) => A.commandAsk(cmd, deps, ROOT, { real: o.real || ((p) => p), allowed: () => false, planFile: "planFile" in o ? o.planFile : PF });
-  const forms = [`echo "1. Fix it" > .claude/plans/fix-the-cart.md`, "echo more >> " + PF, "printf x | tee .claude/plans/fix-the-cart.md", "touch .claude/plans/fix-the-cart.md", "rm .claude/plans/fix-the-cart.md", "cp /tmp/scratch/p.md .claude/plans/fix-the-cart.md", "mv /tmp/scratch/p.md .claude/plans/fix-the-cart.md", "sed -i s/a/b/ .claude/plans/fix-the-cart.md"];
+  const forms = [`echo "1. Fix it" > .coder/plans/fix-the-cart.md`, "echo more >> " + PF, "printf x | tee .coder/plans/fix-the-cart.md", "touch .coder/plans/fix-the-cart.md", "rm .coder/plans/fix-the-cart.md", "cp /tmp/scratch/p.md .coder/plans/fix-the-cart.md", "mv /tmp/scratch/p.md .coder/plans/fix-the-cart.md", "sed -i s/a/b/ .coder/plans/fix-the-cart.md"];
   for (const cmd of forms) {
     assert.equal(ca(cmd), null, cmd + ": no protected-file card");
-    assert.equal(ca(cmd, { planFile: "" }).kind, "protected", cmd + ": a .claude file of the project otherwise");
+    assert.equal(ca(cmd, { planFile: "" }).kind, "protected", cmd + ": a .coder file of the project otherwise");
     assert.doesNotMatch(bd(cmd, "acceptEdits").why, /sensitive file/, cmd);
   }
   // In Accept edits (the repository's own acceptEdits): as any file of the project, the file commands and redirections run.
@@ -640,21 +640,21 @@ test("CD382n (round 5) a command that writes the chat's own plan file, in a plan
   assert.equal(bd(forms[0], "acceptEdits", { byCommand: false }).verdict, "allow");
   assert.deepEqual([bd(forms[3], "acceptEdits", { byCommand: false }).verdict, bd(forms[3], "acceptEdits", { byCommand: false }).why], ["ask", "This command requires approval"]);
   // Still asked: another file in that folder, a wildcard, a link, a folder named as the file, a cd before it.
-  assert.equal(ca("echo x > .claude/plans/notes.md").kind, "protected");
-  assert.equal(bd("echo x > .claude/plans/notes.md", "acceptEdits").why, "Coder requested permissions to edit " + OTHER + " which is a sensitive file.");
-  assert.equal(bd("echo x > .claude/plans/*.md", "acceptEdits").why, "Shell expansion syntax in paths requires manual approval");
+  assert.equal(ca("echo x > .coder/plans/notes.md").kind, "protected");
+  assert.equal(bd("echo x > .coder/plans/notes.md", "acceptEdits").why, "Coder requested permissions to edit " + OTHER + " which is a sensitive file.");
+  assert.equal(bd("echo x > .coder/plans/*.md", "acceptEdits").why, "Shell expansion syntax in paths requires manual approval");
   assert.equal(ca("echo x > " + PF, { real: (p) => (p === PF ? "/etc/passwd" : p) }).kind, "protected", "through a link");
-  assert.match(bd("echo x > " + PF, "acceptEdits", { real: (p) => (p === PF ? ROOT + "/.claude/settings.json" : p) }).why, /sensitive file/);
-  assert.equal(ca("mkdir -p .claude/plans/fix-the-cart.md/x").kind, "protected");
-  assert.equal(ca("cd .claude/plans && rm fix-the-cart.md"), null, "after a cd: the plan file there");
-  assert.equal(ca("cd .claude/plans && rm notes.md").kind, "protected");
-  assert.match(bd("cd .claude/plans && rm fix-the-cart.md", "acceptEdits").why, /^Commands that change directories and perform write operations require explicit approval/);
-  assert.match(bd("cd .claude/plans && echo x > fix-the-cart.md", "acceptEdits").why, /^Commands that change directories and write via output redirection require explicit approval/);
+  assert.match(bd("echo x > " + PF, "acceptEdits", { real: (p) => (p === PF ? ROOT + "/.coder/settings.json" : p) }).why, /sensitive file/);
+  assert.equal(ca("mkdir -p .coder/plans/fix-the-cart.md/x").kind, "protected");
+  assert.equal(ca("cd .coder/plans && rm fix-the-cart.md"), null, "after a cd: the plan file there");
+  assert.equal(ca("cd .coder/plans && rm notes.md").kind, "protected");
+  assert.match(bd("cd .coder/plans && rm fix-the-cart.md", "acceptEdits").why, /^Commands that change directories and perform write operations require explicit approval/);
+  assert.match(bd("cd .coder/plans && echo x > fix-the-cart.md", "acceptEdits").why, /^Commands that change directories and write via output redirection require explicit approval/);
   // Plan mode changes no files with a command, the plan file's included (Coder's Plan mode, as before).
   assert.equal(bd(forms[0], "plan").verdict, "ask");
   // The owner's deny and ask rules come first (Claude Code checks them before its plan files' exception).
-  assert.equal(bd(forms[0], "acceptEdits", { rules: { deny: ["Edit(.claude/**)"] } }).verdict, "deny");
-  assert.equal(bd(forms[0], "acceptEdits", { rules: { ask: ["Edit(.claude/plans/**)"] } }).why, "Permission rule Edit(.claude/plans/**) requires confirmation for this command.");
+  assert.equal(bd(forms[0], "acceptEdits", { rules: { deny: ["Edit(.coder/**)"] } }).verdict, "deny");
+  assert.equal(bd(forms[0], "acceptEdits", { rules: { ask: ["Edit(.coder/plans/**)"] } }).why, "Permission rule Edit(.coder/plans/**) requires confirmation for this command.");
   // The plan file in the chat's own plans folder, outside the project: written and read as the scratch folder is ("… allowed
   // for reading" too); another file beside it is outside the project, asked.
   const MEM = "/srv/coder-memory/shop.plans/fix-the-cart.md";
@@ -675,13 +675,13 @@ test("CD382n (round 5) a command that writes the chat's own plan file, in a plan
   const PFS = await import("../container/coder-plan-file.mjs");
   const { runCoder } = await import("../container/coder-agent.mjs");
   const root = await mkdtemp(join(tmpdir(), "coder-r5-plan-"));
-  await mkdir(join(root, ".claude", "plans"), { recursive: true });
+  await mkdir(join(root, ".coder", "plans"), { recursive: true });
   for (const mode of ["acceptEdits", "auto"]) {
-    const box = PFS.planStore({ dir: await mkdtemp(join(tmpdir(), "coder-r5-pd-")), stateFile: join(await mkdtemp(join(tmpdir(), "coder-r5-st-")), "plan.json"), rand: () => 0, custom: { dir: join(root, ".claude", "plans"), root } });
+    const box = PFS.planStore({ dir: await mkdtemp(join(tmpdir(), "coder-r5-pd-")), stateFile: join(await mkdtemp(join(tmpdir(), "coder-r5-st-")), "plan.json"), rand: () => 0, custom: { dir: join(root, ".coder", "plans"), root } });
     const f = await box.name("Fix the cart");
     const events = [], ran = [], cards = [];
     let n = 0;
-    const steps = [sayR("", [callR("bash", { command: "echo '1. Fix it' > " + f, description: "Write the plan" }, "b1")]), sayR("", [callR("bash", { command: "echo x > .claude/plans/notes.md", description: "Write notes" }, "b2")]), sayR("Done.")];
+    const steps = [sayR("", [callR("bash", { command: "echo '1. Fix it' > " + f, description: "Write the plan" }, "b1")]), sayR("", [callR("bash", { command: "echo x > .coder/plans/notes.md", description: "Write notes" }, "b2")]), sayR("Done.")];
     await runCoder({
       send: async () => steps[Math.min(n++, steps.length - 1)],
       exec: async (x) => { ran.push(String(x.command)); return { code: 0, output: "" }; },
@@ -831,14 +831,14 @@ test("R6R1 (round 6) read's, write's and edit's path reaches their hooks in full
   assert.match(agentSrc, /hookInputCheck\(name0, upd, "PermissionRequest", callArgs\)/);
 });
 
-test("R6R2 (round 6) a PowerShell command that writes or reads the chat's own plan file runs as Claude Code 2.1.325's does: its PowerShell path check gives each path a cmdlet or redirection names to the same check as Bash's (its Fe, then nPo, Rre and Pot), where \"Plan files for current session are allowed for writing\" (and \"… for reading\") comes before its protected paths and working folders; no protected-file card for it in .claude/plans, and outside the project it is in scope; a quote, a variable, a wildcard, `..` after a folder, a link or another file still ask; a redirection to it asks as any redirection does", async () => {
+test("R6R2 (round 6) a PowerShell command that writes or reads the chat's own plan file runs as Claude Code 2.1.325's does: its PowerShell path check gives each path a cmdlet or redirection names to the same check as Bash's (its Fe, then nPo, Rre and Pot), where \"Plan files for current session are allowed for writing\" (and \"… for reading\") comes before its protected paths and working folders; no protected-file card for it in .coder/plans, and outside the project it is in scope; a quote, a variable, a wildcard, `..` after a folder, a link or another file still ask; a redirection to it asks as any redirection does", async () => {
   const A = await import("../container/coder-agent.mjs");
   const PSF = await import("./ps-fake.mjs");
-  const PF = ROOT + "/.claude/plans/fix-the-cart.md";
+  const PF = ROOT + "/.coder/plans/fix-the-cart.md";
   const o = { planFile: PF, cwd: ROOT, home: HOME, real: (p) => p };
   // Which words name it.
-  for (const w of [".claude/plans/fix-the-cart.md", ".claude\\plans\\fix-the-cart.md", PF, "./.claude/plans/fix-the-cart.md", "../shop/.claude/plans/fix-the-cart.md"]) assert.equal(P.psPlanFile(w, o), true, w);
-  for (const w of [".claude/plans/notes.md", ".claude/plans/x/../fix-the-cart.md", ".claude/plans/*.md", "$HOME/fix-the-cart.md", "'.claude/plans/fix-the-cart.md'", "FileSystem::" + PF, "~user/x", "//srv/x", "c:/x", ""]) assert.equal(P.psPlanFile(w, o), false, w);
+  for (const w of [".coder/plans/fix-the-cart.md", ".coder\\plans\\fix-the-cart.md", PF, "./.coder/plans/fix-the-cart.md", "../shop/.coder/plans/fix-the-cart.md"]) assert.equal(P.psPlanFile(w, o), true, w);
+  for (const w of [".coder/plans/notes.md", ".coder/plans/x/../fix-the-cart.md", ".coder/plans/*.md", "$HOME/fix-the-cart.md", "'.coder/plans/fix-the-cart.md'", "FileSystem::" + PF, "~user/x", "//srv/x", "c:/x", ""]) assert.equal(P.psPlanFile(w, o), false, w);
   assert.equal(P.psPlanFile(PF, { ...o, real: () => "/etc/passwd" }), false, "not through a link");
   assert.equal(P.psPlanFile(PF, { ...o, planFile: "" }), false, "no plan file");
   assert.equal(P.psPlanFile("~/plans/p.md", { ...o, planFile: HOME + "/plans/p.md" }), true, "~ is the home folder");
@@ -846,11 +846,11 @@ test("R6R2 (round 6) a PowerShell command that writes or reads the chat's own pl
   const deps = { root: ROOT, home: HOME, where: (p) => (p.startsWith("/") ? p : ROOT + "/" + p) };
   const abs = (w) => (String(w).startsWith("/") ? String(w) : ROOT + "/" + String(w).replace(/\\/g, "/"));
   const plan = (w) => P.psPlanFile(w, o);
-  for (const cmd of ["Set-Content -Path .claude/plans/fix-the-cart.md -Value x", "Add-Content .claude/plans/fix-the-cart.md x", "Remove-Item .claude/plans/fix-the-cart.md", "Out-File -FilePath .claude/plans/fix-the-cart.md -InputObject x", "Copy-Item notes.md -Destination .claude/plans/fix-the-cart.md"]) {
+  for (const cmd of ["Set-Content -Path .coder/plans/fix-the-cart.md -Value x", "Add-Content .coder/plans/fix-the-cart.md x", "Remove-Item .coder/plans/fix-the-cart.md", "Out-File -FilePath .coder/plans/fix-the-cart.md -InputObject x", "Copy-Item notes.md -Destination .coder/plans/fix-the-cart.md"]) {
     assert.equal(A.psProtectedAsk(PSF.fakeParse(cmd), deps, abs, plan), null, cmd);
     assert.equal(A.psProtectedAsk(PSF.fakeParse(cmd), deps, abs).kind, "protected", cmd + ": a protected file of the project otherwise");
   }
-  assert.equal(A.psProtectedAsk(PSF.fakeParse("Set-Content -Path .claude/plans/notes.md -Value x"), deps, abs, plan).kind, "protected");
+  assert.equal(A.psProtectedAsk(PSF.fakeParse("Set-Content -Path .coder/plans/notes.md -Value x"), deps, abs, plan).kind, "protected");
   // In scope where it is outside the project (the chat's own plans folder): written and read in Accept edits as a project file.
   const MEM = "/srv/coder-memory/shop.plans/fix-the-cart.md";
   const inside = (w) => P.psPlanFile(w, { ...o, planFile: MEM }) || abs(w).startsWith(ROOT + "/");
@@ -875,9 +875,9 @@ test("R6R2 (round 6) a PowerShell command that writes or reads the chat's own pl
   const PFS = await import("../container/coder-plan-file.mjs");
   const { runCoder } = await import("../container/coder-agent.mjs");
   const root = await mkdtemp(join(tmpdir(), "coder-r6-ps-"));
-  await mkdir(join(root, ".claude", "plans"), { recursive: true });
+  await mkdir(join(root, ".coder", "plans"), { recursive: true });
   const psLoop = async (cmds, { mode = "acceptEdits", custom = true, parse = PSF.fakeParse } = {}) => {
-    const box = PFS.planStore({ dir: await mkdtemp(join(tmpdir(), "coder-r6-pd-")), stateFile: join(await mkdtemp(join(tmpdir(), "coder-r6-st-")), "plan.json"), rand: () => 0, ...(custom ? { custom: { dir: join(root, ".claude", "plans"), root } } : {}) });
+    const box = PFS.planStore({ dir: await mkdtemp(join(tmpdir(), "coder-r6-pd-")), stateFile: join(await mkdtemp(join(tmpdir(), "coder-r6-st-")), "plan.json"), rand: () => 0, ...(custom ? { custom: { dir: join(root, ".coder", "plans"), root } } : {}) });
     const f = await box.name("Fix the cart");
     const events = [], ran = [], cards = [];
     let n = 0;
@@ -892,7 +892,7 @@ test("R6R2 (round 6) a PowerShell command that writes or reads the chat's own pl
     return { f, ran, cards };
   };
   for (const mode of ["acceptEdits", "auto"]) {
-    const t = await psLoop((f) => ["Set-Content -Path " + f + " -Value x", "Set-Content -Path .claude/plans/notes.md -Value x"], { mode });
+    const t = await psLoop((f) => ["Set-Content -Path " + f + " -Value x", "Set-Content -Path .coder/plans/notes.md -Value x"], { mode });
     assert.ok(t.ran.some((c) => c.includes("Set-Content -Path " + t.f)), mode + ": the plan file's command ran");
     assert.equal(t.cards.length, 1, mode + ": one card, for notes.md: " + JSON.stringify(t.cards.map((c) => c && c.why)));
     assert.match(String(t.cards[0].why || ""), /notes\.md which is a sensitive file/, mode);

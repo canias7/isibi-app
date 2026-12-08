@@ -18,7 +18,7 @@
 export const CC_NAMES = Object.freeze({ enter_worktree: "EnterWorktree", exit_worktree: "ExitWorktree", end_conversation: "EndConversation", send_feedback: "SendFeedback", report_findings: "ReportFindings" });
 
 /** Where the worktrees go, inside the repository (Claude Code's). */
-export const WORKTREE_DIR = ".claude/worktrees";
+export const WORKTREE_DIR = ".coder/worktrees";
 /** A save's nested repository that is one of Coder's own worktrees (under .claude/worktrees/): kept out of the save without a
  * "Not saved" line, as Claude Code shows none for its worktrees (live test, 2026-11-24). Other nested repositories are still named. */
 export const ownWorktreePath = (p) => { const x = String(p || "").replace(/^\.\//, ""); return x.startsWith(WORKTREE_DIR + "/") && x.length > WORKTREE_DIR.length + 1 && !x.split("/").includes(".."); };
@@ -39,18 +39,18 @@ export const OUTCOMES = Object.freeze(["fixed", "skipped", "no_change_needed"]);
 // names for its tools. Since 2026-11-30 Coder reads Claude Code's worktree.baseRef, symlinkDirectories and sparsePaths settings. Since
 // 2026-11-27 Coder has Claude Code's WorktreeCreate and WorktreeRemove hooks: a WorktreeCreate hook replaces the git step
 // and gives the path, and WorktreeRemove hooks remove that worktree; coder-hookevents.mjs and coder-agent.mjs.)
-export const ENTER_WORKTREE_DESCRIPTION = `Use this tool ONLY when explicitly instructed to work in a worktree — either by the owner directly, or by project instructions (CLAUDE.md / memory). This tool creates an isolated git worktree and switches the current chat into it.
+export const ENTER_WORKTREE_DESCRIPTION = `Use this tool ONLY when explicitly instructed to work in a worktree — either by the owner directly, or by project instructions (CODER.md / memory). This tool creates an isolated git worktree and switches the current chat into it.
 
 ## When to Use
 
 - The owner explicitly says "worktree" (e.g., "start a worktree", "work in a worktree", "create a worktree", "use a worktree")
-- CLAUDE.md or memory instructions direct you to work in a worktree for the current task
+- CODER.md or memory instructions direct you to work in a worktree for the current task
 
 ## When NOT to Use
 
 - The owner asks to create a branch, switch branches, or work on a different branch — use git commands instead
 - The owner asks to fix a bug or work on a feature — use normal git workflow unless worktrees are explicitly requested by the owner or project instructions
-- Never use this tool unless "worktree" is explicitly mentioned by the owner or in CLAUDE.md / memory instructions
+- Never use this tool unless "worktree" is explicitly mentioned by the owner or in CODER.md / memory instructions
 
 ## Requirements
 
@@ -659,7 +659,7 @@ const INCLUDE_COPY = [
   "__n=0",
   "if [ -f \"$__main/.worktreeinclude\" ]; then",
   "  __a=$(mktemp); __b=$(mktemp)",
-  "  git -C \"$__main\" ls-files -o -i --exclude-from=\"$__main/.worktreeinclude\" 2>/dev/null | grep -v '^\\.claude/worktrees/' | sort > \"$__a\"",
+  "  git -C \"$__main\" ls-files -o -i --exclude-from=\"$__main/.worktreeinclude\" 2>/dev/null | grep -v '^\\.coder/worktrees/' | sort > \"$__a\"",
   "  git -C \"$__main\" ls-files -o -i --exclude-standard 2>/dev/null | sort > \"$__b\"",
   // ("If you write a pattern that starts with **/ and the files you want are inside a directory that is gitignored as a whole,
   // Claude Code copies them only when that directory itself matches the pattern, or when the first name after the **/ is one of

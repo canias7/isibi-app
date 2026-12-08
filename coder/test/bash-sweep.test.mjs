@@ -249,7 +249,7 @@ test("CD296 (docs check: Claude Code's CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, \"r
   assert.match(src, /stopAtTimeout: !!sleepFirst \|\| \(t\.noBg && !monitor\)/, "(a monitor still runs: Claude Code's Monitor does, CD381)");
   assert.match(src, /if \(t && t\.noBg\) return send\(200, \{ ok: false, why: "background commands are off in this chat's environment \(CODER_DISABLE_BACKGROUND_TASKS\)" \}\);/);
   assert.match(src, /BACKGROUND COMMANDS ARE OFF \(" \+ setBy\("CODER_DISABLE_BACKGROUND_TASKS"\) \+ "\)/);
-  assert.match(src, /const setBy = \(n\) => \(fromRepo\(n\) \? "this repository's \.claude\/settings\.json sets " \+ REPO_OWN_FROM\[n\] : fromUser\(n\) \? [^;]+ : fromLaunch\(n\) \? [^;]+ : "this chat's environment sets " \+ ownerNameFor\(ownerTyped, n\)\);/);
+  assert.match(src, /const setBy = \(n\) => \(fromRepo\(n\) \? "this repository's \.coder\/settings\.json sets " \+ REPO_OWN_FROM\[n\] : fromUser\(n\) \? [^;]+ : fromLaunch\(n\) \? [^;]+ : "this chat's environment sets " \+ ownerNameFor\(ownerTyped, n\)\);/);
   const S = await import("../container/server.mjs");
   for (const v of ["1", "true", "YES", "on"]) assert.equal(S.varOn(v), true, v);
   for (const v of ["", "0", "false", undefined]) assert.equal(S.varOn(v), false, String(v));
@@ -409,7 +409,7 @@ test("CD304 (the owner, 2026-11-09: \"yes i want that\"; Claude Code's Claude-Se
   assert.doesNotMatch(routes, /"\\n\\nMade with Coder\."/);
 });
 
-test("MC40 a repository's attribution keys (Claude Code's attribution and includeCoAuthoredBy in .claude/settings.json) change or hide the commit trailer and the pull request's last line; no keys: as before", async () => {
+test("MC40 a repository's attribution keys (Claude Code's attribution and includeCoAuthoredBy in .coder/settings.json) change or hide the commit trailer and the pull request's last line; no keys: as before", async () => {
   const S = await import("../container/server.mjs");
   const R = await import("../src/coder-routes.mjs");
   const link = "https://gofarther.dev/?chat=shop-abcd", tr = "Coder-Chat: " + link;
@@ -440,8 +440,8 @@ test("MC40 a repository's attribution keys (Claude Code's attribution and includ
   // Read from the repository's file, for a one-repository chat only.
   const { mkdtemp: mk, writeFile: wf, mkdir: md, rm } = await import("node:fs/promises");
   const d = await mk(join(tmpdir(), "coder-attr-"));
-  await md(join(d, ".claude"));
-  await wf(join(d, ".claude/settings.json"), JSON.stringify({ attribution: { commit: "Generated with AI", sessionUrl: false } }));
+  await md(join(d, ".coder"));
+  await wf(join(d, ".coder/settings.json"), JSON.stringify({ attribution: { commit: "Generated with AI", sessionUrl: false } }));
   assert.deepEqual(S.repoSettings(d).attribution, { off: false, commit: "Generated with AI", sessionUrl: false });
   assert.equal(S.repoSettings(d, { github: true }).attribution, null);
   assert.equal(S.repoSettings(d, { several: true }).attribution, null);

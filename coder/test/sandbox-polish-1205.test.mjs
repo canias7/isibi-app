@@ -76,7 +76,7 @@ const ENV = { PATH: process.env.PATH, SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SU
 function computer() {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "po1205-")));
   const home = join(top, "home"), proj = join(top, "proj"), mem = join(top, "mem"), git = join(top, "git"), bg = join(top, "bg");
-  for (const d of [join(home, ".claude"), proj, mem, git, bg]) mkdirSync(d, { recursive: true });
+  for (const d of [join(home, ".coder"), proj, mem, git, bg]) mkdirSync(d, { recursive: true });
   return { top, home, proj, roots: { memRoot: mem, gitRoot: git, bgRoot: bg }, done: () => rmSync(top, { recursive: true, force: true }) };
 }
 /** A runner whose model gives `answer(req, n)`; with `cfg`, a stand-in sandbox engine that follows the engine's contract. */

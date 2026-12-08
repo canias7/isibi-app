@@ -51,11 +51,11 @@ test("MISS-69 the instruction files and memory switches, as Claude Code's: CLAUD
   assert.equal(S.ownerCoderVars({ CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }).CODER_DISABLE_AUTO_MEMORY, "1");
   assert.equal(S.ownerCoderVars({ CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" }).CODER_DISABLE_CODER_MDS, "1");
   const d = mkdtempSync(join(tmpdir(), "coder-b6mem-"));
-  mkdirSync(join(d, ".claude"));
-  writeFileSync(join(d, ".claude", "settings.json"), JSON.stringify({ autoMemoryEnabled: false }));
+  mkdirSync(join(d, ".coder"));
+  writeFileSync(join(d, ".coder", "settings.json"), JSON.stringify({ autoMemoryEnabled: false }));
   assert.equal(S.memoryOn(S.withRepoOwn({}, S.repoSettings(d, { trust: false }).own)), false, "the repository's autoMemoryEnabled: false");
   assert.equal(S.memoryOn(S.withRepoOwn(S.ownerCoderVars({ CLAUDE_CODE_DISABLE_AUTO_MEMORY: "0" }), S.repoSettings(d, { trust: false }).own)), true, "the owner's 0 forces it on");
-  writeFileSync(join(d, ".claude", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" } }));
+  writeFileSync(join(d, ".coder", "settings.json"), JSON.stringify({ env: { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" } }));
   assert.equal(S.instructionsOn(S.withRepoOwn({}, S.repoSettings(d, { trust: false }).own)), false, "its env block");
 
   // A real job on Coder's machine.
@@ -64,9 +64,9 @@ test("MISS-69 the instruction files and memory switches, as Claude Code's: CLAUD
     const memory = "- tests: npm test\nStyle: keep answers short";
     const prep = async (project, settings) => {
       const dir = join(m.roots.root, project);
-      await mkdir(join(dir, ".claude"), { recursive: true });
+      await mkdir(join(dir, ".coder"), { recursive: true });
       await writeFile(join(dir, "CODER.md"), "Use tabs.");
-      if (settings) await writeFile(join(dir, ".claude", "settings.json"), JSON.stringify(settings));
+      if (settings) await writeFile(join(dir, ".coder", "settings.json"), JSON.stringify(settings));
       return dir;
     };
     // On (the default): the memory and its style lines are told, and come back for the Worker to keep.

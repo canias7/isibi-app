@@ -53,7 +53,7 @@ test("MW3: transient and auth errors, idle window", () => {
 test("MW4: a ws server in the person's config starts; mcp_tool hooks reach it, else the account's", async () => {
   const home = mkdtempSync(join(tmpdir(), "mw4-")), folder = join(home, "p");
   mkdirSync(folder);
-  writeFileSync(join(home, ".claude.json"), JSON.stringify({ mcpServers: { sock: { type: "ws", url: "wss://x.example/mcp" } } }));
+  writeFileSync(join(home, ".coder.json"), JSON.stringify({ mcpServers: { sock: { type: "ws", url: "wss://x.example/mcp" } } }));
   const seen = [];
   const lm = M.makeLocalMcp({ home, folder, wsCtor: FakeWS, accountHook: async (x) => { seen.push(x.server); return { ok: true, body: "acct" }; } });
   try {

@@ -268,9 +268,9 @@ test("BL9 a fresh base: the default branch is fetched when the last fetch is ove
     old(join(w, ".git", "FETCH_HEAD"), 23 / 24);
     assert.equal(W.markOf((await sh({ command: W.freshFetchScript("main") })).output).kind, "FRESH");
     // From inside a helper's worktree the main checkout's git folder is the one looked at.
-    git(w, "worktree", "add", "-q", "-b", "worktree-agent-x", join(w, ".claude", "worktrees", "agent-x"));
+    git(w, "worktree", "add", "-q", "-b", "worktree-agent-x", join(w, ".coder", "worktrees", "agent-x"));
     old(join(w, ".git", "FETCH_HEAD"), 2);
-    assert.equal(W.markOf((await shellIn(join(w, ".claude", "worktrees", "agent-x"))({ command: W.freshFetchScript("") })).output).kind, "FETCHED");
+    assert.equal(W.markOf((await shellIn(join(w, ".coder", "worktrees", "agent-x"))({ command: W.freshFetchScript("") })).output).kind, "FETCHED");
     // Offline (the remote can't be reached): skipped, nothing thrown, the old ref stays.
     git(w, "remote", "set-url", "origin", join(d, "gone.git"));
     old(join(w, ".git", "FETCH_HEAD"), 2);
@@ -286,7 +286,7 @@ test("BL9 a fresh base: the default branch is fetched when the last fetch is ove
 
 /** A helper's worktree as Coder makes it, `days` old; → its path. */
 function helperWt(w, name, days) {
-  const p = join(w, ".claude", "worktrees", name);
+  const p = join(w, ".coder", "worktrees", name);
   git(w, "worktree", "add", "-q", "-b", "worktree-" + name, p, "origin/main");
   return { p, age: () => { old(p, days); old(join(w, ".git", "worktrees", name), days); } };
 }
@@ -343,7 +343,7 @@ test("BL8b live loop: a local chat's job runs the sweep at its start and says wh
   const d = realpathSync(mkdtempSync(join(tmpdir(), "batch1204-s-")));
   try {
     const calls = [], events = [];
-    const deps = { send: async () => say("Hello."), exec: shellIn(d), emit: (e) => events.push(e), root: d, here: () => d, worktreeSweep: async (a) => { calls.push(a); return { ok: true, removed: [{ path: d + "/.claude/worktrees/agent-old1", branch: "worktree-agent-old1" }] }; } };
+    const deps = { send: async () => say("Hello."), exec: shellIn(d), emit: (e) => events.push(e), root: d, here: () => d, worktreeSweep: async (a) => { calls.push(a); return { ok: true, removed: [{ path: d + "/.coder/worktrees/agent-old1", branch: "worktree-agent-old1" }] }; } };
     await A.runCoder(deps, { text: "hi", mode: "default", local: LOCAL(d), cleanupDays: 14 });
     assert.deepEqual(calls, [{ days: 14 }]);
     const note = events.find((e) => e.type === "note" && /old helper worktree/.test(e.text || ""));

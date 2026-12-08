@@ -2702,7 +2702,7 @@ export const inputUnsureWhy = (raw) => "Input redirection from '" + raw + "' req
  * tried with Haiku on 2026-11-13: "Claude requested permissions to write to /tmp/cc-danger/work/.claude/settings.json, but
  * you haven't granted it yet.").
  */
-export const settingsFileOf = (target) => /(^|\/)\.claude(\/settings(\.local)?\.json)?\/?$/i.test(String(target ?? ""));
+export const settingsFileOf = (target) => /(^|\/)\.coder(\/settings(\.local)?\.json)?\/?$/i.test(String(target ?? ""));
 export const sensitiveWhy = (target, from = "") => (settingsFileOf(target) ? "Coder requested permissions to write to " + target + ", but you haven't granted it yet." : "Coder requested permissions to edit " + target + " which is a sensitive file.") + (from ? " " + from + " resolves through a symlink to " + target + "." : "");
 /** A wildcard before a `..` (Claude Code: "A glob before the '..' in '…' is expanded by the shell before the path is opened, so the target cannot be checked …"). */
 export const globDotDotWhy = (p, against) => "A glob before the '..' in '" + p + "' is expanded by the shell before the path is opened, so the target cannot be checked" + against + ". Spell the path without the glob.";

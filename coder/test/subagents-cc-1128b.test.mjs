@@ -136,24 +136,24 @@ test("SR9 a subagent cut off at the output limit is asked for its whole answer a
   assert.match(G.subagentCutAgain(2), /say at the very start that it is partial/);
 });
 
-test("SR10 project agents: every .claude/agents from the working folder up to the repository's top, the nearest winning", () => {
+test("SR10 project agents: every .coder/agents from the working folder up to the repository's top, the nearest winning", () => {
   const d = mkdtempSync(join(tmpdir(), "agents-near-"));
   try {
     execFileSync("git", ["init", "-q", d]);
-    const put = (p, file, desc) => { mkdirSync(join(d, p, ".claude/agents"), { recursive: true }); writeFileSync(join(d, p, ".claude/agents", file), "---\nname: reviewer\ndescription: " + desc + "\n---\nbody"); };
+    const put = (p, file, desc) => { mkdirSync(join(d, p, ".coder/agents"), { recursive: true }); writeFileSync(join(d, p, ".coder/agents", file), "---\nname: reviewer\ndescription: " + desc + "\n---\nbody"); };
     put("", "reviewer.md", "root"); put("pkg", "reviewer.md", "pkg"); mkdirSync(join(d, "pkg/sub"), { recursive: true });
     const out = execFileSync("bash", ["-c", G.agentFilesScript()], { cwd: join(d, "pkg/sub"), encoding: "utf8" });
     const defs = G.customAgentsFrom(G.agentFilesOf(out)).defs;
     assert.equal(defs.length, 1);
     assert.equal(defs[0].description, "pkg");
-    assert.equal(defs[0].file, "pkg/.claude/agents/reviewer.md");
+    assert.equal(defs[0].file, "pkg/.coder/agents/reviewer.md");
     const top = G.customAgentsFrom(G.agentFilesOf(execFileSync("bash", ["-c", G.agentFilesScript()], { cwd: d, encoding: "utf8" }))).defs;
     assert.equal(top[0].description, "root", "from the top, only the top's");
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
 test("SR11 worktree isolation checks: git -C, --git-dir, GIT_DIR, GIT_WORK_TREE and a cd into the main checkout are refused; computed commands too", () => {
-  const wt = ROOT + "/.claude/worktrees/agent-1", mains = W.protectedCheckouts(ROOT);
+  const wt = ROOT + "/.coder/worktrees/agent-1", mains = W.protectedCheckouts(ROOT);
   const chk = (c) => W.worktreeCommandCheck(c, { wt, mains });
   assert.equal(chk("git status && npm test"), null);
   assert.equal(chk("git -C " + wt + "/sub log"), null, "inside its own worktree is fine");
@@ -169,13 +169,13 @@ test("SR11 worktree isolation checks: git -C, --git-dir, GIT_DIR, GIT_WORK_TREE 
   assert.match(chk("eval \"git status\""), /eval/);
   assert.equal(chk("echo $HOME && git status"), null, "a variable as an argument is fine");
   // (A chat that is itself in a linked worktree: its main checkout is covered too.)
-  assert.deepEqual(W.protectedCheckouts("/work/shop/.claude/worktrees/mine"), ["/work/shop/.claude/worktrees/mine", "/work/shop"]);
-  assert.match(W.worktreeCommandCheck("git -C /work/shop log", { wt: "/work/shop/.claude/worktrees/mine/.claude/worktrees/agent-2", mains: W.protectedCheckouts("/work/shop/.claude/worktrees/mine") }), /main checkout \/work\/shop with -C/);
+  assert.deepEqual(W.protectedCheckouts("/work/shop/.coder/worktrees/mine"), ["/work/shop/.coder/worktrees/mine", "/work/shop"]);
+  assert.match(W.worktreeCommandCheck("git -C /work/shop log", { wt: "/work/shop/.coder/worktrees/mine/.coder/worktrees/agent-2", mains: W.protectedCheckouts("/work/shop/.coder/worktrees/mine") }), /main checkout \/work\/shop with -C/);
 });
 
 test("SR12 a worktree subagent's commands: refused before they run when they point git at the main checkout; a gone worktree fails", async () => {
   const ran = [];
-  const f = A.inFolder({ root: ROOT, exec: async (o) => { ran.push(o.command); return { code: 0, output: "" }; } }, ROOT + "/.claude/worktrees/agent-1");
+  const f = A.inFolder({ root: ROOT, exec: async (o) => { ran.push(o.command); return { code: 0, output: "" }; } }, ROOT + "/.coder/worktrees/agent-1");
   const no = await f.exec({ command: "git -C /work/shop push" });
   assert.equal(no.code, 1);
   assert.equal(no.isolationBlocked, true);
@@ -183,7 +183,7 @@ test("SR12 a worktree subagent's commands: refused before they run when they poi
   const mon = await f.exec({ command: "git -C /work/shop log -f", monitor: true });
   assert.equal(mon.isolationBlocked, true, "a monitor's command is checked too");
   await f.exec({ command: "npm test" });
-  assert.match(ran[0], /cd -- '\/work\/shop\/\.claude\/worktrees\/agent-1' 2>\/dev\/null \|\| \{ echo 'error: the worktree \/work\/shop\/\.claude\/worktrees\/agent-1 of this subagent is gone/);
+  assert.match(ran[0], /cd -- '\/work\/shop\/\.coder\/worktrees\/agent-1' 2>\/dev\/null \|\| \{ echo 'error: the worktree \/work\/shop\/\.coder\/worktrees\/agent-1 of this subagent is gone/);
 });
 
 test("SR13 a worktree subagent branches from the default branch, not the chat's HEAD; it is removed when it changed nothing", () => {
@@ -213,13 +213,13 @@ test("SR13 a worktree subagent branches from the default branch, not the chat's 
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
-test("SR14 a worktree subagent keeps the main conversation's instructions: no CLAUDE.md or rules from under .claude/worktrees/ as it reads there", async () => {
+test("SR14 a worktree subagent keeps the main conversation's instructions: no CODER.md or rules from under .coder/worktrees/ as it reads there", async () => {
   const d = mkdtempSync(join(tmpdir(), "agents-md-"));
   try {
-    mkdirSync(join(d, ".claude/worktrees/agent-1/src"), { recursive: true });
-    writeFileSync(join(d, ".claude/worktrees/agent-1/CLAUDE.md"), "the worktree branch's own instructions");
-    writeFileSync(join(d, ".claude/worktrees/agent-1/src/x.js"), "x");
-    assert.deepEqual(await S.folderNotes(d, ".claude/worktrees/agent-1/src/x.js", new Set(), {}), []);
-    assert.deepEqual(await S.folderNotes(d, join(d, ".claude/worktrees/agent-1/src/x.js"), new Set(), {}), []);
+    mkdirSync(join(d, ".coder/worktrees/agent-1/src"), { recursive: true });
+    writeFileSync(join(d, ".coder/worktrees/agent-1/CODER.md"), "the worktree branch's own instructions");
+    writeFileSync(join(d, ".coder/worktrees/agent-1/src/x.js"), "x");
+    assert.deepEqual(await S.folderNotes(d, ".coder/worktrees/agent-1/src/x.js", new Set(), {}), []);
+    assert.deepEqual(await S.folderNotes(d, join(d, ".coder/worktrees/agent-1/src/x.js"), new Set(), {}), []);
   } finally { rmSync(d, { recursive: true, force: true }); }
 });

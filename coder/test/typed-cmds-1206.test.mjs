@@ -22,7 +22,7 @@ test("TC1 the new commands are in the / list with one plain line each; /settings
     const row = SLASH.find((r) => r[0] === c);
     assert.ok(row, c + " is in the list");
     assert.ok(row[1] && !/\n/.test(row[1]) && row[1].length < 110, c);
-    assert.equal(/Claude|Anthropic|\.claude/.test(row[1]), false, c);
+    assert.equal(/Claude|Anthropic|\.coder/.test(row[1]), false, c);
   }
   assert.deepEqual(SLASH.find((r) => r[0] === "/config")[2], ["settings"]);
   assert.match(SLASH.find((r) => r[0] === "/permissions")[1], /Manual, Plan or Auto/);

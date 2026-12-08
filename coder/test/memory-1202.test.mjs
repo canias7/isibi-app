@@ -97,10 +97,10 @@ test("MR5 @ imports in the personal file: other personal files, the repository's
   const d = repo({ "README.md": "Read me. @docs/a.md", "docs/a.md": "A. @b.md", "docs/b.md": "B. @c.md", "docs/c.md": "C. @d.md", "docs/d.md": "D." });
   try {
     const rules = { "git.md": "Small commits. @../CODER.md", "style.md": "---\npaths: src/**\n---\nTwo spaces." };
-    const p = await personalInstructions(d, "Mine.\n@rules/git.md\n@~/.claude/rules/style.md\n`@README.md` stays literal\n@README.md", rules);
+    const p = await personalInstructions(d, "Mine.\n@rules/git.md\n@~/.coder/rules/style.md\n`@README.md` stays literal\n@README.md", rules);
     const t = p.notes[0].text;
     assert.match(t, /Small commits\./, "a relative import of a personal rule");
-    assert.match(t, /Two spaces\./, "@~/.claude/rules/ is the personal rules folder");
+    assert.match(t, /Two spaces\./, "@~/.coder/rules/ is the personal rules folder");
     assert.doesNotMatch(t, /^---/m, "an imported rule's front matter left out");
     assert.equal(t.split("Mine.").length, 2, "the file importing itself back: once");
     assert.match(t, /Read me\./);

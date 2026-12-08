@@ -41,18 +41,18 @@ test("M3-1 Project instructions: three values, the default first; an account set
   assert.match(page, /id="cdSetInsFiles"/);
 });
 
-test("M3-2 load order per setting: CLAUDE.md or AGENTS.md; both (CLAUDE.md first, AGENTS.md once); CLAUDE.md only", async () => {
-  const both = repo({ "CLAUDE.md": "claude\n@AGENTS.md\n", "AGENTS.md": "agents", "sub/AGENTS.md": "sub agents", "sub/x.js": "" });
+test("M3-2 load order per setting: CODER.md or AGENTS.md; both (CODER.md first, AGENTS.md once); CODER.md only", async () => {
+  const both = repo({ "CODER.md": "claude\n@AGENTS.md\n", "AGENTS.md": "agents", "sub/AGENTS.md": "sub agents", "sub/x.js": "" });
   const only = repo({ "AGENTS.md": "agents" });
   const coder = repo({ "CODER.md": "coder", "AGENTS.md": "agents" });
   try {
-    assert.deepEqual(names(await repoInstructions(both)), ["CLAUDE.md"], "default: CLAUDE.md wins");
+    assert.deepEqual(names(await repoInstructions(both)), ["CODER.md"], "default: CODER.md wins");
     const and = await repoInstructions(both, { mode: "claude-md-and-agents-md" });
-    assert.deepEqual(names(and), ["CLAUDE.md"], "AGENTS.md imported already: not read twice");
+    assert.deepEqual(names(and), ["CODER.md"], "AGENTS.md imported already: not read twice");
     assert.ok(and.later.some((x) => x.name === "sub/AGENTS.md"), "a subfolder's AGENTS.md loads on demand with both");
     assert.ok(!(await repoInstructions(both)).later.some((x) => x.name === "sub/AGENTS.md"));
-    const plain = repo({ "CLAUDE.md": "claude", "AGENTS.md": "agents" });
-    try { assert.deepEqual(names(await repoInstructions(plain, { mode: "claude-md-and-agents-md" })), ["CLAUDE.md", "AGENTS.md"], "CLAUDE.md first, AGENTS.md after"); } finally { rmSync(plain, { recursive: true, force: true }); }
+    const plain = repo({ "CODER.md": "claude", "AGENTS.md": "agents" });
+    try { assert.deepEqual(names(await repoInstructions(plain, { mode: "claude-md-and-agents-md" })), ["CODER.md", "AGENTS.md"], "CODER.md first, AGENTS.md after"); } finally { rmSync(plain, { recursive: true, force: true }); }
     assert.deepEqual(names(await repoInstructions(only)), ["AGENTS.md"]);
     assert.deepEqual(names(await repoInstructions(only, { mode: "claude-md" })), [], "claude-md: never AGENTS.md");
     assert.deepEqual(names(await repoInstructions(coder)), ["CODER.md"], "CODER.md stays Coder's first choice");
@@ -63,32 +63,32 @@ test("M3-2 load order per setting: CLAUDE.md or AGENTS.md; both (CLAUDE.md first
 });
 
 // ── 3. THE AGENTS.md LINE ──
-test("M3-3 'no CLAUDE.md found; AGENTS.md loaded: …' when the top has no CLAUDE.md and AGENTS.md loaded", async () => {
-  const only = repo({ "AGENTS.md": "agents" }), withClaude = repo({ "CLAUDE.md": "c", "AGENTS.md": "a" });
+test("M3-3 'no CODER.md found; AGENTS.md loaded: …' when the top has no CODER.md and AGENTS.md loaded", async () => {
+  const only = repo({ "AGENTS.md": "agents" }), withClaude = repo({ "CODER.md": "c", "AGENTS.md": "a" });
   try {
     const a = await repoInstructions(only);
     assert.deepEqual(a.agentsLoaded, ["AGENTS.md"]);
-    assert.equal(agentsLoadedNote(a.agentsLoaded), "no CLAUDE.md found; AGENTS.md loaded: AGENTS.md");
-    assert.equal((await repoInstructions(withClaude, { mode: "claude-md-and-agents-md" })).agentsLoaded, undefined, "a CLAUDE.md was found");
+    assert.equal(agentsLoadedNote(a.agentsLoaded), "no CODER.md found; AGENTS.md loaded: AGENTS.md");
+    assert.equal((await repoInstructions(withClaude, { mode: "claude-md-and-agents-md" })).agentsLoaded, undefined, "a CODER.md was found");
     assert.match(server, /if \(!gloopy && ins\.agentsLoaded && \(!Array\.isArray\(body\.messages\) \|\| body\.messages\.length <= 1\)\) t\.events\.push\(\{ at: Date\.now\(\), type: "note", text: agentsLoadedNote\(ins\.agentsLoaded\) \}\);/);
   } finally { for (const d of [only, withClaude]) rmSync(d, { recursive: true, force: true }); }
 });
 
 // ── 4. /memory CREATES THE PROJECT CLAUDE.md ──
-test("M3-4 newMemoryFile: makes an empty CLAUDE.md; refuses one already there, a link, or another name", async () => {
+test("M3-4 newMemoryFile: makes an empty CODER.md; refuses one already there, a link, or another name", async () => {
   const root = mkdtempSync(join(tmpdir(), "m1203r-")), dir = join(root, "c1");
   mkdirSync(dir);
   try {
-    assert.deepEqual([...MEMORY_NEW_FILES], ["CLAUDE.md"]);
-    const r = await newMemoryFile(dir, "CLAUDE.md", { root });
+    assert.deepEqual([...MEMORY_NEW_FILES], ["CODER.md"]);
+    const r = await newMemoryFile(dir, "CODER.md", { root });
     assert.equal(r.ok, true, JSON.stringify(r));
-    assert.equal(readFileSync(join(dir, "CLAUDE.md"), "utf8"), "");
-    assert.match((await newMemoryFile(dir, "CLAUDE.md", { root })).why, /already in the repository/);
+    assert.equal(readFileSync(join(dir, "CODER.md"), "utf8"), "");
+    assert.match((await newMemoryFile(dir, "CODER.md", { root })).why, /already in the repository/);
     assert.equal((await newMemoryFile(dir, "evil.sh", { root })).ok, false);
-    rmSync(join(dir, "CLAUDE.md"));
-    symlinkSync("/etc/passwd", join(dir, "CLAUDE.md"));
-    assert.equal((await newMemoryFile(dir, "CLAUDE.md", { root })).ok, false, "never through a link");
-    assert.ok(lstatSync(join(dir, "CLAUDE.md")).isSymbolicLink());
+    rmSync(join(dir, "CODER.md"));
+    symlinkSync("/etc/passwd", join(dir, "CODER.md"));
+    assert.equal((await newMemoryFile(dir, "CODER.md", { root })).ok, false, "never through a link");
+    assert.ok(lstatSync(join(dir, "CODER.md")).isSymbolicLink());
   } finally { rmSync(root, { recursive: true, force: true }); }
   assert.match(server, /url\.pathname === "\/memfile" && req\.method === "POST"/);
   assert.match(routes, /action === "memfile" && request\.method === "POST"/);
@@ -110,7 +110,7 @@ test("M3-6 /doctor and /doctor prompt-audit [path] (alias /checkup): a turn that
   assert.match(d.text, /do NOT change any files/);
   assert.equal(slashTurn("/checkup").text, DOCTOR_TEXT);
   assert.equal(slashTurn("/doctor prompt-audit").text, PROMPT_AUDIT_TEXT);
-  assert.match(slashTurn("/doctor prompt-audit .claude/skills/deploy").text, /Audit only this file or folder instead: \.claude\/skills\/deploy$/);
+  assert.match(slashTurn("/doctor prompt-audit .coder/skills/deploy").text, /Audit only this file or folder instead: \.coder\/skills\/deploy$/);
   for (const t of [DOCTOR_TEXT, PROMPT_AUDIT_TEXT]) assert.doesNotMatch(t, VENDOR);
   assert.match(page, /\['\/doctor', /);
 });
@@ -144,7 +144,7 @@ test("M3-9 @Design\\ Docs/… imports the path with its space; a quoted path is 
   assert.deepEqual(importTokens("- API conventions @Design\\ Docs/api-conventions.md"), ["Design Docs/api-conventions.md"]);
   assert.deepEqual(importTokens('see @"Design Docs/a.md" and "@b.md"'), []);
   assert.deepEqual(importTokens("@Design Docs/a.md"), ["Design"], "without the backslash the path ends at the space");
-  const d = repo({ "CLAUDE.md": "Top\n- API @Design\\ Docs/api.md\n", "Design Docs/api.md": "Use REST." });
+  const d = repo({ "CODER.md": "Top\n- API @Design\\ Docs/api.md\n", "Design Docs/api.md": "Use REST." });
   try { assert.match((await repoInstructions(d)).notes[0].text, /Use REST\./); } finally { rmSync(d, { recursive: true, force: true }); }
 });
 

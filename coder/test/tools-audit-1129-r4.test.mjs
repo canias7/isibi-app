@@ -68,11 +68,11 @@ test("R3 /loop <prompt> with no interval is self-paced: schedule_wakeup with the
   assert.ok(slashTurn("/loop " + "x".repeat(9000)).loop.prompt.length <= 4000);
 });
 
-test("R4 a bare /loop (or an interval only) runs .claude/loop.md, then ~/.claude/loop.md (first 25,000 bytes), else the maintenance prompt", () => {
+test("R4 a bare /loop (or an interval only) runs .coder/loop.md, then ~/.coder/loop.md (first 25,000 bytes), else the maintenance prompt", () => {
   const bare = slashTurn("/loop");
   assert.equal(bare.loop.mode, "dynamic");
   assert.match(bare.text, /with no prompt \(its default prompt\)/);
-  assert.match(bare.loop.prompt, /\.claude\/loop\.md exists at the root[\s\S]*first 25,000 bytes \(head -c 25000[\s\S]*~\/\.claude\/loop\.md/);
+  assert.match(bare.loop.prompt, /\.coder\/loop\.md exists at the root[\s\S]*first 25,000 bytes \(head -c 25000[\s\S]*~\/\.coder\/loop\.md/);
   for (const step of ["Continue any unfinished work from this conversation", "Tend to the current branch's pull request: review comments, failed CI runs, merge conflicts", "cleanup pass such as a bug hunt or a simplification"]) assert.ok(L.MAINTENANCE_PROMPT.includes(step), step);
   assert.match(L.MAINTENANCE_PROMPT, /permission checks/);
   const fixed = slashTurn("/loop 15m");

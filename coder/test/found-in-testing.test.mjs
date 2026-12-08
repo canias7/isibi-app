@@ -435,7 +435,7 @@ test("CD210 after a long job is summarized, the files it was working on are read
   assert.equal(await rereadFiles({ exec: machine(dir2) }, [], new Map()), "", "nothing touched, nothing read");
 });
 
-test("CD211 the repository's instructions at the start: up to 1,000,000 characters in all, a guard for Grok's window (Claude Code loads each CLAUDE.md whole up to 4 MiB; 100,000 before 2026-12-01), and past that a file is named with a note to read the rest, never cut without a word", async () => {
+test("CD211 the repository's instructions at the start: up to 1,000,000 characters in all, a guard for Grok's window (Claude Code loads each CODER.md whole up to 4 MiB; 100,000 before 2026-12-01), and past that a file is named with a note to read the rest, never cut without a word", async () => {
   const { repoInstructions, NOTES_MAX, NOTE_ONE_MAX } = await import("../container/server.mjs");
   const { mkdtemp, writeFile, mkdir } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
@@ -847,7 +847,7 @@ test("CD221 a PDF's own page count is not trusted (Claude Code 2.1.317: \"Fixed 
   assert.match(fine.text, /^fine\.pdf: PDF, 1 page; each page is also shown to you as a picture after these results, in order\n\n--- Page 1 \(picture 1\) ---\nOnly page$/, "a sound PDF reads as before");
 });
 
-test("CD222 after a job's summary, Coder's instructions and memory come fresh from disk (Claude Code's docs, \"What survives compaction\": \"Project-root CLAUDE.md and unscoped rules | Re-injected from disk\", \"Auto memory | Re-injected from disk\"; its 2.1.311: \"Fixed Claude seeing stale MEMORY.md and CLAUDE.md content right after automatic compaction when those files were edited earlier in the session\")", async () => {
+test("CD222 after a job's summary, Coder's instructions and memory come fresh from disk (Claude Code's docs, \"What survives compaction\": \"Project-root CODER.md and unscoped rules | Re-injected from disk\", \"Auto memory | Re-injected from disk\"; its 2.1.311: \"Fixed Claude seeing stale MEMORY.md and CODER.md content right after automatic compaction when those files were edited earlier in the session\")", async () => {
   const { runCoder } = await import("../container/coder-agent.mjs");
   let k = 0, summarized = false, fresh = 0;
   const systems = [], reqs = [];
@@ -876,7 +876,7 @@ test("CD222 after a job's summary, Coder's instructions and memory come fresh fr
   assert.match(src, /freshContext: async \(\) => contextFor\(await topNotes\(dir, notes\), \(await readMemory\(memFile\)\) \?\? "", later\),/);
 });
 
-test("CD223 an instruction file loads without its block-level HTML comments, as Claude Code's CLAUDE.md does (\"Block-level HTML comments (<!-- maintainer notes -->) in CLAUDE.md files are stripped before the content is injected into Claude's context … Comments inside code blocks are preserved. When you open a CLAUDE.md file directly with the Read tool, comments remain visible\"); a long file's \"read the rest from line N\" still names the file's own line", async () => {
+test("CD223 an instruction file loads without its block-level HTML comments, as Claude Code's CODER.md does (\"Block-level HTML comments (<!-- maintainer notes -->) in CODER.md files are stripped before the content is injected into Claude's context … Comments inside code blocks are preserved. When you open a CODER.md file directly with the Read tool, comments remain visible\"); a long file's \"read the rest from line N\" still names the file's own line", async () => {
   const { repoInstructions, laterNotes, withoutComments } = await import("../container/server.mjs");
   const { mkdtemp, writeFile, mkdir } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
@@ -1517,9 +1517,9 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   assert.ok(page.includes("A very long line is cut short, with <code>&hellip;</code> at its end"));
   const server = readFileSync(HERE("container/server.mjs"), "utf8");
   // (Since "Go Claude Code way", 2026-11-22, audit M-f-06: a folder's CODER.md, else Claude Code's CLAUDE.md files, else its AGENTS.md.)
-  assert.match(server, /const mine = \[\.\.\.\(has\("CODER\.md"\) \? \["CODER\.md"\] : \[\]\), \.\.\.CLAUDE_FILES\.filter\(/);
+  assert.match(server, /const mine = \[\.\.\.CODER_FILES, \.\.\.CLAUDE_FILES\]\.filter\(/);
   assert.match(server, /if \(\(mode === "claude-md-or-agents-md" \? !mine\.length && !found : agentsLoad\(mode, true\)\) && has\("AGENTS\.md"\)\) await one\(rel, "AGENTS\.md", true\);/);
-  assert.ok(page.includes("a folder with its own <code>CODER.md</code> (or <code>CLAUDE.md</code>, or <code>AGENTS.md</code>)"));
+  assert.ok(page.includes("a folder with its own <code>CODER.md</code> (or <code>AGENTS.md</code>)"));
   // Bash's, from the code too (2026-11-13): its time limits, output limits, background limits, the sleep refusal, a monitor's.
   const CK = await import("../container/coder-checks.mjs");
   const BC = await import("../container/coder-bashcheck.mjs");
@@ -1656,7 +1656,7 @@ test("CD251 write's other ways, as Claude Code's Write (tried for real, 2026-11-
   assert.match(says, /^Write a whole file: a new one, or one you have read, replaced in full \(it is not appended to or merged\)\. For a change to part of a file, use edit instead\./);
 });
 
-test("CD252 write does not replace an instruction file Coder was shown only the start of, until it reads all of it in one call, as Claude Code's Write (tried for real, 2026-11-09: a 210,000-character CLAUDE.md in a subfolder, shown up to line 1642, then \"You were given only the start of this file, and nothing shows that you have since read all of it in one call, so a Write could lose the rest. To change part of it, use Edit. …\"; its Edit went through); a part read or a command that shows it keeps that; a read of all of it at once, or an edit, ends it", async () => {
+test("CD252 write does not replace an instruction file Coder was shown only the start of, until it reads all of it in one call, as Claude Code's Write (tried for real, 2026-11-09: a 210,000-character CODER.md in a subfolder, shown up to line 1642, then \"You were given only the start of this file, and nothing shows that you have since read all of it in one call, so a Write could lose the rest. To change part of it, use Edit. …\"; its Edit went through); a part read or a command that shows it keeps that; a read of all of it at once, or an edit, ends it", async () => {
   const { shownStart, runCoder } = await import("../container/coder-agent.mjs");
   const { WRITE_START } = await import("../container/coder-tools.mjs");
   const { mkdtemp, writeFile, readFile, mkdir } = await import("node:fs/promises");
@@ -1783,7 +1783,7 @@ test("CD254 what a write changed, for the chat, as Claude Code shows it under it
   assert.equal(await readFile(join(dir, "big.txt"), "utf8"), "small\n");
 });
 
-test("CD255 write takes Claude Code's other names for its inputs (its changelog: \"Fixed Write calls failing validation when a model sends `path`, `file_text`, `file_content` … instead of `file_path` and `content`\"); after a write to the memory file, its size is checked against what Coder loads of it (Claude Code: \"Error: this write left the memory index at MEMORY.md at 214 lines, over its 200-line read limit. The write succeeded, but …\"); Claude Code's own .claude/security-patterns files are read too; and Grok is told the same limit for write everywhere", async () => {
+test("CD255 write takes Claude Code's other names for its inputs (its changelog: \"Fixed Write calls failing validation when a model sends `path`, `file_text`, `file_content` … instead of `file_path` and `content`\"); after a write to the memory file, its size is checked against what Coder loads of it (Claude Code: \"Error: this write left the memory index at MEMORY.md at 214 lines, over its 200-line read limit. The write succeeded, but …\"); Claude Code's own .coder/security-patterns files are read too; and Grok is told the same limit for write everywhere", async () => {
   const { memoryNote, MEMORY_READ_MAX, MEMORY_LINES_MAX } = await import("../container/coder-tools.mjs");
   const { MEMORY_MAX, repoSecurityRules } = await import("../container/server.mjs");
   const { CODER_TOOLS, systemPrompt } = await import("../container/coder-agent.mjs");
@@ -1824,8 +1824,8 @@ test("CD255 write takes Claude Code's other names for its inputs (its changelog:
   assert.equal(events.find((e) => e.type === "bash" && e.id === "w1").command, "f.txt");
   // Claude Code's security pattern files, beside Coder's own.
   const repo = await mkdtemp(join(tmpdir(), "coder-wnames-repo-"));
-  await mkdir(join(repo, ".claude"));
-  await writeFile(join(repo, ".claude/security-patterns.json"), JSON.stringify({ patterns: [{ rule_name: "internal_key", substrings: ["INTERNAL_KEY="], reminder: "Never commit internal keys." }] }));
+  await mkdir(join(repo, ".coder"));
+  await writeFile(join(repo, ".coder/security-patterns.json"), JSON.stringify({ patterns: [{ rule_name: "internal_key", substrings: ["INTERNAL_KEY="], reminder: "Never commit internal keys." }] }));
   const rules = await repoSecurityRules(repo);
   assert.deepEqual(rules, [{ rule_name: "repo:internal_key", reminder: "Never commit internal keys.", substrings: ["INTERNAL_KEY="] }], "a repo's rules are named repo:…");
   // One limit for write, wherever Grok reads about it.
@@ -1886,8 +1886,8 @@ test("CD258 a protected file is written only once the owner allows it, on a card
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   // Claude Code's list, and Coder's own folder beside its .claude.
-  for (const d of [".git", ".config/git", ".vscode", ".idea", ".husky", ".cargo", ".devcontainer", ".yarn", ".mvn", ".claude", ".coder"]) assert.ok(PROTECTED_DIRS.includes(d), d);
-  for (const f of [".gitconfig", ".gitmodules", ".bashrc", ".zshrc", ".profile", ".envrc", ".npmrc", ".yarnrc.yml", ".pnp.cjs", "bunfig.toml", ".bazelrc", ".pre-commit-config.yaml", "lefthook.yml", "gradle-wrapper.properties", "maven-wrapper.properties", ".devcontainer.json", ".mcp.json", ".claude.json"]) assert.ok(PROTECTED_FILES.includes(f), f);
+  for (const d of [".git", ".config/git", ".vscode", ".idea", ".husky", ".cargo", ".devcontainer", ".yarn", ".mvn", ".coder"]) assert.ok(PROTECTED_DIRS.includes(d), d);
+  for (const f of [".gitconfig", ".gitmodules", ".bashrc", ".zshrc", ".profile", ".envrc", ".npmrc", ".yarnrc.yml", ".pnp.cjs", "bunfig.toml", ".bazelrc", ".pre-commit-config.yaml", "lefthook.yml", "gradle-wrapper.properties", "maven-wrapper.properties", ".devcontainer.json", ".mcp.json", ".coder.json"]) assert.ok(PROTECTED_FILES.includes(f), f);
   assert.equal(protectedFile(".husky/pre-commit"), ".husky/");
   assert.equal(protectedFile("web/.npmrc"), ".npmrc");
   assert.equal(protectedFile(".HUSKY/pre-commit"), ".husky/", "a Mac or Windows checkout treats it as .husky");

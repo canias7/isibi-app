@@ -109,8 +109,8 @@ test("WD2 in Coder's loop: the cards' lines and what Coder is told, Claude Code'
   // A protected file: Write's and Edit's own check, by the path in full; a .claude folder's settings file in its other words.
   t = await job([say("", [call("write", { path: ".husky/pre-commit", content: "npm test\n" }, "w1")]), say("ok")]);
   assert.equal(t.cards[0].why, "Coder requested permissions to edit /work/shop/.husky/pre-commit which is a sensitive file.");
-  t = await job([say("", [call("edit", { path: ".claude/settings.json", old_string: "a", new_string: "b" }, "e1")]), say("ok")], { mode: "plan" });
-  assert.equal(t.cards[0].why, "Coder requested permissions to write to /work/shop/.claude/settings.json, but you haven't granted it yet.", "a protected path before plan mode, as Claude Code's order");
+  t = await job([say("", [call("edit", { path: ".coder/settings.json", old_string: "a", new_string: "b" }, "e1")]), say("ok")], { mode: "plan" });
+  assert.equal(t.cards[0].why, "Coder requested permissions to write to /work/shop/.coder/settings.json, but you haven't granted it yet.", "a protected path before plan mode, as Claude Code's order");
   // From GitHub, where no one can answer: told Claude Code's ask itself, a write's and a command's.
   t = await job([say("", [call("write", { path: ".npmrc", content: "registry=x\n" }, "w1"), call("bash", { command: "echo x > .bashrc" }, "b1")]), say("ok")], { mode: "auto", noOne: true, extra: { github: true } });
   assert.equal(t.told("w1"), "Coder requested permissions to edit /work/shop/.npmrc which is a sensitive file.");

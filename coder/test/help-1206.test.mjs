@@ -53,7 +53,7 @@ test("H3 every shortcut listed is one the page handles", () => {
   ];
   for (const [said, code] of has) { assert.ok(keys.includes(said), said); assert.ok(PAGE.includes(code), code); }
   const win = keys + PAGE.slice(PAGE.indexOf("  function showHelp() {"), PAGE.indexOf("  // ── THE SANDBOX (2026-12-05;"));
-  assert.equal(/Claude|Anthropic|\.claude/.test(win), false);
+  assert.equal(/Claude|Anthropic|\.coder/.test(win), false);
   assert.ok(CSS.includes("#gfApp .cd-help {"));
 });
 

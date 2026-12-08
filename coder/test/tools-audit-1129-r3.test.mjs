@@ -12,7 +12,7 @@ const W = await import("../container/coder-worktree.mjs");
 const S = await import("../container/coder-schedule.mjs");
 
 const ROOT = "/data/coder/projects/r3";
-const WT = ROOT + "/.claude/worktrees/agent-1-x";
+const WT = ROOT + "/.coder/worktrees/agent-1-x";
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const isSub = (req) => (req.messages || []).some((m) => (m.role === "system" && /You are an agent for Coder|You run as a subagent of Coder/.test(String(m.content))) || (m.role === "user" && String(m.content).includes(G.FORK_DIRECTIVE)));

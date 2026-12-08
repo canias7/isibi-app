@@ -125,34 +125,34 @@ const SHOTS = process.env.MEM_SHOTS || new URL("../../docs/screens/", import.met
 
 // (M1205-9: the old Memory screen; replaced by test/memory-page-1201.test.mjs, 2026-12-02.)
 // ── RULES AS A FORM, AND THE REPOSITORY'S INSTRUCTION FILES EDITED AND DELETED FROM /memory (owner, 2026-12-01) ──
-test("M1205-10 repoMemoryFile: lists, writes and deletes only CLAUDE.md, .claude/CLAUDE.md and .claude/rules/*.md; never through a link", async () => {
+test("M1205-10 repoMemoryFile: lists, writes and deletes only CODER.md, .coder/CODER.md and .coder/rules/*.md; never through a link", async () => {
   const root = mkdtempSync(join(tmpdir(), "m1205r-")), dir = join(root, "c1");
   mkdirSync(dir);
   try {
-    for (const ok of ["CLAUDE.md", ".claude/CLAUDE.md", ".claude/rules/testing.md"]) assert.equal(isRepoInstructionFile(ok), true, ok);
-    for (const bad of ["CLAUDE.local.md", "../CLAUDE.md", ".claude/rules/../x.md", ".claude/rules/a/b.md", "src/CLAUDE.md", ".claude/settings.json"]) {
+    for (const ok of ["CODER.md", ".coder/CODER.md", ".coder/rules/testing.md"]) assert.equal(isRepoInstructionFile(ok), true, ok);
+    for (const bad of ["CODER.local.md", "../CODER.md", ".coder/rules/../x.md", ".coder/rules/a/b.md", "src/CODER.md", ".coder/settings.json"]) {
       assert.equal(isRepoInstructionFile(bad), false, bad);
       assert.equal((await repoMemoryFile(dir, "write", bad, "x", { root })).ok, false, bad);
     }
     assert.deepEqual(await repoMemoryFile(dir, "list", "", "", { root }), { ok: true, files: {} });
-    assert.equal((await repoMemoryFile(dir, "write", ".claude/rules/testing.md", "---\npaths:\n  - \"**/*.test.mjs\"\n---\n\nUse node:test.", { root })).ok, true);
-    assert.equal((await repoMemoryFile(dir, "write", "CLAUDE.md", "Run npm test.", { root })).ok, true);
-    assert.equal((await repoMemoryFile(dir, "write", "CLAUDE.md", "Run npm test first.", { root })).ok, true, "replaced");
-    assert.deepEqual((await repoMemoryFile(dir, "list", "", "", { root })).files, { "CLAUDE.md": "Run npm test first.", ".claude/rules/testing.md": "---\npaths:\n  - \"**/*.test.mjs\"\n---\n\nUse node:test." });
-    assert.deepEqual(readdirSync(join(dir, ".claude/rules")), ["testing.md"], "no temporary file left");
-    assert.equal((await repoMemoryFile(dir, "delete", "CLAUDE.md", "", { root })).ok, true);
-    assert.equal(existsSync(join(dir, "CLAUDE.md")), false);
-    assert.match((await repoMemoryFile(dir, "delete", "CLAUDE.md", "", { root })).why, /not in the repository/);
+    assert.equal((await repoMemoryFile(dir, "write", ".coder/rules/testing.md", "---\npaths:\n  - \"**/*.test.mjs\"\n---\n\nUse node:test.", { root })).ok, true);
+    assert.equal((await repoMemoryFile(dir, "write", "CODER.md", "Run npm test.", { root })).ok, true);
+    assert.equal((await repoMemoryFile(dir, "write", "CODER.md", "Run npm test first.", { root })).ok, true, "replaced");
+    assert.deepEqual((await repoMemoryFile(dir, "list", "", "", { root })).files, { "CODER.md": "Run npm test first.", ".coder/rules/testing.md": "---\npaths:\n  - \"**/*.test.mjs\"\n---\n\nUse node:test." });
+    assert.deepEqual(readdirSync(join(dir, ".coder/rules")), ["testing.md"], "no temporary file left");
+    assert.equal((await repoMemoryFile(dir, "delete", "CODER.md", "", { root })).ok, true);
+    assert.equal(existsSync(join(dir, "CODER.md")), false);
+    assert.match((await repoMemoryFile(dir, "delete", "CODER.md", "", { root })).why, /not in the repository/);
     // A link is never followed or replaced: not as the file, not as its folder.
     writeFileSync(join(root, "secret"), "s");
-    symlinkSync(join(root, "secret"), join(dir, "CLAUDE.md"));
-    assert.match((await repoMemoryFile(dir, "write", "CLAUDE.md", "x", { root })).why, /not a plain file/);
-    assert.match((await repoMemoryFile(dir, "delete", "CLAUDE.md", "", { root })).why, /not a plain file/);
-    assert.ok(lstatSync(join(dir, "CLAUDE.md")).isSymbolicLink());
+    symlinkSync(join(root, "secret"), join(dir, "CODER.md"));
+    assert.match((await repoMemoryFile(dir, "write", "CODER.md", "x", { root })).why, /not a plain file/);
+    assert.match((await repoMemoryFile(dir, "delete", "CODER.md", "", { root })).why, /not a plain file/);
+    assert.ok(lstatSync(join(dir, "CODER.md")).isSymbolicLink());
     assert.equal(readFileSync(join(root, "secret"), "utf8"), "s");
-    assert.ok(!("CLAUDE.md" in (await repoMemoryFile(dir, "list", "", "", { root })).files), "a link is not listed");
-    const d2 = join(root, "c2"); mkdirSync(d2); mkdirSync(join(root, "elsewhere")); symlinkSync(join(root, "elsewhere"), join(d2, ".claude"));
-    assert.match((await repoMemoryFile(d2, "write", ".claude/CLAUDE.md", "x", { root })).why, /not a plain folder/);
+    assert.ok(!("CODER.md" in (await repoMemoryFile(dir, "list", "", "", { root })).files), "a link is not listed");
+    const d2 = join(root, "c2"); mkdirSync(d2); mkdirSync(join(root, "elsewhere")); symlinkSync(join(root, "elsewhere"), join(d2, ".coder"));
+    assert.match((await repoMemoryFile(d2, "write", ".coder/CODER.md", "x", { root })).why, /not a plain folder/);
     assert.deepEqual(readdirSync(join(root, "elsewhere")), []);
     // Outside the project folder: refused.
     assert.equal((await repoMemoryFile(tmpdir(), "list", "", "", { root })).ok, false);
@@ -201,7 +201,7 @@ const harness = async (api, fn) => {
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 };
-const project1205 = () => ({ id: "c1", title: "Shop", repo: "ana/shop", base: "main", branch: "coder/c1", status: "idle", mode: "auto", turn: 1, at: Date.now(), context: { window: 500000, used: 20000, model: "Grok 4.7", parts: [], memory: [{ name: "/work/shop/CLAUDE.md", tokens: 90 }] } });
+const project1205 = () => ({ id: "c1", title: "Shop", repo: "ana/shop", base: "main", branch: "coder/c1", status: "idle", mode: "auto", turn: 1, at: Date.now(), context: { window: 500000, used: 20000, model: "Grok 4.7", parts: [], memory: [{ name: "/work/shop/CODER.md", tokens: 90 }] } });
 const baseApi = (project, extra = {}) => ({ "GET /api/coder/github": { connected: true, login: "ana" }, "GET /api/coder/projects": { projects: [project] }, "GET /api/coder/projects/c1": { project, events: [{ type: "text", text: "Hi.", at: Date.now() }], queue: [] }, "GET /api/coder/settings": { prefs: { autoMemoryEnabled: true } }, ...extra });
 
 // (M1205-13: the old Memory screen; replaced by test/memory-page-1201.test.mjs, 2026-12-02.)

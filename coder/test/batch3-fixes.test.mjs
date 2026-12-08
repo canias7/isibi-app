@@ -60,7 +60,7 @@ test("B3-05 a redirect or tee after a cd is checked where it lands, against the 
   const A = await import("../container/coder-agent.mjs");
   const deps = { root: ROOT, here: () => ROOT };
   const kind = (c) => { const a = A.commandAsk(c, deps, ROOT); return a ? a.kind : null; };
-  for (const c of ["cd .husky && echo x > pre-commit", "cd .git/hooks && echo x > pre-commit", "cd .claude && echo {} > settings.json", "cd .husky && tee pre-commit", "(cd .husky; echo x > pre-commit)", "D=.husky; echo x > $D/pre-commit"]) assert.equal(kind(c), "protected", c);
+  for (const c of ["cd .husky && echo x > pre-commit", "cd .git/hooks && echo x > pre-commit", "cd .coder && echo {} > settings.json", "cd .husky && tee pre-commit", "(cd .husky; echo x > pre-commit)", "D=.husky; echo x > $D/pre-commit"]) assert.equal(kind(c), "protected", c);
   for (const c of ["cd src && echo x > a.txt", "echo x > a.txt", "cd .husky && ls 2>/dev/null"]) assert.equal(kind(c), null, c);
   // In a job from GitHub, refused.
   const t = await job([say("", [call("bash", { command: "cd .husky && echo x > pre-commit" }, "b1")]), say("Done.")], { mode: "auto", extra: { github: true } });
@@ -72,9 +72,9 @@ test("B3-06 a write or an edit through a folder link that lands in a protected f
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const R = realpathSync(mkdtempSync(join(tmpdir(), "b3-link-")));
-  for (const d of [".claude", ".husky", ".git/hooks", "src"]) mkdirSync(join(R, d), { recursive: true });
+  for (const d of [".coder", ".husky", ".git/hooks", "src"]) mkdirSync(join(R, d), { recursive: true });
   writeFileSync(join(R, ".husky", "pre-push"), "x\n");
-  symlinkSync(".claude", join(R, "c")); symlinkSync(".husky", join(R, "h")); symlinkSync(".git", join(R, "g")); symlinkSync("src", join(R, "s"));
+  symlinkSync(".coder", join(R, "c")); symlinkSync(".husky", join(R, "h")); symlinkSync(".git", join(R, "g")); symlinkSync("src", join(R, "s"));
   const { runCoder } = await import("../container/coder-agent.mjs");
   const go = async (args, { mode = "auto", github = false, tool = "write" } = {}) => {
     const events = [], cards = []; let n = 0;
@@ -83,7 +83,7 @@ test("B3-06 a write or an edit through a folder link that lands in a protected f
       ask: async (pid) => { cards.push(events.find((e) => e.type === "permission" && e.pid === pid)); return { choice: "no" }; } }, { text: "go", mode, github });
     return { events, cards };
   };
-  for (const [p, real] of [["c/settings.json", ".claude/settings.json"], ["h/pre-commit", ".husky/pre-commit"]]) {
+  for (const [p, real] of [["c/settings.json", ".coder/settings.json"], ["h/pre-commit", ".husky/pre-commit"]]) {
     for (const mode of ["auto", "acceptEdits"]) {
       const r = await go({ path: p, content: "x\n" }, { mode });
       assert.equal(r.cards.length, 1, p + " " + mode);

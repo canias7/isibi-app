@@ -458,9 +458,9 @@ export async function reviewGuidance(read, have, paths, { mode = "full", quietOK
     const lines = [];
     for (const line of root.split("\n")) {
       if (/^\s*(```|~~~)/.test(line)) fence = !fence;
-      const m = !fence && /^@(\.claude\/skills\/[\w.-]+\/SKILL\.md|[\w.-]+)\s*$/.exec(line);
+      const m = !fence && /^@(\.coder\/skills\/[\w.-]+\/SKILL\.md|[\w.-]+)\s*$/.exec(line);
       if (m) {
-        const skill = m[1].startsWith(".claude/");
+        const skill = m[1].startsWith(".coder/");
         const t = have.has(m[1]) && n < INCLUDES_MAX ? await read(m[1]) : "";
         // (A skill: only the body of its SKILL.md, at most 30,000 bytes with its front matter; its links don't count.)
         const body = skill ? skillBody(t) : t;

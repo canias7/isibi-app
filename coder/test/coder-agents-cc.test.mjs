@@ -34,7 +34,7 @@ test("agent's inputs are Claude Code's AgentInput, with Coder's models; its desc
   assert.match(d, /use a single message with multiple agent calls/);
   assert.match(d, /you will be automatically notified when it completes/);
   assert.match(d, /isolation: "worktree"/);
-  assert.match(d, /\.md file in \.claude\/agents\/ \(subfolders too\)/); // (recursive, 2026-11-28: skills-agents-1128.test.mjs)
+  assert.match(d, /\.md file in \.coder\/agents\/ \(subfolders too\)/); // (recursive, 2026-11-28: skills-agents-1128.test.mjs)
   assert.match(d, /The old name of this tool, Task, still works/);
   assert.match(d, /no agent teams and no remote agents/);
   assert.deepEqual(Object.keys(G.WORKFLOW_TOOL.function.parameters.properties), ["script", "name", "scriptPath", "args", "resumeFromRunId", "title", "description"]);
@@ -59,9 +59,9 @@ test("model and effort: only Coder's models; an effort the model lacks runs at i
   assert.match(G.resolveAgentModel({ effort: "huge" }, null, {}).error, /effort is one of/);
 });
 
-test("custom agents: .claude/agents/*.md frontmatter (name, description, tools, disallowedTools, model, effort, maxTurns), the files Claude Code skips, and zero tools refused", () => {
+test("custom agents: .coder/agents/*.md frontmatter (name, description, tools, disallowedTools, model, effort, maxTurns), the files Claude Code skips, and zero tools refused", () => {
   const file = "---\nname: reviewer\ndescription: Reviews code\ntools: Read, Grep, Bash\ndisallowedTools: [Bash]\nmodel: inherit\neffort: high\nmaxTurns: 5\n---\nYou review code carefully.\n";
-  const { def } = G.parseAgentFile(file, ".claude/agents/reviewer.md");
+  const { def } = G.parseAgentFile(file, ".coder/agents/reviewer.md");
   assert.equal(def.name, "reviewer");
   assert.equal(def.prompt, "You review code carefully.");
   assert.deepEqual(G.resolveAgentTools("reviewer", def), { names: ["read", "grep"] });
@@ -73,10 +73,10 @@ test("custom agents: .claude/agents/*.md frontmatter (name, description, tools, 
   const list = G.parseAgentFile("---\nname: lister\ndescription: d\ntools:\n  - Glob\n  - WebSearch\n---\nbody").def;
   assert.deepEqual(G.resolveAgentTools("lister", list).names, ["glob", "web_search"]);
   assert.match(G.resolveAgentTools("x", { name: "x", tools: ["Frobnicate"], disallowedTools: [] }).error, /would be spawned with zero tools.*Frobnicate/);
-  const files = G.agentFilesOf(G.AGENT_FILES_MARK + ".claude/agents/reviewer.md\n" + file + "\n" + G.AGENT_FILES_MARK + ".claude/agents/README.md\n# notes\n");
+  const files = G.agentFilesOf(G.AGENT_FILES_MARK + ".coder/agents/reviewer.md\n" + file + "\n" + G.AGENT_FILES_MARK + ".coder/agents/README.md\n# notes\n");
   const got = G.customAgentsFrom(files);
   assert.deepEqual(got.defs.map((d) => d.name), ["reviewer"]);
-  assert.match(G.agentFilesScript(), /find \.claude\/agents -type f -name '\*\.md'/); // (recursive, 2026-11-28; each folder up to the top, 2026-11-28)
+  assert.match(G.agentFilesScript(), /find \.coder\/agents -type f -name '\*\.md'/); // (recursive, 2026-11-28; each folder up to the top, 2026-11-28)
 });
 
 test("a custom agent runs with its own instructions, tools, effort and step limit; an unknown type is refused with the list", async () => {
@@ -155,7 +155,7 @@ test("isolation worktree: the agent's worktree is made without moving the chat's
   const exec = async (x) => {
     const c = String(x.command || "");
     cmds.push(c);
-    if (c.includes("worktree add")) return { code: 0, output: W.MARK + " OK " + ROOT + "/.claude/worktrees/agent-1-x|worktree-agent-1-x|" + ROOT + "\n" };
+    if (c.includes("worktree add")) return { code: 0, output: W.MARK + " OK " + ROOT + "/.coder/worktrees/agent-1-x|worktree-agent-1-x|" + ROOT + "\n" };
     if (c.includes("git status --porcelain")) return { code: 0, output: W.MARK + " KEPT\n" };
     return { code: 0, output: "ok\n" };
   };
@@ -165,7 +165,7 @@ test("isolation worktree: the agent's worktree is made without moving the chat's
   const r = await A.runCoder(base(send, { exec }), opts("go"));
   const made = cmds.find((c) => c.includes("worktree add"));
   assert.ok(made.startsWith("(\n"), "made in a subshell");
-  assert.ok(cmds.some((c) => c.startsWith("( cd -- '" + ROOT + "/.claude/worktrees/agent-1-x' 2>/dev/null || {") && c.includes("exit 1; }\nls -la")), "its command ran in the worktree");
+  assert.ok(cmds.some((c) => c.startsWith("( cd -- '" + ROOT + "/.coder/worktrees/agent-1-x' 2>/dev/null || {") && c.includes("exit 1; }\nls -la")), "its command ran in the worktree");
   assert.match(toolAnswer(r, "a1"), /worktreePath: .*agent-1-x\nworktreeBranch: worktree-agent-1-x/);
   assert.match(toolAnswer(r, "a2"), /isolation "remote" runs agents in a cloud session/);
 });

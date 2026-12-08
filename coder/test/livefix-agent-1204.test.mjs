@@ -37,7 +37,7 @@ function computer({ gitRepo = true } = {}) {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "la1204-")));
   made.push(top);
   const home = join(top, "home"), proj = join(top, "proj"), bin = join(top, "bin");
-  for (const d of [join(home, ".claude"), proj, bin]) mkdirSync(d, { recursive: true });
+  for (const d of [join(home, ".coder"), proj, bin]) mkdirSync(d, { recursive: true });
   writeFileSync(join(proj, "a.txt"), "one\n");
   if (gitRepo) {
     git(proj, "init", "-q", "-b", "trunk"); git(proj, "add", "a.txt"); git(proj, "commit", "-q", "-m", "First commit of the shop");
@@ -198,7 +198,7 @@ test("LA4b the same when the agent's code runs from the over-the-air folder, \".
 // ── LA5 ──────────────────────────────────────────────────────────────────────
 test("LA5 Coder's own bundled skills, as the / menu and the model get them, name no vendor", () => {
   // (The functional names other tools need stay, as under coder/public: test/no-vendor-name-public.test.mjs.)
-  const ALLOWED = /CLAUDE\.md|\.claude\b|CLAUDE_CODE_\w*|CLAUDE_[A-Z_]+|claude\.ai/g;
+  const ALLOWED = /CODER\.md|\.coder\b|CLAUDE_CODE_\w*|CLAUDE_[A-Z_]+|claude\.ai/g;
   const all = [...RUN_SKILLS, ...PAGE_SKILLS, ...WORKFLOW_SKILLS, BATCH_LOCAL_SKILL];
   assert.ok(all.length >= 12, "the bundled skills were found");
   const hits = [];

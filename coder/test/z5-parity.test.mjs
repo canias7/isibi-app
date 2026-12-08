@@ -138,7 +138,7 @@ test("Z5-6 EnterWorktree: a worktree of a repository nested inside this one, on 
   const d = realpathSync(await mkdtemp(join(tmpdir(), "z5wt-")));
   await repo(join(d, "outer"));
   const inner = await repo(join(d, "outer", "libs", "inner"));
-  const wt = join(d, "outer", "libs", "inner", ".claude", "worktrees", "feat");
+  const wt = join(d, "outer", "libs", "inner", ".coder", "worktrees", "feat");
   inner("worktree", "add", "-q", "-b", "worktree-feat", wt);
   const m = W.markOf(sh(join(d, "outer"), W.enterPathScript(wt)));
   assert.equal(m.kind, "OK", JSON.stringify(m));

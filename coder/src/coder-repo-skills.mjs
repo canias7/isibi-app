@@ -17,9 +17,9 @@ export function skillFilesOf(tree) {
   const out = [];
   for (const x of Array.isArray(tree) ? tree : []) {
     if (!x || x.type !== "blob" || typeof x.path !== "string") continue;
-    let m = /^\.claude\/skills\/([^/]+)\/SKILL\.md$/.exec(x.path);
+    let m = /^\.coder\/skills\/([^/]+)\/SKILL\.md$/.exec(x.path);
     if (m && !/^(synced|anthropic-skills.*)$/i.test(m[1])) { out.push({ path: x.path, name: m[1], command: false }); continue; }
-    m = /^\.claude\/commands\/((?:[^/]+\/){0,5})([^/]+)\.md$/i.exec(x.path);
+    m = /^\.coder\/commands\/((?:[^/]+\/){0,5})([^/]+)\.md$/i.exec(x.path);
     if (m) { const parts = [...m[1].split("/").filter(Boolean), m[2]]; if (parts.every((p) => NAME_RE.test(p))) out.push({ path: x.path, name: parts.join(":"), command: true }); }
   }
   return out.slice(0, REPO_SKILLS_FILES_MAX);

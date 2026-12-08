@@ -54,36 +54,36 @@ test("M-b-08 on Limited network the environment's list is fixed, as in Claude Co
 });
 
 // ── M-f-30: RULE AND INSTRUCTION FILES THAT ARE LINKS INSIDE THE PROJECT ──────────────────────────────────────────────
-test("M-f-30 a rule file or a rules folder that is a link inside the project loads, as in Claude Code (\"The .claude/rules/ directory supports symlinks\"); CLAUDE.md may link to AGENTS.md; a link out of the project does not load and the chat says so; a loop is passed by; a Read deny rule on the target still holds", async () => {
+test("M-f-30 a rule file or a rules folder that is a link inside the project loads, as in Claude Code (\"The .coder/rules/ directory supports symlinks\"); CODER.md may link to AGENTS.md; a link out of the project does not load and the chat says so; a loop is passed by; a Read deny rule on the target still holds", async () => {
   const dir = await realpath(await mkdtemp(join(tmpdir(), "coder-b7-links-")));
   const out = await realpath(await mkdtemp(join(tmpdir(), "coder-b7-out-")));
   await writeFile(join(dir, "AGENTS.md"), "Agents: use tabs.");
-  await symlink("AGENTS.md", join(dir, "CLAUDE.md"));
-  await mkdir(join(dir, ".claude", "rules"), { recursive: true });
+  await symlink("AGENTS.md", join(dir, "CODER.md"));
+  await mkdir(join(dir, ".coder", "rules"), { recursive: true });
   await mkdir(join(dir, "shared-rules", "deep"), { recursive: true });
   await writeFile(join(dir, "shared-rules", "style.md"), "Style: short lines.");
   await writeFile(join(dir, "shared-rules", "deep", "tests.md"), "Tests: one per fix.");
   await writeFile(join(dir, "docs.md"), "Docs: plain English.");
   await writeFile(join(dir, ".env"), "TOKEN=not-a-real-one");
   await writeFile(join(out, "secret.md"), "SECRET OUTSIDE");
-  await symlink("../../shared-rules", join(dir, ".claude", "rules", "shared"));
-  await symlink("../../docs.md", join(dir, ".claude", "rules", "docs.md"));
-  await symlink(join(out, "secret.md"), join(dir, ".claude", "rules", "outside.md"));
+  await symlink("../../shared-rules", join(dir, ".coder", "rules", "shared"));
+  await symlink("../../docs.md", join(dir, ".coder", "rules", "docs.md"));
+  await symlink(join(out, "secret.md"), join(dir, ".coder", "rules", "outside.md"));
   await symlink("..", join(dir, "shared-rules", "deep", "loop"));
-  await symlink("../../.env", join(dir, ".claude", "rules", "env.md"));
+  await symlink("../../.env", join(dir, ".coder", "rules", "env.md"));
   const withhold = (rel) => (rel === ".env" ? "a Read deny rule covers it" : "");
   const r = await S.repoInstructions(dir, { withhold });
   const names = r.notes.map((n) => n.name);
-  assert.deepEqual(names, ["CLAUDE.md", ".claude/rules/docs.md", ".claude/rules/shared/deep/tests.md", ".claude/rules/shared/style.md"]);
-  assert.equal(r.notes[0].text, "Agents: use tabs.", "CLAUDE.md read through its link to AGENTS.md, and AGENTS.md not read twice");
-  assert.equal(r.notes.find((n) => n.name === ".claude/rules/docs.md").text, "Docs: plain English.");
+  assert.deepEqual(names, ["CODER.md", ".coder/rules/docs.md", ".coder/rules/shared/deep/tests.md", ".coder/rules/shared/style.md"]);
+  assert.equal(r.notes[0].text, "Agents: use tabs.", "CODER.md read through its link to AGENTS.md, and AGENTS.md not read twice");
+  assert.equal(r.notes.find((n) => n.name === ".coder/rules/docs.md").text, "Docs: plain English.");
   assert.ok(!JSON.stringify(r).includes("SECRET OUTSIDE"), "a link out of the project is never read");
   assert.ok(!JSON.stringify(r.notes).includes("not-a-real-one"), "a Read deny rule on the target holds through a link");
-  assert.deepEqual(r.linkedOut, [".claude/rules/outside.md"]);
+  assert.deepEqual(r.linkedOut, [".coder/rules/outside.md"]);
   assert.equal(r.rulesCut, undefined, "the loop was passed by, not counted to the guard");
-  assert.equal(S.linkedOutNote(r.linkedOut), "Not loaded: this rule file links to a place outside the project: .claude/rules/outside.md. Such a link is an outside import, which would load only once you approve it, and Coder has no such approval.");
+  assert.equal(S.linkedOutNote(r.linkedOut), "Not loaded: this rule file links to a place outside the project: .coder/rules/outside.md. Such a link is an outside import, which would load only once you approve it, and Coder has no such approval.");
   // After a summary, the top file is read again through its link.
-  assert.deepEqual(await S.topNotes(dir, [{ name: "CLAUDE.md", text: "old" }]), [{ name: "CLAUDE.md", text: "Agents: use tabs." }]);
+  assert.deepEqual(await S.topNotes(dir, [{ name: "CODER.md", text: "old" }]), [{ name: "CODER.md", text: "Agents: use tabs." }]);
   // A top file that links out of the project: not read (as before).
   const d2 = await realpath(await mkdtemp(join(tmpdir(), "coder-b7-links2-")));
   await symlink(join(out, "secret.md"), join(d2, "CODER.md"));
@@ -92,9 +92,9 @@ test("M-f-30 a rule file or a rules folder that is a link inside the project loa
   const d3 = await realpath(await mkdtemp(join(tmpdir(), "coder-b7-links3-")));
   await mkdir(join(d3, "pkg", "src"), { recursive: true });
   await writeFile(join(d3, "pkg", "NOTES.md"), "Pkg: build with make.");
-  await symlink("NOTES.md", join(d3, "pkg", "CLAUDE.md"));
+  await symlink("NOTES.md", join(d3, "pkg", "CODER.md"));
   await writeFile(join(d3, "pkg", "src", "a.js"), "x");
-  assert.deepEqual(await S.folderNotes(d3, "pkg/src/a.js", new Set(), {}), ["— pkg/CLAUDE.md:\nPkg: build with make."]);
+  assert.deepEqual(await S.folderNotes(d3, "pkg/src/a.js", new Set(), {}), ["— pkg/CODER.md:\nPkg: build with make."]);
   // The machine says so at the job's start.
   assert.match(readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8"), /if \(ins\.linkedOut && ins\.linkedOut\.length\) t\.events\.push\(\{ at: Date\.now\(\), type: "note", text: linkedOutNote\(ins\.linkedOut\) \}\);/);
 });
@@ -105,7 +105,7 @@ test("MISS-62 /context as Claude Code's: the machine counts what fills the conve
   const R = await import("../src/coder-routes.mjs");
   const L = K.compactLimits({ contextWindow: 500_000, enabled: true });
   const msgs = [{ role: "user", content: "x".repeat(4000) }, { role: "assistant", content: "y".repeat(400) }, { role: "user", appNote: true, skillsList: "s", content: "z".repeat(800) }];
-  const u = K.contextUsage({ system: "a".repeat(4000), tools: [{ type: "function", function: { name: "bash", description: "b".repeat(3960) } }], connectors: [{ name: "mcp__docs__search", description: "c".repeat(396) }], memory: [{ name: "Project (CLAUDE.md)", text: "m".repeat(2000) }, { name: "Auto memory", text: "" }], messages: msgs, limits: L, window: 500_000, model: "grok-4.7" });
+  const u = K.contextUsage({ system: "a".repeat(4000), tools: [{ type: "function", function: { name: "bash", description: "b".repeat(3960) } }], connectors: [{ name: "mcp__docs__search", description: "c".repeat(396) }], memory: [{ name: "Project (CODER.md)", text: "m".repeat(2000) }, { name: "Auto memory", text: "" }], messages: msgs, limits: L, window: 500_000, model: "grok-4.7" });
   assert.deepEqual(u.parts.map((p) => p.name), ["System prompt", "System tools", "MCP tools", "Memory files", "Skills", "Messages", "Tool results"]);
   const by = Object.fromEntries(u.parts.map((p) => [p.name, p.tokens]));
   assert.equal(by["System prompt"], 1000);
@@ -117,7 +117,7 @@ test("MISS-62 /context as Claude Code's: the machine counts what fills the conve
   assert.equal(u.used, u.parts.reduce((n, p) => n + p.tokens, 0));
   assert.equal(u.buffer, 500_000 - L.threshold, "the room auto-compact keeps");
   assert.equal(u.free, 500_000 - u.buffer - u.used);
-  assert.deepEqual(u.memory, [{ name: "Project (CLAUDE.md)", tokens: 500, bytes: 2000, chars: 2000 }], "an empty file is not listed");
+  assert.deepEqual(u.memory, [{ name: "Project (CODER.md)", tokens: 500, bytes: 2000, chars: 2000 }], "an empty file is not listed");
   assert.equal(u.connectors[0].name, "mcp__docs__search");
   assert.equal(u.level, "ok");
   // Near the limit: Claude Code's warning.
@@ -125,9 +125,9 @@ test("MISS-62 /context as Claude Code's: the machine counts what fills the conve
   assert.equal(big.level, "warn");
   assert.match(big.warning, /^Context left until auto-compact: \d+%$/);
   // A real job hands it back with its result (Coder's chats only), the instruction files and memory by name.
-  const t = await job([say("done")], { mode: "acceptEdits", context: [{ key: "i:CLAUDE.md", text: "THE REPO'S OWN INSTRUCTIONS (CLAUDE.md)\nUse tabs." }, { key: "i:YOUR MEMORY FOR THIS REPO", text: "YOUR MEMORY FOR THIS REPO (empty so far)." }, { key: "s:cwd", text: "The working folder: /w" }] });
+  const t = await job([say("done")], { mode: "acceptEdits", context: [{ key: "i:CODER.md", text: "THE REPO'S OWN INSTRUCTIONS (CODER.md)\nUse tabs." }, { key: "i:YOUR MEMORY FOR THIS REPO", text: "YOUR MEMORY FOR THIS REPO (empty so far)." }, { key: "s:cwd", text: "The working folder: /w" }] });
   assert.ok(t.r.context, "the job's result carries it");
-  assert.deepEqual(t.r.context.memory.map((m) => m.name), ["/data/coder/projects/shop-b7/CLAUDE.md", "Auto memory"]);
+  assert.deepEqual(t.r.context.memory.map((m) => m.name), ["/data/coder/projects/shop-b7/CODER.md", "Auto memory"]);
   assert.ok(t.r.context.parts.find((p) => p.name === "System tools").tokens > 0);
   assert.equal(t.sent.length, 1, "no extra AI call");
   // The Worker keeps it, checked, on the chat; /clear empties it.
@@ -179,7 +179,7 @@ async function openChat(browser, project, events) {
 }
 test("MISS-62 the page: /context shows the grid, the parts and the memory files, and sends nothing; before any answer it says when it will show", { skip: !chromium && "playwright not installed" }, async () => {
   const at = Date.now();
-  const context = { model: "grok-4.7", window: 500000, used: 41200, parts: [{ name: "System prompt", tokens: 3300 }, { name: "System tools", tokens: 12400 }, { name: "MCP tools", tokens: 1200 }, { name: "Memory files", tokens: 2100 }, { name: "Skills", tokens: 0 }, { name: "Messages", tokens: 22200 }], free: 425800, buffer: 33000, memory: [{ name: "Project (CLAUDE.md)", tokens: 1800 }, { name: "Auto memory", tokens: 300 }], connectors: [{ name: "mcp__docs__search", tokens: 1200 }], level: "ok", warning: "" };
+  const context = { model: "grok-4.7", window: 500000, used: 41200, parts: [{ name: "System prompt", tokens: 3300 }, { name: "System tools", tokens: 12400 }, { name: "MCP tools", tokens: 1200 }, { name: "Memory files", tokens: 2100 }, { name: "Skills", tokens: 0 }, { name: "Messages", tokens: 22200 }], free: 425800, buffer: 33000, memory: [{ name: "Project (CODER.md)", tokens: 1800 }, { name: "Auto memory", tokens: 300 }], connectors: [{ name: "mcp__docs__search", tokens: 1200 }], level: "ok", warning: "" };
   const project = { id: "c1", title: "Shop fixes", repo: "ana/shop", base: "main", branch: "coder/c1", status: "idle", mode: "acceptEdits", turn: 1, at, context };
   const events = [{ type: "user", text: "Fix the cart", at }, { type: "text", text: "Fixed the cart total.", at }, { type: "done", at }];
   const browser = await chromium.launch();
@@ -192,7 +192,7 @@ test("MISS-62 the page: /context shows the grid, the parts and the memory files,
     const text = await page.textContent(".cd-ctx");
     assert.match(text, /^Context Usage/);
     assert.match(text, /Grok 4\.7 · 41\.2k\/500k tokens \(8%\)/);
-    for (const line of ["System prompt: 3.3k tokens (0.7%)", "System tools: 12.4k tokens (2.5%)", "MCP tools: 1.2k tokens (0.2%)", "Memory files: 2.1k tokens (0.4%)", "Messages: 22.2k tokens (4.4%)", "Free space: 426k (85%)", "Autocompact buffer: 33k tokens (6.6%)", "└ mcp__docs__search: 1.2k tokens", "└ Project (CLAUDE.md): 1.8k tokens", "└ Auto memory: 300 tokens"]) assert.ok(text.includes(line), line + " in " + text);
+    for (const line of ["System prompt: 3.3k tokens (0.7%)", "System tools: 12.4k tokens (2.5%)", "MCP tools: 1.2k tokens (0.2%)", "Memory files: 2.1k tokens (0.4%)", "Messages: 22.2k tokens (4.4%)", "Free space: 426k (85%)", "Autocompact buffer: 33k tokens (6.6%)", "└ mcp__docs__search: 1.2k tokens", "└ Project (CODER.md): 1.8k tokens", "└ Auto memory: 300 tokens"]) assert.ok(text.includes(line), line + " in " + text);
     assert.ok(!text.includes("Skills:"), "an empty part is left out");
     assert.equal(await page.$$eval(".cd-ctx-grid i", (l) => l.length), 100);
     assert.equal(await page.$$eval(".cd-ctx-grid .cd-ctx-buf", (l) => l.length), 7);

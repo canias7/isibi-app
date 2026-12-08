@@ -55,7 +55,7 @@ test("LF1b the fix: a local chat's first turn starts in /tmp/<folder>; the folde
   } finally { for (const x of [d, ...roots]) rmSync(x, { recursive: true, force: true }); }
 });
 
-test("LF1c + LF8 checked when chosen: the desktop app says why a folder can't be used, and lists what its .claude settings grant", () => {
+test("LF1c + LF8 checked when chosen: the desktop app says why a folder can't be used, and lists what its .coder settings grant", () => {
   const home = mkdtempSync(join(tmpdir(), "lf1203h-")), d = inTmp();
   try {
     const f = makeFolders({ file: join(home, "f.json"), home });
@@ -66,10 +66,10 @@ test("LF1c + LF8 checked when chosen: the desktop app says why a folder can't be
     try { assert.match(folderProblem(link, { home }), /link/); } finally { rmSync(link, { force: true }); }
     assert.match(folderProblem(home, { home }), /home folder/);
     assert.match(folderProblem(join(d, "gone"), { home }), /missing/);
-    mkdirSync(join(d, ".claude"));
-    writeFileSync(join(d, ".claude", "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(npm test)", "Read(./docs/**)"], additionalDirectories: ["../shared"], defaultMode: "acceptEdits" }, hooks: { PostToolUse: [] } }));
-    writeFileSync(join(d, ".claude", "settings.local.json"), "{ not json");
-    assert.deepEqual(f.grants(d), { allow: ["Bash(npm test)", "Read(./docs/**)"], dirs: ["../shared"], mode: "acceptEdits", hooks: ["PostToolUse"], files: [".claude/settings.json"], bad: [".claude/settings.local.json"] });
+    mkdirSync(join(d, ".coder"));
+    writeFileSync(join(d, ".coder", "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(npm test)", "Read(./docs/**)"], additionalDirectories: ["../shared"], defaultMode: "acceptEdits" }, hooks: { PostToolUse: [] } }));
+    writeFileSync(join(d, ".coder", "settings.local.json"), "{ not json");
+    assert.deepEqual(f.grants(d), { allow: ["Bash(npm test)", "Read(./docs/**)"], dirs: ["../shared"], mode: "acceptEdits", hooks: ["PostToolUse"], files: [".coder/settings.json"], bad: [".coder/settings.local.json"] });
     assert.equal(f.grants("/not/on/the/list"), null, "only a folder the person chose");
     assert.deepEqual(folderGrants(home), { allow: [], dirs: [], mode: "", hooks: [], files: [], bad: [] });
     const main = readFileSync(new URL("../desktop/main.js", import.meta.url), "utf8");
@@ -99,7 +99,7 @@ const BRIDGE = `(() => { const F = [{ path: '${SHOP}', label: '~/projects/shop',
   window.__calls = []; let ev = [], polls = 0;
   window.gofartherDesktop = { local: { info: async () => ({ computer: 'Ana’s MacBook', computerId: '${CID}', platform: 'darwin' }), recent: async () => F.map((x) => ({ ...x })),
     choose: async () => (window.__choose ? { ...(F.find((x) => x.path === window.__choose) || {}) } : null), trust: async (p) => { window.__calls.push(['trust', p]); return true; }, forget: async () => true,
-    inspect: async (p) => { window.__calls.push(['inspect', p]); return p === '/Users/ana/link' ? { problem: 'This is a link to another folder. Choose the folder it leads to.', grants: { allow: [], dirs: [], mode: '', hooks: [], files: [], bad: [] } } : { problem: '', grants: p === '${TMPF}' ? { allow: ['Bash(npm test)'], dirs: ['../shared'], mode: '', hooks: ['PostToolUse'], files: ['.claude/settings.json'], bad: [] } : { allow: [], dirs: [], mode: '', hooks: [], files: [], bad: [] } }; },
+    inspect: async (p) => { window.__calls.push(['inspect', p]); return p === '/Users/ana/link' ? { problem: 'This is a link to another folder. Choose the folder it leads to.', grants: { allow: [], dirs: [], mode: '', hooks: [], files: [], bad: [] } } : { problem: '', grants: p === '${TMPF}' ? { allow: ['Bash(npm test)'], dirs: ['../shared'], mode: '', hooks: ['PostToolUse'], files: ['.coder/settings.json'], bad: [] } : { allow: [], dirs: [], mode: '', hooks: [], files: [], bad: [] } }; },
     signin: async () => ({ ok: true, computerId: '${CID}' }),
     start: async (o) => { window.__calls.push(['start', o.chat, o.folder]); if (window.__failStart) throw new Error('refused: the folder is missing, so nothing was done'); return { ok: true }; },
     stop: async (o) => { window.__calls.push(['stop', o.chat]); return { ok: true, stopped: true }; },
@@ -164,7 +164,7 @@ test("LF8 + LF1 in the page: the trust dialog lists the folder's grants; a folde
     await openFolder(p, TMPF);
     await p.waitForSelector(".cd-trust-grants");
     const t = await p.textContent("#cdTrustWrap");
-    for (const s of ["Trust this folder?", TMPF, ".claude/settings.json", "Bash(npm test)", "../shared", "PostToolUse"]) assert.ok(t.includes(s), s);
+    for (const s of ["Trust this folder?", TMPF, ".coder/settings.json", "Bash(npm test)", "../shared", "PostToolUse"]) assert.ok(t.includes(s), s);
     assert.equal(await p.$eval("#cdTrustYes", (b) => b.disabled), false);
     await shot(p, "1-trust-grants");
     await p.click("#cdTrustNo");

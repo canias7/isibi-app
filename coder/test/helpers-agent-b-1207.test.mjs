@@ -130,15 +130,15 @@ test("AB6 the setting: 10 minutes by default, 5/10/30/60 only, kept on the accou
 const MARK = G.AGENT_FILES_MARK;
 const agentFile = (file, name) => MARK + file + "\n---\nname: " + name + "\ndescription: Does " + name + "\n---\nDo it.";
 test("AB7 duplicateAgentNames: two files in one helper folder (subfolders too) with one name; the first read is used", () => {
-  const files = G.agentFilesOf([agentFile(".claude/agents/a-review.md", "reviewer"), agentFile(".claude/agents/team/review.md", "reviewer"), agentFile(".claude/agents/test.md", "tester"), agentFile("/Users/ana/.claude/agents/tester.md", "tester")].join("\n"));
+  const files = G.agentFilesOf([agentFile(".coder/agents/a-review.md", "reviewer"), agentFile(".coder/agents/team/review.md", "reviewer"), agentFile(".coder/agents/test.md", "tester"), agentFile("/Users/ana/.coder/agents/tester.md", "tester")].join("\n"));
   const d = G.duplicateAgentNames(files);
-  assert.deepEqual(d, [{ name: "reviewer", dir: ".claude/agents", files: [".claude/agents/a-review.md", ".claude/agents/team/review.md"], used: ".claude/agents/a-review.md" }], "a project and a personal one with one name are not in the same folder");
-  assert.equal(G.duplicateAgentWords(d), "Two helper types are named “reviewer” in .claude/agents/: .claude/agents/a-review.md, .claude/agents/team/review.md. Coder uses .claude/agents/a-review.md and ignores the other. Rename or remove all but one.");
+  assert.deepEqual(d, [{ name: "reviewer", dir: ".coder/agents", files: [".coder/agents/a-review.md", ".coder/agents/team/review.md"], used: ".coder/agents/a-review.md" }], "a project and a personal one with one name are not in the same folder");
+  assert.equal(G.duplicateAgentWords(d), "Two helper types are named “reviewer” in .coder/agents/: .coder/agents/a-review.md, .coder/agents/team/review.md. Coder uses .coder/agents/a-review.md and ignores the other. Rename or remove all but one.");
   assert.equal(G.duplicateAgentWords([]), "");
 });
 
 test("AB8 /doctor's turn: the duplicates shown as a warning and given to Coder for its report", async () => {
-  const out = [agentFile(".claude/agents/a.md", "fixer"), agentFile(".claude/agents/b.md", "fixer")].join("\n");
+  const out = [agentFile(".coder/agents/a.md", "fixer"), agentFile(".coder/agents/b.md", "fixer")].join("\n");
   const events = [];
   let seen = "";
   const exec = async (o) => ({ code: 0, output: o && typeof o.command === "string" && o.command.includes(MARK) ? out : "" });
@@ -146,7 +146,7 @@ test("AB8 /doctor's turn: the duplicates shown as a warning and given to Coder f
   const w = events.find((e) => e.type === "note" && !e.warn && /named “fixer”/.test(e.text));
   assert.ok(w, JSON.stringify(events.filter((e) => e.type === "note")));
   assert.match(seen, /share a name in the same folder, so only one of each loads/);
-  assert.match(seen, /Coder uses .claude\/agents\/a.md/);
+  assert.match(seen, /Coder uses .coder\/agents\/a.md/);
   // (Not on another message.)
   const ev2 = [];
   await A.runCoder(base(async () => say("hi"), { exec, emit: (e) => ev2.push(e) }), opts("hello"));
@@ -160,7 +160,7 @@ test("AB9 the page: /context's custom helpers by source; Ctrl+X Ctrl+K asks firs
   assert.ok(PAGE.includes("['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)']"));
   const mine = PAGE.slice(PAGE.indexOf("  // CTRL+X THEN CTRL+K"), PAGE.indexOf("  document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === ']'"));
   const ctx = PAGE.slice(PAGE.indexOf("  const helperSource = "), PAGE.indexOf("  function contextCmd() {"));
-  for (const s of [mine, ctx]) assert.equal(/Claude|Anthropic|\.claude/.test(s), false);
+  for (const s of [mine, ctx]) assert.equal(/Claude|Anthropic|\.coder/.test(s), false);
 });
 
 // ── IN A BROWSER ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -260,8 +260,8 @@ test("AB12 browser: /context lists the custom helpers by source; /doctor's warni
   const at = Date.now();
   const context = { model: "grok-4", window: 256000, used: 30000, free: 200000, buffer: 26000, parts: [{ name: "System prompt", tokens: 8000 }, { name: "System tools", tokens: 12000 }, { name: "Messages", tokens: 10000 }], memory: [] };
   const project = { id: "c1", title: "Shop", repo: "ana/shop", base: "main", branch: "coder/c1", status: "idle", mode: "auto", turn: 1, at, context };
-  const dup = "Two helper types are named “reviewer” in .claude/agents/: .claude/agents/a-review.md, .claude/agents/team/review.md. Coder uses .claude/agents/a-review.md and ignores the other. Rename or remove all but one.";
-  const events = [{ type: "user", text: "Run a setup checkup", at }, { type: "agents", list: [{ name: "reviewer", description: "Reviews", from: "repo", file: ".claude/agents/a-review.md" }, { name: "notes", description: "Takes notes", from: "repo", file: "/Users/ana/.claude/agents/notes.md" }, { name: "shop:deploy", description: "Deploys", from: "plugin" }], at }, { type: "note", text: dup, at }, { type: "text", text: "Here is the checkup.", at }];
+  const dup = "Two helper types are named “reviewer” in .coder/agents/: .coder/agents/a-review.md, .coder/agents/team/review.md. Coder uses .coder/agents/a-review.md and ignores the other. Rename or remove all but one.";
+  const events = [{ type: "user", text: "Run a setup checkup", at }, { type: "agents", list: [{ name: "reviewer", description: "Reviews", from: "repo", file: ".coder/agents/a-review.md" }, { name: "notes", description: "Takes notes", from: "repo", file: "/Users/ana/.coder/agents/notes.md" }, { name: "shop:deploy", description: "Deploys", from: "plugin" }], at }, { type: "note", text: dup, at }, { type: "text", text: "Here is the checkup.", at }];
   const browser = await chromium.launch();
   try {
     const { page, errors } = await openChat(browser, { project, events });

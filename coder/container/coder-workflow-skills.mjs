@@ -125,7 +125,7 @@ return checked.filter(Boolean)
 \`\`\`
 
 ## Saving and editing
-A run's script can be saved as a command from the workflow's progress view (Save as command: the repository's .claude/workflows/, shared with everyone who clones it; or the owner's personal workflows, in every repository). It then runs as /<name>; a project workflow wins over a personal one of the same name, and in a repository with several .claude/workflows/ folders the one nearest the working folder wins. After editing a saved script, run /reload-skills, then /<name> again.
+A run's script can be saved as a command from the workflow's progress view (Save as command: the repository's .coder/workflows/, shared with everyone who clones it; or the owner's personal workflows, in every repository). It then runs as /<name>; a project workflow wins over a personal one of the same name, and in a repository with several .coder/workflows/ folders the one nearest the working folder wins. After editing a saved script, run /reload-skills, then /<name> again.
 `;
 
 export const WORKFLOW_SKILL_TEXTS = Object.freeze({ batch: BATCH_CMD, simplify: SIMPLIFY, "workflow-authoring": WORKFLOW_AUTHORING });

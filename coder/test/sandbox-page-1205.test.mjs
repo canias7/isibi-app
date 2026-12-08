@@ -49,7 +49,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
 const CID = "0123456789abcdef0123456789abcdef";
-const PROTECTED = ["/Users/ana/projects/shop/.claude/settings.json", "/Users/ana/projects/shop/.claude/settings.local.json", "/Users/ana/projects/shop/.claude/skills", "/Users/ana/projects/shop/.claude/hooks", "/Users/ana/projects/shop/.mcp.json", "/Users/ana/projects/shop/.git/hooks", "/Users/ana/projects/shop/.git/config", "/Users/ana/projects/shop/.zshrc", "/Users/ana/projects/shop/.bashrc", "/Users/ana/.claude", "/Users/ana/.coder"];
+const PROTECTED = ["/Users/ana/projects/shop/.coder/settings.json", "/Users/ana/projects/shop/.coder/settings.local.json", "/Users/ana/projects/shop/.coder/skills", "/Users/ana/projects/shop/.coder/hooks", "/Users/ana/projects/shop/.mcp.json", "/Users/ana/projects/shop/.git/hooks", "/Users/ana/projects/shop/.git/config", "/Users/ana/projects/shop/.zshrc", "/Users/ana/projects/shop/.bashrc", "/Users/ana/.coder"];
 const TEST_LINES = ["Sandbox self-test · macOS 15.1 · Seatbelt · 2026-12-05 14:02", "PASS 01 the sandbox starts", "PASS 02 write inside the folder", "PASS 03 write to your home folder is refused (Operation not permitted)", "PASS 04 write to /etc is refused", "PASS 05 settings file in the folder is locked", "PASS 06 new .zshrc in the folder is refused", "PASS 07 .git/hooks is locked", "PASS 08 a private folder cannot be read", "PASS 09 temp folder works ($TMPDIR)", "PASS 10 a blocked variable is gone", "PASS 11 no way out around the gatekeeper (curl --noproxy)", "PASS 12 an allowed site is reached (https://example.com)", "PASS 13 a site not on the list is stopped", "PASS 14 git over https works (git ls-remote)", "PASS 15 a local server on this Mac is not reachable", "FAIL 16 opening an app is refused (open -a Calculator): the app opened", "PASS 17 a long zsh command with a background job runs clean", "PASS 18 a command typed with ! runs outside", "RESULT 17 of 18 passed"];
 
 /**
@@ -175,7 +175,7 @@ test("SP2 /sandbox opens the panel: off by default, three tabs; picking a mode s
     assert.equal(await modeNow(p), "off", "off until turned on");
     let t = await panelText(p);
     assert.match(t, /○ Off/); assert.match(t, /Off.*On, ask as usual.*On, run sandboxed commands without asking/s);
-    assert.match(t, /Saved for this folder in \.claude\/settings\.local\.json/);
+    assert.match(t, /Saved for this folder in \.coder\/settings\.local\.json/);
     assert.equal(await p.evaluate(() => !!document.querySelector("#cdSbxChip")), false, "no mark while it is off");
     assert.equal((await calls(p, "POST", "/sandbox")).length, 0, "opening saves nothing");
     await shot("01-panel-mode-off");
@@ -239,10 +239,10 @@ test("SP2 /sandbox opens the panel: off by default, three tabs; picking a mode s
 test("SP3 what cannot be changed: a save the runner refuses (\"not changed: …\"), the person's own Strict a folder cannot undo and a site from another file (\"can't be changed here\")", skip, async () => {
   const browser = await chromium.launch();
   try {
-    let s = await site(browser, { saveFail: "the file .claude/settings.local.json could not be written (it is read-only)" });
+    let s = await site(browser, { saveFail: "the file .coder/settings.local.json could not be written (it is read-only)" });
     await openPanel(s.p);
     await s.p.click('.cd-sbx input[name="cdSbxMode"][value="regular"]');
-    assert.equal(await until(s.p, () => (document.querySelector(".cd-sbx-err") || {}).textContent || false), "Sandbox settings not changed: the file .claude/settings.local.json could not be written (it is read-only).");
+    assert.equal(await until(s.p, () => (document.querySelector(".cd-sbx-err") || {}).textContent || false), "Sandbox settings not changed: the file .coder/settings.local.json could not be written (it is read-only).");
     assert.equal(await modeNow(s.p), "off", "the switch shows what is really set");
     assert.equal(await s.p.evaluate(() => !!document.querySelector("#cdSbxChip")), false);
     assert.deepEqual(s.errors, []); await s.close();

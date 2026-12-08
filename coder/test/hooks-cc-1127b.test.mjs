@@ -69,7 +69,7 @@ test("HKB1 frontmatter YAML: the docs' skill example parses to Claude Code's set
   assert.deepEqual(h.PreToolUse[0], { matcher: "Bash", hooks: [{ type: "command", command: '"${CLAUDE_PROJECT_DIR}"/scripts/security-check.sh', once: true }] });
   assert.deepEqual(F.yamlParse("a: [x, y]\nb: |\n  one\n  two\nc: 'it''s'\nd: 3\ne: false"), { a: ["x", "y"], b: "one\ntwo", c: "it's", d: 3, e: false });
   assert.equal(F.yamlParse("a: b\n  c: d"), undefined, "bad indentation doesn't parse");
-  const sk = skillFrom(SKILL_MD, "x", "/work/shop/.claude/skills/x");
+  const sk = skillFrom(SKILL_MD, "x", "/work/shop/.coder/skills/x");
   assert.equal(sk.name, "secure-operations");
   assert.ok(sk.hooks && sk.hooks.PreToolUse);
   assert.equal(skillFrom("---\nname: plain\n---\nbody", "plain", "/d").hooks, undefined);
@@ -80,7 +80,7 @@ test("HKB1 frontmatter YAML: the docs' skill example parses to Claude Code's set
 });
 
 test("HKB2 skill hooks: none before the skill is invoked; once it is, its PreToolUse hook runs, and `once` removes it after its first successful run", async () => {
-  const sk = { ...skillFrom(SKILL_MD, "x", "/work/shop/.claude/skills/x"), model: true, user: true };
+  const sk = { ...skillFrom(SKILL_MD, "x", "/work/shop/.coder/skills/x"), model: true, user: true };
   const kept = store();
   const t = await hooked([
     say("", [call("bash", { command: "ls", description: "List" }, "b0")]),
@@ -104,7 +104,7 @@ test("HKB2 skill hooks: none before the skill is invoked; once it is, its PreToo
 });
 
 test("HKB3 a skill's UserPromptSubmit hook starts with the next prompt; /clear removes the chat's skill hooks", async () => {
-  const sk = { ...skillFrom(SKILL_MD, "x", "/work/shop/.claude/skills/x"), model: true, user: true };
+  const sk = { ...skillFrom(SKILL_MD, "x", "/work/shop/.coder/skills/x"), model: true, user: true };
   const kept = store();
   const t1 = await hooked([say("done")], {}, { text: "/secure-operations check", deps: { skillHooks: kept }, opts: { skills: [sk] } });
   assert.equal(t1.hookCalls.filter((c) => c.input.hook_event_name === "UserPromptSubmit").length, 0, "not on the prompt that invoked it");
@@ -124,7 +124,7 @@ test("HKB3 a skill's UserPromptSubmit hook starts with the next prompt; /clear r
 
 test("HKB4 agent frontmatter hooks: read from its file, run only inside it, Stop becomes SubagentStop; a project agent's wait for trust; a plugin's are ignored", () => {
   const md = "---\nname: checker\ndescription: Checks things\nhooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: command\n          command: ./check.sh\n  Stop:\n    - hooks:\n        - type: command\n          command: ./done.sh\n---\nYou check.";
-  const def = parseAgentFile(md, ".claude/agents/checker.md").def;
+  const def = parseAgentFile(md, ".coder/agents/checker.md").def;
   assert.equal(def.name, "checker");
   assert.ok(def.hooks.PreToolUse && def.hooks.Stop);
   const fm = F.agentHooksOf(def, { trusted: true });

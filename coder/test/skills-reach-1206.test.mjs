@@ -28,8 +28,8 @@ const EXPLAIN = "Explain the code step by step. EXPLAIN-MARK-77.";
 function aFolder() {
   const home = mkdtempSync(join(tmpdir(), "skr1206-home-"));
   const folder = join(home, "shop4");
-  mkdirSync(join(folder, ".claude", "skills", "deploy"), { recursive: true });
-  writeFileSync(join(folder, ".claude", "skills", "deploy", "SKILL.md"), "---\ndescription: How we deploy the shop\n---\nRun npm run build.\n");
+  mkdirSync(join(folder, ".coder", "skills", "deploy"), { recursive: true });
+  writeFileSync(join(folder, ".coder", "skills", "deploy", "SKILL.md"), "---\ndescription: How we deploy the shop\n---\nRun npm run build.\n");
   writeFileSync(join(folder, "index.js"), "console.log(1)\n");
   return { home, folder };
 }
@@ -265,6 +265,6 @@ test("the Skills page's subtitle no longer says plugin skills come only from the
 });
 
 test("skillEventList: a plugin skill's text has no frontmatter block", () => {
-  const l = skillEventList([{ name: "p:hi", user: true, source: "plugin p", plugin: "p@x", body: "---\nname: hi\ndescription: d\n---\n\nHI-BODY\n", dir: "/home/a/.claude/plugins/p/skills/hi" }], "/home/a/shop4", undefined, { home: "/home/a" });
+  const l = skillEventList([{ name: "p:hi", user: true, source: "plugin p", plugin: "p@x", body: "---\nname: hi\ndescription: d\n---\n\nHI-BODY\n", dir: "/home/a/.coder/plugins/p/skills/hi" }], "/home/a/shop4", undefined, { home: "/home/a" });
   assert.equal(l[0].text, "HI-BODY\n");
 });

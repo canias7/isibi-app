@@ -16,8 +16,8 @@ test("AV1 /agents is in the / menu and opens the helper types view without an AI
   assert.match(CSS, /\.cd-agv-row/);
 });
 
-test("AV2 the view's create, edit and delete actions ask Coder with a prompt about .claude/agents/", () => {
-  assert.match(PAGE, /AGENTS_NEW_PROMPT = 'Create a new helper type[^']*\.claude\/agents\//);
+test("AV2 the view's create, edit and delete actions ask Coder with a prompt about .coder/agents/", () => {
+  assert.match(PAGE, /AGENTS_NEW_PROMPT = 'Create a new helper type[^']*\.coder\/agents\//);
   assert.match(PAGE, /agentsEditPrompt = \(n\) => 'Edit the helper type/);
   assert.match(PAGE, /agentsDeletePrompt = \(n\) => 'Delete the helper type/);
 });
@@ -52,12 +52,12 @@ test("AV5 concurrency: 20 at once (the docs default) and no limit in all; CODER_
 });
 
 test("AV6 color: parsed from the frontmatter (eight colors only), kept on the /agents row and drawn on the helper's step", () => {
-  const ok = G.parseAgentFile("---\nname: rev\ndescription: Reviews\ncolor: Purple\nmodel: grok-4\ntools: read, grep\n---\nBe careful.", ".claude/agents/rev.md");
+  const ok = G.parseAgentFile("---\nname: rev\ndescription: Reviews\ncolor: Purple\nmodel: grok-4\ntools: read, grep\n---\nBe careful.", ".coder/agents/rev.md");
   const def = ok.def || ok;
   assert.equal(def.color, "purple");
-  const bad = G.parseAgentFile("---\nname: rev\ndescription: Reviews\ncolor: magenta\n---\nx", ".claude/agents/rev.md");
+  const bad = G.parseAgentFile("---\nname: rev\ndescription: Reviews\ncolor: magenta\n---\nx", ".coder/agents/rev.md");
   assert.equal((bad.def || bad).color, "");
-  const row = G.agentRowOf({ ...def, file: ".claude/agents/rev.md" });
+  const row = G.agentRowOf({ ...def, file: ".coder/agents/rev.md" });
   assert.equal(row.color, "purple");
   assert.equal(row.from, "repo");
   assert.deepEqual(row.tools, def.tools);

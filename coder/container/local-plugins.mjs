@@ -24,12 +24,12 @@ const NAME_RE = /^[A-Za-z0-9][\w.-]{0,63}$/;
 export const PLUGINS_MAX = 30;
 
 /** ${CLAUDE_PLUGIN_DATA}: ~/.claude/plugins/data/<id>/ (each character outside letters, digits, _ and - as "-"). */
-export const pluginDataDir = (home, id) => join(home, ".claude", "plugins", "data", String(id).replace(/[^A-Za-z0-9_-]/g, "-"));
+export const pluginDataDir = (home, id) => join(home, ".coder", "plugins", "data", String(id).replace(/[^A-Za-z0-9_-]/g, "-"));
 
 /** The enabledPlugins of the user's, the project's and its local settings, merged in that order: { id: boolean }. */
 export function enabledPluginsFor(home, folder) {
   const out = {};
-  for (const f of [home && join(home, ".claude", "settings.json"), folder && join(folder, ".claude", "settings.json"), folder && join(folder, ".claude", "settings.local.json")].filter(Boolean)) {
+  for (const f of [home && join(home, ".coder", "settings.json"), folder && join(folder, ".coder", "settings.json"), folder && join(folder, ".coder", "settings.local.json")].filter(Boolean)) {
     const e = obj((readJson(f) || {}).enabledPlugins);
     for (const [k, v] of Object.entries(e)) if (typeof v === "boolean" && ID_RE.test(k)) out[k.toLowerCase()] = v;
   }
@@ -38,7 +38,7 @@ export function enabledPluginsFor(home, folder) {
 
 /** The installs that apply in this folder: [{ id, root }] (a project or local install only in its own project). */
 export function installedFor(home, folder) {
-  const j = readJson(join(home, ".claude", "plugins", "installed_plugins.json")) || {};
+  const j = readJson(join(home, ".coder", "plugins", "installed_plugins.json")) || {};
   const out = [];
   for (const [id, v] of Object.entries(obj(j.plugins))) {
     if (!ID_RE.test(id)) continue;
@@ -75,7 +75,7 @@ const isDir = (f) => { try { return statSync(f).isDirectory(); } catch { return 
 
 /** One plugin's parts from its folder. */
 export function readPlugin(home, id, root) {
-  const manifest = readJson(join(root, ".claude-plugin", "plugin.json")) || {};
+  const manifest = readJson(join(root, ".coder-plugin", "plugin.json")) || readJson(join(root, ".claude-plugin", "plugin.json")) || {};
   const ns = typeof manifest.name === "string" && NAME_RE.test(manifest.name) ? manifest.name : id.split("@")[0];
   const data = pluginDataDir(home, id);
   const p = { id, plugin: ns, root, data, skills: [], agents: [], hooks: null, servers: {} };
@@ -141,6 +141,6 @@ export function localPlugins(home, folder) {
     pluginHooks: plugins.filter((p) => p.hooks).map((p) => ({ plugin: p.plugin, id: p.id, enabled: true, root: p.root, data: p.data, options: {}, hooks: p.hooks })),
     pluginAgents: plugins.flatMap((p) => p.agents).slice(0, 30),
     pluginFiles: plugins.map((p) => ({ id: p.id, enabled: true, root: p.root, data: p.data })),
-    roots: [join(home, ".claude", "plugins"), ...plugins.map((p) => p.root)],
+    roots: [join(home, ".coder", "plugins"), ...plugins.map((p) => p.root)],
   };
 }

@@ -12,18 +12,18 @@ const A = await import("../container/coder-agent.mjs");
 const P = await import("../container/coder-perms.mjs");
 const ROOT = "/work/shop";
 
-const DEPLOY = { name: "deploy-notes", description: "Write release notes for a deploy", body: "Read the git log.\nWrite notes for $ARGUMENTS.", dir: "/work/shop/.claude/skills/deploy-notes", model: true, user: true };
+const DEPLOY = { name: "deploy-notes", description: "Write release notes for a deploy", body: "Read the git log.\nWrite notes for $ARGUMENTS.", dir: "/work/shop/.coder/skills/deploy-notes", model: true, user: true };
 const SECRET = { name: "owner-only", description: "Only the owner runs this", body: "Do the owner's thing.", dir: "/x", model: false, user: true };
 
-test("SK1 skills are read from .claude/skills/*/SKILL.md and .claude/commands/*.md, with their front matter", () => {
+test("SK1 skills are read from .coder/skills/*/SKILL.md and .coder/commands/*.md, with their front matter", () => {
   const d = mkdtempSync(join(tmpdir(), "coder-skills-"));
   try {
-    mkdirSync(join(d, ".claude/skills/deploy-notes"), { recursive: true });
-    writeFileSync(join(d, ".claude/skills/deploy-notes/SKILL.md"), "---\nname: deploy-notes\ndescription: \"Write release notes\"\n---\n\nRead the git log.\n");
-    mkdirSync(join(d, ".claude/skills/quiet"), { recursive: true });
-    writeFileSync(join(d, ".claude/skills/quiet/SKILL.md"), "---\ndisable-model-invocation: true\n---\n# Quiet\n\nOnly when asked.\n");
-    mkdirSync(join(d, ".claude/commands"), { recursive: true });
-    writeFileSync(join(d, ".claude/commands/fix-lint.md"), "Run the linter and fix what it finds.\n");
+    mkdirSync(join(d, ".coder/skills/deploy-notes"), { recursive: true });
+    writeFileSync(join(d, ".coder/skills/deploy-notes/SKILL.md"), "---\nname: deploy-notes\ndescription: \"Write release notes\"\n---\n\nRead the git log.\n");
+    mkdirSync(join(d, ".coder/skills/quiet"), { recursive: true });
+    writeFileSync(join(d, ".coder/skills/quiet/SKILL.md"), "---\ndisable-model-invocation: true\n---\n# Quiet\n\nOnly when asked.\n");
+    mkdirSync(join(d, ".coder/commands"), { recursive: true });
+    writeFileSync(join(d, ".coder/commands/fix-lint.md"), "Run the linter and fix what it finds.\n");
     const s = K.readSkills(d);
     assert.deepEqual(s.map((x) => x.name), ["deploy-notes", "quiet", "fix-lint"]);
     assert.equal(s[0].description, "Write release notes");
@@ -36,7 +36,7 @@ test("SK1 skills are read from .claude/skills/*/SKILL.md and .claude/commands/*.
 
 test("SK2 the listing, the loaded text, the owner's /name and Skill(name) rules", () => {
   assert.equal(K.skillsListing([DEPLOY, SECRET]), "The following skills are available for use with the skill tool:\n\n- deploy-notes: Write release notes for a deploy");
-  assert.match(K.skillLoaded(DEPLOY, "v2"), /^Base directory for this skill: \/work\/shop\/\.claude\/skills\/deploy-notes\n\nRead the git log\.\nWrite notes for v2\.$/);
+  assert.match(K.skillLoaded(DEPLOY, "v2"), /^Base directory for this skill: \/work\/shop\/\.coder\/skills\/deploy-notes\n\nRead the git log\.\nWrite notes for v2\.$/);
   assert.match(K.skillLoaded({ ...DEPLOY, body: "Hi." }, "x y"), /Hi\.\n\nARGUMENTS: x y$/);
   assert.equal(K.slashSkill("/deploy-notes v3", [DEPLOY]).args, "v3");
   assert.equal(K.slashSkill("/compact", [DEPLOY]), null);

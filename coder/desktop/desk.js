@@ -70,9 +70,9 @@ function checkConfig(c) {
 /** The folder's .claude/launch.json: { found, autoVerify, configurations, errors }. */
 function readLaunch(folder, read = fs.readFileSync) {
   let text;
-  try { text = read(path.join(folder, ".claude", "launch.json"), "utf8"); } catch { return { found: false, autoVerify: true, configurations: [], errors: [] }; }
+  try { text = read(path.join(folder, ".coder", "launch.json"), "utf8"); } catch { return { found: false, autoVerify: true, configurations: [], errors: [] }; }
   let j;
-  try { j = parseJsonc(text); } catch (e) { return { found: true, autoVerify: true, configurations: [], errors: [".claude/launch.json is not valid JSON: " + String(e.message).slice(0, 160)] }; }
+  try { j = parseJsonc(text); } catch (e) { return { found: true, autoVerify: true, configurations: [], errors: [".coder/launch.json is not valid JSON: " + String(e.message).slice(0, 160)] }; }
   const list = Array.isArray(j && j.configurations) ? j.configurations : [];
   const configurations = [], errors = [], seen = new Set();
   for (const c of list) { const r = checkConfig(c); if (r.error) errors.push(r.error); else if (seen.has(r.config.name)) errors.push(r.config.name + ": two configurations have this name."); else { seen.add(r.config.name); configurations.push(r.config); } }
@@ -214,7 +214,7 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
   async function previewStart({ folder, name, open = true }) {
     folder = trusted(folder); name = String(name || "");
     const c = readLaunch(folder, read).configurations.find((x) => x.name === name);
-    if (!c) throw new Error("No configuration named " + JSON.stringify(name) + " in .claude/launch.json.");
+    if (!c) throw new Error("No configuration named " + JSON.stringify(name) + " in .coder/launch.json.");
     const k = key(folder, name);
     if (servers.has(k)) { const s = servers.get(k); return open ? { ...(await show(s.url, folder)), port: s.port } : { ok: true, url: s.url, port: s.port }; }
     // ATTACH: a url and no command is a server you already run.

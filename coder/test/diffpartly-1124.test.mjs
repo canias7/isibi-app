@@ -62,8 +62,8 @@ test("DP3 (row 427) Artifact's publish and list hand their result objects to the
 test("DP4 (rows 134, 135) exit_worktree: an uncommitted file is counted; a state git could not give refuses; Claude Code's words", () => {
   const dir = mkdtempSync(join(tmpdir(), "dp-wt-"));
   const sh = (c, cwd = dir) => execSync(c, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
-  sh("git init -q -b main . && git commit -q --allow-empty -m one && git worktree add -q .claude/worktrees/wt1 -b worktree-wt1");
-  const wt = join(dir, ".claude/worktrees/wt1");
+  sh("git init -q -b main . && git commit -q --allow-empty -m one && git worktree add -q .coder/worktrees/wt1 -b worktree-wt1");
+  const wt = join(dir, ".coder/worktrees/wt1");
   writeFileSync(join(wt, "dirty.txt"), "x\n");
   const script = join(dir, "..", "dp-facts-" + Date.now() + ".sh");
   writeFileSync(script, W.exitFactsScript());

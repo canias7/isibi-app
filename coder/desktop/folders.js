@@ -73,12 +73,12 @@ const LIST_MAX = 50;
 function folderGrants(p, { paths = path } = {}) {
   const out = { allow: [], dirs: [], mode: "", hooks: [], files: [], bad: [] };
   for (const name of ["settings.json", "settings.local.json"]) {
-    const f = paths.join(p, ".claude", name);
+    const f = paths.join(p, ".coder", name);
     let raw;
     try { raw = fs.readFileSync(f, "utf8"); } catch { continue; }
     let j;
-    try { j = JSON.parse(raw); } catch { out.bad.push(".claude/" + name); continue; }
-    out.files.push(".claude/" + name);
+    try { j = JSON.parse(raw); } catch { out.bad.push(".coder/" + name); continue; }
+    out.files.push(".coder/" + name);
     const perms = j && typeof j.permissions === "object" && j.permissions ? j.permissions : {};
     for (const r of Array.isArray(perms.allow) ? perms.allow : []) if (typeof r === "string" && !out.allow.includes(r)) out.allow.push(r.slice(0, 300));
     for (const d of Array.isArray(perms.additionalDirectories) ? perms.additionalDirectories : []) if (typeof d === "string" && !out.dirs.includes(d)) out.dirs.push(d.slice(0, 300));

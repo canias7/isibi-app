@@ -85,14 +85,14 @@ test("LR2 withAccount: the page's instructions first and the computer's after; s
   assert.equal(RUN.withAccount({ hooks: { disableAllHooks: true } }, {}).hooks.disableAllHooks, true);
 });
 
-test("LR3 in the real runner: Coder reads the Memory page's instructions and ~/.claude/CLAUDE.md, page first; a page hook and a file hook both run", async () => {
+test("LR3 in the real runner: Coder reads the Memory page's instructions and ~/.coder/CODER.md, page first; a page hook and a file hook both run", async () => {
   const s = scripted([callTool("notify", { message: "hi" }), said("Bonjour.")]);
   let out = "";
   const { r, clean } = await runner(s.send, { files: (d, h) => {
     out = join(h, "hooks.log");
-    mkdirSync(join(h, ".claude"), { recursive: true });
-    writeFileSync(join(h, ".claude", "CLAUDE.md"), "FILE-INSTRUCTION: use tabs.");
-    writeFileSync(join(h, ".claude", "settings.json"), JSON.stringify({ hooks: { PostToolUse: [{ matcher: "*", hooks: [{ type: "command", command: "echo file >> " + JSON.stringify(out) }] }] } }));
+    mkdirSync(join(h, ".coder"), { recursive: true });
+    writeFileSync(join(h, ".coder", "CODER.md"), "FILE-INSTRUCTION: use tabs.");
+    writeFileSync(join(h, ".coder", "settings.json"), JSON.stringify({ hooks: { PostToolUse: [{ matcher: "*", hooks: [{ type: "command", command: "echo file >> " + JSON.stringify(out) }] }] } }));
   } });
   try {
     const account = { personal: "PAGE-INSTRUCTION: answer in French.", personalRules: { "tone.md": "PAGE-RULE: be brief." }, hooks: { hooks: { PostToolUse: [{ matcher: "*", hooks: [{ type: "command", command: "echo page >> " + JSON.stringify(out) }] }] } }, prefs: {} };
@@ -109,10 +109,10 @@ test("LR3 in the real runner: Coder reads the Memory page's instructions and ~/.
 });
 
 test("LR4 the trust note says folder in a local chat (repository in a cloud one), and the behaviour is kept: the project's allow rules wait for the switch", async () => {
-  assert.match(SRV.heldNote({ n: 1, key: "permissions.allow", file: ".claude/settings.json" }, true), /this folder has not been trusted\. Turn on "Trust this folder's settings"/);
-  assert.match(SRV.heldNote({ n: 2, key: "permissions.allow", file: ".claude/settings.json" }), /entries from \.claude\/settings\.json: this repository has not been trusted\. Turn on "Trust this repository's settings"/);
+  assert.match(SRV.heldNote({ n: 1, key: "permissions.allow", file: ".coder/settings.json" }, true), /this folder has not been trusted\. Turn on "Trust this folder's settings"/);
+  assert.match(SRV.heldNote({ n: 2, key: "permissions.allow", file: ".coder/settings.json" }), /entries from \.coder\/settings\.json: this repository has not been trusted\. Turn on "Trust this repository's settings"/);
   const s = scripted([said("Hi.")]);
-  const { r, clean } = await runner(s.send, { files: (d) => { mkdirSync(join(d, ".claude")); writeFileSync(join(d, ".claude", "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(npm test)"] } })); } });
+  const { r, clean } = await runner(s.send, { files: (d) => { mkdirSync(join(d, ".coder")); writeFileSync(join(d, ".coder", "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(npm test)"] } })); } });
   try {
     const st = await turn(r, "local-lr4", { text: "hi" });
     const note = st.events.find((e) => e.type === "note" && /has not been trusted/.test(e.text || ""));
@@ -206,7 +206,7 @@ test("LR8 /loop's three forms: an interval is a fixed schedule (rounded and said
   assert.doesNotMatch(d.prompt + f.prompt, /cron_create|schedule_wakeup/, "a local chat has no scheduling tools: the app keeps the loop");
   const bare = localLoop("");
   assert.equal(bare.mode, "dynamic");
-  assert.match(bare.prompt, /\.claude\/loop\.md/); assert.match(bare.prompt, /~\/\.claude\/loop\.md/); assert.ok(bare.prompt.includes(MAINTENANCE_PROMPT));
+  assert.match(bare.prompt, /\.coder\/loop\.md/); assert.match(bare.prompt, /~\/\.coder\/loop\.md/); assert.ok(bare.prompt.includes(MAINTENANCE_PROMPT));
   assert.match(bare.prompt, /this chat's folder/); assert.doesNotMatch(bare.prompt, /repository/);
   assert.equal(localLoop("15m").mode, "fixed", "an interval alone: the default prompt on a fixed schedule");
   assert.match(localLoop("15m").prompt, /loop\.md/);

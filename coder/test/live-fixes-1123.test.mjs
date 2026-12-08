@@ -44,26 +44,26 @@ test("LF1 worktrees on Coder's layout: the shell never writes the git folder; Co
     say("", [call("enter_worktree", { name: "wt2" })]), say("", [call("exit_worktree", { action: "keep" })]), say("Done.")]);
   await runCoder({ send: s.send, exec, emit: () => {}, worktree }, { text: "worktree" });
   const t = toolMsgs(s);
-  assert.ok(t.some((x) => x.includes("Created worktree at " + join(d, ".claude/worktrees/wt1") + " on branch worktree-wt1")), t.join("\n"));
-  assert.ok(t.some((x) => x.includes(join(d, ".claude/worktrees/wt1"))) );
+  assert.ok(t.some((x) => x.includes("Created worktree at " + join(d, ".coder/worktrees/wt1") + " on branch worktree-wt1")), t.join("\n"));
+  assert.ok(t.some((x) => x.includes(join(d, ".coder/worktrees/wt1"))) );
   assert.ok(t.some((x) => /Exited and removed the worktree/.test(x)), t.join("\n"));
   assert.ok(t.some((x) => /Exited the worktree\. Your work is preserved/.test(x)), t.join("\n"));
   assert.deepEqual(calls, ["add", "remove", "add"]);
   // The chat's shell only read the repository: no git command in it wrote a ref or a worktree.
   assert.ok(!cmds.some((c) => /worktree (add|remove)|branch -D/.test(c)), cmds.join("\n---\n"));
   assert.equal(cwd, d);
-  assert.ok(!existsSync(join(d, ".claude/worktrees/wt1")));
-  assert.ok(existsSync(join(d, ".claude/worktrees/wt2/a.txt")));
+  assert.ok(!existsSync(join(d, ".coder/worktrees/wt1")));
+  assert.ok(existsSync(join(d, ".coder/worktrees/wt2/a.txt")));
   assert.equal(g("branch", "--list", "worktree-wt1").trim(), "");
   assert.match(g("branch", "--list", "worktree-wt2"), /worktree-wt2/);
 });
 
-test("LF2 worktreeNow refuses a folder that is not the chat's, a link on the way, and removing anything outside .claude/worktrees/", async () => {
+test("LF2 worktreeNow refuses a folder that is not the chat's, a link on the way, and removing anything outside .coder/worktrees/", async () => {
   const { d, root, gitRoot } = await coderRepo();
   const o = { dirs: [d], gitRoot, root, owner: null, quiet: async () => () => {} };
   assert.equal((await worktreeNow({ ...o, op: "add", main: "/etc", name: "x" })).ok, false);
   assert.equal((await worktreeNow({ ...o, op: "add", main: d, name: "../x" })).ok, false);
-  execFileSync("ln", ["-s", "/tmp", join(d, ".claude")]);
+  execFileSync("ln", ["-s", "/tmp", join(d, ".coder")]);
   const r = await worktreeNow({ ...o, op: "add", main: d, name: "x" });
   assert.equal(r.ok, false); assert.match(r.why, /not a plain folder/);
   assert.equal((await worktreeNow({ ...o, op: "remove", main: d, path: d, branch: "main" })).ok, false);

@@ -55,7 +55,7 @@ import { listEntry, listProblem } from "./coder-secrets.mjs";
 const isObj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
 const MAX_ENTRIES = 200, MAX_LEN = 1000;
 const NOT_TRUSTED = "this folder's settings are not trusted yet, and this would loosen the sandbox";
-const USER_ONLY = "only your own ~/.claude/settings.json may set this";
+const USER_ONLY = "only your own ~/.coder/settings.json may set this";
 const NOT_BUILT = "Coder does not have this";
 
 /** A settings file read: { json } (null when there is none), or { error } when it is there and is not a JSON object. */
@@ -230,16 +230,16 @@ export const sandboxContext = (folder) => CONTEXT.get(resolve(String(folder || "
 
 /** Whether the project's local settings file counts as the repository's own: tracked by git, or .claude is a link. */
 export function localIsRepos(folder, { home = homedir(), run = execFileSync } = {}) {
-  try { if (lstatSync(join(folder, ".claude")).isSymbolicLink()) return true; } catch { return false; }
-  try { lstatSync(join(folder, ".claude", "settings.local.json")); } catch { return false; }
-  try { run("git", ["-C", folder, "ls-files", "--error-unmatch", "--", ".claude/settings.local.json"], { stdio: "ignore", timeout: 5000, env: { ...process.env, HOME: home, GIT_OPTIONAL_LOCKS: "0" } }); return true; } catch { return false; }
+  try { if (lstatSync(join(folder, ".coder")).isSymbolicLink()) return true; } catch { return false; }
+  try { lstatSync(join(folder, ".coder", "settings.local.json")); } catch { return false; }
+  try { run("git", ["-C", folder, "ls-files", "--error-unmatch", "--", ".coder/settings.local.json"], { stdio: "ignore", timeout: 5000, env: { ...process.env, HOME: home, GIT_OPTIONAL_LOCKS: "0" } }); return true; } catch { return false; }
 }
 
-const SCOPE_PLACE = { user: "your ~/.claude/settings.json", project: "this project's .claude/settings.json", local: "this project's .claude/settings.local.json", rules: "this chat's permission rules" };
+const SCOPE_PLACE = { user: "your ~/.coder/settings.json", project: "this project's .coder/settings.json", local: "this project's .coder/settings.local.json", rules: "this chat's permission rules" };
 const settingsFiles = (home, folder) => [
-  { scope: "user", f: join(home, ".claude", "settings.json"), base: join(home, ".claude") },
-  { scope: "project", f: join(folder, ".claude", "settings.json"), base: folder },
-  { scope: "local", f: join(folder, ".claude", "settings.local.json"), base: folder },
+  { scope: "user", f: join(home, ".coder", "settings.json"), base: join(home, ".coder") },
+  { scope: "project", f: join(folder, ".coder", "settings.json"), base: folder },
+  { scope: "local", f: join(folder, ".coder", "settings.local.json"), base: folder },
 ];
 /** A value as it is shown in a sentence. */
 const shown = (v) => { let s; try { s = JSON.stringify(v); } catch { s = String(v); } return String(s === undefined ? v : s).slice(0, 80); };
@@ -521,7 +521,7 @@ export function sandboxConfig({ home = homedir(), folder, extraDirs, rules, read
       else if (!listedHost(hl)) problem("sandbox.credentials", "The mask entry for " + (e.name || e.raw) + " lists " + h + " in injectHosts, but sandbox.network.allowedDomains does not admit it, so the real value never goes there.");
     }
     if (never.length) problem("sandbox.credentials", "Sandbox credential injectHosts entries can never match their destination: " + never.join(", ") + ". Write an IPv6 destination as the bare compressed address, such as \"::1\".");
-    if ((out.maskEnv.length || out.maskFiles.length) && !out.tlsTerminate && !out.allowPlaintextInject) problem("sandbox.network.tlsTerminate", "TLS termination is unavailable: sandbox.credentials has mask entries but your ~/.claude/settings.json does not set sandbox.network.tlsTerminate, so sandboxed commands see only the placeholders and servers receive them unchanged. Add \"tlsTerminate\": {} under sandbox.network.");
+    if ((out.maskEnv.length || out.maskFiles.length) && !out.tlsTerminate && !out.allowPlaintextInject) problem("sandbox.network.tlsTerminate", "TLS termination is unavailable: sandbox.credentials has mask entries but your ~/.coder/settings.json does not set sandbox.network.tlsTerminate, so sandboxed commands see only the placeholders and servers receive them unchanged. Add \"tlsTerminate\": {} under sandbox.network.");
   }
 
   // The chat's own rules (the Permission rules page and "don't ask again" answers) and its added folders: the person's own.
@@ -561,12 +561,12 @@ export function globalIgnoreFile({ home = homedir(), env = process.env, run = ex
   const xdg = String(env.XDG_CONFIG_HOME || "").trim();
   return join(xdg && isAbsolute(xdg) ? xdg : join(home, ".config"), "git", "ignore");
 }
-export const LOCAL_IGNORE_LINE = "**/.claude/settings.local.json";
+export const LOCAL_IGNORE_LINE = "**/.coder/settings.local.json";
 /** Keeps the local settings file out of commits: "in a git repository that doesn't already ignore it, it adds [LOCAL_IGNORE_LINE] to your global git excludes file". → "added", "already", "none" (no git repository) or "failed". */
 export function ignoreLocalSettings(folder, { home = homedir(), env = process.env, run = execFileSync } = {}) {
   const git = (args) => run("git", ["-C", folder, ...args], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"], env: { ...env, HOME: home, GIT_OPTIONAL_LOCKS: "0" } });
   try { if (String(git(["rev-parse", "--is-inside-work-tree"])).trim() !== "true") return "none"; } catch { return "none"; }
-  try { git(["check-ignore", "-q", "--no-index", "--", ".claude/settings.local.json"]); return "already"; } catch (e) { if (e && e.status !== 1) return "failed"; }
+  try { git(["check-ignore", "-q", "--no-index", "--", ".coder/settings.local.json"]); return "already"; } catch (e) { if (e && e.status !== 1) return "failed"; }
   try {
     const f = globalIgnoreFile({ home, env, run });
     let had = "";
@@ -585,7 +585,7 @@ export const CANT_CHANGE = "Sandbox settings can't be changed here. Higher-prior
  * sites this file is to hold). → { ok: true, file, gitignore } or { ok: false, said } with the file left as it was.
  */
 export function saveSandboxChoice({ folder, home = homedir(), choice, env = process.env, run = execFileSync } = {}) {
-  const file = join(resolve(String(folder || ".")), ".claude", "settings.local.json");
+  const file = join(resolve(String(folder || ".")), ".coder", "settings.local.json");
   const no = (why, fix) => ({ ok: false, said: "Sandbox settings not changed: " + file + " couldn't be updated (" + why + "). " + fix });
   if (!isObj(choice)) return { ok: false, said: "Sandbox settings not changed: nothing to save." };
   const keys = { enabled: "enabled", autoAllow: "autoAllowBashIfSandboxed", allowUnsandboxed: "allowUnsandboxedCommands" };
@@ -598,7 +598,7 @@ export function saveSandboxChoice({ folder, home = homedir(), choice, env = proc
     sites = [...new Set(sites)];
   }
   // ("A `false` in your user settings holds even when a project's settings set `true`": saving `true` here would change nothing.)
-  if (choice.allowUnsandboxed === true) { const u = readSettings(join(home, ".claude", "settings.json")).json; if (isObj(u) && isObj(u.sandbox) && u.sandbox.allowUnsandboxedCommands === false) return { ok: false, said: CANT_CHANGE }; }
+  if (choice.allowUnsandboxed === true) { const u = readSettings(join(home, ".coder", "settings.json")).json; if (isObj(u) && isObj(u.sandbox) && u.sandbox.allowUnsandboxedCommands === false) return { ok: false, said: CANT_CHANGE }; }
   const was = readSettings(file);
   if (was.error) return no("Invalid JSON syntax in settings file: " + was.error, "Correct the JSON in that file, then try again.");
   const j = isObj(was.json) ? was.json : {};

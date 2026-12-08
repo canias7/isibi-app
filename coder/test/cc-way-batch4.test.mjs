@@ -13,39 +13,39 @@ const S = await import("../container/server.mjs");
 const put = async (dir, rel, text) => { await mkdir(dirname(join(dir, rel)), { recursive: true }); await writeFile(join(dir, rel), text); };
 const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 
-test("M-f-06 a repository with Claude Code's files and no CODER.md: CLAUDE.md, .claude/CLAUDE.md and CLAUDE.local.md load (not AGENTS.md); .claude/rules too; a subfolder's CLAUDE.md later; CODER.md still comes first", async () => {
+test("M-f-06 a repository with Claude Code's files and no CODER.md: CODER.md, .coder/CODER.md and CODER.local.md load (not AGENTS.md); .coder/rules too; a subfolder's CODER.md later; CODER.md still comes first", async () => {
   const dir = await mkdtemp(join(tmpdir(), "coder-b4-claude-"));
-  await put(dir, "CLAUDE.md", "Claude's rules.");
-  await put(dir, ".claude/CLAUDE.md", "More of Claude's rules.");
-  await put(dir, "CLAUDE.local.md", "My own notes.");
+  await put(dir, "CODER.md", "Claude's rules.");
+  await put(dir, ".coder/CODER.md", "More of Claude's rules.");
+  await put(dir, "CODER.local.md", "My own notes.");
   await put(dir, "AGENTS.md", "Agents' file.");
-  await put(dir, ".claude/rules/testing.md", "Run npm test.");
-  await put(dir, ".claude/rules/api.md", "---\npaths: [\"src/api/**\"]\n---\nValidate input.\n");
-  await put(dir, "src/CLAUDE.md", "src: use semicolons.");
+  await put(dir, ".coder/rules/testing.md", "Run npm test.");
+  await put(dir, ".coder/rules/api.md", "---\npaths: [\"src/api/**\"]\n---\nValidate input.\n");
+  await put(dir, "src/CODER.md", "src: use semicolons.");
   let r = await S.repoInstructions(dir);
-  assert.deepEqual(r.notes.map((n) => n.name), ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", ".claude/rules/testing.md"], "Claude Code's files, in its order; AGENTS.md not read with a CLAUDE.md, as Claude Code");
+  assert.deepEqual(r.notes.map((n) => n.name), ["CODER.md", ".coder/CODER.md", "CODER.local.md", ".coder/rules/testing.md"], "Claude Code's files, in its order; AGENTS.md not read with a CODER.md, as Claude Code");
   assert.equal(r.found, true);
-  assert.deepEqual(r.later.map((x) => x.name), [".claude/rules/api.md", "src/CLAUDE.md"]);
-  assert.match(S.laterNotes(r.later, dir, "src/a.js", new Set()), /— src\/CLAUDE\.md:\nsrc: use semicolons\./);
+  assert.deepEqual(r.later.map((x) => x.name), [".coder/rules/api.md", "src/CODER.md"]);
+  assert.match(S.laterNotes(r.later, dir, "src/a.js", new Set()), /— src\/CODER\.md:\nsrc: use semicolons\./);
   // Coder's own files come first, as before (the owner's CODER.md), and its own rules folder.
   await put(dir, "CODER.md", "Coder's rules.");
   await put(dir, ".coder/rules/style.md", "Two spaces.");
   r = await S.repoInstructions(dir);
-  assert.deepEqual(r.notes.map((n) => n.name), ["CODER.md", "CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", ".coder/rules/style.md"], "CODER.md first, then Claude Code's files too (2026-12-04: they were dropped when a CODER.md was there); .coder/rules win over .claude/rules");
+  assert.deepEqual(r.notes.map((n) => n.name), ["CODER.md", ".coder/CODER.md", "CODER.local.md", ".coder/rules/style.md", ".coder/rules/testing.md"], "CODER.md first, then Claude Code's files too (2026-12-04: they were dropped when a CODER.md was there); .coder/rules win over .coder/rules");
   // Without either: AGENTS.md, also Claude Code's .claude/AGENTS.md.
   const d2 = await mkdtemp(join(tmpdir(), "coder-b4-agents-"));
   await put(d2, "AGENTS.md", "Agents' file.");
-  await put(d2, ".claude/AGENTS.md", "Agents' second file.");
-  assert.deepEqual((await S.repoInstructions(d2)).notes.map((n) => n.name), ["AGENTS.md", ".claude/AGENTS.md"]);
+  await put(d2, ".coder/AGENTS.md", "Agents' second file.");
+  assert.deepEqual((await S.repoInstructions(d2)).notes.map((n) => n.name), ["AGENTS.md", ".coder/AGENTS.md"]);
   // After a summary, the top CLAUDE.md is read again from disk, as CODER.md is.
   const d3 = await mkdtemp(join(tmpdir(), "coder-b4-top-"));
-  await put(d3, "CLAUDE.md", "old");
+  await put(d3, "CODER.md", "old");
   const n3 = (await S.repoInstructions(d3)).notes;
-  await put(d3, "CLAUDE.md", "new");
-  assert.deepEqual(await S.topNotes(d3, n3), [{ name: "CLAUDE.md", text: "new" }]);
+  await put(d3, "CODER.md", "new");
+  assert.deepEqual(await S.topNotes(d3, n3), [{ name: "CODER.md", text: "new" }]);
   // /init writes the file Coder now reads.
   const R = await import("../src/coder-routes.mjs");
-  assert.match(R.INIT_TEXT, /create a CLAUDE\.md file in the repository's root/);
+  assert.match(R.INIT_TEXT, /create a CODER\.md file in the repository's root/);
 });
 
 test("M-f-12 rules at any depth with no 50-file cap; a guard past 1,000 says so", async () => {
@@ -82,11 +82,11 @@ test("M-f-12 a subfolder's own instructions are looked up when a file there is t
   assert.deepEqual(await S.folderNotes(dir, "p00/x.js", shown, opts), [], "one the start already has is laterNotes'");
   // Made in the middle of the job: the next touch loads it.
   assert.deepEqual(await S.folderNotes(dir, "lib/new/a.js", shown, opts), []);
-  await put(dir, "lib/new/CLAUDE.md", "lib/new: Claude Code's file.");
-  await put(dir, "lib/new/.claude/rules/only-ts.md", "---\npaths: [\"**/*.ts\"]\n---\nTypes first.\n");
-  await put(dir, "lib/new/.claude/rules/all.md", "Small functions.");
-  assert.deepEqual(await S.folderNotes(dir, "lib/new/a.js", shown, opts), ["— lib/new/CLAUDE.md:\nlib/new: Claude Code's file.", "— lib/new/.claude/rules/all.md:\nSmall functions."]);
-  assert.deepEqual(await S.folderNotes(dir, "lib/new/b.ts", shown, opts), ["— lib/new/.claude/rules/only-ts.md:\nTypes first."], "a rule with paths only for the files it names");
+  await put(dir, "lib/new/CODER.md", "lib/new: Claude Code's file.");
+  await put(dir, "lib/new/.coder/rules/only-ts.md", "---\npaths: [\"**/*.ts\"]\n---\nTypes first.\n");
+  await put(dir, "lib/new/.coder/rules/all.md", "Small functions.");
+  assert.deepEqual(await S.folderNotes(dir, "lib/new/a.js", shown, opts), ["— lib/new/CODER.md:\nlib/new: Claude Code's file.", "— lib/new/.coder/rules/all.md:\nSmall functions."]);
+  assert.deepEqual(await S.folderNotes(dir, "lib/new/b.ts", shown, opts), ["— lib/new/.coder/rules/only-ts.md:\nTypes first."], "a rule with paths only for the files it names");
   // An AGENTS.md only on a read, and only with no instructions at the top.
   const d2 = await mkdtemp(join(tmpdir(), "coder-b4-ag-"));
   await put(d2, "x/AGENTS.md", "agents in x");
@@ -102,11 +102,11 @@ test("M-f-12 a subfolder's own instructions are looked up when a file there is t
   await symlink(join(evil, "CODER.md"), join(dir, "real", "CODER.md"));
   assert.deepEqual(await S.folderNotes(dir, "real/a.js", new Set(), opts), [], "nor a file that is a link");
   // Coder's own, Claude Code's own and git's folders are not looked in; nor the project's top (the start has it).
-  await put(dir, ".claude/x/CODER.md", "no");
-  assert.deepEqual(await S.folderNotes(dir, ".claude/x/settings.json", new Set(), opts), []);
+  await put(dir, ".coder/x/CODER.md", "no");
+  assert.deepEqual(await S.folderNotes(dir, ".coder/x/settings.json", new Set(), opts), []);
   assert.deepEqual(await S.folderNotes(dir, "top.js", new Set(), opts), []);
   // laterNotes puts them in its block, after its own.
-  assert.match(S.laterNotes([], dir, "lib/new/a.js", new Set(), "read", ["— lib/new/CLAUDE.md:\nhi"]), /^THE REPO'S INSTRUCTIONS FOR THIS FILE, from the repository's files[^\n]*:\n— lib\/new\/CLAUDE\.md:\nhi$/);
+  assert.match(S.laterNotes([], dir, "lib/new/a.js", new Set(), "read", ["— lib/new/CODER.md:\nhi"]), /^THE REPO'S INSTRUCTIONS FOR THIS FILE, from the repository's files[^\n]*:\n— lib\/new\/CODER\.md:\nhi$/);
   await rm(evil, { recursive: true, force: true });
 });
 

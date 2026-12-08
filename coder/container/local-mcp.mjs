@@ -101,7 +101,7 @@ export function expandConfig(config, env, pluginVars = null) {
 
 /** The settings files' approvals of .mcp.json servers: user, project and local settings. */
 export function projectApprovals(home, folder) {
-  const files = [home && join(home, ".claude", "settings.json"), folder && join(folder, ".claude", "settings.json"), folder && join(folder, ".claude", "settings.local.json")].filter(Boolean);
+  const files = [home && join(home, ".coder", "settings.json"), folder && join(folder, ".coder", "settings.json"), folder && join(folder, ".coder", "settings.local.json")].filter(Boolean);
   const out = { all: false, enabled: new Set(), disabled: new Set() };
   for (const f of files) {
     const j = readJson(f);
@@ -130,7 +130,7 @@ export function writeChoices(file, c) {
  * type Coder can't start). `plugins`: [{ plugin, id, root, data, servers: { name: config } }] (local-plugins.mjs).
  */
 export function readServers({ home = "", folder = "", env = {}, plugins = [], choices = null } = {}) {
-  const cj = (home && readJson(join(home, ".claude.json"))) || {};
+  const cj = (home && readJson(join(home, ".coder.json"))) || {};
   const proj = obj(obj(cj.projects)[folder]);
   const mcpJson = (folder && readJson(join(folder, ".mcp.json"))) || {};
   const ch = choices || { approved: [], rejected: [], disabled: [], enabled: [] };

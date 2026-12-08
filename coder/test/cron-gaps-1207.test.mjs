@@ -18,7 +18,7 @@ const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"
 const ROOT = "/home/ana/shop";
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
-const skill = (name, extra = "") => skillFrom("---\nname: " + name + "\ndescription: Review a pull request\n" + extra + "---\nReview pull request $ARGUMENTS carefully.", name, ROOT + "/.claude/skills/" + name);
+const skill = (name, extra = "") => skillFrom("---\nname: " + name + "\ndescription: Review a pull request\n" + extra + "---\nReview pull request $ARGUMENTS carefully.", name, ROOT + "/.coder/skills/" + name);
 const fire = (prompt, recurring = true) => cronRunText("cron", { id: "ab12cd34", cron: "*/20 * * * *", prompt, recurring, tz: "UTC" });
 
 async function turn(steps, { text, skills = [], hooks = {}, rules = null, answers = [], schedule = null } = {}) {

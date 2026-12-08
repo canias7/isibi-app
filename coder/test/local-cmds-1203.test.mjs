@@ -20,18 +20,18 @@ const tmp = (n) => mkdtempSync(join(tmpdir(), "lc1203-" + n + "-"));
 test("LD1 /memory's files on this computer: listed with their text, written (new ones made), never through a link", () => {
   const home = tmp("home"), d = tmp("dir"), mem = tmp("mem");
   try {
-    mkdirSync(join(home, ".claude")); writeFileSync(join(home, ".claude", "CLAUDE.md"), "be brief\n");
+    mkdirSync(join(home, ".coder")); writeFileSync(join(home, ".coder", "CODER.md"), "be brief\n");
     mkdirSync(join(mem, "memory")); writeFileSync(join(mem, "memory", "MEMORY.md"), "- [db](db.md)\n"); writeFileSync(join(mem, "memory", "db.md"), "postgres\n");
     const at = { home, folder: d, memRoot: mem };
     const l = RUN.memoryCall(at, "GET").body.files;
-    assert.deepEqual(l.map((f) => [f.key, f.scope, f.exists]), [["user", "User", true], ["coder", "Project", false], ["coder-dot", "Project", false], ["project", "Project", false], ["project-dot", "Project", false], ["local", "Local", false], ["auto:MEMORY.md", "Auto memory", true], ["auto:db.md", "Auto memory", true]]);
+    assert.deepEqual(l.map((f) => [f.key, f.scope, f.exists]), [["user", "User", true], ["coder", "Project", false], ["coder-dot", "Project", false], ["local", "Local", false], ["auto:MEMORY.md", "Auto memory", true], ["auto:db.md", "Auto memory", true]]);
     assert.equal(l[0].text, "be brief\n");
-    assert.equal(RUN.memoryCall(at, "POST", { key: "project", text: "# Shop\n" }).status, 200);
-    assert.equal(readFileSync(join(d, "CLAUDE.md"), "utf8"), "# Shop\n", "made when saved");
+    assert.equal(RUN.memoryCall(at, "POST", { key: "coder", text: "# Shop\n" }).status, 200);
+    assert.equal(readFileSync(join(d, "CODER.md"), "utf8"), "# Shop\n", "made when saved");
     assert.equal(RUN.memoryCall(at, "POST", { key: "/etc/passwd", text: "x" }).status, 400, "only the listed files");
-    symlinkSync(join(home, ".claude", "CLAUDE.md"), join(d, "CLAUDE.local.md"));
+    symlinkSync(join(home, ".coder", "CODER.md"), join(d, "CODER.local.md"));
     assert.equal(RUN.memoryCall(at, "POST", { key: "local", text: "x" }).status, 409, "never through a link");
-    assert.equal(readFileSync(join(home, ".claude", "CLAUDE.md"), "utf8"), "be brief\n");
+    assert.equal(readFileSync(join(home, ".coder", "CODER.md"), "utf8"), "be brief\n");
     assert.ok(RUN.LOCAL_PATHS.has("/memory") && PATHS.has("/memory") && PATHS.size === RUN.LOCAL_PATHS.size + 3, "the app's list still names the three removed pull request paths until its next build");
   } finally { for (const x of [home, d, mem]) rmSync(x, { recursive: true, force: true }); }
 });
@@ -74,7 +74,7 @@ const BRIDGE = `(() => { window.__calls = []; let ev = [], last = null, q = [];
         ev.push({ type: 'done', text: 'Done here.' });
         return { status: 200, body: { running: false, events: ev.slice(since), next: ev.length, result: { status: 'done', messages: [...(last.messages || []), { role: 'user', content: last.text }, ...ev.filter((x) => x.queued).map((x) => ({ role: 'user', content: x.text })), { role: 'assistant', content: 'ok' }], ...(last.goal ? { goal: { state: 'active', turns: 1, tokens: 9, reason: 'not yet' } } : {}) } } }; }
       if (o.path.startsWith('/checkpoints')) return { status: 200, body: { ok: true, checkpoints: window.__cps || [] } };
-      if (o.path === '/memory' && o.method === 'GET') return { status: 200, body: { ok: true, files: [{ key: 'user', scope: 'User', label: '~/.claude/CLAUDE.md', path: '/Users/ana/.claude/CLAUDE.md', exists: true, text: 'Be brief.' }, { key: 'project', scope: 'Project', label: 'CLAUDE.md', path: '/Users/ana/projects/shop/CLAUDE.md', exists: false, text: '' }, { key: 'auto:MEMORY.md', scope: 'Auto memory', label: 'MEMORY.md', path: '/Users/ana/.coder/projects/-Users-ana-projects-shop/memory/MEMORY.md', exists: true, text: '- uses pnpm' }] } };
+      if (o.path === '/memory' && o.method === 'GET') return { status: 200, body: { ok: true, files: [{ key: 'user', scope: 'User', label: '~/.coder/CODER.md', path: '/Users/ana/.coder/CODER.md', exists: true, text: 'Be brief.' }, { key: 'project', scope: 'Project', label: 'CODER.md', path: '/Users/ana/projects/shop/CODER.md', exists: false, text: '' }, { key: 'auto:MEMORY.md', scope: 'Auto memory', label: 'MEMORY.md', path: '/Users/ana/.coder/projects/-Users-ana-projects-shop/memory/MEMORY.md', exists: true, text: '- uses pnpm' }] } };
       return { status: 200, body: { ok: true } }; } } }; })();`;
 const LOCALP = { id: "local-shop1", name: "shop", repo: "", title: "Fix the cart", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: "/Users/ana/projects/shop", mode: "default", turn: 2, at: Date.now(), status: "idle" };
 

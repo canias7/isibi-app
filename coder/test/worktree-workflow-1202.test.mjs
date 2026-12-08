@@ -35,7 +35,7 @@ test("WW1 a worktree from a PR/MR: #1234, a GitHub pull request URL and a GitLab
   assert.match(W.prFetchFailedText(5), /^Error creating worktree: Failed to fetch PR\/MR #5/);
   assert.match(W.prAmbiguousText(5), /^Cannot use PR\/MR #5/);
   assert.match(W.ENTER_WORKTREE_DESCRIPTION, /pr-<number>/);
-  assert.doesNotMatch(W.ENTER_WORKTREE_DESCRIPTION.replace(/CLAUDE\.md/g, ""), /(?<!\.)\bClaude\b|Anthropic/);
+  assert.doesNotMatch(W.ENTER_WORKTREE_DESCRIPTION.replace(/CODER\.md/g, ""), /(?<!\.)\bClaude\b|Anthropic/);
 });
 
 test("WW1b the PR worktree is made at the change's head, on branch pr-<n> (a real repository with an origin)", () => {
@@ -48,8 +48,8 @@ test("WW1b the PR worktree is made at the change's head, on branch pr-<n> (a rea
     git(o, "update-ref", "refs/pull/9/head", head); git(o, "reset", "-q", "--hard", "HEAD~1");
     spawnSync("git", ["clone", "-q", o, c]);
     const r = spawnSync("bash", ["-c", W.enterNewScript("ignored", { pr: { number: 9, kind: "any" } })], { cwd: c, encoding: "utf8" });
-    assert.match(r.stdout, /@@CODER-WT OK .*\.claude\/worktrees\/pr-9\|pr-9\|/, r.stdout + r.stderr);
-    assert.equal(git(join(c, ".claude/worktrees/pr-9"), "rev-parse", "HEAD").stdout.trim(), head);
+    assert.match(r.stdout, /@@CODER-WT OK .*\.coder\/worktrees\/pr-9\|pr-9\|/, r.stdout + r.stderr);
+    assert.equal(git(join(c, ".coder/worktrees/pr-9"), "rev-parse", "HEAD").stdout.trim(), head);
     const bad = spawnSync("bash", ["-c", W.enterNewScript("x", { pr: { number: 10, kind: "any" } })], { cwd: c, encoding: "utf8" });
     assert.match(bad.stdout, /Failed to fetch PR\/MR #10/);
   } finally { rmSync(d, { recursive: true, force: true }); }
@@ -75,32 +75,32 @@ test("WW2 /batch: a built-in command that plans 5 to 30 units, asks first, then 
   assert.match(src("container/Dockerfile"), / coder-workflow-skills\.mjs /);
 });
 
-test("WW3 a worktree with no .claude/skills (or commands, agents) of its own reads the main checkout's; one with its own reads only that", () => {
+test("WW3 a worktree with no .coder/skills (or commands, agents) of its own reads the main checkout's; one with its own reads only that", () => {
   const d = mkdtempSync(join(tmpdir(), "ww3-"));
   try {
-    const wt = join(d, ".claude/worktrees/agent-1");
-    mkdirSync(join(d, ".claude/skills/hello"), { recursive: true }); writeFileSync(join(d, ".claude/skills/hello/SKILL.md"), "---\nname: hello\ndescription: hi\n---\nbody");
-    mkdirSync(join(d, ".claude/commands"), { recursive: true }); writeFileSync(join(d, ".claude/commands/ship.md"), "ship it");
+    const wt = join(d, ".coder/worktrees/agent-1");
+    mkdirSync(join(d, ".coder/skills/hello"), { recursive: true }); writeFileSync(join(d, ".coder/skills/hello/SKILL.md"), "---\nname: hello\ndescription: hi\n---\nbody");
+    mkdirSync(join(d, ".coder/commands"), { recursive: true }); writeFileSync(join(d, ".coder/commands/ship.md"), "ship it");
     mkdirSync(wt, { recursive: true });
     assert.equal(mainCheckoutOf(wt), d);
     assert.deepEqual(readSkills(wt).map((s) => s.name).sort(), ["hello", "ship"]);
-    mkdirSync(join(wt, ".claude/skills/own"), { recursive: true }); writeFileSync(join(wt, ".claude/skills/own/SKILL.md"), "---\nname: own\ndescription: x\n---\nb");
+    mkdirSync(join(wt, ".coder/skills/own"), { recursive: true }); writeFileSync(join(wt, ".coder/skills/own/SKILL.md"), "---\nname: own\ndescription: x\n---\nb");
     assert.deepEqual(readSkills(wt).map((s) => s.name).sort(), ["own", "ship"], "its own skills only; commands still read through");
-    assert.equal(readThroughRoot(wt, ".claude/agents"), d);
-    assert.equal(readThroughRoot(wt, ".claude/skills"), wt);
+    assert.equal(readThroughRoot(wt, ".coder/agents"), d);
+    assert.equal(readThroughRoot(wt, ".coder/skills"), wt);
     assert.ok(READ_THROUGH_DIRS.includes(".coder/skills"));
-    assert.match(G.agentFilesScript(), /\.claude\/worktrees\/\*\) __mn=/);
+    assert.match(G.agentFilesScript(), /\.coder\/worktrees\/\*\) __mn=/);
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
-test("WW4 a subagent working in a worktree under .claude/worktrees/ doesn't load the worktree root's CODER.md or AGENTS.md as it reads files there", async () => {
+test("WW4 a subagent working in a worktree under .coder/worktrees/ doesn't load the worktree root's CODER.md or AGENTS.md as it reads files there", async () => {
   const d = mkdtempSync(join(tmpdir(), "ww4-"));
   try {
-    mkdirSync(join(d, ".claude/worktrees/agent-1/src"), { recursive: true });
-    writeFileSync(join(d, ".claude/worktrees/agent-1/CODER.md"), "worktree branch instructions");
-    writeFileSync(join(d, ".claude/worktrees/agent-1/AGENTS.md"), "other");
-    writeFileSync(join(d, ".claude/worktrees/agent-1/src/a.js"), "x");
-    assert.deepEqual(await S.folderNotes(d, ".claude/worktrees/agent-1/src/a.js", new Set(), {}), []);
+    mkdirSync(join(d, ".coder/worktrees/agent-1/src"), { recursive: true });
+    writeFileSync(join(d, ".coder/worktrees/agent-1/CODER.md"), "worktree branch instructions");
+    writeFileSync(join(d, ".coder/worktrees/agent-1/AGENTS.md"), "other");
+    writeFileSync(join(d, ".coder/worktrees/agent-1/src/a.js"), "x");
+    assert.deepEqual(await S.folderNotes(d, ".coder/worktrees/agent-1/src/a.js", new Set(), {}), []);
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
@@ -108,7 +108,7 @@ test("WW5 the old-worktree sweep keeps one whose submodule has uncommitted or un
   const calls = [];
   const fake = (subOut, subCode = 0) => async (args) => {
     calls.push(args.join(" "));
-    if (args[0] === "worktree") return { code: 0, stdout: "worktree /r\n\nworktree /r/.claude/worktrees/agent-a\nbranch refs/heads/worktree-agent-a\n" };
+    if (args[0] === "worktree") return { code: 0, stdout: "worktree /r\n\nworktree /r/.coder/worktrees/agent-a\nbranch refs/heads/worktree-agent-a\n" };
     if (args[0] === "ls-files") return { code: 0, stdout: ".gitmodules\n" };
     if (args.includes("submodule")) return { code: subCode, stdout: subOut };
     if (args[0] === "status") return { code: 0, stdout: "" };
@@ -156,18 +156,18 @@ test("WW7 personal workflows: kept on the account, listed and run as /<name>, th
   assert.match(page, /data-wf-where="project"/);
 });
 
-test("WW8 the monorepo lookup: the nearest .claude/workflows (or .coder/workflows) from the working folder up wins; project before personal", async () => {
-  assert.deepEqual(G.workflowSearchDirs("/r/packages/a", "/r"), ["/r/packages/a/.claude/workflows", "/r/packages/a/.coder/workflows", "/r/packages/.claude/workflows", "/r/packages/.coder/workflows", "/r/.claude/workflows", "/r/.coder/workflows"]);
+test("WW8 the monorepo lookup: the nearest .coder/workflows (or .coder/workflows) from the working folder up wins; project before personal", async () => {
+  assert.deepEqual(G.workflowSearchDirs("/r/packages/a", "/r"), ["/r/packages/a/.coder/workflows", "/r/packages/a/.coder/workflows", "/r/packages/.coder/workflows", "/r/packages/.coder/workflows", "/r/.coder/workflows", "/r/.coder/workflows"]);
   const d = mkdtempSync(join(tmpdir(), "ww8-"));
   try {
     git(d, "init", "-q");
-    mkdirSync(join(d, ".claude/workflows"), { recursive: true }); writeFileSync(join(d, ".claude/workflows/rel.js"), "top");
-    mkdirSync(join(d, "packages/a/.claude/workflows"), { recursive: true }); writeFileSync(join(d, "packages/a/.claude/workflows/rel.js"), "near");
+    mkdirSync(join(d, ".coder/workflows"), { recursive: true }); writeFileSync(join(d, ".coder/workflows/rel.js"), "top");
+    mkdirSync(join(d, "packages/a/.coder/workflows"), { recursive: true }); writeFileSync(join(d, "packages/a/.coder/workflows/rel.js"), "near");
     mkdirSync(join(d, "packages/a/src"), { recursive: true });
     const r = spawnSync("bash", ["-c", G.workflowFindScript("rel")], { cwd: join(d, "packages/a/src"), encoding: "utf8" });
-    assert.equal(r.stdout.trim().endsWith("packages/a/.claude/workflows/rel.js"), true, r.stdout);
+    assert.equal(r.stdout.trim().endsWith("packages/a/.coder/workflows/rel.js"), true, r.stdout);
     const top = spawnSync("bash", ["-c", G.workflowFindScript("rel")], { cwd: d, encoding: "utf8" });
-    assert.ok(top.stdout.trim().endsWith("/.claude/workflows/rel.js") && !top.stdout.includes("packages"));
+    assert.ok(top.stdout.trim().endsWith("/.coder/workflows/rel.js") && !top.stdout.includes("packages"));
   } finally { rmSync(d, { recursive: true, force: true }); }
   const agents = src("container/coder-agents.mjs");
   assert.ok(agents.indexOf("k.findWorkflow(nm)") < agents.indexOf("personalWorkflow(k.personalWorkflows, nm)"), "project before personal");
@@ -178,15 +178,15 @@ test("WW9 the schema pre-check: a provable contradiction fails the call before t
   assert.match(src("container/coder-agents.mjs"), /schema contradicts itself, so the subagent never started/);
 });
 
-test("WW10 saving a workflow through a symlink is refused (.claude, .claude/workflows or the file)", () => {
+test("WW10 saving a workflow through a symlink is refused (.coder, .coder/workflows or the file)", () => {
   const d = mkdtempSync(join(tmpdir(), "ww10-"));
   try {
     const other = join(d, "elsewhere"); mkdirSync(other);
     const repo = join(d, "repo"); mkdirSync(repo);
-    symlinkSync(other, join(repo, ".claude"));
+    symlinkSync(other, join(repo, ".coder"));
     const fsx = { lstat: (f) => { try { return { symlink: lstatSync(f).isSymbolicLink() }; } catch { return null; } }, mkdir: (f) => mkdirSync(f, { recursive: true }), write: (f, t) => writeFileSync(f, t) };
     const r = G.saveWorkflowScript(repo, "export const meta = { name: 'x1', description: 'y' }\n", fsx);
-    assert.match(r.error, /\.claude is a symlink, so the workflow was not saved through it/);
+    assert.match(r.error, /\.coder is a symlink, so the workflow was not saved through it/);
     assert.equal(existsSync(join(other, "workflows")), false);
   } finally { rmSync(d, { recursive: true, force: true }); }
 });

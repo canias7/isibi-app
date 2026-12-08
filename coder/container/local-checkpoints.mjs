@@ -180,8 +180,8 @@ export function makeCheckpoints({ root, folder, chat, max = CHECKPOINTS_MAX }) {
 export function cleanupDaysFrom({ home = "", folder = "" } = {}) {
   let days = null;
   const files = [];
-  if (home) files.push(join(home, ".claude", "settings.json"));
-  if (folder) files.push(join(folder, ".claude", "settings.json"), join(folder, ".claude", "settings.local.json"));
+  if (home) files.push(join(home, ".coder", "settings.json"));
+  if (folder) files.push(join(folder, ".coder", "settings.json"), join(folder, ".coder", "settings.local.json"));
   for (const f of files) {
     try {
       const st = lstatSync(f);

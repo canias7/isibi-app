@@ -36,7 +36,7 @@ test("the page sends Run in background and Save to the runner in a local chat (n
   assert.match(lb, /localCall\('POST', '\/wfsave', \{ project: p\.id, run: b\.workflow, \.\.\.\(b\.where === 'personal' \? \{ personal: true \}/);
 });
 
-test("a finished run saved locally: to the folder's .claude/workflows, or to ~/.claude/workflows on this computer", async () => {
+test("a finished run saved locally: to the folder's .coder/workflows, or to ~/.coder/workflows on this computer", async () => {
   const d = mkdtempSync(join(tmpdir(), "lbw2-")), proj = join(d, "p"), home = join(d, "h");
   mkdirSync(proj); mkdirSync(home);
   const r = await RUN.makeLocalRunner({ folder: proj, send: () => {}, home, login: {}, env: { PATH: process.env.PATH, HOME: home, SHELL: "/bin/bash" }, platform: "linux" });
@@ -48,17 +48,17 @@ test("a finished run saved locally: to the folder's .claude/workflows, or to ~/.
   try {
     const s = await r.call("POST", "/wfsave", { project: "local-x", run: "wf-987654" });
     assert.equal(s.body.ok, true, JSON.stringify(s.body));
-    assert.ok(existsSync(join(proj, ".claude", "workflows", "tidy-up.js")));
+    assert.ok(existsSync(join(proj, ".coder", "workflows", "tidy-up.js")));
     const ps = await r.call("POST", "/wfsave", { project: "local-x", run: "wf-987654", personal: true });
     assert.equal(ps.body.ok, true, JSON.stringify(ps.body)); assert.equal(ps.body.personal, true);
-    assert.ok(existsSync(join(home, ".claude", "workflows", "tidy-up.js")));
+    assert.ok(existsSync(join(home, ".coder", "workflows", "tidy-up.js")));
   } finally { rmSync(join(A.RUNS_DIR, "wf-987654.json"), { force: true }); await r.close(); rmSync(d, { recursive: true, force: true }); }
 });
 
 import { test as t2 } from "node:test";
 import assert2 from "node:assert/strict";
 import { readFileSync as rf2 } from "node:fs";
-t2("the saved-workflow note never shows the .claude folder", () => {
+t2("the saved-workflow note never shows the .coder folder", () => {
   const src = rf2(new URL("../public/coder.js", import.meta.url), "utf8");
   assert2.match(src, /Saved to this repository\\'s workflows\./);
   assert2.doesNotMatch(src, /'Saved to ' \+ r\.data\.path/);

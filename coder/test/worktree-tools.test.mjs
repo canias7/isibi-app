@@ -50,12 +50,12 @@ test("WT2 input checks", () => {
   assert.deepEqual(ok.args, { level: "high", findings: [{ file: "a.js", line: 3, summary: "s", failure_scenario: "f", category: "correctness" }] });
 });
 
-test("WT3 the worktree scripts in real git: create under .claude/worktrees, refuse to remove work at risk, remove when clean", async () => {
+test("WT3 the worktree scripts in real git: create under .coder/worktrees, refuse to remove work at risk, remove when clean", async () => {
   const { d, g } = await repo();
   const m = W.markOf(sh(d, W.enterNewScript("one")).output);
   assert.equal(m.kind, "OK");
   const [wt, br] = m.rest.split("|");
-  assert.equal(wt, join(d, ".claude/worktrees/one")); assert.equal(br, "worktree-one");
+  assert.equal(wt, join(d, ".coder/worktrees/one")); assert.equal(br, "worktree-one");
   assert.ok(existsSync(join(wt, "a.txt")));
   // A second with the same name reopens it (Claude Code's "Reuse a worktree name", 2026-12-01); from inside a worktree a new one is refused.
   assert.match(W.markOf(sh(d, W.enterNewScript("one")).output).rest, /\|reopened$/);
@@ -128,11 +128,11 @@ test("WT7 enter_worktree and exit_worktree through the chat's shell; removing wo
   const s = scripted([say("", [call("enter_worktree", { name: "fix" })]), say("", [call("bash", { command: "echo x > new.txt" })]), say("", [call("exit_worktree", { action: "remove" })]), say("", [call("exit_worktree", { action: "keep" })]), say("Done.")]);
   await runCoder({ send: s.send, exec, emit: () => {} }, { text: "do it in a worktree" });
   const t = toolMsgs(s);
-  assert.ok(t.some((x) => /Created worktree at .*\.claude\/worktrees\/fix on branch worktree-fix/.test(x)), t.join("\n"));
+  assert.ok(t.some((x) => /Created worktree at .*\.coder\/worktrees\/fix on branch worktree-fix/.test(x)), t.join("\n"));
   assert.ok(t.some((x) => /Worktree has 1 uncommitted file\. Removing will discard this work permanently/.test(x)));
   assert.ok(t.some((x) => /Exited the worktree\. Your work is preserved/.test(x)));
   assert.equal(cwd, d);
-  assert.ok(existsSync(join(d, ".claude/worktrees/fix/new.txt")));
+  assert.ok(existsSync(join(d, ".coder/worktrees/fix/new.txt")));
 });
 
 test("WT8 /code-review asks for report_findings; the page draws the cards; the CSS is scoped; a chat that ended takes no messages", () => {

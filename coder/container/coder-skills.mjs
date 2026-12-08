@@ -148,8 +148,8 @@ export function readSkills(root, { main = "" } = {}) {
   // covers .claude/agents and .claude/commands." `main`: the main checkout, when `root` is a worktree. 2026-12-02.)
   const r = String(root || "/");
   const m = String(main || "") || mainCheckoutOf(r);
-  const from = (sub) => (m && m !== r && !isDir(join(r, ".claude", sub)) ? m : r);
-  const found = from("skills") === from("commands") ? skillsIn(join(from("skills"), ".claude")) : [...skillsIn(join(from("skills"), ".claude"), { commands: false }), ...skillsIn(join(from("commands"), ".claude"), { skills: false })];
+  const from = (sub) => (m && m !== r && !isDir(join(r, ".coder", sub)) ? m : r);
+  const found = from("skills") === from("commands") ? skillsIn(join(from("skills"), ".coder")) : [...skillsIn(join(from("skills"), ".coder"), { commands: false }), ...skillsIn(join(from("commands"), ".coder"), { skills: false })];
   for (const s of found) {
     if (seen.has(s.name.toLowerCase()) || out.length >= SKILLS_MAX) continue;
     seen.add(s.name.toLowerCase()); out.push(s);
@@ -160,11 +160,11 @@ export function readSkills(root, { main = "" } = {}) {
 /** The main checkout of a worktree under .claude/worktrees/ (or .coder/worktrees/), else "". */
 export function mainCheckoutOf(top) {
   const t = String(top || "");
-  const m = /^(\/.*?)\/\.(?:claude|coder)\/worktrees\/[^/]/.exec(t);
+  const m = /^(\/.*?)\/\.coder\/worktrees\/[^/]/.exec(t);
   return m ? m[1] : "";
 }
 /** The folders a worktree reads through to the main checkout when it has none of its own (Coder's .coder ones too). */
-export const READ_THROUGH_DIRS = Object.freeze([".claude/skills", ".claude/agents", ".claude/commands", ".coder/skills", ".coder/agents", ".coder/commands"]);
+export const READ_THROUGH_DIRS = Object.freeze([".coder/skills", ".coder/agents", ".coder/commands"]);
 /** Where `sub` (one of READ_THROUGH_DIRS) is read from for the checkout at `top`: its own, else its main checkout's. */
 export function readThroughRoot(top, sub, isDirFn = isDir) {
   const t = String(top || ""), m = mainCheckoutOf(t);
@@ -185,10 +185,10 @@ export function nestedSkillRoots(root, { maxDirs = 4000, maxDepth = 8 } = {}) {
   const walk = (rel, depth) => {
     if (seen++ > maxDirs || depth > maxDepth) return;
     for (const f of list(rel ? join(base, rel) : base)) {
-      if (SKIP_DIRS.has(f) || f === ".claude" || (f.startsWith(".") && f !== ".github")) continue;
+      if (SKIP_DIRS.has(f) || f === ".coder" || (f.startsWith(".") && f !== ".github")) continue;
       const r = rel ? rel + "/" + f : f;
       if (!isDir(join(base, r))) continue;
-      if (isDir(join(base, r, ".claude", "skills"))) out.push(r);
+      if (isDir(join(base, r, ".coder", "skills"))) out.push(r);
       walk(r, depth + 1);
     }
   };
@@ -209,7 +209,7 @@ export function nestedSkillsFor(root, rel, roots, loaded, have) {
     if (loaded && loaded.has(r) || !(file === r || file.startsWith(r + "/"))) continue;
     now.push(r);
     if (loaded) loaded.add(r);
-    for (const s of skillsIn(join(String(root), r, ".claude"), { commands: false })) {
+    for (const s of skillsIn(join(String(root), r, ".coder"), { commands: false })) {
       const clash = names.has(s.name.toLowerCase());
       const sk = clash ? { ...s, name: r + ":" + s.name, description: (s.description + " (for the files in " + r + "/)").slice(0, SKILL_DESC_MAX) } : s;
       if (names.has(sk.name.toLowerCase())) continue;

@@ -90,7 +90,7 @@ test("ST7 the helper descriptions' 15,000-token warning, the built-in ones not c
   assert.equal(G.AGENT_DESC_LIMIT, 15_000);
   assert.equal(G.agentDescWarning([{ name: "a", description: "short" }]), "");
   const big = [{ name: "reviewer", description: "x".repeat(64_792) }];
-  assert.equal(G.agentDescWarning(big), "Helper descriptions are over the 15.0k-token limit (~16.2k tokens) · ask Coder to trim helper descriptions in .claude/agents/");
+  assert.equal(G.agentDescWarning(big), "Helper descriptions are over the 15.0k-token limit (~16.2k tokens) · ask Coder to trim helper descriptions in .coder/agents/");
   assert.equal(G.agentDescTokens([{ name: "Explore", description: "y".repeat(80_000) }]), 0);
 });
 

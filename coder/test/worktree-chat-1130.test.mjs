@@ -34,12 +34,12 @@ const shell = (d) => { const st = { cwd: d }; st.exec = async ({ command }) => {
 
 test("WC1 hereScript and worktreeEvent: the chat's worktree (name, branch, path) inside one, nothing outside", async () => {
   const { d, g } = await repo();
-  g("worktree", "add", "-q", "-b", "worktree-fix", join(d, ".claude/worktrees/fix"));
-  const inside = W.markOf(sh(join(d, ".claude/worktrees/fix"), W.hereScript()).output);
+  g("worktree", "add", "-q", "-b", "worktree-fix", join(d, ".coder/worktrees/fix"));
+  const inside = W.markOf(sh(join(d, ".coder/worktrees/fix"), W.hereScript()).output);
   assert.equal(inside.kind, "HERE");
-  assert.equal(inside.rest, join(d, ".claude/worktrees/fix") + "|worktree-fix|" + d);
+  assert.equal(inside.rest, join(d, ".coder/worktrees/fix") + "|worktree-fix|" + d);
   assert.equal(W.markOf(sh(d, W.hereScript()).output).kind, "NONE");
-  assert.deepEqual(W.worktreeEvent(join(d, ".claude/worktrees/fix"), "worktree-fix"), { type: "worktree", name: "fix", branch: "worktree-fix", path: join(d, ".claude/worktrees/fix") });
+  assert.deepEqual(W.worktreeEvent(join(d, ".coder/worktrees/fix"), "worktree-fix"), { type: "worktree", name: "fix", branch: "worktree-fix", path: join(d, ".coder/worktrees/fix") });
   assert.deepEqual(W.worktreeEvent(), { type: "worktree", name: "", branch: "", path: "" });
 });
 
@@ -50,7 +50,7 @@ test("WC2 enter_worktree shows the worktree in the top bar; exit_worktree clears
   await runCoder({ send: s.send, exec: st.exec, emit: (e) => events.push(e) }, { text: "work in a worktree" });
   const wt = events.filter((e) => e.type === "worktree");
   assert.equal(wt.length, 2, JSON.stringify(wt));
-  assert.equal(wt[0].path, join(d, ".claude/worktrees/fix")); assert.equal(wt[0].branch, "worktree-fix"); assert.equal(wt[0].name, "fix");
+  assert.equal(wt[0].path, join(d, ".coder/worktrees/fix")); assert.equal(wt[0].branch, "worktree-fix"); assert.equal(wt[0].name, "fix");
   assert.equal(wt[1].path, "");
 });
 
@@ -74,7 +74,7 @@ test("WC3 removing a worktree with work: Keep or Remove on a card that lists the
   const t = toolMsgs(s);
   const r = JSON.parse(t.find((x) => x.includes("\"action\"")));
   assert.equal(r.action, "keep"); assert.match(r.message, /The owner chose to keep the worktree\. Exited the worktree\. Your work is preserved/);
-  assert.ok(existsSync(join(d, ".claude/worktrees/fix/new.txt")));
+  assert.ok(existsSync(join(d, ".coder/worktrees/fix/new.txt")));
   assert.equal(st.cwd, d);
 });
 
@@ -93,13 +93,13 @@ test("WC4 Remove on the card removes the worktree and its work; the first try (w
   assert.ok(!t.some((x) => x === W.exitRefusedText({ files: 1, commits: 0 })), t.join("\n"));
   assert.ok(events.some((e) => e.type === "permission" && e.keepRemove === true), "the Keep/Remove card on the first try");
   assert.ok(t.some((x) => /"action":"remove"/.test(x) && /discarded 1 uncommitted file/.test(x)), t.join("\n"));
-  assert.ok(!existsSync(join(d, ".claude/worktrees/gone")));
+  assert.ok(!existsSync(join(d, ".coder/worktrees/gone")));
   assert.equal(events.filter((e) => e.type === "worktree").at(-1).path, "");
 });
 
 test("WC5 riskListScript names what a removal loses; a clean worktree lists nothing", async () => {
   const { d, g } = await repo();
-  const wt = join(d, ".claude/worktrees/w");
+  const wt = join(d, ".coder/worktrees/w");
   g("worktree", "add", "-q", "-b", "worktree-w", wt, "HEAD");
   assert.deepEqual(W.riskListOf(sh(wt, W.riskListScript()).output), { files: [], commits: [] });
   await writeFile(join(wt, "n.txt"), "n\n");
@@ -109,7 +109,7 @@ test("WC5 riskListScript names what a removal loses; a clean worktree lists noth
 // The sweep on a plain repository: real git, folders aged by hand.
 async function sweepRepo() {
   const { d, g } = await repo();
-  const add = async (name, aged = true) => { const p = join(d, ".claude/worktrees", name); g("worktree", "add", "-q", "-b", "worktree-" + name, p, "HEAD"); if (aged) { const old = new Date(Date.now() - 40 * 86400000); await utimes(p, old, old); const admin = readFileSync(join(p, ".git"), "utf8").replace(/^gitdir:\s*/, "").trim(); await utimes(admin, old, old); } return p; };
+  const add = async (name, aged = true) => { const p = join(d, ".coder/worktrees", name); g("worktree", "add", "-q", "-b", "worktree-" + name, p, "HEAD"); if (aged) { const old = new Date(Date.now() - 40 * 86400000); await utimes(p, old, old); const admin = readFileSync(join(p, ".git"), "utf8").replace(/^gitdir:\s*/, "").trim(); await utimes(admin, old, old); } return p; };
   const git = async (args, { workTree = "" } = {}) => { const r = spawnSync("git", ["-C", workTree || d, ...args], { encoding: "utf8" }); return { code: r.status, stdout: r.stdout || "" }; };
   const age = async (p) => { const a = statSync(p).mtimeMs; const admin = readFileSync(join(p, ".git"), "utf8").replace(/^gitdir:\s*/, "").trim(); return Math.max(a, statSync(admin).mtimeMs); };
   const remove = async (p, br) => { const r = spawnSync("git", ["-C", d, "worktree", "remove", "--force", p]); if (r.status !== 0) return false; spawnSync("git", ["-C", d, "branch", "-D", br]); return true; };
@@ -158,7 +158,7 @@ test("WC7 Coder's service sweeps as root on Coder's layout; the job's start swee
   const events = [], asked = [];
   const s = scripted([say("Done.")]);
   const st = shell(d);
-  await runCoder({ send: s.send, exec: st.exec, emit: (e) => events.push(e), worktree: async (a) => { asked.push(a); return a.op === "sweep" ? { ok: true, removed: [{ path: d + "/.claude/worktrees/agent-a9-q", branch: "worktree-agent-a9-q" }] } : { ok: false }; } }, { text: "hi", cleanupDays: 7 });
+  await runCoder({ send: s.send, exec: st.exec, emit: (e) => events.push(e), worktree: async (a) => { asked.push(a); return a.op === "sweep" ? { ok: true, removed: [{ path: d + "/.coder/worktrees/agent-a9-q", branch: "worktree-agent-a9-q" }] } : { ok: false }; } }, { text: "hi", cleanupDays: 7 });
   assert.deepEqual(asked[0], { op: "sweep", days: 7 });
   const n = events.find((e) => e.type === "note" && /old helper worktree/.test(e.text));
   assert.ok(n && n.quiet === true, JSON.stringify(events.filter((e) => e.type === "note")));
@@ -213,12 +213,12 @@ async function openApp(browser, events, { parked = null } = {}) {
   return { page, errors, posts, ctx };
 }
 
-const WT = "/data/work/c1/.claude/worktrees/fix";
+const WT = "/data/work/c1/.coder/worktrees/fix";
 test("WC9 in Chromium: the top bar shows the worktree's branch with a worktree tag while inside, the chat's branch after; a helper's row shows its worktree; the keep-or-remove card lists the work", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const base = [{ type: "user", text: "Fix it in a worktree" }, { type: "bash", id: "w1", tool: "worktree", verb: "Entered a worktree", command: "fix" }, { type: "result", id: "w1", code: 0, output: "Created worktree", label: "Created worktree fix" }, { type: "worktree", name: "fix", branch: "worktree-fix", path: WT },
-      { type: "bash", id: "ag1", tool: "agent", verb: "Started an agent", command: "Check the tests" }, { type: "worktree", of: "ag1", agent: "agent-1", name: "agent-1-ab12", branch: "worktree-agent-1-ab12", path: "/data/work/c1/.claude/worktrees/agent-1-ab12" }, { type: "result", id: "ag1", code: 0, output: "All pass." }];
+      { type: "bash", id: "ag1", tool: "agent", verb: "Started an agent", command: "Check the tests" }, { type: "worktree", of: "ag1", agent: "agent-1", name: "agent-1-ab12", branch: "worktree-agent-1-ab12", path: "/data/work/c1/.coder/worktrees/agent-1-ab12" }, { type: "result", id: "ag1", code: 0, output: "All pass." }];
     // Inside the worktree.
     let a = await openApp(browser, [...base, { type: "answer", text: "Working in the worktree." }]);
     const chip = await a.page.locator(".cd-head .cd-branch").first();
@@ -227,7 +227,7 @@ test("WC9 in Chromium: the top bar shows the worktree's branch with a worktree t
     assert.match(await chip.getAttribute("title"), /the chat's branch is coder\/c1/);
     const line = a.page.locator(".cd-wt-line");
     assert.equal(await line.count(), 1);
-    assert.match(await line.innerText(), /Worktree · worktree-agent-1-ab12 · \/data\/work\/c1\/\.claude\/worktrees\/agent-1-ab12/);
+    assert.match(await line.innerText(), /Worktree · worktree-agent-1-ab12 · \/data\/work\/c1\/\.coder\/worktrees\/agent-1-ab12/);
     await shot(a.page, "inside");
     assert.deepEqual(a.errors, []);
     await a.ctx.close();

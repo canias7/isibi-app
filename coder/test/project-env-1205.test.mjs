@@ -48,10 +48,10 @@ function turn(spec) {
 }
 function project({ shared = null, local = null, user = null } = {}) {
   const folder = tmp("proj"), home = tmp("home");
-  mkdirSync(join(folder, ".claude")); mkdirSync(join(home, ".claude"));
-  if (shared) writeFileSync(join(folder, ".claude", "settings.json"), JSON.stringify({ env: shared }));
-  if (local) writeFileSync(join(folder, ".claude", "settings.local.json"), JSON.stringify({ env: local }));
-  if (user) writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ env: user }));
+  mkdirSync(join(folder, ".coder")); mkdirSync(join(home, ".coder"));
+  if (shared) writeFileSync(join(folder, ".coder", "settings.json"), JSON.stringify({ env: shared }));
+  if (local) writeFileSync(join(folder, ".coder", "settings.local.json"), JSON.stringify({ env: local }));
+  if (user) writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify({ env: user }));
   return { folder, home };
 }
 // (Each word is quoted: zsh, the shell a Mac picks, reads bare square brackets as a file pattern.)

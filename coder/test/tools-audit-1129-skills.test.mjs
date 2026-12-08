@@ -18,7 +18,7 @@ const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
-const skill = (text, name = "x") => K.skillFrom(text, name, ROOT + "/.claude/skills/" + name);
+const skill = (text, name = "x") => K.skillFrom(text, name, ROOT + "/.coder/skills/" + name);
 
 async function job(steps, { text = "go", skills = [], mode = "acceptEdits", exec = null, deps = {}, opts = {} } = {}) {
   const events = [], seen = [];
@@ -66,14 +66,14 @@ test("SK8 the anthropic-skills namespace is reserved; other names beginning with
   const dir = mkdtempSync(join(tmpdir(), "coder-sk8-"));
   try {
     const mk = (rel, text) => { mkdirSync(join(dir, rel, ".."), { recursive: true }); writeFileSync(join(dir, rel), text); };
-    mk(".claude/skills/anthropic-skills/SKILL.md", "a");
-    mk(".claude/skills/Synced/SKILL.md", "b");
-    mk(".claude/skills/anthropic-skillset/SKILL.md", "---\ndescription: allowed\n---\nc");
-    mk(".claude/skills/named/SKILL.md", "---\nname: anthropic-skills:pdf\n---\nd");
-    mk(".claude/skills/named2/SKILL.md", "---\nname: anthropic-skills\n---\nd");
-    mk(".claude/commands/anthropic-skills.md", "e");
-    mk(".claude/commands/anthropic-skills/x.md", "f");
-    mk(".claude/commands/ok.md", "g");
+    mk(".coder/skills/anthropic-skills/SKILL.md", "a");
+    mk(".coder/skills/Synced/SKILL.md", "b");
+    mk(".coder/skills/anthropic-skillset/SKILL.md", "---\ndescription: allowed\n---\nc");
+    mk(".coder/skills/named/SKILL.md", "---\nname: anthropic-skills:pdf\n---\nd");
+    mk(".coder/skills/named2/SKILL.md", "---\nname: anthropic-skills\n---\nd");
+    mk(".coder/commands/anthropic-skills.md", "e");
+    mk(".coder/commands/anthropic-skills/x.md", "f");
+    mk(".coder/commands/ok.md", "g");
     const names = K.readSkills(dir).map((s) => s.name).sort();
     assert.deepEqual(names, ["anthropic-skillset", "ok"]);
   } finally { rmSync(dir, { recursive: true, force: true }); }

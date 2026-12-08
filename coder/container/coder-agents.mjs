@@ -152,7 +152,7 @@ export const typeTools = (type) => { const t = AGENT_TYPES[type] || AGENT_TYPES[
 export const AGENT_MODELS = Object.freeze(CODER_MODELS.map((m) => m.id));
 export const AGENT_EFFORTS = Object.freeze(["low", "medium", "high", "xhigh", "max"]);
 /** A custom agent's folder in the repository (Claude Code's project subagents). */
-export const AGENTS_DIR = ".claude/agents";
+export const AGENTS_DIR = ".coder/agents";
 
 const capsWords = "at most 20 subagents run at the same time and more wait their turn, with no limit on how many in all (the machine's CODER_MAX_CONCURRENT_SUBAGENTS, any positive whole number, changes it); a resumed agent counts too";
 const wfCapsWords = "concurrent agent() calls are capped at min(16, available CPUs - 2) per workflow (CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS, 1 to 256, changes it), and excess calls queue and run as slots free up; total agent count across a workflow's lifetime is capped at 1000, and an agent() call past it gives null; a single parallel()/pipeline() call accepts at most 4096 items, and passing more is an explicit error";
@@ -203,10 +203,10 @@ export const SEND_MESSAGE_TOOL = Object.freeze({ type: "function", function: {
 /** Claude Code's Workflow tool, its inputs (WorkflowInput) and its description, in Coder's words. */
 const WORKFLOW_TOOL_BASE = Object.freeze({ type: "function", function: {
   name: "workflow",
-  description: "Runs a dynamic workflow: a script that orchestrates many subagents in the background and returns one consolidated result. Use it only when the owner asks for a workflow or a task needs the same step over many items (an audit of many files, a migration, cross-checked research). At least one of script, name or scriptPath is required.\n\nThe script must begin with `export const meta = { name: '...', description: '...' }` as a literal (an optional `phases` array names its stages), then plain JavaScript with top-level await:\n- `await agent(prompt, { label, schema, agentType, model, effort, phase, isolation })` runs one subagent and gives its report; with `schema` (a JSON Schema) the parsed JSON it returns. agentType picks a subagent type (subagent_type works too); isolation: 'worktree' runs the agent in a fresh git worktree (expensive: only when agents change files in parallel). Awaited directly, it throws when the agent fails or its answer still doesn't match the schema after its retries (catch it with try/catch); inside parallel() or pipeline() that agent's slot is null instead. It gives null when the owner skips the agent mid-run, it is stopped or the cap was reached.\n- `parallel([() => agent(...), ...])` runs several at once and waits for all (a barrier; a thunk that throws gives null). `pipeline(items, stage1, stage2, ...)` runs each item through all stages independently, with NO barrier between stages: every stage gets (prevResult, originalItem, index), the first stage's prevResult being the item; a stage that throws drops that item to null and skips its remaining stages. Default to pipeline() for multi-stage work.\n- `phase(title)` starts a stage (agents after it are grouped under it) and `log(message)` shows progress.\n- `budget` is { total, spent(), remaining() }: total is the token target from the owner's \"+500k\"-style directive (null when none), spent() the output tokens spent this turn, remaining() max(0, total - spent()) or Infinity; it is a hard ceiling: once spent() reaches total, agent() throws.\n- `await workflow(nameOrRef, args)` runs another workflow (a saved one's name, or { scriptPath }) inline as a sub-step and gives what it returns; it shares this run's caps, stop and budget, and its agents show under \"▸ name\". Nesting is one level only: workflow() inside a child throws; it throws on an unknown name, an unreadable scriptPath or a child syntax error.\n- `args` is the input; `return` the result.\nDate.now(), Math.random() and new Date() with no argument throw (pass a time in args). The script runs in the chat's sandbox, not with your tools. The call returns at once (status async_launched: taskId, taskType local_workflow, workflowName, runId, summary, scriptPath (an inline script is saved to a file and its path returned: edit it and run it again with scriptPath); error if the script fails its syntax check, and then it never ran) and the workflow runs in the background; you are notified when it completes, with the agents run per phase, the log and the result. stop_job with the taskId stops it. resumeFromRunId with the runId reruns a script: in the order the agents start, each completed one returns its saved result until the first that failed, was stopped or now has a different prompt; that one and every agent after it run again (in this chat, later messages too). name may be a built-in workflow: deep-research (args: the question) fans out web searches across several angles, cross-checks the claims and returns a cited report. Saving a run for reuse: once a run did what the owner wanted, they save its script as a command with Save as command (.claude/workflows/<name>.js in the repository, shared with everyone who clones it) or Save as personal command (kept on their account, in every repository, visible only to them) on the finished run in the chat; it then runs as /<name>. Point them there when they ask to save a workflow: never write it by hand under ~/.claude/commands or ~/.claude/workflows on your machine (a file there is not kept and is not in other chats' / list). Limits: " + wfCapsWords + ".",
+  description: "Runs a dynamic workflow: a script that orchestrates many subagents in the background and returns one consolidated result. Use it only when the owner asks for a workflow or a task needs the same step over many items (an audit of many files, a migration, cross-checked research). At least one of script, name or scriptPath is required.\n\nThe script must begin with `export const meta = { name: '...', description: '...' }` as a literal (an optional `phases` array names its stages), then plain JavaScript with top-level await:\n- `await agent(prompt, { label, schema, agentType, model, effort, phase, isolation })` runs one subagent and gives its report; with `schema` (a JSON Schema) the parsed JSON it returns. agentType picks a subagent type (subagent_type works too); isolation: 'worktree' runs the agent in a fresh git worktree (expensive: only when agents change files in parallel). Awaited directly, it throws when the agent fails or its answer still doesn't match the schema after its retries (catch it with try/catch); inside parallel() or pipeline() that agent's slot is null instead. It gives null when the owner skips the agent mid-run, it is stopped or the cap was reached.\n- `parallel([() => agent(...), ...])` runs several at once and waits for all (a barrier; a thunk that throws gives null). `pipeline(items, stage1, stage2, ...)` runs each item through all stages independently, with NO barrier between stages: every stage gets (prevResult, originalItem, index), the first stage's prevResult being the item; a stage that throws drops that item to null and skips its remaining stages. Default to pipeline() for multi-stage work.\n- `phase(title)` starts a stage (agents after it are grouped under it) and `log(message)` shows progress.\n- `budget` is { total, spent(), remaining() }: total is the token target from the owner's \"+500k\"-style directive (null when none), spent() the output tokens spent this turn, remaining() max(0, total - spent()) or Infinity; it is a hard ceiling: once spent() reaches total, agent() throws.\n- `await workflow(nameOrRef, args)` runs another workflow (a saved one's name, or { scriptPath }) inline as a sub-step and gives what it returns; it shares this run's caps, stop and budget, and its agents show under \"▸ name\". Nesting is one level only: workflow() inside a child throws; it throws on an unknown name, an unreadable scriptPath or a child syntax error.\n- `args` is the input; `return` the result.\nDate.now(), Math.random() and new Date() with no argument throw (pass a time in args). The script runs in the chat's sandbox, not with your tools. The call returns at once (status async_launched: taskId, taskType local_workflow, workflowName, runId, summary, scriptPath (an inline script is saved to a file and its path returned: edit it and run it again with scriptPath); error if the script fails its syntax check, and then it never ran) and the workflow runs in the background; you are notified when it completes, with the agents run per phase, the log and the result. stop_job with the taskId stops it. resumeFromRunId with the runId reruns a script: in the order the agents start, each completed one returns its saved result until the first that failed, was stopped or now has a different prompt; that one and every agent after it run again (in this chat, later messages too). name may be a built-in workflow: deep-research (args: the question) fans out web searches across several angles, cross-checks the claims and returns a cited report. Saving a run for reuse: once a run did what the owner wanted, they save its script as a command with Save as command (.coder/workflows/<name>.js in the repository, shared with everyone who clones it) or Save as personal command (kept on their account, in every repository, visible only to them) on the finished run in the chat; it then runs as /<name>. Point them there when they ask to save a workflow: never write it by hand under ~/.coder/commands or ~/.coder/workflows on your machine (a file there is not kept and is not in other chats' / list). Limits: " + wfCapsWords + ".",
   parameters: { type: "object", properties: {
     script: { type: "string", description: "Inline workflow script. Must begin with export const meta = { name, description } as a literal, followed by the script body using agent(), parallel(), pipeline(), and phase()" },
-    name: { type: "string", description: "Name of a built-in workflow (deep-research), one saved in .claude/workflows/<name>.js, or a plugin's as <plugin>:<name>. Resolved to a script" },
+    name: { type: "string", description: "Name of a built-in workflow (deep-research), one saved in .coder/workflows/<name>.js, or a plugin's as <plugin>:<name>. Resolved to a script" },
     scriptPath: { type: "string", description: "Path to a workflow script file on disk. Takes precedence over script and name" },
     args: { description: "Input value exposed to the script as the global args. Pass arrays and objects as actual JSON values, not as a JSON-encoded string" },
     resumeFromRunId: { type: "string", description: "Run ID of a prior workflow invocation to resume. Completed agent() calls with unchanged inputs return cached results; the rest run live. Works in later messages of the same chat too" },
@@ -261,7 +261,7 @@ export function pluginWorkflowPaths(manifest) {
 export function pluginWorkflowFiles(root, { read, list } = {}) {
   const base = String(root || "").replace(/\/$/, "");
   let manifest = null;
-  for (const mf of [".claude-plugin/plugin.json", ".coder-plugin/plugin.json"]) { try { manifest = JSON.parse(String(read(base + "/" + mf) || "")); break; } catch { manifest = null; } }
+  for (const mf of [".coder-plugin/plugin.json", ".claude-plugin/plugin.json"]) { try { manifest = JSON.parse(String(read(base + "/" + mf) || "")); break; } catch { manifest = null; } }
   const out = [];
   for (const rel of pluginWorkflowPaths(manifest)) {
     if (/\.js$/.test(rel)) { out.push(base + "/" + rel); continue; }
@@ -1548,8 +1548,8 @@ export function worktreeGitSnapshotScript(path) {
 export function agentMemoryDir(def, { root = "", home = "" } = {}) {
   if (!def || !def.memory) return "";
   const n = String(def.name).replace(/[^\w.-]/g, "-");
-  if (def.memory === "user") return (home || "~") + "/.claude/agent-memory/" + n;
-  return (root || ".") + "/.claude/" + (def.memory === "local" ? "agent-memory-local/" : "agent-memory/") + n;
+  if (def.memory === "user") return (home || "~") + "/.coder/agent-memory/" + n;
+  return (root || ".") + "/.coder/" + (def.memory === "local" ? "agent-memory-local/" : "agent-memory/") + n;
 }
 /** Claude Code loads "the first 200 lines or 25KB of MEMORY.md in the memory directory, whichever comes first". */
 export function memoryHead(text) {
@@ -1944,14 +1944,14 @@ export async function agentToolCall(c, k) {
       const fromPlugin = nm.includes(":") ? pluginWorkflow(k.pluginWorkflows, nm, k.pluginFs || {}) : null;
       if (fromPlugin && fromPlugin.error) return { error: fromPlugin.error };
       if (fromPlugin) return { script: fromPlugin.script, scriptPath: fromPlugin.scriptPath };
-      if (!/^[\w-]{1,80}$/.test(nm)) return { error: "name is a built-in workflow's name (" + Object.keys(BUILTIN_WORKFLOWS).join(", ") + ") or one in .claude/workflows/" };
+      if (!/^[\w-]{1,80}$/.test(nm)) return { error: "name is a built-in workflow's name (" + Object.keys(BUILTIN_WORKFLOWS).join(", ") + ") or one in .coder/workflows/" };
       // (MONOREPO LOOKUP, 2026-12-02: "Project workflows also load from every .claude/workflows/ along that path, and when more
       // than one defines the same name Claude Code runs the one closest to the working directory"; Coder's .coder/workflows
       // too. Then the owner's personal workflows: "If a project workflow and a personal workflow share a name, the project one
       // runs.")
       const near = typeof k.findWorkflow === "function" ? await k.findWorkflow(nm).catch(() => "") : "";
-      const got = await k.readText(near || ".claude/workflows/" + nm + ".js");
-      if (!got.error) return { script: got.text, scriptPath: near || ".claude/workflows/" + nm + ".js" };
+      const got = await k.readText(near || ".coder/workflows/" + nm + ".js");
+      if (!got.error) return { script: got.text, scriptPath: near || ".coder/workflows/" + nm + ".js" };
       const mine = personalWorkflow(k.personalWorkflows, nm);
       if (mine) return { script: mine, scriptPath: "" };
       if (Object.hasOwn(BUILTIN_WORKFLOWS, nm)) return { script: BUILTIN_WORKFLOWS[nm], scriptPath: "" };
@@ -2295,7 +2295,7 @@ export function agentFilesScript() {
     + "while :; do [ -d \"$__d/" + AGENTS_DIR + "\" ] && __dirs=\"$__dirs$__d\n\"; { [ \"$__d\" = \"$__top\" ] || [ \"$__d\" = / ] || [ -z \"$__d\" ]; } && break; __d=$(dirname -- \"$__d\"); done\n"
     // (A worktree under .claude/worktrees/ with no .claude/agents of its own reads its main checkout's (worktrees.md: "The same
     // read-through covers .claude/agents and .claude/commands"). 2026-12-02.)
-    + "case \"$__top\" in */.claude/worktrees/*) __mn=${__top%%/.claude/worktrees/*}; if [ ! -d \"$__top/" + AGENTS_DIR + "\" ] && [ -d \"$__mn/" + AGENTS_DIR + "\" ]; then __dirs=\"$__dirs$__mn\n\"; __top=$__mn; fi;; esac\n"
+    + "case \"$__top\" in */.coder/worktrees/*) __mn=${__top%%/.coder/worktrees/*}; if [ ! -d \"$__top/" + AGENTS_DIR + "\" ] && [ -d \"$__mn/" + AGENTS_DIR + "\" ]; then __dirs=\"$__dirs$__mn\n\"; __top=$__mn; fi;; esac\n"
     // (A LOCAL CHAT, on the person's own computer: their user subagents, ~/.claude/agents/, after the project's, as Claude Code
     // ranks them ("Project subagents ... take precedence" over user ones), so a project agent of the same name wins. CODER_LOCAL
     // is set only in a local chat's commands. 2026-12-03.)
@@ -2318,7 +2318,7 @@ export function agentWorktreeScript(name, { cfg = null, defaultBranch = "" } = {
 export function agentWorktreeFinishScript({ path, branch }, { service = false } = {}) {
   // (`service`: on Coder's machines root removes it (worktreeNow); the shell only says it is clean, and where the main checkout is.)
   if (service) return "( cd -- " + shq(path) + " 2>/dev/null || { echo '" + MARK + " GONE'; exit 0; }\n"
-    + "__main=${PWD%%/.claude/worktrees/*}\n"
+    + "__main=${PWD%%/.coder/worktrees/*}\n"
     + "__files=$(git status --porcelain 2>/dev/null | " + dropLinked("$PWD") + " | wc -l | tr -d ' ')\n"
     + (branch ? "__commits=$(git rev-list --count HEAD --not --exclude=" + shq(branch) + " --branches --remotes 2>/dev/null || echo 0)\n" : "__commits=$(git rev-list --count HEAD --not \"$(git -C \"$__main\" rev-parse HEAD)\" 2>/dev/null || echo 0)\n")
     + "if [ \"$__files\" = 0 ] && [ \"$__commits\" = 0 ]; then echo \"" + MARK + " CLEAN $__main\"; else echo '" + MARK + " KEPT'; fi )";
@@ -2371,7 +2371,7 @@ export const earlierView = (list) => (Array.isArray(list) ? list : []).map((p) =
 
 // ── WORKFLOWS: FULL PARITY PASS (2026-12-01; the reference workflows docs) ──────────────────────────────────────────────
 /** The saved workflows of a repository: the names of .claude/workflows/*.js (`list(dir)` → file names). */
-export function savedWorkflowNames(list, dir = ".claude/workflows") {
+export function savedWorkflowNames(list, dir = ".coder/workflows") {
   let files = [];
   try { files = typeof list === "function" ? list(dir) || [] : []; } catch { files = []; }
   return files.filter((f) => typeof f === "string" && /^[\w-]{1,80}\.js$/.test(f)).map((f) => f.slice(0, -3)).sort().slice(0, 100);
@@ -2413,12 +2413,12 @@ export function saveWorkflowScript(repoDir, script, fsx) {
   if (Object.hasOwn(BUILTIN_WORKFLOWS, name)) return { error: "/" + name + " is a built-in workflow's name: rename the script's meta.name first" };
   const root = String(repoDir || "").replace(/\/+$/, "");
   if (!root.startsWith("/")) return { error: "this chat has no repository folder to save into" };
-  const rel = ".claude/workflows/" + name + ".js";
-  for (const p of [root + "/.claude", root + "/.claude/workflows", root + "/" + rel]) {
+  const rel = ".coder/workflows/" + name + ".js";
+  for (const p of [root + "/.coder", root + "/.coder/workflows", root + "/" + rel]) {
     const s = fsx.lstat(p);
     if (s && s.symlink) return { error: p.slice(root.length + 1) + " is a symlink, so the workflow was not saved through it" };
   }
-  fsx.mkdir(root + "/.claude/workflows");
+  fsx.mkdir(root + "/.coder/workflows");
   fsx.write(root + "/" + rel, String(script).endsWith("\n") ? String(script) : String(script) + "\n");
   return { name, path: rel };
 }
@@ -2456,7 +2456,7 @@ export function workflowSearchDirs(cwd, top) {
   let d = String(cwd || t).replace(/\/+$/, "");
   if (!t || !(d === t || d.startsWith(t + "/"))) d = t;
   for (let i = 0; i < 64; i++) {
-    out.push(d + "/.claude/workflows", d + "/.coder/workflows");
+    out.push(d + "/.coder/workflows", d + "/.coder/workflows");
     if (d === t || !d.includes("/")) break;
     d = d.slice(0, d.lastIndexOf("/")) || "/";
   }
@@ -2466,7 +2466,7 @@ export function workflowSearchDirs(cwd, top) {
 export function workflowFindScript(name) {
   if (!PERSONAL_WORKFLOW_NAME.test(String(name || ""))) return "exit 1";
   return "__top=$(git rev-parse --show-toplevel 2>/dev/null || pwd -P); __d=$(pwd -P)\n"
-    + "while :; do for __s in .claude/workflows .coder/workflows; do __f=\"$__d/$__s/" + name + ".js\"; if [ -f \"$__f\" ] && [ ! -L \"$__f\" ]; then printf '%s\\n' \"$__f\"; exit 0; fi; done; { [ \"$__d\" = \"$__top\" ] || [ \"$__d\" = / ] || [ -z \"$__d\" ]; } && break; __d=$(dirname -- \"$__d\"); done; exit 1";
+    + "while :; do for __s in .coder/workflows; do __f=\"$__d/$__s/" + name + ".js\"; if [ -f \"$__f\" ] && [ ! -L \"$__f\" ]; then printf '%s\\n' \"$__f\"; exit 0; fi; done; { [ \"$__d\" = \"$__top\" ] || [ \"$__d\" = / ] || [ -z \"$__d\" ]; } && break; __d=$(dirname -- \"$__d\"); done; exit 1";
 }
 /**
  * WORKFLOW RUN RESULTS KEPT WITH THE CHAT (docs, "Resume after you leave the session": "In a cloud session, Claude Code also

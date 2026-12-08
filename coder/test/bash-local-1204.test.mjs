@@ -36,9 +36,9 @@ const git = (cwd, ...args) => spawnSync("git", ["-c", "user.name=Ana", "-c", "us
 function computer({ settings = null, gitRepo = true } = {}) {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "bl1204-")));
   const home = join(top, "home"), proj = join(top, "proj");
-  mkdirSync(join(home, ".claude"), { recursive: true });
+  mkdirSync(join(home, ".coder"), { recursive: true });
   mkdirSync(proj, { recursive: true });
-  if (settings) writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify(settings));
+  if (settings) writeFileSync(join(home, ".coder", "settings.json"), JSON.stringify(settings));
   writeFileSync(join(proj, "a.txt"), "one\n");
   if (gitRepo) { git(proj, "init", "-q", "-b", "trunk"); git(proj, "add", "a.txt"); git(proj, "commit", "-q", "-m", "First commit of the shop"); }
   return { top, home, proj, done: () => rmSync(top, { recursive: true, force: true }) };
@@ -209,7 +209,7 @@ test("BL3c endAllCommands ends a running foreground command's group too, and end
 test("BL4 the switch that drops the git instructions drops the snapshot AND the commit and pull request steps", async () => {
   const on = async (env, settings, projSettings) => {
     const c = computer({ settings });
-    if (projSettings) { mkdirSync(join(c.proj, ".claude"), { recursive: true }); writeFileSync(join(c.proj, ".claude", "settings.json"), JSON.stringify(projSettings)); }
+    if (projSettings) { mkdirSync(join(c.proj, ".coder"), { recursive: true }); writeFileSync(join(c.proj, ".coder", "settings.json"), JSON.stringify(projSettings)); }
     const { r, sent } = await runner(c, [say("Hello.")], {}, env);
     try { await turn(r, { project: "local-bl4", text: "hi" }); return JSON.stringify(firstReq(sent)); } finally { await r.close(); c.done(); }
   };
@@ -246,7 +246,7 @@ test("BL5 the commit credit line and the `attribution` setting apply to a local 
   assert.ok(localGitRecipes({ commit: "Coder-Chat: " + link, pr: "" }).includes("COMMIT CREDIT: end every commit message you create with these lines, after a blank line, exactly as written:\nCoder-Chat: " + link + "\n\nCREDIT RULES: "));
   const req = async (settings, projSettings, body = {}) => {
     const c = computer({ settings });
-    if (projSettings) { mkdirSync(join(c.proj, ".claude"), { recursive: true }); writeFileSync(join(c.proj, ".claude", "settings.json"), JSON.stringify(projSettings)); }
+    if (projSettings) { mkdirSync(join(c.proj, ".coder"), { recursive: true }); writeFileSync(join(c.proj, ".coder", "settings.json"), JSON.stringify(projSettings)); }
     const { r, sent } = await runner(c, [say("Hello.")]);
     try { await turn(r, { project: "local-bl5", text: "hi", chatUrl: link, ...body }); return firstReq(sent).messages.map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))).join("\n"); } finally { await r.close(); c.done(); }
   };
@@ -254,7 +254,7 @@ test("BL5 the commit credit line and the `attribution` setting apply to a local 
   assert.ok(usual.includes("exactly as written:\nCo-Authored-By: Coder (Grok 4.7) <coder@gofarther.dev>\nCoder-Chat: " + link), "the default commit credit, naming the model (2026-12-07)");
   assert.ok(usual.includes("exactly as written:\nMade with Coder: " + link), "the default pull request credit");
   const mine = await req({ attribution: { commit: "Made by the shop bot", pr: "" } }, null);
-  assert.ok(mine.includes("exactly as written:\nMade by the shop bot\n\nCoder-Chat: " + link), "the person's own ~/.claude/settings.json text");
+  assert.ok(mine.includes("exactly as written:\nMade by the shop bot\n\nCoder-Chat: " + link), "the person's own ~/.coder/settings.json text");
   assert.equal(mine.includes("PULL REQUEST CREDIT"), false, "an empty pr text: none");
   const proj = await req({ attribution: { commit: "Made by the shop bot" } }, { attribution: false });
   assert.equal(/COMMIT CREDIT|PULL REQUEST CREDIT/.test(proj), false, "the project's settings turn it off, over the person's");
@@ -384,7 +384,7 @@ test("BL9 \"Yes, and don't ask again\" in a local chat: the rule is saved for th
     assert.ok(existsSync(join(c.proj, "made-1.txt")));
     assert.ok(st2.events.some((e) => e.type === "result" && e.id === "c2" && e.code === 0), "and it ran");
     // (Not written into the project: the reference app writes .claude/settings.local.json; Coder keeps it on the account.)
-    assert.equal(existsSync(join(c.proj, ".claude", "settings.local.json")), false);
+    assert.equal(existsSync(join(c.proj, ".coder", "settings.local.json")), false);
   } finally { await r.close(); c.done(); }
 });
 
@@ -409,7 +409,7 @@ test("BL10 no cloud wording in what a local chat's Coder is told: its instructio
   for (const w of CLOUD_WORDS) assert.equal(allLocal.includes(w), false, w);
   assert.ok(allLocal.includes("the Browser pane of the desktop app, beside this chat: one tab"));
   assert.equal(/tabs_create_mcp|resize_window/.test(JSON.stringify(local.find((t) => t.function.name === "browser_batch").function.description)), false);
-  assert.ok(allLocal.includes("Save as personal command (~/.claude/workflows/<name>.js on this computer, in every project, visible only to them)"));
+  assert.ok(allLocal.includes("Save as personal command (~/.coder/workflows/<name>.js on this computer, in every project, visible only to them)"));
   assert.ok(allLocal.includes("The script runs on its own, not with your tools."));
   const cloud = JSON.stringify([...CODER_TOOLS, SEND_MESSAGE_TOOL, WORKFLOW_TOOL]) + CODER_SYSTEM + AGENT_TYPES["coder-guide"].note;
   for (const w of ["reaches its time limit: 30 minutes", "no secrets in their environment", "Never try to read secrets", "a cloud Chrome", "kept on their account", "a copy is kept on this machine"]) assert.ok(cloud.includes(w), "the cloud's text is unchanged: " + w);
@@ -503,10 +503,10 @@ test("BL12 a write in the project's .git folder asks first in a local chat, then
 test("BL13 a workflow saved as \"personal\" in a local chat is read back: its /name is offered and found in the next message", async () => {
   const c = computer();
   const script = "export const meta = { name: 'tidy-shop', description: 'Tidy the shop' };\nreturn 'tidied';\n";
-  mkdirSync(join(c.home, ".claude", "workflows"), { recursive: true });
-  writeFileSync(join(c.home, ".claude", "workflows", "tidy-shop.js"), script);
-  writeFileSync(join(c.home, ".claude", "workflows", "not a name.js"), script);
-  writeFileSync(join(c.home, ".claude", "workflows", "notes.txt"), "x");
+  mkdirSync(join(c.home, ".coder", "workflows"), { recursive: true });
+  writeFileSync(join(c.home, ".coder", "workflows", "tidy-shop.js"), script);
+  writeFileSync(join(c.home, ".coder", "workflows", "not a name.js"), script);
+  writeFileSync(join(c.home, ".coder", "workflows", "notes.txt"), "x");
   assert.deepEqual(RUN.personalWorkflowsOf(c.home), { "tidy-shop": script });
   assert.deepEqual(RUN.personalWorkflowsOf(""), {});
   assert.deepEqual(RUN.personalWorkflowsOf(join(c.top, "nowhere")), {});

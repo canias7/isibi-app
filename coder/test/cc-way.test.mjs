@@ -124,7 +124,7 @@ test("CC6 /btw answers from the chat, while Coder works, without joining the cha
   assert.match(req.messages[0].content, /You have no tools/);
   assert.equal(req.messages.at(-1).content, "/btw c");
   // /init and /review.
-  assert.match(w.R.slashTurn("/init").text, /create a CLAUDE\.md file/);
+  assert.match(w.R.slashTurn("/init").text, /create a CODER\.md file/);
   assert.equal(w.R.slashTurn("/init").label, "/init");
   assert.match(w.R.slashTurn("/review").text, /^Review the changes on this chat's branch/);
   assert.match(w.R.slashTurn("/review 12").text, /The owner added .*: 12$/);

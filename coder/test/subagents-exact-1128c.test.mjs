@@ -82,7 +82,7 @@ test("X3 a stdio MCP server in an agent's mcpServers is started when it starts (
   const spawnStdio = ({ command, env }) => { const p = spawn("bash", ["-c", "exec " + command], { env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "ignore"], detached: true }); started.push({ command, p }); return p; };
   try {
     assert.equal(M.stdioLine({ command: "node", args: ["a b", "it's"] }), "'node' 'a b' 'it'\\''s'");
-    const files = [{ file: ".claude/agents/ech.md", text: "---\nname: ech\ndescription: Echo\nmcpServers:\n  - local:\n      command: " + process.execPath + "\n      args: [\"" + script + "\"]\n      env:\n        GREETING: hi\n---\nYou echo." }];
+    const files = [{ file: ".coder/agents/ech.md", text: "---\nname: ech\ndescription: Echo\nmcpServers:\n  - local:\n      command: " + process.execPath + "\n      args: [\"" + script + "\"]\n      env:\n        GREETING: hi\n---\nYou echo." }];
     let result = "";
     const t = await job([say("", [call("agent", { description: "ech", prompt: "echo", subagent_type: "ech", run_in_background: false }, "a1")]), say("done")], {
       deps: { spawnStdio, mcp: async () => ({ text: "x" }) }, opts: { repoTrusted: true }, exec: agentExec(files),
@@ -149,7 +149,7 @@ test("X7 subagents are told a step needing the owner's OK shows them its card, n
 });
 
 test("X8 agent memory in plan mode: read, write and edit are added, the same memory prompt; plan mode's own write handling decides", async () => {
-  const files = [{ file: ".claude/agents/rev.md", text: "---\nname: rev\ndescription: Reviews\ntools: Grep\nmemory: project\n---\nYou review." }];
+  const files = [{ file: ".coder/agents/rev.md", text: "---\nname: rev\ndescription: Reviews\ntools: Grep\nmemory: project\n---\nYou review." }];
   let system = "", tools = [];
   await job([say("", [call("agent", { description: "rev", prompt: "review", subagent_type: "rev", run_in_background: false }, "a1")]), say("done")], {
     mode: "plan", exec: agentExec(files), sub: (req) => { system = sys(req); tools = (req.tools || []).map((x) => x.function.name); return say("done reviewing"); },

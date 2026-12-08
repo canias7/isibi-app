@@ -88,11 +88,11 @@ import { makeAuthority } from "./coder-sandbox-certs.mjs";
  */
 export function protectedPaths(folder, home, extra = []) {
   const out = [...plain(extra)];
-  const claudeBits = [".claude/settings.json", ".claude/settings.local.json", ".claude/skills", ".claude/agents", ".claude/commands", ".claude/hooks", ".claude/workflows", ".claude/scheduled_tasks.json", ".mcp.json"];
+  const claudeBits = [".coder/settings.json", ".coder/settings.local.json", ".coder/skills", ".coder/agents", ".coder/commands", ".coder/hooks", ".coder/workflows", ".coder/scheduled_tasks.json", ".mcp.json"];
   let d = folder;
   for (;;) { for (const b of claudeBits) out.push(join(d, b)); const up = dirname(d); if (up === d) break; d = up; }
   for (const b of [".bashrc", ".bash_profile", ".bash_login", ".profile", ".zshrc", ".zprofile", ".zshenv", ".zlogin", ".gitconfig", ".gitmodules", ".vscode", ".idea", ".git/hooks", ".git/config"]) out.push(join(folder, b));
-  out.push(join(home, ".claude"), join(home, ".claude.json"), join(home, ".coder"));
+  out.push(join(home, ".coder"), join(home, ".coder.json"));
   return [...new Set(out)];
 }
 
@@ -353,7 +353,7 @@ export const SEATBELT_BASE = [
 /** What a sandboxed command may always write, besides its folders (the reference engine's own list, less its temp folder). */
 export const SEATBELT_OWN_WRITES = ["/dev/stdout", "/dev/stderr", "/dev/null", "/dev/tty", "/dev/dtracehelper", "/dev/autofs_nowait"];
 /** Names write-denied anywhere beneath the working folder on macOS (the reference engine's DANGEROUS_FILES and directories, and Coder's other shell start-up files). */
-export const MAC_DENY_NAMES = { files: [".gitconfig", ".gitmodules", ".bashrc", ".bash_profile", ".bash_login", ".zshrc", ".zprofile", ".zshenv", ".zlogin", ".profile", ".ripgreprc", ".mcp.json"], dirs: [".vscode", ".idea", ".claude/commands", ".claude/agents"] };
+export const MAC_DENY_NAMES = { files: [".gitconfig", ".gitmodules", ".bashrc", ".bash_profile", ".bash_login", ".zshrc", ".zprofile", ".zshenv", ".zlogin", ".profile", ".ripgreprc", ".mcp.json"], dirs: [".vscode", ".idea", ".coder/commands", ".coder/agents"] };
 // ── (end of the copied rules) ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const rxLit = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -473,7 +473,7 @@ export function bwrapBase(cfg, canDisableUserns = true) {
 }
 const NO_DIR = (p) => { try { return statSync(p).isDirectory(); } catch { return false; } };
 /** Names a placeholder holds as an empty folder: a file there "breaks tools that expect a directory". */
-const DIR_NAMES = new Set([".vscode", ".idea", "hooks", "skills", "agents", "commands", "workflows", ".claude", ".coder"]);
+const DIR_NAMES = new Set([".vscode", ".idea", "hooks", "skills", "agents", "commands", "workflows", ".coder"]);
 
 /**
  * BUBBLEWRAP'S ARGUMENTS (Linux) -> { args, held }. Its own network, process and user namespaces (no route out; "commands in
@@ -922,7 +922,7 @@ export function makeLocalSandbox({ folder, home = homedir(), platform = process.
       const mk = masking ? masker.prepare(cfg, baseEnv()) : { set: {}, unset: [], binds: [], deny: [], refuse: "", notes: [] };
       if (mk.refuse) return { refused: mk.refuse + " The command was not started." };
       if (masking) {
-        try { authorityFor(cfg); } catch (e) { return { refused: "Sandbox credentials: sandbox.network.tlsTerminate can't be used: " + String((e && e.message) || e) + ". Fix it in your ~/.claude/settings.json. The command was not started." }; }
+        try { authorityFor(cfg); } catch (e) { return { refused: "Sandbox credentials: sandbox.network.tlsTerminate can't be used: " + String((e && e.message) || e) + ". Fix it in your ~/.coder/settings.json. The command was not started." }; }
       }
       if (mk.deny.length) cfg.denyRead = [...cfg.denyRead, ...mk.deny];
       let socket = "";

@@ -179,13 +179,13 @@ test("ND15 SendUserFile: a picture sent with display render, or none, shows inli
   assert.match(js, /function fileInlineHTML\(id, name, ext\)/);
 });
 
-test("ND16 a save keeps Coder's own worktrees under .claude/worktrees out of its \"Not saved\" line; other nested repositories are still named", () => {
-  assert.equal(W.ownWorktreePath(".claude/worktrees/fix-a/"), true);
-  assert.equal(W.ownWorktreePath(".claude/worktrees/team/fix-b"), true);
-  assert.equal(W.ownWorktreePath(".claude/worktrees/"), false);
-  assert.equal(W.ownWorktreePath(".claude/worktrees/../vendor/lib"), false);
+test("ND16 a save keeps Coder's own worktrees under .coder/worktrees out of its \"Not saved\" line; other nested repositories are still named", () => {
+  assert.equal(W.ownWorktreePath(".coder/worktrees/fix-a/"), true);
+  assert.equal(W.ownWorktreePath(".coder/worktrees/team/fix-b"), true);
+  assert.equal(W.ownWorktreePath(".coder/worktrees/"), false);
+  assert.equal(W.ownWorktreePath(".coder/worktrees/../vendor/lib"), false);
   assert.equal(W.ownWorktreePath("vendor/lib/"), false);
-  assert.equal(W.ownWorktreePath(".claude/other/x"), false);
+  assert.equal(W.ownWorktreePath(".coder/other/x"), false);
   const src = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(src, /const left = k\.nested\.filter\(\(path\) => !ownWorktreePath\(path\)\)\.map/);
 });
