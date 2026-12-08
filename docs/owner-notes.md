@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: Old checkpoint snapshots are now cleaned up, like Claude Code
+
+You decided to match Claude Code here. Before, a local chat's file snapshots (used by /rewind's "Restore code") were never deleted, so they piled up forever. Now, like Claude Code: a chat still keeps snapshots for its 100 most recent checkpoints, and when an older checkpoint drops off, the snapshot files no remaining checkpoint uses are deleted, except each file's very first snapshot. And when Coder starts on a folder, any chat whose snapshots were last saved more than 30 days ago loses them (set `cleanupPeriodDays` in `~/.claude/settings.json` or the project's `.claude/settings.json` to keep them longer or shorter). The chat you are opening is never swept. Rewinding such an old chat can then say the files could not be restored.
+
 ## 2026-12-08: A file rule with a broken pattern now guards the exact path it spells
 
 A Read, Edit or Write rule whose path isn't a valid pattern, such as `Edit(/src/[a.js)` with a `[` that is never closed, used to block nothing: Coder turned it into a test no file could pass. Now, as in Claude Code ("such a deny rule now guards the literal path it spells"), a deny rule like that blocks the file literally named `src/[a.js`, and an ask rule asks before it. An allow rule like that still approves nothing. Rules with proper brackets, like `[ab]`, or an escaped `\[`, work as before.

@@ -29,7 +29,7 @@ import { envCaller } from "./coder-servercall.mjs";
 import { GIT_PATHS, localGit } from "./local-git.mjs";
 import { makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";
-import { makeCheckpoints } from "./local-checkpoints.mjs";
+import { makeCheckpoints, sweepOldCheckpoints, cleanupDaysFrom } from "./local-checkpoints.mjs";
 import { makeLocalMcp, accountConnectors, accountSkills } from "./local-mcp.mjs";
 import { localPlugins } from "./local-plugins.mjs";
 import { setLocalPluginHomes } from "./coder-pluginpath.mjs";
@@ -696,6 +696,9 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   setCheckerLocal(true);
   // (Each chat's checkpoints, kept in the project's lasting folder: local-checkpoints.mjs. 2026-12-02.)
   const cps = new Map();
+  // (The retention sweep as the runner starts, Claude Code's "background sweep after a session starts": chats whose snapshots
+  // were last saved over 30 days ago, or cleanupPeriodDays, lose them. local-checkpoints.mjs. 2026-12-08.)
+  try { sweepOldCheckpoints({ root: roots.memRoot, days: cleanupDaysFrom({ home: realHome, folder: real }), skip: chat ? [String(chat)] : [] }); } catch { /* best effort */ }
   const cpOf = (chat) => {
     if (!CHAT_ID.test(String(chat || ""))) return null;
     if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: roots.memRoot, folder: real, chat })); } catch { return null; } }
