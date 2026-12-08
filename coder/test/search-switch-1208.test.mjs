@@ -107,7 +107,7 @@ test("SS5 in the browser: the switch on both rows, off hides the picker, on show
       assert.equal(await page.$eval('.cd-tl-row[data-tool="' + id + '"] [data-search-sw]', (x) => x.checked), true, "linked");
       assert.deepEqual(await page.$$eval('.cd-tl-row[data-tool="' + id + '"] select option', (o) => o.map((x) => x.textContent)), ["Ask", "Always allow"]);
     }
-    assert.deepEqual(await page.$$eval('.cd-tl-row[data-tool="read"] select option', (o) => o.map((x) => x.value)), ["ask", "allow", "deny"], "other rows keep Never");
+    assert.deepEqual(await page.$$eval('.cd-tl-row[data-tool="edit"] select option', (o) => o.map((x) => x.value)), ["ask", "allow", "deny"], "other rows keep Never");
     const on = await files.screenshot();
     // (Both states side by side in one picture.)
     const both = await ctx.newPage();
