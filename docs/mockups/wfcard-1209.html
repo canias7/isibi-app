@@ -84,6 +84,30 @@ code{font:12.5px "Geist Mono",ui-monospace,Menlo,monospace}
 .hl span{font-size:12px;color:var(--cvmute)}
 .hl.w b{color:var(--cvmute)}
 .hl.side{transform:none;text-align:left}
+
+/* H2: Coder's own colors, lighter */
+:root{--c2cv:#faf9f7;--c2node:#fff;--c2bd:#e6e2db;--c2ink:#1f1e1d;--c2mute:#6b6a68;--c2line:#d9d6cf;--c2acc:#c96442;--c2ok:#16a34a;--c2bad:#b42318;--c2dot:#efece7}
+:root[data-theme=dark]{--c2cv:#212121;--c2node:#2f2e2b;--c2bd:#4d4b46;--c2ink:#ecebeb;--c2mute:#a1a09e;--c2line:#4e4b46;--c2acc:#d97757;--c2ok:#4ade80;--c2bad:#f87171;--c2dot:#2a2a2a}
+.h2-cv{margin-top:14px;border:1px solid var(--c2bd);border-radius:12px;background-color:var(--c2cv);background-image:radial-gradient(var(--c2dot) 1px,transparent 1.2px);background-size:22px 22px;overflow-x:auto}
+.h2-in{position:relative;width:660px;height:340px;margin:0 auto}
+.h2-in>svg{position:absolute;inset:0}
+.h2n{position:absolute;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:16px;background:var(--c2node);border:1px solid var(--c2bd);display:flex;align-items:center;justify-content:center;color:var(--c2ink);box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.h2n svg{width:24px;height:24px}
+.h2n.run{border-color:var(--c2acc);color:var(--c2acc);animation:h2p 2s ease-in-out infinite;box-shadow:0 0 0 4px color-mix(in srgb,var(--c2acc) 14%,transparent)}
+@keyframes h2p{50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--c2acc) 7%,transparent)}}
+.h2n.wait{opacity:.5;border-style:dashed;box-shadow:none}
+.h2n.sm{width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%}
+.h2n.sm svg{width:17px;height:17px}
+.h2b{position:absolute;top:-6px;right:-6px;width:16px;height:16px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 9.5px Inter,system-ui;color:#fff;border:2px solid var(--c2cv)}
+.h2n.sm .h2b{top:-5px;right:-5px;width:14px;height:14px;font-size:8.5px}
+.h2b.ok{background:var(--c2ok)}.h2b.bad{background:var(--c2bad)}
+.h2l{position:absolute;transform:translateX(-50%);text-align:center;white-space:nowrap;line-height:1.35}
+.h2l b{display:block;font:600 12.5px Inter,system-ui;color:var(--c2ink)}
+.h2l span{font-size:11.5px;color:var(--c2mute)}
+.h2l.w b{color:var(--c2mute);font-weight:500}
+.h2l .ac{color:var(--c2acc)}.h2l .bd{color:var(--c2bad)}
+.h2-spin{width:12px;height:12px;border:2px solid var(--c2bd);border-top-color:var(--c2acc);border-radius:50%;flex:none}
+.big{width:auto;min-width:60px}.opt{min-width:0}.col{flex:1;min-width:0;max-width:760px}
 </style></head><body><div class="page" id="page"></div>
 <script>
 const P=new URLSearchParams(location.search);if(P.get('theme'))document.documentElement.dataset.theme=P.get('theme');
@@ -140,8 +164,30 @@ function H(){
  return `<div class="card h-card"><div class="h-hd"><span class=spin></span><div><span class="tt">Review changes</span><div class="sub">2 of 4 steps · 2:14</div></div><button class="stop">■ Stop</button></div><div class="h-cv"><div class="h-in">${body}</div></div></div>`;
 }
 
-const opts={H:['Flow editor: roomy canvas, steps as big nodes, helpers fan out',H],E:['Phases as nodes, left to right',E],F:['Fan-out: each phase branches into its agents',F],G:['Compact line of phase nodes, opens to the full graph',G],A:['Close to the reference: one square per agent',A],B:['Squares grouped per phase',B],C:['Compact: one row, thin progress bar + counts',C],D:['Squares + current phase line + Stop button',D]};
-document.getElementById('page').innerHTML=Object.entries(opts).filter(([k])=>only?k===only:(P.get('set')==='3'?'H':P.get('set')==='2'?'EFG':'ABCD').includes(k)).map(([k,[cap,f]])=>`<div class="opt"><div class="big">${k}</div><div class="col"><p class="cap">${cap}</p>
-<div class="ai">${k==='H'?'Reviewing your changes now.':'Running the audit across all routes now.'}</div><div class="st">Running</div>${f(true)}${k==='H'?'':`<div class="st">Finished</div>${f(false)}`}${k==='H'?'':`<div class="ai">Done. 55 routes passed, one agent failed on <code>/api/coder/share</code>.</div>`}</div></div>`).join('');
+
+function H2(){
+ const Y=140,X=[55,185,320,465,600],HY=[45,140,235];
+ const node=(x,y,k,st,sm)=>`<div class="h2n ${sm?'sm ':''}${st}" style="left:${x}px;top:${y}px">${ico(k)}${st==='done'?'<span class="h2b ok">✓</span>':st==='fail'?'<span class="h2b bad">!</span>':''}</div>`;
+ const lab=(x,y,n,t,w)=>`<div class="h2l${w?' w':''}" style="left:${x}px;top:${y}px"><b>${n}</b><span>${t}</span></div>`;
+ const c=(x1,y1,x2,y2,dash)=>{const m=(x1+x2)/2;return `<path d="M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}" fill="none" stroke="var(--c2line)" stroke-width="1.3"${dash?' stroke-dasharray="4 4"':''}/>`};
+ let p=c(X[0]+31,Y,X[1]-31,Y);
+ HY.forEach(y=>{p+=c(X[1]+31,Y,X[2]-20,y,1);p+=c(X[2]+20,y,X[3]-31,Y,1)});
+ p+=c(X[3]+31,Y,X[4]-31,Y);
+ p+=`<path d="M${X[0]} ${Y+80}V${Y+108}" stroke="var(--c2line)" stroke-width="1.3" stroke-dasharray="4 4"/>`;
+ const body=`<svg width="660" height="340">${p}</svg>`+
+  node(X[0],Y,'search','done')+lab(X[0],Y+38,'Find files','Done · 0:22')+
+  node(X[0],Y+130,'folder','done',1)+lab(X[0],Y+155,'List changes','helper')+
+  node(X[1],Y,'eye','run')+lab(X[1],Y+38,'Review','<span class=ac>Running</span> · 3 helpers')+
+  node(X[2],HY[0],'bug','done',1)+lab(X[2],HY[0]+24,'Bugs','2 found')+
+  node(X[2],HY[1],'bolt','run',1)+lab(X[2],HY[1]+24,'Speed','<span class=ac>1:04</span>')+
+  node(X[2],HY[2],'lock','fail',1)+lab(X[2],HY[2]+24,'Security','<span class=bd>Timed out</span>')+
+  node(X[3],Y,'check','wait')+lab(X[3],Y+38,'Verify','Waiting',1)+
+  node(X[4],Y,'doc','wait')+lab(X[4],Y+38,'Write summary','Waiting',1);
+ return `<div class="card"><div class="hd"><span class=h2-spin></span><div><span class="tt">Review changes</span><div class="sub">2 of 4 steps · 2:14</div></div><button class="stop">■ Stop</button></div><div class="h2-cv"><div class="h2-in">${body}</div></div></div>`;
+}
+
+const opts={H2:['Flow editor in Coder\'s own colors, lighter',H2],H:['Flow editor: roomy canvas, steps as big nodes, helpers fan out',H],E:['Phases as nodes, left to right',E],F:['Fan-out: each phase branches into its agents',F],G:['Compact line of phase nodes, opens to the full graph',G],A:['Close to the reference: one square per agent',A],B:['Squares grouped per phase',B],C:['Compact: one row, thin progress bar + counts',C],D:['Squares + current phase line + Stop button',D]};
+document.getElementById('page').innerHTML=Object.entries(opts).filter(([k])=>only?k===only:(P.get('set')==='3'?'H,H2':P.get('set')==='2'?'EFG':'ABCD').includes(k)).map(([k,[cap,f]])=>`<div class="opt"><div class="big">${k}</div><div class="col"><p class="cap">${cap}</p>
+<div class="ai">${k[0]==='H'?'Reviewing your changes now.':'Running the audit across all routes now.'}</div><div class="st">Running</div>${f(true)}${k[0]==='H'?'':`<div class="st">Finished</div>${f(false)}`}${k[0]==='H'?'':`<div class="ai">Done. 55 routes passed, one agent failed on <code>/api/coder/share</code>.</div>`}</div></div>`).join('');
 if(only)document.getElementById('page').style.cssText='grid-template-columns:1fr;width:880px';
 </script></body></html>
