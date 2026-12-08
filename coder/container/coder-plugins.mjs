@@ -21,6 +21,7 @@ import { CC_TOOL } from "./coder-hooks.mjs";
 
 import { PLUGIN_TOOL_NAMES, PLUGIN_DEFERRED, PLUGIN_CC_NAMES, PLUGIN_HINTS } from "./coder-plugin-names.mjs";
 import { pluginPathOk } from "./coder-pluginpath.mjs";
+import { localPluginListNow } from "./local-plugins.mjs";
 import { frontMatter, skillAsks, skillFrom, SKILLS_MAX, SKILL_TEXT_MAX, SYNCED_NS } from "./coder-skills.mjs";
 const frontMatterOf = (t) => frontMatter(String(t || "")).meta;
 export { PLUGIN_TOOL_NAMES, PLUGIN_DEFERRED, PLUGIN_CC_NAMES, PLUGIN_HINTS };
@@ -44,7 +45,7 @@ export const PLUGIN_TOOLS = Object.freeze([
   fn("suggest_plugin_install", "Show the owner a card of suggested plugins from the catalog, each with Install, and Not now. " + PLUGIN_WORDS + " You may suggest plugins without being asked when one fits the task. The owner does not have to answer: carry on with the task either way. Find names with search_plugins first.", { plugins: { type: "array", minItems: 1, maxItems: 3, items: { type: "string" }, description: "The catalog names of 1 to 3 plugins" }, reason: { type: "string", description: "One sentence: why these help with the owner's task" } }, ["plugins"]),
   fn("suggest_skills", "Show the owner a card of skills they can add (Add, Not now). A skill is saved instructions you load with the skill tool when a task matches. Use it when one of the skills that can be added (search_skills lists them) fits the task. The owner does not have to answer: carry on either way.", { skills: { type: "array", minItems: 1, maxItems: 4, items: { type: "string" }, description: "Names of 1 to 4 skills that can be added" }, reason: { type: "string", description: "One sentence: why" } }, ["skills"]),
   fn("show_onboarding_role_picker", "Show a row of role chips so the owner can pick their role (or type one) and get a matching plugin installed. Use it when onboarding the owner to Coder, or when they ask to set Coder up for their kind of work. Takes no arguments; waits until the owner picks or closes it. Returns { role } or { dismissed: true }.", {}, []),
-  fn("list_plugins", "List the plugins installed on the owner's Coder account (in every chat of theirs). Call this when the owner asks what plugins they have, or to confirm what was installed after a suggest_plugin_install card. Pass keywords to filter to a topic; omit to list all. To suggest a plugin they do NOT have yet, use search_plugins, then suggest_plugin_install.", { keywords: { type: "array", maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Optional filter; omit to list everything." } }, []),
+  fn("list_plugins", "List the owner's plugins, each marked (on) or (off): the ones on their Coder account (in every chat of theirs) and, in a chat on their computer, the ones installed on that computer too, with whether the account's load there (as name@synced). Call this when the owner asks what plugins they have, or to confirm what was installed after a suggest_plugin_install card. Pass keywords to filter to a topic; omit to list all. To suggest a plugin they do NOT have yet, use search_plugins, then suggest_plugin_install.", { keywords: { type: "array", maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Optional filter; omit to list everything." } }, []),
   fn("list_skills", "List the owner's enabled skills: the repository's (.coder/skills and .coder/commands), the owner's saved skills, and the skills of their installed plugins (named plugin:skill), each loadable with the skill tool. Call this when the owner asks what skills they have. Pass keywords to filter to a topic; omit to list all. To recommend skills they do NOT have yet, use suggest_skills; search_skills finds them.", { keywords: { type: "array", maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Optional filter; omit to list everything." } }, []),
   fn("search_skills", "Search the owner's skills by keyword. Call this when a skill (a reference document or instruction set the owner has saved or enabled, or one they can add) might help complete the task.\n\nExamples:\n- \"follow the team's PR guidelines\" → keywords [\"pr\", \"review\", \"guidelines\"]\n- \"export this as a slide deck\" → keywords [\"pptx\", \"slides\", \"presentation\"]\n\nReturns a ranked list with name, description, and whether the skill is enabled. When results fit, call suggest_skills to render the add card. If nothing relevant, proceed without mentioning that you searched.", { keywords: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 1, maxLength: 64 }, description: "Keyword phrases describing the owner's intent." } }, ["keywords"]),
   fn("propose_skills", "Show the owner a card of new skills you wrote, for them to review and save to their skills (each with Save). Use it when you notice instructions worth keeping for later chats (a workflow the owner repeats, a checklist they gave you). Each skill: a short name (letters, digits, - and _), a one-line description of when to use it, and its full instructions.", { skills: { type: "array", minItems: 1, maxItems: 4, items: { type: "object", properties: { name: { type: "string" }, description: { type: "string" }, instructions: { type: "string" } }, required: ["name", "description", "instructions"] } } }, ["skills"]),
@@ -129,7 +130,10 @@ export function withOwnerSkills(repo, owner) {
   return out.slice(0, SKILLS_MAX);
 }
 
-const line = (p) => "- " + p.name + (p.installed ? " (installed)" : "") + ": " + p.description + " Contains: " + p.contents + ".";
+// (Every plugin, marked (on) or (off): the owner's choice, 2026-12-09, a deliberate difference from Claude Code, whose
+// ListPlugins lists only the enabled ones. No "(installed)": every row is installed.)
+const catalogLine = (p) => "- " + p.name + (p.installed ? " (installed)" : "") + ": " + p.description + " Contains: " + p.contents + ".";
+const line = (p, off = "") => "- " + p.name + (p.enabled === false ? " (off)" : off ? " (off " + off + ")" : " (on)") + ": " + p.description + " Contains: " + p.contents + ".";
 const skillLine = (s) => "- " + s.name + " [" + (s.source || "repository") + "]: " + s.description;
 
 /**
@@ -152,8 +156,22 @@ export async function pluginTool(name, ctx) {
     if (kw.error) return done(kw.error, false);
     step("List", "installed plugins" + (kw.keywords.length ? " about " + kw.keywords.join(", ") : ""));
     const r = await api({ action: "plugins_list", keywords: kw.keywords });
-    if (!Array.isArray(r.plugins)) return done(r.error || "error: Coder's server did not answer", false);
-    return done(r.plugins.length ? "The owner's installed plugins:\n" + r.plugins.map(line).join("\n") : "The owner has no plugins installed. search_plugins finds plugins in the catalog.");
+    const here = localPluginListNow();
+    if (!Array.isArray(r.plugins) && !here) return done(r.error || "error: Coder's server did not answer", false);
+    const acct = Array.isArray(r.plugins) ? r.plugins : [];
+    // (A chat on the owner's computer, 2026-12-09: the account's plugins load there as name@synced unless that computer turned
+    // them off or has its own plugin of that name; and that computer's own plugins, on and off.)
+    const sync = here && here.sync, all = here && Array.isArray(here.local) ? here.local : [];
+    const mine = all.filter(kwHit(kw.keywords));
+    const mineOn = new Set(all.filter((p) => p.on).map((p) => String(p.name).toLowerCase()));
+    const offHere = (p) => { const n = String(p.name).toLowerCase(); return !sync ? "" : sync.all === false ? "on this computer: account plugins are off here" : (sync.off || []).includes(n) ? "on this computer" : mineOn.has(n) ? "on this computer: its own plugin " + p.name + " is used" : ""; };
+    const parts = [];
+    if (acct.length) parts.push((here ? "On the owner's Coder account (here as name@synced):\n" : "The owner's plugins:\n") + acct.map((p) => line(here ? { ...p, name: p.name + "@synced" } : p, here ? offHere(p) : "")).join("\n"));
+    else if (Array.isArray(r.plugins)) parts.push("The owner has no plugins on their Coder account" + (kw.keywords.length ? " that match." : "."));
+    else parts.push("The account's plugins could not be listed: " + String(r.error || "Coder's server did not answer").replace(/^error:\s*/, ""));
+    if (here) parts.push(mine.length ? "Installed on this computer:\n" + mine.map((p) => line({ name: p.id, description: p.description, contents: p.contents, enabled: p.on })).join("\n") : "None installed on this computer" + (kw.keywords.length ? " match." : "."));
+    if (!acct.length && !mine.length) parts.push("search_plugins finds plugins in the catalog.");
+    return done(parts.join("\n\n"));
   }
   if (name === "search_plugins") {
     const kw = checkKeywords(args, true);
@@ -162,7 +180,7 @@ export async function pluginTool(name, ctx) {
     step("Search", "plugins for " + JSON.stringify(q));
     const r = await api({ action: "plugins_search", keywords: kw.keywords });
     if (!Array.isArray(r.plugins)) return done(r.error || "error: Coder's server did not answer", false);
-    return done(r.plugins.length ? "Plugins matching " + JSON.stringify(q) + ":\n" + r.plugins.map(line).join("\n") + "\n\nOffer one that fits with suggest_plugin_install." : "No plugin matches " + JSON.stringify(q) + ".");
+    return done(r.plugins.length ? "Plugins matching " + JSON.stringify(q) + ":\n" + r.plugins.map(catalogLine).join("\n") + "\n\nOffer one that fits with suggest_plugin_install." : "No plugin matches " + JSON.stringify(q) + ".");
   }
   if (name === "suggest_plugin_install") {
     const want = (Array.isArray(args.plugins) ? args.plugins : [args.plugins]).map((x) => String(x || "").trim().toLowerCase()).filter(Boolean).slice(0, 3);

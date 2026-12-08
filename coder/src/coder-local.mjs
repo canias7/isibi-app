@@ -14,8 +14,21 @@
 import { CODER_ENDPOINT, CODER_MODELS, coderModel } from "../container/coder-model.mjs";
 import { cacheKeyFor, MODEL_BODY_MAX } from "./coder-model-gate.mjs";
 import { goalAfter } from "../container/coder-goal.mjs";
-import { jobConnectors, mcpCallFor } from "./coder-mcp.mjs";
-import { ownerSkills } from "./coder-plugins.mjs";
+import { jobConnectors, mcpCallFor, readConnectors } from "./coder-mcp.mjs";
+import { ownerSkills, ownerPluginParts, readPlugins, pluginId } from "./coder-plugins.mjs";
+
+/**
+ * The chat's record with the connectors of the account plugins this computer turned off (`off`: their short names) added to
+ * its connectorsOff, for this one list. Nothing is saved.
+ */
+export async function withSyncedOff(bucket, uid, meta, off) {
+  const names = Array.isArray(off) ? off.filter((n) => typeof n === "string").map((n) => n.toLowerCase().replace(/@synced$/, "")).slice(0, 100) : [];
+  if (!names.length && off !== "all") return meta;
+  const ids = new Set((await readPlugins(bucket, uid).catch(() => [])).filter((p) => off === "all" || names.includes(String(p.name).toLowerCase())).map(pluginId));
+  const conns = await readConnectors(bucket, uid).catch(() => []);
+  const more = conns.filter((c) => c && typeof c.fromPlugin === "string" && ids.has(c.fromPlugin)).map((c) => c.id);
+  return more.length ? { ...meta, connectorsOff: [...(Array.isArray(meta.connectorsOff) ? meta.connectorsOff : []), ...more] } : meta;
+}
 
 const enc = new TextEncoder();
 const b64url = (buf) => { const b = new Uint8Array(buf); let s = ""; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
@@ -149,7 +162,12 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
   if (!meta || meta.where !== "local") return err("not a local chat", 403);
   let body = null;
   try { body = JSON.parse((await request.text()).slice(0, 2_000_000)); } catch { body = null; }
-  if (body && body.list === true) return json(await jobConnectors(bucket, uid, chat, LOCAL_MCP_TURN, meta, false));
+  // (`syncedOff`, 2026-12-09: the account plugins this computer turned off (syncAccountPlugins, "<name>@synced": false); their
+  // connectors are left out of this chat's list, as the rest of those plugins is.)
+  if (body && body.list === true) return json(await jobConnectors(bucket, uid, chat, LOCAL_MCP_TURN, await withSyncedOff(bucket, uid, meta, body.syncedOff), false));
+  // (THE ACCOUNT PLUGINS' HOOKS, AGENTS AND FILES, 2026-12-09: as a cloud turn got them (ownerPluginParts), so a local chat
+  // loads the account's plugins whole, as Claude Code loads synced plugins. No model call.)
+  if (body && body.plugins === true) return json({ ok: true, ...(await ownerPluginParts(bucket, uid, env).catch(() => ({ hooks: [], agents: [], files: [] }))) });
   // (THE ACCOUNT'S SKILLS, 2026-12-06: saved "Yours" skills and the account plugins' skills, as the cloud route sent them with
   // each turn (ownerSkills). No model call. Live check: a skill added from Discover was "Unknown command" in a local chat.)
   if (body && body.skills === true) return json({ ok: true, skills: await ownerSkills(bucket, uid).catch(() => []) });

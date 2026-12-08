@@ -152,7 +152,7 @@ test("search_plugins and list_plugins answer from Coder's server; suggest_plugin
   assert.match(h.replies[0], /^Plugins matching "database migrations":\n- database: /);
   assert.match(h.replies[0], /Contains: 1 skill, Neon and Supabase connectors\./);
   await h.run("list_plugins");
-  assert.match(h.replies[1], /no plugins installed/);
+  assert.match(h.replies[1], /no plugins on their Coder account/);
   await h.run("suggest_plugin_install", { plugins: ["database", "nope"], reason: "You asked about migrations." });
   const card = h.events.find((e) => e.type === "plugins_suggest");
   assert.deepEqual(card.plugins.map((p) => p.name), ["database"]);

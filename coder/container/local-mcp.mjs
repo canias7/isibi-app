@@ -407,12 +407,12 @@ export function accountSkills(via, fetchFn = fetch, { timeoutMs = 5000 } = {}) {
  * THE ACCOUNT'S CONNECTORS FOR A LOCAL CHAT, through Coder's Worker with the runner's sign-in and the desktop app's credential
  * (src/coder-local.mjs handleLocalMcp): `list()` the chat's connector tools; `call(name, args, opts)` one call.
  */
-export function accountConnectors(via, fetchFn = fetch, { caller = null } = {}) {
+export function accountConnectors(via, fetchFn = fetch, { caller = null, extra = null } = {}) {
   if (!via || !via.url) return null;
   const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp");
   return {
     async list() {
-      const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ list: true }), signal: AbortSignal.timeout(30_000) });
+      const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ list: true, ...(typeof extra === "function" ? extra() || {} : {}) }), signal: AbortSignal.timeout(30_000) });
       if (!r.ok) return { connectors: [] };
       const j = await r.json().catch(() => null);
       return j && typeof j === "object" ? j : { connectors: [] };

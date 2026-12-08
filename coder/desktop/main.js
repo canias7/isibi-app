@@ -140,6 +140,10 @@ ipcMain.handle("local:envVars", allowed((id) => envList().vars(String(id || ""))
 // (Settings: Worktree location and Branch prefix. A chat archived or unarchived: its worktree kept or removed. 2026-12-02.)
 ipcMain.handle("local:settings", allowed(() => envList().settings()));
 ipcMain.handle("local:setSettings", allowed((o) => envList().setSettings(o || {})));
+// (Settings: the account's plugins in local chats on this computer, all or one at a time; ~/.coder/settings.json. 2026-12-09.)
+const plugSync = () => require("./plugin-sync.js").makePluginSync({ home: os.homedir() });
+ipcMain.handle("local:pluginSync", allowed(() => plugSync().get()));
+ipcMain.handle("local:setPluginSync", allowed((o) => plugSync().set(o || {})));
 ipcMain.handle("local:archived", allowed((o) => envList().archived(String((o && o.chat) || ""), !!(o && o.archived))));
 // (The worktree a chat is in, if any: the page's remove window says it stays on disk. Read only. 2026-12-05.)
 ipcMain.handle("local:chatWorktree", allowed((chat) => envList().worktreeOf(String(chat || ""))));

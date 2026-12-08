@@ -572,6 +572,7 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-rules .cd-sure-row .cd-sure-yes { background: #e1e0df; border-color: #e2e1e0 }
 .cd-sure-text code { background: #33322f }
 .cd-set-hint { color: #a1a09e }
+.cpx-here { color: #a1a09e }
 .cd-set-hooks { border: 1px solid #53514c; background: #252525; color: #ecebeb }
 .cd-memory { background: #252525; color: #ecebeb }
 .cd-mem-side { background: #2b2a27; border-right: 1px solid #484641 }

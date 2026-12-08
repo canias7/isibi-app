@@ -12,7 +12,7 @@
 //     (agents/*.md); hooks (hooks/hooks.json, or the manifest's inline `hooks`); MCP servers (.mcp.json at its root, or the
 //     manifest's inline `mcpServers`), started by local-mcp.mjs; its bin/ folder on the commands' PATH.
 // The same shapes the cloud's plugins take (src/coder-plugins.mjs ownerSkills, ownerPluginParts), so the agent loads them the same way.
-import { readFileSync, readdirSync, statSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve, isAbsolute, basename } from "node:path";
 
 const readJson = (f) => { try { const st = statSync(f); if (!st.isFile() || st.size > 5_000_000) return null; const j = JSON.parse(readFileSync(f, "utf8")); return j && typeof j === "object" ? j : null; } catch { return null; } };
@@ -78,7 +78,7 @@ export function readPlugin(home, id, root) {
   const manifest = readJson(join(root, ".coder-plugin", "plugin.json")) || readJson(join(root, ".claude-plugin", "plugin.json")) || {};
   const ns = typeof manifest.name === "string" && NAME_RE.test(manifest.name) ? manifest.name : id.split("@")[0];
   const data = pluginDataDir(home, id);
-  const p = { id, plugin: ns, root, data, skills: [], agents: [], hooks: null, servers: {} };
+  const p = { id, plugin: ns, root, data, description: typeof manifest.description === "string" ? manifest.description.replace(/\s+/g, " ").slice(0, 300) : "", skills: [], agents: [], hooks: null, servers: {} };
   const skillDirs = [join(root, "skills"), ...manifestPaths(root, manifest.skills)];
   const skillOne = (dir, n) => {
     const body = readText(join(dir, "SKILL.md"));
@@ -144,3 +144,131 @@ export function localPlugins(home, folder) {
     roots: [join(home, ".coder", "plugins"), ...plugins.map((p) => p.root)],
   };
 }
+
+// ── THE ACCOUNT'S PLUGINS IN A LOCAL CHAT (2026-12-09) ──────────────────────────────────────────────────────────────────
+// Claude Code loads the plugins enabled on the signed-in account whole, as `name@synced`: "plugins synced from claude.ai now
+// show as name@synced, work with claude plugin enable/disable <name>@synced, and never override a same-named plugin you
+// installed" (changelog 8222); "opt out with ... syncClaudeAiPlugins: false" (6675); "To turn off one synced plugin rather
+// than all of them, set "<name>@synced": false in enabledPlugins" (settings-reference, syncClaudeAiPlugins). Before this, a
+// local chat got only the account plugins' skills (and their remote connectors, through the account's Connectors); their
+// hooks, agents and local-command connectors were not loaded. Now they load with the same rules as this computer's plugins,
+// their files unpacked under ~/.coder/plugins/synced/. THE SWITCHES ARE THIS COMPUTER'S, in ~/.coder/settings.json:
+// `syncAccountPlugins: false` (all of them) and enabledPlugins "<name>@synced": false (one).
+export const SYNCED = "synced";
+const CLOUD_HOME = "/opt/coder-plugins";
+/** Where the account plugins' files are unpacked on this computer (what the cloud machine kept under /opt/coder-plugins). */
+export const syncedHome = (home) => join(home, ".coder", "plugins", SYNCED);
+/** An account plugin's short name: its id ("name@marketplace") before the "@". */
+export const syncedName = (id) => String(id || "").split("@")[0].toLowerCase();
+
+/** This computer's switches for the account's plugins: { all, off: [names] }, from ~/.coder/settings.json only. */
+export function pluginSyncFor(home) {
+  const j = (home && readJson(join(home, ".coder", "settings.json"))) || {};
+  const off = [];
+  for (const [k, v] of Object.entries(obj(j.enabledPlugins))) if (v === false && /^[a-z0-9][a-z0-9_.-]{0,63}@synced$/i.test(k)) off.push(k.slice(0, -7).toLowerCase());
+  return { all: j.syncAccountPlugins !== false, off: [...new Set(off)].sort() };
+}
+/** Whether the account plugin `name` loads on this computer. */
+export const syncedOn = (name, sync) => !!sync && sync.all !== false && !(Array.isArray(sync.off) && sync.off.includes(String(name || "").toLowerCase()));
+
+/**
+ * Saves a switch in ~/.coder/settings.json, keeping the rest of the file: `{ all }` sets syncAccountPlugins (on removes the
+ * key, on being the default); `{ name, on }` sets enabledPlugins["<name>@synced"] (on removes it). → the switches now.
+ */
+export function setPluginSync(home, change) {
+  const f = join(home, ".coder", "settings.json");
+  let j = {};
+  if (existsSync(f)) { j = readJson(f); if (!j || Array.isArray(j)) throw new Error("~/.coder/settings.json could not be read as settings: fix it first, so nothing in it is lost."); }
+  const c = obj(change);
+  if (typeof c.all === "boolean") { if (c.all) delete j.syncAccountPlugins; else j.syncAccountPlugins = false; }
+  if (typeof c.name === "string" && typeof c.on === "boolean") {
+    const n = c.name.trim().toLowerCase().replace(/@synced$/, "");
+    if (!/^[a-z0-9][a-z0-9_.-]{0,63}$/.test(n)) throw new Error("That is not a plugin name.");
+    const e = { ...obj(j.enabledPlugins) };
+    for (const k of Object.keys(e)) if (k.toLowerCase() === n + "@synced") delete e[k];
+    if (!c.on) e[n + "@synced"] = false;
+    if (Object.keys(e).length) j.enabledPlugins = e; else delete j.enabledPlugins;
+  }
+  mkdirSync(join(home, ".coder"), { recursive: true });
+  writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
+  return pluginSyncFor(home);
+}
+
+/** Cloud paths (/opt/coder-plugins/…) as this computer's (~/.coder/plugins/synced/…), anywhere in a JSON value. */
+export function toSyncedPaths(x, home) {
+  const to = syncedHome(home).split("\\").join("/");
+  return JSON.parse(JSON.stringify(x === undefined ? null : x).split(CLOUD_HOME + "/").join(to + "/"));
+}
+
+/**
+ * THE ACCOUNT'S PLUGIN PARTS FOR THIS CHAT: the Worker's `{ hooks, agents, files }` (src/coder-plugins.mjs ownerPluginParts)
+ * → { pluginHooks, pluginAgents, pluginFiles, plugins (local-mcp's: their local-command servers, once unpacked), unpack (the
+ * files to unpack), names }. Only those on for the account and on for this computer, never one whose name a plugin of this
+ * computer has. Each id becomes "<name>@synced". `readUnpacked(root)` → the servers in the unpacked folder (readPlugin's).
+ */
+export function syncedParts(parts, { home, sync, localNames = [], readUnpacked = null } = {}) {
+  const P = obj(parts), taken = new Set((Array.isArray(localNames) ? localNames : []).map((n) => String(n).toLowerCase()));
+  const ok = (x) => x && typeof x.id === "string" && x.enabled !== false && syncedOn(syncedName(x.id), sync) && !taken.has(syncedName(x.id)) && !taken.has(String(x.plugin || "").toLowerCase());
+  const re = (x) => ({ ...toSyncedPaths(x, home), id: syncedName(x.id) + "@" + SYNCED, synced: true });
+  const pluginHooks = (Array.isArray(P.hooks) ? P.hooks : []).filter(ok).map(re);
+  const pluginAgents = (Array.isArray(P.agents) ? P.agents : []).filter(ok).map(re).slice(0, 30);
+  // (Unpacked: every plugin the account has on, so turning one off here never deletes its data folder.)
+  const unpack = (Array.isArray(P.files) ? P.files : []).filter((f) => f && typeof f.id === "string" && f.enabled !== false).map((f) => ({ ...f, id: syncedName(f.id) + "@" + SYNCED }));
+  const pluginFiles = (Array.isArray(P.files) ? P.files : []).filter(ok).map((f) => { const r = re(f); delete r.key; delete r.base; return { ...r, enabled: true }; });
+  const plugins = [];
+  if (typeof readUnpacked === "function") for (const f of pluginFiles) {
+    const servers = {};
+    // (Remote servers already come as the account's connectors: only the ones that run a command here.)
+    for (const [k, v] of Object.entries(obj(readUnpacked(f.root)))) if (v && typeof v === "object" && typeof v.url !== "string") servers[k] = v;
+    const ns = (pluginHooks.find((h) => h.id === f.id) || pluginAgents.find((a) => a.id === f.id) || {}).plugin || syncedName(f.id);
+    if (Object.keys(servers).length) plugins.push({ id: f.id, plugin: ns, root: f.root, data: f.data, servers });
+  }
+  return { pluginHooks, pluginAgents, pluginFiles, plugins, unpack, names: [...new Set([...pluginHooks, ...pluginAgents, ...pluginFiles].map((x) => syncedName(x.id)))] };
+}
+
+/** This computer's installed plugins, on and off, for list_plugins: [{ id, name, description, on, contents }]. */
+export function localPluginRows(home, folder) {
+  const on = enabledPluginsFor(home, folder), out = [];
+  const n = (k, w) => (k ? k + " " + w + (k === 1 ? "" : "s") : "");
+  for (const x of installedFor(home, folder).slice(0, 60)) {
+    let p = null;
+    try { p = statSync(x.root).isDirectory() ? readPlugin(home, x.id, x.root) : null; } catch { p = null; }
+    const hooks = p && p.hooks ? Object.values(p.hooks).reduce((a, g) => a + (Array.isArray(g) ? g.reduce((b, y) => b + (y && Array.isArray(y.hooks) ? y.hooks.length : 0), 0) : 0), 0) : 0;
+    const contents = p ? [n(p.skills.length, "skill"), n(p.agents.length, "agent"), n(hooks, "hook"), n(Object.keys(p.servers).length, "connector")].filter(Boolean).join(", ") || "nothing yet" : "its folder is missing";
+    out.push({ id: x.id, name: p ? p.plugin : x.id.split("@")[0], description: p ? p.description : "", on: on[x.id.toLowerCase()] === true, contents });
+  }
+  return out;
+}
+/**
+ * The account plugins' parts from the Worker (/api/coder/mcp { plugins: true }, the desktop app's credential), as
+ * accountSkills fetches their skills: `get()` → { hooks, agents, files }, or the last answer when the Worker can't be reached.
+ */
+export function accountPluginParts(via, fetchFn = fetch, { timeoutMs = 5000 } = {}) {
+  if (!via || !via.url) return null;
+  const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp");
+  let last = { hooks: [], agents: [], files: [] };
+  return {
+    async get() {
+      try {
+        const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ plugins: true }), signal: AbortSignal.timeout(timeoutMs) });
+        if (!r.ok) return last;
+        const j = await r.json().catch(() => null);
+        if (!j || !Array.isArray(j.hooks) || !Array.isArray(j.agents) || !Array.isArray(j.files)) return last;
+        last = { hooks: j.hooks.slice(0, 30), agents: j.agents.slice(0, 30), files: j.files.slice(0, 30) };
+        return last;
+      } catch { return last; }
+    },
+  };
+}
+
+/** The account's skills with those of the plugins this computer turned off left out (a skill's `plugin` is its id). */
+// (And those of a plugin whose name one of this computer's plugins has: "never override a same-named plugin you installed".)
+export const syncedSkills = (skills, sync, localNames = []) => {
+  const taken = new Set((Array.isArray(localNames) ? localNames : []).map((n) => String(n).toLowerCase()));
+  return (Array.isArray(skills) ? skills : []).filter((s) => !s || typeof s.plugin !== "string" || (syncedOn(syncedName(s.plugin), sync) && !taken.has(syncedName(s.plugin))));
+};
+
+// (What list_plugins reads in a local chat, named by the runner: { local: rows, sync }. A cloud chat has none.)
+let LOCAL_LIST = null;
+export function setLocalPluginList(fn) { LOCAL_LIST = typeof fn === "function" ? fn : null; }
+export function localPluginListNow() { try { return LOCAL_LIST ? LOCAL_LIST() : null; } catch { return null; } }
