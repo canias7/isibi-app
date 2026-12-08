@@ -1,0 +1,147 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Workflow card options</title>
+<style>
+:root{--bg:#faf9f7;--card:#fff;--line:#e6e2db;--ink:#0d1b2a;--ink2:#1f2937;--mute:#6b7280;--faint:#a39d93;
+--done:#3f3f46;--run:#2563eb;--fail:#dc2626;--wait:#d4d0c8;--ok:#16a34a;--chip:#f1eee9;--bar:#ece8e1}
+:root[data-theme=dark]{--bg:#1f1e1d;--card:#262624;--line:#3a3936;--ink:#eeece6;--ink2:#e5e3dd;--mute:#9b978f;--faint:#6f6b64;
+--done:#c9c6bf;--run:#60a5fa;--fail:#f87171;--wait:#4a4844;--ok:#4ade80;--chip:#2f2e2b;--bar:#34332f}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 Inter,-apple-system,system-ui,sans-serif}
+code{font:12.5px "Geist Mono",ui-monospace,Menlo,monospace}
+.page{width:1800px;padding:28px;box-sizing:border-box;display:grid;grid-template-columns:1fr 1fr;gap:32px}
+.opt{display:flex;gap:18px}
+.big{font:800 64px/1 Inter,system-ui;color:var(--ink);width:60px;flex:none}
+.col{width:760px}
+.cap{font-size:12.5px;color:var(--mute);margin:0 0 10px}
+.ai{margin:10px 0;color:var(--ink2)}
+.st{font:600 11px Inter,system-ui;color:var(--faint);text-transform:uppercase;letter-spacing:.06em;margin:14px 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.hd{display:flex;align-items:center;gap:10px}
+.tt{font-weight:600;font-size:14.5px;color:var(--ink);white-space:nowrap}
+.tt i{font-style:normal;color:var(--faint);font-weight:500}
+.sub{font-size:12.5px;color:var(--mute)}
+.chev{margin-left:auto;color:var(--mute);font-size:20px;line-height:1}
+.grid{display:flex;flex-wrap:wrap;gap:4px;margin-top:12px}
+.sq{width:14px;height:14px;border-radius:4px;box-sizing:border-box;background:var(--done)}
+.sq.r{background:var(--run)}.sq.f{background:var(--fail)}.sq.w{background:none;border:1.5px solid var(--wait)}
+.sm .sq{width:10px;height:10px;border-radius:3px}
+.ph{margin-top:10px}.ph-h{display:flex;gap:8px;font-size:12.5px;color:var(--ink2);font-weight:600}.ph-h span{color:var(--mute);font-weight:400}
+.ph .grid{margin-top:5px}
+.row{display:flex;align-items:center;gap:10px}
+.seg{flex:1;display:flex;height:6px;border-radius:99px;overflow:hidden;background:var(--bar)}
+.seg b{display:block;height:100%}
+.cnt{display:flex;gap:10px;font-size:12px;color:var(--mute);white-space:nowrap}
+.dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+.now{margin-top:10px;font-size:12.5px;color:var(--mute);display:flex;gap:6px;align-items:center}
+.now b{color:var(--ink2);font-weight:600}
+.stop{margin-left:auto;border:1px solid var(--line);background:var(--chip);color:var(--ink2);border-radius:8px;font:600 12px Inter,system-ui;padding:4px 10px}
+.ok{color:var(--ok)}.bad{color:var(--fail)}
+.spin{width:12px;height:12px;border:2px solid var(--run);border-right-color:transparent;border-radius:50%;flex:none}
+.cv{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:16px;background-color:var(--bg);background-image:radial-gradient(var(--wait) 1px,transparent 1.2px);background-size:14px 14px}
+.flow{display:flex;align-items:center}
+.nd{background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0;flex:1;position:relative}
+.nd.run{border-color:var(--run);box-shadow:0 0 0 4px color-mix(in srgb,var(--run) 18%,transparent)}
+.nd.wait{opacity:.55;border-style:dashed}
+.nd-t{font-weight:600;font-size:13px;color:var(--ink2);display:flex;gap:6px;align-items:center;white-space:nowrap}
+.nd-c{font-size:11.5px;color:var(--mute)}
+.nd .grid{margin-top:6px;gap:3px}.nd .sq{width:8px;height:8px;border-radius:2px}
+.ln{flex:0 0 28px;height:2px;background:var(--faint);position:relative}
+.ln::after{content:"";position:absolute;right:-1px;top:-3px;border:4px solid transparent;border-left:5px solid var(--faint);border-right:0}
+.ln.on{background:var(--done)}.ln.on::after{border-left-color:var(--done)}
+.fo{display:flex;gap:18px;align-items:flex-start}
+.fo-col{flex:1;display:flex;flex-direction:column;align-items:center}
+.fo-kids{position:relative;margin-top:14px;padding-top:12px;border-top:1.5px dashed var(--faint);display:flex;flex-wrap:wrap;gap:6px;justify-content:center;width:100%}
+.fo-kids::before{content:"";position:absolute;left:50%;top:-15px;height:14px;border-left:1.5px dashed var(--faint)}
+.ag{width:16px;height:16px;border-radius:50%;background:var(--done);box-sizing:border-box}
+.ag.r{background:var(--run)}.ag.f{background:var(--fail)}.ag.w{background:var(--card);border:1.5px solid var(--wait)}
+.more{font-size:11px;color:var(--mute);background:var(--chip);border-radius:99px;padding:0 7px;line-height:16px}
+.pill{display:inline-flex;align-items:center;gap:5px;border:1.5px solid var(--line);background:var(--card);border-radius:99px;padding:2px 10px;font-size:12px;color:var(--ink2);white-space:nowrap}
+.pill.run{border-color:var(--run)}.pill.wait{opacity:.55;border-style:dashed}
+.pill i{font-style:normal;color:var(--mute)}
+.mini{display:flex;align-items:center;margin-top:10px}.mini .ln{flex:0 0 18px}
+.exp{margin-left:auto;font-size:12px;color:var(--mute)}
+
+/* H: roomy flow-editor canvas */
+:root{--cv:#1c1b1a;--cvdot:#3a3835;--cvnode:#2a2927;--cvline:#4b4945;--cvink:#eeece6;--cvmute:#8f8b83;--cvok:#4ade80;--cvrun:#60a5fa;--cvfail:#f87171}
+:root[data-theme=dark]{--cv:#161514;--cvdot:#2f2d2b;--cvnode:#262523}
+.h-card{padding:18px 20px}
+.h-hd{display:flex;align-items:center;gap:12px}
+.h-hd .sub{margin-left:2px}
+.h-cv{margin-top:16px;border-radius:12px;background-color:var(--cv);background-image:radial-gradient(var(--cvdot) 1.1px,transparent 1.3px);background-size:20px 20px;overflow-x:auto}
+.h-in{position:relative;width:1180px;height:500px}
+.h-in svg{position:absolute;inset:0}
+.hn{position:absolute;width:92px;height:92px;margin:-46px 0 0 -46px;border-radius:22px;background:var(--cvnode);border:1.5px solid #3d3b38;display:flex;align-items:center;justify-content:center;color:var(--cvink)}
+.hn svg{position:static;width:34px;height:34px}
+.hn.run{border-color:var(--cvrun);animation:hp 2s ease-in-out infinite;box-shadow:0 0 0 6px color-mix(in srgb,var(--cvrun) 22%,transparent),0 0 34px color-mix(in srgb,var(--cvrun) 40%,transparent)}
+@keyframes hp{50%{box-shadow:0 0 0 10px color-mix(in srgb,var(--cvrun) 12%,transparent),0 0 46px color-mix(in srgb,var(--cvrun) 30%,transparent)}}
+.hn.wait{opacity:.42;border-style:dashed}
+.hn.sm{width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%}
+.hn.sm svg{width:24px;height:24px}
+.hb{position:absolute;top:-8px;right:-8px;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 12px Inter,system-ui;color:#0b0b0b;border:2.5px solid var(--cv)}
+.hn.sm .hb{top:-6px;right:-6px;width:18px;height:18px;font-size:10px}
+.hb.ok{background:var(--cvok)}.hb.bad{background:var(--cvfail)}
+.hl{position:absolute;transform:translateX(-50%);text-align:center;white-space:nowrap}
+.hl b{display:block;font:600 13.5px Inter,system-ui;color:var(--cvink)}
+.hl span{font-size:12px;color:var(--cvmute)}
+.hl.w b{color:var(--cvmute)}
+.hl.side{transform:none;text-align:left}
+</style></head><body><div class="page" id="page"></div>
+<script>
+const P=new URLSearchParams(location.search);if(P.get('theme'))document.documentElement.dataset.theme=P.get('theme');
+const only=P.get('only');
+const agents=(d,r,f,w)=>[...Array(d).fill(''),...Array(r).fill('r'),...Array(f).fill('f'),...Array(w).fill('w')];
+const RUN=agents(40,2,1,13),DONE=agents(55,0,1,0);
+const sq=a=>`<div class="grid">${a.map(c=>`<span class="sq ${c}"></span>`).join('')}</div>`;
+const title=`<span class="tt"><i>audit-</i>routes</span>`;
+const sub=(t,x='')=>`<div class="sub">Workflow · 56 agents · ${t}${x}</div>`;
+const phases=[['Find routes',8,[8,0,0,0]],['Check each route',36,[30,2,1,3]],['Write report',12,[2,0,0,10]]];
+const phasesDone=[['Find routes',8,[8,0,0,0]],['Check each route',36,[35,0,1,0]],['Write report',12,[12,0,0,0]]];
+const A=run=>`<div class="card"><div class="hd"><div>${title}${sub(run?'7m 12s':'11m 48s',run?'':' · <span class=bad>1 failed</span>')}</div><span class="chev">›</span></div>${sq(run?RUN:DONE)}</div>`;
+const B=run=>`<div class="card"><div class="hd"><div>${title}${sub(run?'7m 12s':'11m 48s',' · 3 phases')}</div><span class="chev">›</span></div>${(run?phases:phasesDone).map(([n,c,[d,r,f,w]],i)=>`<div class="ph"><div class="ph-h">${i+1}. ${n} <span>${d+f}/${c}${f?` · <span class=bad>${f} failed</span>`:''}</span>${!r&&!w?'<span class=ok>✓</span>':''}</div><div class="sm">${sq(agents(d,r,f,w))}</div></div>`).join('')}</div>`;
+function C(run){const [d,r,f,w]=run?[40,2,1,13]:[55,0,1,0],pc=x=>x/56*100+'%';
+return `<div class="card" style="padding:10px 14px"><div class="row">${run?'<span class=spin></span>':'<span class=ok>✓</span>'}${title}<span class="sub">${run?'7m 12s':'11m 48s'}</span>
+<div class="seg"><b style="width:${pc(d)};background:var(--done)"></b><b style="width:${pc(r)};background:var(--run)"></b><b style="width:${pc(f)};background:var(--fail)"></b></div>
+<div class="cnt"><span><i class="dot" style="background:var(--done)"></i>${d} done</span>${run?`<span><i class="dot" style="background:var(--run)"></i>${r} running</span>`:''}<span><i class="dot" style="background:var(--fail)"></i>${f} failed</span>${run?`<span><i class="dot" style="border:1.5px solid var(--wait);box-sizing:border-box"></i>${w} waiting</span>`:''}</div><span class="chev" style="margin-left:0">›</span></div></div>`}
+const D=run=>`<div class="card"><div class="hd">${run?'<span class=spin></span>':'<span class=ok>✓</span>'}<div>${title}${sub(run?'7m 12s':'11m 48s',run?' · 41 of 56 done':' · 55 done · <span class=bad>1 failed</span>')}</div><span class="chev">›</span></div>${sq(run?RUN:DONE)}
+${run?`<div class="now">Phase 2 of 3 · <b>Check each route</b> · now: <code>/api/coder/run</code>, <code>/api/coder/files</code><button class="stop">■ Stop</button></div>`:`<div class="now">Phase 3 of 3 · <b>Write report</b> · finished<span style="margin-left:auto">Show the failed agent ›</span></div>`}</div>`;
+const G3=[['Read docs',8],['Compare',36],['Report',12]];
+const st=(run,i)=>run?['done','run','wait'][i]:'done';
+const cnts=(run,i)=>(run?phases:phasesDone)[i][2];
+const ic=s=>s==='done'?'<span class=ok>✓</span>':s==='run'?'<span class=spin style="width:9px;height:9px"></span>':'<span style="color:var(--faint)">○</span>';
+const head=(run,x='')=>`<div class="hd">${run?'<span class=spin></span>':'<span class=ok>✓</span>'}<div>${title}${sub(run?'7m 12s':'11m 48s',x)}</div><span class="chev">›</span></div>`;
+function nodes(run){return `<div class="flow">${G3.map(([n,c],i)=>{const s=st(run,i),[d,r,f,w]=cnts(run,i);return (i?`<div class="ln ${s!=='wait'?'on':''}"></div>`:'')+`<div class="nd ${s}"><div class="nd-t">${ic(s)}${n}</div><div class="nd-c">${c} agents · ${d+f}/${c}${f?` · <span class=bad>${f} failed</span>`:''}</div>${sq(agents(d,r,f,w))}</div>`}).join('')}</div>`}
+const E=run=>`<div class="card">${head(run,' · 3 phases')}<div class="cv">${nodes(run)}</div></div>`;
+function F(run){return `<div class="card">${head(run)}<div class="cv"><div class="flow" style="justify-content:center;margin-bottom:14px"><div class="pill">▶ Start</div></div><div class="fo">${G3.map(([n,c],i)=>{const s=st(run,i),[d,r,f,w]=cnts(run,i),a=agents(d,r,f,w);const shown=a.length>12?[...a.filter(x=>x).slice(0,6),...a.filter(x=>!x).slice(0,12-Math.min(6,a.filter(x=>x).length))]:a;
+return `<div class="fo-col"><div class="nd ${s}" style="flex:none;width:170px;text-align:center"><div class="nd-t" style="justify-content:center">${ic(s)}${n}</div><div class="nd-c">${d+f}/${c}</div></div><div class="fo-kids">${shown.map(x=>`<span class="ag ${x}"></span>`).join('')}${a.length>12?`<span class="more">+${a.length-12} more</span>`:''}</div></div>`}).join('')}</div></div></div>`}
+const pills=run=>`<div class="mini">${G3.map(([n,c],i)=>{const s=st(run,i),[d,,f]=cnts(run,i);return (i?`<div class="ln ${s!=='wait'?'on':''}"></div>`:'')+`<span class="pill ${s}">${ic(s)}${n} <i>${d+f}/${c}</i></span>`}).join('')}<span class="exp">Show graph ⌄</span></div>`;
+const G=run=>`<div class="card">${head(run)}${pills(run)}</div><div class="st">${run?'Running':'Finished'}, expanded</div><div class="card">${head(run)}<div class="mini">${G3.map(([n],i)=>(i?'<div class="ln on"></div>':'')+`<span class="pill">${n}</span>`).join('').replace(/class="ln on"/g,'class="ln on"')}<span class="exp">Hide graph ⌃</span></div><div class="cv">${nodes(run)}</div></div>`;
+
+const ICO={search:'<path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4"/>',eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',check:'<path d="M9 12l2 2 4-4"/><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/>',doc:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',bug:'<rect x="8" y="7" width="8" height="12" rx="4"/><path d="M12 7V4M4 11h4M16 11h4M4 17h4M16 17h4"/>',bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'};
+const ico=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICO[k]}</svg>`;
+function H(){
+ const Y=220,X=[90,330,600,860,1090],HY=[70,220,370];
+ const node=(x,y,k,s,sm)=>`<div class="hn ${sm?'sm ':''}${s}" style="left:${x}px;top:${y}px">${ico(k)}${s==='done'?'<span class="hb ok">✓</span>':s==='fail'?'<span class="hb bad">!</span>':''}</div>`;
+ const lab=(x,y,n,t,w,side)=>`<div class="hl${w?' w':''}${side?' side':''}" style="left:${x}px;top:${y}px"><b>${n}</b><span>${t}</span></div>`;
+ const c=(x1,y1,x2,y2,col,dash)=>{const m=(x1+x2)/2;return `<path d="M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}" fill="none" stroke="${col}" stroke-width="1.6"${dash?' stroke-dasharray="5 5"':''}/><circle cx="${x1}" cy="${y1}" r="3.5" fill="${col}"/><path d="M${x2-7} ${y2-4.5}L${x2} ${y2}L${x2-7} ${y2+4.5}" fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`};
+ const on='#8f8b83',off='#4b4945';
+ let p='';
+ p+=c(X[0]+50,Y,X[1]-50,Y,on);
+ HY.forEach((y,i)=>{p+=c(X[1]+50,Y,X[2]-33,y,on);p+=c(X[2]+33,y,X[3]-50,Y,i===0?on:off)});
+ p+=c(X[3]+50,Y,X[4]-50,Y,off);
+ p+=`<path d="M${X[0]} ${Y+104}V${Y+130}" stroke="${on}" stroke-width="1.6" stroke-dasharray="5 5"/><circle cx="${X[0]}" cy="${Y+104}" r="3.5" fill="${on}"/>`;
+ const body=`<svg width="1180" height="500">${p}</svg>`+
+  node(X[0],Y,'search','done')+lab(X[0],Y+58,'Find files','Done · 0:22')+
+  node(X[0],Y+160,'folder','done',1)+lab(X[0],Y+200,'List changes','helper')+
+  node(X[1],Y,'eye','run')+lab(X[1],Y+58,'Review','Running · 3 helpers')+
+  node(X[2],HY[0],'bug','done',1)+lab(X[2],HY[0]+36,'Bugs','Done · 2 found')+
+  node(X[2],HY[1],'bolt','run',1)+lab(X[2],HY[1]+36,'Speed','Running · 1:04')+
+  node(X[2],HY[2],'lock','fail',1)+lab(X[2],HY[2]+36,'Security','Failed · timed out')+
+  node(X[3],Y,'check','wait')+lab(X[3],Y+58,'Verify','Waiting',1)+
+  node(X[4],Y,'doc','wait')+lab(X[4],Y+58,'Write summary','Waiting',1);
+ return `<div class="card h-card"><div class="h-hd"><span class=spin></span><div><span class="tt">Review changes</span><div class="sub">2 of 4 steps · 2:14</div></div><button class="stop">■ Stop</button></div><div class="h-cv"><div class="h-in">${body}</div></div></div>`;
+}
+
+const opts={H:['Flow editor: roomy canvas, steps as big nodes, helpers fan out',H],E:['Phases as nodes, left to right',E],F:['Fan-out: each phase branches into its agents',F],G:['Compact line of phase nodes, opens to the full graph',G],A:['Close to the reference: one square per agent',A],B:['Squares grouped per phase',B],C:['Compact: one row, thin progress bar + counts',C],D:['Squares + current phase line + Stop button',D]};
+document.getElementById('page').innerHTML=Object.entries(opts).filter(([k])=>only?k===only:(P.get('set')==='3'?'H':P.get('set')==='2'?'EFG':'ABCD').includes(k)).map(([k,[cap,f]])=>`<div class="opt"><div class="big">${k}</div><div class="col"><p class="cap">${cap}</p>
+<div class="ai">${k==='H'?'Reviewing your changes now.':'Running the audit across all routes now.'}</div><div class="st">Running</div>${f(true)}${k==='H'?'':`<div class="st">Finished</div>${f(false)}`}${k==='H'?'':`<div class="ai">Done. 55 routes passed, one agent failed on <code>/api/coder/share</code>.</div>`}</div></div>`).join('');
+if(only)document.getElementById('page').style.cssText='grid-template-columns:1fr;width:880px';
+</script></body></html>
