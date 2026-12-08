@@ -277,13 +277,26 @@ export function userTurnSettings(settings) {
   if (Object.keys(sw).length) out.env = sw;
   return out;
 }
+/**
+ * A HOME-FILE RULE ANCHORED AS CLAUDE CODE ANCHORS IT (owner, 2026-12-08; its permissions docs, "Where a pattern anchors":
+ * "User settings at ~/.claude/settings.json | ~/.claude/path", and "A deny rule such as Read(/secrets/**) in user settings
+ * blocks ~/.claude/secrets/**, not a secrets directory in your project"): a file rule's `/path` in ~/.coder/settings.json is
+ * written as `~/.coder/path`, so it anchors at that file's folder; `//path`, `~/path` and relative ones are kept as they are.
+ * Rules typed on Coder's pages are the session's (CLI flags or session rules: the project), and a project file's `/path`
+ * anchors at the project, as before. Only file tools' rules: `Bash(/usr/bin/x)` is a command, not a path.
+ */
+const HOME_ANCHOR_TOOLS = /^(Read|Edit|Write|NotebookEdit|MultiEdit|Glob|Grep)\((\s*)\/(?!\/)([\s\S]*)\)$/;
+export function homeAnchored(rule) {
+  const m = HOME_ANCHOR_TOOLS.exec(String(rule));
+  return m ? m[1] + "(" + m[2] + "~/.coder/" + m[3] + ")" : rule;
+}
 /** The user settings' permission rules added to the turn's (the page's Tools page and rules first, as Coder's own). */
 export function withUserRules(rules, settings) {
   const r = rules && typeof rules === "object" && !Array.isArray(rules) ? { ...rules } : {};
   const p = settings && settings.permissions && typeof settings.permissions === "object" ? settings.permissions : null;
   if (!p) return r;
   const list = (x) => (Array.isArray(x) ? x.filter((y) => typeof y === "string" && y.length < 1000).slice(0, 500) : []);
-  for (const k of ["allow", "ask", "deny"]) { const add = list(p[k]); if (add.length) r[k] = [...list(r[k]), ...add.filter((y) => !list(r[k]).includes(y))]; }
+  for (const k of ["allow", "ask", "deny"]) { const add = list(p[k]).map(homeAnchored); if (add.length) r[k] = [...list(r[k]), ...add.filter((y) => !list(r[k]).includes(y))]; }
   const dirs = list(p.additionalDirectories);
   if (dirs.length) r.dirs = [...list(r.dirs), ...dirs];
   return r;

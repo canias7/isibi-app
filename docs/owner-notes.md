@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: A "/path" rule in your ~/.coder/settings.json now means ~/.coder/path, like Claude Code
+
+Your call: match Claude Code. A file rule that starts with one slash, like `Edit(/secrets/**)`, now points at a place that depends on where you wrote it. In your own `~/.coder/settings.json` it means `~/.coder/secrets/**` (before, Coder wrongly read it as the project's `secrets` folder). In a project's `.coder/settings.json` or `settings.local.json` it still means the project's folder. Rules you add on Coder's own pages (Tools page, Memory page) count as the chat's own rules, which Claude Code also anchors at the project, so they mean the project's folder too. To write a rule in your own file that covers every project, use `//` (from the computer's root, e.g. `Read(//Users/you/secrets/**)`) or `~/` (from your home folder). Only file rules (Read, Edit and the like) change; a command rule like `Bash(/usr/bin/x)` is untouched. Tests: coder/test/home-anchor-1208.test.mjs.
+
 ## 2026-12-08: Coder uses only its own folder, .coder (no more .claude or CLAUDE.md)
 
 Your call: "switch to .coder", then "Dont keep claude anywhere bro". Everything Coder keeps for a project now lives in the project's `.coder/` folder (settings, skills, helper types, commands, hooks, rules, workflows, dev-server list, loop.md, security patterns, helper memory), and everything that is yours across projects lives in `~/.coder/` on your computer. The instructions file is `CODER.md` (and `CODER.local.md` for your own notes that are not shared). New worktrees are made in `.coder/worktrees/<name>`, on the branch `worktree-<name>` as before. Nothing in the chat, the cards or Coder's messages says `.claude` or `CLAUDE.md` any more, and the "allow Coder to edit its own settings" choice and the other protections now cover `.coder`.
