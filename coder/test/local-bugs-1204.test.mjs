@@ -121,7 +121,7 @@ test("LB1+LB2 the installed app: with the agent under \".../Go Farther/agent/\",
   assert.match(r.reply(3), /Jupyter notebook, 1 cell[\s\S]*x = 1/);
   assert.match(r.reply(4), /Updated cell c1/);
   assert.equal([JSON.parse(readFileSync(path.join(folder, "n.ipynb"), "utf8")).cells[0].source].flat().join(""), "x = 2");
-  if (hasRg) { assert.match(r.reply(5), /a\.txt\nnew\.txt/); assert.match(r.reply(6), /a\.txt:2:TWO/); }
+  if (hasRg) { assert.match(r.reply(5), /new\.txt\na\.txt/); assert.match(r.reply(6), /a\.txt:2:TWO/); }
   else { assert.match(r.reply(5), /ripgrep|rg/i); assert.match(r.reply(6), /ripgrep|rg/i); }
   // (web_fetch: the tools script ran and answered. The test's own page is on this computer, which a fetch refuses, in the
   // script's own words; before the fix the answer was the shell's error.)

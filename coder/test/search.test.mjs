@@ -201,27 +201,27 @@ test("SR5 Claude Code's runner on a search that stops or fails: its partial resu
   assert.equal(S.timedOutText(20_000), "Ripgrep search timed out after 20 seconds. The search may have matched files but did not complete in time. Try searching a more specific path or pattern.");
 });
 
-test("SR6 Glob as Claude Code gives it: oldest first, gitignored and hidden files listed (.git too, as Claude Code's, batch 6), 100 at most with its note, a slash-less pattern at any depth, a full pattern searched from its own folder, ~ in path, the repeated-folder rule, its path errors", { skip: !hasRg }, async () => {
+test("SR6 Glob as Claude Code gives it: newest first, gitignored and hidden files listed (.git too, as Claude Code's, batch 6), 100 at most with its note, a slash-less pattern at any depth, a full pattern searched from its own folder, ~ in path, the repeated-folder rule, its path errors", { skip: !hasRg }, async () => {
   const d = project();
   let r = await glob(d, { pattern: "*.js" });
-  assert.equal(r.text, "a.js\nsrc/deep/c.js\nsrc/b.js\nnode_modules/pkg/i.js");
+  assert.equal(r.text, "node_modules/pkg/i.js\nsrc/b.js\nsrc/deep/c.js\na.js", "newest first (2026-12-08)");
   assert.deepEqual(Object.keys(r.facts), ["filenames", "durationMs", "numFiles", "truncated", "totalMatches", "countIsComplete"]);
   assert.deepEqual([r.facts.numFiles, r.facts.truncated, r.facts.totalMatches, r.facts.countIsComplete], [4, false, 4, true]);
   // (.git listed like any hidden folder, as Claude Code's own Glob lists it: batch 6, M-a-33, tried on its real tool.)
   assert.equal((await glob(d, { pattern: "**/HEAD" })).text, ".git/HEAD");
   assert.ok((await glob(d, { pattern: "*" })).text.split("\n").filter((p) => p.startsWith(".git/")).length > 0);
-  assert.match((await glob(d, { pattern: "*" })).text, /^a\.js\n/);
+  assert.match((await glob(d, { pattern: "*" })).text, /\na\.js$/, "the oldest last (2026-12-08)");
   assert.equal((await glob(d, { pattern: "*.JS" })).text, "No files found", "case-sensitive");
   assert.equal((await glob(d, { pattern: "src/*.js" })).text, "src/b.js");
   assert.equal((await glob(d, { pattern: "./src/*.js" })).text, "No files found");
   assert.equal((await glob(d, { pattern: "store" })).text, ".hg/store");
-  assert.equal((await glob(d, { pattern: "*.js" }, { hidden: false, noIgnore: false })).text, "a.js\nsrc/deep/c.js\nsrc/b.js", "CODER_GLOB_HIDDEN and CODER_GLOB_NO_IGNORE off");
+  assert.equal((await glob(d, { pattern: "*.js" }, { hidden: false, noIgnore: false })).text, "src/b.js\nsrc/deep/c.js\na.js", "CODER_GLOB_HIDDEN and CODER_GLOB_NO_IGNORE off");
   // (A gitignored file the pattern names itself is still listed: ripgrep's --glob "always overrides any other ignore logic",
   // as in Claude Code, which passes the pattern the same way; only what is inside an ignored folder is left out.)
   assert.equal((await glob(d, { pattern: "*.txt" }, { noIgnore: false })).text, "ignored.txt");
   assert.equal((await glob(d, { pattern: "**/i.js" }, { noIgnore: false })).text, "No files found");
   assert.equal((await glob(d, { pattern: "*.yml" }, { hidden: false })).text, "No files found");
-  assert.equal((await glob(d, { pattern: join(d, "src") + "/*.js" })).text, "src/deep/c.js\nsrc/b.js", "a full pattern: its folder searched, the rest at any depth");
+  assert.equal((await glob(d, { pattern: join(d, "src") + "/*.js" })).text, "src/b.js\nsrc/deep/c.js", "a full pattern: its folder searched, the rest at any depth");
   assert.equal((await glob(d, { pattern: join(d, "src/b.js"), path: "nope" })).text, "src/b.js");
   // The repeated-folder rule: a pattern that starts with the folder the search is in.
   const src = join(d, "src");
@@ -247,7 +247,7 @@ test("SR6 Glob as Claude Code gives it: oldest first, gitignored and hidden file
   r = await glob(d, { pattern: "*.txt", path: "many" });
   const lines = r.text.split("\n");
   assert.equal(lines.length, 101);
-  assert.deepEqual([lines[0], lines[99]], ["many/f000.txt", "many/f099.txt"]);
+  assert.deepEqual([lines[0], lines[99]], ["many/f150.txt", "many/f051.txt"]);
   assert.equal(lines[100], "(Showing 100 of 151 matching files; 51 more are not listed. Narrow the pattern or path to see the rest.)");
   assert.deepEqual([r.facts.truncated, r.facts.totalMatches, r.facts.countIsComplete, r.facts.numFiles], [true, 151, true, 100]);
   assert.equal(S.globCapNote({ filenames: ["a"], totalMatches: 100, countIsComplete: false }), "(Showing the first 1 files; there are more than 100 matches. Narrow the pattern or path to see the rest.)");
@@ -268,9 +268,9 @@ test("SR7 the owner's Read deny rules inside the search and before its limits, a
   // Glob's 100 past deny rules: the files after them judged in order, so the count is a floor.
   const many = join(d, "many");
   mkdirSync(many);
-  for (let k = 0; k < 105; k++) { const f = join(many, "f" + String(k).padStart(3, "0") + (k < 3 ? ".secret" : ".txt")); writeFileSync(f, ""); const t = new Date(Date.UTC(2025, 0, 1, 0, k)); utimesSync(f, t, t); }
+  for (let k = 0; k < 105; k++) { const f = join(many, "f" + String(k).padStart(3, "0") + (k > 101 ? ".secret" : ".txt")); writeFileSync(f, ""); const t = new Date(Date.UTC(2025, 0, 1, 0, k)); utimesSync(f, t, t); }
   const r = await glob(d, { pattern: "f*", path: "many" }, { deny: { rules: ["Read(*.secret)"], root: d } });
-  assert.equal(r.text.split("\n")[0], "many/f003.txt");
+  assert.equal(r.text.split("\n")[0], "many/f101.txt", "newest first, past the denied newest three (2026-12-08)");
   assert.equal(r.text.split("\n").at(-1), "(Showing the first 100 files; there are more than 100 matches. Narrow the pattern or path to see the rest.)");
   assert.deepEqual([r.facts.totalMatches, r.facts.countIsComplete, r.facts.truncated], [100, false, true]);
 });

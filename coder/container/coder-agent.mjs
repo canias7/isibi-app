@@ -895,6 +895,21 @@ export { ACCOUNT_EMAIL_REFUSED, accountEmailRefused, inputText, namesUserAgentWi
 export const READ_TOOLS = new Set(["read", "grep", "glob", "lsp"]);
 /** Claude Code's two search tools, which Coder's chats no longer get (SEARCH_TOOLS). */
 const SEARCH_NAMES = new Set(["grep", "glob"]);
+/**
+ * WHETHER THE OWNER LISTS GLOB OR GREP AS ALLOWED (owner, 2026-12-08): an allow rule naming either whole tool, in any case
+ * ("Glob", "glob", "Grep(*)"), brings both back in a chat on Mac or Linux, as Claude Code's --allowedTools does.
+ */
+export const searchAllowed = (rules) => (Array.isArray(rules && rules.allow) ? rules.allow : []).some((r) => /^\s*(glob|grep)\s*(\(\s*\*?\s*\))?\s*$/i.test(String(r ?? "")));
+/**
+ * THE SEARCH TOOLS A HELPER AGENT KEEPS (owner, 2026-12-08; Claude Code: "A subagent lists Glob or Grep in its tools field and
+ * leaves out Bash. The listed tools come back for that subagent only"): grep and glob stay when the chat has them, or for a
+ * custom agent whose own tools list names them and names neither bash nor powershell; otherwise they are left out.
+ */
+export const helperKeepsSearch = (name, { chatHas = false, toolNames = null } = {}) => {
+  if (!SEARCH_NAMES.has(name) || chatHas) return true;
+  const list = Array.isArray(toolNames) ? toolNames.map((x) => String(x).toLowerCase()) : null;
+  return !!list && list.includes(name) && !list.includes("bash") && !list.includes("powershell");
+};
 /** Coder's file tools the owner's Read and Edit rules (and whole-tool Write, Grep, Glob, LSP rules) apply to. */
 const FILE_RULE_TOOLS_HERE = new Set(["read", "grep", "glob", "lsp", "write", "edit", "notebook_edit"]);
 /** The file tools' refusal under the read block (Claude Code 2.1.322's words: "/etc/hostname is outside /home/user/cc-live-bash; the permissions.blockReadsOutsideWorkingDirectories setting blocks reads outside the working directories. Ask the user to add the directory with /add-dir, or to remove that setting."), with Coder's setting; Coder has no /add-dir. */
@@ -905,6 +920,16 @@ const OUTSIDE_EDITS = new Set(["write", "edit", "notebook_edit"]);
 export const outsideWhy = (tool, path) => "Coder wants to " + (OUTSIDE_EDITS.has(tool) ? "edit" : tool === "read" ? "read" : "search") + " " + path + ", which is outside the working folders.";
 /** What Coder is told when no one can answer that card (Claude Code's words for an ask nobody granted). */
 export const outsideTold = (tool, path) => "Coder requested permissions to " + (OUTSIDE_EDITS.has(tool) ? "edit" : "read from") + " " + path + ", but you haven't granted it yet.";
+/**
+ * A NETWORK PATH (owner, 2026-12-08; the permissions docs' "Network paths": on Windows a UNC path such as \\server\share\file,
+ * on macOS and Linux a /net automount path): \\server\share, //server/share or /net/host/... Looking one up can contact the
+ * computer it names, so Read, Grep and Glob always ask first.
+ */
+export const networkPath = (p) => { const s = String(p ?? "").trim(); return /^[\\/]{2}[^\\/?.][^\\/]*(?:[\\/]|$)/.test(s) || /^\/net\/[^/]+/.test(s); };
+/** The value of a read, grep or glob call that names a network path (its path, file path, or a glob's pattern), or "". */
+export const networkPathOf = (tool, args) => { if (!args || typeof args !== "object" || !(tool === "read" || tool === "grep" || tool === "glob")) return ""; for (const v of [args.path, args.file_path, tool === "glob" ? args.pattern : undefined]) if (typeof v === "string" && networkPath(v)) return v.trim(); return ""; };
+/** The card's line for a network path (the outside card, its own words). */
+export const networkWhy = (tool, path) => "Coder wants to " + (tool === "read" ? "read" : "search") + " " + path + ", which is a network path. Looking it up can contact the computer it names.";
 export const READ_BLOCKED = (path, dirs) => "error: " + path + " is outside " + (Array.isArray(dirs) ? dirs : []).filter((x) => typeof x === "string" && x).join(", ") + "; the CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES setting blocks reads outside the working directories. Ask the owner to remove that setting.";
 /**
  * The file tools' refusals under the write block (Bash docs pass 6, the owner, 2026-11-10: "yea do all of them"; Claude Code
@@ -4409,7 +4434,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (ON WINDOWS THEY ARE THERE FROM THE START, 2026-12-06: the reference's tools reference, "On Windows, it's part of the
   // default tool set"; a local chat on a Windows computer gets both, and Never on the Tools page (a deny rule) takes either away.)
   const winSearch = isLocal && String(local.platform || "") === "win32";
-  const searchBack = declaredBefore ? declaredBefore.toolsDeclared.includes("grep") : !github && (winSearch || !!wholeRule(ownRules, "deny", "Bash"));
+  // (AND WHEN THE OWNER LISTS EITHER AS ALLOWED, 2026-12-08: the owner's approval, as Claude Code's --allowedTools naming Glob
+  // or Grep "restores both"; an allow rule for Glob or Grep, any case, on the whole tool: searchAllowed.)
+  const searchBack = declaredBefore ? declaredBefore.toolsDeclared.includes("grep") : !github && (winSearch || !!wholeRule(ownRules, "deny", "Bash") || searchAllowed(ownRules) || searchAllowed(rules));
   const toolDenied = (name) =>!github && !!(name && (name === "end_conversation" ? endConversationDenied(ownRules, (n) => !!wholeRule(ownRules, "deny", n), !!wholeRule(ownRules, "allow", "EndConversation")) : wholeRule(ownRules, "deny", ccTool(name)) || plainToolRule(ownRules, "deny", ccTool(name)) || (name === "monitor" && wholeRule(ownRules, "deny", "Bash")) || pickedFor(picked.deny, name)));
   // (A tool set to Never on the Tools page, not by a rule the owner or the repository wrote: refused in the page's words,
   // toolChoiceDenied, and named so in the system message. The owner, 2026-11-28: Coder said Bash "is blocked by a permission rule".)
@@ -5495,7 +5522,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // ("edits your working tree during your own turn, so rewinding restores its edits as usual"). The owner, 2026-12-07.
         // The chat's own snapshots are untouched: a helper just never adds one.)
         const subCheckpoints = skillFork === true && subBg === false ? {} : { beforeEdit: undefined };
-        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
+        try { return await runCoder(subExec(subStarted, { ...deps, agentFolder: String(subFolder || ""), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || "")), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs))))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || model, effort: ef || effort, mode: subMode || modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
       // (A LASTING APPROVAL IN A SUBAGENT COVERS THE SESSION, Claude Code's "applies your answer to the whole session, including
       // your main conversation": the session rules its run added join this chat's, and the rules it saved join this job's
       // rules at once (the Worker already has them from the agent's own rule steps). 2026-11-28.)
@@ -6706,6 +6733,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       // READ, GREP, GLOB AND LSP: none of the owner's Read rules denying or asking, and the read block off.
       if (READ_TOOLS.has(x.name)) {
         if (readBlock) return;
+        if (networkPathOf(x.name, args) || networkPath(targetFor(x.name, args))) return;
         if (typeof args.path !== "string" && typeof args.file_path === "string") args.path = args.file_path;
         if (x.name === "read") { if (args.allow_large === true) return; delete args.max_chars; delete args.read_chars; if (readChars) args.read_chars = readChars; }
         const tgt = targetFor(x.name, args);
@@ -8777,6 +8805,28 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // (And read's, write's and edit's result objects for the PostToolUse hooks, Claude Code's Read, Write and Edit outputs:
         // `facts`, behind FACTS_MARK. 2026-11-14.)
         const reqArgs = c.name === "write" ? { ...given, show_change: true, check: lspCheck, facts: true } : c.name === "edit" ? { ...args, show_change: true, check: lspCheck, facts: true } : c.name === "notebook_edit" ? { ...args, show_change: true, facts: true } : c.name === "read" ? { ...args, facts: true } : args;
+        // A NETWORK PATH ASKS FIRST (owner, 2026-12-08; the permissions docs: "the read gets its own permission check": no allow
+        // rule, allow hook or Auto's checker skips it; dontAsk refuses; bypass permissions runs it): the outside card, its own line.
+        let netOk = false;
+        if (c.name === "read" || c.name === "grep" || c.name === "glob") {
+          const np =networkPathOf(c.name, args) || (networkPath(targetOf()) ? String(targetOf()) : "");
+          if (np) {
+            const where = scrub(visibleChars(np)).slice(0, 300);
+            const told = outsideTold(c.name, where);
+            const m0 = modeNow();
+            if (m0 !== "bypassPermissions") {
+              if (github || offered || m0 === "dontAsk") { emit({ type: "result", id: c.id, code: -1, ran: false, output: told }); reply(told); continue; }
+              const card = { tool: c.name, id: c.id, path: where, why: networkWhy(c.name, where), told };
+              const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
+              if (!a) { emit({ type: "result", id: c.id, code: -1, ran: false, output: told }); reply(told); continue; }
+              const o = answerOutcome(a);
+              if (o === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return stopNow(reply); }
+              if (o === "said") { emit({ type: "result", id: c.id, code: -1, ran: false, output: saidShown(a), ...saidMarks(a) }); reply(saidReply(a)); continue; }
+              if (o === "no" || o === "time") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: you said no." }); reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
+            }
+            netOk = true;
+          }
+        }
         // (Grep and Glob get the owner's Read deny rules and the search settings with it: searchCtx.)
         const search = c.name === "grep" || c.name === "glob";
         const req = { tool: c.name, args: reqArgs, ...(search ? { ctx: { ...searchCtx(), ...(searchSaw ? { spellings: searchSaw } : {}) } } : {}) };
@@ -8795,7 +8845,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // Bypass permissions skips the card, as Claude Code's does. Never in Gloopy's runs nor a job from GitHub.
         if (r && r.code !== 0 && !offered && !github && OUTSIDE_TOOLS.has(c.name) && /^(error: )?that path is outside the project\b/.test(String(r.output || "").trim())) {
           const where = scrub(visibleChars(String(targetFor(c.name, args) || ""))).slice(0, 300);
-          let ok = modeNow() === "bypassPermissions";
+          let ok = modeNow() === "bypassPermissions" || netOk;
           if (!ok) {
             const card = { tool: c.name, id: c.id, path: where, why: outsideWhy(c.name, where), told: outsideTold(c.name, where) };
             const a = canAsk() ? await askOwner(card) : await noOneHooks(card);

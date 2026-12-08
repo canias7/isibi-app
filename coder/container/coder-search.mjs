@@ -14,7 +14,7 @@
  * a path inside .git it is given; Glob lists what is in .git like any hidden folder.
  */
 import { spawn } from "node:child_process";
-import { realpathSync, lstatSync, readlinkSync, existsSync, constants as FS } from "node:fs";
+import { readFileSync, realpathSync, lstatSync, readlinkSync, existsSync, constants as FS } from "node:fs";
 import { stat, lstat, realpath, open, readlink, access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, relative, resolve, join, dirname, basename, sep } from "node:path";
@@ -131,8 +131,21 @@ export function checkGlobInput(args) {
 }
 
 // ── THE SETTINGS ─────────────────────────────────────────────────────────────
-/** Claude Code's search time limit: 20 seconds (60 on WSL, which Coder's machine is not). */
-export const SEARCH_TIMEOUT_MS = 20_000;
+/**
+ * WHETHER THIS MACHINE IS WSL, as Claude Code tells: /proc/version mentions Microsoft or WSL, or WSL_DISTRO_NAME is set.
+ * `procVersion` and `vars` can be given (for tests); otherwise read from this machine.
+ */
+export function isWsl({ procVersion, vars } = {}) {
+  const v = vars && typeof vars === "object" ? vars : process.env;
+  if (String(v.WSL_DISTRO_NAME ?? "").trim()) return true;
+  let pv = procVersion;
+  if (pv === undefined) { if (process.platform !== "linux") return false; try { pv = readFileSync("/proc/version", "utf8"); } catch { pv = ""; } }
+  return /microsoft|wsl/i.test(String(pv || ""));
+}
+/** Claude Code's default search time limit: 60 seconds on WSL, 20 elsewhere. */
+export function defaultSearchTimeoutMs(opts) { return isWsl(opts) ? 60_000 : 20_000; }
+/** This machine's default search time limit (worked out once when Coder starts). */
+export const SEARCH_TIMEOUT_MS = defaultSearchTimeoutMs();
 /** The longest a timer takes (Claude Code caps CLAUDE_CODE_GLOB_TIMEOUT_SECONDS there). */
 const TIMER_MAX_MS = 2_147_483_647;
 const on = (v) => /^(1|true|yes|on)$/i.test(String(v ?? "").trim());
@@ -144,10 +157,11 @@ const on = (v) => /^(1|true|yes|on)$/i.test(String(v ?? "").trim());
  * patterns. By default, Glob returns all matching files including gitignored ones"). Read as Claude Code reads them: a
  * timeout only when it is a number above 0; the other two on unless set to something that isn't a yes.
  */
-export function searchSettingsFrom(vars = {}) {
+export function searchSettingsFrom(vars = {}, { procVersion } = {}) {
   const v = vars && typeof vars === "object" ? vars : {};
   const t = Number(String(v.CODER_GLOB_TIMEOUT_SECONDS ?? "").trim() || 0);
-  return { timeoutMs: t > 0 ? Math.min(t * 1000, TIMER_MAX_MS) : SEARCH_TIMEOUT_MS, hidden: on(v.CODER_GLOB_HIDDEN || "true"), noIgnore: on(v.CODER_GLOB_NO_IGNORE || "true") };
+  const dflt = procVersion === undefined && !String(v.WSL_DISTRO_NAME ?? "").trim() ? SEARCH_TIMEOUT_MS : defaultSearchTimeoutMs({ procVersion: procVersion ?? "", vars: v });
+  return { timeoutMs: t > 0 ? Math.min(t * 1000, TIMER_MAX_MS) : dflt, hidden: on(v.CODER_GLOB_HIDDEN || "true"), noIgnore: on(v.CODER_GLOB_NO_IGNORE || "true") };
 }
 const timeoutOf = (ctx) => { const t = Number(ctx && ctx.timeoutMs); return t > 0 ? Math.min(t, TIMER_MAX_MS) : SEARCH_TIMEOUT_MS; };
 
@@ -812,9 +826,9 @@ export async function globTool(args, env) {
     const r = relative(root.spawnCwd, root.target).split(sep).join("/");
     pattern = r === "" || r === ".." || r.startsWith("../") || isAbsolute(r) ? pattern.slice(1) : "/" + r + pattern;
   }
-  // RIPGREP'S ARGUMENTS (Claude Code's CPr): the files, oldest first, gitignored and hidden ones too unless the environment
+  // RIPGREP'S ARGUMENTS (Claude Code's CPr): the files, newest first (as Grep's files mode), gitignored and hidden ones too unless the environment
   // says otherwise; Read deny rules left out; .git listed like any hidden folder, as Claude Code's Glob does (M-a-33).
-  const rg = ["--files", "--null", "--glob", pattern, "--sort=modified", ...(env.noIgnore !== false ? ["--no-ignore"] : []), ...(env.hidden !== false ? ["--hidden"] : [])];
+  const rg = ["--files", "--null", "--glob", pattern, "--sortr=modified", ...(env.noIgnore !== false ? ["--no-ignore"] : []), ...(env.hidden !== false ? ["--hidden"] : [])];
   const globs0 = rootDenyGlobs(env.deny, root);
   for (const g of globs0) rg.push("--iglob", g);
   rg.push(...gitFolderGlobs(dir0, dir));

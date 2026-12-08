@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: Glob lists newest files first, waits longer on WSL, asks before network paths, and can be turned back on
+
+Four Glob changes you approved, in local chats:
+- Glob's list now puts the most recently changed files first (the same order as Grep's file list). It still shows at most 100 files, with the note saying how many more there are.
+- Glob and Grep searches now wait up to 60 seconds on WSL (Windows' Linux), 20 seconds everywhere else. CODER_GLOB_TIMEOUT_SECONDS still sets your own limit.
+- A Read, Grep or Glob on a network path (\\server\share, //server/share, or /net/... on Mac and Linux) always shows you the "outside the working folders" card first, with a line saying it is a network path. An allow rule does not skip it; "refuse instead of asking" refuses it; Bypass permissions runs it.
+- On Mac and Linux, Glob and Grep come back in a chat when you list either one as allowed (a rule like `Glob` or `glob`), and a helper agent gets them when its own tools list names them and leaves out Bash. (Before, only a Bash deny brought them back.) Built-in helpers on Mac and Linux no longer get them unless the chat has them.
+Tests: coder/test/glob-1208.test.mjs.
+
 ## 2026-12-07: A local chat's file-edit card is just Yes, or No and tell Coder what to do differently
 
 When Coder wants to create or change a file in a local chat and your Tools page has that tool on Ask, the card now has two choices: "Yes" (Enter) and "No, and tell Coder what to do differently" (Esc). Picking No opens a small box on the card: type what you want instead and press Enter, and Coder gets your words with the No; press Esc there to just say No. There is no "allow all edits for this session" option (your call: if you don't want to be asked, set the tool to Always allow on the Tools page). Always allow still means no card, and Never still refuses. The .claude folder's own "allow Coder to edit its own settings" option stays, as Claude Code's card has it. Screenshot: docs/screens/edit-card-1207.png.

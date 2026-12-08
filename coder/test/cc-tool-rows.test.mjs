@@ -160,7 +160,7 @@ test("CT10 write and edit results carry Claude Code's gitDiff in a git repositor
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("CT11 a deny rule removing Bash brings grep and glob back to Coder's chat (Claude Code on Linux); an allow rule naming them doesn't", async () => {
+test("CT11 a deny rule removing Bash brings grep and glob back to Coder's chat (Claude Code on Linux); so does an allow rule naming either (the owner, 2026-12-08)", async () => {
   const A = await import("../container/coder-agent.mjs");
   const say = (content) => ({ message: { role: "assistant", content }, usage: { in: 1, out: 1 } });
   const ROOT = "/work/shop";
@@ -172,7 +172,9 @@ test("CT11 a deny rule removing Bash brings grep and glob back to Coder's chat (
   const denied = await names({ allow: [], ask: [], deny: ["Bash"] });
   assert.ok(denied.includes("grep") && denied.includes("glob"), denied.join(","));
   const allowed = await names({ allow: ["Grep", "Glob"], ask: [], deny: [] });
-  assert.ok(!allowed.includes("grep") && !allowed.includes("glob"));
+  assert.ok(allowed.includes("grep") && allowed.includes("glob"), "the owner, 2026-12-08: listed as allowed brings both back");
+  const oneAllowed = await names({ allow: ["glob"], ask: [], deny: [] });
+  assert.ok(oneAllowed.includes("grep") && oneAllowed.includes("glob"), oneAllowed.join(","));
   const scoped = await names({ allow: [], ask: [], deny: ["Bash(git push *)"] });
   assert.ok(!scoped.includes("grep"), "a scoped Bash rule does not remove Bash");
 });
