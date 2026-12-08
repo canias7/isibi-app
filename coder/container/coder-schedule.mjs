@@ -618,9 +618,10 @@ export function cronState({ crons = [], wake = null, triggers = [], limits = nul
  * one-shot schedule at its minute in the chat's zone. 2026-11-27.
  */
 const capK = (t) => { const s = String(t || ""); return s.length > 1000 ? s.slice(0, 1000) + "… [+" + (s.length - 1000) + " chars]" : s; };
-export function sessionCrons(st) {
+export function sessionCrons(st, { local = false } = {}) {
   if (!st || typeof st !== "object") return [];
-  const out = liveCrons(st).filter((c) => c && !c.durable).map((c) => ({ id: String(c.id), schedule: String(c.cron), recurring: c.recurring === true, prompt: capK(c.prompt) }));
+  // (A local chat's durable task, 2026-12-07, only outlives a /clear: it still ends with the app, so it is session-scoped too.)
+  const out = liveCrons(st).filter((c) => c && (local === true || !c.durable)).map((c) => ({ id: String(c.id), schedule: String(c.cron), recurring: c.recurring === true, prompt: capK(c.prompt) }));
   const w = st.wakeup !== undefined ? (st.wakeup && !st.wakeup.stop ? st.wakeup : null) : st.wake;
   if (w && Number.isFinite(Number(w.at))) { const p = localParts(Number(w.at), st.zone || "UTC"); out.push({ id: "wakeup", schedule: p.mi + " " + p.h + " " + p.d + " " + p.m + " *", recurring: false, prompt: capK(w.prompt) }); }
   return out;

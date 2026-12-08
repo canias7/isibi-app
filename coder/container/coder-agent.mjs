@@ -70,7 +70,7 @@ import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, p
 import { posix as pathPosix } from "node:path";
 // (Skills over MCP: a connector's skills, their approvals and rules. 2026-11-29.)
 import { mcpSkillDecision, mcpSkillLoaded, mcpSkillRule, versionRule } from "./coder-mcpskills.mjs";
-import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch, skillNamed, skillsMentioned, skillInContext, alreadyLoaded, listingBudget, SKILLS_MAX } from "./coder-skills.mjs";
+import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, scheduledSlash, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch, skillNamed, skillsMentioned, skillInContext, alreadyLoaded, listingBudget, SKILLS_MAX } from "./coder-skills.mjs";
 import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs";
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool } from "./coder-chrome.mjs";
 import { checkAction, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
@@ -4878,12 +4878,22 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       const stk = !subagent && opening !== "note" && !github ? subtaskOf(text) : null;
       if (stk && !stk.task) { emit({ type: "note", text: SUBTASK_USAGE }); convo.push({ role: "user", appNote: true, content: "(Note from Coder's app: the owner typed /subtask with no task, and was shown its usage. Do nothing else; say nothing.)" }); }
       else if (stk) pendingSubtask = stk;
-      const sl = skillList.length ? slashSkill(text, skillList) : null;
+      // (A scheduled fire's /skill, "/loop 20m /review-pr 1234": run as that skill when Coder may load it itself; scheduledSlash.)
+      const slFire = !subagent && turnScheduled && skillList.length ? scheduledSlash(text, skillList) : null;
+      const sl = slFire || (skillList.length ? slashSkill(text, skillList) : null);
       // (Stacked, Claude Code's "/write-tests /fix-issue 123": the first skill and up to five more, each with the trailing text
       // as its arguments, in the order typed. 2026-11-29.)
       for (const sk of sl ? [sl.skill, ...(sl.more || [])] : []) {
         if (toolDenied("skill") || skillRule(ownRules, "deny", sk.name, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)) break;
         // (skillOverrides "off": "Invoking a hidden skill by its full name returns the skillOverrides error instead of running it".)
+        // (The reference app's 2.1 changelog: "Changed scheduled tasks and `/loop` to ask before running a skill that declares
+        // `allowed-tools` or hooks; add `Skill(name)` to `permissions.allow` to run it unattended". Said no: the prompt goes as
+        // plain text.)
+        if (slFire && typeof sk.asks === "string" && /\b(hooks|allowed-tools)\b/.test(sk.asks) && modeNow() !== "bypassPermissions" && !skillRule(ownRules, "allow", sk.name, parseRule)) {
+          const card = { tool: "skill", id: "sched-" + randomUUID().slice(0, 8), what: "Run the skill " + sk.name + " for a scheduled task", why: "This skill sets " + sk.asks + ". A scheduled task asks before running it; add Skill(" + sk.name + ") to the allow rules to run it unattended.", told: askedWhy("Skill") };
+          const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
+          if (!a || answerOutcome(a) !== "go") { emit({ type: "note", text: "The skill " + sk.name + " was not run for this scheduled task." }); break; }
+        }
         if (sk.override === "off") { const m = overrideOffText(sk.name); emit({ type: "note", text: m, warn: true }); convo.push({ role: "user", appNote: true, content: "<command-name>/" + sk.name + "</command-name>\n(Note from Coder's app: " + m + ")" }); break; }
         // (Claude Code's model: "Model for the turn when you run this skill with /name"; inherit, or a model Coder doesn't
         // have, keeps the chat's. A forked skill's is its subagent's.)
@@ -5459,7 +5469,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
         // background_tasks and session_crons: "scoped to the parent session, not the subagent". 2026-11-27.)
         let agentTranscript = "";
         if (typeof deps.transcript === "function" && Array.isArray(subMsgs)) { try { agentTranscript = String(deps.transcript(subMsgs, { model, agent: String(agentId || "") }) || ""); } catch { agentTranscript = ""; } }
-        const o = await runHooks("SubagentStop", type, { stop_hook_active: active, agent_id: agentId, agent_type: type, agent_transcript_path: agentTranscript, last_assistant_message: scrub(last).slice(0, 20000), background_tasks: backgroundTasks(jobs, agentBg), session_crons: sessionCrons(cronSt) }, null, Array.isArray(fmStop) ? okHooks(fmStop) : null);
+        const o = await runHooks("SubagentStop", type, { stop_hook_active: active, agent_id: agentId, agent_type: type, agent_transcript_path: agentTranscript, last_assistant_message: scrub(last).slice(0, 20000), background_tasks: backgroundTasks(jobs, agentBg), session_crons: sessionCrons(cronSt, { local: isLocal }) }, null, Array.isArray(fmStop) ? okHooks(fmStop) : null);
         if (!o || o.stop) return "";
         if (o.decision === "block") return o.blocks.join("\n") || o.reason || "";
         return o.context.length ? "SubagentStop hook feedback:\n" + o.context.join("\n") : "";
@@ -6332,7 +6342,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     // CLAUDE_CODE_STOP_HOOK_BLOCK_CAP.)
     // (Not in one of Coder's subagents: its end runs the chat's SubagentStop hooks instead, from its agent call; coder-agents.mjs.)
     if (!calls.length && hookList.length && !subagent) {
-      const o = await runHooks("Stop", "", { stop_hook_active: stopHookActive, last_assistant_message: scrub(said).slice(0, 20000), background_tasks: backgroundTasks(jobs, agentBg), session_crons: sessionCrons(cronSt) });
+      const o = await runHooks("Stop", "", { stop_hook_active: stopHookActive, last_assistant_message: scrub(said).slice(0, 20000), background_tasks: backgroundTasks(jobs, agentBg), session_crons: sessionCrons(cronSt, { local: isLocal }) });
       if (o && o.stop) { if (said) { emit({ type: "text", text: scrub(said) }); lastSaid = scrub(said).slice(0, 4000); } return stopByHook(o); }
       if (o && (o.decision === "block" || o.context.length) && stopCap > 0 && stopRun >= stopCap) {
         emit({ type: "note", text: "Stop hooks blocked " + stopRun + " times in a row; ending the turn anyway.", hook: "Stop" });

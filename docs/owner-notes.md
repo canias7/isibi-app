@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: Scheduled tasks in local chats: three gaps with Claude Code closed
+
+Checked the new local scheduled tasks against Claude Code's docs and fixed what was different:
+
+- **A loop or task whose prompt is a skill now runs that skill.** `/loop 20m /review-pr 1234` used to send "/review-pr 1234" to Coder as plain words on each run. Now each run loads the skill with "1234", as Claude Code does. Only skills Coder may use on its own run this way; built-in commands, skills marked `disable-model-invocation`, skills turned off, and connector prompts still go as plain words, as in Claude Code.
+- **A skill that sets allowed-tools or hooks asks first** when a scheduled task or loop runs it (Claude Code's changelog). Adding `Skill(review-pr)` to the allow rules lets it run without asking.
+- **Stop hooks see all of a local chat's scheduled tasks.** Their `session_crons` list left out tasks made with "durable"; on your computer those still end when the app closes, so they are listed now. (Hooks on each scheduled run already worked; now tested.)
+
+Tested with a scripted model (no paid calls), including a full run: a turn schedules a one-time task, the task fires as the next turn, runs its skill and hooks, and is gone afterwards.
+
 ## 2026-12-07: The Ctrl+X Ctrl+K test no longer fails on the deploy machine
 
 The deploy check failed twice on the test for "Ctrl+X Ctrl+K twice stops every helper". The page was fine and the new scheduled-task code was not involved: the test takes a screenshot between the two presses, and on the slow deploy machine that took longer than the 3-second window, so the second press only asked again. The test now waits for the window to run out, checks that a press then asks again and stops nothing, and presses the second one straight away. It still checks the same things, plus that an expired press stops nothing.

@@ -389,11 +389,11 @@ const SLASH_RE = /^\/([A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*)(?:\
  * `more`, up to five, ending at the first token that isn't an inline user-invocable skill (a forked one ends it, and stays
  * in the arguments).
  */
-export function slashSkill(text, skills) {
+export function slashSkill(text, skills, only = null) {
   const m = SLASH_RE.exec(String(text || "").trim());
   if (!m) return null;
   // (A skill set "off" in skillOverrides is found too, so its /name answers why it did not run.)
-  const mayRun = (s) => !!s.user || s.override === "off";
+  const mayRun = typeof only === "function" ? only : (s) => !!s.user || s.override === "off";
   const skill = skillNamed(skills, m[1], mayRun);
   if (!skill) return null;
   let rest = String(m[2] || "").trim();
@@ -406,6 +406,20 @@ export function slashSkill(text, skills) {
     rest = String(n[2] || "").trim();
   }
   return { skill, args: rest, more };
+}
+/**
+ * A SCHEDULED FIRE'S /skill (2026-12-07; the reference app's scheduled-tasks docs: "You can also pass a skill as the prompt,
+ * for example `/loop 20m /review-pr 1234`, to re-run that skill each iteration. A scheduled fire only runs skills that Claude
+ * is allowed to invoke on its own. The following reach Claude as plain text instead of executing": built-in commands, skills
+ * marked `disable-model-invocation: true`, skills withheld by `skillOverrides` or a `Skill` deny rule, MCP prompts). The
+ * prompt under the run's header line (coder-schedule.mjs cronRunText), read as a /name only for a skill Coder may load
+ * itself; else null. (A deny rule is checked where it runs, as for a typed one.)
+ */
+export const SCHEDULED_HEAD_RE = /^\((?:Scheduled task [^\s,]+, [^\n]*\.\)|Self-paced \/loop wake-up: [^\n]*\))\n\n/;
+export function scheduledSlash(text, skills) {
+  const t = String(text || "");
+  if (!SCHEDULED_HEAD_RE.test(t)) return null;
+  return slashSkill(t.replace(SCHEDULED_HEAD_RE, ""), skills, (s) => s.model === true && s.override !== "off" && !s.mcp);
 }
 /**
  * The skills the owner's message names as a separate word, "/name" with no punctuation attached (Claude Code: after plain
