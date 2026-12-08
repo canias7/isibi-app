@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: Your own ~/.coder/settings.json can now block reads and writes, deny instead of asking, and turn off checkpoints
+
+Your call: match Claude Code. In a local chat, these keys in your own `~/.coder/settings.json` now work, where before they were only read from the project's files or the Settings page:
+- `permissions.blockReadsOutsideWorkingDirectories` and `permissions.blockWritesOutsideWorkingDirectories`: a `true` here turns the block on, and no project file can turn it off (`false` means "not set").
+- `permissions.denyInsteadOfPrompting`: `true` means a step that would ask you is refused instead. Only your own file (or the Settings page) can set this; a project's file can't.
+- `fileCheckpointingEnabled`: `false` turns rewind's file snapshots off. A project's own file still wins over yours, as in Claude Code, and the "turn checkpoints off" switch still can't be undone by any `true`.
+The Settings page switches and the `CODER_BLOCK_*` / `CODER_DISABLE_FILE_CHECKPOINTING` variables work as before.
+
 ## 2026-12-08: Coder uses only its own folder, .coder (no more .claude or CLAUDE.md)
 
 Your call: "switch to .coder", then "Dont keep claude anywhere bro". Everything Coder keeps for a project now lives in the project's `.coder/` folder (settings, skills, helper types, commands, hooks, rules, workflows, dev-server list, loop.md, security patterns, helper memory), and everything that is yours across projects lives in `~/.coder/` on your computer. The instructions file is `CODER.md` (and `CODER.local.md` for your own notes that are not shared). New worktrees are made in `.coder/worktrees/<name>`, on the branch `worktree-<name>` as before. Nothing in the chat, the cards or Coder's messages says `.claude` or `CLAUDE.md` any more, and the "allow Coder to edit its own settings" choice and the other protections now cover `.coder`.

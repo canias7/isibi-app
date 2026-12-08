@@ -251,7 +251,7 @@ test("CD390 the write block (outside Bash; Claude Code's permissions.blockWrites
   assert.doesNotMatch(c.told("b1"), /CODER_BLOCK_WRITES/);
   // The machine turns it on from the environment's variable, and gives Coder its memory file.
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(server, /writeBlock: varOn\(rawVars\.CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES\)/);
+  assert.match(server, /ownWriteBlock = varOn\(rawVars\.CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES\)[\s\S]*writeBlock: ownWriteBlock/);
   assert.match(server, /ownDirs: \[bgDir, outDir, AGENT_OUTPUT_DIR\],\n[^\n]*\n[^\n]*\n\s+memFile: memOn \? memFile : "",\n/);
 });
 
@@ -334,7 +334,7 @@ test("CD392 the repository's own .coder/settings.json and .coder/settings.local.
   assert.match(server, /const repoSet = repoSettings\(cfgDir, \{ trust: !!\(body\.rules && body\.rules\.trust === true\), github: body\.github === true, several: extraRepos\(body\)\.length > 0 \}\);\n\s+\/\/ \(Kept for rules[^\n]*\n\s+t\.repoSet = repoSet;\n(?:\s+t\.[^\n]*\n){3}\s+for \(const h of repoSet\.held\) t\.events\.push\(\{ at: Date\.now\(\), type: "note", text: heldNote\(h, !!LOCAL\) \}\);/);
   assert.match(server, /const extraEnv = \{ \.\.\.withoutOtel\(repoSet\.env\), \.\.\.withoutOtel\(ownerVars\), GIT_EDITOR: "true", /);
   assert.match(server, /rules: withRepoRules\(body\.rules, repoSet\), /);
-  assert.match(server, /readBlock: varOn\(rawVars\.CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES\) \|\| repoSet\.blockReads, writeBlock: varOn\(rawVars\.CODER_BLOCK_WRITES_OUTSIDE_WORKING_DIRECTORIES\) \|\| repoSet\.blockWrites, /);
+  assert.match(server, /readBlock: ownReadBlock \|\| repoSet\.blockReads, writeBlock: ownWriteBlock \|\| repoSet\.blockWrites, /);
   assert.match(server, /repoDirs: repoOnlyDirs,/);
   // The Worker keeps the trust switch with the repository's rules.
   const R = await import("../src/coder-routes.mjs");

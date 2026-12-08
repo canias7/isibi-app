@@ -144,7 +144,7 @@ test("CD386e on a real machine: a working folder of the owner's is one of the ch
   assert.deepEqual([S.prefsIn({ denyInstead: true }).denyInstead, S.prefsIn({}).denyInstead], [true, false]);
   assert.deepEqual([S.autoModeIn({ classifyAllShell: true }), S.autoModeIn({ nope: 1 }), S.autoModeIn("x")], [{ classifyAllShell: true }, null, null]);
   const server = read("container/server.mjs");
-  assert.match(server, /hooks: turnHooks, autoMode: autoModeIn\(body\.autoMode\), denyInstead: PREFS\.denyInstead === true,/);
+  assert.match(server, /hooks: turnHooks, autoMode: autoModeIn\(body\.autoMode\), denyInstead: PREFS\.denyInstead === true \|\| homeSw\.denyInstead,/);
   // A whole turn with the folder as a working folder: cd there carries over.
   const roots = { root: await mkdtemp(join(tmpdir(), "coder-wf-r-")), gitRoot: await mkdtemp(join(tmpdir(), "coder-wf-g-")), memRoot: await mkdtemp(join(tmpdir(), "coder-wf-m-")), bgRoot: await mkdtemp(join(tmpdir(), "coder-wf-b-")) };
   const seen = [];
