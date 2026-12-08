@@ -122,6 +122,21 @@ code{font:12.5px "Geist Mono",ui-monospace,Menlo,monospace}
 .h3l{position:absolute;transform:translateX(-50%);white-space:nowrap;font:500 12.5px Inter,system-ui;color:var(--c2ink)}
 .h3l.w{color:var(--c2mute)}
 .h3l.s{transform:none;font-size:12px;color:var(--c2mute)}
+
+/* H4: minimal */
+.h4-hd{display:flex;align-items:baseline;gap:10px}
+.h4-hd .tt{font-size:14px}
+.h4-hd .sub{font-size:12.5px}
+.h4-stop{margin-left:auto;font-size:12.5px;color:var(--c2mute);text-decoration:underline;text-underline-offset:2px}
+.h4-in{position:relative;width:620px;height:74px;margin:18px auto 0}
+.h4-ln{position:absolute;left:40px;right:40px;top:6px;height:1px;background:var(--c2line)}
+.h4d{position:absolute;top:1px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:var(--c2bd)}
+.h4d.done{background:var(--c2ok)}.h4d.run{background:var(--c2acc)}
+.h4l{position:absolute;top:20px;transform:translateX(-50%);white-space:nowrap;font:500 12.5px Inter,system-ui;color:var(--c2ink)}
+.h4l.w{color:var(--c2mute)}
+.h4h{position:absolute;top:44px;transform:translateX(-50%);display:flex;gap:12px;white-space:nowrap;font-size:11.5px;color:var(--c2mute)}
+.h4h span{display:inline-flex;align-items:center;gap:5px}
+.h4h i{width:6px;height:6px;border-radius:50%;background:var(--c2bd)}
 </style></head><body><div class="page" id="page"></div>
 <script>
 const P=new URLSearchParams(location.search);if(P.get('theme'))document.documentElement.dataset.theme=P.get('theme');
@@ -219,8 +234,17 @@ function H3(){
  return `<div class="card"><div class="hd"><span class=h2-spin></span><div><span class="tt">Review changes</span><div class="sub">2 of 4 steps · 2:14</div></div><button class="stop">■ Stop</button></div><div class="h3-in">${body}</div></div>`;
 }
 
-const opts={H3:['Simplest: nodes in the card, helpers as dots',H3],H2:['Flow editor in Coder\'s own colors, lighter',H2],H:['Flow editor: roomy canvas, steps as big nodes, helpers fan out',H],E:['Phases as nodes, left to right',E],F:['Fan-out: each phase branches into its agents',F],G:['Compact line of phase nodes, opens to the full graph',G],A:['Close to the reference: one square per agent',A],B:['Squares grouped per phase',B],C:['Compact: one row, thin progress bar + counts',C],D:['Squares + current phase line + Stop button',D]};
-document.getElementById('page').innerHTML=Object.entries(opts).filter(([k])=>only?k===only:(P.get('set')==='3'?'H,H2,H3':P.get('set')==='2'?'EFG':'ABCD').includes(k)).map(([k,[cap,f]])=>`<div class="opt"><div class="big">${k}</div><div class="col"><p class="cap">${cap}</p>
+
+function H4(){
+ const X=[40,220,400,580],S=[['Find files','done'],['Review','run'],['Verify',''],['Write summary','']];
+ const hp=[['Bugs','var(--c2ok)'],['Speed','var(--c2acc)'],['Security','var(--c2bad)']];
+ const body='<div class="h4-ln"></div>'+S.map(([n,st],i)=>`<div class="h4d ${st}" style="left:${X[i]}px"></div><div class="h4l${st?'':' w'}" style="left:${X[i]}px">${n}</div>`).join('')+
+  `<div class="h4h" style="left:${X[1]}px">${hp.map(([n,c])=>`<span><i style="background:${c}"></i>${n}</span>`).join('')}</div>`;
+ return `<div class="card"><div class="h4-hd"><span class="tt">Review changes</span><span class="sub">2 of 4</span><span class="h4-stop">Stop</span></div><div class="h4-in">${body}</div></div>`;
+}
+
+const opts={H4:['Minimal: one row of dots',H4],H3:['Simplest: nodes in the card, helpers as dots',H3],H2:['Flow editor in Coder\'s own colors, lighter',H2],H:['Flow editor: roomy canvas, steps as big nodes, helpers fan out',H],E:['Phases as nodes, left to right',E],F:['Fan-out: each phase branches into its agents',F],G:['Compact line of phase nodes, opens to the full graph',G],A:['Close to the reference: one square per agent',A],B:['Squares grouped per phase',B],C:['Compact: one row, thin progress bar + counts',C],D:['Squares + current phase line + Stop button',D]};
+document.getElementById('page').innerHTML=Object.entries(opts).filter(([k])=>only?k===only:(P.get('set')==='3'?'H,H2,H3,H4':P.get('set')==='2'?'EFG':'ABCD').includes(k)).map(([k,[cap,f]])=>`<div class="opt"><div class="big">${k}</div><div class="col"><p class="cap">${cap}</p>
 <div class="ai">${k[0]==='H'?'Reviewing your changes now.':'Running the audit across all routes now.'}</div><div class="st">Running</div>${f(true)}${k[0]==='H'?'':`<div class="st">Finished</div>${f(false)}`}${k[0]==='H'?'':`<div class="ai">Done. 55 routes passed, one agent failed on <code>/api/coder/share</code>.</div>`}</div></div>`).join('');
 if(only)document.getElementById('page').style.cssText='grid-template-columns:1fr;width:880px';
 </script></body></html>
