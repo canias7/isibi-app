@@ -52,7 +52,9 @@ export const TOOL_CHOICE_VALUES = Object.freeze(["allow", "ask", "deny"]);
 export const TOOL_CHOICE_GROUPS = Object.freeze(["Files", "Commands", "Web", "Helpers", "Scheduling", "Sharing", "Side copies", "Loading skills", "Plugins and connectors", "Connectors", "Plugins and skills", "Other"]);
 /** Each row of the page: its id, group, name, short line, the "!" explanation, the rule names it stands for, and its default. */
 export const TOOL_ROWS = Object.freeze([
-  {"id": "read", "group": "Files", "name": "Read", "line": "Read a file, picture, PDF or notebook", "tip": "Lets Coder open and look at a file in your folder, including pictures, PDFs and notebooks. It never changes anything.", "rules": ["Read"], "def": "allow"},
+  // (READ IS ALWAYS ALLOWED, the owner, 2026-12-09: its row is locked at Always allow, as reading never asks in Claude Code.
+  // An old saved Ask or Never is ignored. Typed per-file rules, Read(.env), and the built-in protections still apply.)
+  {"id": "read", "fixed": "allow", "group": "Files", "name": "Read", "line": "Read a file, picture, PDF or notebook", "tip": "Lets Coder open and look at a file in your folder, including pictures, PDFs and notebooks. It never changes anything. Always allowed: a file you keep from Coder goes in a rule, like Read(.env), on the Permission rules page.", "rules": ["Read"], "def": "allow"},
   {"id": "write", "group": "Files", "name": "Write", "line": "Create or replace a file", "tip": "Lets Coder create a new file, or replace a whole file with new content.", "rules": ["Write"], "def": "ask"},
   {"id": "edit", "group": "Files", "name": "Edit", "line": "Change part of a file", "tip": "Lets Coder change part of a file, like fixing one line, without rewriting the rest.", "rules": ["Edit"], "def": "ask"},
   {"id": "notebookedit", "group": "Files", "name": "NotebookEdit", "line": "Change a Jupyter notebook cell", "tip": "Lets Coder change a cell in a Jupyter notebook (.ipynb file).", "rules": ["NotebookEdit"], "def": "ask"},

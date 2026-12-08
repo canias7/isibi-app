@@ -99,9 +99,11 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     assert.equal(await page.$eval('[data-tool="write"] select', (s) => s.options[s.selectedIndex].text), "Ask");
     assert.equal(await page.$eval('[data-tool="croncreate"] select', (s) => s.options[s.selectedIndex].text), "Ask", "a local chat's again (local-cron-1207); each run is a Grok call");
     // (Glob and Grep: their switch is off on a Mac/Linux computer, so no picker: search-switch-1208.)
-    for (const r of TOOL_ROWS.filter((x) => !x.switch)) assert.equal(await page.$eval('[data-tool="' + r.id + '"] select', (s) => s.options[s.selectedIndex].text), r.defText, r.id);
-    for (const r of TOOL_ROWS.filter((x) => !x.switch)) assert.equal(await page.$$eval('[data-tool="' + r.id + '"] option', (o) => o.length), r.id === "agent" ? 2 : 3, r.id); // (Agent: Ask or Always allow only, 2026-12-07)
-    assert.equal(await page.$eval('[data-tool="read"] select', (s) => s.options[s.selectedIndex].text), "Always allow");
+    // (Read: locked at Always allow, no picker, since 2026-12-09: notebook-1209.)
+    for (const r of TOOL_ROWS.filter((x) => !x.switch && !x.fixed)) assert.equal(await page.$eval('[data-tool="' + r.id + '"] select', (s) => s.options[s.selectedIndex].text), r.defText, r.id);
+    for (const r of TOOL_ROWS.filter((x) => !x.switch && !x.fixed)) assert.equal(await page.$$eval('[data-tool="' + r.id + '"] option', (o) => o.length), r.id === "agent" ? 2 : 3, r.id); // (Agent: Ask or Always allow only, 2026-12-07)
+    assert.equal(await page.$('[data-tool="read"] select'), null);
+    assert.match(await page.textContent('[data-tool="read"] .cd-tl-locked'), /Always allow/);
     assert.equal(await page.$('[data-tool="bash"] option[value="default"]'), null);
     assert.match(await page.textContent(".cd-tools .cd-sure-text:not(.cd-tl-lede)"), /This page decides what Coder asks about\..*In Manual, each tool does what this page says\. In Plan, Coder only looks and plans/);
     assert.doesNotMatch(await page.textContent(".cd-tools .cd-sure-text:not(.cd-tl-lede)"), /Auto mode/);
@@ -238,7 +240,7 @@ test("pages save on change, with no Done button; Tools shows a short Saved note 
     const { page, errors } = await open(browser, store);
     await openTools(page);
     assert.equal(await page.$(".cd-tools .cd-sure-yes, .cd-tools .cd-notify-done"), null, "no Done");
-    const row = TOOL_ROWS.find((t) => t.def === "allow");
+    const row = TOOL_ROWS.find((t) => t.def === "allow" && !t.fixed && !t.switch);
     await page.selectOption('.cd-tl-row[data-tool="' + row.id + '"] select', "ask");
     await page.waitForFunction(() => /Saved: /.test(document.querySelector(".cd-tl-saved").textContent));
     assert.deepEqual(store.posts, [{ id: row.id, value: "ask" }], "saved at once, no button");

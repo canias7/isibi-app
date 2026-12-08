@@ -1593,6 +1593,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-tools-modal .cd-tl-pick select { font: inherit; font-size: 13.5px; color: inherit; border: 0; background: transparent; cursor: pointer; padding: 4px 2px; border-radius: 6px; text-align: right; }
 #gfApp .cd-tools-modal .cd-tl-pick select:hover { background: #f3f1ed; }
 #gfApp .cd-tools-modal .cd-tl-pick.is-ask { color: #b45309; }
+#gfApp .cd-tools-modal .cd-tl-pick.cd-tl-locked { color: #6b6b6b; padding: 4px 2px; cursor: default; }
 #gfApp .cd-tools-modal .cd-tl-pick.is-deny { color: #b91c1c; }
 #gfApp .cd-tools-modal .cd-tl-pick select option { color: #1f1f1f; }
 #gfApp .cd-tools-modal .cd-sure-row .cd-sure-yes { background: #1f1e1d; border-color: #1f1e1d; }

@@ -44,7 +44,13 @@ const ok = (got, want, what) => assert.deepEqual(got, want, what);
 // (Monitor's commands follow Bash's row too, so both are set alike here.)
 const pick = (row, v) => applyToolChoices(EMPTY, row === "monitor" ? { monitor: v, bash: v } : { [row]: v });
 
+// (Read's row is locked at Always allow since 2026-12-09: a saved Ask or Never for it changes nothing.)
+test("PM read (locked): a saved Ask or Never still runs it with no card, Plan on and off", async () => {
+  const [, name, args] = CALLS[0];
+  for (const mode of PLAN) for (const v of ["ask", "allow", "deny"]) ok(await once(call(name, args), mode, pick("read", v)), { card: false, denied: false }, "read " + v + " " + mode);
+});
 for (const [row, name, args] of CALLS) {
+  if (row === "read") continue;
   test("PM " + row + " (" + (args.command || name) + "): Ask asks, Always allow doesn't (Plan on: plan first for a change), Never refuses, Plan on and off", async () => {
     for (const mode of PLAN) {
       const tag = row + " with Plan " + (mode === "plan" ? "on" : "off");

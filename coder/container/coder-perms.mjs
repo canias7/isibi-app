@@ -1343,7 +1343,7 @@ export function ruleProblem(text) {
   // (Claude Code, for its file tools: 'The ":*" syntax is only for Bash prefix rules'.)
   // (Not on a rule written on a search tool's input, Grep(output_mode:*) or Glob(pattern:*.env): Claude Code's "Match by
   // input parameter" lets its value use `*`.)
-  if (FILE_RULE_TOOLS.has(tool) && content !== null && content.includes(":*") && !searchParamSpec(tool, content) && !toolParamSpec(tool, content)) return say('The ":*" syntax is only for Bash prefix rules', 'Use glob patterns like "*" or "**" for file matching', [tool + "(*.ts) - matches .ts files", tool + "(src/**) - matches all files in src", tool + "(**/*.test.ts) - matches test files"]);
+  if (FILE_RULE_TOOLS.has(tool) && content !== null && content.includes(":*") && !primaryFieldRule(tool, content) && !searchParamSpec(tool, content) && !toolParamSpec(tool, content)) return say('The ":*" syntax is only for Bash prefix rules', 'Use glob patterns like "*" or "**" for file matching', [tool + "(*.ts) - matches .ts files", tool + "(src/**) - matches all files in src", tool + "(**/*.test.ts) - matches test files"]);
   // (WebFetch's own, Claude Code's rule check: "WebFetch permissions use domain format, not URLs", 'WebFetch permissions must
   // use "domain:" prefix'; the owner, 2026-11-14: "start fixing and filling in gaps on those tools".)
   // (Not on `WebFetch(*)`: Claude Code reads it as the whole tool, so its check of the content never runs.)
@@ -1379,9 +1379,18 @@ export function ruleKept(text) {
   if (r.content !== null && keptPathRule(r)) return true;
   return !CLAUDE_TOOLS.has(r.tool) && !r.tool.includes("_") && /^[A-Za-z][A-Za-z0-9-]*$/.test(r.tool);
 }
+/** The tool's own path field a rule names, `notebook_path` in NotebookEdit(notebook_path:…), or "". */
+function primaryFieldRule(tool, content) {
+  const m = /^(\w+)\s*:/.exec(String(content || "").trim());
+  const f = m ? m[1] : "";
+  return (f === "notebook_path" && tool === "NotebookEdit") || (f === "file_path" && (tool === "Read" || tool === "Edit")) ? f : "";
+}
 /** A file rule with a path that never matches (see ruleKept), and the rule to write in its place, or "". */
 function keptPathRule(r) {
   const c = String(r.content || "").trim();
+  // (A rule on a tool's own path field, NotebookEdit(notebook_path:…) or Write(file_path:…), a value with `*` too: kept, never
+  // matched, warned about, as Claude Code's permissions.md:153 says ("You can't match a tool's primary content field this way").)
+  if (primaryFieldRule(r.tool, c)) return r.tool;
   if (!c || c === "*" || c.includes(":*")) return "";
   // (A rule on one of the tool's own inputs, Write(content:*), Read(offset:5): applied, not kept. 2026-11-29.)
   if (toolParamSpec(r.tool, c)) return "";
@@ -1534,7 +1543,9 @@ function ruleWarningOf(kind, text) {
     // as a raw string and will not match.", and Glob's "… — use Read(…) to match file-read paths.")
     if (use && searchPathSpec(r.tool, r.content)) return r.tool === "Grep" ? { warning: "Permission " + k + ' rule "' + t + '" targets path as a raw string and will not match.', notice: t + " never matches" } : { warning: "Permission " + k + ' rule "' + t + '" targets path as a raw string and will not match \u2014 use Read(\u2026) to match file-read paths.', notice: t + " never matches \u00b7 use Read(\u2026)" };
     // (LSP's field is `filePath`, Claude Code 2.1.325's own words for it: "… targets filePath as a raw string …".)
-    if (use) return { warning: "Permission " + k + ' rule "' + t + '" targets ' + (r.tool === "LSP" ? "filePath" : "file_path") + " as a raw string and will not match — use " + r.tool + "(…) for " + r.tool + "'s own matcher.", notice: t + " never matches · use " + r.tool + "(…)" };
+    // (NotebookEdit(notebook_path:…): its path goes in an Edit(path) rule, Claude Code's "Edit rules cover all file-editing tools".)
+    if (use && r.tool === "NotebookEdit") return { warning: "Permission " + k + ' rule "' + t + '" targets notebook_path as a raw string and will not match — use Edit(…) to match notebook paths.', notice: t + " never matches · use Edit(…)" };
+    if (use) return { warning: "Permission " + k + ' rule "' + t + '" targets ' + (r.tool === "LSP" ? "filePath" : primaryFieldRule(r.tool, r.content) || "file_path") + " as a raw string and will not match — use " + r.tool + "(…) for " + r.tool + "'s own matcher.", notice: t + " never matches · use " + r.tool + "(…)" };
     if (r.tool === "Bash" || r.tool === "PowerShell") return { warning: "Permission " + k + ' rule "' + t + '" targets command as a raw string and will not match — use ' + r.tool + "(…) for " + r.tool + "'s own matcher.", notice: t + " never matches · use " + r.tool + "(…)" };
     return { warning: "Permission " + k + ' rule "' + t + '" matches no known tool — check for typos.', notice: t + " matches no tool · check for typos" };
   }
