@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: A local chat's file-edit card is just Yes, or No and tell Coder what to do differently
+
+When Coder wants to create or change a file in a local chat and your Tools page has that tool on Ask, the card now has two choices: "Yes" (Enter) and "No, and tell Coder what to do differently" (Esc). Picking No opens a small box on the card: type what you want instead and press Enter, and Coder gets your words with the No; press Esc there to just say No. There is no "allow all edits for this session" option (your call: if you don't want to be asked, set the tool to Always allow on the Tools page). Always allow still means no card, and Never still refuses. The .claude folder's own "allow Coder to edit its own settings" option stays, as Claude Code's card has it. Screenshot: docs/screens/edit-card-1207.png.
+
 ## 2026-12-07: The Ctrl+X Ctrl+K test no longer fails on the deploy machine
 
 The deploy check failed twice on the test for "Ctrl+X Ctrl+K twice stops every helper". The page was fine and the new scheduled-task code was not involved: the test takes a screenshot between the two presses, and on the slow deploy machine that took longer than the 3-second window, so the second press only asked again. The test now waits for the window to run out, checks that a press then asks again and stops nothing, and presses the second one straight away. It still checks the same things, plus that an expired press stops nothing.
