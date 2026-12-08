@@ -5343,8 +5343,13 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     chatIso = p && mains.length ? { wt: p, mains } : null;
     return worktreeEvent(path, branch, main);
   };
-  if (!isSubHere() && who !== "Gloopy" && !github && typeof deps.exec === "function" && typeof deps.worktree === "function") {
-    {
+  // (A LOCAL CHAT TOO, 2026-12-08, the owner: "match Claude Code": "When you resume a session that ended isolated in its worktree
+  // ... Claude Code returns the session to that worktree and keeps it isolated" (worktrees.md). A local chat's commands come back
+  // where they left off (its saved cwd, server.mjs), and this check re-arms the guard, the top bar and the identity check for
+  // every later message. Before, only Coder's machines (deps.worktree) ran it, so from message 2 on Grok could edit the main
+  // checkout. The sweep here stays the service's; a local chat's is worktreeSweep below.)
+  if (!isSubHere() && who !== "Gloopy" && !github && typeof deps.exec === "function" && (typeof deps.worktree === "function" || isLocal)) {
+    if (typeof deps.worktree === "function") {
       try { const sw = await deps.worktree({ op: "sweep", days: Number.isInteger(cleanupDays) && cleanupDays > 0 ? cleanupDays : 30 }); if (sw && Array.isArray(sw.removed) && sw.removed.length) emit({ type: "note", text: sweptText(sw.removed), quiet: true }); } catch { /* the sweep never costs the job */ }
     }
     // (A worktree the chat comes back to that fails Claude Code's identity check: "Did not re-enter your worktree <path>", the
@@ -5359,7 +5364,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
     } catch { /* checked again next message */ }
     try {
       const h = markOf((await deps.exec({ command: "(\n" + hereScript() + "\n)", timeoutS: 20, tool: true, here: true, desc: "Check the worktree" })).output);
-      if (h && h.kind === "HERE") { const [p0, b0, m0] = h.rest.split("|"); emit(wtEvent(p0, b0, m0)); } else emit(wtEvent());
+      if (h && h.kind === "HERE") { const [p0, b0, m0] = h.rest.split("|"); emit(wtEvent(p0, b0, m0)); } else if (!isLocal) emit(wtEvent()); else wtEvent();
     } catch { /* no top-bar chip this turn */ }
   }
   // (THE SWEEP IN A LOCAL CHAT, 2026-12-04: there is no service of Coder's there; the runner sweeps with the owner's own git
@@ -5372,7 +5377,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // branch, fetched first when the cached copy is over a day old. Once a job, before its first helper worktree, with the
   // owner's own git; no remote, offline or a failed fetch: quietly skipped, and the worktree starts from what is there.)
   let freshFetchP = null;
-  const freshFetchOnce = () => (freshFetchP = freshFetchP || (onLocal && freshBase(worktreeSet) ? shRun(freshFetchScript(base), 90).then((r) => markOf(r && r.output), () => null) : Promise.resolve(null)));
+  // (And before enter_worktree's new worktree, 2026-12-08: "When the repository hasn't been fetched in the last 24 hours, it
+  // fetches the default branch, capped at five seconds, and uses the locally cached ref if the fetch fails" (worktrees.md).
+  // `capS`: the first caller's cap; enter_worktree's is five seconds.)
+  const freshFetchOnce = (capS = 90) => (freshFetchP = freshFetchP || (onLocal && freshBase(worktreeSet) ? shRun(freshFetchScript(base), capS).then((r) => markOf(r && r.output), () => null) : Promise.resolve(null)));
   const rawHookRuns = async (event, extra) => {
     const list = hooksFor(hookList, event, "");
     const input = hookInput(event, { ...hookCtx(), transcript: transcriptNow() }, extra);
@@ -9210,7 +9218,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             const w = await makeWorktreeByService(deps, run, name, { pr: v.args.pr || null });
             if (w.error) { no("error: " + w.error); continue; }
             r = w.r;
-          } else r = await run(v.args.path ? enterPathScript(v.args.path) : enterNewScript(name, { fresh: freshBase(worktreeSet), cfg: worktreeSet, defaultBranch: base, pr: v.args.pr || null }), "Enter worktree");
+          } else {
+            if (!v.args.path && !v.args.pr) await freshFetchOnce(5);
+            r = await run(v.args.path ? enterPathScript(v.args.path) : enterNewScript(name, { fresh: freshBase(worktreeSet), cfg: worktreeSet, defaultBranch: base, pr: v.args.pr || null }), "Enter worktree");
+          }
           m = markOf(r && r.output);
           if (m && m.kind === "ASK") {
             // (Claude Code asks before entering a path outside .claude/worktrees/: it moves where the work happens. "An

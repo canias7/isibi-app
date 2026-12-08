@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: A local chat stays inside its worktree for every later message, like Claude Code
+
+Before, once Coder entered a worktree in a local chat, only that same message was protected: from your next message on, Coder's commands started back in your main folder and Grok could edit your main checkout. Now the local chat remembers where its commands left off (saved with the chat, so a reload or reopening the app keeps it) and goes back into the worktree each message, with the same protection on: an edit or a command aimed at your main checkout is refused, the top bar shows the worktree, and a worktree that no longer checks out as a separate copy is not re-entered (Coder says so). Cloud chats work as before. Also, like Claude Code, when Coder makes a new worktree it first fetches your default branch if it hasn't been fetched in the last day (at most five seconds, never asks for a password; offline it just uses what's there). Tests: coder/test/wt-guard-local-1208.test.mjs.
+
 ## 2026-12-07: A local chat's file-edit card is just Yes, or No and tell Coder what to do differently
 
 When Coder wants to create or change a file in a local chat and your Tools page has that tool on Ask, the card now has two choices: "Yes" (Enter) and "No, and tell Coder what to do differently" (Esc). Picking No opens a small box on the card: type what you want instead and press Enter, and Coder gets your words with the No; press Esc there to just say No. There is no "allow all edits for this session" option (your call: if you don't want to be asked, set the tool to Always allow on the Tools page). Always allow still means no card, and Never still refuses. The .claude folder's own "allow Coder to edit its own settings" option stays, as Claude Code's card has it. Screenshot: docs/screens/edit-card-1207.png.

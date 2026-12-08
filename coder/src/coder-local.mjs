@@ -212,7 +212,10 @@ export async function saveLocalTurn(bucket, uid, meta, body, { maxEvents = 4000,
   // transcript so reopening keeps the lock): kept on the record, as a cloud chat's; a /clear opens it again (a cloud chat's
   // /clear too), and a Restore chat keeps it only if the steps it keeps still hold the end.
   const endedAfter = body.cleared === true ? false : replace ? endedIn(events) : meta.convoEnded === true || endedIn(events);
-  const out = { ...meta, title, ...named, ...ctx, ...goal, ...turnAt, convoEnded: endedAfter, turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
+  // WHERE THE TURN'S COMMANDS LEFT OFF (2026-12-08, the owner: "match Claude Code"), kept as a cloud turn's `cwd` is and sent
+  // with the next local turn: a chat inside a worktree comes back to it, isolated, after a reload or a resume. `null` clears it.
+  const cwdNow = body.cwd === null ? { cwd: undefined } : typeof body.cwd === "string" && /^(\/|[A-Za-z]:[\\/])/.test(body.cwd) && body.cwd.length <= 1000 ? { cwd: body.cwd } : {};
+  const out = { ...meta, title, ...named, ...ctx, ...goal, ...turnAt, ...cwdNow, convoEnded: endedAfter, turn: (Number(meta.turn) || 0) + 1, status: "idle", at: now };
   if (!endedAfter) delete out.convoEnded;
   return out;
 }
