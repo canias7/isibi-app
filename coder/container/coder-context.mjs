@@ -63,7 +63,7 @@ export const NOTE_OPEN = "(Note from Coder's app, not the owner:\n", NOTE_CLOSE 
 /** The whole context in one message, as Claude Code's inline form opens it ("As you answer the user's questions, …"). */
 export const CONTEXT_INTRO = "As you answer the owner's questions, you can use the following context:";
 /** When the instruction files were read again (Claude Code's "when this session started", "after the conversation was compacted"). */
-export const REREAD_WHEN = Object.freeze({ session_start: "when this chat's machine started again", compaction: "after the conversation was compacted" });
+export const REREAD_WHEN = Object.freeze({ session_start: "when this chat's machine started again", compaction: "after the conversation was compacted", worktree_exit: "after this chat left a worktree" });
 /** Instruction files read again that differ (Claude Code's words; Coder's pieces each carry their own heading, so no preamble is named). */
 export const rereadHead = (reason) => "Instruction files were re-read " + (REREAD_WHEN[reason] || REREAD_WHEN.session_start) + "; these differ from their earlier copies — each replaces its earlier copy:";
 /** One that is gone (Claude Code's words). */
@@ -75,6 +75,20 @@ export const goneState = (titles) => "These values announced earlier no longer a
 /** A new day (Claude Code's date announcement, "changed"). */
 export const dateChanged = (date) => "The date has changed. Today's date is now " + date + ". No need to announce the new date — the owner's own clock shows it.";
 
+/**
+ * LEAVING A WORKTREE READS THE FOLDER'S FILES AGAIN (2026-12-09; Claude Code's ExitWorktree "clears CWD-dependent caches (system
+ * prompt sections, memory files, plans directory)"): an exit_worktree call since the context was last told makes the next
+ * message's context re-read the instruction files and the memory ("worktree_exit"), so they are the original folder's.
+ */
+export function exitedWorktreeSince(messages) {
+  const list = Array.isArray(messages) ? messages : [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i];
+    if (isContextNote(m)) return false;
+    if (m && m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls.some((c) => c && c.function && c.function.name === "exit_worktree")) return true;
+  }
+  return false;
+}
 /** Is this one of the context's notes? */
 export const isContextNote = (m) => !!m && m.role === "user" && m.appNote === true && !!m.ctx && typeof m.ctx === "object" && !Array.isArray(m.ctx);
 /** Whole as it was made: not cut in the saved chat (forSaving keeps it whole; the Worker's last-resort cut does not). */
@@ -118,7 +132,7 @@ export function contextNotes(messages, pieces, { reason = "" } = {}) {
     if (!now.length) return [];
     return [note(CONTEXT_INTRO + "\n" + piecesText(now), Object.fromEntries(now.map((p) => [p.key, ctxHash(p.text)])), true)];
   }
-  const reread = reason === "session_start" || reason === "compaction";
+  const reread = reason === "session_start" || reason === "compaction" || reason === "worktree_exit";
   const here = new Map(now.map((p) => [p.key, p]));
   const ctx = {}, changed = { instructions: [], state: [], date: [] }, gone = { instructions: [], state: [] };
   for (const p of now) {
