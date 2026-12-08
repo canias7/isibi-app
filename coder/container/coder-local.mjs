@@ -32,7 +32,8 @@ import { makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
 import { setCheckerLocal } from "./coder-checker.mjs";
 import { makeCheckpoints, sweepOldCheckpoints, cleanupDaysFrom } from "./local-checkpoints.mjs";
 import { makeLocalMcp, accountConnectors, accountSkills } from "./local-mcp.mjs";
-import { localPlugins } from "./local-plugins.mjs";
+import { localPlugins, readPlugin, accountPluginParts, syncedParts, syncedSkills, syncedHome, toSyncedPaths, pluginSyncFor, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
+import { ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { setLocalPluginHomes } from "./coder-pluginpath.mjs";
 import { readSkills, skillEventList } from "./coder-skills.mjs";
 import { planStore } from "./coder-plan-file.mjs";
@@ -721,12 +722,31 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // Settings come through Coder's Worker with the same sign-in as the AI calls (accountConnectors).
   let plugins = { plugins: [], ownerSkills: [], pluginHooks: [], pluginAgents: [], pluginFiles: [], roots: [] };
   const readPlugins = () => { try { plugins = localPlugins(realHome, real); } catch { /* as before */ } setLocalPluginHomes(plugins.roots); return plugins; };
+  // THE ACCOUNT'S PLUGINS, WHOLE (2026-12-09, as Claude Code loads synced plugins: changelog 6675, 8222): their hooks, agents
+  // and local-command connectors too, not only their skills, as "<name>@synced"; their files unpacked under
+  // ~/.coder/plugins/synced/. This computer's switches (~/.coder/settings.json syncAccountPlugins, "<name>@synced": false)
+  // are read again each time; a plugin of this computer with the same name wins (local-plugins.mjs syncedParts).
+  let synced = { pluginHooks: [], pluginAgents: [], pluginFiles: [], plugins: [], names: [] };
+  const acctParts = via ? accountPluginParts(via, fetchFn) : null;
+  const localNames = () => plugins.plugins.flatMap((x) => [x.plugin, String(x.id).split("@")[0]]);
+  const readSynced = async () => {
+    if (!acctParts) return synced;
+    try {
+      const parts = await acctParts.get(), opts = { home: realHome, sync: pluginSyncFor(realHome), localNames: localNames() };
+      const pre = syncedParts(parts, opts);
+      if (pre.unpack.length) await ensurePluginFiles(pre.unpack, zipFetcher(via, fetchFn), { home: syncedHome(realHome), map: (x) => toSyncedPaths(x, realHome) }).catch(() => []);
+      synced = syncedParts(parts, { ...opts, readUnpacked: (root) => { try { return readPlugin(realHome, "synced", root).servers; } catch { return {}; } } });
+    } catch { /* as before */ }
+    return synced;
+  };
+  // (list_plugins in this chat: this computer's plugins, on and off, and its switches for the account's.)
+  setLocalPluginList(() => ({ local: localPluginRows(realHome, real), sync: pluginSyncFor(realHome), loaded: synced.names }));
   const { connectorCaller, connectorHookCaller } = await import("./coder-agent.mjs");
-  const mcp = makeLocalMcp({ home: realHome, folder: real, env: cmdEnv, choicesFile: join(roots.memRoot, "mcp-choices.json"), plugins: () => plugins.plugins, platform, fetchFn, ...(spawn ? { spawn } : {}), account: via ? accountConnectors(via, fetchFn, { caller: connectorCaller(via, fetchFn, { roots: [real] }) }) : null, accountHook: via ? connectorHookCaller(via, fetchFn) : null });
+  const mcp = makeLocalMcp({ home: realHome, folder: real, env: cmdEnv, choicesFile: join(roots.memRoot, "mcp-choices.json"), plugins: () => [...plugins.plugins, ...synced.plugins], platform, fetchFn, ...(spawn ? { spawn } : {}), account: via ? accountConnectors(via, fetchFn, { caller: connectorCaller(via, fetchFn, { roots: [real] }), extra: () => { const sy = pluginSyncFor(realHome); return sy.all === false ? { syncedOff: "all" } : sy.off.length ? { syncedOff: sy.off } : {}; } }) : null, accountHook: via ? connectorHookCaller(via, fetchFn) : null });
   // (THE ACCOUNT'S SKILLS, 2026-12-06: "Yours" and the account plugins', fetched for each turn and for the Skills page's list,
   // then put after this computer's own plugin skills: withLocalOwnerSkills. Live check: /explain-code was "Unknown command".)
   const acctSkills = via ? accountSkills(via, fetchFn) : null;
-  const ownerSkillsNow = async () => withLocalOwnerSkills(plugins.ownerSkills, acctSkills ? await acctSkills.get() : []);
+  const ownerSkillsNow = async () => withLocalOwnerSkills(plugins.ownerSkills, syncedSkills(acctSkills ? await acctSkills.get() : [], pluginSyncFor(realHome), localNames()));
   // (The wake's look, every wakeMs, for the chats this runner started a turn for: noteWake below.)
   let wakeTimer = null;
   if (typeof wake === "function") {
@@ -798,6 +818,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       // (/mcp: GET the servers' status, read again first; POST { action, server } one of /mcp's choices. 2026-12-02.)
       if (p === "/mcp") {
         readPlugins();
+        await readSynced();
         if (method === "POST") { const r = await mcp.act(body || {}); return { status: r.ok ? 200 : 400, body: { ...r, servers: mcp.status() } }; }
         return { status: 200, body: { servers: await mcp.sync() } };
       }
@@ -809,6 +830,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         const now = userSettings(realHome), mine = userInstructions(realHome);
         // (The person's plugins and MCP servers, as they are now: their tools, notes and failures go with the turn.)
         readPlugins();
+        await readSynced();
         await mcp.sync().catch(() => null);
         const acct = mcp.account() || {};
         const ownSkills = await ownerSkillsNow();
@@ -818,7 +840,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         if (process.env.CODER_SCRATCH && SCRATCH !== "/tmp/coder-scratch") { try { mkdirSync(SCRATCH, { recursive: true, mode: 0o700 }); } catch { /* the command's own mkdir says why */ } }
         // (What the person typed on Coder's pages, with this computer's files: withAccount.)
         const acc = withAccount(body.account, { settings: now, mine, prefs: body.prefs });
-        b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), connectorsWithResources: Array.isArray(acct.connectorsWithResources) ? acct.connectorsWithResources.map(String).slice(0, 20) : [], ownerSkills: ownSkills, pluginHooks: plugins.pluginHooks, pluginAgents: plugins.pluginAgents, pluginFiles: plugins.pluginFiles, secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, setup: { script: "", vars: {} } };
+        b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), connectorsWithResources: Array.isArray(acct.connectorsWithResources) ? acct.connectorsWithResources.map(String).slice(0, 20) : [], ownerSkills: ownSkills, pluginHooks: [...plugins.pluginHooks, ...synced.pluginHooks], pluginAgents: [...plugins.pluginAgents, ...synced.pluginAgents].slice(0, 30), pluginFiles: [...plugins.pluginFiles, ...synced.pluginFiles], secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, setup: { script: "", vars: {} } };
         delete b.allowBypass; delete b.account;
         // (ITS PICTURES AND FILES: saved on this computer outside the project folder, and Coder told where. keepAttached.)
         delete b.localFiles; delete b.attached; delete b.attachedLeft;

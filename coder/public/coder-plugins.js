@@ -11,6 +11,8 @@
 (function () {
   'use strict';
   let X = null; // { call, esc, project(), draw(), running(), events(), showConnectors() }
+  // (The desktop app's bridge, for this computer's switch per account plugin; none in a browser.)
+  const HERE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.local && typeof window.gofartherDesktop.local.pluginSync === 'function' ? window.gofartherDesktop.local : null;
   const st = { installed: null, done: {}, said: {}, skills: {}, roleSent: {}, roleOther: {}, loading: false };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ICON = {
@@ -156,6 +158,8 @@
     const { box, close } = modal('Plugins');
     const v = { tab: 'installed', q: '', note: '', installed: [], catalog: [], markets: [], src: '', err: '', busy: '', trust: '', confirm: null, cfg: '' };
     const load = async () => {
+      // (THIS COMPUTER'S SWITCH PER PLUGIN, 2026-12-09, in the desktop app: whether chats here load it as name@synced.)
+      if (HERE) { try { v.sync = await HERE.pluginSync(); } catch (e) { v.sync = null; } }
       const r = await X.call('/plugins');
       if (r && r.status === 200 && r.data) { v.installed = r.data.installed || []; v.catalog = r.data.catalog || []; v.markets = r.data.marketplaces || []; v.trust = r.data.trustWarning || ''; v.err = ''; st.installed = new Set(v.installed.map((p) => p.name)); }
       else v.err = (r && r.data && r.data.error) || 'Plugins could not be loaded.';
@@ -174,7 +178,7 @@
       (v.tab === 'installed' && p.notLoaded ? '<small class="cpx-err">Not loaded: ' + esc(p.notLoaded) + '</small>' : '') +
             (v.tab === 'installed' && p.localServers ? '<small>Connectors that run a local command (not on Coder yet): ' + esc(p.localServers.join(', ')) + '</small>' : '') +
       (v.tab === 'installed' && p.userConfig ? '<button type="button" class="cpx-link" data-pp="cfg" data-pp-name="' + esc(p.id) + '">' + (v.cfg === p.id ? 'Hide settings' : 'Settings') + '</button>' + (v.cfg === p.id ? cfgForm(p) : '') : '') + '</div>' +
-      (v.busy === (p.id || p.name) ? '<span class="cpx-on">…</span>' : p.installed ? (v.tab === 'installed' ? '<span class="cpx-acts">' + (p.marketplace ? '<button type="button" class="cpx-btn" data-pp="update" data-pp-name="' + esc(p.id) + '">Update</button>' : '') + '<label class="cx-switch" title="' + (p.enabled === false ? 'Off: turn on' : 'On: turn off') + '"><input type="checkbox" data-pp-on="' + esc(p.id || p.name) + '" aria-label="' + esc((p.id || p.name) + ' on') + '"' + (p.enabled === false ? '' : ' checked') + '><span></span></label><button type="button" class="cpx-btn cpx-rm" data-pp="remove" data-pp-name="' + esc(p.id || p.name) + '">Remove</button></span>' : '<span class="cpx-on">Installed</span>') : '<button type="button" class="cpx-btn" data-pp="install" data-pp-name="' + esc(p.name) + '">Install</button>') + '</li>';
+      (v.busy === (p.id || p.name) ? '<span class="cpx-on">…</span>' : p.installed ? (v.tab === 'installed' ? '<span class="cpx-acts">' + (HERE && v.sync && p.enabled !== false ? '<label class="cpx-here" title="Load ' + esc(p.name) + '@synced in chats on this computer (saved in ~/.coder/settings.json)"><input type="checkbox" data-pp-here="' + esc(p.name) + '"' + (v.sync.all !== false && !(v.sync.off || []).includes(String(p.name).toLowerCase()) ? ' checked' : '') + (v.sync.all === false ? ' disabled' : '') + '> This computer</label>' : '') + (p.marketplace ? '<button type="button" class="cpx-btn" data-pp="update" data-pp-name="' + esc(p.id) + '">Update</button>' : '') + '<label class="cx-switch" title="' + (p.enabled === false ? 'Off: turn on' : 'On: turn off') + '"><input type="checkbox" data-pp-on="' + esc(p.id || p.name) + '" aria-label="' + esc((p.id || p.name) + ' on') + '"' + (p.enabled === false ? '' : ' checked') + '><span></span></label><button type="button" class="cpx-btn cpx-rm" data-pp="remove" data-pp-name="' + esc(p.id || p.name) + '">Remove</button></span>' : '<span class="cpx-on">Installed</span>') : '<button type="button" class="cpx-btn" data-pp="install" data-pp-name="' + esc(p.name) + '">Install</button>') + '</li>';
     // (THE TRUST WARNING, the reference app's word for word, with the plugin's details, before a marketplace install: plugins/security.md.)
     const confirmHTML = (c) => '<div class="cpx-trust"><div class="cpx-trust-h"><b>' + esc(c.name) + '@' + esc(c.mk.name) + '</b>' + (c.p.version ? '<span>Version ' + esc(c.p.version) + '</span>' : '') + '</div>' +
       (c.p.description ? '<p>' + esc(c.p.description) + '</p>' : '') +
@@ -211,6 +215,12 @@
         const r = await X.call('/plugins/' + encodeURIComponent(id) + '/enabled', { method: 'POST', body: JSON.stringify({ enabled: b.checked }) });
         v.note = r && r.status === 200 ? id + (b.checked ? ' is on in your chats.' : ' is off: its skills, agents, hooks and connectors are not used until you turn it on.') : (r && r.data && r.data.error) || 'That did not work. Try again.';
         await load(); paint(); redraw();
+      }; });
+      box.querySelectorAll('[data-pp-here]').forEach((b) => { b.onchange = async () => {
+        const n = b.dataset.ppHere; b.disabled = true;
+        try { v.sync = await HERE.setPluginSync({ name: n, on: b.checked }); v.note = n + '@synced is ' + (b.checked ? 'on' : 'off') + ' in chats on this computer.'; }
+        catch (e) { v.note = String((e && e.message) || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '') || 'That did not work. Try again.'; }
+        paint();
       }; });
       box.querySelectorAll('[data-pp-auto]').forEach((b) => { b.onchange = async () => {
         const r = await X.call('/plugins/marketplaces/' + encodeURIComponent(b.dataset.ppAuto) + '/auto', { method: 'POST', body: JSON.stringify({ on: b.checked }) });

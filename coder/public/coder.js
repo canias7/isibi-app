@@ -1361,6 +1361,23 @@
       else { const fresh = await sbxGet(sbxProj); if (fresh) sbx = fresh; if (fresh && took && !took(fresh.cfg || {})) { err = SBX_CANT_CHANGE; note = ''; } else { note = 'Saved. The next command uses it.'; err = ''; } sbxSee(sbxChat, sbxFrom(sbx)); if (S.project && S.project.id === sbxChat) draw(); }
       sbxBusy = false; paint();
     };
+    // THE ACCOUNT'S PLUGINS ON THIS COMPUTER (2026-12-09; the reference app's synced-plugins switch and "<name>@synced": false): in
+    // the desktop app only, saved in ~/.coder/settings.json. All of them, then one switch per plugin on the account.
+    let psync = null, psyncList = null;
+    const plugSyncSet = async (change) => {
+      try { psync = await DESKTOP_LOCAL.setPluginSync(change); note = 'Saved on this computer. New messages use it.'; err = ''; }
+      catch (e) { err = String((e && e.message) || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '') || 'Not saved. Try again.'; note = ''; }
+      paint();
+    };
+    const plugSyncRows = () => {
+      if (!DESKTOP_LOCAL || typeof DESKTOP_LOCAL.pluginSync !== 'function') return '';
+      const all = !psync || psync.all !== false, off = (psync && psync.off) || [];
+      const list = (psyncList || []).filter((p) => p && p.enabled !== false);
+      return '<div class="cd-set-head">Plugins</div>' +
+        '<label class="cd-notify-sw"><input type="checkbox" id="cdSetPlugSync"' + (all ? ' checked' : '') + (psync ? '' : ' disabled') + '><span><b>Use your account’s plugins on this computer</b> (syncAccountPlugins)<br>Chats on this computer load the plugins on your Coder account: their skills, helpers, hooks and connectors, named <code>name@synced</code>. A plugin installed on this computer with the same name is used instead. For this computer only.</span></label>' +
+        (psync && psync.error ? '<p class="cd-secret-err">' + esc(psync.error) + '</p>' : '') +
+        (all && list.length ? '<div class="cd-set-hint">One at a time:</div>' + list.map((p) => '<label class="cd-notify-sw cd-set-sub"><input type="checkbox" data-plug-sync="' + esc(p.name) + '"' + (off.includes(String(p.name).toLowerCase()) ? '' : ' checked') + '><span><b>' + esc(p.name) + '@synced</b><br>' + esc(p.description || '') + '</span></label>').join('') : '');
+    };
     const sbxRows = () => {
       if (!DESKTOP_LOCAL) return '';
       const cfg = (sbx && sbx.cfg) || {}, check = sbx && sbx.check, sources = (sbx && sbx.sources) || cfg.sources || {};
@@ -1393,6 +1410,7 @@
         '<div class="cd-set-head">Pages</div>' +
         '<label class="cd-set-row" id="cdSetPageWatchRow"><span><b>Stop watching a quiet page after</b><br>A chat watches the pages it publishes for comments. With no new version, comment or reply for this long, the watch stops and the chat says so.</span>' +
           '<select id="cdSetPageWatch" aria-label="Stop watching a quiet page after">' + PAGE_WATCH_HOURS.map(([h, l]) => opt(h, l, Number(prefs.pageWatchHours) === h)).join('') + '</select></label>' +
+        plugSyncRows() +
         '<div class="cd-set-head">Warnings</div>' +
         '<label class="cd-set-row"><span><b>Warn Coder when the disk has less than</b><br>Coder then asks you before deleting files it didn’t make.</span>' +
           '<select id="cdSetDisk" aria-label="Low-disk warning">' + DISK_GIB.map((g) => opt(g, g ? g + ' GB free' : 'Off (default)', prefs.diskWarnGib === g)).join('') + '</select></label>' +
@@ -1446,6 +1464,8 @@
       $('cdSetHooks').oninput = (e) => { hooksDraft = e.currentTarget.value; };
       $('cdSetHooks').onchange = () => save('hooks', hooksDraft);
       $('cdSetDeny').onchange = (e) => save('denyInstead', e.currentTarget.checked);
+      if ($('cdSetPlugSync')) $('cdSetPlugSync').onchange = (e) => plugSyncSet({ all: e.currentTarget.checked });
+      box.querySelectorAll('[data-plug-sync]').forEach((b) => { b.onchange = () => plugSyncSet({ name: b.dataset.plugSync, on: b.checked }); });
       if ($('cdSetSbxMode')) $('cdSetSbxMode').onchange = (e) => { const m = e.currentTarget.value; sbxSet({ enabled: m !== 'off', autoAllow: m === 'auto' }, (c) => (!c.enabled ? 'off' : c.autoAllow ? 'auto' : 'regular') === m); };
       if ($('cdSetSbxStrict')) $('cdSetSbxStrict').onchange = (e) => { const on = e.currentTarget.checked; sbxSet({ allowUnsandboxed: !on }, (c) => (c.allowUnsandboxed === false) === on); };
       $('cdSetSuggest').onchange = (e) => save('suggestOff', !e.currentTarget.checked);
@@ -1459,6 +1479,10 @@
     };
     paint();
     { const first = box.querySelector('#cdSetBg') || box.querySelector('#cdSetStop'); if (first) first.focus(); }
+    if (DESKTOP_LOCAL && typeof DESKTOP_LOCAL.pluginSync === 'function') {
+      Promise.resolve(DESKTOP_LOCAL.pluginSync()).then((d) => { psync = d || { all: true, off: [] }; if (wrap.isConnected) paint(); }, () => { psync = { all: true, off: [], error: 'The desktop app did not answer.' }; if (wrap.isConnected) paint(); });
+      call('/plugins').then((x) => { psyncList = x && x.status === 200 && x.data && Array.isArray(x.data.installed) ? x.data.installed : []; if (wrap.isConnected) paint(); }, () => {});
+    }
     if (DESKTOP_LOCAL && !sbxNot) sbxGet(sbxProj).then((d) => { sbx = d; sbxAsked = true; if (d) sbxSee(sbxChat, sbxFrom(d)); if (wrap.isConnected) paint(); }, () => { sbxAsked = true; if (wrap.isConnected) paint(); });
   }
   // /memory, THE MEMORY PAGE, VIEW ONLY (owner, 2026-12-02): a list on the left (two tabs, a search, the items) and the

@@ -960,6 +960,8 @@
 /* Settings: the owner's hooks (JSON, as in the reference app's settings). */
 .cd-set-hint { font-size: 12.5px; line-height: 1.45; color: #6b6a68; margin: 4px 0 8px; }
 .cd-set-hint code { font-size: 12px; }
+.cd-set-sub { margin-left: 22px; }
+.cpx-here { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #6b6a68; white-space: nowrap; }
 .cd-set-hooks { width: 100%; box-sizing: border-box; min-height: 130px; resize: vertical; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 8px 10px; border: 1px solid #e0dbd2; border-radius: 8px; background: #fff; color: #1f1e1d; }
 .cd-set-hooks-row { margin-top: 6px; justify-content: flex-start; }
 /* THE MEMORY PAGE (owner-approved mockups, 2026-12-01): the list on the left, the open item on the right. */

@@ -202,7 +202,7 @@ test("LB4+LB6 through the runner to Coder's Worker (its real handler): a local c
   assert.match(r.reply(1), /^Published the artifact “Shop Hours” \(url (\w+), version 1/);
   assert.match(r.reply(1), /https:\/\/gofarther\.dev\/page\/\w{20,}/);
   assert.match(r.reply(2), /"title": "Shop Hours"/);
-  assert.match(r.reply(3), /no plugins installed/);
+  assert.match(r.reply(3), /no plugins on their Coder account/);
   assert.match(r.reply(4), /No resources found/);
   // The request left the computer for the Worker's environment address, and the page is in the person's storage.
   assert.ok(r.hits.includes("POST /api/coder/environment"));

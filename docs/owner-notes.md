@@ -4,6 +4,23 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: account plugins load whole in chats on your computer, with a switch per computer
+
+- **What was wrong:** in a chat on your computer, a plugin from your Coder account brought only its skills (and its
+  web connectors). Its hooks, helpers and connectors that run a command were left out, yet `list_plugins` said they were
+  there. Claude Code loads such plugins whole, named `name@synced`.
+- **Now:** they load whole in local chats, as `name@synced`, with the same rules as this computer's own plugins. Their
+  files are unpacked under `~/.coder/plugins/synced/`. A plugin installed on this computer with the same name wins.
+- **The switch (per computer):** Settings, Plugins: "Use your account's plugins on this computer" turns them all off;
+  under it, one switch per plugin. The Plugins panel has a "This computer" box on each plugin too. Saved in
+  `~/.coder/settings.json` as `syncAccountPlugins: false` and `enabledPlugins: { "<name>@synced": false }`.
+- **list_plugins (your choice):** lists every plugin, each marked (on) or (off); no more "(installed)" on every row.
+  Claude Code lists only the ones that are on: this is a deliberate difference. In a local chat it also lists this
+  computer's own plugins, and says when an account plugin is off on this computer. Its description says so.
+- Screenshot: `docs/screens/plugins-1209.png`. Tests: `coder/test/plugins-1209.test.mjs`.
+- Not done: unpacking a plugin's files uses `chmod`, so on Windows an account plugin's files may fail to unpack (its
+  hooks and helpers that need no files still load). Not yet tried live in the desktop app.
+
 ## 2026-12-09: the skills list leaves out hidden skills, and a setting for description length
 
 Your decision, to match Claude Code's list of skills:
