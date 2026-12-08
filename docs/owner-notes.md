@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: a test that stopped the deploy, steadied
+
+The test deploy stopped on one automated check (pressing Ctrl+X Ctrl+K twice to stop helpers). The check pressed the keys a second time when the page was slow to show its first hint, so it stopped the helpers too early. The check now never presses again once the hint is showing. No change to the app.
+
 ## 2026-12-09: the monitor tool now matches Claude Code's
 
 - Plugins can bring monitors now. A plugin's `monitors/monitors.json` (or `experimental.monitors` in its plugin.json) lists

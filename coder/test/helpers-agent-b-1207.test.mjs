@@ -289,10 +289,12 @@ test("AB13 browser: Ctrl+X Ctrl+K once says what it will stop; again within 3 se
     await page.waitForFunction(() => /3 running tasks/.test(document.body.textContent));
     // (Under load the first chord can land before the page listens: press it again until the hint shows, up to 5 times.)
     const hint = page.locator(".cd-keyhint");
+    // (Never press again once a hint is showing: a late hint plus a second chord would stop the helpers.)
     for (let k = 0; k < 5; k++) {
+      if (await hint.count()) break;
       await page.keyboard.press("Control+x");
       await page.keyboard.press("Control+k");
-      if (await hint.waitFor({ timeout: 2000 }).then(() => true, () => false)) break;
+      if (await hint.waitFor({ timeout: 4000 }).then(() => true, () => false)) break;
     }
     await hint.waitFor();
     assert.equal(await hint.textContent(), "Press Ctrl+X Ctrl+K again to stop 2 running background helpers and Coder\u2019s replies to page comments in this chat.");
