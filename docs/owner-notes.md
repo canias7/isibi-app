@@ -4,6 +4,12 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: /plan in a local chat shows the plan, and /plan open opens it in your editor
+
+In a local chat, typing just `/plan` while the chat is already in Plan now shows the current plan (the plan file Coder writes in Plan) right in the chat, with the file's path. If no plan has been written yet, it says so plainly. Typing `/plan open` opens that plan file in your editor: the one set in VISUAL, else EDITOR, else your computer's normal opener (open on Mac, xdg-open on Linux, start on Windows). Before, "open" went to Grok as a task. Neither of these calls the model. `/plan <task>` works as before: it switches to Plan and starts the task. Same as Claude Code's /plan. Note: a plan kept in a custom plansDirectory is not found by these two yet (only the chat's default plans folder). Tests: coder/test/plan-slash-1208.test.mjs.
+
+Parked for later by the owner: Plan items 2 (Auto safety checker during Plan vs a Yes/No card) and 3 (a Settings toggle for using Auto during Plan, today only a hidden developer switch) — to decide together.
+
 ## 2026-12-08: The mode you pick now wins over a repository's starting mode
 
 Before, a folder whose .coder/settings.json said defaultMode "plan" put every new chat in Plan on its first message, even when you had picked Manual or Auto on the new-chat screen, or the folder remembered Auto. Now, as in the reference desktop app, your pick wins: the switch on the new-chat screen (Manual too), the mode the folder remembers, a chat's kept Plan or a scheduled task's mode. The repository's defaultMode only sets the start when you made no pick: "plan" starts in Plan, "acceptEdits" in Accept edits, "default" in Manual.
