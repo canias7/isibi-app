@@ -97,11 +97,11 @@ test("LF2F-5 Coder's service removes a worktree whose folder was already deleted
 });
 
 test("LF2F-6 exit_worktree acts on the chat's worktree when its commands left it, through Coder's service", () => {
-  const i = agent.indexOf("let f = markOf((await run(exitFactsScript()");
+  const i = agent.indexOf("let f = markOf((await run(exitFactsScript(");
   assert.ok(i > 0);
   const s = agent.slice(i, i + 3000);
   assert.match(s, /f\.kind === "NONE" && chatIso && chatIso\.wt/);
-  assert.match(s, /worktreeAgainScript\(chatIso\.wt\)/);
+  assert.match(s, /worktreeAgainScript\(chatIso\.wt, \{ base: wtBase \}\)/);
   assert.match(s, /deps\.worktree\(\{ op: "remove", main: main0, path: wt0, branch: own0 \}\)/);
   // (The service's remove and the sweep prune a registration whose folder is gone.)
   assert.match(server, /const r = gone \? await gitIn\(top, \["worktree", "prune"\], o\)/);

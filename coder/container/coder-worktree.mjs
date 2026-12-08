@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 // CLAUDE CODE'S EnterWorktree, ExitWorktree, SendFeedback AND ReportFindings, AS CODER'S enter_worktree,
 // exit_worktree, send_feedback AND report_findings (2026-11-23).
 //
@@ -711,7 +713,19 @@ export function enterPathScript(path, approved = false) {
   ].join("\n");
 }
 /** The script that says what exit_worktree would leave behind (no move, nothing changed). */
-export function exitFactsScript() {
+// (`base`: the branch the chat was on when it entered. Commits at risk are then those not on it, pushed or not ("commits not on
+// the original branch", ExitWorktree's description); without one, or when it is gone, those not pushed and not on the main
+// checkout's HEAD. 2026-12-09.)
+const commitsNotOn = (base, list) => {
+  const own = base ? "refs/heads/" + base : "";
+  const fallback = list
+    ? "if git -C \"$__top\" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then git -C \"$__top\" log --format='%h %s' -n 50 '@{u}..HEAD' 2>/dev/null; else git -C \"$__top\" log --format='%h %s' -n 50 HEAD --not ${__base:+\"$__base\"} --remotes 2>/dev/null; fi"
+    : "if git -C \"$__top\" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then __commits=$(git -C \"$__top\" rev-list --count '@{u}..HEAD' 2>/dev/null || echo '?'); else __commits=$(git -C \"$__top\" rev-list --count HEAD --not ${__base:+\"$__base\"} --remotes 2>/dev/null || echo '?'); fi";
+  if (!own) return fallback;
+  const byBase = list ? "git -C \"$__top\" log --format='%h %s' -n 50 HEAD --not " + shq(own) + " 2>/dev/null" : "__commits=$(git -C \"$__top\" rev-list --count HEAD --not " + shq(own) + " 2>/dev/null || echo '?')";
+  return "if git -C \"$__top\" rev-parse -q --verify " + shq(own) + " >/dev/null 2>&1; then " + byBase + "; else " + fallback + "; fi";
+};
+export function exitFactsScript({ base = "" } = {}) {
   return FACTS + [
     "if [ \"$__inwt\" != 1 ]; then echo \"" + MARK + " NONE\"; exit 0; fi",
     "case \"$__top/\" in \"$__main/" + WORKTREE_DIR + "/\"*) ;; *) echo \"" + MARK + " NONE\"; exit 0;; esac",
@@ -723,7 +737,7 @@ export function exitFactsScript() {
     // rather than removing". So submodules always count (--ignore-submodules=none), and a commit count git can't give is '?'.)
     "if __st=$(git --no-optional-locks -c safe.directory='*' -C \"$__top\" status --porcelain --untracked-files=all --ignore-submodules=none 2>/dev/null); then __files=$(printf '%s\\n' \"$__st\" | " + dropLinked("$__top") + " | grep -c . || true); else __files='?'; fi",
     "__base=$(git -C \"$__main\" rev-parse -q --verify HEAD 2>/dev/null || true)",
-    "if git -C \"$__top\" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then __commits=$(git -C \"$__top\" rev-list --count '@{u}..HEAD' 2>/dev/null || echo '?'); else __commits=$(git -C \"$__top\" rev-list --count HEAD --not ${__base:+\"$__base\"} --remotes 2>/dev/null || echo '?'); fi",
+    commitsNotOn(base, false),
     // (\"Another branch is checked out ... Either answer keeps that other branch and its commits. Removing deletes the worktree
     // directory and the worktree's own branch, the one Claude created with it\": the own branch is worktree-<folder name>.)
     "__own=\"worktree-${__top##*/}\"; git -C \"$__top\" show-ref --verify --quiet \"refs/heads/$__own\" 2>/dev/null || __own=''",
@@ -761,8 +775,8 @@ export const jobInWorktree = (j, top) => !!(j && !j.done && top && ((j.cwd && (j
  * The exit facts for the chat's own worktree `top` when its commands are no longer in it: in it again, then exitFactsScript;
  * "<MARK> GONE" when its folder no longer exists. (In a subshell: the chat's shell stays where it is.)
  */
-export function worktreeAgainScript(top) {
-  return "( if [ ! -d " + shq(top) + " ]; then echo \"" + MARK + " GONE\"; exit 0; fi\ncd -- " + shq(top) + " || { echo \"" + MARK + " GONE\"; exit 0; }\n" + exitFactsScript() + "\n)";
+export function worktreeAgainScript(top, { base = "" } = {}) {
+  return "( if [ ! -d " + shq(top) + " ]; then echo \"" + MARK + " GONE\"; exit 0; fi\ncd -- " + shq(top) + " || { echo \"" + MARK + " GONE\"; exit 0; }\n" + exitFactsScript({ base }) + "\n)";
 }
 /** The script that leaves: back to the main checkout, removing the worktree and its branch for "remove". */
 export function exitScript({ top, main, branch, remove, service = false, back = "" }) {
@@ -917,11 +931,11 @@ export async function sweepStaleWorktrees({ main, git, age, remove, days = SWEEP
 export const sweptText = (gone) => "Removed " + gone.length + " old helper " + (gone.length === 1 ? "worktree" : "worktrees") + " with no changes (older than cleanupPeriodDays): " + gone.map((g) => g.path.split("/").slice(-1)[0]).join(", ") + ".";
 
 /** What removing the worktree would throw away, by name, for the owner's card: its uncommitted files and its commits (up to 50 each). */
-export function riskListScript() {
+export function riskListScript({ base = "" } = {}) {
   return FACTS + [
     "git --no-optional-locks -c safe.directory='*' -C \"$__top\" status --porcelain --untracked-files=all --ignore-submodules=none 2>/dev/null | " + dropLinked("$__top") + " | head -n 50 | while IFS= read -r __l; do echo \"" + MARK + "F ${__l#???}\"; done",
     "__base=$(git -C \"$__main\" rev-parse -q --verify HEAD 2>/dev/null || true)",
-    "if git -C \"$__top\" rev-parse -q --verify '@{u}' >/dev/null 2>&1; then git -C \"$__top\" log --format='%h %s' -n 50 '@{u}..HEAD' 2>/dev/null; else git -C \"$__top\" log --format='%h %s' -n 50 HEAD --not ${__base:+\"$__base\"} --remotes 2>/dev/null; fi | while IFS= read -r __l; do echo \"" + MARK + "C $__l\"; done",
+    "{ " + commitsNotOn(base, true) + "; } | while IFS= read -r __l; do echo \"" + MARK + "C $__l\"; done",
     "echo \"" + MARK + " LISTED\"",
   ].join("\n");
 }
@@ -971,3 +985,29 @@ export function riskListOf(output) {
   }
   return { files, commits };
 }
+
+/**
+ * WHICH CHAT IS IN WHICH WORKTREE (2026-12-09, the owner: "match Claude Code" on ExitWorktree). One file on the chat's machine,
+ * beside the chats' memory: chat id -> { wt, made, base, at }. `made`: this chat created the worktree with enter_worktree, so
+ * only it may remove it (Claude Code: ExitWorktree acts only on a worktree EnterWorktree made in this session). `base`: the
+ * branch the chat was on when it entered (the commits at risk are those not on it, pushed or not). `at`: when the chat last
+ * said where it is (each message's start, each enter and exit). Another chat still in the worktree keeps it on disk.
+ * (A chat not heard from in `staleDays` days no longer counts as using a worktree: a deleted chat never says it left.)
+ */
+export function worktreeBindStore(file, { now = () => Date.now(), staleDays = 30 } = {}) {
+  const read = () => { try { const j = JSON.parse(readFileSync(file, "utf8")); return j && typeof j === "object" && j.chats && typeof j.chats === "object" ? j.chats : {}; } catch { return {}; } };
+  const write = (chats) => { try { mkdirSync(dirname(file), { recursive: true }); const tmp = file + "." + process.pid + ".tmp"; writeFileSync(tmp, JSON.stringify({ chats })); renameSync(tmp, file); } catch { /* best effort */ } };
+  const fresh = (r) => !!(r && typeof r.wt === "string" && now() - (Number(r.at) || 0) < staleDays * 86_400_000);
+  const same = (a, b) => String(a).replace(/\/+$/, "") === String(b).replace(/\/+$/, "");
+  return {
+    get: (chat) => { const r = read()[String(chat)]; return fresh(r) ? r : null; },
+    put: (chat, rec) => { if (!chat) return; const all = read(); if (rec && rec.wt) all[String(chat)] = { wt: String(rec.wt), made: rec.made === true, base: String(rec.base || ""), at: now() }; else delete all[String(chat)]; write(all); },
+    others: (chat, wt) => Object.entries(read()).filter(([k, r]) => k !== String(chat) && fresh(r) && same(r.wt, wt)).map(([k]) => k),
+  };
+}
+/** exit_worktree's words when the worktree stays: not this chat's own, another chat is in it, or new work kept appearing. */
+export const notMadeHereText = (wt) => "Worktree kept at " + wt + ": this chat did not create it with enter_worktree, so exit_worktree only leaves it (it removes only a worktree this chat created).";
+export const otherChatText = (wt) => "Worktree kept at " + wt + ": another chat is using it.";
+export const changedSinceAskedText = (wt) => "Worktree kept at " + wt + ": new work kept appearing in it after the owner was asked, so nothing was removed.";
+/** The script that names the branch a folder is on ("<MARK> BR <branch>", empty when detached). In a subshell. */
+export const branchOfScript = (folder) => "( cd -- " + shq(folder) + " 2>/dev/null && echo \"" + MARK + " BR $(git symbolic-ref --short -q HEAD 2>/dev/null || true)\" )";

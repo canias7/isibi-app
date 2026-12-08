@@ -39,7 +39,8 @@ import { okHost, HEADER_RE, PREFIXES, listProblem } from "./coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, neverKeyWhy } from "./coder-secrets.mjs";
 import { inputCheckFor } from "./coder-inputs.mjs";
 import { worktreeCommandCheck, protectedCheckouts, sessionIsolationCheck, reenterCheckScript, notReenteredText, shq as wtShq } from "./coder-worktree.mjs";
-import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree, checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, freshFetchScript, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, worktreeAgainScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, FEEDBACK_QUEUED, FEEDBACK_MAX, enterResult, exitResult, feedbackQuietText, EXIT_BUSY_UNKNOWN } from "./coder-worktree.mjs";
+import { notMadeHereText, otherChatText, changedSinceAskedText, branchOfScript } from "./coder-worktree.mjs";
+import { CC_TOOLS as CC_EXTRA_TOOLS, checkEnterWorktree, checkExitWorktree,checkSendFeedback, checkReportFindings, randomWorktreeName, freshBase, freshFetchScript, enterNewScript, enterPathScript, whereScript, whereOf, enterMadeScript, exitFactsScript, worktreeAgainScript, exitScript, markOf, lockReason, lockScript, unlockScript, exitState, atRiskWords, exitRefusedText, exitBusyText, busyScript, hereScript, worktreeEvent, riskListScript, riskListOf, sweptText, jobInWorktree, NO_WORKTREE, findingsResult, findingsText, FEEDBACK_QUEUED, FEEDBACK_MAX, enterResult, exitResult, feedbackQuietText, EXIT_BUSY_UNKNOWN } from "./coder-worktree.mjs";
 // (A reply's calls side by side, in Claude Code's groups: coder-parallel.mjs. 2026-11-14.)
 import { safeCall, groupEnd, earlyRuns, RoundClosing, closedAs, interruptedNote, SKIPPED_BY_CHECK, INTERRUPTED_TOOL_USE } from "./coder-parallel.mjs";
 import { searchToolDef, GREP_INLINE_MAX, GLOB_INLINE_MAX, SEARCH_TIMEOUT_MS, splitPattern, checkedAt } from "./coder-search.mjs";
@@ -80,7 +81,7 @@ import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MO
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
 // (The chat's context told in the conversation, never in the system message: coder-context.mjs, fix round 4, 2026-11-14.)
-import { piece, piecesOf, piecesText, contextNotes, eventNotes, isContextNote } from "./coder-context.mjs";
+import { piece, piecesOf, piecesText, contextNotes, eventNotes, isContextNote, exitedWorktreeSince } from "./coder-context.mjs";
 import { fileNameOf } from "./gloopy-browser.mjs";
 import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
 import { cleanPermissions, permissionLabel } from "./gloopy-permissions.mjs";
@@ -4692,7 +4693,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // comes before the prompt it goes with; in a turn taken up again, after its open round (`held`, below). Not in the owner's
   // /compact, which answers nothing and summarizes the conversation whole.
   if (ctxOn && !(compact && typeof compact === "object")) {
-    convo.push(...contextNotes(convo, ctxNow, { reason: resumed === true ? "session_start" : "" }), ...eventNotes(ctxNow));
+    convo.push(...contextNotes(convo, ctxNow, { reason: resumed === true ? "session_start" : exitedWorktreeSince(convo) ? "worktree_exit" : "" }), ...eventNotes(ctxNow));
     if (!takeUp) jobStart = convo.length;
   }
   // THIS CHAT'S TIMEOUTS (the environment's BASH_DEFAULT_TIMEOUT_MS and BASH_MAX_TIMEOUT_MS; the machine works them out).
@@ -5366,13 +5367,27 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // enter_worktree / exit_worktree (wtEvent); a helper without its own worktree reads its chat's (deps.isoOf).
   // coder-worktree.mjs sessionIsolationCheck.)
   let chatIso = null;
+  // (THE MACHINE'S RECORD OF WHICH CHAT IS IN WHICH WORKTREE, 2026-12-09: coder-worktree.mjs worktreeBindStore. The chat's own
+  // loop only: a helper shares its chat's id.)
+  const bindChat = String(deps.chatId || "");
+  const bindsOk = !!(bindChat && !isSubHere() && deps.wtBinds && typeof deps.wtBinds.get === "function" && typeof deps.wtBinds.put === "function");
   const isoNow = () => chatIso || (isSubHere() && typeof deps.isoOf === "function" ? deps.isoOf() : null);
   const wtEvent = (path = "", branch = "", main = "", orig = "") => {
     const p = String(path || "").replace(/\/+$/, "");
     const mains = p ? (main ? [String(main).replace(/\/+$/, "")] : protectedCheckouts(p).slice(1)) : [];
     // (`orig`: the folder the commands were in before enter_worktree, where exit_worktree goes back to. 2026-12-08.)
-    chatIso = p && mains.length ? { wt: p, mains, ...(orig ? { orig: String(orig) } : {}) } : null;
+    // (`made` and `base`, 2026-12-09: whether this chat created the worktree with enter_worktree, and the branch it was on then;
+    // kept across its messages in the machine's record (deps.wtBinds), so a later message knows too.)
+    const was = chatIso && chatIso.wt === p ? chatIso : bindsOk && p ? (() => { const r = deps.wtBinds.get(bindChat); return r && String(r.wt).replace(/\/+$/, "") === p ? r : null; })() : null;
+    chatIso = p && mains.length ? { wt: p, mains, ...(orig ? { orig: String(orig) } : was && was.orig ? { orig: was.orig } : {}), made: !!(was && was.made), base: (was && was.base) || "" } : null;
+    if (bindsOk) { try { deps.wtBinds.put(bindChat, chatIso ? { wt: chatIso.wt, made: chatIso.made, base: chatIso.base } : null); } catch { /* the record is best effort */ } }
     return worktreeEvent(path, branch, main);
+  };
+  /** The chat's worktree was just created by its own enter_worktree: it may remove it; `base` is the branch it came from. */
+  const wtMadeHere = (base) => {
+    if (!chatIso) return;
+    chatIso.made = true; chatIso.base = String(base || "");
+    if (bindsOk) { try { deps.wtBinds.put(bindChat, { wt: chatIso.wt, made: true, base: chatIso.base }); } catch { /* best effort */ } }
   };
   // (A LOCAL CHAT TOO, 2026-12-08, the owner: "match Claude Code": "When you resume a session that ended isolated in its worktree
   // ... Claude Code returns the session to that worktree and keeps it isolated" (worktrees.md). A local chat's commands come back
@@ -9266,6 +9281,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             const saidH = "Created worktree at " + wtp + " (made by the WorktreeCreate hook). Your commands now start in the worktree. Use exit_worktree to leave it.";
             emit({ type: "result", id: c.id, code: 0, output: saidH, label: "Created worktree " + plain(name).slice(0, 80) });
             emit(wtEvent(wtp, ""));
+            wtMadeHere("");
             reply(enterResult(wtp, "", saidH));
             continue;
           }
@@ -9296,18 +9312,39 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           const said = (v.args.path ? "Switched to worktree at " + wt : reo === "reopened" ? "Opened the existing worktree at " + wt + (br ? " on branch " + br : "") : "Created worktree at " + wt + (br ? " on branch " + br : "") + (nCopied ? "; copied " + nCopied + " file" + (nCopied === 1 ? "" : "s") + " named in .worktreeinclude" : "")) + ". Your commands now start in the worktree. Use exit_worktree to leave it.";
           emit({ type: "result", id: c.id, code: 0, output: said, label: v.args.path ? "Entered the worktree at " + plain(wt).slice(0, 160) : reo === "reopened" ? "Opened worktree " + plain(name).slice(0, 80) : "Created worktree " + plain(name).slice(0, 80) });
           emit(wtEvent(wt, br, wtMain, orig || ""));
+          // (Created here, not entered by path nor reopened: this chat may remove it, and its commits at risk are those not on
+          // the branch it came from. 2026-12-09.)
+          if (!v.args.path && reo !== "reopened") {
+            const bm = markOf((await run(branchOfScript(orig || wtMain || ""), "Check the worktree")).output);
+            wtMadeHere(bm && bm.kind === "BR" ? bm.rest.trim() : "");
+          }
           reply(enterResult(wt, br, said));
         } else {
           let remove = v.args.action === "remove";
           // (The step names what was asked, not its outcome (live test 2026-12-02: "Removed the worktree · remove · ✕ error" where
           // nothing was removed); its result's label says what was done.)
           emit({ type: "bash", id: c.id, tool: "worktree", verb: remove ? "Exit and remove the worktree" : "Exit the worktree", command: v.args.action });
+          // (ONLY THE CHAT'S OWN WORKTREE IS REMOVED, AND NOT WHILE ANOTHER CHAT IS IN IT (2026-12-09, the owner: "match Claude
+          // Code"): ExitWorktree acts on the worktree EnterWorktree made in this session; any other (an older chat's, one made by
+          // hand) is only left, and one another Coder chat is still in, even idle, stays on disk. `keptWhy` says so.)
+          let keptWhy = "";
+          const keepIfNotOwn = (top) => {
+            if (!remove) return;
+            const t = String(top || "").replace(/\/+$/, "");
+            if (!(chatIso && chatIso.made && chatIso.wt === t)) { remove = false; keptWhy = notMadeHereText(t); return; }
+            let others = [];
+            if (bindsOk && typeof deps.wtBinds.others === "function") { try { others = deps.wtBinds.others(bindChat, t) || []; } catch { others = []; } }
+            if (others.length) { remove = false; keptWhy = otherChatText(t); }
+          };
+          const withKept = (s) => (keptWhy ? keptWhy + " " + s : s);
+          const wtBase = (chatIso && chatIso.base) || "";
           // (A worktree a WorktreeCreate hook made: Coder can't check it for work at risk ("expect ExitWorktree to refuse
           // unless Claude passes discard_changes: true"); its WorktreeRemove hooks remove it, else git as `git worktree remove
           // --force` would, and one git doesn't know stays on disk. 2026-11-27.)
           const hw = hasHooksFor("WorktreeCreate") ? markOf((await run(hookWorktreeHereScript(), "Check the worktree")).output) : null;
           if (hw && hw.kind === "HOOKWT") {
             const [hp, ho] = hw.rest.split("|");
+            keepIfNotOwn(hp);
             if (remove && !v.args.discard_changes) { no("Worktree at " + hp + " was made by a WorktreeCreate hook, so Coder can't check it for uncommitted files or commits. Removing may discard work permanently. Confirm with the user, then re-invoke with discard_changes: true — or use action: \"keep\" to preserve the worktree."); continue; }
             const left = markOf((await run(leaveHookWorktreeScript({ path: hp, origin: ho }), "Leave the worktree")).output);
             const back = left && left.kind === "LEFT" ? left.rest.split("|")[0] : ho;
@@ -9326,23 +9363,25 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
               if (why) { no("error: the WorktreeRemove hook " + why + "; the worktree stays at " + hp + ". The chat's commands are back in " + back + "."); continue; }
               saidW = gone ? "Exited and removed the worktree at " + hp + ". Your commands now start in " + back + "." : "Exited the worktree; " + hp + " is still on disk (" + (hasHooksFor("WorktreeRemove") ? "the WorktreeRemove hook left it" : "git doesn't know it as a worktree") + "). Your commands now start in " + back + ".";
             }
+            saidW = withKept(saidW);
             emit({ type: "result", id: c.id, code: 0, output: saidW, label: remove ? "Removed the worktree" : "Left the worktree (kept)" });
             emit(wtEvent());
-            reply(exitResult({ action: v.args.action, originalCwd: back, worktreePath: hp, message: saidW }));
+            reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: back, worktreePath: hp, message: saidW }));
             continue;
           }
-          let f = markOf((await run(exitFactsScript(), "Check the worktree")).output);
+          let f = markOf((await run(exitFactsScript({ base: wtBase }), "Check the worktree")).output);
           // (THE CHAT'S WORKTREE, THOUGH ITS COMMANDS LEFT IT (live test 2026-12-02: the commands had gone back to the main
           // checkout, so exit_worktree found "no worktree", and the worktree, its registration and its branch were left behind).
           // Claude Code's ExitWorktree acts on the worktree the session entered, wherever its commands are: so does Coder's.)
           if (f && f.kind === "NONE" && chatIso && chatIso.wt) {
-            const g = markOf((await run(worktreeAgainScript(chatIso.wt), "Check the worktree")).output);
+            const g = markOf((await run(worktreeAgainScript(chatIso.wt, { base: wtBase }), "Check the worktree")).output);
             if (g && g.kind === "GONE" && typeof deps.worktree === "function" && chatIso.mains[0]) {
               // (Its folder is already gone: only its registration and its own branch are left. Coder's service clears them.)
               const wt0 = chatIso.wt, main0 = chatIso.mains[0], own0 = "worktree-" + wt0.split("/").pop();
+              keepIfNotOwn(wt0);
               if (remove) { let w; try { w = await deps.worktree({ op: "remove", main: main0, path: wt0, branch: own0 }); } catch (e) { w = { ok: false, why: String((e && e.message) || e) }; } if (!w || !w.ok) { no("error: git could not remove the worktree: " + String((w && w.why) || "no answer").slice(0, 200) + "."); continue; } }
               await run("cd -- " + wtShq(main0), "Leave the worktree");
-              const saidG = remove ? "Exited the worktree; its folder " + wt0 + " was already gone, so its git registration and branch " + own0 + " were removed. Your commands now start in " + main0 + "." : "Exited the worktree; its folder " + wt0 + " is already gone. Your commands now start in " + main0 + ".";
+              const saidG = keptWhy ? withKept("Exited the worktree; its folder " + wt0 + " is already gone. Your commands now start in " + main0 + ".") : remove ?"Exited the worktree; its folder " + wt0 + " was already gone, so its git registration and branch " + own0 + " were removed. Your commands now start in " + main0 + "." : "Exited the worktree; its folder " + wt0 + " is already gone. Your commands now start in " + main0 + ".";
               emit({ type: "result", id: c.id, code: 0, output: saidG, label: remove ? "Removed the worktree" : "Left the worktree" });
               emit(wtEvent());
               reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: main0, worktreePath: wt0, message: saidG }));
@@ -9352,8 +9391,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
           }
           if (f && f.kind === "NONE") { emit({ type: "result", id: c.id, code: 0, output: NO_WORKTREE }); reply(NO_WORKTREE); continue; }
           if (!f || f.kind !== "STATE") { no("error: " + (f && f.kind === "ERR" ? f.rest : "could not check the worktree")); continue; }
-          const st = exitState(f.rest);
-          const risk = remove ? atRiskWords(st) : "";
+          let st = exitState(f.rest);
+          keepIfNotOwn(st.top);
+          let risk = remove ? atRiskWords(st) : "";
           // (Claude Code refuses removing while a background subagent or shell command may still run in the worktree, unless
           // discard_changes: a command started there, or any background agent.)
           // (And any process still running with its folder in the worktree, however it got there: a `cd` inside the command.)
@@ -9374,11 +9414,31 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             // (Claude Code 2.1.327 asks before removing a worktree with work at risk: so does Coder, on a card. Since 2026-11-30 the
             // card is Claude Code's exit prompt, "Claude prompts you to keep or remove the worktree" (worktrees docs, "Clean up
             // worktrees"): Keep or Remove, with the uncommitted files and the commits that removing would lose, by name.)
-            const lost = riskListOf((await run(riskListScript(), "Check the worktree")).output);
-            const a = await askOwner({ tool: "exit_worktree", hookTool: "ExitWorktree", id: c.id, keepRemove: true, what: "Remove the worktree at " + st.top + (st.own ? " and its branch " + st.own : ""), why: "It has " + risk + ", which would be lost.", path: st.top, ...(st.own ? { branch: st.own } : {}), files: lost.files.map((x) => scrub(x).slice(0, 300)), commits: lost.commits.map((x) => scrub(x).slice(0, 300)), moreFiles: Math.max(0, st.files - lost.files.length), moreCommits: Math.max(0, st.commits - lost.commits.length) });
-            if (a.choice === "stop") return stopNow(reply);
-            if (a.choice === "no" && !a.comment && !a.denied && !a.hookDenied) { remove = false; keptByOwner = true; }
-            else if (a.choice !== "yes" && a.choice !== "always") { no(refusedBy(a, "removing the worktree") + " Use action \"keep\" to leave it on disk."); continue; }
+            // (CHECKED AGAIN AFTER REMOVE IS PICKED (2026-12-09): work that appeared while the card was up (a background command,
+            // a hand edit) was never shown, so it is not deleted: the card comes again with the new list; after three rounds the
+            // worktree is kept. `shown`: every file and commit the owner has seen on a card.)
+            const shown = { files: new Set(), commits: new Set(), nFiles: 0, nCommits: 0 };
+            let lost = riskListOf((await run(riskListScript({ base: wtBase }), "Check the worktree")).output);
+            let again = false, rounds = 0, stopped = false, refused = false;
+            for (;;) {
+              rounds++;
+              const a = await askOwner({ tool: "exit_worktree", hookTool: "ExitWorktree", id: c.id, keepRemove: true, what: "Remove the worktree at " + st.top + (st.own ? " and its branch " + st.own : ""), why: (again ? "New work appeared in it since you were asked. " : "") + "It has " + risk + ", which would be lost.", path: st.top, ...(st.own ? { branch: st.own } : {}), files: lost.files.map((x) => scrub(x).slice(0, 300)), commits: lost.commits.map((x) => scrub(x).slice(0, 300)), moreFiles: Math.max(0, st.files - lost.files.length), moreCommits: Math.max(0, st.commits - lost.commits.length) });
+              if (a.choice === "stop") { stopped = true; break; }
+              if (a.choice === "no" && !a.comment && !a.denied && !a.hookDenied) { remove = false; keptByOwner = true; break; }
+              if (a.choice !== "yes" && a.choice !== "always") { no(refusedBy(a, "removing the worktree") + " Use action \"keep\" to leave it on disk."); refused = true; break; }
+              for (const x of lost.files) shown.files.add(x);
+              for (const x of lost.commits) shown.commits.add(x);
+              shown.nFiles = Math.max(shown.nFiles, st.files); shown.nCommits = Math.max(shown.nCommits, st.commits);
+              const f2 = markOf((await run(exitFactsScript({ base: wtBase }), "Check the worktree")).output);
+              const st2 = f2 && f2.kind === "STATE" ? exitState(f2.rest) : null;
+              const lost2 = riskListOf((await run(riskListScript({ base: wtBase }), "Check the worktree")).output);
+              const fresh = !st2 || st2.files < 0 || st2.commits < 0 || st2.files > shown.nFiles || st2.commits > shown.nCommits || lost2.files.some((x) => !shown.files.has(x)) || lost2.commits.some((x) => !shown.commits.has(x));
+              if (!fresh) break;
+              if (rounds >= 3 || !st2) { remove = false; keptWhy = changedSinceAskedText(st.top); break; }
+              st = st2; lost = lost2; risk = atRiskWords(st); again = true;
+            }
+            if (stopped) return stopNow(reply);
+            if (refused) continue;
           }
           const byService = typeof deps.worktree === "function";
           // (Back to the folder the commands were in before entering (repo/src stays repo/src), or the main checkout when that
@@ -9392,7 +9452,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             try { w = await deps.worktree({ op: "remove", main: st.main, path: st.top, branch: st.own }); } catch (e) { w = { ok: false, why: String((e && e.message) || e) }; }
             if (!w || !w.ok) { no("error: git could not remove the worktree: " + String((w && w.why) || "no answer").slice(0, 200) + ". The chat's commands are back in " + st.main + "; the worktree is still at " + st.top + "."); continue; }
           }
-          const said = (keptByOwner ? "The owner chose to keep the worktree. " : "") + (remove ? "Exited and removed the worktree at " + st.top + (st.own ? " and its branch " + st.own : "") + (risk ? " (discarded " + risk + ")" : "") + ". Your commands now start in " + backTo + "." : "Exited the worktree. Your work is preserved at " + st.top + (st.branch ? " on branch " + st.branch : "") + ". Your commands now start in " + backTo + ".");
+          const said = withKept(keptByOwner ? "The owner chose to keep the worktree. " : "") + (remove ?"Exited and removed the worktree at " + st.top + (st.own ? " and its branch " + st.own : "") + (risk ? " (discarded " + risk + ")" : "") + ". Your commands now start in " + backTo + "." : "Exited the worktree. Your work is preserved at " + st.top + (st.branch ? " on branch " + st.branch : "") + ". Your commands now start in " + backTo + ".");
           emit({ type: "result", id: c.id, code: 0, output: said, label: remove ? "Removed the worktree" : "Left the worktree (kept)" });
           emit(wtEvent());
           reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: backTo, worktreePath: st.top, worktreeBranch: st.branch, discardedFiles: remove && risk ? Math.max(0, st.files) : 0, discardedCommits: remove && risk ? Math.max(0, st.commits) : 0, message: said }));

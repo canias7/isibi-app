@@ -4,6 +4,17 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Leaving a worktree now works the way Claude Code's does (local chats)
+
+What you approved for exit_worktree ("leave the worktree"):
+- It only deletes a worktree this same chat made with enter_worktree. A worktree made by hand, or by another (older) chat, can still be left, but if Coder asks to remove it, it is kept and the chat says why.
+- If you press Remove on the Keep/Remove card, Coder checks the worktree again first. If new files or commits showed up while the card was open, it does not delete; it shows the card again with the new list. If new work keeps appearing after three cards, the worktree is kept.
+- If another Coder chat is still in that worktree (even one sitting idle), it is kept: "Worktree kept at <path>: another chat is using it." A chat not used for 30 days no longer counts.
+- The commits it warns about are now the ones not on the branch the chat was on when it entered the worktree, whether they were pushed or not (before, pushed ones were not counted).
+- After leaving, the next message reads the project's instruction files (CODER.md and the rules) and the memory again, so Coder uses the main folder's, not the worktree's. The plans folder already follows the chat's folder each message.
+- The Tools page default for ExitWorktree is unchanged.
+Tests: coder/test/exitwt-1209.test.mjs.
+
 ## 2026-12-08: Glob and Grep get an on/off switch on the Tools page
 
 Your decision: the Glob and Grep rows on the Tools page now have one switch between them (flip it on either row and both change).

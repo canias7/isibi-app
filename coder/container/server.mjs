@@ -81,6 +81,7 @@ import { skillOverridesFrom, budgetFractionFrom, charBudgetOf, applySkillSetting
 import { withRunSkills } from "./coder-run-skills.mjs";
 import { withWorkflowSkills } from "./coder-workflow-skills.mjs";
 import { localWorktreeSweep } from "./coder-worktree-local.mjs";
+import { worktreeBindStore } from "./coder-worktree.mjs";
 import { checkinMsOf } from "./coder-agents.mjs";
 import { pluginAgentsFrom, OUTPUT_DIR as AGENT_OUTPUT_DIR, earlierOf, earlierView, savedWorkflowNames, pluginWorkflowNames, saveWorkflowScript, personalWorkflowFrom, cleanWfRuns, RUNS_DIR as WF_RUNS_DIR, setAgentDirs } from "./coder-agents.mjs";
 import { applyPluginSwitches, repoEnabledPlugins, ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
@@ -7449,6 +7450,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         todos: todoStore(join(memRoot, project + ".todos.json")),
         // (The chat's id: a hook's session_id.)
         chatId: project,
+        // (Which chat is in which worktree on this machine, and which one created it: exit_worktree removes only the chat's own,
+        // and not while another chat is in it. coder-worktree.mjs worktreeBindStore, 2026-12-09.)
+        ...(gloopy ? {} : { wtBinds: worktreeBindStore(join(memRoot, "worktree-chats.json")) }),
         // (This job on this machine, for the helper-worktree lock's reason: 2026-12-01.)
         jobId: t.jobId, jobStart: t.started, host: os.hostname(),
         // CLAUDE CODE'S WEBFETCH SETTINGS (the owner, 2026-11-14: "start fixing and filling in gaps on those tools"): turned off,
