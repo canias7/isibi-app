@@ -8459,12 +8459,14 @@
       S.local.pick = f.path;
     }
     if (!S.local.pick) { S.local.error = NO_FOLDER_TEXT; S.nlMenu = ''; return draw(); }
-    const plan = !!S.nlPlan, auto = !plan && !!S.nlAuto && !S.autoOff;
+    const plan = !!S.nlPlan, auto = !plan && !!S.nlAuto && !S.autoOff, picked = !!S.nlPicked;
     await startLocalChat({ env: env ? env.id : '' });
     if (!S.project || S.project.where !== 'local') return;
-    S.nlPlan = false;
+    S.nlPlan = false; S.nlPicked = false;
     // (The mode picked on this screen, 2026-12-07: Plan, Auto, or Manual even where the folder last used Auto.)
     await setChatMode(plan ? 'plan' : auto ? 'auto' : 'default');
+    // (A pick on this screen, Manual included, outranks the repository's defaultMode: modePickedFor. 2026-12-08.)
+    if (picked && S.project && S.project.where === 'local') S.project = { ...S.project, localModeSet: true };
     S.draft = '';
     return send(text);
   }
@@ -9228,10 +9230,13 @@
   // step that comes all the same is dropped (planRenameKept).
   const namedByHand = (p) => (p && p.titleCustom === true && typeof p.title === 'string' && p.title.trim() ? { customTitle: p.title.slice(0, 200) } : {});
   const planRenameKept = (run, e) => !(e && e.type === 'renamed' && e.by === 'plan' && ((ltOn(run.id) ? S.project : run.p) || {}).titleCustom === true);
+  // (THE OWNER'S PICK, 2026-12-08: the switch touched in this chat or on the new-chat screen, the folder's remembered mode, a
+  // kept Plan or a scheduled task's mode. It outranks the repository's defaultMode, as the reference app's desktop does.)
+  const modePickedFor = (p, on) => !!(chatPlanKept(p) || schedModeOf(p) || (on && ((S.project && S.project.localModeSet) || folderMode())));
   function ltBody(p, st, more) {
     const dirs = localDirs(p.id), on = ltOn(p.id);
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
-    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
+    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || 'default', modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
   }
   // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
   // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
@@ -10442,6 +10447,7 @@
     on('#cdNlPlan', 'click', (e) => {
       const seg = e.target && e.target.closest ? e.target.closest('[data-sw]') : null, m = seg ? seg.dataset.sw : '';
       if (m === 'default' || m === 'auto') { S.nlPlan = false; S.nlAuto = m === 'auto'; } else S.nlPlan = !S.nlPlan;
+      S.nlPicked = true; // (the owner's pick: it outranks the repository's defaultMode, 2026-12-08)
       draw();
     });
     on('#cdNlIn', 'input', (e) => {

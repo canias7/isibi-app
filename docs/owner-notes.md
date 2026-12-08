@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: The mode you pick now wins over a repository's starting mode
+
+Before, a folder whose .coder/settings.json said defaultMode "plan" put every new chat in Plan on its first message, even when you had picked Manual or Auto on the new-chat screen, or the folder remembered Auto. Now, as in the reference desktop app, your pick wins: the switch on the new-chat screen (Manual too), the mode the folder remembers, a chat's kept Plan or a scheduled task's mode. The repository's defaultMode only sets the start when you made no pick: "plan" starts in Plan, "acceptEdits" in Accept edits, "default" in Manual.
+
 ## 2026-12-08: Coder can no longer end a chat
 
 As you said ("I dont want it"), the tool that let Coder end a conversation is gone completely. This is on purpose and a difference from Claude Code, which has one: Grok isn't trained for it, and a misfire would lock your chat. It is no longer offered to Coder, has no row on the Tools page, and nothing locks a chat any more. An old chat that was saved as ended opens and takes messages normally; its old "ended" mark is simply ignored and dropped on the next save.
