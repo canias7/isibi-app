@@ -896,11 +896,6 @@ export const READ_TOOLS = new Set(["read", "grep", "glob", "lsp"]);
 /** Claude Code's two search tools, which Coder's chats no longer get (SEARCH_TOOLS). */
 const SEARCH_NAMES = new Set(["grep", "glob"]);
 /**
- * WHETHER THE OWNER LISTS GLOB OR GREP AS ALLOWED (owner, 2026-12-08): an allow rule naming either whole tool, in any case
- * ("Glob", "glob", "Grep(*)"), brings both back in a chat on Mac or Linux, as Claude Code's --allowedTools does.
- */
-export const searchAllowed = (rules) => (Array.isArray(rules && rules.allow) ? rules.allow : []).some((r) => /^\s*(glob|grep)\s*(\(\s*\*?\s*\))?\s*$/i.test(String(r ?? "")));
-/**
  * THE SEARCH TOOLS A HELPER AGENT KEEPS (owner, 2026-12-08; Claude Code: "A subagent lists Glob or Grep in its tools field and
  * leaves out Bash. The listed tools come back for that subagent only"): grep and glob stay when the chat has them, or for a
  * custom agent whose own tools list names them and names neither bash nor powershell; otherwise they are left out.
@@ -4440,9 +4435,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // (ON WINDOWS THEY ARE THERE FROM THE START, 2026-12-06: the reference's tools reference, "On Windows, it's part of the
   // default tool set"; a local chat on a Windows computer gets both, and Never on the Tools page (a deny rule) takes either away.)
   const winSearch = isLocal && String(local.platform || "") === "win32";
-  // (AND WHEN THE OWNER LISTS EITHER AS ALLOWED, 2026-12-08: the owner's approval, as Claude Code's --allowedTools naming Glob
-  // or Grep "restores both"; an allow rule for Glob or Grep, any case, on the whole tool: searchAllowed.)
-  const searchBack = declaredBefore ? declaredBefore.toolsDeclared.includes("grep") : !github && (winSearch || !!wholeRule(ownRules, "deny", "Bash") || searchAllowed(ownRules) || searchAllowed(rules));
+  // (THE TOOLS PAGE'S GLOB AND GREP SWITCH, the owner 2026-12-08: on brings both, off takes both away; not set, a Windows
+  // computer has them and Mac/Linux not (searchSwitchOn). It replaced the allow-rule way back. A deny rule removing Bash still
+  // brings them back.)
+  const searchSw = ownRules.toolChoices && typeof ownRules.toolChoices.search === "string" ? ownRules.toolChoices.search : "";
+  const searchBack = declaredBefore ? declaredBefore.toolsDeclared.includes("grep") : !github && ((winSearch ? searchSw !== "off" : searchSw === "on") || !!wholeRule(ownRules, "deny", "Bash"));
   const toolDenied = (name) =>!github && !!(name && (wholeRule(ownRules, "deny", ccTool(name)) || plainToolRule(ownRules, "deny", ccTool(name)) || (name === "monitor" && wholeRule(ownRules, "deny", "Bash")) || pickedFor(picked.deny, name)));
   // (A tool set to Never on the Tools page, not by a rule the owner or the repository wrote: refused in the page's words,
   // toolChoiceDenied, and named so in the system message. The owner, 2026-11-28: Coder said Bash "is blocked by a permission rule".)

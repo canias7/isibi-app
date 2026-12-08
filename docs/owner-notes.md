@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: Glob and Grep get an on/off switch on the Tools page
+
+Your decision: the Glob and Grep rows on the Tools page now have one switch between them (flip it on either row and both change).
+- Off: the chat doesn't get Glob or Grep, and Coder searches with a terminal command instead. Off is where it starts on a Mac or Linux computer.
+- On: both tools are in the chat, and each row offers only Ask or Always allow (no Never, since Off is the never). On is where it starts on Windows.
+- This replaces this morning's rule that an allow rule naming Glob or Grep brought them back. That no longer does anything; the switch is the way now.
+- Kept: a deny rule that takes Bash away still brings Glob and Grep back, and built-in helpers only get them when the chat has them.
+- A Never saved earlier on either row now reads as Ask.
+- Picture: docs/screens/search-switch-1208.png (off on the left, on on the right). Tests: coder/test/search-switch-1208.test.mjs.
+
 ## 2026-12-08: Glob lists newest files first, waits longer on WSL, asks before network paths, and can be turned back on
 
 Four Glob changes you approved, in local chats:

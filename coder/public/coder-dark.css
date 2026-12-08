@@ -523,6 +523,7 @@ body.gf-side-open .gf-scrim { background: rgba(222, 225, 228, 0.25) }
 .cd-plan-body li::marker { color: #85837f }
 .cd-plan-body code { background: #302f2d }
 .cd-plan .cd-perm-q { border-top: 1px solid #46433f; color: #a3a29e }
+.cd-plan-keys { color: #86847f }
 .cd-plan .cd-perm-opt[data-perm-choice=acceptEdits] { background: #e1e0df; border-color: #e2e1e0; color: #212121 }
 .cd-plan .cd-perm-opt[data-perm-choice=acceptEdits]:hover:not(:disabled), .cd-plan .cd-perm-opt[data-perm-choice=acceptEdits]:focus-visible { background: #d5d5d2; border-color: #c9c8c5 }
 .cd-plan .cd-perm-opt.is-no { background: #252525; border-color: #57554f }

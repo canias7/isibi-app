@@ -98,8 +98,9 @@ test("tools page: every group and row, the !, a choice saved and still there aft
     assert.equal(await page.$eval('[data-tool="bash"] select', (s) => s.options[s.selectedIndex].text), "Ask");
     assert.equal(await page.$eval('[data-tool="write"] select', (s) => s.options[s.selectedIndex].text), "Ask");
     assert.equal(await page.$eval('[data-tool="croncreate"] select', (s) => s.options[s.selectedIndex].text), "Ask", "a local chat's again (local-cron-1207); each run is a Grok call");
-    for (const r of TOOL_ROWS) assert.equal(await page.$eval('[data-tool="' + r.id + '"] select', (s) => s.options[s.selectedIndex].text), r.defText, r.id);
-    for (const r of TOOL_ROWS) assert.equal(await page.$$eval('[data-tool="' + r.id + '"] option', (o) => o.length), r.id === "agent" ? 2 : 3, r.id); // (Agent: Ask or Always allow only, 2026-12-07)
+    // (Glob and Grep: their switch is off on a Mac/Linux computer, so no picker: search-switch-1208.)
+    for (const r of TOOL_ROWS.filter((x) => !x.switch)) assert.equal(await page.$eval('[data-tool="' + r.id + '"] select', (s) => s.options[s.selectedIndex].text), r.defText, r.id);
+    for (const r of TOOL_ROWS.filter((x) => !x.switch)) assert.equal(await page.$$eval('[data-tool="' + r.id + '"] option', (o) => o.length), r.id === "agent" ? 2 : 3, r.id); // (Agent: Ask or Always allow only, 2026-12-07)
     assert.equal(await page.$eval('[data-tool="read"] select', (s) => s.options[s.selectedIndex].text), "Always allow");
     assert.equal(await page.$('[data-tool="bash"] option[value="default"]'), null);
     assert.match(await page.textContent(".cd-tools .cd-sure-text:not(.cd-tl-lede)"), /This page decides what Coder asks about\..*In Manual, each tool does what this page says\. In Plan, Coder only looks and plans/);

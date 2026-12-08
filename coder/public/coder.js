@@ -7836,16 +7836,22 @@
     const key = (e) => { if (e.key === 'Escape') { const open = box.querySelector('.cd-ti.show'); if (open) open.classList.remove('show'); else close(); } };
     document.addEventListener('keydown', key);
     wrap.onclick = (e) => { if (e.target === wrap) close(); else if (!e.target.closest('.cd-ti')) box.querySelectorAll('.cd-ti.show').forEach((x) => x.classList.remove('show')); };
+    // (THE GLOB AND GREP SWITCH, the owner 2026-12-08: one switch shown on both rows. Off: the chat has neither and Coder uses a
+    // terminal command; on: Ask or Always allow. Not saved: on for a Windows computer, off on a Mac or Linux one.)
+    const IS_WIN = /Win/.test(String(navigator.platform || navigator.userAgent || ''));
+    const searchOn = () => (choices.search === 'on' ? true : choices.search === 'off' ? false : IS_WIN);
     const rowHTML = (t) => {
       const v = choices[t.id], now = v && (!t.choices || t.choices.includes(v)) ? v : t.def;
+      const sw = t.switch === 'search', on = !sw || searchOn();
       return '<div class="cd-tl-row" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) +
           '<span class="cd-ti" tabindex="0" role="button" aria-label="About ' + esc(t.name) + '" data-tip="' + esc(t.id) + '">!<span class="cd-ti-tip" role="tooltip">' + esc(t.tip) + '</span></span></b>' +
-          '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools && t.size.tools.length > 1 ? '<small class="cd-tl-names">' + t.size.tools.map((z) => esc(z.name)).join(' · ') + '</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + (t.id === 'bash' && sbxAuto ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking</small>' : '') + '</div>' +
-        '<label class="cd-tl-pick is-' + now + '">' +
+          '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools && t.size.tools.length > 1 ? '<small class="cd-tl-names">' + t.size.tools.map((z) => esc(z.name)).join(' · ') + '</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + (t.id === 'bash' && sbxAuto ? '<small class="cd-tl-note cd-tl-sbx">Sandboxed commands run without asking</small>' : '') + (sw && !on ? '<small class="cd-tl-note">Off: Coder searches with a terminal command instead. Glob and Grep switch together.</small>' : '') + '</div>' +
+        (sw ? '<label class="cx-switch cd-tl-sw" title="Glob and Grep: ' + (on ? 'on' : 'off') + '"><input type="checkbox" data-search-sw aria-label="Glob and Grep"' + (on ? ' checked' : '') + (busy === 'search' ? ' disabled' : '') + '><span></span></label>' : '') +
+        (!on ? '' : '<label class="cd-tl-pick is-' + now + '">' +
           '<select aria-label="' + esc(t.name) + '"' + (busy === t.id ? ' disabled' : '') + '>' +
             // (Every row shows plainly what it does, with no "(default)" label: the owner, 2026-11-28.)
             (t.choices || ['ask', 'allow', 'deny']).map((k) => '<option value="' + k + '"' + (k === now ? ' selected' : '') + '>' + NAMES[k] + '</option>').join('') +
-          '</select></label></div>';
+          '</select></label>') + '</div>';
     };
     const paint = () => {
       const keep = box.scrollTop;
@@ -7864,6 +7870,16 @@
         // (A tap on a touch screen opens it, and a second tap closes it; hover and keyboard focus open it with CSS.)
         i.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const on = !i.classList.contains('show'); box.querySelectorAll('.cd-ti.show').forEach((x) => x.classList.remove('show')); if (on) i.classList.add('show'); else i.blur(); };
         i.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); i.click(); } };
+      });
+      box.querySelectorAll('[data-search-sw]').forEach((cb) => {
+        cb.onchange = async () => {
+          const value = cb.checked ? 'on' : 'off';
+          busy = 'search'; err = ''; paint();
+          const x = await call('/tool-choices', { method: 'POST', body: JSON.stringify({ id: 'search', value }) });
+          busy = '';
+          if (x.status === 200 && x.data && x.data.choices) { choices = x.data.choices; saved = 'Glob and Grep, ' + (value === 'on' ? 'On' : 'Off'); clearTimeout(savedT); savedT = setTimeout(() => { saved = ''; const n = box.querySelector('.cd-tl-saved'); if (n) n.textContent = ''; }, 2500); } else err = (x.data && x.data.error) || 'That choice could not be saved.';
+          paint();
+        };
       });
       box.querySelectorAll('.cd-tl-row select').forEach((sel) => {
         sel.onchange = async () => {

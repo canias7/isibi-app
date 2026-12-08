@@ -113,7 +113,8 @@ test("PM Grep, Glob and LSP: Ask asks, Always allow and Never decide for that to
     const at = (v) => fileToolDecision(tool, "/work/shop", { rules: applyToolChoices(EMPTY, { [row]: v }), root: "/work/shop" }).verdict;
     assert.equal(at("ask"), "ask", row);
     assert.equal(at("allow"), "", row);
-    assert.equal(at("deny"), "deny", row);
+    // (Glob and Grep have no Never since 2026-12-08: their switch is the never, and a saved Never reads as Ask.)
+    assert.equal(at("deny"), row === "lsp" ? "deny" : "ask", row);
   }
   // Read's Never refuses Read only, and Edit's Ask leaves Write to Write's row.
   assert.equal(fileToolDecision("grep", "/work/shop", { rules: applyToolChoices(EMPTY, { read: "deny" }), root: "/work/shop" }).verdict, "");

@@ -2510,3 +2510,6 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
   #gfApp .cd-watchroom-yes { background: #f0eee9; color: #1f1e1d; border-color: #f0eee9; }
   #gfApp .cd-watchroom-no { background: transparent; color: #f0eee9; border-color: #55534e; }
 }
+
+/* THE GLOB AND GREP SWITCH on the Tools page (owner, 2026-12-08). */
+#gfApp .cd-tools-modal .cd-tl-sw { margin-left: auto; margin-right: 8px; align-self: center; }

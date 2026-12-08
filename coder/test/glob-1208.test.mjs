@@ -1,5 +1,5 @@
 // Glob, 2026-12-08 (owner approved): newest first, the WSL search time limit, network paths ask first, and Glob back in a
-// local chat on Mac/Linux when the owner lists it as allowed (or a helper agent lists it without Bash).
+// local chat on Mac/Linux by the Tools page's switch (search-switch-1208) (or a helper agent lists it without Bash).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, utimesSync, readFileSync } from "node:fs";
@@ -74,15 +74,8 @@ test("G3b a network path asks the owner on the outside card before the search ru
   assert.match(src, /let ok = modeNow\(\) === "bypassPermissions" \|\| netOk;/, "one card, not two");
 });
 
-test("G4 Glob and Grep come back when the owner lists either as allowed, any case; a helper agent keeps them when its tools list names them without Bash", () => {
-  assert.equal(A.searchAllowed({ allow: ["Glob"] }), true);
-  assert.equal(A.searchAllowed({ allow: ["glob"] }), true);
-  assert.equal(A.searchAllowed({ allow: ["Grep"] }), true);
-  assert.equal(A.searchAllowed({ allow: ["Grep(*)"] }), true);
-  assert.equal(A.searchAllowed({ allow: ["Read", "Bash(ls:*)"] }), false);
-  assert.equal(A.searchAllowed({ allow: ["Glob(src/**)"] }), false, "only the whole tool");
-  assert.equal(A.searchAllowed({ deny: ["Glob"] }), false);
-  assert.equal(A.searchAllowed(null), false);
+test("G4 the allow-rule way back is gone (the Tools page switch replaced it, 2026-12-08); a helper agent keeps them when its tools list names them without Bash", () => {
+  assert.equal(A.searchAllowed, undefined);
   assert.equal(A.helperKeepsSearch("glob", { toolNames: ["read", "glob"] }), true);
   assert.equal(A.helperKeepsSearch("glob", { toolNames: ["Read", "Glob"] }), true);
   assert.equal(A.helperKeepsSearch("glob", { toolNames: ["read", "glob", "bash"] }), false, "with Bash it stays off");
@@ -91,5 +84,5 @@ test("G4 Glob and Grep come back when the owner lists either as allowed, any cas
   assert.equal(A.helperKeepsSearch("glob", { chatHas: true }), true, "the chat has it");
   assert.equal(A.helperKeepsSearch("read", {}), true, "other tools untouched");
   const src = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
-  assert.match(src, /wholeRule\(ownRules, "deny", "Bash"\) \|\| searchAllowed\(ownRules\) \|\| searchAllowed\(rules\)/);
+  assert.match(src, /\(winSearch \? searchSw !== "off" : searchSw === "on"\) \|\| !!wholeRule\(ownRules, "deny", "Bash"\)/);
 });

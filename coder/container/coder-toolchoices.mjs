@@ -56,8 +56,8 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "write", "group": "Files", "name": "Write", "line": "Create or replace a file", "tip": "Lets Coder create a new file, or replace a whole file with new content.", "rules": ["Write"], "def": "ask"},
   {"id": "edit", "group": "Files", "name": "Edit", "line": "Change part of a file", "tip": "Lets Coder change part of a file, like fixing one line, without rewriting the rest.", "rules": ["Edit"], "def": "ask"},
   {"id": "notebookedit", "group": "Files", "name": "NotebookEdit", "line": "Change a Jupyter notebook cell", "tip": "Lets Coder change a cell in a Jupyter notebook (.ipynb file).", "rules": ["NotebookEdit"], "def": "ask"},
-  {"id": "grep", "group": "Files", "name": "Grep", "line": "Search inside files", "tip": "Lets Coder search for words or code inside your files.", "rules": ["Grep"], "def": "allow"},
-  {"id": "glob", "group": "Files", "name": "Glob", "line": "Find files by name", "tip": "Lets Coder find files by their name, like every file ending in .js.", "rules": ["Glob"], "def": "allow"},
+  {"id": "grep", "group": "Files", "name": "Grep", "line": "Search inside files", "tip": "Lets Coder search for words or code inside your files.", "rules": ["Grep"], "def": "allow", "choices": ["ask", "allow"], "switch": "search"},
+  {"id": "glob", "group": "Files", "name": "Glob", "line": "Find files by name", "tip": "Lets Coder find files by their name, like every file ending in .js.", "rules": ["Glob"], "def": "allow", "choices": ["ask", "allow"], "switch": "search"},
   {"id": "lsp", "group": "Files", "name": "LSP", "line": "Code navigation: definitions, references", "tip": "Lets Coder jump to where code is defined and find where it is used, like an editor does.", "rules": ["LSP"], "def": "allow"},
   {"id": "bash", "group": "Commands", "name": "Bash", "line": "Run a command", "tip": "Lets Coder run commands on your computer, like installing packages, running tests or building your app. With Ask, every command asks first, even one that only reads. If you switch on the sandbox's \"run without asking\", a command that runs inside the sandbox skips this.", "rules": ["Bash"], "def": "ask"},
   {"id": "powershell", "group": "Commands", "name": "PowerShell", "line": "Run a PowerShell command", "tip": "Lets Coder run PowerShell commands. On Windows it is on by itself. On a Mac or Linux computer it is off unless you turn it on.", "rules": ["PowerShell"], "def": "ask", "note": "Windows: on by itself (CODER_USE_POWERSHELL_TOOL=0 turns it off). Mac and Linux: Off unless CODER_USE_POWERSHELL_TOOL=1 is set on your computer: in its environment, or in the env block of your own settings file or the project's. Needs PowerShell 7 (pwsh) installed."},
@@ -129,6 +129,16 @@ const BY_ID = new Map(ALL_ROWS.map((r) => [r.id, r]));
 /** Shell tools whose Ask the machine checks itself, for every command (read-only ones too). */
 const SHELL_ASK = new Set(["Bash", "PowerShell"]);
 
+/**
+ * THE GLOB AND GREP SWITCH (the owner, 2026-12-08): one on/off switch, shown on both rows, kept as `search: "on" | "off"`.
+ * Off: the chat has neither tool, and Coder searches with a terminal command. On: they are offered, and each row is Ask or
+ * Always allow (off is the "never"). Not saved: on for a Windows computer, off on a Mac or Linux one, as Claude Code's
+ * defaults. Replaces the 2026-12-08 rule that an allow rule naming Glob or Grep brought them back.
+ */
+export const SEARCH_SWITCH = "search";
+export const SEARCH_SWITCH_VALUES = Object.freeze(["on", "off"]);
+/** The switch for a chat: the saved value, else on for Windows ("win32"), off elsewhere. */
+export const searchSwitchOn = (saved, platform) => (saved === "on" ? true : saved === "off" ? false : String(platform || "") === "win32");
 /** Every row's starting value, by id. */
 export const startingChoices = () => Object.fromEntries(ALL_ROWS.map((r) => [r.id, r.def]));
 /** The owner's stored choices, cleaned: only known rows and the three values. */
@@ -137,12 +147,19 @@ export function cleanToolChoices(x) {
   if (!x || typeof x !== "object" || Array.isArray(x)) return out;
   // (A row with its own `choices` (Agent: Ask or Always allow only, the owner 2026-12-07) reads any other saved value as Ask.)
   for (const [k, v] of Object.entries(x)) if (BY_ID.has(k) && TOOL_CHOICE_VALUES.includes(v)) out[k] = BY_ID.get(k).fixed ? BY_ID.get(k).fixed : BY_ID.get(k).choices && !BY_ID.get(k).choices.includes(v) ? "ask" : v;
+  if (SEARCH_SWITCH_VALUES.includes(x[SEARCH_SWITCH])) out[SEARCH_SWITCH] = x[SEARCH_SWITCH];
   // (A choice saved on the old Tools page's GitHub rows moves to the GitHub connector's rows, unless one is set there.)
   for (const [k, ids] of Object.entries(OLD_GITHUB_ROWS)) if (TOOL_CHOICE_VALUES.includes(x[k])) for (const id of ids) if (!out[id]) out[id] = x[k];
   return out;
 }
 /** One change: { id, value } where value is allow | ask | deny, or "default" to forget the choice. */
 export function changeToolChoice(now, id, value) {
+  if (id === SEARCH_SWITCH) {
+    if (value !== "default" && !SEARCH_SWITCH_VALUES.includes(value)) return { error: "The Glob and Grep switch is on or off." };
+    const out = cleanToolChoices(now);
+    if (value === "default") delete out[id]; else out[id] = value;
+    return { choices: out };
+  }
   if (Object.hasOwn(OLD_GITHUB_ROWS, id)) return { error: "GitHub's tools moved to the Connectors page: GitHub." };
   if (!BY_ID.has(id)) return { error: "Coder has no tool “" + String(id).slice(0, 60) + "” on its Tools page." };
   if (value !== "default" && !TOOL_CHOICE_VALUES.includes(value)) return { error: "A choice is Ask, Always allow, Never or Reset to default." };
@@ -197,6 +214,8 @@ export function applyToolChoices(rules, choices, { starting = false } = {}) {
   // (`ruled`: the rule names this page added, so a file tool's row decides for that tool alone: Edit's Ask does not make
   // Write ask, as a written Edit rule would. 2026-11-28.)
   tc.ruled = [...new Set([...add.allow, ...add.ask, ...add.deny])];
+  // (The Glob and Grep switch, when the owner set it; the machine reads it with searchSwitchOn and the chat's platform.)
+  if (c[SEARCH_SWITCH]) tc.search = c[SEARCH_SWITCH];
   return { ...(r || {}), allow: [...base.allow, ...add.allow], ask: [...base.ask, ...add.ask], deny: [...base.deny, ...add.deny], toolChoices: tc };
 }
 /** The machine's view of a rules object's tool choices: sets of names it checks itself. */

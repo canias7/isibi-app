@@ -57,8 +57,8 @@ test("TC4 the owner's own rules and the repository's come first: a tool they nam
   // A wildcard names it too.
   assert.deepEqual(applyToolChoices({ allow: [], ask: [], deny: ["Web*"] }, { "websearch": "allow" }).toolChoices.aside, ["websearch"]);
   // The repository's .claude/settings.json rules, merged on the machine (withRepoRules), come first too.
-  m = withRepoRules({ allow: [], ask: [], deny: [], toolsPage: { bash: "deny", grep: "deny" } }, { allow: [], ask: ["Bash(git push *)"], deny: [] });
-  assert.deepEqual([m.deny, m.toolChoices.aside], [["Grep"], ["bash"]]);
+  m = withRepoRules({ allow: [], ask: [], deny: [], toolsPage: { bash: "deny", lsp: "deny" } }, { allow: [], ask: ["Bash(git push *)"], deny: [] });
+  assert.deepEqual([m.deny, m.toolChoices.aside], [["LSP"], ["bash"]]);
   assert.equal(bashDecision("git push origin x", { mode: "acceptEdits", rules: m, cwd: "/w", workdirs: ["/w"] }).verdict, "ask");
   // With no repository rules, the owner's choices still apply.
   m = withRepoRules({ allow: [], ask: [], deny: [], toolsPage: { bash: "deny" } }, { allow: [], ask: [], deny: [] });
