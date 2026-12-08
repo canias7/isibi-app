@@ -4,6 +4,16 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: Five worktree fixes in local chats, to match Claude Code
+
+1. If a project's `.coder` or `.coder/worktrees` folder is a link (or leads outside the project), Coder now refuses to make a worktree there and says so plainly, instead of following the link and writing files somewhere else.
+2. The desktop Worktree switch now makes its worktree exactly the way the enter_worktree tool does, with the same code: the project's own git filter programs are switched off while files are checked out, risky git settings are refused, and the worktree settings are honoured (baseRef: from origin's main branch by default, or your local HEAD; sparsePaths; symlinkDirectories), plus `.worktreeinclude` with its `**/` rule. Your Worktree location and branch prefix still work.
+3. Leaving a worktree now puts the chat back in the exact folder it was in before (for example the project's `src` folder), not the project's top folder.
+4. If that folder was deleted meanwhile, it goes back to the project's top folder instead of failing.
+5. A sparse worktree makes git turn on a setting (`extensions.worktreeConfig`) in the project's git config. When the last sparse worktree is removed, Coder now turns it off again, but only if Coder's worktree turned it on (never one you set yourself). Same for helpers' worktrees and the old-worktree cleanup.
+
+Note: after a chat is reopened, Coder no longer remembers the folder from before entering, so leaving then goes to the project's top folder. Tests: coder/test/worktree-5-1208.test.mjs.
+
 ## 2026-12-08: /plan in a local chat shows the plan, and /plan open opens it in your editor
 
 In a local chat, typing just `/plan` while the chat is already in Plan now shows the current plan (the plan file Coder writes in Plan) right in the chat, with the file's path. If no plan has been written yet, it says so plainly. Typing `/plan open` opens that plan file in your editor: the one set in VISUAL, else EDITOR, else your computer's normal opener (open on Mac, xdg-open on Linux, start on Windows). Before, "open" went to Grok as a task. Neither of these calls the model. `/plan <task>` works as before: it switches to Plan and starts the task. Same as Claude Code's /plan. Note: a plan kept in a custom plansDirectory is not found by these two yet (only the chat's default plans folder). Tests: coder/test/plan-slash-1208.test.mjs.

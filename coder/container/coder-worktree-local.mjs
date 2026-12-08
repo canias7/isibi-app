@@ -10,7 +10,7 @@
 import { execFile } from "node:child_process";
 import { stat, lstat, readFile } from "node:fs/promises";
 import { join, resolve, dirname } from "node:path";
-import { sweepStaleWorktrees, WORKTREE_DIR, SWEEP_DAYS_DEFAULT } from "./coder-worktree.mjs";
+import { sweepStaleWorktrees, sparseUndoScript, WORKTREE_DIR, SWEEP_DAYS_DEFAULT } from "./coder-worktree.mjs";
 
 const run = (bin, args, { cwd, env, timeoutMs = 30_000 } = {}) => new Promise((done) => {
   execFile(bin, args, { cwd, env, timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, stdout) => {
@@ -49,6 +49,8 @@ export async function localWorktreeSweep({ dir, days = SWEEP_DAYS_DEFAULT, live 
       // (Only the branch Coder made for a helper's worktree, and only when git agrees nothing on it is unmerged or unpushed
       // work the sweep missed: the sweep already checked, so -D, as the helper's own finish does.)
       if (br && /^worktree-(agent|wf)-[A-Za-z0-9._-]{1,200}$/.test(br)) await git(["branch", "-D", br]);
+      // (A sparse worktree gone: extensions.worktreeConfig undone when Coder turned it on and no worktree needs it. 2026-12-08.)
+      await run("sh", ["-c", sparseUndoScript(main)], { env });
       return true;
     };
     return { ok: true, removed: await sweepStaleWorktrees({ main, git, age, remove, days, now, live }) };

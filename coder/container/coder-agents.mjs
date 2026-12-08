@@ -27,7 +27,7 @@ import { readFileSync } from "node:fs";
 import os from "node:os";
 import { Worker } from "node:worker_threads";
 import { CODER_MODELS, streamIdleMsOf } from "./coder-model.mjs";
-import { enterNewScript, shq, MARK, freshBase, dropLinked } from "./coder-worktree.mjs";
+import { enterNewScript, shq, MARK, freshBase, dropLinked, sparseUndoScript } from "./coder-worktree.mjs";
 import { frontmatterHooks, frontmatterOf } from "./coder-yaml.mjs";
 import { agentRuleDenied } from "./coder-perms.mjs";
 import { pluginPathOk } from "./coder-pluginpath.mjs";
@@ -2326,7 +2326,7 @@ export function agentWorktreeFinishScript({ path, branch }, { service = false } 
     + "__main=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")\n"
     + "__files=$(git status --porcelain 2>/dev/null | " + dropLinked("$PWD") + " | wc -l | tr -d ' ')\n"
     + (branch ? "__commits=$(git rev-list --count HEAD --not --exclude=" + shq(branch) + " --branches --remotes 2>/dev/null || echo 0)\n" : "__commits=$(git rev-list --count HEAD --not \"$(git -C \"$__main\" rev-parse HEAD)\" 2>/dev/null || echo 0)\n")
-    + "if [ \"$__files\" = 0 ] && [ \"$__commits\" = 0 ]; then cd -- \"$__main\" && git worktree remove --force " + shq(path) + " >/dev/null 2>&1; " + (branch ? "git branch -D " + shq(branch) + " >/dev/null 2>&1; " : "") + "echo '" + MARK + " REMOVED'; else echo '" + MARK + " KEPT'; fi )";
+    + "if [ \"$__files\" = 0 ] && [ \"$__commits\" = 0 ]; then cd -- \"$__main\" && git worktree remove --force " + shq(path) + " >/dev/null 2>&1; " + (branch ? "git branch -D " + shq(branch) + " >/dev/null 2>&1; " : "") + sparseUndoScript(".") + "; echo '" + MARK + " REMOVED'; else echo '" + MARK + " KEPT'; fi )";
 }
 
 // ── EARLIER IN THIS SESSION (Claude Code's changelog: "Added an 'Earlier in this session' row to /tasks that lists finished

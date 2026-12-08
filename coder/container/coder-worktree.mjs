@@ -561,20 +561,54 @@ export function freshFetchScript(defaultBranch = "", { maxAgeH = FRESH_FETCH_HOU
  * write (Coder's machines), nothing happens and nothing is said.
  */
 export const EXCLUDE_WORKTREES = "{ if [ -n \"$__common\" ] && ! grep -qxF '/" + WORKTREE_DIR + "/' \"$__common/info/exclude\"; then mkdir -p \"$__common/info\" && { [ ! -s \"$__common/info/exclude\" ] || [ -z \"$(tail -c 1 \"$__common/info/exclude\")\" ] || echo; printf '%s\\n' \"# Coder's worktrees\" '/" + WORKTREE_DIR + "/'; } >> \"$__common/info/exclude\"; fi; } 2>/dev/null || true";
-export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch = "", pr = null } = {}) {
+/**
+ * A LINKED WORKTREES FOLDER IS REFUSED (2026-12-08; Claude Code's changelog: "Fixed worktree creation following a
+ * repository-committed symlink at .claude/worktrees, which could create files outside the repository"). When .coder or
+ * .coder/worktrees in the main checkout ($__main, physical $__pc) is a symbolic link, or leads outside the repository, nothing is
+ * made: a plain error. Also run by the desktop Worktree switch (coder-local.mjs localWorktree), through enterNewScript.
+ */
+export const worktreeDirLinkText = (d) => "Refusing to create the worktree: " + d + " is a symbolic link. Coder does not follow a link there, because it could put files outside the repository. Remove the link and try again.";
+export const worktreeDirOutsideText = (d, r) => "Refusing to create the worktree: " + d + " leads to " + r + ", outside the repository. Coder only makes worktrees inside the repository. Fix that folder and try again.";
+export const WORKTREE_DIR_GUARD = [
+  "__wd=\"$__main\"; for __part in " + WORKTREE_DIR.split("/").map(shq).join(" ") + "; do __wd=\"$__wd/$__part\"; if [ -L \"$__wd\" ]; then echo \"" + MARK + " ERR " + worktreeDirLinkText("$__wd") + "\"; exit 3; fi",
+  "  if [ -e \"$__wd\" ]; then __wr=$(cd -- \"$__wd\" 2>/dev/null && pwd -P) || __wr='a folder that cannot be opened'; case \"$__wr/\" in \"$__pc/\"*) ;; *) echo \"" + MARK + " ERR " + worktreeDirOutsideText("$__wd", "$__wr") + "\"; exit 3;; esac; fi; done",
+].join("\n");
+/**
+ * SPARSE WORKTREES AND extensions.worktreeConfig (2026-12-08; settings docs, worktree.sparsePaths: "While a sparse worktree
+ * exists, git enables extensions.worktreeConfig in the repository's shared .git/config"; changelog: "Fixed
+ * extensions.worktreeConfig being left in the repo's .git/config ... after the last worktree.sparsePaths worktree was removed").
+ * When the sparse setup turned it on, a note in the git folder says Coder did. SPARSE_UNDO, after a worktree is removed: when
+ * Coder's note is there and no worktree has its own config.worktree any more, the setting is unset and the note removed. A
+ * setting the person had before is never touched. Reads $__common.
+ */
+export const SPARSE_NOTE = "coder-sparse-worktreeconfig";
+const SPARSE_MARK_BEFORE = "__wtc0=$(git config --file \"$__common/config\" --get extensions.worktreeConfig 2>/dev/null || true)";
+const SPARSE_MARK_AFTER = "if [ -z \"$__wtc0\" ] && [ -n \"$(git config --file \"$__common/config\" --get extensions.worktreeConfig 2>/dev/null || true)\" ]; then : > \"$__common/" + SPARSE_NOTE + "\" 2>/dev/null || true; fi";
+export const SPARSE_UNDO = "if [ -n \"$__common\" ] && [ -f \"$__common/" + SPARSE_NOTE + "\" ]; then __left=0; for __cw in \"$__common\"/worktrees/*/config.worktree \"$__common/config.worktree\"; do [ -f \"$__cw\" ] && __left=1; done; if [ \"$__left\" = 0 ]; then git config --file \"$__common/config\" --unset extensions.worktreeConfig >/dev/null 2>&1; rm -f \"$__common/" + SPARSE_NOTE + "\"; fi; fi";
+/** SPARSE_UNDO for the repository whose main checkout is `main`, in a subshell. */
+export const sparseUndoScript = (main) => "( __common=$(git -C " + shq(main) + " rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || exit 0\n" + SPARSE_UNDO + " )";
+/**
+ * `dir` / `branch` (the desktop Worktree switch, 2026-12-08): the worktree's folder and branch, when not the tool's
+ * <main>/.coder/worktrees/<name> and worktree-<name>; `reuseBranch`: an existing branch of that name is checked out in it
+ * rather than refused (the switch's worktree of an earlier run).
+ */
+export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch = "", pr = null, dir = "", branch = "", reuseBranch = false } = {}) {
   const sparse = (cfg && cfg.sparsePaths) || [], links = (cfg && cfg.symlinkDirectories) || [];
   // (A PR/MR worktree: branch pr-<n>, never reset when reopened ("The name is a pull request or merge request reference"),
   // its start the change's head commit, fetched from origin with no prompt.)
   if (pr) { name = prWorktreeName(pr); fresh = false; }
   return FACTS + [
     "if [ \"$__inwt\" = 1 ]; then echo \"" + MARK + " ERR Already in a worktree session: from inside a worktree only path works, under " + WORKTREE_DIR + "/\"; exit 3; fi",
-    "__wt=\"$__main/" + WORKTREE_DIR + "/\"" + shq(name) + "; __br=" + shq(pr ? name : "worktree-" + name),
+    "__orig=$(pwd -P 2>/dev/null || pwd)",
+    (dir ? "__wt=" + shq(dir) : "__wt=\"$__main/" + WORKTREE_DIR + "/\"" + shq(name)) + "; __br=" + shq(branch || (pr ? name : "worktree-" + name)),
     // (`fresh`: a subagent's, from the default branch, as Claude Code's isolation "worktree": origin/HEAD when cached, else HEAD.)
     // (worktree.baseRef: "fresh", Claude Code's default, unless the settings say "head".)
     fresh ? "__from=HEAD; for __r in " + freshRefs(defaultBranch).map(shq).join(" ") + "; do if git -C \"$__main\" rev-parse -q --verify \"$__r^{commit}\" >/dev/null 2>&1; then __from=$__r; break; fi; done" : "__from=HEAD",
     // (The repository's own filter drivers off, and its includeIf and Git LFS program keys refused: CONFIG_GUARD, 2026-12-01.)
     CONFIG_GUARD,
     "__pc=$(cd -- \"$__main\" && pwd -P); __mc=$__common",
+    // (A linked .coder or .coder/worktrees: refused, WORKTREE_DIR_GUARD. Only when the worktree goes there.)
+    ...(dir ? [] : [WORKTREE_DIR_GUARD]),
     // (REUSE A WORKTREE NAME, worktrees.md, 2026-12-01: "If a worktree with the name you pass ... already exists, Claude Code
     // opens it instead of creating a new one." With the "fresh" base it "resets to the repository's default branch instead of
     // continuing at its old tip" when it has no uncommitted changes or untracked files, is still on the branch Claude Code
@@ -590,12 +624,12 @@ export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch 
     "  if [ \"$__from\" != HEAD ] && [ \"$__hb\" = \"$__br\" ] && __st=$(git -C \"$__p\" status --porcelain 2>/dev/null) && [ -z \"$__st\" ] && git -C \"$__p\" merge-base --is-ancestor HEAD \"$__from\" 2>/dev/null; then GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__p\" reset -q --hard \"$__from\" >/dev/null 2>&1 && __hb=\"$__br\"; fi",
     "  __reo=1",
     "else",
-    "if git -C \"$__main\" show-ref --verify --quiet \"refs/heads/$__br\"; then echo \"" + MARK + " ERR the branch $__br already exists\"; exit 3; fi",
+    "__nb=\"--no-track -b $__br\"; if git -C \"$__main\" show-ref --verify --quiet \"refs/heads/$__br\"; then " + (reuseBranch ? "__nb=''; __from=$__br" : "echo \"" + MARK + " ERR the branch $__br already exists\"; exit 3") + "; fi",
     ...(pr ? [prFetchShell(pr)] : []),
     "git -C \"$__main\" rev-parse -q --verify \"$__from^{commit}\" >/dev/null 2>&1 || { echo \"" + MARK + " ERR " + baseUnresolvedText("HEAD").replace(/"/g, "\\\"") + "\"; exit 3; }",
-    "mkdir -p \"$(dirname \"$__wt\")\" && __wo=$(GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 git \"$@\" -C \"$__main\" worktree add -q " + (sparse.length ? "--no-checkout " : "") + "--no-track -b \"$__br\" \"$__wt\" \"$__from\" 2>&1) || { if printf '%s' \"$__wo\" | grep -qiE 'promisor|partial clone|lazy.fetch|missing blob'; then echo \"" + MARK + " ERR " + PARTIAL_CLONE_TEXT + "\"; else echo \"" + MARK + " ERR git could not create the worktree\"; fi; exit 3; }",
+    "mkdir -p \"$(dirname \"$__wt\")\" && __wo=$(GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 git \"$@\" -C \"$__main\" worktree add -q " + (sparse.length ? "--no-checkout " : "") + "$__nb \"$__wt\" \"$__from\" 2>&1) || { if printf '%s' \"$__wo\" | grep -qiE 'promisor|partial clone|lazy.fetch|missing blob'; then echo \"" + MARK + " ERR " + PARTIAL_CLONE_TEXT + "\"; else echo \"" + MARK + " ERR git could not create the worktree\"; fi; exit 3; }",
     // (worktree.sparsePaths: git sparse-checkout in cone mode, those folders plus the root's files.)
-    ...(sparse.length ? ["{ GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__wt\" sparse-checkout set --cone -- " + sparse.map(shq).join(" ") + " && GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__wt\" checkout -q; } >/dev/null 2>&1 || { git -C \"$__main\" worktree remove --force \"$__wt\" >/dev/null 2>&1; git -C \"$__main\" branch -D \"$__br\" >/dev/null 2>&1; echo \"" + MARK + " ERR git could not set up the sparse checkout\"; exit 3; }"] : []),
+    ...(sparse.length ? [SPARSE_MARK_BEFORE, "{ GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__wt\" sparse-checkout set --cone -- " + sparse.map(shq).join(" ") + " && GIT_NO_REPLACE_OBJECTS=1 git \"$@\" -C \"$__wt\" checkout -q; } >/dev/null 2>&1 || { git -C \"$__main\" worktree remove --force \"$__wt\" >/dev/null 2>&1; git -C \"$__main\" branch -D \"$__br\" >/dev/null 2>&1; echo \"" + MARK + " ERR git could not set up the sparse checkout\"; exit 3; }", SPARSE_MARK_AFTER] : []),
     "__p=$(cd -- \"$__wt\" && pwd -P)",
     IDENTITY_CHECK,
     EXCLUDE_WORKTREES,
@@ -603,7 +637,8 @@ export function enterNewScript(name, { fresh = false, cfg = null, defaultBranch 
     ...links.map((d) => "if [ -d \"$__main\"/" + shq(d) + " ] && [ ! -L \"$__main\"/" + shq(d) + " ] && [ ! -e \"$__wt\"/" + shq(d) + " ]; then mkdir -p \"$(dirname \"$__wt\"/" + shq(d) + ")\" && ln -s \"$__main\"/" + shq(d) + " \"$__wt\"/" + shq(d) + "; fi"),
     INCLUDE_COPY,
     "fi",
-    "if [ \"$__reo\" = 1 ]; then cd -- \"$__p\" && echo \"" + MARK + " OK $__p|$__hb|$__main|0|reopened\"; else cd -- \"$__wt\" && echo \"" + MARK + " OK $__wt|$__br|$__main|$__n\"; fi",
+    // (The 6th field: the folder the commands were in before, where exit_worktree goes back to. 2026-12-08.)
+    "if [ \"$__reo\" = 1 ]; then cd -- \"$__p\" && echo \"" + MARK + " OK $__p|$__hb|$__main|0|reopened|$__orig\"; else cd -- \"$__wt\" && echo \"" + MARK + " OK $__wt|$__br|$__main|$__n||$__orig\"; fi",
   ].join("\n");
 }
 /**
@@ -657,6 +692,7 @@ const INCLUDE_COPY = [
 /** The script that moves into an existing worktree (`approved`: the owner allowed one outside .claude/worktrees/). */
 export function enterPathScript(path, approved = false) {
   return FACTS + [
+    "__orig=$(pwd -P 2>/dev/null || pwd)",
     "__p=$(cd -- " + shq(path) + " 2>/dev/null && pwd -P) || { echo \"" + MARK + " ERR no such folder: \"" + shq(path) + "; exit 3; }",
     "__ok=0; __br=''; __cur=''",
     "while IFS= read -r __l; do case \"$__l\" in \"worktree \"*) __cur=${__l#worktree }; [ \"$(cd -- \"$__cur\" 2>/dev/null && pwd -P)\" = \"$__p\" ] && __ok=1;; \"branch \"*) [ \"$__ok\" = 1 ] && [ -z \"$__br\" ] && __br=${__l#branch refs/heads/};; esac; done <<EOF\n$(git -C \"$__main\" worktree list --porcelain 2>/dev/null)\nEOF",
@@ -671,7 +707,7 @@ export function enterPathScript(path, approved = false) {
     "__under=0; case \"$__p/\" in \"$(cd -- \"$__main\" && pwd -P)/" + WORKTREE_DIR + "/\"*) __under=1;; esac",
     "if [ \"$__inwt\" = 1 ] && [ \"$__under\" != 1 ]; then echo \"" + MARK + " ERR from inside a worktree, the path must be under " + WORKTREE_DIR + "/ of the repository\"; exit 3; fi",
     approved ? ":" : "if [ \"$__under\" != 1 ]; then echo \"" + MARK + " ASK $__p\"; exit 4; fi",
-    "cd -- \"$__p\" && echo \"" + MARK + " OK $__p|$__br|$__main\"",
+    "cd -- \"$__p\" && echo \"" + MARK + " OK $__p|$__br|$__main|0||$__orig\"",
   ].join("\n");
 }
 /** The script that says what exit_worktree would leave behind (no move, nothing changed). */
@@ -729,13 +765,22 @@ export function worktreeAgainScript(top) {
   return "( if [ ! -d " + shq(top) + " ]; then echo \"" + MARK + " GONE\"; exit 0; fi\ncd -- " + shq(top) + " || { echo \"" + MARK + " GONE\"; exit 0; }\n" + exitFactsScript() + "\n)";
 }
 /** The script that leaves: back to the main checkout, removing the worktree and its branch for "remove". */
-export function exitScript({ top, main, branch, remove, service = false }) {
+export function exitScript({ top, main, branch, remove, service = false, back = "" }) {
   // (`service`: Coder's service removes the worktree afterwards, as root; the shell only goes back.)
   if (service) remove = false;
+  // (`back`: the folder the commands were in before entering, such as repo/src (Claude Code: ExitWorktree "returns to the
+  // original directory"); when it no longer exists, or lies inside the worktree, the main checkout. Changelog: "Fixed
+  // ExitWorktree ... leaving the session in the wrong folder when the folder the shell was in before entering the worktree had
+  // been deleted". 2026-12-08.)
+  const t = String(top || "").replace(/\/+$/, "");
+  const b = typeof back === "string" && back.startsWith("/") && back !== t && !back.startsWith(t + "/") ? back : "";
   return [
     "cd -- " + shq(main) + " || { echo \"" + MARK + " ERR the original folder is gone\"; exit 3; }",
+    "__common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)",
     remove ? "git worktree remove --force " + shq(top) + " >/dev/null 2>&1 || { echo \"" + MARK + " ERR git could not remove the worktree\"; exit 3; }" : ":",
     remove && branch ? "git branch -D " + shq(branch) + " >/dev/null 2>&1 || true" : ":",
+    remove ? SPARSE_UNDO : ":",
+    b ? "if [ -d " + shq(b) + " ]; then cd -- " + shq(b) + " 2>/dev/null || true; fi" : ":",
     "echo \"" + MARK + " OK " + "$(pwd -P)\"",
   ].join("\n");
 }

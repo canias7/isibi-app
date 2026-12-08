@@ -16,6 +16,7 @@
 // (~/.coder/projects/<project>, Coder's name for ~/.claude/projects/<project>).
 import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { saveWorkflowScript } from "./coder-agents.mjs";
+import { enterNewScript, markOf, freshBase, worktreeSettingsFrom, shq, WORKTREE_DIR, worktreeDirLinkText, worktreeDirOutsideText } from "./coder-worktree.mjs";
 import { SCRATCH } from "./coder-tools.mjs";
 import { spawnSync } from "node:child_process";
 import { homedir, release, version as osVersion } from "node:os";
@@ -625,7 +626,36 @@ export function excludeWorktreeDir(root, line, { run = spawnSync, env = process.
     return true;
   } catch { return false; }
 }
-export function localWorktree(folder, name, { run = spawnSync, env = process.env, location = "", prefix = "" } = {}) {
+/**
+ * THE DESKTOP WORKTREE SWITCH MAKES ITS WORKTREE THE WAY enter_worktree DOES (2026-12-08, the owner: match Claude Code). One
+ * code path: coder-worktree.mjs enterNewScript, run in a shell at the project's root, so the switch gets the tool's guards (the
+ * repository's own filter drivers turned off, its includeIf and Git LFS program keys refused, the identity check), the
+ * worktree.baseRef, sparsePaths and symlinkDirectories settings, and the .worktreeinclude rules with the `**\/` rule. A linked
+ * .coder or .coder/worktrees is refused with a plain error, before anything is made or reopened. The switch's own folder
+ * (Settings > Worktree location) and branch prefix are passed in; its branch of an earlier run is checked out again.
+ * `cfg`: the worktree settings (null: none; undefined: read from ~/.coder/settings.json, then the project's .coder/settings.json
+ * and settings.local.json, as the tool's are). `shell`: the shell that runs the script.
+ */
+export function worktreeSettingsOf(root, home = homedir()) {
+  let set = null;
+  for (const f of [join(home, ".coder", "settings.json"), join(root, ".coder", "settings.json"), join(root, ".coder", "settings.local.json")]) {
+    try { const j = JSON.parse(readFileSync(f, "utf8")); if (j && typeof j === "object" && j.worktree) set = worktreeSettingsFrom(j, set); } catch { /* none or unreadable */ }
+  }
+  return set;
+}
+export function worktreeDirCheck(root) {
+  let d = root;
+  for (const part of WORKTREE_DIR.split("/")) {
+    d = join(d, part);
+    let st = null; try { st = lstatSync(d); } catch { st = null; }
+    if (!st) return "";
+    if (st.isSymbolicLink()) return worktreeDirLinkText(d);
+    let r = ""; try { r = realpathSync(d); } catch { r = "a folder that cannot be opened"; }
+    if (r !== root && !r.startsWith(root + sep)) return worktreeDirOutsideText(d, r);
+  }
+  return "";
+}
+export function localWorktree(folder, name, { run = spawnSync, env = process.env, location = "", prefix = "", cfg = undefined, home = homedir(), shell = "" } = {}) {
   if (!CHAT_ID.test(String(name || ""))) return null;
   const git = (args, cwd = folder) => { try { return run("git", args, { cwd, env, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }); } catch { return null; } };
   const top = git(["rev-parse", "--show-toplevel"]);
@@ -634,23 +664,20 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
   // (Settings > Worktree location: each project its own subfolder, <location>/<project>-<id>/<name>; a location inside the
   // project is ignored and the default used, as the docs say of the SSH worktree folder. Branch prefix: put before the branch.)
   const inside = location && (resolve(location) === root || resolve(location).startsWith(root + sep));
-  const dir = location && isAbsolute(location) && !inside ? join(resolve(location), basename(root) + "-" + createHash("sha256").update(root).digest("hex").slice(0, 8), name) : join(root, ".coder", "worktrees", name);
+  const own = !(location && isAbsolute(location) && !inside);
+  const dir = own ? join(root, ".coder", "worktrees", name) : join(resolve(location), basename(root) + "-" + createHash("sha256").update(root).digest("hex").slice(0, 8), name);
   const branch = (/^[A-Za-z0-9][A-Za-z0-9/._-]{0,59}$/.test(prefix) && !/\.\.|\/\/|\.lock$/.test(prefix) ? prefix : "") + "worktree-" + name;
+  // (A linked .coder or .coder/worktrees: refused before anything is made, reopened or written. 2026-12-08.)
+  if (own) { const bad = worktreeDirCheck(root); if (bad) throw new Error(bad); }
   // (Inside the project: its folder is kept out of the person's `git status`, an older chat's too.)
   if (dir.startsWith(root + sep)) excludeWorktreeDir(root, WORKTREE_EXCLUDES[0], { run, env });
   if (existsSync(join(dir, ".git"))) return { path: realpathSync(dir), branch, root, made: false };
-  mkdirSync(dirname(dir), { recursive: true });
-  const hasBranch = git(["rev-parse", "--verify", "--quiet", "refs/heads/" + branch], root);
-  const add = hasBranch && hasBranch.status === 0 ? git(["worktree", "add", dir, branch], root) : git(["worktree", "add", "-b", branch, dir], root);
-  if (!add || add.status !== 0) throw new Error("The worktree could not be made: " + String((add && (add.stderr || add.stdout)) || "git did not run").trim().split(/\r?\n/).pop().slice(0, 200));
-  // (.worktreeinclude: the gitignored files it names, copied in.)
-  if (existsSync(join(root, ".worktreeinclude"))) {
-    const list = (args) => { const r = git(args, root); return r && r.status === 0 ? String(r.stdout || "").split("\0").filter(Boolean) : []; };
-    const ignored = new Set(list(["ls-files", "-z", "--others", "--ignored", "--exclude-standard"]));
-    for (const f of list(["ls-files", "-z", "--others", "--ignored", "--exclude-from=.worktreeinclude"]).filter((f) => ignored.has(f)).slice(0, 1000)) {
-      try { mkdirSync(dirname(join(dir, f)), { recursive: true }); copyFileSync(join(root, f), join(dir, f)); } catch { /* skipped */ }
-    }
-  }
+  const set = cfg === undefined ? worktreeSettingsOf(root, home) : cfg;
+  const script = "cd -- " + shq(root) + " || exit 3\n" + enterNewScript(name, { fresh: freshBase(set), cfg: set, dir: own ? "" : dir, branch, reuseBranch: true });
+  const sh = shell || (process.platform === "win32" ? (findGitBash({ env, exists: existsSync }).path || "bash") : "/bin/sh");
+  let r = null; try { r = run(sh, ["-c", script], { cwd: root, env, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }); } catch { r = null; }
+  const m = markOf(r && r.stdout);
+  if (!m || m.kind !== "OK") throw new Error("The worktree could not be made: " + (m && m.kind === "ERR" ? m.rest : String((r && (r.stderr || r.stdout)) || "git did not run").trim().split(/\r?\n/).pop()).slice(0, 300));
   return { path: realpathSync(dir), branch, root, made: true };
 }
 

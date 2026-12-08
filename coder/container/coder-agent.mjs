@@ -5339,10 +5339,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   // coder-worktree.mjs sessionIsolationCheck.)
   let chatIso = null;
   const isoNow = () => chatIso || (isSubHere() && typeof deps.isoOf === "function" ? deps.isoOf() : null);
-  const wtEvent = (path = "", branch = "", main = "") => {
+  const wtEvent = (path = "", branch = "", main = "", orig = "") => {
     const p = String(path || "").replace(/\/+$/, "");
     const mains = p ? (main ? [String(main).replace(/\/+$/, "")] : protectedCheckouts(p).slice(1)) : [];
-    chatIso = p && mains.length ? { wt: p, mains } : null;
+    // (`orig`: the folder the commands were in before enter_worktree, where exit_worktree goes back to. 2026-12-08.)
+    chatIso = p && mains.length ? { wt: p, mains, ...(orig ? { orig: String(orig) } : {}) } : null;
     return worktreeEvent(path, branch, main);
   };
   // (A LOCAL CHAT TOO, 2026-12-08, the owner: "match Claude Code": "When you resume a session that ended isolated in its worktree
@@ -9222,11 +9223,11 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             m = markOf(r && r.output);
           }
           if (!m || m.kind !== "OK") { no("error: " + (m && m.kind === "ERR" ? m.rest : "could not enter the worktree")); continue; }
-          const [wt, br, wtMain, copied, reo] = m.rest.split("|");
+          const [wt, br, wtMain, copied, reo, orig] = m.rest.split("|");
           const nCopied = Number(copied) || 0;
           const said = (v.args.path ? "Switched to worktree at " + wt : reo === "reopened" ? "Opened the existing worktree at " + wt + (br ? " on branch " + br : "") : "Created worktree at " + wt + (br ? " on branch " + br : "") + (nCopied ? "; copied " + nCopied + " file" + (nCopied === 1 ? "" : "s") + " named in .worktreeinclude" : "")) + ". Your commands now start in the worktree. Use exit_worktree to leave it.";
           emit({ type: "result", id: c.id, code: 0, output: said, label: v.args.path ? "Entered the worktree at " + plain(wt).slice(0, 160) : reo === "reopened" ? "Opened worktree " + plain(name).slice(0, 80) : "Created worktree " + plain(name).slice(0, 80) });
-          emit(wtEvent(wt, br, wtMain));
+          emit(wtEvent(wt, br, wtMain, orig || ""));
           reply(enterResult(wt, br, said));
         } else {
           let remove = v.args.action === "remove";
@@ -9312,17 +9313,21 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
             else if (a.choice !== "yes" && a.choice !== "always") { no(refusedBy(a, "removing the worktree") + " Use action \"keep\" to leave it on disk."); continue; }
           }
           const byService = typeof deps.worktree === "function";
-          const m = markOf((await run(exitScript({ top: st.top, main: st.main, branch: st.own, remove, service: byService }), "Leave the worktree")).output);
+          // (Back to the folder the commands were in before entering (repo/src stays repo/src), or the main checkout when that
+          // folder is gone. 2026-12-08.)
+          const back0 = chatIso && chatIso.wt === String(st.top).replace(/\/+$/, "") && chatIso.orig ? chatIso.orig : "";
+          const m = markOf((await run(exitScript({ top: st.top, main: st.main, branch: st.own, remove, service: byService, back: back0 }), "Leave the worktree")).output);
           if (!m || m.kind !== "OK") { no("error: " + (m && m.kind === "ERR" ? m.rest : "could not leave the worktree")); continue; }
+          const backTo = String(m.rest || "").trim() || st.main;
           if (remove && byService) {
             let w;
             try { w = await deps.worktree({ op: "remove", main: st.main, path: st.top, branch: st.own }); } catch (e) { w = { ok: false, why: String((e && e.message) || e) }; }
             if (!w || !w.ok) { no("error: git could not remove the worktree: " + String((w && w.why) || "no answer").slice(0, 200) + ". The chat's commands are back in " + st.main + "; the worktree is still at " + st.top + "."); continue; }
           }
-          const said = (keptByOwner ? "The owner chose to keep the worktree. " : "") + (remove ? "Exited and removed the worktree at " + st.top + (st.own ? " and its branch " + st.own : "") + (risk ? " (discarded " + risk + ")" : "") + ". Your commands now start in " + st.main + "." : "Exited the worktree. Your work is preserved at " + st.top + (st.branch ? " on branch " + st.branch : "") + ". Your commands now start in " + st.main + ".");
+          const said = (keptByOwner ? "The owner chose to keep the worktree. " : "") + (remove ? "Exited and removed the worktree at " + st.top + (st.own ? " and its branch " + st.own : "") + (risk ? " (discarded " + risk + ")" : "") + ". Your commands now start in " + backTo + "." : "Exited the worktree. Your work is preserved at " + st.top + (st.branch ? " on branch " + st.branch : "") + ". Your commands now start in " + backTo + ".");
           emit({ type: "result", id: c.id, code: 0, output: said, label: remove ? "Removed the worktree" : "Left the worktree (kept)" });
           emit(wtEvent());
-          reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: st.main, worktreePath: st.top, worktreeBranch: st.branch, discardedFiles: remove && risk ? Math.max(0, st.files) : 0, discardedCommits: remove && risk ? Math.max(0, st.commits) : 0, message: said }));
+          reply(exitResult({ action: remove ? "remove" : "keep", originalCwd: backTo, worktreePath: st.top, worktreeBranch: st.branch, discardedFiles: remove && risk ? Math.max(0, st.files) : 0, discardedCommits: remove && risk ? Math.max(0, st.commits) : 0, message: said }));
         }
       } else if (c.name === "send_user_file") {
         // CLAUDE CODE'S SENDUSERFILE (batch 8, MISS-55): each file read as `dev` from inside the chat's folders (coder-tools.mjs

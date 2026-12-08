@@ -71,7 +71,7 @@ test("WT1d-4 reusing a name opens the worktree; with the fresh base a clean one 
   await writeFile(join(d, "b.txt"), "b\n"); g("add", "."); g("commit", "-q", "-m", "later"); g("update-ref", "refs/remotes/origin/main", "HEAD");
   const out = sh(d, enterNewScript("re", { fresh: true }));
   const m = ok(out); assert.ok(m, out);
-  assert.deepEqual(m[1].split("|").slice(1), ["worktree-re", d, "0", "reopened"]);
+  assert.deepEqual(m[1].split("|").slice(1), ["worktree-re", d, "0", "reopened", d]);
   assert.equal(execFileSync("git", ["-C", join(d, ".coder/worktrees/re"), "rev-parse", "HEAD"], { encoding: "utf8" }), g("rev-parse", "HEAD"));
   // (Untracked file: reopened at its old tip.)
   const before = g("rev-parse", "HEAD");
