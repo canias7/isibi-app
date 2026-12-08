@@ -371,17 +371,21 @@ test("W12 Windows with Git Bash: both tools, PowerShell first; a Bash deny rule 
     assert.match(sysOf(a.sent[0]), /SHELL: on this Windows computer PowerShell is the primary shell: run commands with the powershell tool[\s\S]*The bash tool \(Git Bash\) is there for POSIX scripts/);
     assert.deepEqual(notes(st).filter((t) => /PowerShell|Git Bash/.test(t)), []);
     // A scoped Bash deny rule: PowerShell is off for the chat, without a warning; bash stays.
+    // (Each turn's own first request: a turn can send more than one, so the index is taken before it.)
+    const k2 = a.sent.length;
     const st2 = await turn(a.r, { project: "local-w12b", text: "hi", rules: { allow: [], deny: ["Bash(git push *)"] } });
-    const n2 = names(a.sent[1]);
+    const n2 = names(a.sent[k2]);
     assert.ok(n2.includes("bash") && !n2.includes("powershell"), n2.join(","));
     assert.deepEqual(notes(st2).filter((t) => /Denying Bash/.test(t)), []);
     // ... kept on by a scoped PowerShell rule.
+    const k3 = a.sent.length;
     await turn(a.r, { project: "local-w12c", text: "hi", rules: { allow: [], deny: ["Bash(git push *)", "PowerShell(git push *)"] } });
-    assert.ok(names(a.sent[2]).includes("powershell"));
+    assert.ok(names(a.sent[k3]).includes("powershell"));
     // The whole Bash tool denied: the warning.
+    const k4 = a.sent.length;
     const st4 = await turn(a.r, { project: "local-w12d", text: "hi", rules: { allow: [], deny: ["Bash"] } });
     assert.ok(notes(st4).includes("Denying Bash also turns off the PowerShell tool, so Coder has neither."), JSON.stringify(notes(st4)));
-    assert.ok(!names(a.sent[3]).includes("powershell"));
+    assert.ok(!names(a.sent[k4]).includes("powershell"));
   } finally { a.r.endCommands(); await a.r.close(); c.done(); }
 });
 

@@ -4,6 +4,13 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: a PowerShell test fixed (the app was right)
+
+The test for "a Bash deny rule turns PowerShell off" on Windows was failing. The app does the right thing (as the
+reference app does): with a rule like Bash(git push *), PowerShell is left out of the chat. The test looked at the wrong
+message: each chat turn now sends a second, small request at its end, so "the second request" was still the first
+turn's. The test now looks at each turn's own first request. Nothing in the app changed.
+
 ## 2026-12-09: PowerShell checked: its own Tools page row, and the sandbox covers it
 
 Two things from the PowerShell review were checked, and both were already right, so no screen changed:
