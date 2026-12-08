@@ -7157,6 +7157,8 @@
     return (lines.length > CARD_FIRST && !all ? '<button type="button" class="cd-card-all" data-card-all="' + esc(key) + '">Show all ' + lines.length + ' lines</button>' : '') +
       (left > 0 ? '<p class="cd-card-left">' + left + ' more line' + (left === 1 ? ' is' : 's are') + ' too long to show here, so this can only be allowed once.</p>' : '');
   }
+  /** A local chat's file-edit card (write, edit, notebook edit): drawn with the reference app's own words. */
+  function isEditCard(e) { return !!(e && (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit') && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
   function permOptions(e) {
     // (A plan too long to show withholds approval: only "No, keep planning", as the reference app's prompt. The owner, 2026-11-14.)
     if (e.tool === 'plan' && e.withheld) return [['no', 'No, keep planning']];
@@ -7174,6 +7176,10 @@
     // is in /sandbox. A retry outside the sandbox: once.)
     if (e.tool === 'sandbox_host') return [['yes', 'Allow this site for this chat'], ['no', 'Deny']];
     if ((e.tool === 'bash' || e.tool === 'powershell') && e.outside === 'retry') return [['yes', 'Run it once outside the sandbox'], ['no', 'Deny']];
+    // (A LOCAL CHAT'S FILE EDIT, the owner, 2026-12-07: "Lets just do yes and no and tell coder what to do differently, if they
+    // want it to allow for the session then they can leave it in always allow". Only Yes and No-and-tell; the Tools page's
+    // Always allow is how to stop being asked. The .claude folder's own option stays, as the reference app's card has it.)
+    if (typeof isEditCard === 'function' && isEditCard(e)) return [['yes', 'Yes'], ...(e.claudeDir === true ? [['claudeDir', 'Yes, and allow Coder to edit its own settings for this session']] : []), ['no', 'No, and tell Coder what to do differently']];
     const o = [['yes', 'Yes']];
     // (Not everything could be shown: only a one-time Yes, as the reference app withholds "don't ask again" then.)
     // (A command holding a secret-looking value: only a one-time Yes, as the reference app, and never the secret in an option's
@@ -7188,7 +7194,7 @@
     // (Gloopy keeps its own modes; Coder's chats have one Plan switch, 2026-11-28.)
     if (typeof GLOOPY !== 'undefined' && GLOOPY && e.toAuto && !S.autoOff) o.push(['auto', 'Yes, and switch to auto mode']);
     if (typeof GLOOPY !== 'undefined' && GLOOPY && e.toEdits) o.push(['acceptEdits', 'Yes, allow all edits during this session']);
-    o.push(['no', e.tool === 'web_fetch' ? 'No, and tell Coder what to do differently' : 'No']);
+    o.push(['no', e.tool === 'web_fetch' || (typeof isEditCard === 'function' && isEditCard(e)) ? 'No, and tell Coder what to do differently' : 'No']);
     return o;
   }
   function permDone(e, ans) {
@@ -7365,7 +7371,7 @@
     if (!live) return '<div class="cd-perm cd-pl is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + (ans ? '<div class="cd-perm-done cd-pl-ans">' + permAnswered(e, ans) + '</div>' : '') + '</div></div>';
     const opts = permOptions(e);
     const pill = ([c, label]) => {
-      const words = BROWSER_CARDS.includes(e.tool) ? esc(label) : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
+      const words = BROWSER_CARDS.includes(e.tool) || (typeof isEditCard === 'function' && isEditCard(e)) ? esc(label) : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
       // (The worktree card: Enter keeps, as removing loses work; Esc keeps too.)
       const wtCard = e.tool === 'exit_worktree' && e.keepRemove;
       const key = c === 'yes' && !wtCard ? '<kbd>↵</kbd>' : c === 'no' ? '<kbd>' + (wtCard ? '↵' : 'esc') + '</kbd>' : '';
@@ -7374,6 +7380,8 @@
     };
     return '<div class="cd-perm cd-pl is-live' + (e.tool === 'exit_worktree' && e.keepRemove ? ' cd-pl-wt' : '') + '" data-perm="' + esc(e.pid) + '" tabindex="-1" aria-label="Coder asks: ' + esc(L.verb + (L.obj ? ' ' + L.obj : '')) + '">' + head + detail + more +
       '<div class="cd-perm-opts cd-pl-opts">' + opts.map(pill).join('') + '</div>' +
+      // (The No's words, the reference app's "tell Coder what to do differently": typed here, sent with the No.)
+      (S.permTell && S.permTell[e.pid] && !sent ? '<input type="text" class="cd-perm-note cd-pl-tell" data-perm-tell="' + esc(e.pid) + '" value="' + esc((S.permNotes && S.permNotes[e.pid]) || '') + '" maxlength="2000" autocomplete="off" placeholder="Tell Coder what to do differently, then Enter (Esc to just say No)" aria-label="Tell Coder what to do differently">' : '') +
       (S.permErr && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') +
       '<div class="cd-ask-wait cd-pl-wait">Waiting for your approval</div></div></div>';
   }
@@ -7695,6 +7703,18 @@
   // (Both wordings: the machine's "no longer waiting for an answer" and the chat's "not waiting for an answer any more" (live
   // test 2026-12-02: the second kept the card's Allow and Deny live, and it was offered again and again until a reload).)
   const permGoneSaid = (r) => !!(r && r.data && /no longer waiting for an answer|not waiting for an answer any more/i.test(String(r.data.error || r.data.why || '')));
+  /** A card's option picked. On a local chat's file-edit card, No first opens the field to tell Coder what to do differently. */
+  function permPick(pid, choice) {
+    const card = S.events.find((x) => x.type === 'permission' && x.pid === pid) || lateCardOf(pid);
+    if (choice === 'no' && isEditCard(card) && !(S.permTell && S.permTell[pid]) && !(S.permSent && S.permSent[pid])) {
+      S.permTell = { ...(S.permTell || {}), [pid]: true };
+      draw();
+      const f = S.root && S.root.querySelector('[data-perm-tell="' + CSS.escape(pid) + '"]');
+      if (f) f.focus();
+      return;
+    }
+    return answerPerm(pid, choice);
+  }
   async function answerPerm(pid, choice) {
     if (!S.project || (S.permSent && S.permSent[pid])) return;
     // (A note goes with Yes and No only, as in the reference app: "don't ask again" and "switch to auto mode" take none. On a plan's
@@ -11122,7 +11142,15 @@
     });
     on('#cdSbxChip', 'click', () => sandboxCmd(''));
     on('[data-rules-open]', 'click', () => showRules());
-    on('[data-perm-choice]', 'click', (e) => answerPerm(e.currentTarget.dataset.permPid, e.currentTarget.dataset.permChoice));
+    on('[data-perm-choice]', 'click', (e) => permPick(e.currentTarget.dataset.permPid, e.currentTarget.dataset.permChoice));
+    // (The No's field on a file edit's card: Enter sends No with the words, Esc sends a plain No.)
+    on('[data-perm-tell]', 'input', (e) => { S.permNotes = { ...(S.permNotes || {}), [e.currentTarget.dataset.permTell]: e.currentTarget.value }; });
+    on('[data-perm-tell]', 'keydown', (e) => {
+      const pid = e.currentTarget.dataset.permTell;
+      if (e.isComposing) return;
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); answerPerm(pid, 'no'); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); S.permNotes = { ...(S.permNotes || {}), [pid]: '' }; answerPerm(pid, 'no'); }
+    });
     on('[data-perm-note]', 'input', (e) => { S.permNotes = { ...(S.permNotes || {}), [e.currentTarget.dataset.permNote]: e.currentTarget.value }; });
     on('[data-perm-note]', 'keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
     // THE PLAN, EDITED ON ITS CARD BEFORE IT IS APPROVED (the reference app's "edit it directly before the reference app proceeds"; the owner,
@@ -11150,6 +11178,8 @@
     });
     // (A file edit's changes, or a long command, opened under its approval line.)
     on('[data-perm-open]', 'click', (e) => { const pid = e.currentTarget.dataset.permOpen; S.permOpen = { ...(S.permOpen || {}), [pid]: e.currentTarget.getAttribute('aria-expanded') !== 'true' }; draw(); const c = S.root.querySelector('.cd-pl[data-perm="' + CSS.escape(pid) + '"]'); if (c) try { c.focus({ preventScroll: true }); } catch (er) { /* older browsers */ } });
+    // (The No's field on a file edit's card keeps the focus through redraws while it is open.)
+    { const tf = root.querySelector('[data-perm-tell]'), ae = document.activeElement; if (tf && (!ae || ae === document.body || (ae.closest && ae.closest('.cd-perm')))) try { tf.focus({ preventScroll: true }); } catch (er) { /* older browsers */ } }
     // A card that just came: in front, unless the owner is typing a message.
     const liveCard = root.querySelector('.cd-perm.is-live');
     if (liveCard && S.permFocus !== liveCard.dataset.perm) {

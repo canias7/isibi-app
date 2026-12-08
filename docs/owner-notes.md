@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-07: A local chat's file-edit card is just Yes, or No and tell Coder what to do differently
+
+When Coder wants to create or change a file in a local chat and your Tools page has that tool on Ask, the card now has two choices: "Yes" (Enter) and "No, and tell Coder what to do differently" (Esc). Picking No opens a small box on the card: type what you want instead and press Enter, and Coder gets your words with the No; press Esc there to just say No. There is no "allow all edits for this session" option (your call: if you don't want to be asked, set the tool to Always allow on the Tools page). Always allow still means no card, and Never still refuses. The .claude folder's own "allow Coder to edit its own settings" option stays, as Claude Code's card has it. Screenshot: docs/screens/edit-card-1207.png.
+
 ## 2026-12-08: Old checkpoint snapshots are now cleaned up, like Claude Code
 
 You decided to match Claude Code here. Before, a local chat's file snapshots (used by /rewind's "Restore code") were never deleted, so they piled up forever. Now, like Claude Code: a chat still keeps snapshots for its 100 most recent checkpoints, and when an older checkpoint drops off, the snapshot files no remaining checkpoint uses are deleted, except each file's very first snapshot. And when Coder starts on a folder, any chat whose snapshots were last saved more than 30 days ago loses them (set `cleanupPeriodDays` in `~/.claude/settings.json` or the project's `.claude/settings.json` to keep them longer or shorter). The chat you are opening is never swept. Rewinding such an old chat can then say the files could not be restored.
