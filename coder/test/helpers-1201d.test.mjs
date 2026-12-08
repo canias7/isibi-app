@@ -41,7 +41,7 @@ test("HL4 the page's @ list: agents after the files, running helpers with their 
   assert.match(js, /if \(q\.startsWith\('agent-'\)\) return \[\];/);
   assert.match(js, /helperState\(h\) !== 'running'/);
   assert.match(js, /\.\.\.agentMentions\(S\.mention\.q\)/);
-  assert.match(js, /path = '"' \+ path\.agent \+ ' \(agent\)"'/);
+  assert.match(js, /path = path\.resource \? path\.resource : '"' \+ path\.agent \+ ' \(agent\)"'/);
   assert.match(js, /data-agent="/);
   assert.match(css, /#gfApp \.cd-mention-ag \{/);
 });

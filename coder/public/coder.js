@@ -5549,7 +5549,37 @@
   function mentionMatches() {
     if (!S.mention) return [];
     if (S.mention.shell) return S.files ? shellPathMatches(S.files.list, S.mention.q) : [];
-    return [...(S.files ? rankMentions(S.files.list, S.mention.q) : []), ...agentMentions(S.mention.q)];
+    return [...(S.files ? rankMentions(S.files.list, S.mention.q) : []), ...resourceMentions(S.mention.q), ...agentMentions(S.mention.q)];
+  }
+  // CONNECTOR RESOURCES IN THE @ LIST (2026-12-09; the reference app: "resources appear alongside files", files ranked above
+  // them, and a disconnected server's left out): the account's connectors that are connected and on, each resource as
+  // "@server:uri", after the files, at most 5. Picked, it goes in as that mention, which is read and attached when sent.
+  const MENTION_CONN_FRESH_MS = 60_000;
+  function loadMentionConnectors(force) {
+    if (GLOOPY) return;
+    const c = S.mentionConn;
+    if (c && (c.busy || (!force && Date.now() - c.at < MENTION_CONN_FRESH_MS))) return;
+    S.mentionConn = { list: (c && c.list) || [], at: Date.now(), busy: true };
+    call('/connectors').then((r) => {
+      const list = r && r.status === 200 && r.data && Array.isArray(r.data.connectors) ? r.data.connectors : [];
+      S.mentionConn = { list, at: Date.now(), busy: false };
+      // (Not drawn here: a redraw while keys are still coming scrambles them. The list is loaded when the box is focused, so it
+      // is there by the time @ is typed; one that comes late shows with the next key.)
+    }).catch(() => { S.mentionConn = { list: (c && c.list) || [], at: Date.now(), busy: false }; });
+  }
+  function resourceMentions(q) {
+    if (GLOOPY || !S.mentionConn) return [];
+    q = String(q || '').toLowerCase();
+    const out = [];
+    for (const c of S.mentionConn.list || []) {
+      if (!c || c.disabled || (c.status && c.status !== 'ok')) continue;
+      for (const x of Array.isArray(c.resources) ? c.resources : []) {
+        const m = String((x && x.mention) || '').replace(/^@/, '');
+        if (!m) continue;
+        if (!q || m.toLowerCase().includes(q) || String(x.name || '').toLowerCase().includes(q)) out.push({ resource: m, name: String(x.name || ''), server: String(c.name || '') });
+      }
+    }
+    return out.slice(0, 5);
   }
   // HELPERS IN THE @ LIST (2026-12-01; the reference app's sub-agents docs: "Type @ and pick the subagent from the typeahead, the same
   // way you @-mention files: @"code-reviewer (agent)""; "Named background subagents currently running in the session also
@@ -6073,7 +6103,7 @@
     const M = IS_MAC ? '⌘' : 'Ctrl';
     const out = [
       ['Message box', [['Enter', 'Send the message (while Coder works, it waits in line)'], ['Shift+Enter', 'New line'], [M + '+Enter', 'While Coder works: send the waiting message right away'],
-        ['/', 'Commands: ↑ ↓ to move, Tab or Enter to pick, Esc to close the list'], ['@', 'Mention a file or a helper: ↑ ↓, Tab or Enter, Esc'],
+        ['/', 'Commands: ↑ ↓ to move, Tab or Enter to pick, Esc to close the list'], ['@', 'Mention a file, a connector resource or a helper: ↑ ↓, Tab or Enter, Esc'],
         ['!', 'Run your own command on this computer; Tab completes a path'], ['Tab or →', 'Take the suggested message (empty box)'],
         ['Esc', 'Stop Coder while it works'], ['Esc Esc', 'Empty box: go back to an earlier message (Rewind). With text: clear the box']].concat(VOICE ? [['Space', 'Hold or tap to dictate, once voice is on (/voice)']] : [])],
       ['In a chat', [[M + '+Shift+M', 'Switch the mode: Manual, Plan, Auto'], ['Ctrl+B', 'Move the running command, or a helper Coder waits for, to the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)'],
@@ -6508,6 +6538,7 @@
     if (!list.length) return '';
     const sel = Math.min(S.mentionSel || 0, list.length - 1);
     return '<div class="cd-mention" role="listbox">' + list.map((p, i) => typeof p === 'string' ? '<button type="button" class="cd-mention-i' + (i === sel ? ' on' : '') + '" data-file="' + esc(p) + '" role="option">' + esc(p) + '</button>'
+      : p.resource ? '<button type="button" class="cd-mention-i cd-mention-ag cd-mention-res' + (i === sel ? ' on' : '') + '" data-resource="' + esc(p.resource) + '" role="option"><b>' + esc(p.name || p.resource) + '</b><em>' + esc(p.server) + '</em><span>@' + esc(p.resource) + '</span></button>'
       : '<button type="button" class="cd-mention-i cd-mention-ag' + (i === sel ? ' on' : '') + '" data-agent="' + esc(p.agent) + '" role="option"><b>' + esc(p.agent) + ' (agent)</b>' + (p.status ? '<em>' + esc(p.status) + '</em>' : '') + (p.desc ? '<span>' + esc(p.desc) + '</span>' : '') + '</button>').join('') + '</div>';
   }
   function pickMention(path) {
@@ -6517,7 +6548,7 @@
     const v = S.draft;
     const end = at + 1 + S.mention.q.length;
     // (A helper goes in as the reference app's picker writes it: @"name (agent)".)
-    if (path && typeof path === 'object') path = '"' + path.agent + ' (agent)"';
+    if (path && typeof path === 'object') path = path.resource ? path.resource : '"' + path.agent + ' (agent)"';
     S.draft = v.slice(0, at) + '@' + path + ' ' + v.slice(end);
     S.mention = null; draw();
     const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); const pos = at + path.length + 2; i.setSelectionRange(pos, pos); }
@@ -9224,9 +9255,12 @@
       if (LT_STOPSAVE.has(p.id)) await LT_STOPSAVE.get(p.id);
       await localRunner(p);
       if (me.stop) return localSendStopped(me);
-      const setup = await call('/projects/' + encodeURIComponent(p.id) + '/local-setup' + (opts && opts.slash ? '?slash=' + encodeURIComponent(text) : ''));
+      const mq = !bang && !(opts && opts.slash) ? mentionQuery(text) : '';
+      const setup = await call('/projects/' + encodeURIComponent(p.id) + '/local-setup' + (opts && opts.slash ? '?slash=' + encodeURIComponent(text) : mq ? '?mention=' + encodeURIComponent(mq) : ''));
       if (me.stop) return localSendStopped(me);
       const st = setup.status === 200 && setup.data ? setup.data : {};
+      if (mq && st.mention && st.mention.error) throw new Error(st.mention.error);
+      if (mq && st.mention && typeof st.mention.text === 'string' && st.mention.text.length > mq.length) { if (!(opts && typeof opts.shown === 'string' && opts.shown)) opts = { ...(opts || {}), shown: text }; text = withMentions(text, mq, st.mention.text); }
       const turn = opts && opts.slash && st.turn && typeof st.turn.text === 'string' ? st.turn : null;
       if (opts && opts.slash && !turn) throw new Error(text.split(/\s/)[0] + ' could not be started.');
       // (THE MODE THE PILL SHOWS, 2026-12-03: the chat's own, Manual until Plan is switched on.)
@@ -9441,6 +9475,11 @@
   // A TURN IN A CHAT THAT IS NOT ON SCREEN (2026-12-04): a background command or helper that ended there (the wake), a /loop
   // round, or a message that waited. The chat's conversation is read from Coder's server, its runner started if need be, and
   // the turn followed and saved like any other. -> whether it started.
+  // A LOCAL MESSAGE'S RESOURCE MENTIONS (2026-12-09): "@server:protocol://path", at most 5, sent alone to local-setup; what comes
+  // back after them (the attached resources) is added to the message, which is shown as typed.
+  const MENTION_RES_RE = /@[a-z0-9_-]+:[a-z][a-z0-9+.-]*:\/\/[^\s]+/gi;
+  function mentionQuery(text) { return (String(text || '').match(MENTION_RES_RE) || []).slice(0, 5).join(' '); }
+  function withMentions(text, mq, got) { return String(text) + String(got).slice(mq.length); }
   async function ltBgTurn(id, o) {
     if (!DESKTOP_LOCAL || !id || LT.has(id) || LT_ENDING.has(id)) return false;
     S.ltBusy = S.ltBusy || new Set();
@@ -10585,6 +10624,7 @@
     on('.cd-ask-in', 'input', (e) => { const a = askOf(e.currentTarget); if (a) a.other = e.currentTarget.value; askCount(); });
     on('.cd-ask-note', 'input', (e) => { const a = askOf(e.currentTarget); if (a) a.notes = e.currentTarget.value; });
     on('.cd-ask-note', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); askSend(); } });
+    on('#cdIn', 'focus', () => loadMentionConnectors());
     on('.cd-ask-in', 'focus', (e) => {
       // Typing your own answer chooses Other.
       const r = e.currentTarget.closest('.cd-ask-row').querySelector('input[value="__other"]');
@@ -11189,7 +11229,7 @@
     document.querySelectorAll('[data-agv-edit]').forEach((b) => { b.onclick = () => agentsAsk(agentsEditPrompt(b.dataset.agvEdit)); });
     document.querySelectorAll('[data-agv-del]').forEach((b) => { b.onclick = () => agentsAsk(agentsDeletePrompt(b.dataset.agvDel)); });
     on('[data-btw-copy]', 'click', () => { try { navigator.clipboard.writeText(String((S.btw && S.btw.a) || '')); } catch { /* no clipboard */ } });
-    on('.cd-mention-i', 'mousedown', (e) => { e.preventDefault(); if (e.currentTarget.dataset.slash) return; if (e.currentTarget.dataset.agent) return pickMention({ agent: e.currentTarget.dataset.agent }); const f = e.currentTarget.dataset.file; return S.mention && S.mention.shell ? pickShellPath(f) : pickMention(f); });
+    on('.cd-mention-i', 'mousedown', (e) => { e.preventDefault(); if (e.currentTarget.dataset.slash) return; if (e.currentTarget.dataset.resource) return pickMention({ resource: e.currentTarget.dataset.resource }); if (e.currentTarget.dataset.agent) return pickMention({ agent: e.currentTarget.dataset.agent }); const f = e.currentTarget.dataset.file; return S.mention && S.mention.shell ? pickShellPath(f) : pickMention(f); });
     on('[data-bw-watch]', 'click', (e) => { e.stopPropagation(); deskBrowser(true); draw(); });
     on('#cdChanges', 'click', () => { S.showChanges = !S.showChanges; if (S.showChanges) loadChanges(); draw(); });
     on('#cdCompare', 'change', (e) => { const v = e.currentTarget.value; S.compareAgainst = v === ((S.project && S.project.base) || 'main') ? '' : v; loadChanges(); });
@@ -11280,7 +11320,7 @@
         if (input.dataset.suggest && input.value) { S.suggestGone = S.project.id + '|' + input.dataset.suggest; delete input.dataset.suggest; input.classList.remove('has-suggest'); input.placeholder = 'Ask Coder to build, fix or explain something · @ for a file'; }
         if (form) { form.classList.toggle('is-shell', /^!/.test(input.value)); form.classList.toggle('has-text', !!input.value.trim()); }
         const before = input.value.slice(0, input.selectionStart);
-        const m = GLOOPY ? null : /(^|\s)@([\w./-]*)$/.exec(before);
+        const m = GLOOPY ? null : /(^|\s)@([\w./:-]*)$/.exec(before);
         // In the ! box, a word with a / in it lists the paths that fit (the reference app's "live file path autocomplete").
         const sp = !m && /^!/.test(input.value) ? /(^!\s*|\s)([\w.~@+-]*\/[\w./~@+-]*)$/.exec(before) : null;
         // (WHAT IS ON SCREEN, not what the new text would draw: S.draft is already the new text here, so asking slashHTML()
@@ -11288,6 +11328,7 @@
         const had = mentionMatches().length + (wrap && wrap.querySelector(':scope > .cd-mention:not(.cd-bang)') ? 1 : 0);
         S.slashOff = false; S.slashSel = 0;
         S.mention = m ? { at: before.length - m[2].length - 1, q: m[2] } : sp ? { at: before.length - sp[2].length, q: sp[2], shell: true } : null; S.mentionSel = 0;
+        if (S.mention && !S.mention.shell) loadMentionConnectors();
         if (S.mention) await loadFiles();
         if (had || mentionMatches().length || slashHTML()) { const pos = input.selectionStart; draw(); const i = S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
       });

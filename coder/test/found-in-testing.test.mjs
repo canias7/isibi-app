@@ -1164,8 +1164,8 @@ test("CD229 the @ list puts a file whose name matches first, as Claude Code's do
   assert.deepEqual(rankMentions(["a/b/c.js"], "b"), ["a/b/", "a/b/c.js"]);
   assert.deepEqual(rankMentions(list, "CART"), rankMentions(list, "cart"), "any case");
   assert.equal(rankMentions(Array.from({ length: 20 }, (_, i) => "f" + i + ".js"), "f").length, 8);
-  // (2026-12-01: the helpers after the files, helpers-1201d.)
-  assert.match(ui, /if \(S\.mention\.shell\) return S\.files \? shellPathMatches\(S\.files\.list, S\.mention\.q\) : \[\];\n    return \[\.\.\.\(S\.files \? rankMentions\(S\.files\.list, S\.mention\.q\) : \[\]\), \.\.\.agentMentions\(S\.mention\.q\)\];/);
+  // (2026-12-01: the helpers after the files, helpers-1201d; 2026-12-09: connector resources between them, mcpres-1209.)
+  assert.match(ui, /if \(S\.mention\.shell\) return S\.files \? shellPathMatches\(S\.files\.list, S\.mention\.q\) : \[\];\n    return \[\.\.\.\(S\.files \? rankMentions\(S\.files\.list, S\.mention\.q\) : \[\]\), \.\.\.resourceMentions\(S\.mention\.q\), \.\.\.agentMentions\(S\.mention\.q\)\];/);
 });
 
 test("CD236 the line over a group of steps names each kind, as Claude Code's does (the owner: \"do it like this … 'Ran 1 command, read 4 files'\"), and what failed by its kind: a failed read said \"a command failed\" (live comparison, 2026-11-08)", async () => {

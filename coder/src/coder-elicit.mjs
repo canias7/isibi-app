@@ -49,11 +49,15 @@ const rpcKey = (rid) => typeof rid + ":" + String(rid);
 export function serverTalk({ ask = null, server = "", tool = "", cap = ELICIT_CAP, makeId = newEid, roots = [] } = {}) {
   const folders = rootPaths(roots);
   const open = new Map();
+  // (The lists the server said changed, notifications/<kind>/list_changed: coder-mcp.mjs keptSession marks the connector. 2026-12-09.)
+  const changed = new Set();
   const withdraw = (e) => { if (e.ctl.signal.aborted) return; e.ctl.abort(); if (ask) Promise.resolve(ask.send({ t: "withdraw", id: e.eid })).catch(() => {}); };
   async function handle(m, ctx) {
     if (!m || typeof m !== "object" || typeof m.method !== "string") return;
     const isRequest = typeof m.id === "string" || typeof m.id === "number";
     if (!isRequest) {
+      const lc = /^notifications\/(tools|prompts|resources)\/list_changed$/.exec(m.method);
+      if (lc) { changed.add(lc[1]); return; }
       // (A server cancelling its own question: Claude Code's client stops the dialog and sends no answer.)
       if (m.method === "notifications/cancelled" && m.params && typeof m.params === "object") {
         const k = rpcKey(m.params.requestId), e = open.get(k);
@@ -120,6 +124,7 @@ export function serverTalk({ ask = null, server = "", tool = "", cap = ELICIT_CA
     message: (m, ctx) => handle(m, ctx).catch(() => {}),
     input,
     open: () => open.size,
+    listChanged: () => [...changed],
     // (The session's roots, and the connector's and tool's names for Claude Code's words.)
     roots: () => folders.slice(),
     server, tool,

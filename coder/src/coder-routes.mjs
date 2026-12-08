@@ -1603,6 +1603,8 @@ export const GLOOPY_PAUSED = "Gloopy is paused for now: it ran on a cloud comput
 export const CLOUD_PAUSED_ALLOWED = new Set(["", "share", "archive", "title", "rename"]);
 export const pausedAnswer = (gloopy = false) => new Response(JSON.stringify({ error: gloopy ? GLOOPY_PAUSED : CLOUD_PAUSED, paused: true }), { status: 503, headers: { "content-type": "application/json" } });
 
+/** A message that @-mentions a connector's resource ("@server:protocol://path"). */
+export const MENTION_RE = /@[a-z0-9_-]+:[a-z][a-z0-9+.-]*:\/\//i;
 export async function handleCoder(request, env, ctx, deps) {
   if (!coderOn(env)) return json({ error: "Coder is not switched on yet." }, 404);
   const bucket = env.CODER_BUCKET;
@@ -2280,6 +2282,10 @@ export async function handleCoder(request, env, ctx, deps) {
       // (/loop in a local chat, 2026-12-04: its interval, mode and each iteration's words, made here so they stay one copy
       // (container/coder-loop.mjs localLoop); the open app keeps the loop. `?loop=<what was typed after /loop>`.)
       const loop = url.searchParams.has("loop") ? localLoop(String(url.searchParams.get("loop") || "").slice(0, 4000)) : null;
+      // (@server:uri RESOURCE MENTIONS IN A LOCAL CHAT, 2026-12-09, as the cloud send route attaches them: `?mention=<the message>`,
+      // the resources read with the account's sign-ins and attached; Claude Code's "@server:protocol://resource/path".)
+      const said = String(url.searchParams.get("mention") || "").slice(0, 100_000);
+      const ref = said && MENTION_RE.test(said) ? await expandConnectorRefs(env, bucket, uid, said, { fetchFn, mentionsOnly: true }).catch((e) => ({ error: String((e && e.message) || e).slice(0, 200) })) : null;
       // (THE ACCOUNT'S OWN SETTINGS, 2026-12-04: the Memory page's personal instructions and rules, the Settings page's hooks
       // and its choices that apply on the person's computer, and the chat's /autocompact window, as a cloud turn is given
       // them. The runner uses them with the files on the computer: container/coder-local.mjs withAccount.)
@@ -2287,7 +2293,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const mp = machinePrefs(saved), prefs = {};
       for (const kk of ["bashEditDiffEnabled", "instructionFiles", "autoMemoryOff", "suggestOff", "checkinMin"]) if (mp[kk] !== undefined) prefs[kk] = mp[kk];
       const account = { personal: (await readPersonal(bucket, uid)) || "", personalRules: (await readPersonalRules(bucket, uid)) || {}, hooks: machineHooks(saved), prefs };
-      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text } } : {}), ...(loop ? { loop } : {}) });
+      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text } } : {}), ...(loop ? { loop } : {}), ...(ref ? { mention: ref.error ? { error: ref.error } : { text: ref.text } } : {}) });
     }
     if (LOCAL_REFUSED.has(action)) return json({ error: livesOn(meta), local: true }, 409);
   }

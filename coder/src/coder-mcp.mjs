@@ -686,7 +686,10 @@ export async function mcpSession(url, token, steps, opts = {}) {
       if (dropped && e && typeof e === "object") e.dropEra = true;
       if (e && e.first && [400, 404, 405].includes(e.status)) return sseSession(url, token, steps, opts);
       const started = steps.some(([m]) => m === "tools/call") && !(e && e.first);
-      if (!(e && e.transient) || started || attempt >= CONNECT_TRIES) throw e;
+      // (A resources/list that timed out is not tried again, as Claude Code retries short network errors but not timeouts.
+      // 2026-12-09.)
+      const listTimedOut = !!(e && e.timedOut) && steps.some(([m]) => m === "resources/list");
+      if (!(e && e.transient) || started || listTimedOut || attempt >= CONNECT_TRIES) throw e;
       await wait(1000 * attempt);
     }
   }
@@ -867,6 +870,9 @@ export async function listTools(url, token, opts = {}) {
   list.prompts = [];
   list.resources = [];
   const caps = (firstInit && firstInit.capabilities) || {};
+  // (Whether it declares resources at all, Claude Code's "when a server supports resources": the resource tools are offered
+  // only then, 2026-12-09.)
+  list.hasResources = !!caps.resources;
   if (caps.prompts || caps.resources) {
     try {
       const steps = [...(caps.prompts ? [["prompts/list", {}]] : []), ...(caps.resources ? [["resources/list", {}]] : [])];
@@ -1048,7 +1054,7 @@ export async function finishSignIn(env, bucket, { state, code, nonce, fetchFn = 
   c.auth = "oauth";
   c.box = await seal(env, { oauth: { ...tokenRecord(j, now), client: p.client, endpoint: p.where.token, resource: p.where.resource } });
   c.status = "ok"; c.error = "";
-  try { c.tools = await listTools(c.url, String(j.access_token), { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); } catch (e) { c.status = "error"; c.error = String(e.message || e).slice(0, 200); }
+  try { c.tools = await listTools(c.url, String(j.access_token), { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); } catch (e) { c.status = "error"; c.error = String(e.message || e).slice(0, 200); }
   // (Each sign-in's outcome for the chat's Notification hooks, Claude Code's auth_success, or auth_storage_failure when the
   // credentials could not be saved: noteAuth, read with the next message. 2026-11-27.)
   try { await writeConnectors(bucket, p.uid, list); }
@@ -1105,6 +1111,29 @@ async function saveConnection(bucket, uid, id, era, count) {
   keepCount(mine, count);
   await writeConnectors(bucket, uid, list);
 }
+/** Whether a connector declares resources (one saved before 2026-12-09 has no flag: it does when it listed some). */
+export const declaresResources = (c) => !!c && (c.hasResources === true || (c.hasResources === undefined && Array.isArray(c.resources) && c.resources.length > 0));
+/**
+ * A SERVER'S list_changed (notifications/tools|prompts|resources/list_changed; Claude Code refreshes its lists on them): heard
+ * during any of Coder's sessions with it, the connector is marked, and refreshChanged reads its lists again before the next
+ * local turn (a web request cannot keep a session open to hear one between calls).
+ */
+async function markListChanged(bucket, uid, id) {
+  const list = await readConnectors(bucket, uid);
+  const mine = list.find((x) => x.id === id);
+  if (!mine || mine.listChanged === true) return;
+  mine.listChanged = true;
+  await writeConnectors(bucket, uid, list);
+}
+export async function refreshChanged(env, bucket, uid, { fetchFn = fetch, now = Date.now() } = {}) {
+  const list = await readConnectors(bucket, uid);
+  const marked = list.filter((c) => c.listChanged === true);
+  if (!marked.length) return 0;
+  for (const c of marked) delete c.listChanged;
+  await writeConnectors(bucket, uid, list);
+  for (const c of marked) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true }).catch(() => {});
+  return marked.length;
+}
 /**
  * A CALL'S SESSION ON THE CONNECTION CODER KEEPS FOR A CONNECTOR (a tool call, an mcp_tool hook's, a prompt, a resource): built
  * from its verdict, with no probe, as Claude Code's later requests on a connection (none kept, for a connector read before
@@ -1119,9 +1148,11 @@ async function saveConnection(bucket, uid, id, era, count) {
  */
 async function keptSession(bucket, uid, c, token, steps, opts, { fresh = false } = {}) {
   const was = verdictOf(c), count = netErrorsOf(c);
+  // (A list_changed the server sent meanwhile, 2026-12-09: its saved lists are read again before the next turn, refreshChanged.)
+  const talk = (opts && opts.talk) || serverTalk();
   let era = was, n = count;
   try {
-    const out = await mcpSession(c.url, token, steps, { ...opts, era: fresh ? "" : was });
+    const out = await mcpSession(c.url, token, steps, { ...opts, talk, era: fresh ? "" : was });
     if (VERDICTS.includes(out.era)) era = out.era;
     n = 0;
     return out;
@@ -1136,6 +1167,7 @@ async function keptSession(bucket, uid, c, token, steps, opts, { fresh = false }
     throw e;
   } finally {
     if (era !== was || n !== count) { keepVerdict(c, era); keepCount(c, n); await saveConnection(bucket, uid, c.id, era, n).catch(() => {}); }
+    if (typeof talk.listChanged === "function" && talk.listChanged().length) await markListChanged(bucket, uid, c.id).catch(() => {});
   }
 }
 
@@ -1168,7 +1200,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
   let token = "";
   try { token = await tokenOf(env, bucket, uid, c, { fetchFn, now }); } catch { token = ""; }
   try {
-    try { const before = id ? c.tools : null; c.tools = await listTools(c.url, token, { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); }
+    try { const before = id ? c.tools : null; c.tools = await listTools(c.url, token, { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); }
     catch (e) {
       // (Claude Code: on a 401 with a refresh token it refreshes and tries once more.)
       if (!(e instanceof NeedsSignIn) || c.auth !== "oauth") throw e;
@@ -1178,7 +1210,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
       const again = await readConnectors(bucket, uid);
       const mine = again.find((x) => x.id === c.id);
       if (mine) c.box = mine.box;
-      c.tools = await listTools(c.url, fresh, { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era);
+      c.tools = await listTools(c.url, fresh, { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era);
     }
     c.status = "ok"; c.error = "";
     await writeConnectors(bucket, uid, list);
@@ -1219,13 +1251,13 @@ export async function refreshTools(env, bucket, uid, { fetchFn = fetch, now = Da
     // again in its next session: its tools are back for the next job once it answers. 2026-11-14.)
     const failed = c.status === "error" && !c.disabled;
     if (!failed && (c.status !== "ok" || (!force && now - (Number(c.toolsAt) || 0) < TOOLS_FRESH_MS))) continue;
-    try { const before = c.tools; c.tools = await listTools(c.url, await tokenOf(env, bucket, uid, c, { fetchFn, now }), { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); reread.add(c.id); if (failed) { c.status = "ok"; c.error = ""; } changed = true; }
+    try { const before = c.tools; c.tools = await listTools(c.url, await tokenOf(env, bucket, uid, c, { fetchFn, now }), { fetchFn }); if (Array.isArray(before) && before.length) c.changes = toolChanges(before, c.tools, c.changes); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); reread.add(c.id); if (failed) { c.status = "ok"; c.error = ""; } changed = true; }
     catch (e) { if (e instanceof NeedsSignIn) { c.status = "auth"; changed = true; } }
   }
   if (changed) {
     // The latest of each (a refreshed login saved meanwhile is kept).
     const fresh = await readConnectors(bucket, uid);
-    for (const c of fresh) { const mine = list.find((x) => x.id === c.id); if (mine) { c.tools = mine.tools; c.toolsAt = mine.toolsAt; c.status = mine.status; c.error = mine.error || ""; c.instructions = mine.instructions || ""; c.prompts = mine.prompts || []; c.resources = mine.resources || []; c.skills = mine.skills || []; if (mine.changes) c.changes = mine.changes; if (reread.has(c.id)) newConnection(c, mine.era); } }
+    for (const c of fresh) { const mine = list.find((x) => x.id === c.id); if (mine) { c.tools = mine.tools; c.toolsAt = mine.toolsAt; c.status = mine.status; c.error = mine.error || ""; c.instructions = mine.instructions || ""; c.prompts = mine.prompts || []; c.resources = mine.resources || []; c.hasResources = !!mine.hasResources; c.skills = mine.skills || []; if (mine.changes) c.changes = mine.changes; if (reread.has(c.id)) newConnection(c, mine.era); } }
     await writeConnectors(bucket, uid, fresh);
   }
   return changed;
@@ -1391,6 +1423,9 @@ export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub) {
     // (Its skills, Skills over MCP: those of the connectors on for this chat, signed in and working, for the skill tool.)
     const skills = mine.filter((c) => on(c) && c.status !== "auth" && c.status !== "error" && Array.isArray(c.skills)).flatMap((c) => c.skills.slice(0, 100).map((s) => ({ connector: c.name, skill: s.name, uri: s.uri, description: s.description, version: s.version, ...(s.dynamic ? { dynamic: true } : { files: s.files }) })));
     if (skills.length) told.connectorSkills = skills;
+    // (The working ones that declare resources, 2026-12-09: the resource tools are offered only when one does.)
+    const withRes = mine.filter((c) => on(c) && c.status !== "auth" && c.status !== "error" && declaresResources(c)).map((c) => c.name).slice(0, CONNECTORS_MAX);
+    if (withRes.length) told.connectorsWithResources = withRes;
     if (!ct.tools.length) return told;
     await keepJobTools(bucket, uid, id, turn, ct.map);
     const notes = connectorNotes(mine, off);
@@ -1405,9 +1440,10 @@ export async function jobConnectors(bucket, uid, id, turn, meta, fromGithub) {
  * had; the message as it was when it names neither.
  */
 export const RESOURCE_MAX = 50_000;
-export async function expandConnectorRefs(env, bucket, uid, text, { fetchFn = fetch, now = Date.now() } = {}) {
+export async function expandConnectorRefs(env, bucket, uid, text, { fetchFn = fetch, now = Date.now(), mentionsOnly = false } = {}) {
   const t = String(text || "");
-  const cmd = /^\/(?:mcp__([a-z0-9_-]+?)__([\w.-]+)|([a-z0-9_-]+):([\w.-]+))(?:\s+([\s\S]*))?$/i.exec(t.trim());
+  // (`mentionsOnly`: a local chat's message, 2026-12-09: only its @server:uri mentions; its / commands are the runner's.)
+  const cmd = mentionsOnly ? null : /^\/(?:mcp__([a-z0-9_-]+?)__([\w.-]+)|([a-z0-9_-]+):([\w.-]+))(?:\s+([\s\S]*))?$/i.exec(t.trim());
   const mentions = [...t.matchAll(/@([a-z0-9_-]+):([a-z][a-z0-9+.-]*:\/\/[^\s]+)/gi)].slice(0, 5);
   if (!cmd && !mentions.length) return { text: t };
   const list = (await readConnectors(bucket, uid)).filter((c) => c.status === "ok");

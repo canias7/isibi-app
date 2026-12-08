@@ -4,6 +4,15 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: Connector resources in local chats, matching Claude Code
+
+- Local chats are no longer offered "wait for connectors", which always failed there.
+- `@server:protocol://path` in a local chat's message now works: the resource is read and attached, and the message still shows as you typed it.
+- Typing @ in the message box now also lists your connected connectors' resources, under the files. Signed-out or turned-off connectors are left out. Screenshot: docs/screens/mcp-at-1209.png.
+- A resource list that timed out is no longer tried again (other short failures still are).
+- The list, read and folder tools are offered only when a connected connector actually has resources.
+- The resource list is now labelled as outside data, like a read. Stop now ends a list or read that is still waiting, at once. When a connector says its lists changed, Coder reads them again before the next local message.
+
 ## 2026-12-09: Grep fixes, matching Claude Code
 
 - Setting context to 0 no longer throws away the "lines after" and "lines before" numbers you also gave.
