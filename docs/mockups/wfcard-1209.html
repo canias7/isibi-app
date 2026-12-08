@@ -137,6 +137,18 @@ code{font:12.5px "Geist Mono",ui-monospace,Menlo,monospace}
 .h4h{position:absolute;top:44px;transform:translateX(-50%);display:flex;gap:12px;white-space:nowrap;font-size:11.5px;color:var(--c2mute)}
 .h4h span{display:inline-flex;align-items:center;gap:5px}
 .h4h i{width:6px;height:6px;border-radius:50%;background:var(--c2bd)}
+
+/* H5: Claude-Code card x n8n steps */
+.h5-flow{display:flex;align-items:center;margin-top:16px}
+.h5s{flex:1;min-width:0;background:var(--c2node);border:1px solid var(--c2bd);border-radius:10px;padding:9px 11px}
+.h5s.run{border-color:var(--c2acc)}
+.h5s.wait{opacity:.6}
+.h5t{display:flex;align-items:baseline;gap:6px;font:600 12.5px Inter,system-ui;color:var(--c2ink);white-space:nowrap}
+.h5t span{margin-left:auto;font-weight:400;font-size:11.5px;color:var(--c2mute)}
+.h5g{display:flex;gap:4px;margin-top:8px}
+.h5q{width:11px;height:11px;border-radius:3px;box-sizing:border-box;background:var(--c2ok)}
+.h5q.r{background:var(--c2acc)}.h5q.f{background:var(--c2bad)}.h5q.w{background:none;border:1.5px solid var(--c2bd)}
+.h5ln{flex:0 0 26px;height:1px;background:var(--c2line)}
 </style></head><body><div class="page" id="page"></div>
 <script>
 const P=new URLSearchParams(location.search);if(P.get('theme'))document.documentElement.dataset.theme=P.get('theme');
@@ -243,8 +255,15 @@ function H4(){
  return `<div class="card"><div class="h4-hd"><span class="tt">Review changes</span><span class="sub">2 of 4</span><span class="h4-stop">Stop</span></div><div class="h4-in">${body}</div></div>`;
 }
 
-const opts={H4:['Minimal: one row of dots',H4],H3:['Simplest: nodes in the card, helpers as dots',H3],H2:['Flow editor in Coder\'s own colors, lighter',H2],H:['Flow editor: roomy canvas, steps as big nodes, helpers fan out',H],E:['Phases as nodes, left to right',E],F:['Fan-out: each phase branches into its agents',F],G:['Compact line of phase nodes, opens to the full graph',G],A:['Close to the reference: one square per agent',A],B:['Squares grouped per phase',B],C:['Compact: one row, thin progress bar + counts',C],D:['Squares + current phase line + Stop button',D]};
-document.getElementById('page').innerHTML=Object.entries(opts).filter(([k])=>only?k===only:(P.get('set')==='3'?'H,H2,H3,H4':P.get('set')==='2'?'EFG':'ABCD').includes(k)).map(([k,[cap,f]])=>`<div class="opt"><div class="big">${k}</div><div class="col"><p class="cap">${cap}</p>
+
+function H5(){
+ const S=[['Find files','done',['']],['Review','run',['','r','f']],['Verify','wait',['w','w']],['Write summary','wait',['w']]];
+ const flow=S.map(([n,st,q],i)=>(i?'<div class="h5ln"></div>':'')+`<div class="h5s ${st}"><div class="h5t">${n}<span>${q.filter(x=>x===''||x==='f').length}/${q.length}</span></div><div class="h5g">${q.map(x=>`<i class="h5q ${x}"></i>`).join('')}</div></div>`).join('');
+ return `<div class="card"><div class="hd"><span class=h2-spin></span><div><span class="tt">Review changes</span><div class="sub">Workflow · step 2 of 4 · 7 helpers · 2:14</div></div><button class="stop">■ Stop</button></div><div class="h5-flow">${flow}</div></div>`;
+}
+
+const opts={H5:['Mix: step cards in a row, each with its helper squares',H5],H4:['Minimal: one row of dots',H4],H3:['Simplest: nodes in the card, helpers as dots',H3],H2:['Flow editor in Coder\'s own colors, lighter',H2],H:['Flow editor: roomy canvas, steps as big nodes, helpers fan out',H],E:['Phases as nodes, left to right',E],F:['Fan-out: each phase branches into its agents',F],G:['Compact line of phase nodes, opens to the full graph',G],A:['Close to the reference: one square per agent',A],B:['Squares grouped per phase',B],C:['Compact: one row, thin progress bar + counts',C],D:['Squares + current phase line + Stop button',D]};
+document.getElementById('page').innerHTML=Object.entries(opts).filter(([k])=>only?k===only:(P.get('set')==='3'?'H,H2,H3,H4,H5':P.get('set')==='2'?'EFG':'ABCD').includes(k)).map(([k,[cap,f]])=>`<div class="opt"><div class="big">${k}</div><div class="col"><p class="cap">${cap}</p>
 <div class="ai">${k[0]==='H'?'Reviewing your changes now.':'Running the audit across all routes now.'}</div><div class="st">Running</div>${f(true)}${k[0]==='H'?'':`<div class="st">Finished</div>${f(false)}`}${k[0]==='H'?'':`<div class="ai">Done. 55 routes passed, one agent failed on <code>/api/coder/share</code>.</div>`}</div></div>`).join('');
 if(only)document.getElementById('page').style.cssText='grid-template-columns:1fr;width:880px';
 </script></body></html>
