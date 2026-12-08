@@ -2428,7 +2428,8 @@
     try {
       const x = new Notification(n.title, { body: n.body || '', tag: n.id, icon: '/icons/icon-192.png' });
       x.onclick = () => { try { window.focus(); if (DESKTOP_DESK) DESKTOP_DESK.focus(); } catch (e) {} x.close(); if (n.id && (!S.project || S.project.id !== n.id)) openProject(n.id); };
-    } catch (e) {}
+      return true;
+    } catch (e) { return false; }
   }
   // WHAT ONE STEP NOTIFIES (the chat's own notify, an approval, a question): a cloud chat's look and a local turn's both use it.
   function stepNotify(e, id, name, info) {
@@ -9408,6 +9409,19 @@
   const ltViewing = (id) => ltOn(id) && document.visibilityState === 'visible' && document.hasFocus();
   const ltCanNotify = () => !!DESKTOP_APP && localNotifyOn() && 'Notification' in window && Notification.permission === 'granted';
   const ltName = (run) => { const e = (S.projects || []).find((x) => x.id === run.id); return (ltOn(run.id) ? S.project.title || S.project.name : (e && (e.title || e.name)) || run.p.title || run.p.name) || 'Local chat'; };
+  /** Whether Coder's notify can be shown now, and why not: config_off, user_present or no_transport, in that order. */
+  function notifyVerdict(o) {
+    if (o.decides === false || !o.localOn) return 'config_off';
+    if (o.viewing) return 'user_present';
+    if (!o.desktop || !o.canShow || o.permission !== 'granted') return 'no_transport';
+    return '';
+  }
+  function ltNotifyAck(run, e) {
+    const info = S.pushInfo || { decides: true, actions: true };
+    const why = notifyVerdict({ decides: info.decides, localOn: localNotifyOn(), viewing: ltViewing(run.id), desktop: !!DESKTOP_APP, canShow: 'Notification' in window, permission: 'Notification' in window ? Notification.permission : 'default' });
+    const shown = !why && showLocal({ id: run.id, title: GLOOPY ? 'Gloopy' : 'Coder · ' + ltName(run), body: e.text });
+    ltCall(run.id, 'POST', '/answer', { pid: e.nid, choice: 'notified', localSent: !!shown, ...(shown ? {} : { disabledReason: why || 'no_transport' }) }).catch(() => null);
+  }
   async function ltCall(id, method, path, body) { const a = await authPair(); return DESKTOP_LOCAL.call({ chat: id, method, path, body: body ? { project: id, ...body } : null, ...a }); }
   function ltDrop(id) { const run = LT.get(id); if (run) { clearTimeout(run.timer); LT.delete(id); } if (LCRON.delete(id)) lcTimer(); }
   // WHAT EVERY LOCAL TURN CARRIES: the chat's mode, the rules, the account's own settings from Coder's pages (the runner uses
@@ -9494,7 +9508,10 @@
         }
         // (THE DESKTOP NOTIFICATION, 2026-12-04, as a cloud chat's: Coder's own notify, an approval or a question, when you are
         // not looking at this chat: another chat is on screen, or the window is not in front.)
-        if (fresh.length && ltCanNotify() && !ltViewing(run.id)) { const info = S.pushInfo || { decides: true, actions: true }, name = ltName(run); for (const e of fresh) stepNotify(e, run.id, name, info); }
+        // (CODER'S OWN NOTIFY, 2026-12-09: shown or not, the page tells the runner which, so the tool's reply and its hook facts
+        // say what really happened: ltNotifyAck.)
+        for (const e of fresh) if (e && e.type === 'notify' && e.nid) ltNotifyAck(run, e);
+        if (fresh.length && ltCanNotify() && !ltViewing(run.id)) { const info = S.pushInfo || { decides: true, actions: true }, name = ltName(run); for (const e of fresh) if (!(e && e.type === 'notify' && e.nid)) stepNotify(e, run.id, name, info); }
         if (on) draw(true);
         ltSave(run);
       }

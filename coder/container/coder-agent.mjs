@@ -1587,6 +1587,25 @@ export function secretAsk(args) {
 /** suggest_connectors' description: when the model should show the owner the Suggested connectors card. */
 export const SUGGEST_CONNECTORS_WORDS = "Show the owner the Suggested connectors card: each of their connectors (MCP integrations such as Linear, Notion, Zapier, Neon) with a button to Connect, Use (turn on in this chat) or Reconnect it, and a link to browse more. Call it whenever the owner asks about connectors, integrations or MCP (\"search connector tools\", \"what connectors do I have\", \"connect Linear\"), or asks for something in a service you have no tools for. Call it instead of tool_search or request_secret for these. Then tell the owner in a sentence what the card offers.";
 /** (Claude Code 2.1.309: no stray @names in what it posts on GitHub, which would notify strangers.) */
+/** How long a local notify waits for the page's word that it showed (the page looks every 400 ms). */
+export const NOTIFY_ACK_MS = 4000;
+const NOTIFY_REASONS = ["config_off", "user_present", "no_transport"];
+/** The notify tool's facts for hooks, Claude Code's PushNotificationOutput: { message, pushSent, localSent, disabledReason?, sentAt? }. */
+export function notifyFacts(message, ack, { isLocal = true, acking = true } = {}) {
+  if (!isLocal) return { message, pushSent: true, localSent: false, sentAt: new Date().toISOString() };
+  if (!acking) return { message, pushSent: false, localSent: false, disabledReason: "no_transport" };
+  const shown = !!(ack && ack.localSent === true);
+  if (shown) return { message, pushSent: false, localSent: true, sentAt: new Date().toISOString() };
+  const why = ack && NOTIFY_REASONS.includes(ack.disabledReason) ? ack.disabledReason : "no_transport";
+  return { message, pushSent: false, localSent: false, disabledReason: why };
+}
+/** What Grok reads back from notify. */
+export function notifyReply(f, isLocal = true) {
+  if (!isLocal) return "ok: sent to the owner's devices that have notifications on.";
+  if (f.localSent) return "ok: shown as a desktop notification on this computer, and in the chat.";
+  const why = f.disabledReason === "config_off" ? "the app's notifications are turned off" : f.disabledReason === "user_present" ? "the owner is looking at this chat now" : "this computer could not show it (no notification permission, or the app's window is closed)";
+  return "not shown as a desktop notification: " + why + ". It is in the chat.";
+}
 export const GH_MENTIONS = "GitHub notifies the owner of any @name written in a pull request, issue or comment. Write a bare @name only for a real login you mean to notify; put roles, placeholders and code (@reviewer, @types/node) in backticks or drop the @.";
 /**
  * CLAUDE CODE'S NotebookEdit (batch 5, M-a-07; coder-tools.mjs toolNotebookEdit): its description, inputs and their
@@ -1700,11 +1719,11 @@ export const CODER_TOOLS = Object.freeze([
     description: "Commit and push this chat's branch to GitHub now (it is on GitHub when this returns). Your changes are committed and pushed to the chat's branch for you at the end of a turn that changed files (in a read-only chat the work stays on Coder's machine). Call this only to push earlier in the turn (for example before something reads the branch on GitHub) or when the owner asks. Not needed before pull_request (that pushes first). message: the commit's title (optional).",
     parameters: { type: "object", properties: { message: { type: "string" } }, required: [] },
   } },
-  // A NOTIFICATION ON THE OWNER'S PHONE OR COMPUTER (owner item 8, like Claude Code's pushes: "You can also
-  // request a push in your prompt, such as notify me when the tests finish").
+  // A DESKTOP NOTIFICATION ON THIS COMPUTER (owner item 8, like Claude Code's PushNotification from a local session; the
+  // cloud's phone push and its 3-a-job limit were taken out of the description, 2026-12-09: Coder is local only).
   { type: "function", function: {
     name: "notify",
-    description: "Send the owner a notification on their phone or computer (where they turned notifications on). Use it when the owner asked to be told about something (\"notify me when the tests finish\"), at that moment, or for news they would want while away during a long job. Not for the end of your answer: Coder's app tells them when a long job finishes. One short sentence; at most 3 a job.",
+    description: "Send the owner a desktop notification on this computer. Use it when the owner asked to be told about something (\"notify me when the tests finish\"), at that moment, or for news they would want while away during a long job. Not for the end of your answer: Coder's app tells them when a long job finishes. Keep the message under 200 characters. It is not shown while the owner is looking at this chat, or when the app's notifications are off; the reply says whether it was shown.",
     parameters: { type: "object", properties: { message: { type: "string" }, status: { type: "string", enum: ["proactive"], description: "Always \"proactive\"" } }, required: ["message"] },
   } },
   // A FILE SENT TO THE OWNER ("Go Claude Code way", batch 8, 2026-11-22, audit MISS-55): Claude Code's SendUserFile ("Sends files
@@ -5334,7 +5353,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
   const pageReadsOk = new Set();
   // (The version of each artifact this job published or read: a publish built on an older one is refused unless forced.)
   const artifactsSeen = new Map();
-  let pushRequest = false, prRequest = null, undoRequest = false, lastSaid = "", reviewPost = null, prExtra = [], autofixRequest = null, notified = 0;
+  let pushRequest = false, prRequest = null, undoRequest = false, lastSaid = "", reviewPost = null, prExtra = [], autofixRequest = null;
   // GLOOPY'S CARDS (2026-11-09): a browser step waiting for the owner's OK, the owner's sign-in through the private form,
   // or a step the owner does themselves in Gloopy's browser.
   let approvalRequest = null, signinRequest = null, handoffRequest = null, cardRequest = null, keyRequest = null;
@@ -9496,17 +9515,19 @@ export async function runCoder(deps, { notices = [], helperNotes = [], autoBg = 
       } else if (c.name === "notify") {
         const message = scrub(String(c.args.message || "")).replace(/\s+/g, " ").trim().slice(0, 200);
         if (!message) { reply("error: write the message"); continue; }
-        // (The 3 a job is the cloud's, where each is a push to the owner's phone; a local chat has no such limit. 2026-12-04.)
-        if (!isLocal && notified >= 3) { reply("error: at most 3 notifications a job"); continue; }
-        notified++;
-        emit({ type: "notify", text: message });
-        // (Claude Code's PushNotification result for its PostToolUse hooks, 2026-11-23: message, pushSent and sentAt.)
-        // (localSent: the open page also shows it, as Claude Code's desktop notification from a local session; disabledReason is
-        // set only when nothing could be sent: config_off, user_present or no_transport. Here push always goes through Coder's server.)
-        // (A LOCAL CHAT, 2026-12-04: no push leaves this computer; the desktop app shows it as a desktop notification when its
-        // notifications are on and the owner is not looking at this chat, and the chat keeps the line either way.)
-        toolFacts.set(c.id, { message, pushSent: !isLocal, localSent: true, sentAt: new Date().toISOString() });
-        reply(isLocal ? "ok: shown in the chat, and as a desktop notification on this computer when the app's notifications are on and the owner is not looking at this chat. Nothing is sent to a phone from a local chat." : "ok: sent to the owner's devices that have notifications on.");
+        // (Coder is local only since 2026-12-03: no limit a job, as Claude Code documents none; the cloud's 3 went 2026-12-09.)
+        // (HONEST RESULT, 2026-12-09, as Claude Code's PushNotificationOutput: localSent only when the page really showed it, else
+        // disabledReason config_off (the app's or the "decides" switch is off), user_present (the owner is looking at this
+        // chat) or no_transport (no permission, or no page answered). The page answers the step's `nid` through /answer, choice
+        // "notified"; deps.notifyAck waits for it a few seconds.)
+        const nid = "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        const acking = isLocal && typeof deps.notifyAck === "function";
+        emit({ type: "notify", text: message, ...(acking ? { nid } : {}) });
+        let ack = null;
+        if (acking) { try { ack = await deps.notifyAck(nid, { ms: NOTIFY_ACK_MS }); } catch { ack = null; } }
+        const facts = notifyFacts(message, ack, { isLocal, acking });
+        toolFacts.set(c.id, facts);
+        reply(notifyReply(facts, isLocal));
       } else if (c.name === "auto_fix") {
         // From GitHub (strangers can write there) the owner's settings are never changed.
         if (github) { reply("error: auto-fix is turned on or off from the chat on gofarther.dev, not from GitHub; tell the owner in your answer"); continue; }

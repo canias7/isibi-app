@@ -4,6 +4,22 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-09: PushNotification tells the truth about whether it showed
+
+- **What was wrong:** when Coder used its notify tool (PushNotification) in a chat on your computer, it always told itself
+  and your hooks "shown", even when nothing popped up: your notifications were off, you were looking at that chat, the
+  app had no permission, or the window was closed. Its description also still talked about a phone and "at most 3 a job",
+  which were the cloud's and do not apply on your computer.
+- **Now, like Claude Code:** the page tells Coder what really happened. It says "shown" only when a desktop notification
+  actually popped up. Otherwise it gives the reason: notifications are off (config_off), you are looking at that chat
+  (user_present), or there was no way to show it (no_transport: no permission, or no window answered within 4 seconds).
+  Coder's reply and the facts your PostToolUse hooks get both say the same thing.
+- **The description** now only says what is true here: a desktop notification on this computer, under 200 characters,
+  not shown while you look at the chat or with notifications off. The phone and the 3-a-job limit are gone (the limit
+  is gone from the code too; Claude Code has none).
+- **Not added (your call):** no switch to show it while you are looking at the chat.
+- Tests: coder/test/pushnotif-1209.test.mjs (with a real local runner); push.test.mjs and cc-z4-parity.test.mjs updated.
+
 ## 2026-12-09: Read is always allowed; notebook edits tightened
 
 - **Tools page: the Read row is locked at "Always allow"** (your call). It shows a small lock and has no menu. An old saved

@@ -52,7 +52,12 @@ test("LR1 a local chat's notify says what is true here and has no 3-a-job limit;
   const s = scripted([(i) => (i <= N ? callTool("notify", { message: "step " + i }, "c" + i) : said("All done."))]);
   const { r, clean } = await runner(s.send);
   try {
-    const st = await turn(r, "local-lr1", { text: "tell me as you go" });
+    // (Each notify waits for the page's word, 2026-12-09: answered here as the page does, "shown".)
+    const acked = new Set();
+    let on = true;
+    const pager = (async () => { while (on) { const b = (await r.call("GET", "/state?project=local-lr1&since=0")).body || {}; for (const e of b.events || []) if (e.type === "notify" && e.nid && !acked.has(e.nid)) { acked.add(e.nid); await r.call("POST", "/answer", { project: "local-lr1", pid: e.nid, choice: "notified", localSent: true }); } await new Promise((ok) => setTimeout(ok, 10)); } })();
+    let st;
+    try { st = await turn(r, "local-lr1", { text: "tell me as you go" }); } finally { on = false; await pager; }
     const notes = st.events.filter((e) => e.type === "notify");
     assert.equal(notes.length, N, "every notify of a local chat is shown (the cloud stops at 3 a job)");
     assert.equal(st.events.some((e) => e.type === "error" && /limit of \d+ steps/.test(e.text || "")), false, "no 60-step stop");
@@ -60,7 +65,7 @@ test("LR1 a local chat's notify says what is true here and has no 3-a-job limit;
     assert.equal(st.result.summary, "All done.");
     assert.ok(st.result.rounds > 60, "more than 60 steps ran: " + st.result.rounds);
     const back = JSON.stringify(s.seen[1].messages);
-    assert.match(back, /shown in the chat, and as a desktop notification on this computer/);
+    assert.match(back, /shown as a desktop notification on this computer, and in the chat/);
     assert.doesNotMatch(back, /sent to the owner's devices/);
     // The runner says which turn this is, for a page that opens the chat later.
     assert.ok(Number(st.started) > 0, "/state names the turn's start");
