@@ -4,6 +4,14 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: Your own ~/.coder/settings.json can now block reads and writes, deny instead of asking, and turn off checkpoints
+
+Your call: match Claude Code. In a local chat, these keys in your own `~/.coder/settings.json` now work, where before they were only read from the project's files or the Settings page:
+- `permissions.blockReadsOutsideWorkingDirectories` and `permissions.blockWritesOutsideWorkingDirectories`: a `true` here turns the block on, and no project file can turn it off (`false` means "not set").
+- `permissions.denyInsteadOfPrompting`: `true` means a step that would ask you is refused instead. Only your own file (or the Settings page) can set this; a project's file can't.
+- `fileCheckpointingEnabled`: `false` turns rewind's file snapshots off. A project's own file still wins over yours, as in Claude Code, and the "turn checkpoints off" switch still can't be undone by any `true`.
+The Settings page switches and the `CODER_BLOCK_*` / `CODER_DISABLE_FILE_CHECKPOINTING` variables work as before.
+
 ## 2026-12-08: A "/path" rule in your ~/.coder/settings.json now means ~/.coder/path, like Claude Code
 
 Your call: match Claude Code. A file rule that starts with one slash, like `Edit(/secrets/**)`, now points at a place that depends on where you wrote it. In your own `~/.coder/settings.json` it means `~/.coder/secrets/**` (before, Coder wrongly read it as the project's `secrets` folder). In a project's `.coder/settings.json` or `settings.local.json` it still means the project's folder. Rules you add on Coder's own pages (Tools page, Memory page) count as the chat's own rules, which Claude Code also anchors at the project, so they mean the project's folder too. To write a rule in your own file that covers every project, use `//` (from the computer's root, e.g. `Read(//Users/you/secrets/**)`) or `~/` (from your home folder). Only file rules (Read, Edit and the like) change; a command rule like `Bash(/usr/bin/x)` is untouched. Tests: coder/test/home-anchor-1208.test.mjs.
