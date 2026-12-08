@@ -198,12 +198,15 @@ test("LA4b the same when the agent's code runs from the over-the-air folder, \".
 // ── LA5 ──────────────────────────────────────────────────────────────────────
 test("LA5 Coder's own bundled skills, as the / menu and the model get them, name no vendor", () => {
   // (The functional names other tools need stay, as under coder/public: test/no-vendor-name-public.test.mjs.)
-  const ALLOWED = /CODER\.md|\.coder\b|CLAUDE_CODE_\w*|CLAUDE_[A-Z_]+|claude\.ai/g;
+  // window.claude is the pages' runtime API (a functional name); the design-sync script's path is wherever Coder is installed,
+  // which on a developer's checkout can sit under that tool's worktree folder, so it is taken out before the check.
+  const ALLOWED = /CODER\.md|\.coder\b|window\.claude\b|CLAUDE_CODE_\w*|CLAUDE_[A-Z_]+|claude\.ai/g;
+  const INSTALL = fileURLToPath(new URL("../container/", import.meta.url));
   const all = [...RUN_SKILLS, ...PAGE_SKILLS, ...WORKFLOW_SKILLS, BATCH_LOCAL_SKILL];
   assert.ok(all.length >= 12, "the bundled skills were found");
   const hits = [];
   for (const s of all) for (const k of ["name", "description", "argHint", "body"]) {
-    String(s[k] ?? "").split("\n").forEach((line, i) => { if (VENDOR.test(line.replace(ALLOWED, ""))) hits.push(s.name + "." + k + ":" + (i + 1) + ": " + line.trim().slice(0, 120)); });
+    String(s[k] ?? "").split("\n").forEach((line, i) => { if (VENDOR.test(line.split(INSTALL).join("").replace(ALLOWED, ""))) hits.push(s.name + "." + k + ":" + (i + 1) + ": " + line.trim().slice(0, 120)); });
   }
   assert.deepEqual(hits, []);
   assert.ok(VENDOR.test("like Claude Code's".replace(ALLOWED, "")), "the check itself catches a name");

@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: Five tests fixed after the .coder and worktree changes met
+
+The worktree tests still looked in .claude/worktrees; they now look in .coder/worktrees. The no-vendor-name check on Coder's own skills now allows the pages' `window.claude` code name and Coder's own install path. The two checks of this repository's top files expect CLAUDE.md there again: that file is the instructions for building this repository, not one Coder reads. Nothing in Coder itself changed.
+
 ## 2026-12-08: Your own ~/.coder/settings.json can now block reads and writes, deny instead of asking, and turn off checkpoints
 
 Your call: match Claude Code. In a local chat, these keys in your own `~/.coder/settings.json` now work, where before they were only read from the project's files or the Settings page:

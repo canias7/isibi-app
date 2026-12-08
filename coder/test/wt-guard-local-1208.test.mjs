@@ -35,7 +35,7 @@ test("WG1 a local chat's next message stays isolated in the worktree it entered"
   const st = shell(d);
   const t1 = scripted([say("", [call("enter_worktree", { name: "fix" })]), say("In.")]);
   await runCoder({ send: t1.send, exec: st.exec, emit: () => {}, ask: async () => ({ choice: "yes" }), root: d }, { text: "go", mode: "auto", local: LOCAL(d) });
-  const wt = join(d, ".claude/worktrees/fix");
+  const wt = join(d, ".coder/worktrees/fix");
   assert.equal(st.cwd, wt, "turn 1 ends in the worktree");
   // Turn 2: the runner put the commands back where they left off (the chat's saved cwd); a new job, as the next message is.
   const t2 = scripted([
@@ -58,17 +58,17 @@ test("WG2 a resume re-arms it: the saved cwd goes back to the runner and the gua
   const meta = { id: "c1", where: "local", turn: 1 };
   const store = new Map();
   const bucket = { get: async (k) => (store.has(k) ? { json: async () => JSON.parse(store.get(k)), text: async () => store.get(k) } : null), put: async (k, v) => { store.set(k, typeof v === "string" ? v : String(v)); } };
-  const kept = await saveLocalTurn(bucket, "u1", meta, { events: [], cwd: "/r/.claude/worktrees/fix" });
-  assert.equal(kept.cwd, "/r/.claude/worktrees/fix");
-  assert.equal((await saveLocalTurn(bucket, "u1", kept, { events: [] })).cwd, "/r/.claude/worktrees/fix", "kept when a save says nothing of it");
-  assert.equal((await saveLocalTurn(bucket, "u1", kept, { events: [], cwd: "relative" })).cwd, "/r/.claude/worktrees/fix", "only an absolute path");
+  const kept = await saveLocalTurn(bucket, "u1", meta, { events: [], cwd: "/r/.coder/worktrees/fix" });
+  assert.equal(kept.cwd, "/r/.coder/worktrees/fix");
+  assert.equal((await saveLocalTurn(bucket, "u1", kept, { events: [] })).cwd, "/r/.coder/worktrees/fix", "kept when a save says nothing of it");
+  assert.equal((await saveLocalTurn(bucket, "u1", kept, { events: [], cwd: "relative" })).cwd, "/r/.coder/worktrees/fix", "only an absolute path");
   assert.equal((await saveLocalTurn(bucket, "u1", kept, { events: [], cwd: null })).cwd, undefined);
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.ok(page.includes("return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode:"), "ltBody sends the saved cwd");
   assert.ok(page.includes("typeof result.cwd === 'string' && result.cwd ? { cwd: result.cwd } : {}"), "the turn's end saves it");
   // A resumed job whose shell starts in the worktree: guarded from its first call.
   const { d, g } = await repo();
-  const wt = join(d, ".claude/worktrees/back");
+  const wt = join(d, ".coder/worktrees/back");
   g("worktree", "add", "-q", "-b", "worktree-back", wt);
   const st = shell(d); st.cwd = wt;
   const t = scripted([say("", [call("write", { path: join(d, "new.txt"), content: "x" })]), say("Done.")]);
