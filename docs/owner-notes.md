@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: Old checkpoint snapshots are now cleaned up, like Claude Code
+
+You decided to match Claude Code here. Before, a local chat's file snapshots (used by /rewind's "Restore code") were never deleted, so they piled up forever. Now, like Claude Code: a chat still keeps snapshots for its 100 most recent checkpoints, and when an older checkpoint drops off, the snapshot files no remaining checkpoint uses are deleted, except each file's very first snapshot. And when Coder starts on a folder, any chat whose snapshots were last saved more than 30 days ago loses them (set `cleanupPeriodDays` in `~/.claude/settings.json` or the project's `.claude/settings.json` to keep them longer or shorter). The chat you are opening is never swept. Rewinding such an old chat can then say the files could not be restored.
+
 ## 2026-12-07: The Ctrl+X Ctrl+K test no longer fails on the deploy machine
 
 The deploy check failed twice on the test for "Ctrl+X Ctrl+K twice stops every helper". The page was fine and the new scheduled-task code was not involved: the test takes a screenshot between the two presses, and on the slow deploy machine that took longer than the 3-second window, so the second press only asked again. The test now waits for the window to run out, checks that a press then asks again and stops nothing, and presses the second one straight away. It still checks the same things, plus that an expired press stops nothing.
