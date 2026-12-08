@@ -126,7 +126,7 @@ test("GM4 one page, two views (Coder's and Gloopy's): the mode and connectors ch
   // (Auto mode's 2-minute countdown is gone since batch 7 of "Go Claude Code way": Auto refuses a dangerous removal at once.)
   assert.doesNotMatch(ui, /data-block-at/);
   // No @-file list in Gloopy's chat.
-  assert.match(ui, /const m = GLOOPY \? null : \/\(\^\|\\s\)@\(\[\\w\.\/-\]\*\)\$\/\.exec\(before\);/);
+  assert.match(ui, /const m = GLOOPY \? null : \/\(\^\|\\s\)@\(\[\\w\.\/:-\]\*\)\$\/\.exec\(before\);/);
 });
 
 test("GM5 in a real browser: Coder's tab keeps its chips, Gloopy's has neither; each of Settings, Connectors and Notifications opens once from either tab, in that tab's words", async (t) => {

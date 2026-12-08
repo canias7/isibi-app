@@ -4,6 +4,10 @@ The owner's running log, newest first, in plain English. Started fresh on
 2026-11-05: everything from the old website builder was deleted, and the old
 log (81,000 lines) is in git history.
 
+## 2026-12-08: three test checks brought up to date
+
+Three automated checks still expected the old typing rule for @ (before @server:resource worked) and the Settings list before the new skill-description setting. Updated; all three pass. No change to the app.
+
 ## 2026-12-09: account plugins load whole in chats on your computer, with a switch per computer
 
 - **What was wrong:** in a chat on your computer, a plugin from your Coder account brought only its skills (and its

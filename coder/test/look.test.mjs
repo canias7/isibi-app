@@ -51,7 +51,7 @@ test("LK6 typing ! alone shows what it does (a line, like Claude Code's bash-mod
   const ui = read("coder.js");
   assert.match(ui, /if \(GLOOPY \|\| !\/\^!\\s\*\$\/\.test\(S\.draft \|\| ''\)\) return '';/);
   assert.match(ui, /bgHTML\(\) \+ slashHTML\(\) \+ bangHTML\(\) \+ mentionHTML\(\) \+/);
-  assert.match(ui, /const m = GLOOPY \? null : \/\(\^\|\\s\)@\(\[\\w\.\/-\]\*\)\$\/\.exec\(before\);/);
+  assert.match(ui, /const m = GLOOPY \? null : \/\(\^\|\\s\)@\(\[\\w\.\/:-\]\*\)\$\/\.exec\(before\);/);
 });
 
 test("LK7 Coder's instructions open as the owner's general assistant (the owner, 2026-11-15: \"more like an assistant in general … don't eliminate any of the things that we have added\"), with HOW YOU HELP before HOW YOU TALK; every section kept", async () => {
